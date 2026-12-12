@@ -344,7 +344,7 @@ fn ds9740c_a_second_call_over_an_unchanged_head_starts_no_git() {
     let (_, first, _) = fx.list(&git);
     let (files, second, hashed) = fx.list(&git);
     assert_eq!(files.len(), FILES);
-    assert!(first >= 1 + FILES as u64, "a file costs a read: {first}");
+    assert!(first > FILES as u64, "a file costs a read: {first}");
     assert!(
         second <= 1,
         "the one read of the call, not one per file: {second}"
@@ -359,7 +359,7 @@ fn ds9740c_a_head_move_reads_each_file_once_more() {
     git_in(&fx, &["add", "."]);
     git_in(&fx, &["commit", "-qm", "mine"]);
     let (_, moved, _) = fx.list(&git);
-    assert!(moved >= 1 + FILES as u64, "{moved}");
+    assert!(moved > FILES as u64, "{moved}");
     let (_, again, _) = fx.list(&git);
     assert!(again <= 1, "{again}");
 }
