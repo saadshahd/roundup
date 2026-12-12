@@ -7,6 +7,8 @@ the positional, an optional `--prompt`, and an `OPENCODE_CONFIG_CONTENT` of inli
   FAKE_OPENCODE_LAUNCH_LOG a file path (OA2): each start appends one JSON line {"argv", "env", "config"}: the
                            arguments it was started with, the OPENCODE_CONFIG_DIR (never set), ROUNDUP_AGENT_ID and
                            PATH it saw, and the OPENCODE_CONFIG_CONTENT it parsed
+  FAKE_OPENCODE_REPLAY a recorded run (`crates/agents/src/opencode/recorded/*.json`): replays its OSC 7501 reports
+                       through `osc_replay`, waiting on stdin where the file says the user answers
 
 It then sleeps until the Daemon stops it.
 """
@@ -14,6 +16,8 @@ import json
 import os
 import sys
 import time
+
+from osc_replay import replay
 
 if sys.argv[1:2] == ["models"]:
     sys.exit(0)
@@ -36,5 +40,9 @@ if log:
             )
             + "\n"
         )
+
+replay_path = os.environ.get("FAKE_OPENCODE_REPLAY")
+if replay_path:
+    replay(replay_path)
 
 time.sleep(3600)

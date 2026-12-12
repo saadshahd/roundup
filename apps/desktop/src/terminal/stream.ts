@@ -17,6 +17,13 @@ const MAX_BUFFERED_BYTES = 1_048_576;
 /** A parse cannot be interrupted, so a chunk is sized to take about this long: a typed echo waits behind at most one. */
 const TARGET_PARSE_MS = 2;
 
+/**
+ * Parse time one display frame may spend on backlog before the pump yields to it. One chunk per frame caps a
+ * redraw-heavy TUI at about `chunk × fps` bytes a second; an OpenCode wheel flick sends more, so the backlog
+ * grew and the screen trailed the wheel by up to 0.7 s. A chunk that takes longer than this still gets its own frame.
+ */
+const FRAME_PARSE_MS = 4;
+
 const MIN_CHUNK_BYTES = 512;
 
 const MAX_CHUNK_BYTES = 8192;
@@ -36,6 +43,8 @@ export type Stream = Backlog & {
   after: number | null;
   restoring: boolean;
   parsing: boolean;
+  /** Parse time of the chunks written since the pump last yielded to a frame. */
+  spent: number;
   /** Bytes the next chunk may hold, from how fast the last one parsed. */
   chunk: number;
   lost: boolean;
@@ -71,7 +80,7 @@ export type PumpDeps<H extends PumpHolder> = {
 
 export const createStream = (): Stream => ({
   phase: { kind: "subscribing", early: [] }, position: 0,
-  queue: [], queued: 0, after: null, restoring: false, parsing: false, chunk: MAX_CHUNK_BYTES, lost: false,
+  queue: [], queued: 0, after: null, restoring: false, parsing: false, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false,
 });
 
 const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
@@ -165,30 +174,40 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       stream.parsing = true;
 
       const started = performance.now();
+      let inline = true;
 
       try {
         holder.emulator.write(bytes, () => {
-
           const took = performance.now() - started;
 
           if (took > 0) stream.chunk = Math.round(Math.min(MAX_CHUNK_BYTES, Math.max(MIN_CHUNK_BYTES, bytes.length * TARGET_PARSE_MS / took)));
 
+          stream.spent += took;
+
           // R21: the Mac flood trace at f464337 spends 13 ms p95 parsed→frame.
-          // Yield to rendering between backlog chunks: timer-only rests can start
-          // several parses before a frame. xterm schedules the next write's parse
-          // in a task, after this frame's render callbacks have run.
-          if (stream.queue.length > 0) requestAnimationFrame(() => {
-            stream.parsing = false;
+          // Once the frame's parse budget is spent, yield to rendering: timer-only rests
+          // can start several parses before a frame. xterm schedules the next write's
+          // parse in a task, after this frame's render callbacks have run.
+          if (stream.queue.length > 0 && stream.spent >= FRAME_PARSE_MS) {
+            stream.spent = 0;
+            requestAnimationFrame(() => {
+              stream.parsing = false;
 
-            if (isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
-          });
-          else {
-            stream.parsing = false;
+              if (isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
+            });
 
-            // A gap delivered during the parse found `settle` returning early; nothing else will start its restore.
-            if (stream.lost && isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
+            return;
           }
+
+          if (stream.queue.length === 0) stream.spent = 0;
+
+          stream.parsing = false;
+
+          // A gap delivered during the parse found `settle` returning early; nothing else will start its restore.
+          // Backlog left in this frame's budget goes on at once, unless the drain loop is still running to take it.
+          if ((stream.lost || (stream.queue.length > 0 && !inline)) && isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
         });
+        inline = false;
       } catch (thrown) {
         if (!(thrown instanceof Error)) throw thrown;
 
