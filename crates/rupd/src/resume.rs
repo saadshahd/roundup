@@ -20,7 +20,7 @@ fn action_id(agent: &str, report: &ResultReport) -> String {
         report.instruction.revision,
         report.request.target.id,
         report.request.target.revision,
-        report.request.output.id,
+        report.request.output.as_ref().map(|o| &o.id),
         report.request.next,
     ]);
     Sha256::digest(identity.to_string().as_bytes())
@@ -171,7 +171,12 @@ impl Daemon {
         Ok(ContinuationAction {
             report: report.report.clone(),
             target: report.request.target.clone(),
-            output: report.request.output.id.clone(),
+            output: report
+                .request
+                .output
+                .as_ref()
+                .map(|o| o.id.clone())
+                .unwrap_or_default(),
             instruction: report.instruction.revision.clone(),
             next: report.request.next.to_string(),
             decision: covered.map(|c| c.decision),

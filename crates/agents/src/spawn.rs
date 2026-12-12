@@ -602,7 +602,7 @@ impl Agents {
             let node = rail.node(crate::rail::agent_id(id)?)?;
             // O2, O3: the first Steer is the node's order, whichever way it was set.
             let spawn_prompt = rail.spawn_prompt(crate::rail::agent_id(id)?)?;
-            let prompt = order::first_input(
+            let mut prompt = order::first_input(
                 first,
                 node.work().as_ref(),
                 spawn_prompt.as_deref(),
@@ -616,6 +616,10 @@ impl Agents {
             {
                 let delivery = rail.prepare_instruction(&revision, attempt, text, true)?;
                 rail.stamp_instruction(&delivery, (self.shared.clock)())?;
+                if rail.role(crate::rail::agent_id(id)?)? == Some(contracts::agent::SpawnRole::Job)
+                {
+                    prompt = Some(rail.add_report_hint(&delivery)?);
+                }
             }
             (node, prompt)
         };

@@ -16,5 +16,5 @@ export type ResultReport = {
 	home: string | null,
 	request: message$ReportParams.ReportParams,
 	instruction: agent$InstructionRevision.InstructionRevision,
-	publication: deliverable$Deliverable.Deliverable,
+	publication: deliverable$Deliverable.Deliverable | null,
 };
