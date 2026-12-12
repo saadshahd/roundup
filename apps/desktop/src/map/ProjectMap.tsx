@@ -11,6 +11,7 @@ import { SegmentGroup } from "../ui/SegmentGroup";
 import { Tip } from "../ui/Tip";
 import { easingOutCurve } from "../ui/reorderMotion";
 import { copy } from "./copy";
+import { Describe } from "./DescribeButton";
 import { type Item, itemsOf, kindsOf, layoutOf, type Metric, type Tile, treeOf } from "./tree";
 import { fadeHandles, type Handle, type Rect, resizeLevel, type Size, zoomHandles } from "./motion";
 
@@ -255,6 +256,7 @@ export const ProjectMap = () => {
         <Crumbs trail={trail()} onZoomOut={zoomOut} />
         <Switches metric={metric()} lens={lens()} onMetric={chooseMetric} onLens={chooseLens} onSource={source => { how = source; }} />
         <Totals items={level()?.source ?? []} />
+        <Show when={lens() === "folders" && level()}>{now => <Describe app={app} cwd={project.path} project={project.name} tiles={() => tiles(now())} />}</Show>
         <button type="button" class="map-close" data-button="quiet" onClick={() => hideView("map")}>{copy.close}</button>
       </header>
       <div class="map-stage" ref={stage} onClick={event => {
