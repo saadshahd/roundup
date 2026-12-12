@@ -7,11 +7,11 @@ import pathlib
 import subprocess
 import sys
 
-PIN = "e296e4f2b3da75fcc44b2dcd99d0b5f16d2641b9"
+PIN = "b039a00a942f3c88a7d2075d49d463ca1aa7b8da"
 source = pathlib.Path(sys.argv[1])
 out = pathlib.Path(__file__).parent
 files = subprocess.check_output(
-    ["git", "-C", str(source), "ls-tree", "-r", PIN, "hope", "hunch", "hold", "sound", "structure", "craft", "design", "LICENSE"],
+    ["git", "-C", str(source), "ls-tree", "-r", PIN, "hope", "hunch", "hold", "sound", "structure", "craft", "design", "opencode", "package.json", "LICENSE"],
     text=True,
 ).splitlines()
 assets = []
