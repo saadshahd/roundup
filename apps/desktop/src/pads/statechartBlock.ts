@@ -5,7 +5,7 @@ import { copy } from "./copy";
 import { padDrawingColour } from "./drawingColours";
 import "./statechartBlock.css";
 import { mountDelivery } from "./blockSend";
-import type { BlockSend as AskFill } from "./blockSend";
+import type { BlockSend } from "./blockSend";
 import { showUnreadable } from "./visualBlocks";
 import type { VisualMount } from "./visualBlocks";
 
@@ -45,8 +45,6 @@ export type StatechartApi = {
   getViewportForBounds: typeof getViewportForBounds;
   panOnScrollMode: PanOnScrollMode;
 };
-
-/** SC12: puts a question in the Ask bar for the Agent named `agent`; the Ask bar sends nothing until the user presses Enter. */
 
 const MIN = { state: { width: 96, height: 36 }, label: { width: 24, height: 20 }, view: { height: 360, tallest: 520, width: 600 } };
 
@@ -633,7 +631,7 @@ const layOut = (stage: Stage) => {
 };
 
 /** SC1 to SC5, SC12: the block as a chart in a viewport, its states buttons that replay the way to them, run by an XState machine. */
-export const mountStatechart = (api: StatechartApi, draw: Controls = wordControls, ask?: AskFill): VisualMount => (host, { text }) => {
+export const mountStatechart = (api: StatechartApi, draw: Controls = wordControls, ask?: BlockSend): VisualMount => (host, { text }) => {
   host.classList.add("visual-statechart");
   const read = readStatechart(text);
 
