@@ -9,6 +9,7 @@ async fn call_as(daemon: &Daemon, actor: Actor, params: Value) -> Result<Value, 
         guest: None,
         actor,
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -76,6 +77,7 @@ fn test_conn() -> Conn {
         guest: None,
         actor: Actor::user(),
         peer: None,
+        peer_key: None,
         events,
         output: None,
     }

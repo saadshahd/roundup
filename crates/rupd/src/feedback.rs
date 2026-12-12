@@ -257,6 +257,7 @@ esac"#
             guest: None,
             actor,
             peer: None,
+            peer_key: None,
             events,
             output: None,
         };

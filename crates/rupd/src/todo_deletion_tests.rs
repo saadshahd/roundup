@@ -25,6 +25,7 @@ async fn call(daemon: &Daemon, method: &str, params: Value) -> Result<Value, Rpc
         settings_granted: false,
         guest: None,
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -180,6 +181,7 @@ async fn u3787a_daemon_refuses_cross_project_and_non_user_restoration() {
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -319,6 +321,7 @@ async fn u3787a_redo_requires_original_project_restoration_and_user_authority() 
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };

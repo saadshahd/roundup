@@ -28,6 +28,7 @@ async fn u3787j_unremovable_blocker_refusal_retains_the_deletion() {
             guest: None,
             actor: Actor::user(),
             peer: None,
+            peer_key: None,
             events,
             output: None,
         };
