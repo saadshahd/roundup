@@ -24,7 +24,7 @@ impl Agents {
             .collect();
         let table = self
             .shared
-            .ps_rows()
+            .ps_rows(crate::ps_table::MAX_AGE)
             .await
             .map_err(|err| RpcError::conflict(format!("cannot read the process table: {err}")))?
             .with_comm();

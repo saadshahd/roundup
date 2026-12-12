@@ -63,13 +63,13 @@ impl PsSnapshot {
 }
 
 impl crate::Shared {
-    /// The Daemon's snapshot of the process table, at most `MAX_AGE` old.
-    pub(crate) async fn ps_rows(&self) -> io::Result<PsSnapshot> {
+    /// The Daemon's snapshot of the process table, at most `max_age` old.
+    pub(crate) async fn ps_rows(&self, max_age: Duration) -> io::Result<PsSnapshot> {
         let me = self
             .me
             .upgrade()
             .ok_or_else(|| io::Error::other("the Daemon is stopping"))?;
-        tokio::task::spawn_blocking(move || me.scan.table.read(&*me.clock, MAX_AGE))
+        tokio::task::spawn_blocking(move || me.scan.table.read(&*me.clock, max_age))
             .await
             .map_err(io::Error::other)?
     }

@@ -830,7 +830,10 @@ pub(super) async fn watch(
     mut events: Receiver<Arc<EventData>>,
 ) {
     // DCL3c: an Agent reattached after a Daemon reopen may hold work the first Stop left running.
-    let mut tick = match shared.poll_processes(&id, &attempt, None).await {
+    let mut tick = match shared
+        .poll_processes(&id, &attempt, None, Duration::ZERO)
+        .await
+    {
         Ok(tick_at) => tick_after(&shared, tick_at),
         Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
         Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
@@ -840,7 +843,7 @@ pub(super) async fn watch(
         let observation = tokio::select! {
             // DCL3, AY12: a Signal (the Stop) or a deferred program status changed what the watcher waits on.
             () = polled.notified() => {
-                match shared.poll_processes(&id, &attempt, None).await {
+                match shared.poll_processes(&id, &attempt, None, Duration::ZERO).await {
                     Ok(tick_at) => tick = tick_after(&shared, tick_at),
                     Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
                     Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
@@ -865,6 +868,12 @@ pub(super) async fn watch(
             () = sleep_until(tick.unwrap_or_else(Instant::now)), if tick.is_some() => Observation::Tick,
         };
         let exited = matches!(observation, Observation::Exit { .. });
+        // A Tick is the poll the shared snapshot serves; a Title or Exit changed the table since.
+        let max_age = if matches!(observation, Observation::Tick) {
+            ps_table::MAX_AGE
+        } else {
+            Duration::ZERO
+        };
         let tick_at = match shared.observe(Actor::daemon(), &id, &attempt, observation) {
             Ok(tick_at) => tick_at,
             // `rail.remove` evicts `id` from `runs` once it deletes the node (A16); an Exit
@@ -875,7 +884,7 @@ pub(super) async fn watch(
         if exited {
             return;
         }
-        let tick_at = match shared.poll_processes(&id, &attempt, tick_at).await {
+        let tick_at = match shared.poll_processes(&id, &attempt, tick_at, max_age).await {
             Ok(tick_at) => tick_at,
             Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
             Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
@@ -929,6 +938,7 @@ impl Shared {
         id: &str,
         attempt: &str,
         tick_at: Option<i64>,
+        max_age: Duration,
     ) -> Result<Option<i64>, RpcError> {
         let root = {
             let runs = self.runs();
@@ -952,7 +962,7 @@ impl Shared {
                 },
             );
         };
-        let table = match self.ps_rows().await {
+        let table = match self.ps_rows(max_age).await {
             Ok(snapshot) => Ok(claude_code::background::snapshot(
                 &snapshot.with_etime(),
                 snapshot.at,
