@@ -24,6 +24,7 @@ import { AppTree, tabStop, Trunks } from "../ui/TreeView";
 import { TreeItem, TreeItemIndicator, createTreeController } from "@ui-sdk/solid/tree";
 import { useConnectedProject } from "../state/connectedProject";
 import { doorStateOf } from "./doorState";
+import { knockerOf } from "../share/knock";
 import { RailDialogs, type RailDialog } from "./dialogs";
 import { RailConfirm } from "./menu/RailConfirm";
 import { createRailMenu } from "./menu/model";
@@ -300,10 +301,11 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     requestAnimationFrame(() => rowElement(target)?.focus());
   }));
 
-  // A click or Enter opens the row chosen; attention never moves it to another node.
+  // A click or Enter opens the row chosen (SH21: a Door that needs you for a knock opens its sheet); attention never moves it to another node.
   const openRow = (id: string) => {
-    setSelected([id]);
-    rail.select(id);
+    const knocking = rail.nodes.find(each => each.id === id && knockerOf(each) !== null);
+
+    if (knocking) setDialog({ kind: "knock", id, name: knocking.name }); else { setSelected([id]); rail.select(id); }
   };
 
   // The rows chosen: the tree owns range, toggle and select-all; a plain press and opening a row replace them. A letter never finds a row here: keys/stray.ts takes it (U7158).
