@@ -394,9 +394,9 @@ pub(crate) fn carrying_ledger_hold<F: std::future::Future + Send + 'static>(
 where
     F::Output: Send,
 {
-    let held = IN_LEDGER.try_with(|()| ()).is_ok();
+    let in_ledger = IN_LEDGER.try_with(|()| ()).is_ok();
     async move {
-        if held {
+        if in_ledger {
             IN_LEDGER.scope((), work).await
         } else {
             work.await
