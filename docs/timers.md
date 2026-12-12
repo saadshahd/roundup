@@ -10,6 +10,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/main.rs` | 5 s sweep of the helper registry | none: a helper's death has no event |
 | `crates/rupd/src/idle_end.rs` | 15 s idle end; 5 s Resource push while an Agent works | AgentStatus working wakes the 5 s push; none for idle end (reads memory only) |
 | `crates/rupd/src/extensions/lease.rs` | 5 s | none: a lease expires by time |
+| `crates/rupd/src/share/guest/open.rs` | 2 s while a knock waits for the owner | none: the owner's answer has no event to the guest |
 | `crates/rupd/src/card_asks.rs` | 10 min while an open Card ask names a `#N`; a round when a list changes | a change to any Agent's Card ask list; none for GitHub (`gh` sends no event) |
 | `crates/rupd/src/machines.rs` | 60 s | none: a Machine's reachability has no event |
 | `crates/rupd/src/hot.rs` | 5 s read, 3 s sample | none: runs only while a profile is requested |
