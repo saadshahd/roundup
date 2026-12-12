@@ -18,7 +18,7 @@ export const copy = {
   openTerminal: (name: string) => `${name} Terminal`,
   writer: (login: string) => `@${login}`,
   via: (agent: string) => `via ${agent}`,
-  editedNow: "just now",
+  editedNow: sharedCopy.justNow,
   /** @prose */
   unreachableUnsaved: (mac: string) => `${mac} is unreachable (asleep or offline) · not saved`,
   copyText: "Copy text",
