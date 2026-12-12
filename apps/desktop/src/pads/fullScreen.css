@@ -8,10 +8,13 @@
   overscroll-behavior: contain;
 }
 
+/* VF4: the layer centres whatever it shows, across and down; safe keeps a larger visual reachable from its start edge. */
 .visual-full .is-full {
   display: flex;
   flex: 1;
   flex-direction: column;
+  align-items: stretch;
+  justify-content: safe center;
   min-height: 0;
 }
 
@@ -26,7 +29,9 @@
   min-height: 0;
 }
 
+/* Text children keep the layer's width, so only the drawn part centres. */
 .visual-full svg {
+  align-self: safe center;
   max-height: 100%;
 }
 
