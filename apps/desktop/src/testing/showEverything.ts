@@ -25,10 +25,15 @@ export const showEverythingInApp = async (_name = /backend/, tab: "Todos" | "Pad
   const panel = await waitFor(() => {
     const panel = document.querySelector(`.shelf .${tab.toLowerCase()}-tab`);
 
-    if (!panel?.querySelector("[data-shelf-group], .shelf-done-line, .empty-state")) throw new Error("Shelf list has not loaded");
+    if (!panel?.querySelector("[data-shelf-group], .shelf-done-line, .empty-state, .pads-count-line")) throw new Error("Shelf list has not loaded");
 
     return panel;
   });
+
+  // The Pads tab lists no other Pad until its search opens (PA6).
+  const count = panel.querySelector<HTMLElement>(".pads-count-line");
+
+  if (count?.getAttribute("aria-expanded") === "false") fireEvent.click(count);
 
   for (const control of panel.querySelectorAll<HTMLElement>('[data-shelf-group] .shelf-group-control')) {
     if (control.closest('[role="treeitem"]')?.getAttribute("aria-expanded") !== "false") continue;
