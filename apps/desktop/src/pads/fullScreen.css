@@ -8,6 +8,7 @@
   overscroll-behavior: contain;
 }
 
+/* VF4: a visual smaller than the layer sits centred across and down; safe keeps a larger one reachable from its start edge. */
 .visual-full .is-full {
   display: flex;
   flex: 1;
@@ -15,12 +16,6 @@
   align-items: safe center;
   justify-content: safe center;
   min-height: 0;
-}
-
-/* VF4: a visual smaller than the layer sits centred across and down; safe keeps a larger one reachable from its start edge. */
-.visual-full .is-full > * {
-  margin-block: auto;
-  margin-inline: auto;
 }
 
 /* VF1: the drawn part of a visual takes the height the layer has left, whatever fixed height it has in the Pad. */
