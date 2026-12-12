@@ -107,6 +107,7 @@ for line in sys.stdin:
         reports: Default::default(),
         guests: Default::default(),
         opened: Default::default(),
+        share: std::sync::OnceLock::new(),
         queue: Default::default(),
         auto: Default::default(),
     };

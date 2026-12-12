@@ -186,6 +186,7 @@ pub fn types() -> specta::Types {
         .register::<crate::share::StartShareParams>()
         .register::<crate::share::ShareLink>()
         .register::<crate::share::ShareParams>()
+        .register::<crate::share::ShareRelay>()
         .register::<crate::share::KnockState>()
         .register::<crate::share::Knock>()
         .register::<crate::share::Knocks>()

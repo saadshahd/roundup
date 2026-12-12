@@ -167,6 +167,8 @@ pub struct Daemon {
     guests: route::guest::GuestRoster,
     /// SH18: the Knocks this Mac opened as a Guest.
     opened: share::guest::open::Opened,
+    /// SH12: the Share of this Daemon; unset in a build without the Tailcat sidecar.
+    share: std::sync::OnceLock<Arc<share::Share>>,
     auto: auto::Auto,
     /// U6243a: the derived Rail values last told, shared with the watcher that tells them.
     rail_told: Arc<workstream_state::Tell>,
@@ -513,6 +515,11 @@ impl Daemon {
             bus: self.bus.clone(),
             touches: Arc::clone(&self.touches),
         }
+    }
+
+    /// SH12: serves `share.start` and `share.stop` through `share`; the first call wins.
+    pub fn set_share(&self, share: Arc<share::Share>) {
+        let _ = self.share.set(share);
     }
 
     /// Loads Extensions from `dir` instead of the Daemon's own default (UA1).

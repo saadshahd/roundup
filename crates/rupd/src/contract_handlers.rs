@@ -3,6 +3,7 @@
 use crate::{Conn, Daemon};
 use contracts::ActorKind;
 use rpc::RpcError;
+use std::sync::Arc;
 
 impl Daemon {
     pub(super) async fn daemon_get_naming(
@@ -70,6 +71,66 @@ impl Daemon {
             .edit(&params.link, &params.method, params.params)
             .await?;
         Ok(contracts::share::Edited { result })
+    }
+
+    fn the_share(&self) -> Result<&Arc<crate::share::Share>, RpcError> {
+        self.share.get().ok_or_else(|| {
+            RpcError::new(rpc::code::INVALID_PARAMS, "Sharing is off in this build.")
+        })
+    }
+
+    fn share_failure(err: crate::share::ShareError) -> RpcError {
+        RpcError::new(rpc::code::INVALID_PARAMS, err.to_string())
+    }
+
+    pub(super) async fn share_start(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::StartShareParams,
+    ) -> Result<contracts::share::ShareLink, RpcError> {
+        let share = Arc::clone(self.the_share()?);
+        let relay = crate::data::read_relay(&self.naming.lock()).map_err(RpcError::internal)?;
+        let workstream = params.workstream;
+        // The child spawn and its address read block.
+        tokio::task::spawn_blocking(move || {
+            share.set_relay(&relay);
+            share.start(&workstream)
+        })
+        .await
+        .map_err(RpcError::internal)?
+        .map_err(Self::share_failure)
+    }
+
+    pub(super) async fn share_stop(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::ShareParams,
+    ) -> Result<(), RpcError> {
+        let share = Arc::clone(self.the_share()?);
+        tokio::task::spawn_blocking(move || share.stop(&params.workstream))
+            .await
+            .map_err(RpcError::internal)
+    }
+
+    pub(super) async fn share_relay(
+        &self,
+        _conn: &mut Conn,
+    ) -> Result<contracts::share::ShareRelay, RpcError> {
+        let relay = crate::data::read_relay(&self.naming.lock()).map_err(RpcError::internal)?;
+        Ok(contracts::share::ShareRelay { relay })
+    }
+
+    pub(super) async fn share_set_relay(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::ShareRelay,
+    ) -> Result<(), RpcError> {
+        let relay = params.relay.trim().to_owned();
+        crate::data::write_relay(&self.naming.lock(), &relay).map_err(RpcError::internal)?;
+        if let Some(share) = self.share.get() {
+            share.set_relay(&relay);
+        }
+        Ok(())
     }
 
     pub(super) async fn phone_state(
