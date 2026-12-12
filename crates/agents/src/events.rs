@@ -909,6 +909,7 @@ fn tick_after(shared: &Shared, tick_at: Option<i64>) -> Option<Instant> {
 
 #[cfg(test)]
 pub(crate) mod a7180_tests;
+mod poll;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -929,52 +930,6 @@ impl Shared {
     /// Terminal event follows when the program stays at its prompt.
     pub(super) fn wake_table_read(&self, id: &str) {
         self.table_read_of(id).notify_one();
-    }
-
-    /// DCL3: after a Stop, read the process table and fold it in, until no work holds the Agent;
-    /// returns when the adapter wants its next Tick.
-    async fn poll_processes(
-        &self,
-        id: &str,
-        attempt: &str,
-        tick_at: Option<i64>,
-        max_age: Duration,
-    ) -> Result<Option<i64>, RpcError> {
-        let root = {
-            let runs = self.runs();
-            let Some(Slot::Running(run)) = runs.slot(id) else {
-                return Ok(tick_at);
-            };
-            if run.ended() || !run.view().needs_snapshot {
-                return Ok(tick_at.or(run.view().next_due));
-            }
-            // A program that is gone has no work; its Exit follows.
-            self.terminals.program_pid(run.terminal_id())
-        };
-        let Some(root) = root else {
-            return self.observe(
-                Actor::daemon(),
-                id,
-                attempt,
-                Observation::Processes {
-                    root: 0,
-                    table: Ok(Vec::new()),
-                },
-            );
-        };
-        let table = match self.ps_rows(max_age).await {
-            Ok(snapshot) => Ok(claude_code::background::snapshot(
-                &snapshot.with_etime(),
-                snapshot.at,
-            )),
-            Err(err) => Err(crate::Error::ProcessTableUnreadable(err)),
-        };
-        self.observe(
-            Actor::daemon(),
-            id,
-            attempt,
-            Observation::Processes { root, table },
-        )
     }
 }
 
