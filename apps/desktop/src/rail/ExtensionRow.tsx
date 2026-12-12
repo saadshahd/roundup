@@ -1,3 +1,4 @@
+import { For } from "solid-js";
 import Puzzle from "@lucide/solid/icons/puzzle";
 import { TreeItem } from "@ui-sdk/solid/tree";
 import type { RailNode } from "@contracts/agent/RailNode";
@@ -5,6 +6,9 @@ import { KindGlyph } from "../ink/KindGlyph";
 import { Trunks, tabStop } from "../ui/TreeView";
 import { copy } from "./copy";
 import type { NodeRow } from "./layout";
+
+/** The slots an Agent row holds before its run slot, so the Extension's mark lands in the same column. */
+const SLOTS_BEFORE = ["report", "todos", "changes", "restart"] as const;
 
 type Extension = Extract<RailNode, { kind: "extension" }>;
 
@@ -36,7 +40,12 @@ export const ExtensionRow = (props: { row: NodeRow; tabbable: boolean; onOpen: (
     <p class="line">
       <span class="row-state"><Puzzle size={16} aria-hidden="true" /></span>
       <span class="name-group"><span class="name">{node().name}</span></span>
-      <span class="row-tail">{down() ? <KindGlyph kind="blocked" label={copy.blocked} /> : <KindGlyph kind="idle" decorative />}</span>
+      <span class="row-tail">
+        <For each={SLOTS_BEFORE}>{slot => <span class="action-slot" data-slot={slot} />}</For>
+        <span class="action-slot" data-slot="run">{down() ? <KindGlyph kind="blocked" label={copy.blocked} /> : <KindGlyph kind="idle" decorative />}</span>
+        <span class="action-slot" data-slot="more" />
+      </span>
+      <span class="row-age" />
     </p>
   </TreeItem>;
 };
