@@ -1,7 +1,7 @@
 //! SH1: sharing one Workstream with Guests. The owner's App calls `share.start`, `share.revoke`,
 //! `share.stop`, `share.knocks`, `share.accept`, `share.deny` and `share.remove`; a person with the
-//! Share link calls `share.knock` and `share.prove`; a Guest's own App calls `share.open`, `share.withdraw` and
-//! `share.copy`; a Guest's Daemon calls `share.join` and `share.agents`.
+//! Share link calls `share.knock` and `share.prove`; a Guest's own App calls `share.open`, `share.cancel`,
+//! `share.copy` and `share.edit`; a Guest's Daemon calls `share.join` and `share.agents`.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -145,6 +145,23 @@ pub struct OpenParams {
     pub link: String,
 }
 
+/// `share.edit`: one Pad, Todo or Message call a Guest's App makes on the owner's Mac through `link`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct EditParams {
+    pub link: String,
+    /// The owner's method: `pad.*`, `todo.*` or `message.send`.
+    pub method: String,
+    #[specta(type = specta_typescript::Unknown)]
+    pub params: serde_json::Value,
+}
+
+/// What `share.edit` answers: the owner's Daemon's own result for the call.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct Edited {
+    #[specta(type = specta_typescript::Unknown)]
+    pub result: serde_json::Value,
+}
+
 /// Where a Guest's Knock stands on their own Mac.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
@@ -160,7 +177,7 @@ pub enum OpenState {
     Failed,
 }
 
-/// What `share.open` and `share.withdraw` answer: the Guest's Knock through one Share link.
+/// What `share.open` and `share.cancel` answer: the Guest's Knock through one Share link.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct OpenKnock {
     pub link: String,

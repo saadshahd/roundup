@@ -199,6 +199,8 @@ pub fn types() -> specta::Types {
         .register::<crate::share::PublishAgentsParams>()
         .register::<crate::share::ShareSnapshot>()
         .register::<crate::share::OpenParams>()
+        .register::<crate::share::EditParams>()
+        .register::<crate::share::Edited>()
         .register::<crate::share::OpenState>()
         .register::<crate::share::OpenKnock>()
         .register::<crate::share::ShareCopy>()

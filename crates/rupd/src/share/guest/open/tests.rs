@@ -80,7 +80,7 @@ async fn sh18_open_proves_waits_and_the_copy_follows_the_owner() {
 }
 
 #[tokio::test]
-async fn sh18_withdraw_ends_a_waiting_knock() {
+async fn sh18_cancel_ends_a_waiting_knock() {
     let dir = tempfile::tempdir().unwrap();
     let owner = format!("{ANSWERS}\nsleep 5");
     let opened = Opened::new(tools(dir.path(), &owner), || 0);
@@ -88,14 +88,14 @@ async fn sh18_withdraw_ends_a_waiting_knock() {
     opened.open(dir.path(), link).unwrap();
     until(&opened, link, OpenState::Waiting).await;
 
-    let cancelled = opened.withdraw(link).unwrap();
+    let cancelled = opened.cancel(link).unwrap();
     assert_eq!(cancelled.state, OpenState::Cancelled);
     assert!(opened.copy(link).is_err());
-    assert_eq!(opened.withdraw(link).unwrap().state, OpenState::Cancelled);
+    assert_eq!(opened.cancel(link).unwrap().state, OpenState::Cancelled);
 }
 
 #[tokio::test]
-async fn sh19_a_dead_link_reads_down_and_the_copy_stays() {
+async fn sh19_a_failed_edit_through_a_dead_link_reads_the_cause() {
     let dir = tempfile::tempdir().unwrap();
     let owner = format!(
         "{ANSWERS}\nread l; echo '{{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{{}}}}'\nsleep 1"
@@ -106,8 +106,35 @@ async fn sh19_a_dead_link_reads_down_and_the_copy_stays() {
     until(&opened, link, OpenState::Accepted).await;
     tokio::time::sleep(Duration::from_millis(1300)).await;
 
+    let error = opened
+        .edit(link, "pad.write", json!({"name": "notes"}))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        error.message,
+        "sam's Mac is unreachable (asleep or offline)"
+    );
     let copy = opened.copy(link).unwrap();
     assert!(!copy.up);
-    assert_eq!(copy.snapshot.name, "Kitchen");
-    assert_eq!(copy.at, 9);
+    assert_eq!((copy.snapshot.name.as_str(), copy.at), ("Kitchen", 9));
+}
+
+#[tokio::test]
+async fn sh18_an_edit_goes_to_the_owner_and_only_a_listed_method() {
+    let dir = tempfile::tempdir().unwrap();
+    let owner = format!(
+        "{ANSWERS}\nread l; echo '{{\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{{}}}}'\nread l; echo '{{\"jsonrpc\":\"2.0\",\"id\":4,\"result\":{{\"ok\":true}}}}'\nsleep 5"
+    );
+    let opened = Opened::new(tools(dir.path(), &owner), || 9);
+    let link = "sam.tail:1/abc123";
+    opened.open(dir.path(), link).unwrap();
+    until(&opened, link, OpenState::Accepted).await;
+
+    let done = opened.edit(link, "todo.update", json!({})).await.unwrap();
+    assert_eq!(done, json!({"ok": true}));
+    let refused = opened
+        .edit(link, "share.stop", json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, rpc::code::METHOD_NOT_FOUND);
 }

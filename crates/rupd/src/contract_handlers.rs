@@ -42,13 +42,13 @@ impl Daemon {
             .map_err(|cause| RpcError::new(rpc::code::INVALID_PARAMS, cause))
     }
 
-    pub(super) async fn share_withdraw(
+    pub(super) async fn share_cancel(
         &self,
         _conn: &mut Conn,
         params: contracts::share::OpenParams,
     ) -> Result<contracts::share::OpenKnock, RpcError> {
         self.opened
-            .withdraw(&params.link)
+            .cancel(&params.link)
             .map_err(RpcError::not_found)
     }
 
@@ -58,6 +58,18 @@ impl Daemon {
         params: contracts::share::OpenParams,
     ) -> Result<contracts::share::ShareCopy, RpcError> {
         self.opened.copy(&params.link).map_err(RpcError::not_found)
+    }
+
+    pub(super) async fn share_edit(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::EditParams,
+    ) -> Result<contracts::share::Edited, RpcError> {
+        let result = self
+            .opened
+            .edit(&params.link, &params.method, params.params)
+            .await?;
+        Ok(contracts::share::Edited { result })
     }
 
     pub(super) async fn phone_state(

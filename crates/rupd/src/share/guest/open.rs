@@ -1,6 +1,6 @@
 //! SH18: a Guest's Knock on their own Mac. `share.open` finds the GitHub login and an ssh key
 //! GitHub lists, dials the Share link, proves the login and then asks the owner's Mac to join
-//! until it answers; `share.withdraw` ends a Knock that still waits.
+//! until it answers; `share.cancel` ends a Knock that still waits.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -132,8 +132,8 @@ impl Opened {
         Ok(answer)
     }
 
-    /// `share.withdraw`: ends a Knock that has not been decided; a decided one answers as it stands.
-    pub fn withdraw(&self, link: &str) -> Result<OpenKnock, String> {
+    /// `share.cancel`: ends a Knock that has not been decided; a decided one answers as it stands.
+    pub fn cancel(&self, link: &str) -> Result<OpenKnock, String> {
         let entries = self.entries.lock();
         let entry = entries.get(link).ok_or("no Knock through this link")?;
         let mut knock = entry.knock.lock();
@@ -144,6 +144,39 @@ impl Opened {
             knock.cause = Some("cancelled on this Mac".to_owned());
         }
         Ok(knock.clone())
+    }
+
+    /// `share.edit`: the Guest's call on the owner's Daemon, which names the Guest by login on
+    /// every record it writes. A Link that ended fails it with "<owner>'s Mac is unreachable
+    /// (asleep or offline)"; nothing queues.
+    pub async fn edit(
+        &self,
+        link: &str,
+        method: &str,
+        params: serde_json::Value,
+    ) -> Result<serde_json::Value, rpc::RpcError> {
+        if !EDITS.contains(&method) {
+            return Err(rpc::RpcError::method_not_found(method));
+        }
+        let shared = {
+            let entries = self.entries.lock();
+            let entry = entries
+                .get(link)
+                .ok_or_else(|| rpc::RpcError::not_found("no Knock through this link"))?;
+            entry.shared.lock().clone()
+        };
+        let shared = shared.ok_or_else(|| rpc::RpcError::not_found("not joined yet"))?;
+        shared
+            .call(method, params)
+            .await
+            .map_err(|cause| match cause {
+                EditError::Unreachable(_) => {
+                    rpc::RpcError::new(rpc::code::INTERNAL, cause.to_string())
+                }
+                EditError::Refused(message) => {
+                    rpc::RpcError::new(rpc::code::INVALID_PARAMS, message)
+                }
+            })
     }
 
     /// `share.copy`: the joined Guest's copy as last pushed; it asks nobody.
@@ -159,6 +192,22 @@ impl Opened {
         })
     }
 }
+
+const EDITS: [&str; 13] = [
+    "message.send",
+    "pad.append",
+    "pad.appendSection",
+    "pad.write",
+    "todo.comment",
+    "todo.complete",
+    "todo.create",
+    "todo.reopen",
+    "todo.update",
+    "pad.list",
+    "pad.read",
+    "todo.get",
+    "todo.list",
+];
 
 async fn go(
     tools: Tools,
