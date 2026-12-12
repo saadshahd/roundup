@@ -4,9 +4,11 @@
 #[global_allocator]
 static ALLOCATOR: &stats_alloc::StatsAlloc<std::alloc::System> = &stats_alloc::INSTRUMENTED_SYSTEM;
 
+mod brief;
 mod error;
 #[doc(hidden)]
 pub mod schema;
+pub use brief::{Role, WORKSTREAM_GUIDANCE};
 use contracts::agent::Ordinal;
 pub use error::Error;
 pub use id::AgentId;
@@ -87,7 +89,7 @@ pub use stop_judge::{StopModel, stop_asks};
 pub mod worktree;
 
 use agent::{Agent, Facts, Fold, Run, Runs, Slot};
-use claude_code::{LaunchFacts, Launcher, Role};
+use claude_code::{LaunchFacts, Launcher};
 
 /// How a session began, as its adapter reports it.
 #[derive(Clone, Copy, PartialEq, Eq)]

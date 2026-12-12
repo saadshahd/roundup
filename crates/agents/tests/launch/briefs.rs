@@ -19,7 +19,7 @@ fn e9_the_brief_holds_no_id() {
     let s = setup();
     let text = brief(&s, "7013", Role::Agent);
     assert!(!text.contains("7013") && !text.contains("Agent id"));
-    assert!(text.contains("Context you get at start"));
+    assert!(text.contains("in your Context, which `agent_context` returns"));
 }
 
 #[test]
@@ -165,7 +165,7 @@ fn e3_workstream_guidance_precedes_tools() {
                     text.contains("ToolSearch") && text.contains("select:mcp__roundup__<name>,…")
                 );
                 assert!(text.contains(
-                    "Load `agent_context`, `message_list` and `agent_digest` together first."
+                    "Call `agent_context`, `message_list` and `agent_digest` together first."
                 ));
                 assert!(!text.contains("Load every tool"));
             } else {

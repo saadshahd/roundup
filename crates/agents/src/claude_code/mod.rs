@@ -49,7 +49,9 @@ use std::sync::Arc;
 use crate::stop_judge::{self, Verdict};
 use crate::{AgentAdapter, Folded, Observation, View};
 
-pub use brief::{Role, WORKSTREAM_GUIDANCE};
+use crate::brief::WORKSTREAM_GUIDANCE;
+// `profiles.rs` still names it here; its own PR moves that import.
+pub(crate) use crate::brief::Role;
 pub(crate) use discovery::ImportCandidate;
 pub use launch::{
     ExtensionSkills, Folders, INTENT_MISSING, Launcher, Request, STATE_EVENTS, settings_marker,

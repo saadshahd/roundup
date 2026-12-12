@@ -17,7 +17,7 @@ use super::super::profiles::profile;
 use super::super::{brief, extras, start_settings};
 use super::paths::Paths;
 use super::{INTENT_MISSING, Launcher, STATE_EVENTS};
-use brief::Role;
+use crate::brief::{self as neutral, Role};
 
 /// The facts of one launch that `write` reads before the plan is made.
 pub(super) struct Facts {
@@ -98,7 +98,7 @@ fn settings(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
             .insert(
                 "allow".into(),
                 json!(
-                    brief::door_tools()
+                    neutral::door_tools()
                         .filter(|name| *name != "terminal_write")
                         .map(|name| format!("mcp__roundup__{name}"))
                         .collect::<Vec<_>>()
@@ -320,7 +320,7 @@ fn mcp_config(spec: &Spec<'_>, facts: &Facts) -> Option<Value> {
 fn brief(spec: &Spec<'_>, facts: &Facts) -> String {
     let mut brief = brief::text(spec.role, spec.mcp());
     if facts.missing_intent {
-        brief = brief::without_intent(&brief);
+        brief = neutral::without_intent(&brief);
     }
     // MC43: the file only adds after roundup's own text; an unreadable or empty one adds nothing.
     // MC49: a refused one leaves the last accepted text.
