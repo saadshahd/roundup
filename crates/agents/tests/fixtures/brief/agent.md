@@ -32,6 +32,7 @@ The `roundup` MCP server offers these tools. They are deferred: load a tool befo
 - `import_list`: list this Project's saved and live Claude Code sessions with the revision to approve; it imports nothing.
 - `machine_list`: list the Machines herdr-core knows, as it gives them.
 - `pad_list`: see which Pads exist.
+- `pad_need`: mark a Pad as needing the user (`pick` or `read`, a `why` up to 80 characters); null clears it.
 - `pad_write`: rewrite a Pad you own.
 - `pad_rename`: rename any Pad, keeping its creation and text; pass the exact original name and expectedIncarnation from a read in this Project.
 - `pad_append`: add text to the end of any Pad.

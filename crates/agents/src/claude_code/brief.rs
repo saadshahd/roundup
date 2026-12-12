@@ -115,7 +115,7 @@ const TOOLS: &[(&str, &str)] = &[
     ("pad_list", "see which Pads exist"),
     (
         "pad_need",
-        "mark a Pad as needing the user (`pick` or `read`, with a `why` of at most 80 characters), or pass null to clear it",
+        "mark a Pad as needing the user (`pick` or `read`, a `why` up to 80 characters); null clears it",
     ),
     ("pad_write", "rewrite a Pad you own"),
     (
