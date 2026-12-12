@@ -45,7 +45,7 @@ export const copy = {
   sendNote: "Send note: …",
   pickReceiver: "Send note to",
   forYou: "For you",
-  needWhere: (why: string, home: string) => `${why} · ${home}`,
+  needWhere: sharedCopy.dotted,
   nothingWaits: "Nothing waits on you.",
   otherPads: (count: number) => `${count} other Pads`,
   findPad: "Find a Pad by name or Workstream",
