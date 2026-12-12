@@ -68,7 +68,7 @@ impl Git {
         let Ok(base) = git.run(top, &["merge-base", &reference, "HEAD"]) else {
             return Listing::new();
         };
-        let Ok(files) = git.files_against(top, &base, None) else {
+        let Ok(files) = git.listed_against(top, &base, None) else {
             return Listing::new();
         };
         let mut listing = Listing::new();
