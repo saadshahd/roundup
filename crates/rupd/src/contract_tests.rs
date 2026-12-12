@@ -74,6 +74,7 @@ async fn send_note_from(daemon: &Daemon, from: &str, to: &str, body: &str) -> Va
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -399,6 +400,7 @@ async fn u4593_selection_preserves_authority() {
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -540,6 +542,7 @@ async fn m14_unknown_terminal_is_not_found_before_forbidden() {
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -574,6 +577,7 @@ async fn m13_unknown_is_not_found_before_forbidden() {
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -606,6 +610,7 @@ async fn m14_an_agent_cannot_set_a_route_to_itself() {
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -638,6 +643,7 @@ async fn m14_an_agent_sets_a_route_between_nodes_in_its_reach() {
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -671,6 +677,7 @@ async fn m14_an_agent_cannot_replace_the_users_route() {
         guest: None,
         actor: Actor::user(),
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };

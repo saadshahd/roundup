@@ -24,6 +24,17 @@ fn ended_by_idleness(node: &RailNode) -> bool {
     })
 }
 
+/// A send's resume or nudge, run in the sender's task; dropped unfinished, it carries on in a spawned one.
+struct Handoff(Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>);
+
+impl Drop for Handoff {
+    fn drop(&mut self) {
+        if let (Some(rest), Ok(runtime)) = (self.0.take(), tokio::runtime::Handle::try_current()) {
+            runtime.spawn(rest);
+        }
+    }
+}
+
 impl Messages {
     pub(super) async fn send(&self, ctx: &Ctx, p: SendParams) -> Result<Message, Error> {
         // B51(f): the authenticated sender hears when the inbox format is unavailable.
@@ -237,24 +248,31 @@ impl Messages {
                 .map(|n| n.id.clone());
             let inner = Arc::clone(&self.inner);
             let to = p.to.clone();
-            let mut delivery = Box::pin(crate::pushes::carrying_ledger_hold(async move {
-                if let Some(job) = resume {
-                    // ISE8838d: the Job's session ended idle; resume it, then `idle` delivers.
-                    let ctx = Ctx {
-                        actor: Actor::user(),
-                        bus: inner.bus.clone(),
-                        touches: Arc::clone(&inner.touches),
-                    };
-                    let id = serde_json::json!({"id": job});
-                    if let Err(err) = inner.agents.call(&ctx, "agent.resume", id).await {
-                        log::warn!("resume of {job} for a Message failed: {err}");
+            let mut delivery = Handoff(Some(Box::pin(crate::pushes::carrying_ledger_hold(
+                async move {
+                    if let Some(job) = resume {
+                        // ISE8838d: the Job's session ended idle; resume it, then `idle` delivers.
+                        let ctx = Ctx {
+                            actor: Actor::user(),
+                            bus: inner.bus.clone(),
+                            touches: Arc::clone(&inner.touches),
+                        };
+                        let id = serde_json::json!({"id": job});
+                        if let Err(err) = inner.agents.call(&ctx, "agent.resume", id).await {
+                            log::warn!("resume of {job} for a Message failed: {err}");
+                        }
                     }
-                }
-                nudge(&inner, &to).await;
-            }));
-            // A quick receiver is still answered with its delivered Message; a slow one is left to finish.
-            if tokio::time::timeout(SETTLE, &mut delivery).await.is_err() {
-                tokio::spawn(delivery);
+                    nudge(&inner, &to).await;
+                },
+            ))));
+            // A quick receiver is still answered with its delivered Message; a slow one, or a sender
+            // that hangs up, hands the rest to a spawned task.
+            let finished = match delivery.0.as_mut() {
+                Some(running) => tokio::time::timeout(SETTLE, running).await.is_ok(),
+                None => true,
+            };
+            if finished {
+                delivery.0 = None;
             }
         }
         let message = if !uses_inbox && message.status == MessageStatus::Pending {

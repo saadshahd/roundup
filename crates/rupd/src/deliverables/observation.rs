@@ -14,6 +14,7 @@ async fn u5502_publication_observation_names_only_committed_membership_changes()
         guest: None,
         actor: contracts::Actor::user(),
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };

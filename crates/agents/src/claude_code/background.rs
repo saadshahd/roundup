@@ -5,7 +5,6 @@
 //! `rup` calls of hooks never hold, whenever they start.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -19,20 +18,7 @@ pub const BACKGROUND_EVENTS: [&str; 3] = ["SubagentStart", "SubagentStop", "Post
 /// How often work that outlives a Stop is looked at again.
 pub const POLL_MS: i64 = 2000;
 
-/// The process table with each process's age, as `ps` prints it on macOS and Linux.
-pub(crate) fn read_table() -> std::io::Result<String> {
-    let out = rpc::busy::output(
-        rpc::busy::command("ps")
-            .args(["-ax", "-ww", "-o", "pid=,ppid=,etime=,args="])
-            .stderr(Stdio::null()),
-    )?;
-    if !out.status.success() {
-        return Err(std::io::Error::other(format!("ps exited {}", out.status)));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
-}
-
-/// The processes of a `read_table` listing taken at `now` (Unix milliseconds); a row that is not
+/// The processes of a `PsSnapshot::with_etime` listing taken at `now` (Unix milliseconds); a row that is not
 /// `pid ppid etime args` is skipped.
 pub(crate) fn snapshot(table: &str, now: i64) -> Vec<Process> {
     table

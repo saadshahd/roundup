@@ -115,6 +115,7 @@ mod tests {
             guest: None,
             actor: Actor::user(),
             peer: None,
+            peer_key: None,
             events,
             output: None,
         };

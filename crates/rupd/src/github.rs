@@ -495,6 +495,7 @@ pub(crate) mod tests {
             guest: None,
             actor: contracts::Actor::user(),
             peer: None,
+            peer_key: None,
             events,
             output: None,
         };

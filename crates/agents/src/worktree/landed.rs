@@ -1,8 +1,9 @@
 //! LR8672a, LR8672b: what the Base's remote already holds. Reads only: nothing here writes a ref,
 //! the index or a file of the checkout.
 
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::collections::{BTreeSet, HashMap};
+use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use contracts::agent::{ChangedFile, ChangedStatus};
 use rpc::RpcError;
@@ -12,7 +13,118 @@ use super::{Git, failed};
 /// More files than this are not judged: each costs a few git reads.
 pub(super) const JUDGED: usize = 200;
 
+/// What a file's landed state was read from: the repository's HEAD, index and the refs the read
+/// named, and the file itself.
+#[derive(Clone, PartialEq, Eq)]
+struct Stamp(Vec<Option<(SystemTime, u64)>>);
+
+type Entry = (PathBuf, String, Option<String>, String, String);
+
+/// DS9740c: the landed state of each file last judged, bounded by `KEPT`.
+#[derive(Default)]
+pub(super) struct Judged {
+    landed: HashMap<Entry, (Stamp, bool)>,
+    blobs: HashMap<(PathBuf, String), ((SystemTime, u64), String)>,
+    inputs: HashMap<PathBuf, (Stamp, (String, String))>,
+}
+
+impl Judged {
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.landed.len() + self.blobs.len() + self.inputs.len()
+    }
+}
+
+/// More entries than this are dropped at once rather than aged.
+pub(super) const KEPT: usize = 4096;
+
+fn stat(path: &Path) -> Option<(SystemTime, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok()?, meta.len()))
+}
+
+/// The git directory of the checkout `dir` and the one holding its refs.
+fn git_dirs(dir: &Path) -> Option<(PathBuf, PathBuf)> {
+    let dot = dir.join(".git");
+    let git = if dot.is_file() {
+        let text = std::fs::read_to_string(&dot).ok()?;
+        dir.join(text.strip_prefix("gitdir:")?.trim())
+    } else {
+        dot
+    };
+    let common = match std::fs::read_to_string(git.join("commondir")) {
+        Ok(text) => git.join(text.trim()),
+        Err(_) => git.clone(),
+    };
+    Some((git, common))
+}
+
+/// The stamp of the reads a judgment of `dir` makes, none when the folders are not git's to read.
+fn stamp_of(dir: &Path, names: &[&str]) -> Option<Vec<Option<(SystemTime, u64)>>> {
+    let (git, common) = git_dirs(dir)?;
+    let mut stamp = vec![
+        stat(&git.join("HEAD")),
+        stat(&git.join("index")),
+        stat(&common.join("packed-refs")),
+    ];
+    if let Ok(head) = std::fs::read_to_string(git.join("HEAD"))
+        && let Some(branch) = head.strip_prefix("ref:")
+    {
+        stamp.push(stat(&common.join(branch.trim())));
+    }
+    for name in names {
+        for prefix in ["", "refs/", "refs/heads/", "refs/remotes/"] {
+            stamp.push(stat(&common.join(format!("{prefix}{name}"))));
+        }
+    }
+    Some(stamp)
+}
+
 impl Git {
+    /// DS9740c: the id of the working-tree file at `path` read before and not touched since.
+    pub(super) fn kept_blob(&self, dir: &Path, path: &str) -> Option<String> {
+        let now = stat(&dir.join(path))?;
+        let kept = self.landed.lock().ok()?;
+        let (was, blob) = kept.blobs.get(&(dir.to_path_buf(), path.to_owned()))?;
+        (*was == now).then(|| blob.clone())
+    }
+
+    /// DS9740c: keeps `blob`, the id of the file at `path` as it stands now.
+    pub(super) fn keep_blob(&self, dir: &Path, path: &str, blob: &str) {
+        let Some(now) = stat(&dir.join(path)) else {
+            return;
+        };
+        if let Ok(mut kept) = self.landed.lock() {
+            if kept.blobs.len() >= KEPT {
+                kept.blobs.clear();
+            }
+            kept.blobs
+                .insert((dir.to_path_buf(), path.to_owned()), (now, blob.to_owned()));
+        }
+    }
+
+    /// DS9740c: the Base reference and the commits of HEAD and of it, kept while HEAD, the branch
+    /// it names and the reference are as they were read.
+    pub(super) fn kept_inputs(&self, dir: &Path) -> Option<(String, String)> {
+        let kept = self.landed.lock().ok()?;
+        let (stamp, inputs) = kept.inputs.get(dir)?;
+        let now = stamp_of(dir, &[&inputs.0, "origin/HEAD"])?;
+        (stamp.0 == now).then(|| inputs.clone())
+    }
+
+    pub(super) fn keep_inputs(&self, dir: &Path, inputs: &(String, String)) {
+        let Some(stamp) = stamp_of(dir, &[&inputs.0, "origin/HEAD"]) else {
+            return;
+        };
+        if let Ok(mut kept) = self.landed.lock() {
+            if kept.inputs.len() >= KEPT {
+                kept.inputs.clear();
+            }
+            kept.inputs
+                .insert(dir.to_path_buf(), (Stamp(stamp), inputs.clone()));
+        }
+    }
+
     /// The remote-tracking ref the local branch `base` tracks, none for a Base without one.
     pub(super) fn upstream(&self, project: &Path, base: &str) -> Option<String> {
         let name = format!("{base}@{{upstream}}");
@@ -57,8 +169,12 @@ impl Git {
         if files.len() > JUDGED {
             return;
         }
+        let stamp = stamp_of(dir, &[base, upstream]);
         for file in files.iter_mut() {
-            file.landed = self.file_landed(dir, base, end, upstream, &file.path, file.status);
+            let read = |ours: Option<&str>| {
+                self.file_landed(dir, base, end, upstream, (&file.path, file.status), ours)
+            };
+            file.landed = self.kept(dir, base, end, upstream, file, stamp.as_ref(), read);
         }
     }
 
@@ -73,11 +189,97 @@ impl Git {
         if entries.len() > JUDGED {
             return BTreeSet::new();
         }
+        let stamp = stamp_of(dir, &[base, upstream]);
         entries
             .iter()
-            .filter(|(path, status)| self.file_landed(dir, base, None, upstream, path, *status))
+            .filter(|(path, status)| {
+                let read = |ours: Option<&str>| {
+                    self.file_landed(dir, base, None, upstream, (path, *status), ours)
+                };
+                self.kept_path(dir, base, upstream, path, *status, stamp.as_ref(), read)
+            })
             .map(|(path, _)| path.clone())
             .collect()
+    }
+
+    /// DS9740c: `read`'s answer for `file`, kept until HEAD, the index, a ref it named or the file
+    /// itself changes; the file's own blob stands for `hash-object` when the listing has it.
+    #[allow(clippy::too_many_arguments)]
+    fn kept(
+        &self,
+        dir: &Path,
+        base: &str,
+        end: Option<&str>,
+        upstream: &str,
+        file: &ChangedFile,
+        stamp: Option<&Vec<Option<(SystemTime, u64)>>>,
+        read: impl FnOnce(Option<&str>) -> bool,
+    ) -> bool {
+        let ours = if end.is_none() {
+            file.blob.as_deref()
+        } else {
+            None
+        };
+        let entry = (
+            dir.to_path_buf(),
+            base.to_owned(),
+            end.map(str::to_owned),
+            upstream.to_owned(),
+            format!("{:?}:{}", file.status, file.path),
+        );
+        self.keep(entry, dir, &file.path, end.is_none(), stamp, || read(ours))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn kept_path(
+        &self,
+        dir: &Path,
+        base: &str,
+        upstream: &str,
+        path: &str,
+        status: ChangedStatus,
+        stamp: Option<&Vec<Option<(SystemTime, u64)>>>,
+        read: impl FnOnce(Option<&str>) -> bool,
+    ) -> bool {
+        let entry = (
+            dir.to_path_buf(),
+            base.to_owned(),
+            None,
+            upstream.to_owned(),
+            format!("{status:?}:{path}"),
+        );
+        self.keep(entry, dir, path, true, stamp, || read(None))
+    }
+
+    fn keep(
+        &self,
+        entry: Entry,
+        dir: &Path,
+        path: &str,
+        working: bool,
+        stamp: Option<&Vec<Option<(SystemTime, u64)>>>,
+        read: impl FnOnce() -> bool,
+    ) -> bool {
+        let Some(stamp) = stamp else { return read() };
+        let mut stamp = stamp.clone();
+        if working {
+            stamp.push(stat(&dir.join(path)));
+        }
+        let stamp = Stamp(stamp);
+        if let Ok(kept) = self.landed.lock()
+            && let Some((was, landed)) = kept.landed.get(&entry)
+            && *was == stamp
+        {
+            return *landed;
+        }
+        let landed = read();
+        if let Ok(mut kept) = self.landed.lock() {
+            if kept.landed.len() >= KEPT {
+                kept.landed.clear();
+            }
+            kept.landed.insert(entry, (stamp, landed));
+        }
+        landed
     }
 
     fn file_landed(
@@ -86,8 +288,8 @@ impl Git {
         base: &str,
         end: Option<&str>,
         upstream: &str,
-        path: &str,
-        status: ChangedStatus,
+        (path, status): (&str, ChangedStatus),
+        blob: Option<&str>,
     ) -> bool {
         let spec = format!("{upstream}:{path}");
         let theirs = self
@@ -102,7 +304,10 @@ impl Git {
                 dir,
                 &["rev-parse", "--verify", "--quiet", &format!("{end}:{path}")],
             ),
-            None => self.run(dir, &["hash-object", "--", path]),
+            None => match blob {
+                Some(blob) => Ok(blob.to_owned()),
+                None => self.run(dir, &["hash-object", "--", path]),
+            },
         };
         if ours.is_ok_and(|ours| ours == theirs) {
             return true;

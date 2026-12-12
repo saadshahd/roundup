@@ -358,6 +358,6 @@ Observer (policy): `cargo nextest run -p messages -p rup`; exit 0 means every th
 
 Given a send to a receiver whose resume or nudge takes longer than `SETTLE`, when the sender's call is dropped (its connection closes) 1 s after it began, then the resume or nudge still runs to its end and delivers the Message once as B2 says, so the stored Message is not left `pending` until the next idle. A receiver that answers within `SETTLE` still gets its delivered Message in the answer (B9724(a)). Test: `b9752_a_sender_that_hangs_up_does_not_cancel_the_resume` in `crates/messages/src/tests/`, a receiver whose resume holds past `SETTLE` on the fake clock, the send future dropped at 1 s, the clock then advanced until the resume ends and the Message `delivered` once. Proof that B9724(a) holds: `b9724_a_send_answers_before_the_receivers_resume_finishes` stays green.
 
-Checks on main. 1. `crates/messages/src/send.rs`, `send_message_with`: the `delivery` future is awaited under `SETTLE` and spawned only after it times out, so a drop inside `SETTLE` cancels it.
+Checks on main. 1. `crates/messages/src/send.rs`, `send_message_with`: `delivery` runs in the sender's task under `SETTLE`, and a `Handoff` guard spawns the unfinished rest when the call is dropped or `SETTLE` elapses.
 
 Observer (policy): `cargo nextest run -p messages`; exit 0 means the then-clause holds, exit 1 names the failing test.
