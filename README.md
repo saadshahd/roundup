@@ -2,7 +2,7 @@
 
 # A Mac space for the coding agents you already run
 
-roundup writes no code. Claude Code, Codex and OpenCode do the work in their own terminals; roundup brings you the next one that needs you, when you have capacity. No tab-checking.
+roundup writes no code. Claude Code, Codex, OpenCode and Antigravity (agy) do the work in their own terminals; roundup brings you the next one that needs you, when you have capacity. No tab-checking.
 
 https://github.com/user-attachments/assets/c8faabfe-e099-4466-b145-775dad02394f
 
@@ -14,7 +14,7 @@ Needs macOS on Apple Silicon and Claude Code. The script also installs herdr-cor
 
 ## Who it is for
 
-- You run two or more terminal coding agents at once: Claude Code, Codex, OpenCode.
+- You run two or more terminal coding agents at once: Claude Code, Codex, OpenCode, Antigravity (agy).
 - You are tired of tab-hunting to find the one that is waiting on you.
 - You want the agents to wait for you, not interrupt you.
 
