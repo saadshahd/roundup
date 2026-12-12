@@ -8,7 +8,7 @@ import { copy } from "./copy";
 import type { NodeRow } from "./layout";
 
 /** The slots an Agent row holds before its run slot, so the Extension's mark lands in the same column. */
-const SLOTS_BEFORE = ["report", "todos", "changes", "restart"] as const;
+const SLOTS_BEFORE = ["todos", "changes", "restart"] as const;
 
 type Extension = Extract<RailNode, { kind: "extension" }>;
 
