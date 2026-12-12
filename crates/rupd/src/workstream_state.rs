@@ -73,6 +73,7 @@ pub(crate) fn present(
     counts: &HashMap<String, u32>,
     stalled: &HashSet<String>,
     messages: Option<&Arc<messages::Messages>>,
+    knocks: &BTreeMap<String, String>,
 ) {
     for node in nodes.iter_mut() {
         // DCL1: the cause rides the Agent's row and, through its Door, the Workstream's.
@@ -83,6 +84,7 @@ pub(crate) fn present(
             .copied()
             .filter(|n| *n > 0 && ended);
         let stall = stalled.contains(&node.base.id);
+        let knock = knocks.get(&node.base.id);
         if let Some(door) = node.door_mut() {
             door.unreachable = cause.map(str::to_owned);
         }
@@ -91,14 +93,29 @@ pub(crate) fn present(
             if stall && let Some(status) = workstream.door.status.as_mut() {
                 status.label = agents::STALLED.into();
             }
+            // SH22: the waiting Knock's login is the reason; no other alert is raised.
+            if let Some(login) = knock
+                && let Some(status) = workstream.door.status.as_mut()
+            {
+                status.kind = Kind::NeedsYou;
+                status.label = format!("@{login} knocks");
+            }
         }
     }
     derive(nodes, stalled);
 }
 
 /// U6243a: what the App was last told of each row's derived values.
-pub(crate) type Told =
-    BTreeMap<String, (Option<WorkstreamState>, Option<u32>, Option<String>, bool)>;
+pub(crate) type Told = BTreeMap<
+    String,
+    (
+        Option<WorkstreamState>,
+        Option<u32>,
+        Option<String>,
+        bool,
+        bool,
+    ),
+>;
 
 /// U6243a: the derived values of a presented Rail.
 pub(crate) fn told_of(nodes: &[RailNode]) -> Told {
@@ -114,17 +131,19 @@ pub(crate) fn told_of(nodes: &[RailNode]) -> Told {
                     n.workstream().and_then(|w| w.waiting),
                     n.door().and_then(|d| d.unreachable.clone()),
                     stalled,
+                    n.status().is_some_and(|s| s.label.ends_with(" knocks")),
                 ),
             )
         })
         .collect()
 }
 
-/// U6243a: the last told values, and a recheck for the one change that sends no event: a hook that
+/// U6243a: the last told values, the login of each Workstream's waiting Knock (SH22), and a recheck for the one change that sends no event: a hook that
 /// leaves a status as it was but clears a stall.
 #[derive(Default)]
 pub(crate) struct Tell {
     pub(crate) told: Mutex<Told>,
+    pub(crate) knocks: Mutex<BTreeMap<String, String>>,
     pub(crate) recheck: tokio::sync::Notify,
 }
 
@@ -153,17 +172,20 @@ pub(crate) struct Inputs {
     revisions: [u64; 2],
     stalled: HashSet<String>,
     failures: HashMap<String, &'static str>,
+    knocks: BTreeMap<String, String>,
 }
 
 fn inputs(
     reader: &crate::digest::Reader,
     messages: &OnceLock<Arc<messages::Messages>>,
     agents: &agents::Agents,
+    knocks: &Mutex<BTreeMap<String, String>>,
 ) -> Option<Inputs> {
     Some(Inputs {
         revisions: reader.revisions()?,
         stalled: agents.stalled(crate::facts::STALL_MS),
         failures: messages.get()?.delivery_failures(),
+        knocks: knocks.lock().clone(),
     })
 }
 
@@ -172,6 +194,7 @@ async fn presented_now(
     reader: &crate::digest::Reader,
     messages: &OnceLock<Arc<messages::Messages>>,
     agents: &agents::Agents,
+    knocks: &BTreeMap<String, String>,
 ) -> Option<Vec<RailNode>> {
     let mut nodes = reader.rail().await.ok()?;
     let counts = match messages.get() {
@@ -183,6 +206,7 @@ async fn presented_now(
         &counts,
         &agents.stalled(crate::facts::STALL_MS),
         messages.get(),
+        knocks,
     );
     Some(nodes)
 }
@@ -191,8 +215,9 @@ async fn derived_now(
     reader: &crate::digest::Reader,
     messages: &OnceLock<Arc<messages::Messages>>,
     agents: &agents::Agents,
+    knocks: &BTreeMap<String, String>,
 ) -> Option<Told> {
-    presented_now(reader, messages, agents)
+    presented_now(reader, messages, agents, knocks)
         .await
         .map(|nodes| told_of(&nodes))
 }
@@ -208,8 +233,9 @@ pub(crate) async fn tell_changes(
     tell: Arc<Tell>,
     mut events: rpc::Live,
 ) {
-    let mut last = inputs(&reader, &messages, &agents);
-    if let Some(now) = derived_now(&reader, &messages, &agents).await {
+    let mut last = inputs(&reader, &messages, &agents, &tell.knocks);
+    let knocks = tell.knocks.lock().clone();
+    if let Some(now) = derived_now(&reader, &messages, &agents, &knocks).await {
         *tell.told.lock() = now;
     }
     let mut timer =
@@ -242,12 +268,13 @@ pub(crate) async fn tell_once(
     last: &mut Option<Inputs>,
 ) {
     let _busy = rpc::busy::pass("tell_changes");
-    let read = inputs(reader, messages, agents);
+    let read = inputs(reader, messages, agents, &tell.knocks);
     if read.is_some() && read == *last {
         return;
     }
     *last = read;
-    let Some(nodes) = presented_now(reader, messages, agents).await else {
+    let knocks = tell.knocks.lock().clone();
+    let Some(nodes) = presented_now(reader, messages, agents, &knocks).await else {
         *last = None;
         return;
     };
