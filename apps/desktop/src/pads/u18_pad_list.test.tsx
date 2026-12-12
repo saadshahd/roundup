@@ -12,7 +12,6 @@ import { agent, USER, workstream } from "../testing/nodes";
 afterEach(cleanup);
 
 describe("u18 list and ownership", () => {
-  // u3736_pads_group_by_home_once_each replaces the simple name-list proof.
   it("u18_pad_changed_for_a_new_pad_refetches_pad_list_after_pad_get_and_logs_no_touch", async () => {
     const { app, state, calls } = await openShelf([padOf("auth-notes", AGENT)]);
     await screen.findByText("auth-notes");
@@ -72,55 +71,20 @@ describe("u18 list and ownership", () => {
   // Rule 10: u20_an_older_pad_get_reply_that_arrives_late_never_wins proves a late older reply never wins.
 });
 
-it("u3736_pads_group_by_home_once_each", async () => {
-  const { app, connected } = await openShelf([
-    { ...padOf("alpha", USER), home: "w1" },
-    { ...padOf("Beta", AGENT), home: "w1" },
-    { ...padOf("Elsewhere", AGENT), home: "w2" },
-    padOf("Root", AGENT),
-  ]);
-
-  const tree = [workstream("w2", { name: "Second", order: 0 }), workstream("w1", { name: "First", order: 1 }), workstream("empty", { order: 2 }), agent("maker", "done", "stopped", { parent: "w1" })];
-  app.handlers["rail.tree"] = () => tree;
-  // pad.list already guarantees P3 order; this connected observer checks that grouping keeps it.
-  await connected.rail.refresh();
-  app.emit({ actor: USER, name: "pad.changed", data: { name: "alpha" } });
-  const membership = () => [...document.querySelectorAll('.pads-tab [data-shelf-group]')].map(group => [group.getAttribute("data-shelf-group"), [...group.querySelectorAll("[data-pad]")].map(row => row.getAttribute("data-pad"))]);
-  const expected = [["w2", ["Elsewhere"]], ["w1", ["alpha", "Beta"]], ["unassigned", ["Root"]]];
-  await waitFor(() => expect(membership()).toEqual(expected));
-
-  for (const selection of ["maker", "w2", null]) {
-    connected.rail.select(selection);
-    expect(membership()).toEqual(expected);
-  }
-
-  const control = document.querySelector('[data-shelf-group="w1"] .shelf-group-control')!;
-  fireEvent.click(control);
-  await waitFor(() => expect(control.getAttribute("aria-expanded")).toBe("false"));
-  app.emit({ actor: USER, name: "pad.changed", data: { name: "alpha" } });
-  await waitFor(() => expect(app.calls.filter(call => call.method === "pad.get")).toHaveLength(2));
-  expect(control.getAttribute("aria-expanded")).toBe("false");
-});
-
-it("u3736_pad_home_events_refresh_groups", async () => {
+// PA5 retired U3736's Home groups; the Home name a row shows (PA6) still follows the Rail and a move.
+it("pa6_a_pad_row_names_its_current_workstream", async () => {
   const { app, connected, state } = await openShelf([{ ...padOf("notes", AGENT), home: "w1" }]);
-  let tree = [workstream("w1", { name: "Original" }), workstream("w2", { name: "Destination", order: 1 }), agent("maker", "working", "editing", { parent: "w1" })];
+  const [original, renamed, destination] = ["Original", "Renamed", "Destination"];
+  let tree = [workstream("w1", { name: original }), workstream("w2", { name: destination, order: 1 }), agent("maker", "working", "editing", { parent: "w1" })];
   app.handlers["rail.tree"] = () => tree;
   await connected.rail.refresh();
-  await screen.findByText("Original");
+  const home = () => document.querySelector('[data-pad="notes"] .pads-row-meta')?.textContent;
+  await waitFor(() => expect(home()).toBe(original));
 
-  for (const maker of [agent("maker", "working", "editing", { name: "Renamed maker", parent: "w2" }), agent("maker", "done", "stopped", { parent: "w2" })]) {
-    tree = [tree[0]!, tree[1]!, maker];
-    await connected.rail.refresh();
-    expect(document.querySelector('[data-pad="notes"]')?.closest('[data-shelf-group]')?.getAttribute('data-shelf-group')).toBe("w1");
-  }
-
-  tree = [workstream("w1", { name: "Renamed" }), tree[1]!];
+  tree = [workstream("w1", { name: renamed }), tree[1]!];
   app.emit({ actor: USER, name: "rail.changed" });
-  await screen.findByText("Renamed");
-  expect(document.querySelector('[data-pad="notes"]')?.closest('[data-shelf-group]')?.getAttribute('data-shelf-group')).toBe("w1");
+  await waitFor(() => expect(home()).toBe(renamed));
   state.pads = [{ ...state.pads[0]!, home: "w2" }];
   app.emit({ actor: USER, name: "pad.changed", data: { name: "notes" } });
-  await waitFor(() => expect(document.querySelector('[data-pad="notes"]')?.closest('[data-shelf-group]')?.getAttribute('data-shelf-group')).toBe("w2"));
-  expect(document.querySelector('[data-shelf-group="w1"]')).toBeNull();
+  await waitFor(() => expect(home()).toBe(destination));
 });

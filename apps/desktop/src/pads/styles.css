@@ -716,64 +716,73 @@ li[aria-selected="true"] svg {
   mask-image: linear-gradient(to bottom, var(--ground) calc(100% - var(--space-6)), var(--transparent));
 }
 
-/* U7499a: one dot slot before the age on every row above the folds, so the dots line up down the list. */
-.pad-mark-slot {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-1);
-  margin-inline-start: var(--space-2);
+/* PA5: the For you section and its rows. */
+.pads-section-title {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--grey);
+  font-size: var(--text-caption);
+  font-weight: 500;
 }
 
-.pad-mark[data-mark="changed"] {
-  color: var(--amber);
+.pads-nothing {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--grey);
 }
 
-/* U7499a: the fold row is a flex row, not `.rail-fold`'s two-column grid: its label starts where the Pad names do (the Pad row's leading padding, then an empty Glyph slot and the row gap) and the chevron trails on the same line. */
-.pad-fold {
-  position: relative;
-  min-height: var(--space-6);
+.pads-need-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-3);
   width: 100%;
   box-sizing: border-box;
-  padding-inline: var(--space-1) var(--rail-edge, var(--space-3));
+  padding: var(--space-2) var(--space-3);
+  text-align: start;
+}
+
+.pads-need-chip {
+  flex: none;
+  padding-inline: var(--space-2);
+  border: var(--hairline-width) solid var(--form-border);
+  border-radius: var(--radius-chip);
+  color: var(--amber);
+  font-size: var(--text-caption);
+}
+
+.pads-need-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pads-need-text .shelf-meta,
+.pads-row-meta {
+  color: var(--grey);
+  font-size: var(--text-caption);
+}
+
+/* PA6: the count line keeps its place whether the search is open or not. */
+.pads-count-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  min-height: var(--space-6);
+  padding-inline: var(--space-3);
   color: var(--grey);
   text-align: start;
 }
 
-/* U7637a: the fold row's stem runs the lower half of the row, to meet the first elbow below. */
-.pad-fold .tree-stem {
-  top: var(--tree-mid);
-}
-
-.pad-fold:hover {
+.pads-count-line:hover {
   color: var(--text);
 }
 
-.pad-fold-content {
-  display: flex;
-  flex: 1;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.pad-fold-content::before {
-  content: "";
-  flex: none;
-  width: var(--space-4);
-}
-
-.pad-fold svg {
-  flex: none;
-  transition: transform var(--duration-instant) var(--easing-out);
-}
-
-.pad-fold[aria-expanded="true"] svg {
-  transform: rotate(90deg);
+.pads-search {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
 }
 
 /* U7706a: the lines changed since the user read the Pad, in place of the editor. */

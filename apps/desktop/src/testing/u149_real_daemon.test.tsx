@@ -9,7 +9,6 @@ import { fakeEmulators } from "../terminal/paneHarness";
 import { createFakeApp } from "./fakeApp";
 import { padHandlers } from "./stores";
 import { workstream } from "./nodes";
-import { showShelfTab } from "./shelfTabs";
 
 afterEach(() => {
   cleanup();
@@ -47,23 +46,7 @@ describe("u148, u149 the open Drawer renders stored blocks", () => {
     Object.assign(app.handlers, padHandlers(state, () => {}));
     render(() => <App app={app} reducedMotion={() => false} clock={Date.now} createEmulator={fakeEmulators().factory} />);
     await screen.findByRole("tablist", { name: "Bench" }, { timeout: 20_000 });
-    await showEverythingInApp(/scope/);
-    showShelfTab("Pads");
-
-    const group = await waitFor(() => {
-      const branch = document.querySelector('[data-shelf-group="unassigned"] .shelf-group-control');
-
-      expect(branch).not.toBeNull();
-
-      return branch!;
-    });
-
-    if (group.getAttribute("aria-expanded") === "false") fireEvent.click(group);
-
-    // The 1970 Pad is idle, so it sits in the closed fold (U7499a).
-    for (const fold of await waitFor(() => { const folds = document.querySelectorAll<HTMLElement>(".pad-fold"); expect(folds.length).toBeGreaterThan(0);
-
- return folds; })) fireEvent.click(fold);
+    await showEverythingInApp(/scope/, "Pads");
     const row = await screen.findByRole("button", { name: "sketch" }, { timeout: 20_000 });
     row.focus();
     fireEvent.keyDown(row, { key: "Enter", code: "Enter" });

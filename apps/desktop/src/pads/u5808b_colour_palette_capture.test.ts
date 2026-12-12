@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { shelfBrowser } from "../shelf/u371Browser";
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 import type { Checks } from "../testing/checks";
 import { editWalk } from "./editWalkBrowser";
 
@@ -36,8 +37,8 @@ it("u5808b_colour_palette_capture", { retry: 0, timeout: 180000 }, async () => {
   await browser("set", "media", "dark");
   await browser("wait", "--fn", "innerWidth === 1512 && innerHeight === 950 && matchMedia('(prefers-color-scheme: dark)').matches");
   await evaluate(`(async () => { await window.__fake.app.rpc('pad.create', ${JSON.stringify({ name: title, text: source })}); document.querySelector('#shelf-tab-pads').click(); return true; })()`);
-  await browser("wait", "[data-shelf-group=unassigned]");
-  await evaluate(`(() => { const group = document.querySelector('[data-shelf-group=unassigned] .shelf-group-control'); if (group?.getAttribute('aria-expanded') === 'false') group.click(); return true; })()`);
+  await browser("wait", ".pads-count-line");
+  await evaluate(openPadsSearch);
   await browser("wait", ".pad-name");
   await evaluate(`(() => { [...document.querySelectorAll('.pad-name')].find(row => row.textContent === ${JSON.stringify(title)}).focus(); return true; })()`);
   await browser("press", "Enter");

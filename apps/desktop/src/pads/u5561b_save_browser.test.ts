@@ -16,7 +16,7 @@ it("u5561b_failed_save_keeps_the_edited_agent_details", { retry: 0, timeout: 90_
   await read(`window.__fake.app.rpc('pad.write', ${JSON.stringify({ name: "pad-3", text: failureSource })})`);
 
   if (await read("document.querySelector('#shelf-tab-pads').getAttribute('aria-expanded') !== 'true'")) await browser("click", "#shelf-tab-pads");
-  await wait("!!document.querySelector('.pad-name')");
+  await wait("!!document.querySelector('.pads-count-line')");
   await openPad("!!document.querySelector('details[data-pad-agents]')");
   await browser("click", "details[data-pad-agents] summary");
   await wait("document.querySelector('details[data-pad-agents]').open");
@@ -53,7 +53,7 @@ it("u5561b_block_menu_inserts_two_labelled_toggles", { retry: 0, timeout: 120_00
   await read("window.__fake.app.rpc('pad.write', {name:'pad-3', text:'Between.'})");
 
   if (await read("document.querySelector('#shelf-tab-pads').getAttribute('aria-expanded') !== 'true'")) await browser("click", "#shelf-tab-pads");
-  await wait("!!document.querySelector('.pad-name')");
+  await wait("!!document.querySelector('.pads-count-line')");
   await openPad("!!document.querySelector('.ProseMirror')");
 
   for (const [label, body] of [["Before", "First evidence."], ["After", "Second evidence."]] as const) {

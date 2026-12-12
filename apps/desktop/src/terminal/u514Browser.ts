@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { expect } from "vitest";
 import { browser, read, url, wait } from "../ui/tabsBrowser";
 import { editSteps } from "../pads/editWalkBrowser";
+import { openPadsSearch } from "../testing/padsSearch";
 
 // Every observer of these selection clauses measures in this viewport.
 export const setViewport = async () => { await browser("set", "viewport", "1512", "950"); };
@@ -29,6 +30,18 @@ export const app = async (base = false, mac = false, items = true, renderer = "d
     ["wait", "--fn", items ? "!!document.querySelector('.shelf-tabs')" : "!!document.querySelector('.rail-row') && !!document.querySelector('.terminal-new')"]
   );
 };
+
+/** Opens the Pads tab, its search (PA6) and the named Pad's editor with the keyboard. */
+export const openPadSteps = (name: string) => [
+  ["click", "#shelf-tab-pads"],
+  ["wait", "--fn", "document.querySelector('#shelf-tab-pads')?.getAttribute('aria-selected') === 'true'"],
+  ["wait", "--fn", "!!document.querySelector('.pads-tab .pads-count-line')"],
+  ["eval", openPadsSearch],
+  ["wait", "--fn", `document.querySelector('[data-pad=${name}] .pad-name')?.textContent === '${name}'`],
+  ["eval", `document.querySelector('[data-pad=${name}] .pad-name').focus()`],
+  ["wait", "--fn", "document.activeElement?.matches('.pad-name')"],
+  ["press", "Enter"],
+];
 
 export const selectRow = async (id: string) => {
   await batch(
@@ -135,14 +148,7 @@ export const editor = async (kind: typeof editorKinds[number] | "pad-source" | "
     await browser("eval", `window.__fake.app.rpc('pad.write', { name: 'pad-3', text: ${JSON.stringify(source)} })`);
     await selectRow("payments");
     await batch(
-      ["click", "#shelf-tab-pads"],
-      ["wait", "--fn", "document.querySelector('#shelf-tab-pads')?.getAttribute('aria-selected') === 'true'"],
-      ["wait", "--fn", "document.querySelector('.pads-tab [data-shelf-group=unassigned] .shelf-group-control')?.checkVisibility()"],
-    ["eval", "document.querySelector('.pads-tab [data-shelf-group=unassigned] .shelf-group-control[aria-expanded=false]')?.click()"],
-      ["wait", "--fn", "document.querySelector('[data-pad=pad-3] .pad-name')?.textContent === 'pad-3'"],
-      ["eval", "document.querySelector('[data-pad=pad-3] .pad-name').focus()"],
-      ["wait", "--fn", "document.activeElement?.matches('.pad-name')"],
-      ["press", "Enter"],
+      ...openPadSteps("pad-3"),
       ...editSteps
     );
     selector = ".ProseMirror";

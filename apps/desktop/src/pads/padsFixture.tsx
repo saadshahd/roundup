@@ -76,7 +76,7 @@ export const deferred = <T,>(): Deferred<T> => {
 const reloaded = new WeakMap<FakeApp, () => Promise<void>>();
 
 /** The Shelf and the Drawer over a fake Daemon whose Pads are `state.pads`, with `AGENT` off the Rail unless `onRail`; `state.history` answers `provenance.history`. */
-export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false, project = "/p", reading: { now?: number; read?: Record<string, string> | null; wrap?: (app: ReturnType<typeof createFakeApp>) => void } = {}) => {
+export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false, project = "/p", reading: { now?: number; read?: Record<string, string> | null; search?: boolean; wrap?: (app: ReturnType<typeof createFakeApp>) => void } = {}) => {
   if (!keepDrafts) localStorage.removeItem(`roundup:drafts:${project}`);
 
   // An empty read record: the Pads are unread, so they list above the folds (U7499b); only the first list of a Project with no record counts them read.
@@ -132,14 +132,15 @@ export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false,
     return <DisplayClockContext value={now.subscribe}><ToastHost><ConnectedProjectContext value={connected}><Content /></ConnectedProjectContext></ToastHost></DisplayClockContext>;
   });
 
-  // Folded Pads draw no row, so a test that folds Pads waits for the group instead.
-  if (reading.read === undefined) await waitFor(() => expect(document.querySelectorAll("[data-shelf-row]")).toHaveLength(pads.length));
-  else await waitFor(() => expect(document.querySelector('[data-shelf-group="unassigned"]')).not.toBeNull());
-  const disclosure = document.querySelector<HTMLElement>('[data-shelf-group="unassigned"] .shelf-group-control');
+  await waitFor(() => expect(document.querySelector(".pads-count-line")).not.toBeNull());
 
-  if (disclosure?.getAttribute("aria-expanded") === "false") {
-    fireEvent.click(disclosure);
-    await waitFor(() => expect(disclosure.closest("[data-shelf-group]")?.querySelector(".shelf-group-body")?.hasAttribute("hidden")).toBe(false));
+  // The Pads tab lists no other Pad until its search opens (PA6).
+  if (reading.search !== false) {
+    fireEvent.click(document.querySelector<HTMLElement>(".pads-count-line")!);
+    await waitFor(() => expect(document.querySelectorAll("[data-shelf-row]")).toHaveLength(pads.filter(pad => !pad.need).length));
+  } else {
+    await waitFor(() => expect(app.calls.some(call => call.method === "pad.list")).toBe(true));
+    await reloaded.get(app)?.();
   }
 
   return {
@@ -170,18 +171,18 @@ const trackEditors = () => {
   };
 };
 
-/** The `.pad-name` button of the listed Pad `name`. A Pad the user has read sits in a closed fold (U7499a); opening the folds lists it, and the list redraws its rows once more before it settles. */
+/** The `.pad-name` button of the listed Pad `name`. A Pad that needs no one lists only under the count line's search (PA5); opening it lists it, and the list redraws its rows once more before it settles. */
 export const findPadRow = async (name: string) => {
   const find = () => [...document.querySelectorAll<HTMLButtonElement>(".pad-name")].find(row => row.textContent === name);
-  const opened = new Set<Element>();
 
   const listed = () => waitFor(() => {
-    for (const fold of document.querySelectorAll<HTMLElement>('.pad-fold[aria-expanded="false"]')) if (!opened.has(fold)) { opened.add(fold); fireEvent.click(fold); }
+    const line = document.querySelector<HTMLElement>('.pads-count-line[aria-expanded="false"]');
+
+    if (!find() && line) fireEvent.click(line);
 
     expect(find()).toBeDefined();
   });
 
-  // A Pad the Drawer just left moves to its fold a tick after the row is first found, so the list is read again once it has settled.
   await listed();
   await new Promise(resolve => setTimeout(resolve));
   await listed();

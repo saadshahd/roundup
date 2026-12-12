@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 import { openLane } from "../todos/laneBrowser";
 import type { LaneBrowser } from "../todos/laneBrowser";
 import { editWalk } from "../pads/editWalkBrowser";
@@ -154,7 +155,12 @@ it.concurrent.each(cases)(
 
     for (const shelf of [true, false]) {
       await lane.evaluate(`(() => { const tab = document.querySelector('#shelf-tab-${kind === "pad" ? "pads" : "todos"}'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); })()`);
-      await lane.evaluate(clickEach(".shelf .shelf-group-control[aria-expanded=false]"));
+
+      if (kind === "pad") {
+        await lane.until("!!document.querySelector('.pads-count-line')");
+        await lane.evaluate(openPadsSearch);
+      } else await lane.evaluate(clickEach(".shelf .shelf-group-control[aria-expanded=false]"));
+
       const row = kind === "pad" ? ".shelf .pad-name" : ".shelf .todo-row-button";
       await lane.browser("wait", row);
       await shot(`${shelf}-before`);

@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { openLane, type LaneBrowser } from "../todos/laneBrowser";
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 
 let lane: LaneBrowser;
 
@@ -21,12 +22,14 @@ beforeAll(async () => {
   await lane.browser("set", "media", "dark");
   await lane.until(`!!document.querySelector("#shelf-tab-pads")`);
   await lane.evaluate(`(() => { const tab = document.querySelector('#shelf-tab-pads'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); return true; })()`);
+  await lane.until(`!!document.querySelector('.pads-count-line')`);
+  await lane.evaluate(openPadsSearch);
   await lane.until(`!!document.querySelector('.pads-tab [data-pad="pad-0"]')`);
 }, 180_000);
 
 afterAll(async () => { await lane?.close(); });
 
-it("u3736_home_moves_regroup_the_same_pad_without_assignment", async () => {
+it("u3736_home_moves_keep_the_same_pad_without_assignment", async () => {
   const dir = captureDir("U3736");
   const home = await lane.evaluate<string>(`window.__fake.app.rpc('rail.tree').then(nodes => nodes.find(node => node.kind === 'workstream').id)`);
   const homes = await lane.evaluate<string[]>(`window.__fake.app.rpc('rail.tree').then(nodes => nodes.filter(node => node.kind === 'workstream').slice(0, 3).map(node => node.id))`);
@@ -38,7 +41,6 @@ it("u3736_home_moves_regroup_the_same_pad_without_assignment", async () => {
   })()`);
   const pad = await lane.evaluate<{ incarnation: string; text: string }>(`window.__fake.app.rpc('pad.read', {name:'pad-0'})`);
   await lane.evaluate(`window.__fake.app.rpc('pad.move', {name:'pad-0',home:${JSON.stringify(home)}})`);
-  await lane.until(`document.querySelector('.pads-tab [data-pad="pad-0"]')?.closest('[data-shelf-group]')?.dataset.shelfGroup === ${JSON.stringify(home)}`);
   expect(await lane.evaluate(`window.__fake.app.rpc('pad.read', {name:'pad-0'}).then(pad => ({incarnation:pad.incarnation,text:pad.text}))`)).toEqual(pad && { incarnation: pad.incarnation, text: pad.text });
   await lane.evaluate(`window.__fake.failNext(-32003, 'Taken; rename', 'pad.create')`);
   await lane.browser("click", "button[aria-label='Add Pad']");

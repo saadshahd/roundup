@@ -3,6 +3,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 import { shelfBrowser } from "../shelf/u371Browser";
 import { editWalk } from "./editWalkBrowser";
 
@@ -83,8 +84,8 @@ it.skipIf(typographyOutputs.length > 0 || Boolean(captureDir("U5705"))).each([[1
     document.querySelector('#shelf-tab-pads').click();
     return true;
   })()`);
-  await browser("wait", "[data-shelf-group=unassigned]");
-  await evaluate(`(() => { const group = document.querySelector('[data-shelf-group=unassigned] .shelf-group-control'); if (group?.getAttribute('aria-expanded') === 'false') group.click(); return true; })()`);
+  await browser("wait", ".pads-count-line");
+  await evaluate(openPadsSearch);
   await browser("wait", ".pad-name");
   await evaluate(`(() => { document.querySelector(${JSON.stringify('.pads-tab [data-pad=' + JSON.stringify(name) + '] .pad-name')}).focus(); return true; })()`);
   await browser("press", "Enter");
@@ -224,8 +225,8 @@ it.skipIf(typographyOutputs.length === 0).each([{ name: "owner", text: ownerSamp
 
   await openShelf("tree-40", 288, 320, 1512, "dark");
   await evaluate(`(async () => { await window.__fake.app.rpc('pad.create', ${JSON.stringify({ name: fixture.name, text: fixture.text })}); document.querySelector('#shelf-tab-pads').click(); return true; })()`);
-  await browser("wait", "[data-shelf-group=unassigned]");
-  await evaluate(`(() => { const group = document.querySelector('[data-shelf-group=unassigned] .shelf-group-control'); if (group?.getAttribute('aria-expanded') === 'false') group.click(); return true; })()`);
+  await browser("wait", ".pads-count-line");
+  await evaluate(openPadsSearch);
   await browser("wait", ".pad-name");
   await evaluate(`(() => { document.querySelector(${JSON.stringify('.pads-tab [data-pad=' + JSON.stringify(fixture.name) + '] .pad-name')}).focus(); return true; })()`);
   await browser("press", "Enter");
@@ -313,8 +314,8 @@ it.skipIf(typographyOutputs.length === 0)("u5574b_empty_document_remains_editabl
   await browser("set", "viewport", "1512", "950");
   await settle();
   await evaluate(`(async () => { await window.__fake.app.rpc('pad.create', ${JSON.stringify({ name: "rhythm-probe", text: structureSample })}); document.querySelector('#shelf-tab-pads').click(); return true; })()`);
-  await browser("wait", "[data-shelf-group=unassigned]");
-  await evaluate(`(() => { const group = document.querySelector('[data-shelf-group=unassigned] .shelf-group-control'); if (group?.getAttribute('aria-expanded') === 'false') group.click(); return true; })()`);
+  await browser("wait", ".pads-count-line");
+  await evaluate(openPadsSearch);
   await browser("wait", ".pad-name");
   await evaluate(`(() => { document.querySelector('.pads-tab [data-pad="rhythm-probe"] .pad-name').focus(); return true; })()`);
   await browser("press", "Enter");
@@ -405,6 +406,7 @@ it.skipIf(typographyOutputs.length === 0)("u5574b_empty_document_remains_editabl
   await browser("click", ".drawer .close");
   await settle();
   await evaluate(`(async () => { await window.__fake.app.rpc('pad.create', {name:'empty-rhythm',text:''}); return true; })()`);
+  await evaluate(openPadsSearch);
   await browser("wait", "--fn", "[...document.querySelectorAll('.pad-name')].some(row => row.textContent === 'empty-rhythm')");
   await evaluate("document.querySelector('.pads-tab [data-pad=\"empty-rhythm\"] .pad-name').focus(); true");
   await browser("press", "Enter");
@@ -486,8 +488,8 @@ it.skipIf(!todoWidthOutput)("u5705_observe_nonempty_todo_and_pad_reading_columns
   await browser("click", ".drawer .close");
   await settle();
   await browser("click", "#shelf-tab-pads");
-  await browser("wait", '[data-shelf-group="unassigned"]');
-  await evaluate(`(() => { const group = document.querySelector('[data-shelf-group="unassigned"] .shelf-group-control'); if (group?.getAttribute('aria-expanded') === 'false') group.click(); return true; })()`);
+  await browser("wait", ".pads-count-line");
+  await evaluate(openPadsSearch);
   await browser("wait", ".pad-name");
   await evaluate("document.querySelector('.pads-tab [data-pad=\"Reading review\"] .pad-name').focus(); true");
   await browser("press", "Enter");
@@ -539,9 +541,8 @@ it.each(["plus", "slash"].flatMap(entry => [false, true].map(afterPad => ({ entr
 
     if (afterPad) {
       await browser("click", "#shelf-tab-pads");
-      await browser("wait", '.pads-tab [data-shelf-group=unassigned] .shelf-group-control');
-
-      if (await evaluate("document.querySelector('.pads-tab [data-shelf-group=unassigned] .shelf-group-control').getAttribute('aria-expanded') === 'false'")) await browser("click", '.pads-tab [data-shelf-group=unassigned] .shelf-group-control');
+      await browser("wait", ".pads-count-line");
+      await evaluate(openPadsSearch);
       await browser("wait", ".pad-name");
       await settle();
       await browser("focus", ".pad-name");

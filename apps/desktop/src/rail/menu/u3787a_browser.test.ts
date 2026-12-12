@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { openLane, type LaneBrowser } from "../../todos/laneBrowser";
 import { captureDir } from "../../testing/captures";
+import { openPadsSearch } from "../../testing/padsSearch";
 
 let lane: LaneBrowser;
 
@@ -90,13 +91,8 @@ it("u3787a_quiet_deletion_keeps_the_lists_and_drawers_reachable", async () => {
         [...document.querySelectorAll('.shelf-tab')].find(tab => tab.textContent.includes('Pads')).click();
         return true;
       })()`);
-      await lane.until("!![...document.querySelectorAll('.pads-tab .pad-name')].find(row => row.textContent.includes('Chosen Pad'))");
-      await lane.evaluate(`(() => {
-        for (const control of document.querySelectorAll('.pads-tab [data-shelf-group] .shelf-group-control')) {
-          if (control.closest('[role="treeitem"]')?.getAttribute('aria-expanded') === 'false') control.click();
-        }
-        return true;
-      })()`);
+      await lane.until("!!document.querySelector('.pads-tab .pads-count-line')");
+      await lane.evaluate(openPadsSearch);
       await lane.until("[...document.querySelectorAll('.pads-tab .pad-name')].some(row => row.textContent.includes('Chosen Pad') && row.getClientRects().length > 0)");
       await lane.evaluate(`(() => {
         const row=[...document.querySelectorAll('.pads-tab .pad-name')].find(row => row.textContent.includes('Chosen Pad'));

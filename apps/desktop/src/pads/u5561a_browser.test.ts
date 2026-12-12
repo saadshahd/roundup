@@ -11,7 +11,7 @@ it("u5561a_pad_disclosure_toggles_without_writing", { retry: 0, timeout: 90_000 
   await read(`window.__fake.app.rpc('pad.write', ${JSON.stringify({ name: "pad-3", text: source })})`);
 
   if (await read("document.querySelector('#shelf-tab-pads').getAttribute('aria-expanded') !== 'true'")) await browser("click", "#shelf-tab-pads");
-  await wait("!!document.querySelector('.pad-name')");
+  await wait("!!document.querySelector('.pads-count-line')");
   await openPad("!!document.querySelector('details[data-pad-agents] summary')");
   const count = await read<number>("window.__fake.app.calls.filter(call => call.method === 'pad.write').length");
   const section = "details[data-pad-agents]";

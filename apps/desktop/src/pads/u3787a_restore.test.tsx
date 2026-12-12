@@ -5,7 +5,6 @@ import { showEverythingInApp } from "../testing/showEverything";
 import { menuProbe, projectMenu } from "../testing/menuProbe";
 import { Todos } from "../todos/Todos";
 import { Pads } from "./Pads";
-import { padReadStorage } from "./padRead";
 import type { ConnectedProject } from "../state/connectedProject";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -384,6 +383,18 @@ it.each(["todos", "pads"] as const)("u3787a_handoff_redo_clears_only_the_destina
   } finally { connected.stopTerminalScheme(); }
 }, 120_000);
 
+/** The Pads list shows no other Pad until its count line opens the search (PA6). */
+const openPadsSearch = async (within: string) => {
+  const line = await waitFor(() => {
+    const line = document.querySelector<HTMLElement>(`${within} .pads-count-line`);
+    expect(line).not.toBeNull();
+
+    return line!;
+  });
+
+  if (line.getAttribute("aria-expanded") === "false") fireEvent.click(line);
+};
+
 describe("U3787a connected App regions", () => {
   // The file already owns a served Daemon. Each case clears its data below and
   // mounts a fresh App/history owner; a second Daemon and Vite server prove nothing.
@@ -408,8 +419,6 @@ it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-tod
 
   if (kind === "clear-done") await app.rpc("todo.complete", { id: todo!.id });
   let connected: ConnectedProject | undefined;
-  // U7499b: an empty read record, so the Pad lists above the folds.
-  padReadStorage(real.dir).write({});
   render(() => <App app={app} reducedMotion={() => true} clock={() => 0} initialShelfOpen={kind !== "todos" && kind !== "pads"} createEmulator={fakeEmulators().factory} prepareIdle={open => { connected = open; open.showView("workstreams"); }} />);
   await waitFor(() => expect(connected !== undefined).toBe(true));
 
@@ -417,7 +426,9 @@ it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-tod
     await connected!.rail.settled();
     connected!.rail.select(null);
     connected!.drawer.open(() => isPad ? <Pads /> : <Todos />, "key");
-    await waitFor(() => {
+
+    if (isPad) await openPadsSearch(".drawer");
+    else await waitFor(() => {
       const controls = document.querySelectorAll<HTMLElement>('.drawer [data-shelf-group] .shelf-group-control');
       expect(controls.length).toBeGreaterThan(0);
 
@@ -468,16 +479,7 @@ it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-tod
 
   if (kind.startsWith("drawer-")) {
     if (isPad) {
-      await waitFor(() => expect(document.querySelector('.shelf [data-shelf-group] .shelf-group-control')).not.toBeNull());
-
-      for (const control of document.querySelectorAll<HTMLElement>('.shelf [data-shelf-group] .shelf-group-control')) {
-        if (control.closest('[role="treeitem"]')?.getAttribute("aria-expanded") === "false") fireEvent.click(control);
-      }
-
-      // The Pad was read in its Drawer, so it returns in a closed fold (U7499a).
-      await waitFor(() => expect(document.querySelector(".pad-fold")).not.toBeNull());
-
-      for (const fold of document.querySelectorAll<HTMLElement>('.pad-fold[aria-expanded="false"]')) fireEvent.click(fold);
+      await openPadsSearch(".shelf");
     }
 
     const restoredRow = isPad ? (await screen.findByText(name, { selector: ".pad-name .shelf-title" })).closest<HTMLElement>(".pad-name")! : await screen.findByLabelText(new RegExp(`^(?:Idle|Blocked|Done) #${todo!.id} `));

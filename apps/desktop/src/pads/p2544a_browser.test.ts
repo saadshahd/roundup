@@ -7,6 +7,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { appServer } from "../testing/appServer";
 import type { AppServer } from "../testing/appServer";
 import { editWalk } from "./editWalkBrowser";
+import { openPadsSearch } from "../testing/padsSearch";
 
 const execute = promisify(execFile);
 
@@ -46,6 +47,8 @@ const open = async (readonly = false, text?: string) => {
   if (text !== undefined) await browser("eval", `window.__fake.app.rpc('pad.write', ${JSON.stringify({name: "pad-3", text})})`);
 
   await browser("eval", "(() => { const tab = document.querySelector('#shelf-tab-pads'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); })()");
+  await browser("wait", ".pads-count-line");
+  await browser("eval", openPadsSearch);
   await browser("wait", "[data-shelf-row] .pad-name");
   await browser("eval", `[...document.querySelectorAll('[data-shelf-row] .pad-name')].find(row => row.textContent === "${readonly ? "pad-2" : "pad-3"}").focus()`);
   await browser("wait", "--fn", "document.activeElement?.matches('.pad-name')");
@@ -128,8 +131,7 @@ it("p2544e_visual_blocks_survive_autosave", async () => {
   await expect.poll(source, { timeout: 30_000 }).toBe(edited);
   await browser("click", ".drawer .close");
   await browser("wait", "--fn", "!document.querySelector('.drawer .ProseMirror')");
-  // The Pad was read in its Drawer, so it returns in a closed fold (U7499a): the folds open until its row takes focus.
-  await browser("wait", "--fn", "(() => { document.querySelectorAll('.pad-fold[aria-expanded=false]').forEach(fold => fold.click()); const row = [...document.querySelectorAll('[data-shelf-row] .pad-name')].find(row => row.textContent === 'pad-3'); row?.focus(); return !!row && document.activeElement === row; })()");
+  await browser("wait", "--fn", `(() => { ${openPadsSearch}; const row = [...document.querySelectorAll('[data-shelf-row] .pad-name')].find(row => row.textContent === 'pad-3'); row?.focus(); return !!row && document.activeElement === row; })()`);
   await browser("wait", "--fn", "document.activeElement?.matches('.pad-name')");
   await browser("press", "Enter");
   await editWalk(browser);

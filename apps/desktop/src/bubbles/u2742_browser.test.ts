@@ -9,6 +9,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { appServer } from "../testing/appServer";
 import type { AppServer } from "../testing/appServer";
 import { editWalk } from "../pads/editWalkBrowser";
+import { openPadsSearch } from "../testing/padsSearch";
 
 const exec = promisify(execFile);
 
@@ -158,6 +159,8 @@ it("u2742d_switch_respects_repeat_modifiers_and_focus_ownership", async () => {
   await browser("open", new URL("/harness.html?view=workstreams&items=1&tabs=1&seed=tree-40", origin).href);
   await wait(`!!document.querySelector('#shelf-tab-pads')`);
   await browser("click", "#shelf-tab-pads");
+  await wait(`!!document.querySelector('.pads-count-line')`);
+  await read(openPadsSearch);
   await wait(`document.querySelectorAll('[data-shelf-row] .pad-name').length === 4`);
   await read(`[...document.querySelectorAll('[data-shelf-row] .pad-name')].find(row => row.textContent === "pad-3").focus()`);
   await browser("wait", "--fn", "document.activeElement?.matches('.pad-name')");

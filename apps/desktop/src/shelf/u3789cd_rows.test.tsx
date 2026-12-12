@@ -7,6 +7,7 @@ import { afterEach, expect, it } from "vitest";
 import { RpcError } from "../app/seam";
 import { notices } from "../testing/notices";
 import { rpcCalls } from "../testing/appFixture";
+import { showPadsSearch } from "../testing/shelfTabs";
 
 afterEach(() => cleanup());
 
@@ -83,9 +84,15 @@ it.each(["todo", "pad"].flatMap(kind => ["delete", "move"].map(action => ({kind,
   fireEvent.click(document.querySelector('.rail-row[data-id="auth"]')!);
   await settled();
 
-  if (kind === "pad") fireEvent.click(document.querySelector('#shelf-tab-pads')!);
+  if (kind === "pad") {
+    fireEvent.click(document.querySelector('#shelf-tab-pads')!);
+    await waitFor(() => expect(document.querySelector(".pads-tab .pads-count-line")).not.toBeNull());
+    showPadsSearch();
+  }
+
   const panel = () => document.querySelector(kind === "todo" ? '.todos-tab' : '.pads-tab')!;
-  const group = kind === "pad" ? '[data-shelf-group="auth"]' : '[data-shelf-group]';
+  // Todos keep their groups; the Pads list is flat (PA5), so a Pad is present as its own row.
+  const group = kind === "pad" ? '[data-pad="only item"]' : '[data-shelf-group]';
   await waitFor(() => expect(panel().querySelectorAll(group)).toHaveLength(1));
 
   if ("id" in item) {
@@ -96,13 +103,18 @@ it.each(["todo", "pad"].flatMap(kind => ["delete", "move"].map(action => ({kind,
     else await app.rpc("pad.move", {name:item.name, home:null});
   }
 
+  if (kind === "pad" && action === "move") {
+    // A moved Pad stays in the flat project-wide list.
+    await waitFor(() => expect(panel().querySelector('[data-pad="pad-0"]')).not.toBeNull());
+    expect(panel().querySelectorAll(group)).toHaveLength(1);
+
+    return;
+  }
+
   await waitFor(() => expect(panel().querySelectorAll(group)).toHaveLength(0));
 
   if (kind === "todo") expect(panel().querySelectorAll('.empty-state')).toHaveLength(1);
-  else {
-    expect(panel().querySelector('[data-pad="pad-0"]')).not.toBeNull();
-    expect(panel().querySelector('[data-pad="only item"]')?.closest('[data-shelf-group]')?.getAttribute('data-shelf-group')).toBe(action === "move" ? "unassigned" : undefined);
-  }
+  else expect(panel().querySelector('[data-pad="pad-0"]')).not.toBeNull();
 });
 
 it("u3789d_controls_keep_native_attention_destination_return", async () => {

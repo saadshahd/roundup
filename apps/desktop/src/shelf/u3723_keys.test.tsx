@@ -26,15 +26,8 @@ const open = async (pads = false, unnest?: boolean) => {
   }
 
   render(() => <App app={app} reducedMotion={() => true} clock={() => 0} createEmulator={fakeEmulators().factory} />);
-  await showEverythingInApp();
-
-  if (pads) {
-    fireEvent.click(within(screen.getByRole("tablist", { name: "Bench" })).getByRole("tab", { name: /^Pads/ }));
-    await waitFor(() => expect(document.querySelector(".shelf .pad-name")).not.toBeNull());
-
-    for (const control of document.querySelectorAll<HTMLElement>('.shelf [data-shelf-group] .shelf-group-control')) if (control.closest('[role="treeitem"]')?.getAttribute("aria-expanded") === "false") fireEvent.click(control);
-    flush();
-  }
+  await showEverythingInApp(/backend/, pads ? "Pads" : "Todos");
+  await waitFor(() => expect(document.querySelector(pads ? ".shelf .pad-name" : ".shelf .todo-row-button")).not.toBeNull());
 
   const rows = [...document.querySelectorAll<HTMLButtonElement>(pads ? ".shelf .pad-name" : ".shelf .todo-row-button[aria-pressed]")];
   expect(rows.length).toBeGreaterThan(1);
