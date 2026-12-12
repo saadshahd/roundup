@@ -74,7 +74,7 @@ impl Daemon {
             return Some(Self::envelope(id?, outcome));
         }
         // SH13: a person who has not joined yet may only knock and prove.
-        if conn.peer_key.is_some() && !matches!(method, "share.knock" | "share.prove") {
+        if conn.peer_key.is_some() && !policy::open_to_unjoined(method) {
             let outcome = Err(RpcError::method_not_found(method));
             return Some(Self::envelope(id?, outcome));
         }

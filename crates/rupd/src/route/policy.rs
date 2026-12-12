@@ -131,6 +131,11 @@ const PLAIN: Policy = Policy {
     settles: false,
 };
 
+/// Whether a person who has not joined yet may call `method`.
+pub(crate) fn open_to_unjoined(method: &str) -> bool {
+    matches!(method, "share.knock" | "share.prove")
+}
+
 /// The row of `method`, or `None` for a name the Daemon does not serve.
 pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
     TABLE
