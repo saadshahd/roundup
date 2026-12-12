@@ -141,3 +141,99 @@ fn osw2_a_finished_pathless_call_asks_for_a_new_count() {
         assert_eq!(agents::claude_code::toolcall::written_path(&finished), None);
     }
 }
+
+/// Git children counted so far under `kind`, e.g. `git rev-parse`.
+fn spawned(kind: &str) -> u64 {
+    rpc::busy::snapshot()
+        .iter()
+        .filter(|row| row.kind == contracts::BusyKind::Spawn && row.name == kind)
+        .map(|row| row.calls)
+        .sum()
+}
+
+#[test]
+fn osw3_a_listing_spawns_no_git_per_changed_file() {
+    let (_tmp, work) = checkout();
+    let reads = Git::from_env();
+    let spawns = |changed: usize| {
+        for n in 0..changed {
+            put(&work, &format!("new{n}.txt"), "x\n");
+            put(&work, "keep.txt", &format!("edited {n}\n"));
+        }
+        let before = (spawned("git rev-parse"), spawned("git hash-object"));
+        let listing = reads.list_before(&work, &[]);
+        reads.changed_since(&listing);
+        (
+            spawned("git rev-parse") - before.0,
+            spawned("git hash-object") - before.1,
+        )
+    };
+    let few = spawns(1);
+    let many = spawns(9);
+    assert_eq!(few, many, "rev-parse and hash-object children per listing");
+}
+
+/// A `git` that waits two seconds once `marker` exists, then runs the real one.
+fn slow_git(bin: &Path, marker: &Path) -> Git {
+    let real = std::process::Command::new("sh")
+        .args(["-c", "command -v git"])
+        .output()
+        .unwrap()
+        .stdout;
+    let script = bin.join("git");
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\n[ -e '{}' ] && /bin/sleep 2\nexec '{}' \"$@\"\n",
+            marker.display(),
+            String::from_utf8(real).unwrap().trim()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    Git::with_path(bin)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn osw4_a_signal_reading_git_never_holds_up_the_lookup_every_terminal_write_makes() {
+    let bin = tempfile::tempdir().unwrap();
+    let marker = bin.path().join("slow");
+    let f = std::sync::Arc::new(crate::common::Fixture::in_git_project(
+        "sleep 30",
+        slow_git(bin.path(), &marker),
+    ));
+    let node = f.spawn(None, None).await.unwrap();
+    let attempt = f.attempt(&node.id).await;
+    std::fs::write(&marker, "").unwrap();
+    let file = f.dir.path().join("written.txt");
+    let signal = {
+        let (f, id) = (std::sync::Arc::clone(&f), node.id.clone());
+        tokio::spawn(async move {
+            let payload = serde_json::json!({
+                "hook_event_name": "PostToolUse",
+                "tool_name": "Write",
+                "tool_input": { "file_path": file },
+            });
+            f.call(
+                "agent.signal",
+                serde_json::json!({"id": id, "attempt": attempt, "payload": payload}),
+            )
+            .await
+            .unwrap();
+        })
+    };
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    // `terminal.write` finds who is writing by this lookup; it must answer while the signal's git runs.
+    let asked = std::time::Instant::now();
+    let lookup = std::sync::Arc::clone(&f);
+    tokio::task::spawn_blocking(move || lookup.agents.agent_of_peer(1))
+        .await
+        .unwrap();
+    let waited = asked.elapsed();
+    assert!(!signal.is_finished(), "the signal's git read had not begun");
+    assert!(
+        waited < std::time::Duration::from_millis(500),
+        "the writer lookup waited {waited:?} behind a signal"
+    );
+    signal.await.unwrap();
+}

@@ -148,3 +148,6 @@ export const layoutOf = (items: readonly Item[], width: number, height: number, 
 
   return place([...kept, smallerOf(items.filter(item => !kept.includes(item)))], width, height, metric);
 };
+
+/** PM4a: the folder tiles of a level with no description. A folded tile counts once, by its last folder; "+N smaller" and file tiles count none. */
+export const bareDirsOf = (tiles: readonly Tile[]): string[] => tiles.flatMap(({ item }) => item.kind === "folder" && item.description === null ? [item.path] : []);

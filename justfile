@@ -43,6 +43,7 @@ lint-rust base="": lint-repo
     python3 loop/affected.test.py
     python3 loop/cache-sweep.test.py
     python3 loop/carry.test.py
+    python3 loop/retired.test.py
     python3 loop/ci-lint-time.test.py
     loop/install.test.sh
     .github/ci/early-red.test.sh
@@ -292,7 +293,12 @@ app-bundle channel="source" n="":
     for bin in rupd rup; do
         cp "target/$triple/release/$bin" "target/app-bundle-inputs/$bin-$triple"
     done
-    # SH12: Tailscale publishes no macOS binary, so the pinned tag is built here.
+    # SH12: Tailscale publishes no macOS binary, so the pinned tag is built here. The macOS
+    # runner image puts no Go on PATH: CI takes Homebrew's.
+    if ! command -v go >/dev/null; then
+        [ -n "${CI:-}" ] || { echo "app-bundle builds Tailcat with Go: brew install go" >&2; exit 2; }
+        brew install --quiet go
+    fi
     GOBIN="$PWD/target/tailcat-build" go install github.com/tailscale/tailcat/cmd/tailcat@v0.8.0
     cp target/tailcat-build/tailcat "target/app-bundle-inputs/tailcat-$triple"
     tools/sidecar/bundle.sh target/app-bundle-inputs/sidecar
