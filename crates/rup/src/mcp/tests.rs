@@ -281,6 +281,22 @@ async fn a8646a_the_tool_reaches_agent_check_report() {
         .unwrap();
     let description = tool.description.clone().unwrap_or_default();
     assert!(description.contains("once on each report"), "{description}");
+    // A8646c: the clash question's parts, in order.
+    let at = |part: &str| {
+        description
+            .find(part)
+            .unwrap_or_else(|| panic!("missing {part}: {description}"))
+    };
+    let order = [
+        "record `clashed` and ask once, whom `agent_context` names under `ask`",
+        "`Pin fact <n> and <the check> cannot both hold`",
+        "the user's pick word for word with its date",
+        "the conflict in one line",
+        "the draft's link from the pin",
+        "keep the pick or take the check",
+        "never an image",
+    ];
+    assert!(order.windows(2).all(|pair| at(pair[0]) < at(pair[1])));
 
     let verdicts = json!([{"fact": 1, "kind": "drifted", "note": "built it"}]);
     shim.call(

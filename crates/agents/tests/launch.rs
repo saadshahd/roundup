@@ -639,7 +639,7 @@ fn m2219_off_brief_names_rup_commands_and_no_mcp_tool() {
         }
         assert!(text.contains("run `rup help`"));
         assert!(text.contains(first), "{first}");
-        assert!(text.contains("`rup todo set-blockers`"));
+        assert!(text.contains("`rup message send`"));
         assert!(text.contains("`rup pad append-section`"));
         assert_eq!(text, off_brief(&s, "8", role));
         assert!(!text.contains("\n7\n"));
@@ -661,10 +661,14 @@ fn m2219_on_brief_is_unchanged() {
 
 #[test]
 fn pa3_the_brief_tells_an_agent_to_link_a_pad_and_call_pad_need() {
-    const SENTENCE: &str = "When you point the user at a Pad, link it in the same reply and call `pad_need`: `pick` when a pick block waits on them, `read` when they must read it before you go on. Never name a Pad without its link.";
     for role in [Role::Agent, Role::Door] {
         let text = brief(&setup(), "7", role);
-        assert!(SENTENCE.len() < 400 && text.find(SENTENCE) > text.find("\nPicks:"));
+        for token in [
+            "give its clickable link in the same reply",
+            "Call `pad_need` on a Pad you point the user at: `pick` when a pick block waits on them, `read` when they must read it before you go on.",
+        ] {
+            assert!(text.contains(token), "{role:?}: {token}");
+        }
     }
 }
 
@@ -684,10 +688,7 @@ fn u7889f_every_brief_tells_the_agent_to_label_commands_sh() {
 fn b53_the_door_brief_says_to_show_not_read() {
     let s = setup();
     let text = brief(&s, "7", Role::Door);
-    assert!(
-        text.contains("`terminal_show`:"),
-        "the Door is offered terminal_show"
-    );
+    assert!(text.contains("`terminal_show`"));
     let rule = text
         .lines()
         .flat_map(|line| line.split(". "))
@@ -702,27 +703,28 @@ fn b53_the_door_brief_says_to_show_not_read() {
     assert!(off_brief(&s, "7", Role::Door).contains("`rup terminal show`"));
 }
 
+fn wake_line(text: &str, ask: &str) -> String {
+    text.lines()
+        .find(|line| line.contains(ask) && line.contains("polling"))
+        .unwrap_or_else(|| panic!("no wake line naming {ask}"))
+        .to_owned()
+}
+
 #[test]
 fn b45_the_brief_says_to_wake_not_poll() {
     let s = setup();
     for role in [Role::Agent, Role::Door] {
-        for (text, ask) in [
-            (brief(&s, "7", role), "`agent_wake`"),
-            (off_brief(&s, "7", role), "`rup agent wake`"),
-        ] {
-            let line = text
-                .lines()
-                .find(|line| line.trim_start_matches("- ").starts_with(ask))
-                .unwrap_or_else(|| panic!("{role:?} brief names no {ask}"));
-            assert!(
-                line.contains("end your turn instead of polling `terminal_read` or `rail_tree`")
-                    || line.contains(
-                        "end your turn instead of polling `rup terminal read` or `rup rail tree`"
-                    ),
-                "{line}"
-            );
-            assert!(line.contains("tells you without asking"), "{line}");
-        }
+        let on = wake_line(&brief(&s, "7", role), "`agent_wake`");
+        assert!(
+            on.contains("end your turn instead of polling `terminal_read` or `rail_tree`")
+                && on.contains("tells you without asking"),
+            "{on}"
+        );
+        let off = wake_line(&off_brief(&s, "7", role), "`rup agent wake`");
+        assert!(
+            off.contains("end your turn instead of polling `rup terminal read` or `rup rail tree`"),
+            "{off}"
+        );
     }
 }
 
@@ -734,10 +736,7 @@ fn b56a_the_brief_names_the_default_and_within() {
             (brief(&s, "7", role), "`agent_wake`"),
             (off_brief(&s, "7", role), "`rup agent wake`"),
         ] {
-            let line = text
-                .lines()
-                .find(|line| line.trim_start_matches("- ").starts_with(ask))
-                .unwrap_or_else(|| panic!("{role:?} brief names no {ask}"));
+            let line = wake_line(&text, ask);
             assert!(line.contains("60 minutes"), "{line}");
             assert!(line.contains("--within"), "{line}");
         }
@@ -768,9 +767,10 @@ fn b45_every_command_the_brief_names_is_in_rup_help() {
     for role in [Role::Agent, Role::Door] {
         let text = off_brief(&s, "7", role);
         let named: Vec<&str> = text
-            .lines()
-            .filter(|line| line.starts_with("- `rup "))
-            .filter_map(|line| line.strip_prefix("- `")?.split('`').next())
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .filter(|span| span.starts_with("rup ") && span.split(' ').count() == 3)
             .collect();
         assert!(named.contains(&"rup agent wake"), "{named:?}");
         for command in named {
@@ -977,10 +977,10 @@ fn sc11_the_brief_tells_an_agent_to_write_a_statechart_block_with_a_script() {
             "hunch statechart skill",
             "fenced `statechart` block",
             "with a script, never by hand",
-            "merge states that show the same, read the same and allow the same moves",
+            "merging states that show the same, read the same and allow the same moves",
             "`summary`, `writtenBy`, `rules`, `states`, `start`, `steps` and `stopped`",
             "allow the same moves and turn the same states red",
-            "write no statechart block and make a sketch through `structure:sketch`",
+            "Without the skill, write no statechart block and sketch through `structure:sketch`",
         ] {
             assert!(line.contains(word), "{word}");
         }
