@@ -246,7 +246,13 @@ impl Daemon {
                 door.undelivered = cause;
             }
         }
-        crate::workstream_state::present(&mut nodes, &counts, &stalled, self.sender.get());
+        crate::workstream_state::present(
+            &mut nodes,
+            &counts,
+            &stalled,
+            self.sender.get(),
+            &self.rail_told.knocks.lock(),
+        );
         let takes_notes = self.extensions.takes_notes(self);
         for node in &mut nodes {
             if let contracts::agent::Role::Agent(agent) = &mut node.role

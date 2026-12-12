@@ -98,6 +98,10 @@ async fn sh14_a_method_off_the_table_is_refused() {
         "fs.read",
         "git.status",
         "share.accept",
+        "share.deny",
+        "share.remove",
+        "share.revoke",
+        "share.knocks",
         "rail.tree",
     ] {
         let got = room.as_guest(&mut guest, method, json!({})).await;
