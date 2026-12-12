@@ -40,6 +40,7 @@ import type { Requested } from "@contracts/project/Requested";
 import type { OpenRequest } from "./window/nativeOpen";
 import type { App as AppCalls, DaemonExit } from "./app/seam";
 import { DrawerHost } from "./drawer/DrawerHost";
+import { PadCentre } from "./pads/PadCentre";
 import { InboxKey } from "./inbox/Inbox";
 import { WindowBar } from "./header/WindowBar";
 import { Strip } from "./header/Strip";
@@ -578,6 +579,7 @@ export const App = (props: {
                 return (
                   <>
                     <DrawerHost drawer={open.drawer} reducedMotion={open.reducedMotion} />
+                    <PadCentre />
                     <InboxKey />
                   </>
                 );

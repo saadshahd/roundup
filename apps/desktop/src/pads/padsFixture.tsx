@@ -25,7 +25,7 @@ import {
   ConnectedProjectContext,
 } from "../state/connectedProject";
 import { Pads } from "./Pads";
-import { PadDrawer } from "./PadDrawer";
+import { PadCentre } from "./PadCentre";
 // PadDrawer loads the editor lazily; evaluating it here keeps its cold load (seconds on a loaded CI runner) out of the first test's 5 s.
 import "./PadRichEditor";
 
@@ -123,6 +123,7 @@ export const openShelf = async (pads: Pad[], onRail = false, keepDrafts = false,
     return <>
       <div class="shelf"><Pads /></div>
       <DrawerHost drawer={connected.drawer} reducedMotion={() => true} />
+      <PadCentre />
     </>;
   };
 
@@ -200,8 +201,7 @@ export const openWalk = async (name: string, direct?: Direct) => {
   trackEditors();
 
   if (direct) {
-    const { connected, pads } = direct;
-    connected.drawer.open(() => <ConnectedProjectContext value={connected}><PadDrawer name={name} pads={() => pads} onLateFailure={() => {}} /></ConnectedProjectContext>, "key");
+    direct.connected.padCentre.open(name);
   } else {
     const row = await findPadRow(name);
 

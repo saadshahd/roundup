@@ -1,0 +1,92 @@
+import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import type { PadNeed } from "@contracts/pad/PadNeed";
+import { focusCentre, captureFocus } from "../keys/focus";
+import { registerKeys } from "../keys/registry";
+import { surfaceOpen } from "../ui/openSurfaces";
+import { useConnectedProject } from "../state/connectedProject";
+import { copy } from "./copy";
+import { PadDrawer } from "./PadDrawer";
+import { usePadList } from "./padList";
+import type { PadCentreOpen } from "./padCentre";
+import "./centre.css";
+
+const needChip = (need: PadNeed | undefined) => need ? need.kind === "pick" ? copy.needPick : copy.needRead : copy.needDone;
+
+/** PA8: under the title, what the Agent asked; once the need clears the bar stays in its place as `done` until the Pad closes. */
+const NeedBar = (props: { name: string }) => {
+  const list = usePadList();
+  const need = createMemo(() => list.pads().find(pad => pad.name === props.name)?.need);
+  const [last, setLast] = createSignal<PadNeed["kind"] | null>(null);
+
+  createEffect(need, current => { if (current) setLast(current.kind); });
+
+  return (
+    <Show when={need() ?? last()}>
+      <div class="pad-need" data-pad-need-bar data-done={String(!need())}>
+        <span class="pad-need-chip" data-need-chip={need()?.kind ?? "done"}>{needChip(need())}</span>
+        <span class="pad-need-why">{need()?.why ?? copy.needAnswered}</span>
+      </div>
+    </Show>
+  );
+};
+
+const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | undefined }) => {
+  const connected = useConnectedProject();
+  const list = usePadList();
+  const back = captureFocus();
+  const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+  const leave = () => connected.padCentre.close();
+
+  registerKeys({ kind: "layer", element: () => props.host(), active: () => true, modal: false }, [{
+    chords: ["Escape"],
+    when: press => !surfaceOpen() && !(press.target instanceof Element && press.target.closest('input, textarea, [contenteditable], .xterm, .pane-screen, [role=menu], [role=menuitem]')),
+    run: () => { captureFocus(true); leave(); },
+  }]);
+
+  // The Terminal comes back as it was: it was hidden, never unmounted, so its scroll stays; focus returns to it or to where the Pad opened from.
+  onCleanup(() => {
+    back(() => { if (!focusCentre() && opener?.isConnected) opener.focus({ preventScroll: true }); });
+  });
+
+  return (
+    <PadDrawer
+      name={props.open.name}
+      heading={props.open.heading}
+      pads={list.pads}
+      onLateFailure={props.open.onLateFailure ?? (() => {})}
+      onFailureCleared={props.open.onFailureCleared}
+      above={
+        <button type="button" class="pad-back" onClick={leave}>
+          {props.open.door === null ? copy.back : copy.backTo(props.open.door)}
+        </button>
+      }
+      below={<NeedBar name={props.open.name} />}
+      surface={{ close: leave, reopen: name => connected.padCentre.open(name, { heading: undefined }) }}
+    />
+  );
+};
+
+/** PA8: a Pad fills the centre in place of the Terminal, which is hidden, not unmounted; a different Rail row, `← Door` and Esc give it back. */
+export const PadCentre = () => {
+  const connected = useConnectedProject();
+  const open = () => connected.padCentre.current();
+  let host: HTMLElement | undefined;
+
+  createEffect(() => [host, open() !== null] as const, ([element, shown]) => {
+    const window = element?.closest<HTMLElement>(".window");
+
+    if (shown) window?.setAttribute("data-main-area", "true");
+
+    return () => window?.removeAttribute("data-main-area");
+  });
+
+  createEffect(() => connected.rail.selected(), (id, previous) => {
+    if (id != null && id !== previous) connected.padCentre.close();
+  }, { defer: true });
+
+  return (
+    <section class="pad-centre" ref={element => { host = element; }} aria-label={open()?.name ?? ""} data-open={String(open() !== null)} inert={open() === null}>
+      <Show when={open()} keyed>{current => <PadCentreBody open={current} host={() => host} />}</Show>
+    </section>
+  );
+};

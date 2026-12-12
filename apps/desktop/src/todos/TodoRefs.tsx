@@ -1,4 +1,3 @@
-import { PadHost } from "../pads/PadDrawer";
 import { captureFocus } from "../keys/focus";
 import { createMessageToast } from "../ink/messageToast";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show, untrack } from "solid-js";
@@ -8,7 +7,6 @@ import { BusyButton } from "../ui/BusyButton";
 import { Icon } from "../ink/Icon";
 import { contextMenu, linkEntries } from "../ui/contextMenu";
 import { createRowMenu } from "../ui/rowMenu";
-import { activationSource, type ActivationSource } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
 import { createCutTitle } from "../ui/cutTitle";
 import { changeFailureOf, doesClearTodoFailure, failureOf } from "../app/failureOf";
@@ -17,7 +15,7 @@ import { refTarget } from "./refTarget";
 
 /** U3760: the Todo's Pad links in the order added. An `ok` one opens its Pad; a `missing` one is text. An Agent's change shows without reopening. */
 export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: () => void }) => {
-  const { app, drawer, events, project, rail } = useConnectedProject();
+  const { app, padCentre, events, rail } = useConnectedProject();
   const [refs, setRefs] = createSignal<readonly Ref[]>([]);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [actionFailure, setActionFailure] = createSignal<string | null>(null);
@@ -86,7 +84,7 @@ export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: ()
     });
   };
 
-  const openPad = (target: ReturnType<typeof refTarget>, source: ActivationSource) => drawer.open(() => <PadHost name={target.name} heading={target.heading ?? undefined} />, source, { kind: "pad", project: project.path });
+  const openPad = (target: ReturnType<typeof refTarget>) => padCentre.open(target.name, { heading: target.heading ?? undefined });
 
   // U7310e: a Pad ref's row opens Open, the Pad's link entries and Unlink in the native menu; a missing Pad's only Unlink.
   let section: HTMLElement | undefined;
@@ -98,7 +96,7 @@ export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: ()
     const target = refTarget(ref.url);
 
     void contextMenu(app, [
-      ...(ref.state === "ok" ? [{ id: "open", label: copy.openDraft, run: () => openPad(target, "pointer") },
+      ...(ref.state === "ok" ? [{ id: "open", label: copy.openDraft, run: () => openPad(target) },
         ...linkEntries(app, { kind: "pad", id: target.name }, rail.nodes, node => rail.exitOf(node) === null, setActionFailure, () => setActionFailure(null))] : []),
       { id: "remove", label: copy.removePadRef(target.name), run: () => remove(ref.url, row) },
     ], x, y);
@@ -118,7 +116,7 @@ export const TodoRefs = (props: { id: number; saved?: () => number; onSaved?: ()
 
           return <div class="todo-ref" data-state={ref.state} data-ref={ref.url}>
             <Show when={ref.state === "ok"} fallback={<span class="todo-ref-text">{label}<span class="todo-ref-state">{copy.padRefMissingState}</span></span>}>
-              <button {...linkCut.attrs()} data-button="quiet" data-reads="text" type="button" role="link" class="word todo-ref-link" onClick={(event) => openPad(target, activationSource(event))}>{label}</button>
+              <button {...linkCut.attrs()} data-button="quiet" data-reads="text" type="button" role="link" class="word todo-ref-link" onClick={() => openPad(target)}>{label}</button>
             </Show>
             <BusyButton kind="icon" icon="delete" class="word todo-ref-remove" busyLabel={copy.removing} aria-label={copy.removePadRef(target.name)} onClick={event => remove(ref.url, event.currentTarget)}><Icon name="unlink" /></BusyButton>
           </div>;

@@ -1,0 +1,53 @@
+/* PA8: the Pad fills the centre pane as a Todo or Pad did in the main area (U7638a): right of the Rail, above the Rail actions bar, left of a reserved Shelf. */
+.pad-centre {
+  position: absolute;
+  top: var(--header-height);
+  right: var(--fill-reserve);
+  bottom: var(--rail-actions-height);
+  width: calc(100% - var(--fill-rail) - var(--fill-reserve));
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background-color: var(--ground);
+}
+
+.pad-centre[data-open="false"] { display: none; }
+.pad-centre:has(> .pad-body) { padding: 0; }
+.window:has(.pad-centre[data-open="true"]) .app-toasts { top: auto; bottom: calc(var(--rail-actions-height) + var(--space-3)); }
+.window:has(.pad-centre[data-open="true"]) :is(.project-center-area, .bubbles, .resource-strip, .resource-inspection, .settings-view) { content-visibility: hidden; }
+
+.pad-centre .pad-head-row::after { inline-size: 0; }
+
+.pad-back {
+  align-self: flex-start;
+  margin: var(--space-3) var(--space-4) 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.pad-back:hover { opacity: 1; }
+
+/* One fixed height for both states, so the answer changes no layout. */
+.pad-need {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--space-6);
+  margin: var(--space-2) var(--space-4) 0;
+  padding-inline: var(--space-3);
+  border: var(--hairline-width) solid var(--hairline);
+  border-radius: var(--radius-control);
+  box-sizing: border-box;
+}
+
+.pad-need-chip { flex: none; font-weight: 600; }
+.pad-need-why { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pad-need[data-done="true"] { opacity: 0.6; }
