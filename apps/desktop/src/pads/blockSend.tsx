@@ -48,7 +48,7 @@ export const DeliveryLine = (props: { delivery: Delivery }) => {
 };
 
 /** PK10: for a block drawn as DOM, the line's node to place, its setter and what removes it. */
-export const mountDelivery = (): { node: HTMLElement; show: ShowDelivery; dispose: () => void } => {
+export const mountDelivery = () => {
   const [delivery, show] = createSignal<Delivery>({ kind: "idle" });
   const node = document.createElement("div");
 
