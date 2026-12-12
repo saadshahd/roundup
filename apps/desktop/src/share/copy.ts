@@ -1,14 +1,14 @@
 import { copy as sharedCopy } from "../sharedCopy";
 
 export const copy = {
-  signing: "Signing your knock",
+  signing: "Signing with your GitHub key",
   /** @prose */
   signedWith: (key: string) => `You signed with your GitHub key ${key}.`,
   /** @prose */
   readTo: (owner: string) => `Read these to @${owner}.`,
   waitingFor: (owner: string) => `Waiting for @${owner}…`,
   knockTitle: (workstream: string) => `Knock on ${workstream}`,
-  knockWords: "Knock words",
+  knockWords: "Compare 4 words",
   cancel: sharedCopy.cancel,
   cancelling: "Cancelling…",
   sharedBy: (owner: string) => `shared by @${owner}`,
@@ -18,7 +18,7 @@ export const copy = {
   openTerminal: (name: string) => `${name} Terminal`,
   writer: (login: string) => `@${login}`,
   via: (agent: string) => `via ${agent}`,
-  editedNow: "edited just now",
+  editedNow: "just now",
   /** @prose */
   unreachableUnsaved: (mac: string) => `${mac} is unreachable (asleep or offline) · not saved`,
   copyText: "Copy text",

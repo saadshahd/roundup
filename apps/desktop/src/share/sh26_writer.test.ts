@@ -7,6 +7,6 @@ const actor = (kind: Actor["kind"], id: string, parent: string | null = null): A
 it("sh26_every_edit_names_its_writer_by_login", () => {
   expect(writerLine(actor("guest", "alex"))).toBe("@alex");
   expect(writerLine(actor("guest", "alex", "Spec Checker"))).toBe("@alex via Spec Checker");
-  expect(writerLine(actor("user", "saadshahd"), { own: true })).toBe("@saadshahd · edited just now");
+  expect(writerLine(actor("user", "saadshahd"), { own: true })).toBe("@saadshahd · just now");
   expect(writerLine(actor("user", "saadshahd"))).toBe("@saadshahd");
 });

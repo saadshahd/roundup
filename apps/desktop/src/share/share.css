@@ -6,7 +6,7 @@
 
 .share-rows-head { display: flex; justify-content: space-between; gap: var(--space-2); }
 
-.share-rows-meta { color: var(--diff-grey); font-weight: 400; }
+.share-rows-meta { color: var(--grey); font-weight: 400; }
 
 .share-rows-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 
@@ -14,6 +14,6 @@
 
 .share-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; }
 
-.share-chip { padding: 0 var(--space-2); border: var(--note-bar-width) solid var(--form-border); border-radius: var(--space-2); }
+.share-chip { flex: none; white-space: nowrap; color: var(--grey); font-size: var(--text-caption); }
 
 .share-failure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
