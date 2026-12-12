@@ -22,6 +22,7 @@ import event_line  # noqa: E402
 import image_tools  # noqa: E402
 import orders  # noqa: E402
 import push  # noqa: E402
+import retired  # noqa: E402
 import scorecard  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -908,8 +909,7 @@ def built(issue, slug, ran, answer, run_url, verdict=None, measured=''):
         return
     current = orders.gh('api', f'repos/{{owner}}/{{repo}}/issues/{issue}')
     if current['state'] == 'closed':
-        if slug.startswith('stall-') or (current.get('closed_by') or {}).get('type') != 'Bot' or \
-                orders.gh('pr', 'list', '--head', f'build/{slug}', '--state', 'merged', '--json', 'number'):
+        if slug.startswith('stall-') or (current.get('closed_by') or {}).get('type') != 'Bot' or orders.gh('pr', 'list', '--head', f'build/{slug}', '--state', 'merged', '--json', 'number') or retired.settled(current, ROOT):
             print(f'#{issue} closed by a person or after its build/{slug} PR merged; nothing to record')
             return
         call('issue', 'reopen', str(issue))
