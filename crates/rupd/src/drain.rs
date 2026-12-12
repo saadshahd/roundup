@@ -179,7 +179,7 @@ async fn run_on(root: PathBuf, socket: PathBuf, watch: bool) {
             }
         })
     });
-    let mut workers: HashMap<String, Worker> = HashMap::new();
+    let mut workers: HashMap<String, DrainRun> = HashMap::new();
     let mut backoff = Backoff::default();
     let mut last_expiry: Option<Instant> = None;
     loop {
@@ -208,13 +208,13 @@ async fn run_on(root: PathBuf, socket: PathBuf, watch: bool) {
 }
 
 /// One Agent's running worker: how many items left the queue, and whether the Agent is caught up.
-pub type Worker = tokio::task::JoinHandle<(usize, bool)>;
+pub type DrainRun = tokio::task::JoinHandle<(usize, bool)>;
 
 /// One pass: collect the finished workers and start one for each Agent that has items owed.
 pub async fn tick(
     queue: &Path,
     socket: &Path,
-    workers: &mut HashMap<String, Worker>,
+    workers: &mut HashMap<String, DrainRun>,
     backoff: &mut Backoff,
 ) {
     let finished: Vec<String> = workers
