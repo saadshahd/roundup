@@ -261,7 +261,7 @@ export const Walk = (props: { /** PV1: the Pad's header, drawn in the step's col
           </header></Show>
           <div class="walk-body pad-body" ref={el => { body = el; makeEventListener(el, "scroll", measure, { capture: true }); }} data-more={more() ? "" : undefined}>
             <DrawerExpandContext value={null}><Loading>
-              <PadRichEditor label={props.name} source={{ name: props.name, home: props.home ?? null }} text={stepAt(index()).text} readonly onChange={() => {}} onText={() => {}} onBlur={() => {}} onReady={ready => { editor = ready; ready.setText(stepAt(index()).text); queueMicrotask(measure); }} />
+              <PadRichEditor label={props.name} source={{ name: props.name, home: props.home ?? null, pad: true }} text={stepAt(index()).text} readonly onChange={() => {}} onText={() => {}} onBlur={() => {}} onReady={ready => { editor = ready; ready.setText(stepAt(index()).text); queueMicrotask(measure); }} />
             </Loading></DrawerExpandContext>
           </div>
         </div>

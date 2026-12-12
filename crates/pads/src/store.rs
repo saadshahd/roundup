@@ -4,7 +4,7 @@ use std::path::Path;
 
 use contracts::Actor;
 use contracts::agent::RailVisibility;
-use contracts::pad::Pad;
+use contracts::pad::{Pad, PadNeed};
 use rpc::OpenError;
 
 use crate::Error;
@@ -41,7 +41,7 @@ pub enum PadSourceState {
 /// One SELECT reads identity, text and Revision coherently; no file mirror is read.
 pub fn source(db: &Connection, name: &str) -> rusqlite::Result<Option<PadSource>> {
     db.query_row(
-        "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator
+        "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.need
          FROM pads p JOIN pad_sources s ON s.pad_key = p.key WHERE p.key = ?1",
         [key(name)],
         |row| {
@@ -59,7 +59,7 @@ pub fn source(db: &Connection, name: &str) -> rusqlite::Result<Option<PadSource>
 /// without racing source deletion. This supplies facts, not an access grant.
 pub fn source_state(db: &Connection, incarnation: i64) -> rusqlite::Result<PadSourceState> {
     db.query_row(
-        "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, s.deletion
+        "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, s.deletion, p.need
          FROM pad_sources s LEFT JOIN pads p ON p.key = s.pad_key WHERE s.incarnation = ?1",
         [incarnation],
         |row| {
@@ -177,7 +177,7 @@ impl Store {
     pub fn get(&self, name: &str) -> rusqlite::Result<Option<Pad>> {
         self.db
             .query_row(
-                "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator
+                "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.need
                  FROM pads p JOIN pad_sources s ON s.pad_key = p.key WHERE p.key = ?1",
                 [key(name)],
                 row_to_pad,
@@ -188,7 +188,7 @@ impl Store {
     /// Positioned Pads first in position order, then the rest by name as Finder sorts: ignoring case, digit runs by value.
     pub fn list(&self) -> rusqlite::Result<Vec<Pad>> {
         let mut stmt = self.db.prepare(
-            "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.position
+            "SELECT p.name, p.text, p.updated_at, p.home, p.revision, s.incarnation, p.visibility, p.creator, p.position, p.need
              FROM pads p JOIN pad_sources s ON s.pad_key = p.key ORDER BY p.position IS NULL, p.position",
         )?;
         let mut rows = stmt
@@ -284,6 +284,19 @@ impl Store {
         Ok(changed == 1)
     }
 
+    /// Leaves Revision and `updated_at` alone: a need is not an edit of the text.
+    pub fn set_need(&self, name: &str, need: Option<&PadNeed>) -> rusqlite::Result<bool> {
+        let text = need
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|err| rusqlite::Error::ToSqlConversionFailure(Box::new(err)))?;
+        let changed = self.db.execute(
+            "UPDATE pads SET need = ?2 WHERE key = ?1",
+            params![key(name), text],
+        )?;
+        Ok(changed == 1)
+    }
+
     /// Leaves `updated_at` alone: a Home is not an edit of the text.
     pub fn set_home(&self, name: &str, home: Option<&str>) -> rusqlite::Result<bool> {
         let tx = self.db.unchecked_transaction()?;
@@ -363,6 +376,9 @@ fn row_to_pad(row: &rusqlite::Row<'_>) -> rusqlite::Result<Pad> {
             .unwrap_or_else(Actor::user),
         written_by: None,
         current: None,
+        need: row
+            .get::<_, Option<String>>("need")?
+            .and_then(|text| serde_json::from_str(&text).ok()),
     })
 }
 
@@ -396,6 +412,7 @@ mod tests {
             creator: Actor::user(),
             written_by: None,
             current: None,
+            need: None,
         };
         one.insert(&pad).unwrap();
         other.delete("notes").unwrap();

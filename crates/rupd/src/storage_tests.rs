@@ -75,6 +75,10 @@ fn pads_standalone(db: &mut Connection, _: &Path) -> rusqlite::Result<()> {
         M::up(include_str!(
             "../../storage/migrations/project/0091-pad-rounds.sql"
         )),
+        // PA1: the Project's own migration adds the need column the Pads crate now reads.
+        M::up(include_str!(
+            "../../storage/migrations/project/0093-pad-need.sql"
+        )),
     ])
     .to_latest(db)
     .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))

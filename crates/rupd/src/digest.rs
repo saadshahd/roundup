@@ -709,6 +709,7 @@ mod tests {
                 home: None,
                 visibility: contracts::agent::RailVisibility::Shown,
                 creator: contracts::Actor::user(),
+                need: None,
             }]),
             list_calls: AtomicUsize::new(0),
         });

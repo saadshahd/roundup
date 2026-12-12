@@ -5,13 +5,16 @@ use std::sync::Mutex;
 
 use contracts::agent::RailVisibility;
 use contracts::pad::{
-    AppendParams, AppendSectionParams, CreateParams, ExportParams, MoveParams, Pad, PadName,
-    PadReadParams, ReorderParams, SetStorageParams, SetVisibilityParams, WriteParams,
+    AppendParams, AppendSectionParams, CreateParams, ExportParams, MoveParams, NeedParams, Pad,
+    PadName, PadNeed, PadNeedKind, PadReadParams, ReorderParams, SetStorageParams,
+    SetVisibilityParams, WriteParams,
 };
 use contracts::{ActorKind, EventData, Verb};
 use rpc::{Bus, Ctx, OpenError};
 
 use crate::store::Store;
+
+const NEED_WHY_MAX: usize = 80;
 use crate::{Pads, files, name, reference, section};
 
 impl Pads {
@@ -72,6 +75,7 @@ impl Pads {
             }),
             written_by: None,
             current: None,
+            need: None,
         };
         let store = self.store()?;
         let pad = store.atomically(|_tx| {
@@ -116,6 +120,20 @@ impl Pads {
         };
         if p.touch != Some(false) {
             ctx.touch(Verb::Read, &item(&pad.name))?;
+            // PA2: only the user's read answers a `read` need.
+            let answered = ctx.actor.kind == ActorKind::User
+                && p.revision.is_none()
+                && pad
+                    .need
+                    .as_ref()
+                    .is_some_and(|need| need.kind == PadNeedKind::Read);
+            if answered {
+                found(store.set_need(&pad.name, None), &pad.name)?;
+                ctx.emit(EventData::PadChanged(PadName {
+                    name: pad.name.clone(),
+                }));
+                return Ok(Pad { need: None, ..pad });
+            }
         }
         Ok(pad)
     }
@@ -307,6 +325,39 @@ impl Pads {
         found(store.set_visibility(&pad.name, p.visibility), &pad.name)?;
         wrote(ctx, &pad.name)?;
         get(&store, &pad.name)
+    }
+
+    /// PA1: any Actor sets or clears it. Revision and `updated_at` stay; no Touch is logged, so a need is not a write in Provenance.
+    pub(super) async fn need(&self, ctx: &Ctx, p: NeedParams) -> Result<Pad, Error> {
+        self.guard_note(ctx, &p.name)?;
+        let need = match p.kind {
+            None => None,
+            Some(kind) => {
+                let why = p.why.unwrap_or_default();
+                if why.chars().count() > NEED_WHY_MAX {
+                    return Err(Error::new(
+                        rpc::code::INVALID_PARAMS,
+                        format!("why is at most {NEED_WHY_MAX} characters"),
+                    ));
+                }
+                Some(PadNeed {
+                    kind,
+                    why,
+                    by: ctx.actor.clone(),
+                    at: now_ms().max(0),
+                })
+            }
+        };
+        let store = self.store()?;
+        let pad = get(&store, &p.name)?;
+        if pad.need == need {
+            return Ok(pad);
+        }
+        found(store.set_need(&pad.name, need.as_ref()), &pad.name)?;
+        ctx.emit(EventData::PadChanged(PadName {
+            name: pad.name.clone(),
+        }));
+        Ok(Pad { need, ..pad })
     }
 
     pub(super) async fn export(&self, ctx: &Ctx, p: ExportParams) -> Result<(), Error> {

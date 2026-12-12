@@ -2,6 +2,7 @@
 
 import type * as Actor from "../Actor";
 import type * as agent$RailVisibility from "../agent/RailVisibility";
+import type * as pad$PadNeed from "./PadNeed";
 export type Pad = {
 	/**  Opaque never-reused creation identity within this Project; retain the Project too. */
 	incarnation: string,
@@ -20,4 +21,6 @@ export type Pad = {
 	writtenBy?: Actor.Actor,
 	/**  P18: on `pad.read {revision}` only, whether that Revision is the live one. */
 	current?: boolean,
+	/**  PA1: what the Agent wants of the user on this Pad; `None` when nothing is waiting. */
+	need?: pad$PadNeed.PadNeed,
 };
