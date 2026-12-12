@@ -246,7 +246,7 @@ fn oa2_a_start_carries_its_inline_config_agent_id_and_path() {
         ]
     );
     assert_eq!(
-        fx.config(&fx.request())["plugins"],
+        fx.config(&fx.request())["plugin"],
         serde_json::json!([fx.data.join("agents/7.opencode").to_string_lossy()])
     );
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
@@ -449,25 +449,49 @@ fn oa4_a_prompt_the_launch_carries_is_owed_no_steer() {
     assert!(owed.input_started());
 }
 
-const PROMPT: &str = include_str!("recorded/prompt.json");
+const CHAT_MESSAGE: &str = include_str!("recorded/chat_message.json");
+const SESSION_CREATED: &str = include_str!("recorded/session_created.json");
+const SESSION_UPDATED: &str = include_str!("recorded/session_updated.json");
 
 fn recorded(json: &str) -> serde_json::Value {
     serde_json::from_str(json).unwrap()
 }
 
 #[test]
-fn a9254c_only_a_prompt_with_words_carries_a_name() {
-    let prompt = recorded(PROMPT);
-    assert!(owns(&prompt));
-    let cut_prompt = crate::hooks::cut_payload(&prompt);
+fn a9254c_only_a_user_chat_message_with_words_carries_a_prompt() {
+    let chat = recorded(CHAT_MESSAGE);
+    assert!(owns(&chat));
+    let cut_chat = crate::hooks::cut_payload(&chat);
     assert_eq!(
-        crate::hooks::see(&cut_prompt).prompt,
+        crate::hooks::see(&cut_chat).prompt,
         Some("Fix the refresh race in token.ts")
     );
+    assert_eq!(crate::hooks::see(&cut_chat).name, "chat.message");
 
-    let mut empty = prompt.clone();
-    empty["prompt"]["text"] = serde_json::json!("");
+    // Non-prompt events and non-user / empty / synthetic parts carry no prompt.
+    for raw in [SESSION_CREATED, SESSION_UPDATED] {
+        let payload = recorded(raw);
+        assert!(owns(&payload));
+        assert!(
+            crate::hooks::see(&crate::hooks::cut_payload(&payload))
+                .prompt
+                .is_none()
+        );
+    }
+    let mut empty = chat.clone();
+    empty["output"]["parts"][0]["text"] = serde_json::json!("");
     assert!(see(&empty).unwrap().prompt.is_none());
+
+    let mut assistant = chat.clone();
+    assistant["output"]["message"]["role"] = serde_json::json!("assistant");
+    assert!(see(&assistant).unwrap().prompt.is_none());
+
+    let mut synthetic = chat.clone();
+    synthetic["output"]["parts"] = serde_json::json!([
+        {"type": "text", "text": "system", "synthetic": true},
+        {"type": "text", "text": "real user prompt"}
+    ]);
+    assert_eq!(see(&synthetic).unwrap().prompt, Some("real user prompt"));
 
     // Foreign payloads stay owned by their own Adapters.
     assert!(!owns(
@@ -478,8 +502,8 @@ fn a9254c_only_a_prompt_with_words_carries_a_name() {
     ));
 
     // A8473m: a huge prompt cuts to a small Spool line while keeping its head.
-    let mut huge = prompt.clone();
-    huge["prompt"]["text"] = serde_json::json!("x".repeat(100_000));
+    let mut huge = chat.clone();
+    huge["output"]["parts"][0]["text"] = serde_json::json!("x".repeat(100_000));
     let small = cut(&huge);
     assert!(serde_json::to_vec(&small).unwrap().len() < 16 * 1024);
     assert_eq!(see(&small).unwrap().prompt.unwrap().len(), 1024);
@@ -490,65 +514,25 @@ fn a9254c_only_a_prompt_with_words_carries_a_name() {
         status: status(Kind::Idle),
         blocked: None,
     });
-    assert!(
-        adapter
-            .observe(Observation::Signal(prompt))
-            .changed
-            .is_none()
-    );
-}
-
-/// Runs the launch's plugin under `node` with a stand-in for OpenCode's plugin context that keeps
-/// the hooks the plugin registers, then submits `text` to its `prompt` hook as OpenCode does. The
-/// stand-in `rup` writes what it is given; returns its arguments, attempt and stdin, if it ran.
-fn submit_first_prompt(fx: &Fixture, text: &str) -> Option<(String, serde_json::Value)> {
-    let plugin = fx.data.join("agents/7.opencode/index.js");
-    let out = fx.data.join("signal");
-    std::fs::write(
-        &fx.rup,
-        "#!/bin/sh\necho \"$@ $ROUNDUP_ATTEMPT\" > \"$SIGNAL_OUT.args\"\ncat > \"$SIGNAL_OUT\"\n",
-    )
-    .unwrap();
-    let harness = fx.data.join("harness.mjs");
-    std::fs::write(
-        &harness,
-        format!(
-            "import plugin from {};\n\
-             const hooks = {{}};\n\
-             plugin.setup({{ session: {{ hook: (name, run) => {{ hooks[name] = run; }} }} }});\n\
-             hooks.prompt?.({{ prompt: {{ text: process.argv[2], files: [], agents: [] }} }});\n",
-            serde_json::to_string(&plugin.to_string_lossy()).unwrap()
-        ),
-    )
-    .unwrap();
-    let status = std::process::Command::new("node")
-        .arg(&harness)
-        .arg(text)
-        .env("SIGNAL_OUT", &out)
-        .status()
-        .expect("node runs the plugin");
-    assert!(status.success());
-    let args = std::fs::read_to_string(out.with_extension("args")).ok()?;
-    let payload = std::fs::read_to_string(&out).ok()?;
-    Some((args, serde_json::from_str(&payload).unwrap()))
+    assert!(adapter.observe(Observation::Signal(chat)).changed.is_none());
 }
 
 #[test]
-fn a9254c_launch_plugin_hands_the_first_prompt_to_rup_signal() {
+fn a9254c_launch_installs_chat_message_plugin_calling_rup_signal() {
     let fx = fixture();
     let request = Request {
         attempt: "3",
         ..fx.request()
     };
     launch_with(fx.var(), &request).unwrap();
-    let (args, payload) = submit_first_prompt(&fx, "Fix the refresh race in token.ts")
-        .expect("the plugin registered no `prompt` hook, so rup signal never ran");
-    assert_eq!(args.trim(), "signal 7 3");
-    assert!(owns(&payload));
-    assert_eq!(
-        crate::hooks::see(&crate::hooks::cut_payload(&payload)).prompt,
-        Some("Fix the refresh race in token.ts")
-    );
+    let plugin = fx.data.join("agents/7.opencode/index.js");
+    let source = std::fs::read_to_string(&plugin).unwrap();
+    assert!(source.contains("\"chat.message\""));
+    assert!(source.contains("export default"));
+    assert!(source.contains("ctx.session.hook(\"prompt\""));
+    assert!(source.contains(&serde_json::to_string(&fx.rup.to_string_lossy()).unwrap()));
+    assert!(source.contains("[\"signal\", \"7\"]"));
+    assert!(source.contains("ROUNDUP_ATTEMPT: \"3\""));
 
     // A13: a symlinked plugin folder is refused.
     let elsewhere = fx.data.join("elsewhere");

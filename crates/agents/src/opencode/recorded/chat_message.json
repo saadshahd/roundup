@@ -1,0 +1,36 @@
+{
+  "type": "chat.message",
+  "input": {
+    "sessionID": "ses_00000000000000000000000001",
+    "agent": "build",
+    "model": {
+      "providerID": "opencode",
+      "modelID": "big-pickle"
+    },
+    "messageID": "msg_00000000000000000000000001"
+  },
+  "output": {
+    "message": {
+      "id": "msg_00000000000000000000000001",
+      "role": "user",
+      "sessionID": "ses_00000000000000000000000001",
+      "time": {
+        "created": 1796845143192
+      },
+      "agent": "build",
+      "model": {
+        "providerID": "opencode",
+        "modelID": "big-pickle"
+      }
+    },
+    "parts": [
+      {
+        "id": "prt_00000000000000000000000001",
+        "type": "text",
+        "text": "Fix the refresh race in token.ts",
+        "messageID": "msg_00000000000000000000000001",
+        "sessionID": "ses_00000000000000000000000001"
+      }
+    ]
+  }
+}

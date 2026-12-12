@@ -1,8 +1,0 @@
-{
-  "type": "prompt",
-  "prompt": {
-    "text": "Fix the refresh race in token.ts",
-    "files": [],
-    "agents": []
-  }
-}

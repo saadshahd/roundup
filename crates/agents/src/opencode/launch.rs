@@ -49,7 +49,7 @@ fn agents_dir(data: &Path) -> PathBuf {
     data.join("agents")
 }
 
-/// The folder of the naming plugin, a package the config's `plugins` list names by path.
+/// The folder of the naming plugin, a package the config's `plugin` list names by path.
 fn plugin_dir(data: &Path, id: AgentId) -> PathBuf {
     agents_dir(data).join(format!("{id}.opencode"))
 }
@@ -114,7 +114,7 @@ pub(super) fn launch_with(
         .to_str()
         .ok_or_else(|| RpcError::internal("plugin folder path is not UTF-8"))?;
     let mut config = serde_json::Map::new();
-    config.insert("plugins".into(), json!([dir_path]));
+    config.insert("plugin".into(), json!([dir_path]));
     config.insert("theme".into(), json!("system"));
     if let Some(model) = request.model {
         config.insert("model".into(), json!(model));
@@ -167,11 +167,10 @@ pub(super) fn launch_with(
     Ok((argv, env))
 }
 
-/// A9254c: zero-dependency OpenCode 2.x server plugin (a plain object default export, so it needs
-/// no `@opencode/plugin` install) whose `prompt` admission hook pipes the user's text to `rup
-/// signal`, so the Daemon names the Agent from its first prompt. OpenCode may run a prompt hook
-/// more than once; the Daemon names once. Errors are swallowed so a failed signal never blocks the
-/// turn.
+/// A9254c: zero-dependency OpenCode plugin that pipes each first user prompt to `rup signal` so
+/// the Daemon names the Agent from it; swallows errors so a failed signal never blocks the turn.
+/// 1.x runs the named export's `chat.message` hook; 2.x ignores V1 plugins and runs the default
+/// export's `prompt` hook, which may repeat a prompt, so the plugin sends each text once.
 fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcError> {
     let rup = serde_json::to_string(rup).map_err(RpcError::internal)?;
     let id = serde_json::to_string(&id.to_string()).map_err(RpcError::internal)?;
@@ -179,18 +178,30 @@ fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcErr
     Ok(format!(
         "import {{ spawnSync }} from \"node:child_process\";\n\
          \n\
+         let last;\n\
+         const send = (input, output) => {{\n\
+         \x20 try {{\n\
+         \x20   spawnSync({rup}, [\"signal\", {id}], {{\n\
+         \x20     input: JSON.stringify({{ type: \"chat.message\", input, output }}),\n\
+         \x20     env: {{ ...process.env, ROUNDUP_ATTEMPT: {attempt} }},\n\
+         \x20     stdio: [\"pipe\", \"ignore\", \"ignore\"],\n\
+         \x20     timeout: 5000,\n\
+         \x20   }});\n\
+         \x20 }} catch {{}}\n\
+         }};\n\
+         \n\
+         export const RoundupSignal = async () => ({{\n\
+         \x20 \"chat.message\": async (input, output) => send(input, output),\n\
+         }});\n\
+         \n\
          export default {{\n\
-         \x20 id: \"roundup-signal\",\n\
+         \x20 id: \"roundup\",\n\
          \x20 setup(ctx) {{\n\
          \x20   ctx.session.hook(\"prompt\", (event) => {{\n\
-         \x20     try {{\n\
-         \x20       spawnSync({rup}, [\"signal\", {id}], {{\n\
-         \x20         input: JSON.stringify({{ type: \"prompt\", prompt: event.prompt }}),\n\
-         \x20         env: {{ ...process.env, ROUNDUP_ATTEMPT: {attempt} }},\n\
-         \x20         stdio: [\"pipe\", \"ignore\", \"ignore\"],\n\
-         \x20         timeout: 5000,\n\
-         \x20       }});\n\
-         \x20     }} catch {{}}\n\
+         \x20     const text = event?.prompt?.text;\n\
+         \x20     if (!text || text === last) return;\n\
+         \x20     last = text;\n\
+         \x20     send({{}}, {{ message: {{ role: \"user\" }}, parts: [{{ type: \"text\", text }}] }});\n\
          \x20   }});\n\
          \x20 }},\n\
          }};\n"

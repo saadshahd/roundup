@@ -1,0 +1,25 @@
+{
+  "id": "evt_00000000000000000000000001",
+  "type": "session.created",
+  "properties": {
+    "sessionID": "ses_00000000000000000000000001",
+    "info": {
+      "id": "ses_00000000000000000000000001",
+      "slug": "hidden-comet",
+      "version": "1.16.2",
+      "projectID": "global",
+      "directory": "/work/agent",
+      "path": "work/agent",
+      "title": "New session - 2026-12-09T19:39:03.172Z",
+      "agent": "build",
+      "model": {
+        "id": "big-pickle",
+        "providerID": "opencode"
+      },
+      "time": {
+        "created": 1796845143172,
+        "updated": 1796845143172
+      }
+    }
+  }
+}
