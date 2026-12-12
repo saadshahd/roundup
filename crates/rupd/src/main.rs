@@ -96,6 +96,14 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
                 Arc::new(binary),
                 Arc::new(provenance::now_ms),
             ));
+            daemon.set_share(Arc::new(
+                rupd::share::Share::new(
+                    String::new(),
+                    Arc::new(provenance::now_ms),
+                    Arc::new(rupd::share::Gh),
+                )
+                .with_tailcat(Arc::clone(&tailcat)),
+            ));
             tokio::spawn(async move {
                 let mut every = tokio::time::interval(Duration::from_secs(1));
                 loop {

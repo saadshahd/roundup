@@ -27,9 +27,26 @@ impl Git {
         })
     }
 
-    /// The files `dir`'s working tree (or its `end` commit) differs in from `base`, outside
-    /// `.roundup/`, sorted by path. A commit end lists no untracked file.
+    /// `listed_against`, each file marked `landed` (LR8672) when the remote's main holds its change.
     pub(super) fn files_against(
+        &self,
+        dir: &Path,
+        base: &str,
+        end: Option<&str>,
+    ) -> Result<Vec<ChangedFile>, RpcError> {
+        let mut files = self.listed_against(dir, base, end)?;
+        if let Ok((reference, _)) = self.base_inputs(dir)
+            && reference.starts_with("origin/")
+        {
+            self.mark_landed(dir, base, end, &reference, &mut files);
+        }
+        Ok(files)
+    }
+
+    /// The files `dir`'s working tree (or its `end` commit) differs in from `base`, outside
+    /// `.roundup/`, sorted by path, none marked `landed`: the read for a caller that ignores the
+    /// mark, which costs git children per file. A commit end lists no untracked file.
+    pub(super) fn listed_against(
         &self,
         dir: &Path,
         base: &str,
@@ -115,11 +132,6 @@ impl Git {
         files.retain(|file| !file.path.starts_with(".roundup/"));
         files.sort_by(|a, b| a.path.cmp(&b.path));
         self.fill_blobs(dir, end, &mut files)?;
-        if let Ok((reference, _)) = self.base_inputs(dir)
-            && reference.starts_with("origin/")
-        {
-            self.mark_landed(dir, base, end, &reference, &mut files);
-        }
         Ok(files)
     }
 
