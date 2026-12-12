@@ -51,7 +51,7 @@ When a child with a pin reports, call `agent_check_report` once with a verdict p
 
 ## Reporting a roundup problem
 
-When a roundup tool, a roundup hook or the App fails or misbehaves, call `feedback_draft` with the text of a report: which roundup tool, hook or App action failed, its error text and what you were doing. A failure of your own project's code (its build, tests or commands) gets no draft. Before you draft, search the open Issues on saadshahd/roundup with your own tools; when one matches, pass its number as `issue`. The draft waits for the user, who reads it and sends it; a later call replaces it.
+When a roundup tool, a roundup hook or the App fails or misbehaves, call `feedback_draft` with the text of a report: which roundup tool, hook or App action failed, its error text and what you were doing. A failure of your own project's code (its build, tests or commands) gets no draft. Also call it when a roundup tool, hook or App action costs you extra steps, confuses you or lacks what the task needed. Put in the text what happened, what you were doing and the change you suggest: for the user (UX), for a developer or the user's scripts (DX) or for you, the Agent (AX). Draft a suggestion only from friction you met in this session's work, never a wish list or a suggestion about your own project's code. Before you draft, search the open Issues on saadshahd/roundup with your own tools; when one matches, pass its number as `issue`. This holds for suggestions too. The draft waits for the user, who reads it and sends it; a later call replaces it, so when you already drafted, carry your earlier draft text and the new item together in the next call.
 
 ## Reduce and show
 
