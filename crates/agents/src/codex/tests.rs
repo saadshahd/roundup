@@ -1,5 +1,5 @@
 use super::*;
-use crate::codex::launch::{Request, launch_with};
+use crate::codex::launch::{Request, hook_hash, launch_with};
 use crate::{AgentAdapter, Folded, Observation};
 use contracts::{Kind, Status};
 use rpc::code;
@@ -239,9 +239,11 @@ fn ca2_a_start_carries_its_cwd_agent_id_and_path() {
         ]
     );
     assert_eq!(argv[3], "--no-daemon");
-    assert_eq!(argv.len(), 6);
+    assert_eq!(argv.len(), 8);
     assert_eq!(argv[4], "-c");
     assert!(argv[5].starts_with("hooks.UserPromptSubmit="));
+    assert_eq!(argv[6], "-c");
+    assert!(argv[7].starts_with("hooks.state="));
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
     assert_eq!(env["ROUNDUP_ATTEMPT"], "3");
     assert_eq!(
@@ -439,6 +441,31 @@ fn a9254b_launch_wires_user_prompt_submit_hook_and_attempt() {
     );
     assert_eq!(env["ROUNDUP_ATTEMPT"], "9");
     assert!(!env.contains_key("CODEX_HOME"));
+
+    // Codex runs a hook only when its hash is trusted: the launch trusts exactly this one.
+    let trust = argv
+        .iter()
+        .find(|arg| arg.starts_with("hooks.state="))
+        .expect("hook trust override");
+    assert_eq!(
+        trust,
+        &format!(
+            "hooks.state={{\"/<session-flags>/config.toml:user_prompt_submit:0:0\"={{trusted_hash=\"{}\"}}}}",
+            hook_hash(&expected_value)
+        )
+    );
+}
+
+/// Vendor fact, codex-cli 0.177.3: `hooks/list` gave this `currentHash` to a `-c` hook running
+/// `/opt/roundup/rup signal "$ROUNDUP_AGENT_ID"; echo '{}'` with a 5 s timeout.
+#[test]
+fn a9254b_the_trusted_hash_is_the_one_codex_computes() {
+    let command =
+        serde_json::to_string("/opt/roundup/rup signal \"$ROUNDUP_AGENT_ID\"; echo '{}'").unwrap();
+    assert_eq!(
+        hook_hash(&command),
+        "sha256:c6f0ef996428489ee31065828e259adafe57dfea1c1d5b86b9753cf7cde2b8f6"
+    );
 }
 
 #[test]
