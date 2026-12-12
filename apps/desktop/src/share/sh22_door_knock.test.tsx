@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { itemOf, mountRail, railCallsTo, rowGlyph, rowNames } from "../rail/railFixture";
-import { agent, door } from "../testing/nodes";
+import { door } from "../testing/nodes";
 import { knock, mountKnocking } from "./knockFixture";
 
 afterEach(cleanup);

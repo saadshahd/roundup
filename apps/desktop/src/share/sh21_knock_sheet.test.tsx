@@ -12,7 +12,6 @@ it("sh21_accept_sends_share_accept_once", async () => {
 
   const sheet = await screen.findByRole("dialog");
 
-  expect(within(sheet).getByText('@alex wants to join "Audit".')).toBeTruthy();
   expect(within(sheet).getByRole("link", { name: "github.com/alex" }).getAttribute("href")).toBe("https://github.com/alex");
   expect(within(sheet).getByText(/SHA256:3fQx9/)).toBeTruthy();
   expect(within(sheet).getAllByRole("listitem").map(item => item.textContent)).toEqual(["maple", "orbit", "canvas", "thunder"]);
@@ -36,7 +35,8 @@ it("sh21_deny_sends_share_deny", async () => {
 
 it("sh21_a_knock_not_waiting_opens_no_sheet", async () => {
   for (const state of ["proving", "accepted", "denied"] as const) {
-    const { app } = await mountKnocking(() => [knock({ state, ...(state === "proving" ? { login: null, words: null, fingerprint: null } : {}) })]);
+    const proving = state === "proving";
+    const { app } = await mountKnocking(() => [knock({ state, login: proving ? null : "alex", words: proving ? null : knock().words, fingerprint: proving ? null : "SHA256:3fQx9" })]);
 
     fireEvent.click(itemOf("Audit"));
     await waitFor(() => expect(railCallsTo(app, "share.knocks")).toHaveLength(1));

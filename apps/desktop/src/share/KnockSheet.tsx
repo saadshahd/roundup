@@ -7,6 +7,10 @@ import { BusyButton } from "../ui/BusyButton";
 import { Dialog } from "../ui/Dialog";
 import { copy } from "./copy";
 
+type Waiting = Knock & { login: string; words: string[] };
+
+const isWaiting = (knock: Knock): knock is Waiting => knock.state === "waiting" && knock.login !== null && knock.words !== null;
+
 /** SH21: the one answer form roundup draws. Accept and Deny are the only senders of `share.accept` and `share.deny`; the sheet shows a Knock only while it is `waiting`. */
 export const KnockSheet = (props: { workstream: string; name: string; onClose: () => void; finalFocus: () => HTMLElement | null }) => {
   const { app } = useConnectedProject();
@@ -16,14 +20,18 @@ export const KnockSheet = (props: { workstream: string; name: string; onClose: (
   const [knocks, setKnocks] = createSignal<readonly Knock[] | null>(null);
 
   createEffect(() => props.workstream, workstream => {
-    app.rpc("share.knocks", { workstream }).then(answer => setKnocks(answer.knocks), (error: unknown) => {
-      if (!(error instanceof Error)) throw error;
+    void (async () => {
+      try {
+        setKnocks((await app.rpc("share.knocks", { workstream })).knocks);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
 
-      setKnocks([]);
-    });
+        setKnocks([]);
+      }
+    })();
   });
 
-  const waiting = (): Knock | undefined => knocks()?.find(knock => knock.state === "waiting" && knock.login !== null && knock.words !== null);
+  const waiting = (): Waiting | undefined => knocks()?.find(isWaiting);
 
   const close = () => {
     setOpen(false);
@@ -32,7 +40,7 @@ export const KnockSheet = (props: { workstream: string; name: string; onClose: (
 
   createEffect(() => knocks() !== null && !waiting(), empty => { if (empty) close(); });
 
-  const decide = async (method: "share.accept" | "share.deny", knock: Knock) => {
+  const decide = async (method: "share.accept" | "share.deny", knock: Waiting) => {
     if (busy()) return;
 
     setBusy(method === "share.accept" ? "accept" : "deny");
@@ -50,11 +58,11 @@ export const KnockSheet = (props: { workstream: string; name: string; onClose: (
 
   return <Show when={waiting()} keyed>{knock => <Dialog.Root finalFocusEl={props.finalFocus} open={open()} onOpenChange={({ open }) => { if (!open) close(); }}>
     <Dialog.Content class="app-dialog-form">
-      <Dialog.Title>{copy.knockTitle(knock.login!, props.name)}</Dialog.Title>
-      <p><a href={copy.profileUrl(knock.login!)} target="_blank" rel="noreferrer">{copy.profile(knock.login!)}</a></p>
+      <Dialog.Title>{copy.knockTitle(knock.login, props.name)}</Dialog.Title>
+      <p><a href={copy.profileUrl(knock.login)} target="_blank" rel="noreferrer">{copy.profile(knock.login)}</a></p>
       <Show when={knock.fingerprint}>{fingerprint => <p>{copy.key(fingerprint())}</p>}</Show>
       <ol class="knock-words" aria-label={copy.wordsLabel}><For each={knock.words}>{word => <li>{word}</li>}</For></ol>
-      <p>{copy.askToRead(knock.login!)}</p>
+      <p>{copy.askToRead(knock.login)}</p>
       <DialogFailure message={failure()} notice={false} dismiss={() => setFailure(null)} />
       <div class="app-dialog-actions">
         <BusyButton kind="quiet" type="button" busy={busy() === "deny"} disabled={busy() !== null} busyLabel={copy.denying} onClick={() => void decide("share.deny", knock)}>{copy.deny}</BusyButton>
