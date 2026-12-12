@@ -60,6 +60,8 @@ pub struct Knock {
     pub login: Option<String>,
     /// The 4 words both screens show, in order; `None` until `share.prove`.
     pub words: Option<Vec<String>>,
+    /// The `SHA256:` fingerprint of the ssh key GitHub lists for the login, which signed the Knock; `None` until `share.prove`.
+    pub fingerprint: Option<String>,
     pub state: KnockState,
     #[specta(type = specta_typescript::Number)]
     pub at: i64,
