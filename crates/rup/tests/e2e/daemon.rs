@@ -306,6 +306,52 @@ impl Project {
         client
     }
 
+    /// Spawns an Agent of `engine` whose fake replays a recorded run (`osc_replay.py`), presses
+    /// Enter to start it and again when the Agent says it needs the user, and returns every
+    /// Status the Daemon announced for it until it settles in `last` after that prompt.
+    pub async fn answer_replayed_prompt(&self, engine: &str, last: Kind) -> Vec<(Kind, String)> {
+        use base64::Engine;
+        let client = self.client().await;
+        let mut watcher = self.subscribed().await;
+        let cwd = self.dir.path().to_string_lossy().into_owned();
+        let node = client
+            .request("agent.spawn", json!({"cwd": cwd, "engine": engine}))
+            .await
+            .unwrap();
+        let (id, terminal) = (
+            node["id"].as_str().unwrap(),
+            node["terminal_id"].as_str().unwrap(),
+        );
+        let enter = || async {
+            let data = base64::engine::general_purpose::STANDARD.encode("\r");
+            client
+                .request("terminal.write", json!({"id": terminal, "data": data}))
+                .await
+                .unwrap();
+        };
+        enter().await;
+        let mut seen = Vec::new();
+        let mut answered = false;
+        while !(answered && seen.last().is_some_and(|(kind, _)| *kind == last)) {
+            let status = self
+                .next_named(
+                    &format!("a Status of {engine} ending in {last:?}; seen {seen:?}"),
+                    &mut watcher,
+                    |data| match data {
+                        EventData::AgentStatus(status) if status.id == id => Some(status.status),
+                        _ => None,
+                    },
+                )
+                .await;
+            seen.push((status.kind, status.label));
+            if !answered && status.kind == Kind::NeedsYou {
+                answered = true;
+                enter().await;
+            }
+        }
+        seen
+    }
+
     pub async fn spawn_agent(&self, client: &Client) -> RailNode {
         let params = SpawnParams {
             start_attribution: None,
