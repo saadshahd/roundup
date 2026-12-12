@@ -285,8 +285,8 @@ const ForYouRow = (props: { pad: PadRow; home: string; open: () => void }) => (
       <button type="button" class="pad-name" data-pad-need={props.pad.name} onClick={() => props.open()}>
         <span class="shelf-title">{props.pad.name}</span>
       </button>
-      <span class="pads-need-meta"><span class="pads-need-kind">{props.pad.need!.kind}</span><span class="shelf-meta">{copy.needWhere(props.pad.need!.why, props.home)}</span></span>
     </div>
+    <span class="pads-need-meta"><span class="pads-need-kind">{props.pad.need!.kind}</span> <span>{copy.needWhere(props.pad.need!.why, props.home)}</span></span>
   </ShelfRow>
 );
 
