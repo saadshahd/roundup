@@ -24,8 +24,8 @@
     { "name": "githubIntake", "label": "Take ready GitHub issues as Todos", "type": "bool", "default": false },
     { "name": "todosAtOnce", "label": "Todos at once", "type": "count", "default": 2 },
     { "name": "ciRetryCap", "label": "CI retry cap", "type": "count", "default": 3, "when": { "setting": "runsOn", "equals": "GitHub CI" } },
-    { "name": "prAppClientId", "label": "App client ID secret", "type": "text", "default": "" },
-    { "name": "prAppKeySecret", "label": "App private key secret", "type": "text", "default": "" },
+    { "name": "prAppClientId", "label": "Variable with the App's client ID", "type": "text", "default": "", "when": { "setting": "runsOn", "equals": "GitHub CI" } },
+    { "name": "prAppKeySecret", "label": "Variable with the App's private key", "type": "text", "default": "", "when": { "setting": "runsOn", "equals": "GitHub CI" } },
     { "name": "runCap", "label": "Run cap", "type": "count", "default": 8 },
     { "name": "noteToCiAgent", "label": "Note to a running CI Agent", "type": "bool", "default": false, "when": { "setting": "runsOn", "equals": "GitHub CI" } },
     { "name": "continueCiOnMac", "label": "Continue a CI Agent on this Mac", "type": "bool", "default": false, "when": { "setting": "runsOn", "equals": "GitHub CI" } }
