@@ -31,7 +31,7 @@ Not for you if you want an assistant that writes code itself, or if you are not 
 ## Facts
 
 - Local only: no accounts, sync or telemetry.
-- For Claude Code, the [moo.md](https://github.com/saadshahd/moo.md) plugins hope, hunch and hold come along.
+- For Claude Code and agy, the [moo.md](https://github.com/saadshahd/moo.md) plugins hope, hunch, hold, sound, craft, design and structure come along.
 - Update from Settings › Updates.
 - Public beta: expect rough edges.
 - License: MIT.

@@ -407,7 +407,7 @@ fn ay2_mcp_on_adds_the_roundup_server_and_off_adds_none() {
         read(&dir.join(".agents/plugins.json")),
         json!({"entries": [
             {"path": ".agents/plugins"},
-            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound"]}
+            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound", "craft", "design", "structure"]}
         ]})
     );
     let config = read(&dir.join(".agents/plugins/roundup/mcp_config.json"));
@@ -425,7 +425,7 @@ fn ay2_mcp_on_adds_the_roundup_server_and_off_adds_none() {
     assert_eq!(
         read(&dir.join(".agents/plugins.json")),
         json!({"entries": [
-            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound"]}
+            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound", "craft", "design", "structure"]}
         ]})
     );
     assert!(dir.join(".agents/hooks.json").exists());
@@ -846,7 +846,7 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
         read(&dir.join(".agents/plugins.json")),
         json!({"entries": [
             {"path": ".agents/plugins"},
-            {"path": ".agents/moo", "include_only": ["hunch", "sound"]}
+            {"path": ".agents/moo", "include_only": ["hunch", "sound", "craft", "design", "structure"]}
         ]})
     );
     assert!(!dir.join(".agents/moo/hope").exists());
@@ -866,14 +866,26 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
     assert_eq!(tree_bytes(&gemini), gemini_before);
     assert_eq!(tree_bytes(&setup.cwd), cwd_before);
 
-    // When all four plugins are user-enabled and MCP is off, no plugins.json is written.
+    // When all seven plugins are user-enabled and MCP is off, no plugins.json is written.
+    for name in ["craft", "design", "structure"] {
+        let dir = user_plugins.join(name).join(".antigravity-plugin");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("plugin.json"),
+            json!({"name": name, "version": "99.0.0"}).to_string(),
+        )
+        .unwrap();
+    }
     std::fs::write(
         gemini.join("config/config.json"),
         json!({"plugins": {
             "hope": {"enabled": true},
             "hunch": {"enabled": true},
             "hold": {"enabled": true},
-            "sound": {"enabled": true}
+            "sound": {"enabled": true},
+            "craft": {"enabled": true},
+            "design": {"enabled": true},
+            "structure": {"enabled": true}
         }})
         .to_string(),
     )
