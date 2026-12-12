@@ -15,8 +15,8 @@ export type ReportParams = {
 	/**  The delivered instruction revision this report answers. */
 	delivery: string,
 	target: message$ResultTarget.ResultTarget,
-	/**  A Deliverable id returned by `deliverable_publish`, never a Pad name: publish the Pad's revision first. */
-	output: deliverable$DeliverableId.DeliverableId,
+	/**  Leave out when the result has no published output. A Deliverable id returned by `deliverable_publish`, never a Pad name: publish the Pad's revision first. */
+	output?: deliverable$DeliverableId.DeliverableId | null,
 	result: string,
 	next: string,
 	state: message$ResultState.ResultState,

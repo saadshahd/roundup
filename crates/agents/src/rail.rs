@@ -10,6 +10,7 @@ mod lookup;
 mod placement;
 mod queue;
 mod removal;
+mod report_hint;
 mod row;
 mod settings;
 mod view;
