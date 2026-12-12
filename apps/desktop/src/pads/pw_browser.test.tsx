@@ -593,10 +593,11 @@ it("pk3_a_pick_in_a_walk_step_keeps_the_walk_open_and_sends_no_finish", async ()
   fireEvent.click(second);
   fireEvent.click(second);
 
-  await waitFor(() => expect(document.querySelector<HTMLTextAreaElement>(".ask-input")?.value).toMatch(/picked B: $/));
+  await waitFor(() => expect(m.messages()).toHaveLength(1));
+  expect(m.messages()[0]).toMatchObject({ body: "picked B in “choice”" });
+  expect(document.querySelector(".ask-input")).toBeNull();
   expect(walkEl()).not.toBeNull();
   expect(await step()).toEqual([1, 2]);
-  expect(m.messages()).toEqual([]);
 });
 
 it("ty3_a_toy_in_a_walk_step_keeps_the_walk_open_and_sends_no_finish", async () => {
@@ -616,8 +617,9 @@ it("ty3_a_toy_in_a_walk_step_keeps_the_walk_open_and_sends_no_finish", async () 
 
   fireEvent.click(use);
 
-  await waitFor(() => expect(document.querySelector<HTMLTextAreaElement>(".ask-input")?.value).toMatch(/set tries: attempts 4, wait 100 .*: $/));
+  await waitFor(() => expect(m.messages()).toHaveLength(1));
+  expect(m.messages()[0]?.body).toMatch(/^set tries: attempts 4, wait 100.* in “choice”$/);
+  expect(document.querySelector(".ask-input")).toBeNull();
   expect(walkEl()).not.toBeNull();
   expect(await step()).toEqual([1, 2]);
-  expect(m.messages()).toEqual([]);
 });
