@@ -509,6 +509,7 @@ mod events;
 mod extension_state;
 mod feedback_draft;
 mod handoff;
+mod tool_git;
 pub use handoff::note_ask;
 mod import_work;
 mod jobs;

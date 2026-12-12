@@ -130,7 +130,7 @@ pub(crate) fn open_naming(path: &Path) -> rusqlite::Result<rusqlite::Connection>
             .map_err(|error| rusqlite::Error::ToSqlConversionFailure(Box::new(error)))?;
     }
     let db = rusqlite::Connection::open(path)?;
-    db.execute_batch("CREATE TABLE IF NOT EXISTS naming (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_renaming INTEGER NOT NULL, naming_guide TEXT NOT NULL)")?;
+    db.execute_batch("CREATE TABLE IF NOT EXISTS naming (id INTEGER PRIMARY KEY CHECK(id = 1), automatic_renaming INTEGER NOT NULL, naming_guide TEXT NOT NULL); CREATE TABLE IF NOT EXISTS sharing (id INTEGER PRIMARY KEY CHECK(id = 1), relay TEXT NOT NULL)")?;
     Ok(db)
 }
 
@@ -164,6 +164,24 @@ pub(crate) fn write_naming(
 ) -> rusqlite::Result<()> {
     db.execute("INSERT INTO naming VALUES (1, ?1, ?2) ON CONFLICT(id) DO UPDATE SET automatic_renaming = excluded.automatic_renaming, naming_guide = excluded.naming_guide",
         rusqlite::params![settings.automatic_renaming, settings.naming_guide])?;
+    Ok(())
+}
+
+/// SH12: the relay URL of Settings → Sharing; empty when none is saved.
+pub(crate) fn read_relay(db: &rusqlite::Connection) -> rusqlite::Result<String> {
+    use rusqlite::OptionalExtension;
+    db.query_row("SELECT relay FROM sharing WHERE id = 1", [], |row| {
+        row.get(0)
+    })
+    .optional()
+    .map(Option::unwrap_or_default)
+}
+
+pub(crate) fn write_relay(db: &rusqlite::Connection, relay: &str) -> rusqlite::Result<()> {
+    db.execute(
+        "INSERT INTO sharing VALUES (1, ?1) ON CONFLICT(id) DO UPDATE SET relay = excluded.relay",
+        [relay],
+    )?;
     Ok(())
 }
 

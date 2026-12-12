@@ -143,6 +143,7 @@ impl Daemon {
             context: Default::default(),
             reports: Default::default(),
             guests: Default::default(),
+            share: std::sync::OnceLock::new(),
             queue: Default::default(),
             auto: Default::default(),
             rail_told: Default::default(),
