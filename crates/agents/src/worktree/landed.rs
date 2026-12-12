@@ -22,10 +22,21 @@ type Entry = (PathBuf, String, Option<String>, String, String);
 
 /// DS9740c: the landed state of each file last judged, bounded by `KEPT`.
 #[derive(Default)]
-pub(super) struct Judged(HashMap<Entry, (Stamp, bool)>);
+pub(super) struct Judged {
+    landed: HashMap<Entry, (Stamp, bool)>,
+    blobs: HashMap<(PathBuf, String), ((SystemTime, u64), String)>,
+    inputs: HashMap<PathBuf, (Stamp, (String, String))>,
+}
+
+impl Judged {
+    #[cfg(test)]
+    pub(super) fn len(&self) -> usize {
+        self.landed.len() + self.blobs.len() + self.inputs.len()
+    }
+}
 
 /// More entries than this are dropped at once rather than aged.
-const KEPT: usize = 4096;
+pub(super) const KEPT: usize = 4096;
 
 fn stat(path: &Path) -> Option<(SystemTime, u64)> {
     let meta = std::fs::metadata(path).ok()?;
@@ -70,6 +81,50 @@ fn stamp_of(dir: &Path, names: &[&str]) -> Option<Vec<Option<(SystemTime, u64)>>
 }
 
 impl Git {
+    /// DS9740c: the id of the working-tree file at `path` read before and not touched since.
+    pub(super) fn kept_blob(&self, dir: &Path, path: &str) -> Option<String> {
+        let now = stat(&dir.join(path))?;
+        let kept = self.landed.lock().ok()?;
+        let (was, blob) = kept.blobs.get(&(dir.to_path_buf(), path.to_owned()))?;
+        (*was == now).then(|| blob.clone())
+    }
+
+    /// DS9740c: keeps `blob`, the id of the file at `path` as it stands now.
+    pub(super) fn keep_blob(&self, dir: &Path, path: &str, blob: &str) {
+        let Some(now) = stat(&dir.join(path)) else {
+            return;
+        };
+        if let Ok(mut kept) = self.landed.lock() {
+            if kept.blobs.len() >= KEPT {
+                kept.blobs.clear();
+            }
+            kept.blobs
+                .insert((dir.to_path_buf(), path.to_owned()), (now, blob.to_owned()));
+        }
+    }
+
+    /// DS9740c: the Base reference and the commits of HEAD and of it, kept while HEAD, the branch
+    /// it names and the reference are as they were read.
+    pub(super) fn kept_inputs(&self, dir: &Path) -> Option<(String, String)> {
+        let kept = self.landed.lock().ok()?;
+        let (stamp, inputs) = kept.inputs.get(dir)?;
+        let now = stamp_of(dir, &[&inputs.0, "origin/HEAD"])?;
+        (stamp.0 == now).then(|| inputs.clone())
+    }
+
+    pub(super) fn keep_inputs(&self, dir: &Path, inputs: &(String, String)) {
+        let Some(stamp) = stamp_of(dir, &[&inputs.0, "origin/HEAD"]) else {
+            return;
+        };
+        if let Ok(mut kept) = self.landed.lock() {
+            if kept.inputs.len() >= KEPT {
+                kept.inputs.clear();
+            }
+            kept.inputs
+                .insert(dir.to_path_buf(), (Stamp(stamp), inputs.clone()));
+        }
+    }
+
     /// The remote-tracking ref the local branch `base` tracks, none for a Base without one.
     pub(super) fn upstream(&self, project: &Path, base: &str) -> Option<String> {
         let name = format!("{base}@{{upstream}}");
@@ -212,17 +267,17 @@ impl Git {
         }
         let stamp = Stamp(stamp);
         if let Ok(kept) = self.landed.lock()
-            && let Some((was, landed)) = kept.0.get(&entry)
+            && let Some((was, landed)) = kept.landed.get(&entry)
             && *was == stamp
         {
             return *landed;
         }
         let landed = read();
         if let Ok(mut kept) = self.landed.lock() {
-            if kept.0.len() >= KEPT {
-                kept.0.clear();
+            if kept.landed.len() >= KEPT {
+                kept.landed.clear();
             }
-            kept.0.insert(entry, (stamp, landed));
+            kept.landed.insert(entry, (stamp, landed));
         }
         landed
     }

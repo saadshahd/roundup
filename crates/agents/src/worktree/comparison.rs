@@ -165,6 +165,15 @@ impl Git {
         for file in links {
             file.blob = self.hash_link(dir, &file.path);
         }
+        if end.is_none() {
+            hashed.retain_mut(|file| match self.kept_blob(dir, &file.path) {
+                Some(blob) => {
+                    file.blob = Some(blob);
+                    false
+                }
+                None => true,
+            });
+        }
         if hashed.is_empty() {
             return Ok(());
         }
@@ -188,6 +197,9 @@ impl Git {
             let ids = String::from_utf8_lossy(&out.stdout);
             for (file, id) in hashed.iter_mut().zip(ids.lines()) {
                 file.blob = (!id.ends_with(" missing")).then(|| id.to_owned());
+                if let (None, Some(blob)) = (end, &file.blob) {
+                    self.keep_blob(dir, &file.path, blob);
+                }
             }
         } else if end.is_some() {
             return Err(failed(String::from_utf8_lossy(&out.stderr).trim()));
@@ -268,6 +280,15 @@ impl Git {
 
     /// The reference to compare with and the commits of HEAD and of that reference.
     fn base_inputs(&self, dir: &Path) -> Result<(String, String), RpcError> {
+        if let Some(kept) = self.kept_inputs(dir) {
+            return Ok(kept);
+        }
+        let read = self.read_base_inputs(dir)?;
+        self.keep_inputs(dir, &read);
+        Ok(read)
+    }
+
+    fn read_base_inputs(&self, dir: &Path) -> Result<(String, String), RpcError> {
         let ids = |reference: &str| self.run(dir, &["rev-parse", "HEAD", reference]);
         if let Ok(full) = self.run(
             dir,

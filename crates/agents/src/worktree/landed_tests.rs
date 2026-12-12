@@ -345,11 +345,8 @@ fn ds9740c_a_second_call_over_an_unchanged_head_starts_no_git() {
     let (files, second, hashed) = fx.list(&git);
     assert_eq!(files.len(), FILES);
     assert!(first > FILES as u64, "a file costs a read: {first}");
-    assert!(
-        second <= 1,
-        "the one read of the call, not one per file: {second}"
-    );
-    assert!(hashed <= 1, "the one batch of blob ids: {hashed}");
+    assert_eq!(second, 0, "no rev-parse on an unchanged head");
+    assert_eq!(hashed, 0, "no hash-object on unchanged files");
 }
 
 #[test]
@@ -361,7 +358,7 @@ fn ds9740c_a_head_move_reads_each_file_once_more() {
     let (_, moved, _) = fx.list(&git);
     assert!(moved > FILES as u64, "{moved}");
     let (_, again, _) = fx.list(&git);
-    assert!(again <= 1, "{again}");
+    assert_eq!(again, 0);
 }
 
 fn git_in(fx: &Fixture, args: &[&str]) {
@@ -385,4 +382,17 @@ fn ds9740c_an_edited_file_is_not_marked_from_the_old_read() {
     write(&fx.worktree.path, "u.txt", "landed\n");
     let (after, _, _) = fx.list(&git);
     assert!(after[0].landed);
+}
+
+#[test]
+fn ds9740d_judged_is_bounded() {
+    let fx = fixture();
+    let git = Git::from_env();
+    for at in 0..=crate::worktree::landed::KEPT {
+        let name = format!("b{at}.txt");
+        write(&fx.worktree.path, &name, "x\n");
+        git.keep_blob(&fx.worktree.path, &name, "id");
+    }
+    let held = git.landed.lock().unwrap().len();
+    assert!(held <= crate::worktree::landed::KEPT, "{held}");
 }
