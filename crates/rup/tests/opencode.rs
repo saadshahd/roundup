@@ -49,8 +49,9 @@ async fn oa2_an_opencode_agent_starts_through_the_daemon_on_its_own_launch() {
     );
     assert_eq!(argv[1..], [json!("--prompt"), json!("fix it")]);
     assert_eq!(launch["env"]["ROUNDUP_AGENT_ID"], node["id"]);
-    let config_dir = launch["env"]["OPENCODE_CONFIG_DIR"].as_str().unwrap();
-    assert!(config_dir.ends_with(&format!("agents/{}.opencode", node["id"].as_str().unwrap())));
+    assert!(launch["env"]["OPENCODE_CONFIG_DIR"].is_null());
+    let plugin = launch["config"]["plugin"][0].as_str().unwrap();
+    assert!(plugin.ends_with(&format!("agents/{}.opencode", node["id"].as_str().unwrap())));
     assert_eq!(launch["config"]["model"], model);
     assert_eq!(
         launch["config"]["mcp"]["servers"]["roundup"]["enabled"],
