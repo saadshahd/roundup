@@ -184,7 +184,7 @@ fn slow_git(bin: &Path, marker: &Path) -> Git {
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\n[ -e '{}' ] && sleep 2\nexec '{}' \"$@\"\n",
+            "#!/bin/sh\n[ -e '{}' ] && /bin/sleep 2\nexec '{}' \"$@\"\n",
             marker.display(),
             String::from_utf8(real).unwrap().trim()
         ),

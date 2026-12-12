@@ -22,7 +22,7 @@ pub(super) enum ShellRead {
 }
 
 impl Shared {
-    /// The git reads a tool-call Signal needs, taken without `runs` or `rail` held so a slow
+    /// The git reads a tool-call Signal needs, taken while neither `runs` nor `rail` is locked, so a slow
     /// repository never stalls a Terminal write (the write's caller is found under `runs`). The
     /// Agent's recorded edits and starts are read under `runs` for a moment, git runs after.
     pub(super) fn read_tool_git(&self, id: &str, payload: &serde_json::Value) -> ToolGit {
