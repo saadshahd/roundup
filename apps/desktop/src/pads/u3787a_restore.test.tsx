@@ -474,10 +474,10 @@ it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-tod
         if (control.closest('[role="treeitem"]')?.getAttribute("aria-expanded") === "false") fireEvent.click(control);
       }
 
-      // The Pad was read in its Drawer, so it returns in a closed fold (U7499a).
-      await waitFor(() => expect(document.querySelector(".pad-fold")).not.toBeNull());
+      // The Pad needs no one, so it returns under the count line's search (PA5).
+      await waitFor(() => expect(document.querySelector(".pads-count-line")).not.toBeNull());
 
-      for (const fold of document.querySelectorAll<HTMLElement>('.pad-fold[aria-expanded="false"]')) fireEvent.click(fold);
+      for (const fold of document.querySelectorAll<HTMLElement>('.pads-count-line[aria-expanded="false"]')) fireEvent.click(fold);
     }
 
     const restoredRow = isPad ? (await screen.findByText(name, { selector: ".pad-name .shelf-title" })).closest<HTMLElement>(".pad-name")! : await screen.findByLabelText(new RegExp(`^(?:Idle|Blocked|Done) #${todo!.id} `));

@@ -19,7 +19,7 @@ export const headingHitAreas = `Array.from(document.querySelectorAll('details[da
 export const opened = (path: string) => browser("batch", "--bail", "set viewport 1512 950", "set media dark", `open '${url(path)}'`);
 
 // pad-3 lists in a closed fold once read (U7499a), so the folds open until its row takes focus.
-const focusPad = `(() => { document.querySelectorAll('.pads-tab .pad-fold[aria-expanded=false]').forEach(fold => fold.click()); const row = document.querySelector('.pads-tab [data-pad="pad-3"] .pad-name'); row?.focus(); return !!row && document.activeElement === row; })()`;
+const focusPad = `(() => { document.querySelectorAll('.pads-tab .pads-count-line[aria-expanded=false]').forEach(fold => fold.click()); const row = document.querySelector('.pads-tab [data-pad="pad-3"] .pad-name'); row?.focus(); return !!row && document.activeElement === row; })()`;
 
 // Focus the pad-3 row, open it and wait for the page condition in one CLI connection.
 export const openPad = (until: string) => batch([["wait", "--fn", focusPad], ["press", "Enter"], ...editSteps, ["wait", "--fn", until]]);

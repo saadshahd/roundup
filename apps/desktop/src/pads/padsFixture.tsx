@@ -171,18 +171,18 @@ const trackEditors = () => {
   };
 };
 
-/** The `.pad-name` button of the listed Pad `name`. A Pad the user has read sits in a closed fold (U7499a); opening the folds lists it, and the list redraws its rows once more before it settles. */
+/** The `.pad-name` button of the listed Pad `name`. A Pad that needs no one lists only under the count line's search (PA5); opening it lists it, and the list redraws its rows once more before it settles. */
 export const findPadRow = async (name: string) => {
   const find = () => [...document.querySelectorAll<HTMLButtonElement>(".pad-name")].find(row => row.textContent === name);
-  const opened = new Set<Element>();
 
   const listed = () => waitFor(() => {
-    for (const fold of document.querySelectorAll<HTMLElement>('.pad-fold[aria-expanded="false"]')) if (!opened.has(fold)) { opened.add(fold); fireEvent.click(fold); }
+    const line = document.querySelector<HTMLElement>('.pads-count-line[aria-expanded="false"]');
+
+    if (!find() && line) fireEvent.click(line);
 
     expect(find()).toBeDefined();
   });
 
-  // A Pad the Drawer just left moves to its fold a tick after the row is first found, so the list is read again once it has settled.
   await listed();
   await new Promise(resolve => setTimeout(resolve));
   await listed();

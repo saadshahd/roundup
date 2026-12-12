@@ -48,8 +48,8 @@ describe("u19 create", () => {
       { method: "pad.create", params: { name: "notes", text: null } },
     ]));
     await waitFor(() => expect(app.calls.filter(call => call.method === "pad.move").map(call => call.params)).toEqual(selected === null ? [] : [{ name: "notes", home: AGENT.id }]));
-    // The user's own Pad is read at its creation, so it lists in the idle fold (U7499b).
-    fireEvent.click(await idleFold());
+    // The user's own Pad is read at its creation, so it lists under the count line (PA5).
+    await openOthers();
     await waitFor(() => expect(document.querySelectorAll('[data-pad="notes"]')).toHaveLength(1));
     expect(field).toHaveProperty("value", "");
     expect(document.activeElement).toBe(field);
@@ -175,18 +175,20 @@ it.each(["create", "move"])("u3735_failed_create_or_move_preserves_name_%s", asy
   expect(app.calls.filter(call => call.method === "pad.create")).toHaveLength(1);
 
   if (step === "move") {
-    fireEvent.click(await idleFold());
+    await openOthers();
     await screen.findByRole("button", { name: "exact name" });
     await connected.app.rpc("pad.list", null).then(pads => expect(pads).toMatchObject([{ name: "exact name", home: null }]));
   }
 });
 
-async function idleFold(): Promise<HTMLElement> {
-  return waitFor(() => {
-    const fold = document.querySelector<HTMLElement>('.pad-fold[data-fold="idle"]');
+async function openOthers(): Promise<void> {
+  const line = await waitFor(() => {
+    const found = document.querySelector<HTMLElement>(".pads-count-line");
 
-    expect(fold).not.toBeNull();
+    expect(found).not.toBeNull();
 
-    return fold!;
+    return found!;
   });
+
+  if (line.getAttribute("aria-expanded") === "false") fireEvent.click(line);
 }

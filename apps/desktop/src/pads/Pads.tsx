@@ -19,7 +19,7 @@ import { copy } from "./copy";
 import { createSelection } from "../shelf/selection";
 import { shelfRowKeys } from "../shelf/keys";
 import { createBulkDelete, ShelfActions } from "../shelf/BulkDelete";
-import { changeFailureOf, failureOf } from "../app/failureOf";
+import { failureOf } from "../app/failureOf";
 import { Icon } from "../ink/Icon";
 import { registerOpener } from "../shelf/openItem";
 import { PAD_ICON } from "../shelf/frame";

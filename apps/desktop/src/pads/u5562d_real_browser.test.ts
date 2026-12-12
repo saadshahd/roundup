@@ -45,7 +45,7 @@ realBrowserTest("u5562d_colour_round_trip", { timeout: 240000, retry: 0 }, async
 
     const open = async () => {
       // The agent's Pad lists in a closed fold (U7499a).
-      await browser("wait", "--fn", `(() => { document.querySelectorAll('.pad-fold[aria-expanded=false]').forEach(fold => fold.click()); return !!document.querySelector('.pads-tab [data-pad="Colour round trip"] .pad-name'); })()`);
+      await browser("wait", "--fn", `(() => { document.querySelectorAll('.pads-count-line[aria-expanded=false]').forEach(fold => fold.click()); return !!document.querySelector('.pads-tab [data-pad="Colour round trip"] .pad-name'); })()`);
       await evaluate(`(() => { document.querySelector('.pads-tab [data-pad="Colour round trip"] .pad-name').focus(); return true; })()`);
       await browser("press", "Enter");
       await editWalk(browser);

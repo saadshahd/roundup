@@ -142,7 +142,7 @@ it("p2544e_reopen_saved_agent_work", async () => {
 
       if (await evaluate("document.querySelector('#shelf-tab-pads').getAttribute('aria-expanded')") !== "true") await browser("click", "#shelf-tab-pads");
       // The agent's Pad lists in a closed fold (U7499a).
-      await browser("wait", "--fn", "(() => { document.querySelectorAll('.pad-fold[aria-expanded=false]').forEach(fold => fold.click()); return !!document.querySelector('[data-shelf-row] .pad-name'); })()");
+      await browser("wait", "--fn", "(() => { document.querySelectorAll('.pads-count-line[aria-expanded=false]').forEach(fold => fold.click()); return !!document.querySelector('[data-shelf-row] .pad-name'); })()");
       await browser("click", "[data-shelf-row] .pad-name");
       await browser("press", "Enter");
       await editWalk(browser);
@@ -180,7 +180,7 @@ it("p2544e_reopen_saved_agent_work", async () => {
     const destination = await app.rpc("rail.createWorkstream", { name: "Reviewed", parent: null });
     await app.rpc("pad.move", { name: currentName, home: destination.id });
     // The moved Pad lists in its new group's closed fold (U7499a).
-    await browser("wait", "--fn", `(() => { document.querySelectorAll('.pad-fold[aria-expanded=false]').forEach(fold => fold.click()); return document.querySelector('[data-pad="reviewed-work"]')?.closest('[data-shelf-group]')?.dataset.shelfGroup === ${JSON.stringify(destination.id)}; })()`);
+    await browser("wait", "--fn", `(() => { document.querySelectorAll('.pads-count-line[aria-expanded=false]').forEach(fold => fold.click()); return document.querySelector('[data-pad="reviewed-work"]')?.closest('[data-shelf-group]')?.dataset.shelfGroup === ${JSON.stringify(destination.id)}; })()`);
     await browser("wait", `[data-path='${real.dir}']`);
     await browser("click", `[data-path='${real.dir}'] button[aria-label^='Close ']`);
     await browser("wait", "--fn", "!document.querySelector('.project-tab')");

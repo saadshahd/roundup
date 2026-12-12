@@ -37,7 +37,6 @@ const mount = async (done = false, other = false) => {
 
   for (const path of other ? ["/a", "/b"] : ["/a"]) {
     app.add(path);
-    // U7499b: an empty read record, so the fake Daemon's Pads are unread and list above the folds.
     padReadStorage(path).write({});
     const daemon = app.of(path);
     Object.assign(daemon.handlers, padHandlers({ pads: [padOf("first", AGENT, "original"), padOf("second", USER, "other")], history: [] }, data => daemon.emit({ actor: USER, ...data })));
@@ -389,16 +388,13 @@ for (const entry of ["selection", "single", "clear-done"] as const) {
 const showPads = async (name?: string) => {
   showShelfTab("Pads");
   await waitFor(() => {
-    const groups = document.querySelectorAll('.pads-tab [data-shelf-group]');
-
-    if (!groups.length) throw new Error("Pad groups are loading");
-
-    for (const control of document.querySelectorAll<HTMLElement>('.pads-tab [data-shelf-group] .shelf-group-control')) if (control.getAttribute("aria-expanded") === "false") fireEvent.click(control);
-    flush();
+    if (!document.querySelector(".pads-tab .pads-count-line")) throw new Error("Pads are loading");
   });
 
-  // A Pad read in its Drawer lists in its closed fold once the Drawer leaves it (U7499a).
+  // Every Pad is under the count line's search (PA5).
   if (name) expect((await findPadRow(name)).closest(".pads-tab")).not.toBeNull();
+  else fireEvent.click(document.querySelector<HTMLElement>('.pads-count-line[aria-expanded="false"]')!);
+  flush();
 };
 
 for (const entry of ["selection", "single", "drawer"] as const) {

@@ -55,7 +55,7 @@ finally:
 
     const openPad = async () => {
       // The Pads group may start collapsed and the agent's Pad lists in a closed fold (U7499a); only closed ones open, as a click on an open group collapses it.
-      await wait("(() => { document.querySelectorAll('.pads-tab .shelf-group-control[aria-expanded=false], .pads-tab .pad-fold[aria-expanded=false]').forEach(control => control.click()); return !!document.querySelector('.pad-name'); })()");
+      await wait("(() => { document.querySelectorAll('.pads-tab .shelf-group-control[aria-expanded=false], .pads-tab .pads-count-line[aria-expanded=false]').forEach(control => control.click()); return !!document.querySelector('.pad-name'); })()");
       await browser("focus", ".pad-name");
       await browser("press", "Enter");
       await editWalk(browser);
