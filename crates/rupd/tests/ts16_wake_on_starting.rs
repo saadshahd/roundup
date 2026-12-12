@@ -82,9 +82,10 @@ async fn ts16_a_wake_on_a_starting_agent_waits_for_its_first_turn_to_end() {
     assert_eq!(wake_notes(&user, &waiter).await, 0);
 
     std::fs::write(&release, "").unwrap();
+    let mut ticks = tokio::time::interval(Duration::from_millis(100));
     tokio::time::timeout(BOUND, async {
         while wake_notes(&user, &waiter).await == 0 {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+            ticks.tick().await;
         }
     })
     .await
