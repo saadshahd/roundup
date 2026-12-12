@@ -60,7 +60,7 @@ export const KnockSheet = (props: { workstream: string; name: string; onClose: (
   return <Show when={waiting()} keyed>{knock => <Dialog.Root finalFocusEl={props.finalFocus} open={open()} onOpenChange={({ open }) => { if (!open) close(); }}>
     <Dialog.Content class="app-dialog-form knock-sheet">
       <div class="knock-sheet-who">
-        <Dialog.Title>@{knock.login} wants to join <b>{props.name}</b></Dialog.Title>
+        <Dialog.Title>@{knock.login} wants to join <b class="knock-sheet-name">{props.name}</b></Dialog.Title>
         <a class="knock-sheet-profile" href={copy.profileUrl(knock.login)} target="_blank" rel="noreferrer">{copy.profile(knock.login)}</a>
       </div>
       <Show when={knock.fingerprint}>{fingerprint => <p class="knock-sheet-key">{copy.keyLead}<code>{fingerprint()}</code></p>}</Show>

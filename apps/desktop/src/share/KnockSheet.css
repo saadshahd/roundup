@@ -6,7 +6,7 @@
   font-weight: 400;
 }
 
-.knock-sheet [data-slot$="dialog-title"] b {
+.knock-sheet-name {
   font-weight: 600;
 }
 
