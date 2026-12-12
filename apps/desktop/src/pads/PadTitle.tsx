@@ -6,6 +6,13 @@ import { NameField } from "../ui/NameField";
 import { RenameMark } from "../ui/RenameShell";
 import { copy } from "./copy";
 
+/** The Pad's name read-only in the bar: one line, with its full text in the title when cut. */
+export const PadReadName = (props: { name: string }) => {
+  const cut = createCutTitle(() => props.name);
+
+  return <span {...cut.attrs()} class="pad-head-name">{props.name}</span>;
+};
+
 /** A Pad's title in the open Pad: a double-click edits it in place (U7641a), and the Pad's Drawer follows the new name. */
 export const PadTitle = (props: {
   name: string;
