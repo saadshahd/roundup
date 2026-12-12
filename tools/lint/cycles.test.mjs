@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -24,7 +25,7 @@ for (const [name, files, status, config] of [
       writeFileSync(join(root, 'apps/desktop/tsconfig.json'), JSON.stringify(config ?? { compilerOptions: { jsx: 'preserve', baseUrl: '.', paths: { '@local/*': ['src/*'] } } }));
 
       for (const [path, source] of Object.entries(files)) writeFileSync(join(root, 'apps/desktop/src', path), source);
-      const result = spawnSync(process.execPath, [new URL('./cycles.mjs', import.meta.url).pathname, root], { encoding: 'utf8', timeout: 10000 });
+      const result = spawnSync(process.execPath, [fileURLToPath(new URL('./cycles.mjs', import.meta.url)), root], { encoding: 'utf8', timeout: 10000 });
       assert.equal(result.status, status, result.stdout + result.stderr);
 
       if (status === 1) assert.match(result.stdout, /a\.ts/);
@@ -52,7 +53,7 @@ for (const [name, files, baseline, status] of [
       writeFileSync(join(root, 'tools/lint/directory-pairs.json'), JSON.stringify(baseline));
 
       for (const [path, source] of Object.entries(files)) writeFileSync(join(root, 'apps/desktop/src', path), source);
-      const result = spawnSync(process.execPath, [new URL('./cycles.mjs', import.meta.url).pathname, root], { encoding: 'utf8', timeout: 10000 });
+      const result = spawnSync(process.execPath, [fileURLToPath(new URL('./cycles.mjs', import.meta.url)), root], { encoding: 'utf8', timeout: 10000 });
       assert.equal(result.status, status, result.stdout + result.stderr);
     } finally {
       rmSync(root, { recursive: true, force: true });
