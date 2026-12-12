@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createActor, createMachine } from "xstate";
-import { input, mountAskBar, press } from "../ask/askFixture";
+import { input, mountAskBar } from "../ask/askFixture";
+import { message } from "../testing/centreFixture";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import { ToastHost } from "../testing/toastHost";
 import { copy } from "./copy";
@@ -69,10 +70,12 @@ const chart = (writtenBy: string): Statechart => ({
 
 const mountPad = async (writtenBy: string) => {
   const mounted = await mountAskBar();
+
+  mounted.app.handlers["message.send"] = (params) => message(1, { to: params.to, body: params.body });
   const source = `before\n\n\`\`\`statechart\n${JSON.stringify(chart(writtenBy))}\n\`\`\`\n`;
 
   render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}>
-    <PadRichEditor item="pad" label="Body" text={source} readonly={false} autofocus={false} onChange={() => {}} onText={() => {}} onBlur={() => {}} onReady={() => {}} />
+    <PadRichEditor item="pad" label="Body" source={{ name: "Plan", home: null }} text={source} readonly={false} autofocus={false} onChange={() => {}} onText={() => {}} onBlur={() => {}} onReady={() => {}} />
   </ConnectedProjectContext></ToastHost>);
   await waitFor(() => expect(document.querySelector(".statechart-state")).not.toBeNull());
 
@@ -83,59 +86,38 @@ const state = (id: string) => document.querySelector<HTMLElement>(`.statechart-s
 
 const askWhy = () => [...document.querySelectorAll<HTMLButtonElement>(".statechart-bar button")].find((node) => node.textContent === copy.statechartAskWhy) ?? document.body;
 
-const sent = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter((call) => call.method === "ask.send").map((call) => call.params);
+const sent = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter((call) => call.method === "message.send").map((call) => call.params);
 
-it("sc12_ask_why_fills_the_ask_bar_for_a_breaking_state", async () => {
-  await mountPad("docs");
+const line = () => document.querySelector(".block-delivery")?.textContent ?? "";
+
+it("sc12_ask_why_sends_one_note_for_a_breaking_state_and_leaves_the_ask_bar_closed", async () => {
+  const { app } = await mountPad("docs");
+
   fireEvent.click(state("d"));
   fireEvent.click(askWhy());
 
-  const question = 'why does "Hidden edit" break "Saved hides nothing"? Path: Saved → (you type) Unsaved → (far edit) Hidden edit';
-
-  await waitFor(() => expect(input()?.value).toBe(`@docs ${question}`));
-  expect(document.activeElement).toBe(input());
-  expect(input()?.selectionStart).toBe(`@docs ${question}`.length);
+  await waitFor(() => expect(line()).not.toBe(""));
+  expect(sent(app)).toEqual([{ to: "docs", kind: "note", body: 'why does "Hidden edit" break "Saved hides nothing"? Path: Saved → (you type) Unsaved → (far edit) Hidden edit in “Plan”', replyTo: null }]);
+  expect(input()).toBeNull();
 });
 
 it("sc12_ask_why_for_a_state_that_breaks_nothing_asks_how_it_can_be_reached", async () => {
-  await mountPad("docs");
-  fireEvent.click(state("b"));
-  fireEvent.click(askWhy());
-
-  await waitFor(() => expect(input()?.value).toBe('@docs why can it reach "Unsaved"? Path: Saved → (you type) Unsaved'));
-});
-
-it("sc12_ask_why_sends_nothing_until_enter", async () => {
   const { app } = await mountPad("docs");
 
   fireEvent.click(state("b"));
   fireEvent.click(askWhy());
-  await waitFor(() => expect(input()?.value).toContain("@docs"));
-  fireEvent.click(state("d"));
+
+  await waitFor(() => expect(sent(app)).toEqual([expect.objectContaining({ body: 'why can it reach "Unsaved"? Path: Saved → (you type) Unsaved in “Plan”' })]));
+});
+
+it("sc12_a_block_whose_writer_is_no_single_workstream_sends_nothing_and_says_so", async () => {
+  const { app } = await mountPad("nobody");
+
+  fireEvent.click(state("b"));
   fireEvent.click(askWhy());
-  await waitFor(() => expect(input()?.value).toContain("Hidden edit"));
+
+  await waitFor(() => expect(line()).not.toBe(""));
   expect(sent(app)).toEqual([]);
-});
-
-it("sc12_enter_sends_one_ask_with_the_question", async () => {
-  const { app } = await mountPad("docs");
-
-  app.handlers["ask.send"] = () => ({ id: "a1", text: "", at: 0n, parts: [] });
-  fireEvent.click(state("b"));
-  fireEvent.click(askWhy());
-  await waitFor(() => expect(input()?.value).toContain("@docs"));
-  press("Enter");
-
-  await waitFor(() => expect(sent(app)).toHaveLength(1));
-  expect(sent(app)[0]).toMatchObject({ text: '@docs why can it reach "Unsaved"? Path: Saved → (you type) Unsaved' });
-});
-
-it("sc12_a_block_whose_writer_is_no_single_workstream_fills_without_the_at", async () => {
-  await mountPad("nobody");
-  fireEvent.click(state("b"));
-  fireEvent.click(askWhy());
-
-  await waitFor(() => expect(input()?.value).toBe('why can it reach "Unsaved"? Path: Saved → (you type) Unsaved'));
 });
 
 it("sc13_the_changes_readback_offers_ask_why_only_with_an_ask_bar", () => {
@@ -167,7 +149,7 @@ it("sc13_the_changes_readback_offers_ask_why_only_with_an_ask_bar", () => {
     expect(without.querySelector(".statechart-step")?.textContent).not.toBe("");
     fireEvent.click(why(withBar) ?? withBar);
 
-    expect(filled).toHaveBeenCalledWith("docs", 'why can it reach "Unsaved"? Path: Saved → (you type) Unsaved');
+    expect(filled).toHaveBeenCalledWith("docs", 'why can it reach "Unsaved"? Path: Saved → (you type) Unsaved', expect.any(Function));
 
     for (const release of releases) release();
   });

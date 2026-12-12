@@ -13,6 +13,7 @@ import { copy } from "./copy";
 import { AskBar } from "../ask/AskBar";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { agent, workstream } from "../testing/nodes";
+import { message } from "../testing/centreFixture";
 
 Range.prototype.getClientRects ??= () => document.body.getClientRects();
 
@@ -46,13 +47,15 @@ const block = (agent: string | null, ...options: string[]) => `\`\`\`\`\`pick\n$
 
 const three = (agent: string | null = "docs") => block(agent, option("Flow", flow), option("Grid", table), option("Plain", code));
 
-const mountPad = async (source: string, tree?: RailNode[]) => {
+const mountPad = async (source: string, tree?: RailNode[], name = "Plan", home: string | null = null) => {
   const mounted = await mountAskBar([], null, tree);
+
+  mounted.app.handlers["message.send"] = (params) => message(1, { to: params.to, body: params.body });
   const writes = { change: 0, text: 0 };
   let editor: PadEditorHandle | undefined;
 
   render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}>
-    <PadRichEditor item="pad" label="Body" text={`before\n\n${source}\nafter\n`} readonly={false} autofocus={false} onChange={() => { writes.change++; }} onText={() => { writes.text++; }} onBlur={() => {}} onReady={(ready) => { editor = ready; }} />
+    <PadRichEditor item="pad" label="Body" source={{ name, home }} text={`before\n\n${source}\nafter\n`} readonly={false} autofocus={false} onChange={() => { writes.change++; }} onText={() => { writes.text++; }} onBlur={() => {}} onReady={(ready) => { editor = ready; }} />
   </ConnectedProjectContext></ToastHost>);
   await waitFor(() => expect(editor).toBeDefined());
 
@@ -71,8 +74,6 @@ const at = (index: number) => {
 
   return found;
 };
-
-const sent = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter((call) => call.method === "ask.send").map((call) => call.params);
 
 it("pk1_a_pick_block_draws_its_options_in_order_with_letters_and_captions", async () => {
   await mountPad(three());
@@ -183,152 +184,73 @@ it("pk2_the_options_are_buttons_with_a_pressed_state", async () => {
   expect(document.activeElement).toBe(buttons[1]);
 });
 
-it("pk3_a_pick_opens_the_ask_bar_filled_with_the_agent_and_the_letter", async () => {
-  await mountPad(three());
-  fireEvent.click(at(2));
-  fireEvent.click(at(2));
+const sends = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter((call) => call.method === "message.send").map((call) => call.params);
 
-  await waitFor(() => expect(input()?.value).toBe("@docs picked C: "));
-  expect(document.activeElement).toBe(input());
-  expect(input()?.selectionStart).toBe("@docs picked C: ".length);
-});
+const line = () => document.querySelector(".block-delivery")?.textContent ?? "";
 
-it("pk3_a_pick_sends_nothing_until_enter", async () => {
+const pickOption = (index: number) => {
+  fireEvent.click(at(index));
+  fireEvent.click(at(index));
+};
+
+it("pk10_a_pick_sends_one_note_to_the_named_door_with_the_exact_body_and_leaves_the_ask_bar_closed", async () => {
   const { app } = await mountPad(three());
 
-  fireEvent.click(at(1));
-  fireEvent.click(at(1));
-  await waitFor(() => expect(input()?.value).toBe("@docs picked B: "));
-  fireEvent.click(at(0));
-  fireEvent.click(at(0));
-  await waitFor(() => expect(input()?.value).toBe("@docs picked A: "));
-  expect(sent(app)).toEqual([]);
+  pickOption(2);
+  await waitFor(() => expect(line()).not.toBe(""));
+  expect(sends(app)).toEqual([{ to: "docs", kind: "note", body: "picked C in “Plan”", replyTo: null }]);
+  expect(input()).toBeNull();
 });
 
-it("pk3_enter_sends_one_ask_with_the_pick_and_the_words", async () => {
+it("pk10_a_todo_pick_names_the_todo", async () => {
+  const { app } = await mountPad(three(), undefined, "Fix the save toast");
+
+  pickOption(0);
+  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "docs", body: "picked A in “Fix the save toast”" })]));
+});
+
+it("pk10_a_block_with_no_agent_line_sends_to_the_pads_home_workstream", async () => {
+  const { app } = await mountPad(three(null), undefined, "Plan", "ops");
+
+  pickOption(1);
+  await waitFor(() => expect(line()).not.toBe(""));
+  expect(sends(app)).toEqual([expect.objectContaining({ to: "ops", body: "picked B in “Plan”" })]);
+  expect(input()).toBeNull();
+});
+
+it("pk10_a_root_pad_with_no_recipient_sends_nothing_and_says_so", async () => {
+  const { app } = await mountPad(three("nobody"));
+
+  pickOption(0);
+  await waitFor(() => expect(line()).not.toBe(""));
+  expect(sends(app)).toEqual([]);
+  expect(input()).toBeNull();
+});
+
+it("pk10_a_failed_send_shows_the_error_and_retry_sends_again", async () => {
+  const { app } = await mountPad(three());
+  let failing = true;
+
+  app.handlers["message.send"] = (params) => {
+    if (failing) throw new Error("daemon is down");
+
+    return message(1, { to: params.to, body: params.body });
+  };
+
+  pickOption(0);
+  await waitFor(() => expect(document.querySelector(".block-delivery button")).not.toBeNull());
+  failing = false;
+  fireEvent.click(document.querySelector<HTMLButtonElement>(".block-delivery button") ?? document.body);
+  await waitFor(() => expect(sends(app)).toHaveLength(2));
+});
+
+it("pk10_picking_again_sends_one_more_message", async () => {
   const { app } = await mountPad(three());
 
-  app.handlers["ask.send"] = () => ({ id: "a1", text: "", at: 0n, parts: [] });
-  fireEvent.click(at(2));
-  fireEvent.click(at(2));
-  await waitFor(() => expect(input()?.value).toBe("@docs picked C: "));
-  fireEvent.input(input() ?? document.body, { target: { value: "@docs picked C: shorter" } });
-  press("Enter");
-
-  await waitFor(() => expect(sent(app)).toHaveLength(1));
-  expect(sent(app)[0]).toMatchObject({ text: "@docs picked C: shorter" });
-});
-
-it("pk3_a_block_with_no_agent_line_fills_the_letter_alone", async () => {
-  await mountPad(three(null));
-  fireEvent.click(at(0));
-  fireEvent.click(at(0));
-  await waitFor(() => expect(input()?.value).toBe("picked A: "));
-});
-
-it("pk3_a_deleted_fill_never_comes_back_when_the_bar_opens_again", async () => {
-  const { connected, unmount } = await mountPad(three());
-
-  fireEvent.click(at(1));
-  fireEvent.click(at(1));
-  await waitFor(() => expect(input()?.value).toBe("@docs picked B: "));
-  fireEvent.input(input() ?? document.body, { target: { value: "" } });
-  press("Escape");
-  unmount();
-  cleanup();
-
-  render(() => <ToastHost><ConnectedProjectContext value={connected}><AskBar /></ConnectedProjectContext></ToastHost>);
-  await new Promise((done) => setTimeout(done, 100));
-  expect(input()?.value ?? "").toBe("");
-});
-
-it("pk3_a_project_switch_neither_reopens_the_bar_nor_repeats_the_fill", async () => {
-  const { connected, unmount } = await mountPad(three());
-
-  fireEvent.click(at(1));
-  fireEvent.click(at(1));
-  await waitFor(() => expect(input()?.value).toBe("@docs picked B: "));
-  press("Escape");
-  unmount();
-  cleanup();
-
-  for (let back = 0; back < 3; back++) {
-    const view = render(() => <ToastHost><ConnectedProjectContext value={connected}><AskBar /></ConnectedProjectContext></ToastHost>);
-
-    await new Promise((done) => setTimeout(done, 50));
-    expect(input()).toBeNull();
-    view.unmount();
-  }
-
-  render(() => <ToastHost><ConnectedProjectContext value={connected}><AskBar /></ConnectedProjectContext></ToastHost>);
-  press("Slash", { metaKey: true });
-  await waitFor(() => expect(input()).not.toBeNull());
-  expect((input()?.value ?? "").split("picked B:").length - 1).toBeLessThanOrEqual(1);
-});
-
-it("pk3_a_second_pick_after_the_bar_remounts_replaces_the_first", async () => {
-  const { connected, unmount } = await mountPad(three());
-
-  fireEvent.click(at(1));
-  fireEvent.click(at(1));
-  await waitFor(() => expect(input()?.value).toBe("@docs picked B: "));
-  unmount();
-  cleanup();
-
-  render(() => <ToastHost><ConnectedProjectContext value={connected}>
-    <PadRichEditor item="pad" label="Body" text={three()} readonly={false} autofocus={false} onChange={() => {}} onText={() => {}} onBlur={() => {}} onReady={() => {}} />
-    <AskBar />
-  </ConnectedProjectContext></ToastHost>);
-  await waitFor(() => expect(options()).toHaveLength(3));
-  fireEvent.click(at(0));
-  fireEvent.click(at(0));
-
-  await waitFor(() => expect(input()?.value).toBe("@docs picked A: "));
-});
-
-it("pk3_a_dismissed_pick_leaves_the_bar_empty_and_keeps_the_words", async () => {
-  await mountPad(three());
-
-  fireEvent.click(at(1));
-  fireEvent.click(at(1));
-  await waitFor(() => expect(input()?.value).toBe("@docs picked B: "));
-  press("Escape");
-  press("Slash", { metaKey: true });
-  await waitFor(() => expect(input()).not.toBeNull());
-  expect(input()?.value).toBe("");
-
-  fireEvent.click(at(0));
-  fireEvent.click(at(0));
-  await waitFor(() => expect(input()?.value).toBe("@docs picked A: "));
-  fireEvent.input(input() ?? document.body, { target: { value: "@docs picked A: my words" } });
-  press("Escape");
-  press("Slash", { metaKey: true });
-  await waitFor(() => expect(input()?.value).toBe("my words"));
-});
-
-it("pk3_a_sent_pick_leaves_the_bar_empty", async () => {
-  const { app } = await mountPad(three());
-
-  app.handlers["ask.send"] = () => ({ id: "a1", text: "", at: 0n, parts: [] });
-  fireEvent.click(at(2));
-  fireEvent.click(at(2));
-  await waitFor(() => expect(input()?.value).toBe("@docs picked C: "));
-  press("Enter");
-  await waitFor(() => expect(sent(app)).toHaveLength(1));
-  fireEvent.click(at(0));
-  fireEvent.click(at(0));
-
-  await waitFor(() => expect(input()?.value).toBe("@docs picked A: "));
-});
-
-it("pk3_the_fill_names_the_blocks_agent_whichever_agent_is_selected", async () => {
-  const { connected } = await mountPad(three());
-
-  connected.rail.select("ops");
-  fireEvent.click(at(1));
-  fireEvent.click(at(1));
-
-  await waitFor(() => expect(input()?.value).toBe("@docs picked B: "));
+  pickOption(0);
+  await waitFor(() => expect(sends(app)).toHaveLength(1));
+  pickOption(1);
+  await waitFor(() => expect(sends(app)).toHaveLength(2));
 });
 
 it("pk5_a_changed_block_shows_the_new_options_with_no_selection", async () => {
@@ -344,7 +266,7 @@ it("pk6_a_pick_block_raises_no_toast_alert_or_badge", async () => {
   await mountPad(three());
   fireEvent.click(at(1));
   fireEvent.click(at(1));
-  await waitFor(() => expect(input()?.value).toBe("@docs picked B: "));
+  await waitFor(() => expect(line()).not.toBe(""));
 
   expect(document.querySelector("[role=alert]:not([data-ui-sdk-announcer]), [data-toast], .toast, [data-unseen]")).toBeNull();
 });
@@ -382,11 +304,11 @@ it("pk8_two_drawing_options_draw_select_and_pick_whatever_their_size", async () 
   const big = drawing(65);
 
   expect(big.length).toBeGreaterThan(22_000);
-  await mountPad(block("Sketching Skill For Structure", option("With the move", big), option("Without the move", drawing(1))));
+  const { app } = await mountPad(block("Sketching Skill For Structure", option("With the move", big), option("Without the move", drawing(1))), nested);
   expect(options().map((node) => node.textContent)).toEqual([expect.stringContaining("With the move"), expect.stringContaining("Without the move")]);
   fireEvent.click(at(0));
   fireEvent.click(at(0));
-  await waitFor(() => expect(input()?.value).toBe("picked A: "));
+  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "sk", body: "picked A in “Plan”" })]));
 });
 
 it("pk8_a_pad_of_twelve_drawing_picks_draws_each_one", async () => {
@@ -402,28 +324,29 @@ const nested = [
 ];
 
 it("pk9_a_nested_door_is_named_by_its_rail_name", async () => {
-  await mountPad(block("Sketching Skill For Structure", option("A1", code), option("B1", code)), nested);
-  fireEvent.click(at(0));
-  fireEvent.click(at(0));
-  await waitFor(() => expect(input()?.value).toBe("@Sketching Skill For Structure picked A: "));
+  const { app } = await mountPad(block("Sketching Skill For Structure", option("A1", code), option("B1", code)), nested);
+
+  pickOption(0);
+  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "sk", body: "picked A in “Plan”" })]));
 });
 
 it("pk9_the_name_ignores_case_and_surrounding_spaces", async () => {
-  await mountPad(block("  sketching skill for structure ", option("A1", code), option("B1", code)), nested);
-  fireEvent.click(at(1));
-  fireEvent.click(at(1));
-  await waitFor(() => expect(input()?.value).toBe("@Sketching Skill For Structure picked B: "));
+  const { app } = await mountPad(block("  sketching skill for structure ", option("A1", code), option("B1", code)), nested);
+
+  pickOption(1);
+  await waitFor(() => expect(sends(app)).toEqual([expect.objectContaining({ to: "sk", body: "picked B in “Plan”" })]));
 });
 
-it("pk9_an_unknown_or_ambiguous_name_still_opens_the_bar_with_the_letter_alone", async () => {
-  await mountPad(block("nobody", option("A1", code), option("B1", code)), nested);
-  fireEvent.click(at(0));
-  fireEvent.click(at(0));
-  await waitFor(() => expect(input()?.value).toBe("picked A: "));
-  expect(document.activeElement).toBe(input());
+it("pk9_an_unknown_or_ambiguous_name_sends_nothing_without_a_home", async () => {
+  const unknown = await mountPad(block("nobody", option("A1", code), option("B1", code)), nested);
+
+  pickOption(0);
+  await waitFor(() => expect(line()).not.toBe(""));
+  expect(sends(unknown.app)).toEqual([]);
   cleanup();
-  await mountPad(block("twin", option("A1", code), option("B1", code)), [workstream("t1", { name: "twin" }), agent("t2", "working", "busy", { parent: "t1", name: "Twin" })]);
-  fireEvent.click(at(0));
-  fireEvent.click(at(0));
-  await waitFor(() => expect(input()?.value).toBe("picked A: "));
+  const twin = await mountPad(block("twin", option("A1", code), option("B1", code)), [workstream("t1", { name: "twin" }), agent("t2", "working", "busy", { parent: "t1", name: "Twin" })]);
+
+  pickOption(0);
+  await waitFor(() => expect(line()).not.toBe(""));
+  expect(sends(twin.app)).toEqual([]);
 });

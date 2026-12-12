@@ -389,9 +389,11 @@ impl Shared {
                     "agents: {id}: ignored {} from earlier Attempt {attempt}",
                     observation.name()
                 );
+                Self::keep_shell_read(&mut runs, id, tool_git);
                 return Ok(None);
             }
             if runs.slot(id).is_some_and(Slot::closing) {
+                Self::keep_shell_read(&mut runs, id, tool_git);
                 return Err(RpcError::conflict(format!("{name} is stopping")));
             }
             match runs
@@ -400,6 +402,7 @@ impl Shared {
             {
                 Some((Slot::Running(run), agent_facts)) => {
                     if run.ended() {
+                        Self::own_shell_call(agent_facts, tool_git.shell);
                         return Err(RpcError::not_found(format!("{name} has ended")));
                     }
                     // A21: a Signal naming a conversation of the current Attempt saves it
@@ -424,16 +427,17 @@ impl Shared {
                 // A14: a Signal here is parked, in arrival order, for when the Agent is
                 // registered, instead of `NOT_FOUND`; anything else cannot arrive this early
                 // (`watch` only starts once the Agent is `Running`).
-                Some((Slot::Starting { parked, .. }, _)) => {
+                Some((Slot::Starting { parked, .. }, agent_facts)) => {
                     let Observation::Signal(payload) = observation else {
                         return Err(RpcError::not_found(&name));
                     };
+                    Self::own_shell_call(agent_facts, tool_git.shell);
                     hold(id, parked, actor, payload);
                     return Ok(None);
                 }
                 // A22: a non-ack Signal is parked exactly as `Starting`'s; the ack promotes to
                 // `Running` and wakes the pending `agent.resume` (`finish_resuming`).
-                Some((Slot::Resuming { starred, .. }, _)) => {
+                Some((Slot::Resuming { starred, .. }, agent_facts)) => {
                     if let Observation::Title(title) = &observation {
                         *starred |= title.starts_with('✳');
                         return Ok(None);
@@ -441,10 +445,16 @@ impl Shared {
                     let Observation::Signal(payload) = observation else {
                         return Err(RpcError::not_found(&name));
                     };
+                    Self::own_shell_call(agent_facts, tool_git.shell);
                     self.finish_resuming(rail.as_deref_mut(), &mut runs, id, actor, payload)?
                 }
-                None | Some((Slot::Gone, _)) => return Err(RpcError::not_found(&name)),
+                None => return Err(RpcError::not_found(&name)),
+                Some((Slot::Gone, _)) => {
+                    Self::keep_shell_read(&mut runs, id, tool_git);
+                    return Err(RpcError::not_found(&name));
+                }
                 Some((Slot::Closing | Slot::ResumeCleanup { .. }, _)) => {
+                    Self::keep_shell_read(&mut runs, id, tool_git);
                     return Err(RpcError::conflict(format!("{name} is stopping")));
                 }
             }

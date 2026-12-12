@@ -65,9 +65,85 @@ impl Daemon {
         params: contracts::share::ShareParams,
     ) -> Result<(), RpcError> {
         let share = Arc::clone(self.the_share()?);
-        tokio::task::spawn_blocking(move || share.stop(&params.workstream))
-            .await
-            .map_err(RpcError::internal)
+        tokio::task::spawn_blocking({
+            let share = Arc::clone(&share);
+            move || share.stop(&params.workstream)
+        })
+        .await
+        .map_err(RpcError::internal)?;
+        self.tell_knocks(&share);
+        Ok(())
+    }
+
+    /// SH22: a waiting Knock is its Workstream's Door `needs-you`; the Rail rows re-derive when it moves.
+    pub(crate) fn tell_knocks(&self, share: &crate::share::Share) {
+        *self.rail_told.knocks.lock() = share.waiting();
+        self.rail_told.recheck.notify_one();
+    }
+
+    pub(super) async fn share_revoke(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::ShareParams,
+    ) -> Result<(), RpcError> {
+        self.the_share()?.revoke(&params.workstream);
+        Ok(())
+    }
+
+    pub(super) async fn share_knocks(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::ShareParams,
+    ) -> Result<contracts::share::Knocks, RpcError> {
+        Ok(contracts::share::Knocks {
+            knocks: self.the_share()?.knocks(&params.workstream),
+        })
+    }
+
+    pub(super) async fn share_accept(
+        &self,
+        conn: &mut Conn,
+        params: contracts::share::DecideParams,
+    ) -> Result<(), RpcError> {
+        let share = self.the_share()?;
+        let attested = crate::share::Attestation::of(conn).map_err(Self::share_failure)?;
+        let workstream = share.workstream_of(&params.knock);
+        let guest = share
+            .accept(&attested, &params.knock)
+            .map_err(Self::share_failure)?;
+        if let Some(workstream) = workstream {
+            self.admit_guest(&workstream, &guest.login, &guest.nodekey);
+        }
+        self.tell_knocks(share);
+        Ok(())
+    }
+
+    pub(super) async fn share_deny(
+        &self,
+        conn: &mut Conn,
+        params: contracts::share::DecideParams,
+    ) -> Result<(), RpcError> {
+        let share = self.the_share()?;
+        let attested = crate::share::Attestation::of(conn).map_err(Self::share_failure)?;
+        share
+            .deny(&attested, &params.knock)
+            .map_err(Self::share_failure)?;
+        self.tell_knocks(share);
+        Ok(())
+    }
+
+    pub(super) async fn share_remove(
+        &self,
+        conn: &mut Conn,
+        params: contracts::share::RemoveGuestParams,
+    ) -> Result<(), RpcError> {
+        let share = self.the_share()?;
+        let attested = crate::share::Attestation::of(conn).map_err(Self::share_failure)?;
+        share
+            .remove(&attested, &params.workstream, &params.login)
+            .map_err(Self::share_failure)?;
+        self.remove_guest(&params.workstream, &params.login);
+        Ok(())
     }
 
     pub(super) async fn share_relay(

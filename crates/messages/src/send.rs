@@ -10,6 +10,9 @@ use receiver_view::send_status;
 
 const OPEN_BOUND: u32 = 32;
 
+/// How long a send waits on the resume and the nudge: well inside the shim's `CALL_TIMEOUT` of 10 s.
+const SETTLE: std::time::Duration = std::time::Duration::from_secs(3);
+
 /// ISE8838d: a Job the Daemon ended for idleness, which a Message resumes.
 fn ended_by_idleness(node: &RailNode) -> bool {
     node.role.door().is_some_and(|door| {
@@ -226,20 +229,33 @@ impl Messages {
         // The Status read before the insert may be stale: an `idle` that landed between that read
         // and the insert found nothing pending and no other will follow. Read it again now that
         // the Message is stored; an `idle` after this read finds the Message itself.
+        // B9724: the answer waits on the stored Message, not on a slow resume or nudge.
         if message.status == MessageStatus::Pending && receiver_status.is_some() {
-            if let Some(node) = receiver_status.as_ref().filter(|n| ended_by_idleness(n)) {
-                // ISE8838d: the Job's session ended idle; resume it, then `idle` delivers.
-                let ctx = Ctx {
-                    actor: Actor::user(),
-                    bus: self.inner.bus.clone(),
-                    touches: Arc::clone(&self.inner.touches),
-                };
-                let id = serde_json::json!({"id": node.id});
-                if let Err(err) = self.inner.agents.call(&ctx, "agent.resume", id).await {
-                    log::warn!("resume of {} for a Message failed: {err}", node.id);
+            let resume = receiver_status
+                .as_ref()
+                .filter(|n| ended_by_idleness(n))
+                .map(|n| n.id.clone());
+            let inner = Arc::clone(&self.inner);
+            let to = p.to.clone();
+            let mut delivery = Box::pin(crate::pushes::carrying_ledger_hold(async move {
+                if let Some(job) = resume {
+                    // ISE8838d: the Job's session ended idle; resume it, then `idle` delivers.
+                    let ctx = Ctx {
+                        actor: Actor::user(),
+                        bus: inner.bus.clone(),
+                        touches: Arc::clone(&inner.touches),
+                    };
+                    let id = serde_json::json!({"id": job});
+                    if let Err(err) = inner.agents.call(&ctx, "agent.resume", id).await {
+                        log::warn!("resume of {job} for a Message failed: {err}");
+                    }
                 }
+                nudge(&inner, &to).await;
+            }));
+            // A quick receiver is still answered with its delivered Message; a slow one is left to finish.
+            if tokio::time::timeout(SETTLE, &mut delivery).await.is_err() {
+                tokio::spawn(delivery);
             }
-            nudge(&self.inner, &p.to).await;
         }
         let message = if !uses_inbox && message.status == MessageStatus::Pending {
             self.store()?.get(message.id)?.unwrap_or(message)

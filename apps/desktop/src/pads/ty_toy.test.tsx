@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { mountAskBar, input, press } from "../ask/askFixture";
+import { mountAskBar, input } from "../ask/askFixture";
 import { ConnectedProjectContext } from "../state/connectedProject";
 import { ToastHost } from "../testing/toastHost";
+import { message } from "../testing/centreFixture";
 import PadRichEditor from "./PadRichEditor";
 import type { PadEditorHandle } from "./PadRichEditor";
 import { bundledRenderers, useRenderers } from "./visualKinds";
@@ -46,11 +47,13 @@ const retry = (agent: string | null = "docs") => toy(...(agent ? [`agent: ${agen
 
 const mountPad = async (source: string) => {
   const mounted = await mountAskBar();
+
+  mounted.app.handlers["message.send"] = (params) => message(1, { to: params.to, body: params.body });
   const writes = { change: 0, text: 0 };
   let editor: PadEditorHandle | undefined;
 
   render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}>
-    <PadRichEditor item="pad" label="Body" text={`before\n\n${source}\nafter\n`} readonly={false} autofocus={false} onChange={() => { writes.change++; }} onText={() => { writes.text++; }} onBlur={() => {}} onReady={(ready) => { editor = ready; }} />
+    <PadRichEditor item="pad" label="Body" source={{ name: "Plan", home: null }} text={`before\n\n${source}\nafter\n`} readonly={false} autofocus={false} onChange={() => { writes.change++; }} onText={() => { writes.text++; }} onBlur={() => {}} onReady={(ready) => { editor = ready; }} />
   </ConnectedProjectContext></ToastHost>);
   await waitFor(() => expect(editor).toBeDefined());
 
@@ -72,7 +75,7 @@ const thumb = (name: string) => {
 
 const use = () => document.querySelector<HTMLElement>(".toy-use") ?? document.body;
 
-const sent = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter((call) => call.method === "ask.send").map((call) => call.params);
+const sent = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter((call) => call.method === "message.send").map((call) => call.params);
 
 it("ty1_a_toy_block_draws_its_title_controls_and_button_in_order", async () => {
   await mountPad(retry());
@@ -190,46 +193,36 @@ it("ty2_the_ball_plays_on_release_alone_and_jumps_under_reduced_motion", async (
   }
 });
 
-const FILL = "@docs set save retries: attempts 4, wait 600 ms, backoff double (4 tries · gives up after 4.2 s, then shows one save toast): ";
+const BODY = "set save retries: attempts 4, wait 600 ms, backoff double (4 tries · gives up after 4.2 s, then shows one save toast) in “Plan”";
 
-it("ty3_use_these_opens_the_ask_bar_filled_with_the_values_and_the_consequence", async () => {
-  await mountPad(retry());
+it("ty3_use_these_sends_one_note_with_the_values_and_the_pad_name", async () => {
+  const { app } = await mountPad(retry());
+
   fireEvent.click(use());
 
-  await waitFor(() => expect(input()?.value).toBe(FILL));
-  expect(document.activeElement).toBe(input());
-  expect(input()?.selectionStart).toBe(FILL.length);
+  await waitFor(() => expect(sent(app)).toHaveLength(1));
+  expect(sent(app)).toEqual([{ to: "docs", kind: "note", body: BODY, replyTo: null }]);
+  expect(input()).toBeNull();
 });
 
-it("ty3_use_these_sends_nothing_until_enter", async () => {
+it("ty3_use_these_sends_the_dragged_values_and_each_press_sends_once", async () => {
   const { app } = await mountPad(retry());
 
   fireEvent.keyDown(thumb("attempts"), { key: "ArrowRight" });
   fireEvent.keyUp(thumb("attempts"), { key: "ArrowRight" });
-  expect(input()).toBeNull();
-  fireEvent.click(use());
-  fireEvent.click(use());
-  await waitFor(() => expect(input()?.value).toContain("attempts 5"));
   expect(sent(app)).toEqual([]);
+  fireEvent.click(use());
+  fireEvent.click(use());
+  await waitFor(() => expect(sent(app)).toHaveLength(2));
+  expect(sent(app)[0]).toMatchObject({ body: expect.stringContaining("attempts 5") });
 });
 
-it("ty3_enter_sends_one_ask_with_the_fill_and_the_words", async () => {
-  const { app } = await mountPad(retry());
+it("ty3_a_block_with_no_agent_line_and_no_home_sends_nothing", async () => {
+  const { app } = await mountPad(retry(null));
 
-  app.handlers["ask.send"] = () => ({ id: "a1", text: "", at: 0n, parts: [] });
   fireEvent.click(use());
-  await waitFor(() => expect(input()?.value).toBe(FILL));
-  fireEvent.input(input() ?? document.body, { target: { value: `${FILL}thanks` } });
-  press("Enter");
-
-  await waitFor(() => expect(sent(app)).toHaveLength(1));
-  expect(sent(app)[0]).toMatchObject({ text: `${FILL}thanks` });
-});
-
-it("ty3_a_block_with_no_agent_line_fills_without_the_at", async () => {
-  await mountPad(retry(null));
-  fireEvent.click(use());
-  await waitFor(() => expect(input()?.value).toBe(FILL.slice(1 + "docs ".length)));
+  await waitFor(() => expect(document.querySelector(".block-delivery")).not.toBeNull());
+  expect(sent(app)).toEqual([]);
 });
 
 it("ty4_a_changed_block_shows_the_new_values_and_drops_the_drag", async () => {
@@ -242,9 +235,9 @@ it("ty4_a_changed_block_shows_the_new_values_and_drops_the_drag", async () => {
 });
 
 it("ty4_a_toy_block_raises_no_toast_alert_or_badge", async () => {
-  await mountPad(retry());
+  const { app } = await mountPad(retry());
   fireEvent.click(use());
-  await waitFor(() => expect(input()?.value).toBe(FILL));
+  await waitFor(() => expect(sent(app)).toHaveLength(1));
 
   expect(document.querySelector("[role=alert]:not([data-ui-sdk-announcer]), [data-toast], .toast, [data-unseen]")).toBeNull();
 });
@@ -266,15 +259,15 @@ it("ty4_a_resting_toy_block_starts_no_timer", async () => {
 const PICK = "`````pick\nagent: docs\n--- One\n````ts\nconst x = 1;\n````\n--- Two\n````ts\nconst y = 2;\n````\n`````\n";
 
 it("ty3_a_click_in_a_toy_and_in_a_pick_reaches_its_handler", async () => {
-  await mountPad(retry());
+  const toyed = await mountPad(retry());
 
   fireEvent.click(use());
-  await waitFor(() => expect(input()?.value).toBe(FILL));
+  await waitFor(() => expect(sent(toyed.app)).toHaveLength(1));
   cleanup();
-  await mountPad(PICK);
+  const picked = await mountPad(PICK);
   const options = document.querySelectorAll<HTMLElement>(".pick-option");
 
   fireEvent.click(options[1] ?? document.body);
   fireEvent.click(options[1] ?? document.body);
-  await waitFor(() => expect(input()?.value).toBe(copy.pickFill("B").replace(/^/, "@docs ")));
+  await waitFor(() => expect(sent(picked.app)).toEqual([expect.objectContaining({ to: "docs", body: "picked B in “Plan”" })]));
 });

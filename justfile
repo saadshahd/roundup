@@ -43,6 +43,7 @@ lint-rust base="": lint-repo
     python3 loop/affected.test.py
     python3 loop/cache-sweep.test.py
     python3 loop/carry.test.py
+    python3 loop/retired.test.py
     python3 loop/ci-lint-time.test.py
     loop/install.test.sh
     .github/ci/early-red.test.sh

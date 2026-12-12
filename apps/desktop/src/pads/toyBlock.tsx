@@ -4,6 +4,8 @@ import { animate, cubicBezier } from "motion";
 import { createMemo, createSignal, For, Show, untrack } from "solid-js";
 import { SegmentGroup } from "../ui/SegmentGroup";
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack } from "@ui-sdk/solid/slider";
+import { DeliveryLine } from "./blockSend";
+import type { BlockSend, Delivery } from "./blockSend";
 import { copy } from "./copy";
 import { showUnreadable } from "./visualBlocks";
 import type { VisualMount } from "./visualBlocks";
@@ -172,14 +174,15 @@ const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce
 
 const show = (control: Control) => `${control.value}${control.unit ? ` ${control.unit}` : ""}`;
 
-/** TY1 to TY3: a `toy` block draws its controls and the consequence of the model; `onUse` hears the writing Agent's name and the Ask bar's fill. */
-export const mountToy = (onUse: (agent: string | null, fill: string) => void): VisualMount => (host, { text }) => {
+/** TY1 to TY3: a `toy` block draws its controls and the consequence of the model; **Use these** goes through `send` (PK10). */
+export const mountToy = (send: BlockSend): VisualMount => (host, { text }) => {
   const toy = readToy(text);
 
   host.classList.add("visual-toy");
 
   if ("error" in toy) return showUnreadable(host, text, toy.error);
 
+  const [delivery, showDelivery] = createSignal<Delivery>({ kind: "idle" });
   const [values, setValues] = createSignal<Record<string, number | string>>(Object.fromEntries(toy.controls.map((control) => [control.name, control.value])));
   const read = (name: string) => toy.controls.find((control) => control.name === name);
   const number = (name: string) => Number(values()[name] ?? read(name)?.value ?? 0);
@@ -223,7 +226,7 @@ export const mountToy = (onUse: (agent: string | null, fill: string) => void): V
   const fill = () => {
     const parts = toy.controls.map((control) => `${control.name} ${show({ ...control, value: values()[control.name] ?? control.value })}`);
 
-    onUse(toy.agent, copy.toyFill(toy.title, parts.join(", "), untrack(consequence)));
+    send(toy.agent, copy.toyFill(toy.title, parts.join(", "), untrack(consequence)), showDelivery);
   };
 
   const limit = read("limit")?.slider;
@@ -296,6 +299,7 @@ export const mountToy = (onUse: (agent: string | null, fill: string) => void): V
       </Show>
       <p class="toy-consequence" aria-live="polite">{consequence()}</p>
       <button type="button" class="toy-use" onClick={fill}>{copy.toyUse}</button>
+      <DeliveryLine delivery={delivery()} />
     </div>
   ), host);
 

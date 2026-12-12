@@ -540,13 +540,15 @@ fn u365c_brief_says_how_to_write_links_and_files() {
     for role in [Role::Agent, Role::Door] {
         let text = brief(&s, "7", role);
         assert!(
-            text.contains("write a `roundup://` link bare, exactly as the reply's `link` gives it, never behind `https://` and never as Markdown link text"),
+            text.contains(
+                "write a `roundup://` link as a Markdown link whose text names its object in words"
+            ),
             "{role:?}"
         );
         assert!(
             text.contains("name each file or picture by its absolute path, never by a bare file name or a path relative to the Worktree, and write each space in it as `\\ `"),
             "{role:?}"
         );
-        assert!(text.contains("copied from the reply's `link`"), "{role:?}");
+        assert!(text.contains("](roundup://agent/470?project="), "{role:?}");
     }
 }
