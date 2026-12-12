@@ -46,7 +46,6 @@ export const copy = {
   defaultChoice: "Default",
   engine: "Engine",
   useDefault: "Use the default",
-  newWord: "New",
   padWidths: [{ value: "narrow", label: "Narrow" }, { value: "wide", label: "Wide" }, { value: "full", label: "Full" }] as const,
   alerts: "Alerts",
   allAlerts: "All",
