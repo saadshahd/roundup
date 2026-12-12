@@ -89,11 +89,7 @@ async fn a9254a_an_agy_agent_is_named_by_its_first_prompt() {
 const CODEX_USER_PROMPT_SUBMIT: &str =
     include_str!("../../src/codex/recorded/user_prompt_submit.json");
 const CODEX_SESSION_START: &str = include_str!("../../src/codex/recorded/session_start.json");
-const OPENCODE_CHAT_MESSAGE: &str = include_str!("../../src/opencode/recorded/chat_message.json");
-const OPENCODE_SESSION_CREATED: &str =
-    include_str!("../../src/opencode/recorded/session_created.json");
-const OPENCODE_SESSION_UPDATED: &str =
-    include_str!("../../src/opencode/recorded/session_updated.json");
+const OPENCODE_PROMPT: &str = include_str!("../../src/opencode/recorded/prompt.json");
 
 impl Fixture {
     async fn cut_signal(&self, id: &str, payload: serde_json::Value) {
@@ -117,8 +113,8 @@ impl Fixture {
     }
 
     async fn opencode_prompt(&self, id: &str, text: &str) {
-        let mut payload: serde_json::Value = serde_json::from_str(OPENCODE_CHAT_MESSAGE).unwrap();
-        payload["output"]["parts"][0]["text"] = json!(text);
+        let mut payload: serde_json::Value = serde_json::from_str(OPENCODE_PROMPT).unwrap();
+        payload["prompt"]["text"] = json!(text);
         self.cut_signal(id, payload).await;
     }
 }
@@ -192,14 +188,7 @@ async fn a9254c_an_opencode_agent_is_named_by_its_first_prompt() {
 
     let node = f.spawn(None, None).await.unwrap();
     f.changed();
-    for raw in [OPENCODE_SESSION_CREATED, OPENCODE_SESSION_UPDATED] {
-        f.cut_signal(&node.id, serde_json::from_str(raw).unwrap())
-            .await;
-    }
-    assert_eq!(f.name_of(&node.id).await, "New Agent");
-    assert_eq!(f.changed(), 0);
-
-    let recorded: serde_json::Value = serde_json::from_str(OPENCODE_CHAT_MESSAGE).unwrap();
+    let recorded: serde_json::Value = serde_json::from_str(OPENCODE_PROMPT).unwrap();
     f.cut_signal(&node.id, recorded).await;
     assert_eq!(f.name_of(&node.id).await, "Fix Refresh Race");
     assert_eq!(f.changed(), 1);

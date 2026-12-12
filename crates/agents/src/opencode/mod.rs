@@ -1,5 +1,5 @@
 //! The OpenCode Adapter (OA1 to OA4, A9254c): the vendor's own TUI run as a black-box PTY (P4).
-//! Its Kind comes from its Terminal's program status (PS9.2); its `chat.message` plugin Signal
+//! Its Kind comes from its Terminal's program status (PS9.2); its `prompt` plugin Signal
 //! carries the first prompt for naming only. Outside this module an id, a variable and a config
 //! key are opaque (P8).
 
