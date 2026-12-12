@@ -237,7 +237,7 @@ impl Messages {
                 .map(|n| n.id.clone());
             let inner = Arc::clone(&self.inner);
             let to = p.to.clone();
-            let delivery = tokio::spawn(async move {
+            let delivery = tokio::spawn(crate::pushes::carrying_ledger_hold(async move {
                 if let Some(job) = resume {
                     // ISE8838d: the Job's session ended idle; resume it, then `idle` delivers.
                     let ctx = Ctx {
@@ -251,7 +251,7 @@ impl Messages {
                     }
                 }
                 nudge(&inner, &to).await;
-            });
+            }));
             // A quick receiver is still answered with its delivered Message; a slow one is left to finish.
             let _ = tokio::time::timeout(SETTLE, delivery).await;
         }

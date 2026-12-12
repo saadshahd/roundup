@@ -387,6 +387,23 @@ tokio::task_local! {
     static IN_LEDGER: ();
 }
 
+/// Runs `work` in a spawned task as the part of the caller it is: a ledger holder's task passes its hold on.
+pub(crate) fn carrying_ledger_hold<F: std::future::Future + Send + 'static>(
+    work: F,
+) -> impl std::future::Future<Output = F::Output> + Send + 'static
+where
+    F::Output: Send,
+{
+    let held = IN_LEDGER.try_with(|()| ()).is_ok();
+    async move {
+        if held {
+            IN_LEDGER.scope((), work).await
+        } else {
+            work.await
+        }
+    }
+}
+
 /// B21, B22: accepts one changed entry, retaining it until its Door can receive it.
 ///
 /// DTC2: a quiet entry (`waking` false) is stored and starts no turn; a waking one, the report or
