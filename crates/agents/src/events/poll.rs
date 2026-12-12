@@ -3,7 +3,7 @@ use super::*;
 impl Shared {
     /// DCL3: after a Stop, read the process table and fold it in, until no work holds the Agent;
     /// returns when the adapter wants its next Tick.
-    pub(super) async fn poll_processes(
+    pub(in crate::events) async fn poll_processes(
         &self,
         id: &str,
         attempt: &str,
