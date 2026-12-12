@@ -79,7 +79,7 @@ async fn sh18_open_proves_waits_and_the_copy_follows_the_owner() {
 }
 
 #[tokio::test]
-async fn sh18_cancel_ends_a_waiting_knock() {
+async fn sh18_withdraw_ends_a_waiting_knock() {
     let dir = tempfile::tempdir().unwrap();
     let owner = format!("{ANSWERS}\nsleep 5");
     let opened = Opened::new(tools(dir.path(), &owner), || 0);
@@ -87,10 +87,10 @@ async fn sh18_cancel_ends_a_waiting_knock() {
     opened.open(dir.path(), link).unwrap();
     until(&opened, link, OpenState::Waiting).await;
 
-    let cancelled = opened.cancel(link).unwrap();
+    let cancelled = opened.withdraw(link).unwrap();
     assert_eq!(cancelled.state, OpenState::Cancelled);
     assert!(opened.copy(link).is_err());
-    assert_eq!(opened.cancel(link).unwrap().state, OpenState::Cancelled);
+    assert_eq!(opened.withdraw(link).unwrap().state, OpenState::Cancelled);
 }
 
 #[tokio::test]

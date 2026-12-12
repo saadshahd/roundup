@@ -147,7 +147,7 @@
     Method { name: "panel.click", params: "extension_PanelClick", result: "null" },
     Method { name: "panel.read", params: "extension_PanelRead", result: "extension_CurrentPanel" },
     Method { name: "share.open", params: "share_OpenParams", result: "share_OpenKnock" },
-    Method { name: "share.cancel", params: "share_OpenParams", result: "share_OpenKnock" },
+    Method { name: "share.withdraw", params: "share_OpenParams", result: "share_OpenKnock" },
     Method { name: "share.copy", params: "share_OpenParams", result: "share_ShareCopy" },
     Method { name: "phone.state", params: "null", result: "phone_PhoneSwitch" },
     Method { name: "phone.setOn", params: "phone_PhoneSwitch", result: "null" },

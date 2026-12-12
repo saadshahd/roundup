@@ -1,6 +1,6 @@
 //! SH18: a Guest's Knock on their own Mac. `share.open` finds the GitHub login and an ssh key
 //! GitHub lists, dials the Share link, proves the login and then asks the owner's Mac to join
-//! until it answers; `share.cancel` ends a Knock that still waits.
+//! until it answers; `share.withdraw` ends a Knock that still waits.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -130,8 +130,8 @@ impl Opened {
         Ok(answer)
     }
 
-    /// `share.cancel`: ends a Knock that has not been decided; a decided one answers as it stands.
-    pub fn cancel(&self, link: &str) -> Result<OpenKnock, String> {
+    /// `share.withdraw`: ends a Knock that has not been decided; a decided one answers as it stands.
+    pub fn withdraw(&self, link: &str) -> Result<OpenKnock, String> {
         let entries = self.entries.lock();
         let entry = entries.get(link).ok_or("no Knock through this link")?;
         let mut knock = entry.knock.lock();

@@ -408,7 +408,7 @@ export type RpcMethods = {
   "panel.click": { params: extension_PanelClick; result: null };
   "panel.read": { params: extension_PanelRead; result: extension_CurrentPanel };
   "share.open": { params: share_OpenParams; result: share_OpenKnock };
-  "share.cancel": { params: share_OpenParams; result: share_OpenKnock };
+  "share.withdraw": { params: share_OpenParams; result: share_OpenKnock };
   "share.copy": { params: share_OpenParams; result: share_ShareCopy };
   "phone.state": { params: null; result: phone_PhoneSwitch };
   "phone.setOn": { params: phone_PhoneSwitch; result: null };

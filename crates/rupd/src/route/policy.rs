@@ -326,7 +326,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("route.set", Policy { gate: Gate::RouteSet, inputs: Inputs::RouteSet, ..PLAIN }),
     ("search.find", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("shortcuts.export", PLAIN),
-    ("share.cancel", Policy { gate: Gate::UserOnly, ..PLAIN }),
+    ("share.withdraw", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("share.copy", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("share.open", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("terminal.catchUp", Policy { actor: Actor::Caller, ..PLAIN }),
