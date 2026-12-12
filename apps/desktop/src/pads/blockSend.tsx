@@ -72,7 +72,7 @@ export const useBlockSend = (source: () => BlockSource | undefined): BlockSend =
       return;
     }
 
-    const body = `${text} in “${source()?.name ?? ""}”`;
+    const body = copy.sentBody(text, source()?.name ?? "");
 
     const send = async () => {
       const current = ++turn;

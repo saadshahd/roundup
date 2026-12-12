@@ -101,6 +101,7 @@ export const copy = {
   pickFill: (letter: string) => `picked ${letter}`,
   sentTo: (name: string) => `Sent to ${name}`,
   notSent: (why: string) => `Not sent: ${why}`,
+  sentBody: (text: string, source: string) => `${text} in “${source}”`,
   /** @prose */
   noAgentToSendTo: "no Agent to send to",
   retrySend: sharedCopy.retry,
