@@ -49,7 +49,7 @@ impl Daemon {
     ) -> Result<contracts::share::OpenKnock, RpcError> {
         self.opened
             .withdraw(&params.link)
-            .map_err(|cause| RpcError::not_found(cause))
+            .map_err(RpcError::not_found)
     }
 
     pub(super) async fn share_copy(
@@ -57,9 +57,7 @@ impl Daemon {
         _conn: &mut Conn,
         params: contracts::share::OpenParams,
     ) -> Result<contracts::share::ShareCopy, RpcError> {
-        self.opened
-            .copy(&params.link)
-            .map_err(|cause| RpcError::not_found(cause))
+        self.opened.copy(&params.link).map_err(RpcError::not_found)
     }
 
     pub(super) async fn phone_state(

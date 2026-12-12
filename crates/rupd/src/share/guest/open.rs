@@ -65,13 +65,15 @@ fn identity(tools: &Tools) -> Result<(String, String), String> {
         .trim()
         .to_owned();
     let listed = run(&tools.gh, &["api", "user/keys", "--jq", ".[].key"])?;
-    let held = run(&tools.ssh_add, &["-L"]).map_err(|e| format!("ssh-agent holds no key: {e}"))?;
+    let offered =
+        run(&tools.ssh_add, &["-L"]).map_err(|e| format!("ssh-agent holds no key: {e}"))?;
     let body = |line: &str| {
         let mut parts = line.split_whitespace();
         (parts.next() == Some("ssh-ed25519")).then(|| parts.next().map(str::to_owned))?
     };
     let listed: Vec<String> = listed.lines().filter_map(body).collect();
-    held.lines()
+    offered
+        .lines()
         .filter_map(body)
         .find(|key| listed.contains(key))
         .map(|key| (login, key))
@@ -165,7 +167,7 @@ async fn go(
     address: String,
     id: String,
     knock: Arc<Mutex<OpenKnock>>,
-    held: Arc<Mutex<Option<Arc<Shared>>>>,
+    offered: Arc<Mutex<Option<Arc<Shared>>>>,
 ) {
     let by = tools.clone();
     let found = tokio::task::spawn_blocking(move || identity(&by)).await;
@@ -215,7 +217,7 @@ async fn go(
         knock.words = Some(words);
         knock.state = OpenState::Waiting;
     }
-    *held.lock() = Some(Arc::clone(&shared));
+    *offered.lock() = Some(Arc::clone(&shared));
     let mut ticks = tokio::time::interval(ASK_EVERY);
     loop {
         ticks.tick().await;
