@@ -407,7 +407,7 @@ fn ay2_mcp_on_adds_the_roundup_server_and_off_adds_none() {
         read(&dir.join(".agents/plugins.json")),
         json!({"entries": [
             {"path": ".agents/plugins"},
-            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound"]}
+            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound", "structure"]}
         ]})
     );
     let config = read(&dir.join(".agents/plugins/roundup/mcp_config.json"));
@@ -425,7 +425,7 @@ fn ay2_mcp_on_adds_the_roundup_server_and_off_adds_none() {
     assert_eq!(
         read(&dir.join(".agents/plugins.json")),
         json!({"entries": [
-            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound"]}
+            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound", "structure"]}
         ]})
     );
     assert!(dir.join(".agents/hooks.json").exists());
@@ -795,6 +795,10 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
             "sound",
             json!({"name": "sound", "version": "99.0.0", "disabled": true}),
         ),
+        (
+            "structure",
+            json!({"name": "structure", "version": "99.0.0", "disabled": true}),
+        ),
     ] {
         let dir = user_plugins.join(dir_name).join(".antigravity-plugin");
         std::fs::create_dir_all(&dir).unwrap();
@@ -811,7 +815,7 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
     let gemini_before = tree_bytes(&gemini);
     let cwd_before = tree_bytes(&setup.cwd);
 
-    // Without HOME: all four bundled plugins materialize with pinned versions and hooks.
+    // Without HOME: all five bundled plugins materialize with pinned versions and hooks.
     launch_with(setup.var(), &setup.request()).unwrap();
     let dir = setup.dir();
     for &(name, version) in &crate::plugins::PLUGINS {
@@ -831,7 +835,7 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
             .is_file()
     );
 
-    // With HOME: enabled user installs (hope, hold) win; disabled ones (hunch, sound) stay bundled.
+    // With HOME: enabled user installs (hope, hold) win; disabled ones (hunch, sound) and the rest stay bundled.
     let path_env = setup.rup.parent().unwrap().to_owned();
     let temp_env = setup.temp.clone();
     let home_env = home.clone();
@@ -846,7 +850,7 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
         read(&dir.join(".agents/plugins.json")),
         json!({"entries": [
             {"path": ".agents/plugins"},
-            {"path": ".agents/moo", "include_only": ["hunch", "sound"]}
+            {"path": ".agents/moo", "include_only": ["hunch", "sound", "structure"]}
         ]})
     );
     assert!(!dir.join(".agents/moo/hope").exists());
@@ -866,14 +870,15 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
     assert_eq!(tree_bytes(&gemini), gemini_before);
     assert_eq!(tree_bytes(&setup.cwd), cwd_before);
 
-    // When all four plugins are user-enabled and MCP is off, no plugins.json is written.
+    // When all five plugins are user-enabled and MCP is off, no plugins.json is written.
     std::fs::write(
         gemini.join("config/config.json"),
         json!({"plugins": {
             "hope": {"enabled": true},
             "hunch": {"enabled": true},
             "hold": {"enabled": true},
-            "sound": {"enabled": true}
+            "sound": {"enabled": true},
+            "structure": {"enabled": true}
         }})
         .to_string(),
     )
@@ -888,6 +893,22 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
     .unwrap();
     assert!(!dir.join(".agents/plugins.json").exists());
     assert!(!dir.join(".agents/moo").exists());
+}
+
+#[test]
+fn sks1_agy_loads_the_structure_plugin() {
+    let setup = Setup::new();
+    launch_with(setup.var(), &setup.request()).unwrap();
+    let dir = setup.dir();
+    assert!(
+        dir.join(".agents/moo/structure/skills/sketch/SKILL.md")
+            .is_file()
+    );
+    assert!(
+        read(&dir.join(".agents/plugins.json"))["entries"]
+            .to_string()
+            .contains("structure")
+    );
 }
 
 #[test]

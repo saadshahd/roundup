@@ -231,7 +231,7 @@ async fn ay6_an_agy_agent_delivers_moo_and_keeps_user_gemini_byte_identical() {
         launch["plugins"],
         json!({"entries": [
             {"path": ".agents/plugins"},
-            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound"]}
+            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound", "structure"]}
         ]})
     );
     let workspace = std::path::Path::new(launch["argv"][1].as_str().unwrap());

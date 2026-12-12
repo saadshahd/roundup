@@ -71,7 +71,7 @@ fn q11_every_asset_matches_pinned_provenance_and_source_bytes() {
     let bundle = plugins::materialize(data.path()).unwrap();
     let root = bundle.directories()[0].parent().unwrap();
     let inventory = include_str!("../assets/plugins/inventory.tsv");
-    let mut counts = [0; 4];
+    let mut counts = [0; 5];
     for row in inventory.lines().skip(1) {
         let columns: Vec<_> = row.split('\t').collect();
         let path = root.join(columns[0]);
@@ -86,14 +86,17 @@ fn q11_every_asset_matches_pinned_provenance_and_source_bytes() {
             std::fs::metadata(path).unwrap().permissions().mode() & 0o777,
             u32::from_str_radix(columns[1], 8).unwrap()
         );
-        for (index, name) in ["hope/", "hunch/", "hold/", "sound/"].iter().enumerate() {
+        for (index, name) in ["hope/", "hunch/", "hold/", "sound/", "structure/"]
+            .iter()
+            .enumerate()
+        {
             if columns[0].starts_with(name) {
                 counts[index] += 1;
             }
         }
     }
-    assert_eq!(counts, [150, 74, 10, 312]);
-    assert_eq!(inventory.lines().count(), 548);
+    assert_eq!(counts, [152, 58, 10, 312, 6]);
+    assert_eq!(inventory.lines().count(), 540);
 }
 
 #[test]
