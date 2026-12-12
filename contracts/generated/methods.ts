@@ -200,6 +200,9 @@ import type { TodoAssignParams as project_TodoAssignParams } from "./project/Tod
 import type { TodoUpdateParams as project_TodoUpdateParams } from "./project/TodoUpdateParams";
 import type { FindParams as search_FindParams } from "./search/FindParams";
 import type { Found as search_Found } from "./search/Found";
+import type { OpenKnock as share_OpenKnock } from "./share/OpenKnock";
+import type { OpenParams as share_OpenParams } from "./share/OpenParams";
+import type { ShareCopy as share_ShareCopy } from "./share/ShareCopy";
 import type { CatchUp as terminal_CatchUp } from "./terminal/CatchUp";
 import type { CatchUpParams as terminal_CatchUpParams } from "./terminal/CatchUpParams";
 import type { MeasureParams as terminal_MeasureParams } from "./terminal/MeasureParams";
@@ -404,6 +407,9 @@ export type RpcMethods = {
   "extension.capabilities": { params: null; result: extension_ExtensionCapabilities[] };
   "panel.click": { params: extension_PanelClick; result: null };
   "panel.read": { params: extension_PanelRead; result: extension_CurrentPanel };
+  "share.open": { params: share_OpenParams; result: share_OpenKnock };
+  "share.cancel": { params: share_OpenParams; result: share_OpenKnock };
+  "share.copy": { params: share_OpenParams; result: share_ShareCopy };
   "phone.state": { params: null; result: phone_PhoneSwitch };
   "phone.setOn": { params: phone_PhoneSwitch; result: null };
   "phone.add": { params: null; result: phone_PhoneAdd };

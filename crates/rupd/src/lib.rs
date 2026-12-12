@@ -165,6 +165,8 @@ pub struct Daemon {
     queue: Arc<queue::Memory>,
     /// SH14: the Guests the owner accepted; a Guest call is served only while its row is here.
     guests: route::guest::GuestRoster,
+    /// SH18: the Knocks this Mac opened as a Guest.
+    opened: share::guest::open::Opened,
     auto: auto::Auto,
     /// U6243a: the derived Rail values last told, shared with the watcher that tells them.
     rail_told: Arc<workstream_state::Tell>,

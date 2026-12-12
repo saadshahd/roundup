@@ -18,6 +18,7 @@ use tokio::sync::{mpsc, oneshot};
 use super::NAMESPACE;
 use crate::bridge::{self, Link};
 
+pub mod open;
 #[cfg(test)]
 mod tests;
 
@@ -26,6 +27,8 @@ mod tests;
 pub struct Tools {
     pub tailcat: PathBuf,
     pub ssh_keygen: PathBuf,
+    pub ssh_add: PathBuf,
+    pub gh: PathBuf,
 }
 
 impl Default for Tools {
@@ -33,6 +36,8 @@ impl Default for Tools {
         Self {
             tailcat: "tailcat".into(),
             ssh_keygen: "ssh-keygen".into(),
+            ssh_add: "ssh-add".into(),
+            gh: "gh".into(),
         }
     }
 }
@@ -71,7 +76,7 @@ type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>;
 
 /// One Guest's Link to the owner's Mac for one shared Workstream.
 pub struct Shared {
-    owner: String,
+    owner: Arc<Mutex<String>>,
     copy: Arc<Mutex<Option<Copy>>>,
     out: mpsc::UnboundedSender<String>,
     pending: Pending,
@@ -98,8 +103,13 @@ impl Shared {
             }
             writer_up.store(false, Ordering::SeqCst);
         });
-        let (task_copy, task_pending, task_up) =
-            (Arc::clone(&copy), Arc::clone(&pending), Arc::clone(&up));
+        let owner = Arc::new(Mutex::new(owner.to_owned()));
+        let (task_copy, task_pending, task_up, task_owner) = (
+            Arc::clone(&copy),
+            Arc::clone(&pending),
+            Arc::clone(&up),
+            Arc::clone(&owner),
+        );
         let child = Arc::new(Mutex::new(Some(hold)));
         let task_child = Arc::clone(&child);
         tokio::spawn(async move {
@@ -112,6 +122,7 @@ impl Shared {
                     if let Ok(push) = serde_json::from_value::<Push>(
                         frame.get("params").cloned().unwrap_or_default(),
                     ) {
+                        task_owner.lock().clone_from(&push.snapshot.owner);
                         *task_copy.lock() = Some(Copy { push, at: clock() });
                     }
                 } else if let Some(id) = frame.get("id").and_then(Value::as_u64) {
@@ -143,6 +154,11 @@ impl Shared {
         }
     }
 
+    /// Whether the Link to the owner's Mac is up.
+    pub fn is_up(&self) -> bool {
+        self.up.load(Ordering::SeqCst)
+    }
+
     /// The copy as last pushed; it does not ask the owner.
     pub fn copy(&self) -> Option<Copy> {
         self.copy.lock().clone()
@@ -150,7 +166,7 @@ impl Shared {
 
     /// One call on the owner's Daemon; the Guest's edit is this call, never a queued write.
     pub async fn call(&self, method: &str, params: Value) -> Result<Value, EditError> {
-        let unreachable = || EditError::Unreachable(self.owner.clone());
+        let unreachable = || EditError::Unreachable(self.owner.lock().clone());
         if !self.up.load(Ordering::SeqCst) {
             return Err(unreachable());
         }

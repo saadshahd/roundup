@@ -228,7 +228,7 @@ async fn sh18_knock_signs_the_challenge_in_the_knock_namespace() {
         .write_all(
             format!(
                 "{}\n",
-                json!({"jsonrpc":"2.0","id":id,"result":{"knock":"k1","nonce":"n1"}})
+                json!({"jsonrpc":"2.0","id":id,"result":{"knock":"k1","nonce":"n1","workstream":"w1","owner_key":"ok"}})
             )
             .as_bytes(),
         )

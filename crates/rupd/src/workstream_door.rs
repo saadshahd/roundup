@@ -106,6 +106,7 @@ for line in sys.stdin:
         context: Default::default(),
         reports: Default::default(),
         guests: Default::default(),
+        opened: Default::default(),
         queue: Default::default(),
         auto: Default::default(),
     };

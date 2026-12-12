@@ -30,6 +30,38 @@ impl Daemon {
         crate::data::write_naming(&db, &settings).map_err(RpcError::internal)
     }
 
+    pub(super) async fn share_open(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::OpenParams,
+    ) -> Result<contracts::share::OpenKnock, RpcError> {
+        let dir = self.data_dir.join("share");
+        std::fs::create_dir_all(&dir).map_err(RpcError::internal)?;
+        self.opened
+            .open(&dir, &params.link)
+            .map_err(|cause| RpcError::new(rpc::code::INVALID_PARAMS, cause))
+    }
+
+    pub(super) async fn share_cancel(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::OpenParams,
+    ) -> Result<contracts::share::OpenKnock, RpcError> {
+        self.opened
+            .cancel(&params.link)
+            .map_err(|cause| RpcError::not_found(cause))
+    }
+
+    pub(super) async fn share_copy(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::OpenParams,
+    ) -> Result<contracts::share::ShareCopy, RpcError> {
+        self.opened
+            .copy(&params.link)
+            .map_err(|cause| RpcError::not_found(cause))
+    }
+
     pub(super) async fn phone_state(
         &self,
         _conn: &mut Conn,

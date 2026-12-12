@@ -254,6 +254,7 @@ impl Share {
             .find(|l| l.id == link && self.live(l))
             .ok_or(ShareError::LinkClosed)?;
         let workstream = found.workstream.clone();
+        let named = workstream.clone();
         let open = state
             .knocks
             .iter()
@@ -281,7 +282,12 @@ impl Share {
             message: None,
             fingerprint: None,
         });
-        Ok(KnockChallenge { knock: id, nonce })
+        Ok(KnockChallenge {
+            knock: id,
+            nonce,
+            workstream: named,
+            owner_key: self.owner_key.clone(),
+        })
     }
 
     /// The bytes a Guest signs: every party and the nonce, in one fixed order.
@@ -426,7 +432,7 @@ fn is_open(state: KnockState) -> bool {
     matches!(state, KnockState::Proving | KnockState::Waiting)
 }
 
-fn message(
+pub(crate) fn message(
     workstream: &str,
     link: &str,
     owner_key: &str,
