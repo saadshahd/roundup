@@ -18,7 +18,7 @@ export const copy = {
   topLevel: "Top level",
   /** U7679a: the switch at the top of the list, its segments and the first row of every lens (U7679c). */
   lens: "Lens",
-  lenses: { modules: "Modules", logic: "Logic", tests: "Tests" },
+  lenses: { modules: "Modules", logic: "Logic", tests: sharedCopy.tests },
   /** U8009c: a tab's name with the items it lists. */
   tabCount: (lens: string, count: number) => `${lens} ${count}`,
   /** U8009b: the folder of a module at the repository's top, shown before a name another row shares. */
@@ -50,7 +50,7 @@ export const copy = {
   noChangesIn: (lens: string) => `No changes in ${lens}`,
   /** @prose */
   noFileMatches: (letters: string, lens: string) => `No file matches ${letters} in ${lens}`,
-  generated: "Generated",
+  generated: sharedCopy.generated,
   lockfiles: "Lockfiles",
   filesCount: filesOf,
   rowLabel: sharedCopy.named,

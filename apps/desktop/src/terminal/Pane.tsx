@@ -2,7 +2,7 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import { viewOpening } from "../state/viewHold";
 import { provideFocusTarget } from "../keys/focus";
 import { ChangesView } from "../changes/ChangesView";
-import { MapView } from "../map/ProjectMap";
+import { MapView } from "../map/MapView";
 import { siblingsOf } from "../state/railTopology";
 import { isProvisional } from "../state/rail";
 import { EmptyState } from "../ink/EmptyState";

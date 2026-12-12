@@ -14,6 +14,7 @@ use crate::route::{policy::Gate, require_attested};
 
 pub mod guest;
 pub mod sshsig;
+pub mod tailcat;
 pub mod words;
 
 #[cfg(test)]
@@ -51,6 +52,10 @@ pub enum ShareError {
     NotProven,
     #[error("not attested")]
     NotAttested,
+    #[error("{0}")]
+    Tailcat(#[from] tailcat::TailcatError),
+    #[error("the system random source failed")]
+    RandomSource,
 }
 
 /// The keys GitHub lists for a login, as `ssh-<algorithm> <base64>` lines: the owner's own `gh api users/<login>/keys`.
@@ -127,14 +132,18 @@ pub struct Share {
     owner_key: String,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
     github: Arc<dyn GithubKeys>,
+    tailcat: Option<Arc<tailcat::Tailcat>>,
+    relay: Mutex<String>,
+    random: fn(&mut [u8]) -> Result<(), getrandom::Error>,
     state: Mutex<State>,
 }
 
-fn random_hex(bytes: usize) -> String {
-    let mut buf = vec![0u8; bytes];
-    // A failed system random source leaves a zero id, which the caller's link lookup then never matches twice.
-    let _ = getrandom::fill(&mut buf);
-    hex::encode(buf)
+impl Share {
+    fn random_hex(&self, bytes: usize) -> Result<String, ShareError> {
+        let mut buf = vec![0u8; bytes];
+        (self.random)(&mut buf).map_err(|_| ShareError::RandomSource)?;
+        Ok(hex::encode(buf))
+    }
 }
 
 impl Share {
@@ -147,8 +156,23 @@ impl Share {
             owner_key,
             clock,
             github,
+            tailcat: None,
+            relay: Mutex::default(),
+            random: getrandom::fill,
             state: Mutex::default(),
         }
+    }
+
+    /// Serve each shared Workstream through one Tailcat child; its full address heads the link.
+    #[must_use]
+    pub fn with_tailcat(mut self, tailcat: Arc<tailcat::Tailcat>) -> Self {
+        self.tailcat = Some(tailcat);
+        self
+    }
+
+    /// The relay URL of Settings → Sharing; empty means Tailscale's free relays. A Workstream already shared keeps its key's relay.
+    pub fn set_relay(&self, relay: &str) {
+        relay.clone_into(&mut self.relay.lock());
     }
 
     fn live(&self, link: &Link) -> bool {
@@ -156,17 +180,25 @@ impl Share {
     }
 
     /// `share.start`: the live Share link of `workstream`, made when it has none.
-    pub fn start(&self, workstream: &str) -> ShareLink {
+    pub fn start(&self, workstream: &str) -> Result<ShareLink, ShareError> {
+        let base = match &self.tailcat {
+            Some(tailcat) => {
+                let relay = self.relay.lock().clone();
+                tailcat.start(workstream, &relay)?
+            }
+            None => self.owner_key.clone(),
+        };
         let mut state = self.state.lock();
         if !state
             .links
             .iter()
             .any(|l| l.workstream == workstream && self.live(l))
         {
+            let id = self.random_hex(16)?;
             state.links.retain(|l| l.workstream != workstream);
             state.links.push(Link {
                 workstream: workstream.to_owned(),
-                id: random_hex(16),
+                id,
                 made_at: (self.clock)(),
                 revoked: false,
             });
@@ -177,12 +209,12 @@ impl Share {
             .find(|l| l.workstream == workstream)
             .map(|l| (l.id.clone(), l.made_at))
             .unwrap_or_default();
-        ShareLink {
+        Ok(ShareLink {
             workstream: workstream.to_owned(),
-            address: format!("{}/{}", self.owner_key, link.0),
+            address: format!("{base}/{}", link.0),
             expires_at: link.1 + LINK_DAYS_MS,
             revoked: false,
-        }
+        })
     }
 
     /// `share.revoke`: the link takes no new knock; accepted Guests stay.
@@ -196,6 +228,9 @@ impl Share {
 
     /// `share.stop`: the link is gone; accepted Guests stay.
     pub fn stop(&self, workstream: &str) {
+        if let Some(tailcat) = &self.tailcat {
+            tailcat.stop(workstream);
+        }
         self.state
             .lock()
             .links
@@ -228,8 +263,8 @@ impl Share {
             return Err(ShareError::QueueFull);
         }
         let now = (self.clock)();
-        let id = random_hex(8);
-        let nonce = random_hex(32);
+        let id = self.random_hex(8)?;
+        let nonce = self.random_hex(32)?;
         state.knocks.push(Pending {
             knock: Knock {
                 id: id.clone(),

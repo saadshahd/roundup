@@ -1,4 +1,4 @@
-# The Daemon answers the Project's map data: tracked files, their lines and what each folder holds (PM1a–PM1c) and the App draws it as a zooming treemap (PM2a–PM2f) and re-sizes or regroups it by two switches (PM3a–PM3c)
+# The Daemon answers the Project's map data: tracked files, their lines and what each folder holds (PM1a–PM1c) and the App draws it as a zooming treemap (PM2a–PM2f) re-sizes or regroups it by two switches (PM3a–PM3c) and asks an Agent to describe the folders it shows bare (PM4a–PM4b)
 
 Module: `crates/contracts` (`src/project.rs`, `src/declarations.rs`), `crates/agents` (`src/dispatch.rs`, `src/worktree/command.rs`). Ids: PM1a–PM1c. Work order: [#9652](https://github.com/saadshahd/roundup/issues/9652). Terms: Project (`GLOSSARY.md`); the implementation adds the row for `project.map`. Step 1 of 4 of the Project map; step 2 draws it.
 
@@ -45,6 +45,35 @@ Policy: each switch is a radio group of two options in the map header; the arrow
 **PM3b Kinds regroups by file kind and opens down to the files.** Given the map open on Folders, when "Kinds" is chosen, then the top level shows one tile per file kind that holds at least one file, among Code, Tests, Docs, Build and config, Styling, Data, Scripts, Media, Vendored, Generated and Other, sized by the switch of PM3a, and crumbs restart at the Project name; the change is a 120 ms crossfade (`--duration-crossfade`; with reduced motion on, a 150 ms opacity fade), and `project.map` is not called again. When a file kind tile is opened, then the level in view is the Project's folder tree pruned to the files of that kind, with PM2b's folding, "+N smaller" tile, descriptions and zoom, down to the files, and a file tile there opens in the editor as PM2e does. When "Folders" is chosen again, then the top level of the folder tree shows by the same crossfade. Tests: `pm3b_kinds_shows_one_tile_per_file_kind_without_a_new_read`, `pm3b_a_file_kind_tile_opens_the_pruned_folder_tree_down_to_its_files` and `pm3b_kinds_and_folders_switch_by_crossfade_and_reduced_motion_fades`.
 
 **PM3c the file kind rules on sample paths.** Given a path, the App reads its file kind from the path alone, ignoring case, and the first matching rule wins: (1) a folder named `vendor` or `node_modules` on the path: Vendored; (2) a folder named `generated` on the path: Generated; (3) a folder named `tests`, `test`, `__tests__`, `__snapshots__`, `spec`, `e2e`, `fixtures`, `testing` or `observers` on the path, a name matching `[._-](test|spec)s?\.`, a name ending `tests.rs`, or a name starting `test_`: Tests; (4) `png jpg jpeg gif webp svg ico icns pdf mp4 mov webm mp3 wav ttf otf woff woff2`: Media; (5) `css scss less`: Styling; (6) the names `package.json tsconfig.json biome.json justfile makefile dockerfile cargo.toml cargo.lock pnpm-workspace.yaml rust-toolchain.toml` and `.gitignore .gitattributes .editorconfig .npmrc .prettierrc .oxlintrc.json`, `toml yaml yml lock ini plist entitlements`, a name holding `.config.`, anything under `.github/`, or a file at the Project folder's top whose name starts with `.`: Build and config; (7) `md mdx txt rst adoc`: Docs; (8) `sh bash zsh py rb pl`: Scripts; (9) `json jsonl ndjson csv tsv sql tla cfg snap xml`: Data; (10) `rs ts tsx js jsx mjs cjs go swift kt java c h m mm html vue svelte`: Code; (11) anything else: Other. Then, for these paths: `vendor/x/a.rs` and `web/node_modules/a/b.ts` are Vendored; `src/generated/api.ts` is Generated; `src/__tests__/a.ts`, `src/a.test.ts`, `src/a_spec.rs`, `src/tests.rs`, `src/test_a.py` and `tests/fixtures/a.json` are Tests (rule 3 before 9 and 10); `docs/shot.PNG` is Media; `src/a.scss` is Styling; `package.json`, `crates/a/Cargo.toml`, `vite.config.ts`, `.github/workflows/a.yml` and `.env` are Build and config, while `src/.env` is Other; `README.md` is Docs; `loop/a.py` is Scripts; `data/a.csv` is Data; `src/a.tsx` is Code; `LICENSE` is Other. Tests: `pm3c_each_rule_reads_the_kind_from_the_path_alone`, `pm3c_the_first_matching_rule_wins` and `pm3c_case_is_ignored`, one table of the sample paths above.
+
+## The map asks an Agent to describe bare folders (PM4a–PM4b)
+
+Module: `apps/desktop/src/map/`, the module step 2 adds; the prompt sheet uses the App's dialog, `apps/desktop/src/ui/Dialog.tsx`. Ids: PM4a–PM4b. Work order: [#9655](https://github.com/saadshahd/roundup/issues/9655). Terms: Project, Map, Agent, Worktree (`GLOSSARY.md`). Step 4 of 4; it starts after #9654 merges.
+
+The owner, 2026-12-12, picked an Agent that fills the gaps on the owner's press, over model-made groups.
+
+Policy: a bare folder is a folder tile in the level in view that has no description from PM1b. A folded tile such as `apps/desktop` counts once, by its last folder. Folders inside "+N smaller", file tiles and the Kinds view count none. The App spends model usage only on Start Agent (P9): opening the map, zooming and Cancel start nothing. Start Agent calls `agent.spawn` the way `apps/desktop/src/state/importState.ts` does, so the Agent runs where New Agent's would, in its own Worktree when the Project uses Worktrees.
+
+**PM4a the Describe button counts the bare folders in view.** Given the map on Folders at a level, when the level holds bare folders, then the header shows "Describe 1 folder" or "Describe N folders" with N the count; when it holds none, or the Kinds view is chosen, then no such button shows. Pressing it opens a dialog showing the first prompt the Agent would get, with Cancel and Start Agent, and starts nothing; Cancel closes the dialog, leaves the map open at the same level, and `agent.spawn` is not called. Tests: `pm4a_the_describe_button_counts_the_bare_folders_in_view` (the label for 0, 1 and N bare folders, a folded tile counted once by its last folder, none counted inside "+N smaller", in file tiles or in Kinds) and `pm4a_cancel_closes_the_prompt_and_starts_nothing` (no `agent.spawn` call after opening and Cancel).
+
+**PM4b Start Agent calls `agent.spawn` once with the Project folder and a prompt naming exactly those folders.** Given the dialog of PM4a over three bare folders `crates/rup`, `crates/contracts` and `crates/pads` of the Project meta-harness, when Start Agent is pressed, then `agent.spawn` is called once with `cwd` the Project folder, `parent` null, `name` "Describe folders" and a `prompt` that is exactly:
+
+```text
+Describe these 3 folders of meta-harness in one line each, so the Project map shows what each one holds:
+
+- crates/rup
+- crates/contracts
+- crates/pads
+
+For each folder, read its files, then write one sentence under 100 characters that says what it holds:
+- If a mod.rs, lib.rs or main.rs sits in the folder, or a <folder name>.rs beside it, make the sentence that file's first `//!` line.
+- Otherwise, if the folder has a README.md, make the sentence its first line after the title.
+- Otherwise, create a README.md in the folder holding only the sentence.
+
+Change nothing else, then land your change.
+```
+
+The count and the list follow the folders in view (a count of 1 reads "this 1 folder"), each path relative to the Project folder. The map stays open. After the Agent's change lands in the Project folder, the next opening of the map (PM2f) shows the new lines on those tiles. Tests: `pm4b_start_agent_calls_spawn_once_with_the_project_folder_and_the_prompt` (one call, its params, the prompt text for three folders and for one, the map still shown) and `pm4b_the_next_opening_reads_the_new_descriptions` (a second `project.map` answer with descriptions shows them on the tiles).
 
 ## Gates and observers
 

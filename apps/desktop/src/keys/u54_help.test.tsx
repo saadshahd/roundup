@@ -9,6 +9,7 @@ import type { EmulatorFactory } from "../terminal/emulator";
 import { CHORDS, LEADER, pressOf, CHORD_ROWS, LEADER_ROWS } from "./chords";
 import { flush } from "solid-js";
 import { endLeader } from "./registry";
+import { chunkImports, loadChunksOnIdle } from "../app/idleChunks";
 
 afterEach(cleanup);
 
@@ -241,6 +242,10 @@ describe("u54 keyboard help", () => {
     await open("Saved Mode prompt");
     fireEvent.click(rowOf("team"));
     await waitFor(() => expect(document.querySelector('.rail-actions [aria-label="Create"]')).not.toBeNull());
+    // The map chunk loads on idle; in by the sweep, ⇧⌘G mounts the map in place, as on the Mac.
+    loadChunksOnIdle(run => run());
+    await waitFor(() => expect(chunkImports()["map.project"]).toBeGreaterThan(0));
+    await new Promise(resolve => setTimeout(resolve, 50));
 
     const listed = CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inRail && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort();
     // Arrow keys are probed for `⌘` alone: the Terminal tabs bind them with other modifiers too (U2230).

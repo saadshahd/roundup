@@ -549,5 +549,15 @@
     "cleanup": "Launch owner above supplies cleanup; this caller launches no executable itself.",
     "data": "Uses audited desktop fixture or a fake/client reference; no separate built-Daemon launch.",
     "kind": "reference"
+  },
+  "crates/rupd/src/share/tailcat.rs": {
+    "cleanup": "The Process handle kills and reaps its Tailcat child; no Daemon launch.",
+    "data": "Spawns the Tailcat binary with explicit key and relay arguments; no Daemon data directory and no fallback data resolver.",
+    "kind": "reference"
+  },
+  "crates/rupd/src/share/tests.rs": {
+    "cleanup": "Launches no executable; it drives a fake Tailcat through the rupd library.",
+    "data": "Runs a fake Tailcat in process; no Daemon launch and no fallback data resolver.",
+    "kind": "reference"
   }
 }

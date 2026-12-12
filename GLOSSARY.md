@@ -35,6 +35,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Project start (`StartParams`, `StartKind`, `StartedRow`, `project.start`, `StartFailed`) | same | — |
 | Cross-Project Todo call (`TodoUpdateParams`, `TodoAssignParams`, `project.todoUpdate`, `project.todoAssign`: a Todo of another open Project changed through the App, starting no Agent there) | same | — |
 | Project map (`project.map`, `ProjectMap`, `MapFile`, `MapDirectory`: the Project's tracked files with their lines, and what each directory says about itself, read on each call) | Map | — |
+| File kind (`FileKind`: the kind of a file read from its path alone: Code, Tests, Docs, Build and config, Styling, Data, Scripts, Media, Vendored, Generated or Other; the Map's Kinds switch groups by it) | Kinds | — |
 | Opened Project (`Opened`, `project.open`, `openRequested`) | same | — |
 | Project opening (`createProjectOpening`, `ProjectOpening`, `ProjectRequest`, `Confirmation`) | Open Project | — |
 | App registration (`registration`, `action.closed`) | none | — |

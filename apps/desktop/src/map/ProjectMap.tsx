@@ -1,39 +1,78 @@
-import { animate } from "motion";
+import type { ProjectMap as ProjectMapRead } from "@contracts/project/ProjectMap";
 import { createMemo, createSignal, flush, For, onCleanup, onSettled, Show } from "solid-js";
+import { makeEventListener } from "@solid-primitives/event-listener";
 import { createOpenAt } from "../changes/editor";
 import { failureOf } from "../app/failureOf";
 import { Icon } from "../ink/Icon";
 import { CHORDS } from "../keys/chords";
 import { activationSource, modalOpen, registerKeys, type ActivationSource } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
+import { SegmentGroup } from "../ui/SegmentGroup";
 import { Tip } from "../ui/Tip";
-import { durationMs, easingOutCurve } from "../ui/reorderMotion";
+import { easingOutCurve } from "../ui/reorderMotion";
 import { copy } from "./copy";
-import { type Item, itemsOf, layoutOf, type Tile, treeOf } from "./tree";
-import "./styles.css";
+import { Describe } from "./DescribeButton";
+import { type Item, itemsOf, kindsOf, layoutOf, type Metric, type Tile, treeOf } from "./tree";
+import { fadeHandles, type Handle, type Rect, resizeLevel, type Size, zoomHandles } from "./motion";
 
-type Rect = { x: number; y: number; width: number; height: number };
+/** One level in view: the crumb it carries, the items it holds before they are sized, and where its tile lay in the level above. */
+type Level = { label: string; source: Item[]; from: Rect | null };
 
-/** One level in view: the crumb it carries, its items, and where its tile lay in the level above. */
-type Level = { label: string; items: Item[]; from: Rect | null };
+type Roots = { folders: Item[]; kinds: Item[] | null; read: ProjectMapRead | null };
 
-type Size = { width: number; height: number };
+type Lens = "folders" | "kinds";
 
-const none = "translate(0px, 0px) scale(1)";
+const METRICS = (["lines", "files"] as const).map(value => ({ value, label: copy.metrics[value] }));
 
-/** The stage squeezed, by one factor on both axes, to cover `rect`: where a level starts when it grows out of its tile. */
-const into = (rect: Rect, stage: Size) => {
-  const scale = Math.max(rect.width / stage.width, rect.height / stage.height);
+const LENSES = (["folders", "kinds"] as const).map(value => ({ value, label: copy.lenses[value] }));
 
-  return `translate(${rect.x + (rect.width - stage.width * scale) / 2}px, ${rect.y + (rect.height - stage.height * scale) / 2}px) scale(${scale})`;
+const Layer = (props: { tiles: Tile[]; metric: Metric; inert: boolean; onMount: (element: HTMLElement) => void; onOpen: (tile: Tile, source: ActivationSource) => void }) => {
+  const placed = createMemo(() => new Map(props.tiles.map(tile => [tile.item, tile])));
+
+  return <div class="map-level" inert={props.inert} ref={props.onMount}>
+    <For each={[...placed().values()]} keyed={tile => tile.item.kind === "smaller" ? "smaller" : tile.item}>{at => <TileButton tile={at()} metric={props.metric} onOpen={props.onOpen} />}</For>
+  </div>;
 };
 
-/** The stage enlarged, by one factor on both axes, until `rect` covers it: where a level ends when it grows past the edges. */
-const past = (rect: Rect, stage: Size) => {
-  const scale = Math.max(stage.width / rect.width, stage.height / rect.height);
+const Totals = (props: { items: Item[] }) => {
+  const sum = createMemo(() => props.items.reduce((total, item) => ({ lines: total.lines + item.lines, files: total.files + item.files }), { lines: 0, files: 0 }));
 
-  return `translate(${(stage.width - rect.width * scale) / 2 - rect.x * scale}px, ${(stage.height - rect.height * scale) / 2 - rect.y * scale}px) scale(${scale})`;
+  return <span class="map-totals"><span>{copy.lines(sum().lines)}</span><span class="map-totals-files">{copy.files(sum().files)}</span></span>;
 };
+
+const Crumbs = (props: { trail: Level[]; onZoomOut: (to: number, source: ActivationSource) => void }) => (
+  <nav class="map-crumbs" aria-label={copy.crumbs}>
+    <For each={props.trail}>{(each, at) => <>
+      <Show when={at() > 0}><span class="map-crumb-divider" aria-hidden="true">/</span></Show>
+      <Show when={at() < props.trail.length - 1} fallback={<span class="map-crumb" aria-current="location">{each.label}</span>}>
+        <button type="button" class="map-crumb" data-button="quiet" onClick={event => props.onZoomOut(at(), activationSource(event))}>{each.label}</button>
+      </Show>
+    </>}</For>
+  </nav>
+);
+
+const Switches = (props: { metric: Metric; lens: Lens; onMetric: (next: Metric) => void; onLens: (next: Lens) => void; onSource: (source: ActivationSource) => void }) => (
+  <div class="map-switches" ref={element => {
+    // Captured, so the source is known before the radio's own handler changes the value.
+    makeEventListener(element, "keydown", () => props.onSource("key"), true);
+    makeEventListener(element, "pointerdown", () => props.onSource("pointer"), true);
+    makeEventListener(element, "click", event => props.onSource(activationSource(event)), true);
+  }}>
+    <SegmentGroup label={copy.switches.metric} segments={METRICS} value={props.metric} onValueChange={props.onMetric} />
+    <SegmentGroup label={copy.switches.lens} segments={LENSES} value={props.lens} onValueChange={props.onLens} />
+  </div>
+);
+
+const TileButton = (props: { tile: Tile; metric: Metric; onOpen: (tile: Tile, source: ActivationSource) => void }) => (
+  <Tip kind="changing" text={`${props.tile.item.label} · ${props.metric === "lines" ? copy.lines(props.tile.item.lines) : copy.files(props.tile.item.files)}`}>{trigger =>
+    <button {...trigger()} type="button" class="map-tile" data-kind={props.tile.item.kind}
+      style={{ left: `${props.tile.x}px`, top: `${props.tile.y}px`, width: `calc(${props.tile.width}px - var(--space-1))`, height: `calc(${props.tile.height}px - var(--space-1))` }}
+      onClick={event => { event.stopPropagation(); props.onOpen(props.tile, activationSource(event)); }}>
+      <span class="map-tile-ground" />
+      <span class="map-tile-head"><Show when={props.tile.item.kind !== "filekind"}><Icon name={props.tile.item.kind === "file" ? "file" : "folder"} /></Show><span class="map-tile-name">{props.tile.item.label}</span></span>
+      <Show when={props.tile.item.description !== null && props.tile.height >= 100 && props.tile.width >= 160}><span class="map-tile-description">{props.tile.item.description}</span></Show>
+    </button>}</Tip>
+);
 
 /** The centre view of the Project's folders as a zooming treemap (PM2a–PM2f). */
 export const ProjectMap = () => {
@@ -43,10 +82,14 @@ export const ProjectMap = () => {
 
   const [trail, setTrail] = createSignal<Level[]>([]);
   const [failure, setFailure] = createSignal<string | null>(null);
+  const [metric, setMetric] = createSignal<Metric>("lines");
+  const [lens, setLens] = createSignal<Lens>("folders");
   const [size, setSize] = createSignal<Size>({ width: 0, height: 0 });
   const [leaving, setLeaving] = createSignal<Level | null>(null);
   const layers = new Map<Level, HTMLElement>();
-  let running: { complete: () => void; finished: Promise<unknown> }[] = [];
+  let running: Handle[] = [];
+  let roots: Roots = { folders: [], kinds: null, read: null };
+  let how: ActivationSource = "pointer";
   let stage!: HTMLDivElement;
   let region: HTMLElement | undefined;
 
@@ -61,8 +104,7 @@ export const ProjectMap = () => {
     return old ? [old, now] : [now];
   };
 
-  const tiles = (each: Level) => layoutOf(each.items, size().width, size().height);
-  const totals = createMemo(() => (level()?.items ?? []).reduce((sum, item) => ({ lines: sum.lines + item.lines, files: sum.files + item.files }), { lines: 0, files: 0 }));
+  const tiles = (each: Level) => layoutOf(itemsOf(each.source, metric()), size().width, size().height, metric());
 
   let unfocused = false;
 
@@ -96,36 +138,21 @@ export const ProjectMap = () => {
     setLeaving(null);
   };
 
-  const zoomHandles = (from: HTMLElement, to: HTMLElement, rect: Rect, direction: "in" | "out", stageSize: Size, ease: ReturnType<typeof easingOutCurve>) => {
-    if (reducedMotion()) {
-      const duration = durationMs("--duration-reduced") / 1000;
-
-      return [animate(from, { opacity: [1, 0] }, { duration }), animate(to, { opacity: [0, 1] }, { duration })];
-    }
-
-    const duration = durationMs("--duration-layout") / 1000;
-    const [leave, enter] = direction === "in" ? [past(rect, stageSize), into(rect, stageSize)] : [into(rect, stageSize), past(rect, stageSize)];
-
-    return [animate(from, { transform: [none, leave], opacity: [1, 0] }, { duration, ease }), animate(to, { transform: [enter, none], opacity: [0, 1] }, { duration, ease })];
-  };
-
-  const change = (next: Level[], rect: Rect | null, direction: "in" | "out", source: ActivationSource) => {
+  const change = (next: Level[], play: ((from: HTMLElement, to: HTMLElement) => Handle[]) | null, source: ActivationSource, refocus = true) => {
     finish();
     const old = level();
 
     setTrail(next);
 
-    if (source === "pointer" && old && rect) {
+    if (source === "pointer" && old && play) {
       setLeaving(old);
       flush();
       const from = layers.get(old);
       const now = level();
       const to = now ? layers.get(now) : undefined;
-      const stageSize = size();
-      const ease = easingOutCurve();
 
       if (from && to) {
-        const handles = zoomHandles(from, to, rect, direction, stageSize, ease);
+        const handles = play(from, to);
 
         running = handles;
         const mine = handles;
@@ -134,7 +161,16 @@ export const ProjectMap = () => {
       } else setLeaving(null);
     } else flush();
 
-    focusFirst();
+    if (refocus) focusFirst();
+  };
+
+  const playZoom = (rect: Rect | null, direction: "in" | "out") => {
+    if (!rect) return null;
+    const initialSize = size();
+    const initialEase = easingOutCurve();
+    const initialReduced = reducedMotion();
+
+    return (from: HTMLElement, to: HTMLElement) => zoomHandles(from, to, rect, direction, initialSize, initialEase, initialReduced);
   };
 
   const zoomIn = (tile: Tile, source: ActivationSource) => {
@@ -146,9 +182,7 @@ export const ProjectMap = () => {
       return;
     }
 
-    const items = item.kind === "smaller" ? item.children : itemsOf(item);
-
-    change([...trail(), { label: item.name, items, from: { x: tile.x, y: tile.y, width: tile.width, height: tile.height } }], tile, "in", source);
+    change([...trail(), { label: item.name, source: item.children, from: { x: tile.x, y: tile.y, width: tile.width, height: tile.height } }], playZoom(tile, "in"), source);
   };
 
   const zoomOut = (to: number, source: ActivationSource) => {
@@ -156,7 +190,34 @@ export const ProjectMap = () => {
     const gone = path[to + 1];
 
     if (!gone) return;
-    change(path.slice(0, to + 1), gone.from, "out", source);
+    change(path.slice(0, to + 1), playZoom(gone.from, "out"), source);
+  };
+
+  const rootOf = (next: Lens): Level => {
+    if (next === "kinds") roots.kinds ??= roots.read ? kindsOf(roots.read) : [];
+
+    return { label: project.name, source: next === "kinds" ? roots.kinds ?? [] : roots.folders, from: null };
+  };
+
+  const chooseLens = (next: Lens) => {
+    if (next === lens() || !roots.read) return;
+    setLens(next);
+    change([rootOf(next)], (from, to) => fadeHandles(from, to, reducedMotion()), how, false);
+  };
+
+  const chooseMetric = (next: Metric) => {
+    if (next === metric()) return;
+    const now = level();
+    const layer = now ? layers.get(now) : undefined;
+
+    if (how !== "pointer" || !layer) {
+      setMetric(next);
+      flush();
+
+      return;
+    }
+
+    void resizeLevel(layer, reducedMotion(), () => { setMetric(next); flush(); });
   };
 
   const up = (source: ActivationSource) => {
@@ -174,9 +235,10 @@ export const ProjectMap = () => {
 
     void (async () => {
       const failed = await failureOf(async () => {
-        const tree = treeOf(await app.rpc("project.map", null));
+        const read = await app.rpc("project.map", null);
 
-        setTrail([{ label: project.name, items: itemsOf(tree), from: null }]);
+        roots = { folders: treeOf(read, read.files).children, kinds: null, read };
+        setTrail([rootOf("folders")]);
       });
 
       setFailure(failed);
@@ -191,15 +253,10 @@ export const ProjectMap = () => {
   return (
     <section class="map" aria-label={copy.map} ref={element => { region = element; }}>
       <header class="map-header">
-        <nav class="map-crumbs" aria-label={copy.crumbs}>
-          <For each={trail()}>{(each, at) => <>
-            <Show when={at() > 0}><span class="map-crumb-divider" aria-hidden="true">/</span></Show>
-            <Show when={at() < trail().length - 1} fallback={<span class="map-crumb" aria-current="location">{each.label}</span>}>
-              <button type="button" class="map-crumb" data-button="quiet" onClick={event => zoomOut(at(), activationSource(event))}>{each.label}</button>
-            </Show>
-          </>}</For>
-        </nav>
-        <span class="map-totals"><span>{copy.lines(totals().lines)}</span><span class="map-totals-files">{copy.files(totals().files)}</span></span>
+        <Crumbs trail={trail()} onZoomOut={zoomOut} />
+        <Switches metric={metric()} lens={lens()} onMetric={chooseMetric} onLens={chooseLens} onSource={source => { how = source; }} />
+        <Totals items={level()?.source ?? []} />
+        <Show when={lens() === "folders" && level()}>{now => <Describe app={app} cwd={project.path} project={project.name} tiles={() => tiles(now())} />}</Show>
         <button type="button" class="map-close" data-button="quiet" onClick={() => hideView("map")}>{copy.close}</button>
       </header>
       <div class="map-stage" ref={stage} onClick={event => {
@@ -209,32 +266,8 @@ export const ProjectMap = () => {
       }}>
         <Show when={failure()}>{error => <p class="map-note" role="status">{copy.readFailed(error())}</p>}</Show>
         <Show when={failure() === null && trail().length === 0}><p class="map-note">{copy.reading}</p></Show>
-        <For each={shown()}>{each => {
-          const placed = createMemo(() => new Map(tiles(each).map(tile => [tile.item, tile])));
-
-          return <div class="map-level" inert={each === leaving()} ref={element => { layers.set(each, element); onCleanup(() => layers.delete(each)); }}>
-            <For each={[...placed().values()]} keyed={tile => tile.item.kind === "smaller" ? "smaller" : tile.item}>{at => <Tip kind="changing" text={`${at().item.label} · ${copy.lines(at().item.lines)}`}>{trigger =>
-              <button {...trigger()} type="button" class="map-tile" data-kind={at().item.kind}
-                style={{ left: `${at().x}px`, top: `${at().y}px`, width: `calc(${at().width}px - var(--space-1))`, height: `calc(${at().height}px - var(--space-1))` }}
-                onClick={event => { event.stopPropagation(); zoomIn(at(), activationSource(event)); }}>
-                <span class="map-tile-head"><Icon name={at().item.kind === "file" ? "file" : "folder"} /><span class="map-tile-name">{at().item.label}</span></span>
-                <Show when={at().item.description !== null && at().height >= 100 && at().width >= 160}><span class="map-tile-description">{at().item.description}</span></Show>
-              </button>}</Tip>}</For>
-          </div>;
-        }}</For>
+        <For each={shown()}>{each => <Layer tiles={tiles(each)} metric={metric()} inert={each === leaving()} onMount={element => { layers.set(each, element); onCleanup(() => layers.delete(each)); }} onOpen={zoomIn} />}</For>
       </div>
     </section>
   );
-};
-
-/** The map's chord and its place in the centre: ⇧⌘G clears the Rail pick and opens it. */
-export const MapView = () => {
-  const { rail, daemonExit, showView, hasView } = useConnectedProject();
-
-  registerKeys({ kind: "app" }, [{
-    action: CHORDS["map.open"],
-    capture: () => ({ available: () => daemonExit() === null && !modalOpen(), invoke: () => { rail.select(null); showView("map", "key"); } }),
-  }]);
-
-  return <Show when={hasView("map")}><ProjectMap /></Show>;
 };

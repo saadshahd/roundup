@@ -292,6 +292,9 @@ app-bundle channel="source" n="":
     for bin in rupd rup; do
         cp "target/$triple/release/$bin" "target/app-bundle-inputs/$bin-$triple"
     done
+    # SH12: Tailscale publishes no macOS binary, so the pinned tag is built here.
+    GOBIN="$PWD/target/tailcat-build" go install github.com/tailscale/tailcat/cmd/tailcat@v0.8.0
+    cp target/tailcat-build/tailcat "target/app-bundle-inputs/tailcat-$triple"
     tools/sidecar/bundle.sh target/app-bundle-inputs/sidecar
     # HU29: hum's built module has its dependencies inlined by esbuild, so these files are all it needs.
     rm -rf target/app-bundle-inputs/extensions
