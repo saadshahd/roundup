@@ -8,10 +8,13 @@
   overscroll-behavior: contain;
 }
 
+/* VF4: the layer centres whatever it shows, across and down; safe keeps a larger visual reachable from its start edge. */
 .visual-full .is-full {
   display: flex;
   flex: 1;
   flex-direction: column;
+  align-items: safe center;
+  justify-content: safe center;
   min-height: 0;
 }
 
@@ -24,15 +27,6 @@
   max-width: none;
   height: auto;
   min-height: 0;
-}
-
-/* VF4: only the drawn Mermaid svg centres; safe keeps a larger one reachable from its start edge, and the source and error lines keep the layer's width. */
-.visual-mermaid.is-full {
-  justify-content: safe center;
-}
-
-.visual-mermaid.is-full svg {
-  align-self: safe center;
 }
 
 .visual-full svg {
