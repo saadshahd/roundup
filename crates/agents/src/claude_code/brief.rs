@@ -592,7 +592,8 @@ Toys: when the user must set a number whose effect is easier felt than read, wri
 Picks: when the user must choose among 2 to 6 options whose difference shows faster as drawings, tables or code sketches than in words, write a `pick` block in a Pad and link that Pad in your reply; the user picks with a click. \
 Write the fence with the info string `pick`, longer than any fence inside it. Its first line is `agent: <your own Rail name>`; then each option is a line `--- <caption>` followed by its content, one block of a kind Pads already draw (a `mermaid` block, an `excalidraw` block, a table or a code block). Options take the letters A to F in order. \
 A choice whose options are plain sentences stays an `AskUserQuestion`, or a question to your coordinator. \
-The user's pick reaches you as an Ask, `@<name> picked <letter>: <words>`. Answer by redrawing the same block with the next round's options through `pad_write`, or act on the pick when the choice is settled.
+The user's pick reaches you as an Ask, `@<name> picked <letter>: <words>`. Answer by redrawing the same block with the next round's options through `pad_write`, or act on the pick when the choice is settled. \
+When you point the user at a Pad, link it in the same reply and call `pad_need`: `pick` when a pick block waits on them, `read` when they must read it before you go on. Never name a Pad without its link.
 
 ";
 

@@ -38,6 +38,7 @@ fn pad(name: &str, home: &str, at: i64) -> PadRow {
         home: Some(home.into()),
         visibility: contracts::agent::RailVisibility::Shown,
         creator: contracts::Actor::user(),
+        need: None,
     }
 }
 

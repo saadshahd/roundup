@@ -495,6 +495,11 @@ fn p7499a_the_method_list_offers_a_tool_and_a_command() {
     assert!(expected_tools().contains(&"pad_setVisibility".to_string()));
 }
 
+#[test]
+fn pa1_the_mcp_tool_and_the_rup_command_reach_pad_need() {
+    assert!(expected_tools().contains(&"pad_need".to_string()));
+}
+
 #[tokio::test]
 async fn af1_the_tool_is_listed_for_every_engine() {
     let project = super::start_daemon();

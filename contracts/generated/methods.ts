@@ -158,6 +158,7 @@ import type { DeletionId as pad_DeletionId } from "./pad/DeletionId";
 import type { ExportParams as pad_ExportParams } from "./pad/ExportParams";
 import type { GetDeletionParams as pad_GetDeletionParams } from "./pad/GetDeletionParams";
 import type { MoveParams as pad_MoveParams } from "./pad/MoveParams";
+import type { NeedParams as pad_NeedParams } from "./pad/NeedParams";
 import type { Pad as pad_Pad } from "./pad/Pad";
 import type { PadName as pad_PadName } from "./pad/PadName";
 import type { PadReadParams as pad_PadReadParams } from "./pad/PadReadParams";
@@ -359,6 +360,7 @@ export type RpcMethods = {
   "pad.appendSection": { params: pad_AppendSectionParams; result: pad_Pad };
   "pad.reorder": { params: pad_ReorderParams; result: pad_Pad };
   "pad.setVisibility": { params: pad_SetVisibilityParams; result: pad_Pad };
+  "pad.need": { params: pad_NeedParams; result: pad_Pad };
   "pad.move": { params: pad_MoveParams; result: pad_Pad };
   "pad.delete": { params: pad_DeleteParams; result: pad_Deletion };
   "pad.redoDelete": { params: pad_RedoDeleteParams; result: pad_Deletion };

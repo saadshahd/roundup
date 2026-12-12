@@ -12,6 +12,8 @@ mod history;
 mod homes;
 #[path = "pads/list_rows.rs"]
 mod list_rows;
+#[path = "pads/need.rs"]
+mod need;
 #[path = "pads/round_trip.rs"]
 mod round_trip;
 #[path = "pads/sections.rs"]

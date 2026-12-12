@@ -660,6 +660,19 @@ fn m2219_on_brief_is_unchanged() {
 }
 
 #[test]
+fn pa3_the_brief_tells_an_agent_to_link_a_pad_and_call_pad_need() {
+    const SENTENCE: &str = "When you point the user at a Pad, link it in the same reply and call `pad_need`: `pick` when a pick block waits on them, `read` when they must read it before you go on. Never name a Pad without its link.";
+    assert!(SENTENCE.len() < 400);
+    let s = setup();
+    for role in [Role::Agent, Role::Door] {
+        let text = brief(&s, "7", role);
+        let picks = text.find("\nPicks:").expect("Picks paragraph");
+        let at = text.find(SENTENCE).expect("PA3 sentence");
+        assert!(at > picks, "{role:?}");
+    }
+}
+
+#[test]
 fn u7889f_every_brief_tells_the_agent_to_label_commands_sh() {
     let s = setup();
     for role in [Role::Agent, Role::Door] {

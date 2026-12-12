@@ -2,6 +2,7 @@
 
 import type * as Actor from "../Actor";
 import type * as agent$RailVisibility from "../agent/RailVisibility";
+import type * as pad$PadNeed from "./PadNeed";
 /**  A Pad as `pad.list` replies: every field of [`Pad`] but `text`, so a list's size does not grow with the text (RE8934b). Read the text with `pad.read`. */
 export type PadRow = {
 	incarnation: string,
@@ -11,4 +12,5 @@ export type PadRow = {
 	home: string | null,
 	visibility: agent$RailVisibility.RailVisibility,
 	creator: Actor.Actor,
+	need?: pad$PadNeed.PadNeed,
 };

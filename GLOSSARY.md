@@ -199,6 +199,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Pick block (the fenced `pick` block of a Pad or Todo body: 2 to 6 options the user picks from, PK1) | pick | — |
 | Toy block (the fenced `toy` block of a Pad or Todo body: one setting drawn as controls with a live consequence, TY1) | toy | — |
 | Pad visibility (`Pad.visibility`, `pad.setVisibility`, `pad_setVisibility`, `SetVisibilityParams` in `contracts::pad`; the value is a `RailVisibility`) | shown, internal | — |
+| Pad need (`PadNeed`, `PadNeedKind`, `Pad.need`, `PadRow.need`, `pad.need`, `pad_need`, `NeedParams`; what an Agent wants of the user on a Pad: `pick` or `read`, with a `why`) | none ("Ask" is the Ask bar's) | `For you` is its user label |
 | Pad source (`PadSource`, `source`) | same | — |
 | Pad incarnation (`incarnation`, `expectedIncarnation`, `expected_incarnation`) | same | — |
 | Pad rename (`pad.rename`, `RenameParams`, `new_name`, `newName`, `PadRenamed`, `previous_name`) | same | — |

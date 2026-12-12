@@ -34,6 +34,41 @@ pub struct Pad {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = bool)]
     pub current: Option<bool>,
+    /// PA1: what the Agent wants of the user on this Pad; `None` when nothing is waiting.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = PadNeed)]
+    pub need: Option<PadNeed>,
+}
+
+/// PA1: why an Agent points the user at a Pad.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct PadNeed {
+    pub kind: PadNeedKind,
+    pub why: String,
+    pub by: Actor,
+    /// Wall clock of the call, in milliseconds.
+    #[specta(type = specta_typescript::Number)]
+    pub at: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PadNeedKind {
+    /// A pick block waits on the user.
+    Pick,
+    /// The user reads it before the Agent goes on.
+    Read,
+}
+
+/// Mark a Pad as needing the user, or clear it with `kind: null`. A Pad has one need; a second call replaces it.
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+pub struct NeedParams {
+    pub name: String,
+    pub kind: Option<PadNeedKind>,
+    /// At most 80 characters; ignored when `kind` is null.
+    #[serde(default)]
+    #[specta(optional, type = String)]
+    pub why: Option<String>,
 }
 
 /// A Pad as `pad.list` replies: every field of [`Pad`] but `text`, so a list's size does not grow with the text (RE8934b). Read the text with `pad.read`.
@@ -50,6 +85,9 @@ pub struct PadRow {
     pub visibility: RailVisibility,
     #[serde(default = "Actor::user")]
     pub creator: Actor,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = PadNeed)]
+    pub need: Option<PadNeed>,
 }
 
 impl From<Pad> for PadRow {
@@ -65,6 +103,7 @@ impl From<Pad> for PadRow {
             creator,
             written_by: _,
             current: _,
+            need,
         } = pad;
         Self {
             incarnation,
@@ -74,6 +113,7 @@ impl From<Pad> for PadRow {
             home,
             visibility,
             creator,
+            need,
         }
     }
 }
