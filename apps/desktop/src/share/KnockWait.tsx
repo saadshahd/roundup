@@ -26,7 +26,7 @@ export const KnockWait = (props: { knock: OpenKnock; workstream: string; owner: 
       )}
     </Show>
     <Show when={ended(props.knock.state) && props.knock.cause}>
-      {(cause) => <p role="alert">{cause()}</p>}
+      {(cause) => <p role="status">{cause()}</p>}
     </Show>
     <Show when={props.knock.state === "proving" || props.knock.state === "waiting"}>
       <BusyButton kind="quiet" busyLabel={copy.cancelling} onClick={props.onCancel}>{copy.cancel}</BusyButton>

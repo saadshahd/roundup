@@ -30,7 +30,7 @@ it("sh24_the_knock_wait_shows_the_key_the_words_and_cancel", async () => {
 
   const cause = "denied";
   show({ state: "denied", cause });
-  expect(screen.getByRole("alert")).toBe(screen.getByText(cause));
+  expect(screen.getByRole("status")).toBe(screen.getByText(cause));
   expect(screen.queryByRole("button", { name: copy.cancel })).toBeNull();
   cleanup();
 
