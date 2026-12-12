@@ -6,6 +6,7 @@ import { useConnectedProject } from "../state/connectedProject";
 import { BusyButton } from "../ui/BusyButton";
 import { Dialog } from "../ui/Dialog";
 import { copy } from "./copy";
+import "./KnockSheet.css";
 
 type Waiting = Knock & { login: string; words: string[] };
 
@@ -57,12 +58,14 @@ export const KnockSheet = (props: { workstream: string; name: string; onClose: (
   };
 
   return <Show when={waiting()} keyed>{knock => <Dialog.Root finalFocusEl={props.finalFocus} open={open()} onOpenChange={({ open }) => { if (!open) close(); }}>
-    <Dialog.Content class="app-dialog-form">
-      <Dialog.Title>{copy.knockTitle(knock.login, props.name)}</Dialog.Title>
-      <p><a href={copy.profileUrl(knock.login)} target="_blank" rel="noreferrer">{copy.profile(knock.login)}</a></p>
-      <Show when={knock.fingerprint}>{fingerprint => <p>{copy.key(fingerprint())}</p>}</Show>
+    <Dialog.Content class="app-dialog-form knock-sheet">
+      <div class="knock-sheet-who">
+        <Dialog.Title>@{knock.login} wants to join <b>{props.name}</b></Dialog.Title>
+        <a class="knock-sheet-profile" href={copy.profileUrl(knock.login)} target="_blank" rel="noreferrer">{copy.profile(knock.login)}</a>
+      </div>
+      <Show when={knock.fingerprint}>{fingerprint => <p class="knock-sheet-key">{copy.keyLead}<code>{fingerprint()}</code></p>}</Show>
+      <Dialog.Description class="knock-sheet-compare">{copy.compare(knock.login)}</Dialog.Description>
       <ol class="knock-words" aria-label={copy.wordsLabel}><For each={knock.words}>{word => <li>{word}</li>}</For></ol>
-      <p>{copy.askToRead(knock.login)}</p>
       <DialogFailure message={failure()} notice={false} dismiss={() => setFailure(null)} />
       <div class="app-dialog-actions">
         <BusyButton kind="quiet" type="button" busy={busy() === "deny"} disabled={busy() !== null} busyLabel={copy.denying} onClick={() => void decide("share.deny", knock)}>{copy.deny}</BusyButton>

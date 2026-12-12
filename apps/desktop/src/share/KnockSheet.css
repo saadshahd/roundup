@@ -1,0 +1,65 @@
+.knock-sheet {
+  font-size: var(--text-body);
+}
+
+.knock-sheet [data-slot$="dialog-title"] {
+  font-weight: 400;
+}
+
+.knock-sheet [data-slot$="dialog-title"] b {
+  font-weight: 600;
+}
+
+.knock-sheet-who {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.knock-sheet-profile {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  min-height: var(--space-5);
+  color: var(--accent);
+  font-size: var(--text-small);
+}
+
+.knock-sheet-profile:hover {
+  text-decoration: underline;
+}
+
+.knock-sheet-key {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+}
+
+.knock-sheet-key code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+
+.knock-sheet-compare {
+  margin: 0;
+}
+
+.knock-words {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.knock-words li {
+  padding: var(--space-2) var(--space-3);
+  background: var(--inset-box);
+  border-radius: var(--space-1);
+  font-family: var(--font-mono);
+  font-size: var(--text-lead);
+  text-align: center;
+}
