@@ -9,7 +9,7 @@ import { copy } from "./copy";
 import "./blockSend.css";
 
 /** PK10: what the Pad or Todo holding a block is, to word the Message and to find its Home. */
-export type BlockSource = { name: string; home: string | null };
+export type BlockSource = { name: string; home: string | null; pad?: true };
 
 /** PK10: the line under a block's controls. */
 export type Delivery =
@@ -80,7 +80,10 @@ export const useBlockSend = (source: () => BlockSource | undefined): BlockSend =
       show({ kind: "sending", to: door.name });
       const result = await reply(() => connected.app.rpc("message.send", { to: door.id, kind: "note", body, replyTo: null }));
 
-      if (current === turn) show(result.kind === "ok" ? { kind: "sent", to: door.name } : { kind: "failed", text: result.text, retry: () => void send() });
+      const owner = source();
+      const cleared = result.kind === "ok" && owner?.pad ? await reply(() => connected.app.rpc("pad.need", { name: owner.name, kind: null })) : result;
+
+      if (current === turn) show(result.kind === "ok" && cleared.kind === "ok" ? { kind: "sent", to: door.name } : { kind: "failed", text: cleared.kind === "ok" ? "" : cleared.text, retry: () => void send() });
     };
 
     void send();

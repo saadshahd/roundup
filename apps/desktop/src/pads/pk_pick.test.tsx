@@ -14,6 +14,7 @@ import { AskBar } from "../ask/AskBar";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { agent, workstream } from "../testing/nodes";
 import { message } from "../testing/centreFixture";
+import { padRow } from "../testing/rowPatchRig";
 
 Range.prototype.getClientRects ??= () => document.body.getClientRects();
 
@@ -47,7 +48,7 @@ const block = (agent: string | null, ...options: string[]) => `\`\`\`\`\`pick\n$
 
 const three = (agent: string | null = "docs") => block(agent, option("Flow", flow), option("Grid", table), option("Plain", code));
 
-const mountPad = async (source: string, tree?: RailNode[], name = "Plan", home: string | null = null) => {
+const mountPad = async (source: string, tree?: RailNode[], name = "Plan", home: string | null = null, pad = false) => {
   const mounted = await mountAskBar([], null, tree);
 
   mounted.app.handlers["message.send"] = (params) => message(1, { to: params.to, body: params.body });
@@ -55,7 +56,7 @@ const mountPad = async (source: string, tree?: RailNode[], name = "Plan", home: 
   let editor: PadEditorHandle | undefined;
 
   render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}>
-    <PadRichEditor item="pad" label="Body" source={{ name, home }} text={`before\n\n${source}\nafter\n`} readonly={false} autofocus={false} onChange={() => { writes.change++; }} onText={() => { writes.text++; }} onBlur={() => {}} onReady={(ready) => { editor = ready; }} />
+    <PadRichEditor item="pad" label="Body" source={pad ? { name, home, pad: true } : { name, home }} text={`before\n\n${source}\nafter\n`} readonly={false} autofocus={false} onChange={() => { writes.change++; }} onText={() => { writes.text++; }} onBlur={() => {}} onReady={(ready) => { editor = ready; }} />
   </ConnectedProjectContext></ToastHost>);
   await waitFor(() => expect(editor).toBeDefined());
 
@@ -200,6 +201,19 @@ it("pk10_a_pick_sends_one_note_to_the_named_door_with_the_exact_body_and_leaves_
   await waitFor(() => expect(line()).not.toBe(""));
   expect(sends(app)).toEqual([{ to: "docs", kind: "note", body: "picked C in “Plan”", replyTo: null }]);
   expect(input()).toBeNull();
+});
+
+it("pa2_a_pick_send_then_the_users_null_need_clears_a_pick_need", async () => {
+  const { app } = await mountPad(three(), undefined, "Plan", null, true);
+  const needs: unknown[] = [];
+
+  app.handlers["pad.need"] = (params) => { needs.push(params);
+
+ return padRow(params.name); };
+
+  pickOption(2);
+  await waitFor(() => expect(needs).toEqual([{ name: "Plan", kind: null }]));
+  expect(sends(app)).toHaveLength(1);
 });
 
 it("pk10_a_todo_pick_names_the_todo", async () => {
