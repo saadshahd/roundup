@@ -6,7 +6,7 @@ import { copy } from "./copy";
 import { wholeWord } from "./nameLine";
 import { PadChangesAction, type Changes } from "./PadChanges";
 
-/** PV1: the title and the Pad's icon-only actions with Edit at the end. */
+/** PV1: the Drawer's top bar: the title and the Pad's icon-only actions with Edit at the end. */
 export const PadHead = (props: {
   heading: JSX.Element;
   reading: boolean;
