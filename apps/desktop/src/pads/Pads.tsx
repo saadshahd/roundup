@@ -25,7 +25,7 @@ import { registerOpener } from "../shelf/openItem";
 import { PAD_ICON } from "../shelf/frame";
 import { EmptyState } from "../ink/EmptyState";
 
-import { createEffect, createMemo, createProjection, createSignal, For, onCleanup, Show, untrack, useContext, type Accessor, type Setter } from "solid-js";
+import { createEffect, createMemo, createProjection, createSignal, For, onCleanup, Show, untrack, useContext, type Accessor, type ComponentProps, type Setter } from "solid-js";
 import type { PadRow } from "@contracts/pad/PadRow";
 import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
@@ -157,18 +157,9 @@ export const Pads = () => {
   const padRead = usePadRead(list);
   const needing = createMemo(() => shown().filter(pad => pad.need).toSorted((a, b) => b.need!.at - a.need!.at));
   const others = createMemo(() => shown().filter(pad => !pad.need).toSorted((a, b) => b.updated_at - a.updated_at));
-  const [searching, setSearching] = createSignal(false);
-  const [query, setQuery] = createSignal("");
   const homeName = (pad: PadRow) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === pad.home)?.name ?? connected.project.name;
-
-  const found = createMemo(() => {
-    const needle = query().trim().toLowerCase();
-
-    return needle === "" ? others() : others().filter(pad => pad.name.toLowerCase().includes(needle) || homeName(pad).toLowerCase().includes(needle));
-  });
-
-  const walked = () => searching() ? found() : [];
-  const closeSearch = () => { setSearching(false); setQuery(""); };
+  const search = createPadSearch(others, homeName);
+  const walked = () => search.searching() ? search.found() : [];
 
   const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview", incarnation => document.querySelector<HTMLButtonElement>(`.pads-tab [data-incarnation="${CSS.escape(incarnation)}"] .pad-name`));
 
@@ -247,35 +238,12 @@ export const Pads = () => {
       <Show when={isEmpty() && !naming() && !failure.message() && !list.failure() && !itemFailure()}>
         <EmptyState art="reading-side" {...{ title: copy.noPadsYet }} line={copy.emptyPadsLine} action={<button type="button" data-button="primary" onClick={() => openField()}>{copy.addPadWord}</button>} />
       </Show>
-      <section class="pads-for-you" aria-label={copy.forYou}>
-        <h2 class="pads-section-title">{copy.forYou}</h2>
-        <Show when={needing().length > 0} fallback={<p class="pads-nothing">{copy.nothingWaits}</p>}>
-          <div class="shelf-list" role="list">
-            <For each={needing()} keyed={pad => pad.incarnation}>{pad => <ForYouRow pad={pad()} home={homeName(pad())} open={() => openPad(pad(), "pointer")} />}</For>
-          </div>
-        </Show>
-      </section>
-      <button type="button" class="pads-count-line" aria-expanded={searching() ? "true" : "false"} onClick={() => searching() ? closeSearch() : setSearching(true)}>
-        <Icon name="search" />
-        <span>{copy.otherPads(others().length)}</span>
-      </button>
-      <Show when={searching()}>
-        <input type="text" class="pads-search field-inline" role="searchbox" aria-label={copy.findPad} placeholder={copy.findPad} spellcheck={false} autocomplete="off"
-          value={query()}
-          ref={element => queueFocus(() => element.isConnected && element.focus())}
-          onInput={event => setQuery(event.currentTarget.value)}
-          onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSearch(); } }} />
-        <PadRows
-          selection={selection}
-          bulk={bulk}
-          pads={pads}
-          found={found}
-          homeName={homeName}
-          onItemFailure={reportItemFailure}
-          rowButtons={rowButtons}
-          open={openPad}
-        />
-      </Show>
+      <ForYou needing={needing} homeName={homeName} open={pad => openPad(pad, "pointer")} />
+      <OtherPads
+        search={search}
+        count={others().length}
+        rows={{ selection, bulk, pads, found: search.found, homeName, onItemFailure: reportItemFailure, rowButtons, open: openPad }}
+      />
       <Show when={naming()}>
         <div class="shelf-list">
           <ShelfRow glyph={<Icon name={PAD_ICON} />} class="entry-row pad-inset">
@@ -319,6 +287,50 @@ const ForYouRow = (props: { pad: PadRow; home: string; open: () => void }) => (
       <span class="shelf-meta">{props.pad.need!.why} · {props.home}</span>
     </span>
   </button>
+);
+
+const ForYou = (props: { needing: Accessor<readonly PadRow[]>; homeName: (pad: PadRow) => string; open: (pad: PadRow) => void }) => (
+  <section class="pads-for-you" aria-label={copy.forYou}>
+    <h2 class="pads-section-title">{copy.forYou}</h2>
+    <Show when={props.needing().length > 0} fallback={<p class="pads-nothing">{copy.nothingWaits}</p>}>
+      <div class="shelf-list" role="list">
+        <For each={props.needing()} keyed={pad => pad.incarnation}>{pad => <ForYouRow pad={pad()} home={props.homeName(pad())} open={() => props.open(pad())} />}</For>
+      </div>
+    </Show>
+  </section>
+);
+
+/** The query and the matches among the Pads that need nothing; the field and rows show only while searching. */
+const createPadSearch = (others: Accessor<readonly PadRow[]>, homeName: (pad: PadRow) => string) => {
+  const [searching, setSearching] = createSignal(false);
+  const [query, setQuery] = createSignal("");
+
+  const found = createMemo(() => {
+    const needle = query().trim().toLowerCase();
+
+    return needle === "" ? others() : others().filter(pad => pad.name.toLowerCase().includes(needle) || homeName(pad).toLowerCase().includes(needle));
+  });
+
+  const close = () => { setSearching(false); setQuery(""); };
+
+  return { searching, setSearching, query, setQuery, found, close };
+};
+
+const OtherPads = (props: { search: ReturnType<typeof createPadSearch>; count: number; rows: ComponentProps<typeof PadRows> }) => (
+  <>
+    <button type="button" class="pads-count-line" aria-expanded={props.search.searching() ? "true" : "false"} onClick={() => props.search.searching() ? props.search.close() : props.search.setSearching(true)}>
+      <Icon name="search" />
+      <span>{copy.otherPads(props.count)}</span>
+    </button>
+    <Show when={props.search.searching()}>
+      <input type="text" class="pads-search field-inline" role="searchbox" aria-label={copy.findPad} placeholder={copy.findPad} spellcheck={false} autocomplete="off"
+        value={props.search.query()}
+        ref={element => queueFocus(() => element.isConnected && element.focus())}
+        onInput={event => props.search.setQuery(event.currentTarget.value)}
+        onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); props.search.close(); } }} />
+      <PadRows {...props.rows} />
+    </Show>
+  </>
 );
 
 const PadRows = (props: {
