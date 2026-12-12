@@ -165,6 +165,8 @@ pub struct Daemon {
     queue: Arc<queue::Memory>,
     /// SH14: the Guests the owner accepted; a Guest call is served only while its row is here.
     guests: route::guest::GuestRoster,
+    /// SH18: the Knocks this Mac opened as a Guest.
+    opened: share::guest::open::Opened,
     /// SH12: the Share of this Daemon; unset in a build without the Tailcat sidecar.
     share: std::sync::OnceLock<Arc<share::Share>>,
     auto: auto::Auto,

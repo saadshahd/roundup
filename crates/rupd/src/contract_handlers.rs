@@ -31,6 +31,48 @@ impl Daemon {
         crate::data::write_naming(&db, &settings).map_err(RpcError::internal)
     }
 
+    pub(super) async fn share_open(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::OpenParams,
+    ) -> Result<contracts::share::OpenKnock, RpcError> {
+        let dir = self.data_dir.join("share");
+        std::fs::create_dir_all(&dir).map_err(RpcError::internal)?;
+        self.opened
+            .open(&dir, &params.link)
+            .map_err(|cause| RpcError::new(rpc::code::INVALID_PARAMS, cause))
+    }
+
+    pub(super) async fn share_withdraw(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::OpenParams,
+    ) -> Result<contracts::share::OpenKnock, RpcError> {
+        self.opened
+            .withdraw(&params.link)
+            .map_err(RpcError::not_found)
+    }
+
+    pub(super) async fn share_copy(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::OpenParams,
+    ) -> Result<contracts::share::ShareCopy, RpcError> {
+        self.opened.copy(&params.link).map_err(RpcError::not_found)
+    }
+
+    pub(super) async fn share_edit(
+        &self,
+        _conn: &mut Conn,
+        params: contracts::share::EditParams,
+    ) -> Result<contracts::share::Edited, RpcError> {
+        let result = self
+            .opened
+            .edit(&params.link, &params.method, params.params)
+            .await?;
+        Ok(contracts::share::Edited { result })
+    }
+
     fn the_share(&self) -> Result<&Arc<crate::share::Share>, RpcError> {
         self.share.get().ok_or_else(|| {
             RpcError::new(rpc::code::INVALID_PARAMS, "Sharing is off in this build.")
