@@ -36,7 +36,9 @@ const ANSWERS: &str = r#"read l; echo '{"jsonrpc":"2.0","id":1,"result":{"knock"
 read l; echo '{"jsonrpc":"2.0","id":2,"result":{}}'"#;
 
 async fn until(opened: &Opened, link: &str, state: OpenState) -> OpenKnock {
+    let mut ticks = tokio::time::interval(Duration::from_millis(50));
     for _ in 0..100 {
+        ticks.tick().await;
         let knock = opened
             .entries
             .lock()
@@ -48,7 +50,6 @@ async fn until(opened: &Opened, link: &str, state: OpenState) -> OpenKnock {
         if knock.state == state {
             return knock;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     panic!(
         "the Knock never reached {state:?}: {:?}",

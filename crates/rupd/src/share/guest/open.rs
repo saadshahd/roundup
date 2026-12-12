@@ -216,7 +216,9 @@ async fn go(
         knock.state = OpenState::Waiting;
     }
     *held.lock() = Some(Arc::clone(&shared));
+    let mut ticks = tokio::time::interval(ASK_EVERY);
     loop {
+        ticks.tick().await;
         match shared
             .call(
                 "share.join",
@@ -240,7 +242,6 @@ async fn go(
             Err(EditError::Refused(cause)) => knock.lock().cause = Some(cause),
             Err(cause) => return failed(&knock, cause),
         }
-        tokio::time::sleep(ASK_EVERY).await;
     }
 }
 
