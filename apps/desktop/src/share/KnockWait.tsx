@@ -18,7 +18,7 @@ export const KnockWait = (props: { knock: OpenKnock; workstream: string; owner: 
       {(words) => (
         <>
           <p>{copy.readTo(props.owner)}</p>
-          <ol class="share-knock-words" aria-label={copy.knockWords}>
+          <ol class="share-knock-words" aria-label={copy.wordsLabel}>
             <For each={words()}>{(word) => <li>{word}</li>}</For>
           </ol>
           <p>{copy.waitingFor(props.owner)}</p>

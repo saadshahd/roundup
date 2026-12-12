@@ -8,7 +8,6 @@ export const copy = {
   readTo: (owner: string) => `Read these to @${owner}.`,
   waitingFor: (owner: string) => `Waiting for @${owner}…`,
   knockTitle: (workstream: string) => `Knock on ${workstream}`,
-  knockWords: "Compare 4 words",
   cancel: sharedCopy.cancel,
   cancelling: "Cancelling…",
   sharedBy: (owner: string) => `shared by @${owner}`,
