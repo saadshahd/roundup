@@ -719,7 +719,8 @@ li[aria-selected="true"] svg {
 /* PA5: the For you section and its rows. */
 .pads-section-title {
   margin: 0;
-  padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--row-text-inset) - var(--space-4) - var(--space-2));
+  padding-block: var(--space-2);
+  padding-inline: calc(var(--row-text-inset) - var(--space-4) - var(--space-2)) var(--space-3);
   color: var(--grey);
   font-size: var(--text-caption);
   font-weight: 500;
@@ -727,7 +728,8 @@ li[aria-selected="true"] svg {
 
 .pads-nothing {
   margin: 0;
-  padding: var(--space-2) var(--space-3) var(--space-2) calc(var(--row-text-inset) - var(--space-4) - var(--space-2));
+  padding-block: var(--space-2);
+  padding-inline: calc(var(--row-text-inset) - var(--space-4) - var(--space-2)) var(--space-3);
   color: var(--grey);
 }
 
