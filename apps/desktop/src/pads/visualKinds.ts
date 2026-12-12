@@ -1,16 +1,13 @@
 import { createElement } from "react";
-import { useContext } from "solid-js";
-import { ConnectedProjectContext } from "../state/connectedProject";
-import { isDoor } from "../state/doorNode";
 import { loadLayout } from "../ui/graphLayout";
-import { copy } from "./copy";
 import type { CanvasApi } from "./drawingBlock";
 import { mountDrawing } from "./drawingBlock";
 import type { MermaidApi } from "./mermaidBlock";
 import { mountMermaid } from "./mermaidBlock";
 import { mountPick } from "./pickBlock";
 import { mountToy } from "./toyBlock";
-import type { AskFill, Controls, StatechartApi } from "./statechartBlock";
+import type { BlockSend } from "./blockSend";
+import type { Controls, StatechartApi } from "./statechartBlock";
 import { mountStatechart } from "./statechartBlock";
 import { notDrawn, showUnreadable } from "./visualBlocks";
 import type { VisualKind, VisualMount } from "./visualBlocks";
@@ -107,34 +104,21 @@ export const emptyDrawing = { language: "excalidraw", body: '{"type":"excalidraw
 export const currentRenderers = () => renderers;
 
 /** The statechart viewer for a surface that draws its own controls, requested as a Pad's is. */
-export const statechartMount = (controls: Controls, ask?: AskFill): VisualMount => lazy(renderers.statechart, (api) => mountStatechart(api, controls, ask));
+export const statechartMount = (controls: Controls, ask?: BlockSend): VisualMount => lazy(renderers.statechart, (api) => mountStatechart(api, controls, ask));
 
-const drawnKinds = (ask?: AskFill) =>
+const drawnKinds = (ask?: BlockSend) =>
   new Map<string, VisualKind>([
     ["mermaid", { fullScreen: true, textWhenFocused: true, mount: lazy(renderers.mermaid, mountMermaid) }],
     ["statechart", { fullScreen: true, textWhenFocused: false, mount: lazy(renderers.statechart, (api) => mountStatechart(api, undefined, ask)) }],
     ["excalidraw", { fullScreen: true, textWhenFocused: false, mount: lazy(renderers.canvas, mountDrawing) }],
   ]);
 
-/** PK1: a `pick` block's options are drawn by the kinds above; `onPick` hears the writing Agent's name (or none) and the letter. A `toy` block (TY1) is drawn beside it; `onUse` hears the writing Agent's name and the fill. */
-export const visualKinds = (onFill: (agent: string | null, fill: string) => void = () => {}) => {
-  const kinds = drawnKinds(onFill);
+/** PK1: a `pick` block's options are drawn by the kinds above. PK10: a pick, a `toy` block's (TY1) **Use these** and a statechart's **Ask why** each go through `send`. */
+export const visualKinds = (send: BlockSend = (_agent, _text, show) => { show({ kind: "nobody" }); }) => {
+  const kinds = drawnKinds(send);
 
-  kinds.set("pick", { textWhenFocused: false, mount: mountPick(() => drawnKinds(), (agent, letter) => onFill(agent, copy.pickFill(letter))) });
-  kinds.set("toy", { textWhenFocused: false, mount: mountToy(onFill) });
+  kinds.set("pick", { textWhenFocused: false, mount: mountPick(() => drawnKinds(), send) });
+  kinds.set("toy", { textWhenFocused: false, mount: mountToy(send) });
 
   return kinds;
-};
-
-/** PK3, TY3: a block fills the Ask bar; PK9: the fill names the writing Agent only when exactly one Door, of either kind and at any depth, has that Rail name. */
-export const useAskFill = () => {
-  const connected = useContext(ConnectedProjectContext);
-
-  return (agent: string | null, fill: string) => {
-    const wanted = agent?.trim().toLowerCase();
-    const named = wanted === undefined ? [] : (connected?.rail.nodes ?? []).filter((node) => isDoor(node) && node.name.trim().toLowerCase() === wanted);
-    const who = named.length === 1 && named[0] ? `@${named[0].name} ` : "";
-
-    connected?.panels.fillAsk(`${who}${fill}`);
-  };
 };

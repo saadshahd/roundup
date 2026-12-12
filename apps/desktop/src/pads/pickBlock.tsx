@@ -3,6 +3,8 @@ import { render } from "@solidjs/web";
 import { createSignal, untrack } from "solid-js";
 import { ToggleChoices } from "../ui/ToggleChoices";
 import type { ToggleChoice } from "../ui/ToggleChoices";
+import { DeliveryLine } from "./blockSend";
+import type { BlockSend, Delivery } from "./blockSend";
 import { copy } from "./copy";
 import { showUnreadable } from "./visualBlocks";
 import type { VisualKind, VisualMount } from "./visualBlocks";
@@ -91,8 +93,8 @@ const tableOf = (body: string) => {
   return table;
 };
 
-/** PK1 to PK3: the options of a `pick` block in one row, one selected at a time; pressing the selected one again, or Enter on it, picks it. `kinds` draws each option's content as the Pad draws it alone. */
-export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, onPick: (agent: string | null, letter: string) => void): VisualMount => (host, { text }) => {
+/** PK1 to PK3, PK10: the options of a `pick` block in one row, one selected at a time; pressing the selected one again, or Enter on it, picks it. `kinds` draws each option's content as the Pad draws it alone. */
+export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, send: BlockSend): VisualMount => (host, { text }) => {
   const parsed = readPick(text);
 
   host.classList.add("visual-pick");
@@ -102,6 +104,7 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, onPick: 
   const releases: (() => void)[] = [];
   const [selected, setSelected] = createSignal<string | null>(null);
   const [picked, setPicked] = createSignal<string | null>(null);
+  const [delivery, show] = createSignal<Delivery>({ kind: "idle" });
 
   const mountContent = (option: PickOption) => (body: HTMLElement) => {
     const kind = kinds().get(option.kind);
@@ -129,7 +132,7 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, onPick: 
 
     if (letter === null && was !== null) {
       setPicked(was);
-      onPick(parsed.agent, was);
+      send(parsed.agent, copy.pickFill(was), show);
 
       return;
     }
@@ -147,6 +150,7 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, onPick: 
   document.addEventListener("pointerdown", outside);
 
   const dispose = render(() => (
+    <>
     <ToggleChoices
       class="pick-row"
       label={copy.pickBlock}
@@ -160,6 +164,8 @@ export const mountPick = (kinds: () => ReadonlyMap<string, VisualKind>, onPick: 
         }
       }}
     />
+    <DeliveryLine delivery={delivery()} />
+    </>
   ), host);
 
   return () => {
