@@ -227,26 +227,46 @@ impl Fixture {
         }
     }
 
-    fn config(&self) -> serde_json::Value {
-        let file = self.data.join("agents/7.opencode/opencode.json");
-        serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap()
+    fn config(&self, request: &Request<'_>) -> serde_json::Value {
+        let (_, env) = launch_with(self.var(), request).unwrap();
+        serde_json::from_str(&env["OPENCODE_CONFIG_CONTENT"]).unwrap()
     }
 }
 
 #[test]
-fn oa2_a_start_carries_its_config_dir_agent_id_and_path() {
+fn oa2_a_start_carries_its_inline_config_agent_id_and_path() {
     let fx = fixture();
     let (argv, env) = launch_with(fx.var(), &fx.request()).unwrap();
-    assert_eq!(argv, [fx.bin.to_string_lossy(), fx.cwd.to_string_lossy()]);
     assert_eq!(
-        env["OPENCODE_CONFIG_DIR"],
-        fx.data.join("agents/7.opencode").to_string_lossy()
+        argv,
+        [
+            fx.bin.to_string_lossy(),
+            fx.cwd.to_string_lossy(),
+            "--standalone".into()
+        ]
+    );
+    assert_eq!(
+        fx.config(&fx.request())["plugin"],
+        serde_json::json!([fx.data.join("agents/7.opencode").to_string_lossy()])
     );
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
     assert_eq!(
         env["PATH"],
         format!("{}:/usr/bin", fx.rup.parent().unwrap().display())
     );
+}
+
+#[test]
+fn oa2_a_launch_never_hides_the_users_global_config_dir() {
+    let fx = fixture();
+    let (_, env) = launch_with(fx.var(), &fx.request()).unwrap();
+    for name in ["OPENCODE_CONFIG_DIR", "XDG_CONFIG_HOME", "HOME"] {
+        assert!(
+            !env.contains_key(name),
+            "{name} would move OpenCode off the user's config dir"
+        );
+    }
+    assert!(env.contains_key("OPENCODE_CONFIG_CONTENT"));
 }
 
 #[test]
@@ -268,7 +288,7 @@ fn oa2_the_opening_prompt_rides_the_argv() {
         ..fx.request()
     };
     let (argv, _) = launch_with(fx.var(), &request).unwrap();
-    assert_eq!(argv[2..], ["--prompt", "fix the bug"]);
+    assert_eq!(argv[3..], ["--prompt", "fix the bug"]);
 }
 
 #[test]
@@ -303,7 +323,7 @@ fn oa2_the_model_reaches_the_config_and_mcp_off_leaves_no_mcp() {
         ..fx.request()
     };
     launch_with(fx.var(), &request).unwrap();
-    let config = fx.config();
+    let config = fx.config(&request);
     assert_eq!(config["model"], "anthropic/claude-sonnet-4");
     let server = &config["mcp"]["servers"]["roundup"];
     assert_eq!(server["type"], "local");
@@ -317,7 +337,7 @@ fn oa2_the_model_reaches_the_config_and_mcp_off_leaves_no_mcp() {
         ..request
     };
     launch_with(fx.var(), &off).unwrap();
-    assert!(fx.config().get("mcp").is_none());
+    assert!(fx.config(&off).get("mcp").is_none());
 }
 
 #[test]
@@ -488,18 +508,18 @@ fn a9254c_launch_installs_chat_message_plugin_calling_rup_signal() {
         ..fx.request()
     };
     launch_with(fx.var(), &request).unwrap();
-    let plugin = fx.data.join("agents/7.opencode/plugins/roundup.js");
+    let plugin = fx.data.join("agents/7.opencode/index.js");
     let source = std::fs::read_to_string(&plugin).unwrap();
     assert!(source.contains("\"chat.message\""));
     assert!(source.contains(&serde_json::to_string(&fx.rup.to_string_lossy()).unwrap()));
     assert!(source.contains("[\"signal\", \"7\"]"));
     assert!(source.contains("ROUNDUP_ATTEMPT: \"3\""));
 
-    // A13: a symlinked plugins folder inside the config dir is refused.
+    // A13: a symlinked plugin folder is refused.
     let elsewhere = fx.data.join("elsewhere");
     std::fs::create_dir_all(&elsewhere).unwrap();
-    std::fs::remove_dir_all(fx.data.join("agents/7.opencode/plugins")).unwrap();
-    std::os::unix::fs::symlink(&elsewhere, fx.data.join("agents/7.opencode/plugins")).unwrap();
+    std::fs::remove_dir_all(fx.data.join("agents/7.opencode")).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, fx.data.join("agents/7.opencode")).unwrap();
     let err = launch_with(fx.var(), &request).unwrap_err();
     assert_eq!(err.code, code::INVALID_PARAMS);
     assert!(std::fs::read_dir(&elsewhere).unwrap().next().is_none());
