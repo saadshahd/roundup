@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::agent::{self, fold};
+use crate::tool_git::ToolGit;
 
 impl Observation {
     /// The word a log line names this Observation by; a Signal by its vendor event.
@@ -365,6 +366,11 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
+        // Git runs before `runs` and `rail` are locked: both gate every Terminal write.
+        let tool_git = match &observation {
+            Observation::Signal(payload) => self.read_tool_git(id, payload),
+            _ => ToolGit::default(),
+        };
         // Taken before `runs`, as every other path does, so a rename and a prompt cannot deadlock.
         // U3566c: any Observation may end a turn, and the finish count is saved with its Status.
         let mut rail = Some(self.rail());
@@ -404,7 +410,7 @@ impl Shared {
                     {
                         return Err(self.fail_conversation_save(&actor, id, run, err));
                     }
-                    self.apply(
+                    self.apply_with(
                         rail.as_deref_mut(),
                         run,
                         agent_facts,
@@ -412,6 +418,7 @@ impl Shared {
                         &actor,
                         observation,
                         first_prompt,
+                        tool_git,
                     )?
                 }
                 // A14: a Signal here is parked, in arrival order, for when the Agent is
@@ -448,11 +455,36 @@ impl Shared {
         Ok(tick_at)
     }
 
+    /// `apply_with` for a caller that holds `runs` and so reads no git for a tool-call Signal: one
+    /// parked while its Agent starts or resumes records its edit, not its start commit or shell listing.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn apply(
+        &self,
+        rail: Option<&mut rail::Rail>,
+        run: &mut Run,
+        agent_facts: &mut agent::Facts,
+        id: &str,
+        actor: &Actor,
+        observation: Observation,
+        first_prompt: Option<Option<String>>,
+    ) -> Result<Applied, RpcError> {
+        self.apply_with(
+            rail,
+            run,
+            agent_facts,
+            id,
+            actor,
+            observation,
+            first_prompt,
+            ToolGit::default(),
+        )
+    }
+
     /// Fold `observation` into `run`, which `observe` has already found `Running`; `rail`, when
     /// given, is locked by the caller, never here, so a caller draining several Signals under
     /// one `rail`-then-`runs` lock section (`finish_starting`) is never asked to lock it twice.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn apply(
+    fn apply_with(
         &self,
         mut rail: Option<&mut rail::Rail>,
         run: &mut Run,
@@ -461,6 +493,7 @@ impl Shared {
         actor: &Actor,
         observation: Observation,
         first_prompt: Option<Option<String>>,
+        tool_git: ToolGit,
     ) -> Result<Applied, RpcError> {
         // The caller holds `runs`: a woken observer reads the completed fold after unlock.
         self.events.observed.notify_waiters();
@@ -477,7 +510,7 @@ impl Shared {
         }
         // The payload is borrowed here, before `decide` consumes it, so no Signal is copied.
         if let Observation::Signal(payload) = &observation {
-            self.announce_tool_call(agent_facts, actor, id, run.cwd(), payload);
+            self.announce_tool_call(agent_facts, actor, id, run.cwd(), payload, tool_git);
         }
         let before_compactions = run.view().compactions;
         let before_quiet = if run.ended() {
@@ -514,20 +547,21 @@ impl Shared {
         id: &str,
         cwd: &str,
         payload: &serde_json::Value,
+        tool_git: ToolGit,
     ) {
         if let Some(path) = claude_code::toolcall::written_path(payload) {
             if !agent_facts
                 .starts
                 .iter()
                 .any(|(top, _)| Path::new(&path).starts_with(top))
-                && let Some((top, head)) = self.git.start_of(&path)
+                && let Some((top, head)) = tool_git.start
             {
                 agent_facts.starts.push((top, head));
             }
             agent_facts.edits.retain(|each| *each != path);
             agent_facts.edits.push(path);
         }
-        self.list_shell_call(agent_facts, cwd, payload);
+        Self::own_shell_call(agent_facts, tool_git.shell);
         if claude_code::toolcall::fold(&mut agent_facts.tool_call, payload, cwd, (self.clock)())
             && let Some(tracked) = &agent_facts.tool_call
         {
@@ -544,45 +578,6 @@ impl Shared {
                     call: tracked.call.clone(),
                 })),
             );
-        }
-    }
-
-    /// OSW1, OSW2: list the checkouts the Agent's own folder and earlier writes sit in when a shell
-    /// or REPL call starts, and own what differs when it finishes. `start` is where the Agent was
-    /// launched, never the folder the call ran in. The HEAD each checkout stood at is the Agent's
-    /// start there (U8041a), recorded before the call can commit.
-    fn list_shell_call(
-        &self,
-        agent_facts: &mut agent::Facts,
-        start: &str,
-        payload: &serde_json::Value,
-    ) {
-        if !payload["tool_name"]
-            .as_str()
-            .is_some_and(claude_code::toolcall::pathless_writer)
-        {
-            return;
-        }
-        match payload["hook_event_name"].as_str() {
-            Some("PreToolUse") => {
-                let before = self.git.list_before(Path::new(start), &agent_facts.edits);
-                for (top, head) in &before.starts {
-                    if !agent_facts.starts.iter().any(|(each, _)| each == top) {
-                        agent_facts.starts.push((top.clone(), head.clone()));
-                    }
-                }
-                agent_facts.before = Some(before);
-            }
-            Some("PostToolUse" | "PostToolUseFailure") => {
-                let Some(before) = agent_facts.before.take() else {
-                    return;
-                };
-                for path in self.git.changed_since(&before) {
-                    agent_facts.edits.retain(|each| *each != path);
-                    agent_facts.edits.push(path);
-                }
-            }
-            _ => {}
         }
     }
 

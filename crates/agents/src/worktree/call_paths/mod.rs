@@ -173,7 +173,7 @@ impl Git {
         }
         let base = self.comparison_base(&worktree.path)?;
         let end = (to == CompareTarget::Branch).then_some("HEAD");
-        let changed = self.files_against(&worktree.path, &base, end)?;
+        let changed = self.listed_against(&worktree.path, &base, end)?;
         let Some(language) = language else {
             let mut counts: BTreeMap<&str, u32> = BTreeMap::new();
             for file in &changed {
