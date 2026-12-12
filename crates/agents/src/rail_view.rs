@@ -492,6 +492,18 @@ impl Agents {
         Ok(self.shared.rail().run_end(crate::rail::agent_id(wire)?)?)
     }
 
+    /// TS16: the Agents whose first prompt has no receipt yet, so an `idle` they show is the
+    /// start-up prompt, not the end of a turn.
+    pub fn owing_first_turn(&self) -> Result<std::collections::HashSet<String>, RpcError> {
+        Ok(self
+            .shared
+            .rail()
+            .prepared_first_instructions()?
+            .into_iter()
+            .map(|(agent, ..)| agent)
+            .collect())
+    }
+
     /// Resolve an Agent's current Rail name for prose, preserving storage failures.
     pub fn rail_name(&self, wire: &str) -> Result<String, RpcError> {
         Ok(self.shared.rail().name_or_gone(wire)?)
