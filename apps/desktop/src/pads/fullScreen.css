@@ -8,13 +8,10 @@
   overscroll-behavior: contain;
 }
 
-/* VF4: the layer centres whatever it shows, across and down; safe keeps a larger visual reachable from its start edge. */
 .visual-full .is-full {
   display: flex;
   flex: 1;
   flex-direction: column;
-  align-items: safe center;
-  justify-content: safe center;
   min-height: 0;
 }
 
@@ -27,6 +24,13 @@
   max-width: none;
   height: auto;
   min-height: 0;
+}
+
+/* VF4: the drawn part centres across in the layer; auto margins fall to the start edge when it is larger, and the source, error and statechart text keep the layer's width and left edge. */
+.visual-full .visual-drawing-frame,
+.visual-full .statechart-chart,
+.visual-mermaid.is-full svg {
+  margin-inline: auto;
 }
 
 .visual-full svg {
