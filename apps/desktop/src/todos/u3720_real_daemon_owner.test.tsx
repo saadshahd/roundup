@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { expect, it } from "vitest";
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 import type { CreateParams } from "@contracts/todo/CreateParams";
 import type { Actor } from "@contracts/Actor";
 import { startRealDaemon } from "../testing/realDaemonFixture";
@@ -347,7 +348,7 @@ print(json.dumps({'todo':todo,'pad':pad}))
 
     const openPad = async () => {
       await lane.browser("click", "#shelf-tab-pads");
-      await lane.until("(() => {document.querySelector('.shelf').querySelectorAll('[data-shelf-group] .shelf-group-control[aria-expanded=false], .pad-fold[aria-expanded=false]').forEach(control => control.click());return !!document.querySelector('.pad-name');})()");
+      await lane.until(`(() => { ${openPadsSearch}; return !!document.querySelector('.pad-name'); })()`);
       await lane.browser("focus", ".pad-name");
       await lane.browser("press", "Enter");
       await editWalk(lane.browser);

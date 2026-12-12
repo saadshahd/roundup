@@ -9,6 +9,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { appServer, type AppServer } from "../testing/appServer";
 
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 
 const exec = promisify(execFile);
 
@@ -184,8 +185,8 @@ it.each(["agent", "bubble", "pad-filled"])("u4690a_pointer_keeps_source_focus_an
 
   if (place.startsWith("pad-")) {
     await read(`(() => { const tab = document.querySelector('#shelf-tab-pads'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); })()`);
-    await wait(`!!document.querySelector('.pads-tab .shelf-group-control')`);
-    await read(`(() => { const group = document.querySelector('.pads-tab .shelf-group-control'); if (group.getAttribute('aria-expanded') === 'false') group.click(); })()`);
+    await wait(`!!document.querySelector('.pads-count-line')`);
+    await read(openPadsSearch);
     await wait(`!!document.querySelector('.shelf .pad-name')`);
     await browser("click", ".shelf .pad-name");
     await read(`document.querySelector('.shelf .pad-name').focus()`);

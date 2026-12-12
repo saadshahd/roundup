@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountApp, rpcCalls } from "../testing/appFixture";
 import { agent, info, USER, workstream } from "../testing/nodes";
-import { showShelfTab } from "../testing/shelfTabs";
+import { showPadsSearch, showShelfTab } from "../testing/shelfTabs";
 import { padHandlers, todoHandlers } from "../testing/stores";
 import { endLeader, leaderArmed } from "./registry";
 import { leaderKey } from "./leaderFixture";
@@ -91,8 +91,10 @@ describe("u7158 keys land where you think you're typing", () => {
     ["closing a Pad drawer", async () => {
       await choose("a", "t-a");
       showShelfTab("Pads");
+      await showPadsSearch();
       fireEvent.dblClick(await listRow("[data-pad]"));
       await waitFor(() => expect(document.querySelector('.drawer[data-open="true"]')).not.toBeNull());
+      await waitFor(() => expect(document.activeElement?.closest(".drawer")).not.toBeNull());
       await userEvent.keyboard("{Escape}");
     }],
     ["closing Settings", async () => {

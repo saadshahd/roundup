@@ -284,7 +284,7 @@ const ForYouRow = (props: { pad: PadRow; home: string; open: () => void }) => (
     <span class="pads-need-chip" data-kind={props.pad.need!.kind}>{props.pad.need!.kind}</span>
     <span class="pads-need-text">
       <span class="shelf-title">{props.pad.name}</span>
-      <span class="shelf-meta">{props.pad.need!.why} · {props.home}</span>
+      <span class="shelf-meta">{copy.needWhere(props.pad.need!.why, props.home)}</span>
     </span>
   </button>
 );

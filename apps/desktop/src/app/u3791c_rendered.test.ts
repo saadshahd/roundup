@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 import { openLane } from "../todos/laneBrowser";
 import { captureDir } from "../testing/captures";
 import { editWalk } from "../pads/editWalkBrowser";
+import { openPadsSearch } from "../testing/padsSearch";
 
 // ui-sdk keeps one empty `role=alert` live region for announcements; only the App's own failure surfaces count here.
 it("u3791c_enter_intervene_review_failure_journey", async () => {
@@ -88,7 +89,8 @@ it("u3791c_enter_intervene_review_failure_journey", async () => {
     await page.openAsk();
     expect(await evaluate("document.querySelector('.ask-input').value")).toBe("  failed save keeps this 🌿  ");
     await browser("click", "#shelf-tab-pads");
-    await evaluate("document.querySelector('.pads-tab [data-shelf-group] .shelf-group-control[aria-expanded=false]')?.click(); true");
+    await until("!!document.querySelector('.pads-count-line')");
+    await evaluate(openPadsSearch);
     await until("!!document.querySelector('.pad-name')");
     await browser("click", ".pad-name");
     await until("document.activeElement?.matches('.pad-name')");

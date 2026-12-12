@@ -14,7 +14,7 @@ export const showEverything = async (connected: ConnectedProject): Promise<void>
 /** Open Unassigned in a rendered App whose Rail selects nothing (U6244b). */
 export const showEverythingInApp = async (_name = /backend/, tab: "Todos" | "Pads" = "Todos"): Promise<void> => {
   const { fireEvent, screen, waitFor } = await import("@solidjs/testing-library");
-  const { showShelfTab } = await import("./shelfTabs");
+  const { showPadsSearch, showShelfTab } = await import("./shelfTabs");
   const { openProjectPage, projectMenu } = await import("./menuProbe");
 
   if (!screen.queryByLabelText("Rail", { selector: '[role="tree"]' })) openProjectPage("view:workstreams", projectMenu.path);
@@ -30,10 +30,7 @@ export const showEverythingInApp = async (_name = /backend/, tab: "Todos" | "Pad
     return panel;
   });
 
-  // The Pads tab lists no other Pad until its search opens (PA6).
-  const count = panel.querySelector<HTMLElement>(".pads-count-line");
-
-  if (count?.getAttribute("aria-expanded") === "false") fireEvent.click(count);
+  if (tab === "Pads") await showPadsSearch();
 
   for (const control of panel.querySelectorAll<HTMLElement>('[data-shelf-group] .shelf-group-control')) {
     if (control.closest('[role="treeitem"]')?.getAttribute("aria-expanded") !== "false") continue;

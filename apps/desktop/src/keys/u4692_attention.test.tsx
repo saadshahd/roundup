@@ -8,11 +8,11 @@ import { createFakeApp } from "../testing/fakeApp";
 import { storageIdle } from "../state/storage";
 import { agent, door, info, workstream } from "../testing/nodes";
 import { padHandlers, todoHandlers } from "../testing/stores";
-import { padReadStorage } from "../pads/padRead";
-import { editShown, findPadRow } from "../pads/padsFixture";
+import { openPadsSearch } from "../testing/padsSearch";
+import { editShown } from "../pads/padsFixture";
 import { todo } from "../todos/testHarness";
 import { fakeEmulators } from "../terminal/paneHarness";
-import { showShelfTab } from "../testing/shelfTabs";
+import { showPadsSearch, showShelfTab } from "../testing/shelfTabs";
 import { appSettings } from "../settings/preferences";
 import { endLeader } from "./registry";
 import { openAsk } from "../ask/askFixture";
@@ -47,9 +47,6 @@ const open = async (first = false, nodes = [
 
   if (!first) { if (other) app.add("/other"); app.add("/p"); }
 
-  // U7499b: an empty read record, so the fake Daemon's Pads are unread and list above the folds.
-  padReadStorage("/p").write({});
-
   const daemon = first ? app : app.of("/p");
   daemon.handlers["rail.tree"] = () => nodes;
   daemon.handlers["terminal.list"] = () => [info("shell", { owner: "home", title: "shell" }), ...nodes.flatMap(node => node.terminal_id ? [info(node.terminal_id, { owner: node.id })] : [])];
@@ -83,6 +80,17 @@ const open = async (first = false, nodes = [
 };
 
 const destination = async (id = "need") => waitFor(() => expect(document.activeElement?.getAttribute("data-terminal")).toBe(`t-${id}`));
+
+/** The `notes` Pad's row in the Pads tab; the tab lists no other Pad until its count line opens the search (PA6). */
+const notesRow = async () => {
+  showShelfTab("Pads");
+
+  await showPadsSearch();
+
+  const section = await screen.findByLabelText("Pads", { selector: "section" });
+
+  return within(section).findByRole("button", { name: "notes" });
+};
 
 const shelf = async () => {
   showShelfTab("Todos");
@@ -123,8 +131,7 @@ it.each(["rail", "centre", "shelf", "triage", "pad", "drawer", "watch", "door", 
     await shelf();
 
     if (place === "pad") {
-      showShelfTab("Pads");
-      const pad = await within(await screen.findByLabelText("Pads", { selector: "section" })).findByRole("button", { name: "notes" });
+      const pad = await notesRow();
       pad.focus();
       fireEvent.keyDown(pad, { key: "Enter", code: "Enter" });
       await editShown();
@@ -243,8 +250,7 @@ it("u4692_jump_preserves_unsubmitted_input", async () => {
   connected().drafts.edit({ surface: "pads", object: "notes-1", recipient: null }, { originalName: "notes", source: draft, base: "saved", baseRevision: 1 }, null, "ordinary");
   connected().rail.select("home");
   flush();
-  showShelfTab("Pads");
-  const pad = await within(await screen.findByLabelText("Pads", { selector: "section" })).findByRole("button", { name: "notes" });
+  const pad = await notesRow();
   pad.focus();
   fireEvent.keyDown(pad, { key: "Enter", code: "Enter" });
   const field = await screen.findByLabelText<HTMLElement>("Pad body", { selector: '[role="textbox"]' });
@@ -255,10 +261,7 @@ it("u4692_jump_preserves_unsubmitted_input", async () => {
   press();
   await destination();
 
-  showShelfTab("Pads");
-  // The Pad read in its Drawer lists in its closed fold once the Drawer leaves it (U7499a).
-  await findPadRow("notes");
-  const reopened = await within(await screen.findByLabelText("Pads", { selector: "section" })).findByRole("button", { name: "notes" });
+  const reopened = await notesRow();
   reopened.focus();
   fireEvent.keyDown(reopened, { key: "Enter", code: "Enter" });
   await screen.findByLabelText<HTMLElement>("Pad body", { selector: '[role="textbox"]' });
@@ -326,8 +329,8 @@ it("u4692a_rendered_hint_places", async () => {
   try {
     await lane.evaluate("window.__select(null)");
     await lane.browser("click", "#shelf-tab-pads");
-    await lane.until("!!document.querySelector('.pads-tab [data-shelf-group]')");
-    await lane.evaluate(`(() => { for (const control of document.querySelectorAll('.pads-tab [data-shelf-group] .shelf-group-control')) if (control.getAttribute('aria-expanded') === 'false') control.click(); })()`);
+    await lane.until("!!document.querySelector('.pads-count-line')");
+    await lane.evaluate(openPadsSearch);
     await lane.until("!!document.querySelector('.pad-inset .pad-name')");
     await lane.browser("focus", ".pad-inset .pad-name");
     await lane.capture("U4692a", "shelf-pad");

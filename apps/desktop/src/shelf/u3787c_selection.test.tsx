@@ -9,7 +9,6 @@ import { padOf } from "../pads/padsFixture";
 import { USER } from "../testing/nodes";
 import { fakeEmulators } from "../terminal/paneHarness";
 import { showEverythingInApp } from "../testing/showEverything";
-import { showShelfTab } from "../testing/shelfTabs";
 
 // Mounted inventory: Project → Work items tab → Unassigned disclosure → row.
 const inventory = [
@@ -30,17 +29,19 @@ const mount = async (entry: typeof inventory[number]) => {
   render(() => <RequestedApp app={app} reducedMotion={() => true} clock={() => 0} createEmulator={fakeEmulators().factory} />);
   await screen.findByRole("tab", { name: "selection" });
   await screen.findByLabelText("Rail", { selector: '[role="tree"]' });
-  await showEverythingInApp();
-  showShelfTab(entry.tab);
+  await showEverythingInApp(/backend/, entry.tab);
 
-  const group = await waitFor(() => {
-    const row = document.querySelector<HTMLElement>(`${entry.tab === "Todos" ? ".todos-tab" : ".pads-tab"} [data-shelf-group="unassigned"] .shelf-group-control`);
-    expect(row).not.toBeNull();
+  // The Todos list sits in a disclosure; the Pads list is flat once its search is open (PA5).
+  if (entry.tab === "Todos") {
+    const group = await waitFor(() => {
+      const row = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control');
+      expect(row).not.toBeNull();
 
-    return row!;
-  });
+      return row!;
+    });
 
-  if (group.getAttribute("aria-expanded") === "false") fireEvent.click(group);
+    if (group.getAttribute("aria-expanded") === "false") fireEvent.click(group);
+  }
 
   const rows = await waitFor(() => {
     const rows = [...document.querySelectorAll<HTMLButtonElement>(`.shelf ${entry.selector}`)];

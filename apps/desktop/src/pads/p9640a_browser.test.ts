@@ -4,6 +4,7 @@ import { afterAll, beforeAll, expect, it } from "vitest";
 import { appServer } from "../testing/appServer";
 import type { AppServer } from "../testing/appServer";
 import { editWalk } from "./editWalkBrowser";
+import { openPadsSearch } from "../testing/padsSearch";
 
 const execute = promisify(execFile);
 
@@ -42,6 +43,8 @@ const open = async () => {
   await browser("wait", "#shelf-tab-pads");
   await browser("eval", `window.__fake.app.rpc('pad.write', ${JSON.stringify({ name: "pad-3", text: source })})`);
   await browser("eval", "(() => { const tab = document.querySelector('#shelf-tab-pads'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); })()");
+  await browser("wait", ".pads-count-line");
+  await browser("eval", openPadsSearch);
   await browser("wait", "[data-shelf-row] .pad-name");
   await browser("eval", `[...document.querySelectorAll('[data-shelf-row] .pad-name')].find(row => row.textContent === "pad-3").focus()`);
   await browser("wait", "--fn", "document.activeElement?.matches('.pad-name')");

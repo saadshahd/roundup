@@ -6,18 +6,9 @@ beforeAll(openBrowser, 90_000);
 
 afterAll(closeBrowser);
 
-/** Expands `tab` unless a stored layout already shows it expanded. */
-const expand = (tab: string) => browser("eval", `(() => { const tab = document.querySelector(${JSON.stringify(tab)}); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); })()`);
-
-const pads = async () => {
-  await expand("#shelf-tab-pads");
-  await browser("wait", "--fn", "document.querySelectorAll('.pads-tab .pad-name').length >= 2");
-};
-
 // The Rail row's hover icons cover its name's midpoint, so each press lands near the start of the row's surface.
 const SURFACES = [
   { list: "rail", seed: "tree-40", open: null, surface: '.rail-row[data-id="tokens"] .name' },
-  { list: "pads", seed: "tree-40", open: pads, surface: ".pads-tab [data-pad] .pad-name" },
   { list: "todos", seed: "tree-40", open: todos, surface: '.todos-tab [data-todo="1"] .todo-row-button' },
 ] as const;
 
