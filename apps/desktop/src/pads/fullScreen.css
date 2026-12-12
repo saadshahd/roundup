@@ -18,6 +18,11 @@
   min-height: 0;
 }
 
+/* Text children keep the layer's width, so only the drawn part centres. */
+.visual-full .is-full > :not(svg) {
+  align-self: stretch;
+}
+
 /* VF1: the drawn part of a visual takes the height the layer has left, whatever fixed height it has in the Pad. */
 .visual-full .visual-drawing-frame,
 .visual-full .statechart-chart,
