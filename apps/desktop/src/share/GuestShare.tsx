@@ -13,7 +13,7 @@ import { SharedRows } from "./SharedRows";
 export type Guest = { link: string; login: string; owner: string; workstream: string };
 
 /** SH29, SH30: the Guest's Knock through one Share link, then the copy it joined; Cancel is the only sender of `share.withdraw`. */
-export const GuestShare = (props: { app: Pick<ProjectCalls, "rpc">; guest: Guest; onFailure: (message: string) => void; onOpen: (agent: string) => void }): JSX.Element => {
+export const GuestShare = (props: { app: Pick<ProjectCalls, "rpc">; guest: Guest; onFailure: (message: string) => void }): JSX.Element => {
   const [knock, setKnock] = createSignal<OpenKnock | null>(null);
   const [shared, setShared] = createSignal<ShareCopy | null>(null);
   const { rail } = useConnectedProject();
