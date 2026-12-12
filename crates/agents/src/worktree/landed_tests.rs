@@ -393,6 +393,6 @@ fn ds9740d_judged_is_bounded() {
         write(&fx.worktree.path, &name, "x\n");
         git.keep_blob(&fx.worktree.path, &name, "id");
     }
-    let held = git.landed.lock().unwrap().len();
-    assert!(held <= crate::worktree::landed::KEPT, "{held}");
+    let kept = git.landed.lock().unwrap().len();
+    assert!(kept <= crate::worktree::landed::KEPT, "{kept}");
 }
