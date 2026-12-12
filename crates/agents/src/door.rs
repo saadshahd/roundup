@@ -40,10 +40,9 @@ impl Shared {
         let snapshot = if live.is_empty() {
             String::new()
         } else {
-            match tokio::task::spawn_blocking(scan::read_table).await {
-                Ok(Ok(table)) => table,
-                Ok(Err(err)) => return log::warn!("agents: cannot read the process table: {err}"),
-                Err(err) => return log::warn!("agents: the process scan stopped: {err}"),
+            match self.processes().await.map(|held| held.with_comm()) {
+                Ok(table) => table,
+                Err(err) => return log::warn!("agents: cannot read the process table: {err}"),
             }
         };
         let mut table = scan::parse(&snapshot);
@@ -455,6 +454,8 @@ pub(super) struct Scan {
     pub(super) started: AtomicBool,
     /// Each started Door's marker: the path its program's arguments hold.
     pub(super) doors: Mutex<HashMap<String, String>>,
+    /// DS9740a: the one snapshot every reader of the process table shares.
+    pub(super) table: process_table::ProcessTable,
 }
 
 impl Scan {
@@ -463,6 +464,7 @@ impl Scan {
             interval,
             started: AtomicBool::new(false),
             doors: Mutex::new(HashMap::new()),
+            table: process_table::ProcessTable::default(),
         }
     }
 }

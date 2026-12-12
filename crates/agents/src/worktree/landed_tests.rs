@@ -297,3 +297,92 @@ fn lr8672f_state_answers_within_500ms_while_a_removal_holds() {
     std::fs::remove_file(&hold).unwrap();
     removing.join().unwrap().unwrap();
 }
+
+fn git_calls(kind: &str) -> u64 {
+    rpc::busy::snapshot()
+        .into_iter()
+        .filter(|row| row.kind == contracts::BusyKind::Spawn && row.name == kind)
+        .map(|row| row.calls)
+        .sum()
+}
+
+/// (`git rev-parse`, `git hash-object`) children the closure starts.
+fn reads<T>(run: impl FnOnce() -> T) -> (T, u64, u64) {
+    let (rev, hash) = (git_calls("git rev-parse"), git_calls("git hash-object"));
+    let out = run();
+    (
+        out,
+        git_calls("git rev-parse") - rev,
+        git_calls("git hash-object") - hash,
+    )
+}
+
+const FILES: usize = 5;
+
+/// An Agent whose Worktree holds `FILES` new files, listed once.
+fn listed() -> (Fixture, Git) {
+    let fx = fixture();
+    git(&fx.project, &["remote", "set-head", "origin", "main"]);
+    for at in 0..FILES {
+        write(&fx.worktree.path, &format!("f{at}.txt"), "agent\n");
+    }
+    (fx, Git::from_env())
+}
+
+impl Fixture {
+    fn list(&self, git: &Git) -> (Vec<contracts::agent::ChangedFile>, u64, u64) {
+        reads(|| {
+            git.files_against(&self.worktree.path, "main", None)
+                .unwrap()
+        })
+    }
+}
+
+#[test]
+fn ds9740c_a_second_call_over_an_unchanged_head_starts_no_git() {
+    let (fx, git) = listed();
+    let (_, first, _) = fx.list(&git);
+    let (files, second, hashed) = fx.list(&git);
+    assert_eq!(files.len(), FILES);
+    assert!(first >= 1 + FILES as u64, "a file costs a read: {first}");
+    assert!(
+        second <= 1,
+        "the one read of the call, not one per file: {second}"
+    );
+    assert!(hashed <= 1, "the one batch of blob ids: {hashed}");
+}
+
+#[test]
+fn ds9740c_a_head_move_reads_each_file_once_more() {
+    let (fx, git) = listed();
+    fx.list(&git);
+    git_in(&fx, &["add", "."]);
+    git_in(&fx, &["commit", "-qm", "mine"]);
+    let (_, moved, _) = fx.list(&git);
+    assert!(moved >= 1 + FILES as u64, "{moved}");
+    let (_, again, _) = fx.list(&git);
+    assert!(again <= 1, "{again}");
+}
+
+fn git_in(fx: &Fixture, args: &[&str]) {
+    git(&fx.worktree.path, args);
+}
+
+#[test]
+fn ds9740c_an_edited_file_is_not_marked_from_the_old_read() {
+    let fx = fixture();
+    git(&fx.project, &["remote", "set-head", "origin", "main"]);
+    write(&fx.other, "u.txt", "landed\n");
+    git(&fx.other, &["add", "."]);
+    git(&fx.other, &["commit", "-qm", "u"]);
+    git(&fx.other, &["push", "-q"]);
+    git(&fx.project, &["fetch", "-q"]);
+    let git = Git::from_env();
+    write(&fx.worktree.path, "u.txt", "agent1\n");
+    let (before, _, _) = fx.list(&git);
+    assert!(!before[0].landed);
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    write(&fx.worktree.path, "u.txt", "landed\n");
+    let (after, _, _) = fx.list(&git);
+    assert!(after[0].landed);
+}

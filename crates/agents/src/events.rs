@@ -957,10 +957,12 @@ impl Shared {
                 },
             );
         };
-        let table = match tokio::task::spawn_blocking(claude_code::background::read_table).await {
-            Ok(Ok(table)) => Ok(claude_code::background::snapshot(&table, (self.clock)())),
-            Ok(Err(err)) => Err(crate::Error::ProcessTableUnreadable(err)),
-            Err(err) => Err(crate::Error::from(err)),
+        let table = match self.processes().await {
+            Ok(held) => Ok(claude_code::background::snapshot(
+                &held.with_etime(),
+                held.at,
+            )),
+            Err(err) => Err(crate::Error::ProcessTableUnreadable(err)),
         };
         self.observe(
             Actor::daemon(),

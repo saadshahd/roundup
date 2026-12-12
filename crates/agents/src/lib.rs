@@ -77,6 +77,7 @@ mod queue;
 mod rail;
 pub use rail::{home_in, is_home_in, maker_in, registered_in};
 mod links;
+mod process_table;
 pub mod rewind;
 mod scan;
 pub use links::LinksModel;
