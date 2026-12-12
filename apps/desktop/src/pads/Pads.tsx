@@ -280,13 +280,14 @@ export const Pads = () => {
 };
 
 const ForYouRow = (props: { pad: PadRow; home: string; open: () => void }) => (
-  <button type="button" role="listitem" class="pads-need-row row-wash" data-pad-need={props.pad.name} onClick={() => props.open()}>
-    <span class="pads-need-chip" data-kind={props.pad.need!.kind}>{props.pad.need!.kind}</span>
-    <span class="pads-need-text">
-      <span class="shelf-title">{props.pad.name}</span>
-      <span class="shelf-meta">{copy.needWhere(props.pad.need!.why, props.home)}</span>
-    </span>
-  </button>
+  <ShelfRow class="pad-inset" role="listitem" glyph={<Icon name={PAD_ICON} />}>
+    <div class="pad-row-head">
+      <button type="button" class="pad-name" data-pad-need={props.pad.name} onClick={() => props.open()}>
+        <span class="shelf-title">{props.pad.name}</span>
+      </button>
+      <span class="pads-need-meta"><span class="pads-need-kind">{props.pad.need!.kind}</span><span class="shelf-meta">{copy.needWhere(props.pad.need!.why, props.home)}</span></span>
+    </div>
+  </ShelfRow>
 );
 
 const ForYou = (props: { needing: Accessor<readonly PadRow[]>; homeName: (pad: PadRow) => string; open: (pad: PadRow) => void }) => (
@@ -347,7 +348,7 @@ const PadRows = (props: {
   const isSelected = (incarnation: string) => picked[incarnation] === true;
 
   return (
-    <div class="shelf-list" role="group">
+    <div class="shelf-list" role="list">
       <For each={props.found()} keyed={pad => pad.incarnation}>{pad => <PadRow {...props} pad={pad()} isSelected={isSelected} />}</For>
     </div>
   );

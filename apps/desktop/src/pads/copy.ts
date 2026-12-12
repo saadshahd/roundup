@@ -47,7 +47,7 @@ export const copy = {
   forYou: "For you",
   needWhere: sharedCopy.dotted,
   nothingWaits: "Nothing waits on you.",
-  otherPads: (count: number) => `${count} other Pads`,
+  otherPads: (count: number) => `${count} other ${count === 1 ? sharedCopy.pad : sharedCopy.pads}`,
   findPad: "Find a Pad by name or Workstream",
   internal: "internal",
   padDeleted: (name: string) => `Pad ${name} was deleted`,
