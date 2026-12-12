@@ -106,10 +106,11 @@ async fn q11_plugins_survive_real_daemon_launch_and_resume() {
             .collect();
         // LC5: the same bundles survive every role's launch and resume.
         let bundled = [
-            ("hope", "14.6.0"),
-            ("hunch", "0.43.0"),
-            ("hold", "4.0.0"),
-            ("sound", "0.12.0"),
+            ("hope", "15.0.0"),
+            ("hunch", "0.46.1"),
+            ("hold", "5.0.0"),
+            ("sound", "0.13.0"),
+            ("structure", "0.0.2"),
             ("roundup", "1.0.0"),
         ];
         let wanted = &bundled;

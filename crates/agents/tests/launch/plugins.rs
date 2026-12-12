@@ -263,3 +263,47 @@ fn user_files(root: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     visit(root, root, &mut files);
     files
 }
+
+#[tokio::test]
+async fn sks1_every_launch_loads_the_structure_plugin() {
+    let s = setup();
+    let launcher = plugin_launcher(&s);
+    for role in [Role::Door, Role::Scout, Role::Agent] {
+        for resume in [None, Some("saved-conversation")] {
+            let (argv, _, _) = launcher
+                .launch_on(&agents::claude_code::Request {
+                    folders: folders(&s.dir),
+                    id: "7",
+                    attempt: "1",
+                    cwd: &s.cwd,
+                    resume,
+                    role,
+                    facts: &Default::default(),
+                })
+                .await
+                .unwrap();
+            let loaded = argv
+                .windows(2)
+                .filter(|pair| pair[0] == "--plugin-dir")
+                .any(|pair| {
+                    let manifest = read(&Path::new(&pair[1]).join(".claude-plugin/plugin.json"));
+                    manifest["name"] == "structure"
+                        && manifest["version"] == "0.0.2"
+                        && Path::new(&pair[1]).join("skills/sketch/SKILL.md").is_file()
+                });
+            assert!(loaded, "{role:?} resume={resume:?}");
+        }
+    }
+}
+
+#[test]
+fn sks1_the_structure_plugin_is_pinned_with_the_bundle() {
+    let versions: Vec<_> = agents::plugins::PLUGINS.iter().collect();
+    assert!(versions.contains(&&("structure", "0.0.2")));
+    let inventory = include_str!("../../assets/plugins/inventory.tsv");
+    assert!(
+        inventory
+            .lines()
+            .any(|l| l.starts_with("structure/skills/sketch/SKILL.md\t"))
+    );
+}
