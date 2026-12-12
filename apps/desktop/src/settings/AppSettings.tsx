@@ -26,6 +26,7 @@ import { chooseIconNames } from "../ui/Tip";
 import { ResetWarnings } from "./ResetWarnings";
 import { MachinesSettings } from "./MachinesSettings";
 import { PhoneSettings } from "./PhoneSettings";
+import { SharingSettings } from "./SharingSettings";
 import { settingsEntries } from "./entries";
 import { markControls } from "./place";
 import { LookForUpdates, UpdateRow, updateFailure } from "./UpdateRow";
@@ -379,7 +380,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
           <Tabs.Trigger value="Appearance">{copy.settingsAppearance}</Tabs.Trigger>
           <Tabs.Trigger value="Alerts">{copy.settingsAlerts}</Tabs.Trigger>
           <Tabs.Trigger value="Pads">{copy.settingsPads}</Tabs.Trigger>
-          <Tabs.Trigger value="Machines">{copy.settingsMachines}</Tabs.Trigger><Tabs.Trigger value="Phone">{copy.settingsPhone}</Tabs.Trigger>
+          <Tabs.Trigger value="Machines">{copy.settingsMachines}</Tabs.Trigger><Tabs.Trigger value="Phone">{copy.settingsPhone}</Tabs.Trigger><Tabs.Trigger value="Sharing">{copy.settingsSharing}</Tabs.Trigger>
           <Tabs.Trigger value="Updates">{copy.settingsUpdates}</Tabs.Trigger><ExtensionTabs entries={extensions()} />
         </Tabs.List>
         </Show>
@@ -411,7 +412,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         </section>
         {controls.focusMarkers()}<IconNames onFailure={setFailure} />
       </SettingsGroup></Tabs.Content>
-      <Tabs.Content value="Machines"><SettingsGroup hideHeading name={copy.settingsMachines}><MachinesSettings app={props.app} project={props.project} /></SettingsGroup></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><PhoneSettings app={props.app} project={props.project} connectionOf={props.connectionOf} /></SettingsGroup></Tabs.Content>
+      <Tabs.Content value="Machines"><SettingsGroup hideHeading name={copy.settingsMachines}><MachinesSettings app={props.app} project={props.project} /></SettingsGroup></Tabs.Content><Tabs.Content value="Phone"><SettingsGroup hideHeading name={copy.settingsPhone}><PhoneSettings app={props.app} project={props.project} connectionOf={props.connectionOf} /></SettingsGroup></Tabs.Content><Tabs.Content value="Sharing"><SettingsGroup hideHeading name={copy.settingsSharing}><SharingSettings app={props.app} project={props.project} /></SettingsGroup></Tabs.Content>
       <Tabs.Content value="Pads"><SettingsGroup name={copy.settingsPads}>{controls.padWidth()}</SettingsGroup></Tabs.Content><ExtensionContents entries={extensions()} connection={viewedConnection()} />
       <Tabs.Content value="Updates"><SettingsGroup name={copy.settingsUpdates} action={<BusyButton kind="icon" aria-label={copy.checkForUpdates} busyLabel={copy.checkingForUpdates} busy={updates.checking()} onClick={() => updates.check()}><Icon name="rotate-cw" /></BusyButton>}>
         <Show when={updates.facts()}>{controls.lookForUpdates()}</Show>

@@ -502,6 +502,43 @@ mod sh12 {
         assert!(share.start("ws-2").is_err());
     }
 
+    #[tokio::test]
+    async fn sh12_rpc_dispatches_share_start_and_stop_to_the_supervised_child() {
+        use crate::auto_tests::call;
+        use serde_json::{Value, json};
+        let dir = tempfile::tempdir().unwrap();
+        let daemon = crate::tests::daemon_in(dir.path());
+        let (t, _, _) = tailcat();
+        let t = Arc::new(t);
+        daemon.set_share(Arc::new(
+            super::super::Share::new(
+                String::new(),
+                Arc::new(|| 1_000),
+                Arc::new(super::super::Gh),
+            )
+            .with_tailcat(Arc::clone(&t)),
+        ));
+        let shared = call(&daemon, "rail.createWorkstream", json!({"name":"Shared"})).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        call(
+            &daemon,
+            "share.setRelay",
+            json!({"relay":" https://relay.test "}),
+        )
+        .await;
+        assert_eq!(
+            call(&daemon, "share.relay", Value::Null).await,
+            json!({"relay":"https://relay.test"})
+        );
+        let link = call(&daemon, "share.start", json!({"workstream": shared})).await;
+        assert!(link["address"].as_str().unwrap().starts_with("tailcat:"));
+        assert_eq!(t.serving(), vec![shared.clone()]);
+        call(&daemon, "share.stop", json!({"workstream": shared})).await;
+        assert!(t.serving().is_empty());
+    }
+
     fn sources(dir: &Path, out: &mut Vec<String>) {
         for entry in std::fs::read_dir(dir).unwrap().flatten() {
             let path = entry.path();
