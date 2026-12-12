@@ -64,7 +64,7 @@ impl Held {
 
 impl crate::Shared {
     /// The Daemon's snapshot of the process table, at most `MAX_AGE` old.
-    pub(crate) async fn processes(&self) -> io::Result<Held> {
+    pub(crate) async fn ps_rows(&self) -> io::Result<Held> {
         let me = self
             .me
             .upgrade()
@@ -78,11 +78,11 @@ impl crate::Shared {
 /// The snapshot the Daemon holds. The lock is kept across a read, so readers that arrive while
 /// one runs take its result instead of starting another.
 #[derive(Default)]
-pub(crate) struct ProcessTable {
+pub(crate) struct PsTable {
     held: Mutex<Option<Held>>,
 }
 
-impl ProcessTable {
+impl PsTable {
     /// The held snapshot when it is at most `max_age` old on `clock`, else a new read; a failed
     /// read is the caller's error and the old snapshot is dropped, never served.
     pub(crate) fn read(&self, clock: &dyn Fn() -> i64, max_age: Duration) -> io::Result<Held> {
@@ -140,7 +140,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn ds9740a_ten_watched_agents_start_one_ps_per_poll() {
-        let table = ProcessTable::default();
+        let table = PsTable::default();
         for _ in 0..10 {
             table.read(&clock, MAX_AGE).unwrap();
         }
@@ -149,7 +149,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn ds9740a_a_second_reader_inside_the_age_bound_starts_no_ps() {
-        let table = ProcessTable::default();
+        let table = PsTable::default();
         table.read(&clock, MAX_AGE).unwrap();
         tokio::time::advance(MAX_AGE).await;
         let held = table.read(&clock, MAX_AGE).unwrap();
@@ -160,7 +160,7 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn ds9740b_a_snapshot_older_than_the_bound_is_read_again() {
-        let table = ProcessTable::default();
+        let table = PsTable::default();
         table.read(&clock, MAX_AGE).unwrap();
         tokio::time::advance(MAX_AGE + Duration::from_millis(1)).await;
         table.read(&clock, MAX_AGE).unwrap();

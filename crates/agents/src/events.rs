@@ -957,7 +957,7 @@ impl Shared {
                 },
             );
         };
-        let table = match self.processes().await {
+        let table = match self.ps_rows().await {
             Ok(held) => Ok(claude_code::background::snapshot(
                 &held.with_etime(),
                 held.at,

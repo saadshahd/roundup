@@ -24,7 +24,7 @@ impl Agents {
             .collect();
         let table = self
             .shared
-            .processes()
+            .ps_rows()
             .await
             .map_err(|err| RpcError::conflict(format!("cannot read the process table: {err}")))?
             .with_comm();
