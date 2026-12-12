@@ -170,10 +170,15 @@ impl Daemon {
         let peer = Self::peer_nodekey(conn)?;
         let share = Arc::clone(self.the_share()?);
         // The GitHub key read blocks.
-        tokio::task::spawn_blocking(move || share.prove(&peer, &params))
-            .await
-            .map_err(RpcError::internal)?
-            .map_err(Self::share_failure)
+        let knock = tokio::task::spawn_blocking({
+            let share = Arc::clone(&share);
+            move || share.prove(&peer, &params)
+        })
+        .await
+        .map_err(RpcError::internal)?
+        .map_err(Self::share_failure)?;
+        self.tell_knocks(&share);
+        Ok(knock)
     }
 
     pub(super) async fn share_accept(

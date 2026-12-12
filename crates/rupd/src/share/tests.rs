@@ -720,6 +720,90 @@ mod sh5_owner {
     }
 
     #[tokio::test]
+    async fn sh23_a_proven_login_turns_the_door_needs_you() {
+        let dir = tempfile::tempdir().unwrap();
+        let daemon = daemon_in(dir.path());
+        let alex = key(1);
+        let (share, _) = share(Ok(listing(&alex)));
+        let share = Arc::new(share);
+        daemon.set_share(Arc::clone(&share));
+        let ws = call(&daemon, "rail.createWorkstream", json!({"name":"Shared"})).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let address = call(&daemon, "share.start", json!({"workstream": ws})).await["address"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let link = address.rsplit('/').next().unwrap().to_owned();
+        let mut peer = owner(false);
+        peer.peer_key = Some(GUEST.to_owned());
+        let challenge = daemon
+            .route(
+                &mut peer,
+                "share.knock",
+                json!({"link": link, "nodekey": GUEST}),
+            )
+            .await
+            .unwrap();
+        let nonce = challenge["nonce"].as_str().unwrap();
+        let message = share.signed_message(&ws, &link, GUEST, "alex", nonce);
+        let proved = daemon
+            .route(
+                &mut peer,
+                "share.prove",
+                json!({"knock": challenge["knock"], "login": "alex", "signature": sign(&alex, &message)}),
+            )
+            .await;
+        proved.unwrap();
+        assert_eq!(
+            door_status(&daemon, &ws).await,
+            ("needs-you".to_owned(), "@alex knocks".to_owned())
+        );
+    }
+
+    #[tokio::test]
+    async fn sh23_a_refused_prove_leaves_the_door() {
+        let dir = tempfile::tempdir().unwrap();
+        let daemon = daemon_in(dir.path());
+        let alex = key(1);
+        let (share, _) = share(Ok(listing(&alex)));
+        let share = Arc::new(share);
+        daemon.set_share(Arc::clone(&share));
+        let ws = call(&daemon, "rail.createWorkstream", json!({"name":"Shared"})).await["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let before = door_status(&daemon, &ws).await;
+        let address = call(&daemon, "share.start", json!({"workstream": ws})).await["address"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let link = address.rsplit('/').next().unwrap().to_owned();
+        let mut peer = owner(false);
+        peer.peer_key = Some(GUEST.to_owned());
+        let challenge = daemon
+            .route(
+                &mut peer,
+                "share.knock",
+                json!({"link": link, "nodekey": GUEST}),
+            )
+            .await
+            .unwrap();
+        let nonce = challenge["nonce"].as_str().unwrap();
+        let message = share.signed_message(&ws, &link, GUEST, "alex", nonce);
+        let proved = daemon
+            .route(
+                &mut peer,
+                "share.prove",
+                json!({"knock": challenge["knock"], "login": "alex", "signature": sign(&key(2), &message)}),
+            )
+            .await;
+        assert!(proved.is_err());
+        assert_eq!(door_status(&daemon, &ws).await, before);
+    }
+
+    #[tokio::test]
     async fn sh5_the_owner_rpc_decides_knocks_and_the_door_asks() {
         let dir = tempfile::tempdir().unwrap();
         let daemon = daemon_in(dir.path());

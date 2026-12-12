@@ -9,6 +9,8 @@ export type Knock = {
 	login: string | null,
 	/**  The 4 words both screens show, in order; `None` until `share.prove`. */
 	words: string[] | null,
+	/**  The `SHA256:` fingerprint of the ssh key GitHub lists for the login, which signed the Knock; `None` until `share.prove`. */
+	fingerprint: string | null,
 	state: share$KnockState.KnockState,
 	at: number,
 };

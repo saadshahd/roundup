@@ -3,6 +3,7 @@ import { useConnectedProject } from "../state/connectedProject";
 import type { RailMenuModel } from "./menu/model";
 import { ModePrompt } from "./OpeningPrompt";
 import { SaveAsMode } from "./SaveAsMode";
+import { KnockSheet } from "../share/KnockSheet";
 import { armStartEngine } from "../settings/startEngine";
 
 const AdoptWorktree = lazy(() => import("./AdoptWorktree").then(module => ({ default: module.AdoptWorktree })));
@@ -14,7 +15,8 @@ export type RailDialog =
   | { kind: "create-mode" }
   | { kind: "adopt-worktree" }
   | { kind: "opening-prompt"; id: string }
-  | { kind: "save-as-mode"; id: string };
+  | { kind: "save-as-mode"; id: string }
+  | { kind: "knock"; id: string; name: string };
 
 export const RailDialogs = (props: { dialog: () => RailDialog | null; close: () => void; menu: RailMenuModel; rowElement: (id: string) => HTMLElement | undefined }) => {
   const { rail } = useConnectedProject();
@@ -34,6 +36,7 @@ export const RailDialogs = (props: { dialog: () => RailDialog | null; close: () 
         queueMicrotask(() => untrack(() => props.rowElement(id)?.focus({ preventScroll: true })));
       }} />;
       case "opening-prompt": return <ModePrompt restart={() => props.menu.restartMode(dialog.id)} id={dialog.id} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
+      case "knock": return <KnockSheet workstream={dialog.id} name={dialog.name} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
       case "save-as-mode": return <SaveAsMode id={dialog.id} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
     }
   };
