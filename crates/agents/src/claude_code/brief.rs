@@ -113,6 +113,10 @@ const TOOLS: &[(&str, &str)] = &[
         "list the Machines herdr-core knows, as it gives them",
     ),
     ("pad_list", "see which Pads exist"),
+    (
+        "pad_need",
+        "mark a Pad as needing the user (`pick` or `read`, with a `why` of at most 80 characters), or pass null to clear it",
+    ),
     ("pad_write", "rewrite a Pad you own"),
     (
         "pad_rename",
