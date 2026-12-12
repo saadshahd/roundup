@@ -216,6 +216,56 @@ it("pa2_a_pick_send_then_the_users_null_need_clears_a_pick_need", async () => {
   expect(sends(app)).toHaveLength(1);
 });
 
+it("pa4_a_failed_clear_retries_only_the_clear", async () => {
+  const { app } = await mountPad(three(), undefined, "Plan", null, true);
+  let failing = true;
+  const needs: unknown[] = [];
+
+  app.handlers["pad.need"] = (params) => {
+    needs.push(params);
+
+    if (failing) throw new Error("daemon is down");
+
+    return padRow(params.name);
+  };
+
+  pickOption(2);
+  await waitFor(() => expect(document.querySelector(".block-delivery button")).not.toBeNull());
+  expect(line()).toContain(copy.sentTo("docs"));
+  fireEvent.click(document.querySelector<HTMLButtonElement>(".block-delivery button") ?? document.body);
+  await waitFor(() => expect(needs).toHaveLength(2));
+  failing = false;
+  await waitFor(() => expect(document.querySelector(".block-delivery button")).not.toBeNull());
+  fireEvent.click(document.querySelector<HTMLButtonElement>(".block-delivery button") ?? document.body);
+  await waitFor(() => expect(needs).toHaveLength(3));
+  await waitFor(() => expect(document.querySelector(".block-delivery button")).toBeNull());
+  expect(sends(app)).toHaveLength(1);
+});
+
+it("pa4_a_failed_send_retries_the_send_and_does_not_clear", async () => {
+  const { app } = await mountPad(three(), undefined, "Plan", null, true);
+  let failing = true;
+  const needs: unknown[] = [];
+
+  app.handlers["message.send"] = (params) => {
+    if (failing) throw new Error("daemon is down");
+
+    return message(1, { to: params.to, body: params.body });
+  };
+
+  app.handlers["pad.need"] = (params) => { needs.push(params);
+
+ return padRow(params.name); };
+
+  pickOption(2);
+  await waitFor(() => expect(document.querySelector(".block-delivery button")).not.toBeNull());
+  expect(needs).toEqual([]);
+  failing = false;
+  fireEvent.click(document.querySelector<HTMLButtonElement>(".block-delivery button") ?? document.body);
+  await waitFor(() => expect(sends(app)).toHaveLength(2));
+  await waitFor(() => expect(needs).toHaveLength(1));
+});
+
 it("pk10_a_todo_pick_names_the_todo", async () => {
   const { app } = await mountPad(three(), undefined, "Fix the save toast");
 
