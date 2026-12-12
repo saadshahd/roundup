@@ -541,9 +541,8 @@
 .rail-row .action-slot { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; inline-size: var(--rail-slot); min-inline-size: var(--rail-slot); }
 /* The changes mark and its count are wider than an icon, and have their own room. */
 .rail-row .action-slot[data-slot="changes"] { justify-content: flex-start; font-size: var(--text-caption); }
-/* U7590a: the Todos slot is one fixed size, so the ring's x never depends on the Todos. */
+/* U7590a: the Todos slot is one fixed size and holds its room when empty, so the ring's x, and the Changes mark's beside it, never depend on the Todos. */
 .rail-row .action-slot[data-slot="todos"] { inline-size: var(--rail-slot); min-inline-size: var(--rail-slot); }
-.rail-row .action-slot[data-slot="todos"]:empty,
 .rail-row .action-slot[data-slot="report"]:empty { display: none; }
 .rail-row .rail-pads-control { min-inline-size: 0; inline-size: var(--rail-slot); justify-content: center; }
 .rail-row .action-slot[data-slot="changes"] { inline-size: var(--rail-changes-room); min-inline-size: var(--rail-changes-room); }
