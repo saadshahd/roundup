@@ -28,7 +28,7 @@
     {
       "match": {
         "toolCallId": "toolu_q11_resume_2_1",
-        "toolResultContains": "<tool_use_error>Skill hunch:fly cannot be used with Skill tool due to disable-model-invocation."
+        "toolResultContains": "Launching skill: hunch:fly"
       },
       "response": {
         "toolCalls": [
@@ -104,7 +104,7 @@
     {
       "match": {
         "toolCallId": "toolu_q11_initial_child_1",
-        "toolResultContains": "<tool_use_error>Skill hunch:fly cannot be used with Skill tool due to disable-model-invocation."
+        "toolResultContains": "Launching skill: hunch:fly"
       },
       "response": {
         "toolCalls": [

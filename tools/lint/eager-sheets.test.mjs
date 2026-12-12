@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -14,7 +15,7 @@ const run = (files, listed) => {
       writeFileSync(join(root, 'apps/desktop/src', path), source);
     }
 
-    return spawnSync(process.execPath, [new URL('./eager-sheets.mjs', import.meta.url).pathname, root, join(root, 'apps/desktop/lazy-sheets.json')], { encoding: 'utf8', timeout: 10000 });
+    return spawnSync(process.execPath, [fileURLToPath(new URL('./eager-sheets.mjs', import.meta.url)), root, join(root, 'apps/desktop/lazy-sheets.json')], { encoding: 'utf8', timeout: 10000 });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

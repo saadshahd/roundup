@@ -980,7 +980,7 @@ fn sc11_the_brief_tells_an_agent_to_write_a_statechart_block_with_a_script() {
             "merge states that show the same, read the same and allow the same moves",
             "`summary`, `writtenBy`, `rules`, `states`, `start`, `steps` and `stopped`",
             "allow the same moves and turn the same states red",
-            "write no statechart block and draw a Mermaid diagram",
+            "write no statechart block and make a sketch through `structure:sketch`",
         ] {
             assert!(line.contains(word), "{word}");
         }
