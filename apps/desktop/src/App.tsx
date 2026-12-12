@@ -163,9 +163,7 @@ export const App = (props: {
   /** U410: the Toast sound; the webview's own by default. */
   chime?: Chime | undefined;
   /** App-run draft authority; embedding callers may supply the same holder to surface owners. */
-  drafts?: ReturnType<typeof createProjectDrafts>;
-  /** SH29: the Share link this window knocks through, with the Guest's login and the owner and Workstream it names. */
-  guest?: Guest | undefined;
+  drafts?: ReturnType<typeof createProjectDrafts>; guest?: Guest | undefined;
 }) => {
   const clearBrowserSelection = (event: MouseEvent) => {
 
@@ -537,8 +535,7 @@ export const App = (props: {
 
             return <FloatingLine class="todo-undo" message={failure()} dismiss={undo.dismiss} action={<Show when={undo.uncertain()}><BusyButton kind="quiet" busy={undo.pending()} busyLabel={copy.retrying} onClick={() => undo.retryDelete()}>{copy.todoDeleteRetry}</BusyButton></Show>} />;
           }}</For>
-          <div class="centre-frame">
-          <Show when={props.guest}>{guest => <InProject open={activeConnection()}>{open => <GuestShare app={open.app} guest={guest()} onFailure={message => setNativeFailure({ message })} />}</InProject>}</Show>
+          <div class="centre-frame"><Show when={props.guest}>{guest => <InProject open={activeConnection()}>{open => <GuestShare app={open.app} guest={guest()} onFailure={message => setNativeFailure({ message })} />}</InProject>}</Show>
           <div class="settings-center">
           <div class="settings-center-content" inert={settingsOpen()} style={{ visibility: settingsOpen() ? "hidden" : "visible" }}>
           <Show when={projects.tabs().length > 0} fallback={<ChooseProject app={props.app} onOpen={path => void projects.open(path)} failure={projects.failure()} onChoose={() => void projects.choose()} onRetry={projects.readFailure() ? () => void projects.reload() : undefined} />}>

@@ -19,9 +19,9 @@ export const GuestShare = (props: { app: Pick<ProjectCalls, "rpc">; guest: Guest
   const { rail } = useConnectedProject();
   const now = useDisplayNow(() => shared() !== null);
 
-  const call = async <T,>(run: () => Promise<T>): Promise<T | undefined> => {
+  const call = async <T,>(pending: Promise<T>): Promise<T | undefined> => {
     try {
-      return await run();
+      return await pending;
     } catch (error) {
       if (!(error instanceof Error)) throw error;
 
@@ -30,7 +30,7 @@ export const GuestShare = (props: { app: Pick<ProjectCalls, "rpc">; guest: Guest
   };
 
   createEffect(() => props.guest.link, link => {
-    void call(() => props.app.rpc("share.open", { link })).then(opened => { if (opened) setKnock(opened); });
+    void call(props.app.rpc("share.open", { link })).then(opened => { if (opened) setKnock(opened); });
   });
 
   createEffect(() => knock()?.state === "accepted" ? props.guest.link : null, link => {
@@ -40,11 +40,11 @@ export const GuestShare = (props: { app: Pick<ProjectCalls, "rpc">; guest: Guest
       return;
     }
 
-    void call(() => props.app.rpc("share.copy", { link })).then(copied => { if (copied) setShared(copied); });
+    void call(props.app.rpc("share.copy", { link })).then(copied => { if (copied) setShared(copied); });
   });
 
   const cancel = async () => {
-    const withdrawn = await call(() => props.app.rpc("share.withdraw", { link: props.guest.link }));
+    const withdrawn = await call(props.app.rpc("share.withdraw", { link: props.guest.link }));
 
     if (withdrawn) setKnock(withdrawn);
   };
