@@ -105,11 +105,13 @@ pub(crate) async fn handle(stream: UnixStream, daemon: Arc<Daemon>) -> io::Resul
         guest: None,
         actor: Actor::user(),
         peer: stream_pid,
+        peer_key: None,
         events: frames.clone(),
         output: Some(port),
     };
     let mut lines = BufReader::new(read).lines();
     let mut ordinary = tokio::task::JoinSet::new();
+    let mut greeted = false;
     let read_result = loop {
         // SH15: a refused Guest call ends the connection.
         let cut = async {
@@ -127,6 +129,19 @@ pub(crate) async fn handle(stream: UnixStream, daemon: Arc<Daemon>) -> io::Resul
             () = cut => break Ok(()),
         };
         let request = serde_json::from_str::<Value>(&line).ok();
+        // SH13: `rup share-pipe` opens with the peer's node key, once.
+        if !greeted {
+            greeted = true;
+            if let Some(key) = request
+                .as_ref()
+                .filter(|line| line.get("method").is_none())
+                .and_then(|line| line["peer"].as_str())
+                .filter(|key| !key.is_empty())
+            {
+                conn.peer_key = Some(key.to_owned());
+                continue;
+            }
+        }
         // The App's answer to a relayed action call (NA6): a reply line, not a request.
         if let Some(answer) = request.as_ref().filter(|line| {
             line.get("method").is_none()

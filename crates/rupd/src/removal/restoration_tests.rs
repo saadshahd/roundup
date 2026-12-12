@@ -617,6 +617,7 @@ async fn u3787a_retained_rail_authority_and_unknown_calls() {
             guest: None,
             actor,
             peer: None,
+            peer_key: None,
             events: events.clone(),
             output: None,
         };

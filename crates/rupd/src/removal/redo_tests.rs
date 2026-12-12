@@ -430,6 +430,7 @@ async fn u3787a_rail_redo_identity_and_authority_refusals_leave_every_participan
                     parent: None,
                 },
                 peer: None,
+                peer_key: None,
                 events,
                 output: None,
             };
