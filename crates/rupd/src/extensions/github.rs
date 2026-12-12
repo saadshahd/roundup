@@ -53,6 +53,7 @@ impl Host {
                 parent: None,
             },
             peer: None,
+            peer_key: None,
             events: mpsc::unbounded_channel().0,
             output: None,
         };

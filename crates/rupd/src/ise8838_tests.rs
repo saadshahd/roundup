@@ -51,6 +51,7 @@ async fn as_agent(daemon: &Daemon, id: &str, method: &str, params: Value) -> Val
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };

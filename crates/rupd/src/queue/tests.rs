@@ -71,6 +71,7 @@ async fn call(daemon: &Daemon, method: &str, params: Value) -> Result<Value, Rpc
         guest: None,
         actor: Actor::user(),
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };

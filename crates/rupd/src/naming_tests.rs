@@ -170,6 +170,7 @@ async fn a4688a_agents_cannot_change_global_naming_preferences() {
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };

@@ -43,6 +43,7 @@ impl Room {
             settings_granted: false,
             guest: None,
             peer: None,
+            peer_key: None,
             events,
             output: None,
         };
@@ -125,6 +126,7 @@ async fn sh14_the_owner_keeps_every_policy_method() {
         settings_granted: false,
         guest: None,
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -173,6 +175,7 @@ async fn sh15_a_removed_guest_is_refused_at_the_next_call() {
         settings_granted: false,
         guest: None,
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };

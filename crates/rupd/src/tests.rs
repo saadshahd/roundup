@@ -9,6 +9,7 @@ pub(crate) async fn ask(daemon: &Daemon, line: &str) -> Value {
         guest: None,
         actor: Actor::user(),
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -173,6 +174,7 @@ async fn r3696c_a_rail_tree_reply_written_directly_equals_the_value_route() {
         guest: None,
         actor: Actor::user(),
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -202,6 +204,7 @@ async fn r3696c_a_ping_written_directly_equals_the_value_route() {
         guest: None,
         actor: Actor::user(),
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -537,6 +540,7 @@ async fn u3808_the_list_reads_recorded_handoffs_without_history_or_touches() {
         guest: None,
         actor: Actor::user(),
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
