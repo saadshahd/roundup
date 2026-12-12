@@ -155,6 +155,33 @@ async fn u9569d_a_published_pad_revision_is_reportable() {
             .reported_output(&conn, &mut request_params)
             .await
             .unwrap();
-        assert_eq!(found.id, record["id"]);
+        assert_eq!(found.unwrap().id, record["id"]);
     }
+}
+
+#[tokio::test]
+async fn scl9784b_a_report_without_an_output_is_the_attempts_report() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = fixture(dir.path());
+    let mut params = report_of(&daemon.project_key, "Plan");
+    params.output = None;
+    assert!(
+        daemon
+            .reported_output(&conn(), &mut params)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn scl9784b_a_report_naming_a_pad_is_still_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = fixture(dir.path());
+    let mut params = report_of(&daemon.project_key, "Plan");
+    let said = daemon
+        .reported_output(&conn(), &mut params)
+        .await
+        .unwrap_err();
+    assert_eq!(said.code, rpc::code::INVALID_PARAMS);
 }

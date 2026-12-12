@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
@@ -17,7 +18,7 @@ const run = (app, library = '') => {
     // The sheets resolve postcss from the real desktop package.
     writeFileSync(join(root, 'apps/desktop/package.json'), '{}');
 
-    return spawnSync(process.execPath, [new URL('./row-heights.mjs', import.meta.url).pathname, root], { encoding: 'utf8', timeout: 10000, env: { ...process.env, NODE_PATH: join(process.cwd(), '../../apps/desktop/node_modules') } });
+    return spawnSync(process.execPath, [fileURLToPath(new URL('./row-heights.mjs', import.meta.url)), root], { encoding: 'utf8', timeout: 10000, env: { ...process.env, NODE_PATH: join(process.cwd(), '../../apps/desktop/node_modules') } });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

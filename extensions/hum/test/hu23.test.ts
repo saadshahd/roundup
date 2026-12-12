@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -114,7 +115,7 @@ describe("HU23", () => {
 
 	it("hu23_no_token_cap_remains", () => {
 		const token = `${"token"}${"Cap"}|${"token"}-${"cap"}`;
-		const dir = new URL("../", import.meta.url).pathname;
+		const dir = fileURLToPath(new URL("../", import.meta.url));
 		const files = ["src", "test", "defaults"].flatMap((sub) => readdirSync(join(dir, sub), { recursive: true, encoding: "utf8" }).map((file) => join(dir, sub, file)));
 		const sources = files.filter((file) => /\.(ts|json)$/.test(file));
 

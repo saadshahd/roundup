@@ -91,6 +91,16 @@ fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
         .and_then(|node| node.status().map(|status| status.kind))
 }
 
+/// TS16: finished by Kind, except an `idle` that is only the start-up prompt of a first prompt
+/// still owed.
+fn finished_of(nodes: &[RailNode], id: &str, owing: &HashSet<String>) -> bool {
+    match kind_of(nodes, id) {
+        Some(Kind::Idle) => !owing.contains(id),
+        Some(kind) => messages::wake::finished(kind),
+        None => false,
+    }
+}
+
 fn label_of(nodes: &[RailNode], id: &str) -> Option<String> {
     nodes
         .iter()
@@ -147,9 +157,10 @@ impl Waker {
         if ids.iter().any(|id| kind_of(&nodes, id).is_none()) {
             return Err(RpcError::not_found("an Agent that is gone"));
         }
+        let owing = self.agents.owing_first_turn()?;
         let present: Vec<String> = ids
             .iter()
-            .filter(|id| kind_of(&nodes, id).is_some_and(messages::wake::finished))
+            .filter(|id| finished_of(&nodes, id, &owing))
             .cloned()
             .collect();
         let wake = self.messages.save_wake(
@@ -197,6 +208,7 @@ impl Waker {
         nodes: &[RailNode],
     ) -> Option<Fired> {
         let before = (wake.finished.clone(), wake.seen);
+        let owing = self.agents.owing_first_turn().unwrap_or_default();
         for event in events {
             if let Some(seq) = event.seq {
                 wake.seen = wake.seen.max(seq);
@@ -204,6 +216,7 @@ impl Waker {
             if let EventData::AgentStatus(status) = &event.data
                 && wake.ids.contains(&status.id)
                 && messages::wake::finished(status.status.kind)
+                && !(status.status.kind == Kind::Idle && owing.contains(&status.id))
                 && !wake.finished.contains(&status.id)
             {
                 wake.finished.push(status.id.clone());
@@ -211,7 +224,7 @@ impl Waker {
         }
         for id in wake.ids.clone() {
             // B41(c): an Agent that is gone counts as finished, with Kind `done`.
-            let finished = kind_of(nodes, &id).is_none_or(messages::wake::finished);
+            let finished = kind_of(nodes, &id).is_none() || finished_of(nodes, &id, &owing);
             if finished && !wake.finished.contains(&id) {
                 wake.finished.push(id);
             }

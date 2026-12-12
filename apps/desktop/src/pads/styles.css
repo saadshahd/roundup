@@ -59,6 +59,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  /* The title starts where the outline's row text starts: a row's check slot (--space-4) and its gap (--space-2). */
+  padding-inline-start: var(--space-5);
 }
 
 /* The Drawer's absolutely placed controls sit past the row's padding: the X (24 px) and, beside a Drawer, Maximise (24 px) with the controls' gap. A spacer of exactly that width keeps one space step between the actions and the first control; a Pad open in the main area has the X alone. */
@@ -635,7 +637,8 @@ li[aria-selected="true"] svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 2ch;
+  /* A fixed slot, not 2ch: the active row's bold face would widen a ch slot and push its text right. */
+  inline-size: var(--space-4);
   block-size: 1lh;
 }
 

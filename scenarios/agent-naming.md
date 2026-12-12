@@ -98,7 +98,7 @@ Observer: `a9254a_an_agy_agent_is_named_by_its_first_prompt` in `crates/agents/t
 
 Observer: `a9254b_a_codex_agent_is_named_by_its_first_prompt` replays a payload recorded from codex-cli's real binary, kept under `crates/agents/src/codex/recorded/`, and fails on `main`, where the Adapter takes no Signal. The build records it; when the runner cannot run the binary, its `ask` requests a Mac recording (policy).
 
-**A9254c An OpenCode Agent is named by its first prompt.** Given an OpenCode Agent with Automatic renaming on and no name given, when its `chat.message` plugin event arrives with the user's text, or the prompt the launch passed, then it is renamed by A9's rule and `rail.changed` is emitted, once; with the switch off, a given name or a user rename, no rename is made. `session.created` and `session.updated` change no name.
+**A9254c An OpenCode Agent is named by its first prompt.** Given an OpenCode Agent with Automatic renaming on and no name given, when its plugin's prompt event (`chat.message` on 1.x, the `prompt` hook on 2.x) arrives with the user's text, or the prompt the launch passed, then it is renamed by A9's rule and `rail.changed` is emitted, once; with the switch off, a given name or a user rename, no rename is made. `session.created` and `session.updated` change no name.
 
 Observer: `a9254c_an_opencode_agent_is_named_by_its_first_prompt` replays a payload recorded from opencode's real binary, kept under `crates/agents/src/opencode/recorded/`, and fails on `main`, where the Adapter takes no Signal. Recording as for A9254b (policy).
 

@@ -1,6 +1,7 @@
 //! OA2: what an Agent's OpenCode is started with: its project as the TUI's positional, the
-//! opening prompt as `--prompt`, and a per-Agent config dir the vendor takes in place of the
-//! user's own (no Effort, permission mode or Brief seam exists, P4).
+//! opening prompt as `--prompt`, and roundup's own settings in `OPENCODE_CONFIG_CONTENT`, which the
+//! vendor merges over the user's config instead of replacing it (no Effort, permission mode or
+//! Brief seam exists, P4).
 
 use crate::id::AgentId;
 use crate::launch_files::{is_symlink, path_with, replace_file, replace_text, resolve};
@@ -15,7 +16,7 @@ const BIN_VARIABLE: &str = "ROUNDUP_OPENCODE_BIN";
 /// One launch of an Agent's OpenCode.
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
-    /// The Project's data folder (N1), where the config dir goes.
+    /// The Project's data folder (N1), where the plugin folder goes.
     pub data: &'a Path,
     pub id: &'a str,
     pub attempt: &'a str,
@@ -48,11 +49,12 @@ fn agents_dir(data: &Path) -> PathBuf {
     data.join("agents")
 }
 
-fn config_dir(data: &Path, id: AgentId) -> PathBuf {
+/// The folder of the naming plugin, a package the config's `plugin` list names by path.
+fn plugin_dir(data: &Path, id: AgentId) -> PathBuf {
     agents_dir(data).join(format!("{id}.opencode"))
 }
 
-/// OA2: the argv and environment of one launch, after its config dir is written.
+/// OA2: the argv and environment of one launch, after its plugin folder is written.
 pub(crate) fn launch(
     request: &Request<'_>,
 ) -> Result<(Vec<String>, BTreeMap<String, String>), RpcError> {
@@ -66,7 +68,7 @@ pub(super) fn launch_with(
     let invalid = |message: String| RpcError::new(code::INVALID_PARAMS, message);
     if let Some(machine) = request.machine {
         return Err(RpcError::conflict(format!(
-            "the OpenCode Adapter cannot start on machine {machine}: its config dir and rup are this Mac's own"
+            "the OpenCode Adapter cannot start on machine {machine}: its plugin folder and rup are this Mac's own"
         )));
     }
     if request.resume {
@@ -94,12 +96,11 @@ pub(super) fn launch_with(
                 request.rup.display()
             ))
         })?;
-    // A13: a symlinked agents folder, or one where the config dir goes, could land a write
+    // A13: a symlinked agents folder, or one where the plugin folder goes, could land a write
     // anywhere, so refuse before anything is written.
     let agents = agents_dir(request.data);
-    let dir = config_dir(request.data, id);
-    let plugins = dir.join("plugins");
-    for path in [&agents, &dir, &plugins] {
+    let dir = plugin_dir(request.data, id);
+    for path in [&agents, &dir] {
         if is_symlink(path) {
             return Err(invalid(format!("{} is a symlink", path.display())));
         }
@@ -109,7 +110,11 @@ pub(super) fn launch_with(
         .to_str()
         .ok_or_else(|| RpcError::internal("rup path is not UTF-8"))?;
     let plugin = plugin_script(rup, id, request.attempt)?;
+    let dir_path = dir
+        .to_str()
+        .ok_or_else(|| RpcError::internal("plugin folder path is not UTF-8"))?;
     let mut config = serde_json::Map::new();
+    config.insert("plugin".into(), json!([dir_path]));
     config.insert("theme".into(), json!("system"));
     if let Some(model) = request.model {
         config.insert("model".into(), json!(model));
@@ -125,11 +130,18 @@ pub(super) fn launch_with(
         );
     }
     std::fs::create_dir_all(&dir).map_err(RpcError::internal)?;
-    replace_file(&dir.join("opencode.json"), &Value::Object(config)).map_err(RpcError::internal)?;
-    replace_text(&plugins.join("roundup.js"), &plugin).map_err(RpcError::internal)?;
+    replace_file(
+        &dir.join("package.json"),
+        &json!({"name": "roundup-signal", "type": "module", "main": "index.js"}),
+    )
+    .map_err(RpcError::internal)?;
+    replace_text(&dir.join("index.js"), &plugin).map_err(RpcError::internal)?;
     let mut argv = vec![
         program.to_string_lossy().into_owned(),
         cwd.to_string_lossy().into_owned(),
+        // OpenCode 2.x otherwise talks to a shared background service that never sees this launch's
+        // `OPENCODE_CONFIG_CONTENT`, so the MCP server and the plugin would not load.
+        "--standalone".to_owned(),
     ];
     if let Some(prompt) = request.prompt {
         argv.extend(["--prompt".to_owned(), prompt.to_owned()]);
@@ -138,8 +150,8 @@ pub(super) fn launch_with(
     let path = path_with(rup_dir, var("PATH"));
     let mut env = BTreeMap::from([
         (
-            "OPENCODE_CONFIG_DIR".to_owned(),
-            dir.to_string_lossy().into_owned(),
+            "OPENCODE_CONFIG_CONTENT".to_owned(),
+            Value::Object(config).to_string(),
         ),
         ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
         ("ROUNDUP_AGENT".to_owned(), id.to_string()),
@@ -155,9 +167,10 @@ pub(super) fn launch_with(
     Ok((argv, env))
 }
 
-/// A9254c: zero-dependency OpenCode plugin that pipes `chat.message` to `rup signal` so the
-/// Daemon names the Agent from its first prompt; swallows errors so a failed signal never blocks
-/// the turn.
+/// A9254c: zero-dependency OpenCode plugin that pipes each first user prompt to `rup signal` so
+/// the Daemon names the Agent from it; swallows errors so a failed signal never blocks the turn.
+/// 1.x runs the named export's `chat.message` hook; 2.x ignores V1 plugins and runs the default
+/// export's `prompt` hook, which may repeat a prompt, so the plugin sends each text once.
 fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcError> {
     let rup = serde_json::to_string(rup).map_err(RpcError::internal)?;
     let id = serde_json::to_string(&id.to_string()).map_err(RpcError::internal)?;
@@ -165,18 +178,33 @@ fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcErr
     Ok(format!(
         "import {{ spawnSync }} from \"node:child_process\";\n\
          \n\
+         let last;\n\
+         const send = (input, output) => {{\n\
+         \x20 try {{\n\
+         \x20   spawnSync({rup}, [\"signal\", {id}], {{\n\
+         \x20     input: JSON.stringify({{ type: \"chat.message\", input, output }}),\n\
+         \x20     env: {{ ...process.env, ROUNDUP_ATTEMPT: {attempt} }},\n\
+         \x20     stdio: [\"pipe\", \"ignore\", \"ignore\"],\n\
+         \x20     timeout: 5000,\n\
+         \x20   }});\n\
+         \x20 }} catch {{}}\n\
+         }};\n\
+         \n\
          export const RoundupSignal = async () => ({{\n\
-         \x20 \"chat.message\": async (input, output) => {{\n\
-         \x20   try {{\n\
-         \x20     spawnSync({rup}, [\"signal\", {id}], {{\n\
-         \x20       input: JSON.stringify({{ type: \"chat.message\", input, output }}),\n\
-         \x20       env: {{ ...process.env, ROUNDUP_ATTEMPT: {attempt} }},\n\
-         \x20       stdio: [\"pipe\", \"ignore\", \"ignore\"],\n\
-         \x20       timeout: 5000,\n\
-         \x20     }});\n\
-         \x20   }} catch {{}}\n\
+         \x20 \"chat.message\": async (input, output) => send(input, output),\n\
+         }});\n\
+         \n\
+         export default {{\n\
+         \x20 id: \"roundup\",\n\
+         \x20 setup(ctx) {{\n\
+         \x20   ctx.session.hook(\"prompt\", (event) => {{\n\
+         \x20     const text = event?.prompt?.text;\n\
+         \x20     if (!text || text === last) return;\n\
+         \x20     last = text;\n\
+         \x20     send({{}}, {{ message: {{ role: \"user\" }}, parts: [{{ type: \"text\", text }}] }});\n\
+         \x20   }});\n\
          \x20 }},\n\
-         }});\n"
+         }};\n"
     ))
 }
 
@@ -185,7 +213,7 @@ pub(crate) fn discard(data: &Path, id: &str) -> std::io::Result<()> {
     let Some(id) = AgentId::parse(id) else {
         return Ok(());
     };
-    let dir = config_dir(data, id);
+    let dir = plugin_dir(data, id);
     if is_symlink(&dir) {
         return std::fs::remove_file(&dir);
     }

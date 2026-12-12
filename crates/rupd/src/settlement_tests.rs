@@ -71,6 +71,35 @@ impl Run {
         }
     }
 
+    /// The Job's report of its current Attempt, with no output.
+    async fn report_without_output(&self, id: &str) {
+        let tree = call(&self.daemon, "rail.tree", Value::Null).await;
+        let attempt = tree
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id)
+            .map(|n| n["attempt"].as_str().unwrap().to_owned())
+            .unwrap();
+        let report = serde_json::from_value(json!({
+            "order_revision": null, "report": "", "attempt": attempt, "home": null,
+            "author": {"kind":"agent","id":id,"parent":null},
+            "request": {"project":"p","id":id,"key":"k","delivery":"1",
+                "target":{"id":"t","revision":"1"},
+                "result":"done","next":"","state":"reported",
+                "check":{"kind":"unsupported","source":"s"}},
+            "instruction": {"revision":"1","agent":id,"workstream":null,"kind":"message","message":1,"text":"t"},
+            "publication": null,
+        }))
+        .unwrap();
+        self.daemon
+            .sender
+            .get()
+            .unwrap()
+            .record_result(report)
+            .unwrap();
+    }
+
     async fn pass(&self) {
         // The Door has taken in the Daemon's own digests of the children's changes.
         self.take_in(&self.notes("[digest]").await).await;
@@ -182,6 +211,80 @@ async fn dcl6_open_job_blocks_settlement_until_door_decides() {
     );
 }
 
+#[tokio::test]
+async fn scl9784c_a_reported_job_is_not_in_the_settlement_stop() {
+    let run = Run::start().await;
+    let reported = run.job().await;
+    let silent = run.job().await;
+    run.stop(&reported).await;
+    run.stop(&silent).await;
+    run.report_without_output(&reported).await;
+    run.pass().await;
+    let stop = run.notes("[stopped]").await;
+    assert_eq!(stop.len(), 1);
+    let body = stop[0]["body"].as_str().unwrap();
+    let named: Vec<&str> = body
+        .split(" has no report")
+        .next()
+        .unwrap()
+        .rsplit("but ")
+        .next()
+        .unwrap()
+        .split(", ")
+        .collect();
+    let tree = call(&run.daemon, "rail.tree", Value::Null).await;
+    let name = |id: &str| {
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id)
+            .unwrap()["name"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(named, [name(&silent)], "{body}");
+    for offered in ["`agent_resume`", "`agent_spawn`", "`agent_stop`"] {
+        assert!(body.contains(offered), "{body}");
+    }
+    assert!(!body.contains("accept"), "{body}");
+}
+
+#[tokio::test]
+async fn scl9784d_a_reported_job_is_cleared_and_an_unreported_one_is_not_finished() {
+    let run = Run::start().await;
+    let reported = run.job().await;
+    let silent = run.job().await;
+    run.stop(&reported).await;
+    run.stop(&silent).await;
+    run.report_without_output(&reported).await;
+    let result = as_door(
+        &run.daemon,
+        &run.door,
+        "workstream.clear_finished",
+        json!({"id": run.door, "agents": [reported, silent]}),
+    )
+    .await;
+    let cleared: Vec<_> = result["cleared"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].clone())
+        .collect();
+    let refused: Vec<_> = result["refused"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| (i["id"].clone(), i["reason"].clone()))
+        .collect();
+    assert_eq!(cleared, [json!(reported)], "{result}");
+    assert_eq!(
+        refused,
+        [(json!(silent), json!("not_finished"))],
+        "{result}"
+    );
+}
+
 /// DTC2: a digest no inbox write carries waits for a Message that is no quiet digest, so the stop
 /// note is not delayed by it and the Door's next turn holds both.
 #[tokio::test]
@@ -289,5 +392,35 @@ async fn dcl6b_settled_note_without_card_asks_is_unchanged() {
              summarize for the user what is done and what remains, with the call's counts \
              and restore link."
         )
+    );
+}
+
+#[tokio::test]
+async fn scl9784a_a_delivered_order_carries_the_key_and_delivery() {
+    let run = Run::start().await;
+    let job = run.job().await;
+    let consult = run.consult().await;
+    let run = &run;
+    let read = |id: String| async move {
+        call(
+            &run.daemon,
+            "agent.instructions",
+            json!({"project": run.daemon.project_key, "id": id}),
+        )
+        .await
+    };
+    let job = read(job).await;
+    let delivery = &job["deliveries"][0];
+    let id = delivery["id"].as_str().unwrap();
+    let text = delivery["text"].as_str().unwrap();
+    assert!(text.contains(&format!("`delivery`: \"{id}\"")), "{text}");
+    assert!(text.contains(&format!("\"report-{id}\"")), "{text}");
+    let consult = read(consult).await;
+    assert!(
+        consult["deliveries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|d| !d["text"].as_str().unwrap().contains("message_report"))
     );
 }
