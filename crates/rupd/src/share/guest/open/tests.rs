@@ -88,10 +88,10 @@ async fn sh18_cancel_ends_a_waiting_knock() {
     opened.open(dir.path(), link).unwrap();
     until(&opened, link, OpenState::Waiting).await;
 
-    let cancelled = opened.cancel(link).unwrap();
+    let cancelled = opened.withdraw(link).unwrap();
     assert_eq!(cancelled.state, OpenState::Cancelled);
     assert!(opened.copy(link).is_err());
-    assert_eq!(opened.cancel(link).unwrap().state, OpenState::Cancelled);
+    assert_eq!(opened.withdraw(link).unwrap().state, OpenState::Cancelled);
 }
 
 #[tokio::test]

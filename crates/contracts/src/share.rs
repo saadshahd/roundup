@@ -1,6 +1,6 @@
 //! SH1: sharing one Workstream with Guests. The owner's App calls `share.start`, `share.revoke`,
 //! `share.stop`, `share.knocks`, `share.accept`, `share.deny` and `share.remove`; a person with the
-//! Share link calls `share.knock` and `share.prove`; a Guest's own App calls `share.open`, `share.cancel`,
+//! Share link calls `share.knock` and `share.prove`; a Guest's own App calls `share.open`, `share.withdraw`,
 //! `share.copy` and `share.edit`; a Guest's Daemon calls `share.join` and `share.agents`.
 
 use schemars::JsonSchema;
@@ -183,7 +183,7 @@ pub enum OpenState {
     Failed,
 }
 
-/// What `share.open` and `share.cancel` answer: the Guest's Knock through one Share link.
+/// What `share.open` and `share.withdraw` answer: the Guest's Knock through one Share link.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct OpenKnock {
     pub link: String,

@@ -43,13 +43,13 @@ impl Daemon {
             .map_err(|cause| RpcError::new(rpc::code::INVALID_PARAMS, cause))
     }
 
-    pub(super) async fn share_cancel(
+    pub(super) async fn share_withdraw(
         &self,
         _conn: &mut Conn,
         params: contracts::share::OpenParams,
     ) -> Result<contracts::share::OpenKnock, RpcError> {
         self.opened
-            .cancel(&params.link)
+            .withdraw(&params.link)
             .map_err(RpcError::not_found)
     }
 

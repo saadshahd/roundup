@@ -330,7 +330,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("share.start", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("share.stop", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("shortcuts.export", PLAIN),
-    ("share.cancel", Policy { gate: Gate::UserOnly, ..PLAIN }),
+    ("share.withdraw", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("share.edit", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("share.copy", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("share.open", Policy { gate: Gate::UserOnly, ..PLAIN }),
