@@ -117,7 +117,7 @@ impl Git {
         let stamp = stamp_of(dir, &[base, upstream]);
         for file in files.iter_mut() {
             let read = |ours: Option<&str>| {
-                self.file_landed(dir, base, end, upstream, &file.path, file.status, ours)
+                self.file_landed(dir, base, end, upstream, (&file.path, file.status), ours)
             };
             file.landed = self.kept(dir, base, end, upstream, file, stamp.as_ref(), read);
         }
@@ -139,7 +139,7 @@ impl Git {
             .iter()
             .filter(|(path, status)| {
                 let read = |ours: Option<&str>| {
-                    self.file_landed(dir, base, None, upstream, path, *status, ours)
+                    self.file_landed(dir, base, None, upstream, (path, *status), ours)
                 };
                 self.kept_path(dir, base, upstream, path, *status, stamp.as_ref(), read)
             })
@@ -233,8 +233,7 @@ impl Git {
         base: &str,
         end: Option<&str>,
         upstream: &str,
-        path: &str,
-        status: ChangedStatus,
+        (path, status): (&str, ChangedStatus),
         blob: Option<&str>,
     ) -> bool {
         let spec = format!("{upstream}:{path}");

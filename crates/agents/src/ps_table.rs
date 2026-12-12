@@ -14,13 +14,13 @@ pub(crate) const MAX_AGE: Duration = Duration::from_millis(POLL_MS as u64);
 
 /// The table as one `ps` prints it, and the Unix millisecond it was read at.
 #[derive(Clone)]
-pub(crate) struct Held {
+pub(crate) struct PsSnapshot {
     pub(crate) at: i64,
     taken: Instant,
     listing: Arc<str>,
 }
 
-impl Held {
+impl PsSnapshot {
     /// `pid ppid etime args`, which `claude_code::background::snapshot` reads.
     pub(crate) fn with_etime(&self) -> String {
         self.rows(true)
@@ -64,7 +64,7 @@ impl Held {
 
 impl crate::Shared {
     /// The Daemon's snapshot of the process table, at most `MAX_AGE` old.
-    pub(crate) async fn ps_rows(&self) -> io::Result<Held> {
+    pub(crate) async fn ps_rows(&self) -> io::Result<PsSnapshot> {
         let me = self
             .me
             .upgrade()
@@ -79,31 +79,31 @@ impl crate::Shared {
 /// one runs take its result instead of starting another.
 #[derive(Default)]
 pub(crate) struct PsTable {
-    held: Mutex<Option<Held>>,
+    snapshot: Mutex<Option<PsSnapshot>>,
 }
 
 impl PsTable {
-    /// The held snapshot when it is at most `max_age` old on `clock`, else a new read; a failed
+    /// The snapshot snapshot when it is at most `max_age` old on `clock`, else a new read; a failed
     /// read is the caller's error and the old snapshot is dropped, never served.
-    pub(crate) fn read(&self, clock: &dyn Fn() -> i64, max_age: Duration) -> io::Result<Held> {
-        let mut held = self
-            .held
+    pub(crate) fn read(&self, clock: &dyn Fn() -> i64, max_age: Duration) -> io::Result<PsSnapshot> {
+        let mut snapshot = self
+            .snapshot
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(found) = held.as_ref()
+        if let Some(found) = snapshot.as_ref()
             && found.taken.elapsed() <= max_age
         {
             return Ok(found.clone());
         }
-        *held = None;
+        *snapshot = None;
         let (at, taken) = (clock(), Instant::now());
         let listing = ps()?;
-        let found = Held {
+        let found = PsSnapshot {
             at,
             taken,
             listing: listing.into(),
         };
-        *held = Some(found.clone());
+        *snapshot = Some(found.clone());
         Ok(found)
     }
 }
@@ -152,10 +152,10 @@ mod tests {
         let table = PsTable::default();
         table.read(&clock, MAX_AGE).unwrap();
         tokio::time::advance(MAX_AGE).await;
-        let held = table.read(&clock, MAX_AGE).unwrap();
+        let snapshot = table.read(&clock, MAX_AGE).unwrap();
         assert_eq!(ps_calls(), 1);
-        assert!(!held.with_comm().is_empty());
-        assert!(!held.with_etime().is_empty());
+        assert!(!snapshot.with_comm().is_empty());
+        assert!(!snapshot.with_etime().is_empty());
     }
 
     #[tokio::test(start_paused = true)]

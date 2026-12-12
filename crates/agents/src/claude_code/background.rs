@@ -18,7 +18,7 @@ pub const BACKGROUND_EVENTS: [&str; 3] = ["SubagentStart", "SubagentStop", "Post
 /// How often work that outlives a Stop is looked at again.
 pub const POLL_MS: i64 = 2000;
 
-/// The processes of a `Held::with_etime` listing taken at `now` (Unix milliseconds); a row that is not
+/// The processes of a `PsSnapshot::with_etime` listing taken at `now` (Unix milliseconds); a row that is not
 /// `pid ppid etime args` is skipped.
 pub(crate) fn snapshot(table: &str, now: i64) -> Vec<Process> {
     table

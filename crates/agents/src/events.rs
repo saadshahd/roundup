@@ -958,9 +958,9 @@ impl Shared {
             );
         };
         let table = match self.ps_rows().await {
-            Ok(held) => Ok(claude_code::background::snapshot(
-                &held.with_etime(),
-                held.at,
+            Ok(snapshot) => Ok(claude_code::background::snapshot(
+                &snapshot.with_etime(),
+                snapshot.at,
             )),
             Err(err) => Err(crate::Error::ProcessTableUnreadable(err)),
         };

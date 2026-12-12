@@ -40,7 +40,7 @@ impl Shared {
         let snapshot = if live.is_empty() {
             String::new()
         } else {
-            match self.ps_rows().await.map(|held| held.with_comm()) {
+            match self.ps_rows().await.map(|snapshot| snapshot.with_comm()) {
                 Ok(table) => table,
                 Err(err) => return log::warn!("agents: cannot read the process table: {err}"),
             }
