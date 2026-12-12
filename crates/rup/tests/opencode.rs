@@ -47,7 +47,10 @@ async fn oa2_an_opencode_agent_starts_through_the_daemon_on_its_own_launch() {
         std::path::Path::new(project_dir)
             .ends_with(std::path::Path::new(&cwd).file_name().unwrap())
     );
-    assert_eq!(argv[1..], [json!("--prompt"), json!("fix it")]);
+    assert_eq!(
+        argv[1..],
+        [json!("--standalone"), json!("--prompt"), json!("fix it")]
+    );
     assert_eq!(launch["env"]["ROUNDUP_AGENT_ID"], node["id"]);
     assert!(launch["env"]["OPENCODE_CONFIG_DIR"].is_null());
     let plugin = launch["config"]["plugin"][0].as_str().unwrap();

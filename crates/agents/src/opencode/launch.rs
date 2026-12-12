@@ -138,6 +138,9 @@ pub(super) fn launch_with(
     let mut argv = vec![
         program.to_string_lossy().into_owned(),
         cwd.to_string_lossy().into_owned(),
+        // OpenCode 2.x otherwise talks to a shared background service that never sees this launch's
+        // `OPENCODE_CONFIG_CONTENT`, so the MCP server and the plugin would not load.
+        "--standalone".to_owned(),
     ];
     if let Some(prompt) = request.prompt {
         argv.extend(["--prompt".to_owned(), prompt.to_owned()]);

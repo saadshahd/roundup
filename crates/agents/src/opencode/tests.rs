@@ -237,7 +237,14 @@ impl Fixture {
 fn oa2_a_start_carries_its_inline_config_agent_id_and_path() {
     let fx = fixture();
     let (argv, env) = launch_with(fx.var(), &fx.request()).unwrap();
-    assert_eq!(argv, [fx.bin.to_string_lossy(), fx.cwd.to_string_lossy()]);
+    assert_eq!(
+        argv,
+        [
+            fx.bin.to_string_lossy(),
+            fx.cwd.to_string_lossy(),
+            "--standalone".into()
+        ]
+    );
     assert_eq!(
         fx.config(&fx.request())["plugin"],
         serde_json::json!([fx.data.join("agents/7.opencode").to_string_lossy()])
@@ -281,7 +288,7 @@ fn oa2_the_opening_prompt_rides_the_argv() {
         ..fx.request()
     };
     let (argv, _) = launch_with(fx.var(), &request).unwrap();
-    assert_eq!(argv[2..], ["--prompt", "fix the bug"]);
+    assert_eq!(argv[3..], ["--prompt", "fix the bug"]);
 }
 
 #[test]
