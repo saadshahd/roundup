@@ -91,16 +91,16 @@ pub fn materialize(data: &Path) -> Result<Plugins, Error> {
         .prefix("q11-plugins-")
         .tempdir_in(data)?;
     bundle::write_and_validate(storage.path(), &source.assets)?;
-    let [hope, hunch, hold, sound, craft, design, structure] =
+    let [hope, hunch, hold, sound, structure, craft, design] =
         PLUGINS.map(|(name, _)| storage.path().join(name));
     let directories = [
         hope,
         hunch,
         hold,
         sound,
+        structure,
         craft,
         design,
-        structure,
         storage.path().join("roundup"),
     ];
     Ok(Plugins {

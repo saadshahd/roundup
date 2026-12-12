@@ -91,9 +91,9 @@ fn q11_every_asset_matches_pinned_provenance_and_source_bytes() {
             "hunch/",
             "hold/",
             "sound/",
+            "structure/",
             "craft/",
             "design/",
-            "structure/",
         ]
         .iter()
         .enumerate()
@@ -103,7 +103,7 @@ fn q11_every_asset_matches_pinned_provenance_and_source_bytes() {
             }
         }
     }
-    assert_eq!(counts, [152, 58, 10, 312, 20, 16, 6]);
+    assert_eq!(counts, [152, 58, 10, 312, 6, 20, 16]);
     assert_eq!(inventory.lines().count(), 576);
 }
 

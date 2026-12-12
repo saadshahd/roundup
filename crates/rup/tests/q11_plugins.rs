@@ -110,9 +110,9 @@ async fn q11_plugins_survive_real_daemon_launch_and_resume() {
             ("hunch", "0.47.0"),
             ("hold", "5.1.0"),
             ("sound", "0.14.0"),
+            ("structure", "0.1.0"),
             ("craft", "0.5.0"),
             ("design", "0.2.0"),
-            ("structure", "0.1.0"),
             ("roundup", "1.0.0"),
         ];
         let wanted = &bundled;
@@ -140,12 +140,7 @@ async fn q11_plugins_survive_real_daemon_launch_and_resume() {
         for (index, skill) in skills.iter().enumerate() {
             // Match the real result before journal truncation can hide a long resumed conversation.
             let call = format!("toolu_q11_{phase}_{index}");
-            let expected = if *skill == "hunch:fly" {
-                // hunch's skills require explicit user invocation; resolving that policy proves loading.
-                "<tool_use_error>Skill hunch:fly cannot be used with Skill tool due to disable-model-invocation.".to_owned()
-            } else {
-                format!("Launching skill: {skill}")
-            };
+            let expected = format!("Launching skill: {skill}");
             until(project.bound(), &format!("{phase} loaded {skill}"), || {
                 model
                     .journal()

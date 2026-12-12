@@ -1,9 +1,9 @@
 # Pinned moo.md plugins (Q11, AY6)
 
-Source: https://github.com/saadshahd/moo.md/tree/910d08f8747ab37999f3c40dbf91f11dd79a46d0
+Source: https://github.com/saadshahd/moo.md/tree/e296e4f2b3da75fcc44b2dcd99d0b5f16d2641b9
 
-hope 15.2.0, hunch 0.47.0, hold 5.1.0, sound 0.14.0, craft 0.5.0, design 0.2.0,
-structure 0.1.0. `moo.json.gz` contains every tracked file
+hope 15.2.0, hunch 0.47.0, hold 5.1.0, sound 0.14.0, structure 0.1.0, craft 0.5.0,
+design 0.2.0. `moo.json.gz` contains every tracked file
 under those seven directories (574), plus the upstream MIT LICENSE. Tests are
 retained too. Every entry preserves its source UTF-8 bytes and Git executable
 mode, and records its Git blob and SHA-256. `inventory.tsv` exposes those records
@@ -28,7 +28,7 @@ materialize(roundup Project data)
     Claude plugin test: actual TypeScript loader
     import claude-code.update + both registration functions and local modules
   Runtime.command(Plugins)                          # each launch
-    recheck every asset; configure every --plugin-dir path and function flag
+    recheck every asset; configure all three --plugin-dir paths and function flag
 ```
 
 Keep Plugins alive for the Agent's lifetime; dropping it deletes its private

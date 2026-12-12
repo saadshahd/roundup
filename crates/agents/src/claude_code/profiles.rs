@@ -24,9 +24,9 @@ static DOOR: Profile = Profile {
         "hunch",
         "hold",
         "sound",
+        "structure",
         "craft",
         "design",
-        "structure",
         "roundup",
     ],
 };
@@ -38,9 +38,9 @@ static SCOUT: Profile = Profile {
         "hunch",
         "hold",
         "sound",
+        "structure",
         "craft",
         "design",
-        "structure",
         "roundup",
     ],
 };
@@ -52,9 +52,9 @@ static AGENT: Profile = Profile {
         "hunch",
         "hold",
         "sound",
+        "structure",
         "craft",
         "design",
-        "structure",
         "roundup",
     ],
 };

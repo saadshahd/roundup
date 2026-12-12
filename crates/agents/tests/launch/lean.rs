@@ -317,9 +317,9 @@ async fn lc5_every_child_gets_the_plugins_and_no_instruction_copy() {
                 "hunch",
                 "hold",
                 "sound",
+                "structure",
                 "craft",
                 "design",
-                "structure",
                 "roundup"
             ]),
             "{row:?}"
@@ -374,25 +374,25 @@ async fn h7200f_every_launch_carries_the_handoff_command() {
 async fn lc5_a_users_installed_plugin_replaces_its_bundled_copy() {
     for (enabled, want) in [
         (
-            json!({"hope@personal":true,"hunch@personal":true,"hold@personal":true,"sound@personal":true}),
-            json!(["craft", "design", "structure", "roundup"]),
+            json!({"hope@personal":true,"hunch@personal":true,"hold@personal":true,"sound@personal":true,"structure@personal":true}),
+            json!(["craft", "design", "roundup"]),
         ),
         (
-            json!({"hope@personal":false,"hunch@personal":false,"hold@personal":false,"sound@personal":false}),
+            json!({"hope@personal":false,"hunch@personal":false,"hold@personal":false,"sound@personal":false,"structure@personal":false}),
             json!([
                 "hope",
                 "hunch",
                 "hold",
                 "sound",
+                "structure",
                 "craft",
                 "design",
-                "structure",
                 "roundup"
             ]),
         ),
         (
-            json!({"hope@personal":true,"hunch@personal":false,"hold@personal":true,"sound@personal":false}),
-            json!(["hunch", "sound", "craft", "design", "structure", "roundup"]),
+            json!({"hope@personal":true,"hunch@personal":false,"hold@personal":true,"sound@personal":false,"structure@personal":false}),
+            json!(["hunch", "sound", "structure", "craft", "design", "roundup"]),
         ),
     ] {
         for (row, role, pair) in lean_children() {
@@ -410,7 +410,8 @@ async fn lc5_a_users_installed_plugin_replaces_its_bundled_copy() {
                     "hope@personal":[{"installPath":install}],
                     "hunch@personal":[{"installPath":install}],
                     "hold@personal":[{"installPath":install}],
-                    "sound@personal":[{"installPath":install}]
+                    "sound@personal":[{"installPath":install}],
+                    "structure@personal":[{"installPath":install}]
                 }})
                 .to_string(),
             );
@@ -497,9 +498,9 @@ async fn lc14_a_door_without_the_intent_skill_starts_and_says_so() {
             "hunch",
             "hold",
             "sound",
+            "structure",
             "craft",
             "design",
-            "structure",
             "roundup"
         ])
     );
