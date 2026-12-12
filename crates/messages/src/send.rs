@@ -267,10 +267,12 @@ impl Messages {
             ))));
             // A quick receiver is still answered with its delivered Message; a slow one, or a sender
             // that hangs up, hands the rest to a spawned task.
-            if let Some(running) = delivery.0.as_mut() {
-                if tokio::time::timeout(SETTLE, running).await.is_ok() {
-                    delivery.0 = None;
-                }
+            let finished = match delivery.0.as_mut() {
+                Some(running) => tokio::time::timeout(SETTLE, running).await.is_ok(),
+                None => true,
+            };
+            if finished {
+                delivery.0 = None;
             }
         }
         let message = if !uses_inbox && message.status == MessageStatus::Pending {
