@@ -11,9 +11,9 @@ use std::path::{Component, Path, PathBuf};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-const PIN: &str = "e296e4f2b3da75fcc44b2dcd99d0b5f16d2641b9";
+const PIN: &str = "b039a00a942f3c88a7d2075d49d463ca1aa7b8da";
 const REPOSITORY: &str = "https://github.com/saadshahd/moo.md";
-const EXPECTED_ASSETS: usize = 575;
+const EXPECTED_ASSETS: usize = 570;
 const PACKED: &[u8] = include_bytes!("../assets/plugins/moo.json.gz");
 const CHECKSUM: &str = include_str!("../assets/plugins/moo.sha256");
 

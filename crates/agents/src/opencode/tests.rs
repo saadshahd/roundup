@@ -247,7 +247,10 @@ fn oa2_a_start_carries_its_inline_config_agent_id_and_path() {
     );
     assert_eq!(
         fx.config(&fx.request())["plugin"],
-        serde_json::json!([fx.data.join("agents/7.opencode").to_string_lossy()])
+        serde_json::json!([
+            fx.data.join("agents/7.opencode").to_string_lossy(),
+            fx.data.join("agents/7.opencode/moo").to_string_lossy()
+        ])
     );
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
     assert_eq!(
@@ -400,6 +403,23 @@ fn oa2_discard_removes_the_config_dir_and_nothing_beside_it() {
     assert!(!fx.data.join("agents/7.opencode").exists());
     assert!(beside.exists());
     discard(&fx.data, "7").unwrap();
+}
+
+#[test]
+fn oa7_a_start_unpacks_moos_plugin_from_the_bundle_and_discard_removes_it() {
+    let fx = fixture();
+    launch_with(fx.var(), &fx.request()).unwrap();
+    let moo = fx.data.join("agents/7.opencode/moo");
+    for file in [
+        "package.json",
+        "opencode/index.ts",
+        "hope/skills/intent/SKILL.md",
+    ] {
+        assert!(moo.join(file).is_file(), "{file}");
+    }
+    launch_with(fx.var(), &fx.request()).unwrap();
+    discard(&fx.data, "7").unwrap();
+    assert!(!moo.exists());
 }
 
 #[test]
