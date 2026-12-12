@@ -1,0 +1,41 @@
+[
+  {
+    "wait": true
+  },
+  {
+    "osc": "7501;state=idle:app=opencode"
+  },
+  {
+    "osc": "7501;state=working:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTEyVDE5OjQ5OjE0LjEyOVo="
+  },
+  {
+    "osc": "7501;state=working:id=ses_00000000000000000000000001:app=opencode:title=TmV3IHNlc3Npb24gLSAyMDI2LTEyLTEyVDE5OjQ5OjE0LjEyOVo="
+  },
+  {
+    "osc": "7501;state=working:app=opencode:title=VG91Y2ggL3RtcC9ybi96ejMudHh0"
+  },
+  {
+    "osc": "7501;state=working:id=ses_00000000000000000000000001:app=opencode:title=VG91Y2ggL3RtcC9ybi96ejMudHh0"
+  },
+  {
+    "osc": "7501;state=blocked:kind=permission:app=opencode:title=VG91Y2ggL3RtcC9ybi96ejMudHh0:msg=UGVybWlzc2lvbiBuZWVkcyBpbnB1dA=="
+  },
+  {
+    "osc": "7501;state=blocked:id=ses_00000000000000000000000001:kind=permission:app=opencode:title=VG91Y2ggL3RtcC9ybi96ejMudHh0:msg=UGVybWlzc2lvbiBuZWVkcyBpbnB1dA=="
+  },
+  {
+    "wait": true
+  },
+  {
+    "osc": "7501;state=working:app=opencode:title=VG91Y2ggL3RtcC9ybi96ejMudHh0"
+  },
+  {
+    "osc": "7501;state=working:id=ses_00000000000000000000000001:app=opencode:title=VG91Y2ggL3RtcC9ybi96ejMudHh0"
+  },
+  {
+    "osc": "7501;state=clear:id=ses_00000000000000000000000001"
+  },
+  {
+    "osc": "7501;state=idle:app=opencode"
+  }
+]

@@ -44,6 +44,23 @@ fn ca3_the_program_status_gives_the_kind() {
 }
 
 #[test]
+fn ca3_a_blocked_report_without_words_is_readable() {
+    let (mut adapter, _) = fold();
+    let folded = adapter.observe(Observation::Program {
+        status: Status {
+            label: String::new(),
+            ..status(Kind::NeedsYou)
+        },
+        blocked: Some(terminal::BlockedKind::Permission),
+    });
+    assert_eq!(kind(&folded), Some(Kind::NeedsYou));
+    assert_eq!(
+        folded.changed.map(|s| s.label),
+        Some("needs permission".into())
+    );
+}
+
+#[test]
 fn ca3_exit_and_stop_fold_as_every_engine_does() {
     let (mut exited, _) = fold();
     assert_eq!(

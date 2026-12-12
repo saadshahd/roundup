@@ -42,6 +42,21 @@ pub(crate) enum ProgramAction {
 pub(crate) type ProgramReader =
     fn(Option<Kind>, bool, Status, Option<terminal::BlockedKind>) -> ProgramAction;
 
+/// A readable label for a `needs-you` report: its own when it has words, else the word for what the
+/// program is blocked on (NY4).
+pub(crate) fn blocked_label(label: String, blocked: Option<terminal::BlockedKind>) -> String {
+    if !label.trim().is_empty() {
+        return label;
+    }
+    match blocked {
+        Some(terminal::BlockedKind::Permission) => "needs permission",
+        Some(terminal::BlockedKind::Question) => "asks a question",
+        Some(terminal::BlockedKind::Auth) => "needs sign-in",
+        None => "needs input",
+    }
+    .to_owned()
+}
+
 struct Deferred {
     at: i64,
     kind: Kind,
@@ -193,7 +208,12 @@ impl ProgramFold {
                         }
                     }
                 } else if self.reader.is_none() {
-                    self.settle(status.kind, status.label, true)
+                    let label = if status.kind == Kind::NeedsYou {
+                        blocked_label(status.label, blocked)
+                    } else {
+                        status.label
+                    };
+                    self.settle(status.kind, label, true)
                 } else {
                     None
                 }
