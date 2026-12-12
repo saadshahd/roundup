@@ -348,6 +348,189 @@ fn sh9_share_accept_is_attested() {
     assert_eq!(share.guests(WS), vec![guest]);
 }
 
+mod sh12 {
+    use std::path::Path;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+
+    use parking_lot::Mutex;
+
+    use super::super::tailcat::{self, Child, Cli, Tailcat, TailcatError};
+
+    #[derive(Default)]
+    struct Log {
+        keys: Mutex<Vec<String>>,
+        serves: Mutex<Vec<String>>,
+        killed: Mutex<Vec<String>>,
+        dead: Mutex<Vec<Arc<AtomicBool>>>,
+        version: Mutex<String>,
+    }
+
+    struct Fake(Arc<Log>);
+
+    struct Kid(Arc<Log>, String, Arc<AtomicBool>);
+
+    impl Child for Kid {
+        fn address(&self) -> &str {
+            "tailcat:full-address"
+        }
+        fn exited(&mut self) -> bool {
+            self.2.load(Ordering::SeqCst)
+        }
+        fn kill(&mut self) {
+            self.0.killed.lock().push(self.1.clone());
+        }
+    }
+
+    impl Cli for Fake {
+        fn version(&self) -> Result<String, String> {
+            Ok(self.0.version.lock().clone())
+        }
+        fn genkey(&self, key: &str, _relay: &str) -> Result<(), String> {
+            self.0.keys.lock().push(key.to_owned());
+            Ok(())
+        }
+        fn delete_key(&self, key: &str) -> Result<(), String> {
+            self.0.keys.lock().retain(|k| k != key);
+            Ok(())
+        }
+        fn serve(&self, key: &str) -> Result<Box<dyn Child>, String> {
+            self.0.serves.lock().push(key.to_owned());
+            let dead = Arc::new(AtomicBool::new(false));
+            self.0.dead.lock().push(Arc::clone(&dead));
+            Ok(Box::new(Kid(Arc::clone(&self.0), key.to_owned(), dead)))
+        }
+    }
+
+    fn tailcat() -> (Tailcat, Arc<Log>, Arc<AtomicI64>) {
+        let log = Arc::new(Log::default());
+        *log.version.lock() = "tailcat v0.8.0".into();
+        let now = Arc::new(AtomicI64::new(0));
+        let clock = Arc::clone(&now);
+        let t = Tailcat::new(
+            Arc::new(Fake(Arc::clone(&log))),
+            Arc::new(move || clock.load(Ordering::SeqCst)),
+        );
+        (t, log, now)
+    }
+
+    #[test]
+    fn sh12_a_wrong_tailcat_version_is_refused() {
+        let (t, log, _) = tailcat();
+        let cli = Fake(Arc::clone(&log));
+        assert_eq!(tailcat::check(&cli), Ok(()));
+        *log.version.lock() = "tailcat v0.9.1".into();
+        assert_eq!(
+            tailcat::check(&cli),
+            Err(TailcatError::Version {
+                found: "v0.9.1".into()
+            })
+        );
+        assert!(t.start("ws-1", "").is_err());
+        assert!(log.serves.lock().is_empty());
+    }
+
+    #[test]
+    fn sh12_one_child_serves_a_shared_workstream() {
+        let (t, log, _) = tailcat();
+        assert!(t.serving().is_empty());
+        let first = t.start("ws-1", "").unwrap();
+        assert_eq!(t.start("ws-1", "").unwrap(), first);
+        assert_eq!(log.serves.lock().len(), 1);
+        assert_eq!(t.serving(), vec!["ws-1".to_owned()]);
+        let args = tailcat::serve_args("roundup-ws-1");
+        assert!(args.contains(&"--full-address".to_owned()));
+        assert_eq!(args[args.len() - 3..], ["--", "rup", "share-pipe"]);
+        assert_eq!(tailcat::genkey_args("k", "")[2], "--region=auto");
+        assert_eq!(
+            tailcat::genkey_args("k", "https://derp.example.com:443/")[2],
+            "--region=derp.example.com"
+        );
+    }
+
+    #[test]
+    fn sh12_an_exited_child_restarts_with_backoff() {
+        let (t, log, now) = tailcat();
+        t.start("ws-1", "").unwrap();
+        t.supervise();
+        assert_eq!(log.serves.lock().len(), 1);
+        log.dead.lock()[0].store(true, Ordering::SeqCst);
+        t.supervise();
+        assert_eq!(log.serves.lock().len(), 1, "waits out the first backoff");
+        now.store(1_000, Ordering::SeqCst);
+        t.supervise();
+        assert_eq!(log.serves.lock().len(), 2);
+        log.dead.lock()[1].store(true, Ordering::SeqCst);
+        now.store(1_500, Ordering::SeqCst);
+        t.supervise();
+        now.store(2_500, Ordering::SeqCst);
+        t.supervise();
+        assert_eq!(log.serves.lock().len(), 2, "the second wait is longer");
+        now.store(3_500, Ordering::SeqCst);
+        t.supervise();
+        assert_eq!(log.serves.lock().len(), 3);
+    }
+
+    #[test]
+    fn sh12_stop_kills_the_child_and_deletes_the_key() {
+        let (t, log, _) = tailcat();
+        t.start("ws-1", "").unwrap();
+        t.start("ws-2", "").unwrap();
+        t.stop("ws-1");
+        assert_eq!(*log.killed.lock(), vec!["roundup-ws-1".to_owned()]);
+        assert_eq!(*log.keys.lock(), vec!["roundup-ws-2".to_owned()]);
+        assert_eq!(t.serving(), vec!["ws-2".to_owned()]);
+    }
+
+    #[test]
+    fn sh12_share_start_and_stop_drive_the_child() {
+        let (t, log, _) = tailcat();
+        let t = Arc::new(t);
+        let share = super::super::Share::new(
+            "owner".into(),
+            Arc::new(|| 1_000),
+            Arc::new(super::super::Gh),
+        )
+        .with_tailcat(Arc::clone(&t));
+        let link = share.start("ws-1").unwrap();
+        assert!(link.address.starts_with("tailcat:full-address/"));
+        assert_eq!(t.serving(), vec!["ws-1".to_owned()]);
+        share.stop("ws-1");
+        assert!(t.serving().is_empty());
+        assert!(log.keys.lock().is_empty());
+        *log.version.lock() = "tailcat v0.9.1".into();
+        assert!(share.start("ws-2").is_err());
+    }
+
+    fn sources(dir: &Path, out: &mut Vec<String>) {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() {
+                if name != "phone" && name != "tests" {
+                    sources(&path, out);
+                }
+            } else if name.ends_with(".rs") && !name.ends_with("tests.rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                let live = text.split("#[cfg(test)]").next().unwrap_or("");
+                if live.contains("TcpListener") || live.contains("UdpSocket") {
+                    out.push(path.display().to_string());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sh12_rupd_opens_no_other_listener() {
+        let mut found = Vec::new();
+        sources(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut found,
+        );
+        assert_eq!(found, Vec::<String>::new());
+    }
+}
+
 fn broken_random(_: &mut [u8]) -> Result<(), getrandom::Error> {
     Err(getrandom::Error::UNSUPPORTED)
 }

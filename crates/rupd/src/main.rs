@@ -82,6 +82,34 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         }
     });
 
+    // A build without the sidecar (a dev run) shares nothing; a sidecar of another version stops rupd.
+    let sidecar = std::env::current_exe()
+        .ok()
+        .and_then(|exe| rupd::share::tailcat::Binary::beside(&exe));
+    match sidecar {
+        Some(binary) => {
+            if let Err(err) = rupd::share::tailcat::check(&binary) {
+                let _ = writeln!(io::stderr(), "rupd: refusing to start: {err}");
+                std::process::exit(1)
+            }
+            let tailcat = Arc::new(rupd::share::tailcat::Tailcat::new(
+                Arc::new(binary),
+                Arc::new(provenance::now_ms),
+            ));
+            tokio::spawn(async move {
+                let mut every = tokio::time::interval(Duration::from_secs(1));
+                loop {
+                    every.tick().await;
+                    let tailcat = Arc::clone(&tailcat);
+                    drop(tokio::task::spawn_blocking(move || tailcat.supervise()).await);
+                }
+            });
+        }
+        None => {
+            let _ = writeln!(io::stderr(), "rupd: no tailcat beside rupd, sharing is off");
+        }
+    }
+
     let path = rpc::socket_path()?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;

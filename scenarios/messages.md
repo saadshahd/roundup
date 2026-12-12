@@ -343,3 +343,13 @@ Regression checks on `origin/main`:
 2. `crates/messages/src/digest.rs`, `b19_the_envelope_has_exactly_five_fields_and_leaves_out_terminal_output` and `b20_forbidden_not_found_and_conflict`: envelope isolation and rejection codes.
 3. `crates/messages/src/tests/b_push_tests.rs`, `b34_two_pushes_of_one_child_are_one_entry_with_the_newest` and `b34_folding_loses_no_count_in_a_burst_of_100_changes`: folding and weight conservation.
 5. `crates/messages/src/lib.rs`, `m14_an_agent_never_replaces_a_route_the_user_set`: user-set Route authority remains unchanged.
+
+**B9724 a send answers when the Message is stored, not when it is delivered.** Found by an Agent's report (#9724): a child's `message_send` to its Door ended in an MCP timeout though the Door received the whole Message, so the child ended unsure of delivery. Ownership: `crates/messages/src/send.rs`, tests in `crates/messages/src/tests/` and `crates/rup/tests/mcp.rs`. No Message, Route or Contract field changes; M1 to M10 hold, and B2's pending-until-idle rule is unchanged.
+
+Given a receiver that takes a long time to answer a resume or a nudge (a Door whose Terminal is mid-turn, or a Job ended idle that `agent.resume` must restart), when its child calls `message_send {to, kind, body}` through `rup mcp <child-id>`, then (a) the call returns the stored Message, its `status` `pending` or `delivered` as B2 says, within `CALL_TIMEOUT` minus a margin and without waiting on the resume or the nudge, which finish after the answer and still deliver the Message once (`b9724_a_send_answers_before_the_receivers_resume_finishes` in `crates/messages/src/tests/`, a receiver whose resume holds past `CALL_TIMEOUT` on the fake clock); (b) a plain-text report sent so reaches the Door as one Message with the full body, and the sender's call is not an MCP error result (`b9724_a_send_to_a_slow_door_is_not_an_error` in `crates/rup/tests/mcp.rs`, a real Daemon and a Door whose Terminal does not answer for longer than `CALL_TIMEOUT`); (c) a send that fails still returns its error, so a refusal (B1, B3) is never read as success (`b9724_a_refused_send_still_fails`).
+
+`message_report` keeps needing a published deliverable; this scenario orders no change to it (policy).
+
+**Checks on main.** 1. `crates/messages/src/send.rs`, `send_message_with` holds the resume and `nudge` awaits after the insert. 2. `crates/rup/src/mcp.rs`, `CALL_TIMEOUT` is the shim's bound. 3. `scenarios/mcp.md`, heading M5159a is the timeout error this removes for a delivered send.
+
+Observer (policy): `cargo nextest run -p messages -p rup`; exit 0 means every then-clause holds, exit 1 names the failing test. No real Claude or Mac observation is required; the user reports whether a child still ends in doubt.

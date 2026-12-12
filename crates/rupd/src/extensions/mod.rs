@@ -21,7 +21,7 @@ mod record;
 mod settings;
 mod skills;
 mod store;
-mod supervise;
+pub(crate) mod supervise;
 #[cfg(test)]
 mod tests;
 mod todo_frame;

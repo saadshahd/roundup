@@ -23,7 +23,7 @@ const MAX_WAIT: Duration = Duration::from_secs(30);
 /// An Extension that ran this long counts as healthy: its next exit is a first one again.
 const HEALTHY: Duration = Duration::from_secs(60);
 
-fn waits() -> ExponentialBackoff {
+pub(crate) fn waits() -> ExponentialBackoff {
     ExponentialBuilder::default()
         .with_min_delay(FIRST_WAIT)
         .with_factor(2.0)
@@ -34,7 +34,7 @@ fn waits() -> ExponentialBackoff {
 
 /// The wait after an exit that came `ran` after the last start: a healthy run starts the waits
 /// over.
-fn next_wait(backoff: &mut ExponentialBackoff, ran: Duration) -> Duration {
+pub(crate) fn next_wait(backoff: &mut ExponentialBackoff, ran: Duration) -> Duration {
     if ran >= HEALTHY {
         *backoff = waits();
     }
