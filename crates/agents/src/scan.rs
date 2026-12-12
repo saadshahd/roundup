@@ -3,7 +3,6 @@
 //! process table once per scan and prevents nothing.
 
 use std::path::Path;
-use std::process::Stdio;
 
 use contracts::agent::Stray;
 
@@ -17,19 +16,6 @@ struct Row<'a> {
     ppid: u32,
     comm: &'a str,
     args: &'a str,
-}
-
-/// The process table as `ps` prints it, which macOS and Linux both do.
-pub(crate) fn read_table() -> std::io::Result<String> {
-    let out = rpc::busy::output(
-        rpc::busy::command("ps")
-            .args(["-ax", "-ww", "-o", "pid=,ppid=,comm=,args="])
-            .stderr(Stdio::null()),
-    )?;
-    if !out.status.success() {
-        return Err(std::io::Error::other(format!("ps exited {}", out.status)));
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
 /// A topology belongs to the borrowed snapshot; only published Strays outlive it.

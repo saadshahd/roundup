@@ -165,6 +165,8 @@ pub struct Daemon {
     queue: Arc<queue::Memory>,
     /// SH14: the Guests the owner accepted; a Guest call is served only while its row is here.
     guests: route::guest::GuestRoster,
+    /// SH18: the Knocks this Mac opened as a Guest.
+    opened: share::guest::open::Opened,
     /// SH12: the Share of this Daemon; unset in a build without the Tailcat sidecar.
     share: std::sync::OnceLock<Arc<share::Share>>,
     auto: auto::Auto,
@@ -300,6 +302,9 @@ pub struct Conn {
     guest: Option<route::guest::Session>,
     /// H21: the pid of the process on the other end, as the OS reports it.
     peer: Option<u32>,
+    /// SH13: the Tailcat node key `rup share-pipe` named in its first line; such a connection
+    /// serves `share.knock` and `share.prove` until it joins.
+    peer_key: Option<String>,
     events: mpsc::UnboundedSender<Frame>,
     /// X14: where this connection's selected Terminal output goes; `None` for a call with no socket.
     output: Option<output::Port>,

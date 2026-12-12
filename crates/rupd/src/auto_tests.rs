@@ -396,6 +396,7 @@ pub(crate) async fn as_door(daemon: &Daemon, home: &str, method: &str, params: V
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -504,6 +505,7 @@ async fn a3308_an_idle_auto_workstream_cannot_start_over_the_cap() {
             parent: None,
         },
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };

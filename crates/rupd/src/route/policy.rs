@@ -131,6 +131,11 @@ const PLAIN: Policy = Policy {
     settles: false,
 };
 
+/// Whether a person who has not joined yet may call `method`.
+pub(crate) fn open_to_unjoined(method: &str) -> bool {
+    matches!(method, "share.knock" | "share.prove")
+}
+
 /// The row of `method`, or `None` for a name the Daemon does not serve.
 pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
     TABLE
@@ -327,14 +332,20 @@ static TABLE: &[(&str, Policy)] = &[
     ("route.set", Policy { gate: Gate::RouteSet, inputs: Inputs::RouteSet, ..PLAIN }),
     ("search.find", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("share.accept", Policy { actor: Actor::Caller, gate: Gate::Attested, ..PLAIN }),
+    ("share.copy", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("share.deny", Policy { actor: Actor::Caller, gate: Gate::Attested, ..PLAIN }),
+    ("share.edit", Policy { gate: Gate::UserOnly, ..PLAIN }),
+    ("share.knock", Policy { actor: Actor::Caller, gate: Gate::None, ..PLAIN }),
     ("share.knocks", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
+    ("share.open", Policy { gate: Gate::UserOnly, ..PLAIN }),
+    ("share.prove", Policy { actor: Actor::Caller, gate: Gate::None, ..PLAIN }),
     ("share.relay", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("share.remove", Policy { actor: Actor::Caller, gate: Gate::Attested, ..PLAIN }),
     ("share.revoke", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("share.setRelay", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("share.start", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("share.stop", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
+    ("share.withdraw", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("shortcuts.export", PLAIN),
     ("terminal.catchUp", Policy { actor: Actor::Caller, ..PLAIN }),
     ("terminal.close", Policy { observed: true, gate: Gate::Terminal, ..PLAIN }),

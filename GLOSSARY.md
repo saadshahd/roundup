@@ -362,6 +362,9 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Knock (`Knock`, `share.knock`, `share.prove`: a person's request through a Share link, proving their GitHub login with an ssh key GitHub lists) | Knock | invite |
 | Knock words (`KnockWords`: the 4 words both screens show, which the owner compares before accepting) | Compare 4 words | — |
 | Guest (`ActorKind::Guest`: an accepted person, named by GitHub login, whose Agents run on their own Mac and login) | same | collaborator, member |
+| Open (`Opened`, `OpenKnock`, `OpenState`, `share.open`, `share.withdraw`: a Guest's own Knock through a Share link on their Mac, which `share.withdraw` ends while it waits) | Join | invite |
+| Shared copy (`ShareCopy`, `share.copy`: the joined Guest's copy as last pushed, the time it arrived and whether the Link to the owner's Mac is up) | Shared Workstream | — |
+| Guest edit (`share.edit`, `EditParams`, `Edited`: a Guest's Pad, Todo or Message call, made on the owner's Mac under the Guest's login, failing with the owner's Mac unreachable when the Link ended) | Edit | — |
 | Guest Agent row (`GuestAgent`, `share.agents`: an owner's or Guest's Agent as a Guest sees it, with name, status, GitHub login and Mac name, and no Terminal) | Agents row | collaborator, member |
 | Spool (`rup`'s `spool`, `~/.rupq/spool`) | same | — |
 | Away (a Machine's `away`) | away | — |

@@ -202,8 +202,17 @@ import type { TodoUpdateParams as project_TodoUpdateParams } from "./project/Tod
 import type { FindParams as search_FindParams } from "./search/FindParams";
 import type { Found as search_Found } from "./search/Found";
 import type { DecideParams as share_DecideParams } from "./share/DecideParams";
+import type { EditParams as share_EditParams } from "./share/EditParams";
+import type { Edited as share_Edited } from "./share/Edited";
+import type { Knock as share_Knock } from "./share/Knock";
+import type { KnockChallenge as share_KnockChallenge } from "./share/KnockChallenge";
+import type { KnockParams as share_KnockParams } from "./share/KnockParams";
 import type { Knocks as share_Knocks } from "./share/Knocks";
+import type { OpenKnock as share_OpenKnock } from "./share/OpenKnock";
+import type { OpenParams as share_OpenParams } from "./share/OpenParams";
+import type { ProveParams as share_ProveParams } from "./share/ProveParams";
 import type { RemoveGuestParams as share_RemoveGuestParams } from "./share/RemoveGuestParams";
+import type { ShareCopy as share_ShareCopy } from "./share/ShareCopy";
 import type { ShareLink as share_ShareLink } from "./share/ShareLink";
 import type { ShareParams as share_ShareParams } from "./share/ShareParams";
 import type { ShareRelay as share_ShareRelay } from "./share/ShareRelay";
@@ -407,6 +416,8 @@ export type RpcMethods = {
   "share.stop": { params: share_ShareParams; result: null };
   "share.revoke": { params: share_ShareParams; result: null };
   "share.knocks": { params: share_ShareParams; result: share_Knocks };
+  "share.knock": { params: share_KnockParams; result: share_KnockChallenge };
+  "share.prove": { params: share_ProveParams; result: share_Knock };
   "share.accept": { params: share_DecideParams; result: null };
   "share.deny": { params: share_DecideParams; result: null };
   "share.remove": { params: share_RemoveGuestParams; result: null };
@@ -422,6 +433,10 @@ export type RpcMethods = {
   "extension.capabilities": { params: null; result: extension_ExtensionCapabilities[] };
   "panel.click": { params: extension_PanelClick; result: null };
   "panel.read": { params: extension_PanelRead; result: extension_CurrentPanel };
+  "share.open": { params: share_OpenParams; result: share_OpenKnock };
+  "share.withdraw": { params: share_OpenParams; result: share_OpenKnock };
+  "share.copy": { params: share_OpenParams; result: share_ShareCopy };
+  "share.edit": { params: share_EditParams; result: share_Edited };
   "phone.state": { params: null; result: phone_PhoneSwitch };
   "phone.setOn": { params: phone_PhoneSwitch; result: null };
   "phone.add": { params: null; result: phone_PhoneAdd };

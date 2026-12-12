@@ -1,7 +1,7 @@
 //! SH1: sharing one Workstream with Guests. The owner's App calls `share.start`, `share.revoke`,
 //! `share.stop`, `share.knocks`, `share.accept`, `share.deny` and `share.remove`; a person with the
-//! Share link calls `share.knock` and `share.prove`; a Guest calls `share.join`, `share.agents`
-//! and `share.open`.
+//! Share link calls `share.knock` and `share.prove`; a Guest's own App calls `share.open`, `share.withdraw`,
+//! `share.copy` and `share.edit`; a Guest's Daemon calls `share.join` and `share.agents`.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -97,6 +97,10 @@ pub struct KnockParams {
 pub struct KnockChallenge {
     pub knock: String,
     pub nonce: String,
+    /// The shared Workstream's id, which the signed message names.
+    pub workstream: String,
+    /// The owner's key, which the signed message names.
+    pub owner_key: String,
 }
 
 /// `share.prove`: the signature of the nonce and the GitHub login it claims.
@@ -145,4 +149,61 @@ pub struct ShareSnapshot {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct OpenParams {
     pub link: String,
+}
+
+/// `share.edit`: one Pad, Todo or Message call a Guest's App makes on the owner's Mac through `link`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct EditParams {
+    pub link: String,
+    /// The owner's method: `pad.*`, `todo.*` or `message.send`.
+    pub method: String,
+    #[specta(type = specta_typescript::Unknown)]
+    pub params: serde_json::Value,
+}
+
+/// What `share.edit` answers: the owner's Daemon's own result for the call.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct Edited {
+    #[specta(type = specta_typescript::Unknown)]
+    pub result: serde_json::Value,
+}
+
+/// Where a Guest's Knock stands on their own Mac.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum OpenState {
+    /// Finding the GitHub login and ssh key, dialling the owner's Mac and proving the login.
+    Proving,
+    /// Proved; waits for the owner to compare the Knock words and decide.
+    Waiting,
+    Accepted,
+    Denied,
+    Cancelled,
+    /// The Knock could not go on; `cause` says why.
+    Failed,
+}
+
+/// What `share.open` and `share.withdraw` answer: the Guest's Knock through one Share link.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct OpenKnock {
+    pub link: String,
+    /// The ssh public key that signed the proof; `None` until one is chosen.
+    pub key: Option<String>,
+    /// The 4 words both screens show; `None` until the proof is sent.
+    pub words: Option<Vec<String>>,
+    pub state: OpenState,
+    /// Why the Knock is denied, cancelled or failed.
+    pub cause: Option<String>,
+}
+
+/// What `share.copy` answers: the joined Guest's copy of the shared Workstream, as last pushed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct ShareCopy {
+    /// Each Agent row names the Mac it runs on.
+    pub snapshot: ShareSnapshot,
+    /// Milliseconds since the Unix epoch, on this Mac's clock, when the owner's last push arrived.
+    #[specta(type = specta_typescript::Number)]
+    pub at: i64,
+    /// Whether the Link to the owner's Mac is up.
+    pub up: bool,
 }
