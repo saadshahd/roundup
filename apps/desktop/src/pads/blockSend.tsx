@@ -14,7 +14,8 @@ export type BlockSource = { name: string; home: string | null; pad?: true };
 /** PK10: the line under a block's controls. */
 export type Delivery =
   | { kind: "idle" }
-  | { kind: "sending" | "sent"; to: string }
+  | { kind: "sending"; to: string }
+  | { kind: "sent"; to: string; clear?: { text: string; retry: () => void } }
   | { kind: "failed"; text: string; retry: () => void }
   | { kind: "nobody" };
 
@@ -29,8 +30,10 @@ export const DeliveryLine = (props: { delivery: Delivery }) => {
     const delivery = props.delivery;
 
     switch (delivery.kind) {
-      case "sending":
-      case "sent": return { text: copy.sentTo(delivery.to) };
+      case "sending": return { text: copy.sentTo(delivery.to) };
+      case "sent": return delivery.clear
+        ? { text: `${copy.sentTo(delivery.to)}. ${copy.notCleared(delivery.clear.text)}`, retry: delivery.clear.retry }
+        : { text: copy.sentTo(delivery.to) };
       case "failed": return { text: copy.notSent(delivery.text), retry: delivery.retry };
       case "nobody": return { text: copy.notSent(copy.noAgentToSendTo) };
       case "idle": return null;
@@ -74,18 +77,36 @@ export const useBlockSend = (source: () => BlockSource | undefined): BlockSend =
 
     const body = copy.sentBody(text, source()?.name ?? "");
 
+    const clear = async (turnAtSend: number) => {
+      const owner = source();
+
+      if (!owner?.pad) return;
+
+      const cleared = await reply(() => connected.app.rpc("pad.need", { name: owner.name, kind: null }));
+
+      if (turnAtSend !== turn) return;
+
+      show(cleared.kind === "ok"
+        ? { kind: "sent", to: door.name }
+        : { kind: "sent", to: door.name, clear: { text: cleared.text, retry: () => void clear(turnAtSend) } });
+    };
+
     const send = async () => {
       const current = ++turn;
 
       show({ kind: "sending", to: door.name });
       const result = await reply(() => connected.app.rpc("message.send", { to: door.id, kind: "note", body, replyTo: null }));
 
-      if (current === turn) show(result.kind === "ok" ? { kind: "sent", to: door.name } : { kind: "failed", text: result.text, retry: () => void send() });
+      if (current !== turn) return;
 
-      const owner = source();
+      if (result.kind !== "ok") {
+        show({ kind: "failed", text: result.text, retry: () => void send() });
 
-      // The pick is delivered; a need that fails to clear stays for the next read, and Retry never resends.
-      if (result.kind === "ok" && owner?.pad) await reply(() => connected.app.rpc("pad.need", { name: owner.name, kind: null }));
+        return;
+      }
+
+      show({ kind: "sent", to: door.name });
+      await clear(current);
     };
 
     void send();
