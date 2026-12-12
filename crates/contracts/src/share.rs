@@ -33,6 +33,12 @@ pub struct ShareParams {
     pub workstream: String,
 }
 
+/// `share.relay` and `share.setRelay`: the relay URL of Settings → Sharing; empty means Tailscale's free relays.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct ShareRelay {
+    pub relay: String,
+}
+
 /// Where a Knock stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "kebab-case")]

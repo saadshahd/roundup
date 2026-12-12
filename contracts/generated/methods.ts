@@ -200,6 +200,10 @@ import type { TodoAssignParams as project_TodoAssignParams } from "./project/Tod
 import type { TodoUpdateParams as project_TodoUpdateParams } from "./project/TodoUpdateParams";
 import type { FindParams as search_FindParams } from "./search/FindParams";
 import type { Found as search_Found } from "./search/Found";
+import type { ShareLink as share_ShareLink } from "./share/ShareLink";
+import type { ShareParams as share_ShareParams } from "./share/ShareParams";
+import type { ShareRelay as share_ShareRelay } from "./share/ShareRelay";
+import type { StartShareParams as share_StartShareParams } from "./share/StartShareParams";
 import type { CatchUp as terminal_CatchUp } from "./terminal/CatchUp";
 import type { CatchUpParams as terminal_CatchUpParams } from "./terminal/CatchUpParams";
 import type { MeasureParams as terminal_MeasureParams } from "./terminal/MeasureParams";
@@ -394,6 +398,10 @@ export type RpcMethods = {
   "ask.pick": { params: ask_PickParams; result: ask_Ask };
   "daemon.getNaming": { params: null; result: project_NamingSettings };
   "daemon.setNaming": { params: project_NamingSettings; result: null };
+  "share.start": { params: share_StartShareParams; result: share_ShareLink };
+  "share.stop": { params: share_ShareParams; result: null };
+  "share.relay": { params: null; result: share_ShareRelay };
+  "share.setRelay": { params: share_ShareRelay; result: null };
   "extension.approve": { params: extension_ApproveParams; result: null };
   "extension.restart": { params: extension_SupervisionParams; result: null };
   "extension.start": { params: extension_SupervisionParams; result: null };
