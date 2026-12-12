@@ -250,6 +250,28 @@ fn oa2_a_start_carries_its_config_dir_agent_id_and_path() {
 }
 
 #[test]
+fn oa2_the_users_cli_config_rides_into_the_agents_config_dir_and_goes_when_theirs_does() {
+    let fx = fixture();
+    let home = fx.data.parent().unwrap().join("home");
+    let theirs = home.join(".config/opencode");
+    std::fs::create_dir_all(&theirs).unwrap();
+    std::fs::write(theirs.join("cli.json"), r#"{"debug":{"devtools":true}}"#).unwrap();
+    let var = |name: &str| match name {
+        "HOME" => Some(home.clone().into()),
+        _ => (fx.var())(name),
+    };
+    let ours = fx.data.join("agents/7.opencode/cli.json");
+    launch_with(var, &fx.request()).unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&ours).unwrap(),
+        r#"{"debug":{"devtools":true}}"#
+    );
+    std::fs::remove_file(theirs.join("cli.json")).unwrap();
+    launch_with(var, &fx.request()).unwrap();
+    assert!(!ours.exists());
+}
+
+#[test]
 fn amg7_a_opencode_launch_marks_the_agent_with_the_daemons_socket() {
     let fx = fixture();
     let (_, env) = launch_with(fx.var(), &fx.request()).unwrap();

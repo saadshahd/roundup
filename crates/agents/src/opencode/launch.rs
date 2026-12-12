@@ -11,6 +11,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 const BIN_VARIABLE: &str = "ROUNDUP_OPENCODE_BIN";
+const CLI_CONFIG: &str = "cli.json";
 
 /// One launch of an Agent's OpenCode.
 #[derive(Clone, Copy)]
@@ -126,6 +127,7 @@ pub(super) fn launch_with(
     std::fs::create_dir_all(&dir).map_err(RpcError::internal)?;
     replace_file(&dir.join("opencode.json"), &Value::Object(config)).map_err(RpcError::internal)?;
     replace_text(&plugins.join("roundup.js"), &plugin).map_err(RpcError::internal)?;
+    carry_cli_config(&var, &dir)?;
     let mut argv = vec![
         program.to_string_lossy().into_owned(),
         cwd.to_string_lossy().into_owned(),
@@ -152,6 +154,33 @@ pub(super) fn launch_with(
         );
     }
     Ok((argv, env))
+}
+
+/// OpenCode reads `cli.json` (its TUI's devtools bar, debug and experimental flags) only from the
+/// config dir, so the per-Agent dir that replaces the user's own would drop it and the Agent's
+/// TUI would differ from the one the user runs in a shell. Copy the user's file in at each
+/// launch; with none, leave none behind.
+fn carry_cli_config(var: &impl Fn(&str) -> Option<OsString>, dir: &Path) -> Result<(), RpcError> {
+    let theirs = var("XDG_CONFIG_HOME")
+        .filter(|base| !base.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| {
+            var("HOME")
+                .filter(|home| !home.is_empty())
+                .map(|home| PathBuf::from(home).join(".config"))
+        })
+        .map(|base| base.join("opencode").join(CLI_CONFIG));
+    let ours = dir.join(CLI_CONFIG);
+    match theirs.map(std::fs::read_to_string) {
+        Some(Ok(text)) => replace_text(&ours, &text).map_err(RpcError::internal),
+        Some(Err(err)) if err.kind() != std::io::ErrorKind::NotFound => Err(RpcError::internal(
+            format!("OpenCode's {CLI_CONFIG} is unreadable: {err}"),
+        )),
+        _ => match std::fs::remove_file(&ours) {
+            Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(RpcError::internal(err)),
+            _ => Ok(()),
+        },
+    }
 }
 
 /// A9254c: zero-dependency OpenCode plugin that pipes `chat.message` to `rup signal` so the
