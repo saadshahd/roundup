@@ -71,7 +71,7 @@ export const copy = {
   installingCoreOn: (host: string) => `Installing herdr-core on ${host}…`,
   installCoreFailed: (host: string, cause: string) => cause === "" ? `Could not install on ${host}.` : `Could not install on ${host}: ${cause}`,
   coreNotOnPath: (host: string) => `herdr-core is installed on ${host} but ssh cannot find it.`,
-  cancel: "Cancel",
+  cancel: sharedCopy.cancel,
   retry: sharedCopy.retry,
   machineFailures: {
     name_taken: (name: string) => `Another machine already uses the name ${name}. Pick a different name.`,

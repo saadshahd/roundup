@@ -174,6 +174,7 @@ export const copy = {
   copying: "Copying…",
   removing: "Removing…",
   starting: "Starting…",
+  cancel: "Cancel",
   resuming: "Resuming…",
   restoring: "Restoring…",
   discarding: "Discarding…",
