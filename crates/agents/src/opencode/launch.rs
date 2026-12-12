@@ -129,8 +129,11 @@ pub(super) fn launch_with(
         );
     }
     std::fs::create_dir_all(&dir).map_err(RpcError::internal)?;
-    replace_file(&dir.join("package.json"), &json!({"name": "roundup-signal", "type": "module", "main": "index.js"}))
-        .map_err(RpcError::internal)?;
+    replace_file(
+        &dir.join("package.json"),
+        &json!({"name": "roundup-signal", "type": "module", "main": "index.js"}),
+    )
+    .map_err(RpcError::internal)?;
     replace_text(&dir.join("index.js"), &plugin).map_err(RpcError::internal)?;
     let mut argv = vec![
         program.to_string_lossy().into_owned(),
