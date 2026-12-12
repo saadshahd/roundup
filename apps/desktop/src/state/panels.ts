@@ -30,9 +30,6 @@ export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "su
   const [panels, setPanels] = createSignal<Readonly<Record<string, CurrentPanel>>>({});
   const [picked, setPicked] = createSignal<Readonly<Record<string, string>>>({});
   const [asking, setAsking] = createSignal<{ mode: string; item: string } | null>(null);
-  const [filling, setFilling] = createSignal<{ text: string } | null>(null);
-  // The text the newest pick put in the Ask bar; kept here, not in the bar, so it outlives the bar's own mount.
-  let placed = "";
   const asked = new Set<string>();
 
   const read = async (dir: string): Promise<void> => {
@@ -84,13 +81,6 @@ export const createPanels = (app: Pick<AppSeam, "rpc">, events: Pick<Events, "su
     asking,
     askOn: (mode: string, item: string) => { setAsking({ mode, item }); },
     spendAsk: () => { setAsking(null); },
-    /** PK3: the newest pick; the Ask bar opens holding its text. Each pick is a new value, and it applies once: `spendFill` clears it. */
-    filling,
-    fillAsk: (text: string) => { setFilling({ text }); },
-    spendFill: () => { setFilling(null); },
-    /** PK3: the text the newest pick put in the Ask bar, or "" once it is sent or dismissed; the next pick replaces it. */
-    placedFill: () => placed,
-    placeFill: (text: string) => { placed = text; },
     choose: (dir: string, id: string) => { setPicked(all => ({ ...all, [dir]: id })); },
     /** ↑ and ↓: App state only; nothing is sent to the Extension. */
     move: (dir: string, step: 1 | -1) => {

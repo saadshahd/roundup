@@ -49,7 +49,6 @@ impl GuestRoster {
 
 impl Daemon {
     /// `share.accept` records the Guest here.
-    #[cfg_attr(not(test), expect(dead_code, reason = "#9673's share module calls it"))]
     pub(crate) fn admit_guest(&self, workstream: &str, login: &str, nodekey: &str) {
         self.guests.0.lock().insert(
             (workstream.to_owned(), login.to_ascii_lowercase()),
@@ -58,7 +57,6 @@ impl Daemon {
     }
 
     /// `share.remove` and `share.stop` end the Guest's row; their next call is refused.
-    #[cfg_attr(not(test), expect(dead_code, reason = "#9673's share module calls it"))]
     pub(crate) fn remove_guest(&self, workstream: &str, login: &str) {
         self.guests
             .0

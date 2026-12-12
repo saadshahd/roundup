@@ -1,0 +1,88 @@
+import { render } from "@solidjs/web";
+import { createSignal, Show, useContext } from "solid-js";
+import { reply } from "../changes/notes";
+import { Icon } from "../ink/Icon";
+import { ConnectedProjectContext } from "../state/connectedProject";
+import { isDoor } from "../state/doorNode";
+import { IconButton } from "../ui/IconButton";
+import { copy } from "./copy";
+import "./blockSend.css";
+
+/** PK10: what the Pad or Todo holding a block is, to word the Message and to find its Home. */
+export type BlockSource = { name: string; home: string | null };
+
+/** PK10: the line under a block's controls. */
+export type Delivery =
+  | { kind: "idle" }
+  | { kind: "sending" | "sent"; to: string }
+  | { kind: "failed"; text: string; retry: () => void }
+  | { kind: "nobody" };
+
+export type ShowDelivery = (delivery: Delivery) => void;
+
+/** PK10: a block's one send; `text` is the Message without its ` in “<name>”`. */
+export type BlockSend = (agent: string | null, text: string, show: ShowDelivery) => void;
+
+/** PK10: a block's delivery line and the setter that drives it; the space is kept when idle (P17.G5). */
+export const DeliveryLine = (props: { delivery: Delivery }) => {
+  const line = () => {
+    const delivery = props.delivery;
+
+    switch (delivery.kind) {
+      case "sending":
+      case "sent": return { text: copy.sentTo(delivery.to) };
+      case "failed": return { text: copy.notSent(delivery.text), retry: delivery.retry };
+      case "nobody": return { text: copy.notSent(copy.noAgentToSendTo) };
+      case "idle": return null;
+    }
+  };
+
+  return (
+    <p class="block-delivery" role="status">
+      <Show when={line()}>{(shown) => <>
+        {shown().text}
+        <Show when={shown().retry}>{(retry) => <IconButton aria-label={copy.retrySend} onClick={() => { retry()(); }}><Icon name="rotate-cw" /></IconButton>}</Show>
+      </>}</Show>
+    </p>
+  );
+};
+
+/** PK10: for a block drawn as DOM, the line's node to place, its setter and what removes it. */
+export const mountDelivery = () => {
+  const [delivery, show] = createSignal<Delivery>({ kind: "idle" });
+  const node = document.createElement("div");
+
+  return { node, show, dispose: render(() => <DeliveryLine delivery={delivery()} />, node) };
+};
+
+/** PK10: the Door whose Rail name is `agent` when exactly one has it (PK9), else the Door of the source's Home, else none. */
+export const useBlockSend = (source: () => BlockSource | undefined): BlockSend => {
+  const connected = useContext(ConnectedProjectContext);
+  let turn = 0;
+
+  return (agent, text, show) => {
+    const wanted = agent?.trim().toLowerCase();
+    const doors = (connected?.rail.nodes ?? []).filter(isDoor);
+    const named = wanted === undefined ? [] : doors.filter((node) => node.name.trim().toLowerCase() === wanted);
+    const door = named.length === 1 ? named[0] : doors.find((node) => node.id === source()?.home);
+
+    if (!connected || !door) {
+      show({ kind: "nobody" });
+
+      return;
+    }
+
+    const body = copy.sentBody(text, source()?.name ?? "");
+
+    const send = async () => {
+      const current = ++turn;
+
+      show({ kind: "sending", to: door.name });
+      const result = await reply(() => connected.app.rpc("message.send", { to: door.id, kind: "note", body, replyTo: null }));
+
+      if (current === turn) show(result.kind === "ok" ? { kind: "sent", to: door.name } : { kind: "failed", text: result.text, retry: () => void send() });
+    };
+
+    void send();
+  };
+};

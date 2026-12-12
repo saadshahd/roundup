@@ -437,7 +437,7 @@ export const EditableText = (props: {
 
       if (started) key?.(event);
       else if (event.key === "Enter") { event.preventDefault(); startWith(); }
-    }}><Loading><PadRichEditor item="todo" text={started?.text ?? props.todo.body} readonly={false} autofocus={false} initialFocus={started ? captureFocus() : undefined} label={copy.body}
+    }}><Loading><PadRichEditor item="todo" text={started?.text ?? props.todo.body} readonly={false} autofocus={false} initialFocus={started ? captureFocus() : undefined} label={copy.body} source={{ get name() { return props.todo.title; }, get home() { return props.todo.home; } }}
       onChange={() => binding?.change()}
       onText={() => binding?.change()}
       onSelection={() => binding?.retain()}

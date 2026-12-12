@@ -98,7 +98,13 @@ export const copy = {
   pickNoKind: (letter: string) => `Pick: option ${letter} is no Mermaid, Excalidraw, table or code block.`,
   pickBlock: "Options",
   notDrawn: (cause: string) => `Not drawn: ${cause}`,
-  pickFill: (letter: string) => `picked ${letter}: `,
+  pickFill: (letter: string) => `picked ${letter}`,
+  sentTo: (name: string) => `Sent to ${name}`,
+  notSent: (why: string) => `Not sent: ${why}`,
+  sentBody: (text: string, source: string) => `${text} in “${source}”`,
+  /** @prose */
+  noAgentToSendTo: "no Agent to send to",
+  retrySend: sharedCopy.retry,
   toyBadLine: (line: string) => `Toy: "${line}" is no name: value line, or repeats a name.`,
   toyBadModel: (model: string) => `Toy: model "${model}" is not retry, limit or motion.`,
   toyMissing: (name: string) => `Toy: the model needs a "${name}" line.`,
@@ -115,7 +121,7 @@ export const copy = {
   toySeconds: (seconds: string) => `${seconds} s`,
   toyUse: "Use these",
   /** @prose */
-  toyFill: (title: string, parts: string, consequence: string) => `set ${title}: ${parts} (${consequence}): `,
+  toyFill: (title: string, parts: string, consequence: string) => `set ${title}: ${parts} (${consequence})`,
   pickOption: (letter: string, caption: string) => `Option ${letter}: ${caption}`,
   /** @prose */
   statechartLayoutUnknown: "The chart could not be drawn.",

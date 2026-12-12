@@ -237,3 +237,60 @@ async fn osw4_a_signal_reading_git_never_holds_up_the_lookup_every_terminal_writ
     );
     signal.await.unwrap();
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn osw5_a_shell_call_finishing_while_its_agent_stops_still_owns_its_files() {
+    let bin = tempfile::tempdir().unwrap();
+    let marker = bin.path().join("slow");
+    let f = std::sync::Arc::new(crate::common::Fixture::in_git_project(
+        "sleep 30",
+        slow_git(bin.path(), &marker),
+    ));
+    let origin = tempfile::tempdir().unwrap();
+    git(origin.path(), &["init", "-q", "--bare", "-b", "main"]);
+    git(
+        f.dir.path(),
+        &[
+            "remote",
+            "add",
+            "origin",
+            &origin.path().display().to_string(),
+        ],
+    );
+    git(f.dir.path(), &["push", "-q", "origin", "main"]);
+    let node = f.spawn(None, None).await.unwrap();
+    let attempt = f.attempt(&node.id).await;
+    let signal = |event: &'static str| {
+        let (f, id, attempt) = (std::sync::Arc::clone(&f), node.id.clone(), attempt.clone());
+        async move {
+            let payload = serde_json::json!({
+                "hook_event_name": event,
+                "tool_name": "Bash",
+                "tool_input": { "command": "touch made.txt" },
+            });
+            f.call(
+                "agent.signal",
+                serde_json::json!({"id": id, "attempt": attempt, "payload": payload}),
+            )
+            .await
+        }
+    };
+    signal("PreToolUse").await.unwrap();
+    put(f.dir.path(), "made.txt", "made\n");
+    std::fs::write(&marker, "").unwrap();
+    let finishing = tokio::spawn(signal("PostToolUse"));
+    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+    f.call("agent.stop", serde_json::json!({"id": node.id}))
+        .await
+        .unwrap();
+    let _ = finishing.await.unwrap();
+    std::fs::remove_file(&marker).unwrap();
+    let owned = f
+        .call("agent.ownedChanges", serde_json::json!({"id": node.id}))
+        .await
+        .unwrap();
+    assert!(
+        owned.to_string().contains("made.txt"),
+        "the call's file was dropped: {owned}"
+    );
+}

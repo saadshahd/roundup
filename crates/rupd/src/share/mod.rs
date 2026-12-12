@@ -50,6 +50,8 @@ pub enum ShareError {
     BadLogin,
     #[error("the knock is not proven")]
     NotProven,
+    #[error("no such Guest")]
+    NoGuest,
     #[error("not attested")]
     NotAttested,
     #[error("{0}")]
@@ -415,6 +417,68 @@ impl Share {
             .or_default()
             .push(guest.clone());
         Ok(guest)
+    }
+
+    /// The Workstream `knock` asked to join.
+    pub fn workstream_of(&self, knock: &str) -> Option<String> {
+        let state = self.state.lock();
+        let pending = state.knocks.iter().find(|k| k.knock.id == knock)?;
+        Some(pending.knock.workstream.clone())
+    }
+
+    /// `share.deny`: the owner's attested refusal of an open Knock; the person stays out.
+    pub fn deny(&self, _attested: &Attestation, knock: &str) -> Result<(), ShareError> {
+        let mut state = self.state.lock();
+        let pending = state
+            .knocks
+            .iter_mut()
+            .find(|k| k.knock.id == knock)
+            .ok_or(ShareError::NoKnock)?;
+        if !is_open(pending.knock.state) {
+            return Err(ShareError::NoKnock);
+        }
+        pending.knock.state = KnockState::Denied;
+        Ok(())
+    }
+
+    /// `share.remove`: the Guest `login` leaves `workstream`'s roster; returns the Guest cut off.
+    pub fn remove(
+        &self,
+        _attested: &Attestation,
+        workstream: &str,
+        login: &str,
+    ) -> Result<Guest, ShareError> {
+        let mut state = self.state.lock();
+        let guests = state
+            .guests
+            .get_mut(workstream)
+            .ok_or(ShareError::NoGuest)?;
+        let at = guests
+            .iter()
+            .position(|g| g.login.eq_ignore_ascii_case(login))
+            .ok_or(ShareError::NoGuest)?;
+        Ok(guests.remove(at))
+    }
+
+    /// The login of the first `waiting` Knock of each Workstream whose link still stands.
+    pub fn waiting(&self) -> std::collections::BTreeMap<String, String> {
+        let state = self.state.lock();
+        let mut out = std::collections::BTreeMap::new();
+        for pending in &state.knocks {
+            let Some(login) = pending
+                .knock
+                .login
+                .as_ref()
+                .filter(|_| pending.knock.state == KnockState::Waiting)
+            else {
+                continue;
+            };
+            if state.links.iter().any(|l| l.id == pending.link) {
+                out.entry(pending.knock.workstream.clone())
+                    .or_insert_with(|| login.clone());
+            }
+        }
+        out
     }
 
     /// The Guests accepted into `workstream`.

@@ -229,7 +229,7 @@ export const AskBar = () => {
   };
 
   watchPlaced(connected, { close, open });
-  watchPanelAsks(connected.panels, { open, over, text, setText, current, drafts, field: () => field, setCaret });
+  watchPanelAsks(connected.panels, { open, text, setText, current, drafts, field: () => field, setCaret });
 
   registerKeys({ kind: "app" }, [{
     action: CHORDS["ask.open"],
