@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import type { ShareCopy } from "@contracts/share/ShareCopy";
+import { LABELS } from "../ink/KindGlyph";
 import { copy } from "./copy";
 import { SharedRows } from "./SharedRows";
 
@@ -23,7 +24,9 @@ it("sh25_each_shared_agent_row_carries_a_mac_chip", () => {
   render(() => <SharedRows shared={shared} login="alex" now={1_000_000} onOpen={open} />);
   expect(screen.getByText(copy.joined(copy.sharedBy("saadshahd"), copy.updated("2m")))).toBeTruthy();
   const rows = screen.getAllByRole("listitem");
-  expect(rows.map((row) => row.textContent)).toEqual(["Doorworkingsaad's Mac", "Spec Checkerworkingalex's Mac"]);
+  expect(rows.map((row) => row.textContent)).toEqual(["Doorsaad's Mac", "Spec Checkeralex's Mac"]);
+  expect(screen.getAllByRole("img", { name: LABELS.working })).toHaveLength(2);
+  expect(rows.map((row) => row.querySelector(".share-row-status")?.getAttribute("data-state"))).toEqual(["working", "working"]);
   expect(screen.getByText("saad's Mac").className).toBe("share-chip");
   expect(screen.getByText("alex's Mac").className).toBe("share-chip");
   expect(screen.queryByRole("button", { name: copy.openTerminal("Door") })).toBeNull();
