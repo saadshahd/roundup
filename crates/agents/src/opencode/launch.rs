@@ -115,6 +115,7 @@ pub(super) fn launch_with(
         .ok_or_else(|| RpcError::internal("plugin folder path is not UTF-8"))?;
     let mut config = serde_json::Map::new();
     config.insert("plugins".into(), json!([dir_path]));
+    config.insert("theme".into(), json!("system"));
     if let Some(model) = request.model {
         config.insert("model".into(), json!(model));
     }
