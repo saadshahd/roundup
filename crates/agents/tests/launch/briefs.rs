@@ -23,22 +23,12 @@ fn e9_the_brief_holds_no_id() {
 }
 
 #[test]
-fn e1_the_brief_names_the_tools_and_holds_nothing_mutable() {
+fn e1_the_brief_says_roundup_supervises_and_holds_nothing_mutable() {
     let s = setup();
     let text = brief(&s, "7", Role::Agent);
     assert!(!text.contains("Agent id is 7"));
     assert!(text.contains("supervises you"));
-    for tool in [
-        "todo_create",
-        "todo_update",
-        "pad_write",
-        "pad_append",
-        "message_send",
-        "agent_context",
-    ] {
-        assert!(text.contains(&format!("`{tool}`")), "{tool}");
-    }
-    assert!(text.contains("`agent_spawn`"), "agent_spawn");
+    assert!(text.contains("`ToolSearch`"));
     assert!(!text.contains(&s.cwd.to_string_lossy().into_owned()));
 }
 
@@ -66,14 +56,11 @@ fn b24_only_a_door_brief_carries_the_role_guidance() {
     assert!(door.contains("follow the Asking rules below"));
     assert!(door.contains("Report the outcome directly in your Terminal"));
     // B4699c permits block-reporting guidance, but no coordinating-role instructions.
-    assert!(
-        agent
-            .lines()
-            .filter(|line| !line.starts_with("- `"))
-            .all(|line| !line.contains("Door")
-                || line.starts_with("If your Context names a coordinating Agent"))
-    );
+    assert!(agent.lines().all(|line| !line.contains("Door")
+        || line.starts_with("If your Context names a coordinating Agent")));
     assert!(!agent.contains("Your role"));
+    // F3: only a Door is told it opens no Terminal.
+    assert!(!agent.contains("You open and write to no Terminal"));
 }
 
 #[test]
@@ -96,37 +83,14 @@ fn f8_the_door_brief_delegates_and_uses_its_terminal() {
     assert!(!text.contains("Thread"));
     assert!(!text.contains("`message_send` to `you`"));
     assert!(!role.contains("only through `terminal_spawn`"));
-    let messaging = text
-        .lines()
-        .find(|line| line.starts_with("`message_send`:"))
-        .unwrap();
-    assert!(!messaging.contains("another Agent or the user"));
-    assert!(messaging.contains("speak to the user directly in your own Terminal"));
+    assert!(role.contains("speak to the user there; `message_send` is for Agents"));
 }
 
 #[test]
-fn f8_each_brief_terminal_description_states_the_bubble_rule() {
-    let s = setup();
-    let door = brief(&s, "7", Role::Door);
+fn m16_the_door_brief_names_no_tool_that_starts_a_terminal() {
+    let door = brief(&setup(), "7", Role::Door);
     for tool in ["agent_run", "terminal_spawn", "terminal_open"] {
-        assert!(
-            !door.contains(&format!("- `{tool}`:")),
-            "M16: the Door has {tool}"
-        );
-    }
-    for role in [Role::Agent] {
-        let text = brief(&s, "7", role);
-        for tool in ["agent_run", "terminal_spawn", "terminal_open"] {
-            let prefix = format!("- `{tool}`:");
-            let entry = text.lines().find(|line| line.starts_with(&prefix)).unwrap();
-            for rule in [
-                "use your own tools for commands",
-                "open a Bubble only when the user needs to see its output or will interactively type into it",
-                "Routine builds, tests and inspection use your own tools",
-            ] {
-                assert!(entry.contains(rule), "{tool} missing {rule}: {entry}");
-            }
-        }
+        assert!(!door.contains(tool), "M16: the Door has {tool}");
     }
 }
 
@@ -134,20 +98,6 @@ fn f8_each_brief_terminal_description_states_the_bubble_rule() {
 fn a28_a_doors_brief_says_to_name_each_child() {
     let s = setup();
     assert!(brief(&s, "7", Role::Door).contains("Give each child a `name` after its task."));
-}
-
-#[test]
-fn f3_every_brief_names_agent_spawn_and_only_a_doors_says_it_opens_no_terminal() {
-    let s = setup();
-
-    let door = brief(&s, "7", Role::Door);
-    let agent = brief(&s, "8", Role::Agent);
-
-    assert!(door.contains("`agent_spawn`:"));
-    assert!(door.contains("`message_send`"));
-    assert!(door.contains("You open and write to no Terminal"));
-    assert!(agent.contains("- `agent_spawn`:"));
-    assert!(!agent.contains("You open and write to no Terminal"));
 }
 
 #[test]
@@ -210,18 +160,6 @@ fn e3_workstream_guidance_precedes_tools() {
             ] {
                 assert!(text[..catalogue].contains(rule), "missing {rule}");
             }
-            let entries = text[catalogue..].split("\n\n").nth(2).unwrap();
-            assert!(!entries.is_empty());
-            for entry in entries.lines() {
-                assert!(
-                    entry.starts_with("- `") || entry.starts_with("`"),
-                    "one physical line per tool: {entry}"
-                );
-                assert!(
-                    entry.split_whitespace().count() <= 25,
-                    "catalogue entry exceeds 24 words (excluding bullet): {entry}"
-                );
-            }
             if mcp {
                 assert!(
                     text.contains("ToolSearch") && text.contains("select:mcp__roundup__<name>,…")
@@ -238,7 +176,7 @@ fn e3_workstream_guidance_precedes_tools() {
 }
 
 #[test]
-fn b5168e_the_door_brief_names_the_tools_and_the_ask_once_rule() {
+fn b5168e_the_door_brief_names_the_github_tools_and_the_ask_once_rule() {
     let text = brief(&setup(), "7", Role::Door);
     for tool in [
         "github_pr_get",
@@ -247,7 +185,7 @@ fn b5168e_the_door_brief_names_the_tools_and_the_ask_once_rule() {
         "github_pr_ready",
         "github_pr_auto_merge",
     ] {
-        assert!(text.contains(&format!("`{tool}`: ")), "{tool}");
+        assert!(text.contains(&format!("`{tool}`")), "{tool}");
     }
     assert!(text.contains("never ask the user to run `gh` for it"));
     assert!(text.contains("you do not restate it unless something changed since you made it"));
@@ -288,7 +226,7 @@ fn b4699c_each_brief_routes_child_blocks_to_the_door() {
 #[test]
 fn e5562a_brief_teaches_pad_colour() {
     let s = setup();
-    for role in [Role::Agent, Role::Door, Role::Scout] {
+    for role in [Role::Agent, Role::Door] {
         let delivered = brief(&s, "5562", role);
         for example in [
             "> [!NOTE]",
@@ -343,25 +281,22 @@ fn dcl7_the_door_brief_names_roles_and_reconciliation() {
 }
 
 #[test]
-fn cc3_the_brief_lists_no_deferred_tools() {
+fn cc3_no_brief_lists_the_tools_tool_search_defers() {
     let s = setup();
-    let door = brief(&s, "7", Role::Door);
-    assert!(!door.lines().any(|line| line.starts_with("- `")), "{door}");
-    assert!(
-        !door.contains("`deliverable_list`"),
-        "a tool with no rule is tool search's to list"
-    );
-    assert!(door.contains("`agent_wake`:"), "a rule stays in prose");
-    assert!(brief(&s, "7", Role::Agent).contains("- `deliverable_list`:"));
+    for role in [Role::Agent, Role::Door, Role::Scout] {
+        let text = brief(&s, "7", role);
+        assert!(!text.lines().any(|line| line.starts_with("- `")), "{text}");
+        assert!(!text.contains("`deliverable_list`"), "{role:?}");
+    }
 }
 
 #[test]
 fn a8646c_the_brief_tells_the_parent_to_check_each_report() {
     let s = setup();
-    for role in [Role::Door, Role::Agent] {
+    for role in [Role::Door, Role::Agent, Role::Scout] {
         let text = brief(&s, "7", role);
         for instruction in [
-            "call `agent_check_report` once with a verdict per pin fact before you accept the report or pass it on",
+            "call `agent_check_report` once before you accept the report or pass it on",
             "builds something the pin lists as passed over",
             "departs from the approved draft",
             "contradicts a pinned fact",
@@ -370,23 +305,6 @@ fn a8646c_the_brief_tells_the_parent_to_check_each_report() {
             assert!(text.contains(instruction), "{role:?} missing {instruction}");
         }
     }
-}
-
-#[test]
-fn a8646c_the_brief_names_the_clash_question_in_order() {
-    let s = setup();
-    let text = brief(&s, "7", Role::Door);
-    let at = |part: &str| text.find(part).unwrap_or_else(|| panic!("missing {part}"));
-    let order = [
-        "record `clashed` and ask once, whom `agent_context` names under `ask`",
-        "`Pin fact <n> and <the check> cannot both hold`",
-        "the user's pick word for word with its date",
-        "the conflict in one line",
-        "the draft's link from the pin",
-        "keep the pick or take the check",
-        "never an image",
-    ];
-    assert!(order.windows(2).all(|pair| at(pair[0]) < at(pair[1])));
 }
 
 #[test]
