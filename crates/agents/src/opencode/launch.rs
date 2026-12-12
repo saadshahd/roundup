@@ -4,7 +4,9 @@
 //! Brief seam exists, P4).
 
 use crate::id::AgentId;
-use crate::launch_files::{is_symlink, path_with, replace_file, replace_text, resolve};
+use crate::launch_files::{
+    discard_dir, is_symlink, path_with, replace_file, replace_text, resolve,
+};
 use crate::plugins::{PLUGINS, materialize_selected};
 use rpc::{RpcError, code};
 use serde_json::{Value, json};
@@ -233,12 +235,5 @@ pub(crate) fn discard(data: &Path, id: &str) -> std::io::Result<()> {
     let Some(id) = AgentId::parse(id) else {
         return Ok(());
     };
-    let dir = plugin_dir(data, id);
-    if is_symlink(&dir) {
-        return std::fs::remove_file(&dir);
-    }
-    match std::fs::remove_dir_all(&dir) {
-        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
-        _ => Ok(()),
-    }
+    discard_dir(&plugin_dir(data, id))
 }

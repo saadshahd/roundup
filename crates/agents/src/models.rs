@@ -74,6 +74,7 @@ impl Adapter {
 pub(crate) fn discard_launch(dir: &std::path::Path, id: &str) -> std::io::Result<()> {
     claude_code::Launcher::discard(dir, id)?;
     opencode::discard(dir, id)?;
+    codex::discard(dir, id)?;
     agy::discard(dir, id)
 }
 

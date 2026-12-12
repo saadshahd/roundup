@@ -39,6 +39,18 @@ pub(crate) fn is_symlink(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
 }
 
+/// Delete an Agent's launch folder: a symlink there is removed, never followed, and a folder that is
+/// already gone is no error.
+pub(crate) fn discard_dir(dir: &Path) -> std::io::Result<()> {
+    if is_symlink(dir) {
+        return std::fs::remove_file(dir);
+    }
+    match std::fs::remove_dir_all(dir) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
+}
+
 /// The executable `bin` names, on `path` when it has no folder part; a miss names `product` and
 /// the `variable` that overrides it.
 pub(crate) fn resolve(

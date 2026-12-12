@@ -6,7 +6,7 @@
 use crate::Role;
 use crate::claude_code::Permission;
 use crate::id::{AgentId, is_uuid};
-use crate::launch_files::{is_symlink, path_with, replace_file, resolve};
+use crate::launch_files::{discard_dir, is_symlink, path_with, replace_file, resolve};
 use crate::plugins::{PLUGINS, materialize_selected};
 use contracts::agent::PermissionMode;
 use rpc::{RpcError, code};
@@ -370,9 +370,5 @@ pub(super) fn discard_with(
     let Some(id) = AgentId::parse(id) else {
         return Ok(());
     };
-    let dir = launch_dir(&var, data, id);
-    if is_symlink(&dir) {
-        return std::fs::remove_file(&dir);
-    }
-    remove(&dir)
+    discard_dir(&launch_dir(&var, data, id))
 }
