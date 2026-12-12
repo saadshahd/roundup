@@ -61,11 +61,15 @@
   gap: var(--space-2);
 }
 
-/* The Drawer's absolutely placed controls (maximise, X) take 64 px from the right edge; a spacer of that width in the row, less the gap, keeps the actions clear of them on the space scale. */
+/* The Drawer's absolutely placed controls sit past the row's padding: the X (24 px) and, beside a Drawer, Maximise (24 px) with the controls' gap. A spacer of exactly that width keeps one space step between the actions and the first control; a Pad open in the main area has the X alone. */
 .pad-head-row::after {
   content: "";
   flex: none;
   inline-size: calc(var(--space-6) * 2 - var(--space-2));
+}
+
+.drawer[data-fill="true"] .pad-head-row::after {
+  inline-size: var(--space-5);
 }
 
 /* PV1: 28 px icon buttons centred on the bar, a hairline between the Pad's own actions and Edit. */
