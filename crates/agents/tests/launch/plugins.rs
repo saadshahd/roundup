@@ -24,7 +24,7 @@ async fn q11_each_launch_loads_all_three_pinned_plugins() {
                 .filter(|pair| pair[0] == "--plugin-dir")
                 .map(|pair| Path::new(&pair[1]))
                 .collect();
-            assert_eq!(paths.len(), 5);
+            assert_eq!(paths.len(), 6);
             for (path, &(name, version)) in paths.iter().zip(&agents::plugins::PLUGINS) {
                 assert!(path.starts_with(s.dir.canonicalize().unwrap()));
                 let manifest = read(&path.join(".claude-plugin/plugin.json"));
@@ -88,7 +88,7 @@ async fn q11_real_claude_loads_three_plugins() {
         eprintln!("{role:?}: {report}");
         assert!(output.status.success(), "{report}");
         let inventory: Vec<Value> = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(inventory.len(), 5, "{report}");
+        assert_eq!(inventory.len(), 6, "{report}");
         for (plugin, &(name, version)) in inventory.iter().zip(&agents::plugins::PLUGINS) {
             assert_eq!(plugin["id"], format!("{name}@inline"));
             assert_eq!(plugin["version"], version);

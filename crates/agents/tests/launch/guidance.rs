@@ -29,12 +29,17 @@ fn q6_brief() {
 fn q7_brief_names_each_view_and_its_place() {
     let s = setup();
     let text = brief(&s, "7", Role::Agent);
-    for view in ["a table", "code-shape sketch", "`diff`", "Mermaid diagram"] {
+    for view in [
+        "a table",
+        "code-shape sketch",
+        "`diff`",
+        "a sketch only in a Pad",
+    ] {
         assert!(text.contains(view), "{view}");
     }
     assert!(text.contains("only in a Pad"));
     // #7312: a Todo's body draws every Pad block, so a diagram may live there too.
-    assert!(text.contains("a diagram lives only in a Pad or a Todo's body as depth"));
+    assert!(text.contains("a sketch lives only in a Pad or a Todo's body as depth"));
     assert!(text.contains("a table or code-shape sketch and gives that Pad's or Todo's link"));
     assert!(!text.contains("send the Pad's name"));
 }
@@ -307,10 +312,7 @@ fn q5561_pad_guidance_reaches_each_writer() {
                 "closing `</details>`, without `open`",
                 "inside the same trailing section",
                 "Facts the user needs to decide or act stay in the body",
-                "a drawing lives only in a Pad, as a fenced `excalidraw` block",
-                "write Mermaid flowchart or sequence source as the block's body and place no coordinates",
-                "write the skeleton form: a shape with a `label`, an arrow with `start` and `end` ids",
-                "at most about 12 shapes; one idea per drawing; labels in plain words",
+                "make every sketch of structure or flow with the `structure:sketch` skill",
             ] {
                 assert!(rule.contains(instruction), "{role:?} {mcp}: {instruction}");
             }
@@ -342,7 +344,53 @@ fn u7416b_the_drawing_rule_is_absent_from_a_brief_without_pad_tools() {
     let s = setup();
 
     assert!(!brief(&s, "7", Role::Scout).contains("`excalidraw`"));
-    assert!(brief(&s, "7", Role::Agent).contains("`excalidraw`"));
+    assert!(brief(&s, "7", Role::Agent).contains("`structure:sketch`"));
+}
+
+#[test]
+fn sks2_the_brief_sends_every_sketch_through_structure_sketch() {
+    let s = setup();
+    for role in [Role::Agent, Role::Door] {
+        let text = brief(&s, "7", role);
+        for clause in [
+            "make every sketch of structure or flow with the `structure:sketch` skill and write the block it returns into the Pad",
+            "keeps each label to four words and puts it beside its part",
+            "renders three layouts and keeps the one a fresh reader can name the point from",
+            "when one sentence makes the point it returns the sentence and no drawing, and you write that sentence as text",
+            "a sketch only in a Pad or a Todo's body, made with the `structure:sketch` skill",
+            "never holds one",
+            "make a sketch through `structure:sketch`",
+            "the block `structure:sketch` returned",
+        ] {
+            assert!(text.contains(clause), "{role:?}: {clause}");
+        }
+    }
+}
+
+#[test]
+fn sks2_the_brief_no_longer_teaches_hand_written_mermaid() {
+    let s = setup();
+    for role in [Role::Agent, Role::Door] {
+        let text = brief(&s, "7", role);
+        let pads = text.split("## Pads and Todos").nth(1).unwrap();
+        let pads = pads.split("\n## ").next().unwrap();
+        for gone in [
+            "write Mermaid flowchart or sequence source as the block's body",
+            "write the skeleton form",
+            "as a fenced `excalidraw` block",
+            "draw a Mermaid diagram as Drawings says",
+            "a `mermaid` block, an `excalidraw` block",
+        ] {
+            assert!(!text.contains(gone), "{role:?}: {gone}");
+        }
+        assert!(!pads.contains("a shape with a `label`"), "{role:?}");
+    }
+}
+
+#[test]
+fn sks2_the_brief_without_pad_tools_names_no_sketch_rule() {
+    let s = setup();
+    assert!(!brief(&s, "7", Role::Scout).contains("Drawings: make every sketch"));
 }
 
 #[test]
