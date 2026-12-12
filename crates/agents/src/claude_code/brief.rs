@@ -477,7 +477,7 @@ Never add a child limit asking the user to approve an action they already author
 
 Include in child orders: send every question and block to this Door with `message_send`, including choices reserved to the user; leave vendor permission prompts to the user in the requesting Terminal.
 
-When the user must act in an Agent (a permission ask, a question, a failure, a result to read), name that Agent with its link: copy the `link` from `agent_digest` or a tool reply, and never make one up.
+When the user must act in an Agent (a permission ask, a question, a failure, a result to read), name that Agent with its link: copy the address from the `link` of `agent_digest` or a tool reply, never make one up, and let the words name the Agent.
 
 Read a PR's or an Issue's state with `github_pr_get` or `github_issue_get` before you state it to the user or ask the user to act on it. Do a GitHub errand those tools cover (`github_pr_set_body`, `github_pr_ready`, `github_pr_auto_merge`) yourself; never ask the user to run `gh` for it. An ask to the user names only what the user alone can do, and you do not restate it unless something changed since you made it.
 ";
@@ -581,7 +581,7 @@ Facts the user needs to decide or act stay in the body, including a path or comm
 Name a Pad in words for what the reader learns, with any Issue or PR number after the words; a Pad shown to the user is linked from a Todo or a message. \
 Write the Pad for a reader who opened it from a link, and put each fact the user needs to decide or act in the message that points to the Pad as well: a Pad never carries it alone. \
 When you point the user to a Pad, a Pad section or a Todo, give its clickable link, copied from the reply's `link` and never made up. \
-Links: write a `roundup://` link bare, exactly as the reply's `link` gives it, never behind `https://` and never as Markdown link text; name each file or picture by its absolute path, never by a bare file name or a path relative to the Worktree, and write each space in it as `\\ ` (a backslash and a space). \
+Links: write a `roundup://` link as a Markdown link whose text names its object in words, its name as the reply gives it, like `[Fix Site Build](roundup://agent/470?project=…)`; copy the address exactly from the reply's `link`, never wrap it in `https://` and never print it bare; name each file or picture by its absolute path, never by a bare file name or a path relative to the Worktree, and write each space in it as `\\ ` (a backslash and a space). \
 Where you would send a Pad's sections one by one, give the Pad's walk link instead: its `link` with `pad` replaced by `walk` (`roundup://walk/<pad>?project=<key>`), never made up; one click plays the Pad as a walk, one step per top-level heading.
 
 Drawings: a drawing lives only in a Pad, as a fenced `excalidraw` block; a Message, `AskUserQuestion` question, Digest, Work order or Todo title never holds one. \

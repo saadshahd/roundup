@@ -201,6 +201,9 @@ import type { TodoAssignParams as project_TodoAssignParams } from "./project/Tod
 import type { TodoUpdateParams as project_TodoUpdateParams } from "./project/TodoUpdateParams";
 import type { FindParams as search_FindParams } from "./search/FindParams";
 import type { Found as search_Found } from "./search/Found";
+import type { DecideParams as share_DecideParams } from "./share/DecideParams";
+import type { Knocks as share_Knocks } from "./share/Knocks";
+import type { RemoveGuestParams as share_RemoveGuestParams } from "./share/RemoveGuestParams";
 import type { ShareLink as share_ShareLink } from "./share/ShareLink";
 import type { ShareParams as share_ShareParams } from "./share/ShareParams";
 import type { ShareRelay as share_ShareRelay } from "./share/ShareRelay";
@@ -402,6 +405,11 @@ export type RpcMethods = {
   "daemon.setNaming": { params: project_NamingSettings; result: null };
   "share.start": { params: share_StartShareParams; result: share_ShareLink };
   "share.stop": { params: share_ShareParams; result: null };
+  "share.revoke": { params: share_ShareParams; result: null };
+  "share.knocks": { params: share_ShareParams; result: share_Knocks };
+  "share.accept": { params: share_DecideParams; result: null };
+  "share.deny": { params: share_DecideParams; result: null };
+  "share.remove": { params: share_RemoveGuestParams; result: null };
   "share.relay": { params: null; result: share_ShareRelay };
   "share.setRelay": { params: share_ShareRelay; result: null };
   "extension.approve": { params: extension_ApproveParams; result: null };
