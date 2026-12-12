@@ -83,9 +83,13 @@ pub(crate) struct PsTable {
 }
 
 impl PsTable {
-    /// The snapshot snapshot when it is at most `max_age` old on `clock`, else a new read; a failed
+    /// The kept snapshot when it is at most `max_age` old on `clock`, else a new read; a failed
     /// read is the caller's error and the old snapshot is dropped, never served.
-    pub(crate) fn read(&self, clock: &dyn Fn() -> i64, max_age: Duration) -> io::Result<PsSnapshot> {
+    pub(crate) fn read(
+        &self,
+        clock: &dyn Fn() -> i64,
+        max_age: Duration,
+    ) -> io::Result<PsSnapshot> {
         let mut snapshot = self
             .snapshot
             .lock()
