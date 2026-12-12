@@ -80,10 +80,12 @@ export const useBlockSend = (source: () => BlockSource | undefined): BlockSend =
       show({ kind: "sending", to: door.name });
       const result = await reply(() => connected.app.rpc("message.send", { to: door.id, kind: "note", body, replyTo: null }));
 
-      const owner = source();
-      const cleared = result.kind === "ok" && owner?.pad ? await reply(() => connected.app.rpc("pad.need", { name: owner.name, kind: null })) : result;
+      if (current === turn) show(result.kind === "ok" ? { kind: "sent", to: door.name } : { kind: "failed", text: result.text, retry: () => void send() });
 
-      if (current === turn) show(result.kind === "ok" && cleared.kind === "ok" ? { kind: "sent", to: door.name } : { kind: "failed", text: cleared.kind === "ok" ? "" : cleared.text, retry: () => void send() });
+      const owner = source();
+
+      // The pick is delivered; a need that fails to clear stays for the next read, and Retry never resends.
+      if (result.kind === "ok" && owner?.pad) await reply(() => connected.app.rpc("pad.need", { name: owner.name, kind: null }));
     };
 
     void send();
