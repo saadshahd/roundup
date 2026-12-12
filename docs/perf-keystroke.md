@@ -337,3 +337,7 @@ zero dropped keys; another exit 1 keeps the measured render hop open, and exit
 ### Flood chunk target 2 ms (#3550)
 
 At `81b5820d8` flood p95 is 14–16 ms; run 3 lands on 16.0, which fails `< 16`. The typed echo waits behind at most one uninterruptible parse, so the adaptive chunk target drops from 3 ms to 2 ms (512 to 8192 bytes), taking about 1 ms off the worst wait before the echo's frame. Ordering, lossless output and the recorder are unchanged; `r21_flood_chunks_shrink_to_a_parse_the_echo_can_wait_behind` pins the new size. No native timing is claimed: run `ROUNDUP_ALLOW_WINDOW=1 just perf-keystroke --flood` once on the owner's Mac at the PR head; all three runs must read p95 < 16 ms with zero dropped keys.
+
+### OpenCode wheel scroll trailed the wheel (hand fix, 2026-12-12)
+
+One backlog chunk per display frame drains about `chunk × fps` bytes a second. An OpenCode wheel flick sends ~100 KB/s of redraws, more than that, so the queue grew and the screen showed a tick up to 0.7 s late. The pump now parses further chunks in the same frame until `FRAME_PARSE_MS` (4 ms) of parse time is spent, then yields. A chunk slower than the budget still gets its own frame, so `r21_backlogged_output_yields_to_each_display_frame` holds. `r21_backlogged_output_shares_a_display_frame_among_fast_chunks_up_to_the_parse_budget` proves the sharing. Native flood echo (`just perf-keystroke --flood`) is unmeasured at this change: a typed echo may now wait behind up to the budget plus one chunk.
