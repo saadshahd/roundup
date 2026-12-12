@@ -273,6 +273,7 @@ impl Share {
                 workstream,
                 login: None,
                 words: None,
+                fingerprint: None,
                 state: KnockState::Proving,
                 at: now,
             },
@@ -360,6 +361,7 @@ impl Share {
         }
         pending.knock.login = Some(login);
         pending.knock.words = Some(words::of(&message));
+        pending.knock.fingerprint = Some(fingerprint.clone());
         pending.knock.state = KnockState::Waiting;
         pending.message = Some(message);
         pending.fingerprint = Some(fingerprint);
