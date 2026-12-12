@@ -110,6 +110,7 @@ pub(super) fn launch_with(
         .ok_or_else(|| RpcError::internal("rup path is not UTF-8"))?;
     let plugin = plugin_script(rup, id, request.attempt)?;
     let mut config = serde_json::Map::new();
+    config.insert("theme".into(), json!("system"));
     if let Some(model) = request.model {
         config.insert("model".into(), json!(model));
     }

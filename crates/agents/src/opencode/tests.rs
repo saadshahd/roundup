@@ -321,6 +321,25 @@ fn oa2_the_model_reaches_the_config_and_mcp_off_leaves_no_mcp() {
 }
 
 #[test]
+fn oa5_the_launch_config_leaves_opencode_no_background_of_its_own() {
+    let fx = fixture();
+    let bare = Request {
+        model: None,
+        mcp: false,
+        ..fx.request()
+    };
+    launch_with(fx.var(), &bare).unwrap();
+    assert_eq!(fx.config()["theme"], "system");
+    let full = Request {
+        model: Some("anthropic/claude-sonnet-4"),
+        mcp: true,
+        ..bare
+    };
+    launch_with(fx.var(), &full).unwrap();
+    assert_eq!(fx.config()["theme"], "system");
+}
+
+#[test]
 fn oa2_a_symlinked_agents_folder_or_config_dir_is_refused() {
     let fx = fixture();
     let elsewhere = fx.data.join("elsewhere");
