@@ -5,25 +5,24 @@
   flex-direction: column;
 }
 
-/* U4698b, PV1: the head is the document title with the Pad's actions on its row at the right; the Drawer's close row sits above it. */
+/* U4698b, PV1: the head is the Drawer's top bar, the row of the X: the title from the outline's left edge, the Pad's actions before the X, a hairline under the whole bar. */
 .pad-head {
-  font-size: var(--pad-text-body);
   box-sizing: border-box;
+  flex: none;
   width: 100%;
-  max-width: var(--pad-reading-width, var(--reading-width));
-  margin: 0 auto var(--space-5);
-  padding-inline: var(--reading-gutter);
+  block-size: calc(var(--space-6) + var(--space-2));
+  padding-inline: var(--space-4);
+  border-block-end: var(--hairline-width) solid var(--hairline);
 }
 
 .pad-head-row {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  block-size: 100%;
   gap: var(--space-2);
 }
 
 /* U7310b: a Pad's name and a Todo's title are the title role: 24/600. */
-.pad-head-name,
-.pad-head-title .row-name-editor,
 .todo-detail-title .todo-editable {
   flex: 0 1 auto;
   min-width: 0;
@@ -34,11 +33,18 @@
   overflow-wrap: anywhere;
 }
 
-/* PV1: a Pad's title sits on a 32 px line. */
+/* PV1: the Pad's title is a window title, one line: 15/500 in grey. */
 .pad-head-name,
 .pad-head-title .row-name-editor {
-  line-height: var(--space-6);
-  letter-spacing: -0.012em;
+  flex: 0 1 auto;
+  min-width: 0;
+  font-size: var(--text-title);
+  font-weight: 500;
+  line-height: var(--space-5);
+  color: var(--grey);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* PV1: the title edits in place in Edit, marked by a hairline under it. */
@@ -51,12 +57,22 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: var(--space-2);
 }
 
-/* PV1: 28 px icon buttons centred on the title's first line, a hairline between the Pad's own actions and Edit. */
+/* The Drawer's absolutely placed controls sit past the row's padding: the X (24 px) and, beside a Drawer, Maximise (24 px) with the controls' gap. A spacer of exactly that width keeps one space step between the actions and the first control; a Pad open in the main area has the X alone. */
+.pad-head-row::after {
+  content: "";
+  flex: none;
+  inline-size: calc(var(--space-6) * 2 - var(--space-2));
+}
+
+.drawer[data-fill="true"] .pad-head-row::after {
+  inline-size: var(--space-5);
+}
+
+/* PV1: 28 px icon buttons centred on the bar, a hairline between the Pad's own actions and Edit. */
 .pad-actions {
   flex: none;
   display: flex;
@@ -146,6 +162,7 @@
 
 /* U7310a: a Pad's scroller spans the Drawer's width; the head, document and footer keep the Pad's column. */
 .drawer:has(> .pad-body) {
+  padding-top: 0;
   padding-inline: 0;
   padding-bottom: 0;
 }
@@ -561,7 +578,7 @@ li[aria-selected="true"] svg {
   grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
   box-sizing: border-box;
   width: 100%;
-  padding: var(--space-5) 0;
+  padding: var(--space-3) 0 var(--space-5);
   outline: none;
 }
 

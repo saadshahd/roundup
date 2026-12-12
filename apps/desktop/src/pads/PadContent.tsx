@@ -33,7 +33,7 @@ import { createPadReading } from "./padReading";
 
 import { createSave, type Save } from "./padSave";
 import { usePadList } from "./padList";
-import { PadTitle } from "./PadTitle";
+import { PadReadName, PadTitle } from "./PadTitle";
 import { usePadRead } from "./padRead";
 import { PadChangesView, usePadChanges } from "./PadChanges";
 import { PadHead } from "./PadHead";
@@ -492,22 +492,19 @@ const PadBody = (props: {
         <Show when={conflictActor()}><button data-button="quiet" type="button" class="word" onClick={() => keepMine()}>{copy.keepMine}</button><BusyButton kind="quiet" class="word" busyLabel={copy.discarding} onClick={useTheirs}>{copy.useTheirs}</BusyButton></Show>
       </>; } });
 
-  /** The diff hides the walk, so the header then stands above it; otherwise the walk holds it in its own column. */
-  const headAbove = () => !reading() || changes.showing();
-
   const head = () => (
     <PadHead
       reading={reading()} deleted={deleted()} changes={changes}
       deleteBlocked={connected.drafts.undo.pending() || connected.drafts.undo.uncertain()}
       onExport={() => void exportToFile()} onDelete={() => { actionFailure.clear(); void remove("key"); }} onEdit={edit} onDone={() => done()}
-      heading={<Show when={reading()} fallback={<PadTitle name={name} incarnation={destination.object} onRenamed={props.onRenamed} locked={deleted()} reload={list.reload} returnFocus={() => editor?.focus()} fail={message => { if (message === null) actionFailure.clear(); else actionFailure.show(message); }} />}><span class="pad-head-name">{name}</span></Show>}
+      heading={<Show when={reading()} fallback={<PadTitle name={name} incarnation={destination.object} onRenamed={props.onRenamed} locked={deleted()} reload={list.reload} returnFocus={() => editor?.focus()} fail={message => { if (message === null) actionFailure.clear(); else actionFailure.show(message); }} />}><PadReadName name={name} /></Show>}
     />
   );
 
   return (
     <div class="pad-body" ref={holdingPlace(host => host.querySelector(".pad-editor"))} data-pad-width={maximised() ? width() : undefined} data-history-region={`pad:${destination.object}`}>
-      <Show when={headAbove()}>{head()}</Show>
-      <PadChangesView changes={changes}><Show when={!reading()} fallback={<Walk home={props.initial.home} head={headAbove() ? undefined : head()} name={name} text={origin()} storage={walkStorage(connected.project.path)} reducedMotion={connected.reducedMotion} heading={props.heading} at={walkAt()} onEdit={edit} onFinish={finish} />}><Loading>
+      {head()}
+      <PadChangesView changes={changes}><Show when={!reading()} fallback={<Walk home={props.initial.home} name={name} text={origin()} storage={walkStorage(connected.project.path)} reducedMotion={connected.reducedMotion} heading={props.heading} at={walkAt()} onEdit={edit} onFinish={finish} />}><Loading>
         <PadRichEditor source={{ name, home: props.initial.home, pad: true }}
           toolbar={<Show when={maximised()}><SegmentGroup label={copy.padWidth} segments={copy.padWidths} value={width()} onValueChange={setWidth} /></Show>}
           initialFocus={editFocus()}

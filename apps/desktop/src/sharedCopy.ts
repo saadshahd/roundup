@@ -37,6 +37,7 @@ export const labels = new Map([
 export const copy = {
   allow: "Allow",
   ageNow: "now",
+  justNow: "just now",
   ageSeconds: (value: number) => `${value}s`,
   surfaceLoading: (label: string) => `Loading ${label}…`,
   surfaceLoadFailed: (label: string) => `${label} could not load; retry.`,
