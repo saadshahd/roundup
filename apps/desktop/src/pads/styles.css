@@ -727,7 +727,7 @@ li[aria-selected="true"] svg {
 .pads-need-chip {
   flex: none;
   padding-inline: var(--space-2);
-  border: 1px solid var(--form-border);
+  border: var(--hairline-width) solid var(--form-border);
   border-radius: var(--radius-chip);
   color: var(--amber);
   font-size: var(--text-caption);

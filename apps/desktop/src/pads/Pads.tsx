@@ -160,13 +160,16 @@ export const Pads = () => {
   const [searching, setSearching] = createSignal(false);
   const [query, setQuery] = createSignal("");
   const homeName = (pad: PadRow) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === pad.home)?.name ?? connected.project.name;
+
   const found = createMemo(() => {
     const needle = query().trim().toLowerCase();
 
     return needle === "" ? others() : others().filter(pad => pad.name.toLowerCase().includes(needle) || homeName(pad).toLowerCase().includes(needle));
   });
+
   const walked = () => searching() ? found() : [];
   const closeSearch = () => { setSearching(false); setQuery(""); };
+
   const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview", incarnation => document.querySelector<HTMLButtonElement>(`.pads-tab [data-incarnation="${CSS.escape(incarnation)}"] .pad-name`));
 
   const openPad = (pad: PadRow, source: "key" | "pointer") => {

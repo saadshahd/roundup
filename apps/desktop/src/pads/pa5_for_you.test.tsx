@@ -60,7 +60,9 @@ it("pa5_a_cleared_need_leaves_the_section", async () => {
   const { app, state } = await openShelf([pad], false, false, "/p", { search: false });
 
   expect(forYou()).toHaveLength(1);
-  state.pads[0] = { ...pad, need: undefined, revision: 2 };
+  const { need: _need, ...cleared } = pad;
+
+  state.pads[0] = { ...cleared, revision: 2 };
   app.emit({ actor: AGENT, name: "pad.changed", data: { name: "root" } });
   await waitForReload(app);
 
