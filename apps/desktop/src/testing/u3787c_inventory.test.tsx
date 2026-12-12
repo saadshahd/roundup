@@ -7,7 +7,7 @@ import { padHandlers, todoHandlers } from "./stores";
 import { padOf } from "../pads/padsFixture";
 import { todo } from "../todos/testHarness";
 import { openProjectPage } from "./menuProbe";
-import { showShelfTab } from "./shelfTabs";
+import { showPadsSearch, showShelfTab } from "./shelfTabs";
 import { settled } from "../rail/railFixture";
 
 // Final App inventory: Todo creator controls and shared Pad Home groups use the Shelf holder.
@@ -39,18 +39,10 @@ const openShelf = async (tab: typeof shelf[number]) => {
     fireEvent.click(control);
   } else {
     showShelfTab("Pads");
-
-    const group = await waitFor(() => {
-      const found = document.querySelector<HTMLElement>('.pads-tab [data-shelf-group="unassigned"]');
-      expect(found).not.toBeNull();
-
-      return found!;
-    });
-
-    if (group.querySelector(".shelf-group-control")?.getAttribute("aria-expanded") === "false") fireEvent.click(group.querySelector(".shelf-group-control")!);
   }
 
   const rows = await waitFor(() => {
+    if (tab === "Pads") showPadsSearch();
     const found = [...document.querySelectorAll<HTMLElement>(tab === "Todos" ? ".shelf .todo-row-button" : ".shelf .pad-name")];
     expect(found).toHaveLength(5);
 
@@ -110,21 +102,25 @@ it.each(renames.flatMap(kind => (kind === "Todo" || kind === "Pad" ? ["F2", "nat
   if (kind === "Todo" || kind === "Pad") {
     showShelfTab(kind === "Todo" ? "Todos" : "Pads");
 
-    const group = await waitFor(() => {
-      const found = document.querySelector<HTMLElement>(`${kind === "Todo" ? ".todos-tab" : ".pads-tab"} [data-shelf-group="unassigned"] .shelf-group-control`);
-      expect(found).not.toBeNull();
+    if (kind === "Todo") {
+      const group = await waitFor(() => {
+        const found = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control');
+        expect(found).not.toBeNull();
 
-      return found!;
-    });
+        return found!;
+      });
 
-    if (group.getAttribute("aria-expanded") !== "true") fireEvent.click(group);
-    await waitFor(() => expect(group.getAttribute("aria-expanded")).toBe("true"));
+      if (group.getAttribute("aria-expanded") !== "true") fireEvent.click(group);
+      await waitFor(() => expect(group.getAttribute("aria-expanded")).toBe("true"));
+    }
+
     await settled();
   }
 
   const selector = kind === "Todo" ? '.shelf [data-todo="1"] .todo-row-button' : kind === "Pad" ? '.shelf [data-pad="Original"] .pad-name' : '.rail-row[data-id="a"]';
 
   const row = await waitFor(() => {
+    if (kind === "Pad") showPadsSearch();
     const found = document.querySelector<HTMLElement>(selector);
     expect(found).not.toBeNull();
 

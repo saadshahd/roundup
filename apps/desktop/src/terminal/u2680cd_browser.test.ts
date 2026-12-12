@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from "vitest";
 import { browser, read, wait } from "../ui/tabsBrowser";
-import { app, batch, doubleAt, drag, editor, placement, point, selectRow, setViewport } from "./u514Browser";
+import { app, batch, doubleAt, drag, editor, openPadSteps, placement, point, selectRow, setViewport } from "./u514Browser";
 
 beforeAll(setViewport);
 
@@ -86,16 +86,7 @@ it.each([{ kind: "pad", gesture: "double-click" }, { kind: "rename", gesture: "d
 it("u2680c_readonly_content_keeps_native_selection_and_copy_pad", async () => {
   await app();
   await selectRow("agent-1");
-  await batch(
-    ["click", "#shelf-tab-pads"],
-    ["wait", "--fn", "document.querySelector('#shelf-tab-pads')?.getAttribute('aria-selected') === 'true'"],
-    ["wait", "--fn", "document.querySelector('.pads-tab [data-shelf-group=unassigned] .shelf-group-control')?.checkVisibility()"],
-    ["eval", "document.querySelector('.pads-tab [data-shelf-group=unassigned] .shelf-group-control[aria-expanded=false]')?.click()"],
-    ["wait", "--fn", "document.querySelector('[data-pad=pad-0] .pad-name')?.textContent === 'pad-0'"],
-    ["eval", "document.querySelector('[data-pad=pad-0] .pad-name').focus()"],
-    ["wait", "--fn", "document.activeElement?.matches('.pad-name')"],
-    ["press", "Enter"]
-  );
+  await batch(...openPadSteps("pad-0"));
   const selector = '.pad-rich-editor .ProseMirror p';
 
   await wait(`!!document.querySelector(${JSON.stringify(selector)})`);

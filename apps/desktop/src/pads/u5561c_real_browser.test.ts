@@ -8,6 +8,7 @@ import { editWalk } from "./editWalkBrowser";
 import { withProject } from "../testing/realDaemonFixture";
 import { createServedApp } from "../testing/realSeam";
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 
 const execute = promisify(execFile);
 
@@ -51,11 +52,10 @@ finally:
     await browser("open", `${real.base}/harness.html?view=workstreams&items=1&tabs=1&daemon=1`);
     await wait("!!document.querySelector('#shelf-tab-pads')");
     await browser("click", "#shelf-tab-pads");
-    await wait("!!document.querySelector('.pads-tab .shelf-group-control')");
+    await wait("!!document.querySelector('.pads-count-line')");
 
     const openPad = async () => {
-      // The Pads group may start collapsed and the agent's Pad lists in a closed fold (U7499a); only closed ones open, as a click on an open group collapses it.
-      await wait("(() => { document.querySelectorAll('.pads-tab .shelf-group-control[aria-expanded=false], .pads-tab .pad-fold[aria-expanded=false]').forEach(control => control.click()); return !!document.querySelector('.pad-name'); })()");
+      await wait(`(() => { ${openPadsSearch}; return !!document.querySelector('.pad-name'); })()`);
       await browser("focus", ".pad-name");
       await browser("press", "Enter");
       await editWalk(browser);

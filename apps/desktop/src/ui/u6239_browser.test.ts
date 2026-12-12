@@ -222,13 +222,12 @@ run("u6239 Project tab drag", () => {
     }`);
   };
 
-  // The Rail and the Shelf sit on `--rail-ground`; a Todo and a Pad are the Shelf's rows, and the shelf case holds the Shelf's own rule.
+  // The Rail and the Shelf sit on `--rail-ground`; a Todo is the Shelf's row (a Pad row no longer lifts, PA6), and the shelf case holds the Shelf's own rule.
   const shelfUrl = "/harness.html?view=workstreams&items=1&tabs=1&seed=tree-40";
 
   for (const [surface, url, open, selector, rail] of [
     ["rail", "/harness.html?seed=tree-40", async () => {}, ".rail .rail-row .name", true],
     ["todo", shelfUrl, todos, ".shelf .todo-row .todo-row-button", false],
-    ["pad", shelfUrl, () => shelfTab("pads"), ".shelf .pad-row-head .pad-name", false],
     ["shelf", shelfUrl, todos, ".shelf [data-drag-surface]", true],
   ] as const) {
     it(`u6554b_every_held_row_is_opaque_and_on_top_${surface}`, async () => {

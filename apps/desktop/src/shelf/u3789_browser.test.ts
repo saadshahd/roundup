@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { expect, it } from "vitest";
 import { browser, read, url, wait } from "../ui/tabsBrowser";
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 import type { Checks } from "../testing/checks";
 
 const ageCaptures = () => ["U4709a", "U4709b", "U4709c"].flatMap(id => {
@@ -109,7 +110,8 @@ it.each(["pad", "todo"].flatMap(kind => ["pointer", "Enter", "Space"].map(activa
 
   if (kind === "pad") {
     await browser("click", "#shelf-tab-pads");
-    await wait("document.querySelector('.pads-tab')");
+    await wait("document.querySelector('.pads-tab .pads-count-line')");
+    await browser("eval", openPadsSearch);
   }
 
   await browser("eval", "document.querySelectorAll('.shelf-groups .shelf-group-control[aria-expanded=false]').forEach(button => button.click())");
@@ -186,6 +188,12 @@ it.skipIf(!captureDir("U4908") && !ageCaptures().length).each([true, false].flat
 
     if (kind === "pads") await browser("click", "#shelf-tab-pads");
     await wait(`document.querySelector('.${kind}-tab')`);
+
+    if (kind === "pads") {
+      await wait("document.querySelector('.pads-tab .pads-count-line')");
+      await browser("eval", openPadsSearch);
+    }
+
     await browser("eval", "document.querySelectorAll('.shelf-groups .shelf-group-control[aria-expanded=false]').forEach(button => button.click())");
     await browser("eval", "document.querySelectorAll('.todos-tab [data-group-toggle][aria-expanded=false]').forEach(button => button.click())");
     const row = kind === "todos" ? `.todos-tab [data-todo="${seed === "tree-40" ? 1 : 11}"] .todo-row-button` : `.pads-tab [data-pad="${"P".repeat(120)}"] .pad-name`;

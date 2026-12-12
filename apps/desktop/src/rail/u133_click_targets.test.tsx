@@ -1,4 +1,4 @@
-import { showShelfTab } from "../testing/shelfTabs";
+import { showPadsSearch, showShelfTab } from "../testing/shelfTabs";
 import { cleanup, fireEvent, render, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { RequestedApp as App } from "../testing/requestedApp";
@@ -48,10 +48,9 @@ describe("u133 click targets", () => {
   it("u133_export_md_is_a_button", async () => {
     await mount("tree-40");
     showShelfTab("Pads");
+    await showPadsSearch();
     const pad = await found(() => document.querySelector<HTMLElement>(".shelf .pad-name"));
-    const group = pad.closest<HTMLElement>("[data-shelf-group]");
 
-    if (group?.getAttribute("aria-expanded") === "false") fireEvent.click(group);
     pad.focus();
     fireEvent.keyDown(pad, { key: "Enter", code: "Enter" });
     const exportMd = await exportButton();

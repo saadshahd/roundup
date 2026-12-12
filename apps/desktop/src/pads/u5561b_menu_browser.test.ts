@@ -12,7 +12,7 @@ it.each(["pointer", "Return"].flatMap(input => [false, true].map(present => ({ i
   await read(`window.__fake.app.rpc('pad.write', ${JSON.stringify({ name: "pad-3", text: initial })})`);
 
   if (await read("document.querySelector('#shelf-tab-pads').getAttribute('aria-expanded') !== 'true'")) await browser("click", "#shelf-tab-pads");
-  await wait("!!document.querySelector('.pad-name')");
+  await wait("!!document.querySelector('.pads-count-line')");
   await openPad("!!document.querySelector('.ProseMirror')");
   // U5631: the Pad-only action must survive a Todo → Pad return.
   await browser("click", ".drawer .close");
@@ -28,7 +28,7 @@ it.each(["pointer", "Return"].flatMap(input => [false, true].map(present => ({ i
   await browser("click", ".drawer .close");
   await wait("!document.querySelector('.drawer .todo-detail-title')");
   await browser("click", "#shelf-tab-pads");
-  await wait("!!document.querySelector('.pad-name')");
+  await wait("!!document.querySelector('.pads-count-line')");
   await openPad("!!document.querySelector('.ProseMirror')");
   await browser("focus", ".ProseMirror");
   // Insert the menu command before the optional trailing section.
