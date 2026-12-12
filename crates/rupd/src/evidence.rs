@@ -78,11 +78,15 @@ impl Daemon {
         &self,
         conn: &Conn,
         p: &mut ReportParams,
-    ) -> Result<contracts::deliverable::Deliverable, RpcError> {
-        if self.names_project(&p.output.project) {
-            p.output.project = self.publications.project()?;
+    ) -> Result<Option<contracts::deliverable::Deliverable>, RpcError> {
+        let Some(output) = p.output.as_mut() else {
+            return Ok(None);
+        };
+        if self.names_project(&output.project) {
+            output.project = self.publications.project()?;
         }
-        self.read_deliverable(conn, p.output.clone())
+        self.read_deliverable(conn, output.clone())
+            .map(Some)
             .map_err(|error| {
                 let foreign = matches!(error.data, Some(contracts::RpcErrorData::OtherProject));
                 if error.code == rpc::code::NOT_FOUND && !foreign {
@@ -101,7 +105,12 @@ impl Daemon {
         conn: &Conn,
         report: &ResultReport,
     ) -> Result<Resolution, RpcError> {
-        let read = self.resolve_deliverable(conn, report.request.output.clone());
+        let Some(output) = report.request.output.clone() else {
+            return Ok(Resolution::Unavailable {
+                cause: UnavailableCause::MissingRevision,
+            });
+        };
+        let read = self.resolve_deliverable(conn, output);
         match read {
             Ok(resolution) => Ok(resolution),
             Err(error) if error.code == rpc::code::NOT_FOUND => Ok(Resolution::Unavailable {
@@ -317,7 +326,7 @@ impl Daemon {
             .find(|r| matches!(r.instruction, contracts::agent::Instruction::Order { .. }))
             .map(|r| r.revision.clone());
         let publication = self.reported_output(conn, &mut p).await?;
-        if publication.maker != conn.actor {
+        if publication.as_ref().is_some_and(|p| p.maker != conn.actor) {
             return Err(RpcError::forbidden("output belongs to another maker"));
         }
         let report = messages.record_result(ResultReport {
@@ -488,7 +497,7 @@ impl Daemon {
             } => {
                 let url = format!("https://{repository}/pull/{number}");
                 if report.request.target.revision != *head
-                    || !matches!(&report.publication.target, PublishedTarget::External {url:actual,..} if actual == &url)
+                    || !matches!(report.publication.as_ref().map(|p| &p.target), Some(PublishedTarget::External {url:actual,..}) if actual == &url)
                 {
                     return unknown(
                         "the declared PR/head does not name this exact target/output version",

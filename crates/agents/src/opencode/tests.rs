@@ -528,6 +528,8 @@ fn a9254c_launch_installs_chat_message_plugin_calling_rup_signal() {
     let plugin = fx.data.join("agents/7.opencode/index.js");
     let source = std::fs::read_to_string(&plugin).unwrap();
     assert!(source.contains("\"chat.message\""));
+    assert!(source.contains("export default"));
+    assert!(source.contains("ctx.session.hook(\"prompt\""));
     assert!(source.contains(&serde_json::to_string(&fx.rup.to_string_lossy()).unwrap()));
     assert!(source.contains("[\"signal\", \"7\"]"));
     assert!(source.contains("ROUNDUP_ATTEMPT: \"3\""));

@@ -167,9 +167,10 @@ pub(super) fn launch_with(
     Ok((argv, env))
 }
 
-/// A9254c: zero-dependency OpenCode plugin that pipes `chat.message` to `rup signal` so the
-/// Daemon names the Agent from its first prompt; swallows errors so a failed signal never blocks
-/// the turn.
+/// A9254c: zero-dependency OpenCode plugin that pipes each first user prompt to `rup signal` so
+/// the Daemon names the Agent from it; swallows errors so a failed signal never blocks the turn.
+/// 1.x runs the named export's `chat.message` hook; 2.x ignores V1 plugins and runs the default
+/// export's `prompt` hook, which may repeat a prompt, so the plugin sends each text once.
 fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcError> {
     let rup = serde_json::to_string(rup).map_err(RpcError::internal)?;
     let id = serde_json::to_string(&id.to_string()).map_err(RpcError::internal)?;
@@ -177,18 +178,33 @@ fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcErr
     Ok(format!(
         "import {{ spawnSync }} from \"node:child_process\";\n\
          \n\
+         let last;\n\
+         const send = (input, output) => {{\n\
+         \x20 try {{\n\
+         \x20   spawnSync({rup}, [\"signal\", {id}], {{\n\
+         \x20     input: JSON.stringify({{ type: \"chat.message\", input, output }}),\n\
+         \x20     env: {{ ...process.env, ROUNDUP_ATTEMPT: {attempt} }},\n\
+         \x20     stdio: [\"pipe\", \"ignore\", \"ignore\"],\n\
+         \x20     timeout: 5000,\n\
+         \x20   }});\n\
+         \x20 }} catch {{}}\n\
+         }};\n\
+         \n\
          export const RoundupSignal = async () => ({{\n\
-         \x20 \"chat.message\": async (input, output) => {{\n\
-         \x20   try {{\n\
-         \x20     spawnSync({rup}, [\"signal\", {id}], {{\n\
-         \x20       input: JSON.stringify({{ type: \"chat.message\", input, output }}),\n\
-         \x20       env: {{ ...process.env, ROUNDUP_ATTEMPT: {attempt} }},\n\
-         \x20       stdio: [\"pipe\", \"ignore\", \"ignore\"],\n\
-         \x20       timeout: 5000,\n\
-         \x20     }});\n\
-         \x20   }} catch {{}}\n\
+         \x20 \"chat.message\": async (input, output) => send(input, output),\n\
+         }});\n\
+         \n\
+         export default {{\n\
+         \x20 id: \"roundup\",\n\
+         \x20 setup(ctx) {{\n\
+         \x20   ctx.session.hook(\"prompt\", (event) => {{\n\
+         \x20     const text = event?.prompt?.text;\n\
+         \x20     if (!text || text === last) return;\n\
+         \x20     last = text;\n\
+         \x20     send({{}}, {{ message: {{ role: \"user\" }}, parts: [{{ type: \"text\", text }}] }});\n\
+         \x20   }});\n\
          \x20 }},\n\
-         }});\n"
+         }};\n"
     ))
 }
 

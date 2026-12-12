@@ -295,8 +295,9 @@ pub(crate) async fn settle_doors(
             DueKind::Stop(stop) => {
                 let body = format!(
                     "[stopped] Every Agent in this Workstream is at rest, but {} has no report of its \
-                     current Attempt ({STOP}{marker}). For each, resume it, replace it, or accept \
-                     its outcome as it stands; the Workstream settles after you have.",
+                     current Attempt ({STOP}{marker}). For each, resume it with \
+                     `agent_resume`, replace it with `agent_spawn`, or end it with `agent_stop`; the \
+                     Workstream settles after you have.",
                     stop.join(", ")
                 );
                 let reply = reader
