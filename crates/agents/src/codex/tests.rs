@@ -238,9 +238,10 @@ fn ca2_a_start_carries_its_cwd_agent_id_and_path() {
             fx.cwd.to_string_lossy()
         ]
     );
-    assert_eq!(argv.len(), 5);
-    assert_eq!(argv[3], "-c");
-    assert!(argv[4].starts_with("hooks.UserPromptSubmit="));
+    assert_eq!(argv[3], "--no-daemon");
+    assert_eq!(argv.len(), 6);
+    assert_eq!(argv[4], "-c");
+    assert!(argv[5].starts_with("hooks.UserPromptSubmit="));
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
     assert_eq!(env["ROUNDUP_ATTEMPT"], "3");
     assert_eq!(
@@ -270,7 +271,7 @@ fn ca2_the_model_and_effort_ride_the_argv() {
     };
     let (argv, _) = launch_with(fx.var(), &request).unwrap();
     assert_eq!(
-        argv[3..7],
+        argv[4..8],
         ["-c", "model=gpt-5", "-c", "model_reasoning_effort=high"]
     );
     let (bare, _) = launch_with(fx.var(), &fx.request()).unwrap();
@@ -302,12 +303,17 @@ fn ca2_mcp_on_adds_the_roundup_overrides_and_off_adds_none() {
     };
     let (argv, _) = launch_with(fx.var(), &on).unwrap();
     assert_eq!(
-        argv[3..7],
+        argv[4..10],
         [
             "-c".to_owned(),
             format!("mcp_servers.roundup.command={:?}", fx.rup.to_string_lossy()),
             "-c".to_owned(),
             "mcp_servers.roundup.args=[\"mcp\", \"7\"]".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "mcp_servers.roundup.env={{RUPD_SOCKET={:?}}}",
+                rpc::socket_path().unwrap().to_string_lossy()
+            ),
         ]
     );
     let (off, _) = launch_with(fx.var(), &fx.request()).unwrap();
