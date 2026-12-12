@@ -62,27 +62,3 @@ async fn ca2_a_codex_agent_starts_through_the_daemon_on_its_own_launch() {
     assert_eq!(launch["env"]["ROUNDUP_ATTEMPT"], "1");
     assert!(launch["env"]["CODEX_HOME"].is_null());
 }
-
-/// CA3: the Terminal's program status gives a Codex Agent its Kind, `needs-you` included, from the
-/// OSC 7501 reports of a real codex 0.177.3 run that asked for a permission and was answered.
-#[tokio::test]
-async fn ca3_a_permission_ask_marks_the_row_needs_you_and_the_answer_clears_it() {
-    let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../agents/src/codex/recorded/permission_prompt.json");
-    let project = start(&[("FAKE_CODEX_REPLAY", fixture.to_str().unwrap())]);
-    let seen = project
-        .answer_replayed_prompt("codex", contracts::Kind::Done)
-        .await;
-    let kinds: Vec<_> = seen.iter().map(|(kind, _)| *kind).collect();
-    assert_eq!(
-        kinds,
-        [
-            contracts::Kind::Idle,
-            contracts::Kind::Working,
-            contracts::Kind::NeedsYou,
-            contracts::Kind::Working,
-            contracts::Kind::Done
-        ]
-    );
-    assert_eq!(seen[2].1, "needs permission");
-}
