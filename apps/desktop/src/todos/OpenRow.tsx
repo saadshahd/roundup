@@ -21,6 +21,7 @@ import { TickBox } from "./TickBox";
 import { RowButton } from "./RowButton";
 import { doesClearTodoFailure } from "../app/failureOf";
 import { kindOf } from "./todoView";
+import { SharedEditFailure, WriterLine, useSharing } from "../share/sharing";
 import { createRowReveal } from "../ui/rowReveal";
 
 const KIND_LABEL = { idle: copy.idle, blocked: copy.blocked, done: copy.done } as const;
@@ -112,6 +113,8 @@ export const OpenRow = (props: {
   const [actionFailure, setFailure] = createSignal<string | null>(null);
   const [moveFailure, setMoveFailure] = createSignal<string | null>(null);
   const failure = createMemo(() => moveFailure() ?? actionFailure());
+  const sharing = useSharing();
+  const [unsavedTitle, setUnsavedTitle] = createSignal<string | null>(null);
 
   const toggle = async () => {
     const id = props.todo.id;
@@ -147,6 +150,13 @@ export const OpenRow = (props: {
   sorted?.fail(reportMove);
   props.failWith?.(reportAction, failure, () => setEditing(true));
 
+  const commitTitle = async (text: string, _base: string, version: string | null) => {
+    if (version === null) throw new Error(copy.originalUnverified);
+    const update = { id: props.todo.id, title: text, body: null, expected_change: Number(version) };
+
+    try { await applied(() => sharing ? sharing.edit("todo.update", update) : connected.app.rpc("todo.update", update)); setUnsavedTitle(null); } catch (thrown) { if (sharing) setUnsavedTitle(text); throw thrown; }
+  };
+
   const titleCut = createCutTitle(() => props.todo.title);
 
   const head = (
@@ -154,7 +164,7 @@ export const OpenRow = (props: {
         {props.disclosure}
         <Show when={!editing()} fallback={<NameField object={`todo:${props.todo.id}`} name={props.todo.title}
           version={async () => String((await connected.app.rpc("todo.getHistory", { id: props.todo.id })).changes.at(-1)?.seq ?? 0)}
-          commit={async (text, _base, version) => { if (version === null) throw new Error(copy.originalUnverified); await applied(() => connected.app.rpc("todo.update", { id: props.todo.id, title: text, body: null, expected_change: Number(version) })); }}
+          commit={commitTitle}
           close={closeName} fail={message => { setFailedAction(copy.rename); setFailure(message); }} />}>
         <RowButton
           dragSurface
@@ -189,6 +199,8 @@ export const OpenRow = (props: {
           <Show when={props.groupComplete === undefined}><TickBox motion={props.motion === true} todo={props.todo} onToggle={toggle} /></Show>
         </span>
         <Age updatedAt={props.todo.updated_at} />
+        <WriterLine actor={props.todo.creator} />
+        <Show when={unsavedTitle()}>{text => <SharedEditFailure text={text()} />}</Show>
         <OpenButton name={props.todo.title} onOpen={() => props.onOpen(props.todo, "pointer")} />
       </div>
   );

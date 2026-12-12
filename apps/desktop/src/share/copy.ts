@@ -13,6 +13,7 @@ export const copy = {
   sharedBy: (owner: string) => `shared by @${owner}`,
   updated: (age: string) => `updated ${age} ago`,
   joined: sharedCopy.dotted,
+  ownersMac: (owner: string) => `${owner}'s Mac`,
   macChip: (mac: string) => mac,
   openTerminal: (name: string) => `${name} Terminal`,
   writer: (login: string) => `@${login}`,

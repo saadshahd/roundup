@@ -37,6 +37,7 @@ import { PadReadName, PadTitle } from "./PadTitle";
 import { usePadRead } from "./padRead";
 import { PadChangesView, usePadChanges } from "./PadChanges";
 import { PadHead } from "./PadHead";
+import { SharedEditFailure, WriterLine, useSharing } from "../share/sharing";
 import { wholeWord } from "./nameLine";
 
 import type { PadEditorHandle } from "./PadRichEditor";
@@ -168,6 +169,8 @@ const PadBody = (props: {
   const conflictLabel = createMemo(() => conflictText(conflictActor(), connected.rail.nameOf));
 
   const actionFailure = createFailure();
+  const sharing = useSharing();
+  const [sharedFailure, setSharedFailure] = createSignal<string | null>(null);
 
   const note = dismissable(() => {
     const save = cycle.save();
@@ -334,7 +337,14 @@ const PadBody = (props: {
       capture();
 
       if (cycle.send({ kind: "send", text, version, mine: resolveConflict }).kind !== "sending") return;
-      const sent = await field.send(() => applying(() => connected.app.rpc("pad.write", { name, text, expectedRevision, expectedIncarnation: destination.object })));
+
+      const sent = await field.send(() => applying(() => {
+        const write = { name, text, expectedRevision, expectedIncarnation: destination.object };
+
+        return sharing ? sharing.edit<Pad>("pad.write", write) : connected.app.rpc("pad.write", write);
+      }));
+
+      if (sharing) setSharedFailure(sent.kind === "refused" || sent.kind === "unknown" ? text : null);
 
       if (sent.kind === "skipped") {
         cycle.send({ kind: "refused" });
@@ -504,6 +514,8 @@ const PadBody = (props: {
   return (
     <div class="pad-body" ref={holdingPlace(host => host.querySelector(".pad-editor"))} data-pad-width={maximised() ? width() : undefined} data-history-region={`pad:${destination.object}`}>
       {head()}
+      <WriterLine actor={pad().creator} />
+      <Show when={sharedFailure()}>{text => <SharedEditFailure text={text()} />}</Show>
       <PadChangesView changes={changes}><Show when={!reading()} fallback={<Walk home={props.initial.home} name={name} text={origin()} storage={walkStorage(connected.project.path)} reducedMotion={connected.reducedMotion} heading={props.heading} at={walkAt()} onEdit={edit} onFinish={finish} />}><Loading>
         <PadRichEditor source={{ name, home: props.initial.home, pad: true }}
           toolbar={<Show when={maximised()}><SegmentGroup label={copy.padWidth} segments={copy.padWidths} value={width()} onValueChange={setWidth} /></Show>}

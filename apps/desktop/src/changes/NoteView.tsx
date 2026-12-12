@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 import { Icon } from "../ink/Icon";
 import { IconButton } from "../ui/IconButton";
+import { WriterLine } from "../share/sharing";
 import { copy } from "./copy";
 import { filesOf, isItem } from "./notes";
 import type { LineNote, Note, Notes } from "./notes";
@@ -48,6 +49,7 @@ export const NoteView = (props: { note: Note; status: NoteStatus; edit: () => vo
     <p class="note-body" onClick={() => { if (editable()) props.edit(); }}>{(folded() ? lines().slice(0, limit()) : lines()).join("\n")}</p>
     <Show when={!isItem(props.note) && props.note.replacement !== undefined && !folded()}><pre class="note-replacement">{!isItem(props.note) ? props.note.replacement : undefined}</pre></Show>
     <p class="note-meta">{where(props.note)}{props.note.label === undefined ? "" : copy.dottedAfter(copy.labels[props.note.label])}{copy.dottedAfter(words(props.status, props.note))}<Show when={folded()}>{copy.dottedAfter("")}<IconButton aria-label={copy.showAll} onClick={() => setOpen(true)}><Icon name="down" /></IconButton></Show></p>
+    <Show when={props.status === "sent"}><WriterLine /></Show>
     <Show when={hovered() || focused()}><div class="note-actions">
       <Show when={editable()}><IconButton aria-label={copy.editTip} onClick={props.edit}><Icon name="edit" /></IconButton></Show>
       <Show when={removable()}><IconButton aria-label={copy.removeTip} onClick={props.remove}><Icon name="trash" /></IconButton></Show>

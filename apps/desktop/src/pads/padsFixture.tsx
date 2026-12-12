@@ -25,6 +25,7 @@ import {
   ConnectedProjectContext,
 } from "../state/connectedProject";
 import { Pads } from "./Pads";
+import { SharingContext, type Sharing } from "../share/sharing";
 import { PadDrawer } from "./PadDrawer";
 // PadDrawer loads the editor lazily; evaluating it here keeps its cold load (seconds on a loaded CI runner) out of the first test's 5 s.
 import "./PadRichEditor";
@@ -189,7 +190,7 @@ export const findPadRow = async (name: string) => {
   return find()!;
 };
 
-type Direct = { connected: Awaited<ReturnType<typeof connectProject>>; pads: readonly Pad[] };
+type Direct = { connected: Awaited<ReturnType<typeof connectProject>>; pads: readonly Pad[]; sharing?: Sharing };
 
 /** Resolves with what an opened Pad shows: its walk, or its editor. */
 export const padShown = () => waitFor(() => document.querySelector<HTMLElement>("[data-walk]") ?? screen.queryByLabelText<HTMLElement>("Pad body", { selector: '[role="textbox"]' }) ?? Promise.reject(new Error("no Pad shown")), { timeout: 5000 });
@@ -200,7 +201,7 @@ export const openWalk = async (name: string, direct?: Direct) => {
 
   if (direct) {
     const { connected, pads } = direct;
-    connected.drawer.open(() => <ConnectedProjectContext value={connected}><PadDrawer name={name} pads={() => pads} onLateFailure={() => {}} /></ConnectedProjectContext>, "key");
+    connected.drawer.open(() => <SharingContext value={direct.sharing ?? null}><ConnectedProjectContext value={connected}><PadDrawer name={name} pads={() => pads} onLateFailure={() => {}} /></ConnectedProjectContext></SharingContext>, "key");
   } else {
     const row = await findPadRow(name);
 
