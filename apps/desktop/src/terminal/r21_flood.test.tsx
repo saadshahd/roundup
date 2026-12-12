@@ -108,6 +108,49 @@ it("r21_backlogged_output_yields_to_each_display_frame", async () => {
   }
 });
 
+it("r21_backlogged_output_shares_a_display_frame_among_fast_chunks_up_to_the_parse_budget", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "requestAnimationFrame", "cancelAnimationFrame"] });
+
+  const { app, connected } = await connectFakeProject([node("flood")], [info("t-flood")]);
+  const { factory, made } = fakeEmulators();
+
+  const screens = createRoot(() => createScreens(connected, (id) => {
+    const emulator = factory(id);
+    const write = emulator.write;
+
+    return { ...emulator, write: (bytes, done) => {
+      write(bytes);
+
+      if (!bytes.length) return done?.();
+      // Each chunk takes 1 ms to parse.
+      setTimeout(() => done?.(), 1);
+    } };
+  }));
+
+  try {
+    screens.show("t-flood", document.body.appendChild(document.createElement("div")));
+    await subscribed(app, "t-flood");
+    await vi.waitFor(() => expect(app.calls.filter(call => call.method === "terminal.snapshot")).toHaveLength(1));
+    await vi.advanceTimersToNextFrame();
+
+    for (let event = 0; event < 30; event++) app.emitOutput("t-flood", "x".repeat(512));
+
+    const chunks = () => made.get("t-flood")!.written.length;
+
+    await vi.advanceTimersByTimeAsync(4);
+    // A wheel flick on a redraw-heavy TUI sends more than one chunk a frame drains; the screen trailed it by up to 0.7 s.
+    expect(chunks()).toBe(4);
+    await vi.advanceTimersByTimeAsync(4);
+    expect(chunks()).toBe(4);
+    await vi.advanceTimersToNextFrame();
+    expect(chunks()).toBeGreaterThan(4);
+  } finally {
+    screens.dispose();
+    document.body.replaceChildren();
+    vi.useRealTimers();
+  }
+});
+
 it("r21_flood_chunks_shrink_to_a_parse_the_echo_can_wait_behind", async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "requestAnimationFrame", "cancelAnimationFrame"] });
 
