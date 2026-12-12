@@ -31,10 +31,10 @@ const RETRY: Duration = Duration::from_secs(2);
 /// The longest an Agent waits between tries.
 const RETRY_CAP: Duration = Duration::from_secs(30);
 
-/// SP8684k: when each Agent whose worker could not finish is next tried. A line the Daemon keeps
-/// refusing (an Agent that ended but stays on the Rail, or one another Project's Daemon owns) costs a
-/// reply and a Rail read per try, so the wait doubles with every try that moves no line, and a try that
-/// moves a line, or one that catches the Agent up, starts it over.
+/// SP8684k: when each Agent whose worker could not finish is next tried. A refusal that may clear
+/// (another Project's Daemon owns the Agent, the Rail is starting, the Agent is live yet not in this
+/// Daemon's Runs) costs a reply and a Rail read per try, so the wait doubles with every try that moves
+/// no line, and a try that moves a line, or one that catches the Agent up, starts it over.
 #[derive(Default)]
 pub struct Backoff(HashMap<String, (Instant, u32)>);
 
@@ -76,7 +76,7 @@ impl Backoff {
 
 /// Apply one Agent's items in order: `Ok` removes an item, and an error reply or no answer leaves
 /// it and the Agent's later items for a later pass, since another Project's Daemon may own the
-/// Agent; a `not_found` for the Agent itself drops the item, since the Daemon removed it. The items
+/// Agent; a `not_found` for the Agent itself drops the item when the Agent is over (`over`). The items
 /// come from the pass's one read of the queue. Returns how many items left the queue and whether the
 /// Agent is caught up.
 async fn drain_agent(
@@ -96,9 +96,9 @@ async fn drain_agent(
         drop(text);
         match crate::bridge::apply(&line, socket).await {
             Some(Ok(())) => {}
-            Some(Err(error)) if removed(&error, agent, socket).await => {
+            Some(Err(error)) if over(&error, agent, socket).await => {
                 log::warn!(
-                    "spool: dropped {}, the Daemon has removed its Agent {agent}",
+                    "spool: dropped {}, its Agent {agent} has ended or the Daemon has removed it",
                     entry.id
                 );
             }
@@ -116,10 +116,11 @@ async fn drain_agent(
     (done, true)
 }
 
-/// A8535, A8551, SP8684d: the Daemon answered `not_found` for this very Agent, by code and never by
-/// message, and its Rail, once it lists nodes, holds none for it, so no later try can apply its items.
-async fn removed(error: &rpc::RpcError, agent: &str, socket: &Path) -> bool {
-    error.code == rpc::code::NOT_FOUND && crate::bridge::rail_lacks(agent, socket).await
+/// A8535, A8551, SP8684d, SP8684k: the Daemon answered `not_found` for this very Agent, by code and
+/// never by message, and its Rail, once it lists nodes, holds none for it or lists it done, so no
+/// later try can apply its items.
+async fn over(error: &rpc::RpcError, agent: &str, socket: &Path) -> bool {
+    error.code == rpc::code::NOT_FOUND && crate::bridge::agent_over(agent, socket).await
 }
 
 /// This Daemon's owed items, by Agent: one read of its own queue, names only.
