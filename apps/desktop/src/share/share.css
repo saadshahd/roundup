@@ -1,0 +1,19 @@
+.share-knock, .share-rows { display: grid; gap: var(--space-2); padding: var(--space-3); }
+
+.share-knock-title, .share-rows-head h2, .share-rows-meta { margin: 0; font: inherit; font-weight: 600; }
+
+.share-knock-words { display: flex; gap: var(--space-3); margin: 0; padding: 0; list-style: none; font-weight: 600; }
+
+.share-rows-head { display: flex; justify-content: space-between; gap: var(--space-2); }
+
+.share-rows-meta { color: var(--diff-grey); font-weight: 400; }
+
+.share-rows-list { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
+
+.share-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-2); }
+
+.share-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; background: none; border: 0; padding: 0; color: inherit; font: inherit; }
+
+.share-chip { padding: 0 var(--space-2); border: var(--note-bar-width) solid var(--form-border); border-radius: var(--space-2); }
+
+.share-failure { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; }
