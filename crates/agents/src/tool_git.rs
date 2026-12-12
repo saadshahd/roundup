@@ -97,7 +97,11 @@ impl Shared {
 
     /// OSW5: a shell listing read for a Signal that is then not applied (an earlier Attempt, a
     /// stopping Agent) is still the Agent's, so the call's files are owned, never dropped.
-    pub(super) fn keep_shell_read(runs: &mut crate::rail_view::RunsGuard<'_>, id: &str, tool_git: ToolGit) {
+    pub(super) fn keep_shell_read(
+        runs: &mut crate::rail_view::RunsGuard<'_>,
+        id: &str,
+        tool_git: ToolGit,
+    ) {
         if let Some(agent) = runs.agent_mut(id) {
             Self::own_shell_call(&mut agent.facts, tool_git.shell);
         }
