@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
@@ -8,7 +9,7 @@ const root = resolve(process.argv[2] ?? '.');
 
 const src = resolve(root, 'apps/desktop/src');
 
-const listed = JSON.parse(readFileSync(resolve(process.argv[3] ?? new URL('./lazy-sheets.json', import.meta.url).pathname), 'utf8'));
+const listed = JSON.parse(readFileSync(resolve(process.argv[3] ?? fileURLToPath(new URL('./lazy-sheets.json', import.meta.url))), 'utf8'));
 
 const EXTENSIONS = ['', '.ts', '.tsx', '/index.ts', '/index.tsx'];
 

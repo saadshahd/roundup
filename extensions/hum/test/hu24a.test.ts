@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -64,7 +65,7 @@ describe("HU24a", () => {
 	it("hu24a_hum_sets_no_timer", () => {
 		const timer = /\b(setTimeout|setInterval|setImmediate)\b|\bcron\b|node-schedule/;
 		const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)]));
-		const sources = walk(new URL("../src", import.meta.url).pathname).filter((file) => file.endsWith(".ts") && !file.endsWith("intake.ts"));
+		const sources = walk(fileURLToPath(new URL("../src", import.meta.url))).filter((file) => file.endsWith(".ts") && !file.endsWith("intake.ts"));
 
 		expect(sources.length).toBeGreaterThan(0);
 		expect(sources.filter((file) => timer.test(readFileSync(file, "utf8")))).toEqual([]);

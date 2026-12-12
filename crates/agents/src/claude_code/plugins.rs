@@ -71,7 +71,7 @@ impl From<bundle::Error> for Error {
 /// Every asset is checked before publication; callers cannot receive a partial set.
 pub struct Plugins {
     storage: tempfile::TempDir,
-    directories: [PathBuf; 5],
+    directories: [PathBuf; 8],
     source: Source,
 }
 
@@ -91,8 +91,18 @@ pub fn materialize(data: &Path) -> Result<Plugins, Error> {
         .prefix("q11-plugins-")
         .tempdir_in(data)?;
     bundle::write_and_validate(storage.path(), &source.assets)?;
-    let [hope, hunch, hold, sound] = PLUGINS.map(|(name, _)| storage.path().join(name));
-    let directories = [hope, hunch, hold, sound, storage.path().join("roundup")];
+    let [hope, hunch, hold, sound, structure, craft, design] =
+        PLUGINS.map(|(name, _)| storage.path().join(name));
+    let directories = [
+        hope,
+        hunch,
+        hold,
+        sound,
+        structure,
+        craft,
+        design,
+        storage.path().join("roundup"),
+    ];
     Ok(Plugins {
         storage,
         directories,
@@ -101,7 +111,7 @@ pub fn materialize(data: &Path) -> Result<Plugins, Error> {
 }
 
 impl Plugins {
-    pub fn directories(&self) -> &[PathBuf; 5] {
+    pub fn directories(&self) -> &[PathBuf; 8] {
         &self.directories
     }
 
