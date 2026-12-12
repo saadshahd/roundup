@@ -36,17 +36,12 @@ import { useConnectedProject, useCreation } from "../state/connectedProject";
 import { createFailure, type Failure } from "./failure";
 import type { App } from "../app/seam";
 import { PadDrawer } from "./PadDrawer";
-import { padGroups, shownPads } from "./shownPads";
+import { shownPads } from "./shownPads";
 import { shelfScope } from "../shelf/scope";
 import { ScopeAction } from "../shelf/ScopeAction";
-import { OwnerGroups } from "../shelf/OwnerGroups";
-import { Sortable } from "../ui/sortable";
 import { createDraftField } from "../state/draftField";
 import { usePadList } from "./padList";
-import type { PadMark } from "./padRead";
-import { createFolds, type FoldedPads } from "./padFolds";
-import { FoldContent } from "../ui/FoldRow";
-import { Trunks } from "../ui/TreeView";
+import { usePadRead } from "./padRead";
 import { createRowReveal } from "../ui/rowReveal";
 
 /** The Pad name a retention failure keeps: Copy it, or discard it. */
@@ -159,15 +154,32 @@ export const Pads = () => {
     });
 
   const shown = shownPads(connected, list);
-  const groups = createMemo(() => padGroups(connected, shown())); const { walked, of, read: padRead } = createFolds(groups, connected.now, list);
+  const padRead = usePadRead(list);
+  const needing = createMemo(() => shown().filter(pad => pad.need).toSorted((a, b) => b.need!.at - a.need!.at));
+  const others = createMemo(() => shown().filter(pad => !pad.need).toSorted((a, b) => b.updated_at - a.updated_at));
+  const [searching, setSearching] = createSignal(false);
+  const [query, setQuery] = createSignal("");
+  const homeName = (pad: PadRow) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === pad.home)?.name ?? connected.project.name;
+  const found = createMemo(() => {
+    const needle = query().trim().toLowerCase();
+
+    return needle === "" ? others() : others().filter(pad => pad.name.toLowerCase().includes(needle) || homeName(pad).toLowerCase().includes(needle));
+  });
+  const walked = () => searching() ? found() : [];
+  const closeSearch = () => { setSearching(false); setQuery(""); };
   const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview", incarnation => document.querySelector<HTMLButtonElement>(`.pads-tab [data-incarnation="${CSS.escape(incarnation)}"] .pad-name`));
+
+  const openPad = (pad: PadRow, source: "key" | "pointer") => {
+    const name = pad.name;
+    connected.drawer.open(() => <PadDrawer name={name} pads={pads} onLateFailure={message => reportItemFailure(pad, message, copy.openDraft)} onFailureCleared={() => reportItemFailure(pad, null, copy.openDraft)} />, source, { kind: "pad", project: connected.project.path });
+  };
 
   const bulk = createBulkDelete({
     app: connected.app,
     selected: selection.selected,
     afterRemoval: selection.afterRemoval,
     focused: selection.focused,
-    targets: () => shown().map((pad) => ({ id: pad.incarnation, label: pad.name })),
+    targets: () => walked().map((pad) => ({ id: pad.incarnation, label: pad.name })),
     context: () => connected.rail.selected() ?? "overview",
     noun: copy.pads, replace: selection.replace, clear: selection.clear, cancelSelection: selection.cancel,
     blocked: () => connected.drafts.undo.pending() || connected.drafts.undo.uncertain(),
@@ -196,23 +208,6 @@ export const Pads = () => {
     remove: name => bulk.ask(false, name),
   });
 
-  const reorder = async (ids: string[], moved: string) => {
-    const source = pads().find(pad => pad.name === moved);
-
-    if (!source || !pads().some(pad => pad.incarnation === source.incarnation && pad.name === source.name)) return;
-    const before = ids[ids.indexOf(source.name) + 1] ?? null;
-    const message = await changeFailureOf(() => connected.app.rpc("pad.reorder", { name: source.name, before, expectedIncarnation: source.incarnation }));
-
-    // U7276c: a key's move keeps focus on the row, which the redraw may have replaced.
-    const focused = rowButtons.get(source.name) === document.activeElement;
-
-    reportItemFailure(source, message, copy.moveItem(source.name));
-    await list.reload();
-
-    if (focused && (document.activeElement === document.body || document.activeElement === null)) rowButtons.get(source.name)?.focus({ preventScroll: true });
-  };
-
-  const [dragging, setDragging] = createSignal(false);
   const rowButtons = new Map<string, HTMLButtonElement>();
 
   useCreation("pad", targetHome => {
@@ -249,16 +244,35 @@ export const Pads = () => {
       <Show when={isEmpty() && !naming() && !failure.message() && !list.failure() && !itemFailure()}>
         <EmptyState art="reading-side" {...{ title: copy.noPadsYet }} line={copy.emptyPadsLine} action={<button type="button" data-button="primary" onClick={() => openField()}>{copy.addPadWord}</button>} />
       </Show>
-      <OwnerGroups label={copy.pads} groups={groups} dragging={dragging} reveal={() => null}>{group => <PadRows {...of(group)}
-        selection={selection}
-        bulk={bulk}
-        pads={pads}
-        shown={() => group().items}
-        onItemFailure={reportItemFailure}
-        rowButtons={rowButtons}
-        onOrderChange={(ids, moved) => void reorder(ids, moved)}
-        onDrag={setDragging}
-      />}</OwnerGroups>
+      <section class="pads-for-you" aria-label={copy.forYou}>
+        <h2 class="pads-section-title">{copy.forYou}</h2>
+        <Show when={needing().length > 0} fallback={<p class="pads-nothing">{copy.nothingWaits}</p>}>
+          <div class="shelf-list" role="list">
+            <For each={needing()} keyed={pad => pad.incarnation}>{pad => <ForYouRow pad={pad()} home={homeName(pad())} open={() => openPad(pad(), "pointer")} />}</For>
+          </div>
+        </Show>
+      </section>
+      <button type="button" class="pads-count-line" aria-expanded={searching() ? "true" : "false"} onClick={() => searching() ? closeSearch() : setSearching(true)}>
+        <Icon name="search" />
+        <span>{copy.otherPads(others().length)}</span>
+      </button>
+      <Show when={searching()}>
+        <input type="text" class="pads-search field-inline" role="searchbox" aria-label={copy.findPad} placeholder={copy.findPad} spellcheck={false} autocomplete="off"
+          value={query()}
+          ref={element => queueFocus(() => element.isConnected && element.focus())}
+          onInput={event => setQuery(event.currentTarget.value)}
+          onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSearch(); } }} />
+        <PadRows
+          selection={selection}
+          bulk={bulk}
+          pads={pads}
+          found={found}
+          homeName={homeName}
+          onItemFailure={reportItemFailure}
+          rowButtons={rowButtons}
+          open={openPad}
+        />
+      </Show>
       <Show when={naming()}>
         <div class="shelf-list">
           <ShelfRow glyph={<Icon name={PAD_ICON} />} class="entry-row pad-inset">
@@ -294,91 +308,39 @@ export const Pads = () => {
   );
 };
 
-/** U7637a: a Home group is level 1 of the Pads tab's tree, so its fold rows and the Pads above them are level 2. */
-const PAD_LEVEL = 2;
+const ForYouRow = (props: { pad: PadRow; home: string; open: () => void }) => (
+  <button type="button" role="listitem" class="pads-need-row row-wash" data-pad-need={props.pad.name} onClick={() => props.open()}>
+    <span class="pads-need-chip" data-kind={props.pad.need!.kind}>{props.pad.need!.kind}</span>
+    <span class="pads-need-text">
+      <span class="shelf-title">{props.pad.name}</span>
+      <span class="shelf-meta">{props.pad.need!.why} · {props.home}</span>
+    </span>
+  </button>
+);
 
 const PadRows = (props: {
-  folded: Accessor<FoldedPads>;
-  isFoldOpen: (fold: "internal" | "idle") => boolean;
-  toggleFold: (fold: "internal" | "idle") => void;
   selection: ReturnType<typeof createSelection<string>>;
   bulk: ReturnType<typeof createBulkDelete<string>>;
   pads: Accessor<readonly PadRow[]>;
-  shown: Accessor<readonly PadRow[]>;
+  found: Accessor<readonly PadRow[]>;
+  homeName: (pad: PadRow) => string;
   onItemFailure: (pad: PadRow, message: string | null, action: string) => void;
   rowButtons: Map<string, HTMLButtonElement>;
-  onOrderChange: (ids: string[], moved: string) => void;
-  onDrag: Setter<boolean>;
+  open: (pad: PadRow, source: "key" | "pointer") => void;
 }) => {
   const picked = createProjection(() => Object.fromEntries(props.selection.selected().map(incarnation => [incarnation, true])));
   const isSelected = (incarnation: string) => picked[incarnation] === true;
 
-  // U7499a: a drag orders the Pads above the folds only; `pad.reorder` takes its `before` from the full Home order, where those Pads keep their slots.
-  const fullOrder = (above: string[]) => {
-    const ranks = new Set(props.folded().above.map(each => each.pad.name));
-    const queue = [...above];
-
-    return props.shown().map(pad => ranks.has(pad.name) ? queue.shift() ?? pad.name : pad.name);
-  };
-
-  const onOrderChange = (ids: string[], moved: string) => props.onOrderChange(fullOrder(ids), moved);
-
-  const foldRows = (fold: "internal" | "idle") => (
-    <Show when={props.folded()[fold].length > 0}>
-      <button type="button" role="treeitem" aria-level={PAD_LEVEL} class="pad-fold row-wash row-wash-inert" data-fold={fold} aria-expanded={props.isFoldOpen(fold) ? "true" : "false"}
-        onClick={() => props.toggleFold(fold)}
-        onKeyDown={event => {
-          if (event.key === "ArrowRight" && !props.isFoldOpen(fold)) { event.preventDefault(); props.toggleFold(fold); }
-          else if (event.key === "ArrowLeft" && props.isFoldOpen(fold)) { event.preventDefault(); props.toggleFold(fold); }
-        }}>
-        <FoldContent stem="pad-fold" label={copy.foldLabel(props.folded()[fold].length, fold)} />
-        <Icon name="right" />
-        <Trunks depth={0} trail={[]} stem={props.isFoldOpen(fold)} />
-      </button>
-      <Show when={props.isFoldOpen(fold)}>
-        <div class="shelf-list pad-fold-list" role="group">
-          <For each={props.folded()[fold]}>{(pad, at) => <PadRow {...props} pad={pad} mark={null} parts={undefined} nested={{ last: at() === props.folded()[fold].length - 1 }} isSelected={isSelected} onOrderChange={onOrderChange} />}</For>
-        </div>
-      </Show>
-    </Show>
-  );
-
-  const allFoldRows = () => (["internal", "idle"] as const).map(foldRows);
-
   return (
-    <>
-      <Sortable.Root class="shelf-list" role="group" ids={props.folded().above.map(each => each.pad.name)} onOrderChange={onOrderChange} onDrag={props.onDrag}>
-        <For each={props.folded().above} keyed={each => each.pad.incarnation}>
-          {(each, at) => (
-            <Sortable.Item id={each().pad.name} index={at()}>{parts => <PadRow {...props} pad={each().pad} mark={each().mark} parts={parts} isSelected={isSelected} onOrderChange={onOrderChange} />}</Sortable.Item>
-          )}
-        </For>
-      </Sortable.Root>
-      {allFoldRows()}
-    </>
+    <div class="shelf-list" role="group">
+      <For each={props.found()} keyed={pad => pad.incarnation}>{pad => <PadRow {...props} pad={pad()} isSelected={isSelected} />}</For>
+    </div>
   );
-};
-
-const CHORD_STEPS = new Map([["ArrowUp", -1], ["ArrowDown", 1]]);
-
-/** U7276c: the list `⌥↑` or `⌥↓` makes by moving `name` one slot, null where it would leave the list, or undefined for any other press. */
-const chordOrder = (event: KeyboardEvent, names: readonly string[], name: string): string[] | null | undefined => {
-  const by = event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey ? CHORD_STEPS.get(event.key) : undefined;
-
-  if (by === undefined) return undefined;
-
-  const at = names.indexOf(name);
-  const order = names.filter(each => each !== name);
-
-  if (event.repeat || at < 0 || at + by < 0 || at + by >= names.length) return null;
-  order.splice(at + by, 0, name);
-
-  return order;
 };
 
 const selectedPad = (selection: Parameters<typeof PadRows>[0]["selection"], incarnation: string, name: string) => (selection.focused() ?? selection.selected()[0]) === incarnation ? name : undefined;
 
-const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; mark: PadMark; /** U7637a: a Pad in an open fold, one level below its fold row; `last` ends its elbow. */ nested?: { last: boolean }; isSelected: (incarnation: string) => boolean; parts: Parameters<Parameters<typeof Sortable.Item>[0]["children"]>[0] | undefined }) => {
+const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected: (incarnation: string) => boolean }) => {
   const connected = useConnectedProject();
   const pad = props.pad;
   const copied = createCopyFeedback();
@@ -408,10 +370,7 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; mark: PadM
 
  if (restore) queueMicrotask(() => document.querySelector<HTMLElement>(`[data-incarnation="${CSS.escape(pad.incarnation)}"] .pad-name`)?.focus()); };
 
-  const open = (source: "key" | "pointer") => {
-    const name = pad.name;
-    connected.drawer.open(() => <PadDrawer name={name} pads={props.pads} onLateFailure={message => props.onItemFailure(pad, message, copy.openDraft)} onFailureCleared={() => props.onItemFailure(pad, null, copy.openDraft)} />, source, { kind: "pad", project: connected.project.path });
-  };
+  const open = (source: "key" | "pointer") => props.open(pad, source);
 
   // U5240b: the Switcher opens a Pad through its Rail row, as a click then Enter on it does. U3721a: the focused or first selected row answers `⌘K B`.
   onCleanup(registerOpener("pad", name => {
@@ -434,7 +393,7 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; mark: PadM
       return {
         available: () => focus === row && row?.isConnected === true && document.activeElement === row
           && !row.closest("[hidden], [inert]") && !editing() && !props.bulk.pending() && !modalOpen()
-          && props.shown().some(current => current.incarnation === incarnation && current.name === name),
+          && props.pads().some(current => current.incarnation === incarnation && current.name === name),
         invoke: () => { if (action.name === "todo.open-draft") open("key"); else rename(); },
       };
     },
@@ -446,8 +405,6 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; mark: PadM
   return (
           <ShelfRow
             {...reveal}
-            // A row in a fold has no sortable parts. Solid's compiler drops an optional-chain ref, so the ref is a function.
-            ref={element => props.parts?.ref(element)}
             data-pad={pad.name}
             onClick={event => {
               if (!editing() && !props.bulk.pending() && event.target instanceof Element && !event.target.closest("button, input")) { props.selection.click(pad.incarnation, event); row?.focus(); }
@@ -465,10 +422,9 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; mark: PadM
               ...linkEntries(connected.app, { kind: "pad", id: pad.name }, connected.rail.nodes, (node) => connected.rail.exitOf(node) === null, message => props.onItemFailure(pad, message, copy.link), () => props.onItemFailure(pad, null, copy.link), copied),
               { id: "delete", label: copy.delete, run: () => { props.selection.replace([pad.incarnation]); props.bulk.ask(false, pad.incarnation); } },
             ], x, y))}
-            // A row the list owns, with no tab stop of its own, so the drag library stamps it neither a button nor a second tab stop (U7276c).
-            class="pad-inset" role="treeitem" aria-level={props.nested ? PAD_LEVEL + 1 : PAD_LEVEL} style={props.nested ? { "--todo-depth": 1 } : undefined} tabindex="-1"
+            class="pad-inset" role="listitem" tabindex="-1"
             glyph={<Icon name={PAD_ICON} />}
-            connections={<>{props.nested ? <Trunks depth={1} trail={[!props.nested.last]} stem={false} /> : undefined}<RenameMark object={`pad:${pad.incarnation}`} /></>}
+            connections={<RenameMark object={`pad:${pad.incarnation}`} />}
           >
             <div class="pad-row-head">
             <Show when={!editing()} fallback={<NameField object={`pad:${pad.incarnation}`} name={pad.name}
@@ -476,24 +432,12 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; mark: PadM
             <button
               type="button"
               class="pad-name"
-              data-drag-surface=""
-              aria-busy={asked() !== null ? "true" : undefined}
+                            aria-busy={asked() !== null ? "true" : undefined}
               aria-pressed={props.selection.selected().includes(pad.incarnation) ? "true" : "false"}
               ref={(element) => {
                 row = element;
                 props.selection.register(pad.incarnation, element);
                 makeEventListener(element, "keydown", (event) => {
-                  // U7276c: one chord press is one `pad.reorder`.
-                  const order = chordOrder(event, props.folded().above.map(each => each.pad.name), pad.name);
-
-                  if (order !== undefined) {
-                    event.preventDefault();
-
-                    if (order && !editing() && !props.bulk.pending()) props.onOrderChange(order, pad.name);
-
-                    return;
-                  }
-
                   props.bulk.key(event);
 
                   if (!event.defaultPrevented && !props.bulk.pending()) props.selection.key(pad.incarnation, event);
@@ -510,13 +454,11 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; mark: PadM
             </button>
             </Show>
             <Show when={!editing()}>
-              <span class="pad-mark-slot">
-                <Show when={props.mark}>{mark => <span class="unread-dot pad-mark" data-mark={mark()} role="img" aria-label={mark() === "new" ? copy.newPad : copy.changedPad} />}</Show>
-              </span>
               <Age updatedAt={pad.updated_at} />
               <OpenButton name={pad.name} onOpen={() => open("pointer")} />
             </Show>
             </div>
+            <span class="pads-row-meta">{props.homeName(pad)}{pad.visibility === "internal" ? ` · ${copy.internal}` : ""}</span>
           </ShelfRow>
   );
 };
