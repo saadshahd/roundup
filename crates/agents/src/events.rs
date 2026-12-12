@@ -840,7 +840,10 @@ pub(super) async fn watch(
     mut events: Receiver<Arc<EventData>>,
 ) {
     // DCL3c: an Agent reattached after a Daemon reopen may hold work the first Stop left running.
-    let mut tick = match shared.poll_processes(&id, &attempt, None).await {
+    let mut tick = match shared
+        .poll_processes(&id, &attempt, None, Duration::ZERO)
+        .await
+    {
         Ok(tick_at) => tick_after(&shared, tick_at),
         Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
         Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
@@ -850,7 +853,7 @@ pub(super) async fn watch(
         let observation = tokio::select! {
             // DCL3, AY12: a Signal (the Stop) or a deferred program status changed what the watcher waits on.
             () = polled.notified() => {
-                match shared.poll_processes(&id, &attempt, None).await {
+                match shared.poll_processes(&id, &attempt, None, Duration::ZERO).await {
                     Ok(tick_at) => tick = tick_after(&shared, tick_at),
                     Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
                     Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
@@ -875,6 +878,12 @@ pub(super) async fn watch(
             () = sleep_until(tick.unwrap_or_else(Instant::now)), if tick.is_some() => Observation::Tick,
         };
         let exited = matches!(observation, Observation::Exit { .. });
+        // A Tick is the poll the shared snapshot serves; a Title or Exit changed the table since.
+        let max_age = if matches!(observation, Observation::Tick) {
+            ps_table::MAX_AGE
+        } else {
+            Duration::ZERO
+        };
         let tick_at = match shared.observe(Actor::daemon(), &id, &attempt, observation) {
             Ok(tick_at) => tick_at,
             // `rail.remove` evicts `id` from `runs` once it deletes the node (A16); an Exit
@@ -885,7 +894,7 @@ pub(super) async fn watch(
         if exited {
             return;
         }
-        let tick_at = match shared.poll_processes(&id, &attempt, tick_at).await {
+        let tick_at = match shared.poll_processes(&id, &attempt, tick_at, max_age).await {
             Ok(tick_at) => tick_at,
             Err(err) if matches!(err.code, code::NOT_FOUND | code::CONFLICT) => return,
             Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
@@ -910,6 +919,7 @@ fn tick_after(shared: &Shared, tick_at: Option<i64>) -> Option<Instant> {
 
 #[cfg(test)]
 pub(crate) mod a7180_tests;
+mod poll;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -930,49 +940,6 @@ impl Shared {
     /// Terminal event follows when the program stays at its prompt.
     pub(super) fn wake_table_read(&self, id: &str) {
         self.table_read_of(id).notify_one();
-    }
-
-    /// DCL3: after a Stop, read the process table and fold it in, until no work holds the Agent;
-    /// returns when the adapter wants its next Tick.
-    async fn poll_processes(
-        &self,
-        id: &str,
-        attempt: &str,
-        tick_at: Option<i64>,
-    ) -> Result<Option<i64>, RpcError> {
-        let root = {
-            let runs = self.runs();
-            let Some(Slot::Running(run)) = runs.slot(id) else {
-                return Ok(tick_at);
-            };
-            if run.ended() || !run.view().needs_snapshot {
-                return Ok(tick_at.or(run.view().next_due));
-            }
-            // A program that is gone has no work; its Exit follows.
-            self.terminals.program_pid(run.terminal_id())
-        };
-        let Some(root) = root else {
-            return self.observe(
-                Actor::daemon(),
-                id,
-                attempt,
-                Observation::Processes {
-                    root: 0,
-                    table: Ok(Vec::new()),
-                },
-            );
-        };
-        let table = match tokio::task::spawn_blocking(claude_code::background::read_table).await {
-            Ok(Ok(table)) => Ok(claude_code::background::snapshot(&table, (self.clock)())),
-            Ok(Err(err)) => Err(crate::Error::ProcessTableUnreadable(err)),
-            Err(err) => Err(crate::Error::from(err)),
-        };
-        self.observe(
-            Actor::daemon(),
-            id,
-            attempt,
-            Observation::Processes { root, table },
-        )
     }
 }
 

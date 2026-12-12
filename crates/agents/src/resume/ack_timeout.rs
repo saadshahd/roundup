@@ -22,14 +22,13 @@ impl Agents {
             .iter()
             .filter_map(|info| self.shared.terminals.program_pid(&info.id))
             .collect();
-        let launcher = self.launcher.clone();
-        tokio::task::spawn_blocking(move || {
-            let table = scan::read_table()?;
-            Ok::<_, std::io::Error>(launcher.outside_holders(&marker, &table, &own))
-        })
-        .await
-        .map_err(RpcError::internal)?
-        .map_err(|err| RpcError::conflict(format!("cannot read the process table: {err}")))
+        let table = self
+            .shared
+            .ps_rows(crate::ps_table::MAX_AGE)
+            .await
+            .map_err(|err| RpcError::conflict(format!("cannot read the process table: {err}")))?
+            .with_comm();
+        Ok(self.launcher.outside_holders(&marker, &table, &own))
     }
 
     /// ATE2, ATE1: at the bound, a start signal that was sent but not applied (parked, or in the

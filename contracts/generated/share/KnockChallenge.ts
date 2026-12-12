@@ -3,4 +3,8 @@
 export type KnockChallenge = {
 	knock: string,
 	nonce: string,
+	/**  The shared Workstream's id, which the signed message names. */
+	workstream: string,
+	/**  The owner's key, which the signed message names. */
+	owner_key: string,
 };
