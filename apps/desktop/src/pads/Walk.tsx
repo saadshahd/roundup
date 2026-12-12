@@ -79,7 +79,7 @@ const Arrow = (props: { at: "left" | "right"; label: string; keyName: string; sh
 );
 
 /** PW1 to PW6: a Pad read one top-level step at a time, forward and back, read-only. `onFinish` runs once per finish; the caller decides where focus goes (PW5). */
-export const Walk = (props: { /** PV1: the Pad's header, drawn in the step's column so the title, touch line and body share one left edge. */ head?: JSX.Element; name: string; /** PK10: the Pad's Home, where a block's Message goes when no `agent:` line names a Door. */ home?: string | null; text: string; storage: ReturnType<typeof walkStorage>; reducedMotion: Accessor<boolean>; onFinish: () => void; /** PW11: opens at the step holding this heading, else at the saved step. */ heading?: string | undefined; /** PW12: a step to open at, ahead of the heading and the saved step. */ at?: number | undefined; /** PW2: opened by a walk link, whose Finish sends the sender's Message; a one-step walk opened without one shows no walk chrome (U8081c). */ linked?: boolean; /** PW12: the walk's Edit key. */ onEdit?: () => void }) => {
+export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a block's Message goes when no `agent:` line names a Door. */ home?: string | null; text: string; storage: ReturnType<typeof walkStorage>; reducedMotion: Accessor<boolean>; onFinish: () => void; /** PW11: opens at the step holding this heading, else at the saved step. */ heading?: string | undefined; /** PW12: a step to open at, ahead of the heading and the saved step. */ at?: number | undefined; /** PW2: opened by a walk link, whose Finish sends the sender's Message; a one-step walk opened without one shows no walk chrome (U8081c). */ linked?: boolean; /** PW12: the walk's Edit key. */ onEdit?: () => void }) => {
   const steps = untrack(() => walkSteps(props.text, props.name));
   const last = steps.length - 1;
   const stepAt = (at: number) => steps[at] ?? steps[last] ?? { title: props.name, text: props.text, marks: [{ type: "text", raw: props.name, text: props.name }] };
@@ -253,7 +253,6 @@ export const Walk = (props: { /** PV1: the Pad's header, drawn in the step's col
         </Show>
       </nav></Show>
       <div class="walk-main" data-pad-width={appSettings().padWidth} onPointerMove={event => setSide(stripSide(event, event.currentTarget, index() > 0, index() < last))} onPointerLeave={() => setSide(null)} onClick={onStripClick}>
-        {props.head}
         <div class="walk-step" ref={slide}>
           <Show when={!bare()}><header class="walk-head">
             <h2 class="walk-title"><Marks marks={stepAt(index()).marks} /></h2>
