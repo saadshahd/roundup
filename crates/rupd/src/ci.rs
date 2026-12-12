@@ -236,6 +236,7 @@ async fn call(daemon: &Daemon, method: &str, params: Value) -> io::Result<Value>
         guest: None,
         actor: Actor::user(),
         peer: None,
+        peer_key: None,
         events: tokio::sync::mpsc::unbounded_channel().0,
         output: None,
     };

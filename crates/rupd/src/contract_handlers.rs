@@ -100,6 +100,40 @@ impl Daemon {
         })
     }
 
+    fn peer_nodekey(conn: &Conn) -> Result<String, RpcError> {
+        conn.peer_key.clone().ok_or_else(|| {
+            RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                "This call comes over a Share address.",
+            )
+        })
+    }
+
+    pub(super) async fn share_knock(
+        &self,
+        conn: &mut Conn,
+        params: contracts::share::KnockParams,
+    ) -> Result<contracts::share::KnockChallenge, RpcError> {
+        let peer = Self::peer_nodekey(conn)?;
+        self.the_share()?
+            .knock(&params.link, &peer, &params.nodekey)
+            .map_err(Self::share_failure)
+    }
+
+    pub(super) async fn share_prove(
+        &self,
+        conn: &mut Conn,
+        params: contracts::share::ProveParams,
+    ) -> Result<contracts::share::Knock, RpcError> {
+        let peer = Self::peer_nodekey(conn)?;
+        let share = Arc::clone(self.the_share()?);
+        // The GitHub key read blocks.
+        tokio::task::spawn_blocking(move || share.prove(&peer, &params))
+            .await
+            .map_err(RpcError::internal)?
+            .map_err(Self::share_failure)
+    }
+
     pub(super) async fn share_accept(
         &self,
         conn: &mut Conn,

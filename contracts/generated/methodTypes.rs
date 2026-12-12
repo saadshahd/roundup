@@ -141,6 +141,8 @@
     Method { name: "share.stop", params: "share_ShareParams", result: "null" },
     Method { name: "share.revoke", params: "share_ShareParams", result: "null" },
     Method { name: "share.knocks", params: "share_ShareParams", result: "share_Knocks" },
+    Method { name: "share.knock", params: "share_KnockParams", result: "share_KnockChallenge" },
+    Method { name: "share.prove", params: "share_ProveParams", result: "share_Knock" },
     Method { name: "share.accept", params: "share_DecideParams", result: "null" },
     Method { name: "share.deny", params: "share_DecideParams", result: "null" },
     Method { name: "share.remove", params: "share_RemoveGuestParams", result: "null" },

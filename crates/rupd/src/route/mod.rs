@@ -73,6 +73,11 @@ impl Daemon {
             let outcome = self.guest_answer(conn, method, params).await;
             return Some(Self::envelope(id?, outcome));
         }
+        // SH13: a person who has not joined yet may only knock and prove.
+        if conn.peer_key.is_some() && !matches!(method, "share.knock" | "share.prove") {
+            let outcome = Err(RpcError::method_not_found(method));
+            return Some(Self::envelope(id?, outcome));
+        }
         let row = policy(method);
         // Only a method the table knows is counted, so a stream of made-up names grows nothing.
         let counted = row.is_some();
@@ -522,6 +527,7 @@ mod tests {
             guest: None,
             actor: Actor::user(),
             peer: None,
+            peer_key: None,
             events,
             output: None,
         };
@@ -745,6 +751,7 @@ mod tests {
             guest: None,
             actor: Actor::user(),
             peer: None,
+            peer_key: None,
             events,
             output: None,
         };

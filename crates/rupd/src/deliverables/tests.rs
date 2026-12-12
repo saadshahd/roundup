@@ -11,6 +11,7 @@ async fn dv2_metadata_only() {
         guest: None,
         actor: contracts::Actor::user(),
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
@@ -88,6 +89,7 @@ async fn u5558a_events_follow_committed_changes() {
         guest: None,
         actor: contracts::Actor::user(),
         peer: None,
+        peer_key: None,
         events,
         output: None,
     };
