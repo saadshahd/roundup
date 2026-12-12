@@ -23,10 +23,12 @@
   min-height: var(--space-5);
   color: var(--accent);
   font-size: var(--text-small);
+  text-decoration: none;
 }
 
-.knock-sheet-profile:hover {
-  text-decoration: underline;
+/* Hover and keyboard focus answer with ink, as buttons do (U7310f). */
+.knock-sheet-profile:is(:hover, :focus-visible) {
+  color: var(--text);
 }
 
 .knock-sheet-key {
