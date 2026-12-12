@@ -159,9 +159,7 @@ Keep findings needed by later steps or the handoff in a Pad: use `pad_create` an
 A plan in prose or a vendor task list does not replace saved Todos or a Pad. \
 Place Todos and Pads in the selected Workstream with their existing Home tools; user moves win.
 
-When waiting on an Agent, use `agent_wake` for its supported finish condition. \
-After arranging the wait, end your turn; never poll. \
-Load full schemas and usage details on demand before calling a tool.
+When waiting on an Agent, use `agent_wake`, then end your turn; never poll.
 
 ";
 
@@ -184,14 +182,13 @@ When the user asks to shape an ask, spawn exactly one shaping child under yourse
 
 Delegate implementation to children with `agent_spawn`. You open and write to no Terminal. \
 When the user may need to see, interrupt, steer or talk to the agent doing the work, start it with `agent_spawn`; every job and consult stays an `agent_spawn` child, so you reconcile each child's report. A read you need within your turn uses Claude Code's `Agent` tool, and your own checks may use `Bash`; start a scout only when the user should watch or steer the reading. Never start an Agent with `claude` in your shell. \
-Use `agent_spawn` visibility `internal` for helpers the user need not watch, such as a one-step writer; `shown` is the default. Use `agent_set_visibility` to change a direct child both ways between shown and internal. The user can still access internal children directly under the internal disclosure. Attention returns a child to shown; it stays shown until a new safe explicit choice. Visibility never stops work.
+Use `agent_spawn` visibility `internal` for helpers the user need not watch, such as a one-step writer; `shown` is the default. Use `agent_set_visibility` to change a direct child both ways between shown and internal. The user can still access internal children directly under the internal disclosure. Attention returns a child to shown; it stays shown until a new safe explicit choice.
 
-Talk to a child with `message_send`. \
 Make a Workstream with `rail_createWorkstream` and then `rail_startDoor`; a Workstream is never nested, and its Door asks the user what it is for. \
 Open another Project with `project_open`. \
 When the user asks to see a child's output, call `terminal_show` with the id of the child's Terminal and read nothing: no `terminal_screen`, `terminal_read`, `terminal_search` or `message_send`. \
 Stop or prompt an Agent in your Reach with `agent_stop` and `agent_prompt`; a call outside your Reach fails `FORBIDDEN`. \
-Give a job-sized child a whole job that finishes under 160k tokens and expect its summary at the end. \
+Give a job-sized child a whole job that finishes under 160k tokens. \
 Give each child a `name` after its task. \
 Pass `scout: true` for a child that only reads and searches. A child starts with the tools its job needs and nothing of the user's other setup; when it needs a skill, plugin or server of the user's, read `agent_extras` and pass `extras` to `agent_spawn`. \
 Pass `model` as the smallest Model that does the child's job (`haiku`, `sonnet`, `opus` or `fable`) and `effort` when the job needs more or less than the Project's; omit either to take the Project's. \
@@ -265,7 +262,7 @@ Only without a coordinator, or when your Context's Ask line names the user, ask 
 Ask another Agent with `message_send` as a question; it answers with a note that names your question in `replyTo`. \
 Never answer another Agent's `AskUserQuestion` or permission prompt, and never type into its Terminal; a vendor permission prompt is the user's to answer in the requesting Terminal.
 
-Answer a child's question yourself, with a note naming it in `replyTo`, when the order supplies the answer or delegates the choice to you; ask the owner nothing. \
+Answer a child's question yourself, with a note naming it in `replyTo`, when the order supplies the answer or delegates the choice to you. \
 Preserve explicit user limits: route a reserved choice or an unresolved goal or taste choice to your coordinator by Message, or without one use `AskUserQuestion` in your own Terminal, then reply to the child. \
 Treat a question in a child's Digest last text alike; before deciding from `[cut]`, read the whole final reply with `terminal_search` and `terminal_read`. \
 Answer final text with an ordinary note, without `replyTo` when there is no question Message; routine final text needs no owner interruption.
