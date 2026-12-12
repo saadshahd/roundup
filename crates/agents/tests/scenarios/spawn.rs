@@ -414,6 +414,7 @@ mod pin {
     use crate::orders::{full_order, recording, signal, spawn_by};
 
     const ORDER: &str = "port the parser\n\nDone when: the parser tests pass\n\nLimits:\n- touch no CI file\n- do not push";
+    const HINT: &str = "When done, call `message_report` with `key`: \"report-1\" and `delivery`: \"1\"; leave `output` out unless you published a Deliverable. Then end.";
 
     fn pin(facts: &[&str], draft: Option<&str>) -> Pin {
         Pin {
@@ -479,7 +480,7 @@ mod pin {
         assert_eq!(
             first_steer(&f, &child).await,
             format!(
-                "{ORDER}\n\nPinned: 3 facts and a draft. Read them with agent_context before you start."
+                "{ORDER}\n\n{HINT}\n\nPinned: 3 facts and a draft. Read them with agent_context before you start."
             )
         );
     }
@@ -490,13 +491,17 @@ mod pin {
         let child = child_with(&f, Some(&pin(&["a"], None))).await;
         assert_eq!(
             first_steer(&f, &child).await,
-            format!("{ORDER}\n\nPinned: 1 fact. Read them with agent_context before you start.")
+            format!(
+                "{ORDER}\n\n{HINT}\n\nPinned: 1 fact. Read them with agent_context before you start."
+            )
         );
         let g = recording();
         let child = child_with(&g, Some(&pin(&[], Some("link")))).await;
         assert_eq!(
             first_steer(&g, &child).await,
-            format!("{ORDER}\n\nPinned: a draft. Read it with agent_context before you start.")
+            format!(
+                "{ORDER}\n\n{HINT}\n\nPinned: a draft. Read it with agent_context before you start."
+            )
         );
     }
 
@@ -528,7 +533,7 @@ mod pin {
     async fn a8645f_a_child_without_a_pin_gets_o9s_steer() {
         let f = recording();
         let child = child_with(&f, None).await;
-        assert_eq!(first_steer(&f, &child).await, ORDER);
+        assert_eq!(first_steer(&f, &child).await, format!("{ORDER}\n\n{HINT}"));
     }
 
     #[tokio::test]

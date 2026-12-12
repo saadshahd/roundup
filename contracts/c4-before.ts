@@ -376,7 +376,7 @@ export type message_Reason = "repeat of last inbox entry" | "receiver gone" | "n
 
 export type message_Reconciliation = { agent: string, actions: Array<message_ContinuationAction>, blocked: Array<message_ContinuationBlock>, context: Array<message_ContinuationContext>, pending_checks: Array<message_ResultTarget>, };
 
-export type message_ReportParams = { project: string, id: string, key: string, delivery: string, target: message_ResultTarget, output: deliverable_DeliverableId, result: string, next: string, state: message_ResultState, check: message_ResultCheck, };
+export type message_ReportParams = { project: string, id: string, key: string, delivery: string, target: message_ResultTarget, output?: deliverable_DeliverableId | null, result: string, next: string, state: message_ResultState, check: message_ResultCheck, };
 
 export type message_ResolveResultParams = { project: string, id: string, report: string, source: string, };
 
@@ -392,7 +392,7 @@ export type message_ResultOutcome = { "kind": "completed" } | { "kind": "not-per
 
 export type message_ResultProgress = { report: message_ResultReport, current: boolean, acceptances: Array<message_ResultAcceptance>, observations: Array<message_ResultObservation>, availability: deliverable_Resolution, };
 
-export type message_ResultReport = { order_revision: string | null, report: string, author: Actor, attempt: string, home: string | null, request: message_ReportParams, instruction: agent_InstructionRevision, publication: deliverable_Deliverable, };
+export type message_ResultReport = { order_revision: string | null, report: string, author: Actor, attempt: string, home: string | null, request: message_ReportParams, instruction: agent_InstructionRevision, publication: deliverable_Deliverable | null, };
 
 export type message_ResultResolution = { target: message_ResultTarget, revision: string, 
 

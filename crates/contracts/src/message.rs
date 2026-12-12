@@ -178,8 +178,10 @@ pub struct ReportParams {
     /// The delivered instruction revision this report answers.
     pub delivery: String,
     pub target: ResultTarget,
-    /// A Deliverable id returned by `deliverable_publish`, never a Pad name: publish the Pad's revision first.
-    pub output: crate::deliverable::DeliverableId,
+    /// Leave out when the result has no published output. A Deliverable id returned by `deliverable_publish`, never a Pad name: publish the Pad's revision first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub output: Option<crate::deliverable::DeliverableId>,
     pub result: crate::Text<8192>,
     pub next: crate::Text<8192, { crate::text::BLANK }>,
     pub state: ResultState,
@@ -254,7 +256,7 @@ pub struct ResultReport {
     pub home: Option<String>,
     pub request: ReportParams,
     pub instruction: crate::agent::InstructionRevision,
-    pub publication: crate::deliverable::Deliverable,
+    pub publication: Option<crate::deliverable::Deliverable>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
