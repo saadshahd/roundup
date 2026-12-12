@@ -24,7 +24,7 @@ async fn q11_each_launch_loads_all_three_pinned_plugins() {
                 .filter(|pair| pair[0] == "--plugin-dir")
                 .map(|pair| Path::new(&pair[1]))
                 .collect();
-            assert_eq!(paths.len(), 5);
+            assert_eq!(paths.len(), 6);
             for (path, &(name, version)) in paths.iter().zip(&agents::plugins::PLUGINS) {
                 assert!(path.starts_with(s.dir.canonicalize().unwrap()));
                 let manifest = read(&path.join(".claude-plugin/plugin.json"));
@@ -88,7 +88,7 @@ async fn q11_real_claude_loads_three_plugins() {
         eprintln!("{role:?}: {report}");
         assert!(output.status.success(), "{report}");
         let inventory: Vec<Value> = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(inventory.len(), 5, "{report}");
+        assert_eq!(inventory.len(), 6, "{report}");
         for (plugin, &(name, version)) in inventory.iter().zip(&agents::plugins::PLUGINS) {
             assert_eq!(plugin["id"], format!("{name}@inline"));
             assert_eq!(plugin["version"], version);
@@ -262,4 +262,48 @@ fn user_files(root: &Path) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
     let mut files = std::collections::BTreeMap::new();
     visit(root, root, &mut files);
     files
+}
+
+#[tokio::test]
+async fn sks1_every_launch_loads_the_structure_plugin() {
+    let s = setup();
+    let launcher = plugin_launcher(&s);
+    for role in [Role::Door, Role::Scout, Role::Agent] {
+        for resume in [None, Some("saved-conversation")] {
+            let (argv, _, _) = launcher
+                .launch_on(&agents::claude_code::Request {
+                    folders: folders(&s.dir),
+                    id: "7",
+                    attempt: "1",
+                    cwd: &s.cwd,
+                    resume,
+                    role,
+                    facts: &Default::default(),
+                })
+                .await
+                .unwrap();
+            let loaded = argv
+                .windows(2)
+                .filter(|pair| pair[0] == "--plugin-dir")
+                .any(|pair| {
+                    let manifest = read(&Path::new(&pair[1]).join(".claude-plugin/plugin.json"));
+                    manifest["name"] == "structure"
+                        && manifest["version"] == "0.0.2"
+                        && Path::new(&pair[1]).join("skills/sketch/SKILL.md").is_file()
+                });
+            assert!(loaded, "{role:?} resume={resume:?}");
+        }
+    }
+}
+
+#[test]
+fn sks1_the_structure_plugin_is_pinned_with_the_bundle() {
+    let versions: Vec<_> = agents::plugins::PLUGINS.iter().collect();
+    assert!(versions.contains(&&("structure", "0.0.2")));
+    let inventory = include_str!("../../assets/plugins/inventory.tsv");
+    assert!(
+        inventory
+            .lines()
+            .any(|l| l.starts_with("structure/skills/sketch/SKILL.md\t"))
+    );
 }
