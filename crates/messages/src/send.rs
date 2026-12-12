@@ -237,7 +237,7 @@ impl Messages {
                 .map(|n| n.id.clone());
             let inner = Arc::clone(&self.inner);
             let to = p.to.clone();
-            let mut delivery = Box::pin(crate::pushes::carrying_ledger_hold(async move {
+            let delivery = tokio::spawn(crate::pushes::carrying_ledger_hold(async move {
                 if let Some(job) = resume {
                     // ISE8838d: the Job's session ended idle; resume it, then `idle` delivers.
                     let ctx = Ctx {
@@ -252,10 +252,9 @@ impl Messages {
                 }
                 nudge(&inner, &to).await;
             }));
-            // A quick receiver is still answered with its delivered Message; a slow one is left to finish.
-            if tokio::time::timeout(SETTLE, &mut delivery).await.is_err() {
-                tokio::spawn(delivery);
-            }
+            // Spawned first so a sender that hangs up cannot cancel it; a quick receiver is still
+            // answered with its delivered Message, a slow one is left to finish.
+            let _ = tokio::time::timeout(SETTLE, delivery).await;
         }
         let message = if !uses_inbox && message.status == MessageStatus::Pending {
             self.store()?.get(message.id)?.unwrap_or(message)

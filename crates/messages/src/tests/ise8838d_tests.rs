@@ -196,3 +196,52 @@ async fn b9724_a_send_answers_before_a_slow_nudge_finishes() {
     assert_eq!(sent["status"], "pending");
     assert_eq!(sent["body"], "report");
 }
+
+#[tokio::test(start_paused = true)]
+async fn b9752_a_sender_that_hangs_up_does_not_cancel_the_resume() {
+    struct Slow(StdMutex<u32>, RailNode);
+    #[async_trait]
+    impl Module for Slow {
+        fn namespaces(&self) -> &'static [&'static str] {
+            &["agent", "rail"]
+        }
+        async fn call(&self, _: &Ctx, method: &str, _: Value) -> Result<Value, RpcError> {
+            match method {
+                "rail.tree" => Ok(serde_json::to_value(vec![self.1.clone()]).unwrap()),
+                "agent.resume" => {
+                    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+                    *self.0.lock().unwrap() += 1;
+                    Ok(Value::Null)
+                }
+                _ => Err(RpcError::method_not_found(method)),
+            }
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let slow = Arc::new(Slow(
+        StdMutex::new(0),
+        ended_job(contracts::agent::IDLE_END_LABEL),
+    ));
+    let bus = Bus::new();
+    let agents: Arc<dyn Module> = slow.clone();
+    let messages = Messages::open(dir.path(), bus.clone(), agents).unwrap();
+    let ctx = Ctx {
+        actor: Actor::user(),
+        bus,
+        touches: Arc::new(Touches::in_memory().unwrap()),
+    };
+    let mut completed = messages.inner.completed.subscribe();
+    while completed.recv().await.unwrap() != "initial" {}
+    let send = messages.call(
+        &ctx,
+        "message.send",
+        json!({"to":"job","kind":"note","body":"report"}),
+    );
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_secs(1), send)
+            .await
+            .is_err()
+    );
+    tokio::time::sleep(std::time::Duration::from_secs(40)).await;
+    assert_eq!(*slow.0.lock().unwrap(), 1);
+}
