@@ -89,7 +89,12 @@ pub(super) fn launch_with(
         program.to_string_lossy().into_owned(),
         "--cd".to_owned(),
         cwd.to_string_lossy().into_owned(),
+        // The `-c` overrides below need embedded mode (the hook reads this Agent's own env, which a
+        // shared server would not carry). `--no-daemon` states it, so Codex stops warning that it
+        // fell back.
+        "--no-daemon".to_owned(),
     ];
+    let socket = rpc::socket_path().ok();
     let mut set = |setting: String| argv.extend(["-c".to_owned(), setting]);
     // A value is TOML, and a JSON string or array of strings is one.
     let text = |value: &str| serde_json::to_string(value).unwrap_or_default();
@@ -106,6 +111,14 @@ pub(super) fn launch_with(
             text("mcp"),
             text(&id.to_string())
         ));
+        // Codex starts an MCP server with a filtered environment, so `rup mcp` would dial the
+        // default socket. Hand it this Daemon's.
+        if let Some(socket) = &socket {
+            set(format!(
+                "mcp_servers.roundup.env={{RUPD_SOCKET={}}}",
+                text(&socket.to_string_lossy())
+            ));
+        }
     }
     // A9254b: codex-cli 0.174.0 reads `hooks.json` only from `CODEX_HOME` (which CA2 never sets)
     // or `<cwd>/.codex/` (which P4 never writes), never `--add-dir`. Passing
@@ -130,7 +143,7 @@ pub(super) fn launch_with(
         ("PATH".to_owned(), path_with(rup_dir, var("PATH"))),
     ]);
     // AMG7: the guard marks an Agent's processes by its Daemon's socket, set or default.
-    if let Ok(socket) = rpc::socket_path() {
+    if let Some(socket) = &socket {
         env.insert(
             "RUPD_SOCKET".to_owned(),
             socket.to_string_lossy().into_owned(),
