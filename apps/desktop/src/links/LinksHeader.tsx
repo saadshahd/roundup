@@ -61,7 +61,12 @@ export const LinksHeader = (props: { active: () => boolean }) => {
   // PA15: a Pad shows while it holds an open need, whoever made it; the files are the Daemon's made list (LH19).
   const shown = (id: string) => {
     const workstream = resolvedWorkstream(rail.nodes, id);
-    const needing = pads.pads().filter(pad => { deep(pad); return workstream !== null && pad.home === workstream && pad.need; }).map((pad): MadeItem => ({ kind: "pad", id: pad.name, title: pad.name }));
+
+    const needing = pads.pads().filter(pad => {
+      deep(pad);
+
+      return workstream !== null && pad.home === workstream && pad.need;
+    }).map((pad): MadeItem => ({ kind: "pad", id: pad.name, title: pad.name }));
 
     return [...made.read(id).filter(item => item.kind !== "pad"), ...needing];
   };

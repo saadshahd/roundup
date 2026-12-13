@@ -68,10 +68,15 @@ export const createNeedMark = (workstream: () => string) => {
   const pads = usePadList();
 
   return createMemo(() => {
-    const needing = pads.pads().filter(pad => { deep(pad); return pad.home === workstream() && pad.need; });
-    const newest = needing.reduce<(typeof needing)[number] | undefined>((best, pad) => !best || pad.need!.at > best.need!.at ? pad : best, undefined);
+    const needing = pads.pads().filter(pad => {
+      deep(pad);
 
-    return newest ? { count: needing.length, name: newest.name, why: newest.need!.why } : undefined;
+      return pad.home === workstream() && pad.need;
+    });
+
+    const newest = needing.map(pad => ({ name: pad.name, at: pad.need?.at ?? 0, why: pad.need?.why ?? "" })).reduce<{ name: string; at: number; why: string } | undefined>((best, pad) => !best || pad.at > best.at ? pad : best, undefined);
+
+    return newest ? { count: needing.length, name: newest.name, why: newest.why } : undefined;
   });
 };
 
