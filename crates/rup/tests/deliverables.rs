@@ -117,11 +117,9 @@ async fn dv3_revoked_access() {
     pad(&c, "notes", "replacement").await;
     a.restart(&[]);
     let c = a.client().await;
-    assert_eq!(
-        call(&c, "deliverable.resolve", id).await,
-        json!({"kind":"unavailable","cause":"access-revoked"})
-    );
-    assert_eq!(list_all(&c).await, json!([p]));
+    let gone = c.request("deliverable.resolve", id).await.unwrap_err();
+    assert!(gone.to_string().contains("publication is gone"));
+    assert_eq!(list_all(&c).await, json!([]));
 }
 #[tokio::test]
 async fn dv3_no_substitution() {
@@ -467,17 +465,17 @@ async fn dv4_home_lifecycle() {
     let user = p.client().await;
     for mut record in publications {
         let id = identity(&record);
+        if record["target"]["kind"] == "pad" {
+            let gone = user.request("deliverable.get", id).await.unwrap_err();
+            assert!(gone.to_string().contains("publication is gone"));
+            continue;
+        }
         record["home"] = Value::Null;
         assert_eq!(call(&user, "deliverable.get", id.clone()).await, record);
         let resolved = call(&user, "deliverable.resolve", id).await;
-        let expected = if record["target"]["kind"] == "pad" {
-            "first"
-        } else {
-            "F1"
-        };
         assert_eq!(
             std::fs::read_to_string(resolved["path"].as_str().unwrap()).unwrap(),
-            expected
+            "F1"
         );
     }
     assert_eq!(
