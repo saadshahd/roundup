@@ -7,7 +7,6 @@ import { COMPARISON, noteList, openDiff, openFile, saveNote, startNote } from ".
 import { afterEach, expect, it, vi } from "vitest";
 import { storageIdle } from "../state/storage";
 
-// The pane's read lands after its element (U7678d reads a module's first file at mount): N waits for it, as a user's key does.
 const beginNote = () => waitFor(() => { if (!screen.queryByRole("form", { name: "Line note" })) startNote(); screen.getByRole("form", { name: "Line note" }); });
 
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await storageIdle(); localStorage.clear(); });
@@ -78,7 +77,6 @@ it("u7677b_a_saved_note_shows_body_then_one_meta_line", async () => {
 
   cleanup();
 
-  // A range reads "Lines 51-53", a single line "Line 51", the old side "Old lines 4-6" (U7677b).
   for (const [side, start, end, words] of [["new", 51, 53, copy.newLines(51, 53)], ["new", 51, 51, copy.newLine(51)], ["old", 4, 6, copy.oldLines(4, 6)], ["old", 4, 4, copy.oldLine(4)]] as const) {
     const shown = render(() => <NoteView note={{ ...present(saved), side, start, end }} status="unsent" edit={() => {}} remove={() => {}} />);
 

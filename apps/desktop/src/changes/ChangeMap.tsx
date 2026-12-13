@@ -4,7 +4,6 @@ import { copy } from "./copy";
 import { moduleKey } from "./ChangedTree";
 import type { ModuleGroup } from "./modules";
 
-/** U8012a: the change's shape, one block per item sized by its changed lines; a block is a pointer target, the list keeps the keys. */
 export const ChangeMap = (props: { items: readonly ModuleGroup[]; open: string | undefined; onOpen: (key: string) => void; children: JSX.Element }) => {
   const lines = (item: ModuleGroup) => item.counted ? item.added + item.removed : 0;
 

@@ -10,39 +10,29 @@ import type { LineSelection } from "./lines";
 import type { LineNote } from "./notes";
 import diffStyles from "./diff.styles.css?inline";
 
-/** U7677d: the composer drawn under the last line of the range being noted. */
-export type Composer = { composing: true; side: "old" | "new"; start: number; end: number; /** The note whose text this field edits; it is not drawn meanwhile. */ replacing?: number | undefined };
+export type Composer = { composing: true; side: "old" | "new"; start: number; end: number; replacing?: number | undefined };
 
-/** U7685a, U7704a: the mark under the last shown line of a spot: a repeat's other place, or what a tool said. */
 export type Spotted = { spotting: true; side: "new"; start: number; end: number; spot: Spot };
 
 export type Annotated = LineNote | Composer | Spotted;
 
-/** U7676c: what the diff draws under a line that is no note and no field; the stamps of noted lines leave these out. */
 export const isMark = (metadata: Annotated): metadata is Spotted => "spotting" in metadata;
 
-/** U7677a: the lines a note covers on one side, and whether its field holds focus. */
 export type Noted = { side: "old" | "new"; start: number; end: number; focused: boolean };
 
-/** U7677e: a Sent note whose retained source no longer matches the lines now shown (U2540b's older-context rule). */
 export const outdated = (note: LineNote, value: FileComparison | undefined) => note.sent !== undefined && value !== undefined && !sameRevisions(note.comparison, value) && sourceAt(value, note) !== note.source;
 
-/** U7677a: a note draws under its lines while its comparison is the open one, and a Sent note while its lines still read the same. */
 const shown = (note: LineNote, value: FileComparison) => sameRevisions(note.comparison, value) || (note.sent !== undefined && note.comparison.newPath === value.newPath && !outdated(note, value));
 
-/** U7676c: what the diff draws under its lines: the open field first, so no saved note shifts the position Pierre keys its element by; each note of the open comparison under its last line, then the spots: Pierre stacks them under one line in this order. */
 export const lineAnnotations = (value: FileComparison | undefined, notes: readonly LineNote[], composer?: Composer, spots: readonly Spotted[] = []): DiffLineAnnotation<Annotated>[] => [
   ...(composer ? [{ side: sideName(composer.side), lineNumber: composer.end, metadata: composer }] : []),
   ...notes.flatMap((note): DiffLineAnnotation<LineNote>[] => value && shown(note, value) && note.id !== composer?.replacing ? [{ side: sideName(note.side), lineNumber: note.end, metadata: note }] : []),
   ...spots.map((spot): DiffLineAnnotation<Spotted> => ({ side: sideName(spot.side), lineNumber: spot.end, metadata: spot })),
 ];
 
-/** The views that hold annotations a later empty pass must take down. */
 const annotating = new WeakSet<object>();
 
-/** U7676c: draws the annotations under their lines, opens the folds that hide them (U7692b: an unchanged line is a new-side line) and keeps the focused line selected (U7676a). */
 export const annotate = (view: VirtualizedFileDiff<Annotated>, lines: readonly DiffLineAnnotation<Annotated>[], at: LineSelection) => {
-  // U7610d: a view that drew no annotation and has none to draw is not rendered again: the second render of a 20,000-line diff was the open's longest task.
   if (lines.length > 0 || annotating.has(view)) view.render({ lineAnnotations: [...lines] });
 
   if (lines.length > 0) annotating.add(view);
@@ -52,10 +42,8 @@ export const annotate = (view: VirtualizedFileDiff<Annotated>, lines: readonly D
   view.setSelectedLines({ side: sideName(at.side), start: at.start, end: at.end });
 };
 
-/** U7676c: the notes whose comparison is not the open one; they stay in the batch and gather after the file's last line. */
 export const gatheredNotes = (value: FileComparison | undefined, notes: readonly LineNote[]) => value ? notes.filter(note => note.comparison.newPath === value.newPath && !shown(note, value)) : [];
 
-/** U8035: the code's theme is the App's, dark or light; a deleted file is plain code, with no sign and no line ground. */
 const diffLook = (value: FileComparison, dark: boolean) => {
   const plain = value.status === "deleted";
 
@@ -64,13 +52,10 @@ const diffLook = (value: FileComparison, dark: boolean) => {
 
 let library: Promise<typeof import("@pierre/diffs")> | undefined;
 
-/** U2540d: startup and Agent selection never fetch the renderer. */
 export const diffsLoaded = () => library !== undefined;
 
-/** U7610c: ends the task the caller runs in, so a large rewrite's steps each leave the page a turn between them. */
 export const yielded = () => new Promise(resolve => setTimeout(resolve));
 
-/** U7610d: the first render of a 20,000-line diff is a task of its own; the annotation and repeat passes the renderer starts (the repeat scan) run in the next one. False when the read went stale meanwhile, its render taken down. */
 export const renderedApart = async (drawn: NonNullable<Awaited<ReturnType<typeof drawDiff>>>, shared: Shared | undefined, current: () => boolean) => {
   drawn.view.render({ fileContainer: drawn.container, fileDiff: drawn.fileDiff });
 
@@ -89,7 +74,6 @@ type PatchFile = { name: string; contents: string };
 
 const MAX_EDITS = 2000;
 
-/** The fewest line insertions and deletions any diff from `old` to `next` needs: each line the other text lacks, counted with its repeats. */
 const lineEditFloor = (old: string, next: string) => {
   const lines = (text: string) => text === "" ? [] : text.replace(/\n$/, "").split("\n");
   const before = lines(old);
@@ -108,9 +92,6 @@ const lineEditFloor = (old: string, next: string) => {
   return before.length + after.length - 2 * shared;
 };
 
-/** U2540’s 10,000-line complete rewrite froze the rendered observer beyond 30 seconds.
- * jsdiff bounds that search; its empty-side patches supply a lossless coarse fallback.
- * U7610b: a rewrite that needs more edits than the bound skips the search, which cannot succeed, and its 100 ms timeout. */
 const patchOf = async (oldFile: PatchFile, newFile: PatchFile, { createTwoFilesPatch, structuredPatch, formatPatch }: Pick<typeof import("diff"), "createTwoFilesPatch" | "structuredPatch" | "formatPatch">) => {
   const patch = lineEditFloor(oldFile.contents, newFile.contents) > MAX_EDITS ? undefined : createTwoFilesPatch(oldFile.name, newFile.name, oldFile.contents, newFile.contents, undefined, undefined, { timeout: 100, maxEditLength: MAX_EDITS });
 
@@ -134,10 +115,8 @@ const patchOf = async (oldFile: PatchFile, newFile: PatchFile, { createTwoFilesP
 };
 
 
-/** U7678c: one scroll that a module's files share, and the one Virtualizer its views hang from. */
 export type Shared = { scroller: HTMLElement | undefined; virtualizer?: InstanceType<typeof import("@pierre/diffs").Virtualizer> | undefined };
 
-/** U7678c: each hunk header gains the function line git's default would name, read from the old text above the hunk. */
 const withFunctions = (patch: string, old: string) => {
   const lines = old.split("\n");
 
@@ -148,7 +127,6 @@ const withFunctions = (patch: string, old: string) => {
   });
 };
 
-/** U7678c: the fold above a hunk names the hunk's function beside its count: Pierre draws a hunk's context only in a separator that cannot reveal lines. */
 const nameHunks = (node: HTMLElement, functions: readonly (string | undefined)[]) => {
   for (const content of node.shadowRoot?.querySelectorAll<HTMLElement>("[data-gutter] [data-separator=line-info][data-expand-index] [data-separator-content]") ?? []) {
     const name = functions[Number(content.closest<HTMLElement>("[data-separator]")?.dataset.expandIndex)];
@@ -166,28 +144,20 @@ type Hooks = {
   shared?: Shared | undefined;
   current: () => boolean;
   selection: () => LineSelection;
-  /** A line number was clicked: the range now selected. */
   pick: (range: LineSelection) => void;
-  /** U7676a: the gutter + or a drag over line numbers asks for a note on this range. */
   note: (range: LineSelection) => void;
-  /** U7677: the element an annotation draws as; the reader owns what it holds. */
   annotation: (metadata: Annotated) => HTMLElement;
-  /** U8035: the App is in its dark theme. */
   dark: boolean;
 };
 
-/** Pierre's range as the App's selection: its side named for the App, its ends in line order whichever way it ran. */
 const inLineOrder = (range: { side?: "deletions" | "additions"; start: number; end: number }): LineSelection => ({ side: range.side === "deletions" ? "old" : "new", start: Math.min(range.start, range.end), end: Math.max(range.start, range.end) });
 
-/** What the reader holds once the diff of `value` is built in `mount`: the view, its virtualizer and container, and the parsed diff it draws. */
-/** U7677a, U7704a: the lines a note marks and the new-side lines a spot marks. */
 export type Stamped = { noted: readonly Noted[]; spot: readonly Span[] };
 
 type Span = { start: number; end: number };
 
 export type Drawn = { stamp: (stamped: Partial<Stamped>) => void; view: VirtualizedFileDiff<Annotated>; virtualizer: InstanceType<typeof import("@pierre/diffs").Virtualizer>; container: HTMLElement; fileDiff: NonNullable<ReturnType<typeof import("@pierre/diffs").processFile>>; coarse: boolean };
 
-/** U7678c: the module scroll's one Virtualizer, made on the first file drawn; undefined outside a shared scroll. */
 const sharedVirtualizer = (shared: Shared | undefined, Virtualizer: typeof import("@pierre/diffs").Virtualizer) => {
   if (!shared?.scroller) return undefined;
 
@@ -199,15 +169,12 @@ const sharedVirtualizer = (shared: Shared | undefined, Virtualizer: typeof impor
   return shared.virtualizer;
 };
 
-/** Builds Pierre's view of one comparison; undefined when `hooks.current` went false on the way. */
 export const drawDiff = async (value: FileComparison, mount: HTMLElement, hooks: Hooks): Promise<Drawn | undefined> => {
-  // U8075: a Changes fold gives the centre its width at the click, so the landing's draw waits only for a resize or slide the user started.
   await layoutRested();
 
   if (!hooks.current()) return undefined;
 
   const { VirtualizedFileDiff, Virtualizer, processFile, preloadHighlighter, getFiletypeFromFileName } = await (library ??= import("@pierre/diffs").then(module => {
-    // U8035: the library ships no themes in this build; Pierre's own github-light and github-dark-default, Zed themes for Highlights, load on first use.
     module.registerCustomTheme("github-light", () => import("@pierre/highlights/themes/github-light"), "zed");
     module.registerCustomTheme("github-dark-default", () => import("@pierre/highlights/themes/github-dark-default"), "zed");
 
@@ -231,7 +198,6 @@ export const drawDiff = async (value: FileComparison, mount: HTMLElement, hooks:
   await yielded();
   const patch = withFunctions(made.patch, oldFile.contents);
 
-  // U2540's 10,000-line observer exceeded the browser bound with a full DOM; Pierre owns the visible window.
   const container = document.createElement("diffs-container");
   mount.append(container);
   const virtualizer = sharedVirtualizer(hooks.shared, Virtualizer) ?? new Virtualizer();
@@ -264,7 +230,6 @@ export const drawDiff = async (value: FileComparison, mount: HTMLElement, hooks:
       view.setSelectedLines({ side: annotationSide, start: range.start, end: range.end });
       hooks.pick(range);
     },
-    // Reuse: Pierre's own gutter utility and line selection; its + sits on the line number and takes its look only through unsafeCSS on [data-utility-button].
     enableGutterUtility: true,
     enableLineSelection: true,
     onGutterUtilityClick: range => {
@@ -274,7 +239,6 @@ export const drawDiff = async (value: FileComparison, mount: HTMLElement, hooks:
       hooks.pick(picked);
       hooks.note(picked);
     },
-    // A drag leaves its range selected: the App's selection follows it before the field opens.
     onLineSelectionEnd: range => {
       if (!range || range.start === range.end) return;
       const picked = inLineOrder(range);
@@ -283,11 +247,9 @@ export const drawDiff = async (value: FileComparison, mount: HTMLElement, hooks:
       hooks.note(picked);
     },
     renderAnnotation: ({ metadata }) => hooks.annotation(metadata),
-    // U7677a: Pierre has no line decoration API, so each noted line carries the attribute the stylesheet keys on, again after each render.
     onPostRender: node => restamp(node),
     ...look, lineDiffType: coarse ? "none" : "word-alt", overflow: "wrap", preferredHighlighter: "highlights", diffStyle: "unified", disableFileHeader: true, unsafeCSS: diffStyles }, virtualizer, { lineHeight: parseFloat(getComputedStyle(mount).getPropertyValue("--space-5")) || 24 });
 
-  // U7610b: the first file opens with the list, so each step of a large rewrite yields to the page before the next.
   await yielded();
 
   if (!hooks.current()) return undefined;
@@ -302,10 +264,8 @@ export const drawDiff = async (value: FileComparison, mount: HTMLElement, hooks:
 
   if (!hooks.current()) return undefined;
 
-  // Pierre anchors a visible file of no height to its bottom, so a first render left waiting on the highlighter opened the diff at its last line.
   await preloadHighlighter({ themes: [look.theme], langs: [...new Set([oldFile.name, newFile.name].map(getFiletypeFromFileName))], preferredHighlighter: "highlights" });
 
-  // U7610c: the reader's first render of the view is a task of its own.
   await yielded();
 
   return hooks.current() ? { stamp: spans => { stamped = { ...stamped, ...spans }; restamp(container); }, view, virtualizer, container, fileDiff, coarse } : undefined;

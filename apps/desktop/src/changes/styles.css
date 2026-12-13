@@ -1,4 +1,3 @@
-/* Keep "styles.css" in the name: vite.config.ts loads only CSS files matching it. */
 
 .worktree-panel {
   display: flex;
@@ -15,13 +14,9 @@
 .diff-reader { position: relative; flex: 1; display: flex; flex-direction: column; gap: var(--space-2); min-height: 0; min-width: 0; }
 .diff-path { margin: 0; overflow-wrap: anywhere; }
 .diff-content { overflow-anchor: none; flex: 1; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; min-height: 0; }
-/* U7677a, U8035: the diff follows the App's theme; a note drawn under its lines takes the diff's colours, the notes bar keeps the App's. */
 [data-surface="diff"] { --text: var(--diff-text); --grey: var(--diff-grey); --sunken: var(--diff-ground); --accent: var(--diff-accent); --form-ground: var(--diff-ground); --form-border: var(--diff-grey); color: var(--text); background: var(--sunken); }
-/* U7677a: the note starts on the code text and carries the bar down beside it, so it reads as attached to its lines. */
 .note-view { display: flex; flex-direction: column; gap: var(--space-1); position: relative; padding: var(--space-2) var(--space-3); font: var(--text-body) var(--font-ui); outline: none; background: var(--note-surface); }
-/* U7677e: a Sent or Outdated note is dimmed by its grey ink, so its text keeps D5. */
 .note-view[data-state="waiting"], .note-view[data-state="sent"], .note-view[data-state="outdated"] { color: var(--grey); }
-/* U7677c: a note that holds focus draws the full bar, as the composer does. */
 .note-view[data-focused] { background: var(--note-surface-focused); }
 .note-view p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note-body { cursor: text; }
@@ -29,7 +24,6 @@
 .note-actions { position: absolute; inset-block-start: var(--space-1); inset-inline-end: var(--space-2); display: flex; gap: var(--space-1); }
 .note-form { display: flex; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-2) var(--space-3); font: var(--text-body) var(--font-ui); background: var(--note-surface); }
 .note-form[data-focused] { background: var(--note-surface-focused); }
-/* U7677d: the field is borderless on the note's ground; the form's bar marks focus, so no ring and no grip. It outranks the shared `.note-form textarea` paint. */
 .note-form .note-input { width: 100%; padding: 0; border: 0; outline: none; background: var(--transparent); color: inherit; font: inherit; resize: none; overflow-y: auto; overscroll-behavior: contain; }
 .note-form .note-input:focus-visible { outline: none; }
 .note-hint { margin-inline-end: auto; color: var(--grey); font-size: var(--text-small); }
@@ -56,11 +50,9 @@
 .note-batch li { padding-inline-end: var(--space-3); }
 
 .note-form p { flex: 1; }
-/* U7677d: the footer takes its own row, the hint left and Save right. */
 .note-form .diff-actions { flex: 1 0 100%; }
 
 .note-batch button { margin-block-start: var(--space-2); }
-/* U7676d: the bar's controls sit in one wrapped row with a gap between them; its lines and list take a row each. */
 .note-bar { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); }
 .note-bar p, .note-bar ul { flex: 1 0 100%; }
 .note-recovery { width: min(var(--measure), calc(100vw - var(--space-6) * 2)); overflow-wrap: anywhere; }
@@ -73,9 +65,7 @@
 .note-recovery .diff-actions { flex-wrap: wrap; position: static; background: var(--transparent); }
 .note-recovery { pointer-events: auto; }
 
-/* U7186c, U7186d: the centre's Changes view over the Pane; tokens only. */
 .changes-view {
-  /* One height for the list's first row and the diff's first row, which share a top line. */
   --changes-row: var(--space-6);
   position: absolute;
   inset: 0;
@@ -107,17 +97,13 @@
   background: var(--sunken);
 }
 
-/* The first row's last cell: the remote chip, the state mark and Close, in the row's flow beside the head's name and note icon. */
 .changes-corner { display: flex; flex: none; align-items: center; gap: var(--space-2); }
-/* Until a pane's head holds the corner, the view draws it at its own top-right, over no row of controls. */
 .changes-corner[data-placed="view"] { position: absolute; inset-block-start: 0; inset-inline-end: 0; z-index: 1; block-size: var(--changes-row); padding-inline-end: var(--space-2); }
 .changes-view .module-head { flex: none; box-sizing: border-box; block-size: var(--changes-row); padding-inline-end: var(--space-2); }
 .changes-view[hidden] { display: none; }
 
-/* The list's first row: the lens tabs. */
 .changes-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); block-size: var(--changes-row); box-sizing: border-box; padding-inline-end: var(--space-2); }
 
-/* U8889b: the remote state's mark and its one button sit in the corner, so the state never takes a row. */
 .changes-remote {
   display: flex;
   align-items: center;
@@ -127,7 +113,6 @@
 
 .changes-remote button { flex: none; }
 
-/* A state keeps --space-3 from any action beside it: the row's gap plus this margin. */
 .changes-corner .state-mark { margin-inline: var(--space-1); }
 
 .changes-groups {
@@ -142,7 +127,6 @@
 .changes-groups button { max-inline-size: 100%; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .changes-groups button[aria-pressed="true"], .module-head button[aria-pressed="true"] { color: var(--text); font-weight: 600; }
 
-/* U7590d: the Rail's Changes button is its icon alone. */
 .changes-icon[data-button="icon"] {
   display: inline-flex;
   flex: none;
@@ -151,7 +135,6 @@
   color: var(--grey);
 }
 
-/* U7694b: a changed image's versions, one above the other, each fitting the pane's width. */
 .image-pane { flex: 1; min-height: 0; min-width: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: var(--space-3); }
 .image-version { margin: 0; display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .image-version figcaption { margin: 0; color: var(--text); font: var(--text-small) var(--font-ui); }
@@ -159,13 +142,11 @@
 .image-version img { max-width: 100%; height: auto; align-self: flex-start; background: var(--sunken); }
 .image-failed { margin: 0; color: var(--text); font: var(--text-small) var(--font-ui); }
 
-/* The open module's header holds its path and counts, and the note button. */
 .module-head { display: flex; align-items: center; gap: var(--space-3); padding-inline: var(--space-3); }
 .module-identity { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: var(--space-3); }
 .module-identity p { margin: 0; }
 .module-identity .diff-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .module-identity .diff-counts { flex: none; color: var(--grey); }
-/* CVF1b, CVF1c: a file's name line: chevron, path, +a −r and a dot slot that keeps its width, so the dot appearing moves nothing. */
 .file-line { display: flex; align-items: center; gap: var(--space-2); inline-size: 100%; min-block-size: var(--changes-row); padding-inline: var(--space-3); border: 0; background: none; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .file-line .diff-path { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-line .diff-counts { flex: none; color: var(--grey); }
@@ -175,31 +156,24 @@
 .file-line-mark { inline-size: var(--space-2); block-size: var(--space-2); border-radius: var(--radius-round); background: var(--accent); }
 .module-identity .file-line { padding-inline: 0; }
 .module-pane { flex: 1; display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-/* U7543c: no `position` here; the scroll bars' sheet makes this host the offset parent of its files, which DiffReader reads as `offsetTop`. */
 .module-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; overflow-anchor: none; scroll-padding-block-start: var(--changes-row); overscroll-behavior: contain; }
 .module-file { display: flex; flex-direction: column; border-block-end: var(--hairline-width) solid var(--hairline); }
 .module-file .diff-reader { flex: none; }
-/* U8031b: a waiting file's block is the library's own ground (white, not --diff-ground), so the ground does not change when its lines arrive; no text sits on it. */
 .module-file .diff-reader[data-waiting] { flex: 1; gap: 0; }
 .diff-waiting { flex: 1; background: var(--diff-code-ground); }
-/* U7854c: the lines under a file sit inside the diff's edges. */
 .module-file .mounted-line { padding-inline: var(--space-3); }
 .module-file .diff-content { flex: none; overflow: visible; }
 .changes-listing { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
-/* U8012c: the map stands where the scrollbar was; the tree's own bar is hidden so none stands beside it. */
 .changes-tree { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-inline-end: var(--space-2); }
 .change-map { position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: var(--space-2); display: flex; flex-direction: column; gap: calc(var(--space-1) / 2); padding: 0; margin: 0; }
 .change-map-block { position: relative; flex: 0 1 0; min-block-size: var(--space-1); border-radius: var(--radius-scrollbar); background: var(--scrollbar-thumb); }
 .change-map-block:has([data-open]) { background: var(--accent); }
 .change-map-block:not(:has([data-open])):has(.change-map-hit:hover) { background: var(--text); }
-/* U8012c: the button covers its block and half the gap on each side, so neighbours' targets meet and never overlap. */
 .change-map-hit { position: absolute; inset-inline: 0; inset-block: calc(var(--space-1) / -4); padding: 0; border: 0; background: none; cursor: pointer; }
 .changes-tree .changes-row { align-items: baseline; min-height: var(--space-5); padding: var(--space-1) var(--space-3); font: var(--text-small) var(--font-ui); text-align: start; }
-/* U8009a: a file row sits one indent step inside its module's name, which starts 8 px past the open row accent bar's inner edge. */
 .changes-tree .changes-row[data-level="2"] { padding-inline-start: calc(var(--row-inset) + var(--space-1) + var(--space-2) * 2); }
 .changes-tree .changes-noise { color: var(--grey); }
 .changes-row-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-/* U8009a: a module row is a mark, a name, a length bar and one icon; the open row adds its exact counts on a solid ground and a left accent bar. */
 .changes-tree .changes-row[data-row="module"] { align-items: center; gap: var(--space-1); padding-inline-start: calc(var(--row-inset) + var(--space-1) + var(--space-2)); }
 .changes-row-bar, .changes-row-slot { margin-inline-start: var(--space-1); }
 .changes-row-text { flex: 1; min-width: 0; display: flex; align-items: baseline; }
@@ -219,42 +193,32 @@
 .changes-row-icon[data-signal="repeat"] { color: var(--amber); }
 .changes-row-files, .changes-row-counts, .changes-row-status { flex: none; color: var(--grey); }
 .module-slot { flex: 1; display: flex; min-width: 0; min-height: 0; }
-/* U7679a, U7679d: the lens switch and the find sit above the list; the no-match line takes the list's place. */
 .changes-side .app-segments, .changes-find { flex: none; margin-inline: var(--space-3); }
-/* U8009c: the tabs carry their counts and a line says what the open one lists; the group's name stays for readers of the page. */
 .changes-side .app-segments-label { position: absolute; inline-size: 0; block-size: 0; overflow: hidden; }
 .changes-tab-count { margin-inline-start: var(--space-1); color: var(--grey); font-variant-numeric: tabular-nums; }
 .app-segment[data-checked] .changes-tab-count { color: inherit; }
 .changes-nomatch { margin: 0; padding-inline: var(--space-3); color: var(--grey); font: var(--text-small) var(--font-ui); overflow-wrap: anywhere; }
-/* U8032a: an open item's call rows step in one space step with each level under the item's row; D2 reads the depth from --flow-depth. The `←N` mark follows the name, the +/− mark closes the row. */
 .changes-tree .changes-row[data-row="call"] { padding-inline-start: calc(var(--space-6) + var(--flow-depth, 0) * var(--space-2)); }
 [data-row="call"] .changes-row-name { flex: 0 1 auto; }
 .changes-row-status[data-mark] { margin-inline-start: auto; }
 .changes-row-status[data-mark="+"] { color: var(--green-11); }
 .changes-row-status[data-mark="−"] { color: var(--red-11); }
-/* The trace lines sit on their column's text edge; a failed trace's cause sets apart on its own line. */
 .flow-states { display: flex; flex-direction: column; gap: var(--space-1); padding-inline: var(--space-4); }
 .flow-states p { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-2); color: var(--grey); font: var(--text-small) var(--font-ui); overflow-wrap: anywhere; }
 .flow-cause { flex-basis: 100%; }
 
-/* U7685a, U7685b: the mark under a repeat's last line, and the other place it shows: sunken, in the diff's own type. */
 .repeat-mark { padding: var(--space-2); background: var(--sunken); color: var(--text); font: var(--text-small) var(--font-ui); }
 .repeat-place p, .repeat-excerpt { margin: 0; padding-block: var(--space-2); }
 .repeat-excerpt { font: var(--text-small) var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
-/* U7704a: the mark under a tool's spot: the same sunken ground as a repeat's. */
 .spot-mark { padding: var(--space-2); background: var(--sunken); color: var(--text); font: var(--text-small) var(--font-ui); }
 .spot-mark p { margin: 0; overflow-wrap: anywhere; }
-/* U7704a: an Outdated spot dims to the grey of the counts. */
 .spot-mark[data-stale] { color: var(--grey); }
-/* U7679c: the Overview pane lists the lens's modules, one entry for each, with the numbers of its row. */
 .changes-overview { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .changes-overview ul { margin: 0; padding: 0; list-style: none; }
 .changes-overview p { margin: 0; padding: var(--space-3); color: var(--grey); font: var(--text-small) var(--font-ui); overflow-wrap: anywhere; }
 .changes-overview .changes-row { display: flex; gap: var(--space-2); align-items: baseline; inline-size: 100%; min-height: var(--space-5); padding: var(--space-1) var(--space-3); font: var(--text-small) var(--font-ui); text-align: start; }
-/* The next module paints over the one that stays until its first screen is drawn. */
 .changes-body { position: relative; }
 .module-slot[data-pending="true"] { position: absolute; inset-block: 0; inset-inline-end: 0; inline-size: calc(100% - min(40%, calc(var(--space-6) * 10)) - var(--space-3)); opacity: 0; pointer-events: none; }
-/* U7854a: under 560 px the tree stacks above the diff, so a row has the view's width (the prototype's narrow centre). */
 @container changes (width < env(--query-changes-stack)) {
   .changes-body { flex-direction: column; }
   .changes-side { flex: 0 1 36%; inline-size: auto; min-block-size: calc(var(--space-6) * 3); }
@@ -271,7 +235,6 @@
 
 .selection-bar { display: flex; gap: var(--space-2); padding: var(--space-2); min-width: 0; }
 
-/* U8033a: the bar's icons are bare, as the links reveal's are: one box, no pill per icon. The tripled class outranks the floating-button recipe. */
 .app-popover.selection-bar.selection-bar button[data-button="icon"] {
   --button-surface: var(--transparent);
 }

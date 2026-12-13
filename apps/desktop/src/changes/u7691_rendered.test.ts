@@ -30,7 +30,6 @@ const REWRITE =
 
 const BODY = "Every caller of this module moves together";
 
-// U7691e: `just capture U7691e` writes a module note saved, sent and outdated at 1512 by 950, App dark, over the U26 harness; the design critic judges layout and looks.
 it("u7691e_the_module_note_is_captured_for_the_critic", async () => {
   const directory = captureDir("U7691e");
 
@@ -69,7 +68,6 @@ it("u7691e_the_module_note_is_captured_for_the_critic", async () => {
 
   const shots: { name: string; checks: Checks }[] = [];
 
-  /** Waits for `ready`, then writes `<name>.png` and its Checks. */
   const shot = async (name: string, ready: string) => {
     await until(ready);
     mkdirSync(directory, { recursive: true });
@@ -84,7 +82,6 @@ it("u7691e_the_module_note_is_captured_for_the_critic", async () => {
     shots.push({ name, checks });
   };
 
-  /** A fresh page of the harness (`query` after its path), the Changes view open on its first file. */
   const opened = async (query = "") => {
     await browser(
       "open",
@@ -95,7 +92,6 @@ it("u7691e_the_module_note_is_captured_for_the_critic", async () => {
     );
     await until("!!window.__fake && !!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
-    // U7679c: the view opens on the Overview and reads no file; this step chooses the first module, as a user does.
     await until(
       "!!document.querySelector('.changes-side [data-row=\"module\"]')",
     );
@@ -103,7 +99,6 @@ it("u7691e_the_module_note_is_captured_for_the_critic", async () => {
     await until(READY);
   };
 
-  /** U7691e: a module note saved, then sent, then outdated by a rewrite of the module's file, App dark. */
   const states = async () => {
     await browser("set", "media", "dark");
     await opened();
@@ -135,7 +130,6 @@ it("u7691e_the_module_note_is_captured_for_the_critic", async () => {
     }
   }
 
-  // D2, D5 and D6 hold on every state (U7691e); every capture is written before one fails the run.
   expect(
     shots.flatMap((each) =>
       [each.checks.D2, each.checks.D5, each.checks.D6].some(

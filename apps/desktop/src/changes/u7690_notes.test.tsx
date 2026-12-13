@@ -33,10 +33,8 @@ const replacementField = () => form().queryByLabelText<HTMLTextAreaElement>(copy
 
 const view = () => present(document.querySelector<HTMLElement>(".note-view"));
 
-/** N waits for the pane's read, as a user's key does. */
 const openForm = () => waitFor(() => { if (!screen.queryByRole("form", { name: copy.lineNote })) startNote(); form(); });
 
-/** Writes a note through the composer: `change` runs on the open form, then Save. */
 const compose = async (text: string, change: () => void = () => {}) => {
   await openForm();
   fireEvent.input(form().getByLabelText(copy.note), { target: { value: text } });
@@ -187,7 +185,6 @@ it("u7690b_labels_and_replacements_survive_a_restart_and_older_notes_still_load"
 
 const gone = (path: string): FileComparison => ({ ...COMPARISON, oldPath: path, newPath: path });
 
-/** Three changed files with unsent notes seeded across them, in no order. */
 const jumpable = async () => {
   const files = ["a.ts", "b.ts", "c.ts"].map(path => ({ path, status: "modified" as const, line: 1, counts: null, blob: null }));
   const mounted = await mountControl(() => ({ files }), "/p");
@@ -223,7 +220,6 @@ const jumpList = () => screen.queryByRole("region", { name: copy.jumpToNote });
 
 const rows = () => within(present(jumpList())).queryAllByRole("option").map(row => [...row.querySelectorAll("span")].map(part => part.textContent).join(" | "));
 
-/** The file the module's scroll is at: the section holding focus, else the first. */
 const openPath = () => (document.activeElement?.closest<HTMLElement>(".module-file") ?? document.querySelector<HTMLElement>(".module-file"))?.dataset.path;
 
 const isOpen = (path: string) => waitFor(() => { if (openPath() !== path) throw new Error(`Not on ${path}`); });
@@ -257,11 +253,9 @@ it("u7690c_the_list_holds_every_note_in_file_order_whatever_its_state", async ()
 it("u7690c_g_then_enter_steps_from_note_to_note_across_files_and_wraps", async () => {
   await jumpable();
   const visited: string[] = [];
-  // The focused line is a.ts line 1, so the first jump goes past its note: a 2, b old 1, b 1, c 1, then round to a 1.
   const want = ["a.ts", "b.ts", "b.ts", "c.ts", "a.ts", "a.ts"];
 
   for (const path of want) {
-    // Keys follow focus: the diff holds it once the jump has drawn its file.
     press("g", document.activeElement ?? region());
     press("Enter", await screen.findByRole("combobox", { name: copy.jumpToNote }));
     await waitFor(() => { if (jumpList()) throw new Error("The list is open"); });

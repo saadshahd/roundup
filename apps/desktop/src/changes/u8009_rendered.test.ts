@@ -30,7 +30,6 @@ const CHANGED: [number, number][] = [[180, 33], [40, 8], [22, 3], [12, 0], [9, 2
 
 const module = (n: number) => "crates/module-" + String(n + 1).padStart(2, "0");
 
-// Fourteen modules of very different size, a test for every second one, two modules that share the name core, and a noise file.
 const FILES = [
   ...CHANGED.map(([added, removed], n) => sized(module(n) + "/src/lib.rs", added, removed)),
   ...CHANGED.flatMap((_, n) => n % 2 === 0 ? [sized(module(n) + "/tests/it.rs", 10, 4)] : []),
@@ -51,7 +50,6 @@ const present = (expression: string) => "!!document.querySelector(" + JSON.strin
 
 const TAB = (lens: string, checked = "") => present('.changes-side .app-segment[aria-label^="' + lens + ' "]' + checked);
 
-// U8009d: `just capture U8009d` writes each lens, and the Modules list holding a ✓, a dot of each signal the harness can raise, a shared name and the open row, at 1512 by 950 and at the centre's 388 px minimum, dark and light, over the U26 harness; the design critic judges layout and looks.
 it("u8009d_the_rows_and_tabs_are_captured_for_the_critic", async () => {
   const directory = captureDir("U8009d");
 
@@ -77,7 +75,6 @@ it("u8009d_the_rows_and_tabs_are_captured_for_the_critic", async () => {
 
   const click = (name: string) => browser("find", "role", "button", "click", "--name", name, "--exact");
 
-  /** The Daemon lists `files`, reads each as a small change, and answers the repeat scan. */
   const serve = (files: ChangedFile[]) => {
     const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files }];
 
@@ -107,14 +104,12 @@ it("u8009d_the_rows_and_tabs_are_captured_for_the_critic", async () => {
     shots.push({ name, checks });
   };
 
-  /** The Changes view over the listing: the Daemon answers first, then the icon opens the view on the Overview; `wide` false narrows the window to the centre's minimum. */
   const opened = async (wide: boolean) => {
     await serve(FILES);
     await until("!!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side [data-row=\"module\"]')");
 
-    // The width that leaves the view the centre's minimum: the wide window less what the view has over it.
     const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
 
     if (!wide) await browser("set", "viewport", String(SIZE.wide - Math.max(0, Math.floor(view) - SIZE.centre)), String(SIZE.height));
@@ -127,10 +122,6 @@ it("u8009d_the_rows_and_tabs_are_captured_for_the_critic", async () => {
 
   const lensState = (name: string) => ({ name: name.toLowerCase(), run: async () => { await lens(name); await shot(name.toLowerCase(), present(".changes-bar")); } });
 
-  /**
-   * Modules over the Tree target with the repeat scan answered: the wide lanes add a note on the first module.
-   * At the centre's minimum width a two-file module and the note form each freeze or crash this Chrome's page on main too, so those lanes open a one-file module and add nothing.
-   */
   const signals = async (wide: boolean) => {
     const first = wide ? "crates/module-01" : "apps/core";
 
@@ -149,7 +140,6 @@ it("u8009d_the_rows_and_tabs_are_captured_for_the_critic", async () => {
       await until(present('.changes-row[data-key="m:' + first + '"][aria-label*="1 note"]'));
     }
 
-    // A pointer at the window's left edge opens the Rail over the list.
     await browser("mouse", "move", "400", "800");
     await shot("modules-signals", present('.changes-row-icon[data-signal="repeat"]') + " && " + present(".changes-row-folder") + " && " + present('.changes-row[data-open="true"]'));
   };
@@ -159,7 +149,6 @@ it("u8009d_the_rows_and_tabs_are_captured_for_the_critic", async () => {
   const lanes = [{ name: "dark-wide", scheme: "dark", wide: true }, { name: "dark-centre", scheme: "dark", wide: false }, { name: "light-wide", scheme: "light", wide: true }, { name: "light-centre", scheme: "light", wide: false }];
 
   try {
-    // Each state is a session of its own: a page that opened the view several times stops answering, and after `set viewport` this Chrome loads no further page in the session.
     for (const each of lanes) {
       for (const state of states) {
         lane = each.name;

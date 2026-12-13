@@ -7,8 +7,7 @@ import type { Lens } from "./lens";
 import type { Grouped } from "./modules";
 import { SpotList } from "./SpotLine";
 
-/** U7679c: the pane of the Overview row: the lens's modules in list order, each with its row's numbers, or the line that says the lens holds none. Shift-Tab from the first entry goes back to the list's first row (U8333a). */
-export const Overview = (props: { corner: JSX.Element; lens: Lens; grouped: Grouped; listed: (path: string) => boolean; /** U7704e: the tool spots, of which those of files the listing lacks are listed after the modules. */ spots: readonly Spot[]; choose: (key: string) => void; back: () => void; ready: () => void }) => {
+export const Overview = (props: { corner: JSX.Element; lens: Lens; grouped: Grouped; listed: (path: string) => boolean; spots: readonly Spot[]; choose: (key: string) => void; back: () => void; ready: () => void }) => {
   let pane: HTMLElement | undefined;
 
   onSettled(() => { props.ready(); });

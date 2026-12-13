@@ -10,7 +10,6 @@ import { calls, comparison, counted, drawn, drawnIn, fresh, openPaths, press, re
 
 setUpView();
 
-// U8545: the Changes view's automatic checks stay quiet, and the listing and the open diff come first.
 
 const NEW = "pkg/src/new.ts";
 
@@ -22,7 +21,6 @@ const tick = (ms = 80) => new Promise(resolve => setTimeout(resolve, ms));
 
 const failing = (what: string) => () => { throw new RpcError(-32603, `failed: ${what}`); };
 
-/** The view over the Tree target; `prepare` sets the fake App's checks. */
 const treeOpen = async (prepare: (app: Awaited<ReturnType<typeof mountControl>>["app"]) => void, files = FILES) => {
   const mounted = await mountControl(() => ({ files }), fresh());
 
@@ -34,7 +32,6 @@ const treeOpen = async (prepare: (app: Awaited<ReturnType<typeof mountControl>>[
   return mounted;
 };
 
-/** Keeps the view's retry timers instead of waiting 5 s and 30 s: `fire` runs the next one queued. */
 const queuedRetries = () => {
   const real = globalThis.setTimeout;
   const queued: (() => void)[] = [];

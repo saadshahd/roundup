@@ -9,7 +9,6 @@ import { at, counted, fresh, isOpen, landed, lensNow, marks, moduleKeys, moduleR
 
 setUpView();
 
-// U8011, CVF1d: Space reads on, a row's dot opens its first flagged line.
 
 const f = (path: string, blob = "one"): ChangedFile => ({ ...counted(path, 1, 1), blob: `${path}@${blob}` });
 
@@ -17,7 +16,6 @@ const THREE = [f("crates/a/src/x.rs"), f("crates/b/src/y.rs"), f("crates/c/src/z
 
 const space = (target: Element = region(), shift = false) => fireEvent.keyDown(target, { key: " ", code: "Space", shiftKey: shift });
 
-/** The open item's scroll is `height` tall in a pane of 100. */
 const sized = (height: number) => {
   Object.defineProperty(there(scroller()), "clientHeight", { configurable: true, value: 100 });
   Object.defineProperty(there(scroller()), "scrollHeight", { configurable: true, value: height });
@@ -50,7 +48,6 @@ it("cvf1d_space_at_an_items_end_opens_the_next_item_and_past_the_list_the_next_l
   space();
   space();
 
-  // A press that scrolled to the end only scrolled.
   isOpen("crates/a/src/x.rs");
   space();
   await showing("crates/b/src/y.rs");

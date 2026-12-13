@@ -20,7 +20,6 @@ const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", sta
 
 const FILES: ChangedFile[] = Array.from({ length: 30 }, (_, n) => ({ path: "m/src/f" + String(n + 1).padStart(2, "0") + ".ts", status: "modified", line: 1, counts: { added: 1, removed: 1 }, blob: null }));
 
-// U8031d: `just capture U8031d` scrolls one module of 30 files at 1512 by 950 in dark mode, the first screen and after a scroll; the design critic judges looks.
 it("u8031d_the_scroll_through_a_long_module_is_captured_for_the_critic", async () => {
   const directory = captureDir("U8031d");
 

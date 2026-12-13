@@ -16,7 +16,6 @@ import { flush } from "solid-js";
 import { storageIdle } from "../state/storage";
 import { notices } from "../testing/notices";
 
-// ESM exports are non-configurable: spy mode records the scenario's library calls while executing the real implementation.
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("@pierre/diffs", { spy: true });
 
@@ -30,13 +29,11 @@ const annotations = () => vi.mocked(VirtualizedFileDiff.prototype.render).mock.c
 it("u5646b_annotation_updates_keep_content", async () => {
   const { connected } = await openDiff();
   await waitFor(() => expect(vi.mocked(VirtualizedFileDiff.prototype.render).mock.calls.some(([input]) => input?.fileDiff?.name === "src/a.ts")).toBe(true));
-  // The module that opens by itself draws its first file before the chosen one: only what the notes add to the chosen file's draw counts.
   const drawn = { patches: vi.mocked(createTwoFilesPatch).mock.calls.length, parsed: vi.mocked(processFile).mock.calls.length, diffs: vi.mocked(VirtualizedFileDiff).mock.calls.length, renders: vi.mocked(VirtualizedFileDiff.prototype.render).mock.calls.filter(([input]) => input?.fileDiff).length };
   const click = vi.mocked(VirtualizedFileDiff).mock.calls.at(-1)![0]!.onLineNumberClick!;
 
   for (const lineNumber of [1, 2]) {
     click({ type: "diff-line", lineType: "change-deletion", lineElement: document.createElement("div"), numberElement: document.createElement("span"), numberColumn: true, lineNumber, annotationSide: "deletions", event: new PointerEvent("click", { shiftKey: lineNumber === 2 }) });
-    // A gutter click is its own event; the test calls the callback twice in one turn, so it settles each write.
     flush();
   }
 
@@ -90,7 +87,6 @@ it("u2540b_edit_remove_and_batch_across_files", async () => {
   await saveNote("first");
   await openFile("src/deep/b.ts");
   await saveNote("second");
-  // The shared batch lists both files' notes; an edit opens in the file's own reader, so the first file is shown again.
   await openFile();
   await openBatch();
   fireEvent.click(screen.getByRole("button", { name: "Edit note 1" }));
@@ -118,7 +114,6 @@ it("u2773a_changes_agent_switch_restores_form", async () => {
   app.emit(event({ name: "rail.changed" }));
   await waitFor(() => expect(connected.rail.nodes.some(node => node.id === "b")).toBe(true));
   connected.rail.select("b");
-  // The selection is a user's own event; the test queries in the same turn, so it settles the write first.
   flush();
   await connected.owned.refresh("b");
   await openChanges();
@@ -258,12 +253,10 @@ it("u2773e_recovery_actions_keep_surface_draft", async () => {
   fireEvent.input(screen.getByRole("textbox", { name: "Note" }), { target: { value: "temporary" } });
   fireEvent.input(screen.getByRole("textbox", { name: "Note" }), { target: { value: memory } });
   fireEvent.click(screen.getByRole("button", { name: "Close changes" }));
-  // ui-sdk unmounts the closed panel at once, and the failure's alert went with it; the retention problem is what the failed write sets.
   await waitFor(() => expect(notesFor(reopened.app, "/p", reopened.connected.drafts).problem()).not.toBeNull());
   blockedWrite.mockRestore();
   fireEvent.click(screen.getByRole("button", { name: "Recover notes" }));
   const recovered = await screen.findByRole("dialog", { name: "Recover notes" });
-  // The form is first; discard only that draft, keeping the older saved batch note.
   const discarding = vi.spyOn(notesFor(reopened.app, "/p"), "discardForm");
   fireEvent.click(within(recovered).getAllByRole("button", { name: recoveryCopy.discardRevision })[0]!);
   await discarding.mock.results[0]!.value;
