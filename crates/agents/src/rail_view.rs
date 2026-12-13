@@ -168,6 +168,18 @@ impl State {
         }
     }
 
+    pub(super) fn keep_status(&self, id: &str, status: Option<Status>) {
+        let mut statuses = self
+            .statuses
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match status {
+            Some(status) => statuses.insert(id.to_owned(), status),
+            None => statuses.remove(id),
+        };
+        self.moved.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
     pub(super) fn set_quiet(&self, id: &str, quiet_since: Option<i64>) {
         let mut index = agent_lock(&self.quiet).unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(prev) = index.by_agent.remove(id) {
