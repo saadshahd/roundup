@@ -21,6 +21,7 @@ struct Entry {
     knock: Arc<Mutex<OpenKnock>>,
     shared: Arc<Mutex<Option<Arc<Shared>>>>,
     task: JoinHandle<()>,
+    told: bool,
 }
 
 /// The Knocks this Mac opened, by Share link.
@@ -49,9 +50,19 @@ fn failed(knock: &Mutex<OpenKnock>, cause: impl ToString) {
     knock.cause = Some(cause.to_string());
 }
 
-fn run(program: &Path, args: &[&str]) -> Result<String, String> {
-    let out =
-        rpc::busy::output(rpc::busy::command(program).args(args)).map_err(|e| e.to_string())?;
+async fn run(program: &Path, args: &[&str], limit: Duration, step: &str) -> Result<String, String> {
+    let child = rpc::busy::async_command(program)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .map_err(|e| format!("{step}: {e}"))?;
+    let out = tokio::time::timeout(limit, child.wait_with_output())
+        .await
+        .map_err(|_| format!("{step} did not answer within {} seconds", limit.as_secs()))?
+        .map_err(|e| format!("{step}: {e}"))?;
     if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(err.lines().next().unwrap_or("failed").to_owned());
@@ -60,13 +71,27 @@ fn run(program: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// The ed25519 key in ssh-agent that GitHub lists for the signed-in `gh` user, and that login.
-fn identity(tools: &Tools) -> Result<(String, String), String> {
-    let login = run(&tools.gh, &["api", "user", "--jq", ".login"])?
-        .trim()
-        .to_owned();
-    let listed = run(&tools.gh, &["api", "user/keys", "--jq", ".[].key"])?;
-    let offered =
-        run(&tools.ssh_add, &["-L"]).map_err(|e| format!("ssh-agent holds no key: {e}"))?;
+async fn identity(tools: &Tools) -> Result<(String, String), String> {
+    let limit = tools.step;
+    let login = run(
+        &tools.gh,
+        &["api", "user", "--jq", ".login"],
+        limit,
+        "the gh login",
+    )
+    .await?
+    .trim()
+    .to_owned();
+    let listed = run(
+        &tools.gh,
+        &["api", "user/keys", "--jq", ".[].key"],
+        limit,
+        "the gh key list",
+    )
+    .await?;
+    let offered = run(&tools.ssh_add, &["-L"], limit, "ssh-add -L")
+        .await
+        .map_err(|e| format!("ssh-agent holds no key: {e}"))?;
     let body = |line: &str| {
         let mut parts = line.split_whitespace();
         (parts.next() == Some("ssh-ed25519")).then(|| parts.next().map(str::to_owned))?
@@ -93,12 +118,13 @@ impl Opened {
     pub fn open(&self, dir: &Path, link: &str) -> Result<OpenKnock, String> {
         let (address, id) = split(link).ok_or("not a Share link")?;
         let mut entries = self.entries.lock();
-        if let Some(entry) = entries.get(link) {
+        if let Some(entry) = entries.get_mut(link) {
             let knock = entry.knock.lock().clone();
             if matches!(
                 knock.state,
                 OpenState::Proving | OpenState::Waiting | OpenState::Accepted
-            ) {
+            ) || !std::mem::replace(&mut entry.told, true)
+            {
                 return Ok(knock);
             }
             entry.task.abort();
@@ -127,6 +153,7 @@ impl Opened {
                 knock,
                 shared,
                 task,
+                told: false,
             },
         );
         Ok(answer)
@@ -134,8 +161,9 @@ impl Opened {
 
     /// `share.withdraw`: ends a Knock that has not been decided; a decided one answers as it stands.
     pub fn withdraw(&self, link: &str) -> Result<OpenKnock, String> {
-        let entries = self.entries.lock();
-        let entry = entries.get(link).ok_or("no Knock through this link")?;
+        let mut entries = self.entries.lock();
+        let entry = entries.get_mut(link).ok_or("no Knock through this link")?;
+        entry.told = true;
         let mut knock = entry.knock.lock();
         if matches!(knock.state, OpenState::Proving | OpenState::Waiting) {
             entry.task.abort();
@@ -218,11 +246,8 @@ async fn go(
     knock: Arc<Mutex<OpenKnock>>,
     offered: Arc<Mutex<Option<Arc<Shared>>>>,
 ) {
-    let by = tools.clone();
-    let found = tokio::task::spawn_blocking(move || identity(&by)).await;
-    let (login, key) = match found {
-        Ok(Ok(found)) => found,
-        Ok(Err(cause)) => return failed(&knock, cause),
+    let (login, key) = match identity(&tools).await {
+        Ok(found) => found,
         Err(cause) => return failed(&knock, cause),
     };
     knock.lock().key = Some(key.clone());
@@ -230,37 +255,24 @@ async fn go(
     if let Err(cause) = std::fs::write(&pubkey, format!("ssh-ed25519 {key}\n")) {
         return failed(&knock, cause);
     }
-    let (shared, nodekey) = match join(&tools, &address, &dir, &id, "The owner", clock).await {
-        Ok(joined) => joined,
-        Err(cause) => return failed(&knock, format!("could not reach the owner's Mac: {cause}")),
-    };
-    let shared = Arc::new(shared);
-    let said = Arc::new(Mutex::new(None::<(String, Vec<String>)>));
-    let note = Arc::clone(&said);
-    let (link, guest, login_for) = (id.clone(), nodekey.clone(), login.clone());
-    let proved = shared
-        .knock(&tools, &id, &nodekey, &login, &pubkey, move |c| {
-            let bytes = message(
-                &c.workstream,
-                &link,
-                &c.owner_key,
-                &guest,
-                &login_for,
-                &c.nonce,
+    let dialled = tokio::time::timeout(
+        tools.dial,
+        dial(&tools, &address, &dir, &id, clock, &login, &pubkey),
+    )
+    .await;
+    let (shared, workstream, words) = match dialled {
+        Ok(Ok(proved)) => proved,
+        Ok(Err(cause)) => return failed(&knock, cause),
+        Err(_) => {
+            return failed(
+                &knock,
+                format!(
+                    "the owner's Mac is unreachable: no answer within {} seconds",
+                    tools.dial.as_secs()
+                ),
             );
-            *note.lock() = Some((c.workstream.clone(), words::of(&bytes)));
-            bytes
-        })
-        .await;
-    let Some((workstream, words)) = said.lock().take() else {
-        return failed(
-            &knock,
-            proved.err().map_or_else(String::new, |e| e.to_string()),
-        );
+        }
     };
-    if let Err(cause) = proved {
-        return failed(&knock, cause);
-    }
     {
         let mut knock = knock.lock();
         knock.words = Some(words);
@@ -294,6 +306,43 @@ async fn go(
             Err(cause) => return failed(&knock, cause),
         }
     }
+}
+
+async fn dial(
+    tools: &Tools,
+    address: &str,
+    dir: &Path,
+    id: &str,
+    clock: fn() -> i64,
+    login: &str,
+    pubkey: &Path,
+) -> Result<(Arc<Shared>, String, Vec<String>), String> {
+    let (shared, nodekey) = join(tools, address, dir, id, "The owner", clock)
+        .await
+        .map_err(|cause| format!("could not reach the owner's Mac: {cause}"))?;
+    let shared = Arc::new(shared);
+    let said = Arc::new(Mutex::new(None::<(String, Vec<String>)>));
+    let note = Arc::clone(&said);
+    let (link, guest, login_for) = (id.to_owned(), nodekey.clone(), login.to_owned());
+    let proved = shared
+        .knock(tools, id, &nodekey, login, pubkey, move |c| {
+            let bytes = message(
+                &c.workstream,
+                &link,
+                &c.owner_key,
+                &guest,
+                &login_for,
+                &c.nonce,
+            );
+            *note.lock() = Some((c.workstream.clone(), words::of(&bytes)));
+            bytes
+        })
+        .await;
+    let Some((workstream, words)) = said.lock().take() else {
+        return Err(proved.err().map_or_else(String::new, |e| e.to_string()));
+    };
+    proved.map_err(|cause| cause.to_string())?;
+    Ok((shared, workstream, words))
 }
 
 #[cfg(test)]
