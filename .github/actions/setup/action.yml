@@ -10,6 +10,9 @@ inputs:
   save-cache:
     description: On a push to main, save the Rust cache this job built; only a job that builds every test target and clippy's checks sets it (L84).
     default: 'false'
+  cache-key:
+    description: The Rust cache's name before the OS; a job that builds another profile than `check` sets its own, so its entry never competes for `check`'s.
+    default: check
   vendored-cache:
     description: 'macOS only: `debug` or `release` restores the build output of the path crates in `vendor/` and `crates/desktop/vendor/` for that profile (CI7323a); empty restores none.'
     default: ''
@@ -146,7 +149,7 @@ runs:
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true'
       uses: Swatinem/rust-cache@v2
       with:
-        shared-key: ${{ runner.os == 'Linux' && github.event_name == 'pull_request' && inputs.experiment-cache != '' && format('ci3781-{0}', steps.experiment.outputs.namespace) || format('check-{0}', runner.os) }}
+        shared-key: ${{ runner.os == 'Linux' && github.event_name == 'pull_request' && inputs.experiment-cache != '' && format('ci3781-{0}', steps.experiment.outputs.namespace) || format('{0}-{1}', inputs.cache-key, runner.os) }}
         save-if: ${{ inputs.save-cache == 'true' && (((github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main') || (runner.os == 'Linux' && github.event_name == 'pull_request' && inputs.experiment-cache != '')) }}
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS'
       name: Remove the build plan key

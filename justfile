@@ -288,7 +288,7 @@ app-bundle channel="source" n="":
     fi
     [ "$(uname -s)" = Darwin ] || { echo "app-bundle requires macOS" >&2; exit 2; }
     triple=$(rustc -vV | sed -n 's/^host: //p')
-    just app-bundle-binaries
+    [ -n "${APP_BUNDLE_BUILT:-}" ] || just app-bundle-binaries
     mkdir -p target/app-bundle-inputs
     for bin in rupd rup; do
         cp "target/$triple/release/$bin" "target/app-bundle-inputs/$bin-$triple"
