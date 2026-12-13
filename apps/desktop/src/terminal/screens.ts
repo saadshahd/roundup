@@ -320,9 +320,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     holder.host = host;
     holder.stopClipboard = trackFocus(holder, host, id, emulatorOwner, clipboard.listen(id, host));
 
-    holder.emulator.setCrop?.(indentOf(agent && isDoor(agent) ? agent.engine : null));
-
-    const size = holder.emulator.show(host, focus);
+    const size = holder.emulator.show(host, focus, indentOf(agent && isDoor(agent) ? agent.engine : null));
 
     holder.shownSize = size;
 
