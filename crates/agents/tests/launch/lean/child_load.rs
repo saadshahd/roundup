@@ -1,4 +1,3 @@
-//! CC3: what a child loads at start.
 use super::*;
 
 #[test]

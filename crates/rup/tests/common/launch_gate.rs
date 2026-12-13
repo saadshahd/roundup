@@ -1,9 +1,7 @@
-//! A launch gate over real Claude that holds Agent starts.
 use crate::daemon::aimock;
 
 use serde_json::Value;
 
-/// A launch gate over real Claude: starts pass while `hold` exists; a start without it waits and creates `held`.
 pub struct Gate {
     pub dir: tempfile::TempDir,
     pub hold: std::path::PathBuf,
@@ -31,7 +29,6 @@ impl Gate {
             .to_owned()
     }
 
-    /// The Agent starts; the Daemon's own `claude plugin test` runs pass through the gate too.
     pub fn rows(&self) -> Vec<Value> {
         std::fs::read_to_string(&self.launches)
             .unwrap_or_default()

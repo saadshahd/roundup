@@ -1,5 +1,3 @@
-//! U2539a `agent.changedFiles` lists what the Agent changed against its Base (`scenarios/ui-worktree-changes.md`).
-
 use std::path::Path;
 
 use agents::worktree::Git;
@@ -231,7 +229,6 @@ async fn u2540a_compares_each_status_against_the_same_base() {
     commit_all(f.dir.path(), "seed");
     let base = git(f.dir.path(), &["rev-parse", "HEAD"]).trim().to_owned();
     let (id, path) = on(&f).await;
-    // Advancing Base must not replace the common ancestor with Base's current tip.
     write(f.dir.path(), "edit.txt", "advanced Base\n");
     commit_all(f.dir.path(), "advance Base");
     write(&path, "committed.txt", "committed\n");
@@ -447,7 +444,6 @@ async fn u2540a_comparison_uses_only_the_selected_agents_worktree() {
     }
 }
 
-/// A PNG signature and IHDR for a `w`×`h` image, padded with `pad` zero bytes.
 fn png(w: u32, h: u32, pad: usize) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
     bytes.extend(w.to_be_bytes());

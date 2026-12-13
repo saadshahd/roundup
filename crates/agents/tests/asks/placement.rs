@@ -391,7 +391,6 @@ async fn u8045d_an_unknown_mid_text_at_name_asks_back() {
         ask["parts"][0]["placement"]["question"],
         "No Workstream is named nobody"
     );
-    // Loop lives in Education only; `#Work` fixes the Project it is read in.
     let ask = sent(&h, "#Work tell @loop to stop", projects).await;
     assert_eq!(ask["parts"][0]["state"], "waiting");
     assert_eq!(h.count.load(Ordering::SeqCst), 0);
@@ -584,7 +583,6 @@ async fn ep19_a_second_at_token_places_a_part_on_the_mode_and_delivers_it() {
     assert_eq!(delivered.lock().unwrap().len(), 1);
 }
 
-/// HU7: Todo 7 has `echo`'s question open; each call lands in `answered` or `delivered`.
 #[derive(Default)]
 struct Asked {
     answered: std::sync::Mutex<Vec<(String, String)>>,

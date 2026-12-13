@@ -1,11 +1,8 @@
-//! M5159b, M5159c: roundup keeps no Checkpoints; a Door's rewind goes to each provider's own feature.
-
 use std::path::PathBuf;
 
 use super::*;
 
 const TURN: &str = "11111111-2222-4333-8444-555555555555";
-/// The conversation the fake `claude` names in its first SessionStart.
 const SESSION: &str = "00000000-0000-4000-8000-000000000146";
 
 fn lines(path: &Path) -> Vec<Value> {

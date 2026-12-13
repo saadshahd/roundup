@@ -1,5 +1,3 @@
-//! TL8932b: a Terminal fed 8 MiB holds at most the Log cap plus its screen. Its own binary, so no
-//! other test's allocations count.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use std::alloc::System;
 
@@ -35,7 +33,6 @@ fn tl8932b_heap_per_terminal_is_log_plus_screen() {
     let growth = stats
         .bytes_allocated
         .saturating_sub(stats.bytes_deallocated);
-    // The screen: 80 x 24 visible cells and 1000 rows of scrollback, at most 64 bytes a cell.
     let screen = (24 + 1000) * 80 * 64;
     assert!(
         growth <= LOG_BYTES + screen + 64 * 1024,

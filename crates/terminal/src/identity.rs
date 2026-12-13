@@ -1,5 +1,3 @@
-//! U5984h: the Terminal names Ghostty, marked roundup, with the version herdr-core itself answers.
-
 use std::future::Future;
 use std::time::{Duration, Instant};
 
@@ -7,10 +5,6 @@ use serde_json::{Value, json};
 
 use super::Shared;
 
-/// Put `TERM_PROGRAM=ghostty` and `TERM_PROGRAM_VERSION=<version> (roundup)` into a `terminal.run`
-/// request for `machine` (`None` is this one). The version is read once from the core with a
-/// throwaway program, so the Daemon keeps no second copy; when the core gives no `ghostty` reply
-/// the program keeps the core's own plain identity.
 pub(super) async fn mark(
     conn: &herdr::Conn,
     shared: &Shared,
@@ -29,10 +23,8 @@ pub(super) async fn mark(
     }
 }
 
-/// A failed probe is not asked again for this long.
 const RETRY_AFTER: Duration = Duration::from_secs(60);
 
-/// What a machine's probe has come to: its version, or when it last got no `ghostty` reply.
 pub(super) enum Probe {
     Version(String),
     Failed(Instant),
@@ -40,7 +32,6 @@ pub(super) enum Probe {
 
 async fn ghostty_version(conn: &herdr::Conn, shared: &Shared, key: &str) -> Option<String> {
     version_cached(shared, key, Instant::now(), || async {
-        // A tenth of a second of silence ends the read, since this runs before every first spawn (G2d: 300 ms).
         let argv = [
             "sh".to_owned(),
             "-c".into(),
@@ -54,7 +45,6 @@ async fn ghostty_version(conn: &herdr::Conn, shared: &Shared, key: &str) -> Opti
     .await
 }
 
-/// U5984k: only a reply is kept for good; a silent core is asked again once `RETRY_AFTER` has passed.
 async fn version_cached<F: Future<Output = Option<String>>>(
     shared: &Shared,
     key: &str,
@@ -75,7 +65,6 @@ async fn version_cached<F: Future<Output = Option<String>>>(
     version
 }
 
-/// The version in a `DCS > | ghostty <version> ST` reply.
 fn xtversion_reply(bytes: &[u8]) -> Option<String> {
     let text = String::from_utf8_lossy(bytes);
     let after = text.split_once("\x1bP>|ghostty ")?.1;
@@ -83,7 +72,6 @@ fn xtversion_reply(bytes: &[u8]) -> Option<String> {
     (!version.is_empty()).then(|| version.to_owned())
 }
 
-/// A test core that never answers XTVERSION is not probed for `machine`.
 #[cfg(test)]
 pub(super) fn skip_probe(shared: &Shared, machine: &str) {
     shared.ghostty.lock().unwrap().insert(
@@ -107,7 +95,6 @@ mod tests {
         let answers = || async { Some("1.3.2-dev".to_owned()) };
 
         assert_eq!(version_cached(&shared, "box", start, silent).await, None);
-        // Within 60 s the failed probe is not run again, even though the core would now answer.
         let soon = start + Duration::from_secs(59);
         assert_eq!(version_cached(&shared, "box", soon, answers).await, None);
         let later = start + Duration::from_secs(60);
@@ -117,7 +104,6 @@ mod tests {
                 .as_deref(),
             Some("1.3.2-dev")
         );
-        // A reply is kept: a later silent core changes nothing.
         let much_later = later + Duration::from_secs(600);
         assert_eq!(
             version_cached(&shared, "box", much_later, silent)

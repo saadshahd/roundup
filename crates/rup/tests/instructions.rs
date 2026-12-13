@@ -1,4 +1,3 @@
-//! Instruction identity prerequisite only; result acceptance and continuation are not exercised.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -65,7 +64,6 @@ async fn u3078c_order_replacements_retain_exact_revisions_across_reopen() {
         .map(|r| r["revision"].as_str().unwrap())
         .collect();
     assert_eq!(revisions.len(), 5);
-    // Captured Order retains its existing value comparison, including change-away-and-back.
     client
         .request(
             "agent.setOrder",
@@ -97,7 +95,6 @@ async fn u3078c_order_replacements_retain_exact_revisions_across_reopen() {
             .unwrap(),
         saved
     );
-    // Exercise the public CLI registration, as well as Daemon dispatch.
     let output = tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"))
         .args([
             "agent",
@@ -172,7 +169,6 @@ async fn u3078a_g_delivered_instruction_identity_survives_moves_removal_and_reop
         initial["deliveries"][0]["text"],
         "Fix login precisely\n\nDone when: Both login paths pass\n\nLimits:\n- Keep schema\n- No deployment"
     );
-    // Each live replacement is delivered against its own revision and the same Attempt.
     let mut versions: Vec<Value> = Vec::new();
     for (field, value) in [
         ("ask", json!("Fix both login paths")),
@@ -208,7 +204,6 @@ async fn u3078a_g_delivered_instruction_identity_survives_moves_removal_and_reop
         assert_eq!(delivery["attempt"], node["attempt"]);
         assert_eq!(delivery["state"], "submitted");
     }
-    // Crash with the original Agent retained. Passive recovery must not relaunch it.
     let before_launches = std::fs::read(&launches).unwrap();
     let before_prompts = std::fs::read(&prompts).unwrap();
     drop(client);
@@ -268,7 +263,6 @@ async fn u3078a_g_delivered_instruction_identity_survives_moves_removal_and_reop
         history["revisions"][5]["revision"]
     );
     assert_eq!(history["deliveries"][5]["state"], "submitted");
-    // Non-user Messages take the existing Adapter inbox path and keep the same identity facts.
     let external = project.client().await;
     external
         .request(
@@ -403,7 +397,6 @@ async fn u3078g_instruction_reads_name_any_agent() {
     std::fs::write(gate, []).unwrap();
     status(&mut client, &agent.id, contracts::Kind::Idle).await;
     let report: Value = serde_json::from_slice(&std::fs::read(report).unwrap()).unwrap();
-    // AP4: an Agent reads another Agent's instruction as the user does.
     assert_eq!(report[0]["code"], 0, "{report}");
     assert_eq!(report[1]["code"], 0, "{report}");
     let own: Value = serde_json::from_str(report[1]["stdout"].as_str().unwrap()).unwrap();

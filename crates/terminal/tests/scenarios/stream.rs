@@ -1,5 +1,3 @@
-//! X14: output belongs to one Terminal, is selected by its subscriber and reconciles with snapshots.
-
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use contracts::EventData;
@@ -9,15 +7,11 @@ use tokio::sync::broadcast::error::TryRecvError;
 
 use crate::common::{PATIENCE, drain, open, sh, until_exit};
 
-/// `stty -opost` keeps the tty from rewriting the program's bytes, so offset parity names each byte.
 const RAW: &str = "stty -opost -echo; ";
 
-/// A line of `yes` is 63 `x` and a line feed; long lines keep the Output log's parser cheap in a debug build.
 const LINE: u64 = 64;
 const LINE_TEXT: &str = "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx";
 
-/// Drain `stream` to its end, checking `yes`'s 64-byte lines at every offset; returns the bytes
-/// delivered and the gaps reported.
 async fn check_alternating(mut stream: OutputStream) -> (u64, Vec<(u64, u64)>) {
     let (mut delivered, mut gaps) = (0, Vec::new());
     tokio::time::timeout(PATIENCE * 3, async {
@@ -55,8 +49,6 @@ async fn check_alternating(mut stream: OutputStream) -> (u64, Vec<(u64, u64)>) {
 async fn x14_output_is_isolated_from_other_terminals_and_the_bus() {
     let dir = tempfile::tempdir().unwrap();
     let (terminals, bus) = open(&dir);
-    // Never read until the end: output on the global Bus would lag it, since A prints more
-    // chunks than its capacity (a chunk is at most 8192 bytes; Linux hands out about 4 KiB, macOS about 700).
     let mut global = bus.subscribe();
     let flood = 12_000_000;
     assert!(flood / 8192 > bus.capacity());
@@ -82,7 +74,6 @@ async fn x14_output_is_isolated_from_other_terminals_and_the_bus() {
         delivered > 0
             && delivered + gaps.iter().map(|(from, to)| to - from).sum::<u64>() == flood as u64
     );
-    // A's and B's exit events stay on their own receivers and the Bus.
     for events in [&mut a_events, &mut b_events] {
         loop {
             if matches!(
@@ -105,7 +96,6 @@ async fn x14_output_is_isolated_from_other_terminals_and_the_bus() {
     assert_eq!(exits, 2);
 }
 
-/// Rebuild a screen from a snapshot plus the stream bytes the snapshot does not cover.
 fn restore(
     snapshot: &contracts::terminal::Snapshot,
     chunks: &[(u64, std::sync::Arc<[u8]>)],
@@ -114,7 +104,6 @@ fn restore(
     parser.process(&STANDARD.decode(&snapshot.data).unwrap());
     let mut next = snapshot.after;
     for (offset, bytes) in chunks {
-        // A chunk is wholly before or wholly after the cut, never across it.
         assert!(
             *offset >= snapshot.after || offset + bytes.len() as u64 <= snapshot.after,
             "chunk at {offset} straddles the snapshot's {}",
@@ -141,7 +130,6 @@ async fn x14_attach_reconciles_snapshot_and_live_offsets() {
         .await
         .unwrap();
     let mut whole = Vec::new();
-    // Attach while it prints: subscription first, then the snapshot, as the App does.
     crate::common::until_printed(&mut full.output, "line500").await;
     let mut late = terminals.subscribe_output(&full.id).unwrap();
     let start = late.start();
@@ -157,7 +145,6 @@ async fn x14_attach_reconciles_snapshot_and_live_offsets() {
         };
         chunks.push((offset, bytes));
     }
-    // The first stream delivered everything from offset 0; its end is where the late one ends.
     while let Some(Output::Bytes { bytes, .. }) = full.output.next().await {
         whole.extend_from_slice(&bytes);
     }
@@ -183,7 +170,6 @@ async fn x14_lag_recovers_only_the_affected_terminal() {
         .await
         .unwrap();
     terminals.write(&other.id, b"\n").await.unwrap();
-    // `slow` is not read while its program prints far more than its backlog; `other` is unaffected.
     let (printed, _) = until_exit(&mut other).await;
     assert!(printed.contains("b050"), "{printed:?}");
     while terminals.list().await.iter().any(|t| t.running) {
@@ -198,7 +184,6 @@ async fn x14_lag_recovers_only_the_affected_terminal() {
         panic!("delivery resumes after the gap");
     };
     assert_eq!(offset, to);
-    // Recovery: a fresh snapshot covers the gap, and the stream's later bytes follow its offset.
     let snapshot = terminals.snapshot(&slow.id).unwrap();
     assert!(snapshot.after >= to);
     let mut chunks = Vec::new();
@@ -220,7 +205,6 @@ async fn x14_output_subscription_lifetime() {
         code::NOT_FOUND
     );
 
-    // The final bytes reach an attached subscriber, then its stream ends, then the exit is reported.
     let mut spawned = terminals
         .spawn(sh(dir.path(), "stty -echo; read go; printf final"))
         .await
@@ -236,13 +220,11 @@ async fn x14_output_subscription_lifetime() {
         code::NOT_FOUND
     );
 
-    // Closing an owned Terminal releases its stream.
     let owned = terminals
         .spawn_owned(sh(dir.path(), "sleep 30"), "w")
         .await
         .unwrap();
     let mut stream = terminals.subscribe_output(&owned.id).unwrap();
     terminals.close(&owned.id).await.unwrap();
-    // Output already queued before the close may still arrive; the stream must then end.
     drain(&mut stream).await;
 }

@@ -1,7 +1,5 @@
 use super::*;
 
-// The PTY reader retains early paste bytes but drops Enter until it has emitted its star.
-// Its accepted file is the fake vendor's UserPromptSubmit, independent of Recorder's bytes.
 pub(super) const PROGRAM: &str = r#"#!/usr/bin/env python3
 import json, os, pathlib, select, sys, tty
 if len(sys.argv) > 1 and sys.argv[1] == 'plugin':
@@ -35,7 +33,6 @@ async fn until_file(path: &std::path::Path) {
     use notify::Watcher;
     let (tx, mut changes) = mpsc::unbounded_channel();
     let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        // The bounded observer may have finished before the watcher callback ends.
         let _ = tx.send(event);
     })
     .unwrap();
@@ -272,8 +269,6 @@ async fn h4612a_previous_attempt_cannot_open_the_gate() {
     let mut events = f.h.ctx.bus.subscribe();
     let (ask, id, attempt) = new_part(&mut f, "original attempt only").await;
     star(&f, dir.path(), &id).await;
-    // Replace a starred Attempt before its SessionStart. Its observations must not
-    // let the old Ask worker type into the replacement, even when that one is ready.
     f.h.agents
         .call(&f.h.ctx, "agent.stop", json!({"id":id}))
         .await
@@ -293,7 +288,6 @@ async fn h4612a_previous_attempt_cannot_open_the_gate() {
                 json!({"id":id,"attempt":attempt,"payload":{"hook_event_name":"SessionStart"}}),
             )
             .await;
-    // A stale Signal may be ignored or refused, but never folds into the new Attempt.
     let _ = stale;
     f.signal(&id, "SessionStart").await;
     let failed = f.changed(&mut events, &ask["id"], "failed").await;

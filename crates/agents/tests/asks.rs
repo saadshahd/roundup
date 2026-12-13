@@ -67,7 +67,6 @@ impl Harness {
     }
     fn open_with(dir: &std::path::Path, claude: &str) -> Self {
         let bus = Bus::new();
-        // The Daemon creates `project.db` first; the stores then open inside it.
         let ctx = Ctx {
             actor: Actor::user(),
             bus: bus.clone(),
@@ -199,7 +198,6 @@ impl DoorHarness {
         }
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         let bus = Bus::new();
-        // The Daemon creates `project.db` first; the stores then open inside it.
         let ctx = Ctx {
             actor: Actor::user(),
             bus: bus.clone(),
@@ -305,7 +303,6 @@ impl DoorHarness {
             .unwrap()
             .unwrap()
     }
-    /// Every write of one Steer, joined: they end with the `\r` that submits it.
     async fn read(&mut self) -> Vec<u8> {
         let mut steer = vec![];
         while !steer.ends_with(b"\r") {
@@ -324,8 +321,6 @@ impl DoorHarness {
             .call(&self.h.ctx, "rail.startDoor", json!({"id":id}))
             .await
             .unwrap();
-        // The fake's startup title must be folded before a test submits user input.
-        // Otherwise its late idle title can overtake that input's working signal.
         tokio::time::timeout(Duration::from_secs(5), async {
             loop {
                 if let contracts::EventData::AgentStatus(status) = events.recv().await.unwrap().data
@@ -686,7 +681,6 @@ async fn a41_removing_a_workstream_fails_its_queued_part() {
         .unwrap();
     let failed = f.changed(&mut events, &ask["id"], "failed").await;
     assert_eq!(failed["parts"][0]["reason"], "the Workstream was removed");
-    // Removal ends Claude Code with its exit keys and types nothing of the part.
     let mut typed = vec![];
     while let Ok(chunk) = f.bytes.try_recv() {
         typed.extend(chunk);
@@ -714,7 +708,6 @@ fn a41_a_killed_daemon_never_types_a_part_twice() {
             f.start(&id).await;
             f.h.send("@Work once").await;
             assert_eq!(f.read().await, paste("once"));
-            // No submit acknowledgement or destructors: kill the process after physical bytes.
             std::process::exit(0);
         });
         unreachable!();
@@ -836,7 +829,6 @@ async fn a41_a_clear_ask_ends_typed_never_failed() {
     let ask = f.h.send("@Work /clear").await;
     assert_eq!(f.read().await, paste("/clear"));
     f.signal(&id, "SessionStart").await;
-    // Observe past H11's acceptance bound: no late failure may replace typed.
     let observed = tokio::time::timeout(ASK_BOUND * 2, async {
         loop {
             let wire = serde_json::to_value(events.recv().await.unwrap()).unwrap();
@@ -947,7 +939,6 @@ async fn a7498a_an_ask_part_written_without_a_receipt_stays_typed() {
     readiness::star(&f, dir.path(), &id).await;
     f.signal(&id, "SessionStart").await;
     assert_eq!(f.read().await, paste("write the notes"));
-    // No receipt: one Enter alone follows, then nothing, and the part stays typed.
     assert_eq!(f.read_write().await, b"\r");
     f.changed(&mut events, &ask["id"], "typed").await;
     assert!(f.bytes.try_recv().is_err());

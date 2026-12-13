@@ -198,7 +198,6 @@ pub(super) async fn owner_of(client: &rpc::Client, id: u32) -> Value {
         .clone()
 }
 
-/// T17: an owner Agent that stops keeps its Todos, and assigning one sends the Agent no Message.
 #[tokio::test]
 pub(super) async fn t17_a_stopped_agent_keeps_its_todos_and_assign_tells_no_agent() {
     let project = start(&[]);
@@ -261,7 +260,6 @@ pub(super) async fn t14_an_agent_under_a_workstream_creates_todos_with_the_neare
     assert_eq!(listed[0]["home"], json!(outer));
 }
 
-/// T14: a Door's Rail id is its Workstream's id, so its Todo's Home is that Workstream.
 #[tokio::test]
 pub(super) async fn t14_a_door_creates_todos_at_its_own_workstream() {
     let project = start(&[]);
@@ -277,7 +275,6 @@ pub(super) async fn t14_a_door_creates_todos_at_its_own_workstream() {
     }
 }
 
-/// P12: a Door's or nested Agent's Pad gets the nearest Workstream; every other caller gives null.
 #[tokio::test]
 pub(super) async fn p12_create_homes_a_pad_at_the_nearest_workstream() {
     let project = start(&[]);
@@ -313,7 +310,6 @@ pub(super) async fn ids_listed(client: &rpc::Client) -> Vec<u32> {
     listed.into_iter().map(|todo| todo.id).collect()
 }
 
-/// T10, U155: the order the user dropped a Todo into is the order `todo.list` gives after the Daemon restarts.
 #[tokio::test]
 pub(super) async fn t11_reordered_list_survives_a_restart() {
     let mut project = start(&[]);
@@ -331,7 +327,6 @@ pub(super) async fn t11_reordered_list_survives_a_restart() {
     assert_eq!(ids_listed(&project.client().await).await, [3, 1, 2]);
 }
 
-/// T10: an Agent's `todo_list`, `todo_create` and `agent.context` all read the user's order.
 #[tokio::test]
 pub(super) async fn t10_the_mcp_server_and_the_context_read_the_reordered_list() {
     let project = start(&[]);
@@ -360,17 +355,12 @@ pub(super) async fn t10_the_mcp_server_and_the_context_read_the_reordered_list()
     assert_eq!(in_context, [3, 1, 2, 4]);
 }
 
-// F2 to F5: a Door has no shell, starts children through `agent_spawn`, finds its `claude` shimmed,
-// and has a stray vendor program flagged. `spikes/spawn-boundary/REPORT.md` is what the real
-// Claude Code did (F1).
-
 pub(super) fn executable(path: &std::path::Path, text: &str) {
     use std::os::unix::fs::PermissionsExt;
     std::fs::write(path, text).unwrap();
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// A directory holding a `claude` that prints `9.9.9`, ahead of the test's own `PATH`.
 pub(super) fn path_with_fake_claude(root: &std::path::Path) -> String {
     let bin = root.join("path-bin");
     std::fs::create_dir_all(&bin).unwrap();
@@ -445,7 +435,6 @@ pub(super) async fn f3_an_actor_that_is_no_node_is_refused_and_nothing_changes()
     assert_eq!(rail_tree(&client).await, before);
 }
 
-/// A script named `claude` that leaves its pid in `pid` and sleeps.
 pub(super) fn stray_script(root: &std::path::Path) -> (PathBuf, PathBuf) {
     let folder = root.join("stray");
     std::fs::create_dir_all(&folder).unwrap();
@@ -537,8 +526,6 @@ pub(super) async fn f5_a_program_a_users_mcp_server_starts_is_flagged() {
     assert_eq!((flagged.id, flagged.stray.len()), (door, 1));
 }
 
-/// A31: a Daemon whose HOME is a fixture folder, with one user Skill, one Project Skill and every
-/// command P9 bans.
 pub(super) fn a31_project() -> (Project, tempfile::TempDir) {
     let home = tempfile::tempdir().unwrap();
     let skill = |base: &std::path::Path, name: &str, banned: bool| {
@@ -589,7 +576,6 @@ pub(super) async fn a31_a_workstream_id_resolves_to_its_door() {
     assert_eq!(names, ["project-only", "reduce"]);
 }
 
-/// A33: an idle Agent whose Todo waits on an open blocker reads `blocked`; idle again once it clears.
 pub(super) async fn a33_blocked_agent(fixture: &str) -> (Project, rpc::Client, RailNode) {
     let project = daemon::start_real(fixture, &[]);
     let client = project.client().await;
@@ -621,8 +607,6 @@ pub(super) async fn a33_blocked_agent(fixture: &str) -> (Project, rpc::Client, R
     (project, client, agent)
 }
 
-/// X11, X12: a Terminal the user opens is a bubble's, not a Rail node: it is written to, read back
-/// and closed, and a connection ending closes nothing.
 #[tokio::test]
 pub(super) async fn x12_a_real_daemon_opens_writes_reads_back_and_closes_a_terminal() {
     for project_owned in [false, true] {
@@ -649,8 +633,6 @@ pub(super) async fn x12_an_agent_cannot_open_a_project_terminal() {
             .all(|t| t["owner"] != json!(project.dir.path().to_string_lossy()))
     );
 }
-
-// M13: an Agent reads Terminals through its MCP server.
 
 pub(super) async fn m13_run(client: &rpc::Client, agent: &str, script: &str) -> String {
     let run = client
@@ -680,7 +662,6 @@ pub(super) async fn m13_an_agent_reads_its_own_runs_and_its_workstreams_terminal
     let screen = shim.call("terminal_screen", json!({ "id": run })).await;
     assert_eq!(screen["lines"], json!(["built ok", "FAIL x"]));
 
-    // The Workstream's own Terminal: owned by `m`, the Workstream `a` sits in.
     let opened = user
         .request("terminal.open", json!({ "workstream": rail.m }))
         .await

@@ -1,5 +1,3 @@
-//! A5 the signal path.
-
 use contracts::agent::StatusEvent;
 use contracts::{EventData, Kind};
 use rpc::{Module, code};
@@ -50,7 +48,6 @@ async fn a5_status_events_arrive_in_the_order_the_status_changed() {
     let f = std::sync::Arc::new(Fixture::running("sleep 30"));
     let node = f.spawn(None, None).await.unwrap();
     let mut events = f.bus.subscribe();
-    // A thread of its own: a signalling task never yields, so a reader task could starve and lag.
     let reader = std::thread::spawn(move || {
         let mut kinds = vec![];
         loop {
@@ -65,7 +62,6 @@ async fn a5_status_events_arrive_in_the_order_the_status_changed() {
         .map(|_| {
             let (f, id) = (std::sync::Arc::clone(&f), node.id.clone());
             tokio::spawn(async move {
-                // One call context per task keeps each call short, so the tasks contend.
                 let ctx = f.ctx();
                 for event in ["Stop", "UserPromptSubmit"].repeat(SIGNALS / 2) {
                     let payload = json!({"hook_event_name": event});
@@ -82,8 +78,6 @@ async fn a5_status_events_arrive_in_the_order_the_status_changed() {
     f.bus.emit(contracts::Actor::user(), EventData::RailChanged);
 
     let kinds = reader.join().unwrap();
-    // Every announced change alternates idle and working, so two equal neighbours mean two
-    // announcements crossed.
     let crossed = kinds.windows(2).filter(|pair| pair[0] == pair[1]).count();
     assert_eq!(
         crossed,
@@ -97,8 +91,6 @@ async fn a5_status_events_arrive_in_the_order_the_status_changed() {
     );
 }
 
-/// Per signalling task in the ordering test. Four tasks announce at most 4 x 250 = 1000 changes,
-/// fewer than the Bus holds (1024), so the reader cannot lag however late it is scheduled.
 const SIGNALS: usize = 250;
 
 #[tokio::test]
@@ -147,8 +139,6 @@ async fn a3_a_signal_after_exit_is_ignored() {
 
 const NOISY_CHILD: &str = "ROUNDUP_TEST_NOISY_CHILD";
 
-/// Not a test: with `NOISY_CHILD` set, sends payloads an adapter must refuse, so the parent can
-/// read what this process wrote to stderr.
 #[tokio::test]
 async fn child_signals_payloads_the_adapter_refuses() {
     if std::env::var_os(NOISY_CHILD).is_none() {

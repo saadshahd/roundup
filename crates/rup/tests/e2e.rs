@@ -1,4 +1,3 @@
-//! The whole Daemon as the App runs it. Todo creation runs real Claude against aimock; the rest keep the stub while E10 migrates.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
 #[path = "e2e/contexts.rs"]
@@ -135,7 +134,6 @@ async fn interrupted_worktree(workstream: bool) {
     };
     let pid = tokio::time::timeout(Duration::from_secs(10), async {
         loop {
-            // The marker exists before its pid is written; an empty read is not yet.
             if let Some(pid) = std::fs::read_to_string(&marker)
                 .ok()
                 .and_then(|pid| pid.trim().parse::<u32>().ok())
@@ -213,7 +211,6 @@ async fn seen_at(report: &std::path::Path) -> Seen {
     .expect("the fake claude reported")
 }
 
-/// The pushes to `to` once one satisfies `want`; fails after five seconds.
 async fn push_where(
     client: &rpc::Client,
     to: &str,
@@ -231,7 +228,6 @@ async fn push_where(
     }
 }
 
-/// Everything the Daemon has to say about the Rail so far has been said.
 async fn settled(client: &rpc::Client, to: &str) -> usize {
     let mut seen = usize::MAX;
     loop {
@@ -365,7 +361,6 @@ async fn x12_open_write_close(project_owned: bool) {
         }
     );
 
-    // X12: a connection ending closes nothing.
     drop(client);
     let client = project.client().await;
     assert_eq!(
@@ -386,7 +381,6 @@ async fn x12_open_write_close(project_owned: bool) {
             let screen = base64::engine::general_purpose::STANDARD
                 .decode(snapshot["data"].as_str().unwrap())
                 .unwrap();
-            // The typed command holds `20 + 22`; only the shell's answer holds `42`.
             if String::from_utf8_lossy(&screen).contains("42") {
                 return;
             }
@@ -411,7 +405,6 @@ async fn x12_open_write_close(project_owned: bool) {
     );
 }
 
-/// Read `id` through `shim` until its text holds `needle`.
 async fn m13_until_read(shim: &mut Shim, id: &str, needle: &str) {
     for _ in 0..200 {
         let read = shim
@@ -425,7 +418,6 @@ async fn m13_until_read(shim: &mut Shim, id: &str, needle: &str) {
     panic!("{needle} was never readable");
 }
 
-/// D8: `project.resources` called until `done` accepts what it returned, one call a second.
 async fn d8_resources_until(
     client: &rpc::Client,
     id: &str,
@@ -448,8 +440,6 @@ async fn d8_resources_until(
     }
 }
 
-/// X16: the shim fills `reader` with the Agent id, so a second read holds only what is new, and a
-/// second Agent's first read starts at the log's start.
 #[tokio::test]
 async fn x16_a_shims_reads_are_a_delta_per_agent() {
     let project = start(&[]);
@@ -528,7 +518,6 @@ async fn d8_sampling_sends_the_agent_nothing_and_changes_nothing() {
             .unwrap(),
     )
     .unwrap();
-    // A4452: the inbox receipt, then idle, bound startup without any typed prompt.
     poll_until("startup coordination receipt", async || {
         let messages = client
             .request("message.list", json!({"to":agent.id}))
@@ -581,7 +570,6 @@ async fn d8_nothing_runs_between_calls() {
     let (threads_after, ticks_after) = d8_daemon_work(project.pid());
 
     assert_eq!(threads_after, threads);
-    // At most a few ticks of 10 ms: nothing busy runs without a call.
     assert!(ticks_after - ticks <= 3, "{} ticks", ticks_after - ticks);
 }
 
@@ -628,7 +616,6 @@ fn socket(project: &Project) -> PathBuf {
     project.dir.path().join("rupd.sock")
 }
 
-/// The Messages the Daemon sent to `to`, each with its pushed entry.
 async fn digest_pushes(client: &rpc::Client, to: &str) -> Vec<(Value, Value)> {
     let listed = client
         .request("message.list", json!({ "to": to }))
@@ -663,7 +650,6 @@ async fn b21_a_childs_kind_pad_and_todo_changes_each_push_one_entry_to_its_door(
         .name;
     settled(&user, &rail.m).await;
 
-    // A Kind change.
     signal(&user, &rail.a, json!({"hook_event_name": "Stop"})).await;
     let (message, entry) = push_where(&user, &rail.m, |_, e| {
         e["name"] == a_name.as_str() && e["kind"] == "idle"
@@ -675,7 +661,6 @@ async fn b21_a_childs_kind_pad_and_todo_changes_each_push_one_entry_to_its_door(
     keys.sort();
     assert_eq!(keys, ["kind", "last", "link", "name", "pads", "todos"]);
 
-    // A Pad.
     let as_a = client_as(&project, actor(ActorKind::Agent, &rail.a)).await;
     as_a.request("pad.create", json!({ "name": "notes", "text": "ZEBRA" }))
         .await
@@ -734,8 +719,6 @@ async fn b19_a_childs_pads_reach_the_door_once_and_terminal_output_never() {
         .unwrap();
     let as_m = client_as(&project, actor(ActorKind::Agent, &rail.m)).await;
 
-    // The change is pushed to `m` (B21), which is an envelope about the child, so it names the
-    // Pad and no later envelope does.
     let (_, pushed) = push_where(&user, &rail.m, |_, e| e["pads"] == json!(["notes"])).await;
     let by_user = digest_of(&user, &rail.m).await.unwrap();
     let first = digest_of(&as_m, &rail.m).await.unwrap();

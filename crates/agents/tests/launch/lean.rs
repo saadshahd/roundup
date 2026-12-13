@@ -1,4 +1,3 @@
-//! LC1–LC14: lean launch profiles and extras.
 use super::*;
 
 use agents::claude_code::{LaunchFacts, Lean};
@@ -34,7 +33,6 @@ impl Setup {
         })
     }
 
-    /// The word after `flag`, or `None` when it is absent.
     fn after<'a>(argv: &'a [String], flag: &str) -> Option<&'a str> {
         let at = argv.iter().position(|arg| arg == flag)?;
         argv.get(at + 1).map(String::as_str)
@@ -51,7 +49,6 @@ fn has(argv: &[String], flag: &str) -> bool {
     argv.iter().any(|arg| arg == flag)
 }
 
-/// The three lean children of the LC1 table: a Door, a scout and a worker.
 fn lean_children() -> [(Role, Role, LaunchFacts); 3] {
     [
         (Role::Door, Role::Door, LaunchFacts::default()),
@@ -135,7 +132,6 @@ fn lc2_a_child_starts_from_its_own_settings() {
                 "only roundup's rule"
             );
         }
-        // A3507b: no key of the user's file is copied; Claude Code loads them itself.
         assert!(settings["permissions"].get("deny").is_none());
         assert!(settings["permissions"].get("defaultMode").is_none());
         assert!(
@@ -205,7 +201,6 @@ async fn lc2_the_users_output_style_shapes_a_child() {
                 }
                 assert!(settings.get(key).is_none(), "{row:?}: {key} copied");
             }
-            // roundup defaults the style only when no source sets one.
             assert_eq!(
                 settings["outputStyle"],
                 if output_style.is_none() {
@@ -337,7 +332,6 @@ async fn lc5_every_child_gets_the_plugins_and_no_instruction_copy() {
 async fn h7200f_every_launch_carries_the_handoff_command() {
     for (row, role, pair) in lean_children() {
         let s = setup();
-        // The user's own plugins stay: roundup's command is added beside them (LC2, LC6).
         s.user_file(
             "settings.json",
             &json!({"enabledPlugins":{"mine@personal":true}}).to_string(),
@@ -508,7 +502,6 @@ async fn lc14_a_door_without_the_intent_skill_starts_and_says_so() {
         std::fs::read_to_string(Setup::after(&argv, "--append-system-prompt-file").unwrap())
             .unwrap();
     assert!(!brief.contains("hope:intent"));
-    // Only a Door says so; a worker's start is the same.
     let (worker, _, _) = launcher
         .launch_on(&agents::claude_code::Request {
             folders: folders(&s.dir),
@@ -557,7 +550,6 @@ async fn lc6_a_user_started_agent_keeps_the_users_setup() {
     assert_eq!(argv.iter().filter(|arg| *arg == "--plugin-dir").count(), 8);
 }
 
-/// A Project skill, a user plugin and a user MCP server, for LC7 and LC8.
 fn with_extras(s: &Setup) {
     let skill = s.dir.parent().unwrap().join(".claude/skills/zzskill");
     std::fs::create_dir_all(&skill).unwrap();
@@ -587,7 +579,6 @@ fn lc7_a_known_extra_joins_the_start() {
     let argv = s
         .prepare_lean("7", Role::Agent, &lean_pair(true, extras), None)
         .unwrap();
-    // A listed skill needs slash commands on.
     assert!(!has(&argv, "--disable-slash-commands"));
     let dirs: Vec<&str> = argv
         .windows(2)
@@ -674,7 +665,6 @@ fn lc8_a_missing_extra_relaunches_with_resume_and_snapshot_off() {
     ] {
         assert!(!has(&other, "--system-prompt-snapshot"));
     }
-    // The kept profile survives a Daemon restart and is cleared once applied.
     let dir = s.dir.canonicalize().unwrap();
     Launcher::save_lean(&dir, "7", pair.lean.as_ref().unwrap()).unwrap();
     assert_eq!(Launcher::load_lean(&dir, "7").unwrap(), pair.lean);

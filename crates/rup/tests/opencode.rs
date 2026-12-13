@@ -1,5 +1,3 @@
-//! OA2: an OpenCode Agent starts through the real Daemon on its own launch, with the fake `opencode`
-//! recording each launch's arguments, environment and config.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -62,8 +60,6 @@ async fn oa2_an_opencode_agent_starts_through_the_daemon_on_its_own_launch() {
     );
 }
 
-/// OA3: the Terminal's program status gives an OpenCode Agent its Kind, `needs-you` included, from
-/// the OSC 7501 reports of a real opencode 2.5.1 run that asked for a permission and was answered.
 #[tokio::test]
 async fn oa3_a_permission_ask_marks_the_row_needs_you_and_the_answer_clears_it() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -72,7 +68,6 @@ async fn oa3_a_permission_ask_marks_the_row_needs_you_and_the_answer_clears_it()
     let seen = project
         .answer_replayed_prompt("opencode", contracts::Kind::Idle)
         .await;
-    // The title changes while working, each change a Status of its own.
     let mut kinds: Vec<_> = seen.iter().map(|(kind, _)| *kind).collect();
     kinds.dedup();
     assert_eq!(

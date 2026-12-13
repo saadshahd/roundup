@@ -1,5 +1,3 @@
-//! G1 and G2 provisioning, failure cleanup and cwd mapping (`scenarios/worktrees.md`).
-
 use super::*;
 
 #[tokio::test]
@@ -192,9 +190,6 @@ async fn g2_exclude_failure_undoes_branch_and_worktree() {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
     set_worktrees(&f, true, None).await;
     let exclude = f.dir.path().join(".git/info/exclude");
-    // Read-only, not missing or a directory: `git worktree add` itself reads `info/exclude`
-    // (and fails if it can't be read as a file), so only a write failure isolates the step
-    // this test targets.
     std::fs::set_permissions(&exclude, std::fs::Permissions::from_mode(0o444)).unwrap();
     let before = git_state(f.dir.path());
 
@@ -289,8 +284,6 @@ async fn g2_failure_leaves_no_branch_no_directory_no_node() {
     let err = f.spawn(None, None).await.unwrap_err();
 
     assert_eq!(err.code, code::INTERNAL);
-    // The wrapper's `git worktree add` prints exactly "fake failure" on stderr (`failing_git`);
-    // an equality check, not just the prefix, catches a message that drops git's own text.
     assert_eq!(err.message, "worktree_failed: fake failure");
     assert!(f.tree().await.is_empty());
     assert_eq!(git_state(f.dir.path()), before);
@@ -314,8 +307,6 @@ async fn g2a_a_checkout_slower_than_the_app_bound_still_starts_the_agent() {
     assert!(Path::new(&path).join("README.md").is_file(), "{path}");
 }
 
-/// `git worktree add` that checks the folder out, then leaves it as a kill part way does: the
-/// files on disk, no index, and git's `initializing` lock; `extra` runs in the folder first.
 fn interrupted_checkout_git(dir: &Path, extra: &str) -> Git {
     wrapped_git(
         dir,
@@ -418,7 +409,6 @@ async fn g2_failed_start_door_leaves_children_where_they_were() {
 
 #[tokio::test]
 async fn g2_not_a_git_project_no_base_and_cwd_not_in_worktree() {
-    // not_a_git_project: no `.git` at all.
     {
         let f = Fixture::in_git_project("sleep 30", Git::from_env());
         set_worktrees(&f, true, None).await;
@@ -435,7 +425,6 @@ async fn g2_not_a_git_project_no_base_and_cwd_not_in_worktree() {
         assert!(f.tree().await.is_empty());
     }
 
-    // not_a_git_project: a git repository with no commit.
     {
         let f = Fixture::in_git_project("sleep 30", Git::from_env());
         set_worktrees(&f, true, None).await;
@@ -453,7 +442,6 @@ async fn g2_not_a_git_project_no_base_and_cwd_not_in_worktree() {
         assert!(f.tree().await.is_empty());
     }
 
-    // no_base: HEAD is detached.
     {
         let f = Fixture::in_git_project("sleep 30", Git::from_env());
         set_worktrees(&f, true, None).await;
@@ -469,7 +457,6 @@ async fn g2_not_a_git_project_no_base_and_cwd_not_in_worktree() {
         assert!(f.tree().await.is_empty());
     }
 
-    // cwd_not_in_worktree: an untracked subfolder, missing from the fresh worktree.
     {
         let f = Fixture::in_git_project("sleep 30", Git::from_env());
         set_worktrees(&f, true, None).await;
@@ -531,7 +518,6 @@ async fn g2_a_record_failure_after_provisioning_leaves_no_branch_no_directory() 
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
     set_worktrees(&f, true, None).await;
     let before = git_state(f.dir.path());
-    // The Rail's own write of the finished Worktree is the one step this trigger refuses.
     rusqlite::Connection::open(f.dir.path().join(".roundup/agents.db"))
         .unwrap()
         .execute_batch(

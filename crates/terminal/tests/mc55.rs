@@ -1,5 +1,3 @@
-//! MC55: roundup reads the core only by its checked-in schema. Every reply the test-support core
-//! sends validates against `crates/herdr/schema/herdr-core-<version>.json`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

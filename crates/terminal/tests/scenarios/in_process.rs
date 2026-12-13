@@ -1,12 +1,9 @@
-//! X8 in-process API: subscribe to one Terminal, in order, without a socket.
-
 use std::time::Duration;
 
 use crate::common::{drain, open, sh, until_exit};
 use rpc::code;
 use terminal::Output;
 
-/// How long a Terminal may go without any event before its reader counts as blocked.
 const STALL: Duration = Duration::from_secs(5);
 
 #[tokio::test]
@@ -68,10 +65,6 @@ async fn x8_a_slow_subscriber_never_blocks_the_reader() {
         .await
         .unwrap();
     let mut draining = terminals.subscribe_output(&slow.id).unwrap();
-    // Each chunk carries at most 8192 bytes and the backlog is 256 chunks, so 8.5 MB overflows it
-    // however the kernel chunks the reads (Linux hands out about 4 KiB, macOS about 700 bytes).
-    // `slow` is not read until the program has exited. A blocked reader stops the draining
-    // subscriber too, so "no chunk for STALL" proves the block however slow the machine is.
     loop {
         match tokio::time::timeout(STALL, draining.next()).await {
             Err(_) => panic!("the reader was blocked: no output for {STALL:?}"),
@@ -85,7 +78,6 @@ async fn x8_a_slow_subscriber_never_blocks_the_reader() {
     assert_eq!(code, Some(0));
 }
 
-/// U174: a write reaches the pty, and `cat` echoes it back, within one frame at p95.
 #[tokio::test]
 async fn u174_a_write_reaches_the_pty_within_a_frame() {
     const FRAME: Duration = Duration::from_millis(16);
@@ -98,7 +90,6 @@ async fn u174_a_write_reaches_the_pty_within_a_frame() {
         let mut events = terminals.subscribe_output(&spawned.id).unwrap();
         let mut waits = Vec::new();
         for i in 0..100 {
-            // A unique name per write, so output queued by earlier writes never satisfies this one.
             let needle = format!("file{i}.png");
             let mut bytes = Vec::new();
             if bracketed {
@@ -108,12 +99,9 @@ async fn u174_a_write_reaches_the_pty_within_a_frame() {
             if bracketed {
                 bytes.extend_from_slice(END);
             }
-            // A newline ends each canonical line, so `cat` consumes it and the tty never accumulates
-            // the 4 KiB line limit across the 100 writes.
             bytes.push(b'\n');
             let sent = std::time::Instant::now();
             terminals.write(&spawned.id, &bytes).await.unwrap();
-            // The tty echoes the input back as it is read by the line discipline; control bytes show as ^[.
             crate::common::until_printed(&mut events, &needle).await;
             waits.push(sent.elapsed());
         }

@@ -1,16 +1,4 @@
 #![allow(clippy::print_stderr)]
-//! Test-support herdr-core: `herdr-core-test connect` speaks generation 1 of herdr-core's framed
-//! protocol on stdin and stdout (`hello`, `terminal.run`, `terminal.get`, `terminal.attach`, and
-//! DATA, RESIZE and CLOSE frames) and runs each requested program on a real PTY. Tests start it
-//! the way the product starts the real core, as a child whose pipe is the connection. It is
-//! dev-only: the `test-support` feature builds it and the daemon never starts it.
-//!
-//! A Daemon whose `$TMPDIR` holds a `herdr-core-persist` file gets a core that outlives it: the
-//! first `connect` starts `herdr-core-test serve` on a socket there and proxies the pipe to it, so a
-//! reopened Daemon finds its terminals live. It serves every connection at once over one set of
-//! terminals, as the real core serves each `connect`. It writes its pid to `herdr-core.pid` there; a
-//! `herdr-core-upgrade` file closes every connection and keeps the terminals, as an upgrade does,
-//! and the server removes that file once done. The server ends once `herdr-core-persist` is gone.
 use std::collections::HashMap;
 use std::io::{self, BufRead, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
@@ -24,8 +12,6 @@ const CREDIT: u8 = 1;
 const CLOSE: u8 = 2;
 const RESIZE: u8 = 3;
 
-/// The bytes a channel may hold unread by its viewer: the core reads the PTY only while every
-/// attached channel has credit left, as herdr-core does, so a flood's backlog stays this size.
 const CREDIT_WINDOW: i64 = 64 * 1024;
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -40,12 +26,10 @@ fn frame(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
     v
 }
 
-/// herdr-core's error object.
 fn failure(kind: &str, hint: &str, message: String) -> Value {
     json!({"code":-32000,"data":{"hint":hint,"kind":kind},"message":message})
 }
 
-/// What a terminal's program ended with.
 #[derive(Clone)]
 struct Exit {
     code: Option<u32>,
@@ -58,12 +42,9 @@ impl Exit {
     }
 }
 
-/// A terminal's replayable output, attached channels and end, kept under one lock so a repaint
-/// and the live bytes behind it stay in order.
 #[derive(Default)]
 struct Live {
     output: Vec<u8>,
-    /// Each attached channel, with the connection it was opened on.
     channels: Vec<(Arc<Core>, u32)>,
     exit: Option<Exit>,
 }
@@ -73,44 +54,32 @@ struct Terminal {
     pid: Option<u32>,
     cwd: String,
     argv: Vec<String>,
-    /// MC52: the labels `terminal.run` was given; a terminal without any is the user's own.
     labels: Value,
     live: Mutex<Live>,
-    /// The viewer's `display.cell` (width, height in pixels), as herdr-core 0.1.21 answers `14 t`
-    /// and `16 t` from it; without one it answers Ghostty's 10 x 20.
     cell: (u64, u64),
-    /// The Ghostty version XTVERSION answers with: the program's `TERM_PROGRAM_VERSION`, else the core's own.
     ghostty: String,
     master: Mutex<Box<dyn MasterPty + Send>>,
-    /// Input waits in a queue a thread of its own drains, so a program that reads nothing parks
-    /// that thread and never the core.
     input: Mutex<std::sync::mpsc::Sender<Vec<u8>>>,
 }
 
-/// The terminals every connection to one core shares.
 #[derive(Default)]
 struct Store {
     terminals: Mutex<HashMap<String, Arc<Terminal>>>,
     next_terminal: AtomicU32,
 }
 
-/// One connection to the core.
 struct Core {
     out: Mutex<Box<dyn Write + Send>>,
     store: Arc<Store>,
     attached: Mutex<HashMap<u32, Arc<Terminal>>>,
     next_channel: AtomicU32,
-    /// Bytes each channel may still send before its viewer returns credit.
     credit: Mutex<HashMap<u32, i64>>,
     credit_back: Condvar,
-    /// The connection has ended: nothing will return credit.
     gone: AtomicBool,
-    /// Where the most bytes any channel held unreturned are recorded, for a test to read.
     backlog_mark: Option<(std::path::PathBuf, AtomicI64)>,
 }
 
 impl Core {
-    /// Wait until `channel` holds credit, its viewer detaches or the connection ends.
     fn await_credit(&self, channel: u32) {
         let mut credit = lock(&self.credit);
         while self.starved_in(&credit, channel) {
@@ -200,7 +169,6 @@ impl Core {
             failure(
                 "spawn_failed",
                 "check the program name and cwd",
-                // The OS's reason can carry the whole `PATH`; the core names only argv0.
                 format!(
                     "cannot start {:?}: {}",
                     argv.first(),
@@ -213,7 +181,6 @@ impl Core {
                 ),
             )
         };
-        // portable-pty silently falls back to $HOME when the cwd is unusable; the core refuses.
         if !std::path::Path::new(cwd).is_dir() {
             return Err(spawn_failed(
                 "No such file or directory (os error 2)".into(),
@@ -286,7 +253,6 @@ impl Core {
         let (done, drained) = std::sync::mpsc::channel::<()>();
         std::thread::spawn(move || {
             let mut buf = [0u8; 8192];
-            // A PTY read fails with EIO once the program is gone: any error is the end.
             loop {
                 let viewers = lock(&t.live).channels.clone();
                 for (core, channel) in &viewers {
@@ -306,14 +272,9 @@ impl Core {
             }
             let _ = done.send(());
         });
-        // The program's end closes its channels even while a descendant still holds the PTY open;
-        // a short grace lets the output the program printed reach them first.
         let t = terminal.clone();
         std::thread::spawn(move || {
             let status = child.wait();
-            // A reader held for credit has not finished: its bytes go ahead of the CLOSE, unless a
-            // kill ended the program, whose output nobody waits for (and whose call holds the
-            // thread that would return the credit).
             let ended_by_signal = status.as_ref().is_ok_and(|s| s.signal().is_some());
             loop {
                 let held = lock(&t.live)
@@ -366,8 +327,6 @@ impl Core {
         })
     }
 
-    /// `terminal.list`: every live terminal, and with `all` every finished one too, whose labels hold
-    /// each pair of the optional `labels` filter.
     fn list(&self, params: &Value) -> Value {
         let want = params.get("labels").and_then(Value::as_object);
         let all = params.get("all").and_then(Value::as_bool).unwrap_or(false);
@@ -397,8 +356,6 @@ impl Core {
         })
     }
 
-    /// Open a channel: a repaint of everything printed so far, then the live bytes, then the end.
-    /// It answers `id` itself, so the reply precedes the first paint on the channel.
     fn attach(self: &Arc<Self>, id: &Value, params: &Value) -> Result<(), Value> {
         let t = self.terminal(params)?;
         record_attach_display(params);
@@ -454,7 +411,6 @@ impl Core {
                             "no process".into(),
                         )
                     })?;
-                // A program already reaped, its end not yet recorded, is gone too: wait for it.
                 match nix::sys::signal::kill(
                     nix::unistd::Pid::from_raw(pid),
                     nix::sys::signal::SIGKILL,
@@ -462,7 +418,6 @@ impl Core {
                     Ok(()) | Err(nix::errno::Errno::ESRCH) => {}
                     Err(e) => return Err(failure("not_found", "already gone", e.to_string())),
                 }
-                // As the real core, answer once the program is seen to end.
                 for _ in 0..250 {
                     if lock(&t.live).exit.is_some() {
                         break;
@@ -472,7 +427,6 @@ impl Core {
                 Ok(json!({}))
             }),
             "terminal.list" => Ok(self.list(&params)),
-            // MC36: the Machines named in `ROUNDUP_TEST_MACHINES`, comma separated, ready.
             "machine.list" => Ok(json!({"machines": std::env::var("ROUNDUP_TEST_MACHINES")
                 .unwrap_or_default()
                 .split(',')
@@ -505,7 +459,6 @@ impl Core {
         self.reply(&id, result);
     }
 
-    /// A frame on a terminal's channel: input, a new size, or a detach.
     fn on_channel(&self, channel: u32, kind: u8, payload: &[u8]) {
         let Some(t) = lock(&self.attached).get(&channel).cloned() else {
             return;
@@ -538,7 +491,6 @@ impl Core {
     }
 }
 
-/// U7029c: each `terminal.attach`'s `display`, one JSON line apiece, in the scratch folder.
 fn record_attach_display(params: &Value) {
     let Some(tmp) = std::env::var_os("TMPDIR") else {
         return;
@@ -562,7 +514,6 @@ fn cell_of(params: &Value) -> (u64, u64) {
     }
 }
 
-/// herdr-core answers `CSI 14 t` and `CSI 16 t` itself, from the viewer's cell size.
 fn answer_pixel_queries(t: &Terminal, chunk: &[u8]) {
     let (w, h) = t.cell;
     let (cols, rows) = lock(&t.master)
@@ -619,9 +570,6 @@ fn main() -> io::Result<()> {
     }
 }
 
-/// A test that creates `/tmp/herdr-core-backlog-<session>` finds in it the most bytes a channel of
-/// that session ever held unreturned; the Daemon starts the core with a clean environment, so the
-/// path is fixed.
 fn backlog_mark() -> Option<(std::path::PathBuf, AtomicI64)> {
     let mut args = std::env::args();
     args.find(|arg| arg == "--session")?;
@@ -643,8 +591,6 @@ fn new_core(out: Box<dyn Write + Send>, store: Arc<Store>) -> Arc<Core> {
     })
 }
 
-/// A writer that hands each write to a thread of its own, so a connection whose reader falls behind
-/// never stalls a terminal's output to the other connections, or its end.
 struct Queued(std::sync::mpsc::Sender<Vec<u8>>);
 
 impl Queued {
@@ -674,19 +620,15 @@ impl Write for Queued {
     }
 }
 
-/// Waits `ms` on a channel nothing sends to.
 fn pause(ms: u64) {
     let (_keep, never) = std::sync::mpsc::channel::<()>();
     let _ = never.recv_timeout(std::time::Duration::from_millis(ms));
 }
 
-/// The marker beside `upgrade` that makes the core refuse starts, until a restart clears it.
 fn tmp_refuse(upgrade: &std::path::Path) -> std::path::PathBuf {
     upgrade.with_file_name("herdr-core-refuse-saves")
 }
 
-/// The persistent server: every connection at once over a socket in `tmp`, its terminals kept
-/// between connections, ending when the `herdr-core-persist` file goes.
 fn listen(tmp: &std::path::Path) -> io::Result<()> {
     let marker = tmp.join("herdr-core-persist");
     let upgrade = tmp.join("herdr-core-upgrade");
@@ -727,7 +669,6 @@ fn listen(tmp: &std::path::Path) -> io::Result<()> {
             let _ = serve(&core, &mut io::BufReader::new(stream));
             core.end();
             lock(&open).remove(&n);
-            // The connection's channels go with it.
             lock(&core.attached).clear();
             for t in lock(&core.store.terminals).values() {
                 lock(&t.live)
@@ -739,11 +680,9 @@ fn listen(tmp: &std::path::Path) -> io::Result<()> {
     Ok(())
 }
 
-/// `connect` against the persistent server, started if it is not running: bytes both ways.
 fn proxy(tmp: &std::path::Path) -> io::Result<()> {
     use std::os::unix::process::CommandExt;
     let socket = tmp.join("herdr-core.sock");
-    // Of connects that find no server at once, the one that creates this file starts it.
     let starting = tmp.join("herdr-core-starting");
     let mut started = false;
     let stream = loop {
@@ -779,7 +718,6 @@ fn proxy(tmp: &std::path::Path) -> io::Result<()> {
         let _ = up.shutdown(std::net::Shutdown::Both);
     });
     let mut down = stream;
-    // Stdout is line-buffered: flush each read so a frame without a newline is not held back.
     let mut out = io::stdout().lock();
     let mut buf = [0u8; 8192];
     while let Ok(n) = down.read(&mut buf) {

@@ -1,5 +1,3 @@
-//! A6 (rail tree) and A8 (persistence) through the module's RPC surface.
-
 use contracts::agent::{NodeKind, Order, RailNode};
 use rpc::code;
 use serde_json::{Value, json};
@@ -16,7 +14,6 @@ impl Fixture {
     }
 }
 
-/// `name:order` of the children of `parent`, in tree order.
 fn children(tree: &[RailNode], parent: Option<&str>) -> Vec<String> {
     tree.iter()
         .filter(|node| node.parent.as_deref() == parent)
@@ -24,7 +21,6 @@ fn children(tree: &[RailNode], parent: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// What the Rail keeps across a reopen: a running Agent's Status is not kept.
 fn shape(tree: &[RailNode]) -> Vec<(String, NodeKind, String, Option<String>, u32)> {
     tree.iter()
         .map(|n| {
@@ -234,7 +230,6 @@ async fn a7_workstream_restart_preserves_membership_and_fences_old_signals() {
     let second = f.call("rail.startDoor", json!({"id":id})).await.unwrap();
     assert_eq!(second["attempt"], "2");
     assert_ne!(first["terminal_id"], second["terminal_id"]);
-    // A20: an earlier Attempt's Signal is ignored, never an error to the caller.
     let stale = f.call("agent.signal", json!({"id":id,"attempt":"1","payload":{"hook_event_name":"UserPromptSubmit","prompt":"wrong name"}})).await.unwrap();
     assert_eq!(stale, Value::Null);
     let tree = f.tree().await;
@@ -279,7 +274,6 @@ async fn a8_a12_reopen_preserves_ordinal_with_reused_terminal_numbers() {
     let next = f.call("rail.startDoor", json!({"id":id})).await.unwrap();
     assert_eq!(first["terminal_id"], next["terminal_id"]);
     assert_eq!(next["attempt"], "2");
-    // A20: the earlier Attempt is ignored; a malformed one is refused.
     let earlier = f
         .call("agent.signal", json!({"id":id,"attempt":"1","payload":{}}))
         .await
@@ -560,7 +554,6 @@ async fn a2741a_only_committed_rpc_name_changes_are_exposed() {
         id: owner.id.clone(),
         parent: None,
     };
-    // Named cases share one observation window; the final unrelated rename bounds absence.
     f.agents
         .call(
             &agent,
@@ -574,16 +567,16 @@ async fn a2741a_only_committed_rpc_name_changes_are_exposed() {
         .unwrap();
     f.call("rail.rename", json!({"id":target,"name":"by-user"}))
         .await
-        .unwrap(); // same name
+        .unwrap();
     let missing = f
         .call("rail.rename", json!({"id":"999999","name":"missing"}))
         .await
         .unwrap_err();
     assert_eq!(missing.code, code::NOT_FOUND, "unknown target");
-    let created = f.workstream("created", None).await; // creation
-    f.mv(&created, None, 0).await.unwrap(); // reorder
-    f.mv(&stranger.id, Some(&workstream), 0).await.unwrap(); // move
-    f.call("agent.signal", json!({"id":stranger.id,"attempt":f.attempt(&stranger.id).await,"payload":{"hook_event_name":"Stop"}})).await.unwrap(); // Status
+    let created = f.workstream("created", None).await;
+    f.mv(&created, None, 0).await.unwrap();
+    f.mv(&stranger.id, Some(&workstream), 0).await.unwrap();
+    f.call("agent.signal", json!({"id":stranger.id,"attempt":f.attempt(&stranger.id).await,"payload":{"hook_event_name":"Stop"}})).await.unwrap();
     f.call("rail.rename", json!({"id":workstream,"name":"barrier"}))
         .await
         .unwrap();
@@ -604,7 +597,6 @@ async fn a2741a_only_committed_rpc_name_changes_are_exposed() {
             .name,
         stranger.name
     );
-    // Three successful RPC calls (including same-name), create, reorder, move and barrier.
     assert_eq!(f.changed(), 7);
 }
 
@@ -716,7 +708,6 @@ const BASE: [&str; 7] = [
     "alert_level",
 ];
 
-/// The Door facts that serialize even when null; the optional ones that skip a `None` are left out.
 const DOOR: [&str; 12] = [
     "status",
     "attempt",
@@ -763,7 +754,6 @@ async fn ro5_a_workstream_and_an_agent_carry_their_kinds_fields() {
     let door = set(&DOOR);
     let ws_keys = keys(ws);
     let agent_keys = keys(agent);
-    // Every Door fact, null-valued ones included, is on both kinds.
     assert!(ws_keys.is_superset(&door), "{ws_keys:?}");
     assert!(agent_keys.is_superset(&door), "{agent_keys:?}");
     assert!(ws_keys.contains("auto"), "{ws_keys:?}");

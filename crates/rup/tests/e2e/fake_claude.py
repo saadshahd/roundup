@@ -47,19 +47,16 @@ import time
 import uuid
 
 
-# The fake models the version probe the inbox check runs (B51).
 if sys.argv[1:2] == ["--version"]:
     print("2.1.300 (Claude Code)")
     sys.exit(0)
 
 
-# The fake models the vendor capability probe; real loading has its own Q11 observer.
 if sys.argv[1:3] == ["plugin", "test"]:
     print("Q11 runtime hook closure: 1 pass")
     sys.exit(0)
 
 
-# M5159b: Claude Code's own file rewind, run as a program of its own: it is logged and ends at once.
 if "--rewind-files" in sys.argv:
     if "FAKE_CLAUDE_REWIND_LOG" in os.environ:
         with open(os.environ["FAKE_CLAUDE_REWIND_LOG"], "a") as log:
@@ -170,10 +167,8 @@ def typed_prompts():
             text = line.replace(b"\x1b[200~", b"").replace(b"\x1b[201~", b"").decode(errors="replace")
             if not os.environ.get("FAKE_CLAUDE_EXACT_PROMPTS"):
                 text = text.strip()
-            # H20: the typed lead-in of a Steer, outside the paste; the prompt is the pasted body.
             text = text.removeprefix("Follow this instruction: ")
             text = text.split("\n\n<roundup-context>\n", 1)[0]
-            # The Daemon heads a Message with `[from <sender>, <kind>] `; the prompt is its body.
             text = re.sub(r"^\[[^\]]*\] ", "", text)
             if text:
                 yield text
@@ -188,9 +183,8 @@ def play_prompts():
         time.sleep(0.02)
     session = flag("--resume") if "--resume" in sys.argv else "00000000-0000-4000-8000-000000000146"
     server = listen(session)
-    # U177: a reopened Door acknowledges the same conversation its inbox lists.
     hook("SessionStart", {"session_id": session, "source": "resume" if "--resume" in sys.argv else "startup"})
-    sys.stdout.write("\033]0;\u2733 claude\007")  # the star title that opens H19's gate, after SessionStart, so an idle child already has its conversation saved
+    sys.stdout.write("\033]0;\u2733 claude\007")
     sys.stdout.flush()
     turns = threading.Lock()
 
@@ -208,12 +202,10 @@ def play_prompts():
             with open(os.environ["FAKE_CLAUDE_PROMPT_LOG"], "a") as log:
                 log.write(json.dumps({"resume": "--resume" in sys.argv, "prompt": prompt}) + "\n")
         if inbox:
-            # B50: Claude Code takes a turn on another session's message with no UserPromptSubmit.
             hook("PostToolUse", {"transcript_path": inbox})
         else:
             hook("UserPromptSubmit", {"prompt": prompt, "prompt_id": turn_id})
         if BLOCKED:
-            # B39: the prompt is blocked, so no turn runs and no Stop follows.
             BLOCKED.clear()
             return
         hook("Stop", None if inbox else {"prompt_id": turn_id, "last_assistant_message": "Completed " + prompt})
@@ -338,7 +330,6 @@ def brief_report(report, source="startup", exercise=False):
         call = 4
         for event, kind in (("UserPromptSubmit", "working"), ("Stop", "idle")):
             hook(event, {"prompt": "check identity", "last_assistant_message": "checked"})
-            # A hook only spools its report: the Status follows once the Daemon drains it.
             deadline = time.monotonic() + 10
             while True:
                 result = request(call, "tools/call", {"name": "agent_context", "arguments": {}})
@@ -374,7 +365,6 @@ def play_session():
         hook("SessionStart", {"session_id": flag("--resume"), "source": "resume"})
     else:
         hook("SessionStart", {"session_id": "00000000-0000-4000-8000-000000000036", "source": "startup"})
-    # Idle must follow SessionStart: callers may now resume the saved conversation.
     sys.stdout.write("\033]0;\u2733 claude\007")
     sys.stdout.flush()
     for line in typed_prompts():

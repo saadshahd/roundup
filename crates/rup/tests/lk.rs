@@ -1,4 +1,3 @@
-//! LK1 to LK6 (`scenarios/rup-ext.md`): `link.read` on the real `rupd`, the way `rup link read` calls it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -35,8 +34,6 @@ async fn screen_with(client: &Client, id: &str, text: &str) -> Value {
             .request("terminal.screen", json!({ "id": id }))
             .await
             .unwrap();
-        // The echoed input also holds `text`; the output line is the one equal to it,
-        // and the prompt after it means the screen has stopped changing.
         let lines = screen["lines"].as_array().unwrap();
         if lines
             .iter()
@@ -118,7 +115,6 @@ async fn lk1_a_link_for_another_project_is_not_found_and_never_resolved_here() {
         .await
         .unwrap();
     let own = key(&client).await;
-    // The App's own connection keeps this answer (LK6); it registers as the App does.
     let mut app = project.client().await;
     app.take_requests().unwrap();
     app.request("action.serve", Value::Null).await.unwrap();
@@ -141,7 +137,6 @@ async fn lk1_a_link_for_another_project_is_not_found_and_never_resolved_here() {
     );
     assert!(read(&client, &link("pad", "notes", &own)).await.is_ok());
 
-    // A publication checks its own stored Project, and still marks the answer as another Project's.
     let err = read(
         &client,
         &link("deliverable", "d1", "other-0123456789abcdef"),
@@ -179,7 +174,7 @@ async fn lk2_each_kind_reads_what_its_own_method_reads() {
     client
         .request(
             "terminal.write",
-            json!({"id": terminal, "data": "ZWNobyBsazIK"}), // `echo lk2\n`
+            json!({"id": terminal, "data": "ZWNobyBsazIK"}),
         )
         .await
         .unwrap();
@@ -393,7 +388,6 @@ async fn as_agent(project: &daemon::Project, id: &str) -> Client {
     client
 }
 
-/// A Door `m` with one child Agent.
 async fn door_family(project: &daemon::Project, user: &Client) -> (String, String) {
     let m = user
         .request(
@@ -437,8 +431,6 @@ async fn lk5_a_door_reads_its_child_agent_link() {
     assert!(read["digest"].is_null(), "{read}");
 }
 
-/// A Door is a Workstream, so no `agent` link names one and `agent.digest` answers every Agent link
-/// `CONFLICT` (LK2): the own-link read keeps that reply, with the digest the method gives, none.
 #[tokio::test]
 async fn lk5_a_door_reads_its_own_link_with_its_digest() {
     let project = daemon::start(&[]);
@@ -464,15 +456,12 @@ fn ext(id: &str) -> IdentifyParams {
     }
 }
 
-/// The App's connection to `b`: attested, then the fixed Ext Actor `app` that `link.read` relays as (LK6).
 async fn app_ext(b: &daemon::Project) -> Client {
     let client = b.app().await;
     client.request("daemon.identify", ext("app")).await.unwrap();
     client
 }
 
-/// An App registered with `a`'s Daemon that answers a relayed `link.read` as the App does: from the
-/// open Project the link's key names, as an Ext Actor there, or NOT_FOUND naming the key.
 async fn app_for(a: &daemon::Project, open: Vec<(String, Client)>) {
     let mut app = a.client().await;
     let mut requests = app.take_requests().unwrap();
@@ -607,7 +596,6 @@ async fn lk6_no_write_reaches_another_project() {
     let a_agent = a.spawn_agent(&a_user).await;
     let caller = as_agent(&a, &a_agent.id).await;
 
-    // The relay carries link.read only: a write method of A's Daemon never reaches B.
     let err = caller
         .request("action.run", json!({"name": "pad.write", "args": []}))
         .await

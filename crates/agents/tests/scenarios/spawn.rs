@@ -1,5 +1,3 @@
-//! A4 spawn, and A2, A3, A8 as seen through a real Terminal running a fake `claude`.
-
 use contracts::Kind;
 use contracts::agent::NodeKind;
 use rpc::code;
@@ -148,7 +146,6 @@ async fn a4_a_missing_claude_leaves_no_agent_and_no_settings_file() {
     assert!(left.is_empty(), "left behind: {left:?}");
 }
 
-/// Reads the kernel's PTY size before either draw; no vendor protocol or typed input.
 const SIZE_PROGRAM: &str = r#"exec python3 -c '
 import os, signal
 
@@ -222,7 +219,6 @@ async fn ts9271_agent_starts_at_projects_last_app_resize_and_keeps_it_after_clos
     let opened = f.call("terminal.open", json!({})).await.unwrap();
     let shell_id = opened["terminal_id"].as_str().unwrap();
 
-    // App resize sets the Project's remembered start size.
     f.terminals
         .call(
             &f.ctx(),
@@ -231,7 +227,6 @@ async fn ts9271_agent_starts_at_projects_last_app_resize_and_keeps_it_after_clos
         )
         .await
         .unwrap();
-    // Non-App resizes (an Agent RPC resize or a phone's direct resize) do not overwrite it.
     let agent_ctx = rpc::Ctx {
         actor: contracts::Actor {
             kind: contracts::ActorKind::Agent,
@@ -249,7 +244,6 @@ async fn ts9271_agent_starts_at_projects_last_app_resize_and_keeps_it_after_clos
         .await
         .unwrap();
     f.terminals.resize(shell_id, 42, 22).await.unwrap();
-    // Closing the resized Terminal keeps the remembered size in memory.
     f.terminals.close(shell_id).await.unwrap();
 
     let node = f
@@ -260,7 +254,6 @@ async fn ts9271_agent_starts_at_projects_last_app_resize_and_keeps_it_after_clos
     let first = size_report(&f, tid, "first").await;
     assert!(first.contains("first 153 46"), "{first}");
 
-    // A newer App resize replaces the previous one for subsequent starts (including Doors).
     f.terminals
         .call(
             &f.ctx(),
@@ -289,7 +282,6 @@ async fn ts9271_agent_falls_back_to_80x24_and_keeps_caller_size() {
     let first = size_report(&f, first_tid, "first").await;
     assert!(first.contains("first 80 24"), "{first}");
 
-    // Even after the Project remembers a wider App size, caller-passed dimensions still win.
     f.terminals
         .call(
             &f.ctx(),
@@ -355,7 +347,6 @@ async fn u6000e_spawn_held_at_the_worktree_step_already_lists_a_starting_node() 
     let tree = f.until(|t| !t.is_empty()).await;
 
     assert_eq!(status_of(&tree, &tree[0].id).label, "starting");
-    // The row can show before its event arrives: `emit` saves the event before it broadcasts.
     let published = tokio::time::timeout(PATIENCE, async {
         while !matches!(
             events.recv().await.unwrap().data,
@@ -366,7 +357,6 @@ async fn u6000e_spawn_held_at_the_worktree_step_already_lists_a_starting_node() 
     let again = std::iter::from_fn(|| events.try_recv().ok())
         .filter(|event| matches!(event.data, contracts::EventData::RailChanged))
         .count();
-    // Release before asserting: a failed assertion with the spawn still held would hang the runtime.
     release(config).await;
     assert!(published.is_ok(), "published before the launch steps");
     assert_eq!(again, 0, "published once before the launch steps");
@@ -432,7 +422,6 @@ mod pin {
         spawn_by(f, &parent, params).await.unwrap().base.id
     }
 
-    /// The text of the one Steer the child gets at its first `SessionStart`.
     async fn first_steer(f: &Fixture, child: &str) -> String {
         until_file(&f.dir.path().join("ready")).await;
         star(f.dir.path());

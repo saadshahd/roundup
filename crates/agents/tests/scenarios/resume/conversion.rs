@@ -1,4 +1,3 @@
-//! A5214a, A5214b: turn an Agent into a Workstream or a Mode.
 use super::*;
 use contracts::agent::NodeKind;
 use rpc::Module;
@@ -81,7 +80,6 @@ async fn a5214a_other_nodes_are_refused_unchanged() {
     );
 }
 
-/// An Agent that `lead` starts, so it launches lean (LC6).
 async fn lean_child(f: &Fixture, lead: &str, extra: Value) -> RailNode {
     let mut ctx = f.ctx();
     ctx.actor = contracts::Actor {

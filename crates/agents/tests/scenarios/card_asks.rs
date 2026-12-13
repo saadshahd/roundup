@@ -1,5 +1,3 @@
-//! A8666a: roundup keeps the asks of an Agent's last moo card on its row.
-
 use contracts::agent::{CardAsk, RailNode, Role};
 use serde_json::json;
 

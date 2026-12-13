@@ -182,7 +182,6 @@ async fn dv1_public_cli_mcp() {
     ] {
         assert!(tools.iter().any(|t| t.name == name));
     }
-    // The public reader must preserve the Project/id pair received from the CLI writer.
     let request = rmcp::model::CallToolRequestParams::new("deliverable_resolve")
         .with_arguments(identity(&published).as_object().unwrap().clone());
     let result = client.call_tool(request).await.unwrap();

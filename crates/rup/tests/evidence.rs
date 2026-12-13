@@ -1,4 +1,3 @@
-//! Retained execution evidence through the real Daemon and public callers.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -35,7 +34,6 @@ async fn u3078b_delivery_report_acceptance_and_verification_are_distinct() {
         verified["revision"],
         "622e44dcf9a79b1243b22f75897645840444764efd9793a71e243458313d9ad4"
     );
-    // Repeat verification is the same source fact; it neither accepts nor reports again.
     assert_eq!(
         e.client
             .request("message.verifyResult", e.result_id())
@@ -55,7 +53,6 @@ async fn u3078b_public_reports_cannot_forge_authority() {
         assert!(refusal["error"]["code"].is_number(), "{refusal}");
     }
     let before = e.progress().await;
-    // An unowned process cannot become the reporting Agent by setting --agent or daemon.identify.
     let pretender = e.project.client().await;
     pretender
         .request(
@@ -187,7 +184,6 @@ async fn u3078c_changed_revisions_and_unavailable_evidence_do_not_inherit_comple
         .await
         .unwrap();
     assert_eq!(e.progress().await["results"][0]["current"], false);
-    // A mutable current file cannot replace a published output; removal stays effective.
     std::fs::write(e.project.dir.path().join("output.txt"), "replacement bytes").unwrap();
     let progress = e.progress().await;
     let path = progress["results"][0]["availability"]["path"]
@@ -226,7 +222,6 @@ async fn u3078c_message_replacements_keep_acceptance_historical() {
     let before = e.progress().await;
     assert_eq!(before["results"][0]["current"], true);
 
-    // Another Agent's accepted result has independent instruction history.
     let other = e
         .client
         .request(

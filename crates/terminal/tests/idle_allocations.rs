@@ -1,4 +1,3 @@
-//! R3696c: retained memory of idle Terminal event/output queues on the real spawn path.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -41,7 +40,6 @@ async fn r3696c_ten_quiet_terminals_retain_under_800_kb() {
         .bytes_allocated
         .saturating_sub(stats.bytes_deallocated);
     eprintln!("ten quiet Terminals retain {retained} heap bytes");
-    // Clean up before asserting, including when the allocation budget fails.
     for terminal in &spawned {
         terminals.kill(&terminal.id).await.unwrap();
     }

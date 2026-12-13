@@ -1,5 +1,3 @@
-//! ST2: a resume writes the same file the first launch did, whoever resumes.
-
 use serde_json::{Value, json};
 
 use super::CONVERSATION;
@@ -10,7 +8,6 @@ fn file_of(f: &Fixture, id: &str) -> Value {
     serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
 }
 
-/// The file with the Attempt of its hook commands taken out.
 fn without_attempt(file: Value) -> Value {
     let text = file.to_string();
     let mut out = String::new();

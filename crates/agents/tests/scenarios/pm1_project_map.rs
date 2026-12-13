@@ -1,6 +1,3 @@
-//! PM1a–PM1c (`scenarios/project-map.md`): `project.map` lists the tracked files with their lines,
-//! describes each folder, and refuses a folder that is not a git repository.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 

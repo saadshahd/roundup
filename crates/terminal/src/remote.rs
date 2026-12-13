@@ -1,28 +1,21 @@
-//! MC13, MC14, MC15: a Terminal on a Machine runs in that Machine's herdr-core, reached through
-//! `ssh <host> herdr-core connect`, one connection per Machine, and outlives that ssh.
 use std::future::Future;
 use std::pin::Pin;
 
 use super::host::{CORE_TIMEOUT, Relink};
 use super::*;
 
-/// How many lines of scrollback a reattach asks for, so the repaint holds what the outage printed.
 const REATTACH_HISTORY: u32 = 5000;
-/// The longest wait between reconnect attempts.
 const LONGEST_WAIT: Duration = Duration::from_secs(5);
 
 type Connect = dyn Fn(String) -> Pin<Box<dyn Future<Output = herdr::Result<herdr::Conn>> + Send>>
     + Send
     + Sync;
 
-/// What a lost channel's owner needs to find its program again: the connection and the channel's
-/// sending half, which a reattach replaces.
 pub(super) struct Link {
     pub(super) conn: Arc<herdr::Conn>,
     pub(super) tx: herdr::Sender,
 }
 
-/// The connections to remote Machines, and whether each answered last.
 pub(super) struct Remotes {
     conns: tokio::sync::Mutex<BTreeMap<String, Arc<herdr::Conn>>>,
     reach: watch::Sender<BTreeMap<String, bool>>,
@@ -30,7 +23,6 @@ pub(super) struct Remotes {
 }
 
 impl Remotes {
-    /// Connections through the user's ssh.
     pub(super) fn ssh() -> Self {
         Self::with(|host| {
             Box::pin(async move { herdr::Conn::connect_ssh(&host, CORE_TIMEOUT).await })
@@ -50,7 +42,6 @@ impl Remotes {
         }
     }
 
-    /// MC15: each Machine roundup has tried, and whether its ssh answered.
     pub(super) fn reachability(&self) -> BTreeMap<String, bool> {
         self.reach.borrow().clone()
     }
@@ -60,9 +51,6 @@ impl Remotes {
             .send_if_modified(|all| all.insert(machine.to_owned(), reachable) != Some(reachable));
     }
 
-    /// The one connection to `machine`, opened to `host` (MC77: the target the core lists for it)
-    /// when none is open. An ssh that does not answer (a Machine off, or hibernated and not yet
-    /// woken) marks it unreachable; a hello marks it reachable.
     pub(super) async fn conn(&self, machine: &str, host: &str) -> Result<Arc<herdr::Conn>, Error> {
         let mut conns = self.conns.lock().await;
         if let Some(conn) = conns.get(machine).filter(|conn| !conn.is_closed()) {
@@ -84,7 +72,6 @@ impl Remotes {
     }
 }
 
-/// An ssh name is one word that no option can pass for.
 pub(super) fn check_machine(name: &str) -> Result<(), Error> {
     if name.is_empty()
         || name.starts_with('-')
@@ -95,7 +82,6 @@ pub(super) fn check_machine(name: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// The wait between two attempts to reach a Machine, on this thread's own clock.
 async fn pause(wait: Duration) {
     tokio::time::sleep(wait).await;
 }
@@ -106,11 +92,6 @@ enum Step {
     Live(Arc<herdr::Conn>, herdr::Stream),
 }
 
-/// MC14: the way back to Terminal `core_id` on `machine` after its ssh is lost. The program kept
-/// running in the core, so a new connection asks for its state, attaches with `history`, and takes
-/// the size back with RESIZE, since the last active viewer sets it. A Machine that does not answer
-/// is tried again, with waits on this task's own clock and none read from the Machine (it steps
-/// forward on wake).
 pub(super) fn relink(
     remotes: Arc<Remotes>,
     machine: String,
@@ -187,10 +168,8 @@ mod tests {
 
     use super::*;
 
-    /// What one connection's attach replays, and how the connection ends.
     struct Script {
         frames: Vec<Vec<u8>>,
-        /// `None` drops the pipe, as a lost ssh does; else the CLOSE reason of the channel.
         close: Option<Value>,
     }
 
@@ -202,8 +181,6 @@ mod tests {
         v
     }
 
-    /// A connector whose nth connection is a fake core playing `scripts[n]`; a connection past the
-    /// scripts fails, as an ssh that does not answer.
     fn fake_ssh(
         scripts: Vec<Script>,
     ) -> impl Fn(String) -> Pin<Box<dyn Future<Output = herdr::Result<herdr::Conn>> + Send>> {
@@ -309,8 +286,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
         crate::identity::skip_probe(&terminals.shared, "box");
-        // The ssh is lost after tick 10; the repaint of the second connection holds ticks 8 to 20,
-        // the last ten of which came during the outage.
         terminals.remotes = Arc::new(Remotes::with(fake_ssh(vec![
             Script {
                 frames: vec![ticks(1..=10)],
@@ -377,7 +352,6 @@ mod tests {
         );
     }
 
-    /// This Mac's core, answering every `machine.list` with `machines`.
     fn local_core(machines: Value) -> herdr::Conn {
         let (mac_r, mut core_w) = duplex(1 << 20);
         let (core_r, mac_w) = duplex(1 << 20);
@@ -415,7 +389,6 @@ mod tests {
         conn.unwrap()
     }
 
-    /// The hosts ssh is dialled to, one for each start on `machine`, with this Mac's core listing `listed`.
     async fn dialled(listed: Value, machines: &[&str]) -> Vec<String> {
         let dir = tempfile::tempdir().unwrap();
         let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
@@ -470,7 +443,6 @@ mod tests {
             ])
             .await
             .unwrap();
-        // Capacity changed (a second Machine joined), and the first Terminal still runs on the Machine it started on.
         assert_ne!(before.machines, after.machines);
         let table = terminals.shared.table().unwrap();
         assert!(
@@ -485,7 +457,6 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
         crate::identity::skip_probe(&terminals.shared, "box");
-        // The ssh is lost after tick 3 and no connection after it answers.
         terminals.remotes = Arc::new(Remotes::with(fake_ssh(vec![Script {
             frames: vec![ticks(1..=3)],
             close: None,
@@ -499,7 +470,6 @@ mod tests {
         .await
         .expect("the lost bridge marks the Machine unreachable")
         .unwrap();
-        // Only a status on the Agent's row changes; the Terminal raises no event, so no attention entry or alert follows.
         let heard = tokio::time::timeout(Duration::from_millis(500), spawned.events.recv()).await;
         assert!(heard.is_err(), "a lost bridge raised {heard:?}");
     }

@@ -1,4 +1,3 @@
-//! Shared RPC setup and reads for coordinated Workstream removal proofs.
 use crate::daemon::Project;
 use contracts::agent::RailNode;
 use contracts::todo::Todo;

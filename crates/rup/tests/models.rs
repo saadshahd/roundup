@@ -1,5 +1,3 @@
-//! A36, A37: the user picks each Agent's Model and Effort. The real Daemon, with the fake `claude`
-//! recording each launch's arguments and environment to a file the test reads.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -48,7 +46,6 @@ fn run() -> Run {
 }
 
 impl Run {
-    /// Every launch the fake `claude` recorded, oldest first.
     fn launches(&self) -> Vec<Value> {
         std::fs::read_to_string(&self.log)
             .unwrap_or_default()
@@ -57,7 +54,6 @@ impl Run {
             .collect()
     }
 
-    /// Wait until `count` launches are recorded and return them.
     fn launches_after(&self, count: usize) -> Vec<Value> {
         let deadline = Instant::now() + BOUND;
         while Instant::now() < deadline {
@@ -91,7 +87,6 @@ impl Run {
         serde_json::from_value(client.request("agent.spawn", params).await.unwrap()).unwrap()
     }
 
-    /// A Workstream and its Door, started with `extra` beside the id.
     async fn door(&self, client: &Client, extra: Value) -> RailNode {
         let workstream: RailNode = serde_json::from_value(
             client
@@ -111,7 +106,6 @@ impl Run {
         serde_json::from_value(client.request("rail.startDoor", params).await.unwrap()).unwrap()
     }
 
-    /// Wait until `id` is Idle, which is after its SessionStart saved the conversation (A21).
     async fn idle(&self, client: &Client, id: &str) -> RailNode {
         let deadline = Instant::now() + BOUND;
         while Instant::now() < deadline {
@@ -172,8 +166,6 @@ async fn a36_models_list_comes_from_the_adapter() {
 
     let listed = client.request("models.list", Value::Null).await.unwrap();
 
-    // U3802: the first Engine's offer carries its own Models and Efforts; later Engines offer
-    // what their Adapters can pass (OpenCode offers no Effort, Codex offers its own).
     let engines = listed["engines"].as_array().unwrap();
     assert!(!engines.is_empty(), "{listed}");
     let offer = &engines[0];
@@ -331,7 +323,6 @@ async fn a36_a_calls_pair_beats_the_projects() {
     .await
     .unwrap();
 
-    // Chosen apart: a call that sets only a Model takes the Project's Effort.
     run.spawn(&client, json!({ "model": "opus" })).await;
 
     let launch = run.launches_after(1).remove(0);
@@ -354,7 +345,6 @@ async fn a36_a_set_effort_beats_the_daemons_variable() {
     let launch = run.launches_after(1).remove(0);
     assert!(argv_has(&launch, "--model", "sonnet"), "{launch}");
     assert!(argv_has(&launch, "--effort", "max"), "{launch}");
-    // The Effort variable beats `--effort`, so it is removed; the flag beats `ANTHROPIC_MODEL`.
     assert_eq!(launch["env"], json!({ "ANTHROPIC_MODEL": "other" }));
 }
 
@@ -377,7 +367,6 @@ async fn a36_an_unset_value_leaves_the_daemons_variable() {
     );
 }
 
-/// A Door's `rail.startDoor` carries its own pair.
 #[tokio::test]
 async fn a36_a_door_start_carries_its_own_pair() {
     let run = run();
@@ -392,7 +381,6 @@ async fn a36_a_door_start_carries_its_own_pair() {
     assert_eq!(door.model().as_deref(), Some("opus"));
 }
 
-/// M12 and M18, enforced by the Daemon: an Agent's call takes any listed Model and Effort.
 #[tokio::test]
 async fn a36_an_agents_spawn_takes_any_listed_model_and_effort() {
     let run = run();
@@ -431,8 +419,6 @@ async fn a36_an_agents_spawn_takes_any_listed_model_and_effort() {
     assert_eq!(rail_tree(&user).await.len(), 2);
 }
 
-/// `agent.setModel`; a live Agent whose SessionStart has not saved its conversation yet is
-/// `CONFLICT`, so that one answer is asked again until the conversation is there.
 async fn set_model(
     client: &Client,
     id: &str,

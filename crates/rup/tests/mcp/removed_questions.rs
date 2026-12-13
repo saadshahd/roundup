@@ -1,5 +1,3 @@
-//! A3564d: the question machinery is gone from the Agent tools and from the Daemon.
-
 use super::*;
 
 #[tokio::test]

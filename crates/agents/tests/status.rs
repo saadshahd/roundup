@@ -1,5 +1,3 @@
-//! A1 replays the hooks-state spike fixtures, so re-recording the spike after a Claude Code
-//! payload change re-tests the adapter against it. A3 exits are hand-built.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -19,7 +17,6 @@ const RUN1: &str = include_str!("../../../spikes/hooks-state/log.run1.jsonl");
 const RUN2: &str = include_str!("../../../spikes/hooks-state/log.run2.jsonl");
 const FAILURE: &str = include_str!("../../../spikes/hooks-state/log.jsonl");
 
-/// An adapter whose clock the test winds by hand.
 fn adapter() -> (ClaudeCode, Arc<AtomicI64>) {
     let now = Arc::new(AtomicI64::new(1000));
     let clock = Arc::clone(&now);
@@ -154,7 +151,6 @@ fn u5151b_unrecognized_and_missing_errors_remain_actionable() {
         assert_ne!(label, "error");
         assert!(!label.contains("next turn"), "{label}");
     }
-    // Vendor details are never part of the label.
     let (mut adapter, _) = adapter();
     signal(&mut adapter, event(FAILURE, "UserPromptSubmit"));
     let mut payload = event(FAILURE, "StopFailure");
@@ -203,7 +199,6 @@ fn a1_replaying_a_whole_run_yields_the_kinds_the_spike_saw() {
         .filter_map(|payload| signal(&mut adapter, payload))
         .map(|status| status.kind)
         .collect();
-    // SubagentStop, PostToolBatch, MessageDisplay and the late Notification change nothing.
     assert_eq!(
         kinds,
         [
@@ -352,9 +347,6 @@ fn u5151d_session_end_reasons_read_as_user_actions() {
 
 #[test]
 fn u5151d_status_labels_read_as_user_actions() {
-    // Each Adapter producer of a Status label, through its production path: the label
-    // names the Kind's user meaning, keeps the evidence the owner needs, and never leaks
-    // a vendor code. A3 and A21 pin the exit and save labels, which carry their evidence.
     type Produce = Box<dyn Fn(&mut ClaudeCode) -> Option<Status>>;
     let cases: Vec<(&str, Produce, Kind, &str)> = vec![
         (

@@ -1,6 +1,3 @@
-//! M6, M7: a Workstream an Agent creates, and the Reach that limits where an Agent's calls act.
-//! The module sees the caller as `ctx.actor`.
-
 use std::sync::Arc;
 
 use contracts::{Actor, ActorKind, Touch, Verb};
@@ -28,7 +25,6 @@ fn agent(id: &str) -> Actor {
 }
 
 impl World {
-    /// Workstream `door` with `child` and `sibling`, and another Workstream's `other`.
     async fn new() -> Self {
         let f = Fixture::running("sleep 30");
         let door = f.workstream("door", None).await;
@@ -92,7 +88,6 @@ async fn m7_an_agent_cannot_stop_or_remove_itself() {
             .await;
         assert_eq!(code_of(result), code::FORBIDDEN, "{method}");
     }
-    // It may rename itself.
     w.call(
         agent(&w.child),
         "rail.rename",
@@ -245,7 +240,6 @@ async fn m6_an_agents_create_workstream_shows_in_the_tree_and_is_its_touch() {
     let touches = w.touches_of(&format!("rail:{id}"));
     assert_eq!(touches.len(), 1);
     assert_eq!(touches[0].actor, agent(&w.child));
-    // The user's own call logs the same Touch with the user as actor.
     let own = w
         .call(
             Actor::user(),

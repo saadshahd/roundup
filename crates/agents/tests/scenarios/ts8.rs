@@ -1,5 +1,3 @@
-//! TS8: a Stop that leaves a tool shell running reads the process table with no later event.
-
 use std::process::Command;
 
 use contracts::Kind;
@@ -7,8 +5,6 @@ use serde_json::json;
 
 use crate::common::{Fixture, fake_claude, status_of};
 
-/// The stand-in Claude Code runs a tool shell as the vendor does, then sits at its prompt: it
-/// prints no title, so nothing but the Stop's own Signal can start the read.
 #[tokio::test]
 async fn ts8_a_stop_reads_the_process_table_with_no_title_after_it() {
     let dir = tempfile::tempdir().unwrap();

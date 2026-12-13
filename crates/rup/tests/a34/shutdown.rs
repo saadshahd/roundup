@@ -1,4 +1,3 @@
-//! D9: coordinated Workstream removal keeps its shutdown waits finite.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
 
@@ -17,9 +16,6 @@ async fn d9_workstream_removal_keeps_finite_shutdown_waits_within_the_app_bound(
     let socket = fixture.path().join("shutdown.sock");
     let listener = UnixListener::bind(&socket).unwrap();
     let program = fixture.path().join("claude");
-    // A descendant keeps the PTY open after its Agent is reaped, exercising
-    // agents::KILL_WAIT_BOUND, until the guard ends it (AMG10). Readiness and entry travel
-    // outside the PTY.
     std::fs::write(
         &program,
         r#"#!/usr/bin/env python3
@@ -76,7 +72,6 @@ while True:
         ids.push(id);
     }
     let began = tokio::time::Instant::now();
-    // crates/desktop/src/config.rs: CALL_BOUND is the unchanged App policy.
     let deadline = began + Duration::from_secs(30);
     let removal = client.request("rail.remove", json!({"id": ws}));
     tokio::pin!(removal);
@@ -98,8 +93,6 @@ while True:
         .await
         .expect("finite shutdown waits fit CALL_BOUND")
         .unwrap();
-    // Linux keeps reading a slave held by descendants; macOS may hang up when
-    // the session leader exits. The signal-driven Agents test proves overlap on both.
     #[cfg(target_os = "linux")]
     assert!(began.elapsed() >= agents::KILL_WAIT_BOUND);
     for id in ids {
@@ -112,6 +105,5 @@ while True:
         );
     }
     assert!(daemon::rail_tree(&client).await.is_empty());
-    // AMG10: the guard ends each descendant its removed Agent left, so none waits for a release.
     drop(held);
 }
