@@ -21,7 +21,7 @@ import { TickBox } from "./TickBox";
 import { RowButton } from "./RowButton";
 import { doesClearTodoFailure } from "../app/failureOf";
 import { kindOf } from "./todoView";
-import { SharedEditFailure, WriterLine, useSharing } from "../share/sharing";
+import { SharedLines, useSharing, written } from "../share/sharing";
 import { createRowReveal } from "../ui/rowReveal";
 
 const KIND_LABEL = { idle: copy.idle, blocked: copy.blocked, done: copy.done } as const;
@@ -39,6 +39,13 @@ export type SortedRow = {
   step: (by: -1 | 1) => void;
   /** Whether a sibling sits in that direction; the arrow for a direction with none is hidden. */
   can: (by: -1 | 1) => boolean;
+};
+
+/** The `todo.update` that renames a Todo from the version its history read. */
+const titleWrite = async (id: number, title: string, version: string | null, send: (update: { id: number; title: string; body: null; expected_change: number }) => Promise<unknown>) => {
+  if (version === null) throw new Error(copy.originalUnverified);
+
+  await send({ id, title, body: null, expected_change: Number(version) });
 };
 
 // U7276c: `⌥→` nests the row under the one above and `⌥←` takes it out, the calls Tab and ⇧Tab make.
@@ -95,7 +102,7 @@ export const OpenRow = (props: {
   nest?: { in: (() => Promise<string | null>) | null; out: (() => Promise<string | null>) | null };
 }) => {
   const connected = useConnectedProject();
-  const todos = useTodoList();
+  const todos = useTodoList(), sharing = useSharing();
   const copied = createCopyFeedback();
   const unregisterCopy = untrack(() => props.copyWith?.(copied));
   onCleanup(() => unregisterCopy?.());
@@ -105,16 +112,12 @@ export const OpenRow = (props: {
   const [picked, setPicked] = createSignal(false);
   let rowButton: HTMLButtonElement | undefined;
 
-  const closeName = (restore = true) => { setEditing(false);
-
- if (restore) queueMicrotask(() => rowButton?.focus()); };
+  const closeName = (restore = true) => { setEditing(false); if (restore) queueMicrotask(() => rowButton?.focus()); };
 
   const [failedAction, setFailedAction] = createSignal<string | null>(null);
   const [actionFailure, setFailure] = createSignal<string | null>(null);
   const [moveFailure, setMoveFailure] = createSignal<string | null>(null);
   const failure = createMemo(() => moveFailure() ?? actionFailure());
-  const sharing = useSharing();
-  const [unsavedTitle, setUnsavedTitle] = createSignal<string | null>(null);
 
   const toggle = async () => {
     const id = props.todo.id;
@@ -150,13 +153,6 @@ export const OpenRow = (props: {
   sorted?.fail(reportMove);
   props.failWith?.(reportAction, failure, () => setEditing(true));
 
-  const commitTitle = async (text: string, _base: string, version: string | null) => {
-    if (version === null) throw new Error(copy.originalUnverified);
-    const update = { id: props.todo.id, title: text, body: null, expected_change: Number(version) };
-
-    try { await applied(() => sharing ? sharing.edit("todo.update", update) : connected.app.rpc("todo.update", update)); setUnsavedTitle(null); } catch (thrown) { if (sharing) setUnsavedTitle(text); throw thrown; }
-  };
-
   const titleCut = createCutTitle(() => props.todo.title);
 
   const head = (
@@ -164,7 +160,7 @@ export const OpenRow = (props: {
         {props.disclosure}
         <Show when={!editing()} fallback={<NameField object={`todo:${props.todo.id}`} name={props.todo.title}
           version={async () => String((await connected.app.rpc("todo.getHistory", { id: props.todo.id })).changes.at(-1)?.seq ?? 0)}
-          commit={commitTitle}
+          commit={(text, _base, version) => titleWrite(props.todo.id, text, version, update => applied(() => written(sharing, `todo:${props.todo.id}`, text, "todo.update", update, params => connected.app.rpc("todo.update", params))))}
           close={closeName} fail={message => { setFailedAction(copy.rename); setFailure(message); }} />}>
         <RowButton
           dragSurface
@@ -199,8 +195,7 @@ export const OpenRow = (props: {
           <Show when={props.groupComplete === undefined}><TickBox motion={props.motion === true} todo={props.todo} onToggle={toggle} /></Show>
         </span>
         <Age updatedAt={props.todo.updated_at} />
-        <WriterLine actor={props.todo.creator} />
-        <Show when={unsavedTitle()}>{text => <SharedEditFailure text={text()} />}</Show>
+        <SharedLines actor={props.todo.creator} key={`todo:${props.todo.id}`} />
         <OpenButton name={props.todo.title} onOpen={() => props.onOpen(props.todo, "pointer")} />
       </div>
   );

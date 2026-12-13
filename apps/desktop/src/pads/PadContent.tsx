@@ -37,7 +37,7 @@ import { PadReadName, PadTitle } from "./PadTitle";
 import { usePadRead } from "./padRead";
 import { PadChangesView, usePadChanges } from "./PadChanges";
 import { PadHead } from "./PadHead";
-import { SharedEditFailure, WriterLine, useSharing } from "../share/sharing";
+import { SharedLines, useSharing, written } from "../share/sharing";
 import { wholeWord } from "./nameLine";
 
 import type { PadEditorHandle } from "./PadRichEditor";
@@ -102,6 +102,10 @@ const adoptEditor = (
   if (from.first && from.recovered && from.recovered.selection) ready.restoreSelection(from.recovered.selection);
 };
 
+/** The draft-retention problem that concerns this Pad, else an invalid draft, else none. */
+const retentionProblemOf = <P extends { destination?: { surface: string; object: string } | null | undefined }>(problem: P | null | undefined, destination: { surface: string; object: string }, invalid: boolean) =>
+  problem && (!problem.destination || (problem.destination.surface === destination.surface && problem.destination.object === destination.object)) ? problem : invalid ? { cause: "invalid" } : null;
+
 const PadBody = (props: {
   initialFocus: ReturnType<typeof captureFocus>;
   initial: Pad;
@@ -138,11 +142,7 @@ const PadBody = (props: {
   let originalRevision = sourceRevision;
   const [invalid, setInvalid] = createSignal(Boolean(parsed && !parsed.success));
 
-  const retentionProblem = () => {
-    const problem = connected.drafts.problem();
-
-    return problem && (!problem.destination || (problem.destination.surface === destination.surface && problem.destination.object === destination.object)) ? problem : invalid() ? { cause: "invalid" } : null;
-  };
+  const retentionProblem = () => retentionProblemOf(connected.drafts.problem(), destination, invalid());
 
   const sourceLabel = copy.copyField(copy.draftField("source").toLowerCase());
 
@@ -170,7 +170,6 @@ const PadBody = (props: {
 
   const actionFailure = createFailure();
   const sharing = useSharing();
-  const [sharedFailure, setSharedFailure] = createSignal<string | null>(null);
 
   const note = dismissable(() => {
     const save = cycle.save();
@@ -338,13 +337,7 @@ const PadBody = (props: {
 
       if (cycle.send({ kind: "send", text, version, mine: resolveConflict }).kind !== "sending") return;
 
-      const sent = await field.send(() => applying(() => {
-        const write = { name, text, expectedRevision, expectedIncarnation: destination.object };
-
-        return sharing ? sharing.edit<Pad>("pad.write", write) : connected.app.rpc("pad.write", write);
-      }));
-
-      if (sharing) setSharedFailure(sent.kind === "refused" || sent.kind === "unknown" ? text : null);
+      const sent = await field.send(() => applying(() => written(sharing, `pad:${destination.object}`, text, "pad.write", { name, text, expectedRevision, expectedIncarnation: destination.object }, params => connected.app.rpc("pad.write", params))));
 
       if (sent.kind === "skipped") {
         cycle.send({ kind: "refused" });
@@ -514,8 +507,7 @@ const PadBody = (props: {
   return (
     <div class="pad-body" ref={holdingPlace(host => host.querySelector(".pad-editor"))} data-pad-width={maximised() ? width() : undefined} data-history-region={`pad:${destination.object}`}>
       {head()}
-      <WriterLine actor={pad().creator} />
-      <Show when={sharedFailure()}>{text => <SharedEditFailure text={text()} />}</Show>
+      <SharedLines actor={pad().creator} key={`pad:${destination.object}`} />
       <PadChangesView changes={changes}><Show when={!reading()} fallback={<Walk home={props.initial.home} name={name} text={origin()} storage={walkStorage(connected.project.path)} reducedMotion={connected.reducedMotion} heading={props.heading} at={walkAt()} onEdit={edit} onFinish={finish} />}><Loading>
         <PadRichEditor source={{ name, home: props.initial.home, pad: true }}
           toolbar={<Show when={maximised()}><SegmentGroup label={copy.padWidth} segments={copy.padWidths} value={width()} onValueChange={setWidth} /></Show>}

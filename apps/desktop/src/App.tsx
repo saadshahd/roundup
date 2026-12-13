@@ -446,15 +446,6 @@ export const App = (props: {
 
   onCleanup(shelfFocus.stop);
 
-  registerKeys({ kind: "leader" }, [{ action: LEADER["leader.shelf"], capture: () => {
-    const was = shelfFocus.size();
-
-    return {
-      available: () => activeConnection() != null,
-      invoke: () => { if (shelfFocus.size() === was) shelfFocus.rotate(); },
-    };
-  } }]);
-
   createDockBadge({ app: untrack(() => props.app), rails: () => connectedEntries(connections()).map(([path, connection]) => ({ alerts: projectAlerts.level(path), nodes: attentionHolders(connection.rail.nodes, connection.rail.terminals(), connection.rail.dismissed) })), onFailure: hide });
 
   const panes = createProjectPanes({
@@ -477,8 +468,7 @@ export const App = (props: {
   createMessageToast({ started: true, get message() { return nativeFailure()?.message; }, dismiss: () => setNativeFailure(null), get recover() { return nativeFailure()?.action; } }, toasts);
   createMessageToast({ started: true, get message() { return storageLine.message(); }, dismiss: storageLine.dismiss, recover: { run: () => Promise.all(storageFailures().map(problem => problem.retry())), label: storageCopy.saveRetry } }, toasts);
 
-  const guest = untrack(() => props.guest);
-  const sharing = guest ? untrack(() => sharingOf(guest, props.app, activeConnection, error => setNativeFailure({ message: plainFailure(error) }))) : null;
+  const sharing = untrack(() => sharingOf(props.guest, props.app, activeConnection, error => setNativeFailure({ message: plainFailure(error) })));
 
   return (
     <ReducedMotionContext value={props.reducedMotion}><SharingContext value={sharing}><DisplayClockContext value={now.subscribe}><ProjectDraftsContext value={drafts}><ToastQueueContext value={toasts}><WritingContext value={writing}><Show when={projects.loaded()}>
@@ -543,9 +533,9 @@ export const App = (props: {
             return <FloatingLine class="todo-undo" message={failure()} dismiss={undo.dismiss} action={<Show when={undo.uncertain()}><BusyButton kind="quiet" busy={undo.pending()} busyLabel={copy.retrying} onClick={() => undo.retryDelete()}>{copy.todoDeleteRetry}</BusyButton></Show>} />;
           }}</For>
           <div class="centre-frame">
-          <Show when={props.guest}>{guest => <InProject open={activeConnection()}>{open => <GuestShare app={open.app} guest={guest()} onFailure={message => setNativeFailure({ message })} />}</InProject>}</Show>
           <div class="settings-center">
           <div class="settings-center-content" inert={settingsOpen()} style={{ visibility: settingsOpen() ? "hidden" : "visible" }}>
+          <Show when={props.guest}>{guest => <InProject open={activeConnection()}>{open => <GuestShare app={open.app} guest={guest()} onFailure={message => setNativeFailure({ message })} />}</InProject>}</Show>
           <Show when={projects.tabs().length > 0} fallback={<ChooseProject app={props.app} onOpen={path => void projects.open(path)} failure={projects.failure()} onChoose={() => void projects.choose()} onRetry={projects.readFailure() ? () => void projects.reload() : undefined} />}>
             <ProjectCentre panes={panes} open={activeConnection()} failure={activeFailure()} retry={() => void projects.reopen(projects.active()!)}>
               <AskBar />
