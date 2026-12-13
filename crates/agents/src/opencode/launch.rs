@@ -206,7 +206,7 @@ pub(super) fn launch_with(
 
 fn major_version(program: &Path) -> Option<u32> {
     use wait_timeout::ChildExt;
-    let mut child = std::process::Command::new(program)
+    let mut child = rpc::busy::command(program)
         .arg("--version")
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
