@@ -7,8 +7,6 @@ export type ContextSelf = {
 	id: string,
 	name: string,
 	status: Status.Status,
-	/**  O4: the Agent's own order; `None` for a Terminal. */
 	order: agent$Order.Order | null,
-	/**  A8645g: what the parent wrote for this Agent's task at its spawn; absent when it has none. */
 	pin?: agent$Pin.Pin,
 };

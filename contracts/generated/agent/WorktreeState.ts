@@ -3,19 +3,13 @@
 import type * as agent$WorktreeCi from "./WorktreeCi";
 import type * as agent$WorktreeEvidence from "./WorktreeEvidence";
 import type * as agent$WorktreePr from "./WorktreePr";
-/**
- *  What `agent.worktreeState` returns (G3): commits only the branch has, commits only the Base
- *  has, and whether the Worktree has a staged, unstaged or untracked change outside `.roundup/`.
- */
 export type WorktreeState = {
 	ahead: number,
 	behind: number,
 	dirty: boolean,
-	/**  LR8672b: the changed files the Base's remote already holds; `dirty` leaves them out. */
 	landed?: string[],
 	ci?: agent$WorktreeCi.WorktreeCi,
 	pr?: agent$WorktreePr.WorktreePr,
-	/**  U7371b: the branch's commits are all in the Base or its upstream. Omitted otherwise. */
 	integrated?: boolean,
 	evidence?: agent$WorktreeEvidence.WorktreeEvidence,
 };

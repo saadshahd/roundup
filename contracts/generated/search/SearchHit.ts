@@ -2,7 +2,6 @@
 
 import type * as search$SearchKind from "./SearchKind";
 import type * as search$Span from "./Span";
-/**  `id` is the Message id, Pad name or Todo id as a string. `opens` is a Message's Agent. */
 export type SearchHit = {
 	kind: search$SearchKind.SearchKind,
 	id: string,
