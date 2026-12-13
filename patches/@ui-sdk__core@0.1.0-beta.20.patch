@@ -1,0 +1,33 @@
+diff --git a/dist/web.css b/dist/web.css
+index 94080853f2c35b969ffeb9065caced160c7752b1..5223a108e84ee0b3a343fb41142abe908464a501 100644
+--- a/dist/web.css
++++ b/dist/web.css
+@@ -1133,28 +1133,6 @@
+     font-size: var(--ui-font-size);
+   }
+ 
+-  /* A wrapper that adds an icon beside the search field takes over its bottom edge. */
+-  [data-slot="command"] :has(> svg):has([data-slot="command-input"]) {
+-    display: flex;
+-    align-items: center;
+-    gap: calc(var(--ui-spacing) * 2);
+-    padding-inline: calc(var(--ui-spacing) * 3);
+-    border-bottom: 1px solid var(--ui-border);
+-    color: var(--ui-muted-foreground);
+-
+-    & > svg {
+-      flex-shrink: 0;
+-      width: 1rem;
+-      height: 1rem;
+-    }
+-
+-    & [data-slot="command-input"] {
+-      padding-inline: 0;
+-      border-bottom: 0;
+-      color: var(--ui-foreground);
+-    }
+-  }
+-
+   [data-slot="command-input"] {
+     width: 100%;
+     height: calc(var(--ui-spacing) * 10);
