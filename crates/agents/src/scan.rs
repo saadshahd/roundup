@@ -118,10 +118,9 @@ pub(crate) fn strays(
     for &pid in terminals {
         if let Ok(index) = table.rows.binary_search_by_key(&pid, |row| row.pid)
             && index < table.seen.len()
+            && table.seen.put(index)
         {
-            if table.seen.put(index) {
-                continue;
-            }
+            continue;
         }
         // Missing Terminal roots still own rows whose parent PID names them.
         table.pending.push(pid);
