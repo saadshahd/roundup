@@ -263,8 +263,7 @@ async fn fop5978f_a_forked_removal_leaves_the_row_removed() {
     assert!(tree.is_dir());
 }
 
-#[tokio::test]
-async fn rrr9952a_a_removed_finished_child_stays_removed() {
+async fn removed_finished_child() -> (Folder, Fixture, String, String, String, String) {
     let folder = Folder::new();
     let f = folder.open();
     let ws = f.workstream("team", None).await;
@@ -283,31 +282,83 @@ async fn rrr9952a_a_removed_finished_child_stays_removed() {
     f.call("agent.stop", json!({"id": child})).await.unwrap();
     f.until(|t| status_of(t, &child).kind == Kind::Done).await;
     f.call("rail.remove", json!({"id": child})).await.unwrap();
+    (folder, f, ws, child, sibling, attempt)
+}
 
-    let gone = |tree: &[contracts::agent::RailNode]| tree.iter().all(|n| n.id != child);
-    assert!(gone(&f.tree().await));
-    let ended = f
-        .call(
-            "agent.signal",
-            json!({"id": child, "attempt": attempt, "payload": {"hook_event_name": "Stop"}}),
-        )
-        .await;
-    assert!(ended.is_err());
-    assert!(gone(&f.tree().await), "a status write by the ended Agent");
-    let resumed = f.call("agent.resume", json!({"id": child})).await;
-    assert!(resumed.is_err());
-    assert!(gone(&f.tree().await), "a resume");
-    f.call(
-        "rail.move",
-        json!({"id": sibling, "parent": ws, "index": 0}),
-    )
-    .await
-    .unwrap();
-    assert!(gone(&f.tree().await), "a Rail move of a sibling");
-    f.call("agent.stop", json!({"id": ws})).await.unwrap();
-    f.until(|t| status_of(t, &ws).kind == Kind::Done).await;
-    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    assert!(gone(&f.tree().await), "a Door settlement");
+#[tokio::test]
+async fn rrr9952a_a_removed_finished_child_stays_removed() {
+    for path in [
+        "status write",
+        "settlement note",
+        "digest",
+        "wake",
+        "door refresh",
+        "terminal refresh",
+        "helper refresh",
+        "resume",
+        "sibling move",
+    ] {
+        let (folder, mut f, ws, child, sibling, attempt) = removed_finished_child().await;
+        while f.events.try_recv().is_ok() {}
+        match path {
+            "status write" => {
+                let ended = f
+                    .call(
+                        "agent.signal",
+                        json!({"id": child, "attempt": attempt, "payload": {"hook_event_name": "Stop"}}),
+                    )
+                    .await;
+                assert!(ended.is_err(), "{path}");
+            }
+            "settlement note" => {
+                f.call("agent.stop", json!({"id": ws})).await.unwrap();
+                f.until(|t| status_of(t, &ws).kind == Kind::Done).await;
+            }
+            "digest" => {
+                let _ = f.call("agent.digest", json!({"id": ws})).await;
+            }
+            "wake" => {
+                let _ = f
+                    .call("agent.wake", json!({"ids": [child], "within": 1}))
+                    .await;
+            }
+            "door refresh" => {
+                let _ = f.call("rail.startDoor", json!({"id": ws})).await;
+            }
+            "terminal refresh" => {
+                let cwd = folder.root.path().to_string_lossy().into_owned();
+                let _ = f.call("terminal.spawn", json!({"cwd": cwd})).await;
+                let _ = f.call("terminal.list", json!(null)).await;
+            }
+            "helper refresh" => {
+                let _ = f
+                    .call("rail.rename", json!({"id": ws, "name": "team"}))
+                    .await;
+            }
+            "resume" => {
+                let resumed = f.call("agent.resume", json!({"id": child})).await;
+                assert!(resumed.is_err(), "{path}");
+            }
+            _ => {
+                f.call(
+                    "rail.move",
+                    json!({"id": sibling, "parent": ws, "index": 0}),
+                )
+                .await
+                .unwrap();
+            }
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        assert!(
+            f.tree().await.iter().all(|n| n.id != child),
+            "{path} re-inserted the row"
+        );
+        while let Ok(event) = f.events.try_recv() {
+            if let contracts::EventData::AgentStatus(status) = event.data {
+                assert_ne!(status.id, child, "{path} named the removed row");
+            }
+        }
+    }
 }
 
 async fn spawn_under(f: &Fixture, project: &Path, parent: &str) -> String {
