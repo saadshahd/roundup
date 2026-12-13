@@ -4568,7 +4568,6 @@ dependencies = [
  "rusqlite",
  "rusqlite_migration",
  "rustix",
- "semver",
  "serde",
  "serde_json",
  "sha2",
