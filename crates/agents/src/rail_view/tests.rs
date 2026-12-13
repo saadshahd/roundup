@@ -55,3 +55,82 @@ fn u5151d_a_failed_resume_reads_as_a_user_action() {
         assert!(label.ends_with("resume again") && !label.contains("cleanup"));
     }
 }
+
+/// An Agent with one first delivery the Daemon refused, as the id and the delivery.
+fn refused_first_prompt(shared: &crate::Shared) -> (String, String) {
+    let mut rail = shared.rail();
+    let node = rail
+        .insert_agent(crate::rail::NewAgent {
+            name: "refused",
+            parent: None,
+            work: Some(&contracts::agent::Order::work("build it")),
+            start_attribution: None,
+            visibility: contracts::agent::RailVisibility::Shown,
+            spawn_prompt: None,
+            spawner: None,
+            role: Some(contracts::agent::SpawnRole::Job),
+            engine: None,
+            model: None,
+            effort: None,
+            mode_prompt: None,
+            pin: None,
+            machine: None,
+        })
+        .unwrap();
+    let agent = crate::rail::agent_id(&node.id).unwrap();
+    let attempt = rail.allocate_attempt(agent).unwrap();
+    let revision = rail.order_revision(agent).unwrap().unwrap();
+    let delivery = rail
+        .prepare_instruction(&revision, &attempt, "build it", true)
+        .unwrap();
+    rail.refuse_instruction(&delivery, "the session refused it")
+        .unwrap();
+    (node.base.id, delivery)
+}
+
+#[test]
+fn sp8684k_a_read_at_an_unchanged_revision_is_not_another_query() {
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let (id, _) = refused_first_prompt(&shared);
+    let first = shared.undelivered_prompts();
+    assert_eq!(
+        first.get(&id).map(String::as_str),
+        Some("the session refused it")
+    );
+    // A change the revision does not announce is seen only by a read of the store.
+    rusqlite::Connection::open(dir.path().join("agents.db"))
+        .unwrap()
+        .execute(
+            "UPDATE instruction_deliveries SET state='submitted', cause=NULL",
+            [],
+        )
+        .unwrap();
+    assert_eq!(shared.undelivered_prompts(), first, "read from memory");
+}
+
+#[test]
+fn sp8684k_a_change_the_revision_announces_is_read_again() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let (id, delivery) = refused_first_prompt(&shared);
+    assert!(shared.undelivered_prompts().contains_key(&id));
+    shared
+        .rail()
+        .instruction_state(&delivery, contracts::agent::InstructionState::Submitted)
+        .unwrap();
+    assert!(shared.undelivered_prompts().is_empty());
+}
+
+#[test]
+fn sp8684k_a_newer_delivery_supersedes_the_refused_one() {
+    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let (id, _) = refused_first_prompt(&shared);
+    assert!(shared.undelivered_prompts().contains_key(&id));
+    let mut rail = shared.rail();
+    let agent = crate::rail::agent_id(&id).unwrap();
+    let attempt = rail.allocate_attempt(agent).unwrap();
+    let revision = rail.order_revision(agent).unwrap().unwrap();
+    rail.prepare_instruction(&revision, &attempt, "again", false)
+        .unwrap();
+    drop(rail);
+    assert!(shared.undelivered_prompts().is_empty());
+}
