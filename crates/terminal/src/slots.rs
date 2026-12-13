@@ -272,17 +272,13 @@ pub(crate) mod tests {
 
         assert!(terminals.screen_at(&old, stale).is_err());
         assert!(terminals.running_at(&old, stale).is_err());
-        terminals
-            .shared
-            .type_into(stale, old_number, b"STALE");
+        terminals.shared.type_into(stale, old_number, b"STALE");
         assert!(
             typed(&mut new_queue).is_empty(),
             "the stale reply reached the newcomer"
         );
         assert!(typed(&mut old_queue).is_empty());
-        terminals
-            .shared
-            .type_into(live_slot, new_number, b"fresh");
+        terminals.shared.type_into(live_slot, new_number, b"fresh");
         assert_eq!(typed(&mut new_queue), b"fresh");
         assert!(terminals.screen_at(&new, live_slot).is_ok());
     }
