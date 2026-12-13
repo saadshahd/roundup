@@ -54,7 +54,7 @@ const rowList = (items: readonly Row[]) => {
 };
 
 const createRowSelection = (): RowSelection => {
-  const [chosen, setChosen] = createSignal<ReadonlySet<string>>(new Set());
+  const [chosen, setChosen] = createSignal<ReadonlySet<string>>(new Set(), { ownedWrite: true });
   const selectedValues = createMemo(() => [...chosen()]);
   const isEmpty = createMemo(() => chosen().size === 0);
 

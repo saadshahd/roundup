@@ -59,7 +59,7 @@ export const createFloatingControl = (
 ) => {
   const owner = useContext(Ownership);
   const [local, setLocal] = createSignal(() => props.defaultOpen ?? false);
-  const [dismissed, setDismissed] = createSignal(false);
+  const [dismissed, setDismissed] = createSignal(false, { ownedWrite: true });
   const requested = () => props.open ?? local();
 
   const outside = (excluded: (owner: HTMLElement | undefined) => boolean) =>

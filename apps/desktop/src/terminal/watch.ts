@@ -1,4 +1,4 @@
-import { createEffect, untrack, createStore } from "solid-js";
+import { createEffect, createSignal, untrack, createStore } from "solid-js";
 import { isWorkstreamChild } from "../state/railTopology";
 import { retryRead } from "../app/seam";
 import { copy as appCopy } from "./copy";
@@ -36,7 +36,7 @@ type Deps = {
 export const createWatches = ({ connected, exited, streaming, shownTo, disposed }: Deps): Watches => {
   const { app, rail } = connected;
   const watches = new Map<string, Watch>();
-  const [bubbled, setBubbled] = createStore<Record<string, true | undefined>>({});
+  const [bubbled, setBubbled] = createSignal<ReadonlySet<string>>(new Set(), { ownedWrite: true });
   const [unseenIds, setUnseen] = createStore<Record<string, true | undefined>>({});
 
   const markUnseen = (id: string, on: boolean): void => {
@@ -148,9 +148,9 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
     markUnseen,
     unseen: (id) => !!unseenIds[id],
     setBubbled: (id, on) => {
-      if (!!bubbled[id] !== on) setBubbled(draft => { if (on) draft[id] = true; else delete draft[id]; });
+      if (untrack(bubbled).has(id) !== on) setBubbled(previous => { const next = new Set(previous); if (on) next.add(id); else next.delete(id); return next; });
     },
-    bubbled: (id) => !!bubbled[id],
+    bubbled: (id) => bubbled().has(id),
     reconcile,
     stopAll: () => {
       for (const id of watches.keys()) void stop(id);
