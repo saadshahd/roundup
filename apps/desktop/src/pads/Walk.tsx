@@ -4,7 +4,7 @@ import type { JSX } from "@solidjs/web";
 import type { Tokens } from "marked";
 import { lazyOnIdle } from "../app/idleChunks";
 import { createEffect, createSignal, For, Loading, onCleanup, Show, untrack, type Accessor } from "solid-js";
-import { makeEventListener } from "@solid-primitives/event-listener";
+import { createEventListener } from "@solid-primitives/event-listener";
 import { animate } from "motion";
 import { DrawerExpandContext } from "../drawer/DrawerHost";
 import { Icon } from "../ink/Icon";
@@ -89,6 +89,7 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
   let root: HTMLElement | undefined;
   let slide: HTMLDivElement | undefined;
   let body: HTMLDivElement | undefined;
+  const [bodyEl, setBodyEl] = createSignal<HTMLDivElement>();
   let editor: PadEditorHandle | undefined;
   let motion: { stop: () => void } | undefined;
   let finished = false;
@@ -105,6 +106,8 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
 
     setMore(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 1);
   };
+
+  createEventListener(bodyEl, "scroll", measure, { capture: true });
 
   const watch = (el: HTMLElement) => {
     if (typeof ResizeObserver === "undefined") return;
@@ -258,7 +261,7 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
             <h2 class="walk-title"><Marks marks={stepAt(index()).marks} /></h2>
             <Show when={index() === last}><Arrow at="right" finish label={copy.walkFinish} keyName="Enter" shown onFocus={setFocused} onPress={next} /></Show>
           </header></Show>
-          <div class="walk-body pad-body" ref={el => { body = el; makeEventListener(el, "scroll", measure, { capture: true }); }} data-more={more() ? "" : undefined}>
+          <div class="walk-body pad-body" ref={el => { body = el; setBodyEl(el); }} data-more={more() ? "" : undefined}>
             <DrawerExpandContext value={null}><Loading>
               <PadRichEditor label={props.name} source={{ name: props.name, home: props.home ?? null, pad: true }} text={stepAt(index()).text} readonly onChange={() => {}} onText={() => {}} onBlur={() => {}} onReady={ready => { editor = ready; ready.setText(stepAt(index()).text); queueMicrotask(measure); }} />
             </Loading></DrawerExpandContext>

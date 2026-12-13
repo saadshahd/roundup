@@ -1,5 +1,5 @@
 import { plainFailure } from "../app/refusalCopy";
-import { makeEventListener } from "@solid-primitives/event-listener";
+import { createEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createMemo, createProjection, createSignal, For, onCleanup, Show } from "solid-js";
 import { createRowCollection, rowKey } from "../ui/RowCollection";
 import { copy } from "./copy";
@@ -150,11 +150,12 @@ export const Deliverables = (props: { state: ReturnType<typeof createDeliverable
   const status = (record: Deliverable) => record.target.kind === "external" ? copy.deliverableCurrent
     : record.target.kind === "pad" ? copy.deliverableRevision() : copy.deliverableRetained;
 
-  return <section ref={element => {
-    section = element;
-    makeEventListener(element, "click", content.click, true);
-    makeEventListener(element, "keydown", rowKey, true);
-  }} class="made" aria-label={copy.deliverables} aria-busy={pending() !== null || props.state.loading() ? "true" : "false"}>
+  const [root, setRoot] = createSignal<HTMLElement>();
+
+  createEventListener(root, "click", content.click, true);
+  createEventListener(root, "keydown", rowKey, true);
+
+  return <section ref={element => { section = element; setRoot(element); }} class="made" aria-label={copy.deliverables} aria-busy={pending() !== null || props.state.loading() ? "true" : "false"}>
       <Combobox.Picker label={copy.deliverablesFilter} value={filter()} items={choices()} onSelect={setFilter} />
       <StateMark text={props.state.loading() ? copy.deliverablesLoading : null} />
       <Show when={!props.state.loading() && props.state.failure() === null && records().length === 0}><p class="overview-quiet">{copy.deliverablesEmpty}</p></Show>

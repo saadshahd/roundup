@@ -1,6 +1,6 @@
 import type { ProjectMap as ProjectMapRead } from "@contracts/project/ProjectMap";
 import { createMemo, createSignal, flush, For, onCleanup, onSettled, Show } from "solid-js";
-import { makeEventListener } from "@solid-primitives/event-listener";
+import { createEventListener } from "@solid-primitives/event-listener";
 import { createOpenAt } from "../changes/editor";
 import { failureOf } from "../app/failureOf";
 import { Icon } from "../ink/Icon";
@@ -51,17 +51,21 @@ const Crumbs = (props: { trail: Level[]; onZoomOut: (to: number, source: Activat
   </nav>
 );
 
-const Switches = (props: { metric: Metric; lens: Lens; onMetric: (next: Metric) => void; onLens: (next: Lens) => void; onSource: (source: ActivationSource) => void }) => (
-  <div class="map-switches" ref={element => {
-    // Captured, so the source is known before the radio's own handler changes the value.
-    makeEventListener(element, "keydown", () => props.onSource("key"), true);
-    makeEventListener(element, "pointerdown", () => props.onSource("pointer"), true);
-    makeEventListener(element, "click", event => props.onSource(activationSource(event)), true);
-  }}>
+const Switches = (props: { metric: Metric; lens: Lens; onMetric: (next: Metric) => void; onLens: (next: Lens) => void; onSource: (source: ActivationSource) => void }) => {
+  const [root, setRoot] = createSignal<HTMLElement>();
+
+  // Captured, so the source is known before the radio's own handler changes the value.
+  createEventListener(root, "keydown", () => props.onSource("key"), true);
+  createEventListener(root, "pointerdown", () => props.onSource("pointer"), true);
+  createEventListener(root, "click", event => props.onSource(activationSource(event)), true);
+
+  return (
+  <div class="map-switches" ref={setRoot}>
     <SegmentGroup label={copy.switches.metric} segments={METRICS} value={props.metric} onValueChange={props.onMetric} />
     <SegmentGroup label={copy.switches.lens} segments={LENSES} value={props.lens} onValueChange={props.onLens} />
   </div>
-);
+  );
+};
 
 const TileButton = (props: { tile: Tile; metric: Metric; onOpen: (tile: Tile, source: ActivationSource) => void }) => (
   <Tip kind="changing" text={`${props.tile.item.label} · ${props.metric === "lines" ? copy.lines(props.tile.item.lines) : copy.files(props.tile.item.files)}`}>{trigger =>

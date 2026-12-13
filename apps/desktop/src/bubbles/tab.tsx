@@ -1,5 +1,5 @@
 import { plainFailure } from "../app/refusalCopy";
-import { makeEventListener } from "@solid-primitives/event-listener";
+import { createEventListener } from "@solid-primitives/event-listener";
 import * as v from "valibot";
 import { createEffect, createMemo, createSignal, onCleanup, onSettled, Show, untrack } from "solid-js";
 import type { ConnectedProject } from "../state/connectedProject";
@@ -223,6 +223,20 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
             <Editable.Context>{(api) => {
               let cancelling = false;
               let field: HTMLInputElement | undefined;
+              const [typing, setTyping] = createSignal<HTMLInputElement>();
+
+              createEventListener(typing, "keydown", event => {
+                const input = typing();
+
+                if (!input || event.key !== "Escape" || event.isComposing) return;
+
+                if (kept() || input.value !== initial) capture(draft, input);
+                // Ark blurs before onEditChange; cancellation must close through that callback.
+                cancelling = true;
+                event.preventDefault();
+                event.stopPropagation();
+                api().cancel();
+              });
 
               onSettled(() => {
                 api().edit();
@@ -247,16 +261,7 @@ export const Tab = (tabProps: { id: string; ctx: TabContext }) => {
               onInput={event => { change(true); setTyped(event.currentTarget.value); capture(draft, event.currentTarget); }}
               onSelect={event => { if (document.activeElement === event.currentTarget && kept()) capture(draft, event.currentTarget); }} ref={(input: HTMLInputElement) => {
               field = input;
-              makeEventListener(input, "keydown", event => {
-                if (event.key !== "Escape" || event.isComposing) return;
-
-                if (kept() || input.value !== initial) capture(draft, input);
-                // Ark blurs before onEditChange; cancellation must close through that callback.
-                cancelling = true;
-                event.preventDefault();
-                event.stopPropagation();
-                api().cancel();
-              });
+              setTyping(input);
             }} /></Editable.Area><RenameShell changed={sendable()} save={() => api().submit()} /></>;
             }}</Editable.Context>
           </Editable.Root>

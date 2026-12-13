@@ -1,4 +1,4 @@
-import { makeEventListener } from "@solid-primitives/event-listener";
+import { createEventListener } from "@solid-primitives/event-listener";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { isFocusFromKeyboard } from "@ui-sdk/core";
 import { Tooltip as UiTooltip, TooltipContent, TooltipTrigger, type TooltipProps } from "@ui-sdk/solid/tooltip";
@@ -23,14 +23,11 @@ const Root = (props: RootProps) => {
   const control = createFloatingControl(props, trigger);
   let pointer: { x: number; y: number } | undefined;
 
-  const track = (element: HTMLElement) => {
-    const note = (event: PointerEvent) => { pointer = event.pointerType === "touch" ? undefined : { x: event.clientX, y: event.clientY }; };
+  const note = (event: PointerEvent) => { pointer = event.pointerType === "touch" ? undefined : { x: event.clientX, y: event.clientY }; };
 
-    setTrigger(element);
-    makeEventListener(element, "pointerenter", note, true);
-    makeEventListener(element, "pointermove", note, true);
-    makeEventListener(element, "focusin", () => { pointer = undefined; }, true);
-  };
+  createEventListener(trigger, "pointerenter", note, true);
+  createEventListener(trigger, "pointermove", note, true);
+  createEventListener(trigger, "focusin", () => { pointer = undefined; }, true);
 
   // U6236a: a trigger that leaves the document with no replacement takes its open tooltip with it.
   createEffect(control.open, open => {
@@ -50,7 +47,7 @@ const Root = (props: RootProps) => {
 
   const rest = omit(props, "open", "defaultOpen", "onOpenChange", "disabled");
 
-  return <Owner value={{ track, show }}>
+  return <Owner value={{ track: setTrigger, show }}>
     <UiTooltip {...rest} open={control.open()} disabled={props.disabled || control.blocked()}
       onOpenChange={open => {
         if (open && pointer && (import.meta.env.DEV || import.meta.env.VITEST === "true")) {
