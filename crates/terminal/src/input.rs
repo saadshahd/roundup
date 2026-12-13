@@ -22,7 +22,8 @@ impl Terminals {
         handle.enqueue(id, Input::Bytes(Keys::from_slice(bytes), samples))
     }
 
-    pub async fn write_completed(&self, id: &str, bytes: Vec<u8>) -> Result<(), RpcError> {
+    pub async fn write_completed(&self, id: &str, bytes: &[u8]) -> Result<(), RpcError> {
+        let bytes = Keys::from_slice(bytes);
         self.write_with(id, move |writer| {
             writer
                 .write_all(&bytes)
