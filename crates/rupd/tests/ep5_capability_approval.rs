@@ -1,7 +1,3 @@
-//! EP5–EP7, EP16: an Extension is granted `panel`, `agents.place` and `agents.settings` only by the
-//! owner's attested approval of its folder, name and capabilities; its store and Actor are its
-//! folder's; `agents.settings` lets it start an Agent with Claude Code settings. Each Extension is
-//! a real `node` child of a real `rupd`, with a fake vendor.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -27,9 +23,6 @@ struct Fx {
 }
 
 impl Fx {
-    /// A `rupd` whose Extensions folder holds `folders` as `(folder, name, uses)`; the fixture
-    /// module of each writes the `hello` it was sent to `hello.json` and has the action
-    /// `probe.<folder>`.
     async fn start(folders: &[(&str, &str, &[&str])]) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
@@ -81,9 +74,6 @@ impl Fx {
         }
     }
 
-    /// The folder's manifest and module: the module writes `hello.json` at register, and its
-    /// action `probe.<folder>` reads and sets the store, makes a Pad under its Actor and asks
-    /// for an Agent with `settings`, writing what it saw to `probe.json`.
     fn write(&self, folder: &str, name: &str, uses: &[&str]) {
         write_ext(&self.extensions, &self.project, folder, name, uses);
     }
@@ -120,7 +110,6 @@ export function register(on, hello) {{
 "#,
         cwd = json!(project)
     );
-    // Written last: the module is what the watcher's fingerprint reads with the manifest.
     std::fs::write(dir.join("index.mjs"), module).unwrap();
 }
 
@@ -138,7 +127,6 @@ impl Fx {
         client
     }
 
-    /// The `hello` the folder's module was last sent, once `granted` is what it says.
     async fn hello_granted(&self, folder: &str, granted: &[&str]) -> Value {
         let file = self.extensions.join(folder).join("hello.json");
         let mut last = String::new();
@@ -177,7 +165,6 @@ impl Fx {
             .await
     }
 
-    /// Runs `probe.<folder>` as the user and reads what it wrote.
     async fn probe(&self, folder: &str) -> Value {
         let user = self.user().await;
         let name = format!("probe.{folder}");

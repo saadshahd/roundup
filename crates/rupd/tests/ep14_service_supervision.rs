@@ -1,6 +1,3 @@
-//! EP14, EP15: rupd supervises `service` Extensions. Each Extension is a real `node` child of a
-//! real `rupd`; no real App or `claude`. A fixture exits, refuses or ignores `stop` on demand
-//! through files in its folder.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -59,9 +56,6 @@ fn spawn_daemon(base: &Path, project: &Path, home: &Path) -> (rupd_harness::Rupd
     (daemon, secret)
 }
 
-/// The fixture `svc`. It notes each start in `starts` and its pid in `pid`, and keeps every byte
-/// of stdin in `stdin`. A file of the name `ignore-stop` keeps it alive after stdin closes;
-/// `exit-code` makes it exit with that code soon after it registers; `refuse` fails its `register`.
 fn write_ext(extensions: &Path, uses: &[&str]) {
     let dir = extensions.join("svc");
     std::fs::create_dir_all(&dir).unwrap();
@@ -110,7 +104,6 @@ impl Fx {
         }
     }
 
-    /// A new `rupd` on the same Project, Extensions folder and data; the old one is killed.
     fn restart_daemon(&mut self) {
         drop(self.daemon.take());
         let (daemon, secret) = spawn_daemon(&self.base, &self.project, &self.home);

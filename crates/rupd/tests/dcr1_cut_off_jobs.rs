@@ -1,6 +1,3 @@
-//! DCR1 through a real Daemon over its socket, with a fake `claude` that only reads stdin: a
-//! quit marks the Job mid-turn as cut off, and the record survives a reopen, where an Agent's
-//! `agent_resume` without `mode` takes it and refuses the finished ones.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -112,7 +109,6 @@ async fn dcr1_a_quit_marks_only_the_job_mid_turn_as_cut_off() {
     signal(jobs[1].clone(), "Stop").await;
     call(&first.client, "agent.stop", json!({"id":jobs[2]})).await;
 
-    // The quit: the Jobs are marked before any program ends.
     first.daemon.stop_terminals().await.unwrap();
     first.server.abort();
     drop(first);

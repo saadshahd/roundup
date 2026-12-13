@@ -1,5 +1,3 @@
-//! A8473f: a run outlives its Daemon. One mid-turn Agent under a core that outlives rupd, once per
-//! kill point; the new rupd finds the same `claude` pid attached with the Status it had.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -24,8 +22,6 @@ const BOUND: Duration = Duration::from_secs(20);
 const NEW_DAEMON: Duration = Duration::from_secs(10);
 const STALL: Duration = Duration::from_secs(30);
 
-/// Claude Code stand-in: it starts, begins a turn, and keeps that turn open until `finish` exists.
-/// A `tool` file makes it run one more hook, and it says so in `toolled`.
 const FAKE: &str = r#"#!/usr/bin/env python3
 import json, os, subprocess, sys, time, tty
 if sys.argv[1:3] == ['plugin', 'list']:
@@ -124,7 +120,6 @@ async fn node(user: &Client, id: &str) -> Value {
         .clone()
 }
 
-/// The `seq` numbers the hooks of `agent` wrote: 1 to the last one handed out.
 fn written(dir: &Path, agent: &str) -> u64 {
     std::fs::read_to_string(dir.join("rupq/seq").join(agent))
         .unwrap()
@@ -149,7 +144,6 @@ async fn survives(kill: Kill) {
     let data = tempfile::tempdir().unwrap();
     let path = dir.path();
     std::fs::create_dir_all(path.join("core-tmp")).unwrap();
-    // A core that outlives the Daemon runs while this file stays.
     std::fs::write(path.join("core-tmp/herdr-core-persist"), "").unwrap();
     std::fs::create_dir_all(path.join("bin")).unwrap();
     let rup = Path::new(env!("CARGO_BIN_EXE_rupd")).with_file_name("rup");
@@ -194,7 +188,6 @@ async fn survives(kill: Kill) {
     if matches!(kill, Kill::Stalled) {
         signal("-STOP", daemon_pid);
     }
-    // A hook that runs while the Daemon is stalled or gone spools its report and returns.
     std::fs::write(path.join("tool"), "").unwrap();
     until("a hook in the gap", async || {
         path.join("toolled").exists().then_some(())
@@ -206,8 +199,6 @@ async fn survives(kill: Kill) {
             tokio::time::sleep(STALL).await;
             signal("-KILL", daemon_pid);
         }
-        // S5981b: the S3 stdin-close quit stops every Agent by design; this is the App's process
-        // going away with its Daemon and no shutdown, which is what leaves a run alive.
         Kill::AppQuits => signal("-TERM", daemon_pid),
         Kill::BundleReplaced => {
             std::fs::copy(&rup, path.join("bin/rup.new")).unwrap();
@@ -240,15 +231,12 @@ async fn survives(kill: Kill) {
         "{kill:?}: {after}"
     );
 
-    // The turn ends under the new Daemon; each hook's report is applied once, in order.
     std::fs::write(path.join("finish"), "").unwrap();
     rupd_harness::agent_spool_drained(path, &id).await;
     until("the Stop applied", async || {
         (node(&user, &id).await["status"]["kind"] == "idle").then_some(())
     })
     .await;
-    // The Mark is written after the report is applied, so it reaches the last report just behind
-    // the Status the report moved.
     until("the Mark reached the last report", async || {
         (mark(data.path(), path, &id) == written(path, &id)).then_some(())
     })

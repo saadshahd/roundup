@@ -1,9 +1,7 @@
-//! B51: authenticated sender refusal and accepted question identities.
 use super::*;
 
 #[tokio::test]
 async fn b51_a_note_repeating_the_last_one_is_refused_and_made_no_record() {
-    // B51(g): rejects kind-scoped refusal across all authenticated non-user senders.
     for sender in ["agent"] {
         for first_kind in ["note", "question"] {
             for next_kind in ["note", "question"] {
@@ -15,7 +13,6 @@ async fn b51_a_note_repeating_the_last_one_is_refused_and_made_no_record() {
                     (run.entries() == [format!("rup-{first}")]).then_some(())
                 })
                 .await;
-                // TS1: a delivered note starts a turn that the Agent's Stop ends.
                 run.idle_edge().await;
                 run.kind = next_kind;
                 let err = run.try_note("same").await.unwrap_err();
@@ -30,7 +27,6 @@ async fn b51_a_note_repeating_the_last_one_is_refused_and_made_no_record() {
                     .await
                     .unwrap();
                 assert_eq!(listed.as_array().unwrap().len(), 1, "no second record");
-                // Another text, and the same text once another note came between, are taken up.
                 let other = run.note("other").await;
                 until("different entry reached the peer", async || {
                     run.entries()
@@ -53,14 +49,12 @@ async fn b51_a_note_repeating_the_last_one_is_refused_and_made_no_record() {
     }
 }
 
-// B51(g): rejects global/sender-independent refusal or merging the identities of accepted questions.
 #[tokio::test]
 async fn b51_other_senders_and_a_new_attempt_keep_distinct_messages() {
     let mut run = Run::start().await;
     run.kind = "question";
     let first = run.note("same").await;
     until("first", async || (run.entries().len() == 1).then_some(())).await;
-    // TS1: a delivered note starts a turn that the Agent's Stop ends.
     run.idle_edge().await;
     run.identify_sender("user").await;
     let second = run.note("same").await;

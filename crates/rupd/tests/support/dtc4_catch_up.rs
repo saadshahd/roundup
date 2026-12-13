@@ -1,9 +1,6 @@
-//! DTC4 and DTC5: one catch-up note per Door Stop, and a repeated report dropped. Real Daemon,
-//! fake `claude`: the Door's transcript counts the turns and holds the notes.
 use super::dtc3_one_turn::rupd_turns;
 use super::*;
 
-/// A Job of the Door, idle, and the client that speaks as it.
 struct Job {
     id: String,
     client: Client,
@@ -46,7 +43,6 @@ impl Run {
         Job { id, client }
     }
 
-    /// The user's prompt starts a slow turn of the Door (4 s), which the case plays inside.
     async fn hold_turn(&self) {
         self.user
             .request(
@@ -68,7 +64,6 @@ impl Run {
         .await;
     }
 
-    /// The Job sends the Door a report, then ends.
     async fn report_and_end(&self, job: &Job, report: &str) {
         job.client
             .request(
@@ -83,11 +78,7 @@ impl Run {
             .unwrap();
     }
 
-    /// The turns a `rupd` note started after the first `before`, once `at_least` are written and
-    /// the Door has answered them.
     async fn started_by_rupd(&self, before: usize, at_least: usize) -> Vec<Vec<String>> {
-        // A quiet `[settled]` or `[stopped]` note alone is the user's prompt turn taking it along (DTC6(b)), not a
-        // turn a `rupd` note started.
         let own = |run: &Self| {
             let mut turns = started(run).split_off(before);
             turns.retain(|turn| {
@@ -101,7 +92,6 @@ impl Run {
         own(self)
     }
 
-    /// No `rupd` note has started a turn for 5 s: the setup's own notes are all written.
     async fn calm(&self) {
         let seen = std::cell::Cell::new((started(self).len(), std::time::Instant::now()));
         wait(|| {
@@ -114,7 +104,6 @@ impl Run {
         .await;
     }
 
-    /// The Job gives itself one open Todo, which keeps its end note to say something (DTC5(b)).
     async fn open_todo(&self, job: &Job) {
         job.client
             .request("todo.create", json!({"title":"left open"}))
@@ -123,8 +112,6 @@ impl Run {
     }
 }
 
-/// The Door's turns that a `rupd` note about its children started: those whose first entry is from `rupd`, not the
-/// user's prompt that took the quiet notes along.
 pub(super) fn started(run: &Run) -> Vec<Vec<String>> {
     rupd_turns(run)
         .into_iter()
@@ -132,7 +119,6 @@ pub(super) fn started(run: &Run) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// The `rupd` digests among `turn`'s entries.
 fn digests(turn: &[String]) -> Vec<&String> {
     turn.iter().filter(|e| e.contains("[digest]")).collect()
 }
@@ -159,7 +145,6 @@ async fn dtc4_eight_reports_during_one_turn_cost_one_turn() {
     assert_eq!(turns.len(), 1, "{turns:#?}");
     let notes = digests(&turns[0]);
     assert_eq!(notes.len(), 1, "one Message, one write: {notes:#?}");
-    // The transcript shows a digest as one line (B50(d)); the Message holds the entries.
     let held = run.digests().await;
     let body = held
         .iter()
@@ -192,8 +177,6 @@ async fn dtc4_a_waking_note_to_an_idle_door_is_written_within_2s() {
     assert!(at.elapsed() < Duration::from_secs(2), "{:?}", at.elapsed());
 }
 
-/// The Door's turns after `before` that a `rupd` note started, with a Job that ended after one
-/// report and `todos` open Todos, `error` or not.
 async fn one_job(run: &Run, report: &str, todos: bool) -> Vec<Vec<String>> {
     let door = run.as_door().await;
     let job = run.spawn_job(&door, "job0").await;
@@ -208,7 +191,6 @@ async fn one_job(run: &Run, report: &str, todos: bool) -> Vec<Vec<String>> {
     started(run).split_off(before)
 }
 
-/// The Door's conversation, whole.
 fn door_transcript(run: &Run) -> String {
     std::fs::read_dir(run.dir.path().join("config/projects"))
         .into_iter()
@@ -273,10 +255,8 @@ async fn dtc5_an_unsent_or_changed_summary_is_still_carried() {
     let run = Run::start_live().await;
     run.let_settled_pass().await;
     let door = run.as_door().await;
-    // No Message sent: B49(c).
     let quiet = run.spawn_job(&door, "silent").await;
     run.open_todo(&quiet).await;
-    // A report over 600 bytes reaches the end note cut, so the end note is no repeat of it.
     let long = run.spawn_job(&door, "long").await;
     run.let_settled_pass().await;
     run.calm().await;
@@ -291,7 +271,6 @@ async fn dtc5_an_unsent_or_changed_summary_is_still_carried() {
     assert!(seen.contains("[cut]"), "{seen}");
 }
 
-/// The Door's turns whose notes hold `tag`.
 fn turns_with(run: &Run, tag: &str) -> Vec<Vec<String>> {
     super::dtc3_one_turn::rupd_turns(run)
         .into_iter()
@@ -299,8 +278,6 @@ fn turns_with(run: &Run, tag: &str) -> Vec<Vec<String>> {
         .collect()
 }
 
-/// A Job told once (the first `[stopped]` note and its digest start a turn, DTC2), then at rest
-/// again after another turn of its own: a second `[stopped]` note is stored and waits (DTC6).
 async fn job_stops_again(run: &Run) -> Job {
     run.let_settled_pass().await;
     let door = run.as_door().await;
@@ -353,28 +330,23 @@ async fn dtc6_a_stopped_note_and_a_compacted_note_wait_for_the_next_turn() {
     .await;
 }
 
-/// `[stalled]` and `[return]` need a stalled Agent the real clock cannot give in a test; their
-/// classification is held by `dtc6_stalled_return_and_ended_notes_are_written_at_once` in `crates/messages`.
 #[tokio::test]
 async fn dtc6_wake_ended_stalled_and_notes_still_start_a_turn_at_once() {
     let run = Run::start_live().await;
     let job = job_stops_again(&run).await;
     let stopped = turns_with(&run, "[stopped]").len();
     let before = started(&run).len();
-    // The Job's end note starts a turn at once, and the waiting stop note rides in that write.
     run.report_and_end(&job, "report of job0").await;
     let at = std::time::Instant::now();
     wait(|| started(&run).len() > before).await;
     assert!(at.elapsed() < Duration::from_secs(2), "{:?}", at.elapsed());
     wait(|| turns_with(&run, "[stopped]").len() > stopped).await;
     run.calm().await;
-    // A Wake request the Door set fires at once.
     let before = turns_with(&run, "[wake]").len();
     super::dtc2_quiet_notes::door_waits_on_child(&run).await;
     let at = std::time::Instant::now();
     wait(|| turns_with(&run, "[wake]").len() > before).await;
     assert!(at.elapsed() < Duration::from_secs(2), "{:?}", at.elapsed());
-    // A Message another Actor sent starts a turn at once.
     run.calm().await;
     run.user
         .request(

@@ -1,7 +1,3 @@
-//! A fake GitHub for the tests of HU12a, HU12b, HU13, HU20 and HU31: a bare repo as `origin`, a
-//! fake `gh` that lists `refs/roundup/runs/` with ETags (200, or 304 on a matching
-//! `If-None-Match`) and accepts `workflow run`, `run cancel` and `repo view`, and a Project clone. Every `gh`
-//! call is appended to `gh.log`.
 #![allow(dead_code, clippy::unwrap_used, clippy::expect_used)]
 
 use std::io::Write;
@@ -87,25 +83,19 @@ esac
         self.root.path().join("gh")
     }
 
-    /// Makes the next `gh workflow run` fail; the ones after it answer.
     pub fn fail_next_dispatch(&self) {
         std::fs::write(self.root.path().join("fail_dispatch"), "").unwrap();
     }
 
-    /// What `gh repo view` reports from now on: `PUBLIC` or `PRIVATE`.
     pub fn set_visibility(&self, visibility: &str) {
         std::fs::write(self.root.path().join("visibility"), visibility).unwrap();
     }
 
-    /// What `gh run view <id> --json conclusion,displayTitle` answers: the run's conclusion and
-    /// its `run-name`, which is the run key.
     pub fn set_run(&self, id: &str, conclusion: &str, run_key: &str) {
         let body = serde_json::json!({"conclusion": conclusion, "displayTitle": run_key});
         std::fs::write(self.root.path().join("runs").join(id), body.to_string()).unwrap();
     }
 
-    /// Pushes `refs/roundup/inbox/<run key>` holding `payload.json`, or `refs/roundup/stop/<hold>`
-    /// holding nothing, as roundup does.
     pub fn push_ref(&self, refname: &str, file: Option<(&str, &str)>) {
         let project = self.project();
         let tree = match file {
@@ -141,7 +131,6 @@ esac
         self.root.path().join("gh.log")
     }
 
-    /// Every `gh` call so far, one line each.
     pub fn calls(&self) -> Vec<String> {
         std::fs::read_to_string(self.log_path())
             .unwrap_or_default()
@@ -157,8 +146,6 @@ esac
             .collect()
     }
 
-    /// Replaces the ref `refs/roundup/runs/<run key>/<agent>` with a commit whose `reports.jsonl`
-    /// holds `lines`, as the runner's outbox does.
     pub fn push_reports(&self, run_key: &str, agent: &str, lines: &[String]) {
         let project = self.project();
         std::fs::write(project.join("reports.jsonl"), lines.join("\n") + "\n").unwrap();
@@ -190,7 +177,6 @@ esac
     }
 }
 
-/// One outbox line of the shape `CiReport` serialises to.
 pub fn report(hold: &str, run_key: &str, agent: &str, seq: u64, kind: serde_json::Value) -> String {
     serde_json::json!({
         "hold": hold,

@@ -1,5 +1,3 @@
-//! HU13: roundup starts, answers and cancels a CI run through GitHub. GitHub is the fake of
-//! `support/fake_github.rs`: no network, no `claude`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 pub async fn door_terminal() -> (Run, Arc<Client>) {
     let (mut run, caller) = order_child().await;
-    // Agent panes are ownerless (M14); a child-owned Run is in the Door's Reach.
     let child = Client::connect(&run.daemon.socket).await.unwrap();
     child
         .request(

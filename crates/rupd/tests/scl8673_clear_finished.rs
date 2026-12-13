@@ -1,6 +1,3 @@
-//! SCL8673: a settled Workstream's Door clears its finished children in one call, through a real
-//! Daemon over its socket with a fake `claude` and an injected clock. Each wait is on a stored
-//! note, not on time.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -132,7 +129,6 @@ impl Run {
         .await;
     }
 
-    /// The Agent takes a prompt and finishes that turn.
     async fn turn(&self, id: &str) {
         for event in ["UserPromptSubmit", "Stop"] {
             self.signal(id, json!({"hook_event_name": event, "prompt": "go"}))
@@ -140,7 +136,6 @@ impl Run {
         }
     }
 
-    /// A finished Agent of the Workstream.
     async fn agent(&self, name: &str) -> String {
         let node = self
             .call(
@@ -195,7 +190,6 @@ impl Run {
             .count()
     }
 
-    /// The Workstream settles: a Todo event starts a supervisor pass, then the stored note shows it.
     async fn settle(&self) {
         self.call("todo.create", json!({"title": "pass"})).await;
         tokio::time::timeout(BOUND, async {
@@ -207,7 +201,6 @@ impl Run {
         .expect("no [settled] note");
     }
 
-    /// The Door's one `clear_finished` call.
     async fn clear(&self, agents: &[&str], todos: &[u32], pads: &[&str]) -> Value {
         self.door_client
             .request(
@@ -246,7 +239,6 @@ impl Run {
             .collect()
     }
 
-    /// The Project ids the Rail and the shelf stamp on a removal, read off a removal of the user's own.
     async fn removal_projects(&self) -> (String, String) {
         let shelf = self
             .call("rail.createWorkstream", json!({"name": "Probe"}))
@@ -271,7 +263,6 @@ impl Run {
         )
     }
 
-    /// The `[settled]` count once no further one is arriving.
     async fn settled_notes(&self) -> usize {
         let mut seen = self.notes("[settled]").await;
         let mut quiet = 0;
@@ -304,8 +295,6 @@ fn reasons(result: &Value) -> Vec<(String, String)> {
         .collect()
 }
 
-/// The Workstream of SCL8673d: three landed Agents, an unlanded one, one with a question, four done
-/// Todos, an open Todo linked to a Pad and a Pad nothing links to. It settles, then the one call.
 struct Scene {
     landed: Vec<String>,
     unlanded: String,
@@ -315,7 +304,6 @@ struct Scene {
     linked: String,
     free: String,
     result: Value,
-    /// The settled notes the Door had been sent when it made the call.
     told: usize,
 }
 
@@ -391,7 +379,6 @@ async fn scl8673d_one_settlement_turn_clears_the_finished_items_and_keeps_the_re
         "{summary}"
     );
 
-    // The call and the removals it made are no child change the Door must hear about again.
     run.call("todo.create", json!({"title": "pass"})).await;
     assert_eq!(run.settled_notes().await, told);
     run.finish().await;
@@ -432,7 +419,6 @@ async fn scl8673d_restore_brings_every_cleared_item_back() {
 async fn scl8673a_each_refusal_names_its_reason() {
     let run = Run::start().await;
 
-    // A done Todo an open Todo lists as a blocker.
     let blocker = run.todo("blocker", true).await;
     let open = run.todo("open", false).await;
     run.call(
@@ -440,14 +426,12 @@ async fn scl8673a_each_refusal_names_its_reason() {
         json!({"id": open, "blockers": [blocker]}),
     )
     .await;
-    // A Pad a Message shown since the settlement links to.
     run.pad("shown").await;
     run.call(
         "message.send",
         json!({"to": run.door, "kind": "note", "body": format!("see {}", run.link("shown"))}),
     )
     .await;
-    // A Pad a published Deliverable's revision is.
     let published = run.pad("published").await;
     run.call(
         "deliverable.publish",
@@ -456,7 +440,6 @@ async fn scl8673a_each_refusal_names_its_reason() {
             "incarnation": published["incarnation"], "revision": published["revision"]}}),
     )
     .await;
-    // A permission prompt, an unreported Job, a Todo and an Agent of another Workstream.
     let prompt = run.agent("prompt").await;
     run.asks(&prompt).await;
     let job = run

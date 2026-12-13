@@ -1,4 +1,3 @@
-//! T9432b, T9432c through a real Daemon with fake `claude` and the fake clock.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -17,7 +16,6 @@ use serde_json::{Value, json};
 
 const BOUND: Duration = Duration::from_secs(30);
 const DAY_MS: i64 = 86_400_000;
-/// Local midnight of 1970-01-03 is before this in every time zone, and after the first clock.
 const AFTER: i64 = 4 * DAY_MS;
 
 struct Scene {
@@ -72,7 +70,6 @@ impl Scene {
         }
     }
 
-    /// Stops the Daemon, sets the clock to `ms` while it is down, and opens the Project again.
     async fn reopen_at(&mut self, ms: i64) {
         self.daemon.child.kill().unwrap();
         self.daemon.child.wait().unwrap();
@@ -127,7 +124,6 @@ impl Scene {
             .collect()
     }
 
-    /// The entries Needs you lists for the Todo `id`: its unread comments (T23, `todo.unread`, which the Inbox reads).
     async fn unread(&self, id: u64) -> usize {
         let got = self.user.request("todo.unread", Value::Null).await.unwrap();
         got.as_array()
@@ -176,11 +172,9 @@ async fn t9432b_the_date_sends_one_note_to_an_agent_owner() {
     let todo = s.user.request("todo.get", json!({"id": id})).await.unwrap();
     assert_eq!(todo["done"], false);
     assert_eq!(todo["kill_on"], "1970-01-03");
-    // A later event re-runs the timer; the date fires no second time.
     s.todo(json!({"title": "other"})).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert_eq!(s.notes().await.len(), 1);
-    // A new date fires again, and completing before the date cancels it.
     s.user
         .request("todo.update", json!({"id": id, "kill_on": "1970-01-04"}))
         .await

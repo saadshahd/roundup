@@ -1,4 +1,3 @@
-//! N20 current-store reopen and N5467a older-store refusal.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -56,7 +55,6 @@ fn module(name: &str, dir: &Path, ctx: &Ctx) -> Arc<dyn Module> {
 
 #[tokio::test]
 async fn n20_current_store_opens() {
-    // Each case exercises the real store interface and then reads through a fresh open.
     for (name, write, input, read, params, field, expected) in [
         (
             "agents",
@@ -127,7 +125,6 @@ async fn n20_current_store_opens() {
         }
     }
 
-    // Provenance is also used in memory by current callers.
     for memory in [false, true] {
         let dir = tempfile::tempdir().unwrap();
         let touches = if memory {
@@ -150,7 +147,6 @@ async fn n20_current_store_opens() {
         assert_eq!(history[0].verb, Verb::Wrote);
     }
 
-    // Digest's durable Pad cursor suppresses an already named Pad after reopen.
     let dir = tempfile::tempdir().unwrap();
     let nodes = serde_json::from_value::<Vec<contracts::agent::RailNode>>(json!([
         {"id":"door","kind":"workstream","name":"Door","attempt":"1","order":0,"can_resume":false,"stray":[]},

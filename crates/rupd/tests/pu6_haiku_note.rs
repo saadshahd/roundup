@@ -1,4 +1,3 @@
-//! PU6: an exited Agent with no note gets one from Haiku, then is picked up, through a real Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -20,8 +19,6 @@ use std::path::Path;
 
 const SESSION: &str = "00000000-0000-4000-8000-000000000006";
 
-/// A `claude` that answers `-p` as Haiku would and otherwise is the terminal fake; it records each
-/// `-p` call and answers by the `haiku-mode` file (`fail` exits 1).
 const WRAPPER: &str = r#"#!/usr/bin/env python3
 import json, os, sys
 here = os.path.dirname(os.path.realpath(__file__))
@@ -61,7 +58,6 @@ fn save_conversation(run: &Run, text: &str) {
     std::fs::write(project.join(format!("{SESSION}.jsonl")), body).unwrap();
 }
 
-/// A started Run whose Agent has stopped, with no note Pad and a saved conversation.
 async fn stopped_without_note() -> (Run, String) {
     let run = Run::start().await;
     let dir: &Path = run.dir.path();
@@ -107,8 +103,6 @@ async fn stopped_without_note() -> (Run, String) {
     })
     .await
     .unwrap();
-    // The fake's hooks only spool (A8473a): stop it once the Daemon applied them, since a line for a
-    // stopped Agent stays in the Spool.
     rupd_harness::spool_drained(run.dir.path()).await;
     run.user
         .request("agent.stop", json!({"id": a}))

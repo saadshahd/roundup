@@ -1,5 +1,3 @@
-//! LH19, LH20: what an Agent made for the user, read and told through a real Daemon socket (no
-//! model, no network). A Workstream's id stands for the Agent that makes the items.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -64,7 +62,6 @@ impl World {
         (id, client)
     }
 
-    /// The Daemon folds each event as it arrives, so a read waits a beat for the one just sent.
     async fn made(&self, id: &str) -> Vec<Value> {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let list = self
@@ -181,7 +178,6 @@ async fn lh19_edited_files_and_others_items_are_not_listed() {
         .request("todo.create", json!({"title":"Mine"}))
         .await
         .unwrap();
-    // A file the Agent only wrote leaves no record to list.
     std::fs::write(w._dir.path().join("edited.txt"), "edit").unwrap();
     agent
         .request("pad.create", json!({"name":"x","text":"y"}))
@@ -191,7 +187,6 @@ async fn lh19_edited_files_and_others_items_are_not_listed() {
     assert_eq!(w.made(&b).await.len(), 1);
 }
 
-/// The next `agent.made` event of `agent`, or `None` when none comes.
 async fn told(events: &mut Client) -> Option<String> {
     tokio::time::timeout(Duration::from_millis(400), async {
         loop {
@@ -248,7 +243,6 @@ async fn lh20_a_change_that_leaves_the_list_emits_nothing() {
         .await
         .unwrap();
     assert_eq!(told(&mut events).await.as_deref(), Some(a.as_str()));
-    // The user's Todo and Pad, an internal Pad and an edit of the shown Pad's text change no list.
     agent
         .request("pad.write", json!({"name":"report","text":"y"}))
         .await

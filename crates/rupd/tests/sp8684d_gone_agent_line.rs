@@ -1,4 +1,3 @@
-//! SP8684d: a line the real Daemon refuses for a gone Agent leaves the Spool, by its error code.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::Path;
@@ -23,7 +22,6 @@ async fn serve(dir: &Path, socket: &Path) {
         Arc::new(daemon),
         watchers,
     ));
-    // A Rail with one node: `not_found` then says the Agent is not on it.
     let user = rpc::Client::connect(socket).await.unwrap();
     user.request("rail.createWorkstream", json!({"name": "team"}))
         .await
@@ -53,7 +51,6 @@ async fn sp8684d_a_dropped_line_is_logged_once() {
     let queue = rpc::spool::queue(&root, &socket);
     rpc::spool::append(&queue, "356:1", &line("356", 1)).unwrap();
 
-    // A pass logs a drop as it removes the item, so a second pass has nothing to log.
     assert_eq!(rupd::drain::drain_once(&root, &socket).await, 1);
     assert_eq!(rupd::drain::drain_once(&root, &socket).await, 0);
 }

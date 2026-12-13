@@ -1,5 +1,3 @@
-//! A8645g: `agent.context` returns the pin in `self`, facts then draft, and leaves the field out
-//! (not null) for an Agent with none.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 use std::sync::Arc;
 

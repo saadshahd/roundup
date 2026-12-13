@@ -1,4 +1,3 @@
-//! IC8900e: every timer loop in the Daemon's crates is listed in `docs/timers.md`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::collections::BTreeSet;
@@ -19,8 +18,6 @@ fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Whether the file's text outside test code holds a timer: lines before the first inline
-/// `#[cfg(test)] mod … {`, no comment lines, and no file that is wholly tests.
 fn has_timer(path: &Path) -> bool {
     let name = path.file_name().unwrap().to_string_lossy();
     if path.components().any(|part| {

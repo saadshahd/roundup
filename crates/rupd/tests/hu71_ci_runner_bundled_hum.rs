@@ -1,7 +1,4 @@
 #![allow(clippy::print_stderr)]
-//! HU71: `rupd --ci` loads the bundled Extension a payload names from the checkout the runner
-//! built rupd from. The runner's layout is a temp folder: the checkout in `$RUNNER_TEMP/roundup`,
-//! rupd in `~/.roundup/bin`, origin a bare repo; no real `claude`, network or GitHub.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -29,7 +26,6 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(done.status.success(), "git {args:?}: {done:?}");
 }
 
-/// What a Mac rupd sends for `name` (`ci_send.rs`): no path.
 fn mac_payload(name: &str) -> CiPayload {
     CiPayload {
         run_key: "k1".into(),
@@ -62,8 +58,6 @@ fn mac_payload(name: &str) -> CiPayload {
     }
 }
 
-/// The repo's own hum manifest with a stand-in built module, as HU29's bundle test does. It
-/// registers every action the manifest's commands declare (HU61, HU73), or the Extension reports a problem.
 const STAND_IN: &str = r#"import { writeFileSync } from "node:fs";
 export function register(on) {
   on("action", { name: "ci.step", label: "Step" }, async ($, { args }) => {

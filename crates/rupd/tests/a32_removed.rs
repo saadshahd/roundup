@@ -1,4 +1,3 @@
-//! A32: retired RPC calls never enter the Workstream lifecycle.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -9,7 +8,6 @@ use serde_json::json;
 use std::sync::Arc;
 use tokio::net::UnixListener;
 
-// SQLite shared-memory locks are volatile; database and WAL bytes hold Project state.
 fn stored(path: &std::path::Path) -> Vec<(String, Vec<u8>)> {
     let mut entries = Vec::new();
     for entry in std::fs::read_dir(path).unwrap() {
@@ -83,7 +81,6 @@ async fn a32_removed_methods_are_unknown_and_change_nothing() {
             "{method} changed Project storage"
         );
     }
-    // This is an absence observation window, not a readiness delay.
     assert!(
         tokio::time::timeout(std::time::Duration::from_millis(50), user.next_event())
             .await

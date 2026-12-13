@@ -1,4 +1,3 @@
-//! B56a, B56b through a real Daemon with fake `claude` and the fake clock (`RUPD_MESSAGES_CLOCK`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -21,7 +20,6 @@ const MINUTE_MS: i64 = 60_000;
 const WAITER_PROMPT: &str = "Wait for updates";
 
 struct Scene {
-    // Drop Daemon before its temp folders.
     daemon: rupd_harness::Rupd,
     dir: tempfile::TempDir,
     _data: tempfile::TempDir,
@@ -179,9 +177,6 @@ async fn spawn_named(user: &Client, dir: &Path, name: &str, parent: Option<&str>
     serde_json::from_value::<RailNode>(node).unwrap().base.id
 }
 
-/// Returns once each of `ids` has folded both startup observations of its fake `claude`: the
-/// `SessionStart` Signal (its conversation is saved) and the star title. Either one ends a turn, so
-/// one still in flight would end the turn a test drives next.
 async fn started(user: &Client, sub: &mut Client, ids: &[&String]) {
     let mut starred = std::collections::HashSet::new();
     tokio::time::timeout(BOUND, async {
@@ -209,9 +204,6 @@ async fn started(user: &Client, sub: &mut Client, ids: &[&String]) {
     .expect("each Agent's fake claude finished starting");
 }
 
-/// Returns once `id`'s spawn prompt, the Message whose body starts with `prompt`, was delivered and
-/// the turn it started ended. The prompt log is written before that turn's Signals, so it shows
-/// neither; that turn's own Stop would end the turn a test drives next.
 async fn took_prompt(user: &Client, sub: &mut Client, id: &str, prompt: &str) {
     tokio::time::timeout(BOUND, async {
         loop {
@@ -273,7 +265,6 @@ async fn b56a_within_outside_1_to_1440_is_invalid_params_and_saves_nothing() {
             .unwrap_err();
         assert_eq!(err.code, code::INVALID_PARAMS, "bad={bad}: {err}");
     }
-    // None of the refused calls saved anything: 1 and 1440 succeed, and all 8 slots still fit.
     let r1 = s
         .as_w
         .request("agent.wake", json!({ "ids": [s.a], "within": 1 }))
@@ -304,7 +295,6 @@ async fn b56a_within_outside_1_to_1440_is_invalid_params_and_saves_nothing() {
 #[tokio::test]
 async fn b56b_the_deadline_sends_one_note_with_kind_held_and_last() {
     let s = Scene::start(1_000).await;
-    // `a` entered Working at t = 1_000; ask at t = 1_000 + 2m with within = 5 -> due at t = 1_000 + 7m.
     s.set_clock(1_000 + 2 * MINUTE_MS);
     let reply = s
         .as_w
@@ -328,7 +318,6 @@ async fn b56b_the_deadline_sends_one_note_with_kind_held_and_last() {
     );
     assert!(body.lines().all(|line| line.len() <= 512), "{body}");
 
-    // Delivered through the waiter's inbox as any B42 note is.
     let id = note["id"].as_u64().unwrap();
     let mut sub = Client::connect(&s.daemon.socket).await.unwrap();
     sub.request("events.subscribe", Value::Null).await.unwrap();
@@ -362,14 +351,12 @@ async fn b56b_a_deadline_note_is_marked_and_a_finish_note_is_not() {
         .request("agent.wake", json!({ "ids": [s.b], "within": 10 }))
         .await
         .unwrap();
-    // `b` finishes before its 10m deadline -> B42 note without `deadline`.
     drive(&s.user, &s.b, "Stop").await;
     let first = s.wait_wake_notes(&s.w, 1).await;
     let finish_body = first[0]["body"].as_str().unwrap();
     assert!(finish_body.starts_with("[wake]\n"), "{finish_body}");
     assert!(!finish_body.contains("deadline"), "{finish_body}");
 
-    // Advance past both 5m (`a`) and 10m (`b`): only `a`'s deadline fires; `b`'s deadline is never heard.
     s.set_clock(10_000 + 11 * MINUTE_MS);
     let both = s.wait_wake_notes(&s.w, 2).await;
     let deadline_body = both[1]["body"].as_str().unwrap();
@@ -386,7 +373,6 @@ async fn b56b_a_deadline_note_is_marked_and_a_finish_note_is_not() {
 
 #[tokio::test]
 async fn b56b_a_finish_and_the_deadline_at_one_moment_make_one_note() {
-    // Order 1: finish processed before the deadline fires -> one B42 note, without `deadline`.
     let s1 = Scene::start(10_000).await;
     s1.as_w
         .request("agent.wake", json!({ "ids": [s1.a], "within": 5 }))
@@ -400,7 +386,6 @@ async fn b56b_a_finish_and_the_deadline_at_one_moment_make_one_note() {
     assert!(body1.starts_with("[wake]\n"), "{body1}");
     assert!(!body1.contains("deadline"), "{body1}");
 
-    // Order 2: deadline fires before the finish arrives -> one B56b note, with `deadline`.
     let s2 = Scene::start(10_000).await;
     s2.as_w
         .request("agent.wake", json!({ "ids": [s2.a], "within": 5 }))
@@ -430,13 +415,11 @@ async fn b56b_a_fired_deadline_never_fires_again() {
             .starts_with("[wake] deadline")
     );
 
-    // Later finish of the named Agent makes no second note.
     drive(&s.user, &s.a, "Stop").await;
     drive(&s.user, &s.a, "UserPromptSubmit").await;
     drive(&s.user, &s.a, "Stop").await;
     s.still_wake_notes(&s.w, 1).await;
 
-    // Asking again is a brand-new request.
     drive(&s.user, &s.a, "UserPromptSubmit").await;
     let again = s
         .as_w
@@ -449,7 +432,6 @@ async fn b56b_a_fired_deadline_never_fires_again() {
 #[tokio::test]
 async fn b56b_the_deadline_note_is_outside_b22_and_b1s_32() {
     let s = Scene::start(10_000).await;
-    // Keep waiter mid-turn so ordinary pending Messages stay queued and hit B1's 32 bound.
     drive(&s.user, &s.w, "UserPromptSubmit").await;
     let as_a = s.as_agent(&s.a).await;
     for i in 0..32 {
@@ -469,7 +451,6 @@ async fn b56b_the_deadline_note_is_outside_b22_and_b1s_32() {
         .unwrap_err();
     assert_eq!(blocked.code, code::CONFLICT);
 
-    // Ten deadline firings inside one 60s window (two waves of 5) bypass both B1's 32 and B22's 8/60s cap.
     let mut now = 10_000;
     for wave in 0..2 {
         for _ in 0..5 {

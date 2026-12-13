@@ -1,5 +1,3 @@
-//! CC6: a hand-off that stopped an Agent ends with a fresh Agent on the Rail, or shows `error`,
-//! through a real Daemon, a fake `claude`, and an injected clock.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -97,7 +95,6 @@ impl Run {
         }
     }
 
-    /// The note appears, which stops the Agent, and is gone before the Daemon reads it.
     async fn write_and_lose_note(&self) {
         self.write_note().await;
         let name = format!("note-{}", self.old);
@@ -110,7 +107,6 @@ impl Run {
             .unwrap();
     }
 
-    /// `claude` is gone, so no fresh Agent can start.
     fn refuse_launches(&self) {
         let dir = self._dir.path();
         std::fs::rename(dir.join("fake-claude"), dir.join("fake-claude.off")).unwrap();

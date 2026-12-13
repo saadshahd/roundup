@@ -1,6 +1,3 @@
-//! EP8–EP10: rupd hosts an Extension's panel. Render ids never repeat, one click per render and
-//! only from the attested App, and a panel pulls no attention. Each Extension is a real `node`
-//! child of a real `rupd`; no real App or `claude`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -83,7 +80,6 @@ fn spawn(bin: &std::path::Path, base: &std::path::Path) -> (rupd_harness::Rupd, 
 }
 
 impl Fx {
-    /// A `rupd` with the Extension `hum`, approved for `panel`, once it listens.
     async fn start() -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
@@ -135,7 +131,6 @@ impl Fx {
         self.until_granted(&app).await;
     }
 
-    /// Until the reload an approval makes has loaded the Extension with `panel` granted.
     async fn until_granted(&self, app: &Client) {
         let mut tick = tokio::time::interval(Duration::from_millis(25));
         for _ in 0..400 {
@@ -151,7 +146,6 @@ impl Fx {
         panic!("panel was never granted");
     }
 
-    /// `rupd` stopped and started again on the same data, as a quit and a launch of the App.
     fn restart(&mut self) {
         let _ = self.daemon.child.kill();
         let _ = self.daemon.child.wait();
@@ -193,8 +187,6 @@ impl Fx {
         panic!("{file} never held {count} lines: {:?}", self.lines(file));
     }
 
-    /// Writes `panel` for the module and runs its `panel.show` action as the user; the answer
-    /// the Extension was given is returned.
     async fn show(&self, panel: &Value) -> Value {
         std::fs::write(self.ext.join("panel.json"), panel.to_string()).unwrap();
         let before = self.lines("shown.log").len();
@@ -322,7 +314,6 @@ async fn ep8_render_ids_after_a_rupd_restart_exceed_every_earlier_one() {
 async fn ep8_render_ids_keep_counting_across_an_extension_restart() {
     let fx = Fx::start().await;
     let before = fx.render(&panel()).await;
-    // A hot reload: the module is saved, so the Extension stops and starts again.
     std::fs::write(fx.ext.join("index.mjs"), format!("{MODULE}// saved\n")).unwrap();
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     let app = fx.app().await;
@@ -347,7 +338,6 @@ async fn ep9_a_click_on_an_unattested_connection_is_refused_and_writes_no_frame(
     let refused = fx.click(&fx.plain().await, render).await.unwrap_err();
     assert_eq!(refused.code, rpc::code::FORBIDDEN);
     assert!(message(&refused).contains("not attested"), "{refused}");
-    // An unattested client that claims to be the Extension's own Actor is refused the same way.
     let claimed = fx.plain().await;
     claimed
         .request(
@@ -360,7 +350,6 @@ async fn ep9_a_click_on_an_unattested_connection_is_refused_and_writes_no_frame(
         fx.click(&claimed, render).await.unwrap_err().code,
         rpc::code::FORBIDDEN
     );
-    // The App's own click is the only frame: the refused ones wrote none before it.
     fx.click(&fx.app().await, render).await.unwrap();
     let clicks = fx.until_lines("clicks.log", 1).await;
     assert_eq!(clicks.len(), 1, "{clicks:?}");
@@ -385,7 +374,6 @@ async fn ep9_a_click_on_a_replaced_render_or_across_a_restart_is_refused_stale()
     let app = fx.app().await;
     let stale = fx.click(&app, old).await.unwrap_err();
     assert!(message(&stale).starts_with("stale"), "{stale}");
-    // A restart of the Extension leaves it no render, so the one it had is stale.
     std::fs::write(fx.ext.join("index.mjs"), format!("{MODULE}// saved\n")).unwrap();
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     for _ in 0..400 {
@@ -440,14 +428,12 @@ async fn ep9_no_other_path_writes_a_click_frame() {
     let fx = Fx::start().await;
     let render = fx.render(&panel()).await;
     let user = fx.plain().await;
-    // The action the button names is no Extension action, and the listed one is no click.
     let ran = user.request("action.run", json!({"name": "do.it"})).await;
     assert!(ran.is_err());
     user.request("action.list", Value::Null).await.ok();
     user.request("action.run", json!({"name": "panel.show"}))
         .await
         .unwrap();
-    // Neither a plain connection nor the Extension's own Actor reaches the click.
     let ext = fx.plain().await;
     ext.request(
         "daemon.identify",
@@ -456,7 +442,6 @@ async fn ep9_no_other_path_writes_a_click_frame() {
     .await
     .ok();
     assert!(fx.click(&ext, render).await.is_err());
-    // The App's own click is the only frame: the paths above wrote none before it.
     let latest = fx.show(&panel()).await["render"]
         .as_str()
         .unwrap()
@@ -495,7 +480,6 @@ export function register(on) {
     let mut stdin = node.stdin.take().unwrap();
     let mut out = BufReader::new(node.stdout.take().unwrap());
     let mut say = |frame: Value| writeln!(stdin, "{frame}").unwrap();
-    // The next `show`; the `registered` frame comes in whichever order.
     let mut next = || loop {
         let mut line = String::new();
         out.read_line(&mut line).unwrap();
@@ -511,11 +495,9 @@ export function register(on) {
     say(json!({"t": "hello", "offers": [], "granted": ["panel"], "components": []}));
     let first = next();
     assert_eq!(first["t"], "show");
-    // The second `show` waits until the first is answered, so one is unanswered at a time.
     say(json!({"t": "shown", "ask": first["ask"], "render": "5"}));
     let second = next();
     assert_eq!(second["t"], "show");
-    // A newer `show` is unanswered: not even the newest render acts.
     say(click("5", "early"));
     say(json!({"t": "shown", "ask": second["ask"], "render": "6"}));
     say(click("5", "old"));
@@ -542,7 +524,6 @@ async fn ep10_a_show_raises_no_problem_toast_or_alert_event() {
     let fx = Fx::start().await;
     let mut events = fx.plain().await;
     events.request("events.subscribe", json!({})).await.unwrap();
-    // Refused for a wrong panel, and shown for a right one; neither raises anything.
     let mut bad = panel();
     bad["root"] = json!("nowhere");
     fx.show(&bad).await;
@@ -561,7 +542,6 @@ async fn ep10_a_show_raises_no_problem_toast_or_alert_event() {
             break;
         }
     }
-    // The events the panel itself made, read after the shown one.
     while let Ok(Some(event)) =
         tokio::time::timeout(Duration::from_millis(200), events.next_event()).await
     {
@@ -581,7 +561,6 @@ async fn ep10_a_show_raises_no_problem_toast_or_alert_event() {
     }
 }
 
-/// One element of each new kind, the default button of the bar being `go`.
 fn catalogue() -> Value {
     json!({
         "root": "page",
@@ -731,7 +710,6 @@ async fn epc8068d_hello_components_lists_the_first_set_and_the_nine() {
     );
 }
 
-/// EP24: a list row with a chip and a tone, a sentence with a link, a toned heading and an `open` button.
 fn sentence_panel() -> Value {
     json!({
         "root": "page",
@@ -833,7 +811,6 @@ async fn ep24_hello_components_lists_sentence() {
     );
 }
 
-/// EP25: a stuck run's chart: a start box, two states, a loop and an exit, with one Agent to open.
 fn chart_panel() -> Value {
     json!({
         "root": "page",

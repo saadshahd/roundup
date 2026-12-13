@@ -1,4 +1,3 @@
-//! DCL10d: a restart replays a told end note as waking, a told quiet note as quiet.
 use super::*;
 
 fn entry(name: &str, kind: contracts::Kind, last: &str) -> String {
@@ -30,7 +29,6 @@ async fn dcl10d_a_replayed_end_note_wakes_the_door_within_2s() {
         .to_owned();
     drop(run.daemon.stdin.take());
     run.daemon.child.wait().unwrap();
-    // The Daemon was killed after telling both notes and before queueing them (DCL4).
     {
         let db = storage::connect(run.dir.path()).unwrap();
         let sql = "INSERT INTO push_intents (door, child, entry, weight, waking) VALUES (?1, ?2, ?3, 1, ?4)";
@@ -72,7 +70,6 @@ async fn dcl10d_a_replayed_end_note_wakes_the_door_within_2s() {
     .expect("the replayed end note reached the Door");
     let all = inbox(&run).await;
     let ended = find(&all, "review is").unwrap();
-    // DTC2: the end note is written to the Door's inbox and delivered, the quiet one waits.
     assert_eq!(ended["status"], "delivered", "{ended}");
     if let Some(quiet) = find(&all, "other is") {
         assert_ne!(quiet["status"], "delivered", "{quiet}");

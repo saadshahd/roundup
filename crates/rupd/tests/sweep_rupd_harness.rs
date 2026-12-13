@@ -1,10 +1,9 @@
-//! sweep-rupd-harness: the shared helper starts a Daemon that answers `daemon.ping`, and kills it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
-    clippy::disallowed_methods // a test reads its own HOME and PATH
+    clippy::disallowed_methods
 )]
 
 #[path = "support/rupd_harness.rs"]
@@ -126,8 +125,6 @@ fn mc59a_a_test_daemon_gets_none_of_the_live_roundup_env_and_its_own_session() {
     assert_ne!(session("/tmp/two"), one, "another Project gets another");
 }
 
-/// MC59a's guard: a test starts `rupd` only through `rupd_harness` (or with `--ci`, which starts
-/// no Terminal host), so the harness's isolation covers every test Daemon.
 #[test]
 fn mc59a_every_rust_test_starts_rupd_through_the_harness() {
     fn sources(dir: &Path, found: &mut Vec<std::path::PathBuf>) {
@@ -174,7 +171,6 @@ fn mc59a_every_rust_test_starts_rupd_through_the_harness() {
     );
 }
 
-/// MC59b: on the command the harness builds, the core's `HOME` is a scratch folder, not the caller's.
 #[test]
 fn mc59b_the_harness_core_state_is_under_a_scratch_home() {
     let mut command = std::process::Command::new("rupd");
@@ -193,8 +189,6 @@ fn mc59b_the_harness_core_state_is_under_a_scratch_home() {
     assert_eq!(home, "/tmp/scratch-home");
 }
 
-/// MC59b: a fake `herdr-core` on `PATH` stands for the launchd job that outlives `rupd`; a handle
-/// dropped normally or by unwinding ends the process its `server status` names.
 #[test]
 fn mc59b_a_dropped_harness_rupd_leaves_no_core() {
     use std::os::unix::fs::PermissionsExt;
@@ -230,7 +224,6 @@ fn mc59b_a_dropped_harness_rupd_leaves_no_core() {
             )
         };
         let daemon = start();
-        // The harness owns the scratch HOME; point the fake core at its pid through it.
         let scratch = daemon.home().to_owned();
         std::fs::write(scratch.join("core.pid"), pid.to_string()).unwrap();
         if unwind {
@@ -253,7 +246,6 @@ fn mc59b_a_dropped_harness_rupd_leaves_no_core() {
     run(true);
 }
 
-/// MC59c: a `configure` that sets its own `HOME` is the one `end_core` reaches the core in.
 #[test]
 fn mc59c_a_configured_home_is_the_one_the_core_is_ended_in() {
     let project = tempfile::tempdir().unwrap();
