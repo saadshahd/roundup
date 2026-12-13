@@ -372,8 +372,7 @@ esac"#
     #[tokio::test]
     async fn fb11_the_filed_body_holds_the_diagnostics_and_the_log_is_redacted() {
         let s = setup(&gh_of("2.103.3"));
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/home/x".into());
-        let log = format!("t INFO a one\nt INFO b {home}/secret ghp_abc123 Bearer abc.def\n");
+        let log = "t INFO a one\nt INFO b /Users/dev/secret ghp_abc123 Bearer abc.def\n";
         let root = s.daemon.data_dir.ancestors().nth(2).unwrap().to_owned();
         std::fs::write(root.join("rupd.log"), log).unwrap();
         let check = call(&s.daemon, "feedback.check", json!(null)).await;
