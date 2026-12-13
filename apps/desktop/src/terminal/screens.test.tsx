@@ -61,16 +61,13 @@ describe("U8892 terminal emulators are released", () => {
     await vi.waitFor(() => expect(snapshots()).toBe(2));
   });
 
-  it("u8892b_exited_terminal_is_released_like_a_hidden_one_and_a_removed_terminal_at_once", async () => {
+  it("u8892b_exited_or_removed_terminal_emulator_is_disposed", async () => {
     const { app, screens, alive, set } = await mount(["t1", "t2", "t3"]);
 
     for (const id of ["t1", "t2", "t3"]) { screens.show(id, document.createElement("div")); await subscribed(app, id); }
 
     screens.hide("t1");
     await set([info("t1", { running: false, exit_code: 0 }), info("t2"), info("t3")]);
-    expect(alive("t1")).toBe(1);
-
-    vi.advanceTimersByTime(HIDDEN_RELEASE_MS);
     expect(alive("t1")).toBe(0);
 
     await set([info("t1", { running: false, exit_code: 0 }), info("t3")]);

@@ -123,13 +123,16 @@ const newView = (): View => {
   return { atBottom, setAtBottom, rows, setRows, scroll: null };
 };
 
-const discardWhenGone = (rail: ConnectedProject["rail"], id: string, current: () => boolean, discard: (id: string, forget: boolean) => void): void => {
+const discardWhenGone = (rail: ConnectedProject["rail"], exited: (id: string) => boolean, id: string, holder: { current: () => boolean; shown: () => boolean }, discard: (id: string, forget: boolean) => void): void => {
   let seen = false;
 
-  createEffect(() => present(rail, id), (here) => {
+  createEffect(() => ({ here: present(rail, id), gone: exited(id) }), ({ here, gone }) => {
     if (here) seen = true;
 
-    if (current() && seen && !here) discard(id, true);
+    if (!holder.current()) return;
+
+    if (seen && !here) discard(id, true);
+    else if (gone && !holder.shown()) discard(id, true);
   });
 };
 
@@ -279,7 +282,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     scheduleRelease(id, holder);
 
     if (emulatorOwner) holder.stopWatching = runWithOwner(emulatorOwner, () => createRoot(dispose => {
-      discardWhenGone(rail, id, () => holders.get(id) === holder, discard);
+      discardWhenGone(rail, exited, id, { current: () => holders.get(id) === holder, shown: () => holder.host !== null }, discard);
 
       return dispose;
     })) ?? null;
@@ -341,9 +344,12 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     if (holder) {
       holder.host = null;
 
-      holder.emulator.park?.();
-      void release(id, holder).then(watches.reconcile);
-      scheduleRelease(id, holder);
+      if (exited(id)) discard(id, true);
+      else {
+        holder.emulator.park?.();
+        void release(id, holder).then(watches.reconcile);
+        scheduleRelease(id, holder);
+      }
     }
   };
 
