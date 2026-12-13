@@ -2,7 +2,6 @@
 
 import type * as agent$KeptReason from "./KeptReason";
 import type * as agent$RemovalKind from "./RemovalKind";
-/**  A34: one item `rail.remove` of a Workstream moved to the Project root. */
 export type KeptItem = {
 	id: string,
 	kind: agent$RemovalKind.RemovalKind,

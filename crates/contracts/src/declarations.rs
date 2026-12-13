@@ -1,10 +1,8 @@
-//! One declaration supplies the method table, owning module router, TS bindings and MCP exposure.
 use crate::describe::{Declared, schema_of};
 #[cfg(feature = "export")]
 use crate::methods::Method;
 use crate::methods::{ExportedMethod, typed};
 
-/// F8, M16: the Bubble rule every Terminal-starting tool's description states, as the Brief does.
 #[macro_export]
 macro_rules! bubble_rule {
     () => {
