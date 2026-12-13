@@ -44,7 +44,6 @@ export const copy = {
   /** @prose */
   takesKnocksUntil: (at: number) => `Takes knocks until ${new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`,
   people: "People",
-  shareLink: "Share link",
   remove: sharedCopy.remove,
   revokeLink: "Revoke link",
   revoking: "Revoking…",
