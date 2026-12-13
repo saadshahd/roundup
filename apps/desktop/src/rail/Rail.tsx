@@ -25,6 +25,7 @@ import { TreeItem, TreeItemIndicator, createTreeController } from "@ui-sdk/solid
 import { useConnectedProject } from "../state/connectedProject";
 import { doorStateOf } from "./doorState";
 import { knockerOf } from "../share/knock";
+import { copy as shareCopy } from "../share/copy";
 import { RailDialogs, type RailDialog } from "./dialogs";
 import { RailConfirm } from "./menu/RailConfirm";
 import { createRailMenu } from "./menu/model";
@@ -180,6 +181,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
+        { when: node.kind === "workstream", id: "share", label: shareCopy.shareMenu, run: () => { setDialog({ kind: "share", id: node.id }); } },
         { id: "folder", label: copy.openFolder, run: actions.folder },
         { id: "editor", label: copy.openInEditor, run: actions.editor },
         { when: actions.kind === "workstream", id: "add", label: copy.addMenu, children: [

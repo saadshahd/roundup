@@ -169,9 +169,7 @@ impl Cli for Binary {
     }
 }
 
-/// The address of the `Server listening with saved key <key>: <address>` line of `tailcat serve`,
-/// which prints it to stderr among `# …` status lines. Reads on to the end so the child never
-/// blocks on a full pipe; sends nothing when no such line comes.
+/// SH37: `tailcat serve` prints `Server listening with saved key <key>: <address>` to stderr; reads on so the child never blocks.
 fn read_address(mut reader: impl BufRead, tx: &mpsc::Sender<String>) {
     let mut line = String::new();
     let mut sent = false;

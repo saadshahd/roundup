@@ -31,4 +31,16 @@ export const copy = {
   accepting: "Accepting…",
   deny: "Deny",
   denying: "Denying…",
+  shareMenu: "Share…",
+  shareTitle: "Share",
+  /** @prose */
+  takesKnocksUntil: (date: string) => `Takes knocks until ${date}`,
+  people: "People",
+  shareLink: "Share link",
+  remove: sharedCopy.remove,
+  revokeLink: "Revoke link",
+  revoking: "Revoking…",
+  /** @prose */
+  linkClosed: "The link is closed.",
+  done: sharedCopy.done,
 } as const;
