@@ -39,9 +39,9 @@ import { PadChangesView, usePadChanges } from "./PadChanges";
 import { PadHead } from "./PadHead";
 import { SharedLines, useSharing, written } from "../share/sharing";
 import { wholeWord } from "./nameLine";
-
 import type { PadEditorHandle } from "./PadRichEditor";
 import { PadNotes } from "./PadNotes";
+import { PadKeep } from "./PadKeep";
 import "./styles.css";
 
 const PadRichEditor = lazyOnIdle("pad.editor", () => import("./PadRichEditor").then(module => module.default));
@@ -145,9 +145,7 @@ const PadBody = (props: {
 
   const sourceLabel = copy.copyField(copy.draftField("source").toLowerCase());
 
-  const statusLabel = () => {
-    return copy.draftIdentity(copy.currentDraft, copy.draftStatus[ownDrafts().at(-1)?.status ?? "draft"]);
-  };
+  const statusLabel = () => copy.draftIdentity(copy.currentDraft, copy.draftStatus[ownDrafts().at(-1)?.status ?? "draft"]);
 
   const changed = recovered && (base !== opened.text || sourceRevision !== opened.revision);
   const cycle = createSave(restoredSave(Boolean(changed), Boolean(retained)));
@@ -523,6 +521,7 @@ const PadBody = (props: {
           }}
         />
       </Loading></Show></PadChangesView>
+      <Show when={!deleted()}><PadKeep name={name} home={props.initial.home} kept={props.initial.kept ?? false} onFailure={message => actionFailure.show(message)} /></Show>
       <PadNotes name={name} revision={() => originalRevision} selection={selected} restoreFocus={() => editor?.focus()} />
     </div>
   );

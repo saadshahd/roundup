@@ -41,6 +41,7 @@ import { shelfScope } from "../shelf/scope";
 import { ScopeAction } from "../shelf/ScopeAction";
 import { createDraftField } from "../state/draftField";
 import { usePadList } from "./padList";
+import { PadClearedLines } from "./PadClearedLines";
 import { usePadRead } from "./padRead";
 import { createRowReveal } from "../ui/rowReveal";
 
@@ -319,6 +320,7 @@ const createPadSearch = (others: Accessor<readonly PadRow[]>, homeName: (pad: Pa
 
 const OtherPads = (props: { search: ReturnType<typeof createPadSearch>; count: number; rows: ComponentProps<typeof PadRows> }) => (
   <>
+    <PadClearedLines />
     <button type="button" class="pads-count-line" aria-expanded={props.search.searching() ? "true" : "false"} onClick={() => props.search.searching() ? props.search.close() : props.search.setSearching(true)}>
       <Icon name="search" />
       <span>{copy.otherPads(props.count)}</span>

@@ -50,6 +50,9 @@ pub struct Pad {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = PadNeed)]
     pub need: Option<PadNeed>,
+    #[serde(default)]
+    #[specta(optional, type = bool)]
+    pub kept: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -104,6 +107,9 @@ pub struct PadRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = PadNeed)]
     pub need: Option<PadNeed>,
+    #[serde(default)]
+    #[specta(optional, type = bool)]
+    pub kept: bool,
 }
 
 impl From<Pad> for PadRow {
@@ -120,6 +126,7 @@ impl From<Pad> for PadRow {
             written_by: _,
             current: _,
             need,
+            kept,
         } = pad;
         Self {
             incarnation,
@@ -130,8 +137,32 @@ impl From<Pad> for PadRow {
             visibility,
             creator,
             need,
+            kept,
         }
     }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+pub struct KeepParams {
+    pub name: String,
+    pub kept: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct ClearedPad {
+    pub name: String,
+    pub operation: String,
+    pub restored: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct SettleClear {
+    pub workstream: String,
+    #[specta(type = specta_typescript::Number)]
+    pub at: i64,
+    pub kept: u32,
+    pub project: String,
+    pub pads: Vec<ClearedPad>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
