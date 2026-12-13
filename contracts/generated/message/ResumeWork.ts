@@ -2,7 +2,6 @@
 
 import type * as message$ContinuationChoice from "./ContinuationChoice";
 import type * as message$Reconciliation from "./Reconciliation";
-/**  `decision` is absent when no unfinished work was eligible, and then no Message was made. */
 export type ResumeWork = {
 	decision: message$ContinuationChoice.ContinuationChoice | null,
 	reconciliation: message$Reconciliation.Reconciliation,

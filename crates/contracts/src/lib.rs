@@ -1,7 +1,3 @@
-//! The wire contract: every RPC parameter, result and event, as Rust types.
-//! `just contracts` regenerates `contracts/generated/*.ts`; `just contracts-fresh` verifies it.
-//! Owned by the Architect. Editing this crate is a Contract change (AGENTS.md rule 4).
-
 extern crate self as contracts;
 
 pub mod action;

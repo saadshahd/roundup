@@ -2,7 +2,6 @@
 
 import type * as Status from "../Status";
 import type * as agent$RunEnd from "./RunEnd";
-/**  `ended` records an Attempt ending even when its final Kind is error; `end` names its cause. */
 export type StatusEvent = {
 	ended?: boolean,
 	end?: agent$RunEnd.RunEnd | null,

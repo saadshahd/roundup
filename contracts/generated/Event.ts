@@ -3,7 +3,6 @@
 import type * as Actor from "./Actor";
 import type * as EventData from "./EventData";
 export type Event = {
-	/**  The Event number: set on every saved Event (D10). */
 	seq?: number,
 	actor: Actor.Actor,
 } & EventData.EventData;
