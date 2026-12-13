@@ -607,11 +607,10 @@ impl Agents {
         if let (Some(text), Some(revision)) =
             (&prompt, rail.order_revision(crate::rail::agent_id(id)?)?)
         {
-            let delivery = rail.prepare_instruction(&revision, attempt, text, true)?;
+            let (delivery, kept) =
+                rail.prepare_hinted(crate::rail::agent_id(id)?, &revision, attempt, text, true)?;
             rail.stamp_instruction(&delivery, (self.shared.clock)())?;
-            if rail.role(crate::rail::agent_id(id)?)? == Some(contracts::agent::SpawnRole::Job) {
-                prompt = Some(rail.add_report_hint(&delivery)?);
-            }
+            prompt = Some(kept);
         }
         Ok((node, prompt))
     }
