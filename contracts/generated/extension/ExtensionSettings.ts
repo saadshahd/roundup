@@ -2,13 +2,10 @@
 
 import type * as extension$Capability from "./Capability";
 import type * as extension$SettingValue from "./SettingValue";
-/**  HU9: an Extension's on or off in this Project, and its settings there. */
 export type ExtensionSettings = {
 	dir: string,
 	on: boolean,
-	/**  The one line its manifest gives for what it does. */
 	description?: string | null,
-	/**  EP5: what its manifest asks that the Mac's record does not yet grant. */
 	waiting: extension$Capability.Capability[],
 	settings: extension$SettingValue.SettingValue[],
 };
