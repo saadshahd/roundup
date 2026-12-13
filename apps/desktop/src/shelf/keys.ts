@@ -1,7 +1,7 @@
 import { rowTypeahead } from "../ui/RowCollection";
 import { captureFocus, focusTarget, layerOpen, provideFocusTarget, queueFocus } from "../keys/focus";
 import { createRoot, onCleanup, untrack } from "solid-js";
-import { CHORDS, TEXT_FIELDS, chordsOf } from "../keys/chords";
+import { CHORDS, LEADER, TEXT_FIELDS, chordsOf } from "../keys/chords";
 import { registerKeys } from "../keys/registry";
 import { strandedFocus } from "../keys/stranded";
 import type { ActivationSource, KeyScope } from "../keys/registry";
@@ -144,12 +144,18 @@ export const shelfKeys = (props: { frame: ShelfFrame; shelf: () => HTMLElement |
 
   onCleanup(stop);
 
-  return {
-    toggle,
-    moveFocus,
-    stop,
-    ...createBenchRotation({ ...props, toggle }),
-  };
+  const rotation = createBenchRotation({ ...props, toggle });
+
+  registerKeys({ kind: "leader" }, [{ action: LEADER["leader.shelf"], capture: () => {
+    const was = rotation.size();
+
+    return {
+      available: () => props.connection?.() != null,
+      invoke: () => { if (rotation.size() === was) rotation.rotate(); },
+    };
+  } }]);
+
+  return { toggle, moveFocus, stop, ...rotation };
 };
 
 /** The Todos list captures creation scope for its key and menu item. */

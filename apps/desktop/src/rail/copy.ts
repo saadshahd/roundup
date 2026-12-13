@@ -22,7 +22,7 @@ const adoptRefusals = new Map([
 const prKind = (draft: boolean) => draft ? "draft" : "open";
 
 export const copy = {
-  opening: "Opening…",
+  opening: sharedCopy.opening,
   asksHand: "✋",
   openAsks: (count: number) => `${count} open ${count === 1 ? "ask" : "asks"}`,
   blocked: sharedCopy.blocked,
@@ -182,6 +182,7 @@ export const copy = {
   modeWord: "Mode",
   createMode: "Create Mode",
   adoptWord: "Adopt Worktree",
+  openShareLink: sharedCopy.openShareLink,
   adoptTitle: "Adopt a Worktree",
   adoptHint: "Start an Agent in a Worktree you already work in. Its branch, commits and files stay as they are.",
   adoptLoading: "Looking for Worktrees",
