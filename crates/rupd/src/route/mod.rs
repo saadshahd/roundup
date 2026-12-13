@@ -449,7 +449,6 @@ impl Daemon {
             }
             After::PadDelete if outcome.is_ok() => {
                 self.publications.invalidate_revoked()?;
-                // The Made records that left with the Pad no longer list; tell every catalogue.
                 self.bus
                     .emit(conn.actor.clone(), contracts::EventData::DeliverableChanged);
             }
