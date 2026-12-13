@@ -215,6 +215,7 @@ export const copy = {
   staysRemoveThis: (items: string) => `Stays: ${items}`,
   listUnread: (list: "todo" | "pad") => `${list === "todo" ? sharedCopy.todos : sharedCopy.pads} could not be read.`,
   goes: (value1: CopyValue) => `Goes: ${value1}`,
+  padNeedMark: (count: CopyValue) => `▤ ${count}`,
   todoProgress: (done: CopyValue, total: CopyValue) => `${done}/${total} Todos`,
   comma: sharedCopy.comma,
   endedByIdleness: "Ended by idleness",

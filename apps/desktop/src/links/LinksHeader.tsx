@@ -1,10 +1,11 @@
 import "./styles.css";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import ChevronUp from "@lucide/solid/icons/chevron-up";
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createMemo, createSignal, deep, onCleanup, Show } from "solid-js";
 import { usePadList } from "../pads/padList";
-import { usePadRead } from "../pads/padRead";
 import { isDoor } from "../state/doorNode";
+import { resolvedWorkstream } from "../state/railTopology";
+import type { MadeItem } from "@contracts/links/MadeItem";
 import { openDeliverable } from "../ask/openDeliverable";
 import { useConnectedProject } from "../state/connectedProject";
 import { IconButton } from "../ui/IconButton";
@@ -56,15 +57,14 @@ export const LinksHeader = (props: { active: () => boolean }) => {
   };
 
   const pads = usePadList();
-  const padRead = usePadRead(pads);
 
-  // LH27: a made Pad shows while the Pads tab's mark on it is `new` or `changed`; a Pad the list does not hold yet shows no icon.
-  const shown = (id: string) => made.read(id).filter(item => {
-    if (item.kind !== "pad") return true;
-    const pad = pads.pads().find(each => each.name === item.id);
+  // PA15: a Pad shows while it holds an open need, whoever made it; the files are the Daemon's made list (LH19).
+  const shown = (id: string) => {
+    const workstream = resolvedWorkstream(rail.nodes, id);
+    const needing = pads.pads().filter(pad => { deep(pad); return workstream !== null && pad.home === workstream && pad.need; }).map((pad): MadeItem => ({ kind: "pad", id: pad.name, title: pad.name }));
 
-    return pad !== undefined && padRead.mark(pad) !== null;
-  });
+    return [...made.read(id).filter(item => item.kind !== "pad"), ...needing];
+  };
 
   const spec = (id: string) => specOf(links.read(id), shown(id));
 

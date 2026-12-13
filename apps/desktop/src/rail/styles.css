@@ -273,6 +273,8 @@
 /* The changes mark sits left of the ring, so a row with none holds no room and the ring's x still never depends on it. */
 .rail-row .action-slot[data-slot="changes"]:empty { display: none; }
 .rail-row .action-slot[data-slot="changes"] { order: -1; }
+.rail-row .action-slot[data-slot="needs"] { inline-size: calc(var(--rail-slot) * 1.75); min-inline-size: calc(var(--rail-slot) * 1.75); }
+.rail-row .rail-need-mark { min-inline-size: 0; inline-size: 100%; justify-content: center; color: var(--accent); font-size: var(--text-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rail-row .rail-pads-control {
   --button-inline: 0;
   --button-lead: 0;
