@@ -440,7 +440,7 @@ fn m11_the_brief_names_how_to_load_and_the_first_turn_tools() {
         ),
     ] {
         let text = brief(&s, "7", role);
-        assert!(text.contains("`ToolSearch`") && text.contains("select:mcp__roundup__<name>"));
+        assert!(text.contains("load every one you need in one search"));
         assert!(text.contains(first), "{first}");
     }
 }

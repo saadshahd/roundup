@@ -28,7 +28,9 @@ fn e1_the_brief_says_roundup_supervises_and_holds_nothing_mutable() {
     let text = brief(&s, "7", Role::Agent);
     assert!(!text.contains("Agent id is 7"));
     assert!(text.contains("supervises you"));
-    assert!(text.contains("`ToolSearch`"));
+    for vendor in ["ToolSearch", "AskUserQuestion", "## Claude Code"] {
+        assert!(!text.contains(vendor), "names {vendor}");
+    }
     assert!(!text.contains(&s.cwd.to_string_lossy().into_owned()));
 }
 
@@ -161,9 +163,9 @@ fn e3_workstream_guidance_precedes_tools() {
                 assert!(text[..catalogue].contains(rule), "missing {rule}");
             }
             if mcp {
-                assert!(
-                    text.contains("ToolSearch") && text.contains("select:mcp__roundup__<name>,…")
-                );
+                assert!(text.contains(
+                    "If your tools load on demand, load every one you need in one search"
+                ));
                 assert!(text.contains(
                     "Call `agent_context`, `message_list` and `agent_digest` together first."
                 ));

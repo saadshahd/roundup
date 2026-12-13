@@ -154,7 +154,7 @@ B21 test-cost observer (T2964a): `b21_a_reopened_door_waits_until_explicit_start
 
 ## Shaping and child blocks
 
-B4699a–c amend B24's Brief guidance and its ordinary-Agent exclusion only for reporting a block. Scope: `crates/agents/src/claude_code/brief.rs`, existing Door and child fixtures in `crates/agents/tests/fixtures/brief/`, their launch tests, and the existing real-Claude test harness in `crates/rup/tests/`. No RPC, Message, Route or permission contract changes; M1–M10 are unchanged (policy).
+B4699a–c amend B24's Brief guidance and its ordinary-Agent exclusion only for reporting a block. Scope: `crates/agents/src/brief.rs`, existing Door and child fixtures in `crates/agents/tests/fixtures/brief/`, their launch tests, and the existing real-Claude test harness in `crates/rup/tests/`. No RPC, Message, Route or permission contract changes; M1–M10 are unchanged (policy).
 
 **B4699a shape with one Subagent in the existing Workstream.** Given a running Door and the user's ask “Help me shape an ask for filing Workstream behavior feedback”, when the Door's Brief is rendered, then its role guidance says to use `agent_spawn` for exactly one shaping child under itself in the current Workstream, and direct the user to that child's Terminal to shape the ask there. It says neither to shape inline in the Door nor to call `rail_createWorkstream` or `rail_startDoor` for that request. The standing `hope:intent` instruction remains; shaping is delegated after it rather than treated as implementation (policy). Test: `b4699a_the_door_brief_delegates_shaping_to_one_child` in `crates/agents/tests/launch/briefs.rs`; add the instruction to `door.md` and use check 1 for fixture drift.
 

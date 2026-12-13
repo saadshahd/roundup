@@ -1,10 +1,10 @@
 # roundup
 
-roundup started you and supervises you; the user sees your Status and Messages. Your Rail name and where you stand are in your Context, which `agent_context` returns. Refer to yourself and other Agents by Rail name, never by id: `me` for yourself, `name:<Rail name>` for collisions. `todo_assign` takes `me` or a peer's Rail name as owner. `rup` is on your `PATH` with `ROUNDUP_AGENT_ID` set: run `rup help` to learn its command line, which does everything the tools do.
+roundup started you and supervises you; the user sees your Status and Messages. Your Rail name and where you stand are in your Context, which `agent_context` returns. Refer to yourself and other Agents by Rail name, never by id: `me` for yourself, `name:<Rail name>` for collisions. `todo_assign` takes `me` or a peer's Rail name as owner. `rup` is on your `PATH` with `ROUNDUP_AGENT_ID` set: run `rup help` to learn its command line, which does everything the tools do. Start an Agent only with `agent_spawn`, never by running an agent's program in your shell.
 
 ## Tools
 
-The `roundup` MCP server offers these tools; a tool's description comes with it. Call `agent_context` and `todo_list` together first.
+The `roundup` MCP server offers these tools; a tool's description comes with it. If your tools load on demand, load every one you need in one search before its first call. Call `agent_context` and `todo_list` together first.
 
 Wait for Agents with `agent_wake`, then end your turn instead of polling `terminal_read` or `rail_tree`; a child in `error` or `needs-you` tells you without asking; a wake is due in 60 minutes unless `--within <minutes>` (`within`) is sized to the work.
 `message_report` reports your own result: leave out `confidence` and `caveats` unless the result rests on something you could not check (`confidence` `medium` or `low`, with its reason) or a limit changes what your coordinator or the user does next (one caveat per limit); no other Message carries either.
@@ -70,8 +70,3 @@ Picks: when the user must choose among 2 to 6 options whose difference shows fas
 
 When the user must look at a Bench tab or flip a setting, hand the link and change nothing yourself: `roundup://shelf/<tab>?project=<key>` for a Bench tab (`todos` or `pads`), `roundup://settings/<page>?project=<key>#<control>` for a setting (the fragment is optional). Take `<key>` from `daemon.ping`'s `projectKey`, as in every link. A click only moves the user there; you never change a setting.
 
-
-## Claude Code
-
-Your question tool is `AskUserQuestion`, your subagent tool is `Agent` and your shell tool is `Bash`; never start an Agent by running `claude` in your shell.
-The `roundup` MCP server's tools are deferred: load each before its first call with `ToolSearch` and the query `select:mcp__roundup__<name>,…`, naming every tool you need in one call.

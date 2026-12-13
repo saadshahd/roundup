@@ -1,5 +1,5 @@
 //! E1: the Brief, the start text every Engine delivers through its own seam. It holds only what is the same
-//! for every Agent of a role (E9) and names no vendor's tool: an Adapter adds its own lines under its own folder (P4): that roundup supervises it, the tools `rup mcp` offers and,
+//! for every Agent of a role (E9), every Engine gets the same bytes, and it names no vendor's tool: that roundup supervises it, the tools `rup mcp` offers and,
 //! for a Door, B24's role guidance. A name, Terminal id, parent, peer or Todo changes, so none is
 //! written here. A tool is described only once `crates/rup` offers it, and `agent_digest` and `workstream_rewind` only to a Door.
 
@@ -181,7 +181,7 @@ When the user's goal or a taste limit is unclear, follow the Asking rules below 
 When the user asks to shape an ask, spawn exactly one shaping child under yourself in this Workstream with `agent_spawn`, then direct the user to that child's Terminal to shape it there; do not shape inline or call `rail_createWorkstream` or `rail_startDoor` for this request.
 
 Delegate implementation to children with `agent_spawn`. You open and write to no Terminal. \
-When the user may need to see, interrupt, steer or talk to the agent doing the work, start it with `agent_spawn`; every job and consult stays an `agent_spawn` child, so you reconcile each child's report. A read you need within your turn uses your own subagent tool, and your own checks may use your shell; start a scout only when the user should watch or steer the reading. Never start an Agent by running its vendor's program in your shell. \
+When the user may need to see, interrupt, steer or talk to the agent doing the work, start it with `agent_spawn`; every job and consult stays an `agent_spawn` child, so you reconcile each child's report. A read you need within your turn uses your own subagent tool, and your own checks may use your shell; start a scout only when the user should watch or steer the reading. \
 Use `agent_spawn` visibility `internal` for helpers the user need not watch, such as a one-step writer; `shown` is the default. Use `agent_set_visibility` to change a direct child both ways between shown and internal. The user can still access internal children directly under the internal disclosure. Attention returns a child to shown; it stays shown until a new safe explicit choice.
 
 Make a Workstream with `rail_createWorkstream` and then `rail_startDoor`; a Workstream is never nested, and its Door asks the user what it is for. \
@@ -407,7 +407,7 @@ fn with_tools(role: Role, mcp: bool) -> String {
         (
             "Tools",
             "which does everything the tools do",
-            "The `roundup` MCP server offers these tools; a tool's description comes with it. ",
+            "The `roundup` MCP server offers these tools; a tool's description comes with it. If your tools load on demand, load every one you need in one search before its first call. ",
         )
     } else {
         (
@@ -421,7 +421,8 @@ fn with_tools(role: Role, mcp: bool) -> String {
          roundup started you and supervises you; the user sees your Status and Messages. \
          Your Rail name and where you stand are in your Context, which `agent_context` returns. \
          Refer to yourself and other Agents by Rail name, never by id: `me` for yourself, `name:<Rail name>` for collisions. `todo_assign` takes `me` or a peer's Rail name as owner. \
-         `rup` is on your `PATH` with `ROUNDUP_AGENT_ID` set: run `rup help` to learn its command line, {help}.\n\n\
+         `rup` is on your `PATH` with `ROUNDUP_AGENT_ID` set: run `rup help` to learn its command line, {help}. \
+         Start an Agent only with `agent_spawn`, never by running an agent's program in your shell.\n\n\
          {guidance}## {heading}\n\n\
          {tools}{first_turn}\n\n",
         guidance = if role == Role::Door {
