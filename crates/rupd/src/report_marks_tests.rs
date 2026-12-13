@@ -1,9 +1,6 @@
-//! MC20: a report's Mark.
-
 use super::*;
 use crate::tests::{ask, daemon_in};
 
-/// A Daemon whose Rail holds Agent 1, so its Signals apply.
 fn daemon_with_agent(dir: &Path) -> Daemon {
     let db = storage::connect(dir).unwrap();
     db.execute(
@@ -47,13 +44,11 @@ async fn mc20_a_repeated_report_is_acked_and_applied_once() {
     assert_eq!(mark(&daemon, "a1"), 7);
     let again = report(&daemon, "a1:7").await;
     assert_eq!(again["result"], json!({"ack": "a1:7"}));
-    // A lower seq is the same: acked and ignored.
     assert_eq!(
         report(&daemon, "a1:3").await["result"],
         json!({"ack": "a1:3"})
     );
     assert_eq!(mark(&daemon, "a1"), 7);
-    // A seq above the Mark applies even when it skips, and a later one below is ignored.
     assert!(report(&daemon, "a1:9").await.get("error").is_none());
     assert_eq!(
         report(&daemon, "a1:8").await["result"],
@@ -123,7 +118,6 @@ async fn ms2_the_mark_is_read_once_per_agent_and_written_on_advance() {
         let reply = report(&daemon, &format!("a1:{n}")).await;
         assert!(reply.get("error").is_none(), "{reply}");
     }
-    // One read on the first report, then one write for each of the 100 applied.
     assert_eq!(opens(), 101);
     assert_eq!(mark(&daemon, "a1"), 100);
     assert_eq!(
@@ -137,7 +131,6 @@ async fn ms2_the_mark_is_read_once_per_agent_and_written_on_advance() {
 async fn mc20_a_failed_apply_does_not_advance_the_mark() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = daemon_in(dir.path());
-    // Agent "nobody" is not on the Rail, so the apply errors.
     let failed = ask(
         &daemon,
         &json!({"jsonrpc":"2.0","id":1,"method":"agent.signal","params":{
@@ -149,7 +142,6 @@ async fn mc20_a_failed_apply_does_not_advance_the_mark() {
     assert_eq!(mark(&daemon, "nobody"), 0);
 }
 
-/// MC20b: a Mark write that cannot finish, as a death between the apply and the Mark leaves it.
 const MARK_WRITE_FAILS: &str = "CREATE TRIGGER mc20b_full BEFORE INSERT ON report_marks BEGIN SELECT RAISE(ABORT, 'disk full'); END";
 
 fn announced(events: &mut rpc::Live) -> Vec<contracts::EventData> {

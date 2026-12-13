@@ -185,7 +185,6 @@ pub(crate) fn write_relay(db: &rusqlite::Connection, relay: &str) -> rusqlite::R
     Ok(())
 }
 
-/// MS2: how many connections `blocking` opened per database path, for a test to count.
 #[cfg(test)]
 pub(crate) static OPENS: parking_lot::Mutex<std::collections::BTreeMap<PathBuf, usize>> =
     parking_lot::Mutex::new(std::collections::BTreeMap::new());

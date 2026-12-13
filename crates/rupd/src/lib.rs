@@ -160,7 +160,6 @@ pub struct Daemon {
     context: Arc<context_handoff::ContextWatch>,
     /// MC20: one report of an Agent is checked, applied and marked at a time, so a repeat never races
     /// its twin; another Agent's report never waits for it.
-    /// MC20, MS2: one gate per Agent holding its Mark, `None` until the first report reads it.
     reports:
         parking_lot::Mutex<std::collections::HashMap<String, Arc<tokio::sync::Mutex<Option<u64>>>>>,
     /// A3196: what the Workstream Queue remembers between passes.

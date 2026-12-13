@@ -1,7 +1,6 @@
 use super::*;
 
 impl Rail {
-    /// U7946b: Rail id to the cause of its first prompt's delivery, for each one that did not land.
     pub(crate) fn undelivered_prompts(&self) -> Result<Vec<(String, String)>, StoreError> {
         let rev = self.undelivered_rev.load(Ordering::Acquire);
         if let Some((at, rows)) = &*self.undelivered_cache.borrow()
@@ -27,7 +26,6 @@ impl Rail {
         Ok(rows)
     }
 
-    /// R8883a: count one more write try of `delivery` and return how many it has had.
     pub(crate) fn note_instruction_try(&mut self, delivery: &str) -> Result<u32, StoreError> {
         self.db.execute(
             "UPDATE instruction_deliveries SET tries=tries+1 WHERE id=?",
@@ -40,8 +38,6 @@ impl Rail {
         )?)
     }
 
-    /// R8883a: every first delivery still `prepared` after a refused write, as Rail id, Attempt and
-    /// text, for a reopen to write again.
     pub(crate) fn retrying_first_instructions(
         &self,
     ) -> Result<Vec<(String, String, String)>, StoreError> {
@@ -55,7 +51,6 @@ impl Rail {
         Ok(rows)
     }
 
-    /// R8883b: the delivery is `refused` with `cause`, which `undelivered_prompts` reads.
     pub(crate) fn refuse_instruction(
         &mut self,
         delivery: &str,
