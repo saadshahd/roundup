@@ -25,7 +25,6 @@ it("u5984g_a_released_renderer_zeroes_its_own_canvases_and_leaves_the_shared_atl
   const page = document.createElement("canvas");
   screen.width = 800; screen.height = 600; page.width = 2048; page.height = 2048;
   const { fake } = addon();
-  // xterm's dispose loses the WebGL context, after which WebKit ignores a resize and keeps the drawing buffers.
   const sizeAtDispose = vi.mocked(fake.dispose).mockImplementation(() => [screen.width, screen.height]);
 
   releaseWebgl({ element }, fake);
