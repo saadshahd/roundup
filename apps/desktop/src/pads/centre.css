@@ -20,7 +20,7 @@
 
 .pad-centre .pad-head-row::after { inline-size: 0; }
 .pad-centre .pad-head { block-size: auto; }
-.pad-centre .pad-head-row { block-size: calc(var(--space-6) + var(--space-2)); }
+.pad-centre .pad-head-row { min-block-size: calc(var(--space-6) + var(--space-2)); }
 
 .pad-back {
   align-self: flex-start;
