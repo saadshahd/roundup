@@ -175,10 +175,12 @@ pub(super) fn launch_with(
     let mut argv = vec![
         program.to_string_lossy().into_owned(),
         cwd.to_string_lossy().into_owned(),
-        // OpenCode 2.x otherwise talks to a shared background service that never sees this launch's
-        // `OPENCODE_CONFIG_CONTENT`, so the MCP server and the plugin would not load.
-        "--standalone".to_owned(),
     ];
+    // OpenCode 2.x otherwise talks to a shared background service that never sees this launch's
+    // `OPENCODE_CONFIG_CONTENT`, so the MCP server and the plugin would not load; 1.x rejects the flag.
+    if major_version(&program).is_some_and(|major| major >= 2) {
+        argv.push("--standalone".to_owned());
+    }
     if let Some(prompt) = request.prompt {
         argv.extend(["--prompt".to_owned(), prompt.to_owned()]);
     }
@@ -201,6 +203,40 @@ pub(super) fn launch_with(
         );
     }
     Ok((argv, env))
+}
+
+/// OA8: the major version the binary's `--version` prints, `None` when it fails, hangs or prints
+/// nothing parsable.
+fn major_version(program: &Path) -> Option<u32> {
+    let mut child = std::process::Command::new(program)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
+    text.trim()
+        .trim_start_matches('v')
+        .split('.')
+        .next()?
+        .parse()
+        .ok()
 }
 
 /// A9254c: zero-dependency OpenCode plugin that pipes each first user prompt to `rup signal` so
