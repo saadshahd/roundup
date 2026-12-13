@@ -8,16 +8,12 @@ import type { AppSeam } from "../app/seam";
 import { createLate } from "./late";
 import { reachKey, watchTurns, type Reach } from "./owned";
 
-/** U7683b: the one language the App never traces by itself: Rust starts only on Trace (the owner's decision 7). */
 const MANUAL = "rust";
 
-/** U7683c: one language's finished trace. */
 export type Done = Extract<CallPathsAnswer, { state: "done" }>;
 
-/** U7683f: what a language's trace ended as. */
 type Result = { kind: "done"; answer: Done } | { kind: "noServer" } | { kind: "failed"; cause: string };
 
-/** U7683f: the line a language shows, with the button it offers, if any. */
 export type Line = { language: string; files: number; state: "tracing" | "untraced" | "noServer" | "failed" | "dim"; cause: string | undefined; action: "trace" | "retry" | undefined };
 
 const NO_SERVER: Result = { kind: "noServer" };
@@ -34,11 +30,6 @@ const resultOf = (answer: CallPaths): Result => {
   return answer.state === "noServer" ? NO_SERVER : { kind: "failed", cause: answer.cause.detail };
 };
 
-/**
- * U7683b: the call paths of the open comparison. The lookup and each language's trace are `agent.callPaths`: once the listing is ready the lookup asks, every language but Rust traces, and Rust traces on `trace`.
- * A new `at` or `reset` (the merge base moved) ends what ran: its answers are dropped, since the Daemon cannot be stopped, and the lookup asks again.
- * A write of the Agent dims every finished language until it is traced again, and a turn's end traces a dimmed language once, never Rust.
- */
 export const createCallPaths = (input: { app: AppSeam; events: Events; id: string; at: () => Reach | null; ready: () => boolean }) => {
   const [rows, setRows] = createSignal<readonly LanguageRow[]>([]);
   const [results, setResults] = createSignal<ReadonlyMap<string, Result>>(new Map());
@@ -53,7 +44,6 @@ export const createCallPaths = (input: { app: AppSeam; events: Events; id: strin
     setResults(before => new Map(before).set(language, result));
   };
 
-  /** One `agent.callPaths` request; its answer counts only while the comparison is the one it was asked for. */
   const ask = async (language: string | undefined) => {
     const at = untrack(input.at);
     const mine = generation;
@@ -113,7 +103,6 @@ export const createCallPaths = (input: { app: AppSeam; events: Events; id: strin
     void start();
   };
 
-  // The lookup asks once for a comparison, when its listing is ready; another `to` is another comparison.
   createEffect(() => ({ ready: input.ready(), to: reachKey(input.at()) }), ({ ready, to }) => {
     if (to !== current) {
       current = to;
@@ -145,10 +134,8 @@ export const createCallPaths = (input: { app: AppSeam; events: Events; id: strin
     return stale().has(row.language) ? [lineOf(row, "dim", row.language === MANUAL ? "trace" : undefined)] : [];
   }));
 
-  /** The finished traces, whose symbols the Logic lens lists. */
   const done = createMemo(() => [...results().values()].flatMap(result => result.kind === "done" ? [result.answer] : []));
 
-  /** The finished traces a write has dimmed. */
   const dim = createMemo(() => [...results()].flatMap(([language, result]) => result.kind === "done" && stale().has(language) ? [result.answer] : []));
 
   return {
@@ -158,7 +145,6 @@ export const createCallPaths = (input: { app: AppSeam; events: Events; id: strin
     failed: () => lookup()?.failed,
     trace: (language: string) => void trace(language),
     retry: restart,
-    /** The merge base moved and the listing is fresh: what ran is dropped and the lookup asks again. */
     reset: () => {
       clear();
       begun = false;

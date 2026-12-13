@@ -1,5 +1,3 @@
-//! IC8900d: with no paired phone and no running CI step, neither reads the Rail, the `tap` or
-//! `commands`. The phone half and the CI step's signal wake wait on `rail.changed` (#8881).
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::time::Duration;

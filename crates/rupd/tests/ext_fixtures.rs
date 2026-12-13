@@ -1,9 +1,3 @@
-//! EP11, EP18: every folder of `tests/extensions/` is an Extension written against the interface,
-//! run on a real `rupd` as a case named by its manifest `name`. A folder's name ends in the first
-//! six hex digits of the SHA-256 of its content, so a fixture is never edited in place.
-//!
-//! The content's bytes are, for each file under the folder in the byte order of its path relative
-//! to the folder (`/` separated): the path, a zero byte, the file's bytes, a zero byte.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -38,7 +32,6 @@ fn files(dir: &Path, base: &Path, into: &mut Vec<(String, PathBuf)>) {
     }
 }
 
-/// The first six hex digits of the SHA-256 of the folder's content.
 fn hash6(folder: &Path) -> String {
     let mut listed = Vec::new();
     files(folder, folder, &mut listed);
@@ -53,7 +46,6 @@ fn hash6(folder: &Path) -> String {
     hex::encode(sha.finalize())[..6].to_owned()
 }
 
-/// Each fixture folder whose name does not end in its content's hash, as `folder: expected`.
 fn mismatches(root: &Path) -> Vec<String> {
     let mut wrong = Vec::new();
     for entry in std::fs::read_dir(root).unwrap() {
@@ -80,8 +72,6 @@ struct Fx {
 }
 
 impl Fx {
-    /// A `rupd` started as the App starts it, whose Extensions folder holds the fixture `folder`
-    /// under the name `ext`.
     async fn start(folder: &Path, ext: &str) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
@@ -138,7 +128,6 @@ impl Fx {
         client
     }
 
-    /// The panel `ext` shows once its render is not `after`.
     async fn panel_after(&self, client: &Client, ext: &str, after: Option<&str>) -> Value {
         let mut tick = tokio::time::interval(Duration::from_millis(25));
         for _ in 0..600 {
@@ -162,7 +151,6 @@ fn text_of(read: &Value, id: &str) -> String {
         .to_owned()
 }
 
-/// Runs the echo fixture: approved for `panel`, it shows a panel, takes a click and shows the next.
 async fn run_echo(folder: &Path) {
     let name = manifest_name(folder);
     let fx = Fx::start(folder, "echo").await;
@@ -197,8 +185,6 @@ async fn run_echo(folder: &Path) {
     assert_eq!(text_of(&next, "echoed"), r#"echo.again {"name":"ada"}"#);
 }
 
-/// Runs the catalogue fixture: the panel of all nine kinds is shown and its default button's click
-/// reaches the Extension with the stored action and args.
 async fn run_catalogue(folder: &Path) {
     let name = manifest_name(folder);
     let fx = Fx::start(folder, "catalogue").await;
@@ -283,8 +269,6 @@ async fn ep11_echo() {
     }
 }
 
-/// Runs the second fixture: its panel holds an `input`, and a click's value for it comes back in
-/// `inputs` and is shown on the next panel.
 async fn run_second(folder: &Path) {
     let name = manifest_name(folder);
     let fx = Fx::start(folder, "second").await;

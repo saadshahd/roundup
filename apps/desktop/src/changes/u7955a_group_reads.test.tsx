@@ -25,7 +25,6 @@ it("u7955a_changes_reads_send_the_open_group_and_logic_traces", async () => {
     app.handlers["agent.changedFiles"] = () => OWNED.groups[0] ?? { files: [] };
   });
 
-  // The Daemon refuses a read with no `group` for Agent `a`, which has no Worktree; the fake does the same.
   const sent = (method: string) => app.calls.filter(call => call.method === method).map(call => call.params);
 
   fireEvent.click(await within(rowOf("a")).findByRole("button", { name: "1 changed file" }));

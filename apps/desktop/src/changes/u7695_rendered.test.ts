@@ -18,12 +18,10 @@ const file = (path: string): ChangedFile => ({ path, status: "modified", line: 1
 
 const text = (revision: string, body: string) => ({ kind: "text", revision, text: body }) as const;
 
-// Lines 6 and 22 change in every file: the first sits in the first function of a file, the second in the second.
 const body = (tag: string) => Array.from({ length: 30 }, (_, n) => "  const value" + n + " = " + n + (n === 5 || n === 21 ? tag : "") + ";").join("\n") + "\n";
 
 const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", status: "modified", old: text("o", body("")), new: text("n", body(" + 1")) };
 
-// The 14-module fixture of U7679f, and the files the flows below name.
 const FOURTEEN = Array.from({ length: 14 }, (_, n) => file("crates/module-" + String(n + 1).padStart(2, "0") + "/src/lib.rs"));
 
 const FLOW_FILES = ["apps/a/src/run.ts", "apps/a/src/load.ts", "apps/a/src/types.ts", "crates/b/src/lib.rs"].map(file);
@@ -53,7 +51,6 @@ const LENS = (lens: string, checked = "") => "!!document.querySelector('.changes
 
 const ITEM = (name: string) => ".changes-side [data-row=\"module\"][data-key=\"m:" + name + "\"]";
 
-// U7695d: `just capture U7695d` writes each state at 1512 by 950 and at the centre's 388 px minimum, dark, over the U26 harness; the design critic judges layout and looks.
 it("u7695d_the_logic_lists_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7695d");
 
@@ -77,7 +74,6 @@ it("u7695d_the_logic_lists_are_captured_for_the_critic", async () => {
 
   const until = (expression: string) => browser("wait", "--fn", expression);
 
-  /** The Daemon answers with the listing of the Tree target, each file's comparison and each trace. */
   const serve = () => {
     const files = [...FOURTEEN, ...FLOW_FILES];
     const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files }];
@@ -114,14 +110,12 @@ it("u7695d_the_logic_lists_are_captured_for_the_critic", async () => {
     shots.push({ name, checks });
   };
 
-  /** The Changes view over the Tree target, opened in the Logic lens: the Daemon answers first, then the icon opens the view. */
   const opened = async (wide: boolean) => {
     await serve();
     await until("!!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side [data-row=\"module\"]')");
 
-    // The width that leaves the view the centre's minimum: the wide window less what the view has over it.
     const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
 
     if (!wide) await browser("set", "viewport", String(SIZE.wide - Math.max(0, Math.floor(view) - SIZE.centre)), String(SIZE.height));
@@ -139,7 +133,6 @@ it("u7695d_the_logic_lists_are_captured_for_the_critic", async () => {
   const lanes = [{ name: "dark-wide", wide: true }, { name: "dark-centre", wide: false }];
 
   try {
-    // Each state is a session of its own: a page that opened the view four times stops answering, and after `set viewport` this Chrome loads no further page in the session.
     for (const each of lanes) {
       for (const state of states) {
         lane = each.name;

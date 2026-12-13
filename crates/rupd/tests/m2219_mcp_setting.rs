@@ -1,4 +1,3 @@
-//! M2219: the MCP setting a Project holds, and how `ROUNDUP_MCP` overrides it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -43,7 +42,6 @@ async fn m2219_the_setting_resolves_from_the_environment_then_the_project() {
         }
         seen.push(on(&client).await);
     }
-    // The value survived the Daemon restart.
     assert_eq!(seen, [false, false]);
 
     let off = Some(OsStr::new("off"));

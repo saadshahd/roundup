@@ -1,4 +1,3 @@
-//! PU1: an Agent's pickup note is one Pad it names `note-<id>`, asked for in one message.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -1,5 +1,3 @@
-//! Route ownership checks, persistence and change events.
-
 use super::*;
 
 impl Messages {
@@ -33,7 +31,6 @@ impl Messages {
         };
         {
             let store = self.store()?;
-            // M14: a Route the user or an Extension set is never overridden by an Agent (B5).
             if by_agent
                 && store.get_route(&p.from, &p.to)?.is_some()
                 && !store.route_set_by_agent(&p.from, &p.to)?

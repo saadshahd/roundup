@@ -1,5 +1,3 @@
-//! B5641: the Rail, Todos, Pads, Touches and Messages of a digest as event-local columns.
-
 use std::collections::HashMap;
 
 use contracts::ActorKind;
@@ -8,8 +6,6 @@ use contracts::message::Message;
 
 use super::{Sources, cost, is_agent};
 
-/// B5641: event-local columns replace the multiplied joins measured by the cost observer.
-/// Payloads remain borrowed; no index survives the supplied Sources.
 pub(super) struct Projection<'a> {
     pub(super) message_text: Vec<&'a Message>,
     pub(super) nodes: Vec<&'a RailNode>,
@@ -21,7 +17,6 @@ pub(super) struct Projection<'a> {
     pub(super) pad_times: Vec<i64>,
     pub(super) writers: Vec<(usize, usize)>,
     pub(super) messages: HashMap<(usize, &'a str), (u32, usize)>,
-    // The greatest question time answers any turn-start lower bound, across all recipients.
     pub(super) questions: Vec<Option<i64>>,
     pub(super) completed: Vec<Option<&'a (String, i64, i64, String)>>,
     pub(super) undelivered: HashMap<&'a str, &'a str>,
@@ -93,7 +88,6 @@ impl<'a> Projection<'a> {
         }
         writers.sort_unstable();
         writers.dedup();
-        // Pad index breaks timestamp ties in supplied Pad order, including the newest-four cut.
         writers.sort_unstable_by_key(|&(writer, pad)| (writer, pad_times.get(pad).copied(), pad));
         let mut messages: HashMap<(usize, &str), (u32, usize)> = HashMap::new();
         let mut message_text = Vec::new();

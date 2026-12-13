@@ -1,4 +1,3 @@
-//! A4452c: saved Mode prompts through the existing Agent test harness.
 use super::{child_run::Run, door_terminals::recorded_bytes, idle::idle};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
@@ -38,7 +37,6 @@ async fn restart(run: &mut Run, request: &str) -> Result<Value, rpc::RpcError> {
 async fn u4547d_restart_uses_the_saved_prompt_and_preserves_contents() {
     let prompt = "  /compose exact words\nKeep spacing  ";
     let mut run = mode(prompt).await;
-    // A Mode's children are the Agents it starts itself (U4547a); the user nests none under it.
     let mode_agent = rpc::Client::connect(&run.daemon.socket).await.unwrap();
     mode_agent
         .request(
@@ -110,7 +108,6 @@ async fn u4547d_restart_uses_the_saved_prompt_and_preserves_contents() {
     let mut row = todo.clone();
     row.as_object_mut().unwrap().remove("body");
     let todos = run.user.request("todo.list", ()).await.unwrap();
-    // SH2: the restart's own Changes move the Revision; the contents are what it preserves.
     row["revision"] = todos[0]["revision"].clone();
     assert!(todos.as_array().unwrap().contains(&row));
     let pads = run.user.request("pad.list", ()).await.unwrap();
@@ -151,12 +148,10 @@ async fn u4547d_restart_uses_the_saved_prompt_and_preserves_contents() {
     run.finish().await;
 }
 
-/// U7191a: a Mode's Restart is `agent.resume`: it starts a new run on the conversation and types no saved prompt.
 #[tokio::test]
 async fn a7498a_an_extra_enter_cannot_repeat_a_landed_prompt() {
     let run = mode("Only once").await;
     assert_eq!(recorded_bytes(&run).await, typed("Only once"));
-    // The fake submits nothing when Enter reaches an empty input line.
     run.user
         .request(
             "terminal.write",
@@ -415,8 +410,6 @@ async fn a4665_failed_start_retries_same_request() {
     }
 }
 
-/// A7494a: the root Mode `run.child` starts a nested Mode; `run` then points at the nested Mode.
-/// Returns the starter's id and its connection.
 async fn nested(run: &mut Run, prompt: &str) -> (String, rpc::Client) {
     let starter = run.child.clone();
     let agent = rpc::Client::connect(&run.daemon.socket).await.unwrap();
@@ -498,7 +491,6 @@ async fn a7494a_a_nested_mode_is_refused_where_a_mode_may_not_nest() {
     let mut run = mode("Planner words").await;
     let (starter, agent) = nested(&mut run, "First").await;
     let nested_id = run.child.clone();
-    // What a refusal could add: each row's identity and saved Mode record, not live Agent status.
     let rows = || async {
         let tree = run.user.request("rail.tree", ()).await.unwrap();
         tree.as_array()
@@ -511,7 +503,6 @@ async fn a7494a_a_nested_mode_is_refused_where_a_mode_may_not_nest() {
             .collect::<Vec<_>>()
     };
     let cwd = run.dir.path();
-    // A nested Mode, a Subagent under the starter and a Workstream's Door each call `mode`.
     let subagent = agent
         .request(
             "agent.spawn",
@@ -612,7 +603,6 @@ async fn a7494b_its_parent_gets_no_question_or_digest_push_from_it() {
         .request("message.list", json!({"to":starter}))
         .await
         .unwrap();
-    // The nested Mode asks through its own prompt; its Status turns `needs-you`.
     run.user
         .request(
             "agent.signal",
@@ -632,7 +622,6 @@ async fn a7494b_its_parent_gets_no_question_or_digest_push_from_it() {
         .request("message.list", json!({"to":starter}))
         .await
         .unwrap();
-    // B43's attention note would add an entry from the Daemon.
     assert_eq!(inbox, before);
 }
 
@@ -764,7 +753,6 @@ fn project_db(run: &Run) -> std::path::PathBuf {
         .expect("the Project database")
 }
 
-/// Fail one Restart on the missing program.
 async fn fail_start(run: &mut Run, key: &str) {
     let fake = run.dir.path().join("claude");
     std::fs::rename(&fake, fake.with_extension("disabled")).unwrap();
@@ -783,7 +771,6 @@ fn open_holds(run: &Run) -> i64 {
         .unwrap()
 }
 
-/// Leave a hold under `killed-1` by a typing failure whose outcome is unknown.
 async fn leave_hold(run: &mut Run) {
     std::fs::write(run.dir.path().join("input-gate"), "flush").unwrap();
     assert!(restart(run, "killed-1").await.is_err());

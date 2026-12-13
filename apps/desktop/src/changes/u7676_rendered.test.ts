@@ -18,13 +18,11 @@ const READY = "!!document.querySelector('diffs-container')?.shadowRoot?.querySel
 
 const said = (words: string) => `document.body.textContent.includes(${JSON.stringify(words)})`;
 
-/** The words in the diff, whether Pierre draws them in its shadow root or slots them in. */
 
 const FOCUS_DIFF = "(() => { document.querySelector('.diff-content').focus(); return true; })()";
 
 const SIDEWAYS = "(() => { const view = document.querySelector('.changes-view'); const page = document.scrollingElement; return view.scrollWidth <= view.clientWidth && page.scrollWidth <= page.clientWidth; })()";
 
-// U7676e: `just capture U7676e` writes each state at 1512 by 950, dark, over the U26 harness; the design critic judges layout and looks.
 it("u7676e_the_notes_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7676e");
 
@@ -50,7 +48,6 @@ it("u7676e_the_notes_are_captured_for_the_critic", async () => {
 
   const shots: { name: string; checks: Checks }[] = [];
 
-  /** Waits for `ready`, then writes `<name>.png` and its Checks. */
   const shot = async (name: string, ready: string) => {
     await until(ready);
     mkdirSync(directory, { recursive: true });
@@ -62,18 +59,15 @@ it("u7676e_the_notes_are_captured_for_the_critic", async () => {
     shots.push({ name, checks });
   };
 
-  /** A fresh page of the harness (`query` after its path), the Changes view open on its first file. */
   const opened = async (query = "") => {
     await browser("open", new URL(`/src/changes/u2540.html${query}`, server.resolvedUrls.local[0] ?? "").href);
     await until("!!window.__fake && !!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
-    // U7679c: the view opens on the Overview and reads no file; this step chooses the first module, as a user does.
     await until("!!document.querySelector('.changes-side [data-row=\"module\"]')");
     await browser("click", '.changes-side [data-row="module"]');
     await until(READY);
   };
 
-  /** U7676b: N on the focused diff starts a note at the selection. */
   const startNote = async () => {
     await read(FOCUS_DIFF);
     await browser("press", "n");
@@ -121,18 +115,15 @@ it("u7676e_the_notes_are_captured_for_the_critic", async () => {
     await opened("?restore");
     await shot("note-restored", said(copy.notesKept(2)));
 
-    // The dense fixture: 100 notes over a 10,000-line diff, the batch list open; the view never scrolls sideways.
     await opened("?dense");
     await until(said(copy.noteCount(100)));
     await read(`(() => { [...document.querySelectorAll('.note-batch button')].find(button => button.textContent === ${JSON.stringify(copy.noteCount(100))}).click(); return true; })()`);
     await shot("note-dense", "!!document.querySelector('[aria-label=Notes]')");
-    // U7676e: the dense view's sideways scroll is evidence for the critic, never an assertion (rule 10).
     writeFileSync(join(directory, "note-dense.sideways.json"), JSON.stringify({ fits: await read<boolean>(SIDEWAYS) }));
   } finally {
     try { await browser("close"); }
     finally { rmSync(profile, { recursive: true, force: true }); await server.close(); }
   }
 
-  // D2, D5 and D6 hold on every state (U7676e); every capture is written before one fails the run.
   expect(shots.flatMap(each => [each.checks.D2, each.checks.D5, each.checks.D6].some(check => check.status !== "pass") ? [each.name] : [])).toEqual([]);
 }, 540_000);

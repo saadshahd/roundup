@@ -1,6 +1,3 @@
-//! U3078e/f: one accepted decision to continue unfinished work, written in the same transaction
-//! as its successor Message, so either both exist with the ids they were given or neither does.
-//! Which actions are eligible is the Daemon's to decide; this module only commits what it decided.
 use crate::Error;
 use contracts::Actor;
 use contracts::message::{Message, MessageKind};
@@ -10,7 +7,6 @@ use rusqlite::{OptionalExtension, params};
 use crate::store::Store;
 use crate::{Messages, SendParams};
 
-/// Shared by standalone Message migrations; the Project sequence holds the same text.
 #[doc(hidden)]
 pub const SCHEMA: &str = "
 CREATE TABLE continuation_decisions (
@@ -27,21 +23,15 @@ CREATE TABLE continuation_actions (
     decision TEXT NOT NULL REFERENCES continuation_decisions(id)
 );";
 
-/// One decision to accept: `body` goes to `agent` as a Message from the Daemon.
 pub struct Continue {
     pub agent: String,
-    /// The client's retry key, scoped to `agent`.
     pub request: String,
-    /// What the client asked for; the same request with other bytes is refused.
     pub payload: String,
-    /// Identities of the unfinished actions this decision accepts, each at most once ever.
     pub actions: Vec<String>,
     pub body: String,
-    /// The reconciled facts the decision was accepted on, kept as written.
     pub evidence: String,
 }
 
-/// A decision as stored.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub id: String,
@@ -52,7 +42,6 @@ pub struct Choice {
     pub evidence: String,
 }
 
-/// Where an action was already accepted: by a decision.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Covered {
     pub decision: String,
@@ -105,7 +94,6 @@ impl Store {
         Ok(Some(decision))
     }
 
-    /// The decision a retried request names; a request with other bytes is refused.
     fn requested(
         &self,
         agent: &str,
@@ -142,8 +130,6 @@ impl Store {
         )
     }
 
-    /// The decision that already accepts every action of `c`, whether by this request, an earlier
-    /// one; `None` when some action is still unaccepted.
     pub(crate) fn accepted(&self, c: &Continue) -> Result<Option<Choice>, Error> {
         if let Some(decision) = self.requested(&c.agent, &c.request, &c.payload)? {
             return Ok(Some(decision));
@@ -195,10 +181,6 @@ impl Store {
 }
 
 impl Messages {
-    /// In one write, accepts the decision and creates its successor Message under the same delivery
-    /// rules as any Message from the Daemon. A retry, a fresh request id for an accepted action, a
-    /// concurrent observer of the same action all return the first decision
-    /// and its Message; nothing more is sent.
     pub async fn continue_work(&self, c: Continue) -> Result<(Choice, Message), Error> {
         if c.actions.is_empty() {
             return Err(Error::conflict("there is no unfinished action to accept"));
@@ -229,12 +211,10 @@ impl Messages {
             .await;
         let message = match sent {
             Ok(message) => message,
-            // A concurrent observer may have accepted the same action first.
             Err(error) => {
                 return self.accepted_now(&c)?.ok_or(error);
             }
         };
-        // After the commit: a failure here is a lost reply, and a retry returns this decision.
         (self.inner.fault)("continuation_reply")?;
         let first = c
             .actions
@@ -258,7 +238,6 @@ impl Messages {
         Ok(Some((decision, message)))
     }
 
-    /// The decision a retried `request` names, with its Message; other bytes under it are refused.
     pub fn requested_decision(
         &self,
         agent: &str,
@@ -275,7 +254,6 @@ impl Messages {
         Ok(Some((decision, message)))
     }
 
-    /// The Messages made by accepted decisions for `agent`.
     pub fn continuation_messages(&self, agent: &str) -> Result<Vec<u32>, Error> {
         self.store()?
             .db
@@ -286,12 +264,10 @@ impl Messages {
             .map_err(Error::internal)
     }
 
-    /// Where `action` was already accepted, if anywhere.
     pub fn continuation_of(&self, action: &str) -> Result<Option<Covered>, Error> {
         self.store()?.covered(action)
     }
 
-    /// The decision that accepted `action` and the Message it made.
     pub fn decision_of(&self, action: &str) -> Result<Option<(Choice, Message)>, Error> {
         let store = self.store()?;
         let Some(decision) = store.decision_of(action)? else {

@@ -1,8 +1,3 @@
-//! DCL1, U6248a: a pending Message the inbox could not take, or that no receipt followed after
-//! four writes while its receiver was eligible, is a delivery failure the Rows can show. A Message
-//! the send path holds by its own rules is never one. The receipt clock starts at the inbox
-//! write and backs off exponentially with jitter (30 s, 1, 2, 4 min, then every 8 min).
-
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
@@ -10,21 +5,17 @@ use backon::{BackoffBuilder, ExponentialBuilder};
 
 use super::*;
 
-/// Writes that must miss their receipt before the line shows.
 const SHOWN_AFTER_MISSES: u32 = 4;
-/// How long after a Rail read failed the sweep reads it again.
 const READ_RETRY_MS: i64 = 5_000;
 
 pub(crate) const UNREADABLE: &str = "transcript unreadable";
 pub(crate) const WRITE_FAILED: &str = "inbox write failed";
 pub(crate) const NO_RECEIPT: &str = "no receipt after four writes";
-/// U6260a: why the send path keeps a Message; a waiting Message is never a delivery failure.
 pub(crate) const AWAITING_INPUT: &str = "held until the user's first input in this Attempt";
 pub(crate) const INBOX_NOT_READY: &str = "held until the receiver's inbox is ready";
 pub(crate) const RECEIVER_BUSY: &str = "the receiver is busy; written when it is idle";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
 
-/// The one waiting predicate: why the send path keeps a Message `pending` instead of writing it.
 pub(crate) fn waiting_reason(
     admitted: bool,
     inbox: contracts::agent::Inbox,
@@ -38,7 +29,6 @@ pub(crate) fn waiting_reason(
     }
 }
 
-/// Records why `ids` are waiting, or clears them when `reason` is `None`.
 pub(crate) fn hold(inner: &Inner, ids: &[u32], reason: Option<&'static str>) {
     let mut waiting = lock(&inner.waiting);
     for id in ids {
@@ -49,8 +39,6 @@ pub(crate) fn hold(inner: &Inner, ids: &[u32], reason: Option<&'static str>) {
     }
 }
 
-/// Forgets the reason of every Message that left `pending`, however it left (written, refused,
-/// dropped or stale), so the map never outgrows the queue.
 pub(crate) fn forget_settled(inner: &Inner) -> Result<(), Error> {
     let pending: HashSet<u32> = lock(&inner.store)
         .pending_all()?
@@ -61,7 +49,6 @@ pub(crate) fn forget_settled(inner: &Inner) -> Result<(), Error> {
     Ok(())
 }
 
-/// `message` as its sender reads it: a `pending` Message carries the reason it waits.
 pub(crate) fn with_waiting(inner: &Inner, mut message: Message) -> Message {
     if message.status == MessageStatus::Pending {
         message.waiting = lock(&inner.waiting)
@@ -71,17 +58,12 @@ pub(crate) fn with_waiting(inner: &Inner, mut message: Message) -> Message {
     message
 }
 
-/// Each receiver's current cause, and since when it has been eligible with Messages waiting.
 pub(crate) struct Failures {
     cause: HashMap<String, &'static str>,
     since: HashMap<String, i64>,
-    /// Receivers this process has judged: busy time resets their clock, a first sight does not.
     seen: HashSet<String>,
-    /// Receivers whose inbox write this process made and no receipt has matched yet.
     written: HashSet<String>,
-    /// Writes of each receiver that missed their receipt.
     misses: HashMap<String, u32>,
-    /// Jitter on the redelivery schedule, off under test unless a test seeds it.
     pub(crate) jitter: Option<u64>,
 }
 
@@ -104,7 +86,6 @@ impl Default for Failures {
 }
 
 impl Failures {
-    /// Receipts matched every pending Message of `agent`: its failure is repaired.
     fn forget(&mut self, agent: &str) {
         self.cause.remove(agent);
         self.since.remove(agent);
@@ -113,7 +94,6 @@ impl Failures {
         self.misses.remove(agent);
     }
 
-    /// `forget` for every receiver not in `waiting`.
     fn retain_waiting(&mut self, waiting: &[String]) {
         let gone: Vec<String> = (self.cause.keys().chain(self.since.keys()))
             .chain(self.seen.iter().chain(self.written.iter()))
@@ -126,7 +106,6 @@ impl Failures {
         }
     }
 
-    /// How long after its last write `agent` waits for a receipt before writing again.
     fn wait_ms(&self, agent: &str) -> i64 {
         let misses = self.misses.get(agent).copied().unwrap_or(0) as usize;
         let mut schedule = ExponentialBuilder::default()
@@ -146,7 +125,6 @@ impl Failures {
     }
 }
 
-/// The inbox took a write for `agent`: its receipt clock starts now.
 pub(crate) fn wrote(inner: &Inner, agent: &str) {
     let now = (inner.clock)();
     let mut failures = lock(&inner.failures);
@@ -154,8 +132,6 @@ pub(crate) fn wrote(inner: &Inner, agent: &str) {
     failures.written.insert(agent.to_owned());
 }
 
-/// The send path's own rules: whether the inbox takes this Message now (A5556a's first-input
-/// gate). The send and the sweep both decide through it, so a Message that waits on its target is never a failure.
 pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
     inner
         .inbox
@@ -167,7 +143,6 @@ pub(crate) fn record(inner: &Inner, agent: &str, cause: &'static str) {
     lock(&inner.failures).cause.insert(agent.to_owned(), cause);
 }
 
-/// Receipts matched every pending Message: the failure is repaired.
 pub(crate) fn settle(inner: &Inner, agent: &str) -> Result<(), Error> {
     let waiting = !lock(&inner.store).list_pending_to(agent)?.is_empty();
     if !waiting {
@@ -176,10 +151,6 @@ pub(crate) fn settle(inner: &Inner, agent: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// One reconciliation pass, without a new event: every eligible receiver whose Messages waited
-/// the schedule of its last write gets its cause shown and its original batch written again.
-/// Returns the moment the next pass is due (a receiver's next retry by its schedule), or `None`
-/// when only an event can change what a pass would do.
 pub(super) async fn sweep(inner: &Arc<Inner>) -> Option<i64> {
     let _busy = rpc::busy::pass("sweep");
     match try_sweep(inner).await {
@@ -191,7 +162,6 @@ pub(super) async fn sweep(inner: &Arc<Inner>) -> Option<i64> {
     }
 }
 
-/// A fact the sweep's decision reads has moved: its next pass reads the Rail again.
 pub(crate) fn rail_changed(inner: &Inner) {
     inner.work.notify_one();
     inner
@@ -199,7 +169,6 @@ pub(crate) fn rail_changed(inner: &Inner) {
         .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 }
 
-/// Counts each Rail event the listener reads, then hands it on.
 pub(crate) fn saw(
     inner: &Inner,
     event: Result<contracts::Event, tokio::sync::broadcast::error::RecvError>,
@@ -226,7 +195,6 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
     let changes = inner.rail_changes.load(std::sync::atomic::Ordering::SeqCst);
     let stamp = lock(&inner.store).pending_stamp()?;
     if *lock(&inner.sweep_quiet) == Some((changes, stamp)) {
-        // OC8721a: nothing the last pass read has changed, and no receiver was eligible then.
         return Ok(None);
     }
     *lock(&inner.sweep_quiet) = None;
@@ -236,7 +204,6 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
         return Ok(None);
     }
     let Ok(nodes) = delivery::load_rail_nodes(inner).await else {
-        // Eligibility cannot be established: show the read failure without waiting.
         for agent in &waiting {
             record(inner, agent, UNREADABLE);
         }
@@ -287,7 +254,6 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
                     false
                 }
             } else {
-                // Busy, stopped, or asking for a permission: that time does not count.
                 failures.since.remove(&agent);
                 false
             }
@@ -311,8 +277,6 @@ async fn try_sweep(inner: &Arc<Inner>) -> Result<Option<i64>, Error> {
     Ok(next)
 }
 
-/// A write that missed its receipt is written again under the same `msg_id`: its flight and
-/// written marks are forgotten, and its repeat check is skipped.
 fn rearm_written(inner: &Inner, agent: &str) -> Result<(), Error> {
     let store = lock(&inner.store);
     for message in store.list_pending_to(agent)? {
@@ -325,17 +289,14 @@ fn rearm_written(inner: &Inner, agent: &str) -> Result<(), Error> {
 }
 
 impl Messages {
-    /// DCL1a: one delivery pass for `agent` at once; a fault that persists keeps its cause and every pending Message.
     pub async fn retry_delivery(&self, agent: &str) {
         delivery::deliver_pending(&self.inner, agent).await;
     }
 
-    /// DCL1: every receiver whose Messages have not reached it, with its cause.
     pub fn delivery_failures(&self) -> std::collections::HashMap<String, &'static str> {
         lock(&self.inner.failures).cause.clone()
     }
 
-    /// DCL1: why Messages to `agent` have not reached it, or `None` when none is failing.
     pub fn delivery_failure(&self, agent: &str) -> Option<&'static str> {
         lock(&self.inner.failures).cause.get(agent).copied()
     }

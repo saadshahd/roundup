@@ -1,5 +1,3 @@
-// An Extension written against the panel interface: it shows a panel, takes a click and shows the
-// next one, with the click's action, arguments and inputs echoed back as text.
 const panel = (count, echoed) => ({
   root: "page",
   elements: {

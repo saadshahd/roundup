@@ -1,5 +1,3 @@
-//! A8646a, A8646b: `agent.checkReport` records on the child's node and sends a drifted verdict's
-//! note on the Message route, to the child alone, with no change to Status or the Rail.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 use std::sync::Arc;
 
@@ -109,7 +107,6 @@ impl Run {
 fn without_checks(mut tree: Value) -> Value {
     for node in tree.as_array_mut().unwrap() {
         let node = node.as_object_mut().unwrap();
-        // The child has no live Claude Code here, so a sent note makes its inbox read missing.
         node.remove("inbox");
     }
     tree
@@ -179,7 +176,6 @@ async fn a8646b_a_drift_raises_no_attention_and_changes_no_status() {
     assert_eq!(without_checks(run.tree().await), without_checks(before));
 }
 
-/// A9141b: `rail.tree`'s Agent node carries neither the pin nor its checks.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a9141b_rail_tree_nodes_carry_no_pin_fields() {
     let dir = tempfile::tempdir().unwrap();

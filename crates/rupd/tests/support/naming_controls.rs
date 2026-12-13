@@ -1,4 +1,3 @@
-//! Rail rename awareness through the real Daemon and vendor inbox.
 use super::*;
 
 impl Run {
@@ -11,7 +10,6 @@ impl Run {
         messages.as_array().unwrap().len()
     }
 
-    /// UN1b: `rename` makes no Message and writes no inbox entry, and Context holds `name`.
     async fn assert_rename_makes_no_message(&self, name: &str, rename: impl AsyncFnOnce()) {
         let (messages, entries) = (self.message_count().await, self.entries());
         rename().await;
@@ -38,7 +36,6 @@ async fn un1b_a_rename_makes_no_message() {
         })
         .await;
     }
-    // A9's first-prompt name and the Agent's own rename, on an Agent nobody named.
     let mut run = Run::open(1, false).await;
     let node = run
         .user
@@ -69,7 +66,6 @@ async fn un1b_a_rename_makes_no_message() {
             .unwrap();
     })
     .await;
-    // A Door and its Workstream renamed by the user.
     let workstream = run
         .user
         .request("rail.createWorkstream", json!({"name":"sad","parent":null,"order":{"kind":"work","ask":"Wait for updates","limits":[]}}))
@@ -173,8 +169,6 @@ async fn a4688a_persisted_off_governs_the_first_prompt_after_daemon_restart() {
 #[tokio::test]
 async fn a4688a_a_vendor_process_cannot_claim_the_users_naming_authority() {
     let mut run = Run::open(1, false).await;
-    // The request originates in the launched vendor process, rather than a test client
-    // which merely identifies as an Agent. Its default wire identity is the user.
     let probe = r#"
 conn = socket.socket(socket.AF_UNIX)
 conn.connect(os.environ['RUPD_SOCKET'])

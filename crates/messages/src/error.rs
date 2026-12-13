@@ -1,32 +1,19 @@
-//! The one error code below a handler returns. Only `impl From<Error> for RpcError` picks a
-//! code and message (RB3798c), so the Daemon answers each failure as it did when the code built
-//! `RpcError` at every site.
-
 use rpc::{RpcError, code};
 
-/// A failure of a Message store, delivery or inbox operation, by what its caller does about it.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The Daemon's own fault: a store read or write, a serialisation, an injected fault.
     #[error("{0}")]
     Internal(String),
-    /// The call names something that is not there.
     #[error("not found: {0}")]
     NotFound(String),
-    /// The caller may not do this.
     #[error("{0}")]
     Forbidden(String),
-    /// The call is well formed but the state refuses it.
     #[error("{0}")]
     Conflict(String),
-    /// The call's parameters are wrong.
     #[error("{0}")]
     InvalidParams(String),
-    /// B50: the receiver's inbox cannot take a Message now.
     #[error("{0}")]
     InboxUnavailable(String),
-    /// A failure another module already answered with its own code (a Rail read, a Touch, a
-    /// parameter parse); passed on unchanged.
     #[error("{}", .0.message)]
     Rpc(#[from] RpcError),
 }

@@ -22,7 +22,6 @@ it("u7853a_changes_reads_send_the_open_group", async () => {
 
   const { app } = await mountRail([agent("a", "idle", "ready"), agent("b", "idle", "ready", worktree)], [], () => null, () => false, { pane: true }, [], { name: "p", path: "/p" }, app => {
     app.handlers["agent.ownedChanges"] = () => OWNED;
-    // The Daemon reads an Agent with no Worktree only through a group.
     app.handlers["agent.compareFile"] = ({ id, path, group }) => {
       if (!group && id === "a") throw new RpcError(NOT_FOUND, "no_worktree: a");
 
@@ -44,7 +43,6 @@ it("u7853a_changes_reads_send_the_open_group", async () => {
   take(await treeRow("other.ts"));
   await waitFor(() => expect(reads(app).at(-1)).toEqual({ id: "a", path: "other.ts", group: { repo: "/q", branch: "own/x" } }));
 
-  // U8005b: selecting another Agent closes Changes; its own icon opens the view again.
   fireEvent.click(rowOf("b"));
   fireEvent.click(await within(rowOf("b")).findByRole("button", { name: "2 changed files" }));
   take(await treeRow("own.ts"));

@@ -10,7 +10,6 @@ type Landing = {
   setPicked: (key: string) => void;
 };
 
-// U8010a, CVF1a: with no item chosen, the landing is the first item, else the lens's empty state (the Overview pane); a chosen item wins over it.
 export const createLanding = (input: Landing) => {
   const landed = createMemo(() => {
     input.signature();
@@ -24,10 +23,8 @@ export const createLanding = (input: Landing) => {
     });
   });
 
-  // U7675c: the landing becomes the chosen item, so one that leaves the listing is told as it is.
   createEffect(() => ({ chosen: input.picked(), landing: landed() }), ({ chosen, landing }) => { if (chosen === undefined && landing !== undefined && landing !== OVERVIEW) input.setPicked(landing); });
 
-  // U7674a, U8010a: what shows is the chosen item still listed, or the Overview pane, else the landing.
   return () => {
     const chosen = input.picked();
     const listed = chosen === OVERVIEW ? input.rows().length > 0 : chosen !== undefined && input.rows().includes(chosen);

@@ -14,7 +14,6 @@ afterEach(async () => { cleanup(); vi.restoreAllMocks(); await storageIdle(); lo
 
 const NEWER = { ...COMPARISON, new: { kind: "text" as const, revision: "newer-revision", text: "newer\n" } };
 
-/** Recover notes open on a kept note of Agent `plain`, which has no Worktree. */
 const recover = async (path: string, read: (params: Parameters<typeof refuseUngroupedRead>[1]) => typeof NEWER) => {
   const { app, connected } = await mountControl();
 

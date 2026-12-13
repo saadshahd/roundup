@@ -1,6 +1,3 @@
-//! Shared read view implemented by both one-shot `Projection` (`&Sources`) and event-folded
-//! `DigestState`, so digest entry construction and change detection have one implementation.
-
 use contracts::Status;
 use contracts::agent::{NodeKind, Ordinal, RailNode};
 use contracts::message::MessageStatus;

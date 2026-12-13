@@ -1,4 +1,3 @@
-//! TS16 through a real Daemon with a fake `claude` whose first turn is held.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

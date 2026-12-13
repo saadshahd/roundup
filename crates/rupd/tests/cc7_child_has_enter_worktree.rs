@@ -1,6 +1,3 @@
-//! CC7: a child a Door spawns starts with no `--tools` and no `--strict-mcp-config`, so a plain
-//! `claude`'s own tools, `EnterWorktree` among them, and the user's MCP servers load in it.
-//! Real Daemon, fake `claude` echoing its argv.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

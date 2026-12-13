@@ -1,6 +1,3 @@
-//! B28: one failure fails one operation. `Env::fault` stands in for a Store that panics or errs
-//! while an operation holds the lock.
-
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use contracts::agent::StatusEvent;
@@ -10,7 +7,6 @@ use serde_json::{Value, json};
 use super::*;
 use super::{FakeInbox, FakeRail, GatedInbox, agent_node, attach_inbox, fake_inbox};
 
-/// What the next call of one operation does when it reaches the lock.
 #[derive(Clone, Copy)]
 enum Fail {
     Panic,
@@ -72,9 +68,6 @@ impl Faulty {
         }
     }
 
-    /// Waits for `count` completed passes of `op`. A test that waits on the bound clock starts with Tokio's clock
-    /// paused: the clock's 500 ms ticks and `budget_ms` then count virtual time, which moves only while every task
-    /// waits, so a stalled listener or clock still fails the budget and a busy runner never does.
     async fn completed(&self, op: &str, count: usize, budget_ms: u64) {
         let mut completed = self.completed.lock().await;
         tokio::time::timeout(std::time::Duration::from_millis(budget_ms), async {
@@ -226,7 +219,6 @@ async fn b28_status_acknowledgement_waits_for_delivery_to_finish() {
             bus: bus.clone(),
             touches: Arc::new(Touches::in_memory().unwrap()),
         };
-        // The send's own inbox check passes through the gate; the `idle` delivery's check waits.
         release.notify_one();
         messages.call(&ctx, "message.send", send()).await.unwrap();
         entered.notified().await;
@@ -292,7 +284,6 @@ async fn u3078f_decision_and_successor_are_one_commit() {
     let dir = tempfile::tempdir().unwrap();
     let h = Faulty::new(dir.path());
 
-    // Before the commit: neither a decision nor a Message; a retry accepts both once.
     h.arm("continuation", Fail::Err);
     h.messages
         .continue_work(resume("r1", &["x"]))
@@ -301,7 +292,6 @@ async fn u3078f_decision_and_successor_are_one_commit() {
     assert!(h.messages.continuation_of("x").unwrap().is_none());
     assert_eq!(listed(&h).await, 0);
 
-    // After the commit: the reply is lost, both exist, and a retry returns the originals.
     h.arm("continuation_reply", Fail::Err);
     h.messages
         .continue_work(resume("r1", &["x"]))
@@ -329,7 +319,6 @@ async fn u3078e_resume_replay_shares_one_successor() {
         .await
         .unwrap();
     assert_eq!(message.body, "resume x");
-    // Same request, a fresh client request, and a concurrent observer all find the first decision.
     let (same, _) = h
         .messages
         .continue_work(resume("r1", &["x"]))
@@ -353,12 +342,10 @@ async fn u3078e_resume_replay_shares_one_successor() {
         (a.unwrap().0.id, b.unwrap().0.id),
         (first.id.clone(), first.id.clone())
     );
-    // The same request id with other bytes is refused and changes nothing.
     let mut other = resume("r1", &["x"]);
     other.payload = "other".into();
     h.messages.continue_work(other).await.unwrap_err();
     assert_eq!(listed(&h).await, 1);
-    // A later genuine action keeps its own identity.
     let (later, later_message) = h
         .messages
         .continue_work(resume("r5", &["y"]))

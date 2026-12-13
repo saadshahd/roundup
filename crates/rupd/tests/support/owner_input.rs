@@ -1,4 +1,3 @@
-//! A5717: production owner recovery composed with production Message admission and receipts.
 use super::*;
 
 impl Run {
@@ -97,7 +96,6 @@ impl Run {
             link: None,
             pads: vec![],
         });
-        // No connection claims the Daemon (EP16); every automatic sender class claims an Agent.
         self.identify_sender("agent").await;
         for body in [
             format!("peer {round}"),
@@ -112,7 +110,6 @@ impl Run {
     async fn pending_identity(&self, before: &[Value]) {
         for original in before {
             let id = original["id"].as_u64().unwrap() as u32;
-            // U6260a: `waiting` says why it stays pending; the Message's identity is the rest.
             let (mut now, mut then) = (self.message(id).await, original.clone());
             now.as_object_mut().unwrap().remove("waiting");
             then.as_object_mut().unwrap().remove("waiting");
@@ -164,7 +161,6 @@ impl Run {
             .collect();
         assert_eq!(live.len(), 1);
         assert_eq!(live[0]["id"], self.terminal);
-        // The reopened Daemon mirrors the core's Terminal anew, so a catch-up starts over.
         assert_ne!(live[0]["incarnation"], before["terminal"]["incarnation"]);
         assert_eq!(live[0]["program_pid"], before["terminal"]["program_pid"]);
         assert_eq!(
@@ -200,14 +196,12 @@ async fn a5717a_surviving_attempt_retains_automatic_message_admission() {
             }
             run.reopen_owner().await;
             run.pending_identity(&before).await;
-            // No new SessionStart or input: the retained program only reports its next idle.
             run.signal(json!({"hook_event_name":"Stop"})).await;
             ids.extend(run.automatic(round * 2 + 1).await);
             for id in &ids[before.len()..] {
                 before.push(run.message(*id).await);
             }
             received.extend(ids.iter().map(|id| format!("rup-{id}")));
-            // TS1: a written batch starts a turn, and the next waits for the Stop that ends it.
             until("recovered automatic batch", async || {
                 run.idle_edge().await;
                 (run.entries() == received).then_some(())
@@ -224,7 +218,6 @@ async fn a5717a_surviving_attempt_retains_automatic_message_admission() {
                     .find(|e| e["msg_id"].as_str().unwrap().ends_with(&suffix))
                     .unwrap();
                 let content = entry["message"]["content"].as_str().unwrap();
-                // Digests use B50's one-line transport; every body line must still arrive.
                 for line in message["body"].as_str().unwrap().lines() {
                     assert!(content.contains(line.trim()), "{content}");
                 }
@@ -272,7 +265,6 @@ async fn a5717b_surviving_attempt_without_input_keeps_waiting() {
     for round in 1..=2 {
         run.reopen_owner().await;
         run.idle_edge().await;
-        // message.send awaits production deliver_pending; absence is checked after that pass.
         let added = run.automatic(round).await;
         for id in &added {
             before.push(run.message(*id).await);
@@ -321,7 +313,6 @@ async fn a5717b_surviving_attempt_without_input_keeps_waiting() {
         .unwrap();
 }
 
-// A5717c, U6260b: an explicit resume or restart of a conversation that had input stays admitted.
 #[tokio::test]
 async fn a5717c_explicit_resume_and_restart_require_fresh_input() {
     for restart_live in [false, true] {
@@ -343,10 +334,8 @@ async fn a5717c_explicit_resume_and_restart_require_fresh_input() {
         assert_ne!(run.attempt, earlier);
         run.ready().await;
         run.idle_edge().await;
-        // U6260b: the conversation had the user's input, so the resume stays admitted.
         let ids = run.automatic(0).await;
         let expected: Vec<String> = ids.iter().map(|id| format!("rup-{id}")).collect();
-        // TS1: the first note starts a turn, and the rest wait for the Stop that ends it.
         until("automatic input after resume", async || {
             run.idle_edge().await;
             (run.entries() == expected).then_some(())

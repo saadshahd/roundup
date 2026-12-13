@@ -39,18 +39,15 @@ const open = async (path: string) => { await browser("open", new URL(path, serve
 
 const click = (name: string) => browser("find", "role", "button", "click", "--name", name, "--exact");
 
-// U7676d: the notes bar's count opens the batch list.
 const openBatch = async () => {
   await browser("eval", "(() => { if (!document.querySelector('[aria-label=Notes]')) [...document.querySelectorAll('.note-batch button')].find(button => /^\\d+ notes?$/.test(button.textContent ?? '')).click(); })()");
   await wait("!!document.querySelector('[aria-label=Notes]')");
 };
 
-// U7676b: N on the focused diff starts a note at the selection.
 const startNote = async () => { await browser("eval", "document.querySelector('.diff-content').focus()"); await browser("press", "n"); };
 
 const showDiff = async () => {
   await browser("click", ".changes-icon");
-  // U7679c: the view opens on the Overview and reads no file; this step chooses the first module, as a user does.
   await wait("!!document.querySelector('.changes-side [data-row=\"module\"]')");
   await browser("click", '.changes-side [data-row="module"]');
   await wait("!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]')");
@@ -163,7 +160,6 @@ it("u5646a_b_c_d_dense_refresh_retains_reader", async () => {
     const lines = [...root.querySelectorAll('[data-line-type="change-deletion"][data-column-number]')];
     lines[0].dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }));
   })()`);
-  // The second click is its own event: Solid 2 shows the first click's selection once the page has run its microtasks, as between a person's clicks.
   await browser("eval", `(() => {
     const lines = [...window.__retainedDiff.shadowRoot.querySelectorAll('[data-line-type="change-deletion"][data-column-number]')];
     lines[1].dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true, shiftKey: true }));

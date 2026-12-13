@@ -20,7 +20,6 @@ const said = (words: string) => `document.querySelector('.changes-view')?.textCo
 
 const CAUSE = "remote_unreachable: ssh: Could not resolve hostname git.example.com: Name or service not known";
 
-// U7693d: `just capture U7693d` writes the chip moved, fetching, fetched and failed at 1512 by 950 and at the centre's 388 px minimum, dark, over the U26 harness; the design critic judges layout and looks.
 it("u7693d_the_chip_is_captured_for_the_critic", async () => {
   const directory = captureDir("U7693d");
 
@@ -45,7 +44,6 @@ it("u7693d_the_chip_is_captured_for_the_critic", async () => {
   const shots: { name: string; checks: Checks }[] = [];
   let lane = "";
 
-  /** Waits for `ready`, then writes `<lane>-<name>.png` and its Checks. */
   const shot = async (state: string, ready: string) => {
     const name = `${lane}-${state}`;
 
@@ -59,7 +57,6 @@ it("u7693d_the_chip_is_captured_for_the_critic", async () => {
     shots.push({ name, checks });
   };
 
-  /** A fresh page whose remote answers `remote` and whose Fetch answers `fetch` (JS expressions), the Changes view open on its first read. */
   const opened = async (remote: string, fetch: string) => {
     await browser("open", new URL("/src/changes/u2540.html", server.resolvedUrls.local[0] ?? "").href);
     await until("!!window.__fake && !!document.querySelector('.changes-icon')");
@@ -97,7 +94,6 @@ it("u7693d_the_chip_is_captured_for_the_critic", async () => {
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side')");
 
-    // The width that leaves the view the centre's minimum: the wide window less what the view has over it.
     const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
     const lanes = [["wide", SIZE.wide], ["centre", SIZE.wide - Math.max(0, Math.floor(view) - SIZE.centre)]] as const;
 
@@ -112,6 +108,5 @@ it("u7693d_the_chip_is_captured_for_the_critic", async () => {
     finally { rmSync(profile, { recursive: true, force: true }); await server.close(); }
   }
 
-  // D2, D5 and D6 hold on every state (U7693d); every capture is written before one fails the run.
   expect(shots.flatMap(each => [each.checks.D2, each.checks.D5, each.checks.D6].some(check => check.status !== "pass") ? [each.name] : [])).toEqual([]);
 }, 300_000);

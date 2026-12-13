@@ -1,5 +1,3 @@
-//! TS7: a compaction inside a turn leaves the Agent working. A real Daemon over its socket and a
-//! fake `claude` that only reads stdin; the Signals are the ones Claude Code 2.1.323 sends.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

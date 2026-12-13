@@ -1,5 +1,3 @@
-//! IA8643c: `rail.tree`, `agent.signal` and `agent.worktreeState` average under 50 ms while ten
-//! Agents with Worktrees work, read from `daemon.busy`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

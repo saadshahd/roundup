@@ -46,7 +46,6 @@ import "./styles.css";
 
 const ModuleScroll = lazyOnIdle("changes.reader", () => loadReader().then(module => module.ModuleScroll));
 
-/** U7675c, U7679c: the row after `gone` in `before` that `list` still holds, else the nearest one before it; a module's is a module or the Overview, never a noise file. */
 const neighbourOf = (before: readonly string[], list: readonly string[], gone: string) => {
   const pool = gone.startsWith("n:") ? before : before.filter(each => !each.startsWith("n:"));
   const at = pool.indexOf(gone);
@@ -54,7 +53,6 @@ const neighbourOf = (before: readonly string[], list: readonly string[], gone: s
   return pool.slice(at + 1).find(each => list.includes(each)) ?? pool.slice(0, at).reverse().find(each => list.includes(each));
 };
 
-/** U7675c, U7679c: the open item that leaves the listing: its name until the reader acts, and `leave` told its neighbour in tree order. */
 const createLeaving = (watch: () => { list: string[]; key: string }, open: () => string | undefined, leave: (neighbour: string | undefined) => void) => {
   const [left, setLeft] = createSignal<string>();
   let before: string[] = [];
@@ -66,7 +64,6 @@ const createLeaving = (watch: () => { list: string[]; key: string }, open: () =>
     const gone = key === source && was !== undefined && !list.includes(was) ? was : undefined;
 
     if (gone !== undefined) {
-      // The Overview leaves only with the last file: the view's empty state shows, and the view takes focus.
       if (gone !== OVERVIEW) setLeft(gone);
       leave(neighbourOf(before, list, gone));
     } else if (key !== source) setLeft(undefined);
@@ -108,26 +105,20 @@ const registerChangesKeys = (section: () => HTMLElement | undefined, actions: Ke
   { chords: ["Tab"], when: event => event.target instanceof Element && event.target.closest(".changes-tree") !== null, run: event => { event.preventDefault(); actions.enter(); } },
 ]);
 
-/** A repository's name in the Project: its folder relative to the Project's root, else its own folder name; never an absolute path. */
 const nameOf = (repo: string, root: string) => repo.startsWith(`${root}/`) ? repo.slice(root.length + 1) : repo.split("/").filter(Boolean).at(-1) ?? repo;
 
-/** U7676b: N, E and Delete act on the focused diff, never while a field or the editor holds the key. */
 const inDiff = (event: KeyboardEvent) => !typing(event) && event.target instanceof Element && event.target.closest(".diff-reader") !== null;
 
-/** U7691a: N on a list row notes its module. */
 const inTree = (event: KeyboardEvent) => !typing(event) && event.target instanceof Element && event.target.closest(".changes-tree") !== null;
 
-/** U7678c: Enter acts on the diff's own text, never on a field, button or link inside the reader. */
 const onContent = (event: KeyboardEvent) => !typing(event) && event.target instanceof Element && event.target.closest(".diff-content") !== null && event.target.closest("button, a") === null;
 
-/** U8011a: Space reads on from the list, the diff or the view itself, never from a field, the editor or a control that takes Space for itself. */
 const readsOn = (event: KeyboardEvent) => !typing(event) && event.target instanceof Element && event.target.closest("button, a, input, select, textarea, [role=radio], [role=switch]") === null && (event.target.closest(".changes-tree, .module-pane") !== null || event.target.matches(".changes-view"));
 
 const typing = (event: KeyboardEvent) => event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]:not([contenteditable=false])") !== null;
 
 type Memory = ReturnType<ReturnType<typeof useConnectedProject>["changePlaces"]["of"]>;
 
-/** U7675f, U7678c, U7679a: each file's place, and each module's scroll, kept in the connection's memory; `at` names a place's key, by lens for a module's and plain for a noise file's. */
 const placesOf = (memory: Memory, at: (key: string) => string) => ({
   places: {
     get: (file: string) => memory.places.get(at(file)),
@@ -139,8 +130,6 @@ const placesOf = (memory: Memory, at: (key: string) => string) => ({
   }),
 });
 
-/** A pane's `lens` is the one its item was opened in, and none for a noise file, the same diff in every lens. The Overview is a pane and holds no scroll. */
-/** U8009c: each tab with the items its lens lists, the Overview and the noise rows not counted; the segments stay the same objects and their label follows the count, so a count changing never remounts a tab. */
 const lensSegmentsOf = (props: { countOf: (lens: Lens) => number }) => LENSES.map(value => {
   const count = createMemo(() => props.countOf(value));
 
@@ -157,14 +146,12 @@ const LensTabs = (props: { countOf: (lens: Lens) => number; lens: Lens; onSwitch
   </>;
 };
 
-/** U7679a: a place's key in the memory: by lens for a file and a module's scroll, plain for a noise file, the same in every lens. */
 const placeAt = (each: Lens) => (key: string) => key.startsWith("n:") || noiseOf(key) !== undefined ? key : `${each}|${key}`;
 
 type Pane = { key: string; lens: Lens | undefined; source: string };
 
 const lensOf = (pane: Pane): Lens => pane.lens ?? "modules";
 
-/** U7674e: the module that was open stays until the next one's first screen has painted. A module of another comparison is another scroll, though it keeps its name. */
 const createPanes = (opened: () => string | undefined, lens: () => Lens, source: () => string, allowed: () => boolean) => {
   const view = createMemo(() => {
     const key = opened();
@@ -179,14 +166,12 @@ const createPanes = (opened: () => string | undefined, lens: () => Lens, source:
   return { panes, ready: (pane: Pane) => setPanes(list => list.includes(pane) && list.at(-1) !== list[0] ? list.slice(list.indexOf(pane)) : list) };
 };
 
-/** Escape closes the keys list first, then the find, else the view unless a note field holds it. */
 const escapeKey = (event: KeyboardEvent, help: boolean, setHelp: (on: boolean) => void, finding: boolean, closeFind: () => void, close: (source: ActivationSource) => void) => {
   if (event.key !== "Escape" || event.defaultPrevented || typing(event)) return;
 
   if (help) setHelp(false); else if (finding) closeFind(); else close("key");
 };
 
-/** U7853a: the Agent's owned groups, the open one, and the open one's identity: stable while a refresh brings the same repository and branch. */
 const createOwnedGroup = (id: () => string) => {
   const { owned } = useConnectedProject();
 
@@ -208,7 +193,6 @@ const createOwnedGroup = (id: () => string) => {
 
 type Analyses = { app: AppSeam; events: Events; id: string; files: () => readonly ChangedFile[]; ready: () => boolean; lens: () => Lens; group: () => OwnedGroupKey | undefined };
 
-/** U7683b, U7685c, U7685d: what the Daemon reads out of the listing once it is ready: the call paths, the repeat scan and the tool spots. Each item's repeats come from the lens's own listing, never as a find narrows it. */
 const createAnalyses = (input: Analyses) => {
   const at = createMemo((): Reach | null => {
     const group = input.group();
@@ -227,7 +211,6 @@ const createAnalyses = (input: Analyses) => {
   return { calls, lensed, repeats, repeatTotals, spots, spotted, spotTotals, again: () => { calls.reset(); repeats.again(); spots.again(); } };
 };
 
-/** U7675a: the comparison's own answer: the Agent's owned changes. */
 const createComparison = (id: () => string, groupFiles: () => readonly ChangedFile[] | undefined) => {
   const { owned } = useConnectedProject();
 
@@ -236,7 +219,6 @@ const createComparison = (id: () => string, groupFiles: () => readonly ChangedFi
   const failure = () => owned.read(id())?.failure ?? null;
   const late = createLate(pending);
 
-  // The Daemon names a Worktree whose folder is gone with `worktree_missing` (code NOT_FOUND); any other failure keeps its own cause.
   const missing = () => (failure() ?? "").startsWith("worktree_missing");
   const [checked, setChecked] = createSignal(false);
   let asked = false;
@@ -256,7 +238,6 @@ const createComparison = (id: () => string, groupFiles: () => readonly ChangedFi
   return { files, pending, failure, late, missing, checked, retry, reload };
 };
 
-/** U7679a, U7679b: each lens's rows, made once for the listing. */
 const createLensed = (files: () => readonly ChangedFile[]) => createMemo(() => {
   const all = files();
   const made = new Map<Lens, Grouped>();
@@ -270,14 +251,12 @@ const createLensed = (files: () => readonly ChangedFile[]) => createMemo(() => {
   };
 });
 
-/** U7675e, U7679e: the keys the view answers to. */
 const KeysHelp = () => <section class="changes-keys" aria-label={copy.keys}>
   <ul>
     <For each={copy.keysList}>{what => <li>{what}</li>}</For>
   </ul>
 </section>;
 
-/** U8011c: a click on a row's dot opens its item at the first flagged line (a line note, repeat or tool spot) in scroll order, else at its top. */
 const createDots = (input: { files: (key: string) => readonly string[]; spans: () => readonly Span[]; notes: () => readonly Note[]; open: (key: string, file?: string) => void; focusRow: (key: string) => void }) => {
   const [aim, setAim] = createSignal<DiffTarget>();
 
@@ -305,7 +284,6 @@ const stepFrom = (order: string[], current: string | undefined, direction: 1 | -
 
 const focusEntry = (section: HTMLElement | undefined) => section?.querySelector<HTMLElement>(".changes-overview [data-entry]")?.focus();
 
-/** CVF1d: the item Space opens at an item's end: the next of the list, else the first item of the next lens that lists one. */
 const itemAfter = (key: string, lens: Lens, listed: Grouped, lensed: (lens: Lens) => Grouped): { lens: Lens; key: string } | undefined => {
   const order = listed.modules.map(module => moduleKey(module.name));
   const at = order.indexOf(key);
@@ -320,7 +298,6 @@ const itemAfter = (key: string, lens: Lens, listed: Grouped, lensed: (lens: Lens
   return later && first ? { lens: later, key: moduleKey(first.name) } : undefined;
 };
 
-/** U8075: true a task after the view mounts, so the fold's slide does not wait behind one long mount. */
 const afterMount = () => {
   const [drawn, setDrawn] = createSignal(false);
 
@@ -333,19 +310,15 @@ const afterMount = () => {
   return drawn;
 };
 
-// U8041a: the head names the base the Daemon listed the group from (`OwnedGroup.base`).
 const baseName = (base: string | undefined) => base === "since the Agent started" ? copy.baseStarted : base === "the local main" ? copy.baseLocal : copy.remoteMain;
 
 
-/** U7186c, U7672c: the centre's diff of what one Agent owns, from the remote's main to the switch's value. */
-/** The corner's cells: the remote chip, the state mark and Close. */
 const CornerCells = (props: { remote: ReturnType<typeof createRemoteMain>; note: string | null; close: (source: ActivationSource) => void }) => <>
   <Show when={props.remote.chip()}>{chip => <Show when={chip().kind === "moved" || chip().kind === "fetching" || chip().kind === "failed"}><RemoteChip chip={chip()} fetch={props.remote.fetch} retry={props.remote.retry} /></Show>}</Show>
   <StateMark text={props.note} />
   <IconButton aria-label={copy.closeChanges} onClick={event => props.close(activationSource(event))}><Icon name="x" /></IconButton>
 </>;
 
-/** CVF1b: the first pane's head draws the corner in its own row (`InRow`), so each cell keeps its width and none covers a control of the row; until a head holds it (no pane yet, or a pane still loading) the view draws it at its top-right (`InView`), where no row of its own stands. */
 const createCorner = (cells: () => JSX.Element) => {
   const [heads, setHeads] = createStore<Record<string, true>>({});
 
@@ -372,7 +345,6 @@ const Surface = (props: { id: string; name: string }) => {
 
   const { groups, active, setActive, group, groupKey } = createOwnedGroup(() => props.id);
 
-  // U7675d, U7675f: the open file and each file's place outlive the view for the connection's session.
   const memory = changePlaces.of(untrack(() => props.id));
   const [picked, setPicked] = createSignal<string | undefined>(memory.open);
   const [start, setStart] = createSignal<string>();
@@ -380,7 +352,6 @@ const Surface = (props: { id: string; name: string }) => {
 
   const { files, pending, failure, late, missing, checked, retry, reload } = createComparison(() => props.id, () => group()?.files);
 
-  // U8545b: no check starts before the first diff has painted.
   const [painted, setPainted] = createSignal(false);
 
   const { calls, lensed, repeats, repeatTotals, spots, spotted, spotTotals, again } = createAnalyses({ app, events, id: untrack(() => props.id), files, ready: () => painted() && !pending() && failure() === null && files().length > 0, lens, group: groupKey });
@@ -388,7 +359,6 @@ const Surface = (props: { id: string; name: string }) => {
   const listing = () => lensed()(lens());
   const folds = createFolds(untrack(() => props.id), files);
 
-  // U7678a, U8010b: the rows that open something, in list order: each module, then each noise file; none with no file listed.
   const rowsOf = (each: Grouped) => files().length === 0 ? [] : [...each.modules.map(module => moduleKey(module.name)), ...each.noise.flatMap(noise => noise.files.map(file => noiseKey(file.path)))];
 
   const rows = () => rowsOf(listing());
@@ -403,7 +373,6 @@ const Surface = (props: { id: string; name: string }) => {
 
   const itemOf = (key: string, each: Lens) => lensed()(each).modules.find(module => moduleKey(module.name) === key);
 
-  /** U7691a: the item a module's scroll takes notes on; a noise file takes none. */
   const itemFor = (pane: Pane) => {
     const module = itemOf(pane.key, lensOf(pane));
 
@@ -416,7 +385,6 @@ const Surface = (props: { id: string; name: string }) => {
 
   createEffect(lens, each => { memory.lens = each; });
 
-  // U7693c: only the Fetch click lists again and reads the open file again, once, after the list answers.
   let diffKeys: ScrollKeys | undefined;
 
   const remote = createRemoteMain(app, untrack(() => props.id), () => !pending(), () => {
@@ -430,7 +398,6 @@ const Surface = (props: { id: string; name: string }) => {
 
   const empty = () => !pending() && failure() === null && files().length === 0;
 
-  // U7675c: the open file that leaves says so, and focus moves to its neighbour in tree order, else to the view.
   let section: HTMLElement | undefined;
   let focusTree = (_path: string) => {};
 
@@ -439,7 +406,6 @@ const Surface = (props: { id: string; name: string }) => {
   const [left, setLeft] = createLeaving(() => ({ list: rows(), key: `${active()}|${lens()}` }), picked, neighbour => {
     setPicked(neighbour);
     setStart(undefined);
-    // The tree's focus choice below reads the open module: settle the write first.
     flush();
 
     if (neighbour) focusTree(neighbour); else section?.focus();
@@ -454,12 +420,10 @@ const Surface = (props: { id: string; name: string }) => {
   const find = createFind({ files, listing, opened, view: () => section, focusTree: key => focusTree(key), treeFocus: () => treeFocus(), choose: choosePath });
 
 
-  // U2539d: a file that still exists opens in the editor at its line, from the checkout the comparison ends on; a failed open shows as one card.
   const openAt = createOpenAt(app, () => group()?.checkout, files);
 
   const dots = createDots({ files: key => openFiles(key, lens()).map(file => file.path), spans: () => [...repeats.spots(), ...spots.list()], notes: () => notes.all(props.id), open: choosePath, focusRow: key => focusTree(key) });
 
-  // U7675e, U8010c: J and K step the items from anywhere, wrapping, ] and [ step changes, Tab crosses from the list to the diff or the Overview's entries, ? lists them.
   const [help, setHelp] = createSignal(false);
 
   const step = (direction: 1 | -1) => {
@@ -468,7 +432,6 @@ const Surface = (props: { id: string; name: string }) => {
     if (next !== undefined) { choosePath(next); focusTree(next); }
   };
 
-  // CVF1d: Space scrolls the open item a pane, and at its end opens the next item; Shift-Space only scrolls back, and nothing marks.
   const readOn = (direction: 1 | -1) => {
     const key = opened();
 
@@ -483,7 +446,6 @@ const Surface = (props: { id: string; name: string }) => {
     focusTree(next.key);
   };
 
-  // U7679a, U8010a: a lens keeps the open item it lists and else lands on its own.
   const switchLens = (next: Lens) => {
     if (next === lens()) return;
 
@@ -498,10 +460,8 @@ const Surface = (props: { id: string; name: string }) => {
     if (inList) focusTree(opened() ?? OVERVIEW);
   };
 
-  // U7679c: Tab from the list goes to the Overview's first entry, else to the diff.
   const enter = () => { if (opened() === OVERVIEW) focusEntry(section); else diffKeys?.focus(); };
 
-  // U7690c, U7679b: a note's file opens in its module's scroll, at that file, in the open lens when it lists the file, else in Modules; a noise file opens alone.
   const openPath = (path: string) => {
     const inModule = (each: Lens) => lensed()(each).modules.find(module => module.files.some(file => file.path === path));
     const here = inModule(lens());
@@ -519,19 +479,16 @@ const Surface = (props: { id: string; name: string }) => {
 
   registerChangesKeys(() => section, { overview: () => showOverview(), jump: jump.open, read: readOn, step, lens: change => switchLens(lensAfter(lens(), change)), find: find.open, enter, noteRow: () => noteOnRow(treeFocus(), listing().modules, opened(), diffKeys), diff: () => diffKeys, toggleHelp: () => setHelp(on => !on), open: openAt });
 
-  // U7675f: closing returns focus to the Rail icon.
   const iconId = untrack(() => props.id);
 
   const close = (source: ActivationSource = "pointer") => {
     hideView("changes", source, { after: () => returnFocus(focusTarget(`changes.icon.${iconId}`) ?? null) });
   };
 
-  // U7679c: the Overview is a pane; the key `h` opens it and puts focus on its first entry.
   const showOverview = () => { choosePath(OVERVIEW); flush(); focusEntry(section); };
 
   const onKeyDown = (event: KeyboardEvent) => escapeKey(event, help(), setHelp, find.finding(), find.close, close);
 
-  // Opening moves focus into the view, so Escape reaches its handler before any file does; the tree takes it when it draws.
   const initialFocus = captureFocus();
 
   onSettled(() => { initialFocus(() => section?.focus()); });
@@ -539,7 +496,6 @@ const Surface = (props: { id: string; name: string }) => {
   const treeDrawn = afterMount();
   const chunked = createChunked(() => rowCount(find.grouped()));
 
-  // CF1a: the cut waits for the tree's first rows; the diff mounts after it, past the frame that shows it.
   createEffect(() => treeDrawn() && (files().length > 0 || failure() !== null), drawn => {
     if (!drawn) return;
 
@@ -549,7 +505,6 @@ const Surface = (props: { id: string; name: string }) => {
 
   createEffect(empty, isEmpty => { if (isEmpty) firstScreenDrawn(); });
 
-  // U8889b: the corner's one state, most pressing first.
   const cornerNote = () => failure() !== null && missing() && checked() ? copy.stillMissing : pending() && late() ? copy.comparing : empty() ? copy.noChangesAgainst(from()) : gone(left());
   const gone = (path: string | undefined) => path ? copy.fileGone(path.slice(2), from()) : null;
 
@@ -592,7 +547,6 @@ const Surface = (props: { id: string; name: string }) => {
   </section>;
 };
 
-/** U7186c: mounted over the centre while the Changes view is open for the selected Agent. */
 export const ChangesView = () => {
   const { rail, hasView } = useConnectedProject();
 

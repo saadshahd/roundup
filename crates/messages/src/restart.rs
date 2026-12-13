@@ -1,9 +1,7 @@
-//! A35: coordinator-owned, durable queue reservations. No lifecycle calls or consent policy.
 use super::*;
 use crate::delivery::{End, Receiver};
 use store::FirstPrompt;
 
-/// Durable progress fenced before every non-repeatable lifecycle or input effect.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub enum SessionRestart {
     Reserved,
@@ -15,7 +13,6 @@ pub enum SessionRestart {
 }
 
 impl Messages {
-    /// Read the immutable saved prompt and fresh-session progress of this reservation.
     pub fn session_restart(
         &self,
         agent: &str,
@@ -43,7 +40,6 @@ impl Messages {
         )))
     }
 
-    /// Persist before crossing the program/input boundary. An interrupted effect is never replayed.
     pub fn set_session_restart(
         &self,
         agent: &str,
@@ -64,11 +60,6 @@ impl Messages {
         Ok(())
     }
 
-    /// Reserve before stopping a retained Agent. `key` identifies the coordinator's durable
-    /// operation; retries must use the same key and first prompt. Waits for an in-flight Message
-    /// prompt to finish. Conflicts with another reservation or a stale receiver Attempt.
-    /// A retained Agent already stopped may reserve its next Attempt; B9 finals stay final.
-    /// `first_prompt` is the exact text the lifecycle seam will type, never typed by Messages.
     pub async fn reserve_restart(
         &self,
         agent: &str,
@@ -116,8 +107,6 @@ impl Messages {
         store.atomically(|s| s.reserve_restart(agent, key, binding(node).0, first_prompt))
     }
 
-    /// U7191d: a new user Restart under `key` takes over every other hold on `agent`: the
-    /// coordinator stopped that program before it started this one, so the old hold guards nothing.
     pub async fn take_over_restart(&self, agent: &str, key: &str) -> Result<(), Error> {
         let _delivery = self.inner.delivery.write().await;
         self.store()?
@@ -127,7 +116,6 @@ impl Messages {
                 rusqlite::params![agent, key],
             )
             .map_err(Error::internal)?;
-        // A retirement whose removal failed leaves the Agent on the Rail; it guards nothing now.
         self.store()?
             .db
             .execute(
@@ -138,8 +126,6 @@ impl Messages {
         Ok(())
     }
 
-    /// U7191d: free the hold `key` of a failure that proved nothing was typed. A hold that already
-    /// recorded its prompt as a note stays.
     pub async fn free_restart(&self, agent: &str, key: &str) -> Result<(), Error> {
         let _delivery = self.inner.delivery.write().await;
         self.store()?
@@ -153,11 +139,6 @@ impl Messages {
         Ok(())
     }
 
-    /// After the coordinator has observed the matching SessionStart AND first-prompt
-    /// acknowledgement, record its reserved text as one delivered user note. Never Steers.
-    /// A recording or Touch failure is retryable with the same key, without retyping the prompt.
-    /// A changed acknowledgement Attempt, missing reservation or absent first prompt conflicts.
-    /// The acknowledged Attempt may have stopped since, including on Daemon restart.
     pub async fn record_restart_prompt(
         &self,
         agent: &str,
@@ -246,11 +227,6 @@ impl Messages {
         Ok(message)
     }
 
-    /// Release only after the coordinator observes SessionStart and any reserved first prompt
-    /// has been recorded. Rebinds open Messages to `attempt`, preserving B7 ranks.
-    /// A failed restart/reopen keeps its reservation for the same retry. Completed releases
-    /// are no-ops even if that Attempt has since ended. Recovery may release a later live
-    /// Attempt after recording the original acknowledgement.
     pub async fn release_restart(
         &self,
         agent: &str,

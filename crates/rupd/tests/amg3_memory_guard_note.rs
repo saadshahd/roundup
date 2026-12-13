@@ -1,13 +1,10 @@
-//! AMG3, AMG6: a guard end of a fake Agent's `sleep` under a test budget sends one note to the Agent and
-//! one to its Door, through a real Daemon and its Message store; a process with the Agent's marker and
-//! another socket is left running.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing
 )]
-#![allow(clippy::disallowed_methods)] // a test starts its own `sleep` and reads its own harness path
+#![allow(clippy::disallowed_methods)]
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
 
@@ -94,7 +91,6 @@ async fn amg3_an_end_notes_the_agent_and_its_door() {
         .unwrap()
         .to_owned();
 
-    // AMG6: the same Agent's marker with another Daemon's socket is not this guard's.
     let mut sentinel = std::process::Command::new("sleep")
         .arg("30")
         .env("ROUNDUP_AGENT", &agent)

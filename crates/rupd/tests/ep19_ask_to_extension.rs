@@ -1,6 +1,3 @@
-//! EP19–EP21: an Ask the attested App sends to an Extension's Mode reaches it as an `ask` frame,
-//! a panel button may open the Ask bar, and `asks` is granted by approval. Each Extension is a
-//! real `node` child of a real `rupd`; no real App, `claude` or model.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -91,7 +88,6 @@ fn spawn(bin: &std::path::Path, base: &std::path::Path) -> (rupd_harness::Rupd, 
 }
 
 impl Fx {
-    /// A `rupd` with the Extension `echo`, approved for `uses`, once it listens.
     async fn start(uses: &[&str]) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
@@ -141,7 +137,6 @@ impl Fx {
         self.until_granted(&app, uses).await;
     }
 
-    /// Until the reload an approval makes has loaded the Extension with `panel` granted.
     async fn until_granted(&self, app: &Client, uses: &[&str]) {
         let mut tick = tokio::time::interval(Duration::from_millis(25));
         for _ in 0..400 {
@@ -190,8 +185,6 @@ impl Fx {
         panic!("{file} never held {count} lines: {:?}", self.lines(file));
     }
 
-    /// Writes `panel` for the module and runs its `panel.show` action as the user; the answer
-    /// the Extension was given is returned.
     async fn show(&self, panel: &Value) -> Value {
         std::fs::write(self.ext.join("panel.json"), panel.to_string()).unwrap();
         let before = self.lines("shown.log").len();
@@ -233,7 +226,6 @@ fn asks(fx: &Fx) -> Vec<Value> {
 }
 
 impl Fx {
-    /// The one part of the newest Ask, once it has left `placing`.
     async fn sent(&self, client: &Client, text: &str) -> Value {
         client
             .request("ask.send", json!({"text": text}))
@@ -340,7 +332,6 @@ async fn ep19_no_other_path_writes_an_ask_frame() {
     assert!(refused.is_err(), "{refused:?}");
     let ran = user.request("action.run", json!({"name": "ask"})).await;
     assert!(ran.is_err());
-    // Only an attested ask.send writes one; the paths above wrote none before it.
     let part = fx.sent(&fx.app().await, "@echo #140 hi").await;
     assert_eq!(part["state"], "typed", "{part}");
     assert_eq!(fx.until_lines("asks.log", 1).await.len(), 1);
@@ -370,7 +361,6 @@ async fn ep20_a_button_may_open_the_ask_bar() {
     assert!(pressed.is_err());
     tokio::time::sleep(Duration::from_millis(200)).await;
     assert!(granted.lines("clicks.log").is_empty());
-    // The render is not spent: its other button still takes its one click.
     granted.click(&app, render).await.unwrap();
     assert_eq!(granted.until_lines("clicks.log", 1).await.len(), 1);
 
@@ -391,7 +381,6 @@ async fn ep21_asks_is_offered_and_granted_by_approval() {
     );
     assert_eq!(hellos.first().unwrap()["granted"], json!([]));
     assert_eq!(hellos.last().unwrap()["granted"], json!(["panel", "asks"]));
-    // Adding `asks` to the approved manifest keeps the approved `panel` and waits for approval of only `asks`.
     let narrow = Fx::start(&["panel"]).await;
     std::fs::write(
         narrow.ext.join("rup-extension.json"),
@@ -416,7 +405,6 @@ async fn ep21_asks_is_offered_and_granted_by_approval() {
     panic!("the widened manifest was never read");
 }
 
-/// Todo `id` made, owned by `echo`, with `echo`'s question open on it.
 async fn asked_todo(fx: &Fx, app: &Client) -> u64 {
     let todo = app
         .request("todo.create", json!({"title": "plan"}))
