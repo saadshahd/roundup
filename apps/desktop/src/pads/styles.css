@@ -880,19 +880,32 @@ li[aria-selected="true"] svg {
 
 .pads-cleared {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   margin: 0;
   padding-block: var(--space-2);
   padding-inline: calc(var(--row-text-inset) - var(--space-4) - var(--space-2)) var(--space-3);
   color: var(--grey);
 }
 
+.pads-cleared-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--space-2);
+}
+
+.pads-cleared > button { flex: none; }
+
+.pad-keep-line { flex: 1; min-width: 0; }
+
+.pad-keep > button { flex: none; }
+
 .pad-keep {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
   box-sizing: border-box;
   width: 100%;
   max-width: var(--pad-reading-width, var(--reading-width));

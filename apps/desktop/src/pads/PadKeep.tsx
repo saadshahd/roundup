@@ -21,8 +21,8 @@ export const PadKeep = (props: { name: string; home: string | null; kept: boolea
   return (
     <div class="pad-keep">
       <Show when={kept()} fallback={<>
-        <BusyButton kind="quiet" busyLabel={copy.keeping} onClick={() => set(props.name, true, props.onFailure)}>{copy.keep}</BusyButton>
         <span class="pad-keep-line">{props.home === null ? copy.leavesUnopened : copy.leavesWhenSettles(workstream())}</span>
+        <BusyButton kind="quiet" busyLabel={copy.keeping} onClick={() => set(props.name, true, props.onFailure)}>{copy.keep}</BusyButton>
       </>}>
         <span class="pad-keep-line">{copy.kept}</span>
         <BusyButton kind="icon" aria-label={copy.unkeep} busyLabel={copy.unkeeping} onClick={() => set(props.name, false, props.onFailure)}><Icon name="x" /></BusyButton>
