@@ -79,6 +79,7 @@ pub async fn click_latencies(rupd: &Path, clicks: usize, discarded: usize) -> io
     let mut child = command
         .args(["--attached", "--notify-bound"])
         .env("RUPD_SOCKET", &socket)
+        .env("HOME", base.join("home"))
         .env("ROUNDUP_DATA_DIR", base.join("data"))
         .env("CLAUDE_CONFIG_DIR", base.join("config"))
         .stdin(std::process::Stdio::piped())
