@@ -9,13 +9,4 @@ import type * as link$Section from "./Section";
 import type * as pad$Pad from "../pad/Pad";
 import type * as terminal$Screen from "../terminal/Screen";
 import type * as todo$Todo from "../todo/Todo";
-/**
- *  LK2: the object's content now, composed from the method that reads that kind. A Door's
- *  `digest` is `null` for an Agent that is no Door. DV6 publication links resolve the recorded
- *  revision or explicit current external target, rather than the mutable authoring source.
- */
-export type LinkContent = { kind: "deliverable"; record: deliverable$Deliverable.Deliverable; resolution: deliverable$Resolution.Resolution } | { kind: "pad"; id: string; pad: pad$Pad.Pad; 
-/**  LK4: the section a `#<heading>` link names; absent for a link to the whole Pad. */
-section?: link$Section.Section } | { kind: "todo"; id: string; todo: todo$Todo.Todo } | { kind: "agent"; id: string; node: agent$RailNode.RailNode; digest: agent$Digest.Digest | null } | { kind: "workstream"; id: string; node: agent$RailNode.RailNode; children: string[] } | { kind: "terminal"; id: string; screen: terminal$Screen.Screen } | 
-/**  SCL8683: a clear's items, `id` the clear's operation key, `project` the key its removals are restored under. */
-{ kind: "restore"; id: string; project: string; items: link$RestoreItem.RestoreItem[] };
+export type LinkContent = { kind: "deliverable"; record: deliverable$Deliverable.Deliverable; resolution: deliverable$Resolution.Resolution } | { kind: "pad"; id: string; pad: pad$Pad.Pad; section?: link$Section.Section } | { kind: "todo"; id: string; todo: todo$Todo.Todo } | { kind: "agent"; id: string; node: agent$RailNode.RailNode; digest: agent$Digest.Digest | null } | { kind: "workstream"; id: string; node: agent$RailNode.RailNode; children: string[] } | { kind: "terminal"; id: string; screen: terminal$Screen.Screen } | { kind: "restore"; id: string; project: string; items: link$RestoreItem.RestoreItem[] };
