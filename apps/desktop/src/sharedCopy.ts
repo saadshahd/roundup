@@ -95,6 +95,7 @@ export const copy = {
   draftIdentity: (...parts: string[]) => parts.join(" · "),
   openDraft: "Open",
   opening: "Opening…",
+  openShareLink: "Open Share link",
   draftStatus: { draft: "Unsubmitted", pending: "Pending", failed, unknown: "Completion unknown" },
   storageRetry: "Retry storage only",
   discardRevision: "Discard",

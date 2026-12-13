@@ -30,7 +30,7 @@ export const copy = {
   accept: "Accept",
   accepting: "Accepting…",
   deny: "Deny",
-  openLinkMenu: "Open Share link",
+  openLinkMenu: sharedCopy.openShareLink,
   linkLabel: "Share link",
   openLink: sharedCopy.openDraft,
   opening: sharedCopy.opening,

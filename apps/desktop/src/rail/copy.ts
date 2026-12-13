@@ -181,7 +181,7 @@ export const copy = {
   modeWord: "Mode",
   createMode: "Create Mode",
   adoptWord: "Adopt Worktree",
-  openShareLink: "Open Share link",
+  openShareLink: sharedCopy.openShareLink,
   adoptTitle: "Adopt a Worktree",
   adoptHint: "Start an Agent in a Worktree you already work in. Its branch, commits and files stay as they are.",
   adoptLoading: "Looking for Worktrees",
