@@ -629,6 +629,8 @@ mod actions_tests;
 #[cfg(test)]
 mod mc36_tests;
 #[cfg(test)]
+mod report_marks_tests;
+#[cfg(test)]
 mod tests;
 
 #[cfg(test)]
