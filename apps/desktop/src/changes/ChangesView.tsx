@@ -205,8 +205,8 @@ const createAnalyses = (input: Analyses) => {
   const repeats = createRepeatScan({ app: input.app, events: input.events, id: input.id, on: at, ready: input.ready });
   const spots = createSpots({ app: input.app, events: input.events, id: input.id, on: () => input.group() !== undefined, ready: input.ready, group: input.group });
   const spotted = createMemo(() => [...repeats.spots(), ...spots.list()]);
-  const repeatTotals = createMemo(() => placeCounts(lensed()(input.lens()), repeats.spots()));
-  const spotTotals = createMemo(() => sourceCounts(lensed()(input.lens()), spots.list()));
+  const repeatTotals = createMemo(() => placeCounts(lensed(input.lens()), repeats.spots()));
+  const spotTotals = createMemo(() => sourceCounts(lensed(input.lens()), spots.list()));
 
   return { calls, lensed, repeats, repeatTotals, spots, spotted, spotTotals, again: () => { calls.reset(); repeats.again(); spots.again(); } };
 };
@@ -238,18 +238,14 @@ const createComparison = (id: () => string, groupFiles: () => readonly ChangedFi
   return { files, pending, failure, late, missing, checked, retry, reload };
 };
 
-const createLensed = (files: () => readonly ChangedFile[]) => createMemo(() => {
-  const all = files();
-  const made = new Map<Lens, Grouped>();
+export const createLensed = (files: () => readonly ChangedFile[]) => {
+  const modules = createMemo(() => groupLens(files(), "modules"));
+  const logic = createMemo(() => groupLens(files(), "logic"));
+  const tests = createMemo(() => groupLens(files(), "tests"));
+  const grouped = { modules, logic, tests } as const satisfies Record<Lens, () => Grouped>;
 
-  return (each: Lens): Grouped => {
-    const hit = made.get(each) ?? groupLens(all, each);
-
-    made.set(each, hit);
-
-    return hit;
-  };
-});
+  return (each: Lens): Grouped => grouped[each]();
+};
 
 const KeysHelp = () => <section class="changes-keys" aria-label={copy.keys}>
   <ul>
@@ -356,7 +352,7 @@ const Surface = (props: { id: string; name: string }) => {
 
   const { calls, lensed, repeats, repeatTotals, spots, spotted, spotTotals, again } = createAnalyses({ app, events, id: untrack(() => props.id), files, ready: () => painted() && !pending() && failure() === null && files().length > 0, lens, group: groupKey });
 
-  const listing = () => lensed()(lens());
+  const listing = () => lensed(lens());
   const folds = createFolds(untrack(() => props.id), files);
 
   const rowsOf = (each: Grouped) => files().length === 0 ? [] : [...each.modules.map(module => moduleKey(module.name)), ...each.noise.flatMap(noise => noise.files.map(file => noiseKey(file.path)))];
@@ -371,7 +367,7 @@ const Surface = (props: { id: string; name: string }) => {
 
   const ready = (pane: Pane) => { paneReady(pane); setPainted(true); };
 
-  const itemOf = (key: string, each: Lens) => lensed()(each).modules.find(module => moduleKey(module.name) === key);
+  const itemOf = (key: string, each: Lens) => lensed(each).modules.find(module => moduleKey(module.name) === key);
 
   const itemFor = (pane: Pane) => {
     const module = itemOf(pane.key, lensOf(pane));
@@ -436,7 +432,7 @@ const Surface = (props: { id: string; name: string }) => {
     const key = opened();
 
     if (key === undefined || key === OVERVIEW || !diffKeys?.page(direction) || direction !== 1) return;
-    const next = itemAfter(key, lens(), find.grouped(), lensed());
+    const next = itemAfter(key, lens(), find.grouped(), lensed);
 
     if (next === undefined) return;
 
@@ -452,7 +448,7 @@ const Surface = (props: { id: string; name: string }) => {
     const inList = document.activeElement?.closest(".changes-tree") != null;
     const chosen = picked();
 
-    if (chosen !== undefined && chosen !== OVERVIEW && !rowsOf(lensed()(next)).includes(chosen)) setPicked(undefined);
+    if (chosen !== undefined && chosen !== OVERVIEW && !rowsOf(lensed(next)).includes(chosen)) setPicked(undefined);
     setStart(undefined);
     setLens(next);
     flush();
@@ -463,14 +459,14 @@ const Surface = (props: { id: string; name: string }) => {
   const enter = () => { if (opened() === OVERVIEW) focusEntry(section); else diffKeys?.focus(); };
 
   const openPath = (path: string) => {
-    const inModule = (each: Lens) => lensed()(each).modules.find(module => module.files.some(file => file.path === path));
+    const inModule = (each: Lens) => lensed(each).modules.find(module => module.files.some(file => file.path === path));
     const here = inModule(lens());
     const module = here ?? inModule("modules");
     const key = noiseOf(path) === undefined && module ? moduleKey(module.name) : noiseKey(path);
 
     if (noiseOf(path) === undefined && !here && module) switchLens("modules");
 
-    if (rowsOf(lensed()(lens())).includes(key)) choosePath(key, path);
+    if (rowsOf(lensed(lens())).includes(key)) choosePath(key, path);
   };
 
   const jump = createJump({ id: untrack(() => props.id), notes, files, keys: () => diffKeys, itemOutdated: note => outdatedItem(note, files()), section: () => section, open: openPath });
@@ -525,7 +521,7 @@ const Surface = (props: { id: string; name: string }) => {
           </ul>
         </Show>
         <Show when={files().length > 0}>
-          <LensTabs countOf={each => lensed()(each).modules.length} lens={lens()} onSwitch={switchLens} />
+          <LensTabs countOf={each => lensed(each).modules.length} lens={lens()} onSwitch={switchLens} />
           <RepeatStates scan={repeats} />
           <FindField find={find} />
           <ChangeMap items={find.grouped().modules} open={opened()} onOpen={key => { choosePath(key); flush(); focusTree(key); }}><Show when={treeDrawn()}><ChangedTree grouped={firstRows(find.grouped(), chunked(), opened())} lens={lens()} finding={find.letters() !== ""} itemNotes={itemNotes(notes.all(props.id))} repeats={repeatTotals()} sources={spotTotals()} selected={opened()} unfolded={item => unfoldedRows(lens(), item, calls.done())} states={item => lens() === "logic" ? <SymbolStates item={item} calls={calls} /> : undefined} onAim={aim => jump.aimAt(aim.target)} controls={controls => { focusTree = controls.focus; treeFocus = controls.focused; }} onChoose={choosePath} onEdit={openAt} onDot={dots.open} /></Show></ChangeMap>
@@ -537,7 +533,7 @@ const Surface = (props: { id: string; name: string }) => {
 
         return <div class="module-slot" data-pending={panes().length > 1 && panes().at(-1) === pane ? "true" : "false"}>
           <Show when={pane.key === OVERVIEW} fallback={<Loading><ModuleScroll corner={pane === panes()[0] ? <corner.InRow pane={pane.key} /> : undefined} id={props.id} name={props.name} files={openFiles(pane.key, lensOf(pane))} start={start()} item={itemFor(pane)} itemOutdated={jump.itemOutdated} target={jump.aim() ?? dots.aim()} arrived={arrived} scroll={scroll(pane.key)} places={places} keys={api => { if (panes().at(-1) === pane) diffKeys = api; }} onReady={() => ready(pane)} to="tree" group={groupKey()} folds={folds} notes={notes} recover={() => showView("notes")} open={openAt} spots={spotted()} /></Loading>}>
-            <Overview corner={pane === panes()[0] ? <corner.InRow pane={pane.key} /> : undefined} spots={spots.list()} lens={lensOf(pane)} grouped={lensed()(lensOf(pane))} listed={path => files().some(file => file.path === path)} choose={key => { choosePath(key); flush(); focusTree(key); }} back={() => { const first = rows()[0];
+            <Overview corner={pane === panes()[0] ? <corner.InRow pane={pane.key} /> : undefined} spots={spots.list()} lens={lensOf(pane)} grouped={lensed(lensOf(pane))} listed={path => files().some(file => file.path === path)} choose={key => { choosePath(key); flush(); focusTree(key); }} back={() => { const first = rows()[0];
 
  if (first !== undefined) focusTree(first); }} ready={() => { diffKeys = undefined; ready(pane); }} />
           </Show>
