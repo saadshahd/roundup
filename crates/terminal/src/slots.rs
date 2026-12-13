@@ -42,11 +42,25 @@ struct Cell<T> {
 
 pub(crate) struct Table<T> {
     cells: Vec<Cell<T>>,
+    by_number: Vec<u32>,
+}
+
+pub(crate) fn put<T: Clone + Default>(array: &mut Vec<T>, number: u64, value: T) {
+    let at = number as usize;
+    if array.len() <= at {
+        array.resize(at + 1, T::default());
+    }
+    if let Some(cell) = array.get_mut(at) {
+        *cell = value;
+    }
 }
 
 impl<T> Default for Table<T> {
     fn default() -> Self {
-        Self { cells: Vec::new() }
+        Self {
+            cells: Vec::new(),
+            by_number: Vec::new(),
+        }
     }
 }
 
@@ -59,20 +73,31 @@ impl<T> Table<T> {
                 cell.generation = cell.generation.wrapping_add(1);
             }
             cell.live = Some((number, value));
-            return Slot::new(index, cell.generation);
+            let generation = cell.generation;
+            self.point(number, Some(index));
+            return Slot::new(index, generation);
         }
         self.cells.push(Cell {
             generation: 0,
             live: Some((number, value)),
         });
+        self.point(number, Some(self.cells.len() - 1));
         Slot::new(self.cells.len() - 1, 0)
     }
 
+    fn point(&mut self, number: u64, index: Option<usize>) {
+        put(
+            &mut self.by_number,
+            number,
+            index.map_or(0, |index| index as u32 + 1),
+        );
+    }
+
     pub(crate) fn slot(&self, number: u64) -> Option<Slot> {
-        self.cells.iter().enumerate().find_map(|(index, cell)| {
-            let (live, _) = cell.live.as_ref()?;
-            (*live == number).then(|| Slot::new(index, cell.generation))
-        })
+        let index = (*self.by_number.get(number as usize)?).checked_sub(1)? as usize;
+        let cell = self.cells.get(index)?;
+        cell.live.as_ref()?;
+        Some(Slot::new(index, cell.generation))
     }
 
     pub(crate) fn at(&self, slot: Slot) -> Option<&T> {
@@ -102,11 +127,9 @@ impl<T> Table<T> {
 
     pub(crate) fn remove(&mut self, number: &u64) -> Option<T> {
         let slot = self.slot(*number)?;
-        self.cells
-            .get_mut(slot.index())?
-            .live
-            .take()
-            .map(|(_, value)| value)
+        let (_, value) = self.cells.get_mut(slot.index())?.live.take()?;
+        self.point(*number, None);
+        Some(value)
     }
 
     pub(crate) fn iter(&self) -> std::vec::IntoIter<(&u64, &T)> {

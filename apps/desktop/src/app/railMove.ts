@@ -1,3 +1,4 @@
+import { applied } from "./pending";
 import type { AppSeam } from "./seam";
 import type { RailMoved } from "@contracts/agent/RailMoved";
 
@@ -19,7 +20,7 @@ export const moveAcross = async (from: AppSeam, to: AppSeam, id: string): Promis
 
   const moved = await to.rpc("rail.moveFromProject", { ...bundle, nodes });
 
-  await from.rpc("rail.remove", { id, operation: "moved" });
+  await applied(() => from.rpc("rail.remove", { id, operation: "moved" }));
 
   return moved;
 };
