@@ -41,7 +41,6 @@ export type SortedRow = {
   can: (by: -1 | 1) => boolean;
 };
 
-/** The `todo.update` that renames a Todo from the version its history read. */
 const titleWrite = async (id: number, title: string, version: string | null, send: (update: { id: number; title: string; body: null; expected_change: number }) => Promise<object>) => {
   if (version === null) throw new Error(copy.originalUnverified);
 
@@ -112,11 +111,9 @@ export const OpenRow = (props: {
   const [picked, setPicked] = createSignal(false);
   let rowButton: HTMLButtonElement | undefined;
 
-  const closeName = (restore = true) => {
-    setEditing(false);
+  const closeName = (restore = true) => { setEditing(false);
 
-    if (restore) queueMicrotask(() => rowButton?.focus());
-  };
+ if (restore) queueMicrotask(() => rowButton?.focus()); };
 
   const [failedAction, setFailedAction] = createSignal<string | null>(null);
   const [actionFailure, setFailure] = createSignal<string | null>(null);
@@ -164,7 +161,7 @@ export const OpenRow = (props: {
         {props.disclosure}
         <Show when={!editing()} fallback={<NameField object={`todo:${props.todo.id}`} name={props.todo.title}
           version={async () => String((await connected.app.rpc("todo.getHistory", { id: props.todo.id })).changes.at(-1)?.seq ?? 0)}
-          commit={(text, _base, version) => titleWrite(props.todo.id, text, version, update => applied(() => written(sharing, `todo:${props.todo.id}`, text, "todo.update", update, params => connected.app.rpc("todo.update", params))))}
+          commit={(text, _base, version) => titleWrite(untrack(() => props.todo.id), text, version, update => applied(() => written(sharing, `todo:${update.id}`, text, "todo.update", params => connected.app.rpc("todo.update", params), update)))}
           close={closeName} fail={message => { setFailedAction(copy.rename); setFailure(message); }} />}>
         <RowButton
           dragSurface
@@ -198,8 +195,7 @@ export const OpenRow = (props: {
         <span class="row-controls">
           <Show when={props.groupComplete === undefined}><TickBox motion={props.motion === true} todo={props.todo} onToggle={toggle} /></Show>
         </span>
-        <Age updatedAt={props.todo.updated_at} />
-        <SharedLines actor={props.todo.creator} key={`todo:${props.todo.id}`} />
+        <Age updatedAt={props.todo.updated_at} /><SharedLines actor={props.todo.creator} key={`todo:${props.todo.id}`} />
         <OpenButton name={props.todo.title} onOpen={() => props.onOpen(props.todo, "pointer")} />
       </div>
   );

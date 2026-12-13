@@ -166,7 +166,6 @@ export const App = (props: {
   chime?: Chime | undefined;
   /** App-run draft authority; embedding callers may supply the same holder to surface owners. */
   drafts?: ReturnType<typeof createProjectDrafts>;
-  /** SH29: set in a window opened on a Share link. */
   guest?: Guest | undefined;
 }) => {
   const clearBrowserSelection = (event: MouseEvent) => {

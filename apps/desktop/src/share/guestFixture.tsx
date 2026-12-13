@@ -18,7 +18,6 @@ export const shareCopy: ShareCopy = {
   ] },
 };
 
-/** The real App over a fake Daemon, in a window holding the Share link `rup://x` as Guest `alex` of `@saadshahd`'s "Audit". */
 export const mountGuest = async (handlers: Handlers) => {
   const { app } = await mountApp(fake => Object.assign(fake.handlers, handlers), () => 0, true, { link: "rup://x", login: "alex", owner: "saadshahd", workstream: "Audit" });
   const sent = (method: RpcMethodName) => app.calls.filter(call => call.method === method);

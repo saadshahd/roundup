@@ -71,7 +71,6 @@ if (!import.meta.env.VITE_ROUNDUP_IDLE_PERF && import.meta.env.VITE_ROUNDUP_PERF
 
 const app = keystrokes?.traced(tauri) ?? tauri;
 
-// A window opened on a Share link carries it with the Guest's login and the owner's Workstream.
 const shared = new URLSearchParams(location.search);
 
 const guest = shared.has("share") ? { link: shared.get("share") ?? "", login: shared.get("login") ?? "", owner: shared.get("owner") ?? "", workstream: shared.get("workstream") ?? "" } : undefined;

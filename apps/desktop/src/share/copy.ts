@@ -10,6 +10,7 @@ export const copy = {
   knockTitle: (workstream: string) => `Knock on ${workstream}`,
   cancel: sharedCopy.cancel,
   cancelling: "Cancelling…",
+  alertAgentGone: "Agent is gone",
   sharedBy: (owner: string) => `shared by @${owner}`,
   updated: (age: string) => `updated ${age} ago`,
   joined: sharedCopy.dotted,

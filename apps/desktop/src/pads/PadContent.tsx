@@ -102,7 +102,6 @@ const adoptEditor = (
   if (from.first && from.recovered && from.recovered.selection) ready.restoreSelection(from.recovered.selection);
 };
 
-/** The draft-retention problem that concerns this Pad, else an invalid draft, else none. */
 const retentionProblemOf = <P extends { destination?: { surface: string; object: string } | null | undefined }>(problem: P | null | undefined, destination: { surface: string; object: string }, invalid: boolean) =>
   problem && (!problem.destination || (problem.destination.surface === destination.surface && problem.destination.object === destination.object)) ? problem : invalid ? { cause: "invalid" } : null;
 
@@ -337,7 +336,7 @@ const PadBody = (props: {
 
       if (cycle.send({ kind: "send", text, version, mine: resolveConflict }).kind !== "sending") return;
 
-      const sent = await field.send(() => applying(() => written(sharing, `pad:${destination.object}`, text, "pad.write", { name, text, expectedRevision, expectedIncarnation: destination.object }, params => connected.app.rpc("pad.write", params))));
+      const sent = await field.send(() => applying(() => written(sharing, `pad:${destination.object}`, text, "pad.write", params => connected.app.rpc("pad.write", params), { name, text, expectedRevision, expectedIncarnation: destination.object })));
 
       if (sent.kind === "skipped") {
         cycle.send({ kind: "refused" });
