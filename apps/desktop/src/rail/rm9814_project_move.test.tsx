@@ -68,6 +68,8 @@ const failedRemove = async (rollbackFails: boolean) => {
   const target = mounted.app.of("/b");
   let removes = 0;
 
+  mounted.app.handlers["rail.moveToProject"] = () => ({ ...bundle, nodes: [{ node: workstream("team", { id: "w" }) }] });
+
   target.handlers["rail.moveFromProject"] = () => ({ ...moved, ids: [{ from: "w", to: "w2" }] });
   target.handlers["rail.remove"] = () => {
     removes += 1;
@@ -89,7 +91,7 @@ it("rm9814h_a_failed_source_remove_rolls_back_the_target", async () => {
   const target = await failedRemove(false);
 
   await waitFor(() => expect(screen.getByText(new RegExp(copy.moveFailed("team")))).toBeTruthy());
-  expect(target.calls.filter(call => call.method === "rail.remove").map(call => call.params)).toEqual([{ id: "w", operation: "moved" }, { id: "w2" }]);
+  expect(target.calls.filter(call => call.method === "rail.remove").map(call => call.params)).toEqual([{ id: "w", operation: "moved" }, { id: "w2", scope: "all" }]);
 });
 
 it("rm9814h_a_failed_rollback_says_the_item_is_in_both_projects", async () => {

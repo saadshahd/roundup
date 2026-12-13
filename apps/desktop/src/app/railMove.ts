@@ -1,3 +1,4 @@
+import { applied } from "./pending";
 import { RpcError, type AppSeam } from "./seam";
 import type { RailMoved } from "@contracts/agent/RailMoved";
 import { copy } from "./copy";
@@ -21,12 +22,15 @@ export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: 
   const moved = await to.rpc("rail.moveFromProject", { ...bundle, nodes });
 
   try {
-    await from.rpc("rail.remove", { id, operation: "moved" });
+    await applied(() => from.rpc("rail.remove", { id, operation: "moved" }));
   } catch (error) {
     const root = moved.ids.find(pair => pair.from === id)?.to;
+    const whole = bundle.nodes.some(entry => entry.node.id === id && entry.node.kind === "workstream");
 
     try {
-      if (root !== undefined) await to.rpc("rail.remove", { id: root });
+      if (root === undefined) throw error;
+
+      await to.rpc("rail.remove", whole ? { id: root, scope: "all" } : { id: root });
     } catch {
       throw new RpcError(-32602, copy.movedTwice(names.from, names.to));
     }

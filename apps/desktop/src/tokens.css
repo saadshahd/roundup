@@ -29,8 +29,8 @@
   --terminal-foreground: #4d4d4c;
   --terminal-cursor: #4d4d4c;
   --terminal-cursor-text: #ffffff;
-  --terminal-selection: #d6d6d6;
-  --terminal-selection-text: #4d4d4c;
+  --terminal-selection: #4d4d4c;
+  --terminal-selection-text: #ffffff;
   --terminal-black: #000000;
   --terminal-red: #c82829;
   --terminal-green: #718c00;
@@ -369,8 +369,8 @@ button, diffs-container {
   --terminal-foreground: #4d4d4c;
   --terminal-cursor: #4d4d4c;
   --terminal-cursor-text: #ffffff;
-  --terminal-selection: #d6d6d6;
-  --terminal-selection-text: #4d4d4c;
+  --terminal-selection: #4d4d4c;
+  --terminal-selection-text: #ffffff;
   --terminal-black: #000000;
   --terminal-red: #c82829;
   --terminal-green: #718c00;
@@ -486,8 +486,8 @@ button, diffs-container {
   --terminal-foreground: #4d4d4c;
   --terminal-cursor: #4d4d4c;
   --terminal-cursor-text: #ffffff;
-  --terminal-selection: #d6d6d6;
-  --terminal-selection-text: #4d4d4c;
+  --terminal-selection: #4d4d4c;
+  --terminal-selection-text: #ffffff;
   --terminal-black: #000000;
   --terminal-red: #c82829;
   --terminal-green: #718c00;
