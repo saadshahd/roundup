@@ -32,7 +32,6 @@ const Root = (props: RootProps) => {
     makeEventListener(element, "focusin", () => { pointer = undefined; }, true);
   };
 
-  // U6236a: a trigger that leaves the document with no replacement takes its open tooltip with it.
   createEffect(control.open, open => {
     if (!open) return;
     const watch = new MutationObserver(() => { if (!trigger()?.isConnected) control.change({ open: false }); });
@@ -73,7 +72,6 @@ export const Tooltip = {
 
     return <TooltipTrigger {...props} ref={[props.ref, owner.track]} />;
   },
-  /** The `onFocusIn` of a control enclosing the trigger: ui-sdk's focus open needs the trigger to contain the focused element, so the keyboard focus of an enclosing control opens the Tooltip here. */
   useEnclosingFocusIn: () => {
     const owner = useContext(Owner);
 

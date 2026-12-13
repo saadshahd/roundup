@@ -14,7 +14,6 @@ type RootProps = Omit<MenuProps, "open" | "defaultOpen" | "onOpenChange"> & {
   defaultOpen?: boolean | undefined;
   onOpenChange?: ((details: { open: boolean }) => void) | undefined;
   initialFocus?: ReturnType<typeof captureFocus> | undefined;
-  /** Where focus goes when the menu closes for `reason`; no element returns it to the trigger. */
   finalFocusEl?: ((reason: MenuOpenChangeReason | undefined) => HTMLElement | null | undefined) | undefined;
 };
 
@@ -26,8 +25,6 @@ const Root = (props: RootProps) => {
 
   createEffect(control.open, open => { if (!open) permission = captureFocus(); });
 
-  // A menu opened by its `open` prop has no trigger press that focuses its content: focus follows only while no other focus choice has been made.
-  // The content mounts before this open's writes are readable, so the permission is read once the frame has flushed them.
   const opened = (content: HTMLElement) => {
     requestAnimationFrame(() => (props.initialFocus ?? permission)(() => { if (!content.contains(document.activeElement)) content.focus({ preventScroll: true }); }));
   };
@@ -36,7 +33,6 @@ const Root = (props: RootProps) => {
 
   let closedBy: MenuOpenChangeReason | undefined;
 
-  // After an item runs, the library returns focus to the trigger, or where `finalFocusEl` names. That move is the library's own: a permission its action captured before it, such as the focus a new row asks for, still holds.
   const returnFocus = () => captureFocus().target(() => untrack(() => props.finalFocusEl?.(closedBy) ?? trigger()));
 
   return <Owner value={{ setTrigger, opened, returnFocus }}>
@@ -57,7 +53,6 @@ const Content = (props: Omit<ComponentProps<typeof MenuContent>, "class"> & { cl
   return <MenuContent finalFocus={owner.returnFocus} {...rest} ref={[props.ref, owner.opened]} class={["app-menu", props.class]} />;
 };
 
-/** ui-sdk gives an item a generated id and keeps its value off the DOM; the App names each item by its value. */
 const Item = (props: ComponentProps<typeof MenuItem>) => <MenuItem data-value={props.value} {...props} />;
 
 export const Menu = { Root, Trigger, Content, Item, Group: MenuGroup, GroupLabel: MenuGroupLabel, RadioGroup: MenuRadioGroup, RadioItem: MenuRadioItem, Separator: MenuSeparator, ItemIndicator: MenuItemIndicator };

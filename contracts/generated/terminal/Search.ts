@@ -4,6 +4,5 @@ import type * as terminal$Match from "./Match";
 export type Search = {
 	matches: terminal$Match.Match[],
 	truncated: boolean,
-	/**  Where to search from for the rest when `truncated`, else the log's end. */
 	next: number,
 };

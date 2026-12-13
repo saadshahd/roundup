@@ -10,11 +10,9 @@ import type { App, AppSeam, MenuItem } from "../app/seam";
 import { projectKeyOf } from "../projectLink";
 import { isDoor } from "../state/doorNode";
 
-/** U2694a: one item of a menu model. `run` stays in the webview; only the rest crosses to the host. */
 export type MenuEntry = {
   id: string;
   label: string;
-  /** The chord as `keys/chords.ts` shows it: one-step native accelerator or separate sequence hint. */
   shortcut?: string | undefined;
   group?: MenuItem["group"];
   checked?: boolean;
@@ -47,7 +45,6 @@ const find = (entries: MenuEntry[], id: string): MenuEntry | undefined => {
   return undefined;
 };
 
-// U4322a: stable action ids, shared by every producer; child order remains the producer's.
 const groups = [
   ["open", "reply", "dismiss", "recover"],
   ["start-now", "dequeue", "move-up", "move-down"],
@@ -68,7 +65,6 @@ const applicable = (entries: MenuEntry[]): MenuEntry[] => entries.flatMap(entry 
   return children.length ? [{ ...entry, children }] : [];
 });
 
-/** U4322a/b: project applicable groups, then dispatch only a chosen leaf on the captured object. */
 export const contextMenu = async (app: Pick<App, "showContextMenu">, model: MenuEntry[], x: number, y: number): Promise<void> => {
   const queue = model.some(entry => entry.id === "dequeue");
 
@@ -86,11 +82,9 @@ export const contextMenu = async (app: Pick<App, "showContextMenu">, model: Menu
   if (entry && !entry.children) await entry.run?.();
 };
 
-/** LK1: the kinds a link names. */
 type Link = { kind: "pad" | "todo" | "agent" | "workstream" | "terminal"; id: string | number }
   | { kind: "deliverable"; id: string; project: string };
 
-/** LK1: `roundup://<kind>/<id>?project=<key>`. */
 const linkOf = async (app: AppSeam, target: Link): Promise<{ kind: "available"; url: string } | { kind: "unavailable"; cause: string }> => {
   if (target.kind === "deliverable") {
     const resolved = await app.rpc("deliverable.resolve", { project: target.project, id: target.id });
@@ -103,7 +97,6 @@ const linkOf = async (app: AppSeam, target: Link): Promise<{ kind: "available"; 
   return { kind: "available", url: copy.linkUrl(target.kind, encodeURIComponent(String(target.id)), encodeURIComponent(await projectKeyOf(app))) };
 };
 
-/** U2694c: Copy Link and Send to Agent ▸ for one object; `nodes` are the Project's Rail nodes in order, `fail` shows U80's line. */
 export const linkEntries = (
   app: AppSeam,
   target: Link,
@@ -163,19 +156,13 @@ export const linkEntries = (
   ];
 };
 
-/** Text and emulator gestures belong to their editor, including text inside an object's row. */
 export const textTarget = (target: EventTarget | null): boolean => target instanceof Element && (
   target.closest('.pane-screen, .bubble-body, input, textarea, [contenteditable], .pad-editor, .diff-content, pre, code') !== null
   || getComputedStyle(target).userSelect === "text"
 );
 
-/** U421, U2694e: a right-button press that moves this far (CSS pixels) is a Pull; short of it, a click. */
 export const PULL_DISTANCE = 8;
 
-/**
- * U2694e: a right-click is a click. Called from an object's `contextmenu`: the browser's menu never shows, and `open` runs at the release of a press that never reached `PULL_DISTANCE`.
- * A Pull stops its own release (U421), so a drag past the distance opens nothing.
- */
 export const openOnRelease = (press: MouseEvent, open: (x: number, y: number) => void): void => {
   if (textTarget(press.target)) return;
 

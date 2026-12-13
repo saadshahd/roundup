@@ -65,7 +65,6 @@ it("combobox_home_and_end_move_the_highlight_to_the_first_and_last_choice", () =
   expect(fireEvent.keyDown(input, { key: "Home" })).toBe(false);
   expect(highlights.at(-1)).toBe("a");
 
-  // A control chord keeps its native meaning: the highlight stays on the first choice.
   expect(fireEvent.keyDown(input, { key: "End", ctrlKey: true })).toBe(true);
   expect(highlights.at(-1)).toBe("a");
 });

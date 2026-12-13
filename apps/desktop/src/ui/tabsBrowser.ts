@@ -36,7 +36,6 @@ export const browser = async (...args: string[]) => {
   return stdout;
 };
 
-/** One CLI connection for several commands, run in order and stopped at the first failure; each reply is its command's JSON result. */
 export const batch = (commands: string[][]) => new Promise<{ success: boolean; result: { result?: unknown } }[]>((resolve, reject) => {
   const child = spawn(executable, ["--session", session, "--json", "batch", "--bail"], { timeout: 25_000 });
   let stdout = "";
@@ -72,7 +71,6 @@ beforeAll(async () => {
   if (baseRoot) {
     const captureSelection = process.env.ROUNDUP_CAPTURES;
 
-    // Baseline main may predate these observer ids; it serves pages, never tests.
     delete process.env.ROUNDUP_CAPTURES;
 
     try {
@@ -102,11 +100,9 @@ export const action = async (...args: string[]) => {
   const commit = await read<number>(`Number(document.querySelector('[data-fixture=tabs]').dataset.commit)`);
 
   await browser(...args);
-  // The fixture acknowledges document inputs after its render frame; state waits below also await the library's focus/selection.
   await wait(`Number(document.querySelector('[data-fixture=tabs]').dataset.commit) > ${commit}`);
 };
 
-// agent-browser 0.27 role locators use DOM text, including aria-hidden marks; snapshot asserts the accessibility names.
 export const click = async (role: string, name: string) => action("find", "role", role, "click", "--name", role === "tab" ? `${name} ·` : name, "--exact");
 
 export const selected = async (name: "Todos" | "Pads", focused = false) => {

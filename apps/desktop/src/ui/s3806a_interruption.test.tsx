@@ -78,12 +78,10 @@ const shared = async (owner: string, trigger: string, phase: string) => {
 
   if (owner.startsWith("split-")) vi.useFakeTimers();
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
-  // jsdom omits WAAPI; the real gesture engines still own activation and cancellation.
   Object.defineProperty(document, "getAnimations", { configurable: true, value: () => [] });
   Object.defineProperty(HTMLElement.prototype, "getAnimations", { configurable: true, value: () => [] });
   Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: () => ({ finished: Promise.resolve(), cancel() {}, finish() {}, addEventListener() {}, removeEventListener() {} }) });
 
-  // The resizable group lays out on a microtask and applies pointer movement on rAF. dnd-kit schedules pointer movement on rAF, then its Solid renderer completes in the next task.
   const settle = async () => {
     if (owner.startsWith("split-")) await vi.advanceTimersByTimeAsync(16);
     else { await frame(); await frame(); }
@@ -118,12 +116,10 @@ const shared = async (owner: string, trigger: string, phase: string) => {
 
     target.focus();
     await settle();
-    // The Pane's own Terminal (Agent a's Door): `Pane::refitNextFrame` fits it once the hold falls. A bubble's Terminal also fits when its snapshot lands, so it cannot prove the refit.
     const fitted = terminals!.emulators.made.get("t-a")!;
     const fits = fitted.fits;
     pointer("pointerdown", target, 0, 400, 100);
 
-    // The group takes pointer capture inside the press, so a blur raised there has already ended the hold.
     if (trigger !== "capture-blur") expect(resizeDragging()).toBe(true);
 
     if (phase === "moved") { await settle(); pointer("pointermove", document, 0, 400 + direction * 64, 100); await settle(); expect(preview).toHaveBeenLastCalledWith(352); }
@@ -138,7 +134,6 @@ const shared = async (owner: string, trigger: string, phase: string) => {
       expect(target.hasAttribute("data-dragging")).toBe(false);
       expect(dragging).toHaveBeenLastCalledWith(false);
       expect(resizeDragging()).toBe(false);
-      // Pane::refitNextFrame schedules its fit after the shared hold falls.
       await vi.advanceTimersByTimeAsync(16);
       expect(fitted.fits).toBeGreaterThan(fits);
       expect(bubbleCalls(terminals!.app, "terminal.write")).toEqual([]);
@@ -187,7 +182,6 @@ const shared = async (owner: string, trigger: string, phase: string) => {
     pointer("pointermove", document, 0, 40, 70); await settle();
     pointer("pointermove", document, 0, 50, 80); await settle();
     expect(dragging).toHaveBeenLastCalledWith(true);
-    // jsdom has no hit testing; select B through the real manager, leaving sorting and cancellation to dnd-kit.
     void source.manager!.actions.setDropTarget("B"); await settle();
     expect(source.index).toBe(1);
   }
@@ -197,7 +191,6 @@ const shared = async (owner: string, trigger: string, phase: string) => {
     expect(source.manager!.dragOperation.status.idle).toBe(true);
   }
 
-  // dnd-kit owns document pointer cancellation, while Bubble owns window cancellation.
   if (trigger === "pointercancel") pointer("pointercancel", document);
   else if (trigger !== "capture-blur") interrupt(trigger, target);
   await settle();
@@ -322,7 +315,6 @@ it.each(rows)("s3806a_interruption_settles_the_gesture $owner $trigger $phase", 
   const from = placesStorage("/p").read()["2"]!;
   const button = owner === "pull" ? 2 : 0;
 
-  // Platform capture is the seam for synchronously delivering blur before capture returns.
   if (trigger === "capture-blur" && owner !== "pull") Object.defineProperty(target, "setPointerCapture", { configurable: true, value: () => interrupt(trigger, target) });
 
   if (trigger === "focus-transfer") target.focus();
@@ -340,7 +332,6 @@ it.each(rows)("s3806a_interruption_settles_the_gesture $owner $trigger $phase", 
 
   if (trigger !== "capture-blur" || owner === "pull") interrupt(trigger, target);
 
-  // S3806a permits incidental element blur while the gesture retains ownership.
   if (trigger === "element-blur") {
     pointer("pointermove", window, button, 650, 500);
     pointer("pointerup", window, button);
@@ -353,7 +344,6 @@ it.each(rows)("s3806a_interruption_settles_the_gesture $owner $trigger $phase", 
 
   const settled = owner === "pull" ? placesStorage("/p").read()["2"]! : { ...from, min: placesStorage("/p").read()["2"]!.min };
 
-  // Pull keeps its completed position, including a last queued position, as U421 Escape does.
   if (owner === "pull" && phase !== "before") expect(settled).toMatchObject({ x: 300, y: 300 });
   expect(placesStorage("/p").read()["2"]).toEqual(settled);
   const writes = vi.spyOn(Storage.prototype, "setItem");
@@ -365,7 +355,6 @@ it.each(rows)("s3806a_interruption_settles_the_gesture $owner $trigger $phase", 
 
   if (trigger === "capture-blur") Reflect.deleteProperty(target, "setPointerCapture");
 
-  // Focus leaving the panel keeps U2307's minimisation policy; reopen before the fresh press.
   if (owner !== "pull" && settled.min) document.querySelector<HTMLButtonElement>('.terminal-tab[data-bubble="2"]')!.click();
   pointer("pointerdown", target, button, 400, 300);
   pointer("pointermove", window, button, 460, 360);

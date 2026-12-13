@@ -1,4 +1,3 @@
-/* ui-sdk's stylesheet gives tabs a look of its own: these zero-specificity rules hand every property it sets back to the App's buttons and panels, and any rule of the App wins over them. */
 :where([data-slot="tabs"]) {
   display: revert;
   flex-direction: revert;
