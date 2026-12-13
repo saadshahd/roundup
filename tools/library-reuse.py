@@ -30,7 +30,7 @@ def macro_call(name, pattern):
 def rules():
     here = Path(__file__).resolve().parent
     # Reuse the existing lint's call/style rules, including its CSS property catalogue.
-    existing = (here / "lint/rules.json").read_text()
+    existing = (here.parent / "packages/lint/rules.json").read_text()
     properties = json.loads((here.parent / "node_modules/mdn-data/css/properties.json").read_text())
     names = list(properties) + [re.sub(r"-([a-z])", lambda match: match[1].upper(), name) for name in properties]
     css = r"(--[a-zA-Z_][a-zA-Z0-9_-]*|" + "|".join(re.escape(name) for name in sorted(set(names))) + ")"

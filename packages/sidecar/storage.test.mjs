@@ -6,12 +6,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 const id = '11111111-1111-4111-8111-111111111111';
 
 const head = `${JSON.stringify({ type: 'user', sessionId: id, uuid: '22222222-2222-4222-8222-222222222222', cwd: '/moved', message: { role: 'user', content: 'selected work' } })}\n`;
 
-async function storage(run, entry = new URL('./list.mjs', import.meta.url).pathname) {
+async function storage(run, entry = fileURLToPath(new URL('./list.mjs', import.meta.url))) {
   const root = await mkdtemp(join(tmpdir(), 'u4251-storage-'));
 
   const child = spawn(process.execPath, [entry], {
@@ -158,7 +159,7 @@ test('hu34_the_sidecar_lists_the_sessions_commands', { timeout: 20000 }, async (
     await writeFile(join(cwd, '.claude', 'commands', 'deploy.md'), '---\ndescription: Deploy it\nargument-hint: <env>\n---\nGo.\n');
     await writeFile(join(cwd, '.claude', 'skills', 'ship', 'SKILL.md'), '---\nname: ship\ndescription: Ship a release\nargument-hint: [tag]\n---\nShip.\n');
 
-    const claude = new URL('./fake-claude.mjs', import.meta.url).pathname;
+    const claude = fileURLToPath(new URL('./fake-claude.mjs', import.meta.url));
     const answer = await ask('commands', { cwd, settings: {}, claude });
     assert.equal(answer.error, undefined);
     const by = Object.fromEntries(answer.commands.map((row) => [row.name, row]));
