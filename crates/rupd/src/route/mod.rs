@@ -367,7 +367,7 @@ impl Daemon {
                         RpcError::new(code::INVALID_PARAMS, format!("data is not base64: {err}"))
                     })?;
                 self.agents
-                    .write_terminal(&conn.actor, &write.id, &bytes)
+                    .write_terminal(&conn.actor, &write.id, bytes)
                     .await?;
                 return rpc::reply(&());
             }

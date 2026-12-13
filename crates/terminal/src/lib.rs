@@ -168,7 +168,7 @@ impl Handle {
     }
 }
 
-type Keys = smallvec::SmallVec<[u8; 32]>;
+pub type Keys = smallvec::SmallVec<[u8; 32]>;
 
 type InputWriter = dyn Fn(Box<dyn Write + Send>) -> Box<dyn Write + Send> + Send + Sync;
 
