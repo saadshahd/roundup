@@ -211,6 +211,34 @@ class Lints(unittest.TestCase):
         self.write('big', 'x\n' * 1000)
         self.scan('size', 0)
 
+    def test_t9440a_a_new_comment_fails(self):
+        for path, text in [('a.rs', 'fn a() {}\n/// doc\nfn b() {}\n'), ('b.rs', 'fn a() {} // trailing\n'), ('c.ts', '/** doc */\nexport const c = 1;\n'),
+                           ('d.tsx', '// line\nexport const d = 1;\n'), ('e.py', 'e = 1  # trailing\n'), ('f.sh', 'echo f\n# line\n'), ('g.css', 'a { /* c */ }\n'), ('h.yml', 'h: 1\n# line\n')]:
+            with self.subTest(path=path):
+                self.write(path, text)
+                self.assertIn(f'new exception/match {{"path": "{path}"}} measured', self.scan('comments', 1))
+                self.git('rm', '-qf', path)
+
+    def test_t9440a_a_directive_is_no_comment(self):
+        self.write('a.rs', 'fn a() {\n    // SAFETY: the pointer outlives the call\n    // and is never aliased.\n}\n')
+        self.write('b.ts', '// @ts-expect-error fixture\n// oxlint-disable-next-line no-console\nexport const b = 1;\n')
+        self.write('c.py', '#!/usr/bin/env python3\nimport os  # noqa: F401\n')
+        self.write('d.sh', '#!/bin/sh\n# shellcheck disable=SC2086\necho $d\n')
+        self.write('e.tsx', '/** @prose */\nexport const e = 1;\n')
+        self.write('f.rs', '// @generated\n// comment\n')
+        self.scan('comments', 0)
+
+    def test_t9440a_the_comment_ceiling_only_shrinks(self):
+        self.write('a.rs', '// one\nfn a() {}\n')
+        debt = self.baseline('comments')
+        self.write('a.rs', '// one\n// two\nfn a() {}\n')
+        self.assertIn('raised comment ceiling a.rs: 2 > 1', self.scan('comments', 1))
+        self.write('a.rs', 'fn a() {}\n')
+        self.assertIn('stale exception', self.scan('comments', 1))
+        debt['comments'] = []
+        self.write('tools/lint/debt.json', json.dumps(debt))
+        self.scan('comments', 0)
+
     def test_t8001a_findings_end_combined_output(self):
         for name in 'abc':
             self.write(name, 'x\n' * 1001)

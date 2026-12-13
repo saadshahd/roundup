@@ -50,3 +50,29 @@ For the inventory adapter, [reviewdog](https://github.com/reviewdog/reviewdog/re
 ## Function size (oxlint)
 
 `complexity.oxlintrc.json` measures every production function under `apps/desktop/src` (tests, `testing/` and `perf/` left out) with oxlint `complexity` (above 15), `max-lines-per-function` (above 150, blank and comment lines skipped) and `eslint-plugin-sonarjs` 4.2.2 `cognitive-complexity` (above 15), and `scan.py oxlint` reads it beside the Solid findings. A function above a threshold is an `oxlint` debt row whose identity is rule, path, its first source line and occurrence; its `ceiling` is the measured value. A new function fails, a recorded one that grows fails, and one that shrinks must record its lower value. A rule the merge base holds no row of is exempt from the merge-base subset check once, in the PR that first records it. Reuse: [eslint-plugin-sonarjs](https://github.com/SonarSource/SonarJS) 4.2.2 (LGPL-3.0, a dev dependency the App never ships) supplies cognitive complexity; oxlint's native rules supply the other two.
+
+## Comments (T9440a)
+
+`scan.py comments` bans every comment. Each file's `comments` debt row holds its `ceiling`: the lines its comments sit on, doc comments included. A new comment in a file fails; a file below its ceiling must lower it; a file at zero drops its row; a file with no row has ceiling zero. `scan.py comments --measure` prints the lines deleting them all sheds by module folder (a line holding code and a trailing comment sheds none), and `scan.py comments --list <folder>` prints each comment in a folder. The `delete-comment` skill sweeps one folder.
+
+Covered, by ast-grep 0.51.0: `.rs`, `.ts`, `.tsx`, `.js`, `.mjs`, `.py`, `.sh`, `.css`, `.yml`, `.yaml`. Not covered, because ast-grep has no parser for them: `.sql`, `.toml`, `.html`. Outside the ban: `vendor/`, `spikes/`, `patches/`, `contracts/generated/` and any file the size guard's `generated()` predicate names (`@generated` or `Code generated … DO NOT EDIT` in its first five lines).
+
+A comment a tool reads is no comment. The allowlist is `DIRECTIVES` in `comments.py`:
+
+| Comment | Read by |
+| --- | --- |
+| `#!` on a file's first line | the kernel |
+| `// SAFETY: …` (Rust, TS, TSX, JS), and the `//` lines directly below it | clippy `undocumented_unsafe_blocks` (`crates/native`); anti-slop `require-safety-comment-for-type-assertion` |
+| `// listener-owner: …`, and the `//` lines directly below it | anti-slop `no-raw-listener` |
+| `/** @prose */` | `apps/desktop/copy/guard.mjs` |
+| `@ts-expect-error`, `@ts-ignore`, `@ts-nocheck`, `@ts-check`, `/// <reference` | TypeScript |
+| `eslint-disable`, `eslint-enable`, `oxlint-disable`, `oxlint-enable`, `biome-ignore`, `prettier-ignore` | the linters and formatters |
+| `/* @refresh */`, `@jsx…`, `@vitest-environment`, `@vite-ignore`, `webpackIgnore`, `c8 ignore`, `istanbul ignore`, `v8 ignore` | Solid, Vite, Vitest, coverage |
+| `# noqa`, `# type:`, `# pyright:`, `# pragma:`, `# fmt:`, `# ruff:`, `# mypy:`, `# pylint:`, `# isort:`, `# -*-` | Ruff and the Python tools |
+| `# shellcheck …`, `# shfmt …` | ShellCheck, shfmt |
+| `/* stylelint-disable … */`, `/* stylelint-enable … */`, `/* prettier-ignore */` | stylelint, Prettier |
+| `# yaml-language-server …`, `# yamllint …` | the YAML language server, yamllint |
+
+A directive some tool reads that is missing here goes in `DIRECTIVES`, named in this table, in the PR that needs it. The doc-comment test is `DOC` in `comments.py`.
+
+Reuse: [ast-grep 0.51.0](https://github.com/ast-grep/ast-grep/releases/tag/0.51.0) is installed and already parses Rust and TS for the `ast` section; its tree-sitter grammars supply Rust, TypeScript, TSX, JavaScript, Python, Bash, CSS and YAML comment nodes. Python's `tokenize` parses only Python, and no other installed tool lists comments across these languages. Oxlint and stylelint have no ban on every comment, only per-language rules (eslint `no-warning-comments`, `no-inline-comments` and stylelint `comment-*` match text or position, not existence, and cannot cover Rust). The ratchet is the existing `compare` of `scan.py`.
