@@ -10,8 +10,6 @@ use tokio::process::{Child, Command};
 #[path = "../../rupd/tests/support/isolate.rs"]
 mod isolate;
 
-/// A Daemon's scratch `HOME` in `/tmp`, where the core's socket path stays under the 104-byte
-/// limit. Dropping it ends the core its session started there, then removes the folder.
 pub(crate) struct Scratch {
     home: tempfile::TempDir,
     session: std::ffi::OsString,
@@ -31,9 +29,6 @@ impl Drop for Scratch {
     }
 }
 
-/// `rupd <project>` with a scratch `HOME`, its own herdr-core session and none of the live roundup
-/// variables, so a measured Daemon never starts Terminals in the user's holder. Hold the `Scratch`
-/// until the Daemon has exited.
 pub(crate) fn daemon(rupd: &Path, project: &Path) -> io::Result<(Command, Scratch)> {
     let home = tempfile::Builder::new()
         .prefix("perf-home")

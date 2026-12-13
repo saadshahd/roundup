@@ -1,6 +1,3 @@
-//! A test Daemon's environment: none of the live roundup variables, a scratch `HOME` and its own
-//! herdr-core session, so its Terminals never reach the user's holder (MC59a).
-
 use std::path::Path;
 use std::process::Command;
 
