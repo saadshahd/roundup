@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect } from "vitest";
 import { createProjectDrafts } from "../state/connectedProject";
+import type { ComponentProps } from "@solidjs/web";
 import { RequestedApp as App } from "./requestedApp";
 import { createFakeApp } from "./fakeApp";
 import type { FakeApp } from "./fakeApp";
@@ -27,7 +28,7 @@ export const gate = <T,>(): Gate<T> => {
 };
 
 /** The real App over a fake Daemon holding agents alpha and beta and the Workstream "harbor" with a live Door. */
-export const mountApp = async (prepare: (app: FakeApp) => void = () => {}, clock: () => number = () => 0, reducedMotion = false) => {
+export const mountApp = async (prepare: (app: FakeApp) => void = () => {}, clock: () => number = () => 0, reducedMotion = false, guest?: ComponentProps<typeof App>["guest"]) => {
   const app = createFakeApp();
   const emulators = fakeEmulators();
 
@@ -48,7 +49,7 @@ export const mountApp = async (prepare: (app: FakeApp) => void = () => {}, clock
 
   const drafts = createProjectDrafts();
 
-  const view = render(() => <App app={app} drafts={drafts} reducedMotion={() => reducedMotion} clock={clock} createEmulator={emulators.factory} />);
+  const view = render(() => <App app={app} drafts={drafts} reducedMotion={() => reducedMotion} clock={clock} createEmulator={emulators.factory} guest={guest} />);
 
   await waitFor(() => expect(view.container.querySelector(".pane")).not.toBeNull());
   await waitFor(() => expect(screen.getAllByRole("treeitem").filter((row) => row.hasAttribute("data-id"))).toHaveLength(3));

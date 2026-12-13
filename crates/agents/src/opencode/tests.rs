@@ -190,7 +190,7 @@ fn fixture() -> Fixture {
     std::fs::create_dir_all(&cwd).unwrap();
     let (rup, bin) = (root.join("rup"), root.join("opencode"));
     for file in [&rup, &bin] {
-        std::fs::write(file, "#!/bin/sh\n").unwrap();
+        std::fs::write(file, "#!/bin/sh\necho 2.5.1\n").unwrap();
         std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     Fixture {
@@ -293,6 +293,23 @@ fn oa2_the_opening_prompt_rides_the_argv() {
     };
     let (argv, _) = launch_with(fx.var(), &request).unwrap();
     assert_eq!(argv[3..], ["--prompt", "fix the bug"]);
+}
+
+#[test]
+fn oa8_a_two_x_binary_gets_standalone_and_a_one_x_binary_does_not() {
+    let fx = fixture();
+    let request = Request {
+        prompt: Some("hi"),
+        ..fx.request()
+    };
+    let argv = |output: &str| {
+        std::fs::write(&fx.bin, format!("#!/bin/sh\n{output}\n")).unwrap();
+        launch_with(fx.var(), &request).unwrap().0[2..].to_vec()
+    };
+    assert_eq!(argv("echo 2.5.1"), ["--standalone", "--prompt", "hi"]);
+    for one_x in ["echo 1.16.2", "echo nonsense", "exit 1"] {
+        assert_eq!(argv(one_x), ["--prompt", "hi"], "{one_x}");
+    }
 }
 
 #[test]
