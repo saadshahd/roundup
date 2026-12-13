@@ -2419,7 +2419,7 @@
     {"path": "crates/desktop/src/diagnostics.rs", "ceiling": 7, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/desktop/src/error.rs", "ceiling": 1, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/desktop/src/facts.rs", "ceiling": 3, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "crates/desktop/src/feedback.rs", "ceiling": 14, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "crates/desktop/src/feedback.rs", "ceiling": 6, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/desktop/src/fork.rs", "ceiling": 16, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/desktop/src/fork_app.rs", "ceiling": 31, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/desktop/src/idle.rs", "ceiling": 2, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},

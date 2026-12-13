@@ -37,11 +37,9 @@ pub(crate) struct Request<'a> {
     pub id: &'a str,
     pub attempt: &'a str,
     pub cwd: &'a Path,
-    /// The opening prompt, when one is owed.
     pub prompt: Option<&'a str>,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
-    /// M2219: whether the `roundup` MCP server is configured.
     pub mcp: bool,
     pub role: Role,
     pub rup: &'a Path,
@@ -62,9 +60,6 @@ fn launch_dir(data: &Path, id: AgentId) -> PathBuf {
     data.join("agents").join(format!("{id}.codex"))
 }
 
-/// The hash Codex gives the hook of `command_json` (the command as a JSON string): the SHA-256 of
-/// its normalized identity as JSON with sorted keys (vendor fact: codex-cli 0.177.3,
-/// `version_for_toml`).
 pub(super) fn hook_hash(command_json: &str) -> String {
     let identity = format!(
         "{{\"event_name\":\"user_prompt_submit\",\"hooks\":[{{\"async\":false,\"command\":{command_json},\"timeout\":{HOOK_TIMEOUT},\"type\":\"command\"}}]}}"
@@ -160,17 +155,7 @@ pub(super) fn launch_with(
         "developer_instructions={}",
         text(&brief::text(request.role, request.mcp))
     ));
-    // A9254b: codex-cli 0.177.3 reads `hooks.json` only from `CODEX_HOME` (which CA2 never sets)
-    // or `<cwd>/.codex/` (which P4 never writes), never `--add-dir`. Passing
-    // `hooks.UserPromptSubmit` via `-c` uses Codex's `session_flags` layer, which merges with the
-    // user's own `hooks.json` and `config.toml` hooks without touching `~/.codex` or `<cwd>`.
-    // Reading `$ROUNDUP_AGENT_ID` and `$ROUNDUP_ATTEMPT` from the environment keeps the hook
-    // command identical across Agents and Attempts, and `echo '{}'` keeps a `rup signal` failure
-    // from blocking the user's turn. Codex runs only a hook whose hash it finds trusted, and it
-    // asks the user to review one it does not; `hooks.state` trusts this hook for this launch.
     let hook_command = format!("{rup_quoted} signal \"$ROUNDUP_AGENT_ID\"; echo '{{}}'");
-    // A `-c` hook list replaces the one beside it, so every hook of an event goes in one value:
-    // roundup's first, then each bundled moo plugin's.
     let (mut hooks, moo_env) = moo_hooks(&var, request, id)?;
     hooks
         .entry("UserPromptSubmit".to_owned())
@@ -214,13 +199,6 @@ pub(super) fn launch_with(
 /// Hook groups by event, and the environment those hooks read.
 type MooHooks = (BTreeMap<String, Vec<Value>>, BTreeMap<String, String>);
 
-/// The hook groups of the pinned moo plugins the user has not installed in Codex, by event, and the
-/// environment they read. A plugin installed under `$CODEX_HOME/plugins/cache/moo-md/` (read only)
-/// brings its own hooks, so roundup adds none for it and they never fire twice. Codex gives a
-/// plugin's hooks `PLUGIN_ROOT` and `PLUGIN_DATA`; a `-c` hook has no plugin, so its command
-/// exports them from `ROUNDUP_MOO_ROOT` and `ROUNDUP_MOO_DATA`. Codex runs a hook only once the
-/// user has trusted its exact text, so that text names no path of this Agent: one review covers
-/// every Agent.
 fn moo_hooks(
     var: &impl Fn(&str) -> Option<OsString>,
     request: &Request<'_>,
