@@ -9,6 +9,7 @@ log = "0.4"
 async-trait.workspace = true
 getrandom = "0.3"
 smallvec = "1"
+fixedbitset = "0.5"
 nix = { version = "0.28", features = ["signal"] }
 contracts = { path = "../contracts" }
 rpc = { path = "../rpc" }

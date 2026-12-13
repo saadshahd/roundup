@@ -28,7 +28,7 @@ pub use status::{BlockedKind, Change, ProgramState, Record};
 
 use screen::{ScreenParser, ScreenState, Seen};
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -197,7 +197,7 @@ struct Shared {
     bus: Bus,
     table: Mutex<slots::Table<Entry>>,
     program_ends: Mutex<BTreeMap<u64, watch::Receiver<bool>>>,
-    stopping: Mutex<BTreeSet<u64>>,
+    stopping: Mutex<fixedbitset::FixedBitSet>,
     clean_env: Vec<String>,
     scheme: Mutex<Option<scheme::Palette>>,
     status: broadcast::Sender<Arc<Change>>,
@@ -231,9 +231,9 @@ impl Shared {
     fn mark_stopping(&self, number: u64, stopping: bool) {
         if let Ok(mut set) = self.stopping.locked("terminal stopping lock") {
             if stopping {
-                set.insert(number);
-            } else {
-                set.remove(&number);
+                set.grow_and_insert(number as usize);
+            } else if (number as usize) < set.len() {
+                set.set(number as usize, false);
             }
         }
     }
@@ -241,7 +241,7 @@ impl Shared {
     fn is_stopping(&self, number: u64) -> bool {
         self.stopping
             .locked("terminal stopping lock")
-            .is_ok_and(|set| set.contains(&number))
+            .is_ok_and(|set| set.contains(number as usize))
     }
 
     fn publish(&self, number: u64, data: EventData) -> Result<(), Error> {

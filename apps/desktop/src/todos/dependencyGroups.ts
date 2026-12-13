@@ -27,7 +27,7 @@ export type DependencyGroupRetention = {
   topology: ReturnType<typeof rowTopology>;
   groups: ReturnType<typeof groupFacts>;
   listed: ReturnType<typeof groupFacts>;
-  visibility: boolean[];
+  visibility: Uint32Array;
   before: { key: string; done: Map<number, boolean>; blocked: Map<number, boolean> } | null;
   accepted: Accepted;
   choices: Map<string, Map<number, boolean>>;
@@ -97,16 +97,22 @@ export const createDependencyGroups = (input: {
 
   const visibility = createMemo(() => {
     const { rows, parent } = topology();
-    const result: boolean[] = [];
+    const result = new Uint32Array((rows.length + 31) >>> 5);
+    const shownAt = (at: number) => ((result[at >>> 5] ?? 0) >>> (at & 31) & 1) === 1;
     rows.forEach((_row, at) => {
       const above = parent[at];
-      result.push(above == null || (result[above]! && expanded(rows[above]!.todo.id)));
+
+      if (above == null || (shownAt(above) && expanded(rows[above]!.todo.id))) result[at >>> 5] = (result[at >>> 5] ?? 0) | (1 << (at & 31));
     });
 
     return result;
   });
 
-  const visible = (id: number) => visibility()[topology().index.get(id) ?? -1] ?? true;
+  const visible = (id: number) => {
+    const at = topology().index.get(id);
+
+    return at === undefined || ((visibility()[at >>> 5] ?? 0) >>> (at & 31) & 1) === 1;
+  };
 
   createEffect(() => {
     const current = bars();

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use agents::claude_code::inbox::Entry;
 
@@ -16,7 +16,7 @@ pub(crate) struct Batch<'a> {
     pub generation_ok: bool,
     pub names: HashMap<String, String>,
     pub previous: Option<String>,
-    pub rewrite: HashSet<u32>,
+    pub rewrite: crate::runtime::IdSet,
     pub quiet: bool,
     pub snapshot: Option<String>,
     pub render: Box<dyn Fn(&Entry) -> Rendered + 'a>,
@@ -178,7 +178,7 @@ mod tests {
             generation_ok: true,
             names: HashMap::new(),
             previous: None,
-            rewrite: HashSet::new(),
+            rewrite: crate::runtime::IdSet::default(),
             quiet: false,
             snapshot: None,
             render: Box::new(render),

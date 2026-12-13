@@ -101,7 +101,7 @@ impl NoteInbox for agents::Agents {
 }
 
 struct TypedGuard<'a> {
-    set: &'a Mutex<std::collections::HashSet<u32>>,
+    set: &'a Mutex<crate::runtime::IdSet>,
     ids: Vec<u32>,
 }
 
