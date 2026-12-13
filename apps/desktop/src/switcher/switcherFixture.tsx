@@ -106,7 +106,6 @@ export const openSwitcher = (): void => {
 
 export const field = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>(".switcher input");
 
-/** Type into the switcher field once it shows; ui-sdk binds the field when the render settles, so flush first. */
 export const typeQuery = async (text: string): Promise<void> => {
   const input = await waitFor(() => {
     const shown = field();

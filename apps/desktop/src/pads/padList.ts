@@ -54,7 +54,6 @@ const open = (connected: ConnectedProject): Shared =>
       for (const resolve of waiting.splice(0)) resolve();
     };
 
-    // `reload` bumps `asked`: the newer read supersedes one still out, which never answers; `refresh` would wait for it to land first.
     const [asked, ask] = createSignal(0);
 
     // Equal replies still answer: a handler may return the same array twice.

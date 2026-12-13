@@ -59,7 +59,6 @@ it("u471_copy_modules_belong_to_their_surfaces", () => {
         if (file === "sharedCopy.ts")
           expect(node.importKind, node.source.value).toBe("type");
 
-        // A package module (an icon named copy) is no surface's catalogue.
         if (!node.source.value.startsWith(".")) return;
 
         if (!catalogue(target)) return;

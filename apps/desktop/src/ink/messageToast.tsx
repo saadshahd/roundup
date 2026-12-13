@@ -82,7 +82,6 @@ export const createMessageToast = (line: FailureLine & Started, queue: MessageQu
   });
 };
 
-/** A message toast that outlives the view that made it while it shows: the view's end ends it only when it shows nothing, else it ends once it does. */
 export const createLastingMessageToast = (line: FailureLine & Started, queue: MessageQueue | null = useContext(ToastQueueContext)): void => {
   let viewEnded = false;
 

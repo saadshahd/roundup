@@ -47,7 +47,6 @@ const latest = new Map<string, Promise<string | null>>();
 /** Saves not yet settled, quiet retries included, and drafts queued to retain that have not yet asked for their save. */
 const inflight = new Set<Promise<unknown>>();
 
-/** Holds `work` in `inflight` until it settles. */
 const tracked = <T,>(work: Promise<T>): Promise<T> => {
   inflight.add(work);
   void work.finally(() => inflight.delete(work));

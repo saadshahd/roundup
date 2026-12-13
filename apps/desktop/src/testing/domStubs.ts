@@ -28,7 +28,6 @@ configure({
   },
 });
 
-// A named `fireEvent` call writes its `target` fields (an input's value) before `eventWrapper` runs, so a write still waiting for its flush would land over them; a browser flushes before the next event arrives.
 // SAFETY: Testing Library's `fireEvent` owns one property per event name, the keys of its type.
 for (const name of Object.keys(fireEvent) as (keyof typeof fireEvent)[]) {
   const fire = fireEvent[name];
