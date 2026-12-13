@@ -216,14 +216,30 @@ const fields = (parts: string[]): Map<string, string> => new Map(parts.flatMap((
   return at > 0 ? [[part.slice(0, at), part.slice(at + 1)] as const] : [];
 }));
 
-const growExtents = (terminal: Terminal, known: Map<string, Known>, from: number) => {
-  for (const run of runsIn(terminal, from, terminal.buffer.active.length)) {
-    const entry = known.get(run.id);
+const extentReach = (terminal: Terminal) => {
+  let scanned: IMarker | undefined;
 
-    if (!entry) continue;
-    entry.cols = Math.max(entry.cols ?? 0, run.col + run.width);
-    entry.rows = Math.max(entry.rows ?? 0, run.row + 1);
-  }
+  return {
+    grow: (known: Map<string, Known>) => {
+      const buffer = terminal.buffer.active;
+      const from = scanned && !scanned.isDisposed ? Math.max(0, scanned.line - terminal.rows) : 0;
+
+      for (const run of runsIn(terminal, from, buffer.length)) {
+        const entry = known.get(run.id);
+
+        if (!entry) continue;
+        entry.cols = Math.max(entry.cols ?? 0, run.col + run.width);
+        entry.rows = Math.max(entry.rows ?? 0, run.row + 1);
+      }
+
+      scanned?.dispose();
+      scanned = terminal.registerMarker(buffer.length - 1 - (buffer.baseY + buffer.cursorY));
+    },
+    restart: () => {
+      scanned?.dispose();
+      scanned = undefined;
+    },
+  };
 };
 
 /** A replay writes in every frame: after BUSY_FRAMES of them in a row the viewport is reconciled once per STREAM_MS, and a picture draws only once its slice stayed in view across two of those reconciles, since pictures that scroll past within one would be drawn and released unseen. */
@@ -279,19 +295,9 @@ export const attachPictures = (terminal: Terminal) => {
   let directs: Direct[] = [];
   let sequence = 0;
   const blobs = blobStore();
+  const reach = extentReach(terminal);
   const cellSize = cellSizer(terminal);
   const shown = new Map<string, { decoration: IDecoration; marker: IMarker; cover: IDecoration | undefined }>();
-
-  let scanned: IMarker | undefined;
-
-  const reach = () => {
-    const buffer = terminal.buffer.active;
-    const from = scanned && !scanned.isDisposed ? Math.max(0, scanned.line - terminal.rows) : 0;
-
-    growExtents(terminal, known, from);
-    scanned?.dispose();
-    scanned = terminal.registerMarker(buffer.length - 1 - (buffer.baseY + buffer.cursorY));
-  };
 
   const wanted = (): Slice[] => {
     const buffer = terminal.buffer.active;
@@ -299,7 +305,7 @@ export const attachPictures = (terminal: Terminal) => {
     const slices: Slice[] = [];
 
     if (known.size > 0) {
-      reach();
+      reach.grow(known);
 
       for (const run of runsIn(terminal, top, top + terminal.rows)) {
         const entry = known.get(run.id);
@@ -469,8 +475,7 @@ export const attachPictures = (terminal: Terminal) => {
     setKnown: (pictures: Record<string, string> | null | undefined) => {
       forget(() => false);
       known = new Map(Object.entries(pictures ?? {}).map(([id, path]) => [id, { path }]));
-      scanned?.dispose();
-      scanned = undefined;
+      reach.restart();
       schedule();
     },
     dispose: () => {
@@ -482,7 +487,7 @@ export const attachPictures = (terminal: Terminal) => {
       for (const key of [...shown.keys()]) release(key);
 
       blobs.retain(new Set());
-      scanned?.dispose();
+      reach.restart();
     },
   };
 };
