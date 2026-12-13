@@ -281,9 +281,11 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
   createMessageToast({ started: true, notice: true, get message() { return props.todos.isLoaded() && !todo() && !removedByMe() && !deleting() && !noticeDismissed() ? copy.todoDeleted(props.id) : null; }, dismiss: () => setNoticeDismissed(true) });
   createMessageToast({ started: true, get message() { return titleFailure(); }, dismiss: () => dismissTitle?.() });
 
+  const holdDetail = holdingPlace();
+
   return (
     <>
-      <div class="todo-detail" tabindex={-1} ref={element => { detail = element; holdingPlace()(element); }} data-history-region={`todo:${props.id}`}>
+      <div class="todo-detail" tabindex={-1} ref={element => { detail = element; holdDetail(element); }} data-history-region={`todo:${props.id}`}>
         <Show when={todo()}>{current => <TodoHeader navigation={props.navigation} todo={current()} order={order()} navigate={navigate} remove={remove} deleting={deleting()} fail={setFailure} registerOwner={open => { openOwner = open; }} />}</Show>
         <RestorePending refusal={deletionRefusal()} uncertain={drafts.undo.uncertain()} press={deleteRefused()} />
           <Show

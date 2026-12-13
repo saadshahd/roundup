@@ -1,4 +1,4 @@
-import { onCleanup } from "solid-js";
+import { onSettled } from "solid-js";
 
 /** The nearest ancestor whose overflow-y scrolls, whether or not it overflows yet. */
 export const scrollingParent = (element: Element): HTMLElement | null => {
@@ -66,7 +66,15 @@ export const holdPlace = (host: Element, scroller: () => Element | null = () => 
   return () => { watch.disconnect(); host.removeEventListener("scroll", record, { capture: true }); recorded?.removeEventListener("scroll", record); };
 };
 
-/** `holdPlace` as a `ref`: it stops with the owner of the element. `scroller` names the scrolling element from the host, resolved at each change. */
-export const holdingPlace = (scroller?: (host: HTMLElement) => Element | null) => (host: HTMLElement): void => {
-  onCleanup(holdPlace(host, scroller && (() => scroller(host))));
+/** `holdPlace` for an element a component draws: call it in the component body and pass the result as the element's `ref`; it stops with the component. `scroller` names the scrolling element from the host, resolved at each change. */
+export const holdingPlace = (scroller?: (host: HTMLElement) => Element | null) => {
+  let host: HTMLElement | undefined;
+
+  onSettled(() => {
+    const element = host;
+
+    return element ? holdPlace(element, scroller && (() => scroller(element))) : undefined;
+  });
+
+  return (element: HTMLElement): void => { host = element; };
 };
