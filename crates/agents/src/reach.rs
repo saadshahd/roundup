@@ -181,9 +181,6 @@ impl crate::Agents {
             return self.shared.terminals.write(terminal, &bytes).await;
         }
         self.shared.guard_not_waiting_terminal(terminal)?;
-        self.shared
-            .terminals
-            .write_completed(terminal, &bytes)
-            .await
+        self.shared.terminals.write_completed(terminal, bytes).await
     }
 }
