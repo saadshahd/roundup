@@ -220,17 +220,15 @@ export const depthReading = (tree: DropRules & { rows: readonly TreeRow[]; inden
   box: tree.bounds?.() ?? { left: 0, right: windowWidth },
 });
 
-/** A cache of whether each drop index of the dragged row has a gap the owner takes, rebuilt when the rows or the dragged row change. */
-export const legalIndexOf = () => {
-  let cached: { rows: readonly TreeRow[]; dragged: string; ok: boolean[] } | null = null;
+/** Whether the gap before index `index` of the dragged row has a depth the owner takes, read from the pointer's index alone. */
+export const isLegalIndex = (tree: DropRules & { rows: readonly TreeRow[] }, dragged: string, index: number): boolean => {
+  if (!tree.takes) return true;
 
-  return (tree: DropRules & { rows: readonly TreeRow[] }, dragged: string, index: number): boolean => {
-    if (!tree.takes) return true;
+  if (index < 0 || index > tree.rows.length - 1) return false;
 
-    if (cached?.rows !== tree.rows || cached.dragged !== dragged) cached = { rows: tree.rows, dragged, ok: legalGaps(tree.rows, tree, dragged) };
+  const { remaining, slot } = gapAt(tree.rows, dragged, index);
 
-    return cached.ok[index] ?? false;
-  };
+  return legalDepths(remaining, tree, dragged, slot).length > 0;
 };
 
 /** The drop for the gap before index `index` of the dragged row, `level` levels from the row's own depth. A gap the owner refuses snaps to the nearest one it takes. */

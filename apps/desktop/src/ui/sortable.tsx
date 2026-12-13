@@ -5,7 +5,7 @@ import { dropLine } from "./dropLine";
 import { pointerSensor } from "./pointerSensor";
 import { copy } from "./copy";
 import { fixedSlots } from "./fixedSlots";
-import { depthReading, depthsAt, dropAt, gapAt, isInPlace, legalIndexOf, resolveDrop, withDepth, type DropRules, type SortableDrop, type TreeRow } from "./treeDrop";
+import { depthReading, depthsAt, dropAt, gapAt, isInPlace, isLegalIndex, resolveDrop, withDepth, type DropRules, type SortableDrop, type TreeRow } from "./treeDrop";
 import { easingOut, glide, reorderMs, translateOf } from "./reorderMotion";
 import "./sortable.css";
 import { Accessibility, AutoScroller, Cursor, DragDropManager, Feedback, KeyboardSensor, PointerSensor, type DragEndEvent, type DragMoveEvent, type DragStartEvent, type Draggable, type DropAnimationFunction } from "@dnd-kit/dom";
@@ -376,8 +376,6 @@ const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
     props.tree?.onPreview?.(drop);
   };
 
-  const legalIndex = legalIndexOf();
-
   /** The pose callback of a pointer drag of `source`: the other rows follow the pointer, sliding when the far zone flips or, where the owner refuses slots, from slot to slot. */
   const follow = (source: Draggable | null) => {
     let wasFar = false;
@@ -529,7 +527,7 @@ const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
     if (tree && source) tree.onLift?.(String(source.id));
     flush();
 
-    slots.allow(tree && source ? (to) => legalIndex(tree, String(source.id), to) : () => true);
+    slots.allow(tree && source ? (to) => isLegalIndex(tree, String(source.id), to) : () => true);
     standing.lift(source?.element);
     picking = false;
     picked = null;
