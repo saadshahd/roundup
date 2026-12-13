@@ -1,4 +1,3 @@
-import { PadHost } from "../pads/PadDrawer";
 import "./styles.css";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import ChevronUp from "@lucide/solid/icons/chevron-up";
@@ -21,7 +20,7 @@ import { appSettings } from "../settings/preferences";
  * the user's toggle holds until the Status revision changes. It opens nothing but on a click.
  */
 export const LinksHeader = (props: { active: () => boolean }) => {
-  const { app, rail, project, links, made, drawer, createIn } = useConnectedProject();
+  const { app, rail, project, links, made, padCentre, createIn } = useConnectedProject();
   const [toggled, setToggled] = createSignal<{ revision: string; open: boolean } | null>(null);
 
   const door = createMemo(() => {
@@ -89,7 +88,7 @@ export const LinksHeader = (props: { active: () => boolean }) => {
     made: (item: { kind: "pad" | "file"; id: string }) => {
       const agent = door()?.id;
 
-      if (item.kind === "pad") drawer.open(() => <PadHost name={item.id} />, "pointer", { kind: "pad", project: project.path });
+      if (item.kind === "pad") padCentre.open(item.id);
       // LH22: a file opens as Made opens a Deliverable (DV5); a gone one shows no error and the list is read again.
       else void openDeliverable(app, project.path, item.id).then(cause => { if (cause && agent) made.refresh(agent); }, logFailureAs(copy.openDeliverableLog, undefined));
     },

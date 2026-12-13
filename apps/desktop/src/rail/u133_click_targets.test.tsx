@@ -30,9 +30,9 @@ const mount = async (seed: "tree-40" | "daemon-exits") => {
   return controls;
 };
 
-// The Pad's Drawer publishes this control only after pad.read answers.
+// The Pad centre publishes this control only after pad.read answers.
 // A document-wide role query scans unrelated buttons while those reads are pending.
-const exportButton = () => found(() => document.querySelector<HTMLButtonElement>('[aria-label="Drawer"] button[aria-label="Export .md"]'));
+const exportButton = () => found(() => document.querySelector<HTMLButtonElement>('.pad-centre[data-open="true"] button[aria-label="Export .md"]'));
 
 /** Waits for `look` to find an element; a role query would walk the whole accessibility tree, which costs far more than the clause under test. */
 const found = <T extends Element>(look: () => T | null | undefined): Promise<T> =>
@@ -54,7 +54,7 @@ describe("u133 click targets", () => {
     pad.focus();
     fireEvent.keyDown(pad, { key: "Enter", code: "Enter" });
     const exportMd = await exportButton();
-    const drawer = await found(() => document.querySelector<HTMLElement>('[aria-label="Drawer"]'));
+    const drawer = await found(() => document.querySelector<HTMLElement>(".pad-centre[data-open='true']"));
 
     expect(exportMd.tagName).toBe("BUTTON");
     expect(within(drawer).getByRole("button", { name: "Export .md" })).toBe(exportMd);

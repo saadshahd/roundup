@@ -6,6 +6,7 @@ import type { Touch } from "@contracts/Touch";
 import type { Deletion as PadDeletion } from "@contracts/pad/Deletion";
 import type { DeleteParams } from "@contracts/pad/DeleteParams";
 import type { Pad } from "@contracts/pad/Pad";
+import type { SettleClear } from "@contracts/pad/SettleClear";
 import type { Deletion as TodoDeletion } from "@contracts/todo/Deletion";
 import type { Change } from "@contracts/todo/Change";
 import type { Comment } from "@contracts/todo/Comment";
@@ -31,7 +32,7 @@ export type Announce = (data: EventData) => void;
 
 export type TodoStore = { todos: Todo[]; changes?: Map<number, Change[]>; reads?: Map<number, number>; comments?: Map<number, Comment[]>; /** Ref URLs whose Pad or heading the fake Daemon calls gone. */ missing?: Set<string>; /** What the fake `gh` reports of each linked PR number; an unlisted one is open. */ prs?: Map<number, { state: PrState; cause?: string }> };
 
-export type PadStore = { pads: Pad[]; history: Touch[] };
+export type PadStore = { pads: Pad[]; history: Touch[]; cleared?: SettleClear[] };
 
 const find = <T,>(items: T[], matches: (item: T) => boolean, what: string): T => {
   const found = items.find(matches);
@@ -430,6 +431,8 @@ export const padHandlers = (store: PadStore, announce: Announce, actor: () => Ac
 
       return structuredClone(receipt);
     },
+    "pad.keep": ({ name, kept }) => changePad(store, announce, name, (pad) => ({ ...pad, kept })),
+    "pad.cleared": () => structuredClone(store.cleared ?? []),
     "pad.getDeletion": ({ operation }) => structuredClone(retained(operation).receipt),
     "pad.restore": (id) => {
       if (id.project !== project) throw new RpcError(-32002, "deletion belongs to another Project");

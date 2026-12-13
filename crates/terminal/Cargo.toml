@@ -41,7 +41,6 @@ workspace = true
 [features]
 test-support = ["dep:portable-pty", "herdr/test-support"]
 
-# The test-support herdr-core: tests start it as `herdr-core-test connect`, as the product starts the real core.
 [[bin]]
 name = "herdr-core-test"
 path = "tests/support/herdr_core.rs"

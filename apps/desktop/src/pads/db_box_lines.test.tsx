@@ -165,7 +165,7 @@ describe("db1 a box carries one line and one link in its block's source", () => 
     await kind.pick("plan");
     await kind.ground();
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
     await new Promise((done) => setTimeout(done, 0));
 
     expect(app.calls.filter((call) => call.method === "pad.write")).toHaveLength(0);

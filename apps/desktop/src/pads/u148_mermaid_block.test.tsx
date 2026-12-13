@@ -76,7 +76,7 @@ describe("u148 a Mermaid block renders in the Pad", () => {
     await waitFor(() => expect(document.querySelector(".visual-mermaid svg")).not.toBeNull());
     fireEvent.click(document.querySelector(".visual-block")!);
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
 
     await new Promise((done) => setTimeout(done, 0));
     expect(writes(app.calls)).toHaveLength(0);

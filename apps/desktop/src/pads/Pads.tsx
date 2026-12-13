@@ -35,12 +35,12 @@ import { ShelfRow } from "../ink/ShelfRow";
 import { useConnectedProject, useCreation } from "../state/connectedProject";
 import { createFailure, type Failure } from "./failure";
 import type { App } from "../app/seam";
-import { PadDrawer } from "./PadDrawer";
 import { shownPads } from "./shownPads";
 import { shelfScope } from "../shelf/scope";
 import { ScopeAction } from "../shelf/ScopeAction";
 import { createDraftField } from "../state/draftField";
 import { usePadList } from "./padList";
+import { PadClearedLines } from "./PadClearedLines";
 import { usePadRead } from "./padRead";
 import { createRowReveal } from "../ui/rowReveal";
 
@@ -172,9 +172,9 @@ export const Pads = () => {
 
   const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview", incarnation => document.querySelector<HTMLButtonElement>(`.pads-tab [data-incarnation="${CSS.escape(incarnation)}"] .pad-name`));
 
-  const openPad = (pad: PadRow, source: "key" | "pointer") => {
+  const openPad = (pad: PadRow) => {
     const name = pad.name;
-    connected.drawer.open(() => <PadDrawer name={name} pads={pads} onLateFailure={message => reportItemFailure(pad, message, copy.openDraft)} onFailureCleared={() => reportItemFailure(pad, null, copy.openDraft)} />, source, { kind: "pad", project: connected.project.path });
+    connected.padCentre.open(name, { onLateFailure: message => reportItemFailure(pad, message, copy.openDraft), onFailureCleared: () => reportItemFailure(pad, null, copy.openDraft) });
   };
 
   const bulk = createBulkDelete({
@@ -247,7 +247,7 @@ export const Pads = () => {
       <Show when={isEmpty() && !naming() && !failure.message() && !list.failure() && !itemFailure()}>
         <EmptyState art="reading-side" {...{ title: copy.noPadsYet }} line={copy.emptyPadsLine} action={<button type="button" data-button="primary" onClick={() => openField()}>{copy.addPadWord}</button>} />
       </Show>
-      <ForYou needing={needing} homeName={homeName} open={pad => openPad(pad, "pointer")} />
+      <ForYou needing={needing} homeName={homeName} open={pad => openPad(pad)} />
       <OtherPads
         search={search}
         count={others().length}
@@ -321,6 +321,7 @@ const createPadSearch = (others: Accessor<readonly PadRow[]>, homeName: (pad: Pa
 
 const OtherPads = (props: { search: ReturnType<typeof createPadSearch>; count: number; rows: ComponentProps<typeof PadRows> }) => (
   <>
+    <PadClearedLines />
     <button type="button" class="pads-count-line" aria-expanded={props.search.searching() ? "true" : "false"} onClick={() => props.search.searching() ? props.search.close() : props.search.setSearching(true)}>
       <Icon name="search" />
       <span>{copy.otherPads(props.count)}</span>

@@ -104,12 +104,12 @@ it("u7705c_an_unsent_note_survives_closing_the_drawer", async () => {
   await addNote(field, "still here");
   await screen.findByText("still here");
 
-  connected.drawer.close("key");
+  connected.padCentre.close();
   await waitFor(() => expect(notes()).toBe(0));
   await openPad("other");
   expect(notes()).toBe(0);
 
-  connected.drawer.close("key");
+  connected.padCentre.close();
   await openPad("plan");
   await screen.findByText("still here");
 });

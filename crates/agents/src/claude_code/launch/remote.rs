@@ -7,7 +7,7 @@ use std::process::Output;
 use std::time::Duration;
 
 use super::parts::accept_trust;
-use super::plan::{Facts, Plan};
+use super::plan::{self, Facts, Plan};
 use super::write::Checked;
 use super::*;
 use crate::claude_code::conversation::at;
@@ -275,10 +275,7 @@ impl Launcher {
         let read = |file: &Path| remote.read(file);
         let carried = user_settings_read(&read, &config, &checked.project)
             .map_err(|err| remote.failed(err))?;
-        let output_style = carried
-            .get("outputStyle")
-            .is_none()
-            .then(|| "hold:Plain".to_owned());
+        let defaults = plan::defaults(&carried);
         let inherited_mode = match request.facts.permission {
             Permission::Inherit => {
                 super::super::inbox::default_mode_read(&read, &config, &checked.project)
@@ -318,7 +315,7 @@ impl Launcher {
         }
         Ok(Facts {
             carried,
-            output_style,
+            defaults,
             missing_intent,
             bundled,
             delivery,
