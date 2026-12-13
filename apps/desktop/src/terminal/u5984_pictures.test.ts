@@ -19,7 +19,14 @@ beforeEach(() => {
   URL.revokeObjectURL = (url: string) => { revoked.push(url); };
 });
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
+const emulators: { dispose(): void }[] = [];
+
+afterEach(() => {
+  for (const emulator of emulators.splice(0)) emulator.dispose();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
@@ -42,6 +49,7 @@ const open = () => {
 
   if (!terminal) throw new Error("xterm was not created");
   created.mockRestore();
+  emulators.push(emulator);
   terminal.resize(100, 60);
 
   const drawn: Drawn[] = [];
