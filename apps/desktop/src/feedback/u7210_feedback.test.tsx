@@ -35,7 +35,7 @@ const VERSIONS = "roundup 1.2.3 (abc) · herdr-core 0.1.20 · macOS 15.1";
 
 const facts: FeedbackFacts = { version: "1.2.3", commit: "abc", macos: "15.1" };
 
-const DIAGNOSTICS = "- Agents running: 2\n\nRecent rupd log:\n```text\nt INFO a one\n```\n";
+const DIAGNOSTICS = "- Agents running: 2\n\nRecent daemon log:\n```text\nt INFO a one\n```\n";
 
 const ready: Check = { gh: "ready", diagnostics: DIAGNOSTICS, herdrCore: "0.1.20" };
 
