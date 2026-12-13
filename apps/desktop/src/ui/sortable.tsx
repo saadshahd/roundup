@@ -739,7 +739,12 @@ const Item = (props: ItemProps) => {
       disabled: props.disabled ?? false,
       transition: resolveSortableTransition({ duration: 0 }),
       collisionDetector: detect,
-      accept: (): boolean => detect.takes(sortable.index),
+      // A pointer drag's collision names only the dragged row, so only that row's index is asked; asking every row would make each move quadratic.
+      accept: (): boolean => {
+        const { source, activatorEvent } = manager.dragOperation;
+
+        return activatorEvent instanceof KeyboardEvent || source?.id === props.id ? detect.takes(sortable.index) : true;
+      },
       register: false,
       // A press on the row and a move of 4 px start its drag; the keyboard moves a row by chords, so no keyboard sensor.
       sensors: [pointerSensor()],
