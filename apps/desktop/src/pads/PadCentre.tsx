@@ -34,6 +34,7 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
   const connected = useConnectedProject();
   const list = usePadList();
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
+  const region = opener?.closest<HTMLElement>("[data-history-region]") ?? null;
   const leave = () => connected.padCentre.close();
 
   registerKeys({ kind: "layer", element: () => props.host(), active: () => true, modal: false }, [{
@@ -46,7 +47,16 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
     const active = document.activeElement;
     const stayed = !active || active === document.body || props.host()?.contains(active);
 
-    if (stayed) captureFocus()(() => { if (!focusCentre() && opener?.isConnected) opener.focus({ preventScroll: true }); });
+    if (!stayed) return;
+
+    captureFocus()(() => {
+      const target = opener?.isConnected ? opener : region?.querySelector<HTMLElement>('.todo-row-button, .pad-name, [data-id][role="treeitem"]') ?? region;
+
+      if (focusCentre() || !target?.isConnected) return;
+
+      if (target === region && !target.hasAttribute("tabindex")) target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    });
   });
 
   return (
