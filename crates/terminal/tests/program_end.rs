@@ -1,11 +1,9 @@
-//! Z3799b: program completion is independent of a descendant's PTY lifetime.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing
 )]
-// Linux retains the PTY until descendants close it; the core reports the program's end anyway.
 #![cfg(target_os = "linux")]
 
 use std::collections::BTreeMap;
@@ -21,8 +19,6 @@ async fn z3799b_program_end_wakes_waiters_while_a_descendant_holds_the_pty() {
     let terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
     let socket = dir.path().join("holder.sock");
     let listener = tokio::net::UnixListener::bind(&socket).unwrap();
-    // The child retains the PTY until this test drops its socket. Its timeout also bounds
-    // cleanup if the observer fails; no unrelated process is signalled.
     let script = r#"
 import os, signal, socket, sys
 signal.signal(signal.SIGHUP, signal.SIG_IGN)

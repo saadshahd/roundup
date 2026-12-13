@@ -3,19 +3,14 @@ use super::*;
 pub(super) struct ScreenState {
     pub(super) parser: ScreenParser,
     pub(super) after: u64,
-    /// X13: the last megabyte of output. Its own lock, taken after the parse and never while one waits on this one.
     pub(super) log: Arc<Mutex<output::Log>>,
-    /// X16: where each reader's next `terminal.read` begins; it ends with the Terminal.
     pub(super) cursors: std::collections::HashMap<String, u64>,
     pub(super) snapshot_available: bool,
     pub(super) scrollback_rows: usize,
     pub(super) cols: u16,
     pub(super) rows: u16,
-    /// X17: the program turned on mode 2031 and gets a notice when the scheme changes.
     pub(super) scheme_notices: bool,
-    /// PS1–PS6: the records the program's reports made.
     pub(super) status: status::Mirror,
-    /// U5984m: picture files written and not yet in the log.
     pub(super) unpublished: pictures::Unpublished,
 }
 
@@ -26,7 +21,6 @@ pub(super) enum ScreenParser {
 }
 
 impl ScreenState {
-    /// A fresh mirror of a `cols` x `rows` Terminal, its log and counters at zero.
     pub(super) fn new(cols: u16, rows: u16) -> Self {
         let snapshot_available = snapshot_size_supported(cols, rows);
         let scrollback_rows = if snapshot_available {
@@ -70,7 +64,6 @@ impl ScreenState {
     }
 }
 
-/// State shared with each Terminal's reader thread.
 #[derive(Default)]
 pub(super) struct Seen {
     pub(super) titles: Vec<String>,
@@ -95,8 +88,6 @@ impl vt100::Callbacks for Seen {
             .extend(scheme::from_csi(first, second, params, last));
     }
 
-    /// vt100 splits an OSC on every `;` and only reports a title that is a single piece, so a
-    /// title containing `;` arrives here and would otherwise be dropped.
     fn unhandled_osc(&mut self, _: &mut vt100::Screen, params: &[&[u8]]) {
         if let [b"0" | b"2", pieces @ ..] = params {
             self.titles
@@ -109,7 +100,6 @@ impl vt100::Callbacks for Seen {
 pub(super) fn formatted_snapshot(screen: &vt100::Screen) -> Result<Vec<u8>, Error> {
     let visible = screen.state_formatted();
     let alternate = screen.alternate_screen();
-    // DECSET 47 enters the alternate buffer without clobbering the normal buffer's saved cursor.
     let alt_enter = if alternate {
         b"\x1b[?47h".as_slice()
     } else {
@@ -148,7 +138,6 @@ pub(super) fn formatted_snapshot(screen: &vt100::Screen) -> Result<Vec<u8>, Erro
         history.pop_front();
     }
 
-    // Push every emitted history row out of the visible grid into scrollback before ClearScreen.
     let flush_len = usize::from(rows.saturating_sub(1));
     let mut history_bytes: usize = history.iter().map(Vec::len).sum();
     let base = normal.len() + alt_enter.len() + visible.len();
@@ -176,7 +165,6 @@ pub(super) fn snapshot_size_supported(cols: u16, rows: u16) -> bool {
 }
 
 impl Terminals {
-    /// Z3788a: bounded raw output for the original Terminal, at one authoritative cut.
     pub fn catch_up(
         &self,
         params: &contracts::terminal::CatchUpParams,
@@ -229,7 +217,6 @@ mod tests {
     use super::*;
     use contracts::terminal::{CatchUp, CatchUpParams};
 
-    /// A seeded session: colours, cursor moves, a resize and an alternate screen.
     fn session() -> Vec<Vec<u8>> {
         let mut seed = 0x8932_u32;
         let mut next = move || {
@@ -370,7 +357,6 @@ mod tests {
         );
         assert_rows_eq(&format!("{context} visible"), a, e);
 
-        // Inspect normal-buffer rows and history even while the alternate buffer is active.
         let mut actual_normal = actual.clone();
         let mut expected_normal = expected.clone();
         if e.alternate_screen() {
@@ -422,8 +408,6 @@ mod tests {
             (seed >> 16) as u8
         };
         let mut chunks = Vec::new();
-        // Phase 1: coloured lines with truecolour fg/bg, bold, trailing attrs, and default cells
-        // scrolled deep into history plus visible normal-screen rows.
         for i in 0..18u8 {
             let (r, g, b) = (next(), next(), next());
             let (br, bg, bb) = (next(), next(), next());
@@ -434,7 +418,6 @@ mod tests {
                 1 => format!(
                     "  \x1b[2;7;38;2;{r};{g};{b}mindented-{i:02} \x1b[48;2;{br};{bg};{bb}m\x1b[K\x1b[0m\r\n"
                 ),
-                // Deliberately ends with attributes active before CRLF.
                 2 => format!("\x1b[3;4;38;2;{r};{g};{b}mtrailing-{i:02}\r\n"),
                 _ => format!("\x1b[0mdefault-{i:02} \x1b[1;32mbold\x1b[0m\r\n"),
             };
@@ -442,14 +425,12 @@ mod tests {
         }
         chunks.push(b"\x1b[38;2;200;120;40mnormal-bottom".to_vec());
 
-        // Phase 2: agy's start sequences + input modes + alternate-screen drawing.
         chunks.push(b"\x1b[?1049h\x1b[?25l\x1b[?2004h".to_vec());
         chunks.push(b"\x1b[?1h\x1b[?1000h\x1b[?1006h".to_vec());
         chunks.push(b"\x1b[2J\x1b[H\x1b[1;38;2;120;200;255magy alt header\x1b[0m".to_vec());
         chunks.push(b"\x1b[4;3H\x1b[48;2;40;50;60mstatus bar\x1b[K\x1b[0m".to_vec());
         chunks.push(b"\x1b[?1002h\x1b[6;1Halt-body".to_vec());
 
-        // Phase 3: leave alternate screen and write more coloured lines on the normal buffer.
         chunks.push(b"\x1b[?1002l\x1b[?1006l\x1b[?1l\x1b[?2004l\x1b[?25h\x1b[?1049l".to_vec());
         chunks.push(b" continued\r\n\x1b[1;38;2;255;90;30mafter-alt-1\x1b[0m\r\n".to_vec());
         chunks.push(b"\x1b[48;2;10;30;90m\x1b[38;2;240;240;240mafter-alt-2\x1b[0m\r\n".to_vec());

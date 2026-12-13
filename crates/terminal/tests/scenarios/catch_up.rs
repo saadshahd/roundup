@@ -1,4 +1,3 @@
-//! Z3788a: bounded raw replay through the real Terminal owner and dispatch.
 use base64::{Engine, engine::general_purpose::STANDARD};
 use contracts::Actor;
 use rpc::{Module, code};
@@ -11,7 +10,6 @@ use crate::common::{ctx, open, sh, until_exit, until_printed};
 async fn z3788a_raw_catch_up_and_subscription_overlap_keep_binary_bytes_once() {
     let dir = tempfile::tempdir().unwrap();
     let (terminals, bus) = open(&dir);
-    // Each read gates a split UTF-8, SIXEL or IIP sequence; no timing-dependent chunk split.
     let spawned = terminals.spawn(sh(dir.path(),
         r"stty -opost -echo; printf '\303'; read x; printf '\251\033Pq'; read x; printf '#0!2~\033'; read x; printf '\\\033]1337;File=inline=1:'; read x; printf 'AA==\007later'; read x; printf 'tail\000\377'; read x"
     )).await.unwrap();
@@ -27,7 +25,6 @@ async fn z3788a_raw_catch_up_and_subscription_overlap_keep_binary_bytes_once() {
     let mut live = terminals.subscribe_output(&spawned.id).unwrap();
     let start = live.start();
     let mut observed = 1;
-    // Wait for each complete stage at the public output seam before releasing the next read.
     for length in [5, 11, 33, 43] {
         terminals.write(&spawned.id, b"go\n").await.unwrap();
         while observed < length {
@@ -57,7 +54,6 @@ async fn z3788a_raw_catch_up_and_subscription_overlap_keep_binary_bytes_once() {
     assert_eq!(bytes, expected);
     let cut = value["after"].as_u64().unwrap();
     assert_eq!(cut, expected.len() as u64);
-    // A known offset can be inside UTF-8; catch-up never decodes or rounds it.
     match terminals
         .catch_up(&contracts::terminal::CatchUpParams {
             id: spawned.id.clone(),
@@ -74,7 +70,6 @@ async fn z3788a_raw_catch_up_and_subscription_overlap_keep_binary_bytes_once() {
         }
         contracts::terminal::CatchUp::Gap { .. } => panic!("retained offset became a gap"),
     }
-    // Live delivery overlaps the catch-up. Skip bytes through the cut, then continue normally.
     let mut next = start;
     while next < cut {
         match live.next().await.unwrap() {
@@ -159,7 +154,6 @@ async fn z3788a_eviction_is_a_gap_and_future_offsets_are_refused() {
             .code,
         code::INVALID_PARAMS
     );
-    // A gap leaves the existing authoritative snapshot recovery available.
     assert_eq!(terminals.snapshot(&spawned.id).unwrap().after, 1048600);
 }
 

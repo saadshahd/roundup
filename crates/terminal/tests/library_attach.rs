@@ -1,4 +1,3 @@
-//! X14 library capability only; production snapshot integration remains separate.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -58,8 +57,6 @@ fn x14_library_attach_restores_pending_state() {
                 live.callbacks().2,
             );
             {
-                // One restore proves replay and leaves the source unchanged; repeating
-                // the same restore from the same source adds no failure detection.
                 let pending = live.pending_formatted();
                 let mut restored = vt100::Parser::new(3, 80, 0);
                 restored.process(&before);
@@ -235,8 +232,6 @@ fn x14_library_screen_restore_preserves_saved_cursor_and_margins() {
                 assert!(pending.is_empty());
             }
             {
-                // One restore proves replay and leaves the source unchanged; repeating
-                // the same restore from the same source adds no failure detection.
                 let mut restored = vt100::Parser::new(4, 80, 8);
                 restored.process(&live.screen().state_formatted());
                 restored.process(&live.pending_formatted());
@@ -251,8 +246,6 @@ fn x14_library_screen_restore_preserves_saved_cursor_and_margins() {
                     restored.screen().state_formatted(),
                     continuous.screen().state_formatted()
                 );
-                // Movement/erase and a second restore expose latent saved state,
-                // rather than only the pixels immediately after attach.
                 let later = b"\x1b8\x1b[2DX\x1b[K\r\nZ";
                 let mut continued = continuous.clone();
                 continued.process(later);
@@ -314,7 +307,6 @@ fn x14_library_screen_restore_state_is_bounded() {
     }
     for (rows, cols, history) in [(4, 80, 8), (12, 40, 16)] {
         let mut live = vt100::Parser::new(rows, cols, history);
-        // Fill the configured history before installing restricted margins.
         live.process(&b"old\r\n".repeat(history + usize::from(rows)));
         live.process(b"\x1b[1;31m\x1b[2;3H\x1b7\x1b[m\x1b[2;3r");
         let chunk = b"flood!\r\n".repeat(1024);

@@ -11,15 +11,11 @@ fn read(id: &str, after: u64, max: Option<u32>) -> ReadParams {
     }
 }
 
-/// X14: the plain text of `terminal.read` and `terminal.search` is the `vt100` parser's, whatever
-/// the chunk boundaries and however much of the log was evicted.
 #[tokio::test]
 async fn x14_plain_text_uses_vt100_with_chunk_and_eviction_boundaries() {
     let dir = tempfile::tempdir().unwrap();
     let (terminals, _) = open(&dir);
 
-    // Each `sleep` ends a PTY write inside a CSI, an OSC and a UTF-8 character. The lines are
-    // 16, 15, 14, 17, 6 and 5 bytes long once the PTY turns each LF into CR LF.
     let mut spawned = terminals
         .spawn(sh(
             dir.path(),
@@ -54,15 +50,12 @@ printf 'f\377g\n'",
         .collect();
     assert_eq!(got, [(45, "100%"), (62, "e\u{e9}!")]);
     assert_eq!(found.next, 73);
-    // From inside a line: only what was written after `after`, without its first characters.
     let inside = terminals.read(&read(&id, 20, None)).unwrap();
     assert_eq!(
         (inside.text.as_str(), inside.from, inside.next),
         ("red\ncd\n100%\ne\u{e9}!\nf\u{fffd}g\n", 20, 73)
     );
 
-    // A scene of 20 bytes, then lines up to 1 MiB + 16 bytes: the log starts between the two
-    // bytes of the "é", after the "red", the colour and the title.
     let mut spawned = terminals
         .spawn(sh(
             dir.path(),
@@ -80,7 +73,6 @@ printf 'f\377g\n'",
         &cut.text[..12]
     );
     assert_eq!(cut.next, 20 + 3 * 199);
-    // A first line over the cap is cut between characters; the rest begins at its own line feed.
     let first = terminals.read(&read(&id, 0, Some(3))).unwrap();
     assert_eq!((first.text.as_str(), first.next), ("\u{e9}!", 18));
     let rest = terminals.read(&read(&id, first.next, Some(5))).unwrap();

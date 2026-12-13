@@ -1,7 +1,5 @@
 use super::*;
 
-/// The error a writer returns to end the input thread without reporting the running effect's
-/// result, so its caller sees a lost result (UNKNOWN_OUTCOME).
 #[derive(Debug)]
 pub struct InputEnded;
 
@@ -13,7 +11,6 @@ impl std::fmt::Display for InputEnded {
 
 impl std::error::Error for InputEnded {}
 
-/// Remembers whether the writer returned `InputEnded`.
 struct EndWatch<'a> {
     inner: &'a mut dyn Write,
     ended: bool,
@@ -40,8 +37,6 @@ impl Write for EndWatch<'_> {
     }
 }
 
-/// Feed queued writes to the core as one task of the runtime. Each input runs on the blocking pool:
-/// an effect may wait on the program, and must never hold a runtime worker.
 pub(super) async fn type_queued(
     number: u64,
     mut queued: tokio::sync::mpsc::Receiver<Input>,
@@ -69,7 +64,6 @@ pub(super) async fn type_queued(
     }
 }
 
-/// Type one queued input; false once the writer can take no more.
 pub(super) fn type_one(
     number: u64,
     input: Input,
@@ -114,7 +108,6 @@ pub(super) fn type_one(
     true
 }
 
-/// Publish one chunk of output to the recorder, screen, log, status records and listeners.
 pub(super) fn publish(
     shared: &Shared,
     number: u64,
@@ -141,7 +134,6 @@ pub(super) fn publish(
             });
             let reported = state.status.feed(data, (shared.clock)());
             state.after += read as u64;
-            // Taken before the screen lock is released, so a snapshot that sees the new `after` waits for the push below.
             let log = log.locked("terminal log lock")?;
             let seen = match parsed {
                 Some(Ok(seen)) => {
@@ -163,7 +155,6 @@ pub(super) fn publish(
         };
         {
             log.push(data);
-            // Sent under the log's lock so a subscription's start and a catch-up's end never straddle a chunk.
             if output.receiver_count() > 0 {
                 let _ = output.send(Chunk {
                     offset,
@@ -187,7 +178,6 @@ pub(super) fn publish(
 }
 
 impl Shared {
-    /// X17: queue `bytes` for the program of Terminal `number`; a program that no longer reads is told on stderr.
     pub(super) fn type_into(&self, number: u64, bytes: Vec<u8>) {
         let handle = match self.table() {
             Ok(table) => table.get(&number).and_then(|entry| entry.handle.clone()),
@@ -205,7 +195,6 @@ impl Shared {
         }
     }
 
-    /// X17: one reply per query, in the order asked; each waits for the scheme the App last set.
     pub(super) fn answer(&self, number: u64, requests: &[scheme::Request]) {
         let palette = match self.scheme.locked("terminal scheme lock") {
             Ok(palette) => *palette,

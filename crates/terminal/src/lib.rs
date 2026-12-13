@@ -1,9 +1,3 @@
-//! Terminals: plain shell processes behind a PTY. Owner: terminal Builder.
-//!
-//! Rust callers (the agents module) use [`Terminals`] directly, with no socket: [`Terminals::spawn`]
-//! returns the new Terminal's id together with a [`broadcast::Receiver`] of its events. The receiver
-//! exists before the reader thread reads any output, so none is missed.
-
 mod contract_handlers;
 mod error;
 use error::Locked;
@@ -57,9 +51,7 @@ use tokio::sync::{broadcast, watch};
 
 use remote::{Link, Remotes};
 
-/// Events a slow subscriber may fall behind by before it is told it lagged (it never blocks the reader).
 const EVENT_BACKLOG: usize = 1024;
-/// X14: output chunks a Terminal's slow output subscriber may fall behind by before it sees a gap.
 const OUTPUT_BACKLOG: usize = 256;
 const SNAPSHOT_SCROLLBACK: usize = 1000;
 const SNAPSHOT_MAX_BYTES: usize = 1_048_576;
@@ -68,61 +60,45 @@ const SNAPSHOT_MAX_HISTORY_CELLS: usize = 262_144;
 const TITLE_ROWS: u16 = 24;
 const TITLE_COLS: u16 = 80;
 const READ_CHUNK: usize = 8192;
-/// Writes a Terminal accepts ahead of its program reading them. Past this, `write` is `CONFLICT`:
-/// a program that never reads would otherwise hold a thread per write until the blocking pool is
-/// exhausted and `kill` cannot run.
 const WRITE_BACKLOG: usize = 16;
-/// X11: Terminals one owner holds, running or exited.
 const OWNED_CAP: usize = 8;
 
-/// A freshly spawned Terminal: its id, its title and exit events, and its output from the first byte.
 pub struct Spawned {
     pub id: String,
     pub events: broadcast::Receiver<Arc<EventData>>,
     pub output: OutputStream,
 }
 
-/// X14: one chunk of a Terminal's output and the offset of its first byte.
 #[derive(Clone)]
 struct Chunk {
     offset: u64,
     bytes: Arc<[u8]>,
 }
 
-/// What a subscriber to one Terminal's output receives.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Output {
-    /// The next bytes, starting at `offset`.
     Bytes { offset: u64, bytes: Arc<[u8]> },
-    /// The subscriber fell behind: bytes `from..to` were not delivered and delivery resumes at `to`.
     Gap { from: u64, to: u64 },
 }
 
-/// X14: the output of one Terminal from the offset it was taken at, in order. It never slows the
-/// PTY reader or another Terminal's subscribers; a subscriber that falls behind sees a [`Output::Gap`].
 pub struct OutputStream {
     receiver: broadcast::Receiver<Chunk>,
-    /// The offset after the last byte delivered, which the next chunk must start at.
     next: u64,
     after_gap: Option<Chunk>,
 }
 
 impl OutputStream {
-    /// The offset of the first byte this stream delivers.
     pub fn start(&self) -> u64 {
         self.next
     }
 
-    /// The next output, or `None` once the Terminal's program has exited and every byte was delivered.
     pub async fn next(&mut self) -> Option<Output> {
-        // R21: a buffered flood must give another Terminal's input and echo a runtime turn.
         tokio::task::yield_now().await;
         let chunk = match self.after_gap.take() {
             Some(chunk) => chunk,
             None => loop {
                 match self.receiver.recv().await {
                     Ok(chunk) => break chunk,
-                    // The next receive yields the oldest retained chunk, whose offset shows the gap.
                     Err(broadcast::error::RecvError::Lagged(_)) => {}
                     Err(broadcast::error::RecvError::Closed) => return None,
                 }
@@ -145,16 +121,11 @@ impl OutputStream {
     }
 }
 
-/// What it takes to drive a running program. Dropped from the Terminal's entry once it is reaped.
 struct Handle {
-    /// The core's connection and the channel's sending half; a remote Terminal's change on a reattach.
     link: Arc<Mutex<Link>>,
-    /// The core's id for this Terminal.
     core_id: String,
-    /// The Machine it runs on; `None` is this Mac.
     machine: Option<String>,
     input: InputSender<Input>,
-    /// True once the program has ended and the stream has drained.
     ended: watch::Receiver<bool>,
     recorder: Arc<OnceLock<Mutex<recorder::Recording>>>,
 }
@@ -177,7 +148,6 @@ impl Handle {
     }
 }
 
-/// Bytes queued for a program: a key or a short reply stays on the stack.
 type Keys = smallvec::SmallVec<[u8; 32]>;
 
 type InputWriter = dyn Fn(Box<dyn Write + Send>) -> Box<dyn Write + Send> + Send + Sync;
@@ -193,17 +163,12 @@ enum Input {
 
 struct Entry {
     info: TerminalInfo,
-    /// The program's pid while it runs; gone at its exit, before `terminal.exited` is published,
-    /// so a pid the OS reuses afterwards names no Terminal (H21).
     pid: Option<u32>,
     events: broadcast::Sender<Arc<EventData>>,
-    /// X14: dropped when the program exits, which ends every output stream after its last byte.
     output: Option<broadcast::Sender<Chunk>>,
     handle: Option<Arc<Handle>>,
-    /// HU17: no PTY and no input; fed by `append`.
     read_only: bool,
     screen: Arc<Mutex<ScreenState>>,
-    /// ISE8838b: when the user last typed into this Terminal, by the Daemon's (tokio) clock.
     last_user_input: Option<tokio::time::Instant>,
 }
 
@@ -211,26 +176,14 @@ struct Shared {
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
     bus: Bus,
     table: Mutex<slots::Table<Entry>>,
-    /// Wait registrations exist until the original program ends, independently of its PTY.
     program_ends: Mutex<BTreeMap<u64, watch::Receiver<bool>>>,
-    /// X14: Terminals whose program a kill has been asked to stop; their feed stops yielding between frames.
     stopping: Mutex<BTreeSet<u64>>,
-    /// Env var names stripped from every spawned program's environment, however they reached the
-    /// Daemon: its own environment or a caller's `params.env` (`open_with`'s caller owns the list).
     clean_env: Vec<String>,
-    /// X17: the App's scheme; `None` until it is told, and until then no program is answered.
     scheme: Mutex<Option<scheme::Palette>>,
-    /// PS1: one change per applied report, for the Daemon.
     status: broadcast::Sender<Arc<Change>>,
-    /// PS5: whether `ESC ] 7501 ; ? ST` gets its reply. Off until the daemon reads the records (#5229): a
-    /// program that sees the reply stops moving its title, which the Daemon's interrupt ack reads.
     answer_status_query: AtomicBool,
-    /// TS9271: the App's most recent `terminal.resize` dimensions for this Project, packed as
-    /// `(cols << 16) | rows`; `0` until the App resizes a Terminal.
     last_size: AtomicU32,
-    /// U5984c: `<data dir>/pictures`, one folder a Terminal.
     pictures: std::path::PathBuf,
-    /// U5984h, U5984k: the Ghostty version each machine's core answers XTVERSION with (`""` is this one), or when it last did not.
     ghostty: Mutex<BTreeMap<String, identity::Probe>>,
 }
 
@@ -255,8 +208,6 @@ impl Shared {
             .is_ok_and(|set| set.contains(&number))
     }
 
-    /// Hand a title or exit event to the Bus, then to this Terminal's subscribers, so a subscriber
-    /// that saw the event can rely on the Bus having it. Neither can block the caller.
     fn publish(&self, number: u64, data: EventData) -> Result<(), Error> {
         self.bus.emit(Actor::daemon(), data.clone());
         if let Some(entry) = self.table()?.get(&number) {
@@ -288,7 +239,6 @@ impl Shared {
     }
 }
 
-/// Say on stderr that a Terminal's background thread stopped on `err`; nothing above it can answer.
 fn stopped(number: u64, what: &str, result: Result<(), Error>) {
     if let Err(err) = result {
         log::warn!("terminal {number}: {what}: {err}");
@@ -298,18 +248,13 @@ fn stopped(number: u64, what: &str, result: Result<(), Error>) {
 pub struct Terminals {
     #[cfg(feature = "test-support")]
     test_input: Option<Mutex<Box<dyn Write + Send>>>,
-    /// The herdr-core binary, started on first use from a clean environment.
     core_bin: Option<std::path::PathBuf>,
-    /// MC51, CH7077c: the core session this Daemon's Terminals live in.
     session: String,
-    /// MC59: the `HOME` of a test-support core, made when the core first starts.
     #[cfg(feature = "test-support")]
     scratch: std::sync::OnceLock<tempfile::TempDir>,
     core: tokio::sync::Mutex<Option<Arc<herdr::Conn>>>,
-    /// MC13: the connections to the Machines other than this Mac.
     remotes: Arc<Remotes>,
     shared: Arc<Shared>,
-    /// Where X15's shell integration files are written.
     integration_dir: std::path::PathBuf,
     next: AtomicU64,
     input_writer: Option<Arc<InputWriter>>,
@@ -317,15 +262,10 @@ pub struct Terminals {
 }
 
 impl Terminals {
-    /// `dir` is the Project's data folder (N1). `bus` is for events no call caused. No env
-    /// var is stripped from a spawned program; see [`Terminals::open_with`] for that.
     pub fn open(dir: &Path, bus: Bus) -> Result<Self, OpenError> {
         Self::open_with(dir, bus, &[])
     }
 
-    /// As [`Terminals::open`], but `clean_env` names env vars that must never reach a spawned
-    /// program's environment, however they arrived (the Daemon's own environment or a caller's
-    /// `params.env`): the caller owns the list and what it means.
     pub fn open_with(dir: &Path, bus: Bus, clean_env: &[&str]) -> Result<Self, OpenError> {
         Ok(Self {
             #[cfg(feature = "test-support")]
@@ -360,7 +300,6 @@ impl Terminals {
         })
     }
 
-    /// Adapt each PTY input writer before its input thread starts, for isolated physical-IO observers.
     pub fn with_input_writer(
         mut self,
         adapt: impl Fn(Box<dyn Write + Send>) -> Box<dyn Write + Send> + Send + Sync + 'static,
@@ -369,22 +308,15 @@ impl Terminals {
         self
     }
 
-    /// Run `hold` after a program is reaped and before its Terminal is reported exited, for isolated
-    /// observers that keep an exit unconfirmed on any host, whether or not its PTY reports EOF.
     pub fn with_exit_hold(mut self, hold: impl Fn() + Send + Sync + 'static) -> Self {
         self.exit_hold = Some(Arc::new(hold));
         self
     }
 
-    /// Start `params.command` (or the login shell) in a new PTY.
-    /// A missing cwd, an empty command, or a program that cannot be found or run is the caller's error;
-    /// any other failure to start is the Daemon's.
     pub async fn spawn(&self, params: SpawnParams) -> Result<Spawned, RpcError> {
         Ok(self.start(params, None, None).await?)
     }
 
-    /// As [`Terminals::spawn`], with `labels` (see `reconcile::labels`) on the core's Terminal so the
-    /// core's list names its Project, Agent and Attempt (MC52).
     pub async fn spawn_labelled(
         &self,
         params: SpawnParams,
@@ -393,9 +325,6 @@ impl Terminals {
         Ok(self.start(params, None, Some(labels)).await?)
     }
 
-    /// As [`Terminals::spawn`], for a Terminal that `owner` shows as a bubble (X11, X12). A ninth
-    /// forgets the owner's oldest exited Terminal, and is `CONFLICT` when all eight run. Emits
-    /// `terminal.changed`.
     pub async fn spawn_owned(&self, params: SpawnParams, owner: &str) -> Result<Spawned, RpcError> {
         Ok(self.spawn_owned_in(params, owner).await?)
     }
@@ -411,8 +340,6 @@ impl Terminals {
         spawned
     }
 
-    /// X12, X15: the login shell at `shell` in `cwd`, owned by `owner`, with `env` over the Daemon's. A zsh, bash or fish prints
-    /// shell marks; any other shell starts as `shell -l` with no change. Emits `terminal.changed`.
     pub async fn spawn_shell_owned(
         &self,
         cwd: &str,
@@ -454,7 +381,6 @@ impl Terminals {
         .await
     }
 
-    /// X12: stop Terminal `id` if it runs and forget it. `INVALID_PARAMS` for one with no owner.
     pub async fn close(&self, id: &str) -> Result<(), RpcError> {
         Ok(self.close_in(id).await?)
     }
@@ -474,7 +400,6 @@ impl Terminals {
         if running {
             match self.kill_in(id).await {
                 Ok(()) => {}
-                // It ended on its own just before; closing it is still right.
                 Err(err) if err.is_not_found() => {}
                 Err(err) => return Err(err),
             }
@@ -490,7 +415,6 @@ impl Terminals {
         Ok(())
     }
 
-    /// Close every Terminal `owner` holds; one `terminal.changed` for all, none for none.
     pub async fn close_owned_by(&self, owner: &str) -> Result<(), RpcError> {
         Ok(self.close_owned_by_in(owner).await?)
     }
@@ -522,18 +446,15 @@ impl Terminals {
         Ok(())
     }
 
-    /// Tell a running Terminal its window is now `cols` x `rows`. `NOT_FOUND` as for [`Terminals::write`].
     pub async fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<(), RpcError> {
         Ok(self.resize_in(id, cols, rows).await?)
     }
 
-    /// TS9271: remember `size` as the App's most recent `terminal.resize` for this Project.
     pub fn remember_size(&self, size: Size) {
         let packed = (u32::from(size.cols) << 16) | u32::from(size.rows);
         self.shared.last_size.store(packed, Ordering::Relaxed);
     }
 
-    /// TS9271: the App's most recent `terminal.resize` for this Project, or `None` before any.
     pub fn last_size(&self) -> Option<Size> {
         let packed = self.shared.last_size.load(Ordering::Relaxed);
         if packed == 0 {
@@ -551,12 +472,10 @@ impl Terminals {
         let handle = self.running(id)?;
         let screen = self.screen(id)?;
         let mut state = screen.locked("terminal screen lock")?;
-        // The last active non-observer sets the size, so roundup keeps authority by sending RESIZE.
         handle.link.locked("terminal link")?.tx.resize(cols, rows);
         state.cols = cols;
         state.rows = rows;
         if state.snapshot_available && screen::snapshot_size_supported(cols, rows) {
-            // History beyond the budget at this width is trimmed, oldest first; it stays gone after a shrink.
             let keep = SNAPSHOT_SCROLLBACK.min(SNAPSHOT_MAX_HISTORY_CELLS / usize::from(cols));
             state.scrollback_rows = keep;
             if let ScreenParser::Active(parser) = &mut state.parser {
@@ -564,19 +483,15 @@ impl Terminals {
                 parser.screen_mut().set_scrollback_len(keep);
             }
         } else {
-            // A window beyond the visible bound loses the screen; a later shrink cannot restore it.
             state.snapshot_available = false;
         }
         Ok(())
     }
 
-    /// The screen's `after` once the chunk it counts is in the log: `publish` holds the log's lock from
-    /// before it releases the screen, so the wait here makes `after` the log's end.
     fn settled_after(state: &ScreenState) -> Result<u64, Error> {
         Ok(state.log.locked("terminal log lock")?.end())
     }
 
-    /// X13: the screen as it is now, as plain text. Changes nothing.
     pub fn read_screen(
         &self,
         id: &str,
@@ -607,8 +522,6 @@ impl Terminals {
         Ok(output::screen(cols, rows, offset, shown, cap))
     }
 
-    /// X13, X16: the output from `params.after` on, or from the reader's cursor, as plain text.
-    /// Writes nothing and emits nothing; only a read by `reader` moves that reader's cursor.
     pub fn read(&self, params: &ReadParams) -> Result<contracts::terminal::Read, RpcError> {
         Ok(self.read_in(params)?)
     }
@@ -637,8 +550,6 @@ impl Terminals {
         Ok(read)
     }
 
-    /// X13: the lines of the output that match `params.pattern`. Changes nothing, and searches a
-    /// copy of the log with no lock parked.
     pub fn search(&self, params: &SearchParams) -> Result<contracts::terminal::Search, RpcError> {
         Ok(self.search_in(params)?)
     }
@@ -664,14 +575,12 @@ impl Terminals {
             .ok_or_else(|| Error::not_found(format!("terminal {id}")))
     }
 
-    /// The pid of Terminal `id`'s program, only while it runs (H21).
     pub fn program_pid(&self, id: &str) -> Option<u32> {
         let number = parse_terminal_number(id).ok()?;
         let table = self.shared.table().ok()?;
         table.get(&number).and_then(|entry| entry.pid)
     }
 
-    /// ISE8838b: record that the user typed into Terminal `id` now.
     pub fn note_user_input(&self, id: &str) {
         if let (Ok(number), Ok(mut table)) = (parse_terminal_number(id), self.shared.table())
             && let Some(entry) = table.get_mut(&number)
@@ -680,15 +589,11 @@ impl Terminals {
         }
     }
 
-    /// ISE8838b: when the user last typed into Terminal `id`, if they did.
     pub fn last_user_input(&self, id: &str) -> Option<tokio::time::Instant> {
         let number = parse_terminal_number(id).ok()?;
         self.shared.table().ok()?.get(&number)?.last_user_input
     }
 
-    /// U7889c: the oldest running Terminal of `owner` whose shell waits at its prompt by X15's
-    /// marks, claimed in one step so two callers never get the same one; `None` when every
-    /// shell of the owner is busy or has printed no mark.
     pub fn claim_free_shell(&self, owner: &str) -> Option<String> {
         let table = self.shared.table().ok()?;
         let mut owned: Vec<_> = table
@@ -711,12 +616,6 @@ impl Terminals {
             .ok_or_else(|| Error::not_found(format!("running terminal {id}")))
     }
 
-    /// Every event this Terminal emits from now on, in order. `NOT_FOUND` if it is unknown or has
-    /// exited, as for [`Terminals::write`]: an exited Terminal has no more events, so a receiver
-    /// would never yield or close.
-    /// A subscriber that falls too far behind gets `RecvError::Lagged` and then the newest events;
-    /// it never slows the PTY reader. For output from the first byte and a guaranteed exit event,
-    /// use [`Spawned::events`] instead.
     pub fn subscribe(&self, id: &str) -> Result<broadcast::Receiver<Arc<EventData>>, RpcError> {
         Ok(self.subscribe_in(id)?)
     }
@@ -731,8 +630,6 @@ impl Terminals {
             .ok_or_else(|| Error::not_found(format!("terminal {id}")))
     }
 
-    /// X14: the output of a running Terminal from its current end, in order. `NOT_FOUND` as for
-    /// [`Terminals::subscribe`]. Dropping the stream releases the subscription.
     pub fn subscribe_output(&self, id: &str) -> Result<OutputStream, RpcError> {
         Ok(self.subscribe_output_in(id)?)
     }
@@ -749,7 +646,6 @@ impl Terminals {
                 .output
                 .as_ref()
                 .ok_or_else(|| Error::not_found(format!("terminal {id}")))?;
-            // The reader sends a chunk under the log's lock, so the end read here is where the receiver starts.
             let log = Arc::clone(&entry.screen.locked("terminal screen lock")?.log);
             let log = log.locked("terminal log lock")?;
             (log.end(), sender.subscribe())
@@ -761,8 +657,6 @@ impl Terminals {
         })
     }
 
-    /// PS5: answer, or stop answering, a program's feature-detection query.
-    /// PS8.1: the program status `terminal.list` shows for a Terminal; `None` clears it.
     pub fn set_program_status(&self, id: &str, status: Option<contracts::Status>) {
         let Ok(number) = id.parse() else { return };
         match self.shared.table() {
@@ -779,8 +673,6 @@ impl Terminals {
         self.shared.answer_status_query.store(on, Ordering::Relaxed);
     }
 
-    /// X17: set the scheme every program is answered in. A change from the one before (or from none)
-    /// sends one notice to each running program that turned on mode 2031.
     pub async fn set_scheme(&self, params: SchemeParams) -> Result<(), RpcError> {
         Ok(self.set_scheme_in(params).await?)
     }
@@ -810,8 +702,6 @@ impl Terminals {
         Ok(())
     }
 
-    /// MC30: run `argv` in `cwd` on `machine` through its herdr-core and wait for it to end. The
-    /// core's failure is a coded error, never a skipped step.
     pub async fn exec(
         &self,
         machine: &str,
@@ -825,13 +715,11 @@ impl Terminals {
             .map_err(|err| Error::core(&err).into())
     }
 
-    /// MC32: the file at `path` on `machine`, through the core's `file.read`.
     pub async fn file_read(&self, machine: &str, path: &str) -> Result<String, FileError> {
         let conn = self.remote(machine).await.map_err(FileError::from)?;
         conn.file_read(path, None).await.map_err(FileError::core)
     }
 
-    /// MC32: `bytes` as the file at `path` on `machine`, through the core's `file.write`.
     pub async fn file_write(
         &self,
         machine: &str,
@@ -845,7 +733,6 @@ impl Terminals {
             .map_err(FileError::core)
     }
 
-    /// MC30: the names of the Machines herdr-core lists, from this Mac's core.
     pub async fn machine_names(&self) -> Result<Vec<String>, RpcError> {
         Ok(self
             .machine_hosts()
@@ -855,7 +742,6 @@ impl Terminals {
             .collect())
     }
 
-    /// MC77: each Machine herdr-core lists with the host ssh dials for it, from this Mac's core.
     async fn machine_hosts(&self) -> Result<Vec<(String, String)>, Error> {
         let core = self.core().await?;
         let machines = core.machine_list().await.map_err(|err| Error::core(&err))?;
@@ -868,8 +754,6 @@ impl Terminals {
             .collect())
     }
 
-    /// MC77: the host ssh dials for `machine`, as the core lists it now. Its own name when this
-    /// Mac's core cannot say, so a Machine added by a Host alias is still reached.
     async fn dial_host(&self, machine: &str) -> String {
         let Ok(hosts) = self.machine_hosts().await else {
             return machine.to_owned();
@@ -880,7 +764,6 @@ impl Terminals {
             .map_or_else(|| machine.to_owned(), |(_, host)| host)
     }
 
-    /// MC13, MC77: the one connection to `machine`, dialled to the host the core lists for it.
     async fn remote(&self, machine: &str) -> Result<Arc<herdr::Conn>, Error> {
         Ok(self.remote_with_host(machine).await?.0)
     }
@@ -891,7 +774,6 @@ impl Terminals {
         Ok((conn, host))
     }
 
-    /// Every Terminal, running or exited, oldest first.
     pub async fn list(&self) -> Vec<TerminalInfo> {
         let mut infos = Vec::new();
         match self.shared.table() {
@@ -903,13 +785,10 @@ impl Terminals {
     }
 }
 
-/// `bytes[range]` for a range the caller computed from `bytes` itself, so it is never out of bounds.
 fn within(bytes: &[u8], range: impl std::slice::SliceIndex<[u8], Output = [u8]>) -> &[u8] {
     bytes.get(range).unwrap_or_default()
 }
 
-/// The number a Terminal id names. Only the form `spawn` hands out is an id: `+5`, `05` and `nope`
-/// are malformed, never a second spelling of an existing Terminal.
 fn parse_terminal_number(id: &str) -> Result<u64, Error> {
     let canonical =
         id.bytes().all(|byte| byte.is_ascii_digit()) && (id == "0" || !id.starts_with('0'));
@@ -919,14 +798,12 @@ fn parse_terminal_number(id: &str) -> Result<u64, Error> {
         .ok_or_else(|| invalid(format!("not a terminal id: {id:?}")))
 }
 
-/// A validated Terminal size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Size {
     pub cols: u16,
     pub rows: u16,
 }
 
-/// Validate Terminal dimensions before allocating launch resources.
 pub fn window(cols: u16, rows: u16) -> Result<Size, RpcError> {
     if cols == 0 || rows == 0 {
         return Err(invalid("cols and rows must be at least 1").into());
@@ -949,8 +826,6 @@ impl Module for Terminals {
     }
 }
 
-/// ES8859b: asks macOS to run the calling thread at user-initiated QoS, ahead of default-QoS work
-/// such as builds, so a keystroke's echo never queues behind them for a core. Elsewhere, nothing.
 pub fn prefer_current_thread() {
     #[cfg(target_os = "macos")]
     if let Err(err) = qos_threads::set_current_thread(qos_threads::Qos::High) {
