@@ -32,7 +32,12 @@ impl Agents {
                 saved_work: false,
             };
             if node.kind() == NodeKind::Agent {
-                if let Some((session, records)) = self.saved_conversation(&node.id)? {
+                let saved = self.shared.rail().conversation(rail::agent_id(&node.id)?)?;
+                let written = match &saved {
+                    Some((session, _)) => self.launcher.has_transcript(session).await?,
+                    None => false,
+                };
+                if written && let Some((session, records)) = self.saved_conversation(&node.id)? {
                     let records = String::from_utf8(records)
                         .map_err(|_| plain("A conversation could not be read."))?;
                     let yolo = self
@@ -89,7 +94,11 @@ impl Agents {
         result
     }
 
-    async fn bring_nodes_in(&self, moved: &RailMove, made: &mut Made) -> Result<Vec<String>, RpcError> {
+    async fn bring_nodes_in(
+        &self,
+        moved: &RailMove,
+        made: &mut Made,
+    ) -> Result<Vec<String>, RpcError> {
         let mut notes = Vec::new();
         {
             let mut rail = self.shared.rail();
@@ -163,17 +172,15 @@ impl Agents {
             match self.make_folder(moved, item, to, made).await {
                 Ok((worktree, carried)) => {
                     folder.clone_from(&worktree.path);
-                    self.shared
-                        .rail()
-                        .set_worktree(
-                            rail::agent_id(to)?,
-                            &contracts::agent::Worktree {
-                                path: worktree.path.to_string_lossy().into_owned(),
-                                branch: worktree.branch.clone(),
-                                base: worktree.base.clone(),
-                                adopted: false,
-                            },
-                        )?;
+                    self.shared.rail().set_worktree(
+                        rail::agent_id(to)?,
+                        &contracts::agent::Worktree {
+                            path: worktree.path.to_string_lossy().into_owned(),
+                            branch: worktree.branch.clone(),
+                            base: worktree.base.clone(),
+                            adopted: false,
+                        },
+                    )?;
                     if item.saved_work && !carried {
                         notes.push(format!(
                             "{name} starts in a new Worktree without its unsaved work: it does not fit this Project."
@@ -187,7 +194,11 @@ impl Agents {
             }
         }
         if let Some(conversation) = &item.conversation {
-            self.place_conversation(&folder, &conversation.session, conversation.records.as_bytes())?;
+            self.place_conversation(
+                &folder,
+                &conversation.session,
+                conversation.records.as_bytes(),
+            )?;
             let mut rail = self.shared.rail();
             let id = rail::agent_id(to)?;
             rail.save_conversation(id, &conversation.session, &folder.to_string_lossy())?;
