@@ -516,6 +516,7 @@ async fn a22_resume_in_a_worktree_subfolder_keeps_the_saved_subfolder_not_the_wo
 }
 
 async fn until_resumed(f: &Fixture) -> String {
+    let mut tick = tokio::time::interval(Duration::from_millis(20));
     for _ in 0..500 {
         let text = std::fs::read_to_string(f.dir.path().join("argv.txt")).unwrap_or_default();
         if text.split_inclusive('\n').any(|line| {
@@ -527,7 +528,7 @@ async fn until_resumed(f: &Fixture) -> String {
         }) {
             return text;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tick.tick().await;
     }
     panic!("no launch ever resumed");
 }

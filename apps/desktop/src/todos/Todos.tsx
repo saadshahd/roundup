@@ -38,7 +38,7 @@ import { OpenRow } from "./OpenRow";
 import { RowButton } from "./RowButton";
 import { createSortedList } from "./sortedList";
 import { Sortable } from "../ui/sortable";
-import { Trunks } from "../ui/TreeView";
+import { Trunks, trailWith } from "../ui/TreeView";
 import { shelfScope, sameOwner, ownerGroups, ownersOnRail } from "../shelf/scope";
 import { ScopeAction } from "../shelf/ScopeAction";
 import { OwnerGroups } from "../shelf/OwnerGroups";
@@ -680,7 +680,7 @@ export const Todos = () => {
         const branches = () => topology().rows.flatMap((row, at) => topology().firstChild[at] === null ? [] : [row.todo.id]);
         const placeOf = (id: number) => tree()[topology().index.get(id) ?? -1] ?? { level: 1, parent: null };
 
-        const renderChildren = (parent: number | null, trail: () => readonly boolean[] = () => []): JSX.Element => {
+        const renderChildren = (parent: number | null, trail: () => number = () => 0): JSX.Element => {
           const children = createMemo(() => topology().children(parent).map(row => row.todo));
 
           return <For each={children()}>{(todo, sibling) => {
@@ -688,7 +688,7 @@ export const Todos = () => {
             const members = () => dependency.groups().get(todo.id);
             const total = () => members()?.total ?? 0;
             const completed = () => members()?.done ?? 0;
-            const row = { get level() { return placeOf(todo.id).level; }, get parent() { return placeOf(todo.id).parent; }, get trail() { return this.level > 1 ? [...trail(), sibling() < children().length - 1] : []; } };
+            const row = { get level() { return placeOf(todo.id).level; }, get parent() { return placeOf(todo.id).parent; }, get trail() { return this.level > 1 ? trailWith(trail(), this.level - 2, sibling() < children().length - 1) : 0; } };
 
             return <Sortable.Item id={String(todo.id)} index={at()}>{parts => {
             // Each drawn row keeps its own record: a leaf becoming a branch draws a second row, and the first one's cleanup must not remove its successor.

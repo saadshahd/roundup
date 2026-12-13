@@ -9,7 +9,7 @@ afterEach(cleanup);
 const knock = (patch: Partial<OpenKnock>): OpenKnock => ({ link: "rup://x", key: null, words: null, state: "proving", cause: null, ...patch });
 
 const show = (patch: Partial<OpenKnock>, onCancel = vi.fn(async () => {})) => {
-  render(() => <KnockWait knock={knock(patch)} workstream="Audit" owner="saadshahd" onCancel={onCancel} />);
+  render(() => <KnockWait knock={knock(patch)} workstream="Audit" onCancel={onCancel} />);
 
   return onCancel;
 };

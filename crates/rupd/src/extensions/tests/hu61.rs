@@ -1,5 +1,3 @@
-//! HU61: an Extension's manifest declares `rup` commands, each the row of its own action.
-
 use std::time::Duration;
 
 use rpc::code;

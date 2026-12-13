@@ -171,12 +171,13 @@ async fn g2542e_warm_launch_observer() {
 
         let start = Instant::now();
         let node = f.spawn(None, None).await.unwrap();
+        let mut tick = tokio::time::interval(Duration::from_millis(2));
         let took = loop {
             if std::fs::read_to_string(&marker).map_or(0, |t| t.lines().count()) > round {
                 break start.elapsed();
             }
             assert!(start.elapsed() < Duration::from_secs(60), "no smoke result");
-            tokio::time::sleep(Duration::from_millis(2)).await;
+            tick.tick().await;
         };
         timings.push(took.as_millis());
         let assigned = PathBuf::from(&node.worktree().unwrap().path);

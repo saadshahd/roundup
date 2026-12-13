@@ -21,6 +21,7 @@ import { TickBox } from "./TickBox";
 import { RowButton } from "./RowButton";
 import { doesClearTodoFailure } from "../app/failureOf";
 import { kindOf } from "./todoView";
+import { SharedFailure, useSharing, WriterLine, written } from "../share/sharing";
 import { createRowReveal } from "../ui/rowReveal";
 
 const KIND_LABEL = { idle: copy.idle, blocked: copy.blocked, done: copy.done } as const;
@@ -38,6 +39,12 @@ export type SortedRow = {
   step: (by: -1 | 1) => void;
   /** Whether a sibling sits in that direction; the arrow for a direction with none is hidden. */
   can: (by: -1 | 1) => boolean;
+};
+
+const titleWrite = async (id: number, title: string, version: string | null, send: (update: { id: number; title: string; body: null; expected_change: number }) => Promise<object>) => {
+  if (version === null) throw new Error(copy.originalUnverified);
+
+  await send({ id, title, body: null, expected_change: Number(version) });
 };
 
 // U7276c: `⌥→` nests the row under the one above and `⌥←` takes it out, the calls Tab and ⇧Tab make.
@@ -94,7 +101,7 @@ export const OpenRow = (props: {
   nest?: { in: (() => Promise<string | null>) | null; out: (() => Promise<string | null>) | null };
 }) => {
   const connected = useConnectedProject();
-  const todos = useTodoList();
+  const todos = useTodoList(), sharing = useSharing();
   const copied = createCopyFeedback();
   const unregisterCopy = untrack(() => props.copyWith?.(copied));
   onCleanup(() => unregisterCopy?.());
@@ -154,8 +161,8 @@ export const OpenRow = (props: {
         {props.disclosure}
         <Show when={!editing()} fallback={<NameField object={`todo:${props.todo.id}`} name={props.todo.title}
           version={async () => String((await connected.app.rpc("todo.getHistory", { id: props.todo.id })).changes.at(-1)?.seq ?? 0)}
-          commit={async (text, _base, version) => { if (version === null) throw new Error(copy.originalUnverified); await applied(() => connected.app.rpc("todo.update", { id: props.todo.id, title: text, body: null, expected_change: Number(version) })); }}
-          close={closeName} fail={message => { setFailedAction(copy.rename); setFailure(message); }} />}>
+          commit={(text, _base, version) => titleWrite(untrack(() => props.todo.id), text, version, update => applied(() => written(sharing, `todo:${update.id}`, text, "todo.update", params => connected.app.rpc("todo.update", params), update)))}
+          close={closeName} fail={message => { if (sharing?.kept(`todo:${props.todo.id}`)) return; setFailedAction(copy.rename); setFailure(message); }} />}>
         <RowButton
           dragSurface
           hang={false}
@@ -188,7 +195,7 @@ export const OpenRow = (props: {
         <span class="row-controls">
           <Show when={props.groupComplete === undefined}><TickBox motion={props.motion === true} todo={props.todo} onToggle={toggle} /></Show>
         </span>
-        <Age updatedAt={props.todo.updated_at} />
+        <Age updatedAt={props.todo.updated_at} /><WriterLine actor={props.todo.creator} />
         <OpenButton name={props.todo.title} onOpen={() => props.onOpen(props.todo, "pointer")} />
       </div>
   );
@@ -234,7 +241,7 @@ export const OpenRow = (props: {
       }}
     >
       <Show when={props.nested}>{head}</Show>
-      {props.connections}
+      <SharedFailure key={`todo:${props.todo.id}`} />{props.connections}
       <div class="todo-group-status">{props.groupProgress}</div>
     </ShelfRow>
   );

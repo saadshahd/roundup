@@ -460,11 +460,12 @@ pub async fn until_file(path: &Path) -> String {
 }
 
 pub async fn until_holds(what: &str, holds: impl Fn() -> bool) {
+    let mut tick = tokio::time::interval(Duration::from_millis(20));
     for _ in 0..500 {
         if holds() {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tick.tick().await;
     }
     panic!("never held: {what}");
 }
