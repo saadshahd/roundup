@@ -1,4 +1,3 @@
-//! I11: `rup api describe` and `rup api list`. The built `rup` against an in-process Daemon on a temp socket.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -1,4 +1,3 @@
-//! DV1–DV4: deliberately published results through the real Project Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -152,7 +151,6 @@ async fn dv3_no_substitution() {
         } else {
             std::fs::remove_file(&path).unwrap();
         }
-        // A selected reference cannot acquire a fallback BLOB, even after file loss.
         assert!(
             db.execute(
                 "INSERT INTO deliverable_bytes VALUES (?1,?2)",
@@ -377,7 +375,6 @@ async fn dv2_publish_failures() {
     for n in 1..32 {
         call(&c,"deliverable.publish",json!({"key":format!("large-{n}"),"title":"large","target":{"kind":"file","path":"large.bin"}})).await;
     }
-    // Exactly the Project quota is retained; another byte cannot evict any publication.
     refused(
         &c,
         "deliverable.publish",
@@ -395,7 +392,7 @@ async fn dv2_publish_failures() {
         let r = call(&c, "deliverable.resolve", identity(record)).await;
         let bytes = std::fs::read(r["path"].as_str().unwrap()).unwrap();
         assert_eq!(bytes.len(), 32 * 1024 * 1024);
-        assert!(bytes == vec![0u8; bytes.len()]); // one memcmp; a per-byte scan is slow unoptimised
+        assert!(bytes == vec![0u8; bytes.len()]);
         assert_eq!(record["target"]["sha256"], expected);
         assert_eq!(r["sha256"], record["target"]["sha256"]);
     }
@@ -534,7 +531,6 @@ async fn dv3_file_recreation_revokes_identity() {
         json!({"key":"original","title":"Result","target":{"kind":"file","path":"same.txt"}}),
     )
     .await;
-    // Keeping the original inode open also makes this probe independent of inode reuse timing.
     let _original = std::fs::File::open(&source).unwrap();
     std::fs::remove_file(&source).unwrap();
     std::fs::write(&source, "replacement").unwrap();

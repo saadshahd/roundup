@@ -1,4 +1,3 @@
-//! T9432a, T9432c: `rup todo` and the Agent's tools carry a Todo's metric and kill date, and show nothing when they are unset.
 use super::*;
 
 async fn json_of(run: &Run, args: &[&str]) -> Value {

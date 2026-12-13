@@ -1,4 +1,3 @@
-//! A3516: production hook replies and MCP identity across a vendor relaunch.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -1,5 +1,3 @@
-//! AY2: an agy Agent starts through the real Daemon on its own launch, with the fake `agy`
-//! recording each launch's arguments, environment and hooks.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -111,7 +109,6 @@ async fn ay7_real_daemon_marks_agy_needs_you_and_clears_from_recorded_osc7501() 
         .unwrap();
     let id = node["id"].as_str().unwrap().to_owned();
     let terminal_id = node["terminal_id"].as_str().unwrap().to_owned();
-    // Wait until fake_agy is running and blocked on stdin, after `agent.spawn` promoted the Run.
     daemon::poll_until("fake_agy launch", async || {
         std::fs::read_to_string(&log)
             .ok()
@@ -148,7 +145,6 @@ async fn ay7_real_daemon_marks_agy_needs_you_and_clears_from_recorded_osc7501() 
     .unwrap_or_else(|_| panic!("agy permission prompt marks the Agent needs-you; seen={seen:?}"));
     assert_eq!(asking.label, "Approve Bash: echo probe-bypass-ok");
 
-    // Answering the prompt in the Terminal resumes agy and clears needs-you back to working -> idle.
     send_enter().await;
 
     let mut after = Vec::new();
@@ -330,7 +326,6 @@ async fn ay8_an_agy_spawn_sends_the_parent_no_undelivered_message() {
     let child_id = child["id"].as_str().unwrap().to_owned();
 
     wait_status(&user, &child_id, "idle").await;
-    // Wait past the shortened FIRST_PROMPT_BOUND to prove the bound does not expire the receipt.
     tokio::time::sleep(std::time::Duration::from_millis(650)).await;
 
     let instructions = user
@@ -411,7 +406,6 @@ async fn ay9_a_message_to_an_idle_agy_agent_is_typed_and_delivered() {
     assert_eq!(prompts.len(), 1, "{prompts:?}");
     assert!(prompts[0].contains("follow up note"), "{prompts:?}");
 
-    // Once stopped with no Terminal, sending a Message is refused with its cause.
     client
         .request("agent.stop", json!({"id": id}))
         .await
@@ -479,7 +473,6 @@ async fn ay10_a_spawned_agy_child_with_a_prompt_is_working_so_a_wake_waits_for_i
     let user = project.client().await;
     let cwd = project.dir.path().to_string_lossy().into_owned();
 
-    // An agy Agent started with no prompt still starts Idle.
     let unprompted = user
         .request("agent.spawn", json!({"cwd": cwd, "engine": "agy"}))
         .await
@@ -527,7 +520,6 @@ async fn ay10_a_spawned_agy_child_with_a_prompt_is_working_so_a_wake_waits_for_i
     .await;
 }
 
-/// An agy child spawned by a Door under a 400 ms first-prompt bound, with `env` added.
 async fn spawn_agy_child(env: &[(&str, &str)]) -> (daemon::Project, rpc::Client, String, String) {
     let mut vars = vec![("ROUNDUP_FIRST_PROMPT_BOUND_MS", "400")];
     vars.extend_from_slice(env);
@@ -606,8 +598,6 @@ async fn sd4_no_receipt_leaves_prepared_with_a_cause() {
     assert!(state.as_str().is_some_and(|cause| !cause.is_empty()));
 }
 
-/// Spawns an agy child with `extra` as `extraDirs`, its fake writing `<extra dir>/measure.ts`; returns
-/// the file's path, the write log's text and every Status kind the child had.
 async fn agy_write_under(extra: &[&str], target: &std::path::Path) -> (String, Vec<String>) {
     let scratch = tempfile::tempdir().unwrap();
     let log = scratch.path().join("write");

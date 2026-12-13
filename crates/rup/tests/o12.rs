@@ -1,4 +1,3 @@
-//! O12: real Claude must keep the Door's order separate from the user's words.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

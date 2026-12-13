@@ -189,7 +189,6 @@ async fn a5765b_open_only_has_no_effect_until_open() {
     );
     assert!(cli.try_wait().unwrap().is_none());
     assert!(!target.path().join(".roundup").exists());
-    // The fake App's Open choice establishes a real target Daemon only now.
     let target_socket = target.path().join("target.sock");
     let serving = common::serve(target.path(), &target_socket);
     let target_client = Client::connect(&target_socket).await.unwrap();
@@ -227,7 +226,6 @@ async fn a5765c_open_b_is_already_complete() {
     let target = tempfile::tempdir().unwrap();
     let alias = target.path().join("alias");
     std::os::unix::fs::symlink(target.path(), &alias).unwrap();
-    // B is already open in the fake App. Neither request asks it to create another Daemon.
     for path in [target.path(), alias.as_path()] {
         let cli = world.cli(path, false);
         let request = world.next().await;
@@ -288,7 +286,6 @@ async fn i5765_invalid_usage_calls_nothing() {
         assert_eq!(output.status.code(), Some(2), "{output:?}");
         assert!(output.stdout.is_empty());
     }
-    // The identified connection still answers normally after invalid CLI usage.
     let caller = Client::connect(&world.socket).await.unwrap();
     caller
         .request(
@@ -348,7 +345,6 @@ async fn a5765f_closed_app_and_old_registration_cannot_complete_a_new_open() {
             .await
             .unwrap();
     };
-    // Even a forged current id from the old connection cannot answer the replacement's request.
     world.answer(&old, json!({"path":target.path()})).await;
     world.answer(&current, json!({"path":target.path()})).await;
     world.app.request("rail.tree", Value::Null).await.unwrap();
@@ -359,7 +355,6 @@ async fn a5765f_closed_app_and_old_registration_cannot_complete_a_new_open() {
     assert!(output.stdout.is_empty());
     assert!(String::from_utf8_lossy(&output.stderr).contains("connection was lost"));
     assert!(!target.path().join(".roundup").exists());
-    // The prior UNKNOWN_OUTCOME is an acknowledgement that the registration has ended.
     let output = world
         .cli(target.path(), false)
         .wait_with_output()

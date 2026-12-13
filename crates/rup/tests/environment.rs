@@ -1,4 +1,3 @@
-//! A15: a clean environment for every program the Daemon starts.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -18,9 +17,6 @@ use contracts::agent::{RailNode, SpawnParams as AgentSpawnParams};
 use contracts::terminal::SpawnParams as TerminalSpawnParams;
 use serde_json::json;
 
-/// Env vars Claude Code sets when the program running it is itself inside a Claude Code run; A15
-/// requires a program the Daemon starts to see none of them, whether they sat in the Daemon's own
-/// environment or arrived through `params.env` directly.
 const MARKERS: [&str; 8] = [
     "CLAUDECODE",
     "CLAUDE_CODE_CHILD_SESSION",
@@ -32,7 +28,6 @@ const MARKERS: [&str; 8] = [
     "CLAUDE_CODE_MESSAGING_TOKEN",
 ];
 
-/// A3507a: user gateway and credential variables inherited by every program.
 const USER_ENV: [&str; 9] = [
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
@@ -45,8 +40,6 @@ const USER_ENV: [&str; 9] = [
     "ANTHROPIC_BASE_URL",
 ];
 
-/// A Daemon with every marker and the user's own Claude Code configuration in its own
-/// environment, as A15's test calls for; `extra_env` is added on top for a case's own needs.
 async fn served_with_markers(fake_claude: &str, extra_env: &[(&str, &str)]) -> Served {
     let mut env: Vec<(&str, &str)> = MARKERS.iter().map(|marker| (*marker, "1")).collect();
     env.push(("CLAUDE_CODE_OAUTH_TOKEN", "a-users-oauth-token"));
@@ -61,8 +54,6 @@ fn parse_env(text: &str) -> BTreeMap<&str, &str> {
         .collect()
 }
 
-/// What A15 requires of a spawned program's environment: none of `MARKERS`, but the Claude Code
-/// configuration `served_with_markers` set and `PATH`, which the Daemon inherits either way.
 fn assert_clean(printed: &BTreeMap<&str, &str>) {
     for name in USER_ENV {
         assert_eq!(printed.get(name), Some(&"1"), "{name}: {printed:?}");
@@ -81,7 +72,6 @@ fn assert_clean(printed: &BTreeMap<&str, &str>) {
     assert!(printed.contains_key("PATH"), "{printed:?}");
 }
 
-/// The next `terminal.exited` for `id`, over `client`'s event stream (subscribed by the caller).
 async fn wait_for_exit(client: &mut rpc::Client, id: &str) {
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
@@ -97,8 +87,6 @@ async fn wait_for_exit(client: &mut rpc::Client, id: &str) {
     .expect("the program exits in time");
 }
 
-/// Spawn a Terminal with `env` that writes its environment to a file, wait for it to exit, and
-/// return what it saw there.
 async fn terminal_env(served: &Served, env: BTreeMap<String, String>) -> String {
     let mut client = rpc::Client::connect(&served.socket()).await.unwrap();
     client
@@ -135,9 +123,6 @@ async fn a15_terminal_spawn_gives_the_program_a_clean_environment() {
     assert_clean(&parse_env(&printed));
 }
 
-/// A15 requires a marker stripped whether it sat in the Daemon's own environment or arrived some
-/// other way: a caller can also hand one to `terminal.spawn` through `params.env` directly, with
-/// none of it in the Daemon's own environment.
 #[tokio::test(flavor = "multi_thread")]
 async fn a15_terminal_spawn_removes_a_marker_passed_in_its_own_env_param() {
     let served = Served::start("#!/bin/sh\nsleep 30\n", &[]).await;
@@ -162,7 +147,6 @@ async fn a15_agent_spawn_gives_the_program_a_clean_environment() {
     assert_clean(&parse_env(&agent_env("agent.spawn").await));
 }
 
-/// The environment a fake `claude` saw when `method` launched it.
 async fn agent_env(method: &str) -> String {
     let out_dir = tempfile::tempdir().unwrap();
     let out = out_dir.path().join("env.out");
