@@ -12,6 +12,7 @@ import { ariaChord, CHORDS } from "../keys/chords";
 import { activationSource, captureActions } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
+import { copy as shareCopy } from "../share/copy";
 import { plainFailure } from "../app/refusalCopy";
 import { Menu } from "../ui/Menu";
 import Check from "@lucide/solid/icons/check";
@@ -26,6 +27,7 @@ export const RailFooter = (props: {
   createWorkstream: () => void;
   openCreateMode: () => void;
   openAdopt: () => void;
+  openShareLink: () => void;
 }) => {
   const { app, project, rail, held } = useConnectedProject();
   const failure = rail.commandFailure;
@@ -103,6 +105,7 @@ export const RailFooter = (props: {
 
   // G10: adoption is the user's pick from a list, so it has no chord.
   const adoptValue = "adopt-worktree";
+  const shareLinkValue = "open-share-link";
 
   return (
       <div class="rail-footer" ref={element => { footer = element; }}>
@@ -126,6 +129,8 @@ export const RailFooter = (props: {
 
             if (value === adoptValue) return props.openAdopt();
 
+            if (value === shareLinkValue) return props.openShareLink();
+
             const choice = choices.find(each => each.kind === value);
 
             armStartEngine(choice ? startMethod[choice.kind] : null, engine());
@@ -139,6 +144,7 @@ export const RailFooter = (props: {
                 return <Menu.Item value={choice.kind} disabled={!canSpawn()} aria-keyshortcuts={ariaChord(chord())}><Icon name={KIND_ICON[choice.kind]} />{choice.label}<KeyChip keys={chord().keys} /></Menu.Item>;
               }}</For>
               <Menu.Item value={adoptValue} disabled={!canSpawn()}><Icon name={KIND_ICON.agent} />{copy.adoptWord}</Menu.Item>
+              <Menu.Item value={shareLinkValue} disabled={!canSpawn()}><Icon name={KIND_ICON.agent} />{shareCopy.openLinkMenu}</Menu.Item>
               <Show when={offers().length >= 2}>
                 <Menu.Separator />
                 <Menu.RadioGroup name="engine" aria-label={copy.engine} value={engine()} onValueChange={setEngine}>

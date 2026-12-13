@@ -7,6 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::Duration;
 
 use contracts::share::{KnockChallenge, ShareSnapshot};
 use parking_lot::Mutex;
@@ -29,6 +30,10 @@ pub struct Tools {
     pub ssh_keygen: PathBuf,
     pub ssh_add: PathBuf,
     pub gh: PathBuf,
+    /// How long one identity step (`gh`, `ssh-add`) may run before the Knock fails naming it.
+    pub step: Duration,
+    /// How long the dial and the proof may take before the Knock fails naming the owner's Mac.
+    pub dial: Duration,
 }
 
 impl Default for Tools {
@@ -38,6 +43,8 @@ impl Default for Tools {
             ssh_keygen: "ssh-keygen".into(),
             ssh_add: "ssh-add".into(),
             gh: "gh".into(),
+            step: Duration::from_secs(10),
+            dial: Duration::from_secs(60),
         }
     }
 }
