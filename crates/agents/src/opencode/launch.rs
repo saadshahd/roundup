@@ -1,8 +1,10 @@
 //! OA2: what an Agent's OpenCode is started with: its project as the TUI's positional, the
 //! opening prompt as `--prompt`, and roundup's own settings in `OPENCODE_CONFIG_CONTENT`, which the
-//! vendor merges over the user's config instead of replacing it (no Effort, permission mode or
-//! Brief seam exists, P4).
+//! vendor merges over the user's config instead of replacing it, among them `instructions`, which
+//! names the Brief's file (no Effort or permission mode seam exists, P4).
 
+use crate::Role;
+use crate::brief;
 use crate::id::AgentId;
 use crate::launch_files::{is_symlink, path_with, replace_file, replace_text, resolve};
 use crate::plugins::{PLUGINS, materialize_selected};
@@ -15,6 +17,8 @@ use std::path::{Path, PathBuf};
 const BIN_VARIABLE: &str = "ROUNDUP_OPENCODE_BIN";
 /// Every plugin of the pinned bundle carries this manifest, so it checks the pinned versions.
 const MANIFEST: &str = ".claude-plugin/plugin.json";
+/// The Brief's file in the plugin folder, so `discard` takes it away with the folder.
+const BRIEF: &str = "brief.md";
 
 /// One launch of an Agent's OpenCode.
 #[derive(Clone, Copy)]
@@ -29,6 +33,7 @@ pub(crate) struct Request<'a> {
     pub model: Option<&'a str>,
     /// M2219: whether the `roundup` MCP server is configured.
     pub mcp: bool,
+    pub role: Role,
     pub rup: &'a Path,
     /// This launch would continue a saved conversation.
     pub resume: bool,
@@ -128,6 +133,13 @@ pub(super) fn launch_with(
     let mut config = serde_json::Map::new();
     config.insert("plugin".into(), json!([dir_path, moo_path]));
     config.insert("theme".into(), json!("system"));
+    let brief_path = dir.join(BRIEF);
+    config.insert(
+        "instructions".into(),
+        json!([brief_path
+            .to_str()
+            .ok_or_else(|| RpcError::internal("brief path is not UTF-8"))?]),
+    );
     if let Some(model) = request.model {
         config.insert("model".into(), json!(model));
     }
@@ -156,6 +168,8 @@ pub(super) fn launch_with(
         .chain(["opencode", "package.json"])
         .collect();
     materialize_selected(&moo, MANIFEST, &names).map_err(RpcError::internal)?;
+    replace_text(&brief_path, &brief::text(request.role, request.mcp))
+        .map_err(RpcError::internal)?;
     let mut argv = vec![
         program.to_string_lossy().into_owned(),
         cwd.to_string_lossy().into_owned(),
