@@ -22,7 +22,7 @@ it("pa9_a_kept_pad_shows_kept_and_unkeeps", async () => {
   await waitFor(() => expect(calls).toEqual([{ name: "note", kept: false }]));
 });
 
-it("pa9_an_unkept_pad_shows_keep", async () => {
+it("pa9_an_unkept_pad_shows_keep_and_its_leave_line", async () => {
   const { app } = await openShelf([{ ...padOf("note", AGENT, "text"), home: AGENT.id }, padOf("root", AGENT, "text")], false, false, "/p", { search: false });
   const calls: unknown[] = [];
 
