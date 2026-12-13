@@ -38,6 +38,7 @@ it("pa11_undo_restores_every_pad_of_the_clear_and_the_line_goes", async () => {
 
     return restoredReceipt;
   };
+
   state.cleared = [clear(0, ["a", "b"])];
   await announce(app);
   await waitFor(() => expect(line()).not.toBeNull());
@@ -51,7 +52,11 @@ it("pa11_the_next_clear_of_the_workstream_replaces_the_line", async () => {
   const { app, state } = await openShelf([], false, false, "/p", { search: false });
   const restored: string[] = [];
 
-  app.handlers["pad.restore"] = ({ operation }) => { restored.push(operation); return restoredReceipt; };
+  app.handlers["pad.restore"] = ({ operation }) => {
+    restored.push(operation);
+
+    return restoredReceipt;
+  };
 
   state.cleared = [clear(0, ["a"])];
   await announce(app);
@@ -85,6 +90,7 @@ it("pa11_a_failed_restore_keeps_the_line_and_counts_the_failures", async () => {
 
     return restoredReceipt;
   };
+
   state.cleared = [clear(0, ["a", "b"])];
   await announce(app);
   await waitFor(() => expect(line()).not.toBeNull());

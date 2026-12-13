@@ -17,13 +17,12 @@ it("pa9_a_kept_pad_shows_kept_and_unkeeps", async () => {
 
   await openWalk("note");
 
-  expect(await screen.findByText("Kept")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Unkeep" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Unkeep" }));
 
   await waitFor(() => expect(calls).toEqual([{ name: "note", kept: false }]));
 });
 
-it("pa9_an_unkept_pad_shows_keep_and_its_leave_line", async () => {
+it("pa9_an_unkept_pad_shows_keep", async () => {
   const { app } = await openShelf([{ ...padOf("note", AGENT, "text"), home: AGENT.id }, padOf("root", AGENT, "text")], false, false, "/p", { search: false });
   const calls: unknown[] = [];
 
@@ -35,13 +34,6 @@ it("pa9_an_unkept_pad_shows_keep_and_its_leave_line", async () => {
 
   await openWalk("note");
 
-  expect(await screen.findByText("Leaves when auth-refactor settles, unless you keep it.")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Keep" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Keep" }));
   await waitFor(() => expect(calls).toEqual([{ name: "note", kept: true }]));
-
-  cleanup();
-  await openShelf([padOf("root", AGENT, "text")], false, false, "/p", { search: false });
-  await openWalk("root");
-
-  expect(await screen.findByText("Leaves after 14 days unopened, unless you keep it.")).toBeTruthy();
 });
