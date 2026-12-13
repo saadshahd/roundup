@@ -173,6 +173,8 @@ export const CONTRACT = {
     "rail.deletion": "eee0740db6e84936",
     "rail.group": "89f2eedfda5394d9",
     "rail.move": "f2b63e102cb0cc02",
+    "rail.moveFromProject": "bf7f27987f7a7eb7",
+    "rail.moveToProject": "ad9f835dc4db444e",
     "rail.redo": "7c2bb87e5e957d47",
     "rail.remove": "aabd31b03d525482",
     "rail.removeSelection": "286b969a5ae42f4f",

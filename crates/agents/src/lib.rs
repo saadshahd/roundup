@@ -524,6 +524,7 @@ mod owners;
 mod rail_view;
 mod registration;
 mod removal;
+mod rail_move;
 mod resume_wait;
 pub use resume_wait::RESUME_BODY;
 mod branch_worktree;

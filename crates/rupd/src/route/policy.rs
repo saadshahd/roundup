@@ -317,6 +317,8 @@ static TABLE: &[(&str, Policy)] = &[
     ("provenance.history", PLAIN),
     ("provenance.touched", Policy { inputs: Inputs::Provenance, ..PLAIN }),
     ("rail.createWorkstream", PLAIN),
+    ("rail.moveToProject", Policy { serial: Serial::Yes, ..PLAIN }),
+    ("rail.moveFromProject", Policy { serial: Serial::Yes, ..PLAIN }),
     ("rail.deletion", Policy { actor: Actor::Caller, ..PLAIN }),
     ("rail.group", Policy { actor: Actor::Caller, ..PLAIN }),
     ("rail.move", Policy { inputs: Inputs::Move, ..PLAIN }),
