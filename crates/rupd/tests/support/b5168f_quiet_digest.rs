@@ -1,4 +1,3 @@
-//! B5168f: a new question starts one turn. The quiet-digest cases are in `inbox_repeats`.
 use super::*;
 
 #[tokio::test]

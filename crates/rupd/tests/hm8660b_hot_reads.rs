@@ -1,6 +1,3 @@
-//! HM8660b: each hot method replies within 100 ms while another connection holds a write lock on
-//! `project.db` and a Todo write queues behind it. `import.list` is not here: it starts the vendor
-//! sidecar, a process, not a lock wait (Issue #9349).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 use std::sync::Arc;
 use std::time::Duration;

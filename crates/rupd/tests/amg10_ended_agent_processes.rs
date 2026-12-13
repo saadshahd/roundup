@@ -1,13 +1,10 @@
-//! AMG10: stopping an Agent ends a process it left in its own process group and re-parented to
-//! the init process, within 5 s, through a real Daemon; a live Agent's process and an unmarked one
-//! keep running.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing
 )]
-#![allow(clippy::disallowed_methods)] // a test starts its own `sh` and reads its own harness path
+#![allow(clippy::disallowed_methods)]
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
 
@@ -18,8 +15,6 @@ use std::time::{Duration, Instant};
 use rpc::Client;
 use serde_json::json;
 
-/// Starts `sleep 600` disowned from a new process group, so its parent exits and it is
-/// re-parented; `agent` and `socket` mark it as `agent`'s, when given.
 fn left(marks: Option<(&str, &Path)>) -> Left {
     let mut sh = std::process::Command::new("sh");
     sh.args(["-c", "sleep 600 >/dev/null 2>&1 </dev/null & echo $!"])
@@ -34,7 +29,6 @@ fn left(marks: Option<(&str, &Path)>) -> Left {
     Left(String::from_utf8_lossy(&out.stdout).trim().parse().unwrap())
 }
 
-/// A left `sleep`, killed at the end of the test whatever its outcome.
 struct Left(u32);
 
 impl Left {
@@ -109,7 +103,6 @@ async fn amg10_stopping_an_agent_ends_the_process_it_left() {
     let doors = left(Some((&door, &daemon.socket)));
     let unmarked = left(None);
 
-    // The log's folder is watched before the stop, so no write is missed.
     let (changed, changes) = std::sync::mpsc::channel();
     let mut watcher = notify::recommended_watcher(move |_| {
         let _ = changed.send(());
@@ -124,7 +117,6 @@ async fn amg10_stopping_an_agent_ends_the_process_it_left() {
     user.request("agent.stop", json!({"id": agent}))
         .await
         .unwrap();
-    // The Daemon logs the count once every left process is gone, so the line is the event.
     let line = format!("memory guard: ended 1 processes left by Agent {agent}");
     let until = Instant::now() + Duration::from_secs(5);
     let logged = || {

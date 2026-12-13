@@ -1,4 +1,3 @@
-//! U3787a: restoration crosses the same socket and Project storage as production clients.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -442,12 +441,10 @@ async fn u3787a_coordinator_rollback_keeps_the_original_operation_retryable() {
         let tx = db.transaction().unwrap();
         let mut id: contracts::pad::DeletionId =
             serde_json::from_value(deletion_id(&receipt)).unwrap();
-        // The ledger stores a client's key in its own half (P9b).
         id.operation = format!("client:{}", id.operation);
         let (restored, changed) = pads::restore(&tx, &contracts::Actor::user(), &id).unwrap();
         assert!(changed);
         assert_eq!(serde_json::to_value(restored.pad).unwrap(), pad);
-        // The surrounding Rail transaction refuses; no Pad consumption may escape it.
     }
     assert_eq!(call(&w, "pad.list", Value::Null).await, json!([]));
     assert_eq!(
@@ -631,8 +628,6 @@ async fn u3787a_redo_retains_the_acknowledged_creation_for_another_undo() {
     let acknowledged = call(&w, "pad.redoDelete", redo.clone()).await;
     assert_eq!(acknowledged["pad"], pad);
     assert_eq!(acknowledged["operation"], "redo-one");
-    // Lose the reply across a Daemon restart; readback still identifies exactly
-    // the committed redo, without relying on a client-authored snapshot.
     w.server.abort();
     let socket = w._dir.path().join("redo-reopen.sock");
     let (daemon, watchers) = rupd::Daemon::open(w._dir.path()).unwrap();
@@ -658,10 +653,8 @@ async fn u3787a_redo_retains_the_acknowledged_creation_for_another_undo() {
         call(&w, "pad.restore", deletion_id(&acknowledged)).await["pad"],
         pad
     );
-    // A lost redo reply replayed after Undo cannot delete again.
     assert_eq!(call(&w, "pad.redoDelete", redo).await["restored"], true);
     assert_eq!(call(&w, "pad.read", json!({"name":"notes"})).await, pad);
-    // The original deletion key remains a readback, too.
     call(
         &w,
         "pad.delete",

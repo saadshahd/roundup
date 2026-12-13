@@ -1,6 +1,3 @@
-//! AF8717a, AF8717c, AF8717d, AF8717h: removing an Agent holding unsaved work refuses nothing,
-//! answers before the stop and the delete, and `rail.restore` returns the work.
-//! IA8643d, IA8643e: `rail.remove` answers before the stop and the delete.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -9,13 +6,11 @@
 )]
 #[path = "support/child_run.rs"]
 mod child_run;
-/// AF8717m: a delete step that fails is judged by the folder.
 #[path = "af8717_agent_folders/delete_failures.rs"]
 mod delete_failures;
 #[allow(dead_code)]
 #[path = "support/door_terminals.rs"]
 mod door_terminals;
-/// AF8717i, AF8717j: Resume and Remove over nine folder states.
 #[path = "af8717_agent_folders/folder_states.rs"]
 mod folder_states;
 #[path = "support/rupd_harness.rs"]
@@ -65,7 +60,6 @@ fn git_out(dir: &Path, args: &[&str]) -> String {
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// An unpushed commit, a staged edit, an unstaged edit and a new file, in an Agent's folder.
 fn unsaved_work(folder: &Path) {
     std::fs::write(folder.join("kept.txt"), "one").unwrap();
     git(folder, &["add", "kept.txt"]);
@@ -247,8 +241,6 @@ async fn rail_ids(run: &Run) -> Vec<String> {
         .collect()
 }
 
-/// The fake `claude` records its launch in the folder it starts in; until it has, the folder
-/// still grows a file the test's picture would miss.
 async fn wait_launched(folder: &Path) {
     let started = Instant::now();
     let mut tick = tokio::time::interval(Duration::from_millis(50));
@@ -276,8 +268,6 @@ async fn wait_gone(paths: &[std::path::PathBuf], within: Duration) {
     }
 }
 
-/// Rewrite the harness's fake `claude` so each program records its pid in `pids` and, at the
-/// first exit key, waits `linger` seconds before it ends; `None` ignores its exit keys.
 fn slow_to_stop(dir: &Path, pids: &Path, linger: Option<u32>) {
     let fake = dir.join("claude");
     let source = std::fs::read_to_string(&fake).unwrap();

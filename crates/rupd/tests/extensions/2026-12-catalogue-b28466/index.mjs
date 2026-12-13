@@ -1,5 +1,3 @@
-// An Extension written against the panel catalogue: one panel with all nine new kinds, whose default
-// button's click is echoed back in the value of its fact row.
 const panel = (echoed) => ({
   root: "page",
   elements: {

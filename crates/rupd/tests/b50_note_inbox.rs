@@ -1,13 +1,10 @@
-//! B50, B51, B52: a `note` goes through Claude Code's messaging socket and never to the Terminal.
-//! A real Daemon and fake `claude` with a live messaging socket, session listing, recorded
-//! Terminal input and a transcript the test appends to. Saved identities need no SDK storage.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing
 )]
-#![allow(clippy::disallowed_methods)] // a test reads its own harness environment
+#![allow(clippy::disallowed_methods)]
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
 
@@ -56,7 +53,6 @@ fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
         project,
         true,
         |command| {
-            // A core that outlives the Daemon runs while the `herdr-core-persist` file stays.
             let core_tmp = project.join("core-tmp");
             if core_tmp.join("herdr-core-persist").exists() {
                 command.env("TMPDIR", core_tmp);
@@ -96,12 +92,10 @@ impl Run {
         rupd::data::project_data(self.data.path(), self.dir.path()).unwrap()
     }
 
-    /// A Daemon with one idle Agent after its first submitted user prompt.
     async fn start() -> Self {
         Self::start_on(1).await
     }
 
-    /// A Daemon whose Claude Code lists `peerProtocol` `protocol` in its session file.
     async fn start_on(protocol: u64) -> Self {
         Self::start_case(protocol, false).await
     }
@@ -116,7 +110,6 @@ impl Run {
         Self::open_with(protocol, scout, None).await
     }
 
-    /// `user_settings` is the user's own `settings.json` in Claude Code's config folder.
     async fn open_with(protocol: u64, scout: bool, user_settings: Option<&str>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         if let Some(body) = user_settings {
@@ -210,7 +203,6 @@ impl Run {
         })
         .await;
         rupd_harness::spool_drained(self.dir.path()).await;
-        // A5556 leaves startup input empty; no asynchronous Terminal write needs sampling.
         self.started_with
             .store(self.screen_bytes().await, Ordering::SeqCst);
     }
@@ -244,9 +236,6 @@ impl Run {
         self.dir.path().join("config/sessions")
     }
 
-    /// Takes the session off the list, as when Claude Code is not listening; the files, to put back.
-    /// It waits for the start-up check of the inbox first: a check already past the listing would
-    /// find the session gone only after it sent a note queued meanwhile.
     async fn unlist_session(&self) -> Vec<(PathBuf, Vec<u8>)> {
         until("the start-up inbox check", async || {
             self.rail_inbox().await.map(|_| ())
@@ -272,7 +261,6 @@ impl Run {
         }
     }
 
-    /// Claude Code lists the protocol this build speaks again.
     fn repair_protocol(&self) {
         for file in std::fs::read_dir(self.sessions()).unwrap() {
             let path = file.unwrap().path();
@@ -288,7 +276,6 @@ impl Run {
         }
     }
 
-    /// The user's own unsubmitted bytes in the Agent's input.
     async fn draft(&self, text: &str) {
         use base64::{Engine, engine::general_purpose::STANDARD};
         let before = self.typed().await;
@@ -305,8 +292,6 @@ impl Run {
         .await;
     }
 
-    /// Socket entries in this Attempt, including permitted same-id retries after restart.
-    /// Only authenticated entries in the receiving permission mode count.
     fn entries(&self) -> Vec<String> {
         self.entry_ids("received.jsonl")
     }
@@ -329,7 +314,6 @@ impl Run {
             .collect()
     }
 
-    /// The authenticated socket entries, whole.
     fn received(&self) -> Vec<Value> {
         let text =
             std::fs::read_to_string(self.dir.path().join("received.jsonl")).unwrap_or_default();
@@ -340,7 +324,6 @@ impl Run {
 
     async fn identify_sender(&mut self, kind: &str) {
         let (kind, id) = match kind {
-            // A connection cannot claim to be the user (EP2); a fresh one is.
             "user" => {
                 self.sender = Client::connect(&self.daemon.socket).await.unwrap();
                 return;
@@ -357,7 +340,6 @@ impl Run {
         self.try_note(body).await.unwrap()
     }
 
-    /// The sender's `message.send` of a note to the Agent, as the MCP tool and `rup` make it.
     async fn try_note(&self, body: &str) -> Result<u32, rpc::RpcError> {
         let sent = self
             .sender
@@ -369,7 +351,6 @@ impl Run {
         Ok(sent["id"].as_u64().unwrap() as u32)
     }
 
-    /// An unavailable inbox's `INBOX_UNAVAILABLE` error and retained pending Message id.
     async fn refused_note(&self, body: &str) -> (rpc::RpcError, u32) {
         let err = self.try_note(body).await.unwrap_err();
         let listed = self
@@ -383,7 +364,6 @@ impl Run {
         (err, id)
     }
 
-    /// The Agent works, then is idle again: one `idle` edge.
     async fn idle_edge(&self) {
         for event in ["PreToolUse", "Stop"] {
             self.signal(json!({"hook_event_name":event,"tool_name":"Bash"}))
@@ -402,7 +382,6 @@ impl Run {
             .unwrap();
     }
 
-    /// The transcript records the entries of `ids` the way Claude Code does, then the Agent signals.
     async fn record(&self, ids: &[u32]) {
         use std::io::Write;
         let mut file = std::fs::OpenOptions::new()
@@ -457,7 +436,6 @@ impl Run {
         self.rail_node().await["inbox"].as_str().map(str::to_owned)
     }
 
-    /// The `message.delivered` ids seen so far, in order.
     async fn seen(&mut self) -> Vec<u32> {
         let mut delivered = Vec::new();
         while let Ok(Some(event)) =
@@ -475,7 +453,6 @@ impl Run {
 async fn b50_a_note_goes_over_the_socket_labelled_with_its_sender() {
     let run = Run::start().await;
     let id = run.note("look at the build").await;
-    // The fake counts a line only when its `from-mode` is the mode the Agent was launched in.
     until("the note is taken up", async || {
         (run.entries() == [format!("rup-{id}")]).then_some(())
     })
@@ -519,7 +496,6 @@ async fn b2706_a_note_reaches_an_acceptedits_agent_without_approval() {
 
 #[tokio::test]
 async fn b50_a_note_is_delivered_when_the_transcript_records_it() {
-    // B50(c)/B39: rejects socket success or a prompt id line as an inbox receipt.
     for kind in ["note", "question"] {
         let mut run = Run::start().await;
         run.kind = kind;
@@ -629,7 +605,6 @@ async fn b3563c_all_senders_use_the_inbox_while_terminal_input_is_unsent() {
             run.signal(json!({"hook_event_name":"Stop"})).await;
             sent.push(id);
         }
-        // Queued while busy, they go in id order at the next idle edge, still without a byte typed.
         run.signal(json!({"hook_event_name":"PreToolUse","tool_name":"Bash"}))
             .await;
         let (first, second) = (run.note("queued one").await, run.note("queued two").await);
@@ -671,7 +646,6 @@ async fn b3563c_receipt_and_restart_preserve_each_message_once() {
         }
         assert_eq!(run.entries(), [format!("rup-{id}")], "{sender} {kind}");
         assert_eq!(run.status(id).await, ("pending".into(), None));
-        // The receipt alone delivers, and a repeated receipt is not a second delivery.
         run.record(&[id]).await;
         run.record(&[id]).await;
         until("delivered", async || {
@@ -698,7 +672,6 @@ async fn b3563c_receipt_and_restart_preserve_each_message_once() {
 
 #[tokio::test]
 async fn b3563c_unavailable_inbox_keeps_pending_identity_and_reports_the_cause() {
-    // (sender, kind, inbox failure, whether the Daemon restarts before the inbox recovers)
     for (sender, kind, mismatch, restart) in [
         ("user", "note", false, false),
         ("agent", "question", false, true),
@@ -748,7 +721,6 @@ async fn b3563c_unavailable_inbox_keeps_pending_identity_and_reports_the_cause()
         assert_eq!(run.typed().await, 0, "{case}: fell back to the Terminal");
         assert!(run.seen().await.is_empty(), "{case}");
         if mismatch {
-            // The transition is loud, once: the Rail is read again at each check, the log line is not.
             let log = std::fs::read_to_string(run.data.path().join("rupd.log")).unwrap();
             let lines = log
                 .lines()
@@ -756,7 +728,6 @@ async fn b3563c_unavailable_inbox_keeps_pending_identity_and_reports_the_cause()
                 .count();
             assert_eq!(lines, 1, "{case}: {log}");
         }
-        // B46: a Message with no inbox write made goes with the Attempt that does not survive.
         if restart {
             run.restart().await;
         }
@@ -799,7 +770,6 @@ async fn b3563c_unavailable_inbox_keeps_pending_identity_and_reports_the_cause()
     }
 }
 
-// B50(b,d): rejects rewriting durable question identity or cutting its full multibyte body.
 #[tokio::test]
 async fn b50_an_inbox_question_preserves_its_message_and_reply_identity() {
     let mut run = Run::start().await;
@@ -870,7 +840,6 @@ async fn b50_an_inbox_question_preserves_its_message_and_reply_identity() {
     );
 }
 
-// B52(b), B8/B40: rejects sending an acknowledged id again or reviving a pre-write ending.
 #[tokio::test]
 async fn b52_restart_preserves_prewrite_and_acknowledged_outcomes() {
     for kind in ["note", "question"] {

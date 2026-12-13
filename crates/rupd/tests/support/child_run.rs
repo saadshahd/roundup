@@ -1,5 +1,4 @@
-//! Child run tests: a real Daemon, a fake Claude and its recorded Terminal input.
-#![allow(dead_code)] // each includer uses its own part of the handle
+#![allow(dead_code)]
 use super::rupd_harness;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -28,8 +27,6 @@ impl Run {
         Self::start_with(|_| {}).await
     }
 
-    /// `start`, with `prepare` run on the Project folder once the fake `claude` is in it and
-    /// before the Daemon starts. A `bin` folder in it leads the Daemon's `PATH`.
     pub async fn start_with(prepare: impl FnOnce(&Path)) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
@@ -274,8 +271,6 @@ while True:
     }
 
     pub async fn recorded_input(&self) -> String {
-        // A NUL is a recording-handler barrier, not a prompt answer. Its receipt proves
-        // the input thread and fake Claude consumed everything preceding the refusal.
         let before = self.screen().await.matches("BARRIER").count();
         let observer = Client::connect(&self.daemon.socket).await.unwrap();
         observer
@@ -313,11 +308,10 @@ while True:
     }
 }
 
-#[allow(clippy::disallowed_methods)] // the harness extends its own PATH for the Daemon it starts
+#[allow(clippy::disallowed_methods)]
 pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
     let rup = Path::new(env!("CARGO_BIN_EXE_rupd")).with_file_name("rup");
     assert!(rup.is_file(), "cargo build -p rup first");
-    // G2d: these Daemons keep no Spare Worktree, so each Agent's folder is the one its test names.
     let settings = rupd::data::project_data(data, project).unwrap();
     std::fs::create_dir_all(&settings).unwrap();
     std::fs::write(settings.join("spare.json"), r#"{"count": 0}"#).unwrap();
@@ -350,8 +344,6 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                     std::fs::read_to_string(project.join("order-pause-ms"))
                         .unwrap_or_else(|_| "50".to_owned()),
                 )
-                // U9571a: a test that writes `first-note-grace-ms` shortens the wait before an
-                // unread first-prompt note is typed.
                 .envs(
                     std::fs::read_to_string(project.join("first-note-grace-ms"))
                         .ok()
@@ -361,7 +353,6 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                 .env("ROUNDUP_DATA_DIR", data)
                 .env("ROUNDUP_CLAUDE_BIN", project.join("claude"))
                 .env("ROUNDUP_RUP_BIN", rup)
-                // Terminal fixtures invent saved identities; they exercise no SDK storage.
                 .env("ROUNDUP_SIDECAR_DIR", project.join("unused-sidecar"))
                 .env("CLAUDE_CONFIG_DIR", project.join("config"))
                 .stderr(std::process::Stdio::null());

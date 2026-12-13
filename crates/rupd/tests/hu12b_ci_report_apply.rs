@@ -1,5 +1,3 @@
-//! HU12b: each CI report applies exactly once. The Stores are the real ones on one Project
-//! database; GitHub is the fake of `support/fake_github.rs`: no network, no `claude`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -43,7 +41,6 @@ struct World {
     reports: Reports,
 }
 
-/// HU12b applies reports with no Rail to show an Agent on (HU14 tests the Rail).
 struct NoRail;
 
 impl CiRail for NoRail {
@@ -88,7 +85,6 @@ impl World {
         )
     }
 
-    /// The Daemon quits and opens again on the same Project database.
     fn reopen(&mut self) {
         (self.todos, self.pads, self.reports) = Self::stores(self.data.path(), &self.bus);
     }
@@ -108,7 +104,6 @@ impl World {
             .unwrap()
     }
 
-    /// A Todo hum owns, and the hold's id.
     async fn held(&self) -> (u32, String) {
         let made = self
             .todo_call(

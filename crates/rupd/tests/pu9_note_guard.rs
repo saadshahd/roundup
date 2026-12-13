@@ -1,4 +1,3 @@
-//! PU9: the pickup-note guard covers only an Agent on the Rail, through a real Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

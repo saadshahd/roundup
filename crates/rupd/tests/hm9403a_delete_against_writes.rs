@@ -1,5 +1,3 @@
-//! HM9403a: `pad.delete` has no `Serial::Yes`, so the Pad's own lock gives its order against
-//! `pad.append`, `pad.move` and `pad.redoDelete` sent at once on one Pad; `pad.delete` reports its change as `PadChanged`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 use std::sync::Arc;
 use std::time::Duration;

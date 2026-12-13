@@ -1,4 +1,3 @@
-//! B21/B22 through a real Daemon, the pinned real `claude` on aimock, captured stderr and a fake clock.
 #![allow(
     clippy::print_stderr,
     clippy::unwrap_used,
@@ -28,7 +27,6 @@ use transcripts::{latest_snapshot, snapshots, transcript, user_turns_with, writt
 const BOUND: Duration = Duration::from_secs(30);
 
 struct Run {
-    // Rust drops fields in declaration order, including when shutdown panics.
     daemon: rupd_harness::Rupd,
     model: aimock::Model,
     dir: tempfile::TempDir,
@@ -47,7 +45,6 @@ impl Run {
         run
     }
 
-    /// The Daemon with its Door started and idle.
     async fn start_live() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
@@ -71,7 +68,6 @@ impl Run {
             .as_str()
             .unwrap()
             .to_owned();
-        // These tests count Door notes; A7718's default Auto would add its own.
         user.request("workstream.setAuto", json!({"id":door,"auto":false}))
             .await
             .unwrap();
@@ -106,15 +102,11 @@ impl Run {
         };
         run.idle(&run.child, 4).await;
         run.start_door().await;
-        // SessionStart saves the Door's conversation (A21) before Claude Code writes it, so every
-        // later start resumes it (A23) only once its first prompt is on disk; stopped earlier, the
-        // Door keeps a conversation `claude --resume` cannot find.
         run.idle(&run.door, 4).await;
         wait(|| written(&run.dir.path().join("config"), DOOR_PROMPT)).await;
         run
     }
 
-    /// A `kind` Message `from` sends the Door while its session is off the list (Claude Code not listening, B50), so it stays pending.
     async fn pend(&self, from: &Client, kind: &str, body: &str) {
         let sessions = self.dir.path().join("config/sessions");
         std::fs::read_dir(sessions)
@@ -124,12 +116,10 @@ impl Run {
         from.request("message.send", message).await.unwrap();
     }
 
-    /// A stopped Door that holds two pending Messages, stopped after `pend` sent them.
     async fn start_with_backlog(open_job: bool) -> (Self, Vec<Value>) {
         let run = Self::start_live().await;
         run.pend(&run.user, "note", "first retained").await;
         if open_job {
-            // DCL8: the Door's open Job, which has not reported, is in the snapshot a Start carries.
             let door = Client::connect(&run.daemon.socket).await.unwrap();
             door.request(
                 "daemon.identify",
@@ -146,22 +136,17 @@ impl Run {
                 )
                 .await
                 .unwrap();
-            // Settle the Job's first-prompt turn (rev 4) before stopping so its message.send cannot race.
             run.idle(job["id"].as_str().unwrap(), 4).await;
         }
         let kind = if open_job { "question" } else { "note" };
         run.pend(&run.agent, kind, "second retained").await;
         let stored = run.thread().await;
         run.stop_door().await;
-        // Two untold child facts, kept back while the Door is stopped.
         run.change("first").await;
         run.change("second").await;
         (run, stored)
     }
 
-    /// `id` reads idle at `revision` or later: a Door's initial order's turn ends Idle at 4 (Starting
-    /// (1), SessionStart (2), Submit (3)); an Agent spawned without a prompt is typed nothing (A9)
-    /// and idles at 2.
     async fn idle(&self, id: &str, revision: u32) {
         wait(|| {
             snapshots(self.dir.path()).iter().any(|v| {
@@ -218,7 +203,6 @@ impl Run {
             })
         })
         .await;
-        // Separate setup pushes from the stopped-Door observation.
         std::fs::write(self.dir.path().join("attempts"), "").unwrap();
     }
 
@@ -237,9 +221,7 @@ impl Run {
         .await;
     }
 
-    /// Every comparison the Daemon has begun is complete, and so is each push it made.
     async fn compared(&self) {
-        // Consume stderr through the same comparison acknowledgement before asserting absence.
         wait(|| {
             self.acknowledged()
                 >= std::fs::read_to_string(self.dir.path().join("comparisons"))
@@ -320,7 +302,6 @@ fn launch(
 ) -> (rupd_harness::Rupd, Arc<Mutex<String>>) {
     let built = PathBuf::from(env!("CARGO_BIN_EXE_rupd")).with_file_name("rup");
     assert!(built.is_file(), "cargo build -p rup first");
-    // A copy the failed-start test can take away: the Launcher checks `rup` before every launch.
     let rup = project.join("rup");
     if !rup.exists() {
         std::os::unix::fs::symlink(&built, &rup).unwrap();
@@ -360,7 +341,6 @@ fn launch(
     (daemon, log)
 }
 
-/// The Door's first prompt, as `tests/fixtures/b21_stopped_door.json` matches it.
 const DOOR_PROMPT: &str = "What is this Workstream for?";
 
 async fn wait(ready: impl Fn() -> bool) {
@@ -393,7 +373,6 @@ async fn b21_a_reopened_door_waits_until_explicit_start() {
         .request("agent.resume", json!({"id":run.child}))
         .await
         .unwrap();
-    // A resumed Subagent has no initial order, so SessionStart's Idle is the readiness signal.
     wait(|| {
         snapshots(run.dir.path()).last().is_some_and(|v| {
             v["nodes"]
@@ -419,7 +398,6 @@ async fn b21_a_reopened_door_waits_until_explicit_start() {
 
 impl Run {
     fn shutdown(&mut self, bound: Duration) {
-        // --attached stops only the programs this Daemon owns, then exits.
         drop(self.daemon.stdin.take());
         let started = std::time::Instant::now();
         while self.daemon.child.try_wait().unwrap().is_none() && started.elapsed() < bound {
@@ -451,8 +429,6 @@ async fn b21_a_failed_start_keeps_the_entries_waiting() {
         .request("rail.startDoor", json!({"id":run.door}))
         .await;
     assert!(started.is_err(), "{started:?}");
-    // A failed launch returns before publishing a Status; a later child change acknowledges
-    // the comparison with that Door still stopped.
     run.change("second").await;
     run.assert_silent().await;
     assert_eq!(run.digests().await.len(), before);
@@ -483,7 +459,6 @@ async fn dcl10_reopen_keeps_told_and_push_accounting() {
     std::fs::write(run.dir.path().join("attempts"), "").unwrap();
     (run.daemon, run.log) = launch(run.dir.path(), run.data.path(), &run.model);
     run.user = Client::connect(&run.daemon.socket).await.unwrap();
-    // The reopened Daemon queues nothing again and launches nothing before the explicit start.
     run.assert_silent().await;
     assert_eq!(run.digests().await.len(), before);
     run.start_door().await;
@@ -518,7 +493,6 @@ async fn accounted(run: &Run, after: u64, expected: u32) -> Vec<Value> {
     accounted_when(run, after, |kept| kept == expected).await
 }
 
-/// The Digests after `after` once the changes they keep satisfy `enough`.
 async fn accounted_when(run: &Run, after: u64, enough: impl Fn(u32) -> bool) -> Vec<Value> {
     tokio::time::timeout(BOUND, async {
         loop {
@@ -545,7 +519,6 @@ async fn accounted_when(run: &Run, after: u64, enough: impl Fn(u32) -> bool) -> 
 
 #[tokio::test]
 async fn b21_start_releases_each_changed_child_under_b22s_caps() {
-    // About 30 real Claude turns, one per delivered Digest, fit well inside this.
     tokio::time::timeout(BOUND * 4, changed_children_under_caps())
         .await
         .expect("B21/B22 burst completes inside four BOUNDs");
@@ -564,10 +537,7 @@ async fn delivered(events: &mut Client, id: u64) {
     .expect("Digest prompt acknowledged before the next change");
 }
 
-/// B5168f: these changes are only new open Todos, so their Digests are held until a Message is
-/// delivered; a note to the Door delivers them with it.
 async fn release(run: &Run, events: &mut Client) {
-    // A quiet change still being compared would miss this Message's rollup.
     run.compared().await;
     let note = run
         .user
@@ -595,7 +565,6 @@ async fn changed_children_under_caps() {
         .await
         .unwrap();
     let mut children = vec![("review".to_owned(), first)];
-    // Populate while running; initial Kind changes belong to setup, not the stopped burst.
     for name in ["build", "check", "observe"] {
         let node = run
             .user
@@ -617,14 +586,11 @@ async fn changed_children_under_caps() {
             .unwrap();
         children.push((name.to_owned(), client));
     }
-    // Force a setup queue past eight sends, then drain it before counting the regression burst.
     for i in 0..20 {
         run.change(&format!("setup {i}")).await;
     }
     eprintln!("B21/B22: setup changes compared");
-    // DTC2: the changes are quiet; the Message the Door takes carries them out as one rollup.
     release(&run, &mut events).await;
-    // The setup's own spawns are changes too, so the rollup keeps at least the twenty Todos.
     accounted_when(&run, 0, |kept| kept >= 20).await;
     let base = run
         .digests()
@@ -682,7 +648,6 @@ async fn changed_children_under_caps() {
         1
     );
     run.start_door().await;
-    // The stopped Door's quiet notes wait for its next Message; one rollup carries them out.
     release(&run, &mut events).await;
     let messages = accounted(&run, base, 18).await;
     eprintln!("B21/B22: stopped changes released");
@@ -710,7 +675,6 @@ async fn changed_children_under_caps() {
                 .any(|line| line == format!("  open todos: {count}"))
         );
     }
-    // Bring the total to B22(c)'s 100 changes, all quiet until the next Message.
     for i in 0..82 {
         let todo = children[i as usize % 4]
             .1
@@ -755,7 +719,6 @@ async fn n7_launch_sites_clean_on_success_and_failure() {
         return;
     }
     for exceeds_bound in [false, true] {
-        // No Agents are started: suspending the Daemon must not strand their programs.
         let dir = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("clock"), "0").unwrap();
@@ -790,7 +753,6 @@ async fn n7_launch_sites_clean_on_success_and_failure() {
         }
         run.shutdown(if exceeds_bound { Duration::ZERO } else { BOUND });
         let exited = run.daemon.child.try_wait().unwrap().is_some();
-        // Resume on a failing implementation so its Drop can still clean up this test's Daemon.
         if !exited && exceeds_bound {
             assert!(
                 std::process::Command::new("kill")
@@ -846,7 +808,6 @@ async fn dcl10c_running_door_with_a_pending_message_has_no_waiting_count() {
 }
 
 impl Run {
-    /// Every Message stored for the Door, oldest first, with its status; the initial order `start_door` sends after a Start and the settled note of the Door's Job are not part of the backlog.
     async fn thread(&self) -> Vec<Value> {
         let mut all: Vec<Value> = self
             .user

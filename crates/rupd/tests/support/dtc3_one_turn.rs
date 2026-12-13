@@ -1,9 +1,5 @@
-//! DTC3: the 2026-11-07 case, one Job, three Todos of the Door's own and a Wake request, costs the
-//! Door one turn. Real Daemon, fake `claude`: the Door's transcript counts the turns.
 use super::*;
 
-/// The Door's turns a `rupd` note started, each as the notes the Door was given before it answered:
-/// consecutive `user` entries of `rupd` end at the `assistant` entry that answers them.
 pub(super) fn rupd_turns(run: &Run) -> Vec<Vec<String>> {
     let projects = run.dir.path().join("config/projects");
     let mut turns = Vec::new();
@@ -43,7 +39,6 @@ async fn dtc3_one_job_three_own_todos_and_a_wake_cost_one_turn() {
     )
     .await
     .unwrap();
-    // The fixture's slow turn keeps the Job at work while the case plays.
     let job = door
         .request(
             "agent.spawn",
@@ -56,8 +51,6 @@ async fn dtc3_one_job_three_own_todos_and_a_wake_cost_one_turn() {
         .as_str()
         .unwrap()
         .to_owned();
-    // The Job reads working while it starts (revision 1), idle from SessionStart (2) until its prompt is
-    // submitted (3), so the Wake request waits for the revision that prompt's turn gives it.
     tokio::time::timeout(BOUND, async {
         let mut poll = tokio::time::interval(Duration::from_millis(50));
         loop {
@@ -87,7 +80,6 @@ async fn dtc3_one_job_three_own_todos_and_a_wake_cost_one_turn() {
         .await
         .unwrap();
     }
-    // The Job's open Todos move twice before it reports.
     let worker = Client::connect(&run.daemon.socket).await.unwrap();
     worker
         .request(
@@ -103,7 +95,6 @@ async fn dtc3_one_job_three_own_todos_and_a_wake_cost_one_turn() {
             .unwrap();
         run.compared().await;
     }
-    // The slow turn ends: the Job reports, and its Wake request fires.
     wait(|| super::dtc4_catch_up::started(&run).len() > before).await;
     tokio::time::sleep(Duration::from_secs(5)).await;
     let turns = super::dtc4_catch_up::started(&run);

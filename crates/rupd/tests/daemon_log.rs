@@ -1,4 +1,3 @@
-//! S8888: the Daemon's `rupd.log`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

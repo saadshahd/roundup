@@ -1,4 +1,3 @@
-//! A8473c: a slow Daemon delays the start ack of a resumed run and never drops it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -17,8 +16,6 @@ use serde_json::json;
 const BOUND: Duration = Duration::from_secs(20);
 const HELD: Duration = Duration::from_millis(1500);
 
-/// Claude Code stand-in: every launch runs its `SessionStart` hooks; a resume first tells the test
-/// it has launched and waits until the test holds the project database.
 const FAKE: &str = r#"#!/usr/bin/env python3
 import json, os, subprocess, sys, time, tty
 if sys.argv[1:3] == ['plugin', 'list']:
@@ -105,7 +102,6 @@ async fn a8473c_a_slow_daemon_still_acks_the_start_signal() {
             dir.path().join("launched").is_file()
         })
         .await;
-        // rupd's writes wait on this lock, so the Spooled `SessionStart` is applied 1.5 s late.
         let folder = rupd::data::project_data(data.path(), dir.path()).unwrap();
         let db = rusqlite::Connection::open(folder.join("project.db")).unwrap();
         db.execute_batch("BEGIN IMMEDIATE").unwrap();

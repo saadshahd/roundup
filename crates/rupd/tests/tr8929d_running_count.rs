@@ -1,5 +1,3 @@
-//! TR8929d: the Queue's running count follows the Agent's working flag, read through public RPC.
-//! Real Daemon, fake `claude`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

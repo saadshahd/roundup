@@ -1,4 +1,3 @@
-//! B3563d: a Door's action on a child finishes or fails in the call; nothing is stored for later.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -57,7 +56,6 @@ async fn b3563d_door_actions_return_their_effect_or_error_without_deferral() {
     std::fs::write(run.dir.path().join("order-submit"), "accept").unwrap();
     let (child, terminal) = (run.child.clone(), run.terminal.clone());
 
-    // Each call is made while the user has typed into the child's Terminal and not submitted it.
     run.user
         .request(
             "terminal.write",
@@ -115,7 +113,6 @@ async fn b3563d_door_actions_return_their_effect_or_error_without_deferral() {
     let bytes = recorded_bytes(&run).await;
     assert!(bytes.starts_with(b"user"), "{bytes:?}");
 
-    // A child that has not exited has nothing to resume: the call itself says so.
     let refused = door.request("agent.resume", json!({"id":child})).await;
     assert!(refused.is_err(), "{refused:?}");
 

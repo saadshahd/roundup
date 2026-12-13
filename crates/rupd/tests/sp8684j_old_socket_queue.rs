@@ -1,4 +1,3 @@
-//! SP8684j: a Daemon drains the queue of every socket path it still serves.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::sync::Arc;

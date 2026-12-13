@@ -1,4 +1,3 @@
-//! B5763: real Message storage and delivery, with only Rail and peer I/O replaced.
 use super::*;
 use agents::claude_code::inbox::Entry;
 use contracts::{Actor, agent::Inbox};
@@ -213,7 +212,6 @@ fn digest(last: &str) -> contracts::agent::DigestEntry {
     }
 }
 
-// Rejects bypassing the shared rule in the internal producer, losing batch history, or adding expiry.
 #[tokio::test(start_paused = true)]
 async fn b5763b_identical_daemon_digests_write_once() {
     for case in [0, 1, 2] {
@@ -254,7 +252,6 @@ async fn b5763b_identical_daemon_digests_write_once() {
     }
 }
 
-// Rejects raw-body or Actor-keyed comparison, cutting question identity, and session leakage.
 #[tokio::test(start_paused = true)]
 async fn b5763b_a_different_inbox_entry_breaks_the_repeat() {
     let h = Delivery::new();
@@ -273,7 +270,6 @@ async fn b5763b_a_different_inbox_entry_breaks_the_repeat() {
     assert_eq!(h.get(new).await["status"], "pending");
 }
 
-// Rejects fabricating a transcript receipt and repeated delivery events after close/reopen.
 #[tokio::test(start_paused = true)]
 async fn b5763b_repeat_delivery_is_final() {
     let mut h = Delivery::new();
@@ -305,7 +301,6 @@ async fn b5763b_repeat_delivery_is_final() {
     }
 }
 
-// Legacy evidence is an actual admitted entry, plus a separate durable pending flight.
 #[tokio::test(start_paused = true)]
 async fn b5763c_restart_closes_a_dropped_inflight_repeat() {
     for legacy in [false, true] {
@@ -356,7 +351,6 @@ async fn b5763c_restart_closes_a_dropped_inflight_repeat() {
     }
 }
 
-// Rejects producer-specific filters in place of the shared delivery decision.
 #[tokio::test(start_paused = true)]
 async fn b5763d_all_inbox_producers_share_the_repeat_rule() {
     let mut h = Delivery::new();
@@ -369,7 +363,6 @@ async fn b5763d_all_inbox_producers_share_the_repeat_rule() {
     let second = h.send("note", "same user label").await;
     assert_eq!(h.get(second).await["reason"], "repeat of last inbox entry");
     assert_eq!(h.writes(), [first]);
-    // Wake request creation/firing bypasses B51 acceptance refusal, then uses ordinary delivery.
     let mut wakes = Vec::new();
     for _ in 0..2 {
         let wake = h
@@ -403,7 +396,6 @@ async fn b5763d_all_inbox_producers_share_the_repeat_rule() {
         h.get(wakes[1]).await["reason"],
         "repeat of last inbox entry"
     );
-    // A B22 push and the B43 attention producer both enter the same rendered history.
     h.clock.store(200_000, Ordering::SeqCst);
     let entry = digest("done: result");
     h.messages
@@ -419,7 +411,6 @@ async fn b5763d_all_inbox_producers_share_the_repeat_rule() {
     assert_eq!(h.writes(), [first, wakes[0], pushed]);
 }
 
-// Rejects suppression before the availability gate or based on an unsuccessful write.
 #[tokio::test(start_paused = true)]
 async fn b5763b_unavailable_repeats_wait_for_a_passing_check() {
     let h = Delivery::new();
@@ -438,7 +429,6 @@ async fn b5763b_unavailable_repeats_wait_for_a_passing_check() {
     assert_eq!(h.writes(), [first]);
 }
 
-// Seed a prior successful write, then exercise the actual committed producer and shared guard.
 #[tokio::test]
 async fn b5763d_committed_todo_handoff_shares_the_repeat_rule() {
     {
@@ -448,7 +438,6 @@ async fn b5763d_committed_todo_handoff_shares_the_repeat_rule() {
             (!run.entries().is_empty()).then_some(())
         })
         .await;
-        // TS1: a delivered note starts a turn that the Agent's Stop ends.
         run.idle_edge().await;
         let body = {
             run.sender
@@ -458,7 +447,6 @@ async fn b5763d_committed_todo_handoff_shares_the_repeat_rule() {
                 )
                 .await
                 .unwrap();
-            // DTC1: the Door's own Todo is no hand-off, so the user creates it and the Door takes it.
             let todo = run
                 .user
                 .request("todo.create", json!({"title":"Review changes"}))
@@ -517,7 +505,6 @@ async fn b5763d_committed_todo_handoff_shares_the_repeat_rule() {
     }
 }
 
-// Rejects raw-body comparison: the Adapter's multibyte one-line cut defines equality.
 #[tokio::test(start_paused = true)]
 async fn b5763b_rendered_labels_and_the_one_line_cut_decide_equality() {
     let mut h = Delivery::new();
@@ -547,7 +534,6 @@ async fn b5763b_rendered_labels_and_the_one_line_cut_decide_equality() {
     );
 }
 
-// Rejects calling an unwritten pending note delivered merely because the Daemon reopened.
 #[tokio::test(start_paused = true)]
 async fn b5763c_an_unwritten_note_still_requires_its_own_receipt() {
     let mut h = Delivery::new();
@@ -566,12 +552,10 @@ async fn b5763c_an_unwritten_note_still_requires_its_own_receipt() {
     assert_eq!(h.get(id).await["status"], "delivered");
 }
 
-/// The id of the newest Message to `receiver`.
 async fn newest(h: &Delivery) -> u32 {
     h.all().await.last().unwrap()["id"].as_u64().unwrap() as u32
 }
 
-/// A quiet digest of one working child: the Daemon's own push, as B21 makes it.
 async fn quiet_digest(h: &Delivery) -> u32 {
     h.messages
         .note_attention("receiver", &digest(""))
@@ -580,7 +564,6 @@ async fn quiet_digest(h: &Delivery) -> u32 {
     newest(h).await
 }
 
-// B5168f: a quiet digest starts no turn, and no idle delivers it.
 #[tokio::test(start_paused = true)]
 async fn b5168f_a_quiet_digest_starts_no_turn() {
     let h = Delivery::new();
@@ -592,7 +575,6 @@ async fn b5168f_a_quiet_digest_starts_no_turn() {
     assert_eq!(h.get(id).await["status"], "pending");
 }
 
-// B5168f: a finished result is news, so it starts one turn.
 #[tokio::test(start_paused = true)]
 async fn b5168f_a_finished_result_starts_one_turn() {
     let h = Delivery::new();
@@ -603,7 +585,6 @@ async fn b5168f_a_finished_result_starts_one_turn() {
     assert_eq!(h.writes(), [newest(&h).await]);
 }
 
-// B5168f: a held quiet digest rides the next delivery once, across a restart too.
 #[tokio::test(start_paused = true)]
 async fn b5168f_a_held_quiet_digest_rides_the_next_delivery_once() {
     for restart in [false, true] {
@@ -624,7 +605,6 @@ async fn b5168f_a_held_quiet_digest_rides_the_next_delivery_once() {
     }
 }
 
-// B50(d): a Wake's long text is cut to one line of the TUI; a note's text is not.
 #[tokio::test(start_paused = true)]
 async fn b50_a_long_note_shows_as_one_line() {
     let h = Delivery::new();

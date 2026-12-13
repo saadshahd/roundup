@@ -1,4 +1,3 @@
-//! PU3, PU5: `agent.callItADay` asks each live Agent for its note, then stops it, through a real Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,7 +15,6 @@ mod rupd_harness;
 use child_run::{BOUND, Run};
 use serde_json::json;
 
-/// The bytes the fake `claude` recorded as typed, decoded.
 fn typed(screen: &str) -> String {
     let bytes: Vec<u8> = screen
         .lines()
@@ -114,7 +112,6 @@ async fn signal(run: &Run, id: &str, event: &str) {
 #[tokio::test]
 async fn pu3_a_working_agent_is_asked_at_its_next_stop() {
     let run = Run::start().await;
-    // The fake's own startup hooks only spool (A8473a); one drained late would clear the Working mark.
     rupd_harness::spool_drained(run.dir.path()).await;
     signal(&run, &run.child, "UserPromptSubmit").await;
     let out = run

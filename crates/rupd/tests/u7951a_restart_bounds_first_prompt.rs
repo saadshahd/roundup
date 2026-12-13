@@ -1,8 +1,3 @@
-//! A spawn's first prompt through a real Daemon. U7951a: a restart before `SessionStart` re-arms
-//! the first-prompt bound from the delivery's own start time, on an injected clock. U9571b: a child
-//! silent past that bound is `idle` and takes `agent.prompt`, on the same clock. U9571a, U9571c and
-//! U9571d run a Daemon process with the fake `claude` of `support/child_run.rs` as an idle Claude
-//! Code is: it reads no note at an empty input and fires no `Stop` at start.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -131,8 +126,6 @@ async fn u7951a_a_restart_before_session_start_still_bounds_the_first_prompt() {
     assert!(delivery["cause"].as_str().is_some_and(|c| !c.is_empty()));
 }
 
-/// Wait, at most `child_run::BOUND`, until `holds` answers `Some`; a broken clause fails here, naming
-/// `what`, never hangs.
 async fn until<T, F: std::future::Future<Output = Option<T>>>(
     what: &str,
     mut holds: impl FnMut() -> F,
@@ -180,7 +173,6 @@ async fn signal(client: &Client, node: &Value, payload: Value) {
         .unwrap();
 }
 
-/// The bound passes on the injected clock alone: `FIRST_PROMPT_BOUND` and a second more.
 async fn until_silent_idle(run: &Run, clock: &AtomicI64, node: &Value) {
     clock.fetch_add(61_000, Ordering::SeqCst);
     until("the silent child idle", || async {
@@ -247,10 +239,6 @@ async fn u9571b_agent_prompt_reaches_a_child_that_was_silent() {
     assert!(!typed.contains("Do the thing"), "{typed:?}");
 }
 
-/// The fake of `child_run.rs` as an idle Claude Code: a note is recorded in its transcript and
-/// starts no turn, no `Stop` fires at start, and each submitted prompt is logged per Agent. Its
-/// title and `SessionStart` wait while `question` holds the vendor's question on the screen,
-/// answered by the next line typed, and while `hold-session-start` stands without `start-<id>`.
 fn idle_claude(project: &Path) {
     let path = project.join("claude");
     let mut fake = std::fs::read_to_string(&path).unwrap();
@@ -284,8 +272,6 @@ fn idle_claude(project: &Path) {
     std::fs::write(project.join("first-note-grace-ms"), "200").unwrap();
 }
 
-/// `idle_claude` loading slowly: its title keeps changing, longer than the note grace, until it
-/// reads the note it was sent and takes one turn from it.
 fn late_claude(project: &Path) {
     idle_claude(project);
     std::fs::write(project.join("first-note-grace-ms"), "600").unwrap();
@@ -327,8 +313,6 @@ async fn delivery(run: &child_run::Run, node: &Value) -> Value {
         .clone()
 }
 
-/// `node`'s one turn, from `prompt`, and its first delivery `submitted`; a second turn in the
-/// next half second fails it.
 async fn one_turn(run: &child_run::Run, node: &Value, prompt: &str) {
     let turned = tokio::time::timeout(child_run::BOUND, async {
         let mut tick = tokio::time::interval(Duration::from_millis(20));
@@ -396,7 +380,6 @@ async fn u9571c_seven_spawns_in_a_row_each_deliver_their_first_prompt() {
             .await,
         );
     }
-    // Every spawn has returned before any session starts; then each starts in reverse order.
     for node in nodes.iter().rev() {
         std::fs::write(
             project.join(format!("start-{}", node["id"].as_str().unwrap())),
@@ -426,7 +409,6 @@ async fn u9571d_a_prompt_held_behind_a_vendor_question_is_delivered_after_it_is_
             .then_some(())
     })
     .await;
-    // Past the note grace, nothing answered the question for the user.
     tokio::time::sleep(Duration::from_millis(700)).await;
     let answer = project.join(format!("answer-{}.log", node["id"].as_str().unwrap()));
     assert!(!answer.exists());
@@ -446,7 +428,6 @@ async fn u9571d_a_prompt_held_behind_a_vendor_question_is_delivered_after_it_is_
 async fn u9571e_a_note_read_after_the_grace_takes_one_turn() {
     let run = child_run::Run::start_with(late_claude).await;
     let node = spawn(&run.user, run.dir.path(), "late", "Do the thing").await;
-    // The note is read well after the grace; a typed copy would be its second turn.
     tokio::time::sleep(Duration::from_secs(3)).await;
     one_turn(&run, &node, "Do the thing").await;
 }

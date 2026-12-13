@@ -1,5 +1,3 @@
-//! HU12a: roundup reads CI reports through the user's `gh` until a hold's last one. GitHub is
-//! the fake of `support/fake_github.rs`: a bare repo and a fake `gh`; no network, no `claude`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

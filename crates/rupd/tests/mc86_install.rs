@@ -1,8 +1,5 @@
-//! MC86, MC87: the install runs over the user's own `ssh` and nothing else.
-
 use std::os::unix::fs::PermissionsExt;
 
-/// A fake `ssh` that logs its argv, one line per call, and answers by what `$MODE` holds.
 fn fake_ssh(
     mode: &str,
 ) -> std::io::Result<(tempfile::TempDir, std::path::PathBuf, std::path::PathBuf)> {

@@ -1,5 +1,3 @@
-//! DTC1: a Door's own Todo is no Hand-off. Real Daemon, fake `claude`: the Door's transcript
-//! (the `Next:` notes it received) and the Todo's history decide.
 use super::*;
 
 async fn door_creates(run: &Run, owner: Value) -> u32 {
@@ -61,7 +59,6 @@ async fn dtc1_a_user_assigned_todo_is_still_handed_to_the_door() {
     let mut run = Run::start().await;
     run.spawn().await;
     let own = json!({"kind":"agent","id":run.child});
-    // The Door's own Todo, moved away and back by the user, is the user's assignment.
     let id = door_creates(&run, own.clone()).await;
     for owner in [other_agent(&run).await, own] {
         run.user
@@ -69,8 +66,6 @@ async fn dtc1_a_user_assigned_todo_is_still_handed_to_the_door() {
             .await
             .unwrap();
     }
-    // TS1: the Assigned note starts the Door's turn; the Stop ending it is the idle edge that
-    // hands off.
     run.idle_edge().await;
     until("the Door takes the Assigned note", async || {
         (!run.entries().is_empty()).then_some(())
@@ -117,7 +112,6 @@ async fn dtc1_a_todo_a_door_gave_another_agent_is_handed_to_that_agent() {
         .await
         .unwrap();
     assert_ne!(todo["owner"]["id"], run.child);
-    // Its creator is the Door, not its owner, so the owner's own idle hands it.
     let wire = run
         .user
         .request("todo.getHistory", json!({"id":id}))

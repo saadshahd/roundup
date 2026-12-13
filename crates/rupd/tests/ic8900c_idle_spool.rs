@@ -1,4 +1,3 @@
-//! IC8900c: an idle Spool is not scanned; an item is applied by a filesystem event, once.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::Path;
@@ -20,7 +19,6 @@ fn spool(root: &Path, socket: &Path, id: &str) {
     rpc::spool::append(&rpc::spool::queue(root, socket), id, &line.to_string()).unwrap();
 }
 
-/// A Daemon that records each `agent.signal` report and answers it.
 fn daemon(socket: &Path) -> (Arc<Mutex<Vec<String>>>, Arc<Notify>) {
     let listener = UnixListener::bind(socket).unwrap();
     let applied = Arc::new(Mutex::new(Vec::new()));
@@ -51,7 +49,6 @@ fn daemon(socket: &Path) -> (Arc<Mutex<Vec<String>>>, Arc<Notify>) {
     (applied, arrived)
 }
 
-/// Let the Daemon's tasks and threads run while the paused clock stands still.
 async fn settle() {
     for _ in 0..10 {
         tokio::task::yield_now().await;

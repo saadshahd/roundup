@@ -1,4 +1,3 @@
-//! A8473b: the Daemon drains the Spool once, in `seq` order per Agent, against a socket that answers.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::Path;
@@ -10,7 +9,6 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 
-/// This test's Daemon's queue: the one its drain at `rupd.sock` beside `root` lists.
 fn queue(root: &Path) -> std::path::PathBuf {
     rpc::spool::queue(root, &root.with_file_name("rupd.sock"))
 }
@@ -26,7 +24,6 @@ async fn hold(slow: Duration) {
     tokio::time::sleep(slow).await;
 }
 
-/// A Daemon that records each `agent.signal` report and answers it after `slow` for Agent `a1`.
 fn daemon(socket: &Path, slow: Duration) -> Arc<Mutex<Vec<String>>> {
     let listener = UnixListener::bind(socket).unwrap();
     let applied = Arc::new(Mutex::new(Vec::new()));
@@ -66,7 +63,6 @@ async fn a8473b_a_drain_applies_each_line_once_in_seq_order() {
 
     let started = std::time::Instant::now();
     assert_eq!(rupd::drain::drain_once(&root, &socket).await, 3);
-    // B2 is not held behind A1's slow answers: both A1 lines wait 300 ms one after the other.
     assert!(started.elapsed() >= Duration::from_millis(600));
     let applied = applied.lock().clone();
     assert_eq!(applied[0], "b2:3");
@@ -87,20 +83,15 @@ async fn a8473b_a_restart_mid_drain_repeats_no_line() {
     let (root, socket) = (dir.path().join("rupq"), dir.path().join("rupd.sock"));
     spool(&root, &["a1:1", "a1:2"]);
 
-    // No Daemon: both lines stay, in order.
     assert_eq!(rupd::drain::drain_once(&root, &socket).await, 0);
     assert_eq!(rpc::spool::pending(&queue(&root)).unwrap().len(), 2);
 
-    // One line left the Spool before the Daemon went away: only the other is sent after it returns.
     rpc::spool::remove(&queue(&root), "a1:1").unwrap();
     let applied = daemon(&socket, Duration::ZERO);
     assert_eq!(rupd::drain::drain_once(&root, &socket).await, 1);
     assert_eq!(*applied.lock(), ["a1:2"]);
 }
 
-/// A Daemon that owns only the Agents named in `owns`: it answers their lines and refuses the rest
-/// as `not found`. Each owned report is sent on the returned channel as it arrives, and `held`
-/// keeps Agent `a1`'s answer until it is notified.
 fn owner(
     socket: &Path,
     owns: &'static [&'static str],
@@ -153,13 +144,11 @@ async fn a8473b_a_slow_agent_holds_only_its_own_lines() {
             .unwrap()
     };
 
-    // A1's first line is with the Daemon, which holds its answer: B2's later lines still apply.
     assert_eq!(next(&mut arrived).await, "a1:1");
     spool(&root, &["b2:1", "b2:2"]);
     assert_eq!(next(&mut arrived).await, "b2:1");
     assert_eq!(next(&mut arrived).await, "b2:2");
 
-    // Released, A1 goes on in `seq` order.
     held.notify_one();
     assert_eq!(next(&mut arrived).await, "a1:2");
     held.notify_one();

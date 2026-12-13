@@ -1,4 +1,3 @@
-//! PU3: an Agent that writes no note within 120 s of its ask keeps running and is named as kept.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
@@ -63,7 +62,6 @@ async fn pu3_an_agent_that_writes_no_note_keeps_running() {
     let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
     let ended = tokio::time::timeout(std::time::Duration::from_secs(15), async {
         loop {
-            // Each tick moves the clock past one wait, so the ask is overdue whenever it was made.
             let event = tokio::select! {
                 event = client.next_event() => event.expect("connection open"),
                 _ = tick.tick() => {

@@ -1,4 +1,3 @@
-//! Z6395b: an Agent process writing raw JSON-RPC is refused `terminal.catchUp`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -15,8 +14,6 @@ use std::time::Duration;
 use rpc::Client;
 use serde_json::{Value, json};
 
-/// The Agent's program: it waits for `request`, sends it raw with no `daemon.identify`,
-/// and writes the reply line to the `reply` fifo.
 const PROGRAM: &str = r#"#!/usr/bin/env python3
 import os, socket, sys, time
 if sys.argv[1:3] == ['plugin', 'test']:

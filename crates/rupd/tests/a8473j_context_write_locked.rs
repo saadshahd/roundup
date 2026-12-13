@@ -1,5 +1,3 @@
-//! A8473j: `agent.context` and `agent.brief` are answered while another connection holds a write
-//! lock on `project.db`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 use std::sync::Arc;
 use std::time::Duration;
@@ -47,7 +45,6 @@ async fn a8473j_context_is_answered_while_the_database_is_write_locked() {
     });
     ready.recv().unwrap();
 
-    // A Todo write queued behind the lock holds the Todos' own connection meanwhile.
     let writer_b = Client::connect(&socket).await.unwrap();
     let todo_write =
         tokio::spawn(async move { writer_b.request("todo.create", json!({"title": "t"})).await });
