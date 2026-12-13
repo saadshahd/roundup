@@ -17,6 +17,7 @@ serde_json.workspace = true
 rusqlite.workspace = true
 tokio.workspace = true
 backon = "1"
+fixedbitset = "0.5"
 thiserror.workspace = true
 
 [dev-dependencies]

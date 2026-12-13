@@ -7,6 +7,8 @@ use contracts::pad::{ClearedPad, DeleteParams, KeepParams, SettleClear};
 use rusqlite::params;
 use storage::ledger::{self, Ledger, Retained};
 
+const EXPIRES_AFTER: i64 = 14 * 86_400_000;
+
 pub struct Settled {
     pub cleared: Vec<String>,
     pub kept: u32,
@@ -21,6 +23,11 @@ impl Pads {
             return Ok(pad);
         }
         found(store.set_kept(&pad.name, p.kept), &pad.name)?;
+        if !p.kept {
+            store
+                .set_used(&pad.name, self.now())
+                .map_err(Error::internal)?;
+        }
         ctx.emit(EventData::PadChanged(PadName {
             name: pad.name.clone(),
         }));
@@ -49,39 +56,15 @@ impl Pads {
             }
             let kept =
                 u32::try_from(home.iter().filter(|pad| pad.kept).count()).unwrap_or(u32::MAX);
-            let user = Actor::user();
-            let actor = serde_json::to_string(&user).map_err(Error::internal)?;
-            let mut cleared = Vec::new();
-            let mut record = Vec::new();
-            for pad in home.iter().filter(|pad| !pad.kept) {
-                let operation = format!("settled-{workstream}-{at}-{}", cleared.len());
-                let p = DeleteParams {
-                    name: pad.name.clone(),
-                    operation: OperationKey::new(operation.as_str()).map_err(Error::internal)?,
-                    expected_incarnation: Some(pad.incarnation.clone()),
-                };
-                let key = client_key(&operation);
-                let request = serde_json::to_string(&p).map_err(Error::internal)?;
-                match ledger::retain(tx, Ledger::Pads, &actor, &key, &request) {
-                    Ok(Retained::Fresh) => {}
-                    Ok(Retained::Replay(_)) => continue,
-                    Err(_) => return Err(Error::internal("settle operation already used")),
-                }
-                retain_as(tx, &user, &p, &key)?;
-                store
-                    .record_deletion(&pad.name, PadDeletion::Settled)
-                    .map_err(Error::internal)?;
-                found(store.delete(&pad.name), &pad.name)?;
-                if store.files().map_err(Error::internal)? {
-                    files.stage(&self.files_dir, &pad.name)?;
-                }
-                record.push(ClearedPad {
-                    name: pad.name.clone(),
-                    operation,
-                    restored: false,
-                });
-                cleared.push(pad.name.clone());
-            }
+            let record = self.clear_each(
+                tx,
+                &store,
+                &mut files,
+                home.iter().filter(|pad| !pad.kept),
+                PadDeletion::Settled,
+                &format!("settled-{workstream}-{at}"),
+            )?;
+            let cleared: Vec<String> = record.iter().map(|pad| pad.name.clone()).collect();
             if !cleared.is_empty() {
                 tx.execute(
                     "INSERT INTO pad_settle_clears(workstream, at, kept, pads) VALUES(?1,?2,?3,?4)
@@ -102,6 +85,95 @@ impl Pads {
             wrote(ctx, name)?;
         }
         Ok(settled)
+    }
+
+    fn clear_each<'a>(
+        &self,
+        tx: &rusqlite::Transaction,
+        store: &Store,
+        files: &mut RemovalFiles,
+        pads: impl Iterator<Item = &'a Pad>,
+        cause: PadDeletion,
+        prefix: &str,
+    ) -> Result<Vec<ClearedPad>, Error> {
+        let user = Actor::user();
+        let actor = serde_json::to_string(&user).map_err(Error::internal)?;
+        let mut record = Vec::new();
+        for pad in pads {
+            let operation = format!("{prefix}-{}", record.len());
+            let p = DeleteParams {
+                name: pad.name.clone(),
+                operation: OperationKey::new(operation.as_str()).map_err(Error::internal)?,
+                expected_incarnation: Some(pad.incarnation.clone()),
+            };
+            let key = client_key(&operation);
+            let request = serde_json::to_string(&p).map_err(Error::internal)?;
+            match ledger::retain(tx, Ledger::Pads, &actor, &key, &request) {
+                Ok(Retained::Fresh) => {}
+                Ok(Retained::Replay(_)) => continue,
+                Err(_) => return Err(Error::internal("clear operation already used")),
+            }
+            retain_as(tx, &user, &p, &key)?;
+            store
+                .record_deletion(&pad.name, cause)
+                .map_err(Error::internal)?;
+            found(store.delete(&pad.name), &pad.name)?;
+            if store.files().map_err(Error::internal)? {
+                files.stage(&self.files_dir, &pad.name)?;
+            }
+            record.push(ClearedPad {
+                name: pad.name.clone(),
+                operation,
+                restored: false,
+            });
+        }
+        Ok(record)
+    }
+
+    pub fn expire(&self, ctx: &Ctx) -> Result<Vec<String>, Error> {
+        let at = self.now();
+        let store = self.store()?;
+        let mut files = RemovalFiles::default();
+        let cleared = store.atomically(|tx| {
+            let due = store.expired(at - EXPIRES_AFTER).map_err(Error::internal)?;
+            let record = self.clear_each(
+                tx,
+                &store,
+                &mut files,
+                due.iter(),
+                PadDeletion::Expired,
+                &format!("expired-{at}"),
+            )?;
+            if !record.is_empty() {
+                tx.execute(
+                    "INSERT INTO pad_settle_clears(workstream, at, kept, pads) VALUES('',?1,0,?2)
+                     ON CONFLICT(workstream) DO UPDATE SET at=?1, kept=0, pads=?2",
+                    params![at, serde_json::to_string(&record).map_err(Error::internal)?],
+                )
+                .map_err(Error::internal)?;
+            }
+            Ok(record.into_iter().map(|pad| pad.name).collect::<Vec<_>>())
+        })?;
+        files.commit();
+        for name in &cleared {
+            wrote(ctx, name)?;
+        }
+        Ok(cleared)
+    }
+
+    pub fn start_expiry(self: &std::sync::Arc<Self>, ctx: Ctx, every: std::time::Duration) {
+        let pads = std::sync::Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut ticks = tokio::time::interval(every);
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                ticks.tick().await;
+                let Some(pads) = pads.upgrade() else { break };
+                if let Err(err) = pads.expire(&ctx) {
+                    log::warn!("old Pads not cleared: {err}");
+                }
+            }
+        });
     }
 
     pub(super) async fn cleared(&self, _: &Ctx, _: ()) -> Result<Vec<SettleClear>, Error> {
@@ -137,7 +209,7 @@ impl Pads {
                     .unwrap_or(true);
             }
             out.push(SettleClear {
-                workstream,
+                workstream: Some(workstream).filter(|name| !name.is_empty()),
                 at,
                 kept,
                 project: project.clone(),

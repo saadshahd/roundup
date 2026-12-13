@@ -276,7 +276,12 @@ fn commit(
         Some(inbox) if !said.is_empty() => inbox.write(agent, said),
         _ => Ok(()),
     };
-    lock(&inner.rewrite).retain(|id| !ids.contains(id));
+    {
+        let mut rewrite = lock(&inner.rewrite);
+        for id in &ids {
+            rewrite.remove(id);
+        }
+    }
     if written.is_ok() && !said.is_empty() {
         failure::wrote(inner, agent);
     }
@@ -352,7 +357,7 @@ impl Messages {
 }
 
 struct Typing<'a> {
-    set: &'a Mutex<std::collections::HashSet<u32>>,
+    set: &'a Mutex<crate::runtime::IdSet>,
     ids: Vec<u32>,
 }
 

@@ -27,7 +27,7 @@ export type DependencyGroupRetention = {
   topology: ReturnType<typeof rowTopology>;
   groups: ReturnType<typeof groupFacts>;
   listed: ReturnType<typeof groupFacts>;
-  visibility: boolean[];
+  visibility: Uint32Array;
   before: { key: string; done: Map<number, boolean>; blocked: Map<number, boolean> } | null;
   accepted: Accepted;
   choices: ReadonlyMap<string, boolean>;
@@ -39,6 +39,10 @@ export type DependencyGroupRetention = {
 const choices = new WeakMap<object, Map<string, boolean>>();
 
 const slot = (key: string, id: number) => `${key}\u0000${id}`;
+
+const shownAt = (bits: Uint32Array, at: number) => at < 0 || ((bits[at >>> 5] ?? 0) >>> (at & 31) & 1) === 1;
+
+const show = (bits: Uint32Array, at: number) => void (bits[at >>> 5] = (bits[at >>> 5] ?? 0) | (1 << (at & 31)));
 
 /** U3809/U3811: disclosure belongs to this Project/scope; accepted descendant facts choose automatic folds, CSS completion releases them. */
 export const createDependencyGroups = (input: {
@@ -85,16 +89,17 @@ export const createDependencyGroups = (input: {
 
   const visibility = createMemo(() => {
     const { rows, parent } = topology();
-    const result: boolean[] = [];
+    const result = new Uint32Array((rows.length + 31) >>> 5);
     rows.forEach((_row, at) => {
       const above = parent[at];
-      result.push(above == null || (result[above]! && expanded(rows[above]!.todo.id)));
+
+      if (above == null || (shownAt(result, above) && expanded(rows[above]!.todo.id))) show(result, at);
     });
 
     return result;
   });
 
-  const visible = (id: number) => visibility()[topology().index.get(id) ?? -1] ?? true;
+  const visible = (id: number) => shownAt(visibility(), topology().index.get(id) ?? -1);
 
   createEffect(() => {
     const current = bars();
