@@ -417,8 +417,6 @@ async fn b10_a_message_to_the_user_is_delivered_at_once_and_never_fills_their_sl
     assert_eq!(sent["reason"], Value::Null);
     assert_eq!(h.events(), ["message.sent", "message.delivered"]);
 
-    // 32 more Messages to the user, none of which ever becomes `pending`, so
-    // a 33rd still succeeds: the bound never fills for the user (B10).
     for _ in 0..32 {
         h.call_as(
             agent("a"),
@@ -490,7 +488,6 @@ async fn b1_concurrent_sends_at_the_bound_never_both_succeed() {
         touches: Arc::clone(&touches),
     };
     for _ in 0..40 {
-        // A fresh store per round keeps the 1,240 seed inserts out of one WAL database.
         let fresh = storage::fixture().unwrap();
         *messages.inner.store.lock().unwrap() = Store::open(fresh.path()).unwrap();
         for n in 0..31 {

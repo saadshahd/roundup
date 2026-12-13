@@ -43,7 +43,6 @@ async fn b5_the_default_route_is_auto() {
     assert_eq!(h.call("route.list", Value::Null).await.unwrap(), json!([]));
 }
 
-/// M14: an Agent's Route is stored as the Agent's, and never replaces one the user set.
 #[tokio::test]
 async fn b2705a_a_user_set_route_refusal_names_its_endpoints() {
     let dir = tempfile::tempdir().unwrap();

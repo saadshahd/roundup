@@ -16,7 +16,6 @@ const content = v.variant("kind", [
   v.strictObject({ kind: v.literal("absent"), revision: v.string() }),
   v.strictObject({ kind: v.literal("binary"), revision: v.string() }),
   v.strictObject({ kind: v.literal("text"), revision: v.string(), text: v.string() }),
-  // U7694: a draft holds no picture bytes, so `data` is never kept.
   v.strictObject({ kind: v.literal("image"), revision: v.string(), mime: v.string(), size: v.number() }),
 ]);
 
@@ -31,7 +30,6 @@ const line = v.pipe(v.number(), v.integer(), v.minValue(1));
 
 const caret = v.nullable(v.strictObject({ start: offset, end: offset, direction: v.picklist(["forward", "backward", "none"]) }));
 
-/** U7690a: a note's optional label; its data value is its word in lower case. */
 export const LABELS = ["question", "nit", "issue"] as const;
 
 const label = v.picklist(LABELS);
@@ -41,15 +39,11 @@ export type Label = v.InferOutput<typeof label>;
 const lineSchema = v.strictObject({
   id: line, revision: v.string(), comparison, side: v.picklist(["old", "new"]),
   start: line, end: line, source: v.string(), text: v.string(), selection: v.optional(caret),
-  // U7677e: when the Agent accepted the note (ms); a note without it is unsent.
   sent: v.optional(offset),
-  // U7956a: the Message that carried it, and when it landed (ms); a note with a `message` and no `landed` is Waiting.
   message: v.optional(offset), landed: v.optional(offset),
-  // U7690a, U7690b: the label and the replacement text, each only when set.
   label: v.optional(label), replacement: v.optional(v.string()),
 });
 
-/** U7691: the item a note names, a module of the Changes list, by the item's `name`; `blobs` holds each file's `blob` when the note was made, `title` the words it was made under. */
 const itemSchema = v.strictObject({ kind: v.picklist(["module"]), name: v.string(), title: v.string(), blobs: v.record(v.string(), v.nullable(v.string())) });
 
 const itemNoteSchema = v.strictObject({ id: line, revision: v.string(), item: itemSchema, text: v.string(), sent: v.optional(offset), message: v.optional(offset), landed: v.optional(offset), label: v.optional(label) });
@@ -89,16 +83,12 @@ export type ItemFormDraft = v.InferOutput<typeof itemFormSchema>;
 
 export type Form = NoteFormDraft | ItemFormDraft;
 
-/** U7691: a note or an unfinished form on an item, not on lines. */
 export const isItem = <T extends object>(value: T): value is Extract<T, { item: Item }> => "item" in value;
 
-/** U7691: a note or an unfinished form on lines. */
 export const isLine = <T extends object>(value: T): value is Exclude<T, { item: Item }> => !("item" in value);
 
-/** What a note or form names first: an item's title, a line note's path. */
 export const titleOf = (note: Note | Form) => isItem(note) ? note.item.title : note.comparison.newPath;
 
-/** The files of an item, in the order it recorded them. */
 export const filesOf = (item: Item) => Object.keys(item.blobs);
 
 type Submission = v.InferOutput<typeof submissionSchema>;
@@ -114,10 +104,8 @@ const storedSchema: v.GenericSchema<Stored> = v.looseObject({
   recovered: v.optional(v.array(v.looseObject({ data: v.optional(v.lazy(() => storedSchema)) }))),
 });
 
-/** U8702: a note or form on a file or a flow names an item the Changes view no longer takes. */
 const retiredItem = v.looseObject({ item: v.looseObject({ kind: v.picklist(["file", "flow"]) }) });
 
-/** U8702: those notes and forms leave the stored batch as the batch loads. */
 const withoutRetired = (stored: Stored): void => {
   const kept = (list: unknown[]) => list.filter(entry => !v.is(retiredItem, entry));
 
@@ -130,7 +118,6 @@ const withoutRetired = (stored: Stored): void => {
   for (const entry of stored.recovered ?? []) if (entry.data) withoutRetired(entry.data);
 };
 
-/** Valibot checks the library graph without replacing shared comparison objects. */
 const parseRecipient = (data: string): Recipient => {
   const value: unknown = parse(data);
 
@@ -147,8 +134,6 @@ const stores = new WeakMap<AppSeam["rpc"], Map<string, ReturnType<typeof createN
 
 const owners = new WeakMap<ReturnType<typeof draftStorage>, Map<string, ReturnType<typeof createNotes>>>();
 
-/** Connected surfaces use the App's Project owner, including after RPC replacement.
- * Standalone observers can look up the connected RPC's store without reaching into App state. */
 export const notesFor = (app: AppSeam, project: string, drafts?: ReturnType<typeof draftStorage>) => {
   let projects = drafts ? owners.get(drafts) : stores.get(app.rpc);
 
@@ -172,7 +157,6 @@ export const notesFor = (app: AppSeam, project: string, drafts?: ReturnType<type
   return store.notes;
 };
 
-/** RPC replies have a 15-second bound; mutations distinguish rejection from lost acceptance. */
 export const reply = async <T>(call: () => Promise<T>): Promise<{ kind: "ok"; value: T } | { kind: "failed" | "unknown"; text: string }> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -188,10 +172,8 @@ export const reply = async <T>(call: () => Promise<T>): Promise<{ kind: "ok"; va
   } finally { clearTimeout(timer); }
 };
 
-/** U7691b: an item note's entry: its `Group:` in place of `Lines:`, and the `blob` of each file it recorded. */
 const itemEntryOf = (note: ItemNote) => ({ "Group:": { kind: note.item.kind, name: note.item.title, files: filesOf(note.item) }, "Content revisions:": note.item.blobs, "User comment:": note.text });
 
-/** One note's entry in the Message body: `Label:` and `Replacement:` only when set (U7690a, U7690b). */
 const entryOf = (note: Note) => {
   if (isItem(note)) return note.label === undefined ? itemEntryOf(note) : { ...itemEntryOf(note), "Label:": note.label };
 
@@ -203,7 +185,6 @@ const entryOf = (note: Note) => {
 
 const bodyOf = (notes: readonly Note[]) => JSON.stringify({ description: copy.notesDescription, notes: notes.map(entryOf) }, null, 2);
 
-/** A form that repeats another: native selection events can repeat after restoring the same caret, and a no-op must not rebuild the editor. */
 const sameCaret = (left: Pick<Form, "selection">, right: Pick<Form, "selection">) => left.selection?.start === right.selection?.start && left.selection?.end === right.selection?.end && left.selection?.direction === right.selection?.direction;
 
 const sameLineForm = (left: NoteFormDraft, right: NoteFormDraft) => left.comparison === right.comparison && left.replacing === right.replacing && left.side === right.side && left.start === right.start && left.end === right.end && left.text === right.text && left.label === right.label && left.replacement === right.replacement && sameCaret(left, right);
@@ -212,7 +193,6 @@ const sameItemForm = (left: ItemFormDraft, right: ItemFormDraft) => left.item.ki
 
 const sameForm = (left: Form, right: Form) => isItem(left) ? isItem(right) && sameItemForm(left, right) : !isItem(right) && sameLineForm(left, right);
 
-/** The rows a record that would not load still holds: copy preserves even records without readable note fields. */
 const previewOf = (data: string): (Note | Form)[] => {
   try {
     const row = v.nullable(v.union([noteSchema, formSchema]));
@@ -223,7 +203,6 @@ const previewOf = (data: string): (Note | Form)[] => {
   } catch { return []; }
 };
 
-/** The highest note number a record holds, in its notes, its sent batches, its forms and its recovered work. */
 const highestId = (value: Recipient) => {
   let highest = 0;
 
@@ -236,7 +215,6 @@ const highestId = (value: Recipient) => {
   return highest;
 };
 
-/** U7956a: a note the Agent accepted carries its Message; it is Sent once that Message lands. */
 const stamped = (note: Note, message: Message, landedAt: number | null): Note => {
   const marked = { ...note, sent: Date.now(), message: message.id };
 
@@ -246,7 +224,6 @@ const stamped = (note: Note, message: Message, landedAt: number | null): Note =>
   return marked;
 };
 
-/** U7956a: a Message landing turns the notes it carried Sent; one folded into a later delivery (`merged`) lands with the next delivery to its Agent. */
 const createLanding = <R extends { notes: Note[] }>(recipients: () => ReadonlyMap<string, R>, retain: (key: string, value: R) => Promise<void> | void) => {
   const merged = new Map<number, string>();
   const delivered = new Map<number, number>();
@@ -269,7 +246,6 @@ const createLanding = <R extends { notes: Note[] }>(recipients: () => ReadonlyMa
 
   const follow = (events: Events) => events.subscribe(event => { if (event.name === "message.delivered" || event.name === "message.dropped") for (const [key, value] of land(event.data)) retain(key, value); }, { replay: true });
 
-  /** When the Message landed before its send reply was stamped, directly or through a merging delivery; null while it has not. */
   const landedAt = (message: Message) => {
     const own = delivered.get(message.id);
     const to = merged.get(message.id);
@@ -315,7 +291,6 @@ const createNotes = (firstApp: AppSeam, project: string, storage: ReturnType<typ
   const [problem, setProblem] = createSignal(untrack(storage.problem));
   const [invalidCount, setInvalidCount] = createSignal(invalid.size);
   const recipient = (id: string): Recipient => recipients().get(id) ?? { version: 1, notes: [], forms: [], submissions: [], recovered: [] };
-  /** U7677e: the batch is the unsent notes; the diff draws every note (`all`), the Sent ones too. */
   const list = (id: string): readonly Note[] => recipient(id).notes.filter(note => note.sent === undefined);
 
   const state = (id: string): Send => {
@@ -344,7 +319,6 @@ const createNotes = (firstApp: AppSeam, project: string, storage: ReturnType<typ
 
     holdRecipients(empty ? new Map([...recipients()].filter(([key]) => key !== id)) : new Map(recipients()).set(id, value));
 
-    // Invalid records are recoverable evidence, never overwritten by a fresh edit.
     if (invalid.size) return;
 
     if (empty) {
@@ -392,7 +366,6 @@ const createNotes = (firstApp: AppSeam, project: string, storage: ReturnType<typ
     retry: async () => {
       setProblem(await storage.retry());
 
-      // A recovered read can reveal older work alongside newer memory. Keep both, with no implicit merge or send.
       const saved = records();
 
       for (const draft of saved) {
@@ -434,7 +407,6 @@ const createNotes = (firstApp: AppSeam, project: string, storage: ReturnType<typ
       const current = recipient(id);
       const previous = current.forms.find(value => value.revision === form.revision);
 
-      // Native selection events can repeat after restoring the same caret; a no-op must not rebuild the editor.
       if (previous && sameForm(previous, form)) return;
 
       retain(id, { ...current, forms: [...current.forms.filter(value => value.revision !== form.revision), form] });
@@ -521,7 +493,6 @@ const createNotes = (firstApp: AppSeam, project: string, storage: ReturnType<typ
 
       if (result.kind !== "ok") return;
 
-      // A failed metadata write can leave a null baseline even after an accepted send.
       if (submission.previous === null) {
         await settle(id, submission, "unknown", copy.notesNoBaseline);
 
@@ -543,5 +514,4 @@ export type Notes = ReturnType<typeof notesFor>;
 
 const formsOf = (notes: Notes, id: string): readonly Form[] => notes.entries().find(([key]) => key === id)?.[1].forms ?? [];
 
-/** U7691a: the form kept on an item, the one that replaces note `replacing` when given. */
 export const itemFormOf = (notes: Notes, id: string, item: Pick<Item, "kind" | "name">, replacing?: number) => formsOf(notes, id).find((form): form is ItemFormDraft => isItem(form) && form.item.kind === item.kind && form.item.name === item.name && form.replacing === (replacing ?? null));

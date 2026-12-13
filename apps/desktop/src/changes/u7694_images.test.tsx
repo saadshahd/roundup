@@ -11,13 +11,10 @@ class IdleObserver { observe() {} unobserve() {} disconnect() {} takeRecords() {
 
 const made: string[] = [];
 
-/** Pixel sizes the stubbed detached decode answers, by Blob URL; a url absent here fails to decode. */
 const pixels: Record<string, [number, number]> = {};
 
-/** The decode answer for the nth Blob URL made in a test: a size, or null for one that does not decode; absent means 800×600. */
 const plan: ([number, number] | null)[] = [];
 
-/** While set, no detached decode answers. */
 let hold: Promise<void> | null = null;
 
 class StubImage {
@@ -85,7 +82,6 @@ const absent: FileContent = { kind: "absent", revision: "absent" };
 
 let project = 0;
 
-/** Opens the Changes view over `answers`, one comparison per path, and chooses the first module (U7679c). */
 const open = async (answers: Record<string, Partial<FileComparison>>) => {
   project += 1;
   const mounted = await mountControl(() => ({ files: Object.keys(answers).map(entry) }), `/p-img${project}`);
@@ -98,7 +94,6 @@ const open = async (answers: Record<string, Partial<FileComparison>>) => {
   return mounted;
 };
 
-/** The diff region of a file's section in the module's scroll; without a path, the scroll's first. */
 const pane = (path?: string): HTMLElement => {
   const regions = screen.getAllByLabelText(copy.diff).filter(each => path === undefined || each.closest<HTMLElement>(".module-file")?.dataset.path === path);
 
@@ -198,7 +193,6 @@ it("u7694b_closing_the_module_revokes_its_urls_and_a_text_file_creates_none", as
   expect(made).toEqual([]);
   take(await treeRow("b.png"));
   await waitFor(() => expect(made).toHaveLength(2));
-  // The module stays open when focus returns to another of its files: its pictures stay.
   take(await treeRow("a.txt"));
   expect(revoked).toEqual([]);
   cleanup();

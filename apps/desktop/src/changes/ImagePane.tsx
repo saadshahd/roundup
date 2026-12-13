@@ -3,7 +3,6 @@ import { copy } from "./copy";
 import { sizeText } from "../resources/format";
 import { sizeChange, type Picture, type Side } from "./images";
 
-/** U7694b: the picture's bytes as a `Blob` URL, revoked when the picture leaves. */
 const blobUrl = (picture: Picture): string => {
   const bytes = Uint8Array.from(atob(picture.data ?? ""), char => char.charCodeAt(0));
 
@@ -12,7 +11,6 @@ const blobUrl = (picture: Picture): string => {
 
 type Size = [number, number] | undefined;
 
-/** U8891a: a detached decode of the picture's bytes, answering its pixel size, or undefined when it does not decode. */
 const decodeSize = (url: string, answer: (size: Size) => void): (() => void) => {
   const probe = new Image();
 
@@ -30,7 +28,6 @@ const Version = (props: Side & { url: string; size: Size }) => <figure class="im
   </Show>
 </figure>;
 
-/** U7694b: a changed image's old version above its new, and under them the size change; U8891a: no picture mounts before every shown side has a pixel size. */
 export const ImagePane = (props: { sides: Side[] }) => {
   const [sizes, setSizes] = createSignal<Record<string, Size> | null>(null);
 

@@ -1,6 +1,3 @@
-//! EP12, EP13: an Extension's Mode is a node on the Rail, and the Agents an Extension granted
-//! `agents.place` starts sit under it. Each Extension is a real `node` child of a real `rupd`,
-//! with a fake vendor; no real App or `claude`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -26,7 +23,6 @@ struct Fx {
 }
 
 impl Fx {
-    /// A `rupd` whose Extensions folder holds `folders` as `(folder, uses)`.
     async fn start(folders: &[(&str, &[&str])]) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
@@ -79,8 +75,6 @@ impl Fx {
     }
 }
 
-/// The folder's manifest and module: its action `spawn.<folder>` starts an Agent with the params
-/// of `spawn.json`, and `note.<folder>` sends a `health` note; each writes what it saw.
 fn write_ext(extensions: &Path, project: &Path, folder: &str, uses: &[&str]) {
     let dir = extensions.join(folder);
     std::fs::create_dir_all(&dir).unwrap();
@@ -115,7 +109,6 @@ export function register(on, hello) {{
         cwd = json!(project)
     );
     std::fs::write(dir.join("spawn.json"), "{}").unwrap();
-    // Written last: the module is what the watcher's fingerprint reads with the manifest.
     std::fs::write(dir.join("index.mjs"), module).unwrap();
 }
 
@@ -133,7 +126,6 @@ impl Fx {
         client
     }
 
-    /// The `hello` the folder's module was last sent, once `granted` is what it says.
     async fn hello_granted(&self, folder: &str, granted: &[&str]) -> Value {
         let file = self.extensions.join(folder).join("hello.json");
         let mut last = String::new();
@@ -188,14 +180,12 @@ impl Fx {
         panic!("{action} was never listed");
     }
 
-    /// Approves `folder` for `uses` and waits for the reload that grants them.
     async fn granted(&self, folder: &str, uses: &[&str]) {
         self.hello_granted(folder, &[]).await;
         self.approve(folder, folder, uses).await.unwrap();
         self.hello_granted(folder, uses).await;
     }
 
-    /// Runs `spawn.<folder>` with `named` merged into its params; the Extension's answer.
     async fn spawn_as(&self, folder: &str, named: &Value) -> Value {
         let dir = self.extensions.join(folder);
         let _ = std::fs::remove_file(dir.join("spawned.json"));
@@ -367,7 +357,6 @@ fn same_set(held: &Value, wanted: &[&str]) -> bool {
     held == wanted
 }
 
-/// The `uses` of hum's shipped manifest.
 fn hum_uses() -> Vec<String> {
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions/hum/rup-extension.json");

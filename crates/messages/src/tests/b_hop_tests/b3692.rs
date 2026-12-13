@@ -1,5 +1,3 @@
-//! B3692a, B3692b: a question is one ordinary Message, and a store from before that holds no bubbling.
-
 use super::*;
 
 fn count_and_statuses(all: &[(String, String, Value)]) -> Vec<(String, String)> {
@@ -50,7 +48,6 @@ async fn b3692a_a_question_to_an_agent_that_finishes_stays_pending_and_nothing_r
     h.becomes("sub", Kind::Done).await;
     h.at(600_000).await;
     let all = h.all().await;
-    // AP2: `done` is no B9 ending; the question waits for the Agent's next turn and no return note is made.
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].1, "pending");
 }

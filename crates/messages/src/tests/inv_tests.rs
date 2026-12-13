@@ -1,29 +1,7 @@
-//! V4: `inv_` replays tie `proofs/messages/model.bend` to the Rust. A Builder adds a law's test here
-//! before the code that passes it, and changes an existing test only as V3 changes a law: reviewed,
-//! and only stronger.
-//!
-//! Pinned seam, `crates/messages/src/step.rs` (new), the one pure, total function the Daemon's
-//! transitions run through, named and ordered as `model.bend` names and orders them:
-//! ```text
-//! pub(crate) struct State { queue, typed, dropped, users: Vec<u32>,
-//!                           next: u32, idle: bool, gone: bool }   // Clone, Debug, PartialEq
-//! impl Default for State   // model.bend's `init`: empty lists, `next` 1, `idle` and `gone` false
-//! #[derive(Clone, Debug)]
-//! pub(crate) enum Event { Send { from_user: bool, route: Delivery }, Idle, Busy, ReceiverExit,
-//!                         UserDrop(u32),
-//!                         Restart { alive: bool } }
-//! pub(crate) enum Effect { Type(u32) }             // Clone, Debug, PartialEq
-//! pub(crate) fn step(state: &State, event: Event) -> (State, Vec<Effect>)
-//! pub(crate) const TRANSITIONS: [&str; 6]          // the snake_case names of the Event variants
-//! ```
-//! `step` has no I/O, clock or random source. Slice 2's Daemon applies its effects: `Type(id)`
-//! is the one prompt handed to `Deliver`.
-
 use contracts::message::Delivery;
 
 use crate::step::{Effect, Event, State, TRANSITIONS, step};
 
-/// xorshift64: a fixed seed gives the same schedules on every machine.
 struct Rng(u64);
 
 impl Rng {
@@ -38,7 +16,6 @@ impl Rng {
 const MESSAGES: u64 = 3;
 const EVENTS: u64 = 6;
 
-/// At most 6 events and 3 Messages (V4): a schedule never sends a fourth.
 fn schedule(rng: &mut Rng) -> Vec<Event> {
     let mut sends = 0;
     let mut events = vec![];
@@ -70,7 +47,6 @@ fn schedules() -> Vec<Vec<Event>> {
     (0..4000).map(|_| schedule(&mut rng)).collect()
 }
 
-/// One transition: the state before, the event and the state after.
 struct Move {
     before: State,
     event: Event,
@@ -186,8 +162,6 @@ fn inv_m10_a_live_receiver_that_turns_idle_again_types_every_pending_message() {
 }
 
 fn replay_of(s: &State, alive: bool) -> (State, Vec<Effect>) {
-    // B8, read from the stored records alone: a kept Terminal is not yet known idle; a lost one drops
-    // every `pending` Message.
     let mut r = s.clone();
     r.idle = false;
     if !alive {
@@ -256,7 +230,6 @@ fn inv_the_transition_names_in_step_and_in_model_bend_are_the_same_set() {
     assert_eq!(in_step, in_model);
 }
 
-/// Literal Rust delivery examples; executable B32 correspondence is checked below.
 #[test]
 fn inv_delivery_examples_preserve_batching_routes_and_exit() {
     let send = |from_user, route| Event::Send { from_user, route };
@@ -308,8 +281,6 @@ fn inv_delivery_examples_preserve_batching_routes_and_exit() {
     assert_eq!((s.dropped, s.gone, typed), (vec![1], true, vec![]));
 }
 
-/// The laws above hold of `step`; this holds the Daemon to it: a transition coded beside `step`
-/// would leave the laws proving a model nobody runs.
 #[test]
 fn inv_the_daemons_transitions_run_through_step() {
     let src = |file| {

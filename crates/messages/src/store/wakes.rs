@@ -1,5 +1,3 @@
-//! SQLite persistence for Wake requests (`wakes` table).
-
 use rusqlite::{OptionalExtension, params};
 
 use crate::Error;
@@ -58,7 +56,6 @@ impl Store {
             .map_err(Error::internal)
     }
 
-    /// Sets the due time of a request that has none; a request that has one is untouched.
     pub(crate) fn set_due_if_missing(&self, id: u32, due_at: i64) -> Result<(), Error> {
         self.db
             .execute(
@@ -79,7 +76,6 @@ impl Store {
             .map_err(Error::internal)
     }
 
-    /// Whether the request was open.
     pub(crate) fn delete_wake(&self, id: u32) -> Result<bool, Error> {
         self.db
             .execute("DELETE FROM wakes WHERE id = ?1", params![id])

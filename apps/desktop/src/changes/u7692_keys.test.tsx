@@ -6,7 +6,6 @@ import { mountControl } from "./harness";
 import { COMPARISON, openChanges, openFile } from "./noteHarness";
 import { notesFor } from "./notes";
 
-// ESM exports are non-configurable: spy mode records the library calls while executing the real implementation.
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("@pierre/diffs", { spy: true });
 
@@ -16,7 +15,6 @@ afterEach(() => { cleanup(); vi.clearAllMocks(); vi.restoreAllMocks(); vi.unstub
 
 const SIXTY = Array.from({ length: 60 }, (_, index) => "line " + (index + 1));
 
-/** Lines 1 and 60 edited: the text diff holds one fold of 50 unmodified lines between them. */
 const FOLDED = { ...COMPARISON, old: { kind: "text", revision: "old-revision", text: SIXTY.join("\n") + "\n" }, new: { kind: "text", revision: "new-revision", text: SIXTY.map((line, index) => index === 0 || index === 59 ? line + " edited" : line).join("\n") + "\n" } } as const;
 
 const open = async (before?: (mounted: Awaited<ReturnType<typeof mountControl>>) => void) => {

@@ -1,4 +1,3 @@
-//! B54 through a real Daemon: a fake `claude` whose pane prints a word naming its Agent.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -17,7 +16,6 @@ use serde_json::{Value, json};
 const BOUND: Duration = Duration::from_secs(30);
 
 struct World {
-    // Rust drops fields in declaration order: the Daemon goes before its folders.
     daemon: rupd_harness::Rupd,
     dir: tempfile::TempDir,
     _data: tempfile::TempDir,
@@ -125,7 +123,6 @@ impl World {
         Rail { m, c, g }
     }
 
-    /// The pane of `agent` once its distinct word is on it.
     async fn pane(&self, agent: &str) -> String {
         let id = self.terminal_of(agent).await;
         tokio::time::timeout(BOUND, async {
@@ -149,7 +146,6 @@ impl World {
         std::fs::read_to_string(self.dir.path().join("input")).unwrap_or_default()
     }
 
-    /// The input log once startup prompts have stopped arriving.
     async fn settled_typed(&self) -> String {
         let mut last = self.typed();
         let mut quiet = 0;
@@ -195,7 +191,6 @@ async fn b54_a_door_reads_its_own_child_terminal() {
     let typed = w.settled_typed().await;
     reads_ok(&w.as_agent(&r.m).await, &r.c, &pane).await;
     assert_eq!(w.typed(), typed);
-    // The user has no limit.
     reads_ok(&w.user, &r.c, &pane).await;
 }
 

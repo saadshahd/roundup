@@ -1,39 +1,24 @@
-//! The one way a test starts a `rupd`: spawn the binary on a temp Project with its own
-//! `RUPD_SOCKET` and none of the user's live roundup (MC59a), send the attached handshake (H18)
-//! when asked, and return once `daemon.ping` answers on that socket. Both `crates/rupd/tests` and `crates/rup/tests` include this file by
-//! path (`#[path = ".../support/rupd_harness.rs"]`); neither keeps a copy.
-#![allow(dead_code)] // each includer uses its own part of the handle
+#![allow(dead_code)]
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdin, Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// How long a started Daemon has to answer `daemon.ping`.
 const START_BOUND: Duration = Duration::from_secs(15);
 
-/// A running Daemon; dropping it kills and reaps it.
 pub struct Rupd {
     pub child: Child,
-    /// Piped when attached; the Daemon exits, and stops its programs, when it closes.
     pub stdin: Option<ChildStdin>,
-    /// Piped; a test that never reads it must drain it or the Daemon's logging blocks.
     pub stderr: Option<ChildStderr>,
     pub socket: PathBuf,
-    /// Owned data is removed only after Drop has reaped the Daemon.
     pub data: Option<tempfile::TempDir>,
-    /// The core's `HOME`: its socket and state live here, never under the caller's (MC59b).
     home: tempfile::TempDir,
-    /// The `HOME` `rupd` ran under: the scratch one unless `configure` set its own (MC59c).
     core_home: PathBuf,
     session: Option<String>,
-    /// The `PATH` the Daemon ran with, where it found its core.
     path: std::ffi::OsString,
 }
 
-/// Spawn `rupd` (the binary at `rupd`) on `project` and return once it answers `daemon.ping`.
-/// `configure` adds environment or stdio before the spawn. A miss, or a Daemon that exits first,
-/// panics with the Daemon's stderr so far.
 pub fn start(
     rupd: &Path,
     project: &Path,
@@ -62,8 +47,6 @@ pub fn start(
     }
 }
 
-/// Launch without waiting for ping, for tests whose handshake must refuse startup.
-/// Explicit absolute data overrides remain caller-owned across restarts.
 pub fn spawn(
     rupd: &Path,
     project: &Path,
@@ -72,7 +55,6 @@ pub fn spawn(
 ) -> Rupd {
     let socket = project.join("rupd.sock");
     let mut command = Command::new(rupd);
-    // Short: the core's socket path under this HOME must stay within 104 bytes.
     let home = tempfile::Builder::new()
         .prefix("rh")
         .tempdir_in("/tmp")
@@ -111,7 +93,6 @@ pub fn spawn(
         .map(ToOwned::to_owned)
         .or_else(|| std::env::vars_os().find_map(|(name, value)| (name == "PATH").then_some(value)))
         .unwrap_or_default();
-    // Only an override supplied by this caller survives; inherited App redirection does not.
     let supplied = command
         .get_envs()
         .find_map(|(key, value)| (key == "ROUNDUP_DATA_DIR").then_some(value).flatten());
@@ -141,10 +122,6 @@ pub fn spawn(
     }
 }
 
-/// MC59a: a test runs in an Agent's shell, whose `HC_*`, `ROUNDUP_*` and `RUPD_*` variables name
-/// the user's live terminal host, Daemon, data and Agent. `command` gets none of the `inherited`
-/// ones, and a core session of its own, named from `project` so a restart finds its Terminals. Its
-/// `HOME` is `home`, a scratch folder (MC59b).
 pub fn isolate(
     command: &mut Command,
     project: &Path,
@@ -170,7 +147,6 @@ pub fn isolate(
     );
 }
 
-/// One `daemon.ping` on its own runtime thread, so it works inside or outside a test runtime.
 fn ping(socket: &Path) -> bool {
     std::thread::scope(|scope| {
         scope
@@ -196,14 +172,10 @@ fn ping(socket: &Path) -> bool {
     })
 }
 
-/// A hook only spools its report (A8473a): return once the Daemon has applied every line of the
-/// Project's Spool, so a test reads state the hook set.
 pub async fn spool_drained(project: &Path) {
     spool_drained_where(project, |_| true).await;
 }
 
-/// Like `spool_drained`, for the lines of one Agent: a stopped Agent's lines stay in the Spool for
-/// good, so a Project that stopped one never drains whole.
 pub async fn agent_spool_drained(project: &Path, agent: &str) {
     spool_drained_where(project, |line| line == agent).await;
 }
@@ -236,12 +208,10 @@ impl Drop for Rupd {
 }
 
 impl Rupd {
-    /// The `HOME` the Daemon and its core run under.
     pub fn home(&self) -> &Path {
         &self.core_home
     }
 
-    /// The `herdr-core` command that reaches this Daemon's core, or `None` without a session.
     pub fn core_command(&self, args: &[&str]) -> Option<Command> {
         let session = self.session.as_ref()?;
         Some(rupd::test_support::core_command(
@@ -252,8 +222,6 @@ impl Rupd {
         ))
     }
 
-    /// On macOS the core runs under a one-shot launchd job that outlives `rupd`: ask the core in
-    /// the HOME and session `rupd` ran under for its pid, and end it.
     fn end_core(&self) {
         let core = |args: &[&str]| self.core_command(args)?.output().ok();
         let Some(status) = core(&["server", "status", "--json"]) else {

@@ -1,7 +1,3 @@
-// T4902 retires T29 duration setup; existing non-duration proofs below remain.
-//! B22, B23: the caps on pushed digests and what survives a restart. `top` is a Door that is
-//! `working`, so every push to it waits as `pending`. The clock is fake.
-
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
 
 use contracts::agent::DigestEntry;
@@ -99,13 +95,11 @@ impl Pushes {
             .await;
     }
 
-    /// The Daemon's clock reads `ms`, and the window's end is acted on.
     async fn at(&self, ms: i64) {
         self.clock.store(ms, Ordering::SeqCst);
         pushes::flush(&self.messages.inner).await;
     }
 
-    /// B6506: what the stored Message `m` is.
     fn pl(&self, m: &Message) -> pushes::Payload {
         lock(&self.messages.inner.store).payload(m.id).unwrap()
     }
@@ -118,7 +112,6 @@ impl Pushes {
         serde_json::from_value(all).unwrap()
     }
 
-    /// The bodies of the pushed digests to `top` that still stand: not `dropped`.
     async fn standing(&self) -> Vec<Message> {
         self.all()
             .await
@@ -153,7 +146,6 @@ async fn b22_the_ninth_push_in_a_window_waits_and_leaves_at_its_end_as_one_rollu
         "{}",
         rollup.body
     );
-    // The newest change first: c10, then c9, then c8.
     let lines = h.pl(rollup).entries().to_vec();
     assert_eq!(
         lines
@@ -185,7 +177,6 @@ async fn b22_a_rollup_names_eight_children_and_the_rest_in_one_line_cut_at_512_b
     let lines: Vec<&str> = rollup.lines().collect();
     let kept = h.pl(&sent).entries().to_vec();
     assert_eq!(kept.len(), 8);
-    // Newest change first: the last child pushed leads.
     assert!(kept[0].name.starts_with("child-29-"));
     let more = lines[lines.len() - 1];
     assert!(more.starts_with("[+22 more: child-21-"), "{more}");
@@ -217,9 +208,7 @@ async fn b22_the_twenty_first_open_digest_merges_the_oldest_two() {
         "{}",
         last.body
     );
-    // The newest entry of each child the two named: #2 changed c1, #1 changed c0.
     assert_eq!(h.pl(last).names(), ["c1", "c0"]);
-    // `m` reads a Message that was merged away (P7).
     let got = h
         .call_as(agent("top"), "message.get", json!({"id": 1}))
         .await
@@ -239,7 +228,6 @@ async fn b22_a_merge_counts_the_changes_a_merged_digest_already_counted() {
     let standing = h.standing().await;
     assert_eq!(standing.len(), 20);
     assert_eq!(standing.iter().map(|m| h.pl(m).weight()).sum::<u32>(), 60);
-    // A merge that is itself merged later weighs its own N.
     assert!(standing.iter().any(|m| h.pl(m).weight() >= 3));
 }
 
@@ -267,7 +255,6 @@ async fn b22_after_a_burst_of_100_changes_every_change_is_counted_once() {
     assert_eq!(changes, 100);
     assert_eq!(standing.iter().map(|m| h.pl(m).weight()).sum::<u32>(), 100);
     assert!(standing.len() <= 20);
-    // Every digest is standing, or named by a merge, and `m` can open each.
     for dropped in digests
         .iter()
         .filter(|m| m.status == MessageStatus::Dropped)
@@ -321,7 +308,6 @@ async fn b22_pushes_never_get_conflict_and_do_not_fill_the_bound_of_32() {
             .iter()
             .all(|m| m.status == MessageStatus::Pending)
     );
-    // Twenty open digests do not make room for nor take from the Agents' 32.
     let again = h
         .call_as(
             agent("d"),
@@ -357,7 +343,6 @@ async fn b23_pending_pushes_and_a_rollup_survive_a_restart_and_the_window_starts
     );
     assert_eq!(h.pl(&after[8]).weight(), 3);
 
-    // The same instant: the window is empty again, so eight pushes go out at once.
     for n in 0..8 {
         h.push(&entry(&format!("c{n}"), n)).await;
     }
@@ -433,7 +418,6 @@ async fn b33_the_text_round_trips_through_weight_and_entries_of() {
     assert_eq!(sent[0].body, digest::push_body(&entry));
     assert_eq!(h.pl(&sent[0]).weight(), 1);
     assert_eq!(h.pl(&sent[0]).entries(), [entry.clone()]);
-    // The fold of B34 keeps the entry and counts the older push with it.
     let mut newer = entry.clone();
     newer.todos = 8;
     h.push(&newer).await;
@@ -498,7 +482,6 @@ async fn b34_two_pushes_of_one_child_are_one_entry_with_the_newest() {
 async fn b34_an_attention_note_takes_the_older_waiting_entry_of_its_child() {
     let dir = tempfile::tempdir().unwrap();
     let h = Pushes::new(dir.path());
-    // A quiet change of `c` waits for the Door's next Message; the attention note that follows is newer.
     h.messages
         .push_digest("top", "c", &entry("c", 1), false)
         .await;
@@ -592,7 +575,6 @@ async fn b21_stopped_changes_compact_by_subagent_and_keep_weight_after_failed_st
         h.at(i64::from(n) * 60_000).await;
     }
     assert!(h.all().await.is_empty());
-    // A failed start leaves the Terminal absent; even after the window there is no send.
     h.at(7_000_000).await;
     assert!(h.all().await.is_empty());
     let ledger = h.messages.inner.pushes.lock().await;
@@ -789,7 +771,6 @@ fn end_entry(name: &str) -> DigestEntry {
 async fn b49_an_end_note_in_a_rollup_keeps_the_512_byte_entry() {
     let dir = tempfile::tempdir().unwrap();
     let h = Pushes::new(dir.path());
-    // A lone end note is the plain push, with its 600-byte `last`.
     h.push(&end_entry("alone")).await;
     let plain = h.standing().await.pop().unwrap();
     assert_eq!(h.pl(&plain).entries()[0].last.len(), 600);
@@ -833,13 +814,10 @@ async fn dcl10a_a_refused_ledger_write_keeps_the_entry_waiting() {
     assert_eq!(pushes::Ledger::load(&other).waiting_count("top"), 1);
 }
 
-/// B6506: the push, the fold, the Rollup and the merge each write their payload with their body,
-/// and the body is the renderer's output for the payload.
 #[tokio::test]
 async fn b6506_the_body_is_the_rendering_of_the_payload() {
     let dir = tempfile::tempdir().unwrap();
     let h = Pushes::new(dir.path());
-    // A plain push and a fold of it, then a burst that rolls up and merges.
     h.push(&entry("f", 0)).await;
     h.push(&entry("f", 1)).await;
     for n in 0..60_u32 {
@@ -880,11 +858,9 @@ async fn b6506_the_body_is_the_rendering_of_the_payload() {
             shapes.insert(2 + u8::from(message.body.contains("earlier updates")));
         }
     }
-    // A plain push, a fold, a Rollup and a merge were all stored.
     assert_eq!(shapes.len(), 4, "{shapes:?}");
 }
 
-/// B6506: a Message from anyone but the daemon is a `Note`, whatever its body starts with.
 #[tokio::test]
 async fn b6506_a_user_note_that_starts_with_digest_is_a_note() {
     let dir = tempfile::tempdir().unwrap();
@@ -904,7 +880,6 @@ async fn b6506_a_user_note_that_starts_with_digest_is_a_note() {
         let sent: Message = serde_json::from_value(sent).unwrap();
         assert_eq!(h.pl(&sent), pushes::Payload::Note);
     }
-    // B1 counts both against the 32, and a push of `c` folds neither.
     assert_eq!(lock(&h.messages.inner.store).count_open("top").unwrap(), 2);
     h.push(&entry("c", 2)).await;
     assert!(
@@ -933,7 +908,6 @@ impl log::Log for StderrLog {
     fn flush(&self) {}
 }
 
-/// Child-process tests read the facade's lines from their own stderr.
 fn log_to_stderr() {
     if log::set_logger(&StderrLog).is_ok() {
         log::set_max_level(log::LevelFilter::Info);

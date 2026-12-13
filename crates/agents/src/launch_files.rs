@@ -15,7 +15,6 @@ pub(crate) fn replace_file(path: &Path, value: &Value) -> std::io::Result<()> {
     replace_bytes(path, &serde_json::to_vec_pretty(value)?)
 }
 
-/// [`replace_file`] for text.
 pub(crate) fn replace_text(path: &Path, text: &str) -> std::io::Result<()> {
     replace_bytes(path, text.as_bytes())
 }
@@ -37,6 +36,18 @@ fn replace_bytes(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
 
 pub(crate) fn is_symlink(path: &Path) -> bool {
     std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+}
+
+/// Delete an Agent's launch folder: a symlink there is removed, never followed, and a folder that is
+/// already gone is no error.
+pub(crate) fn discard_dir(dir: &Path) -> std::io::Result<()> {
+    if is_symlink(dir) {
+        return std::fs::remove_file(dir);
+    }
+    match std::fs::remove_dir_all(dir) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
 }
 
 /// The executable `bin` names, on `path` when it has no folder part; a miss names `product` and
@@ -69,7 +80,6 @@ pub(crate) fn resolve(
     })
 }
 
-/// A43: `rup`'s folder first, then the `PATH` the Daemon has.
 pub(crate) fn path_with(rup_dir: &Path, current: Option<OsString>) -> String {
     let mut path = rup_dir.as_os_str().to_owned();
     if let Some(next) = current.filter(|next| !next.is_empty()) {

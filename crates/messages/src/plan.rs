@@ -1,54 +1,33 @@
-//! B50, B5763c, DCL8: what a loaded batch of pending Messages does. `plan` reads only the `Batch`
-//! it is given, so no store, lock, clock or inbox can reach it; `inbox::send` loads the batch and
-//! carries the plan out.
-
 use std::collections::{HashMap, HashSet};
 
 use agents::claude_code::inbox::Entry;
 
 use super::*;
 
-/// What the receiver's inbox is given for an entry, or why it cannot be named.
 pub(crate) type Rendered = Result<String, contracts::agent::Inbox>;
 
-/// Everything `plan` decides from: the facts `inbox::send` loaded for one idle receiver.
 pub(crate) struct Batch<'a> {
     pub agent: &'a str,
     pub at: store::Binding,
     pub pick: Pick,
-    /// The Messages still `pending` after the waiting check, in id order.
     pub notes: Vec<Message>,
-    /// What each of `notes` is (B6506).
     pub payloads: pushes::Payloads,
-    /// The Attempt each of `notes` is bound to, in the same order.
     pub bounds: Vec<store::Binding>,
-    /// Whether `at` still names the receiver's open Attempt and revision.
     pub generation_ok: bool,
-    /// Display name of each Agent sender.
     pub names: HashMap<String, String>,
-    /// The last content the receiver's session was given, when known.
     pub previous: Option<String>,
-    /// U6248a: Messages written again after a missed receipt, which skip the repeat check.
     pub rewrite: HashSet<u32>,
-    /// Every Message is a digest with no news over what the receiver was already given.
     pub quiet: bool,
-    /// DCL8: the open-Job snapshot due with this batch.
     pub snapshot: Option<String>,
-    /// The exact content the Adapter renders for an entry.
     pub render: Box<dyn Fn(&Entry) -> Rendered + 'a>,
 }
 
-/// What `inbox::send` does with a batch.
 pub(crate) enum Plan {
-    /// The revision, the Attempt or a Message's binding moved on: nothing is written.
     Stale,
-    /// Nothing is written now; `ids` stay `pending` for `why`, or for the next eligible event.
     Hold {
         ids: Vec<u32>,
         why: Option<&'static str>,
     },
-    /// Write `said`, close `repeats` as delivered and confirm `empty`; `snapshot` says the
-    /// open-Job snapshot rides in `said`.
     Write {
         said: Vec<Entry>,
         repeats: Vec<u32>,
@@ -57,7 +36,6 @@ pub(crate) enum Plan {
     },
 }
 
-/// Whether a write for Messages bound to `bounds` must not go on.
 pub(crate) fn is_stale(
     at: store::Binding,
     pick: Pick,
@@ -72,7 +50,6 @@ pub(crate) fn is_stale(
 
 #[cfg(test)]
 impl Plan {
-    /// Whether the batch went on, as `Stale` says it did not.
     pub(crate) fn went(&self) -> bool {
         !matches!(self, Plan::Stale)
     }
@@ -123,7 +100,6 @@ pub(crate) fn plan(batch: &Batch) -> Plan {
     let mut empty = Vec::new();
     for entry in entries {
         let Ok(content) = (batch.render)(&entry) else {
-            // The receiver's inbox cannot be named: nothing is written, and every note stays pending.
             return Plan::Hold {
                 ids: batch.notes.iter().map(|m| m.id).collect(),
                 why: None,
@@ -131,8 +107,6 @@ pub(crate) fn plan(batch: &Batch) -> Plan {
         };
         if entry.text.is_empty() {
             empty.push(entry);
-        // Questions preserve same-id receipt recovery; distinct reply ids already prevent
-        // equality between different Questions. B5763c closes recovered notes only.
         } else if entry.kind == MessageKind::Note
             && previous.as_deref() == Some(&content)
             && !batch.rewrite.contains(&entry.id)
@@ -252,7 +226,6 @@ mod tests {
         assert!(empty.is_empty());
         assert_eq!(said.iter().map(|e| e.id).collect::<Vec<_>>(), vec![2, 3]);
         assert!(snapshot);
-        // The carrier is the last entry that is not one line: the `[wake]` note stays as it was.
         assert_eq!(said[0].text, "new\n\n[open jobs]\n- j");
         assert_eq!(said[1].text, "[wake]");
         b.rewrite.insert(1);

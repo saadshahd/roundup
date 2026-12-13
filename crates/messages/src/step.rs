@@ -1,7 +1,3 @@
-//! The one pure, total transition function of a receiver's Messages (B1 to B9), named and ordered
-//! as `proofs/messages/model.bend` names them. No I/O, clock or random source: the Daemon builds
-//! the `Event`, reads the `State` back from the store and applies the `Effect`s.
-
 use contracts::message::Delivery;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -57,7 +53,6 @@ pub(crate) const TRANSITIONS: [&str; 6] = [
 
 fn flush(mut s: State, effects: &mut Vec<Effect>) -> State {
     if s.idle && !s.queue.is_empty() {
-        // B30: every pending Message goes in this `idle`'s one prompt.
         for x in std::mem::take(&mut s.queue) {
             s.typed.push(x);
             effects.push(Effect::Type(x));
@@ -107,13 +102,11 @@ pub(crate) fn step(state: &State, event: Event) -> (State, Vec<Effect>) {
             s.gone = true;
         }
         Event::UserDrop(id) => {
-            // U3782: a pending Message the user removed; nothing is typed.
             if let Some(i) = s.queue.iter().position(|x| *x == id) {
                 s.queue.remove(i);
                 s.dropped.push(id);
             }
         }
-        // B8: nothing is typed. A lost Terminal is the receiver gone (B9); a kept one is not yet known idle.
         Event::Restart { alive } => {
             if alive {
                 s.idle = false;
@@ -125,8 +118,6 @@ pub(crate) fn step(state: &State, event: Event) -> (State, Vec<Effect>) {
     (s, fx)
 }
 
-/// A35: a reserved receiver's temporary ending, idle and Daemon reopen cannot apply
-/// ReceiverExit/Idle/Restart to its Message ledger. Removal is final and bypasses this projection.
 pub(crate) fn restart_event(reserved: bool, event: Event) -> Event {
     if reserved
         && matches!(
@@ -140,8 +131,6 @@ pub(crate) fn restart_event(reserved: bool, event: Event) -> Event {
     }
 }
 
-/// DCL8: a Door is a logical receiver that outlives its Attempts. Its Attempt ending (stop or
-/// crash) projects to `Busy`, never ReceiverExit, so M7's `gone` is the Door's removal only.
 pub(crate) fn door_event(retained: bool, event: Event) -> Event {
     if retained && matches!(event, Event::ReceiverExit) {
         Event::Busy
@@ -150,8 +139,6 @@ pub(crate) fn door_event(retained: bool, event: Event) -> Event {
     }
 }
 
-/// A35: selected retirement is an enduring ineligible receiver, including after final removal.
-/// Preserve its ledger on automatic lifecycle/replay inputs, refuse new sends.
 pub(crate) fn retirement_event(retiring: bool, event: Event) -> Event {
     if retiring
         && matches!(

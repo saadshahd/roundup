@@ -18,19 +18,16 @@ const file = (path: string): ChangedFile => ({ path, status: "modified", line: 1
 
 const text = (revision: string, body: string) => ({ kind: "text", revision, text: body }) as const;
 
-// Lines 6 and 22 change in every file.
 const body = (tag: string) => Array.from({ length: 30 }, (_, n) => "  const value" + n + " = " + n + (n === 5 || n === 21 ? tag : "") + ";").join("\n") + "\n";
 
 const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", status: "modified", old: text("o", body("")), new: text("n", body(" + 1")) };
 
-// The 14-module fixture of U7679f.
 const path = (n: number) => "crates/module-" + String(n).padStart(2, "0") + "/src/lib.rs";
 
 const FILES = Array.from({ length: 14 }, (_, n) => file(path(n + 1)));
 
 const repeat = { source: { kind: "repeats" }, path: path(1), start: 12, end: 14, other: { path: path(2), start: 12, end: 14 }, stale: false };
 
-// Two tools on the first module: a spot at rest, an Outdated one, and one past the last line that the group at the end lists.
 const SPOTS = [
   { source: { kind: "tool", name: "oxlint" }, path: path(1), start: 6, end: 7, message: "unused variable", stale: false },
   { source: { kind: "tool", name: "tests" }, path: path(1), start: 20, end: 21, message: "fails here", stale: true },
@@ -39,7 +36,6 @@ const SPOTS = [
 
 const said = (words: string) => "document.querySelector('.changes-view')?.textContent.includes(" + JSON.stringify(words) + ")";
 
-// U7704h: `just capture U7704h` writes each state at 1512 by 950, dark, over the U26 harness; the design critic judges layout and looks.
 it("u7704h_the_spots_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7704h");
 
@@ -62,7 +58,6 @@ it("u7704h_the_spots_are_captured_for_the_critic", async () => {
 
   const until = (expression: string) => browser("wait", "--fn", expression);
 
-  /** The Daemon answers with the listing of the Tree target, each file's comparison, the repeat and the tools' spots: "done" or "failed". */
   const serve = (mode: "done" | "failed") => {
     const groups = [{ repo: "/p/transform-education", branch: "main", base: "main", files: FILES }];
 
@@ -95,7 +90,6 @@ it("u7704h_the_spots_are_captured_for_the_critic", async () => {
     shots.push({ name: state, checks });
   };
 
-  /** The Changes view over the Tree target: the Daemon answers first, then the icon opens the view. */
   const opened = async (mode: "done" | "failed") => {
     await serve(mode);
     await until("!!document.querySelector('.changes-icon')");
@@ -113,7 +107,6 @@ it("u7704h_the_spots_are_captured_for_the_critic", async () => {
   ];
 
   try {
-    // Each state is a session of its own: a page that opened the view four times stops answering.
     for (const state of states) {
       session = "changes-spots-" + process.pid + "-" + state.name;
       await browser("open", new URL("/src/changes/u2540.html", server.resolvedUrls.local[0] ?? "").href);

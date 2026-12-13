@@ -1,11 +1,4 @@
 #![allow(clippy::print_stderr)]
-//! HU31: the statechart `hum_todo/HumTodo.tla` is checked with everystate, and each shortest path
-//! it prints for the statechart without its fixes replays against rupd's own parts on the fake
-//! GitHub of `support/fake_github.rs`: no network, no `claude`.
-//!
-//! Each action of the model's `Next` is one step of `Rig::step`. The Stores, the Sender, the
-//! Channel and `after` are rupd's; the runner on GitHub is the part the model calls `ci`, kept
-//! here as a few fields. After every step each rule of the model is read off rupd's state.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -51,7 +44,6 @@ const RULES: [&str; 11] = [
     "CapStops",
 ];
 
-/// Each fix of the model and the rules it holds, as `scenarios/hum.md` maps them.
 const FIXES: [(&str, &[&str]); 7] = [
     ("readAtLapse", &["ReportsBeforeLapse"]),
     ("readUntilDone", &["ReadUntilApplied"]),
@@ -81,7 +73,6 @@ struct Checked {
     out: String,
 }
 
-/// Checks `HumTodo.tla` with the config `cfg_name`, its INVARIANT line replaced by `rules`.
 fn check(bin: &Path, cfg_name: &str, rules: &[&str], tag: &str) -> Checked {
     let dir = tempfile::tempdir().unwrap();
     std::fs::copy(
@@ -121,7 +112,6 @@ fn holds(done: &Checked) -> bool {
     done.code == Some(0) && done.out.contains("No error has been found")
 }
 
-/// The rules a config's INVARIANT line names.
 fn rules_of(cfg_name: &str) -> Vec<String> {
     let cfg = std::fs::read_to_string(model_dir().join(cfg_name)).unwrap();
     cfg.lines()
@@ -198,7 +188,6 @@ fn hu31_each_missing_fix_breaks_exactly_its_rules() {
     }
 }
 
-/// The actions of the shortest path to a state that breaks `rule` in `HumTodo.cfg`.
 fn shortest_path(bin: &Path, rule: &str) -> Vec<String> {
     let done = check(bin, "HumTodo.cfg", &[rule], &format!("path_{rule}"));
     assert!(
@@ -230,7 +219,6 @@ enum Ci {
     Cut,
 }
 
-/// The runner on GitHub for the Todo's latest start: the model's `ci`.
 struct Run {
     ci: Ci,
     key: String,
@@ -270,8 +258,6 @@ impl CiRail for NoRail {
     }
 }
 
-/// The Daemon's judge: no Extension is connected, and `read_before_lapse` applied every waiting
-/// report already.
 struct Away(bool);
 
 impl Judge for Away {
@@ -409,7 +395,6 @@ impl Rig {
             .into()
     }
 
-    /// Every report on GitHub, with the lane (`<run key>/<agent>`) it sits on.
     fn on_github(&self) -> Vec<(String, u64, CiReport)> {
         let origin = self.fake.origin();
         let refs = git(
@@ -504,7 +489,6 @@ impl Rig {
         );
     }
 
-    /// What hum does when it hears `owned`, `answered` or `taken`, and what rupd does for it.
     fn hear(&mut self) {
         for notice in self.todos.take_notices() {
             let hold = notice.hold.to_string();
@@ -544,7 +528,6 @@ impl Rig {
         self.fake.push_reports(&self.run.key, "a", &lines);
     }
 
-    /// Sends every owed start and stop, then lets GitHub act on them.
     async fn send_owed(&mut self) {
         self.up();
         let starts: Vec<(String, String)> = {
@@ -707,8 +690,6 @@ impl Rig {
         }
     }
 
-    /// Whether rupd's own state allows the action the model took. It does not when rupd was
-    /// stricter on the way: it never moved the Todo the model's broken step moved.
     fn enabled(&self, name: &str, now: &Snap) -> bool {
         let hum = serde_json::to_value(hum()).unwrap();
         let user = serde_json::to_value(Actor::user()).unwrap();
@@ -734,7 +715,6 @@ impl Rig {
         }
     }
 
-    /// Takes one action of the model; false when rupd's state does not allow it.
     async fn step(&mut self, action: &str) -> bool {
         let before = self.snap().await;
         if !self.enabled(action.split('(').next().unwrap(), &before) {
@@ -854,7 +834,6 @@ impl Rig {
         true
     }
 
-    /// OnceEach, TakeBackWins and StaleWriteToThread, read off what a poll applied.
     fn after_poll(&self, before: &Snap, after: &Snap, marks: &BTreeMap<String, u64>) {
         let fresh: Vec<CiReport> = self
             .on_github()
@@ -921,7 +900,6 @@ impl Rig {
         }
     }
 
-    /// The rules of the state itself.
     fn rules(&self, now: &Snap) {
         if now.lease.is_some() {
             assert!(

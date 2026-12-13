@@ -62,11 +62,9 @@ it("u2540c_rejection_and_unknown_acceptance_preserve_notes", async () => {
   let body = "";
   app.handlers["message.send"] = params => { body = params.body; throw new Error("disconnected"); };
 
-  // U170: the failed send keeps its button busy until the send settles.
   await waitFor(() => expect(within(screen.getByLabelText("Agent notes", { selector: "section" })).getByRole("button", { name: /Send notes:|Retry/ }).matches("[aria-busy]")).toBe(false));
   fireEvent.click(within(screen.getByLabelText("Agent notes", { selector: "section" })).getByRole("button", { name: /Send notes:|Retry/ }));
   await screen.findByRole("button", { name: "Check Message history" });
-  // U7676d: an unknown acceptance offers neither Send nor Retry.
   expect(screen.queryByRole("button", { name: /Send notes:|Retry/ })).toBeNull();
   expect(app.calls.filter(call => call.method === "message.send")).toHaveLength(2);
   app.handlers["message.list"] = () => [message(9, { from: { kind: "user", id: "you", parent: null }, to: "a", body, status: "pending" })];
@@ -85,7 +83,6 @@ it.each(["failed", "acknowledged", "unknown"] as const)("u2773b_changes_settleme
   const sending = vi.spyOn(notesFor(app, "/p"), "send");
   fireEvent.click(within(screen.getByLabelText("Agent notes", { selector: "section" })).getByRole("button", { name: /Send notes:|Retry/ }));
   await waitFor(() => expect(app.calls.filter(call => call.method === "message.send")).toHaveLength(1));
-  // U7676c: a Sending note is locked in the view; the store still settles a replacement made meanwhile.
   const locked = notesFor(app, "/p").list("a")[0]!;
   await notesFor(app, "/p").save("a", { ...locked, text: "  revision B 🐝\n newer  " }, locked.id);
   await waitFor(() => { if (screen.queryByRole("textbox", { name: "Note" })) throw new Error("Note save remains pending"); });
@@ -171,7 +168,6 @@ it("u2773b_changes_late_failure_stays_with_original_project", async () => {
   original.handlers["message.send"] = () => new Promise((_done, reject) => { refuse = reject; });
   fireEvent.click(within(screen.getByLabelText("Agent notes", { selector: "section" })).getByRole("button", { name: /Send notes:|Retry/ }));
   await waitFor(() => expect(original.calls.filter(call => call.method === "message.send")).toHaveLength(1));
-  // U7676c: a Sending note is locked in the view; the store still settles a replacement made meanwhile.
   const locked = notesFor(original, path("api")).list("a")[0]!;
   await notesFor(original, path("api")).save("a", { ...locked, text: newer }, locked.id);
   fireEvent.click(tab("web"));
@@ -199,7 +195,7 @@ it("u2773b_changes_late_failure_stays_with_original_project", async () => {
   expect((await screen.findByLabelText<HTMLTextAreaElement>("Note", { selector: "textarea" })).value).toBe(other);
   expect(app.of(path("web")).calls.filter(call => call.method === "message.send")).toHaveLength(0);
   expect(original.calls.filter(call => call.method === "message.send")).toHaveLength(1);
-}, 45_000); // two Projects, two opened diffs: ~10x its peers (~3 s here), so CI shard load crossed the 15 s default.
+}, 45_000);
 
 
 it("u2773e_changes_lost_history_baseline_never_authorizes_resend", async () => {
@@ -208,7 +204,6 @@ it("u2773e_changes_lost_history_baseline_never_authorizes_resend", async () => {
   let body = "";
   let write: ReturnType<typeof vi.spyOn> | undefined;
   app.handlers["message.list"] = () => {
-    // The first pending snapshot is durable; retaining the fetched history then fails.
     write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("storage refused metadata"); });
 
     return [];
@@ -226,7 +221,6 @@ it("u2773e_changes_lost_history_baseline_never_authorizes_resend", async () => {
   reopened.app.handlers["message.list"] = () => [message(42, { body, to: "a", from: { kind: "user", id: "you", parent: null } })];
   const retained = vi.spyOn(Storage.prototype, "setItem");
   fireEvent.click(screen.getByRole("button", { name: "Check Message history" }));
-  // reconcile persists its settlement before returning; wait for that emitted boundary, not the request count.
   await waitFor(() => expect(retained.mock.calls.some(([key]) => key === "roundup:drafts:/p")).toBe(true));
   expect(screen.queryByRole("button", { name: /Send notes:|Retry/ })).toBeNull();
   expect(notesFor(reopened.app, "/p").list("a").map(note => note.text)).toEqual(["exact possibly accepted note"]);
@@ -249,7 +243,6 @@ it("u2773b_changes_reconnect_failure_preserves_newer_revision", async () => {
   await waitFor(() => expect(first.app.calls.filter(call => call.method === "message.send")).toHaveLength(1));
   first.view.unmount();
   const next = await openDiff("/p", first.connected.drafts);
-  // U7676c: a Sending note is locked in the view; the store still settles a replacement made meanwhile.
   const locked = notesFor(next.app, "/p").list("a")[0]!;
   await notesFor(next.app, "/p").save("a", { ...locked, text: newer }, locked.id);
   refuse(new RpcError(-32003, "original connection refused"));

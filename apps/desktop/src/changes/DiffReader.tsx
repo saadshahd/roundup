@@ -37,22 +37,18 @@ import { NoteBatch, type DiffTarget } from "./NoteBatch";
 import { ImagePane } from "./ImagePane";
 import { drawsLines, imageHidden, imageSides } from "./images";
 
-/** U7678c: a line's top inside the shared scroll, which holds many files: the file's own offset plus the line's place in it. */
 const scrollTo = (mount: HTMLElement, top: number) => {
   const scroller = mount.closest<HTMLElement>(".module-scroll");
 
   if (scroller) scroller.scrollTop = mount.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop + top; else mount.scrollTop = top;
 };
 
-/** U7675e: what the pane lets the view do from a key. */
-/** U7678d: what `enter` did: moved to a change, found none in the file, or the file is not drawn yet. */
 export type Entered = "moved" | "none" | "wait";
 
-export type DiffKeys = { focus: () => void; step: (direction: 1 | -1) => boolean; enter: (direction: 1 | -1) => Entered; reload: () => void; reveal: () => void; note: () => void; edit: () => void; remove: () => void; /** U7690c: the focused line, and whether a Sent note no longer reads as it did. */ at: () => { path: string; side: "old" | "new"; line: number }; outdated: (note: LineNote) => boolean; /** U7678d: the file's current read, for a batch shared by a module's files. */ read: () => FileComparison | undefined };
+export type DiffKeys = { focus: () => void; step: (direction: 1 | -1) => boolean; enter: (direction: 1 | -1) => Entered; reload: () => void; reveal: () => void; note: () => void; edit: () => void; remove: () => void; at: () => { path: string; side: "old" | "new"; line: number }; outdated: (note: LineNote) => boolean; read: () => FileComparison | undefined };
 
 type Slot = { element: HTMLElement; metadata: Annotated; dispose: () => void };
 
-/** U7677: Pierre keeps what an annotation draws; the reader owns the Solid roots under it and ends those whose element Pierre dropped (it leaves the element of an annotation it no longer draws in its container, so the reader removes it with its root). */
 const createSlots = () => {
   const slots = new Set<Slot>();
 
@@ -63,15 +59,12 @@ const createSlots = () => {
   return { slots, sweep };
 };
 
-/** U7676c, U7704e: what no line of this file shows, listed under it: the notes whose lines it no longer shows, then the spots. */
 const Unshown = (props: { id: string; notes: Notes; gathered: readonly LineNote[]; read: FileComparison | undefined; spots: readonly Spot[]; drawable: boolean }) => <><Show when={props.gathered.length}><ul class="note-group" aria-label={copy.notesNoLongerShown}>
   <For each={props.gathered}>{note => <li><Show when={outdated(note, props.read)} fallback={<><p>{copy.selectedLines(note.side, copy.lineSpan(note.start, note.end), note.start === note.end)}{copy.originalContext}</p><p class="note-text">{note.text}</p></>}><NoteView note={note} status="outdated" edit={() => {}} remove={() => void props.notes.remove(props.id, note.id)} /></Show></li>}</For>
 </ul></Show><SpotList spots={undrawn(props.spots, props.read, props.drawable)} /></>;
 
-/** U7678d: whether a read has lines to draw: not an image, unfinished, or hidden file. */
 const drawableOf = (value: FileComparison | undefined, hidden: ReturnType<typeof hiddenKind>) => value !== undefined && drawsLines(value) && value.status !== null && hidden === null;
 
-/** U7675e, U7678d: the change starts of the drawn file and the one the focused line sits on. */
 const createChangeCursor = () => {
   let starts: ChangeStart[] = [];
   let at = -1;
@@ -86,7 +79,6 @@ const createChangeCursor = () => {
 
       return next;
     },
-    /** U7695c: the first change that begins in `span` on `side`, where `]` would stop on it. */
     within: (side: "old" | "new", span: LineSpan) => starts.find(each => span.start <= each.at[side] && each.at[side] <= span.end),
     enter: (direction: 1 | -1) => {
       at = direction === 1 ? 0 : starts.length - 1;
@@ -98,23 +90,19 @@ const createChangeCursor = () => {
 
 type Draft = { comparison: FileComparison; selection: LineSelection; editing?: LineNote };
 
-/** U7676a, U7677e: the field a note is written in: opened from a line, a range or an edit, and closed back to the reader. */
 const createNoteField = (props: { editing?: LineNote | undefined; onEdited: () => void }, read: () => FileComparison | undefined, refocus: () => void) => {
   const [form, setForm] = createSignal<Draft>();
 
-  // U7677e: a Sent note is read only; Remove is all it offers.
   const edit = (note: LineNote | undefined) => { if (note && note.sent === undefined) setForm({ comparison: note.comparison, selection: note, editing: note }); };
 
   createEffect(() => props.editing, edit);
 
-  // U7676a: a note starts from a line, a range or the focused line; the form open until then stays as unfinished work.
   const open = (range: LineSelection) => {
     const value = read();
 
     if (value && value.status !== null && value.old.kind !== "binary" && value.new.kind !== "binary") setForm({ comparison: value, selection: range });
   };
 
-  // U7677d: the composer is an annotation under the last line of its range; one object per open field keeps Pierre from drawing it again.
   const composer = createMemo((): Composer | undefined => {
     const draft = form();
 
@@ -124,9 +112,8 @@ const createNoteField = (props: { editing?: LineNote | undefined; onEdited: () =
   return { form, edit, open, composer, close: () => { setForm(undefined); props.onEdited(); refocus(); } };
 };
 
-type ReadProps = { /** U8031c: a waiting reader draws its bar and reads nothing until released. */ waiting?: boolean | undefined; id: string; path: string; blob?: string | null | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined };
+type ReadProps = { waiting?: boolean | undefined; id: string; path: string; blob?: string | null | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined };
 
-/** U7675b: one file's comparison read: its value, failure and wait, and the read again that Reload asks for. */
 const createComparisonRead = (props: ReadProps) => {
   const { app, worktrees } = useConnectedProject();
   const [read, setRead] = createSignal<FileComparison>();
@@ -136,13 +123,10 @@ const createComparisonRead = (props: ReadProps) => {
   let displayed: { id: string; path: string } | undefined;
   let stopLoading = () => {};
 
-  // U7675b: a read of a file whose entry's blob moved on says so and waits for Reload.
   const updated = () => !loading() && painted().path === props.path && painted().blob !== (props.blob ?? null);
 
-  // Each read starts its own 150 ms: switching files while one is pending names the new file only after its own wait.
   const slow = createLate(() => loading() && !props.waiting ? props.path : undefined);
 
-  // U7692a: Reload draws a fresh reader even when the file reads the same, so its folds close again.
   let redraw = false;
 
   const load = (params: CompareFileParams) => {
@@ -179,7 +163,6 @@ const createComparisonRead = (props: ReadProps) => {
 
   const worktree = createMemo(() => worktrees.read(props.id));
 
-  // U7675b: a refresh reads again only while the entry's blob has not moved on: a changed blob waits for Reload.
   createEffect(() => [worktree(), params(), waiting()] as const, ([, next]) => {
     const now = untrack(() => ({ blob: props.blob ?? null, painted: painted() }));
 
@@ -191,8 +174,7 @@ const createComparisonRead = (props: ReadProps) => {
   return { read, failure, setFailure, loading, slow, updated, retry: () => load(params()), reread: () => { redraw = true; load(params()); } };
 };
 
-/** One read-only comparison, fetched only after View diff. */
-export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; /** U7704a: the spots of this file, and the editor's open for the place a mark shows. */ spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
+export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
   const [selection, setSelection] = createSignal<LineSelection>({ side: "new", start: 1, end: 1 });
   const [focused, setFocused] = createSignal(false);
   const owner = getOwner();
@@ -213,7 +195,6 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
 
   const notice = createMemo(() => noticeFor({ value: read(), hidden: hidden(), loading: loading(), slow: slow(), failed: failure() !== null, coarse: coarse(), path: props.path }));
 
-  // Form/caret retention must not rebuild Pierre's DOM or disturb its selection.
   const notes = createMemo(() => props.notes.all(props.id).filter(isLine));
 
   const { slots, sweep } = createSlots();
@@ -251,10 +232,8 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
     stamp({ noted: lines.flatMap(({ metadata }) => isMark(metadata) ? [] : [{ side: metadata.side, start: metadata.start, end: metadata.end, focused: "composing" in metadata && active }]) });
   });
 
-  // U7704a: the lines of a spot carry the stamps the style keys on, again after each render.
   createEffect(() => ({ view: renderer(), spot: spotted().map(({ start, end }) => ({ start, end })) }), ({ view, ...spans }) => { if (view) stamp(spans); });
 
-  // U7678d: a file with nothing to draw is settled once its read is.
   createEffect(() => !loading() && !drawableOf(read(), hidden()), settled => { if (settled) props.onDrawn?.(); });
 
   createEffect(() => {
@@ -263,7 +242,7 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
 
     if (!value || !mount || !drawableOf(value, hidden())) return undefined;
 
-    return { value, mount, dark: dark() }; // U8035: a theme switch redraws.
+    return { value, mount, dark: dark() };
   }, target => {
     if (!target) return;
     const { value, mount, dark } = target;
@@ -280,7 +259,6 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
 
       setCoarse(coarse);
 
-      // U7675d: a file opens at the scroll and line it was left at, else at its top; a comparison that changed starts at its top.
       const revision = revisionOf(value);
       const place = placeOf(props.places, value.newPath, revision, firstLine(value));
 
@@ -302,10 +280,8 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
 
       if (!shared) mount.scrollTop = place.scroll;
 
-      // A comparison that changed starts at its file's top in the shared scroll too.
       if (restarted && shared?.scroller) shared.scroller.scrollTop = mount.closest<HTMLElement>(".module-file")?.offsetTop ?? 0;
 
-      // U7675e: Pierre has no focus row; the focused line is its selection, and its line position scrolls it into view.
       moveTo = (side, line) => {
         setSelection({ side, start: line, end: line });
         view.setSelectedLines({ side: sideName(side), start: line, end: line });
@@ -318,7 +294,6 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
 
       focusHost = () => { mount.tabIndex = -1; mount.focus(); };
 
-      // U7692b: X opens the fold nearest the focused line by the click's step.
       revealNearest = revealerOf(view, fileDiff, selection);
 
       // listener-owner: removed with the rendered diff in the dispose below.
@@ -351,12 +326,10 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
     if (rendered !== undefined && mount) props.places?.set(rendered.path, { revision: rendered.revision, scroll: props.shared ? 0 : mount.scrollTop, selection: selection() });
   };
 
-  // U7690c: the line a note's jump chose takes the focus once its file is drawn.
   createEffect(() => ({ view: renderer(), target: props.target }), ({ view, target }) => {
     if (!view || !target || rendered?.path !== target.path) return;
     const change = target.span && changes.within(target.side, target.span);
 
-    // The annotations of a file drawn by this very jump read the selection as it was before this write: the line lands once they have run.
     queueMicrotask(() => { moveTo(change?.side ?? target.side, change ? change.at[change.side] : target.line); focusHost(); });
     props.arrived?.();
   });
@@ -385,7 +358,6 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
     },
   }));
 
-  // U7676c: a note whose comparison is not the open one stays in the batch and gathers after the file's last line.
   const gathered = createMemo(() => gatheredNotes(read(), notes()));
 
   const noteOnLine = () => {

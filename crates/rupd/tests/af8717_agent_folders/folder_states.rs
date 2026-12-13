@@ -1,13 +1,9 @@
-//! AF8717i, AF8717j: Resume and Remove of an ended Agent whatever its folder holds or whichever
-//! branch it is on, over nine folder states, through a real Daemon, a fake `claude` and a real
-//! `git` (`scenarios/agent-folders.md`).
 use super::child_run::{self, Run};
 use rpc::Client;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// The folder states of AF8717i, in its order.
 #[derive(Clone, Copy, Debug)]
 enum State {
     Clean,
@@ -33,7 +29,6 @@ const STATES: [State; 9] = [
     State::Locked,
 ];
 
-/// The files each state writes, read back after every action.
 const FILES: [&str; 4] = ["seed.txt", "kept.txt", "staged.txt", "fresh.txt"];
 
 fn git_in(dir: &Path, args: &[&str]) -> std::process::Output {
@@ -68,7 +63,6 @@ fn repository(dir: &Path) {
     git(dir, &["commit", "-q", "-m", "seed"]);
 }
 
-/// Put `folder` of Agent `id` in `state`; the branches the Agent made are returned.
 fn build(state: State, project: &Path, folder: &Path, id: &str) -> Vec<String> {
     let own = format!("roundup/agent-{id}");
     match state {
@@ -144,7 +138,6 @@ fn read(folder: &Path, name: &str) -> Option<String> {
     std::fs::read_to_string(folder.join(name)).ok()
 }
 
-/// What must come back: the HEAD commit and the bytes of every file the state wrote.
 #[derive(Debug, PartialEq)]
 struct Picture {
     head: String,
@@ -158,7 +151,6 @@ fn picture(folder: &Path, head: String) -> Picture {
     }
 }
 
-/// The folder's HEAD, read from git's files so a folder git no longer lists still answers.
 fn head_of(project: &Path, folder: &Path, branch: &str) -> String {
     let out = git_in(folder, &["rev-parse", "HEAD"]);
     if out.status.success() {
@@ -182,7 +174,6 @@ async fn ended_agent(run: &Run, caller: &Client) -> Agent {
         .unwrap();
     let id = node["id"].as_str().unwrap().to_owned();
     let folder = PathBuf::from(node["worktree"]["path"].as_str().unwrap());
-    // The fake prints READY once its SessionStart is sent (A21).
     let started = Instant::now();
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     loop {
@@ -267,7 +258,6 @@ async fn caller(run: &Run) -> Client {
     caller
 }
 
-/// The codes and words AF8717j says neither call answers for these states.
 const REFUSALS: [&str; 7] = [
     "worktree_missing",
     "worktree_mismatched",
@@ -301,7 +291,6 @@ async fn af8717i_resume_starts_in_every_folder_state() {
         .map_or(0, |text| text.lines().count());
         build(state, project, &agent.folder, &agent.id);
         let before = match state {
-            // The folder comes back from its recorded branch, at the commit it held.
             State::Deleted => picture(&agent.folder, git(project, &["rev-parse", &own])),
             _ => picture(&agent.folder, head_of(project, &agent.folder, &own)),
         };
@@ -397,7 +386,6 @@ async fn af8717j_remove_and_undo_in_every_folder_state() {
             node(&run, &agent.id).await.is_none(),
             "{state:?}: the row left"
         );
-        // The save, the folder and roundup's branch go after the reply (IA8643d), the branch last.
         let started = Instant::now();
         let mut tick = tokio::time::interval(Duration::from_millis(50));
         let own_ref = format!("refs/heads/{own}");

@@ -1,6 +1,3 @@
-//! B19, B20: what a Door is told about its children, composed from the Rail, the Todos, the
-//! Pads and the Messages, which only the Daemon holds together. Nothing here reads a Terminal.
-
 use crate::Error;
 use std::collections::HashMap;
 use std::path::Path;
@@ -32,48 +29,34 @@ const NO_FINDING: &str = "ended with no finding";
 const CHILDREN: usize = 20;
 const CUT: &str = "[cut]";
 
-/// What the Daemon read to compose a digest.
 #[derive(Default)]
 pub struct Sources<'a> {
     pub nodes: &'a [RailNode],
     pub todos: &'a [TodoRow],
     pub pads: &'a [PadRow],
     pub touches: Vec<contracts::Touch>,
-    /// A5482c: Agent id to (Attempt/turn identity, turn start/end in Unix milliseconds, final text), from the Adapter.
     pub completed: HashMap<String, (String, i64, i64, String)>,
-    /// U7946b: Agent id to the cause its first prompt was not delivered.
     pub undelivered: HashMap<String, String>,
     pub messages: &'a [Message],
-    /// AL1: the Project's key, which an Agent's link names; empty before the Daemon has one.
     pub project_key: &'a str,
 }
 
-/// What a Door was last told about a child, to see whether a change alters the entry (B21).
 #[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Told {
     binding: crate::store::Binding,
     completed: Option<String>,
-    /// The newest Pad write seen then, named or not.
     pads: i64,
-    /// The entry as it was then, for the last push when the child leaves the Rail (B23).
     entry: DigestEntry,
 }
 
 #[derive(Default)]
 struct Book {
-    /// For each (Door, child), the newest `updated_at` among the child's Pads that an
-    /// envelope already named, so the next envelope names only Pads written after it (B19).
     named: HashMap<(String, String), i64>,
     told: TellMap,
-    /// For each (parent, child), the Kind of the last note of `done`, `error` or `needs-you` made
-    /// about it (B47(c)); a push of any other Kind (B21, B35) or a `[wake]` note is none of these.
     noted: HashMap<(String, String), Kind>,
-    /// `named` written through, so a restart keeps it (B23); `None` for a `Seen` kept in memory.
     db: Option<rusqlite::Connection>,
 }
 
-/// What each Door was told about each child, written through to `door_told` so that a restart
-/// keeps it: no told fact is queued again and no untold fact is marked told (DCL8).
 #[derive(Default)]
 struct TellMap {
     map: HashMap<(String, String), Told>,
@@ -93,8 +76,6 @@ impl TellMap {
         self.map.keys()
     }
 
-    /// DCL10a: a refused write is returned and leaves the map as it was, so the fact stays
-    /// untold in memory as in storage.
     fn insert(&mut self, key: (String, String), told: Told) -> rusqlite::Result<Option<Told>> {
         if let Some(db) = &self.db {
             let json = serde_json::to_string(&told)
@@ -124,8 +105,6 @@ impl TellMap {
         Ok(self.map.remove(key))
     }
 
-    /// `insert`, with the change the Door is to be told kept in `push_intents` in the same
-    /// transaction (DCL4): a kill before the push reaches the ledger leaves it to be queued.
     fn insert_queued(
         &mut self,
         key: (String, String),
@@ -153,8 +132,6 @@ impl TellMap {
         Ok(self.map.insert(key, told))
     }
 
-    /// Records `told`, logging a refused write once, naming the Door and child (DCL10a); with
-    /// `push`, the change is also queued for the Door in the same transaction (DCL4).
     fn record(
         &mut self,
         key: (String, String),
@@ -196,35 +173,27 @@ impl Book {
     }
 }
 
-/// An entry B21 decided to push. `changed` already recorded it as told, so a digest asked while
-/// the Message is in flight does not repeat it; `release` takes that back if the send failed.
 pub struct Push {
     key: (String, String),
     pub meta: String,
     pub entry: DigestEntry,
-    /// DTC2: the child ended, so the Door must act; every other push is quiet.
     pub waking: bool,
     told: Told,
     before: (Option<i64>, Option<Told>),
-    /// The child left the Rail (B23): `told` is what `changed` took out of the book.
     gone: bool,
 }
 
 impl Push {
-    /// Stable Rail identity, including for a Subagent that has just left the Rail.
     pub fn subagent(&self) -> &str {
         &self.key.1
     }
 }
 
-/// A change `Seen` recorded as told that no push ledger holds yet (DCL4).
 pub struct Intent {
     pub door: String,
     pub child: String,
     pub entry: DigestEntry,
-    /// How many changes it stands for.
     pub weight: u32,
-    /// DTC2: whether the change woke the Door when told.
     pub waking: bool,
 }
 
@@ -232,8 +201,6 @@ pub struct Intent {
 pub struct Seen(Mutex<Book>);
 
 impl Seen {
-    /// A `Seen` whose Pad cursors live in the Project database of `dir`, as they were when the
-    /// Daemon last ran (B23).
     pub fn open(dir: &Path) -> rusqlite::Result<Self> {
         let db = storage::connect(dir)?;
         let named = db
@@ -249,7 +216,6 @@ impl Seen {
                 ))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        // A row this build cannot read is dropped: its child is baselined as unseen.
         let told = stored
             .into_iter()
             .filter_map(|(key, json)| Some((key, serde_json::from_str(&json).ok()?)))
@@ -266,8 +232,6 @@ impl Seen {
         })))
     }
 
-    /// B47(c): whether the note of `kind` about `child` to `parent` repeats the last one of its
-    /// run; when it does not, it is recorded as that last one.
     pub fn repeats_last_note(&self, parent: &str, child: &str, kind: Kind) -> bool {
         self.book()
             .noted
@@ -281,12 +245,10 @@ impl Seen {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// B20: the digest of Door `id`, asked for by `caller`.
     pub fn ask(&self, caller: &Actor, id: &str, from: &Sources) -> Result<Digest, Error> {
         self.ask_view(caller, id, &Projection::new(from))
     }
 
-    /// RC8901h: [`Seen::ask`] over an event-folded [`DigestState`].
     pub fn ask_state(
         &self,
         caller: &Actor,
@@ -343,14 +305,10 @@ impl Seen {
         Ok(Digest { children: items })
     }
 
-    /// B41, B43: `child`'s entry as its parent is told it, `None` when it has no Status. `tell`
-    /// records it as told and its Pads as named, as a digest read by the parent would, so no push
-    /// repeats it.
     pub fn entry_of(&self, child: &str, from: &Sources, tell: bool) -> Option<DigestEntry> {
         self.entry_of_view(child, &Projection::new(from), tell)
     }
 
-    /// RC8901h: [`Seen::entry_of`] over an event-folded [`DigestState`].
     pub fn entry_of_state(
         &self,
         child: &str,
@@ -376,19 +334,14 @@ impl Seen {
         Some(entry)
     }
 
-    /// DCL10: whether the stored told book holds any fact, so startup compares with it instead of
-    /// recording every child as told.
     pub fn has_told(&self) -> bool {
         !self.book().told.map.is_empty()
     }
 
-    /// B21: what the Daemon records as told without sending it, so that only a change after now
-    /// is pushed. Children that already have an entry keep it.
     pub fn baseline(&self, from: &Sources) {
         self.baseline_view(&Projection::new(from));
     }
 
-    /// RC8901h: [`Seen::baseline`] over an event-folded [`DigestState`].
     pub fn baseline_state(&self, state: &DigestState) {
         self.baseline_view(state);
     }
@@ -406,21 +359,14 @@ impl Seen {
         }
     }
 
-    /// B21: the entries whose child's Kind, open Todo count or Pads changed since its Door
-    /// was last told, oldest child first in Rail order. A change that leaves the entry as it was
-    /// is none. Each one is recorded as told and its Pads as named before it is returned, under one
-    /// lock, so no digest can name them again while the Message is sent.
     pub fn changed(&self, from: &Sources) -> Vec<Push> {
         self.changed_view(&Projection::new(from))
     }
 
-    /// RC8901h: full comparison over [`DigestState`] (startup and lag recovery).
     pub(crate) fn changed_state(&self, state: &DigestState) -> Vec<Push> {
         self.changed_view(state)
     }
 
-    /// RC8901h: compare only `children` and farewell only `removed` `(door, child)` pairs, in O(1)
-    /// per event, without scanning unrelated children or `door_told` keys.
     pub(crate) fn changed_for(
         &self,
         state: &DigestState,
@@ -432,8 +378,6 @@ impl Seen {
         }
         let mut book = self.book();
         let mut pushes = Vec::new();
-        // A Door that was not in `state` until now brings its children's first comparison with it:
-        // an event that named them earlier found no parent to compare against.
         let mut compared: Vec<&str> = Vec::new();
         for &id in children {
             compared.push(id);
@@ -476,8 +420,6 @@ impl Seen {
         pushes
     }
 
-    /// DCL4: the changes recorded as told whose push never reached the push ledger, because the
-    /// Daemon ended between the two; the ledger's own write removes each one.
     pub fn intents(&self) -> Vec<Intent> {
         let book = self.book();
         let Some(db) = &book.db else {
@@ -510,8 +452,6 @@ impl Seen {
             .collect()
     }
 
-    /// B21: the Message for `push` was not sent, so its entry is as untold as it was, unless a
-    /// digest asked since has told the Door something newer.
     pub fn release(&self, push: Push) {
         let mut book = self.book();
         if push.gone {
@@ -539,8 +479,6 @@ impl Seen {
     }
 }
 
-/// B33: `entry` as the lines a person reads: `<name> is <kind>`, then its last line, its open
-/// Todo count and, when it names Pads, the Pads. No line is indented but the first.
 #[must_use]
 pub fn entry_text(entry: &DigestEntry) -> String {
     let line = |text: &str| text.replace(['\n', '\r'], " ");
@@ -569,14 +507,11 @@ pub(crate) fn kind_word(kind: Kind) -> String {
         .unwrap_or_default()
 }
 
-/// B35: whether `now` differs from `was` only by an `idle` and `working` flip, its last line
-/// the same.
 fn is_flip(was: &Told, now: &Told) -> bool {
     let flips = |kind| matches!(kind, Kind::Idle | Kind::Working);
     flips(was.entry.kind) && flips(now.entry.kind) && was.entry.last == now.entry.last
 }
 
-/// B21, B33: the body of a pushed digest.
 #[must_use]
 pub fn push_body(entry: &DigestEntry) -> String {
     format!("[digest] {}", entry_text(entry))
@@ -592,7 +527,6 @@ fn compare_pair(
     let after = book.named.get(&key).copied();
     let (entry, newest) = entry(child, meta.id, from, after, false);
     let now = told(&entry, child, from);
-    // A snapshot read before an attention note must not supersede that newer Status.
     if book
         .told
         .get(&key)
@@ -608,7 +542,6 @@ fn compare_pair(
     if meta.kind != NodeKind::Workstream && !new_final {
         return None;
     }
-    // B43: the change into `error` or `needs-you` is the parent's note, not a push.
     let attention = matches!(now.entry.kind, Kind::Error | Kind::NeedsYou);
     let question_turn = from
         .completed_of(child.id)
@@ -635,14 +568,12 @@ fn compare_pair(
         return None;
     }
     let noted = book.noted.get(&key).copied();
-    // B47(c): the end note of a Kind the last note already told is not made again.
     let repeated = now.entry.kind == Kind::Done
         && book
             .told
             .get(&key)
             .is_none_or(|was| was.entry.kind != Kind::Done)
         && book.noted.insert(key.clone(), Kind::Done) == Some(Kind::Done);
-    // B49: the change into an end carries the child's own summary.
     let ends = book
         .told
         .get(&key)
@@ -652,7 +583,6 @@ fn compare_pair(
     } else {
         entry
     };
-    // DTC5: the Door already holds the summary as the child's own Message.
     let repeats = ends && repeats_report(child, meta.id, from, &pushed);
     if repeats {
         pushed.last = cut(&child.label(), LAST_BYTES);
@@ -663,7 +593,6 @@ fn compare_pair(
         && child.status.is_some_and(|s| s.kind != Kind::Error);
     let repeated = repeated || nothing_else;
     let before = (after, book.told.get(&key).cloned());
-    // DCL10a: a refused write leaves the change untold, to be offered again.
     let waking = ends && child.is_end();
     let queued = (!repeated).then_some((&pushed, waking));
     if !book.told.record(key.clone(), now.clone(), queued) {
@@ -699,9 +628,6 @@ fn told(entry: &DigestEntry, child: NodeRef<'_>, from: &impl View) -> Told {
     }
 }
 
-/// B23: one last push for each child told of that no longer has a node, to its Door if that
-/// is still a Door, with the entry as it was last told; none when that already said the child
-/// ended (`done`, `error`). A child that only moved to another Door has nothing to say.
 fn farewells(book: &mut Book, from: &impl View) -> Vec<Push> {
     let stale: Vec<(String, String)> = book
         .told
@@ -750,8 +676,6 @@ fn farewell_key(book: &mut Book, key: (String, String), from: &impl View) -> Opt
     })
 }
 
-/// DTC5: whether the end note of `child` would carry, as its summary, the whole body of a Message
-/// the child sent `meta` that the Door was not refused (`dropped`): the same text twice.
 fn repeats_report(child: NodeRef<'_>, meta: &str, from: &impl View, pushed: &DigestEntry) -> bool {
     if !child.is_end() {
         return false;
@@ -761,7 +685,6 @@ fn repeats_report(child: NodeRef<'_>, meta: &str, from: &impl View, pushed: &Dig
     })
 }
 
-/// An Agent, or a Workstream whose Door has run.
 fn is_agent(node: &RailNode) -> bool {
     match node.kind() {
         NodeKind::Group | NodeKind::Extension => false,
@@ -770,8 +693,6 @@ fn is_agent(node: &RailNode) -> bool {
     }
 }
 
-/// B19: the entry for `child` as told to `meta`, and the newest Pad write it names. `after` is the
-/// newest Pad write an earlier envelope named.
 fn entry(
     child: NodeRef<'_>,
     meta: &str,
@@ -783,7 +704,6 @@ fn entry(
         unreachable!("the caller keeps only children that have a Status");
     };
     let told = from.latest_message(child.id, meta);
-    // B49: an end note carries the child's own summary, whole, or says there was none.
     let end = end && child.is_end();
     let final_reply = (!end)
         .then(|| final_text(child, from))
@@ -796,7 +716,6 @@ fn entry(
         (None, false) => status.label.as_str(),
     };
     let last = final_reply.map_or(last, |(_, _, _, text)| text.as_str());
-    // U7946b: a prompt that never landed is the child's line, never a plain `idle`.
     let stuck = (!end)
         .then(|| from.undelivered_of(child.id))
         .flatten()
@@ -823,7 +742,6 @@ fn entry(
     )
 }
 
-/// Explicit question Messages already carry this turn's choice; never duplicate them as fallback.
 fn final_text<'a>(
     child: NodeRef<'_>,
     from: &'a impl View,
@@ -843,7 +761,6 @@ fn question_since(child: NodeRef<'_>, from: &impl View, started: i64) -> bool {
         .is_some_and(|at| at >= started)
 }
 
-/// `text` as is when it fits `max` bytes, else a prefix ending in `[cut]`, whole at most `max`.
 pub(crate) fn cut(text: &str, max: usize) -> String {
     if text.len() <= max {
         return text.to_owned();
@@ -855,7 +772,6 @@ pub(crate) fn cut(text: &str, max: usize) -> String {
     format!("{}{CUT}", &text[..end])
 }
 
-/// B49: `entry` as a Rollup or a merge holds it: B19's 120-byte `last` and 512-byte bound.
 pub(crate) fn rolled(entry: &DigestEntry) -> DigestEntry {
     let mut entry = entry.clone();
     entry.last = cut(entry.last.lines().next().unwrap_or_default(), LAST_BYTES);
@@ -867,8 +783,6 @@ fn size(entry: &DigestEntry) -> usize {
     json.max(entry_text(entry).len())
 }
 
-/// B19: the whole entry is at most `max` bytes, 512 but for an end note (B49). Past that, `last` gives way first, then the Pad
-/// names, then the name; every cut is marked.
 pub(crate) fn fit(mut entry: DigestEntry, max: usize) -> DigestEntry {
     while size(&entry) > max && entry.last.len() > CUT.len() {
         let over = size(&entry) - max;
@@ -898,7 +812,6 @@ mod tests;
 #[cfg(test)]
 mod u7946_tests;
 
-// B5641a counts source visits at the loops, never inferred from capacities.
 #[inline]
 fn cost(column: usize) {
     #[cfg(test)]

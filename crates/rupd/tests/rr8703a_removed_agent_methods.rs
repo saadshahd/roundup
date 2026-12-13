@@ -1,4 +1,3 @@
-//! RR8703a: the readback, explain and defect methods are gone; the call-path and repeat methods stay.
 #![allow(clippy::unwrap_used)]
 use serde_json::json;
 use std::sync::Arc;

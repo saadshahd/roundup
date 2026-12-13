@@ -1,9 +1,3 @@
-//! TF8931e: a pseudo-random stream written into one Terminal's output reaches the App's channel
-//! unchanged, in order, through the Daemon's frames, the socket and the client's intake.
-//!
-//! The stream is 16 MiB so the test stays under rule 10's 5 s on a debug lane; the 100 MB run is
-//! the Mac observer.
-
 use std::sync::Arc;
 
 use terminal::Output;

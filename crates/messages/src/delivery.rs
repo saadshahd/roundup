@@ -1,27 +1,16 @@
-//! Receiver lifecycle reconciliation and pending inbox delivery.
 #![deny(clippy::struct_excessive_bools)]
 
 use super::*;
 
-/// Starts the status listener at most once for this `Inner` (its `Once`), and only when a Tokio
-/// runtime is there to run it on. The subscription itself was already taken at `open`, so no
-/// `agent.status` fired between `open` and this first poll is lost.
 pub(super) fn start_listener(inner: &Arc<Inner>) {
     inner.listener_started.call_once(|| {
         crate::clock::spawn_push_clock(Arc::downgrade(inner), Arc::clone(&inner.work));
-        // Taken at most once, here, inside the `Once`.
         if let Some(events) = lock(&inner.events).take() {
             spawn_status_listener(Arc::clone(inner), events);
         }
     });
 }
 
-/// Reads `agent.status` off `events` for as long as `inner` has a subscriber: an `idle` Kind
-/// or live `error` Kind delivers pending Messages (B2, B30, B37); a `done` or
-/// exited `error` Kind drops its `pending` Messages with the reason
-/// `receiver gone` (B9). A `Lagged` receiver may have missed one of those, so it resyncs from
-/// the Rail instead of guessing what it lost (B9), and tries again on its next event while the
-/// Rail cannot answer.
 fn spawn_status_listener(inner: Arc<Inner>, mut events: rpc::Live) {
     tokio::spawn(async move {
         let mut resync_due = !resync(&inner).await;
@@ -52,7 +41,6 @@ fn spawn_status_listener(inner: Arc<Inner>, mut events: rpc::Live) {
                     data: EventData::AgentChannel(channel),
                     ..
                 }) => {
-                    // E6: a Door kept its Messages back while its Channel was `pending`.
                     if channel.channel != contracts::agent::Channel::Pending {
                         deliver_pending(&inner, &channel.id).await;
                     }
@@ -122,13 +110,8 @@ async fn apply_status(
 ) -> Result<(), Error> {
     let at = (attempt.get(), revision.get());
     if kind == Kind::Working {
-        // DTC2: a turn the user's prompt starts takes the quiet notes waiting for it.
         crate::pushes::release_quiet(inner, agent, true).await;
     }
-    // StopFailure ends a turn, not its Terminal. Read authoritative liveness so a late
-    // error cannot reopen an exited Attempt or close a resumed one.
-    // A Door's pending Messages outlive its Attempts: read the Rail where an ending or a new
-    // Attempt would otherwise apply B9.
     let new_attempt = lock(&inner.store)
         .generation(agent)?
         .is_none_or(|state| state.attempt < at.0);
@@ -182,8 +165,6 @@ async fn apply_status(
     Ok(())
 }
 
-/// Resync after bus lag or Rail changes so missed endings cannot leave Messages deliverable.
-/// A failed Rail read is retried on the next event; it never guesses that an Agent recovered.
 pub(super) async fn resync(inner: &Arc<Inner>) -> bool {
     match try_resync(inner).await {
         Ok(done) => done,
@@ -209,9 +190,7 @@ async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
     let mut store = lock(&inner.store);
     for (id, generation) in known {
         if !nodes.iter().any(|node| node.id == id) && store.generation(&id)? == generation {
-            // Restart reservations end at removal; retirement protection is permanent.
             store.end_restart(&id)?;
-            // B8: a removed Agent cannot be resumed, so nothing in flight waits for it.
             store.clear_flights_to(&id)?;
             let attempt = generation.map_or(0, |state| state.attempt);
             reconcile(
@@ -233,7 +212,6 @@ async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
     Ok(true)
 }
 
-/// Read the Rail as the Daemon; a read writes nothing (RC8901d).
 pub(super) async fn load_rail_nodes(inner: &Inner) -> Result<Vec<RailNode>, Error> {
     let ctx = Ctx {
         actor: Actor::daemon(),
@@ -245,14 +223,12 @@ pub(super) async fn load_rail_nodes(inner: &Inner) -> Result<Vec<RailNode>, Erro
     serde_json::from_value(tree).map_err(Error::internal)
 }
 
-/// Read the Rail on an event that changed it and persist its sender names for removal/reopen.
 pub(super) async fn observe_rail_nodes(inner: &Inner) -> Result<Vec<RailNode>, Error> {
     let nodes = load_rail_nodes(inner).await?;
     record_sender_names(inner, &nodes)?;
     Ok(nodes)
 }
 
-/// Save the last Rail names observed by Messages for delivery after removal.
 fn record_sender_names(inner: &Inner, nodes: &[RailNode]) -> Result<(), Error> {
     let mut store = lock(&inner.store);
     store.atomically(|store| {
@@ -263,13 +239,6 @@ fn record_sender_names(inner: &Inner, nodes: &[RailNode]) -> Result<(), Error> {
     })
 }
 
-/// B3563c: writes every pending Message to `agent`'s Claude inbox as one batch, in id order. The
-/// inbox write leaves each in flight until its transcript receipt (B50); a missing or mismatched
-/// inbox leaves them `pending` for the next eligible event.
-///
-/// `Pick::Fresh` is for work that became deliverable while its receiver was already `idle` (a
-/// Message just sent or passed on to it): no `idle` event will follow for it, so the batch the next
-/// `idle` would pick is written now, though its Status revision is the current one.
 async fn on_idle(
     inner: &Arc<Inner>,
     agent: &str,
@@ -278,7 +247,6 @@ async fn on_idle(
 ) -> Result<(), Error> {
     crate::pushes::release_quiet(inner, agent, false).await;
     crate::pushes::catch_up(inner, agent).await;
-    // Preserve physical write order through comparison, inbox write and durable history.
     let _delivery = inner.delivery.write().await;
     if inner
         .inbox
@@ -308,7 +276,6 @@ async fn on_idle(
             }
             return Ok(());
         }
-        // A just-sent Message is bound to the current revision, which the queue excludes.
         let upto = (at.0, at.1.saturating_add(i64::from(pick == Pick::Fresh)));
         let typing = lock(&inner.typing);
         let pending = store
@@ -329,16 +296,12 @@ async fn on_idle(
     Ok(())
 }
 
-/// Which pending Messages an `idle` may type.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pick {
-    /// An `idle` event: those bound to an earlier Status revision.
     Next,
-    /// The receiver is idle already: those bound to this revision too.
     Fresh,
 }
 
-/// B2, B13, B37: delivers pending Messages when the receiver is ready for a turn.
 pub(super) async fn deliver_pending(inner: &Arc<Inner>, agent: &str) {
     if let Err(err) = try_deliver_pending(inner, agent).await {
         log_failure("deliver_pending", &err.to_string());
@@ -360,13 +323,11 @@ async fn try_deliver_pending(inner: &Arc<Inner>, agent: &str) -> Result<(), Erro
         .iter()
         .find(|node| node.id == agent && !ended(node) && node.status_revision().is_some())
     {
-        // U6296a: a live receiver that is not ready keeps its Messages pending, with the reason.
         let ids: Vec<u32> = lock(&inner.store)
             .list_pending_to(&node.id)?
             .iter()
             .map(|m| m.id)
             .collect();
-        // U6307a: a Message with its own reason keeps it.
         let fresh: Vec<u32> = {
             let waiting = lock(&inner.waiting);
             ids.into_iter()
@@ -378,25 +339,18 @@ async fn try_deliver_pending(inner: &Arc<Inner>, agent: &str) -> Result<(), Erro
     Ok(())
 }
 
-/// U6404a: a Stop that a DCL3d hold keeps `working` (DCL3e's label) ends the turn, so the receiver
-/// takes input at its prompt. The label is the one fact of the Stop the Rail carries.
 fn stop_recorded(kind: Kind, label: &str) -> bool {
     kind == Kind::Working && label.starts_with("waiting on ")
 }
 
-/// TS10: a stalled turn (TS9) runs nothing and shows no activity: its receiver takes input.
 fn stalled(kind: Kind, label: &str) -> bool {
     kind == Kind::Working && label == agents::STALLED
 }
 
-/// A7180c: a Stop that asked the user in text leaves the receiver at its prompt, as a hold does,
-/// and a stalled turn leaves it there too.
 fn at_prompt(kind: Kind, label: &str) -> bool {
     stop_recorded(kind, label) || agents::stop_asks(kind, label) || stalled(kind, label)
 }
 
-/// Whether the receiver's status lets a Message be written: idle, blocked, a live error, a Stop
-/// under a hold (U6404a), or a stalled turn (TS10).
 pub(super) fn ready(status: &contracts::Status) -> bool {
     matches!(status.kind, Kind::Idle | Kind::Blocked | Kind::Error)
         || at_prompt(status.kind, &status.label)
@@ -413,9 +367,7 @@ pub(super) fn binding(node: &RailNode) -> store::Binding {
     )
 }
 
-/// Whether the node's program is not running: never started, finished, or failed with no Terminal.
 pub fn ended(node: &RailNode) -> bool {
-    // RO5: a Group has no program, so none runs.
     let Some(door) = node.role.door() else {
         return true;
     };
@@ -427,13 +379,10 @@ pub fn ended(node: &RailNode) -> bool {
             .is_some_and(|s| s.kind == Kind::Done || (s.kind == Kind::Error && !terminal))
 }
 
-/// AP2: a finished (`done`) Agent still receives Messages and holds them for its next turn; every
-/// other ending applies B9.
 fn finished(node: &RailNode) -> bool {
     node.status().is_some_and(|s| s.kind == Kind::Done)
 }
 
-/// Whether the node's ending closes its Messages (B9): `ended` but for a finished Agent (AP2).
 pub fn closes(node: &RailNode) -> bool {
     ended(node) && !finished(node)
 }
@@ -442,8 +391,6 @@ fn permanently_ended(node: &RailNode) -> bool {
     closes(node) && node.terminal_id().is_none()
 }
 
-/// A reattached Terminal restarts its Status counter, so pending bindings must not wait
-/// for a revision from the previous Daemon. Final Messages remain final.
 fn reconcile_node(
     inner: &Inner,
     store: &mut Store,
@@ -513,8 +460,6 @@ pub(super) fn accept_receiver(
     store.require_generation(&node.id, binding(node))
 }
 
-/// Both A35 operations can select an already stopped Agent; reconcile its ordinary B9
-/// ending first so a new reservation never revives final records.
 pub(super) fn accept_reservation(
     inner: &Inner,
     store: &mut Store,
@@ -535,7 +480,6 @@ pub(super) fn accept_reservation(
     }
 }
 
-/// How far a binding ended: still running, the Attempt over, or its Terminal gone for good.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum End {
     Live,
@@ -543,7 +487,6 @@ pub(super) enum End {
     Gone,
 }
 
-/// Whether the receiver is a Door still on the Rail (DCL8) or an Agent.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Receiver {
     Door,
@@ -558,7 +501,6 @@ fn receiver_of(retained: bool) -> Receiver {
     }
 }
 
-/// What ended at a binding, which receiver it was, and whether a Daemon reopen caused it.
 #[derive(Clone, Copy)]
 pub(super) struct Ending {
     pub(super) end: End,
@@ -610,9 +552,6 @@ fn reconcile_into(
     if let Some(through) = through.filter(|_| {
         !retiring && matches!(step::door_event(retained, Event::ReceiverExit), Event::Busy)
     }) {
-        // DCL8: a Door on the Rail is a logical receiver that outlives its Attempts. A stopped
-        // or crashed Attempt drops nothing; the pending Messages wait, in id order, and move to
-        // the next Attempt once it exists.
         if through.0 < at.0 {
             store.atomically(|store| {
                 for message in store.list_pending_to(agent)? {
@@ -630,11 +569,8 @@ fn reconcile_into(
             Event::ReceiverExit
         )
     }) {
-        // B8: a Message written and not confirmed waits for the Agent to be resumed.
         let rebind = (through.0 < at.0).then_some((at.0, 0));
         let keep = Some(rebind);
-        // DCL4: the drops and each sender's one return note commit together, so a crash and
-        // replay find either both or neither; a replay drops nothing and so notes nothing.
         let (dropped, notes) = store.atomically(|store| {
             let dropped = store.drop_all_pending(
                 agent,
@@ -677,8 +613,6 @@ fn reconcile_into(
 const NOTE_IDS: usize = 32;
 const NOTE_CAUSE_BYTES: usize = 512;
 
-/// RN1 RN2: the note body lists at most 32 ids, counts the rest, and cuts the cause at a
-/// character boundary at or before byte 512, so it stays under B1's 8192-byte body limit.
 fn return_note_body(ids: &[u32], name: &str, cause: &str) -> String {
     let list = |ids: &[u32]| {
         ids.iter()
@@ -706,8 +640,6 @@ fn return_note_body(ids: &[u32], name: &str, cause: &str) -> String {
     )
 }
 
-/// DCL4: one pending note from the Daemon to each Agent sender whose Messages `dropped` closed
-/// at `agent`, listing the original ids. The originals keep their identity and are never reset.
 fn return_notes(
     store: &mut Store,
     agent: &str,
@@ -750,9 +682,6 @@ fn return_notes(
 }
 
 impl Messages {
-    /// `to`'s Status, when it names an Agent or a Door; `None` when it names the user.
-    /// `NOT_FOUND` when it names no Actor; `INVALID_PARAMS` when it names a plain
-    /// Workstream, which cannot receive a Message.
     pub(super) async fn resolve_receiver(&self, to: &str) -> Result<Option<RailNode>, Error> {
         if to == Actor::user().id {
             return Ok(None);
@@ -844,7 +773,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(lock(&inbox.batches).len(), 1);
-        // BatchRail rejects every method but rail.tree: no Terminal write or prompt is possible.
     }
 }
 

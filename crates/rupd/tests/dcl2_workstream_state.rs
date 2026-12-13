@@ -1,5 +1,3 @@
-//! DCL2 through a real Daemon and the pinned real `claude` on aimock: an idle Door still
-//! receives a Message while a child works, and the Workstream state reads working.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -117,7 +115,6 @@ async fn dcl2_idle_door_receives_while_child_works() {
         }
     };
     until("child idle", idle(&child_id, 2)).await;
-    // The Door is started after its child, as a reopened Workstream's is.
     user.request("rail.startDoor", json!({"id":door}))
         .await
         .unwrap();
@@ -127,9 +124,6 @@ async fn dcl2_idle_door_receives_while_child_works() {
     })
     .await;
 
-    // The child's idle fact, kept back until the Door started, reaches it as a Door turn of its own:
-    // the Door is at rest once every Message to it is delivered (the receipt is the turn's start)
-    // and its Kind is idle again.
     let mut tick = tokio::time::interval(Duration::from_millis(10));
     tokio::time::timeout(BOUND, async {
         loop {
@@ -148,7 +142,6 @@ async fn dcl2_idle_door_receives_while_child_works() {
     .await
     .expect("the Door at rest after its start Messages");
 
-    // The child's turn begins and does not end.
     user.request(
         "agent.signal",
         json!({"id":child_id,"attempt":attempt,"payload":{"hook_event_name":"UserPromptSubmit","prompt":"go"}}),
@@ -187,7 +180,6 @@ async fn dcl2_idle_door_receives_while_child_works() {
         "delivery did not wait for the child"
     );
 
-    // A native permission prompt of the child makes the Workstream needs-you.
     user.request(
         "agent.signal",
         json!({"id":child_id,"attempt":attempt,"payload":{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"}}}),

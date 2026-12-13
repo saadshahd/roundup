@@ -1,4 +1,3 @@
-//! U7191h: the Restart hold's TLA+ model, checked with everystate over every order of its faults.
 use std::path::Path;
 use std::process::Command;
 

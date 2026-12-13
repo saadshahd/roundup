@@ -131,8 +131,6 @@ async fn a35_retirement_failure_retries_keep_protection_and_completed_work() {
 
 #[test]
 fn a35_retirement_reopen_before_after_removal_and_completion_never_delivers() {
-    // This tests event ordering across runtimes, not elapsed time. Paused time keeps
-    // synchronous SQLite reconciliation under CI load outside the drop hang guard.
     for stage in 0..3 {
         let dir = tempfile::tempdir().unwrap();
         let h = RestartHarness::new(dir.path());
@@ -176,7 +174,6 @@ fn a35_retirement_reopen_before_after_removal_and_completion_never_delivers() {
                 .reserve_retirement("door", "c")
                 .await
                 .unwrap();
-            // Even a stale Rail entry and Idle after reopen cannot make archived records eligible.
             if stage == 0 {
                 recovered.next();
                 assert!(
@@ -193,8 +190,6 @@ fn a35_retirement_reopen_before_after_removal_and_completion_never_delivers() {
             }
             recovered.status("2", "3", Kind::Idle).await;
             recovered.rail.0.lock().unwrap().retain(|n| n.id != "door");
-            // Overflow forces a lag resync of the missing receiver. Ignored events avoid
-            // queuing a database resync per retained event ahead of the Status fence.
             for _ in 0..=recovered.ctx.bus.capacity() {
                 recovered
                     .ctx
@@ -286,7 +281,6 @@ async fn u7191d_the_retirement_hold_frees_after_a_failure() {
     let dir = tempfile::tempdir().unwrap();
     let h = RestartHarness::new(dir.path());
     h.send(Actor::user(), "door", "first").await;
-    // A retirement whose removal failed leaves the Agent on the Rail and refuses a Restart.
     h.messages.reserve_retirement("door", "c").await.unwrap();
     h.status("1", "2", Kind::Done).await;
     h.rail.0.lock().unwrap()[0] = edit(agent_node("door", Kind::Done), |door| {

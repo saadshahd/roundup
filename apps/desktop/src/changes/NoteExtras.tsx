@@ -4,12 +4,10 @@ import { LABELS } from "./notes";
 import type { FileComparison } from "@contracts/agent/FileComparison";
 import type { Label, LineNote, NoteFormDraft } from "./notes";
 
-/** U7690a, U7690b: a note's label and replacement while it is written: null while unset. */
 export type Extras = { label: Label | null; replacement: string | null };
 
 type Range = Pick<NoteFormDraft, "side" | "start" | "end">;
 
-/** The inclusive lines a range names, as the note retains them. */
 export const sourceOf = (comparison: FileComparison, range: Range) => {
   const content = comparison[range.side];
 
@@ -21,7 +19,6 @@ export const sourceOf = (comparison: FileComparison, range: Range) => {
   return result.slice(Number(range.start) - 1, Number(range.end)).join("\n");
 };
 
-/** What a draft or a saved note holds of them, only when set. */
 export const optionalOf = (extras: Extras) => {
   const picked: Pick<LineNote, "label" | "replacement"> = {};
 
@@ -36,7 +33,6 @@ export const extrasOf = (...from: (Pick<LineNote, "label" | "replacement"> | und
 
 const MOVES = ["side", "start", "end"];
 
-/** A change to the fields: an unedited fill follows the range; the old side has no lines to replace. */
 export const changed = <T extends Range & Extras>(comparison: FileComparison, before: T, change: Partial<T>): T => {
   const after = { ...before, ...change };
 
@@ -47,17 +43,14 @@ export const changed = <T extends Range & Extras>(comparison: FileComparison, be
   return { ...after, replacement: before.replacement === sourceOf(comparison, before) ? sourceOf(comparison, after) : after.replacement };
 };
 
-/** A fill left unchanged is no suggestion. */
 export const suggestionOf = (comparison: FileComparison, fields: Range & Extras) => fields.side === "new" && fields.replacement !== null && fields.replacement !== sourceOf(comparison, fields) ? fields.replacement : null;
 
 export const sameExtras = (left: Extras, right: Extras) => left.label === right.label && left.replacement === right.replacement;
 
-/** U7690a, U7691a: the label group, one toggle per label, for a line note and an item note alike. */
 export const LabelGroup = (props: { label: Label | null; edit: (change: Pick<Extras, "label">) => void }) => <div role="group" aria-label={copy.label} class="note-label">
   <For each={LABELS}>{each => <button type="button" data-button="quiet" aria-pressed={props.label === each ? "true" : "false"} onClick={() => props.edit({ label: props.label === each ? null : each })}>{copy.labels[each]}</button>}</For>
 </div>;
 
-/** U7690a: the label group, then U7690b's button; the field it opens sits under the note's text. */
 export const LabelRow = (props: { fields: Range & Extras; comparison: FileComparison; edit: (change: Partial<Extras>) => void }) => <>
   <LabelGroup label={props.fields.label} edit={props.edit} />
   <Show when={props.fields.side === "new"}><button type="button" data-button="quiet" aria-pressed={props.fields.replacement !== null ? "true" : "false"} onClick={() => props.edit({ replacement: props.fields.replacement === null ? sourceOf(props.comparison, props.fields) : null })}>{copy.suggestChange}</button></Show>

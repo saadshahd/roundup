@@ -7,7 +7,6 @@ import { tabNamed, MODS, absent, at, calls, chooseLens, closeButton, content, co
 
 setUpView();
 
-// U7679: the lens switch, the Overview and the find.
 
 it("u7679c_when_the_open_module_leaves_focus_moves_to_its_neighbour_else_the_overview", async () => {
   let list = MODS;
@@ -22,21 +21,18 @@ it("u7679c_when_the_open_module_leaves_focus_moves_to_its_neighbour_else_the_ove
   press("j");
   await showing("c/x.ts");
 
-  // The last module leaves: its previous neighbour opens.
   list = MODS.slice(1, 2);
   await connected.owned.refresh("a");
   await screen.findByLabelText(copy.fileGone("c", copy.remoteMain));
   await showing("b/x.ts");
   await waitFor(() => expect(treeFocus()).toBe("m:b"));
 
-  // No module is left but a noise file: the lens's empty state opens and focus stays in the view.
   list = [file("yarn.lock")];
   await connected.owned.refresh("a");
   await screen.findByLabelText(copy.fileGone("b", copy.remoteMain));
   await screen.findByRole("region", { name: copy.overview });
   await waitFor(() => expect(region().contains(document.activeElement)).toBe(true));
 
-  // No file is left: focus stays in the view, so Escape still closes it.
   list = [];
   await connected.owned.refresh("a");
   await screen.findByLabelText(copy.noChangesAgainst(copy.remoteMain));
@@ -46,7 +42,6 @@ it("u7679c_when_the_open_module_leaves_focus_moves_to_its_neighbour_else_the_ove
 });
 
 it("u8010c_j_from_the_last_item_wraps_to_the_first_and_never_to_the_overview", async () => {
-  // List order: the modules by name, then the noise rows.
   await landed(() => ({ files: ["c/x.ts", "yarn.lock", "a/x.ts", "b/y.ts"].map(file) }));
   await showing("a/x.ts");
   press("j");
@@ -60,7 +55,6 @@ it("u8010c_j_from_the_last_item_wraps_to_the_first_and_never_to_the_overview", a
   press("k");
   await showing("b/y.ts");
 
-  // The Overview open: J opens the first item and K the last.
   press("h");
   pane();
   press("j");
@@ -70,7 +64,6 @@ it("u8010c_j_from_the_last_item_wraps_to_the_first_and_never_to_the_overview", a
   press("k");
   await showing("c/x.ts");
 
-  // A noise file opens alone: J opens the first item, K the last module.
   await takeNoise("yarn.lock");
   await showing("yarn.lock");
   press("j");
@@ -80,7 +73,6 @@ it("u8010c_j_from_the_last_item_wraps_to_the_first_and_never_to_the_overview", a
   press("k");
   await showing("c/x.ts");
 
-  // A find holds letters: they step the modules shown, wrapping, and with the open item hidden J opens the first and K the last.
   take(moduleRow("b"));
   await showing("b/y.ts");
   press("/");
@@ -110,7 +102,6 @@ it("u7679d_escape_clears_the_find_before_it_closes_the_view", async () => {
   typeIn("tests");
   await waitFor(() => expect(moduleKeys()).toEqual(["m:crates/a", "m:crates/c"]));
 
-  // Esc closes the ? list first, then the find, then the view.
   press("?");
   await screen.findByRole("region", { name: copy.keys });
   press("Escape");
@@ -144,7 +135,6 @@ it("u7679c_reopening_restores_the_open_item_in_the_lens_last_used", async () => 
   scrolled();
   const kept = scrolledTo(scroller());
 
-  // Closing returns focus to the Rail icon; reopening restores the lens, the module, its scroll and line, with focus in the list.
   fireEvent.click(closeButton());
   await gone(() => screen.queryByRole("region", { name: copy.changes }));
   await waitFor(() => expect(document.activeElement).toBe(opener));
@@ -155,8 +145,6 @@ it("u7679c_reopening_restores_the_open_item_in_the_lens_last_used", async () => 
   expect(written(scroller())[0]).toBe(kept);
   await waitFor(() => expect(treeFocus()).toBe("m:b"));
 
-  // Another Agent keeps its own place and lens, and this one's are still here when it returns.
-  // U8005b: selecting another Agent closes Changes; its own icon opens the view again.
   fireEvent.click(rowOf("b"));
   await gone(() => screen.queryByRole("region", { name: copy.changes }));
   fireEvent.click(await within(rowOf("b")).findByRole("button", { name: /changed files?/ }));
@@ -170,7 +158,6 @@ it("u7679c_reopening_restores_the_open_item_in_the_lens_last_used", async () => 
   await marks(at("new", 21));
   expect(written(scroller())[0]).toBe(kept);
 
-  // The open module is restored only while it is still listed: else the lens's first item.
   fireEvent.click(closeButton());
   await gone(() => screen.queryByRole("region", { name: copy.changes }));
   list = [file("a/x.ts"), file("c/x.ts")];
@@ -190,10 +177,8 @@ const LENS_FILES = [
   counted("crates/a/generated/g.rs", 9, 9),
 ];
 
-/** One module's logic and a lockfile: the Tests lens lists no module. */
 const SMALL = [counted("crates/a/src/x.rs", 5, 1), counted("pnpm-lock.yaml", 4, 4)];
 
-/** The list's rows in order, each by its key (a file by its path: its key is its module's). */
 const listKeys = () => [...region().querySelectorAll<HTMLElement>(".changes-tree [data-row]")].map(row => row.dataset.row === "file" ? row.dataset.path : row.dataset.key);
 
 const entries = () => [...pane().querySelectorAll<HTMLElement>("[data-entry]")];
@@ -203,7 +188,6 @@ const finder = () => screen.getByRole("textbox", { name: copy.findFile }) as HTM
 
 const typeIn = (letters: string) => fireEvent.input(finder(), { target: { value: letters } });
 
-/** The row or entry says its module's file count and sums. */
 const holds = (row: Element, files: number, added: number, removed: number) => [copy.filesCount(files), copy.addedLines(added), copy.removedLines(removed)].every(part => (row.getAttribute("aria-label") ?? row.textContent)?.includes(part));
 
 const noiseKeys = () => noiseRows().map(row => row.dataset.key);
@@ -228,11 +212,9 @@ it("u7679a_switching_keeps_the_open_item_when_the_lens_lists_it_else_opens_its_f
   await switchedTo(copy.lenses.logic);
   isOpen("crates/b/src/y.rs");
 
-  // Tests lacks the module: its first item opens.
   await chooseLens(copy.lenses.tests);
   await showing("crates/a/tests/x.rs");
 
-  // A noise file is the same diff in every lens.
   await takeNoise("pnpm-lock.yaml");
   await showing("pnpm-lock.yaml");
   await chooseLens(copy.lenses.modules);
@@ -255,7 +237,6 @@ it("u7679a_each_lens_keeps_its_own_place_in_a_module", async () => {
   scrolled();
   const kept = scrolledTo(scroller());
 
-  // Logic and Tests start the module at their own top; none takes another's place.
   await switchedTo(copy.lenses.logic);
   await drawn("crates/a/src/x.rs");
   await marks(at("new", 1), "crates/a/src/x.rs");
@@ -276,7 +257,6 @@ it("u7679a_l_and_shift_l_step_the_lenses_in_switch_order", async () => {
   take(moduleRow("crates/a"));
   await drawn("crates/a/src/x.rs");
 
-  // From the list, then from the diff; both wrap at the ends.
   press("l", moduleRow("crates/a"));
   await waitFor(() => expect(lensNow()).toBe(copy.lenses.logic));
   await drawn("crates/a/src/x.rs");
@@ -310,7 +290,6 @@ it("u7679b_each_lens_lists_its_modules_with_its_own_files_and_counts", async () 
 });
 
 it("u7679b_logic_holds_no_test_or_noise_hunk_and_tests_holds_test_hunks_only", async () => {
-  // A generated file under tests/ is noise, not a test; a binary file belongs to the lens its path says.
   const binary = { ...counted("crates/a/tests/data.bin", 0, 0), counts: null };
 
   await landed(() => ({ files: [counted("crates/a/src/x.rs", 1, 1), counted("crates/a/tests/x.rs", 1, 1), counted("crates/a/tests/generated/g.rs", 1, 1), binary] }));
@@ -340,7 +319,6 @@ it("u7679b_a_jump_to_a_note_the_open_lens_does_not_list_switches_to_modules", as
   await drawn("crates/a/tests/x.rs");
   await saveNote("a test note");
 
-  // Logic lacks crates/a/tests/x.rs: the jump switches to Modules and opens the file there.
   await chooseLens(copy.lenses.logic);
   take(moduleRow("crates/b"));
   await showing("crates/b/src/y.rs");
@@ -360,7 +338,6 @@ it("u8010b_no_list_holds_an_overview_row", async () => {
   await chooseLens(copy.lenses.tests);
   await waitFor(() => expect(listKeys()).toEqual(["m:crates/a", "m:crates/c", ...noise]));
 
-  // Up from the first item stays on it, and a click opens a row's item.
   take(moduleRow("crates/c"));
   await showing("crates/c/tests/z.rs");
   press("ArrowUp", moduleRow("crates/c"));
@@ -405,7 +382,6 @@ it("u7679c_the_overview_lists_the_lenses_modules_with_counts_and_a_lens_with_non
   await waitFor(() => expect(listed()).toEqual(["m:crates/a", "m:crates/b", "m:" + copy.topLevel]));
   expect(holds(there(entries()[0]), 1, 5, 1)).toBe(true);
 
-  // A change with no test says so in Tests.
   cleanup();
   await landed(() => ({ files: SMALL }));
   press("h");
@@ -434,7 +410,6 @@ it("u7679c_each_agent_keeps_its_lens_and_a_new_session_opens_on_modules", async 
   fireEvent.click(await within(rowOf("a")).findByRole("button", { name: copy.changedFiles(LENS_FILES.length) }));
   await waitFor(() => expect(lensNow()).toBe(copy.lenses.tests));
 
-  // Nothing is stored: a new session starts on Modules.
   cleanup();
   await mount();
   expect(lensNow()).toBe(copy.lenses.modules);
@@ -454,13 +429,11 @@ it("u7679d_slash_opens_the_find_and_a_letter_pressed_in_the_list_opens_nothing",
   take(moduleRow("crates/b"));
   await drawn("crates/b/src/y.rs");
 
-  // A letter in the list opens nothing, and the keys of the list still fire.
   press("x", moduleRow("crates/b"));
   absent(() => screen.queryByRole("textbox", { name: copy.findFile }));
   press("k", moduleRow("crates/b"));
   await showing("crates/a/src/x.rs");
 
-  // / opens the field with focus in it, from the list or the diff alike.
   press("/", moduleRow("crates/a"));
   await waitFor(() => expect(document.activeElement).toBe(finder()));
   press("Escape", finder());
@@ -483,7 +456,6 @@ it("u7679d_typed_letters_narrow_the_list_to_the_files_that_match", async () => {
   typeIn("crates/b");
   await waitFor(() => expect(fileRows()).toEqual(["crates/b/src/y.rs"]));
 
-  // A row's label is not searched, and a file is searched in the open lens only.
   typeIn(copy.topLevel);
   await screen.findByText(copy.noFileMatches(copy.topLevel, copy.lenses.modules));
   await chooseLens(copy.lenses.logic);
@@ -585,7 +557,6 @@ it("u7679e_in_the_overview_brackets_do_nothing_and_tab_walks_its_modules", async
   expect(calls(app, "agent.compareFile")).toBe(before);
   expect(app.editorCalls).toEqual([]);
 
-  // The entries follow the list in the tab order, and Shift-Tab from the first goes back to the list.
   const tree = there(region().querySelector(".changes-tree"));
 
   expect(entries().every(each => each.tabIndex === 0 && tree.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);

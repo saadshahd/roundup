@@ -1,6 +1,3 @@
-//! B2, B3, B6, B50 to B52 on a Rail where Workstreams nest `top` > `mid` > `sub`; Agent `c` lives in
-//! `sub`, Agent `d` in `top`. The clock is fake.
-
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use contracts::agent::{NodeKind, StatusEvent};
@@ -109,13 +106,11 @@ impl Hops {
         self.call_as(Actor::user(), "message.get", p).await.unwrap()
     }
 
-    /// The Daemon's clock reads `ms`, and the pushed digests whose window ended by then go out.
     async fn at(&self, ms: i64) {
         self.clock.store(ms, Ordering::SeqCst);
         pushes::flush(&self.messages.inner).await;
     }
 
-    /// `(to, status, reason)` of every Message, by id.
     async fn all(&self) -> Vec<(String, String, Value)> {
         let all = self
             .call_as(Actor::user(), "message.list", json!({}))
@@ -134,7 +129,6 @@ impl Hops {
             .collect()
     }
 
-    /// Announce a Kind change of `id`, as the Agents module does.
     async fn becomes(&self, id: &str, kind: Kind) {
         let status = Status {
             kind,
@@ -173,12 +167,10 @@ impl Hops {
                 status,
             })),
         );
-        // The listener reads the event on its own task.
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
 }
 
-/// Marks `ids` `idle` on the Rail, with no status event.
 fn idle(h: &Hops, ids: &[&str]) {
     for node in h.rail.0.lock().unwrap().iter_mut() {
         if ids.contains(&node.id.as_str()) {
@@ -192,7 +184,6 @@ fn idle(h: &Hops, ids: &[&str]) {
     }
 }
 
-/// Waits for the delivery callback to have typed `n` prompts, then lets a stray one show.
 async fn typed_after(h: &Hops, n: usize) -> usize {
     for _ in 0..100 {
         if h.inbox.typed().len() >= n {
@@ -219,7 +210,6 @@ impl Hops {
         Self::new(dir).attach_inbox().await
     }
 
-    /// The inbox stops standing for the transcript: a receipt is `confirm_inbox`.
     async fn attach_inbox(self) -> (Self, Arc<FakeInbox>) {
         let mut completed = self.messages.inner.completed.subscribe();
         self.inbox.receipt(false);

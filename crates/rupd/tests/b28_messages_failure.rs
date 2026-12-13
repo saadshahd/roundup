@@ -1,4 +1,3 @@
-//! B28 through a real `rupd`: a failed Messages operation is one log line and one `INTERNAL`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

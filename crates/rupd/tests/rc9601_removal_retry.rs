@@ -1,6 +1,3 @@
-//! RC9601a, RC9601b: a removal whose delete fails, then runs again on Retry, through a real
-//! Daemon and a real git whose `worktree remove` fails a set number of times
-//! (`scenarios/removal-retry-same-cause.md`).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -30,8 +27,6 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(ok, "git {args:?}");
 }
 
-/// A repository, and a `bin/git` that fails `worktree remove` while `delete-fails` holds a
-/// positive count, one per call; every other command is the real git.
 fn repository_failing_deletes(times: u32) -> impl FnOnce(&Path) {
     move |dir| {
         git(dir, &["init", "-q", "-b", "main"]);
@@ -118,7 +113,6 @@ async fn remove(run: &Run, id: &str, operation: &str) {
         .unwrap();
 }
 
-/// The causes of `operation`'s failure event, when one comes within `within`.
 async fn failure(
     events: &mut Client,
     operation: &str,

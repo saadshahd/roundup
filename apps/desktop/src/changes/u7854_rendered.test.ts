@@ -22,7 +22,6 @@ const body = (tag: string) => Array.from({ length: 30 }, (_, n) => "  const valu
 
 const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", status: "modified", old: text("o", body("")), new: text("n", body(" + 1")) };
 
-// The owner's case: an Agent in a shared checkout with one untracked, one dotfile and one modified file.
 const OWNER = [file(".claude/rules/git.md", { status: "untracked", counts: { added: 5, removed: 0 } }), file(".oxfmtrc.json", { counts: { added: 5, removed: 1 } }), file("vite.config.ts", { counts: { added: 25, removed: 7 } })];
 
 type Group = { repo: string; checkout: string; branch: string; base: string; files: ChangedFile[] };
@@ -31,7 +30,6 @@ const READY = "!!document.querySelector('diffs-container')?.shadowRoot?.querySel
 
 const said = (words: string) => `document.querySelector('.changes-view')?.textContent.includes(${JSON.stringify(words)})`;
 
-// U7854f: `just capture U7854f` writes each state at 1512 by 950 and at the centre's 388 px minimum, dark and light, over the U26 harness; the design critic judges layout and looks against the approved prototype.
 it("u7854f_the_changes_layout_is_captured_for_the_critic", async () => {
   const directory = captureDir("U7854f");
 
@@ -54,7 +52,6 @@ it("u7854f_the_changes_layout_is_captured_for_the_critic", async () => {
 
   const until = (expression: string) => browser("wait", "--fn", expression);
 
-  /** The Daemon answers with `groups` and each file's comparison; `failing` makes every comparison fail with the raw code the owner met. */
   const serve = (groups: Group[], failing = false) => read(`(() => {
     const groups = ${JSON.stringify(groups)};
     const handlers = window.__fake.app.handlers;
@@ -84,7 +81,6 @@ it("u7854f_the_changes_layout_is_captured_for_the_critic", async () => {
 
   const one = (files: ChangedFile[]): Group[] => [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files }];
 
-  /** The Changes view over `groups`, closed and opened again so each state reads afresh. */
   const opened = async (groups: Group[], failing = false) => {
     await read("(() => { document.querySelector('.changes-view [data-button=\"quiet\"]:last-of-type')?.click(); return true; })()");
     await serve(groups, failing);
@@ -92,7 +88,6 @@ it("u7854f_the_changes_layout_is_captured_for_the_critic", async () => {
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side')");
 
-    // U7679c: the view opens on the Overview and reads no file; a listing that read fails has no module to choose.
     if (!failing) {
       await until("!!document.querySelector('.changes-side [data-row=\"module\"]')");
       await browser("click", '.changes-side [data-row="module"]');
@@ -112,7 +107,6 @@ it("u7854f_the_changes_layout_is_captured_for_the_critic", async () => {
   ];
 
   try {
-    // One session per scheme and width: after `set viewport` this Chrome loads no further page in the session.
     for (const scheme of ["dark", "light"] as const) {
       for (const name of ["wide", "centre"] as const) {
         lane = `${scheme}-${name}`;
@@ -124,7 +118,6 @@ it("u7854f_the_changes_layout_is_captured_for_the_critic", async () => {
         await browser("click", ".changes-icon");
         await until("!!document.querySelector('.changes-view .changes-side')");
 
-        // The width that leaves the view the centre's minimum: the wide window less what the view has over it.
         const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
 
         if (name === "centre") await browser("set", "viewport", String(SIZE.wide - Math.max(0, Math.floor(view) - SIZE.centre)), String(SIZE.height));

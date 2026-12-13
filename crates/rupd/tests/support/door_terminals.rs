@@ -1,4 +1,3 @@
-//! Setup shared by the tests that drive a Door-spawned child Terminal.
 use super::child_run::{BOUND, Run};
 
 use rpc::Client;

@@ -1,8 +1,5 @@
-//! U166b: a native prompt answered in the Terminal settles the Agent idle.
 use super::*;
 
-/// U166b: a Message delivered, the vendor asks natively, the user types `answer` in that Terminal,
-/// and the vendor then makes its `todo_create` call (when `answer` is `y`) and stops.
 async fn u166b_answered(answer: &str) {
     let run = Run::start().await;
     let id = run.note("ship a").await;
@@ -66,13 +63,11 @@ async fn u166b_answered(answer: &str) {
     );
 }
 
-// U166b Yes
 #[tokio::test]
 async fn u166b_yes_settles_idle_with_the_todo() {
     u166b_answered("y").await;
 }
 
-// U166b No
 #[tokio::test]
 async fn u166b_no_settles_idle_without_a_todo() {
     u166b_answered("n").await;

@@ -1,6 +1,3 @@
-//! RC8901h: event-folded digest state, updated in O(1) per Bus event without rebuilding a world
-//! snapshot or scanning unrelated records.
-
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use contracts::agent::{CardAsk, NodeKind, Ordinal, RailNode, StatusEvent};
@@ -9,12 +6,9 @@ use contracts::pad::PadRow;
 use contracts::todo::{Todo, TodoRow};
 use contracts::{Actor, ActorKind, Kind, Status, Touch, Verb};
 
-/// Where a settled note names the child changes it answers.
 const SETTLED_TOKEN: &str = "settlement:";
-/// Where a stop note names the child changes it answers.
 const STOP_TOKEN: &str = "settlement-stop:";
 
-/// The Rail fields a digest, fact or settlement decision reads.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct DigestNode {
     pub id: String,
@@ -25,7 +19,6 @@ pub struct DigestNode {
     pub attempt: Option<Ordinal>,
     pub status_revision: Option<Ordinal>,
     pub terminal_id: Option<String>,
-    /// A8666a: the Card asks the settled note names; not part of what the observer records.
     #[serde(skip)]
     pub card_asks: Vec<CardAsk>,
 }
@@ -72,7 +65,6 @@ impl DigestNode {
     }
 }
 
-/// The fields of one Todo that digest counts and DCL5 end facts depend on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TodoSummary {
     pub done: bool,
@@ -116,7 +108,6 @@ impl From<&TodoRow> for TodoSummary {
     }
 }
 
-/// The fields of one Message that digest entries and DCL5 reports depend on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MessageSummary {
     pub id: u32,
@@ -125,23 +116,18 @@ pub struct MessageSummary {
     pub body: String,
 }
 
-/// One live Pad's timestamp and the Actors that wrote it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PadSummary {
     pub updated_at: i64,
     pub writers: BTreeSet<String>,
 }
 
-/// Which Agents a Todo event touched.
 #[derive(Default, Debug)]
 pub struct TodoDelta {
-    /// Agents whose open created-Todo count changed (digest entries).
     pub digest_children: Vec<String>,
-    /// Agents whose open owned-Todo count changed (DCL5 end facts).
     pub fact_children: Vec<String>,
 }
 
-/// Which children and Doors a structural `rail.changed` touched.
 #[derive(Default, Debug)]
 pub struct RailDelta {
     pub changed_children: Vec<String>,
@@ -149,7 +135,6 @@ pub struct RailDelta {
     pub affected_doors: Vec<String>,
 }
 
-/// All inputs required to seed a [`DigestState`] once at startup or after bus lag.
 pub struct InitialInputs<'a> {
     pub nodes: &'a [RailNode],
     pub todos: &'a [TodoRow],
@@ -163,7 +148,6 @@ pub struct InitialInputs<'a> {
     pub project_key: String,
 }
 
-/// Event-folded digest parts: updated in O(1) by each event, with no world snapshot and no cache.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DigestState {
     nodes: HashMap<String, DigestNode>,
@@ -197,7 +181,6 @@ pub struct DigestState {
 }
 
 impl DigestState {
-    /// Build every part once from initial store reads (startup, bus lag, or fresh comparison).
     pub fn build(inputs: InitialInputs<'_>) -> Self {
         let mut state = Self {
             completed: inputs.completed,
@@ -284,8 +267,6 @@ impl DigestState {
         }
     }
 
-    /// Replace the Rail structure on `rail.changed`, returning only the children and Doors that
-    /// changed and the `(old_parent, child)` pairs that left or moved.
     pub fn replace_rail(&mut self, nodes: Vec<RailNode>) -> RailDelta {
         let old_nodes = std::mem::take(&mut self.nodes);
         let new_nodes: Vec<DigestNode> = nodes.iter().map(DigestNode::from).collect();
@@ -327,7 +308,6 @@ impl DigestState {
                     doors.insert(door);
                 }
             }
-            // A parent that became a Workstream can now receive pushes for existing children.
             if new.kind == NodeKind::Workstream
                 && old_nodes
                     .get(id)
@@ -348,7 +328,6 @@ impl DigestState {
         delta
     }
 
-    /// Fold one `agent.status` event in O(1). Returns `false` when the node is unknown yet.
     pub fn fold_agent_status(&mut self, status: &StatusEvent) -> bool {
         let (was_busy, was_finished, now_busy, now_finished, parent) = {
             let Some(node) = self.nodes.get_mut(&status.id) else {
@@ -392,19 +371,16 @@ impl DigestState {
         true
     }
 
-    /// Fold one `rail.renamed` event in O(1).
     pub fn fold_rail_renamed(&mut self, id: &str, name: &str) {
         if let Some(node) = self.nodes.get_mut(id) {
             node.name = name.to_owned();
         }
     }
 
-    /// Fold one `todo.created`, `todo.updated` or `todo.restored` event in O(1).
     pub fn fold_todo_upsert(&mut self, todo: &Todo) -> TodoDelta {
         self.upsert_todo_summary(todo.id, TodoSummary::from(todo))
     }
 
-    /// Fold one `todo.deleted` event in O(1).
     pub fn fold_todo_delete(&mut self, id: u32) -> TodoDelta {
         let mut delta = TodoDelta::default();
         if let Some(old) = self.todos.remove(&id) {
@@ -458,7 +434,6 @@ impl DigestState {
         }
     }
 
-    /// Fold one Pad's current timestamp and writers in O(writers of this Pad).
     pub fn fold_pad_upsert(
         &mut self,
         name: &str,
@@ -489,7 +464,6 @@ impl DigestState {
         affected
     }
 
-    /// Fold one `pad.deleted` event in O(writers of this Pad).
     pub fn fold_pad_delete(&mut self, name: &str) -> Vec<String> {
         let mut affected = Vec::new();
         if let Some(old) = self.pads.remove(name) {
@@ -513,7 +487,6 @@ impl DigestState {
         }
     }
 
-    /// Fold one `message.sent`, `message.delivered` or `message.dropped` event in O(1).
     pub fn fold_message(&mut self, message: &Message) {
         if message.from.kind == ActorKind::Agent {
             if message.kind == MessageKind::Question {
@@ -659,7 +632,6 @@ impl DigestState {
         self.door_finished_children.contains_key(door)
     }
 
-    /// Every Workstream ancestor of `id`, including `id` itself when it is a Workstream.
     pub fn ancestor_doors(&self, id: &str) -> Vec<String> {
         let mut found = Vec::new();
         let mut at = Some(id);
@@ -677,7 +649,6 @@ impl DigestState {
         found
     }
 
-    /// Every `NodeKind::Agent` descendant below `door`, nested Workstreams included.
     pub fn descendants(&self, door: &str) -> Vec<&DigestNode> {
         let mut found = Vec::new();
         let mut stack = vec![door];
@@ -740,7 +711,6 @@ impl DigestState {
         self.pending_to.get(id)
     }
 
-    /// `(waiting_on_door, told)` for a DCL6 stop note matching `(door, marker)`.
     pub fn stop_note_state(&self, door: &str, marker: &str) -> (bool, bool) {
         let Some(notes) = self.stop_notes.get(&(door.to_owned(), marker.to_owned())) else {
             return (false, false);

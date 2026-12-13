@@ -1,6 +1,5 @@
 use super::*;
 
-// B52(b), B39/B40: rejects losing the in-flight retry identity.
 #[tokio::test]
 async fn b52_question_restart_replays_receipts_once() {
     for acknowledged in [false, true] {
@@ -27,8 +26,6 @@ async fn b52_question_restart_replays_receipts_once() {
     }
 }
 
-// B51(g): rejects bypassing repeat refusal on automatic inbox/Terminal hold release.
-// B50(b,d): rejects treating a Daemon question's authored digest prefix as a foldable note.
 #[tokio::test]
 async fn b50_a_daemon_question_keeps_its_full_body_in_the_inbox() {
     let dir = tempfile::tempdir().unwrap();
@@ -82,7 +79,6 @@ async fn b50_a_daemon_question_keeps_its_full_body_in_the_inbox() {
     );
 }
 
-// B1/B50(b): rejects exempting questions from the open bound because their body resembles a note.
 #[tokio::test]
 async fn b1_daemon_questions_keep_the_open_bound_with_note_prefixes() {
     for prefix in ["[digest]", "[wake]"] {

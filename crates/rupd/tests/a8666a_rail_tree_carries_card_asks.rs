@@ -1,5 +1,3 @@
-//! A8666a through a real Daemon: `rail.tree` carries the asks of the last moo card an Agent's
-//! Stop reply held, and has no field before any card.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -1,5 +1,3 @@
-//! A8535, A8551, SP8684k: a removed Agent's Spool lines leave the Spool; any other refusal, or an Agent the
-//! Rail may not have listed yet, keeps the line.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::Path;
@@ -10,7 +8,6 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 
-/// This test's Daemon's queue: the one its drain at `rupd.sock` beside `root` lists.
 fn queue(root: &Path) -> std::path::PathBuf {
     rpc::spool::queue(root, &root.with_file_name("rupd.sock"))
 }
@@ -22,8 +19,6 @@ fn spool(root: &Path, ids: &[&str]) {
     }
 }
 
-/// A Daemon whose `rail.tree` lists `nodes` (`id`, or `id/kind` for a node with that Status), and that answers each line of an Agent with
-/// `refuse(report)`'s error, or a result for `None`; it records every report it receives.
 fn daemon(
     socket: &Path,
     nodes: Vec<&'static str>,
@@ -100,7 +95,6 @@ async fn a8535b_a_refused_line_other_than_a_removed_agent_stays() {
         assert_eq!(rpc::spool::pending(&queue(&root)).unwrap().len(), 2);
     }
 
-    // No Daemon answers: the lines stay too.
     let dir = tempfile::tempdir().unwrap();
     let (root, socket) = (dir.path().join("rupq"), dir.path().join("rupd.sock"));
     spool(&root, &["a1:7", "a1:8"]);
@@ -113,7 +107,6 @@ async fn a8551a_a_line_for_an_unlisted_live_agent_stays() {
     let dir = tempfile::tempdir().unwrap();
     let (root, socket) = (dir.path().join("rupq"), dir.path().join("rupd.sock"));
     spool(&root, &["c3:4", "c3:5"]);
-    // The Rail lists no node yet, so `not_found` says nothing about the Agent.
     daemon(&socket, vec![], |_| {
         Some(json!({"code": rpc::code::NOT_FOUND, "message": "not found: agent c3"}))
     });
@@ -139,8 +132,6 @@ async fn a8551b_a_line_is_dropped_only_after_the_rail_has_listed() {
     }
 }
 
-/// SP8684k: a late `SessionEnd` for an Agent whose Run ended is sent once, dropped, and never again;
-/// a refusal for an Agent still working stays, to be tried again.
 #[tokio::test]
 async fn sp8684k_a_line_for_an_ended_agent_is_sent_once() {
     let dir = tempfile::tempdir().unwrap();

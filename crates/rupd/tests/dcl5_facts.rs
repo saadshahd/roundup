@@ -1,6 +1,3 @@
-//! DCL5a: the end and stall facts reach the Door through a real Daemon over its socket, with a
-//! fake `claude` that only reads stdin and an injected clock. Each wait is on the stored note, not
-//! on time.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -59,12 +56,10 @@ impl Run {
         node["id"].as_str().unwrap().to_owned()
     }
 
-    /// A Todo event starts one supervisor pass.
     async fn pass(&self) {
         self.call("todo.create", json!({"title":"pass"})).await;
     }
 
-    /// The Daemon's stored notes to the Door that start with `tag`.
     async fn notes(&self, tag: &str) -> Vec<String> {
         self.call("message.list", json!({}))
             .await
@@ -139,7 +134,6 @@ async fn dcl5_end_and_stall_facts_reach_the_door_through_the_daemon() {
     run.call("rail.startDoor", json!({"id":run.door})).await;
     run.signal(&run.door.clone(), "UserPromptSubmit").await;
 
-    // (a) A killed Subagent owning seven open Todos.
     let sub = run.spawn("sub").await;
     let owner = json!({"kind":"agent","id":sub,"parent":run.door});
     for i in 0..7 {
@@ -165,14 +159,12 @@ async fn dcl5_end_and_stall_facts_reach_the_door_through_the_daemon() {
         .count();
     assert_eq!(owned, 7, "owners are unchanged");
 
-    // (b) A working Agent unchanged past the stall limit, and (c) the Door itself.
     let first = run.spawn("idle-one").await;
     run.signal(&first, "UserPromptSubmit").await;
     now.store(STALL_MS + 1, Ordering::SeqCst);
     run.pass().await;
     run.note_naming("[stalled]", "idle-one").await;
     assert_eq!(run.node(&run.door).await["status"]["label"], "stalled");
-    // A later pass, shown to have run by a second Agent's stall, repeats neither fact.
     let second = run.spawn("idle-two").await;
     run.signal(&second, "UserPromptSubmit").await;
     now.store(2 * STALL_MS + 2, Ordering::SeqCst);
