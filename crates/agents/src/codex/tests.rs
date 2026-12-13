@@ -3,6 +3,7 @@ use crate::codex::launch::{Request, hook_hash, launch_with};
 use crate::{AgentAdapter, Folded, Observation, Role, brief};
 use contracts::{Kind, Status};
 use rpc::code;
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -196,6 +197,9 @@ struct Fixture {
     cwd: PathBuf,
     rup: PathBuf,
     bin: PathBuf,
+    data: PathBuf,
+    /// A Codex home with every hooked moo plugin installed, so a launch adds no moo hook.
+    home: PathBuf,
 }
 
 fn fixture() -> Fixture {
@@ -208,17 +212,25 @@ fn fixture() -> Fixture {
         std::fs::write(file, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
+    let home = root.join("codex-home");
+    for name in ["hope", "hunch", "hold"] {
+        std::fs::create_dir_all(home.join("plugins/cache/moo-md").join(name).join("1.0.0"))
+            .unwrap();
+    }
     Fixture {
         _tmp: tmp,
         cwd,
         rup,
         bin,
+        data: root.join("data"),
+        home,
     }
 }
 
 impl Fixture {
     fn request(&self) -> Request<'_> {
         Request {
+            data: &self.data,
             id: "7",
             attempt: "3",
             cwd: &self.cwd,
@@ -234,11 +246,11 @@ impl Fixture {
     }
 
     fn var(&self) -> impl Fn(&str) -> Option<OsString> + use<> {
-        let bin = self.bin.clone();
+        let (bin, home) = (self.bin.clone(), self.home.clone());
         move |name| match name {
             "ROUNDUP_CODEX_BIN" => Some(bin.clone().into()),
             "PATH" => Some("/usr/bin".into()),
-            "CODEX_HOME" => Some("/home/user/.codex".into()),
+            "CODEX_HOME" => Some(home.clone().into()),
             _ => None,
         }
     }
@@ -534,6 +546,73 @@ fn a9254b_codex_hook_reads_only_user_prompt_submit_and_cuts_extra_fields() {
             .changed
             .is_none()
     );
+}
+
+fn root_text(fx: &Fixture) -> String {
+    fx.data
+        .join("agents/7.codex/moo")
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The `-c hooks.<event>=` values of an argv, by event (`hooks.state`, the trust, is no event).
+fn hook_settings(argv: &[String]) -> BTreeMap<&str, &str> {
+    argv.iter()
+        .filter_map(|arg| arg.strip_prefix("hooks.")?.split_once('='))
+        .filter(|(event, _)| *event != "state")
+        .collect()
+}
+
+#[test]
+fn ca2_a_start_without_moo_installed_carries_moos_hooks_once_and_discard_removes_them() {
+    let fx = fixture();
+    let empty = fx.data.join("no-codex-home");
+    let var = |name: &str| {
+        (name == "CODEX_HOME")
+            .then(|| empty.clone().into())
+            .or_else(|| fx.var()(name))
+    };
+    let (argv, env) = launch_with(var, &fx.request()).unwrap();
+    assert_eq!(env["ROUNDUP_MOO_ROOT"], root_text(&fx));
+    let hooks = hook_settings(&argv);
+    assert_eq!(
+        hooks.keys().copied().collect::<Vec<_>>(),
+        ["SessionStart", "Stop", "UserPromptSubmit"]
+    );
+    // roundup's naming hook first, then the moo plugins' own: one `-c` per event.
+    let prompt = hooks["UserPromptSubmit"];
+    assert!(prompt.find(" signal ").unwrap() < prompt.find("hooks/codex/run.sh").unwrap());
+    let root = fx.data.join("agents/7.codex/moo");
+    assert!(
+        !prompt.contains(&fx.data.display().to_string()),
+        "hook text names no Agent path"
+    );
+    for name in ["hope", "hunch", "hold"] {
+        assert!(root.join(name).join("hooks/codex.json").is_file());
+        let export = format!("export PLUGIN_ROOT=\\\"$ROUNDUP_MOO_ROOT/{name}\\\"");
+        assert!(hooks["SessionStart"].contains(&export), "{name}");
+    }
+    assert!(hooks["SessionStart"].contains("hooks/codex/plain.sh"));
+    assert!(fx.data.join("agents/7.codex/data/hope").is_dir());
+    discard(&fx.data, "7").unwrap();
+    assert!(!fx.data.join("agents/7.codex").exists());
+}
+
+#[test]
+fn ca2_a_moo_plugin_installed_in_codex_gets_no_hook_from_roundup() {
+    let fx = fixture();
+    let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    assert_eq!(
+        hook_settings(&argv).keys().copied().collect::<Vec<_>>(),
+        ["UserPromptSubmit"]
+    );
+    assert!(!fx.data.join("agents/7.codex").exists());
+    // One plugin installed, the others not: only that one's hooks are left out.
+    std::fs::remove_dir_all(fx.home.join("plugins/cache/moo-md/hold")).unwrap();
+    let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    let hooks = hook_settings(&argv);
+    assert!(hooks["SessionStart"].contains("hooks/codex/plain.sh"));
+    assert!(!hooks["UserPromptSubmit"].contains("hope"));
 }
 
 #[test]

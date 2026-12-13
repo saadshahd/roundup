@@ -103,8 +103,8 @@ fn q11_every_asset_matches_pinned_provenance_and_source_bytes() {
             }
         }
     }
-    assert_eq!(counts, [155, 49, 9, 312, 4, 19, 15]);
-    assert_eq!(inventory.lines().count(), 571);
+    assert_eq!(counts, [167, 56, 12, 313, 5, 20, 16]);
+    assert_eq!(inventory.lines().count(), 597);
 }
 
 #[test]
