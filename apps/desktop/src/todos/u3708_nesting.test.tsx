@@ -489,7 +489,7 @@ it("dc9841d_a_row_reads_its_choice_from_the_index", () => {
   const rows = [todo(1, { done: false }), todo(2, { blockers: [1], done: false })];
   let retained: DependencyGroupRetention | null = null;
   const project = {};
-  const mount = (observe?: (value: DependencyGroupRetention) => void) => createRoot(dispose => ({ dispose, groups: createDependencyGroups({ project, key: () => "one", loaded: () => true, rows: () => treeRows(rows), playing: () => false, reduced: () => true, shown: () => true, group: () => "one", focusAfterClose: () => {}, observe }) }));
+  const mount = (observe: (value: DependencyGroupRetention) => void = () => {}) => createRoot(dispose => ({ dispose, groups: createDependencyGroups({ project, key: () => "one", loaded: () => true, rows: () => treeRows(rows), playing: () => false, reduced: () => true, shown: () => true, group: () => "one", focusAfterClose: () => {}, observe }) }));
   const first = mount(value => { retained = value; });
   flush();
   first.groups.setExpanded(1, false);

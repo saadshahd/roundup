@@ -29,9 +29,7 @@ const advance = (terminal: Terminal, cols: number, rows: number) => {
   core._bufferService.buffer.x = Math.min(core._bufferService.buffer.x + cols, terminal.cols - 1);
 };
 
-const ELEMENT_CAP = 512;
-
-type Blobs = { acquire: (path: string, owner: string) => Promise<string | null>; release: (owner: string) => void };
+type Blobs = { acquire: (path: string, owner: string) => Promise<string | null>; release: (owner: string) => void; retain: (live: ReadonlySet<string>) => void };
 
 /**
  * WebKit keeps the decoded bitmap of an `asset:` image in its memory cache after the element is gone.
@@ -51,6 +49,19 @@ const blobStore = (): Blobs => {
     }
   };
 
+  const release = (owner: string) => {
+    const path = pathOf.get(owner);
+    const entry = path === undefined ? undefined : byPath.get(path);
+
+    pathOf.delete(owner);
+    entry?.owners.delete(owner);
+
+    if (path === undefined || !entry || entry.owners.size > 0) return;
+
+    byPath.delete(path);
+    void entry.url.then((url) => { if (url) URL.revokeObjectURL(url); });
+  };
+
   return {
     acquire: (path, owner) => {
       const entry = byPath.get(path) ?? { url: fetchUrl(path), owners: new Set<string>() };
@@ -61,18 +72,8 @@ const blobStore = (): Blobs => {
 
       return entry.url;
     },
-    release: (owner) => {
-      const path = pathOf.get(owner);
-      const entry = path === undefined ? undefined : byPath.get(path);
-
-      pathOf.delete(owner);
-      entry?.owners.delete(owner);
-
-      if (path === undefined || !entry || entry.owners.size > 0) return;
-
-      byPath.delete(path);
-      void entry.url.then((url) => { if (url) URL.revokeObjectURL(url); });
-    },
+    release,
+    retain: (live) => { for (const owner of [...pathOf.keys()]) if (!live.has(owner)) release(owner); },
   };
 };
 
@@ -90,19 +91,8 @@ const sizeElement = (image: HTMLImageElement, slice: Slice) => {
 };
 
 /** The element for one slice: the whole picture, offset so the slice's cells show their part. */
-const pictureElement = (slice: Slice, cache: Map<string, HTMLImageElement>, blobs: Blobs): HTMLImageElement => {
-  const cached = cache.get(slice.element);
-  const image = cached && !cached.parentElement?.isConnected ? cached : document.createElement("img");
-
-  if (image === cached) {
-    sizeElement(image, slice);
-
-    return image;
-  }
-
-  if (!cached) cache.set(slice.element, image);
-
-  if (cache.size > ELEMENT_CAP) cache.delete(cache.keys().next().value ?? "");
+const pictureElement = (slice: Slice, blobs: Blobs): HTMLImageElement => {
+  const image = document.createElement("img");
 
   image.alt = "";
   image.draggable = false;
@@ -114,7 +104,7 @@ const pictureElement = (slice: Slice, cache: Map<string, HTMLImageElement>, blob
   image.addEventListener("load", () => { image.style.visibility = ""; });
   // listener-owner: the image lives only inside its decoration's element and goes with it.
   image.addEventListener("error", () => image.remove());
-  void blobs.acquire(slice.path, slice.element).then((url) => { if (url && cache.get(slice.element) === image) image.src = url; });
+  void blobs.acquire(slice.path, slice.element).then((url) => { if (url && image.parentElement) image.src = url; });
 
   return image;
 };
@@ -226,21 +216,14 @@ const fields = (parts: string[]): Map<string, string> => new Map(parts.flatMap((
   return at > 0 ? [[part.slice(0, at), part.slice(at + 1)] as const] : [];
 }));
 
-const extent = (terminal: Terminal, known: Map<string, Known>, id: string): { cols: number; rows: number } | null => {
-  const entry = known.get(id);
+const growExtents = (terminal: Terminal, known: Map<string, Known>, from: number) => {
+  for (const run of runsIn(terminal, from, terminal.buffer.active.length)) {
+    const entry = known.get(run.id);
 
-  if (!entry) return null;
-
-  if (entry.cols === undefined || entry.rows === undefined) {
-    const all = runsIn(terminal, 0, terminal.buffer.active.length).filter(run => run.id === id);
-
-    if (all.length === 0) return null;
-
-    entry.cols = Math.max(...all.map(run => run.col + run.width));
-    entry.rows = Math.max(...all.map(run => run.row + 1));
+    if (!entry) continue;
+    entry.cols = Math.max(entry.cols ?? 0, run.col + run.width);
+    entry.rows = Math.max(entry.rows ?? 0, run.row + 1);
   }
-
-  return { cols: entry.cols, rows: entry.rows };
 };
 
 /** A replay writes in every frame: after BUSY_FRAMES of them in a row the viewport is reconciled once per STREAM_MS, and a picture draws only once its slice stayed in view across two of those reconciles, since pictures that scroll past within one would be drawn and released unseen. */
@@ -295,10 +278,20 @@ export const attachPictures = (terminal: Terminal) => {
   let known = new Map<string, Known>();
   let directs: Direct[] = [];
   let sequence = 0;
-  const elements = new Map<string, HTMLImageElement>();
   const blobs = blobStore();
   const cellSize = cellSizer(terminal);
   const shown = new Map<string, { decoration: IDecoration; marker: IMarker; cover: IDecoration | undefined }>();
+
+  let scanned: IMarker | undefined;
+
+  const reach = () => {
+    const buffer = terminal.buffer.active;
+    const from = scanned && !scanned.isDisposed ? Math.max(0, scanned.line - terminal.rows) : 0;
+
+    growExtents(terminal, known, from);
+    scanned?.dispose();
+    scanned = terminal.registerMarker(buffer.length - 1 - (buffer.baseY + buffer.cursorY));
+  };
 
   const wanted = (): Slice[] => {
     const buffer = terminal.buffer.active;
@@ -306,9 +299,11 @@ export const attachPictures = (terminal: Terminal) => {
     const slices: Slice[] = [];
 
     if (known.size > 0) {
+      reach();
+
       for (const run of runsIn(terminal, top, top + terminal.rows)) {
         const entry = known.get(run.id);
-        const whole = entry && extent(terminal, known, run.id);
+        const whole = entry?.cols !== undefined && entry.rows !== undefined ? { cols: entry.cols, rows: entry.rows } : null;
 
         if (entry && whole) {
           const spill = spillCells(terminal, run);
@@ -349,7 +344,7 @@ export const attachPictures = (terminal: Terminal) => {
       if (element.firstChild) return;
 
       element.classList.add("terminal-picture-cells");
-      element.append(pictureElement(slice, elements, blobs));
+      element.append(pictureElement(slice, blobs));
     });
 
     const cover = slice.spill ? terminal.registerDecoration({ marker, x: slice.x + slice.width, width: slice.spill, height: slice.height, layer: "top" }) : undefined;
@@ -364,18 +359,11 @@ export const attachPictures = (terminal: Terminal) => {
   const release = (key: string) => {
     const entry = shown.get(key);
 
+    entry?.decoration.element?.querySelector("img")?.removeAttribute("src");
     entry?.decoration.dispose();
     entry?.cover?.dispose();
     entry?.marker.dispose();
     shown.delete(key);
-  };
-
-  /** A picture off the viewport keeps only its path: dropping `src` and revoking its blob frees the bitmap the cached element would otherwise hold. */
-  const unload = (element: string, image: HTMLImageElement) => {
-    image.removeAttribute("src");
-    image.remove();
-    elements.delete(element);
-    blobs.release(element);
   };
 
   let inView = new Set<string>();
@@ -390,9 +378,7 @@ export const attachPictures = (terminal: Terminal) => {
 
     for (const [key, slice] of slices) if (!shown.has(key) && (!streaming || seen.has(key))) draw(slice);
 
-    const liveElements = new Set(Array.from(slices.values(), slice => slice.element));
-
-    for (const [element, image] of elements) if (!liveElements.has(element)) unload(element, image);
+    blobs.retain(new Set(Array.from(slices.values(), slice => slice.element)));
   };
 
   const scheduler = streamScheduler(reconcile);
@@ -483,6 +469,8 @@ export const attachPictures = (terminal: Terminal) => {
     setKnown: (pictures: Record<string, string> | null | undefined) => {
       forget(() => false);
       known = new Map(Object.entries(pictures ?? {}).map(([id, path]) => [id, { path }]));
+      scanned?.dispose();
+      scanned = undefined;
       schedule();
     },
     dispose: () => {
@@ -493,7 +481,8 @@ export const attachPictures = (terminal: Terminal) => {
 
       for (const key of [...shown.keys()]) release(key);
 
-      for (const [element, image] of elements) unload(element, image);
+      blobs.retain(new Set());
+      scanned?.dispose();
     },
   };
 };
