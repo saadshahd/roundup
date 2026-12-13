@@ -25,7 +25,6 @@ it("u5959a_rows_project_title_badge_and_subtitle", async () => {
   const { app } = await openTabs({ api: [agent("fix-the-ÉLAN-bug", "needs-you", "question"), agent("😀-party", "error", "failure"), agent("日本語", "working", "running")] }, false, Date.now);
 
   await waitFor(() => expect(labels(app)).toEqual(["Waiting", "Fix the ÉLAN bug", "😀 party", "Open roundup"]));
-  // One open Project: its name and the separator are omitted.
   expect(app.menuBar?.entries.map(entry => [entry.head, entry.state, entry.subtitle])).toEqual([
     [true, undefined, undefined], [undefined, "needs-you", "question"], [undefined, "error", "failure"], [undefined, undefined, undefined],
   ]);

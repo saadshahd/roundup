@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { CurrentPanel } from "@contracts/extension/CurrentPanel";
@@ -79,7 +79,7 @@ it("u8083_the_tone_picks_the_current_wash", async () => {
   await mountChart(panelOf("red"));
   await screen.findByRole("button", { name: "building" });
 
-  expect(document.querySelector('.panel-chart-box[data-state="now"]')?.getAttribute("data-tone")).toBe("red");
+  await waitFor(() => expect(document.querySelector('.panel-chart-box[data-state="now"]')?.getAttribute("data-tone")).toBe("red"));
   expect(document.querySelectorAll(".panel-chart-box[data-tone]")).toHaveLength(1);
 });
 

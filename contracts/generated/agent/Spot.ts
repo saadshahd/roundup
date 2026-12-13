@@ -2,11 +2,6 @@
 
 import type * as agent$SpotPlace from "./SpotPlace";
 import type * as agent$SpotSource from "./SpotSource";
-/**
- *  Lines `path` `start`-`end` that a `source` points at (C7704): a tool gives a `message`, the
- *  repeat scan the `other` place that holds the lines again (C7684). `stale` is true when the
- *  file changed since a tool posted it.
- */
 export type Spot = {
 	source: agent$SpotSource.SpotSource,
 	path: string,

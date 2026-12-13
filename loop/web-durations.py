@@ -8,6 +8,7 @@ run's time swings up to half again, and a file no longer in the tree drops out (
 import json
 import re
 import sys
+from itertools import groupby
 from pathlib import Path
 
 durations = {}
@@ -29,5 +30,6 @@ def mean(seconds):
     return max(1, round(sum(seconds) / len(seconds)))
 
 
-json.dump(dict(sorted({file: mean(printed.get(file, seconds)) for file, seconds in durations.items() if (desktop / file).exists()}.items())), sys.stdout, indent=1)
-print()
+measured = sorted((file, mean(printed.get(file, seconds))) for file, seconds in durations.items() if (desktop / file).exists())
+folders = [', '.join(f'{json.dumps(file)}: {seconds}' for file, seconds in group) for _, group in groupby(measured, key=lambda entry: entry[0].rsplit('/', 1)[0])]
+print('{\n ' + ',\n '.join(folders) + '\n}')
