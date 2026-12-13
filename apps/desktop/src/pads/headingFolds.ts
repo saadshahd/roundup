@@ -48,20 +48,38 @@ export const headingFolds = () => {
     state: {
       init: () => new Set(),
       apply(tr, previous) {
-        const folded = new Set<number>();
+        const change: { pos: number; folded: boolean } | undefined = tr.getMeta(key);
+
+        if (!change && (!tr.docChanged || previous.size === 0)) return previous;
+
+        let folded: Set<number> | undefined;
+        let seen = 0;
 
         for (const pos of previous) {
           const mapped = tr.mapping.mapResult(pos);
+          const keeps = !mapped.deleted && tr.doc.nodeAt(mapped.pos)?.type.name === "heading";
 
-          if (!mapped.deleted && tr.doc.nodeAt(mapped.pos)?.type.name === "heading") folded.add(mapped.pos);
+          if (keeps && mapped.pos === pos && !folded) {
+            seen++;
+            continue;
+          }
+
+          if (!folded) {
+            folded = new Set();
+
+            for (const earlier of previous) {
+              if (folded.size === seen) break;
+              folded.add(earlier);
+            }
+          }
+
+          if (keeps) folded.add(mapped.pos);
         }
 
-        const change: { pos: number; folded: boolean } | undefined = tr.getMeta(key);
+        if (change?.folded && !(folded ?? previous).has(change.pos)) (folded ??= new Set(previous)).add(change.pos);
+        else if (change && !change.folded && (folded ?? previous).has(change.pos)) (folded ??= new Set(previous)).delete(change.pos);
 
-        if (change?.folded) folded.add(change.pos);
-        else if (change) folded.delete(change.pos);
-
-        return folded;
+        return folded ?? previous;
       },
     },
     props: {
