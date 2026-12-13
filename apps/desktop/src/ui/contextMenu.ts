@@ -54,7 +54,7 @@ const groups = [
   ["start", "pick-up", "restart", "call-it-a-day", "normal", "yolo", "hand-off", "stop", "disconnect-phone", "resume"],
   ["complete"],
   ["folder", "editor", "send", "copy-link", "copy"],
-  ["rename", "alerts", "no-phone-access", "clear", "mode-prompt", "assign", "make-yours", "move", "move-up", "move-down", "make-workstream", "save-as-mode"],
+  ["rename", "alerts", "no-phone-access", "clear", "mode-prompt", "assign", "make-yours", "move", "move-up", "move-down", "make-workstream", "save-as-mode", "share"],
   ["add"],
   ["remove", "delete", "close"],
 ];
