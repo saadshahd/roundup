@@ -44,6 +44,18 @@ impl Run {
             .into()
     }
 
+    async fn name(&self, id: &str) -> String {
+        let tree = call(&self.daemon, "rail.tree", Value::Null).await;
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id)
+            .unwrap()["name"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+
     async fn consult(&self) -> String {
         self.spawn(json!({"role":"consult"})).await
     }
@@ -282,6 +294,44 @@ async fn scl9784d_a_reported_job_is_cleared_and_an_unreported_one_is_not_finishe
         refused,
         [(json!(silent), json!("not_finished"))],
         "{result}"
+    );
+}
+
+#[tokio::test]
+async fn scl9919a_a_stopped_job_is_not_in_the_settlement_stop() {
+    let run = Run::start().await;
+    let job = run.job().await;
+    run.stop(&job).await;
+    as_door(&run.daemon, &run.door, "agent.stop", json!({"id": job})).await;
+    run.pass().await;
+    assert!(run.notes("[stopped]").await.is_empty());
+    let result = as_door(
+        &run.daemon,
+        &run.door,
+        "workstream.clear_finished",
+        json!({"id": run.door, "agents": [job]}),
+    )
+    .await;
+    assert_eq!(result["cleared"], json!([]), "{result}");
+    assert_eq!(result["refused"][0]["reason"], "not_finished", "{result}");
+}
+
+#[tokio::test]
+async fn scl9919a_a_resumed_job_is_open_again() {
+    let run = Run::start().await;
+    let job = run.job().await;
+    run.stop(&job).await;
+    as_door(&run.daemon, &run.door, "agent.stop", json!({"id": job})).await;
+    run.pass().await;
+    assert!(run.notes("[stopped]").await.is_empty());
+    as_door(&run.daemon, &run.door, "agent.resume", json!({"id": job})).await;
+    run.stop(&job).await;
+    run.pass().await;
+    let stop = run.notes("[stopped]").await;
+    assert_eq!(stop.len(), 1);
+    assert!(
+        stop[0]["body"].as_str().unwrap().contains(&run.name(&job).await),
+        "{stop:?}"
     );
 }
 
