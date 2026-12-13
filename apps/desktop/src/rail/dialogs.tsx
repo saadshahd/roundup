@@ -3,6 +3,7 @@ import { useConnectedProject } from "../state/connectedProject";
 import type { RailMenuModel } from "./menu/model";
 import { ModePrompt } from "./OpeningPrompt";
 import { SaveAsMode } from "./SaveAsMode";
+import { ShareSheet } from "../share/ShareSheet";
 import { KnockSheet } from "../share/KnockSheet";
 import { OpenShareLink } from "../share/OpenShareLink";
 import { armStartEngine } from "../settings/startEngine";
@@ -17,6 +18,7 @@ export type RailDialog =
   | { kind: "adopt-worktree" }
   | { kind: "opening-prompt"; id: string }
   | { kind: "save-as-mode"; id: string }
+  | { kind: "share"; id: string }
   | { kind: "knock"; id: string; name: string }
   | { kind: "open-share-link" };
 
@@ -40,6 +42,7 @@ export const RailDialogs = (props: { dialog: () => RailDialog | null; close: () 
       case "opening-prompt": return <ModePrompt restart={() => props.menu.restartMode(dialog.id)} id={dialog.id} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
       case "knock": return <KnockSheet workstream={dialog.id} name={dialog.name} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
       case "open-share-link": return <OpenShareLink onClose={props.close} finalFocus={() => null} />;
+      case "share": return <ShareSheet workstream={dialog.id} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
       case "save-as-mode": return <SaveAsMode id={dialog.id} onClose={props.close} finalFocus={() => rowOf(dialog.id)} />;
     }
   };

@@ -9,7 +9,7 @@ import { attachLinkGestures } from "./linkGestures";
 import { terminalTokens, loadDefaultFaces, loadEffectiveFont, remeasure } from "./fonts";
 import { attachNativeMenu } from "./nativeMenu";
 import { paintSelection } from "./selectionPaint";
-import { arabicRuns, atlasTrimmer, loadWebgl, releaseWebgl } from "./renderer";
+import { arabicRuns, atlasTrimmer, leaveWebgl, loadWebgl, releaseWebgl } from "./renderer";
 import type { Renderer, RendererAddon } from "./renderer";
 import { keepSelection } from "./reflowSelection";
 import type { Printed } from "./links";
@@ -89,6 +89,7 @@ export type Emulator = {
   paste(text: string): void;
   /** Moves the emulator into `host` and focuses it unless restoring the Rail. Until `ready` resolves, returns the snapshot grid; afterward returns the fitted size. */
   show(host: HTMLElement, focus?: boolean): Size;
+  park?(): void;
   /** Gives the keyboard back to the emulator. */
   focus(): void;
   blur?(): void;
@@ -709,6 +710,8 @@ export const createXtermEmulators = (
     const loadRenderer = () => {
       if (renderer.kind === "arabic") return;
 
+      if (renderer.kind === "parked") renderer = { kind: "dom" };
+
       if (!webglDenied) {
         renderer = loadWebgl(terminal, createWebgl, console.warn, () => probe?.renderer(false, id));
         webglDenied = renderer.kind !== "webgl";
@@ -762,6 +765,9 @@ export const createXtermEmulators = (
       host.replaceChildren(element);
       focusOnShow = focus;
       open();
+
+      if (renderer.kind === "parked") loadRenderer();
+
       const fitted = size();
 
       if (focusOnShow) terminal.focus();
@@ -826,10 +832,7 @@ export const createXtermEmulators = (
       ready,
       write: (bytes, parsed) => { atlas.wrote(); terminal.write(bytes, () => { probe?.written(bytes, id); parsed?.(); }); },
       setSize: ({ cols, rows }) => {
-        if (opened && renderer.kind === "webgl" && (terminal.cols !== cols || terminal.rows !== rows)) {
-          releaseWebgl(terminal, renderer.addon);
-          renderer = { kind: "dom" };
-        }
+        if (opened && (terminal.cols !== cols || terminal.rows !== rows)) renderer = leaveWebgl(terminal, renderer, "dom");
 
         terminal.resize(cols, rows);
 
@@ -845,6 +848,7 @@ export const createXtermEmulators = (
 
         terminal.options.fontSize = size;
       },
+      park: () => { if (opened) renderer = leaveWebgl(terminal, renderer, "parked"); },
       reset: () => terminal.write("\x1bc"),
       setPictures: pictures.setKnown,
       outputArrived: probe ? (bytes) => probe.arrived(bytes, id) : undefined,

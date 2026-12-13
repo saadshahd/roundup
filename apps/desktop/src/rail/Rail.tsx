@@ -164,8 +164,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const moveAgent = createMove(connected, id => rowElement(id));
 
-  const knownTodos = useTodoList();
-  const knownPads = usePadList();
+  const knownTodos = useTodoList(), knownPads = usePadList();
 
   const menu = createRailMenu({
     app, rail, onFailure: (message, item, details) => failure.show(message, item, "rail", null, false, details ?? null), acknowledge: failure.acknowledge, storage: connected.drafts, queue: connected.queue, phone: connected.phone,
@@ -180,6 +179,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
+        { when: node.kind === "workstream", id: "share", label: copy.shareMenu, run: () => { setDialog({ kind: "share", id: node.id }); } },
         { id: "folder", label: copy.openFolder, run: actions.folder },
         { id: "editor", label: copy.openInEditor, run: actions.editor },
         { when: actions.kind === "workstream", id: "add", label: copy.addMenu, children: [
@@ -193,7 +193,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     feedback: id => copied.get(id),
     known: () => knownTodos.isLoaded() && !knownTodos.failure() && knownPads.loaded() && !knownPads.failure() ? { todos: knownTodos.all(), pads: knownPads.pads() } : null,
   });
-
 
   /** Gates `⌘N` in the chord handler and the add-agent click below, so an open field is never dropped mid-type (U33). */
   const [composing, setComposing] = createSignal(false);
