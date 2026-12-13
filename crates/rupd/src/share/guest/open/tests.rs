@@ -29,6 +29,7 @@ echo '{PUSH}'
             "gh",
             r#"if [ "$2" = user ]; then echo alex; else echo 'ssh-ed25519 AAAAkey'; fi"#,
         ),
+        ..Tools::default()
     }
 }
 

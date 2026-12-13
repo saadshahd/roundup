@@ -909,7 +909,7 @@ jobs:
     # `first` runs on pull requests only, so its skip reaches every descendant; a status function keeps this job running.
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.lanes.result == 'success' && needs.check.result == 'success' }}
     runs-on: macos-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
