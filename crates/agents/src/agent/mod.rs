@@ -3,6 +3,7 @@
 pub(crate) mod fold;
 mod run;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use contracts::agent::Stray;
 pub(crate) use run::{Fold, Run, Slot};
@@ -32,13 +33,43 @@ pub(crate) struct Facts {
     pub(crate) strays: Vec<Stray>,
     /// U3780a: the current or last tool call.
     pub(crate) tool_call: Option<Tracked>,
-    /// U7186a: absolute paths of the files the Agent's file-writing tool calls finished writing,
-    /// the one written last at the end (LH25).
-    pub(crate) edits: Vec<String>,
+    /// U7186a, SCW1: the files the Agent's own tool calls wrote, the last at the end (LH25).
+    edits: Vec<Edit>,
     /// U8041a: the commit HEAD stood at before the Agent's first write in each checkout.
     pub(crate) starts: crate::worktree::Starts,
-    /// OSW1: the listing taken at the `PreToolUse` of the shell or REPL call still running.
-    pub(crate) before: Option<crate::worktree::Before>,
+    /// OSW1, SCW2: the listing and `last_write` when the running shell call started.
+    pub(crate) before: Option<(crate::worktree::Before, u64)>,
+}
+
+struct Edit {
+    path: String,
+    order: u64,
+}
+
+static WRITES: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn last_write() -> u64 {
+    WRITES.load(Ordering::Acquire)
+}
+
+impl Facts {
+    pub(crate) fn record(&mut self, path: String) {
+        let order = WRITES.fetch_add(1, Ordering::AcqRel) + 1;
+        self.edits.retain(|each| each.path != path);
+        self.edits.push(Edit { path, order });
+    }
+
+    pub(crate) fn edits(&self) -> Vec<String> {
+        self.edits.iter().map(|edit| edit.path.clone()).collect()
+    }
+
+    /// SCW1: the paths among this Agent's writes recorded after write `order`.
+    pub(crate) fn written_after(&self, order: u64) -> impl Iterator<Item = &str> {
+        self.edits
+            .iter()
+            .filter(move |edit| edit.order > order)
+            .map(|edit| edit.path.as_str())
+    }
 }
 
 /// `runs` read and written by Slot; a write keeps the entry's facts. The id is parsed here, once

@@ -8,3 +8,8 @@ Plugin payloads recorded 2026-12-09 from isolated real `opencode` 1.16.2 interac
   `chat.message` in the same session.
 
 Only local paths, session/message/part/event ids and zero usage fields are sanitized.
+
+`tool_hooks.json`: the four payloads roundup's plugin piped to `rup signal` from its 2.x tool hooks
+(`ctx.tool.hook("execute.before" | "execute.after")`) in a real `opencode run --standalone` of
+opencode 2.5.1, 2026-12-13, whose prompt asked for a `write`, an `edit` and a `shell` call. Only
+the session folder is sanitized.

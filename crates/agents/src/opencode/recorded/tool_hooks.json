@@ -1,0 +1,30 @@
+[
+  {
+    "type": "tool.execute.after",
+    "tool": "write",
+    "status": "completed",
+    "directory": "/private/tmp/project",
+    "path": "docs/w.md"
+  },
+  {
+    "type": "tool.execute.after",
+    "tool": "edit",
+    "status": "completed",
+    "directory": "/private/tmp/project",
+    "path": "a.txt",
+    "files": [
+      "a.txt"
+    ]
+  },
+  {
+    "type": "tool.execute.before",
+    "tool": "shell",
+    "directory": "/private/tmp/project"
+  },
+  {
+    "type": "tool.execute.after",
+    "tool": "shell",
+    "status": "completed",
+    "directory": "/private/tmp/project"
+  }
+]
