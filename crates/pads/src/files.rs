@@ -35,6 +35,10 @@ fn staged_text(dir: &Path, text: &str) -> io::Result<NamedTempFile> {
     Ok(temp)
 }
 
+pub fn remove(dir: &Path, name: &str) {
+    let _ = std::fs::remove_file(path(dir, name));
+}
+
 /// `None` when the file does not exist.
 pub fn read(dir: &Path, name: &str) -> Result<Option<String>, Error> {
     match std::fs::read_to_string(path(dir, name)) {

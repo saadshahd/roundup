@@ -10,7 +10,6 @@ const load = async () => {
   await wait(`document.querySelectorAll('.app-splitter').length === 2`);
 };
 
-// The separator's `aria-valuetext` holds the width in px; `aria-valuenow` is that width as the percent of the measured root.
 const reports = (px: number) => `(() => {
   const edge = document.querySelector('[aria-label="Resize Rail"]');
   const root = document.querySelector('[data-layout-root]').getBoundingClientRect().width;
@@ -65,7 +64,6 @@ it("u491_drag_preview_end_and_escape", async () => {
   await browser("mouse", "move", "478", "200");
   await browser("mouse", "down");
   await browser("mouse", "move", "0", "200");
-  // U6228: a drag below the minimum collapses the Rail to its 56 px strip.
   await wait(`document.querySelector('[data-layout-panel=rail]').getBoundingClientRect().width === 56`);
   await browser("mouse", "up");
   await wait(`document.querySelector('[aria-label=Ends]').textContent === '2'`);
@@ -92,7 +90,6 @@ it("u7059_pointer_in_a_gap_keeps_the_stack_fanned_out", async () => {
   await load();
   await read(`(() => { for (const id of ['a', 'b', 'c']) window.__providers.toast.show({ id, name: 'Card ' + id, content: 'Body ' + id, duration: Infinity }); })()`);
   await wait(`document.querySelectorAll('.app-toast').length === 3`);
-  // The fixture lacks the Token the group's top offset reads (the window defines it in the App), which leaves the group unplaced.
   await read(`document.documentElement.style.cssText += '--header-height: 24px;'`);
   const rects = `[...document.querySelectorAll('.app-toast')].map((card) => card.getBoundingClientRect()).sort((a, b) => a.top - b.top)`;
   const front = await read<{ x: number, y: number }>(`(() => { const rect = document.querySelector('.app-toast[data-front]').getBoundingClientRect(); return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }; })()`);

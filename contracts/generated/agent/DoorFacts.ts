@@ -12,60 +12,29 @@ import type * as agent$StartAttribution from "./StartAttribution";
 import type * as agent$Stray from "./Stray";
 import type * as agent$ToolCall from "./ToolCall";
 import type * as agent$Worktree from "./Worktree";
-/**  RO5: what an Agent and a Workstream's Door share. */
 export type DoorFacts = {
-	/**  `None` for Terminals. */
 	status: Status.Status | null,
-	/**  Last allocated program attempt; present even after stop or reopen. */
 	attempt: string | null,
-	/**  Status transition within the current Attempt; absent after reopen. */
 	status_revision: string | null,
-	/**  U5483c: only authoritative known-empty final text can permit folding. */
 	final_text?: agent$FinalText.FinalText,
-	/**  The Terminal behind an Agent or Terminal node. */
 	terminal_id: string | null,
-	/**  `None` for a Terminal, or when the Project's `worktrees` setting was off. */
 	worktree: agent$Worktree.Worktree | null,
-	/**
-	 *  A22: true only for an exited Agent or Door with saved conversation data (A21) and no
-	 *  start in flight. `false` for a Terminal.
-	 */
 	can_resume: boolean,
-	/**  U7191b: the Daemon holds a saved conversation (A21) for this Agent or Door, running or exited; Restart resumes it. `false` for a Terminal. */
 	has_conversation: boolean,
-	/**  AF1: the Agent holds a draft report the user may send; the Rail row shows its mark. */
 	feedback_draft: boolean,
-	/**  Permission prompts are off for the last acknowledged Attempt; cleared on reopen. */
 	yolo: boolean,
-	/**  E6: whether the Agent's `rup mcp` has reported to the Daemon. `None` for a Workstream that is no Door, a Terminal, and an Agent with no live Terminal. */
 	channel: agent$Channel.Channel | null,
-	/**  O1: the order of an Agent or a Workstream's Door; `None` for a Terminal. Named `work` because `order` is the position among siblings. */
 	work: agent$Order.Order | null,
-	/**  F5: processes in a Door's Terminal tree that carry a vendor program's name and that the Daemon did not register. Empty for every other node, and for a Door with none. */
 	stray: agent$Stray.Stray[],
-	/**  A36: the Model the Agent runs on; `None` passes none. `None` for a Terminal. */
 	model: string | null,
-	/**  A36: the Effort the Agent runs on; `None` passes none. `None` for a Terminal. */
 	effort: string | null,
-	/**
-	 *  U3802: the Engine the Agent or Door runs on; `None` keeps the current Adapter. `None`
-	 *  for a Terminal.
-	 */
 	engine: string | null,
-	/**  B51: whether the Claude inbox a `note` is written to is usable, from the Agent's latest check; absent before the first check and on a Terminal. */
 	inbox?: agent$Inbox.Inbox,
-	/**  U3780a: the Agent's current or last tool call; absent until its first. */
 	tool_call?: agent$ToolCall.ToolCall,
-	/**  DCL1: why Messages to this Agent, or to a Workstream's Door, have not reached it (`inbox write failed`); absent when none is failing. */
 	unreachable?: string,
-	/**  R8883b: why the Agent's order or last instruction was never written to its session, once its tries are spent; absent when none is undelivered. */
 	undelivered?: string,
-	/**  U6248b: the Agent's turn ended on a Claude service error and roundup resumes it; absent when none does. */
 	resume?: agent$ResumeWait.ResumeWait,
-	/**  A2681a: available conversation parts, only after the Agent's program exits. */
 	overview?: agent$ConversationOverview.ConversationOverview,
-	/**  A5765e: captured foreign source identity, descriptive only; absent for ordinary Add. */
 	start_attribution?: agent$StartAttribution.StartAttribution,
-	/**  U8825a: who ended the Attempt that has ended; absent while it runs or when no end was recorded. */
 	ended_by?: agent$EndedBy.EndedBy,
 };

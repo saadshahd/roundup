@@ -2,11 +2,9 @@
 
 import type * as agent$CompareTarget from "./CompareTarget";
 import type * as agent$OwnedGroupKey from "./OwnedGroupKey";
-/**  `agent.callPaths` params (CP1): without `language` the reply lists the languages. */
 export type CallPathsParams = {
 	id: string,
 	to?: agent$CompareTarget.CompareTarget,
-	/**  U7955a: read the checkout of this owned group instead of the Worktree (see `CompareFileParams`). */
 	group?: agent$OwnedGroupKey.OwnedGroupKey,
 	language?: string,
 };

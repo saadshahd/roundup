@@ -2,24 +2,14 @@
 
 import type * as Status from "../Status";
 export type TerminalInfo = {
-	/**  Original program PID, reported only while the owner verifies it is live. */
 	program_pid?: number,
 	id: string,
-	/**
-	 *  Opaque, non-secret identity of this original Terminal; stable until removal, never reused
-	 *  by another Terminal or Project, including after a Daemon restart. Confers no authority.
-	 */
 	incarnation: string,
 	cwd: string,
-	/**  Latest OSC 0/2 window title, if any. */
 	title: string | null,
-	/**  The basename of `command[0]`, else of `$SHELL`; a bubble's name until the program sets a title (U164). */
 	program: string,
 	running: boolean,
-	/**  `None` while running or when killed by a signal; `-1` when the Daemon could not read the exit status. */
 	exit_code: number | null,
-	/**  The Workstream, Agent or absolute Project folder path whose bubble shows it (X11, X12); `None` for a raw spawn (X1). */
 	owner: string | null,
-	/**  PS8.1: the Terminal's program status (PS7); absent when no program reported one. */
 	status?: Status.Status,
 };

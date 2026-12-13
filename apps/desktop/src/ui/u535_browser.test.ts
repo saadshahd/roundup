@@ -54,7 +54,6 @@ const moves = async () => JSON.parse(await output("Moves")) as unknown[];
 
 const box = (selector: string) => read<{ x: number; y: number; bottom: number }>(`(() => { const rect = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect(); return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2, bottom: rect.bottom }; })()`);
 
-/** Presses the row of `id`, then moves the pointer to the gap below `below` shifted `shift` indents right of where the press began. */
 const dragToGapBelow = async (id: string, below: string, shift: number) => {
   const start = await box(`[data-id="${id}"] span`);
   const target = await box(`[data-id="${below}"]`);

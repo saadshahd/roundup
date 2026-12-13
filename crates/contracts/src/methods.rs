@@ -1,4 +1,3 @@
-//! Typed metadata for the single RPC declarations.
 #[cfg(feature = "export")]
 pub use crate::declarations::METHODS;
 #[cfg(not(feature = "export"))]
@@ -33,7 +32,6 @@ impl ExportedMethod {
     }
 }
 
-/// Why a method's types could not be exported.
 pub type ExportError = Box<dyn std::error::Error + Send + Sync>;
 
 pub(crate) fn typed<P: Type, R: Type>(name: &'static str) -> Result<ExportedMethod, ExportError> {
@@ -84,14 +82,12 @@ fn m<'a>(name: &'a str, params: &'a str, result: &'a str) -> Method<'a> {
     }
 }
 
-/// Every method name the Daemon serves, sorted.
 pub fn method_names() -> Vec<&'static str> {
     let mut names: Vec<_> = METHODS.iter().map(|m| m.name).collect();
     names.sort_unstable();
     names
 }
 
-/// FNV-1a 64 over `parts`, each followed by a zero byte, as 16 hex digits.
 fn fnv1a<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for part in parts {
@@ -103,20 +99,16 @@ fn fnv1a<'a>(parts: impl IntoIterator<Item = &'a str>) -> String {
     format!("{hash:016x}")
 }
 
-/// One method's hash (A38): FNV-1a 64 over its name, params and result. It is the method's own line in `contract.ts`.
 pub fn method_hash(method: &Method) -> String {
     fnv1a([method.name, method.params, method.result])
 }
 
-/// The Contract fingerprint (A38): FNV-1a 64 over each method's name and `method_hash`, in name order.
-/// The App derives it from the hashes `contract.ts` lists with the same function (`contractFingerprint`).
 pub fn fingerprint_of_hashes(entries: &[(&str, &str)]) -> String {
     let mut sorted = entries.to_vec();
     sorted.sort_unstable_by_key(|(name, _)| *name);
     fnv1a(sorted.into_iter().flat_map(|(name, hash)| [name, hash]))
 }
 
-/// The fingerprint of `methods`, in any order.
 pub fn fingerprint_of(methods: &[Method]) -> String {
     let hashes: Vec<String> = methods.iter().map(method_hash).collect();
     let entries: Vec<(&str, &str)> = methods
@@ -127,17 +119,12 @@ pub fn fingerprint_of(methods: &[Method]) -> String {
     fingerprint_of_hashes(&entries)
 }
 
-/// The fingerprint of `METHODS`.
 pub fn fingerprint() -> String {
-    // Rule 7: 11 alternating PR/main samples measured ping p95 at 0.158/0.138 ms (#2549).
-    // METHODS is immutable; hash it once instead of allocating and sorting on every daemon.ping.
     static FINGERPRINT: std::sync::LazyLock<String> =
         std::sync::LazyLock::new(|| fingerprint_of(METHODS));
     FINGERPRINT.clone()
 }
 
-/// Render `methods` as `contracts/generated/contract.ts`: one line per method, in name order, holding that method's hash.
-/// No line depends on any other method, so two changes to the contract merge without a conflict.
 pub fn render_contract_typescript_of(methods: &[Method]) -> String {
     let mut sorted: Vec<&Method> = methods.iter().collect();
     sorted.sort_unstable_by_key(|m| m.name);
@@ -154,13 +141,11 @@ pub fn render_contract_typescript_of(methods: &[Method]) -> String {
     out
 }
 
-/// Render `METHODS` as `contracts/generated/contract.ts`.
 #[cfg(test)]
 fn render_contract_typescript() -> String {
     render_contract_typescript_of(METHODS)
 }
 
-/// Render `METHODS` as `contracts/generated/methods.ts`.
 pub(crate) fn render_typescript(methods: &[ExportedMethod]) -> String {
     let aliases: BTreeSet<_> = methods
         .iter()
@@ -188,7 +173,6 @@ pub(crate) fn render_typescript(methods: &[ExportedMethod]) -> String {
     out
 }
 
-/// Explicit tool policy; absence of a policy is a declaration syntax error.
 #[derive(Clone, Copy, Debug)]
 pub enum McpChoice {
     All,
@@ -196,14 +180,12 @@ pub enum McpChoice {
     None(&'static str),
 }
 
-/// Measured workload membership, or the reason it is outside that workload.
 #[derive(Clone, Copy, Debug)]
 pub enum PerfDisposition {
     Measured(&'static [&'static str]),
     OffPath(&'static str),
 }
 
-/// Consumer metadata authored beside the method, never inferred from its name.
 #[derive(Clone, Copy, Debug)]
 pub struct Metadata {
     pub name: &'static str,
@@ -213,7 +195,6 @@ pub struct Metadata {
 }
 
 impl Metadata {
-    /// The single completeness check for declarations and in-memory fixtures.
     pub fn check(&self) -> Result<(), Error> {
         let missing = match (self.mcp, self.perf) {
             (McpChoice::None(reason), _) if reason.trim().is_empty() => Some("MCP no-tool reason"),
@@ -265,7 +246,6 @@ mod tests {
 
     #[test]
     fn a38_fingerprint_is_pinned_for_the_app_to_derive() {
-        // The App's `contractFingerprint` pins the same literal (`a38_the_app_derives_the_fingerprint_rust_computes`).
         let entries = [("b.two", "0123456789abcdef"), ("a.one", "fedcba9876543210")];
         assert_eq!(fingerprint_of_hashes(&entries), "0595958c4791a090");
     }

@@ -19,20 +19,17 @@ type TabsOptions = {
   onValueChange?: (details: { value: string }) => void;
   activationMode?: "automatic" | "manual";
   orientation?: "horizontal" | "vertical";
-  /** DOM ids of a value's trigger and panel, for callers that address them; the parts link to each other through whatever they are. */
   ids?: { trigger?: (value: string) => string; content?: (value: string) => string };
 };
 
 type Mounting = { lazyMount?: boolean; unmountOnExit?: boolean };
 
-/** What the parts and their callers read: the selected value, and the attributes of a panel the caller draws itself. */
 type TabsApi = { readonly value: string | null; getContentProps: (options: { value: string }) => JSX.HTMLAttributes<HTMLDivElement> };
 
 type TabsState = { primitive: PrimitiveHandle<TabsPrimitive>; options: Accessor<TabsOptions>; api: TabsApi };
 
 const optionKeys = ["value", "defaultValue", "onValueChange", "activationMode", "orientation", "ids"] as const;
 
-/** One Tabs state that any number of `Tabs.RootProvider`s show: the Shelf's triggers and its panels sit in two places of the window. */
 export const useTabs = (options: Accessor<TabsOptions>): TabsState => {
   const primitive = usePrimitive(tabsPrimitive, () => {
     const { value, defaultValue, activationMode, orientation } = options();
@@ -119,7 +116,6 @@ const Trigger = (props: WithClass<ComponentProps<typeof TabsTab>>) => {
   return <TabsTab data-button="quiet" data-value={props.value} id={tabs.options().ids?.trigger?.(props.value)} {...rest} class={["app-tabs-trigger", props.class]} />;
 };
 
-/** A panel mounts on first show and stays (`lazyMount`), only while shown (`unmountOnExit`), or at once (neither). */
 const Content = (props: WithClass<Omit<ComponentProps<typeof TabsPanel>, "keepMounted" | "hiddenUntilFound">>) => {
   const { tabs, mounting } = useContext(PartsContext);
   const visited = createMemo<boolean>((seen) => seen === true || tabs.api.value === props.value);

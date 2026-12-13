@@ -4,10 +4,6 @@ import type * as Actor from "../Actor";
 import type * as agent$InstructionRevision from "../agent/InstructionRevision";
 import type * as deliverable$Deliverable from "../deliverable/Deliverable";
 import type * as message$ReportParams from "./ReportParams";
-/**
- *  Immutable claim, retaining attribution and exact instruction/output identity.
- *  order_revision precedes this exact instruction; it is never the Order at report time.
- */
 export type ResultReport = {
 	order_revision: string | null,
 	report: string,

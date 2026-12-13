@@ -118,7 +118,6 @@ it("u3295b_background_tooltips_stay_closed", async () => {
   setOpen(true);
   await screen.findByRole("dialog");
   fireEvent.pointerEnter(screen.getByRole("button", { name: "Open", hidden: true }), { pointerType: "mouse" });
-  // Observe past the Tooltip's zero-delay scheduled opening without moving focus outside the modal.
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(screen.queryByRole("tooltip")).toBeNull();
 });

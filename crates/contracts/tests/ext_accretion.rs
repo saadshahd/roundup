@@ -1,6 +1,3 @@
-//! EP3: the Extension contract only grows. The generated schema equals the newest snapshot of
-//! `contracts/extension/history/`, and each snapshot extends the one before by the rules of its
-//! direction. A PR that edits an old snapshot is refused in review: this test cannot see it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,9 +13,7 @@ mod ext_accretion {
 
     #[derive(Clone, Copy, PartialEq)]
     enum Direction {
-        /// Extension to roundup: roundup reads, so what an Extension may send only widens.
         ToRoundup,
-        /// Roundup to Extension: old Extensions read, so what they read is never taken away.
         ToExtension,
     }
 
@@ -42,7 +37,6 @@ mod ext_accretion {
         .unwrap()
     }
 
-    /// The snapshot directories, oldest first.
     fn history() -> Vec<PathBuf> {
         let mut dirs: Vec<_> = std::fs::read_dir(root().join("contracts/extension/history"))
             .unwrap()
@@ -61,7 +55,6 @@ mod ext_accretion {
         schema
     }
 
-    /// The schema with `null` taken out of its type: an optional field is a matter of `required`.
     fn without_null(schema: &Value) -> Value {
         let mut schema = schema.clone();
         if let Some(any) = schema["anyOf"].as_array() {
@@ -81,7 +74,6 @@ mod ext_accretion {
         schema
     }
 
-    /// What names one variant of a union: its `const`, or the property that holds one.
     fn variant_key(variant: &Value) -> String {
         if let Some(value) = variant.get("const") {
             return value.to_string();
@@ -201,7 +193,6 @@ mod ext_accretion {
         }
     }
 
-    /// Every way `new` fails to extend `old` in `direction`, each naming the field.
     fn extension_problems(old: &Value, new: &Value, direction: Direction) -> Vec<String> {
         let mut walk = Walk {
             old,

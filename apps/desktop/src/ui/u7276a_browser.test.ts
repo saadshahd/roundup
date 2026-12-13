@@ -6,13 +6,11 @@ beforeAll(openBrowser, 90_000);
 
 afterAll(closeBrowser);
 
-// The Rail row's hover icons cover its name's midpoint, so each press lands near the start of the row's surface.
 const SURFACES = [
   { list: "rail", seed: "tree-40", open: null, surface: '.rail-row[data-id="tokens"] .name' },
   { list: "todos", seed: "tree-40", open: todos, surface: '.todos-tab [data-todo="1"] .todo-row-button' },
 ] as const;
 
-// A Todo row's body is its title button, so U7276b's `u7276b_a_todo_title_button_drags` is this test's Todos row.
 it.each(SURFACES.filter(row => row.list !== "todos"))("u7276a_a_press_on_the_row_body_and_a_move_drags_it ($list)", async ({ seed, open, surface }) => {
   await harness(seed, open, surface);
   await liftAndEscape(surface, await pointIn(surface, 4), 12);

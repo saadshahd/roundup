@@ -21,7 +21,6 @@ const askNative = (app: Pick<App, "ask"> & Partial<Pick<App, "askRemoval">>, que
 
 type Read = { accepted: boolean; suppress?: QuestionKey; each?: "this" | "all" };
 
-/** Asks the native question; a suppressed key answers yes without showing, and a keyed question offers "Don't ask again". It returns the pending answer itself, so the caller settles in the same ticks as a bare ask. */
 const ask = (app: Pick<App, "ask"> & Partial<Pick<App, "askRemoval">>, question: NativeQuestion | RemovalQuestion, key?: QuestionKey): Promise<NativeAnswer | RemovalAnswer> | true => {
   if (key === undefined) return askNative(app, question);
 
@@ -38,12 +37,10 @@ const read = (raw: NativeAnswer | RemovalAnswer, key?: QuestionKey): Read => {
   return key !== undefined && suppressed ? { accepted, suppress: key } : { accepted };
 };
 
-/** A native question owns one request until answered. A request the system cannot show authorizes nothing and is never replayed (U6249d C10): its cause goes to the log and the same question is asked in the App, where the user answers it. */
 export const NativeAlert = (props: {
   app: Pick<App, "ask"> & Partial<Pick<App, "askRemoval">>;
   open: boolean;
   question: NativeQuestion | RemovalQuestion;
-  /** U7157: the question's own key; a suppressed one confirms without showing. A removal question has two confirms, so it carries none. */
   key?: QuestionKey;
   onConfirm: (answer?: RemovalAnswer) => void | Promise<void>;
   onCancel: () => void;
@@ -73,7 +70,6 @@ export const NativeAlert = (props: {
 
       if (mine !== generation || !props.open) return;
 
-      // A changed ownership/consequence warning needs its own affirmative answer.
       const latest = props.question;
 
       if (accepted && (JSON.stringify(question) !== JSON.stringify(latest))) {
@@ -99,12 +95,10 @@ export const NativeAlert = (props: {
       answered();
       pending = false;
 
-      // An answer that opened the next question (a queued close) asks it now that this request is done.
       if (repeat || (mine !== generation && untrack(() => props.open))) void request();
     }
   };
 
-  // A memo: the same open question must not bump the generation and ask the native dialog again.
   const asked = createMemo(() => props.open);
 
   createEffect(asked, open => {

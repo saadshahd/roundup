@@ -2,19 +2,13 @@ import { durationMs, easingOut } from "./reorderMotion";
 import { createEffect, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
 
 export type SlideLifetime = {
-  /** A pointer slide toward the latest destination is running. */
   sliding: Accessor<boolean>;
-  /** The layer is closing by slide: its content stays until the slide settles. */
   exiting: Accessor<boolean>;
-  /** Retarget after changing the destination; observes its CSS animations after the DOM updates. */
   retarget: (open: boolean, animated: boolean) => void;
-  /** Invalidate pending completion on an instant action, Project switch or removal. */
   settle: () => void;
-  /** A retarget will slide: the browser animates and a layer is there to animate; a test DOM does neither. */
   animatable: () => boolean;
 };
 
-/** U3010b: the browser owns completion; only the latest destination may release retained content. */
 export const createSlideLifetime = (elements: Accessor<readonly (HTMLElement | undefined)[]>): SlideLifetime => {
   const [sliding, setSliding] = createSignal(false);
   const [exiting, setExiting] = createSignal(false);
@@ -45,7 +39,6 @@ export const createSlideLifetime = (elements: Accessor<readonly (HTMLElement | u
 
       if (!animated) return;
 
-      // Observe after the destination has reached the browser’s style/animation update.
       frame = requestAnimationFrame(() => {
         if (current !== revision) return;
         const hosts = elements().filter(element => element !== undefined);
@@ -61,13 +54,8 @@ export const createSlideLifetime = (elements: Accessor<readonly (HTMLElement | u
   };
 };
 
-/** The pixels a running reveal still hides on the panel's leading edge. */
 const hiddenLeft = (host: HTMLElement) => parseFloat(getComputedStyle(host).clipPath.match(/inset\(\S+ \S+ \S+ ([\d.]+)px\)/)?.[1] ?? "0");
 
-/**
- * U4458, U3721b: a maximise or restore moves for real. The panel takes its final width at once, and a `clip-path`
- * reveals or hides its leading edge between the two widths; a restore pins the wider box until the reveal ends.
- */
 export const createMaximiseSlide = (element: Accessor<HTMLElement | undefined>, active: Accessor<boolean>) => {
   let slide: Animation | undefined;
 
@@ -85,13 +73,11 @@ export const createMaximiseSlide = (element: Accessor<HTMLElement | undefined>, 
 
   return {
     cancel,
-    /** The width the panel draws now, a running reveal included; read it before the size changes. */
     visibleWidth: () => {
       const host = element();
 
       return host ? host.getBoundingClientRect().width - (slide ? hiddenLeft(host) : 0) : 0;
     },
-    /** Reveal from `before` to the width the panel has now; `key` picks the key duration (U6837a). */
     start: (before: number, key: boolean, settled: () => void = () => {}) => {
       cancel();
       const host = element();

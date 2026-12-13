@@ -3,7 +3,6 @@
 import type * as ci$CiExtension from "./CiExtension";
 import type * as ci$CiPad from "./CiPad";
 import type * as ci$CiTodo from "./CiTodo";
-/**  One step of one Todo, for `rupd --ci --run <run key>`. */
 export type CiPayload = {
 	run_key: string,
 	hold: string,
@@ -14,13 +13,7 @@ export type CiPayload = {
 	extension: ci$CiExtension.CiExtension,
 	settings: { [key in string]: unknown },
 	retries: number,
-	/**  HU13: the user's answer to the question that ended the last step; `None` on a first start. */
 	answer?: string,
-	/**  HU20a: the run this one resumes; `None` on a step that starts fresh. */
 	resume_of?: string,
-	/**
-	 *  HU39b: the branch the Mac's Project was started from, which the runner lands on when the
-	 *  event names no base; `None` from an older rupd.
-	 */
 	base?: string,
 };

@@ -4,14 +4,10 @@ import type * as agent$WorktreeEvidenceState from "./WorktreeEvidenceState";
 import type * as agent$WorktreeRequiredCheck from "./WorktreeRequiredCheck";
 export type WorktreeEvidence = {
 	state: agent$WorktreeEvidenceState.WorktreeEvidenceState,
-	/**  WF8928g: the read is older than the last ask, or names a head the branch has left. */
 	stale: boolean,
-	/**  `host/owner/name`, so two repositories sharing a PR number stay distinct. */
 	repository?: string,
 	head?: string,
 	checks: agent$WorktreeRequiredCheck.WorktreeRequiredCheck[],
-	/**  Seconds since the Unix epoch. */
 	read_at?: number,
-	/**  Changes whenever the repository, PR, head or check set does. */
 	revision?: string,
 };
