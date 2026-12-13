@@ -263,6 +263,65 @@ async fn fop5978f_a_forked_removal_leaves_the_row_removed() {
     assert!(tree.is_dir());
 }
 
+#[tokio::test]
+async fn rrr9952a_a_removed_finished_child_stays_removed() {
+    let folder = Folder::new();
+    let f = folder.open();
+    let ws = f.workstream("team", None).await;
+    f.call("rail.startDoor", json!({"id": ws})).await.unwrap();
+    let child = spawn_under(&f, folder.root.path(), &ws).await;
+    let sibling = spawn_under(&f, folder.root.path(), &ws).await;
+    let attempt = f.attempt(&child).await;
+    f.call(
+        "agent.signal",
+        json!({"id": child, "attempt": attempt, "payload": {
+            "hook_event_name": "SessionStart", "session_id": CONVERSATION, "source": "startup"}}),
+    )
+    .await
+    .unwrap();
+    crate::common::save_transcript_in(&folder.data, "-fixture", CONVERSATION);
+    f.call("agent.stop", json!({"id": child})).await.unwrap();
+    f.until(|t| status_of(t, &child).kind == Kind::Done).await;
+    f.call("rail.remove", json!({"id": child})).await.unwrap();
+
+    let gone = |tree: &[contracts::agent::RailNode]| tree.iter().all(|n| n.id != child);
+    assert!(gone(&f.tree().await));
+    let ended = f
+        .call(
+            "agent.signal",
+            json!({"id": child, "attempt": attempt, "payload": {"hook_event_name": "Stop"}}),
+        )
+        .await;
+    assert!(ended.is_err());
+    assert!(gone(&f.tree().await), "a status write by the ended Agent");
+    let resumed = f.call("agent.resume", json!({"id": child})).await;
+    assert!(resumed.is_err());
+    assert!(gone(&f.tree().await), "a resume");
+    f.call(
+        "rail.move",
+        json!({"id": sibling, "parent": ws, "index": 0}),
+    )
+    .await
+    .unwrap();
+    assert!(gone(&f.tree().await), "a Rail move of a sibling");
+    f.call("agent.stop", json!({"id": ws})).await.unwrap();
+    f.until(|t| status_of(t, &ws).kind == Kind::Done).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(gone(&f.tree().await), "a Door settlement");
+}
+
+async fn spawn_under(f: &Fixture, project: &Path, parent: &str) -> String {
+    let cwd = project.to_string_lossy().into_owned();
+    let node = f
+        .call(
+            "agent.spawn",
+            json!({"cwd": cwd, "prompt": null, "parent": parent}),
+        )
+        .await
+        .unwrap();
+    node["id"].as_str().unwrap().to_owned()
+}
+
 fn folder_in_project(folder: &Folder, project: &Path) -> Fixture {
     let bus = Bus::new();
     let events = bus.subscribe();
