@@ -20,8 +20,8 @@ describe("u357 fold line", () => {
     const fold = rows.find((row) => row.kind === "fold");
     const x = rows.find((row) => row.kind === "node" && row.node.id === "x");
 
-    expect(fold).toMatchObject({ depth: 2, trail: [true, false] });
-    expect(x).toMatchObject({ trail: [true, true] });
+    expect(fold).toMatchObject({ depth: 2, trail: 0b01 });
+    expect(x).toMatchObject({ trail: 0b11 });
   });
 
   it("u357_an_internal_fold_keeps_the_connector_running_to_the_idle_fold_below_it", () => {
@@ -35,7 +35,7 @@ describe("u357 fold line", () => {
     const folds = rows.filter((row) => row.kind === "fold");
     const hidden = rows.find((row) => row.kind === "node" && row.node.id === "hid");
 
-    expect(folds.map((fold) => fold.trail.at(-1))).toEqual([true, false]);
-    expect(hidden).toMatchObject({ trail: [true, false] });
+    expect(folds.map((fold) => (fold.trail >> fold.depth - 1 & 1) === 1)).toEqual([true, false]);
+    expect(hidden).toMatchObject({ trail: 0b01 });
   });
 });

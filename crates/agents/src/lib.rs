@@ -521,6 +521,7 @@ mod clear;
 mod model_wiring;
 mod offshoot;
 mod owners;
+mod rail_move;
 mod rail_view;
 mod registration;
 mod removal;
