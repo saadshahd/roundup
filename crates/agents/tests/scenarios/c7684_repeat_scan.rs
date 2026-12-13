@@ -1,5 +1,3 @@
-//! C7684 `agent.repeatScan` reports where changed lines repeat (`scenarios/repeat-scan.md`).
-
 use std::path::Path;
 use std::time::Duration;
 
@@ -30,7 +28,6 @@ fn commit_all(dir: &Path, message: &str) {
     git(dir, &["commit", "-q", "-m", message]);
 }
 
-/// `count` lines of nine tokens each, told apart by `tag`.
 fn block(tag: &str, count: usize, indent: &str, trail: &str) -> String {
     (0..count)
         .map(|n| format!("{indent}let {tag}_{n} = compute({n}, \"{tag}\");{trail}\n"))
@@ -63,7 +60,6 @@ fn hit(path: &str, start: u32, end: u32, other: &str, o_start: u32, o_end: u32) 
            "other": {"path": other, "start": o_start, "end": o_end}, "stale": false})
 }
 
-/// A project whose Base holds `owned.rs` with a 20-line block at lines 12-31.
 async fn owned() -> (Fixture, String, std::path::PathBuf) {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
     let text = format!(
@@ -101,7 +97,6 @@ async fn c7684a_a_copy_between_two_changed_files_is_reported_from_each() {
         &format!("{}{}", unique("a", 2), block("shared", 10, "", "")),
     );
     write(&path, "b.rs", &block("shared", 10, "  ", ""));
-    // One changed file that holds its block twice, away from the changed lines of a commit.
     write(
         &path,
         "c.rs",
@@ -132,7 +127,6 @@ async fn c7684b_a_hunk_that_repeats_nothing_has_no_hit() {
 #[tokio::test]
 async fn c7684b_a_repeat_under_the_minimum_is_not_reported() {
     let (f, id, path) = owned().await;
-    // 7 lines of the block, and 8 consecutive short lines under 40 tokens, which owned.rs holds.
     write(&path, "seven.rs", &block("owned", 7, "", ""));
     let short: String = (0..8).map(|n| format!("a{n} = b;\n")).collect();
     write(f.dir.path(), "short.rs", &short);
@@ -185,7 +179,6 @@ async fn c7684c_the_scan_changes_no_file_or_ref() {
     assert_eq!(snapshot(&path, f.dir.path()), before);
 }
 
-/// A repo of `count` small untracked files, so a scan has something to read.
 fn fill(path: &Path, count: usize) {
     for n in 0..count {
         write(path, &format!("many/f{n}.txt"), &format!("only line {n}\n"));
@@ -324,7 +317,6 @@ async fn c7684e_no_worktree_and_missing_worktree_fail_as_u2539a_does() {
     );
 }
 
-/// The scan of `dir`'s working tree against its HEAD.
 fn count(dir: &Path) -> usize {
     let worktree = agents::worktree::Worktree {
         path: dir.into(),
@@ -339,9 +331,6 @@ fn count(dir: &Path) -> usize {
     hits.spots.len()
 }
 
-/// C7684f: the dense `tree-40` seed (`apps/desktop/src/perf/fixture.ts`): 40 Agents, each
-/// changing its own file, and four pads of the seed's 30-line text, in a repo whose Base holds
-/// one file per Agent.
 #[test]
 fn c7684f_the_tree_40_fixture_has_at_most_three_hits() {
     let dir = tempfile::tempdir().unwrap();
@@ -376,9 +365,6 @@ fn c7684f_the_tree_40_fixture_has_at_most_three_hits() {
     assert!(hits <= 3, "tree-40 shows {hits} hits");
 }
 
-/// C7684f, run by hand: `MEASURE_REPO=<repo> cargo nextest run -p agents --run-ignored only
-/// c7684f_measure`. Prints the hits of each of the last 50 merged PRs: a checkout of the merge
-/// parent with the PR's merge-base-to-head diff applied.
 #[test]
 #[ignore = "measures the repo named by MEASURE_REPO"]
 fn c7684f_measure_the_last_50_merged_prs() {
@@ -421,7 +407,6 @@ fn c7684f_measure_the_last_50_merged_prs() {
             .status()
             .unwrap();
         if !applied.success() {
-            // The merge parent moved the same lines: take the PR's net change as merged.
             let net = git(&repo, &["diff", "--binary", parents[0], merge]);
             std::fs::write(&patch_file, net).unwrap();
             git(

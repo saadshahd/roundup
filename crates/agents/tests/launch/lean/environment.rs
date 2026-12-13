@@ -1,4 +1,3 @@
-//! LC24, LC26: the launch environment and the settings the user keeps.
 use super::*;
 
 #[test]
@@ -58,7 +57,7 @@ fn lc24_the_launch_adds_only_its_listed_keys() {
         "CLAUDE_CODE_NO_FLICKER",
         "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE",
         "CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL",
-        "", // A15's removed markers: `get_envs` reports a key with no value
+        "",
     ];
     let user = json!({
         "env": {"USER_SECRET": "x", "ANTHROPIC_BASE_URL": "http://proxy.test"},

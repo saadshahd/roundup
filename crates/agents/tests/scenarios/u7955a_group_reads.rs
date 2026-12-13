@@ -1,6 +1,3 @@
-//! U7955a: every read the Changes view makes traces and reads an Agent with no Worktree through its
-//! group (`scenarios/ui-changes-remote-main.md`).
-
 use std::path::{Path, PathBuf};
 
 use rpc::code;
@@ -9,7 +6,6 @@ use serde_json::{Value, json};
 use crate::common::Fixture;
 use crate::u7853a_group_read::{git, key, shared_checkout, write, wrote};
 
-/// The Agent wrote `seed.txt` in the main checkout and `lin.rs` in a linked git worktree.
 async fn writes() -> (Fixture, String, Vec<(Value, PathBuf)>, impl Sized) {
     let (f, id, project, origin) = shared_checkout().await;
     wrote(&f, &id, &write(&project, "seed.txt", "a\nchanged\n")).await;
@@ -54,7 +50,6 @@ fn with_group(id: &str, group: &Value, extra: Value) -> Value {
     params
 }
 
-/// What `method` answers for `group`, and that answer proving the checkout `top` was read.
 async fn proves(f: &Fixture, id: &str, method: &str, group: &Value, top: &Path) {
     let linked = top.ends_with("wt");
     let language = if linked { "rust" } else { "" };

@@ -1,6 +1,3 @@
-//! U8030a: an open wait holds `needs-you` against every other event; U8030c's cases at the
-//! adapter, one table over wait kinds and event kinds.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -20,7 +17,6 @@ fn hook(event: &str, tool: &str) -> Value {
     json!({"hook_event_name": event, "tool_name": tool, "tool_input": {"command": "true"}})
 }
 
-/// Each wait kind: the Signal that opens it and the Signal that is its answer.
 fn waits() -> Vec<(&'static str, Value, Value)> {
     vec![
         (
@@ -47,7 +43,6 @@ fn waits() -> Vec<(&'static str, Value, Value)> {
     ]
 }
 
-/// Each event of U8030a that is not the wait's end.
 fn others() -> Vec<(&'static str, Observation, Option<i64>)> {
     let signal = |payload: Value| Observation::Signal(payload);
     let busy = Process {

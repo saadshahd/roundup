@@ -27,7 +27,6 @@ fn q7_brief_names_each_view_and_its_place() {
     for view in ["a table", "code-shape sketch", "`diff`"] {
         assert!(text.contains(view), "{view}");
     }
-    // #7312: a Todo's body draws every Pad block, so a diagram may live there too.
     assert!(text.contains("lives only in a Pad or a Todo's body, as depth"));
     assert!(text.contains("a table or code-shape sketch and gives that Pad's or Todo's link"));
     assert!(!brief(&s, "7", Role::Scout).contains("lives only in a Pad"));
@@ -53,7 +52,6 @@ fn lines(name: &str) -> Vec<String> {
     fixture(name).lines().map(str::to_owned).collect()
 }
 
-/// Q8 (b), Q12 (a): the facts of fixture `name` missing from `text`.
 fn missing_facts(name: &str, text: &str) -> Vec<String> {
     lines(&format!("{name}.facts"))
         .into_iter()
@@ -174,7 +172,6 @@ fn q11_the_users_output_style_replaces_plain() {
                     .launcher()
                     .prepare(folders(&s.dir), "7", "1", &s.cwd, resume, role)
                     .unwrap();
-                // A source sets the style, so the file leaves it to Claude Code's own loading.
                 let settings = read(Path::new(&argv[2]));
                 assert!(settings.get("outputStyle").is_none(), "{local}");
             }
@@ -281,7 +278,6 @@ fn q5561_pad_guidance_reaches_each_writer() {
                 })
                 .unwrap();
             let text = std::fs::read_to_string(s.dir.join("agents/7.brief.md")).unwrap();
-            // #7312: one rule, in its own section, for Pads, Todo bodies and comments.
             let rule = text
                 .split("## Pads and Todos")
                 .nth(1)

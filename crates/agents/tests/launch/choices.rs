@@ -1,4 +1,3 @@
-//! Permission choices at the Adapter launch seam.
 use super::*;
 use agents::claude_code::LaunchFacts;
 
@@ -51,7 +50,6 @@ fn u3801_a_given_permission_mode_is_passed_to_claude_and_none_passes_nothing() {
         (Some(PermissionMode::Plan), Some("plan")),
         (Some(PermissionMode::Auto), Some("auto")),
     ];
-    // Normal spawn, resume, and the fresh Door launch after a clear.
     for (role, resume) in [
         (Role::Agent, None),
         (Role::Agent, Some("conversation")),

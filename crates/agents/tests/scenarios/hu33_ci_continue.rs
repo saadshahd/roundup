@@ -1,7 +1,3 @@
-//! HU33: with the switch on, Continue here cancels a CI Agent's run, fetches its branch and saved
-//! conversation, and resumes it in a Worktree through `agent.resume` (`scenarios/hum.md`).
-//! The run's cancel and stop ref are HU14's Stop, which the test binds as a counting double.
-
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -44,8 +40,6 @@ impl CiStops for Stops {
     }
 }
 
-/// A Project whose `origin` holds the runner's branch `hum/t1` and the conversation it saved, and
-/// the CI Agent's node.
 fn ci_agent(f: &Fixture) -> (String, tempfile::TempDir) {
     let project = f.dir.path();
     git(project, &["add", "-A"]);
@@ -143,11 +137,8 @@ async fn hu33_the_button_cancels_fetches_and_resumes_in_a_worktree() {
             .into_iter()
             .find(|n| n.id != id && n.worktree().is_some())
             .unwrap();
-        // The Worktree shows before the Attempt does: the start waits until the resume has one.
         for _ in 0..200 {
-            if
-            // The conversation is on the runner's branch only: continuing imports its transcript.
-            f.unprompted_session_start(&resumed.id, SESSION, "resume")
+            if f.unprompted_session_start(&resumed.id, SESSION, "resume")
                 .await
                 .is_ok()
             {

@@ -1,6 +1,3 @@
-//! G10 which worktrees qualify, G11 what adoption never does, G12 nothing deletes an adopted
-//! branch (`scenarios/worktrees.md`).
-
 use std::path::{Path, PathBuf};
 
 use agents::worktree::Git;
@@ -30,7 +27,6 @@ fn commit_file(dir: &Path, name: &str, text: &str) {
     git(dir, &["commit", "-q", "-m", name]);
 }
 
-/// A worktree of the Project outside its folder, on `branch`.
 fn make_worktree(f: &Fixture, home: &Path, branch: &str) -> PathBuf {
     let path = home.join(branch.replace('/', "-"));
     git(
@@ -47,7 +43,6 @@ fn make_worktree(f: &Fixture, home: &Path, branch: &str) -> PathBuf {
     std::fs::canonicalize(path).unwrap()
 }
 
-/// The user's own worktree: branch `feature`, two commits the Base lacks, one untracked file.
 fn dirty_ahead(f: &Fixture, home: &Path) -> PathBuf {
     let path = make_worktree(f, home, "feature");
     commit_file(&path, "one.txt", "1");
@@ -56,7 +51,6 @@ fn dirty_ahead(f: &Fixture, home: &Path) -> PathBuf {
     path
 }
 
-/// Everything adoption must leave as it found it.
 fn snapshot(f: &Fixture, path: &Path) -> [String; 4] {
     [
         git(f.dir.path(), &["for-each-ref"]),
@@ -246,7 +240,6 @@ async fn g12_failed_start_after_adoption_deletes_nothing() {
     let home = tempfile::tempdir().unwrap();
     let path = dirty_ahead(&f, home.path());
     let before = snapshot(&f, &path);
-    // A start that cannot happen: the Project's launcher refuses a parent that is no node.
     let params = json!({"path": path.to_string_lossy(), "branch": "feature", "parent": "999"});
     assert!(f.call("agent.adopt", params).await.is_err());
     assert!(f.tree().await.is_empty());

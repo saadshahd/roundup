@@ -1,5 +1,3 @@
-//! RB8811: resume follows the branch an Agent's folder is on (`scenarios/resume-folder-branch.md`).
-
 use std::path::Path;
 use std::sync::Arc;
 

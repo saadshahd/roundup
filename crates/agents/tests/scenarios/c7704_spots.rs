@@ -1,5 +1,3 @@
-//! C7704 `agent.postSpots` and `agent.spots` (`scenarios/spots.md`).
-
 use std::path::{Path, PathBuf};
 
 use agents::worktree::Git;
@@ -30,7 +28,6 @@ fn write(dir: &Path, name: &str, text: &str) -> PathBuf {
 
 const NINE: &str = "1\n2\n3\n4\n5\n6\n7\n8\n9\n";
 
-/// A project with Worktrees on and one Agent in its own, holding `src/a.rs` and `src/b.rs`.
 async fn worktree() -> (Fixture, String, PathBuf) {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
     f.call("project.setWorktrees", json!({"on": true, "check": null}))
