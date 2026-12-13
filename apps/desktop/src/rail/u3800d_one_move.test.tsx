@@ -153,3 +153,26 @@ it("u3800d_a_redraw_that_shows_a_row_fewer_rebuilds_the_items_at_once", async ()
   expect(kept).toEqual([true, false]);
   dispose();
 });
+
+it("dc9841e_a_topology_change_bumps_the_version_and_a_move_in_place_does_not", async () => {
+  const nodes = tree40();
+  const app = createFakeApp();
+  app.handlers["rail.tree"] = () => structuredClone(nodes);
+  const [now, setClock] = createSignal(NOW);
+  const clock = createRoot(() => createMemo(now));
+  const connected = await connectProject(app, { path: "/p", name: "p" }, () => true, clock);
+  const { tree, dispose } = createRoot(dispose => ({ tree: createRailTree(connected, () => new Set(), () => undefined), dispose }));
+  const items = tree.items();
+
+  setClock(NOW + 1000);
+  flush();
+  expect(tree.items()).toBe(items);
+
+  nodes.splice(nodes.findIndex(node => node.id === "F7"), 1);
+  app.emit({ actor: { kind: "user", id: "you", parent: null }, name: "rail.changed" });
+  await connected.rail.settled();
+  await settled();
+  expect(tree.items()).not.toBe(items);
+  expect(itemValues(tree.items())).not.toContain("F7");
+  dispose();
+});

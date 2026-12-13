@@ -18,6 +18,7 @@ import { startRealDaemon, type StartedDaemon } from "../testing/realDaemonFixtur
 import { RpcError } from "../app/seam";
 import { padHandlers } from "../testing/stores";
 import { openPad } from "./padsFixture";
+import { PadCentre } from "./PadCentre";
 
 // Keep the real Daemon: restore receipts and incarnation authority cannot be proved by the fake alone.
 let real: StartedDaemon;
@@ -44,7 +45,7 @@ it.each(["fake", "real"])("u3787a_generated_contract_restores_without_submitting
     const receipt = await app.rpc("pad.getDeletion", { operation: request.operation });
     const restored = await app.rpc("pad.restore", { project: receipt.project, operation: receipt.operation });
     expect(restored.pad).toEqual(pad);
-    render(() => <ToastHost><ConnectedProjectContext value={connected}><DrawerHost drawer={connected.drawer} reducedMotion={() => true} /></ConnectedProjectContext></ToastHost>);
+    render(() => <ToastHost><ConnectedProjectContext value={connected}><DrawerHost drawer={connected.drawer} reducedMotion={() => true} /><PadCentre /></ConnectedProjectContext></ToastHost>);
     await openPad(pad.name, { connected, pads: [restored.pad] });
     expect(connected.drafts.list().find(item => item.revision === draft.revision)).toMatchObject({ destination, value: { source: text, originalName: "notes" } });
     expect(await app.rpc("pad.read", { name: "notes" })).toEqual(pad);
@@ -445,7 +446,7 @@ it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-tod
   if (kind.startsWith("drawer-")) {
     fireEvent.keyDown(row, { key: "Enter", code: "Enter" });
     flush();
-    const panel = screen.getByLabelText("Drawer", { selector: "aside" });
+    const panel = isPad ? await screen.findByRole("region", { name }) : screen.getByLabelText("Drawer", { selector: "aside" });
     const button = await within(panel).findByRole("button", { name: isPad ? "Delete" : "More actions" });
     button.focus(); fireEvent.click(button);
 
@@ -485,7 +486,8 @@ it.each(["todos", "pads", "shelf-todos", "shelf-pads", "clear-done", "drawer-tod
     const restoredRow = isPad ? (await screen.findByText(name, { selector: ".pad-name .shelf-title" })).closest<HTMLElement>(".pad-name")! : await screen.findByLabelText(new RegExp(`^(?:Idle|Blocked|Done) #${todo!.id} `));
     restoredRow.focus();
     fireEvent.keyDown(restoredRow, { key: "Enter", code: "Enter" });
-    const button = await within(screen.getByLabelText("Drawer", { selector: "aside" })).findByRole("button", { name: isPad ? "Delete" : "More actions" });
+    const panel = isPad ? await screen.findByRole("region", { name }) : screen.getByLabelText("Drawer", { selector: "aside" });
+    const button = await within(panel).findByRole("button", { name: isPad ? "Delete" : "More actions" });
     button.focus();
   }
 

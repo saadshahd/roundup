@@ -18,6 +18,8 @@ export const sections: { id: RailSection; label: string; icon: typeof KIND_ICON[
   { id: "agents", label: copy.agentsHead, icon: KIND_ICON.agent },
 ];
 
+type Built = { basis: object; items: TreeItemData[]; shown: ReadonlySet<string> };
+
 export const sameList = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((each, at) => each === b[at]);
 
 /** A copy a pending change made of a node it did not change is the node: equal field by field. */
@@ -108,9 +110,6 @@ export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<R
     return sectionRows().flatMap(section => section.rows).map(row => stable(before, row));
   });
 
-  const signatures = new WeakMap<object, string>();
-  const shown = new WeakMap<object, ReadonlySet<string>>();
-
   // Solid 2's `createDeferred` lags only an async answer; a sync source it serves at once, so the task's wait is a debounce.
   const [lagging, setLagging] = createSignal(untrack(topology));
   const catchUp = debounce((next: ReturnType<typeof topology>) => setLagging(next), 0);
@@ -129,52 +128,51 @@ export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<R
   const showing = (): ReadonlySet<string> => new Set([...presentSections().map(section => `section:${section.id}`), ...rows().map(row => row.kind === "node" ? row.node.id : row.key)]);
 
   /** A redraw that shows the very rows `previous` was last drawn with, in any order, puts its rebuild off a task, unless a key press asked for it first. */
-  const putOff = (previous: TreeItemData[] | undefined, live: ReadonlySet<string>): previous is TreeItemData[] => {
-    const drawn = previous && shown.get(previous);
+  const putOff = (previous: Built, live: ReadonlySet<string>): boolean => {
+    const drawn = previous.shown;
 
-    if (!drawn || lagging() === topology() || keyed() === topology()) return false;
+    if (lagging() === topology() || keyed() === topology()) return false;
 
     return drawn.size === live.size && [...live].every(value => drawn.has(value));
   };
 
-  /**
-   * Section items share the tree's keyboard walk and add one semantic level above their rows.
-   * U3800g: a move shows the same rows in a new order, so the items are rebuilt a task after the redraw: the tree's shape for every row is the larger part of that redraw.
-   * A redraw that shows a row more or a row fewer, as an add, a removal or a fold that opens or closes does, is built at once, and so is the tree a key press finds (`settleItems`).
-   * A move that leaves the tree's signature as it was keeps the items, so the tree does not recompute its shape.
-   */
-  const items = createMemo<TreeItemData[]>(previous => {
-    const live = showing();
-
-    if (putOff(previous, live)) return previous;
-
-    const allUnfolded = new Set([...topology().index.keys()].flatMap(id => [id, `internal:${id}`]));
+  const basis = createMemo(() => {
     const selected = rail.selected();
     const chosen = selected === null ? undefined : topology().nodes[topology().index.get(selected) ?? -1];
     const parent = chosen?.parent == null ? undefined : topology().nodes[topology().index.get(chosen.parent) ?? -1];
     const foldId = chosen && parent ? foldIdOf(chosen, parent.id, { collapsed: collapsed(), unfolded: unfolded(), now: now() }) : null;
 
-    // U6238a: a closed fold lifts the selected Agent, so the items hold it beside its siblings, as the rows do.
-    if (foldId !== null && !unfolded().has(foldId)) allUnfolded.delete(foldId);
+    return { topology: topology(), selected, closedFold: foldId !== null && !unfolded().has(foldId) ? foldId : null };
+  }, { equals: (a, b) => a.topology === b.topology && a.selected === b.selected && a.closedFold === b.closedFold });
 
-    const next = presentSections().map(section => ({
+  /**
+   * Section items share the tree's keyboard walk and add one semantic level above their rows.
+   * U3800g: a move shows the same rows in a new order, so the items are rebuilt a task after the redraw: the tree's basis for every row is the larger part of that redraw.
+   * A redraw that shows a row more or a row fewer, as an add, a removal or a fold that opens or closes does, is built at once, and so is the tree a key press finds (`settleItems`).
+   * A redraw that leaves the basis as it was keeps the items, so the tree does not recompute its basis.
+   */
+  const built = createMemo<Built>(previous => {
+    const live = showing();
+
+    if (previous && putOff(previous, live)) return previous;
+    const current = basis();
+
+    if (previous?.basis === current) return { ...previous, shown: live };
+
+    const allUnfolded = new Set([...current.topology.index.keys()].flatMap(id => [id, `internal:${id}`]));
+
+    // U6238a: a closed fold lifts the selected Agent, so the items hold it beside its siblings, as the rows do.
+    if (current.closedFold !== null) allUnfolded.delete(current.closedFold);
+
+    const items = presentSections().map(section => ({
       value: `section:${section.id}`, label: section.label,
-      children: railItems(layoutRail(topology(), { collapsed: new Set(), unfolded: allUnfolded, now: now(), selected }, section.id)),
+      children: railItems(layoutRail(current.topology, { collapsed: new Set(), unfolded: allUnfolded, now: untrack(now), selected: current.selected }, section.id)),
     }));
 
-    const signature = JSON.stringify(next);
-
-    if (previous && signatures.get(previous) === signature) {
-      shown.set(previous, live);
-
-      return previous;
-    }
-
-    signatures.set(next, signature);
-    shown.set(next, live);
-
-    return next;
+    return { basis: current, items, shown: live };
   });
+
+  const items = createMemo(() => built().items);
 
   const branches = createMemo<ReadonlySet<string>>(() => new Set(branchesOf(items())));
 

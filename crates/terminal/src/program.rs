@@ -11,8 +11,8 @@ impl Terminals {
                 .program_ends
                 .locked("terminal program ends lock")
                 .ok()?
-                .get(&number)
-                .cloned()
+                .get(number as usize)?
+                .clone()
         });
         let Some(mut ended) = ended else {
             return;

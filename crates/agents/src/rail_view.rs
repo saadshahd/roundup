@@ -768,11 +768,16 @@ impl Agents {
         if ctx.actor.id != id {
             // A4452d: a changed Order reaches the target's inbox, never its Terminal.
             let shared = Arc::clone(&self.shared);
-            let text = order::steer(&order, None);
+            let mut text = order::steer(&order, None);
+            let mut delivery = None;
             if let Some(attempt) = node.attempt() {
                 let mut rail = shared.rail();
-                if let Some(revision) = rail.order_revision(crate::rail::agent_id(&id)?)? {
-                    rail.prepare_instruction(&revision, attempt.as_str(), &text, false)?;
+                let agent = crate::rail::agent_id(&id)?;
+                if let Some(revision) = rail.order_revision(agent)? {
+                    let (prepared, kept) =
+                        rail.prepare_hinted(agent, &revision, attempt.as_str(), &text, false)?;
+                    delivery = Some(prepared);
+                    text = kept;
                 }
             }
             // User orders use the same physical-delivery admission as user Messages:
@@ -783,6 +788,11 @@ impl Agents {
                 Actor::daemon()
             };
             let sent = shared.coordinate(from, &id, None, text).await;
+            if let (Ok(()), Some(delivery)) = (&sent, &delivery) {
+                shared
+                    .rail()
+                    .instruction_state(delivery, contracts::agent::InstructionState::Submitted)?;
+            }
             if let Err(err) = sent {
                 if ctx.actor.kind == ActorKind::Agent {
                     let mut error = RpcError::from(PromptError::from(err));

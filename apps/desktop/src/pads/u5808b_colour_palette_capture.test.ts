@@ -45,8 +45,8 @@ it("u5808b_colour_palette_capture", { retry: 0, timeout: 180000 }, async () => {
   await editWalk(browser);
   await settle();
   await browser("wait", 'button[aria-label="Text colour"]');
-  await browser("click", ".drawer .ProseMirror");
-  await evaluate(`(() => { const text = document.querySelector('.drawer .ProseMirror strong').firstChild; window.getSelection().setBaseAndExtent(text, 0, text, 4); return true; })()`);
+  await browser("click", ".pad-centre .ProseMirror");
+  await evaluate(`(() => { const text = document.querySelector('.pad-centre .ProseMirror strong').firstChild; window.getSelection().setBaseAndExtent(text, 0, text, 4); return true; })()`);
   await browser("wait", "--fn", "window.getSelection().toString() === 'word'");
   await evaluate(`window.__colourTrigger = document.querySelector('${triggerSelector}'); true`);
 
@@ -60,7 +60,7 @@ it("u5808b_colour_palette_capture", { retry: 0, timeout: 180000 }, async () => {
       const trigger = document.querySelector('${triggerSelector}');
       const menu = document.querySelector('.pad-colour-menu');
       const style = getComputedStyle(menu);
-      const body = document.querySelector('.drawer .pad-editor');
+      const body = document.querySelector('.pad-centre .pad-editor');
       return { checks: window.__checks(), triggerId: trigger.id, labelledby: menu.getAttribute('aria-labelledby'), controls: trigger.getAttribute('aria-controls'), menuId: menu.id, sameTrigger: trigger === window.__colourTrigger, trigger: trigger.getBoundingClientRect().toJSON(), menu: menu.getBoundingClientRect().toJSON(), placement: menu.dataset.side + '-' + menu.dataset.align, effectiveOffset: menu.getBoundingClientRect().top - trigger.getBoundingClientRect().bottom, offsetSource: "measured: the menu's top edge minus the trigger's bottom edge", transformOrigin: style.getPropertyValue('--transform-origin'), transform: style.transform, menuStyle: menu.getAttribute('style'), scroll: { top: body.scrollTop, height: body.clientHeight, total: body.scrollHeight }, recovery: document.querySelector('.app-toast [role=alert]')?.textContent ?? null };
     })()`);
 
@@ -74,21 +74,21 @@ it("u5808b_colour_palette_capture", { retry: 0, timeout: 180000 }, async () => {
   };
 
   for (const [name, input] of [["keyboard", "Enter"], ["reopen", "Enter"], ["space", "Space"], ["pointer", "pointer"]]) await opening(name!, input!);
-  await evaluate(`(() => { const body = document.querySelector('.drawer .pad-editor'); body.scrollTop = body.clientHeight; return true; })()`);
+  await evaluate(`(() => { const body = document.querySelector('.pad-centre .pad-editor'); body.scrollTop = body.clientHeight; return true; })()`);
   await settle();
   await opening("scrolled-keyboard", "Enter");
   await opening("scrolled-pointer", "pointer");
   expect(await evaluate("window.__fake.app.calls.filter(call => call.method === 'pad.write').length")).toBe(0);
 
-  await evaluate("document.querySelector('.drawer .pad-editor').scrollTop = 0; true");
+  await evaluate("document.querySelector('.pad-centre .pad-editor').scrollTop = 0; true");
   await settle();
-  await browser("click", ".drawer .ProseMirror p:nth-of-type(3)");
+  await browser("click", ".pad-centre .ProseMirror p:nth-of-type(3)");
   await browser("press", "Home");
   await evaluate("window.__fake.failNext(-32000, 'Pad save rejected: disk is full. Free space and retry.', 'pad.write'); true");
   await browser("keyboard", "type", "Retained review draft ");
   await browser("click", ".pad-head-name");
   await browser("wait", "--fn", "document.querySelector('.app-toast [role=alert]')?.textContent.includes('Free space and retry.')");
-  await evaluate("document.querySelector('.drawer .pad-editor').scrollTop = 0; true");
+  await evaluate("document.querySelector('.pad-centre .pad-editor').scrollTop = 0; true");
   await settle();
   const writes = await evaluate("window.__fake.app.calls.filter(call => call.method === 'pad.write').length");
   await opening("rejected-save", "Enter");
