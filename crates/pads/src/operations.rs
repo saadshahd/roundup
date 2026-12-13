@@ -76,6 +76,7 @@ impl Pads {
             written_by: None,
             current: None,
             need: None,
+            kept: false,
         };
         let store = self.store()?;
         let pad = store.atomically(|_tx| {

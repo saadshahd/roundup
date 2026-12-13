@@ -71,6 +71,22 @@ impl Reader {
         self
     }
 
+    /// PA10: the Pads of the settled Workstream `door` that leave, and how many stay kept.
+    pub(crate) fn settle_pads(&self, door: &str, at: i64) -> Option<pads::Settled> {
+        let ctx = Ctx {
+            actor: Actor::user(),
+            bus: self.bus.clone(),
+            touches: Arc::clone(&self.touches),
+        };
+        match self.pads.as_ref()?.settle(&ctx, door, at) {
+            Ok(settled) => Some(settled),
+            Err(err) => {
+                log::warn!("Pads of {door} not cleared: {err}");
+                None
+            }
+        }
+    }
+
     pub(crate) fn agents(&self) -> Option<&Arc<agents::Agents>> {
         self.agents.as_ref()
     }
@@ -710,6 +726,7 @@ mod tests {
                 visibility: contracts::agent::RailVisibility::Shown,
                 creator: contracts::Actor::user(),
                 need: None,
+                kept: false,
             }]),
             list_calls: AtomicUsize::new(0),
         });

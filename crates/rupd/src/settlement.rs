@@ -326,7 +326,12 @@ pub(crate) async fn settle_doors(
                         log::warn!("settlement of {door} not stored: {err}");
                         continue;
                     }
-                    let body = settled_body(&marker, &asks);
+                    let at = provenance::now_ms();
+                    let cleared = reader
+                        .settle_pads(&door, at)
+                        .map(|settled| settled.cleared)
+                        .unwrap_or_default();
+                    let body = settled_body(&marker, &asks, &cleared);
                     let reply = reader
                         .call::<Message>(
                             "message",
@@ -353,7 +358,20 @@ pub(crate) async fn settle_doors(
 }
 
 /// DCL6, DCL6b: the settled note; with Card asks it lays the summary out by them.
-fn settled_body(marker: &str, asks: &[String]) -> String {
+fn settled_body(marker: &str, asks: &[String], cleared: &[String]) -> String {
+    let body = settled_summary(marker, asks);
+    if cleared.is_empty() {
+        return body;
+    }
+    format!(
+        "{body}\nCleared {} Pads: {}. Keep what the next round needs with pad_keep, or bring one \
+         back with pad_restore.",
+        cleared.len(),
+        cleared.join(", ")
+    )
+}
+
+fn settled_summary(marker: &str, asks: &[String]) -> String {
     let head = format!(
         "[settled] Every Agent in this Workstream is at rest ({TOKEN}{marker}). Read the \
          authoritative Todos and Pads, reconcile them with what the Agents reported, then \

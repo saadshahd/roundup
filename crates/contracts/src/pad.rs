@@ -38,6 +38,9 @@ pub struct Pad {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = PadNeed)]
     pub need: Option<PadNeed>,
+    /// PA9: the user or an Agent keeps the Pad, so a settled Workstream's clear leaves it.
+    #[serde(default)]
+    pub kept: bool,
 }
 
 /// PA1: why an Agent points the user at a Pad.
@@ -88,6 +91,8 @@ pub struct PadRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = PadNeed)]
     pub need: Option<PadNeed>,
+    #[serde(default)]
+    pub kept: bool,
 }
 
 impl From<Pad> for PadRow {
@@ -104,6 +109,7 @@ impl From<Pad> for PadRow {
             written_by: _,
             current: _,
             need,
+            kept,
         } = pad;
         Self {
             incarnation,
@@ -114,8 +120,40 @@ impl From<Pad> for PadRow {
             visibility,
             creator,
             need,
+            kept,
         }
     }
+}
+
+/// PA9: keep a Pad, or let it go with `kept: false`. Anyone may call it; Revision and `updated_at` stay.
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+pub struct KeepParams {
+    pub name: String,
+    pub kept: bool,
+}
+
+/// PA11: one Pad a settle clear removed, as the App restores it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct ClearedPad {
+    pub name: String,
+    /// The `pad.restore` operation of this Pad's retained deletion.
+    pub operation: String,
+    pub restored: bool,
+}
+
+/// PA11: the latest settle clear of one Workstream.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct SettleClear {
+    /// The Rail id of the Workstream.
+    pub workstream: String,
+    /// Wall clock of the clear, in milliseconds.
+    #[specta(type = specta_typescript::Number)]
+    pub at: i64,
+    /// Pads of that Workstream the user had kept, which stayed.
+    pub kept: u32,
+    /// The Project the retained deletions belong to, for `pad.restore`.
+    pub project: String,
+    pub pads: Vec<ClearedPad>,
 }
 
 /// Create a shared Pad. An Agent's Pad starts `internal` unless `visibility` says otherwise; the user's starts `shown`.

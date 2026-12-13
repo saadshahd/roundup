@@ -79,6 +79,9 @@ fn pads_standalone(db: &mut Connection, _: &Path) -> rusqlite::Result<()> {
         M::up(include_str!(
             "../../storage/migrations/project/0093-pad-need.sql"
         )),
+        M::up(include_str!(
+            "../../storage/migrations/project/0094-pad-kept.sql"
+        )),
     ])
     .to_latest(db)
     .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))

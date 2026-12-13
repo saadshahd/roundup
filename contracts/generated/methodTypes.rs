@@ -102,6 +102,8 @@
     Method { name: "pad.reorder", params: "pad_ReorderParams", result: "pad_Pad" },
     Method { name: "pad.setVisibility", params: "pad_SetVisibilityParams", result: "pad_Pad" },
     Method { name: "pad.need", params: "pad_NeedParams", result: "pad_Pad" },
+    Method { name: "pad.keep", params: "pad_KeepParams", result: "pad_Pad" },
+    Method { name: "pad.cleared", params: "null", result: "pad_SettleClear[]" },
     Method { name: "pad.move", params: "pad_MoveParams", result: "pad_Pad" },
     Method { name: "pad.delete", params: "pad_DeleteParams", result: "pad_Deletion" },
     Method { name: "pad.redoDelete", params: "pad_RedoDeleteParams", result: "pad_Deletion" },

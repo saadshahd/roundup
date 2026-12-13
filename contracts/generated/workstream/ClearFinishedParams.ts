@@ -9,6 +9,4 @@ export type ClearFinishedParams = {
 	agents: string[],
 	/**  Todos by number. */
 	todos: number[],
-	/**  Pads by name. */
-	pads: string[],
 };

@@ -128,9 +128,6 @@ pub struct ClearFinishedParams {
     /// Todos by number.
     #[serde(default)]
     pub todos: Vec<u32>,
-    /// Pads by name.
-    #[serde(default)]
-    pub pads: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -149,9 +146,6 @@ pub enum ClearRefusal {
     Asking,
     OpenTodo,
     BlockerOfOpenTodo,
-    LinkedByOpenTodo,
-    ShownMessage,
-    Deliverable,
     NotFinished,
     NotInWorkstream,
 }
@@ -160,7 +154,7 @@ pub enum ClearRefusal {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct ClearItem {
     pub kind: ClearKind,
-    /// The Agent's Rail id, the Todo's number or the Pad's name.
+    /// The Agent's Rail id or the Todo's number, or the Pad's name for a clear from before PA10.
     pub id: String,
     pub name: String,
     /// Set on a kept item.
@@ -179,7 +173,6 @@ pub struct ClearFinished {
     /// summary; `none cleared` when nothing was.
     pub summary: String,
     /// The key the removals are retained under: `<operation>-agents` for `rail.restore`,
-    /// `<operation>-todos` for `todo.restore` and `<operation>-pad-<n>` for `pad.restore`, `n` from 0
-    /// in the order the cleared Pads are listed.
+    /// `<operation>-todos` for `todo.restore`.
     pub operation: String,
 }

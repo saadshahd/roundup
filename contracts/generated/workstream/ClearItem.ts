@@ -5,7 +5,7 @@ import type * as workstream$ClearRefusal from "./ClearRefusal";
 /**  One named item, cleared or kept. */
 export type ClearItem = {
 	kind: workstream$ClearKind.ClearKind,
-	/**  The Agent's Rail id, the Todo's number or the Pad's name. */
+	/**  The Agent's Rail id or the Todo's number, or the Pad's name for a clear from before PA10. */
 	id: string,
 	name: string,
 	/**  Set on a kept item. */

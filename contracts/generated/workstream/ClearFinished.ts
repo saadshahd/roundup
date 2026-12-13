@@ -15,8 +15,7 @@ export type ClearFinished = {
 	summary: string,
 	/**
 	 *  The key the removals are retained under: `<operation>-agents` for `rail.restore`,
-	 *  `<operation>-todos` for `todo.restore` and `<operation>-pad-<n>` for `pad.restore`, `n` from 0
-	 *  in the order the cleared Pads are listed.
+	 *  `<operation>-todos` for `todo.restore`.
 	 */
 	operation: string,
 };
