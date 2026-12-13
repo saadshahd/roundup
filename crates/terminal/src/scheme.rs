@@ -41,8 +41,6 @@ impl Palette {
         }
     }
 
-    /// The display a program runs under. herdr-core answers its OSC 10 and 11 queries from
-    /// `fg` and `bg` and keeps them from the Daemon, so the scheme reaches the program only here.
     pub fn display(&self) -> serde_json::Value {
         let mut display = herdr::display();
         if let Some(fields) = display.as_object_mut() {
