@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use rpc::Client;
 use serde_json::{Value, json};
 use tokio::io::AsyncReadExt;
-use tokio::process::Command;
 
 use crate::launch::finish;
 use crate::measure::{ask, field, first_ping, ms};
@@ -76,8 +75,8 @@ pub async fn click_latencies(rupd: &Path, clicks: usize, discarded: usize) -> io
     }
     let socket = base.join("rupd.sock");
 
-    let mut child = Command::new(rupd)
-        .arg(&project)
+    let (mut command, _home) = crate::launch::daemon(rupd, &project)?;
+    let mut child = command
         .args(["--attached", "--notify-bound"])
         .env("RUPD_SOCKET", &socket)
         .env("HOME", base.join("home"))

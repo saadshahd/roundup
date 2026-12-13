@@ -33,7 +33,7 @@ import { rowKind, rowUnread } from "./rollup";
 import { Trunks, tabStop } from "../ui/TreeView";
 import type { NodeRow } from "./layout";
 import type { RailTopology } from "../state/railTopology";
-import { PadsControl } from "./pads/AgentPads";
+import { PadNeedMark, PadsControl } from "./pads/AgentPads";
 import { ChangesIcon } from "../changes/ChangesIcon";
 import { activationSource } from "../keys/registry";
 import { createRowReveal } from "../ui/rowReveal";
@@ -356,7 +356,7 @@ export const RailRowView = (props: {
       <ContinueButton node={props.row.node} onFailure={props.onFailure} />
       <span class="row-tail">
         <Show when={!isGroup()}>
-          <ReportMark node={props.row.node} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show>
+          <ReportMark node={props.row.node} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show><Show when={workstream()}><span class="action-slot" data-slot="needs"><PadNeedMark workstream={props.row.node.id} /></span></Show>
           <span class="action-slot" data-slot="changes"><Show when={!isContainer()}><ChangesIcon id={props.row.node.id} /></Show></span>
           <RowIcons actions={props.actions}>{props.doorAction}</RowIcons>
         </Show>

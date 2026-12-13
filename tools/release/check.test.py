@@ -222,7 +222,7 @@ class Publish(unittest.TestCase):
         for name in ["bundle", "publish"]:
             self.assertIn(gate, all_jobs[name], name)
             self.assertIn("!cancelled()", all_jobs[name], name)
-            self.assertTrue(set(LANES + ["check"]) <= reaches(all_jobs, name), name)
+        self.assertTrue(set(LANES + ["check", "bundle"]) <= reaches(all_jobs, "publish"))
         self.assertNotIn("publish", reaches(all_jobs, "check"))
         self.assertNotIn("bundle", reaches(all_jobs, "check"))
 
@@ -235,10 +235,9 @@ class Publish(unittest.TestCase):
     def test_df7078a_bundle_and_publish_survive_a_skipped_first(self):
         # `first` is skipped on a push; only a status function lets a descendant run (df7078a/b).
         all_jobs = jobs()
-        self.assertIn("first", reaches(all_jobs, "bundle"))
-        self.assertIn("needs.lanes.result == 'success'", all_jobs["bundle"])
-        self.assertIn("needs.check.result == 'success'", all_jobs["bundle"])
-        self.assertIn("needs.bundle.result == 'success'", all_jobs["publish"])
+        self.assertIn("first", reaches(all_jobs, "publish"))
+        for name in ["lanes", "check", "bundle"]:
+            self.assertIn(f"needs.{name}.result == 'success'", all_jobs["publish"])
 
     def test_df7078h_guard_names_a_skipped_bundle_after_green_lanes(self):
         guard = importlib.util.spec_from_file_location("main_jobs", pathlib.Path(__file__).with_name("main_jobs.py"))

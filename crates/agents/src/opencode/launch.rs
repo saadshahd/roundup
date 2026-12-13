@@ -224,7 +224,8 @@ fn major_version(program: &Path) -> Option<u32> {
     }
     let mut text = String::new();
     std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
-    text.trim()
+    text.split_whitespace()
+        .next_back()?
         .trim_start_matches('v')
         .split('.')
         .next()?

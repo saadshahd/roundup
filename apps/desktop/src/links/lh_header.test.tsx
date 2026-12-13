@@ -239,16 +239,17 @@ it("lh15_the_terminal_icon_on_a_mode_agent_opens_its_terminal", async () => {
 });
 
 const madeSet: MadeItem[] = [
-  { kind: "pad", id: "plan", title: "Plan" },
+  { kind: "pad", id: "Plan", title: "Plan" },
   { kind: "file", id: "d1", title: "Report" },
 ];
 
-const unread = { pads: () => [padOf("plan")] };
+const needing = (name: string, home: string | null = "a"): Pad => ({ ...padOf(name), home, need: { kind: "read", why: "read it", by: { kind: "agent", id: "gone", parent: null }, at: 1 } });
+
+const unread = { nodes: [door("a", "idle", "waiting")], pads: () => [needing("Plan")] };
 
 it("lh21_made_items_follow_the_links_with_their_kind_icon", async () => {
   await mount({ set: setOf(1), made: madeSet, ...unread });
-  await waitFor(() => expect(names()).toContain("Pad: Plan"));
-  expect(names()).toEqual([copy.editor, copy.terminal, "pr 0", "Pad: Plan", "File: Report", copy.collapse]);
+  await waitFor(() => expect(names()).toEqual([copy.editor, copy.terminal, "pr 0", "File: Report", "Pad: Plan", copy.collapse]));
   expect(document.querySelectorAll(".links-made svg").length).toBe(2);
   cleanup();
   await mount({});
@@ -267,10 +268,10 @@ it("lh22_a_click_opens_the_pad_or_file_once", async () => {
   const open = vi.spyOn(connected.padCentre, "open").mockImplementation(() => undefined);
 
   app.handlers["deliverable.resolve"] = () => ({ kind: "retained", path: "/p/report.md", sha256: "x" });
-  await waitFor(() => expect(names()).toContain("Pad: Plan"));
+  await waitFor(() => expect(names()).toContain("File: Report"));
   fireEvent.click(screen.getByRole("button", { name: "Pad: Plan" }));
   expect(open).toHaveBeenCalledTimes(1);
-  expect(open.mock.calls[0]?.[0]).toBe("plan");
+  expect(open.mock.calls[0]?.[0]).toBe("Plan");
   fireEvent.click(screen.getByRole("button", { name: "File: Report" }));
   await waitFor(() => expect(app.calls.filter(call => call.method === "deliverable.resolve").length).toBe(1));
   expect(open).toHaveBeenCalledTimes(1);
@@ -280,7 +281,7 @@ it("lh22_nothing_opens_without_a_click", async () => {
   const { app, connected } = await mount({ made: madeSet, ...unread });
   const open = vi.spyOn(connected.drawer, "open").mockImplementation(() => undefined);
 
-  await waitFor(() => expect(names()).toContain("Pad: Plan"));
+  await waitFor(() => expect(names()).toContain("File: Report"));
   app.emit(event({ name: "agent.made", data: { id: "a" } }));
   flush();
   expect(open).not.toHaveBeenCalled();
@@ -292,18 +293,33 @@ it("lh23_made_icons_share_the_six_icon_limit_and_the_count", async () => {
   await waitFor(() => expect(names()).toContain(copy.moreName(2)));
   expect(names().slice(0, 7)).toEqual([copy.editor, copy.terminal, "pr 0", "asked 1", "asked 2", "asked 3", copy.moreName(2)]);
   fireEvent.click(screen.getByRole("button", { name: copy.moreName(2) }));
-  expect([...document.querySelectorAll(".links-popover button")].map(each => each.getAttribute("aria-label"))).toEqual(["Pad: Plan", "File: Report"]);
+  expect([...document.querySelectorAll(".links-popover button")].map(each => each.getAttribute("aria-label"))).toEqual(["File: Report", "Pad: Plan"]);
 });
 
-it("lh27_a_pad_shows_only_while_unread_and_comes_back_when_it_changes", async () => {
-  let revision = 1;
-  const { app } = await mount({ made: madeSet, pads: () => [padOf("plan", revision)], read: { "plan-1": "1" } });
+it("pa15_a_pad_with_a_need_shows_whoever_made_it", async () => {
+  await mount({ nodes: [door("a", "idle", "waiting")], made: [{ kind: "file", id: "d1", title: "Report" }], pads: () => [needing("Plan"), needing("Elsewhere", "other"), { ...padOf("Quiet"), home: "a" }] });
+
+  await waitFor(() => expect(names()).toEqual([copy.editor, copy.terminal, "File: Report", "Pad: Plan", copy.collapse]));
+});
+
+it("pa15_clearing_the_need_drops_the_icon", async () => {
+  let pads = [needing("Plan")];
+  const { app } = await mount({ nodes: [door("a", "idle", "waiting")], pads: () => pads });
+
+  await waitFor(() => expect(names()).toContain("Pad: Plan"));
+  pads = [{ ...padOf("Plan", 2), home: "a" }];
+  app.emit(event({ name: "pad.changed", data: { name: "Plan" } }));
+  await waitFor(() => expect(names()).not.toContain("Pad: Plan"));
+  pads = [needing("Plan")];
+  app.emit(event({ name: "pad.changed", data: { name: "Plan" } }));
+  await waitFor(() => expect(names()).toContain("Pad: Plan"));
+});
+
+it("pa15_an_unread_pad_with_no_need_shows_no_icon", async () => {
+  await mount({ nodes: [door("a", "idle", "waiting")], made: madeSet, pads: () => [{ ...padOf("Plan"), home: "a" }] });
 
   await waitFor(() => expect(names()).toContain("File: Report"));
   expect(names()).toEqual([copy.editor, copy.terminal, "File: Report", copy.collapse]);
-  revision = 2;
-  app.emit(event({ name: "pad.changed", data: { name: "plan" } }));
-  await waitFor(() => expect(names()).toContain("Pad: Plan"));
 });
 
 it("lh28_a_file_entry_opens_the_editor_at_its_line", async () => {

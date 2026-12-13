@@ -508,11 +508,7 @@ jobs:
             !/crates/perf/evidence/
       - id: setup
         uses: ./.github/actions/setup
-        with:
-          vendored-cache: release
-          save-vendored: 'true'
-          node-cache: 'true'
-          save-node: 'true'
+        with: { cache-key: release, save-cache: 'true', vendored-cache: release, save-vendored: 'true', node-cache: 'true', save-node: 'true' }
       - name: C9b native release size
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
@@ -549,7 +545,7 @@ jobs:
             pnpm --version
             xcodebuild -version
           } > target/app-bundle-evidence/identity.txt 2>&1
-          just app-bundle 2>&1 | tee target/app-bundle-evidence/build.log
+          APP_BUNDLE_BUILT=1 just app-bundle 2>&1 | tee target/app-bundle-evidence/build.log
       - name: S1 S3 A12a X8 extracted App bundle observer
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.app-bundle.outcome == 'success' }}
         timeout-minutes: 8
@@ -905,9 +901,8 @@ jobs:
 
   # DF7078a-c: a green push to `main` builds both flavours, one macOS job each (CI5458d), signed with the repo secrets.
   bundle:
-    needs: [lanes, check]
-    # `first` runs on pull requests only, so its skip reaches every descendant; a status function keeps this job running.
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.lanes.result == 'success' && needs.check.result == 'success' }}
+    needs: plan
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.result == 'success' }}
     runs-on: macos-latest
     timeout-minutes: 50
     strategy:
@@ -927,8 +922,7 @@ jobs:
             /*
             !/crates/perf/evidence/
       - uses: ./.github/actions/setup
-        with:
-          node-cache: 'true'
+        with: { cache-key: release, vendored-cache: release, node-cache: 'true' }
       - name: Build and sign the bundle
         run: |
           just app-bundle "$CHANNEL" "$RUN_NUMBER"
@@ -947,8 +941,9 @@ jobs:
 
   # DF7078b/c: the Dev feed first, then the Stable artifact for promote. A failed publish leaves `check` as it was.
   publish:
-    needs: [bundle]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.bundle.result == 'success' }}
+    needs: [bundle, lanes, check]
+    # `first` runs on pull requests only, so its skip reaches every descendant; a status function keeps this job running.
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.bundle.result == 'success' && needs.lanes.result == 'success' && needs.check.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

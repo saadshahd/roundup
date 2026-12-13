@@ -341,8 +341,8 @@ async fn hook_loop_ms(rupd: &Path, rup: &Path) -> io::Result<f64> {
     let post = dir.path().join("post-tool-use.json");
     std::fs::write(&post, r#"{"hook_event_name":"PostToolUse"}"#)?;
 
-    let mut child = Command::new(rupd)
-        .arg(&project)
+    let (mut command, _home) = crate::launch::daemon(rupd, &project)?;
+    let mut child = command
         .env("RUPD_SOCKET", &socket)
         .env(
             "ROUNDUP_DATA_DIR",
@@ -421,8 +421,8 @@ pub async fn one_run(
     sample.insert("cold_plugin_materialization_ms".into(), ms(elapsed));
 
     let started = Instant::now();
-    let mut child = Command::new(rupd)
-        .arg(&project)
+    let (mut command, _home) = crate::launch::daemon(rupd, &project)?;
+    let mut child = command
         .env("RUPD_SOCKET", &socket)
         .env(
             "ROUNDUP_DATA_DIR",

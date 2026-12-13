@@ -4,6 +4,8 @@ import { IconButton } from "../../ui/IconButton";
 import { useConnectedProject } from "../../state/connectedProject";
 import { useTodoList } from "../../todos/todoList";
 import { ownKeys } from "../rows";
+import { usePadList } from "../../pads/padList";
+import { Tip } from "../../ui/Tip";
 
 /** U5645b: one pass over the shared list, independent of how many Agent rows mount. U7488c: each Agent's Todos as done and total. */
 export const createAgentPads = () => {
@@ -57,6 +59,41 @@ export const PadsControl = (props: { todos: { done: number; total: number }; age
           <circle class="todo-ring-fill" cx="8" cy="8" r="7" pathLength="1" />
         </svg>
       </IconButton>
+    </Show>
+  );
+};
+
+export const createNeedMark = (workstream: () => string) => {
+  const pads = usePadList();
+
+  return createMemo(() => {
+    const needing = pads.pads().filter(pad => {
+      deep(pad);
+
+      return pad.home === workstream() && pad.need;
+    });
+
+    const newest = needing.map(pad => ({ name: pad.name, at: pad.need?.at ?? 0, why: pad.need?.why ?? "" })).reduce<{ name: string; at: number; why: string } | undefined>((best, pad) => !best || pad.at > best.at ? pad : best, undefined);
+
+    return newest ? { count: needing.length, name: newest.name, why: newest.why } : undefined;
+  });
+};
+
+export const PadNeedMark = (props: { workstream: string }) => {
+  const connected = useConnectedProject();
+  const mark = createNeedMark(() => props.workstream);
+
+  return (
+    <Show when={mark()}>
+      {need => (
+        <Tip kind="changing" text={need().why}>
+          {trigger => (
+            <IconButton {...trigger()} {...ownKeys} class="rail-need-mark" data-pad-need-mark aria-label={`${copy.needsYou}${copy.comma}${need().why}`} onClick={click => { click.stopPropagation(); connected.padCentre.open(need().name); }}>
+              {copy.padNeedMark(need().count)}
+            </IconButton>
+          )}
+        </Tip>
+      )}
     </Show>
   );
 };
