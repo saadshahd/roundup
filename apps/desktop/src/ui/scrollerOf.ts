@@ -1,4 +1,3 @@
-/** The nearest ancestor that scrolls along `axis`, else null. */
 export const scrollerOf = (element: Element): Element | null => {
   for (let node = element.parentElement; node; node = node.parentElement) {
     const { overflowX, overflowY } = getComputedStyle(node);

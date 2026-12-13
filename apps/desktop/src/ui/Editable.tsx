@@ -29,16 +29,12 @@ const session = withOptions(defined);
 type RootProps = {
   class?: string;
   children?: JSX.Element;
-  /** The caller decides when editing starts and ends: `true` starts a session, `false` cancels it. */
   edit?: boolean;
   value?: string;
   defaultValue?: string;
   readOnly?: boolean;
-  /** `keys` starts editing on Enter, F2, typing or a double click of the preview; `none` leaves starting to the caller. */
   activationMode?: "keys" | "none";
-  /** `both` saves on Enter, Tab and when focus leaves; `enter` saves on Enter and cancels when focus leaves; `none` leaves both to the caller. */
   submitMode?: "both" | "enter" | "none";
-  /** `false` puts the caret at the end of the text when editing starts, instead of selecting it. */
   selectOnFocus?: boolean;
   placeholder?: string;
   translations?: { edit?: string };
@@ -52,12 +48,10 @@ const optionKeys = ["edit", "value", "defaultValue", "readOnly", "activationMode
 
 type Api = { edit: () => void; cancel: () => void; submit: () => void };
 
-/** One field's edit session, kept by ui-sdk's `createInlineEdit`; the text, the callbacks and the focus around it are this field's. */
 const createEditable = (props: RootProps) => {
   const id = createUniqueId();
   const inputId = `${id}-input`;
   const previewId = `${id}-preview`;
-  // A prop written as a conditional builds its own memo on every read, which no effect callback may do: the caller's value is read through this one.
   const controlled = createMemo(() => props.value);
   const [stored, setStored] = createSignal(untrack(() => controlled() ?? props.defaultValue ?? ""));
   const [editing, setEditing] = createSignal(false);
@@ -96,7 +90,6 @@ const createEditable = (props: RootProps) => {
     if (!committed) setText(baseline);
     const permission = captureFocus();
 
-    // The helper puts focus back where it was; a field whose neighbour was replaced while it edited names where focus goes instead.
     requestAnimationFrame(() => permission(() => {
       if (document.activeElement && document.activeElement !== document.body) return;
       props.finalFocusEl?.()?.focus({ preventScroll: true });
@@ -121,7 +114,6 @@ const createEditable = (props: RootProps) => {
     if (!echo) props.onEditChange?.({ edit: on });
   }, { defer: true });
 
-  // The text a session starts from is what its end compares with and what a cancel puts back.
   createEffect(editing, on => {
     if (!on) return;
     baseline = untrack(text);
@@ -131,14 +123,12 @@ const createEditable = (props: RootProps) => {
     if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
     let unbind: (() => void) | undefined;
 
-    // The field takes focus a microtask after it mounts, as the library's own move: a focus the user chose meanwhile outranks it.
     const permission = captureFocus();
 
     let ended = false;
 
     queueMicrotask(() => permission(() => {
       if (ended) return;
-      // A field a caller already focused keeps the caret it restored there; binding moves no caret it chose.
       const kept = document.activeElement === field ? { start: field.selectionStart ?? 0, end: field.selectionEnd ?? 0, direction: field.selectionDirection ?? "none" } : null;
 
       unbind = edit.bindInput(field);
@@ -150,7 +140,6 @@ const createEditable = (props: RootProps) => {
     return () => { ended = true; unbind?.(); };
   });
 
-  // A caller that sets `edit` starts a read-only field too: the field shows, and only a person's own start is refused.
   createEffect(() => props.edit, wanted => {
     if (wanted === undefined || wanted === running()) return;
     driven = true;
@@ -158,7 +147,6 @@ const createEditable = (props: RootProps) => {
 
     if (wanted) untrack(() => edit.start(id));
     else {
-      // The caller that ends the session owns focus, so this is the library's end without its return of focus to where the edit began, and it commits nothing.
       ending = true;
       edit.end("focus-out");
       ending = false;
@@ -212,7 +200,6 @@ const Area = (props: { style?: JSX.CSSProperties; children?: JSX.Element }): JSX
   <div data-slot="editable-area" style={{ display: "inline-grid", ...props.style }}>{props.children}</div>
 );
 
-/** What a caller who draws the part as its own element spreads on it; the caller's own `ref` goes on that element. */
 type Attributes = Omit<JSX.HTMLAttributes<HTMLElement>, "ref">;
 
 type PreviewProps = Omit<Attributes, "onDblClick" | "onKeyDown" | "style" | "children"> & {
@@ -297,7 +284,6 @@ const Input = (props: InputProps): JSX.Element => {
     },
   });
 
-  // A caller may draw the field as a textarea: it receives the input's attributes, and its handlers only read `value` and the selection.
   // SAFETY: an input's attributes differ from the general ones only in the element their handlers name as `currentTarget`; a textarea has the `value` and selection the handlers read.
   const asAttributes = attributes as Accessor<Attributes>;
 

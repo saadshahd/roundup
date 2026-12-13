@@ -14,7 +14,6 @@ const u3310Fixture = () => {
 
   onSettled(() => {
     Object.assign(window, { __checks: runChecks });
-    // A frame after each browser input acknowledges the library's handlers and Solid's render.
     const acknowledge = () => requestAnimationFrame(() => setCommit(value => value + 1));
 
     for (const name of ["click", "keyup", "focusin"]) document.addEventListener(name, acknowledge);

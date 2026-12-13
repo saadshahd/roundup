@@ -1,7 +1,6 @@
 import { registerKeys } from "../keys/registry";
 import { openOnRelease } from "./contextMenu";
 
-/** U7310e: a list's rows each open a native menu: a right-click on the row, or ContextMenu or Shift+F10 with focus in it, below the focused control. Returns the list's `contextmenu` handler. */
 export const createRowMenu = (list: () => HTMLElement | undefined, row: string, open: (found: HTMLElement, x: number, y: number) => void) => {
   const rowOf = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLElement>(row) : null;
 

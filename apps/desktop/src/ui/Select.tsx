@@ -10,7 +10,6 @@ import ChevronDown from "@lucide/solid/icons/chevron-down";
 
 export type SelectChoice = { value: string; label: string };
 
-/** A labelled single-choice list over ui-sdk's Select; Escape in an open list closes only that list. */
 export const Select = (props: {
   label: string;
   description?: string;
@@ -24,7 +23,6 @@ export const Select = (props: {
   const controller = createSelectController<string>();
   const id = createUniqueId();
 
-  // An Escape in the open list closes only it: stopping it at the window's capture phase keeps every enclosing dismiss layer, whichever registered first, from seeing it.
   makeEventListener(window, "keydown", (event) => {
     const target = event.target;
 

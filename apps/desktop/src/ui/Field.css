@@ -1,4 +1,3 @@
-/* U4382a: ui-sdk owns relationships and validation; shared parts own form paint. */
 [data-slot="field"] {
   display: flex;
   flex-direction: column;
@@ -79,7 +78,6 @@
   outline-offset: var(--stroke-width);
 }
 
-/* U4382a: the grey ring is for text carets only (--disabled keeps 3:1 on the ground); the Select trigger and marks keep the accent ring. */
 .app-select-trigger:focus-visible,
 .app-checkbox-box:focus-visible,
 .app-switch-track:focus-visible,
@@ -88,13 +86,11 @@
   outline-offset: var(--stroke-width);
 }
 
-/* A numeric Field steps with the arrow keys and keeps the spinbutton role; the browser's own stepper is not drawn. */
 [data-slot="field"] [data-slot="input"][type="number"],
 .note-form input {
   appearance: textfield;
 }
 
-/* Native numeric fields retain their existing pointer feedback and spinbutton semantics. */
 .note-form input {
   cursor: pointer;
 }
@@ -116,7 +112,6 @@
   border-color: var(--disabled);
 }
 
-/* U6545a: a field that edits text in place (a tab, row or title rename) is the frame at the text's own size, inside the row's text column. */
 .field-inline:is(input, textarea) {
   margin: 0;
   padding: var(--space-1) var(--space-2);

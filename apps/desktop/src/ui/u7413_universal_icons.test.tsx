@@ -78,7 +78,6 @@ it("u7413b_each_screen_icon_button_follows_the_tooltip_rule", () => {
   }
 });
 
-/** One row per occurrence: a JSX opening tag passing both a universal `icon` and a `tooltip`. */
 const offenders = (files: Record<string, string>) => Object.entries(files).flatMap(([file, text]) =>
   [...text.matchAll(/<(?:IconButton|BusyButton|Tip)\b[^>]*?>/gs)].flatMap(tag => /\bicon=/.test(tag[0]) && /\b(tooltip|text)=/.test(tag[0]) ? [file] : []));
 

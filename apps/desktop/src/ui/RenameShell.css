@@ -1,8 +1,6 @@
-/* U8132: one shell frames every rename. The host (the element that holds the field) is the frame's and the highlight's containing block. */
 :has(> .rename-shell) { position: relative; isolation: isolate; }
 :has(> .rename-mark) { position: relative; }
 
-/* The frame is drawn around the field's own box and reaches past it, so nothing in the row, tab or title changes size or moves. */
 .rename-shell {
   position: absolute;
   inset: calc(var(--space-1) * -1) calc(var(--space-2) * -1);
@@ -17,12 +15,9 @@
   border-radius: var(--radius-control);
   background: var(--form-ground);
 }
-/* Reduced motion and the leaving ghost draw the frame at once: no animation is declared for them. */
 .rename-shell:not([data-reduced], [data-leaving])::before { animation: rename-frame var(--duration-crossfade) var(--easing-out); }
-/* The frame is the only box: it takes the focus colour and the field draws no outline of its own. */
 :has(.rename-field:focus-visible) .rename-shell::before { border-color: var(--accent); }
 
-/* The field's own frame gives way to the shell's: it draws no border, its text keeps the place the border's width gave it, and it reserves the room the check takes from the start, so text never runs under it. */
 .rename-field.rename-field {
   border: 0;
   background: var(--transparent);
@@ -31,7 +26,6 @@
 }
 .rename-field.rename-field:focus-visible { outline: none; }
 
-/* The check sits inside the field's end padding, centred on the field's height: the frame reaches --space-2 past the field. */
 .rename-shell .rename-check {
   position: absolute;
   inset-block: 0;
@@ -58,7 +52,6 @@
 }
 .rename-shell[data-reduced] .rename-check { transition: none; }
 
-/* The frame fades out where the field was, and the check scales out with it. */
 .rename-shell[data-leaving] {
   z-index: 1;
   animation: rename-leave var(--duration-crossfade) var(--easing-out) forwards;

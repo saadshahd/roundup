@@ -64,7 +64,6 @@ it("u6398b_a_second_press_retargets_the_running_projection", async () => {
   const scope = engine.animateLayout.mock.calls[0]?.[0];
   fireEvent.click(plain, { detail: 1 });
   expect(engine.animateLayout).toHaveBeenCalledTimes(2);
-  // The running projection is neither cleared nor handed to another scope: the engine retargets it.
   expect(engine.animateLayout.mock.calls[1]?.[0]).toBe(scope);
   expect(scope?.hasAttribute("data-fold-motion")).toBe(true);
   expect(document.querySelectorAll("[data-layout]").length).toBeGreaterThan(0);

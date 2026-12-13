@@ -1,13 +1,11 @@
 import { makeEventListener } from "@solid-primitives/event-listener";
 import "./press.css";
 
-/** Ends feedback before the existing drag owner measures and lifts its source. */
 export function clearPress(element: Element): void {
   element.removeAttribute("data-pressed");
   element.removeAttribute("data-press-source");
 }
 
-/** Adds transient feedback only; the platform and the control retain all activation semantics. */
 export function pressFeedback(doc: Document): () => void {
   let pressing: Element | null = null;
   let pointerDown = false;
@@ -71,7 +69,6 @@ export function pressFeedback(doc: Document): () => void {
 
   const keyup = () => { if (!pointerDown) clear(); };
 
-  // Each listener ends with the caller's owner, or with the function this returns where there is none.
   const stops = [
     makeEventListener(doc, "pointerdown", pointer, true),
     makeEventListener(doc, "pointerout", leave, true),
