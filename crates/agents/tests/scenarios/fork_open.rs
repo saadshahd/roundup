@@ -216,8 +216,7 @@ async fn fop5978d_fork_never_provisions_in_the_live_project() {
     assert_eq!(snapshot(project.path()), before);
 }
 
-#[tokio::test]
-async fn fop5978d_fork_never_removes_a_live_worktree() {
+async fn stopped_forked_agent_in_a_live_worktree() -> (tempfile::TempDir, Folder, Fixture, PathBuf, String) {
     let project = tempfile::tempdir().unwrap();
     let (folder, f, tree) = fork_over(project.path());
     let id = spawn_in(&f, project.path()).await.unwrap().base.id;
@@ -234,16 +233,33 @@ async fn fop5978d_fork_never_removes_a_live_worktree() {
     .unwrap();
     crate::common::save_transcript_in(&folder.data, "-fixture", CONVERSATION);
     f.call("agent.stop", json!({"id": id})).await.unwrap();
+    (project, folder, f, tree, id)
+}
+
+#[tokio::test]
+async fn fop5978d_fork_never_removes_a_live_worktree() {
+    let (project, folder, f, tree, id) = stopped_forked_agent_in_a_live_worktree().await;
     let before = snapshot(project.path());
     let launched = folder.launches().len();
 
     let resumed = f.call("agent.resume", json!({"id": id})).await;
-    let _ = f.call("rail.remove", json!({"id": id})).await;
+    f.call("rail.remove", json!({"id": id})).await.unwrap();
 
     assert_eq!(resumed.unwrap_err().code, code::INVALID_PARAMS);
     assert_eq!(snapshot(project.path()), before);
     assert!(tree.is_dir());
     assert_eq!(folder.launches().len(), launched);
+}
+
+#[tokio::test]
+async fn fop5978f_a_forked_removal_leaves_the_row_removed() {
+    let (_project, _folder, f, tree, id) = stopped_forked_agent_in_a_live_worktree().await;
+
+    f.call("rail.remove", json!({"id": id})).await.unwrap();
+
+    let rows = f.call("rail.tree", json!(null)).await.unwrap();
+    assert!(rows.as_array().unwrap().iter().all(|row| row["id"] != id));
+    assert!(tree.is_dir());
 }
 
 fn folder_in_project(folder: &Folder, project: &Path) -> Fixture {
