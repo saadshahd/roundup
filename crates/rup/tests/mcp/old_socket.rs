@@ -64,5 +64,5 @@ async fn m9949_a_shim_on_the_old_socket_reaches_the_new_daemon() {
 
     let result = shim.call("agent_context", json!({})).await;
     assert_ne!(result.is_error, Some(true), "{result:?}");
-    assert_eq!(text(&result)["this"]["id"], agent.id.as_str());
+    assert_eq!(text(&result)["self"]["id"], agent.id.as_str());
 }
