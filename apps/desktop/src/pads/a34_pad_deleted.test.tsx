@@ -60,7 +60,7 @@ const failedSave = async (close = true) => {
   const field = await openPad("failed");
   fireEvent.input(field, { target: { value: "recoverable" } });
 
-  if (close) shelf.connected.drawer.close("key");
+  if (close) shelf.connected.padCentre.close();
   else fireEvent.focusOut(field);
 
   reply.reject(new RpcError(-32002, "cannot save failed"));
@@ -78,7 +78,7 @@ it("p3557b_delete_failed_pad_clears_its_line", async () => {
   const originalFailure = failures();
   await openPad("other");
   await answerDelete(true);
-  await waitFor(() => expect(connected.drawer.content()).toBeNull());
+  await waitFor(() => expect(connected.padCentre.current()).toBeNull());
   app.emit({ actor: USER, name: "pad.deleted", data: { name: "other" } });
   await waitFor(() => expect(document.querySelector('[data-pad="other"]')).toBeNull());
   expect(failures()).toEqual(originalFailure);
@@ -92,7 +92,7 @@ it("p3557b_delete_failed_pad_clears_its_line", async () => {
   if (remove) app.handlers["pad.delete"] = remove;
 
   await answerDelete(true);
-  await waitFor(() => expect(connected.drawer.content()).toBeNull());
+  await waitFor(() => expect(connected.padCentre.current()).toBeNull());
   app.emit({ actor: USER, name: "pad.deleted", data: { name: "failed" } });
   await screen.findByText("No Pads yet");
   expect(failures()).toHaveLength(0);
@@ -112,7 +112,7 @@ it("p3557b_success_clears_same_pad_failure", async () => {
   fireEvent.focusOut(other);
   await waitFor(() => expect(state.pads.find(pad => pad.name === "other")?.text).toBe("other saved"));
   expect(screen.getByText("cannot save failed")).toBeDefined();
-  connected.drawer.close("key");
+  connected.padCentre.close();
   const field = await openPad("failed");
   fireEvent.input(field, { target: { value: "saved again" } });
   fireEvent.click(screen.getByRole("button", { name: "Resume" }));
@@ -145,7 +145,7 @@ it("p3557b_edits_save_and_reopen", async () => {
   fireEvent.keyDown(field.querySelector(".ProseMirror")!, { key: "Enter", keyCode: 13 });
   fireEvent.input(field, { target: { value: "one\n\nnew\n\ntwo\n\nthree" } });
   await waitFor(() => expect(state.pads[0]!.text).toContain("new"));
-  connected.drawer.close("key");
+  connected.padCentre.close();
   field = await openPad("notes");
   expect(field.value).toContain("new");
   fireEvent.input(field, { target: { value: "one\n\nnewer\n\ntwo\n\nthree" } });
@@ -176,7 +176,7 @@ it("p3557b_failed_whitespace_save_restores_exact_editor_input", async () => {
   view.dispatch(view.state.tr.insertText("  "));
   fireEvent.focusOut(original);
   await screen.findByText("cannot store spaces");
-  connected.drawer.close("key");
+  connected.padCentre.close();
   await waitFor(() => expect(original.isConnected).toBe(false));
   await waitFor(() => expect(connected.drafts.list().some(draft => draft.status === "pending")).toBe(false));
   const writes = app.calls.filter(call => call.method === "pad.write").length;
