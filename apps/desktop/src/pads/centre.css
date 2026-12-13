@@ -1,6 +1,6 @@
-.pad-centre {
+.pad-centre[data-open] {
   position: absolute;
-  top: var(--header-height);
+  top: 0;
   right: var(--fill-reserve);
   bottom: var(--rail-actions-height);
   width: calc(100% - var(--fill-rail) - var(--fill-reserve));
@@ -13,6 +13,7 @@
 }
 
 .pad-centre[data-open="false"] { display: none; }
+.overlay .pad-centre { pointer-events: auto; }
 .pad-centre:has(> .pad-body) { padding: 0; }
 .window:has(.pad-centre[data-open="true"]) .app-toasts { top: auto; bottom: calc(var(--rail-actions-height) + var(--space-3)); }
 .window:has(.pad-centre[data-open="true"]) :is(.project-center-area, .bubbles, .resource-strip, .resource-inspection, .settings-view) { content-visibility: hidden; }

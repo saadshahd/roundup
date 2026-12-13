@@ -5,6 +5,7 @@ import { registerKeys } from "../keys/registry";
 import { surfaceOpen } from "../ui/openSurfaces";
 import { useConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
+import { DrawerMaximisedContext } from "../drawer/DrawerHost";
 import { PadDrawer } from "./PadDrawer";
 import { usePadList } from "./padList";
 import type { PadCentreOpen } from "../drawer/padCentreState";
@@ -47,6 +48,7 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
   });
 
   return (
+    <DrawerMaximisedContext value={() => true}>
     <PadDrawer
       name={props.open.name}
       heading={props.open.heading}
@@ -61,6 +63,7 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
       below={<NeedBar name={props.open.name} />}
       surface={{ close: leave, reopen: name => connected.padCentre.open(name, { heading: undefined }) }}
     />
+    </DrawerMaximisedContext>
   );
 };
 
