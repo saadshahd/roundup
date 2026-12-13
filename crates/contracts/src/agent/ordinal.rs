@@ -1,10 +1,7 @@
-//! `Ordinal`: the positive decimal behind an Attempt or a Status revision.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-/// Parse the wire ordinal without accepting aliases such as leading zeroes or signs.
 fn parse_positive_ordinal(value: &str) -> Option<i64> {
     value
         .parse::<i64>()
@@ -12,35 +9,31 @@ fn parse_positive_ordinal(value: &str) -> Option<i64> {
         .filter(|n| *n > 0 && n.to_string() == value)
 }
 
-/// A positive decimal count (an Attempt or a Status revision), a string on the wire.
-/// A malformed value fails at deserialize.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(try_from = "String", into = "String")]
 #[specta(type = String)]
 #[schemars(with = "String")]
+#[schemars(
+    description = "A positive decimal count (an Attempt or a Status revision), a string on the wire.\nA malformed value fails at deserialize."
+)]
 pub struct Ordinal {
-    // The decimal text, inline: a Rail of forty Workstreams must not allocate per node (R3696c).
     digits: [u8; 19],
     len: u8,
 }
 
 impl Ordinal {
-    /// `None` unless `n` is positive.
     pub fn new(n: i64) -> Option<Self> {
         (n > 0).then(|| Self::of(n))
     }
 
-    /// Parse the wire form; `None` for `0`, `01`, a sign, a space or a non-number.
     pub fn parse(value: &str) -> Option<Self> {
         parse_positive_ordinal(value).map(Self::of)
     }
 
-    /// The first Attempt or Status revision.
     pub fn first() -> Self {
         Self::of(1)
     }
 
-    /// `n` is positive, so it has at most 19 digits.
     fn of(n: i64) -> Self {
         let mut digits = [0; 19];
         let mut len = 0;
@@ -60,7 +53,6 @@ impl Ordinal {
         }
     }
 
-    /// The ordinal after this one; `None` past `i64::MAX`.
     pub fn next(&self) -> Option<Self> {
         self.get().checked_add(1).and_then(Self::new)
     }
@@ -77,7 +69,6 @@ impl Ordinal {
     }
 }
 
-// More digits is a larger number, and equal lengths compare as text.
 impl Ord for Ordinal {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         (self.len, self.digits).cmp(&(other.len, other.digits))

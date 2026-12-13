@@ -4,13 +4,9 @@ import type * as Actor from "../Actor";
 import type * as todo$Values from "./Values";
 export type Change = {
 	seq: number,
-	/**  Authenticated writer; history recorded before T19 has no known Actor. */
 	actor: Actor.Actor | null,
-	/**  Unix milliseconds when the Daemon recorded the Change; history recorded before it has no time. */
 	changed_at: number | null,
-	/**  T26: the Agent this Change handed the Todo to (`before` and `after` are equal); absent on every other Change. */
 	handed?: Actor.Actor,
-	/**  None denotes creation or an old Todo's current baseline. */
 	before: todo$Values.Values | null,
 	after: todo$Values.Values,
 };

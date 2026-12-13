@@ -3,31 +3,13 @@
 import type * as agent$CardAsk from "./CardAsk";
 import type * as agent$DoorFacts from "./DoorFacts";
 import type * as agent$Place from "./Place";
-/**  RO5: an Agent. */
 export type AgentNode = {
-	/**  A4452c: the Mode Agent's saved prompt; absent on other nodes and when none is set. */
 	mode_prompt?: string,
-	/**  MC13: the Machine the Agent runs on; absent on this Mac and on every other node. */
 	machine?: string,
-	/**  HU14: where a CI Agent runs; absent is this Mac or a Machine. */
 	place?: agent$Place.Place,
-	/**  HU32: on a CI Agent, whether it takes a note while it runs; absent on every other Agent. */
 	takes_notes?: boolean,
-	/**
-	 *  A5287: true exactly when `agent.makeWorkstream` would not refuse the node: an Agent with a
-	 *  saved conversation that is no child of a Workstream, running or exited.
-	 */
 	can_make_workstream: boolean,
-	/**  A5287: true exactly when `agent.saveAsMode` would not refuse the node: an Agent roundup started. */
 	can_save_as_mode: boolean,
-	/**
-	 *  HU33: true exactly when `agent.continueHere` would not refuse the node: a CI Agent of an
-	 *  Extension whose "continue a CI Agent on this Mac" switch is on in this Project.
-	 */
 	can_continue_here: boolean,
-	/**
-	 *  A8666a: the asks of the last moo card that listed any, in the card's order; absent on an
-	 *  Agent whose replies carried no such card.
-	 */
 	card_asks?: agent$CardAsk.CardAsk[],
 } & agent$DoorFacts.DoorFacts;
