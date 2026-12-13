@@ -224,7 +224,6 @@ fn major_version(program: &Path) -> Option<u32> {
     }
     let mut text = String::new();
     std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
-    // `opencode --version` prints `opencode v2.5.1`; the version is the last word.
     text.split_whitespace()
         .next_back()?
         .trim_start_matches('v')
