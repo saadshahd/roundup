@@ -1,5 +1,3 @@
-//! PH2: what a phone without a session is told, and that a session lasts until sign-out.
-
 use super::*;
 
 #[tokio::test]

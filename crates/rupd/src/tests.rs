@@ -53,9 +53,6 @@ fn daemon() -> (tempfile::TempDir, Daemon) {
     (dir, daemon)
 }
 
-// No runtime or listener: opening these stores starts no Daemon tasks or children.
-// Exercise the actual subscribe method and its producing Bus without thousands of RPC
-// renames, Touch writes and unrelated background observers.
 #[test]
 fn x14_daemon_observer_capacity_matches_its_receiver() {
     use contracts::EventData;
@@ -108,8 +105,6 @@ impl Module for RailReply {
 #[tokio::test]
 async fn r16_rail_reply_preserves_every_field_and_row_order_on_the_socket() {
     let (_dir, mut daemon) = daemon();
-    // This fixture is the module's already-presented result, not a replacement for
-    // Agents' lifecycle tests: the Daemon must transport every field unchanged.
     let nodes = json!([
         {"id":"door", "name":"日本語\n\"Door\" 🦀", "parent":null, "order":0,
          "visibility":"shown", "alert_level":"default", "kind":"workstream",
@@ -364,7 +359,6 @@ async fn subscribers_receive_events_pushed_on_the_same_connection() {
     assert!(matches!(event.data, contracts::EventData::RailChanged));
 }
 
-/// Lists one running Terminal whose program has already ended, so every kill is `NOT_FOUND`.
 struct SelfEnded;
 
 #[async_trait::async_trait]
@@ -400,8 +394,6 @@ async fn d1_stopping_programs_that_ended_by_themselves_is_not_a_failure() {
     daemon.stop_terminals().await.unwrap();
 }
 
-/// The Daemon wires up every module it owns, including `messages` (`scenarios/messages.md`
-/// B5): a real request through `Daemon::open`, not a fake module, must reach it.
 #[tokio::test]
 async fn the_messages_module_is_reachable_through_the_daemon() {
     let (_dir, daemon) = daemon();
@@ -409,14 +401,11 @@ async fn the_messages_module_is_reachable_through_the_daemon() {
     assert_eq!(reply["result"], json!([]));
 }
 
-/// Answers only once released, and says when its call enters and when it is dropped
-/// unanswered.
 struct Hangs {
     says: tokio::sync::mpsc::UnboundedSender<&'static str>,
     release: Arc<tokio::sync::Notify>,
 }
 
-/// Says `dropped` when its call ends without an answer.
 struct Dropped(Option<tokio::sync::mpsc::UnboundedSender<&'static str>>);
 
 impl Drop for Dropped {
@@ -474,7 +463,6 @@ async fn serving_a_module_that_hangs() -> (
     (dir, said, release, socket)
 }
 
-/// What `Hangs` says first, once its call reaches it.
 async fn first_said(said: &mut tokio::sync::mpsc::UnboundedReceiver<&'static str>) -> &'static str {
     tokio::time::timeout(std::time::Duration::from_secs(5), said.recv())
         .await
@@ -482,8 +470,6 @@ async fn first_said(said: &mut tokio::sync::mpsc::UnboundedReceiver<&'static str
         .expect("the module still reports its calls")
 }
 
-/// A call is not dropped by a half-close: a client may write its request, shut down
-/// its write side and wait for the reply.
 #[tokio::test]
 async fn a_half_closed_call_still_runs() {
     let (_dir, mut said, release, socket) = serving_a_module_that_hangs().await;
@@ -513,7 +499,6 @@ async fn a_half_closed_call_still_runs() {
     assert!(said.try_recv().is_err());
 }
 
-// U3808 names the real Daemon and restart: no vendor program or socket is needed.
 #[tokio::test]
 async fn u3808_the_list_reads_recorded_handoffs_without_history_or_touches() {
     async fn facts(daemon: &Daemon, conn: &mut Conn) -> Value {
@@ -544,7 +529,6 @@ async fn u3808_the_list_reads_recorded_handoffs_without_history_or_touches() {
         events,
         output: None,
     };
-    // No Agent is started just to own fixture work; writes still use the real Todo module.
     let todos = daemon.modules.get("todo").unwrap();
     let ctx = daemon.ctx(Actor::user());
     for title in ["first", "second", "blocked", "legacy"] {
@@ -562,7 +546,6 @@ async fn u3808_the_list_reads_recorded_handoffs_without_history_or_touches() {
         .await
         .unwrap();
     assert_eq!(facts(&daemon, &mut conn).await, json!([]));
-    // A Hand-off is a Change, so the Revision moves; the rest of the list stays.
     fn without_revision(mut list: Value) -> Value {
         for todo in list.as_array_mut().unwrap() {
             todo.as_object_mut().unwrap().remove("revision");
@@ -571,7 +554,6 @@ async fn u3808_the_list_reads_recorded_handoffs_without_history_or_touches() {
     }
     let (mut events, _) = daemon.subscribe();
     let daemon_ctx = daemon.ctx(Actor::daemon());
-    // Exact global Change sequences: four creates, a blocker change, then these Hand-offs.
     for (id, seq) in [(2, 6), (1, 7)] {
         let before = without_revision(
             daemon
@@ -611,12 +593,10 @@ async fn u3808_the_list_reads_recorded_handoffs_without_history_or_touches() {
             {"todo": 2, "seq": 6, "owner": owner}, {"todo": 1, "seq": 7, "owner": owner}
         ])
     );
-    // Todo order and Hand-off sequence order must be independently observable.
     todos
         .call(&ctx, "todo.reorder", json!({"id": 2, "before": null}))
         .await
         .unwrap();
-    // An away/back assignment invalidates only that Todo's old Hand-off.
     for owner in [&other, &owner] {
         todos
             .call(&ctx, "todo.assign", json!({"id": 1, "owner": owner}))
@@ -634,7 +614,6 @@ async fn u3808_the_list_reads_recorded_handoffs_without_history_or_touches() {
     let expected =
         json!([{"todo": 2, "seq": 6, "owner": owner}, {"todo": 1, "seq": 10, "owner": owner}]);
     assert_eq!(facts(&daemon, &mut conn).await, expected);
-    // These are recorded facts; done/blocked filtering belongs to the marker's Todo read.
     for method in ["todo.complete", "todo.reopen"] {
         todos.call(&ctx, method, json!({"id": 1})).await.unwrap();
         assert_eq!(facts(&daemon, &mut conn).await, expected);
@@ -688,7 +667,6 @@ async fn u3808_the_list_reads_recorded_handoffs_without_history_or_touches() {
     );
 }
 
-/// R3696b: the wire reader's actor serves routing, so one write walks its peer's ancestry once.
 #[tokio::test]
 async fn r3696b_write_classifies_its_caller_once() {
     let (dir, daemon) = daemon();
@@ -708,13 +686,11 @@ async fn r3696b_write_classifies_its_caller_once() {
         let mut reply = String::new();
         client.read_line(&mut reply).await.unwrap();
     };
-    // `agent.stop` classifies its caller once; a write must not classify more often.
     call("agent.stop").await;
     let before = agents::classifications();
     let lookups = agents::parent_lookups();
     call("terminal.write").await;
     let write = agents::classifications() - before;
-    // With no Agent running no ancestor can be one, so a write reads no /proc.
     assert_eq!(
         agents::parent_lookups(),
         lookups,
@@ -730,7 +706,6 @@ async fn r3696b_write_classifies_its_caller_once() {
     );
 }
 
-/// U6368a: a request starts no watcher, so the Daemon's tasks and bus subscribers stay as the first request left them.
 #[tokio::test]
 async fn u6368a_requests_leave_no_task_or_subscriber() {
     let dir = tempfile::tempdir().unwrap();
@@ -752,7 +727,6 @@ async fn u6368a_requests_leave_no_task_or_subscriber() {
     assert_eq!(metrics.num_alive_tasks(), tasks);
 }
 
-/// D1: a watcher that panics or returns while the Daemon serves ends `serve` with an error.
 #[tokio::test]
 async fn a_watcher_that_ends_early_ends_serve_with_an_error() {
     for panics in [true, false] {
@@ -775,7 +749,6 @@ async fn a_watcher_that_ends_early_ends_serve_with_an_error() {
     }
 }
 
-/// A Daemon whose Rail holds Agent 1, so its Signals apply.
 fn daemon_with_agent(dir: &Path) -> Daemon {
     let db = storage::connect(dir).unwrap();
     db.execute(
@@ -819,13 +792,11 @@ async fn mc20_a_repeated_report_is_acked_and_applied_once() {
     assert_eq!(mark(&daemon, "a1"), 7);
     let again = report(&daemon, "a1:7").await;
     assert_eq!(again["result"], json!({"ack": "a1:7"}));
-    // A lower seq is the same: acked and ignored.
     assert_eq!(
         report(&daemon, "a1:3").await["result"],
         json!({"ack": "a1:3"})
     );
     assert_eq!(mark(&daemon, "a1"), 7);
-    // A seq above the Mark applies even when it skips, and a later one below is ignored.
     assert!(report(&daemon, "a1:9").await.get("error").is_none());
     assert_eq!(
         report(&daemon, "a1:8").await["result"],
@@ -882,7 +853,6 @@ async fn mc20_mark_survives_a_rupd_restart() {
 #[tokio::test]
 async fn mc20_a_failed_apply_does_not_advance_the_mark() {
     let (_dir, daemon) = daemon();
-    // Agent "nobody" is not on the Rail, so the apply errors.
     let failed = ask(
         &daemon,
         &json!({"jsonrpc":"2.0","id":1,"method":"agent.signal","params":{
@@ -908,7 +878,6 @@ async fn ms2_the_mark_is_read_once_per_agent_and_written_on_advance() {
     assert_eq!(repeat["result"]["ack"], "a1:20", "{repeat}");
 }
 
-/// MC20b: a Mark write that cannot finish, as a death between the apply and the Mark leaves it.
 const MARK_WRITE_FAILS: &str = "CREATE TRIGGER mc20b_full BEFORE INSERT ON report_marks BEGIN SELECT RAISE(ABORT, 'disk full'); END";
 
 fn announced(events: &mut rpc::Live) -> Vec<contracts::EventData> {

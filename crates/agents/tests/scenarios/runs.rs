@@ -36,11 +36,12 @@ impl Fixture {
     }
 
     async fn until_exited(&self, id: &str) {
+        let mut tick = tokio::time::interval(Duration::from_millis(20));
         for _ in 0..500 {
             if self.listed(id).await.is_some_and(|t| !t.running) {
                 return;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            tick.tick().await;
         }
         panic!("terminal {id} never exited");
     }
