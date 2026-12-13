@@ -1,8 +1,8 @@
 use super::*;
-use crate::deletion::{client_key, project, retain_as};
-use contracts::pad::Pad;
 use crate::Error;
+use crate::deletion::{client_key, project, retain_as};
 use contracts::agent::OperationKey;
+use contracts::pad::Pad;
 use contracts::pad::{ClearedPad, DeleteParams, KeepParams, SettleClear};
 use rusqlite::params;
 use storage::ledger::{self, Ledger, Retained};
@@ -47,7 +47,8 @@ impl Pads {
             if home.iter().any(|pad| pad.need.is_some()) {
                 return Ok(none);
             }
-            let kept = u32::try_from(home.iter().filter(|pad| pad.kept).count()).unwrap_or(u32::MAX);
+            let kept =
+                u32::try_from(home.iter().filter(|pad| pad.kept).count()).unwrap_or(u32::MAX);
             let user = Actor::user();
             let actor = serde_json::to_string(&user).map_err(Error::internal)?;
             let mut cleared = Vec::new();

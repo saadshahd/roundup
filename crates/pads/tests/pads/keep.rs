@@ -32,10 +32,18 @@ async fn pa9_the_user_and_an_agent_keep_and_unkeep_and_the_row_shows_it() {
 async fn pa9_keeping_leaves_the_revision_and_the_text_alone() {
     let rig = Rig::new();
     rig.create("notes", "x").await;
-    let before = rig.ok(&Actor::user(), "pad.read", json!({"name": "notes"})).await;
-    rig.ok(&Actor::user(), "pad.keep", json!({"name": "notes", "kept": true}))
+    let before = rig
+        .ok(&Actor::user(), "pad.read", json!({"name": "notes"}))
         .await;
-    let after = rig.ok(&Actor::user(), "pad.read", json!({"name": "notes"})).await;
+    rig.ok(
+        &Actor::user(),
+        "pad.keep",
+        json!({"name": "notes", "kept": true}),
+    )
+    .await;
+    let after = rig
+        .ok(&Actor::user(), "pad.read", json!({"name": "notes"}))
+        .await;
     assert_eq!(before["revision"], after["revision"]);
     assert_eq!(before["text"], after["text"]);
 }

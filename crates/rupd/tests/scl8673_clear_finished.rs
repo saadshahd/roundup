@@ -454,10 +454,7 @@ async fn scl8683_link_read_of_a_restore_link_lists_the_cleared_items() {
             .filter(|i| i["kind"] == kind && i["restorable"] == restorable)
             .count()
     };
-    assert_eq!(
-        (kinds("agent", true), kinds("todo", true)),
-        (3, 4)
-    );
+    assert_eq!((kinds("agent", true), kinds("todo", true)), (3, 4));
 
     run.call(
         "todo.restore",

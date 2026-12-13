@@ -26,16 +26,13 @@ fn item(kind: ClearKind, id: impl ToString, name: &str, reason: Option<ClearRefu
 
 /// The count line of the Door's summary: a kind with none is left out.
 fn summary(cleared: &[ClearItem], restore: &str) -> String {
-    let counts: Vec<String> = [
-        (ClearKind::Agent, "Agent"),
-        (ClearKind::Todo, "Todo"),
-    ]
-    .into_iter()
-    .filter_map(|(kind, word)| {
-        let n = cleared.iter().filter(|c| c.kind == kind).count();
-        (n > 0).then(|| format!("{n} {word}{}", if n == 1 { "" } else { "s" }))
-    })
-    .collect();
+    let counts: Vec<String> = [(ClearKind::Agent, "Agent"), (ClearKind::Todo, "Todo")]
+        .into_iter()
+        .filter_map(|(kind, word)| {
+            let n = cleared.iter().filter(|c| c.kind == kind).count();
+            (n > 0).then(|| format!("{n} {word}{}", if n == 1 { "" } else { "s" }))
+        })
+        .collect();
     if counts.is_empty() {
         "Cleared nothing.".to_owned()
     } else {
@@ -49,11 +46,7 @@ impl Daemon {
         conn: &mut Conn,
         p: ClearFinishedParams,
     ) -> Result<ClearFinished, RpcError> {
-        let ClearFinishedParams {
-            id,
-            agents,
-            todos,
-        } = p;
+        let ClearFinishedParams { id, agents, todos } = p;
         let reader = self.reader();
         let nodes = reader.rail().await?;
         let door = nodes

@@ -145,9 +145,7 @@ const PadBody = (props: {
 
   const sourceLabel = copy.copyField(copy.draftField("source").toLowerCase());
 
-  const statusLabel = () => {
-    return copy.draftIdentity(copy.currentDraft, copy.draftStatus[ownDrafts().at(-1)?.status ?? "draft"]);
-  };
+  const statusLabel = () => copy.draftIdentity(copy.currentDraft, copy.draftStatus[ownDrafts().at(-1)?.status ?? "draft"]);
 
   const changed = recovered && (base !== opened.text || sourceRevision !== opened.revision);
   const cycle = createSave(restoredSave(Boolean(changed), Boolean(retained)));
