@@ -1,6 +1,3 @@
-//! RN9318a–RN9318b (`scenarios/removal-missing-path.md`): a removal never fails over a path that
-//! is already gone, and a real failure still names its cause.
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,7 +31,6 @@ fn repo(git_: &Git) -> (tempfile::TempDir, Worktree) {
     (dir, worktree)
 }
 
-/// A `git` on `PATH` that deletes `folder` as `worktree prune` starts.
 fn vanishing_git(tools: &Path, folder: &Path) -> Git {
     let real = String::from_utf8(
         std::process::Command::new("which")

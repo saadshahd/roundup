@@ -1,5 +1,3 @@
-//! WL8847c: the only write under a Project folder's `.roundup` in `crates/agents/src` is a remote
-//! launch's, on the Machine.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::path::{Path, PathBuf};

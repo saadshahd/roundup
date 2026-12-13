@@ -1,4 +1,3 @@
-//! R3696c: an unused Agents module needs no Terminal-owner worker at startup.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

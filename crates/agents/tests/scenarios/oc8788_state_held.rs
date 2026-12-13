@@ -1,5 +1,3 @@
-//! OC8788a-c: a status read is a lookup; the Daemon holds each Worktree's state and sends it as an Event.
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -10,7 +8,6 @@ use serde_json::{Value, json};
 
 use crate::common::Fixture;
 
-/// A `git` that logs each call to `log`, then runs the real one.
 fn counting_git(bin: &Path, log: &Path) -> Git {
     let path = std::env::var("PATH").unwrap();
     let real = std::env::split_paths(&path)
@@ -44,7 +41,6 @@ async fn on(f: &Fixture) -> (String, PathBuf) {
     (node.base.id, path)
 }
 
-/// The first read starts one collection; its facts settle before the quiet window opens.
 async fn settled() {
     tokio::time::sleep(Duration::from_secs(2)).await;
 }
@@ -55,7 +51,6 @@ async fn state(f: &Fixture, id: &str) -> Value {
         .unwrap()
 }
 
-/// The `agent.worktreeState` events for `id` that arrive within `window`.
 async fn state_events(rx: &mut rpc::Live, id: &str, window: Duration) -> Vec<Value> {
     let mut seen = Vec::new();
     let end = tokio::time::Instant::now() + window;
@@ -145,7 +140,6 @@ async fn oc8788b_sixty_quiet_seconds_start_no_git_process() {
     let mut rx = f.bus.subscribe();
     let before = calls(&log);
 
-    // Past the old 5 s coarse tick and the collector's local interval.
     tokio::time::sleep(Duration::from_secs(7)).await;
     for id in &ids {
         state(&f, id).await;

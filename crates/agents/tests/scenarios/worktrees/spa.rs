@@ -1,6 +1,3 @@
-//! SPA1–SPA3 a taken Spare is the Agent's and a spawn never strands its prompt
-//! (`scenarios/spare-ownership.md`).
-
 use super::provisioning::spawn_on;
 use super::spare::{kept, ready};
 use crate::common::status_of;

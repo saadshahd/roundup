@@ -1,5 +1,3 @@
-//! RLH1-RLH3: resume and a live outside holder of the conversation.
-
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -7,8 +5,6 @@ use serde_json::{Value, json};
 use super::{CONVERSATION, exited_with_conversation};
 use crate::common::Fixture;
 
-/// A live process outside the Daemon's Terminals that names `settings`, as a Claude Code
-/// background session's host does. `trap` is the shell's reaction to the stop signal.
 pub(crate) fn outside_holder(settings: &std::path::Path, trap: &str) -> tokio::process::Child {
     tokio::process::Command::new("sh")
         .arg("-c")
@@ -20,7 +16,6 @@ pub(crate) fn outside_holder(settings: &std::path::Path, trap: &str) -> tokio::p
         .unwrap()
 }
 
-/// A background-session job of Claude Code whose state names `settings`.
 pub(crate) fn job_naming(f: &Fixture, settings: &std::path::Path) {
     let job = f.dir.path().join("jobs/d1459939aa");
     std::fs::create_dir_all(&job).unwrap();
@@ -43,7 +38,6 @@ async fn rlh1_resume_stops_an_outside_holder_then_starts() {
     let settings = settings_of(&f, &node.id);
     job_naming(&f, &settings);
     let mut holder = outside_holder(&settings, ":");
-    // Reaped as it exits, as a process that is no child of the Daemon is.
     let exited = tokio::spawn(async move { holder.wait().await });
     let mut other = outside_holder(&settings.with_file_name("99.settings.json"), ":");
     let f = Arc::new(f);
@@ -94,8 +88,6 @@ async fn rlh3_resume_failure_names_the_step_and_cause() {
         let (f, id) = (Arc::clone(&f), node.id.clone());
         tokio::spawn(async move { f.resume(&id).await })
     };
-    // The bounds run on the paused clock; the process work before the Attempt, the transcript
-    // lookup, needs the real one.
     f.until_attempt_changed(&node.id, &old).await;
     tokio::time::pause();
     let err = resuming.await.unwrap().unwrap_err();

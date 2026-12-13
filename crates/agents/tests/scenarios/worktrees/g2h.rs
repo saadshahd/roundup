@@ -1,5 +1,3 @@
-//! G2h a hung git ends with the Daemon in every Spare Worktree call (`scenarios/worktrees.md`).
-
 use std::time::{Duration, Instant};
 
 use super::spare::{kept_with, ready};
@@ -8,8 +6,6 @@ use super::*;
 
 const BOUND: Duration = Duration::from_millis(500);
 
-/// A Fixture holding one ready Spare, whose git hangs on `diff --name-only` and
-/// `worktree remove` once `hang` exists.
 async fn hanging() -> (Fixture, tempfile::TempDir, PathBuf) {
     let tools = tempfile::tempdir().unwrap();
     let hang = tools.path().join("hang");

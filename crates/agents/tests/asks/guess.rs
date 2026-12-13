@@ -1,7 +1,6 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
-/// A fake `claude` that counts its runs in `runs` and prints `answer` after a pause.
 fn fake_claude(dir: &std::path::Path, answer: &str) -> String {
     let script = dir.join("claude");
     std::fs::write(

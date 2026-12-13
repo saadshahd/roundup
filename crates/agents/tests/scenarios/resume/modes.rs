@@ -96,7 +96,6 @@ async fn a2693a_running_and_exited_targets_continue_once_in_each_mode() {
                         .unwrap()
                         .running
                 );
-                // The fixture publishes argv last, so cwd and overlap are ready to inspect.
                 let argv = until_resumed(&f).await;
                 assert!(argv.contains(&format!("--resume {CONVERSATION}")));
                 assert!(
@@ -407,8 +406,6 @@ async fn a2693a_cleanup_stop_keeps_the_last_acknowledged_mode() {
     );
 }
 
-/// U7191a: Restart is `agent.resume` with the mode the run held: the old run stops, one run resumes
-/// the same conversation under the same row and a fresh Terminal.
 #[tokio::test]
 async fn u7191a_restart_resumes_the_same_conversation() {
     for mode in ["normal", "yolo"] {
@@ -433,7 +430,6 @@ async fn u7191a_restart_resumes_the_same_conversation() {
     }
 }
 
-/// U7191b: the row says whether the Daemon holds a conversation, running or exited.
 #[tokio::test]
 async fn u7191b_the_row_reports_a_conversation() {
     let f = Fixture::running("sleep 30");
@@ -459,7 +455,6 @@ async fn u7191b_the_row_reports_a_conversation() {
     assert!(exited.has_conversation() && exited.can_resume());
 }
 
-/// U7191c: a Restart the Daemon cannot start names the cause and leaves the row and Terminal as before.
 #[tokio::test]
 async fn u7191c_a_failed_restart_names_the_cause() {
     let f = Arc::new(Fixture::running("sleep 30"));
@@ -492,8 +487,6 @@ async fn u7191c_a_failed_restart_names_the_cause() {
     assert!(after.has_conversation());
 }
 
-/// U7191i: an offshoot resumes the stopped Agent's conversation as a new session in a new row
-/// placed right after it; the stopped Agent keeps its row and its conversation.
 #[tokio::test]
 async fn u7191i_an_offshoot_resumes_the_conversation_as_a_new_session_after_its_source() {
     let f = Arc::new(Fixture::running("echo \"$@\" > argv.txt; sleep 30"));
@@ -529,7 +522,6 @@ async fn u7191i_an_offshoot_resumes_the_conversation_as_a_new_session_after_its_
     assert!(!tree.iter().find(|n| n.id == new_id).unwrap().can_resume());
 }
 
-/// U7191i: only the user forks, only a stopped Agent, only one holding a conversation.
 #[tokio::test]
 async fn u7191i_an_offshoot_needs_a_stopped_agent_with_a_conversation() {
     let f = Fixture::running("sleep 30");

@@ -1,6 +1,3 @@
-//! U8041a, U8041b: on its default branch Changes lists from where the Agent started
-//! (`scenarios/ui-changes-remote-main.md`).
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -48,7 +45,6 @@ fn write(dir: &Path, name: &str, text: &str) -> String {
     path.display().to_string()
 }
 
-/// A repository on `main` with no remote and a seed commit dated 2020.
 fn repo() -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = std::fs::canonicalize(tmp.path()).unwrap();
@@ -74,7 +70,6 @@ fn u8041a_the_start_commit_is_recorded_at_the_first_write_and_read_from_the_refl
     let (top, head) = Git::from_env().start_of(&mine).unwrap();
     assert_eq!((top, head), (dir.clone(), seed.clone()));
 
-    // An older Agent: no record; the file was written in 2021, the commit came in 2022.
     let file = std::fs::File::options().write(true).open(&mine).unwrap();
     file.set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(1_609_459_200))
         .unwrap();
@@ -99,7 +94,6 @@ fn u8041a_a_committed_change_on_the_default_branch_still_lists_with_its_lines() 
     assert_eq!(groups[0].base, "since the Agent started");
     assert_eq!(groups[0].files.len(), 1);
     assert_eq!(groups[0].files[0].line, Some(1));
-    // An open edit lists beside it.
     let open = write(&dir, "seed.txt", "seed\nmore\n");
     let groups =
         Git::from_env().owned_groups_since(std::path::Path::new("/"), &[mine, open], &starts);

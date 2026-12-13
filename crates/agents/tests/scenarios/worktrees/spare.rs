@@ -1,5 +1,3 @@
-//! HU83 Spare Worktrees a spawn takes (`scenarios/hum.md`), over a fake setup runner.
-
 use std::sync::{Arc, Mutex};
 
 use super::provisioning::spawn_on;
@@ -14,8 +12,6 @@ use super::*;
 
 pub(super) type Log = Arc<Mutex<Vec<(PathBuf, String)>>>;
 
-/// Records each command with the folder it ran in; `install` leaves a file there, and the command
-/// named in `fails` exits with its code.
 struct Setup {
     log: Log,
     fails: Option<(&'static str, i32)>,
@@ -245,8 +241,6 @@ async fn hu83_a_taken_worktree_is_not_refreshed() {
     );
 }
 
-/// A git Project whose data folder and Worktree root are in a data folder of their own, as the
-/// Daemon opens one (WL8772a, WL8847b).
 fn rooted(spare_json: Option<&str>) -> (Fixture, tempfile::TempDir) {
     let project = tempfile::tempdir().unwrap();
     init_repo(project.path());

@@ -1,5 +1,3 @@
-//! G2c a new Worktree starts from the newest code (`scenarios/worktrees.md`).
-
 use crate::common::init_repo;
 
 use super::*;
@@ -29,7 +27,6 @@ impl Remote {
         }
     }
 
-    /// A commit on `branch` in the remote, pushed from another clone.
     pub(super) fn push_commit(&self, branch: &str) -> String {
         let other = self.root.join("other");
         if !other.exists() {
@@ -64,7 +61,6 @@ impl Remote {
             .to_owned()
     }
 
-    /// The commit a plan starts at, read from the refs a refresh fetched first (G2d).
     fn plan(&self, branch: Option<&str>) -> String {
         let git = Git::with_path(std::env::var("PATH").unwrap());
         git.refresh(&self.project).unwrap();
