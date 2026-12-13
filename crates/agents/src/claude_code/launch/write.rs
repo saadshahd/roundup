@@ -154,10 +154,7 @@ impl Launcher {
         };
         let carried = user_settings(&self.conversation_dir, project).map_err(RpcError::internal)?;
         let missing_intent = self.door_lacks_intent(role, &carried, project);
-        let output_style = carried
-            .get("outputStyle")
-            .is_none()
-            .then(|| "hold:Plain".to_owned());
+        let defaults = plan::defaults(&carried);
         let inherited_mode = match request.facts.permission {
             Permission::Inherit => {
                 super::super::inbox::default_mode(&self.conversation_dir, project)
@@ -166,7 +163,7 @@ impl Launcher {
         };
         Ok(Facts {
             carried,
-            output_style,
+            defaults,
             missing_intent,
             bundled: Vec::new(),
             delivery,

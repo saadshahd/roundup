@@ -194,3 +194,27 @@ async fn p10_rejected_calls_leave_no_trace() {
         }
     }
 }
+
+#[tokio::test]
+async fn rm9814g_a_failed_second_pad_write_leaves_no_pad_file_in_the_target() {
+    let rig = Rig::new();
+    rig.ok(&agent("a"), "pad.setStorage", json!({"files": true}))
+        .await;
+    let pad = |name: &str| -> contracts::pad::Pad {
+        serde_json::from_value(json!({
+            "incarnation": name, "name": name, "text": "t", "updated_at": 0, "revision": 1, "home": null,
+        }))
+        .unwrap()
+    };
+    let files = rig.dir.path().join("pads");
+    std::fs::create_dir_all(files.join("second.md")).unwrap();
+
+    let failed = rig
+        .pads
+        .import_moved(&[pad("first"), pad("second")], &Default::default());
+
+    assert!(failed.is_err());
+    assert!(!files.join("first.md").exists());
+    let listed = rig.ok(&agent("a"), "pad.list", json!({})).await;
+    assert!(!listed.to_string().contains("first"));
+}

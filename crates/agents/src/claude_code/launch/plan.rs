@@ -23,8 +23,8 @@ use crate::brief::{self, Role};
 pub(super) struct Facts {
     /// The user's and Project's settings, read to decide roundup's own keys, never written.
     pub carried: Value,
-    /// The `outputStyle` roundup defaults when no source sets one.
-    pub output_style: Option<String>,
+    /// Roundup's defaults for the keys no source of the user's sets ([`defaults`]).
+    pub defaults: Map<String, Value>,
     pub missing_intent: bool,
     /// MC80: the bundled plugins a Machine's launch is given by name.
     pub bundled: Vec<String>,
@@ -36,6 +36,16 @@ pub(super) struct Facts {
     /// The mode Claude Code takes when none is chosen.
     pub inherited_mode: String,
     pub socket: PathBuf,
+}
+
+const DEFAULTS: [(&str, &str); 2] = [("outputStyle", "hold:Plain"), ("theme", "auto")];
+
+pub(super) fn defaults(carried: &Value) -> Map<String, Value> {
+    DEFAULTS
+        .iter()
+        .filter(|(key, _)| carried.get(key).is_none())
+        .map(|(key, value)| ((*key).to_owned(), json!(value)))
+        .collect()
 }
 
 /// Who is launched, where and how.
@@ -132,9 +142,7 @@ fn settings(spec: &Spec<'_>, facts: &Facts) -> Result<Value, RpcError> {
     let fields = settings
         .as_object_mut()
         .ok_or_else(|| RpcError::internal("settings are not an object"))?;
-    if let Some(style) = &facts.output_style {
-        fields.insert("outputStyle".into(), json!(style));
-    }
+    fields.extend(facts.defaults.clone());
     if spec.facts.permission == Permission::Bypass {
         fields.insert("skipDangerousModePermissionPrompt".into(), json!(true));
         // Roundup has already checked its Route and actor authority. Claude's

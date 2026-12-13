@@ -224,6 +224,8 @@ export const copy = {
   group: "Group",
   removeSelectionQuestion: "Remove selected rows?",
   moveTo: sharedCopy.moveTo,
+  moveToProject: "Move to Project",
+  moveFailed: (name: string) => `Not moved: ${name}`,
 } as const;
 
 /** The word for an Agent's state in a State alert's body. */

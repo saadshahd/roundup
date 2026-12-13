@@ -13,8 +13,9 @@ impl Pads {
         homes: &HashMap<String, String>,
     ) -> Result<Vec<MovedPadName>, Error> {
         let store = self.store()?;
-        store.atomically(|_tx| {
-            let mut made: Vec<MovedPadName> = Vec::new();
+        let mut made: Vec<MovedPadName> = Vec::new();
+        let mut written: Vec<String> = Vec::new();
+        let imported = store.atomically(|_tx| {
             for pad in pads {
                 name::validate(&pad.name)?;
                 let to = free_name(&store, &pad.name, &made)?;
@@ -27,14 +28,27 @@ impl Pads {
                 if let Some(need) = &pad.need {
                     store.set_need(&to, Some(need)).map_err(Error::internal)?;
                 }
+                let fresh = files::read(&self.files_dir, &to)?.is_none();
                 self.mirror(&store, &to, &pad.text)?;
+                if fresh {
+                    written.push(to.clone());
+                }
                 made.push(MovedPadName {
                     from: pad.name.clone(),
                     to,
                 });
             }
-            Ok(made)
-        })
+            Ok(())
+        });
+        match imported {
+            Ok(()) => Ok(made),
+            Err(error) => {
+                for name in &written {
+                    files::remove(&self.files_dir, name);
+                }
+                Err(error)
+            }
+        }
     }
 
     pub fn discard_moved(&self, made: &[MovedPadName]) -> Result<(), Error> {
