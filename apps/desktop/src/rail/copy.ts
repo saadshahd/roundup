@@ -86,6 +86,7 @@ export const copy = {
   newAgentWithAPrompt: sharedCopy.newAgentWithAPrompt,
   removeProcessLoss: (name: string) => `Stop the running program for ${name}. Its live Terminal input cannot be restored.`,
   remove: sharedCopy.remove,
+  shareMenu: "Share…",
   removeThis: "Remove this",
   removeAll: "Remove all",
   copied: sharedCopy.copied,

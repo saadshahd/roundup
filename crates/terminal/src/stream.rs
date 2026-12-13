@@ -111,6 +111,7 @@ pub(super) fn type_one(
 pub(super) fn publish(
     shared: &Shared,
     number: u64,
+    slot: slots::Slot,
     data: &[u8],
     recorder: &OnceLock<Mutex<recorder::Recording>>,
     screen: &Mutex<ScreenState>,
@@ -158,18 +159,18 @@ pub(super) fn publish(
             if output.receiver_count() > 0 {
                 let _ = output.send(Chunk {
                     offset,
-                    bytes: Arc::from(data),
+                    len: read as u32,
                 });
             }
         }
         drop(log);
         if shared.answer_status_query.load(Ordering::Relaxed) && !reported.reply.is_empty() {
-            shared.type_into(number, reported.reply);
+            shared.type_into(slot, number, reported.reply);
         }
         for records in reported.changes {
             shared.changed(number, records);
         }
-        shared.answer(number, &seen.requests);
+        shared.answer(slot, number, &seen.requests);
         seen.titles
             .into_iter()
             .try_for_each(|title| shared.retitle(number, title))?;
@@ -178,9 +179,12 @@ pub(super) fn publish(
 }
 
 impl Shared {
-    pub(super) fn type_into(&self, number: u64, bytes: Vec<u8>) {
+    pub(super) fn type_into(&self, slot: slots::Slot, number: u64, bytes: Vec<u8>) {
+        if !slot.has(slots::Slot::RUNNING) {
+            return;
+        }
         let handle = match self.table() {
-            Ok(table) => table.get(&number).and_then(|entry| entry.handle.clone()),
+            Ok(table) => table.at(slot).and_then(|entry| entry.handle.clone()),
             Err(err) => {
                 log::warn!("terminal {number}: reply dropped: {err}");
                 return;
@@ -195,7 +199,7 @@ impl Shared {
         }
     }
 
-    pub(super) fn answer(&self, number: u64, requests: &[scheme::Request]) {
+    pub(super) fn answer(&self, slot: slots::Slot, number: u64, requests: &[scheme::Request]) {
         let palette = match self.scheme.locked("terminal scheme lock") {
             Ok(palette) => *palette,
             Err(err) => {
@@ -212,7 +216,7 @@ impl Shared {
             .flatten()
             .collect();
         if !replies.is_empty() {
-            self.type_into(number, replies);
+            self.type_into(slot, number, replies);
         }
     }
 }
@@ -235,7 +239,7 @@ mod tests {
         let listening = std::thread::spawn(move || {
             let mut free = Vec::with_capacity(256);
             while let Ok(chunk) = listener.blocking_recv() {
-                free.push((chunk.bytes.len(), seen.try_lock().is_ok()));
+                free.push((chunk.len as usize, seen.try_lock().is_ok()));
                 counted.fetch_add(1, Ordering::SeqCst);
             }
             free
@@ -246,6 +250,7 @@ mod tests {
             publish(
                 &terminals.shared,
                 1,
+                slots::Slot::VACANT,
                 data,
                 &OnceLock::new(),
                 &screen,
@@ -267,7 +272,7 @@ mod tests {
         let free = listening.join().unwrap();
         assert_eq!(free.len(), 201);
         assert!(free.iter().all(|(len, free)| *len == 8192 && *free));
-        assert!(allocated <= 1, "a chunk allocated {allocated} times");
+        assert_eq!(allocated, 0, "a chunk allocated {allocated} times");
     }
 
     #[test]
@@ -280,7 +285,16 @@ mod tests {
             let (shared, screen) = (Arc::clone(&terminals.shared), Arc::clone(&screen));
             std::thread::spawn(move || {
                 for _ in 0..2000 {
-                    publish(&shared, 1, b"hello\r\n", &OnceLock::new(), &screen, &output).unwrap();
+                    publish(
+                        &shared,
+                        1,
+                        slots::Slot::VACANT,
+                        b"hello\r\n",
+                        &OnceLock::new(),
+                        &screen,
+                        &output,
+                    )
+                    .unwrap();
                 }
             })
         };
