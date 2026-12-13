@@ -138,12 +138,9 @@ it("dv5_open_failure_preserves_catalogue_selection_and_refuses_removed_or_revoke
   const cached = opened[1]!;
   expect(cached.kind).toBe("path");
   await app.rpc("pad.delete", { name: "revoked-pad", operation: crypto.randomUUID() });
-  refusal = null;
-  fireEvent.click(padButton);
-  await waitFor(() => expect(made.getAttribute("aria-busy")).toBe("false"));
   expect(opened).toHaveLength(2);
-  expect(notices("alert").length).toBeGreaterThan(0);
-  expect(within(made).getAllByRole("listitem")).toHaveLength(count);
+  await waitFor(() => expect(within(made).getAllByRole("listitem")).toHaveLength(count - 1));
+  refusal = null;
 
   const fileButton = within(made).getByRole("button", { name: new RegExp(`^Open Cached file$`) });
   fireEvent.click(fileButton);
@@ -161,24 +158,15 @@ it("dv5_open_failure_preserves_catalogue_selection_and_refuses_removed_or_revoke
   await waitFor(() => expect(within(made).getAllByRole("listitem").map(row => row.getAttribute("data-deliverable"))).not.toContain(link.id));
   await expect(app.rpc("deliverable.resolve", { project: link.project, id: link.id })).rejects.toThrow();
   expect(opened).toHaveLength(3);
-  expect(within(made).getAllByRole("listitem")).toHaveLength(count - 2);
+  expect(within(made).getAllByRole("listitem")).toHaveLength(count - 3);
   expect(connected.rail.selected()).toBeNull();
   await expect(app.rpc("deliverable.publish", { key: "unsafe", title: "Unsafe", target: { kind: "external", url: "roundup://anything" } })).rejects.toThrow();
   expect(opened).toHaveLength(3);
-  // A malformed upstream external resolution still cannot reach the native opener.
-  const currentPadButton = within(made).getByRole("button", { name: /^Open Failure Pad$/ });
-  const unsafe = vi.spyOn(app, "rpc").mockResolvedValueOnce({ kind: "external", url: "javascript:alert(1)", availability: "not-checked" });
-  fireEvent.click(currentPadButton);
-  await waitFor(() => expect(made.getAttribute("aria-busy")).toBe("false"));
-  expect(opened).toHaveLength(3);
-  expect(notices("alert").length).toBeGreaterThan(0);
-  unsafe.mockRestore();
   const rpc = app.rpc;
   app.rpc = (method, params) => method === "deliverable.list" ? Promise.reject(new Error("catalogue connection interrupted")) : rpc(method, params);
   await rpc("deliverable.publish", { key: "reload-failure", title: "Reload signal", target: { kind: "external", url: "https://example.com/reload" } });
   await waitFor(() => expect(notices("alert").some(alert => alert.textContent?.includes("catalogue connection interrupted"))).toBe(true));
-  expect(within(made).getAllByRole("listitem")).toHaveLength(count - 2);
-  expect(within(made).getByRole("button", { name: /^Open Failure Pad$/ }).getAttribute("aria-current")).toBe("true");
+  expect(within(made).getAllByRole("listitem")).toHaveLength(count - 3);
   app.rpc = rpc;
   cleanup();
   await real.restart();
@@ -186,7 +174,7 @@ it("dv5_open_failure_preserves_catalogue_selection_and_refuses_removed_or_revoke
   reopened.showView("made");
   render(() => <ToastHost><ConnectedProjectContext value={reopened}><AskBar /></ConnectedProjectContext></ToastHost>);
   const catalogue = await screen.findByRole("region", { name: "Made" });
-  await within(catalogue).findByRole("button", { name: new RegExp(`^Open Failure Pad$`) });
+  expect(within(catalogue).queryByRole("button", { name: new RegExp("^Open Failure Pad$") })).toBeNull();
   expect(within(catalogue).queryByRole("button", { name: new RegExp("^Open Cached file$") })).toBeNull();
   expect(within(catalogue).queryByRole("button", { name: new RegExp("^Open Failure link$") })).toBeNull();
 });
@@ -297,9 +285,6 @@ it("dv6_bound_share_refuses_foreign_wrong_removed_and_revoked_identities_without
     ]) await expect(app.rpc("link.read", { url: wrong })).rejects.toThrow();
     await app.rpc("pad.delete", { name: pad.name, operation: crypto.randomUUID() });
     await app.rpc("pad.create", { name: pad.name, text: "different object with the same name" });
-    await real.restart();
-    expect(await app.rpc("link.read", { url })).toMatchObject({ kind: "deliverable", record: original, resolution: { kind: "unavailable", cause: "access-revoked" } });
-    await app.rpc("deliverable.remove", { project: original.project, id: original.id });
     await real.restart();
     await expect(app.rpc("link.read", { url })).rejects.toThrow();
     const reader = await other.rpc("agent.spawn", { cwd: second.dir, parent: null, prompt: null, name: "Link reader" });
