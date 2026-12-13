@@ -369,13 +369,13 @@ print(json.dumps({'todo':todo,'pad':pad}))
     await lane.browser("click", ".drawer .close");
     await lane.until("!document.querySelector('.drawer[data-mounted=true]')");
     await openPad();
-    await lane.browser("focus", ".drawer .ProseMirror");
+    await lane.browser("focus", ".pad-centre .ProseMirror");
     await lane.browser("press", process.platform === "darwin" ? "Meta+a" : "Control+a");
-    await lane.until("window.getSelection()?.toString() === document.querySelector('.drawer .ProseMirror')?.textContent");
-    await lane.browser("type", ".drawer .ProseMirror", "Reviewed release notes");
+    await lane.until("window.getSelection()?.toString() === document.querySelector('.pad-centre .ProseMirror')?.textContent");
+    await lane.browser("type", ".pad-centre .ProseMirror", "Reviewed release notes");
     await expect.poll(async () => (await app.rpc("pad.read", { name: pad.name })).text).toBe("Reviewed release notes");
-    await lane.browser("click", ".drawer .close");
-    await lane.until("!document.querySelector('.drawer[data-mounted=true]')");
+    await lane.browser("click", ".pad-back");
+    await lane.until("!document.querySelector('.pad-centre[data-open=true]')");
     // The served harness refuses native Project close; unloading ends this App connection.
     await lane.browser("open", "about:blank");
     await lane.browser("open", url);
@@ -391,7 +391,7 @@ print(json.dumps({'todo':todo,'pad':pad}))
     await lane.browser("click", ".drawer .close");
     await lane.until("!document.querySelector('.drawer[data-mounted=true]')");
     await openPad();
-    await lane.until("document.querySelector('.drawer .ProseMirror')?.textContent.includes('Reviewed release notes')");
+    await lane.until("document.querySelector('.pad-centre .ProseMirror')?.textContent.includes('Reviewed release notes')");
     await lane.capture("U4698e", "persisted-pad");
     expect(await app.rpc("pad.read", { name: pad.name })).toMatchObject({ incarnation: pad.incarnation, name: pad.name, home: home.id, text: "Reviewed release notes" });
   } catch (error) {
