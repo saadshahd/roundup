@@ -31,7 +31,9 @@ import type { WorktreeStateEvent } from "./agent/WorktreeStateEvent";
 
 export type EventData = { "name": "workstream.updated", "data": AutoParams } | { "name": "ask.changed", "data": {
 	ask: Ask,
-} } | { "name": "terminal.title", "data": TitleEvent } | { "name": "terminal.status", "data": TerminalStatusEvent } | { "name": "terminal.exited", "data": ExitedEvent } | { "name": "terminal.changed" } | { "name": "phone.changed" } | { "name": "terminal.shown", "data": TerminalId } | { "name": "todo.created", "data": Todo } | { "name": "todo.updated", "data": Todo } | { "name": "todo.restored", "data": Todo } | { "name": "todo.unblocked", "data": TodoId } | { "name": "todo.deleted", "data": TodoId } | { "name": "todo.commented", "data": TodoId } | { "name": "todo.commentsRead", "data": TodoId } | { "name": "todo.refAdded", "data": TodoId } | { "name": "todo.refRemoved", "data": TodoId } | { "name": "todo.prChecked", "data": PrCheck } | { "name": "agent.callItADay", "data": DayEnded } | { "name": "pad.changed", "data": PadName } | { "name": "pad.renamed", "data": {
+} } | { "name": "terminal.title", "data": TitleEvent } | { "name": "terminal.status", "data": TerminalStatusEvent } | { "name": "terminal.exited", "data": ExitedEvent } | { "name": "terminal.changed" } | { "name": "phone.changed" } | { "name": "terminal.shown", "data": TerminalId } | { "name": "todo.created", "data": Todo } | { "name": "todo.updated", "data": Todo } | { "name": "todo.restored", "data": Todo } | { "name": "todo.unblocked", "data": TodoId } | { "name": "todo.deleted", "data": TodoId } | { "name": "todo.commented", "data": TodoId } | { "name": "todo.commentsRead", "data": TodoId } | { "name": "todo.refAdded", "data": TodoId } | { "name": "todo.refRemoved", "data": TodoId } | { "name": "todo.prChecked", "data": PrCheck } | { "name": "agent.callItADay", "data": DayEnded } | { "name": "pad.changed", "data": PadName } | { "name": "board.changed", "data": {
+	home: string,
+} } | { "name": "pad.renamed", "data": {
 	incarnation: string,
 	name: string,
 	previous_name: string,
