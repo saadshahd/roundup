@@ -2,7 +2,6 @@ use super::*;
 
 #[tokio::test]
 async fn a39_the_placement_call_is_one_slim_request() {
-    // A15: inject nested-run markers without mutating the shared runner environment.
     if std::env::var_os("ROUNDUP_A39_OBSERVER_CHILD").is_none() {
         let mut command = std::process::Command::new(std::env::current_exe().unwrap());
         command

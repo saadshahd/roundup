@@ -31,7 +31,6 @@ report=json.loads(a.stdout);replay=call('message.report',p);assert report==repla
 bad=[]
 for field,value in [('result','conflicting retry'),('project','/wrong-project'),('id','1'),('delivery','999999')]:
  q={**p,field:value};bad.append(wire('message.report',q))
-# Neither identifying as the user nor supplying authority fields can forge acceptance/verifier facts.
 bad.append(wire('daemon.identify',{'actor':{'kind':'user','id':'you','parent':None}}))
 bad.append(wire('message.acceptResult',{'project':project,'id':id,'report':report['report'],'evidence':'forged user'}))
 bad.append(wire('message.verifyResult',{'project':project,'id':id,'report':report['report'],'verdict':'passed'}))
@@ -41,7 +40,6 @@ if sys.argv[3]=='document':
   b=(t+' r1').encode();open(os.path.join(project,'output.txt'),'wb').write(b)
   o=call('deliverable.publish',{'key':t,'title':t,'target':{'kind':'file','path':'output.txt'}})
   call('message.report',{**p,'key':t,'target':{'id':t,'revision':'r1'},'output':{'project':o['project'],'id':o['id']},'next':nx,'check':{'kind':'publication','sha256':hashlib.sha256(b).hexdigest()}})
-# Three uncertain external effects use unsupported sources and cannot be resolved by a report.
 effects=[]
 for effect in ['deployment','payment','push']:
  with open(sys.argv[2]+'.effects','a') as calls:calls.write(effect+'\n')

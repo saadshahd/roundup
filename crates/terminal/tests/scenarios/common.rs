@@ -1,5 +1,3 @@
-//! Helpers shared by the scenario tests.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -38,7 +36,6 @@ pub fn sh(cwd: &Path, script: &str) -> SpawnParams {
     }
 }
 
-/// What the stream delivers until its Terminal has exited.
 pub async fn drain(output: &mut OutputStream) -> String {
     let mut printed = String::new();
     tokio::time::timeout(PATIENCE, async {
@@ -53,7 +50,6 @@ pub async fn drain(output: &mut OutputStream) -> String {
     printed
 }
 
-/// Everything the program printed and the exit code it ended with: the output ends before the exit is reported.
 pub async fn until_exit(spawned: &mut Spawned) -> (String, Option<i32>) {
     let printed = drain(&mut spawned.output).await;
     tokio::time::timeout(PATIENCE, async {
@@ -73,12 +69,10 @@ pub async fn until_exit(spawned: &mut Spawned) -> (String, Option<i32>) {
     .expect("the program exits in time")
 }
 
-/// The exit code of a program whose output the test ignores.
 pub async fn until_exit_code(spawned: &mut Spawned) -> Option<i32> {
     until_exit(spawned).await.1
 }
 
-/// Wait until the program's output so far contains `needle`.
 pub async fn until_printed(output: &mut OutputStream, needle: &str) {
     let mut printed = String::new();
     tokio::time::timeout(PATIENCE, async {

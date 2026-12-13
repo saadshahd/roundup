@@ -1,6 +1,3 @@
-//! B24 and DCL7a through the real Daemon and the pinned Claude behind aimock: a Door reads its
-//! Brief, calls its tools over MCP, and the Daemon's effects and authentication are read back.
-
 use std::time::Duration;
 
 use contracts::agent::RailNode;
@@ -100,7 +97,6 @@ async fn b24_a_door_reads_its_brief_then_creates_and_updates_a_todo_over_mcp() {
     assert_eq!(read.body, updated.body);
 }
 
-/// DCL7a: wait until the fake model has been asked something containing `needle`.
 async fn model_saw(project: &Project, needle: &str) {
     let model = project.model.as_ref().unwrap();
     let asked = || {
@@ -124,8 +120,6 @@ async fn model_saw(project: &Project, needle: &str) {
     );
 }
 
-/// DCL7a: a Door at `door`, a Job `open-job` and, when `consult`, a Consult `idle-consult` under
-/// it, each having finished its first turn.
 async fn door_with_children(project: &Project, consult: bool) -> (String, String, String) {
     let user = project.client().await;
     let door = start_door(&user).await;
@@ -169,9 +163,6 @@ async fn door_with_children(project: &Project, consult: bool) -> (String, String
     (door, job, idle)
 }
 
-/// DTC6: the `[stopped]` note for the open Job is quiet: it starts no Door turn and waits for the
-/// next one. The Door's digests may carry it before it exists or after; when none has, a Message
-/// does, so the Door always reads it.
 async fn deliver_stop_note(user: &::rpc::Client, door: &str) {
     let waiting = daemon::poll_until("the stop note for the open Job", async || {
         let list = user
@@ -215,8 +206,6 @@ async fn dcl7_update_reconciles_todos_and_pads_through_mcp() {
     let (door, ..) = door_with_children(&project, false).await;
     deliver_stop_note(&user, &door).await;
 
-    // The Daemon's own stop note about the open Job is the delivered update; the Door answers it
-    // with the two scripted tool calls.
     let model = project.model.as_ref().unwrap();
     model.tool_result("toolu_dcl7_pad").await;
     let todos: Vec<contracts::todo::TodoRow> =
@@ -252,17 +241,13 @@ async fn dcl7_restart_resumes_only_jobs_selected_by_door() {
     let tree = project.rail_tree(&user).await;
     let node = |tree: &[RailNode], id: &str| tree.iter().find(|n| n.id == id).cloned().unwrap();
     let (job_before, consult_before) = (node(&tree, &job), node(&tree, &consult));
-    // (c) Nothing is launched or resumed by the restart itself.
     assert!(job_before.terminal_id().is_none() && consult_before.terminal_id().is_none());
     assert_eq!(project.model.as_ref().unwrap().journal().len(), before);
 
     start_door_again(&user, &door).await;
-    // (b) The Door's start text holds the open-Job snapshot, and only the Job is resumed, by the
-    // Door's own call.
     model_saw(&project, "[open jobs]").await;
     model_saw(&project, &format!("- {job} open-job (attempt 1)")).await;
     resume_result(&project).await;
-    // The Attempt moves when the resumed Agent's session starts, which can follow the tool result.
     daemon::poll_until("the resumed Job's new Attempt", async || {
         let tree = project.rail_tree(&user).await;
         (node(&tree, &job).attempt() != job_before.attempt()).then_some(())
@@ -274,8 +259,6 @@ async fn dcl7_restart_resumes_only_jobs_selected_by_door() {
     assert!(consult_after.terminal_id().is_none());
 }
 
-/// DCR4: a quit cuts off one Job mid-turn while another has reported; after the relaunch the Door
-/// calls `agent_resume` without `mode` and only the cut-off Job carries on.
 #[tokio::test]
 async fn dcr4_relaunch_carries_on_the_cut_off_job_only() {
     let mut project = daemon::start_real("dcr4_relaunch_carries_on_the_cut_off_job_only", &[]);
@@ -283,7 +266,6 @@ async fn dcr4_relaunch_carries_on_the_cut_off_job_only() {
     let reported = reported_job(&project, &door).await;
     model_saw(&project, "[stopped]").await;
     begin_second_turn(&project, &job).await;
-    // The resumed Door's history keeps the notes of its first run, snapshot included.
     let earlier_notes = start_notes(&project).len();
     quit_and_relaunch(&mut project).await;
     let user = project.client().await;
@@ -292,21 +274,18 @@ async fn dcr4_relaunch_carries_on_the_cut_off_job_only() {
     let (job_before, reported_before) = (node(&tree, &job), node(&tree, &reported));
 
     start_door_again(&user, &door).await;
-    // Only a note after the earlier ones is the relaunched Door's start note.
     let start_note = daemon::poll_until("the relaunched Door's start note", async || {
         let notes = start_notes(&project);
         (notes.len() > earlier_notes).then(|| notes.last().cloned().unwrap())
     })
     .await;
     resume_result(&project).await;
-    // The Attempt moves when the resumed Agent's session starts, which can follow the tool result.
     daemon::poll_until("the resumed Job's new Attempt", async || {
         let tree = project.rail_tree(&user).await;
         (node(&tree, &job).attempt() != job_before.attempt()).then_some(())
     })
     .await;
     let tree = project.rail_tree(&user).await;
-    // The reported Job is not launched again and the start note never names it.
     let reported_after = node(&tree, &reported);
     assert_eq!(reported_after.attempt(), reported_before.attempt());
     assert!(reported_after.terminal_id().is_none());
@@ -320,8 +299,6 @@ async fn dcr4_relaunch_carries_on_the_cut_off_job_only() {
     );
 }
 
-/// DCR4: the messages of the latest request that has an open-jobs snapshot, oldest first.
-/// The Door's history only grows, so they hold every start note it was given.
 fn start_notes(project: &Project) -> Vec<String> {
     let journal = project.model.as_ref().unwrap().journal();
     journal
@@ -339,8 +316,6 @@ fn start_notes(project: &Project) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// DCR4: the Job's own process reports from inside its Claude tree, the only place the Daemon
-/// takes a report from.
 const JOB_REPORT: &str = r#"import hashlib,json,os,socket,time
 id=os.environ['ROUNDUP_AGENT']
 s=socket.socket(socket.AF_UNIX);s.settimeout(10);s.connect(os.environ['RUPD_SOCKET']);f=s.makefile('rb')
@@ -367,11 +342,9 @@ pub=call('deliverable.publish',{'key':'out','title':'Output','target':{'kind':'f
 call('message.report',{'project':ins['project'],'id':id,'key':'out','delivery':ds[-1]['id'],'target':{'id':'out','revision':'v1'},'output':{'project':pub['project'],'id':pub['id']},'result':'Done.','next':'','state':'reported','check':{'kind':'publication','sha256':hashlib.sha256(text).hexdigest()}})
 "#;
 
-/// DCR4: a Job that sent its report: it finished a turn and published its output.
 async fn reported_job(project: &Project, door: &str) -> String {
     let as_door = client_as(project, actor(ActorKind::Agent, door)).await;
     std::fs::write(project.dir.path().join("report-job.py"), JOB_REPORT).unwrap();
-    // The Project's settings pin the permission mode; allow only the reporting script.
     std::fs::write(
         project.dir.path().join(".claude/settings.json"),
         json!({"permissions": {"defaultMode": "default", "allow": ["Bash(python3 report-job.py)"]}})
@@ -416,7 +389,6 @@ async fn reported_job(project: &Project, door: &str) -> String {
     id
 }
 
-/// DCL7a, DCR4: the Job begins a second turn that the quit interrupts.
 async fn begin_second_turn(project: &Project, job: &str) {
     daemon::signal(
         &project.client().await,
@@ -426,10 +398,6 @@ async fn begin_second_turn(project: &Project, job: &str) {
     .await;
 }
 
-/// DCL7a, DCR4: the App quits and relaunches with the routed fake Claude. Answers how many requests
-/// the model had by the time the old Daemon had exited: the old Daemon's last turns and their side
-/// calls (links, stop judge) can still land while it shuts down, so only what comes after is the
-/// relaunch's.
 async fn quit_and_relaunch(project: &mut Project) -> usize {
     let claude = daemon::aimock::routed_claude(project.dir.path());
     let home = project.dir.path().join("home");
@@ -445,7 +413,6 @@ async fn quit_and_relaunch(project: &mut Project) -> usize {
     requests
 }
 
-/// DCL7a, DCR4: the Door starts again; its first batch carries the snapshot.
 async fn start_door_again(user: &::rpc::Client, door: &str) {
     user.request("rail.startDoor", json!({ "id": door }))
         .await
@@ -458,7 +425,6 @@ async fn start_door_again(user: &::rpc::Client, door: &str) {
     .unwrap();
 }
 
-/// DCL7a, DCR4: the Door's own `agent_resume` call, with no `mode`, was accepted.
 async fn resume_result(project: &Project) {
     let result = project
         .model

@@ -1,6 +1,3 @@
-//! O1 to O5: the order every Agent and Door holds. The fake `claude` records every byte typed to
-//! its Terminal (as `steer.rs` does) and the test plays its hooks with `agent.signal`.
-
 use std::sync::Arc;
 
 use agents::worktree::Git;
@@ -198,7 +195,6 @@ async fn o3_a_workstream_gives_its_door_the_order_and_stopping_the_door_keeps_it
     assert_eq!(err.code, code::INVALID_PARAMS);
 }
 
-/// A child the Door `workstream` started through `agent.spawn` as an Actor of kind Agent (O8).
 async fn spawned_by(f: &Fixture, touches: &Arc<Touches>, door: &str) -> String {
     let actor = from(ActorKind::Agent, door, f, touches);
     let node = f
@@ -239,8 +235,6 @@ async fn o4_the_agent_its_door_or_the_user_may_set_an_order_and_it_is_a_touch() 
         let order = work(&format!("ask {n}"), &["a limit"]);
         let result = set_by(&f, actor, &agent, order.clone()).await;
         if n == 1 {
-            // This fixture has no running Terminal. The Door still stores its Order,
-            // but B6 requires that it also hears that the Steer did not complete.
             let err = result.unwrap_err();
             assert_eq!(err.code, code::NOT_FOUND);
             assert!(err.message.contains("Order stored"));
@@ -371,7 +365,6 @@ async fn o4_another_callers_order_is_steered_unless_the_agent_set_it() {
     })
     .await;
 
-    // The Agent's own change is not sent back to it.
     let touches = Arc::new(Touches::in_memory().unwrap());
     let own = from(ActorKind::Agent, &agent, &f, &touches);
     f.agents
@@ -390,8 +383,6 @@ async fn o4_another_callers_order_is_steered_unless_the_agent_set_it() {
     )
     .await
     .unwrap();
-    // The barrier for both checks above: a Steer of `mine` or `parked` would type before
-    // `sent` or leave it Busy, so only these exact bytes show neither was sent.
     let inbox = f.until_inbox(2).await;
     assert!(inbox[1].1.contains("sent\n\nLimits:\n- x"), "{inbox:?}");
     assert_eq!(typed(&f), "");
@@ -483,7 +474,6 @@ async fn h20_a_note_queued_for_a_door_waits_behind_its_order() {
         .unwrap();
     let id = workstream["id"].as_str().unwrap().to_owned();
 
-    // The note is queued before the Door starts and again while its Steer waits for the star.
     let early = f.agents.prompt(&id, "[from rupd, note] early").await;
     assert!(early.is_err());
     f.call("rail.startDoor", json!({"id": id})).await.unwrap();
@@ -510,7 +500,6 @@ pub(crate) fn full_order() -> Order {
     }
 }
 
-/// `agent.spawn` as the Agent `by`, whose child sits under it.
 pub(crate) async fn spawn_by(f: &Fixture, by: &str, extra: Value) -> Result<RailNode, RpcError> {
     let touches = Arc::new(Touches::in_memory().unwrap());
     let mut params = json!({"cwd": f.dir.path(), "parent": null, "role": "job"});
@@ -756,8 +745,6 @@ async fn o8_the_prompt_survives_a_reopen_and_a_resume() {
     .unwrap();
     f.call("agent.stop", json!({"id": child})).await.unwrap();
     let mut f = f.reopen();
-    // Refuse only after start returned a real Terminal and resume claimed it. This
-    // exercises launch and completed cleanup without waiting for the ack deadline.
     f.agents = f.agents.with_resume_effect(|phase, _| {
         if phase == "claimed" {
             Err(RpcError::conflict("O8: launched resume refused"))

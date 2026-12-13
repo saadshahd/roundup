@@ -1,4 +1,3 @@
-//! I1–I7: the built `rup` as a command line, against an in-process Daemon or a stand-in on a temp socket.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -105,9 +104,6 @@ async fn start_daemon() -> Project {
     }
 }
 
-/// A stand-in Daemon: `rail.tree` shows a Door `a1` when `door`, `replies` answer by method and
-/// every other method answers `null`. Every request is sent on the returned channel. With `mute`,
-/// the methods named never answer.
 fn stand_in(
     socket: &Path,
     door: bool,
@@ -161,7 +157,6 @@ async fn request_of(requests: &mut mpsc::UnboundedReceiver<Value>, method: &str)
     }
 }
 
-/// The tools `rup mcp a1` offers: their names and input schemas.
 async fn mcp_tools(socket: &Path) -> Vec<(String, Value)> {
     let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"))
         .args(["mcp", "a1"])
@@ -196,10 +191,8 @@ fn squash(name: &str) -> String {
         .to_lowercase()
 }
 
-/// The commands `rup help` lists under the nouns, as `(usage, Door only)`.
 fn listed_commands(help: &str) -> Vec<(String, bool)> {
     let commands = help.split("Commands:").nth(1).unwrap();
-    // I9: the streams are listed apart, and `rup mcp` does not offer them.
     let commands = commands.split("\n  streams\n").next().unwrap();
     let lines: Vec<&str> = commands.lines().collect();
     lines
@@ -216,7 +209,6 @@ fn listed_commands(help: &str) -> Vec<(String, bool)> {
 }
 
 fn command_key(usage: &str) -> String {
-    // T28: `rup todo ref add` has a group word between noun and verb.
     let usage = usage.replacen("rup todo ref ", "rup todo ", 1);
     let usage = usage.replacen("todo add ", "todo addref ", 1);
     let usage = usage.replacen("todo remove ", "todo removeref ", 1);
@@ -670,7 +662,6 @@ async fn i7_read_json_has_next_in_the_result() {
     assert!(err(&output).is_empty());
 }
 
-/// A real Terminal that prints 40 000 bytes: each read is cut at the 16 384-byte cap as over MCP, and a loop from `next` misses and repeats nothing.
 #[tokio::test(flavor = "multi_thread")]
 async fn i7_a_loop_of_reads_from_next_misses_and_repeats_nothing() {
     let project = start_daemon().await;
@@ -844,7 +835,6 @@ async fn b56a_the_cli_flag_is_the_param() {
         request_of(&mut requests, "agent.wake").await,
         json!({"ids": ["3"], "within": 5})
     );
-    // Non-number values fail argument parsing as bad usage (exit 2).
     for bad in ["abc", "1.5"] {
         assert_eq!(
             code(&run.rup(&["agent", "wake", "3", "--within", bad]).await),
@@ -852,7 +842,6 @@ async fn b56a_the_cli_flag_is_the_param() {
             "non-number {bad} exits 2"
         );
     }
-    // Out-of-range integers reach the Daemon and exit 1 on its INVALID_PARAMS refusal.
     let daemon_dir = tempfile::tempdir().unwrap();
     let daemon_sock = daemon_dir.path().join("real.sock");
     let _daemon = common::serve(daemon_dir.path(), &daemon_sock);

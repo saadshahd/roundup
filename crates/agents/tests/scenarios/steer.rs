@@ -1,7 +1,3 @@
-//! H11 the Steer, H12 the first prompt through it, H16 no other keystroke. The fake `claude` puts
-//! its Terminal in raw mode and records every byte written to it; the test plays its hooks with
-//! `agent.signal`. The clock is injected and never advances: nothing here waits on it.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -51,7 +47,6 @@ pub(crate) fn read(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// The recorded bytes, once there are `len` of them.
 pub(crate) async fn until_typed(f: &Fixture, len: usize) -> String {
     for _ in 0..500 {
         let text = read(&typed(f));
@@ -63,10 +58,8 @@ pub(crate) async fn until_typed(f: &Fixture, len: usize) -> String {
     panic!("{len} bytes were never typed: {:?}", read(&typed(f)));
 }
 
-/// The Agent's `SessionStart` has arrived, so it is `idle`.
 async fn start(f: &Fixture, id: &str) {
     signal(f, id, "SessionStart").await;
-    // O2: an Agent spawned with neither a prompt nor an order is Steered nothing; the fake records from its star.
     while !typed(f).exists() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
@@ -74,7 +67,6 @@ async fn start(f: &Fixture, id: &str) {
     f.until(|tree| status_of(tree, id).kind == Kind::Idle).await;
 }
 
-/// An Agent that has started, so it is `idle`.
 pub(crate) async fn idle(bound: Duration) -> (Arc<Fixture>, String) {
     let f = Arc::new(frozen(Fixture::running(RECORD), bound));
     let node = f.spawn(None, None).await.unwrap();
@@ -234,7 +226,6 @@ async fn ap3_an_agent_steer_is_typed_into_any_agent() {
     assert_eq!(err.code, code::FORBIDDEN);
     assert_eq!(read(&typed(&f)), "");
 
-    // AP3: an Agent outside the target's ancestry types as the user does.
     let stranger = from(ActorKind::Agent, "999");
     let call = {
         let f = Arc::clone(&f);
@@ -473,7 +464,6 @@ async fn a4452a_coordination_text_reaches_the_inbox() {
     assert_eq!(inbox.len(), 1);
     assert_eq!(inbox[0].0, node.id);
     assert!(inbox[0].1.contains("build it"), "{:?}", inbox[0].1);
-    // Once: a later session start does not send it again.
     signal(&f, &node.id, "Stop").await;
     signal(&f, &node.id, "SessionStart").await;
     tokio::time::sleep(Duration::from_millis(300)).await;
@@ -481,7 +471,6 @@ async fn a4452a_coordination_text_reaches_the_inbox() {
     assert_eq!(read(&typed(&f)), "");
 }
 
-/// The first delivery of `id`: its state and cause, read as `agent.instructions` shows them.
 async fn first_delivery(f: &Fixture, id: &str) -> (String, Option<String>) {
     let read = f
         .call("agent.instructions", json!({"id": id}))
@@ -494,7 +483,6 @@ async fn first_delivery(f: &Fixture, id: &str) -> (String, Option<String>) {
     )
 }
 
-/// The first delivery of `id`, once its state is `state`.
 async fn until_delivery(f: &Fixture, id: &str, state: &str) -> Option<String> {
     tokio::time::timeout(PATIENCE, async {
         loop {
@@ -509,7 +497,6 @@ async fn until_delivery(f: &Fixture, id: &str, state: &str) -> Option<String> {
     .unwrap_or_else(|_| panic!("the first delivery never became {state}"))
 }
 
-/// A spawn with a first prompt whose delivery has passed its bound: `uncertain`, nothing written.
 async fn past_the_bound() -> (Fixture, String) {
     let mut f = frozen(Fixture::running(RECORD), Duration::from_secs(30));
     f.agents = f.agents.with_first_prompt_bound(Duration::from_millis(100));
@@ -521,7 +508,6 @@ async fn past_the_bound() -> (Fixture, String) {
     (f, id)
 }
 
-/// `SessionStart` arrives after the bound: the prompt reaches the inbox, and the delivery is `submitted`.
 async fn start_late(f: &Fixture, id: &str) {
     signal(f, id, "SessionStart").await;
     let inbox = f.until_inbox(1).await;
@@ -571,9 +557,6 @@ async fn h16_no_signal_text_reaches_the_terminal_and_only_one_function_writes_to
     for dir in ["agents/src", "rupd/src"] {
         collect(&root.join(dir), &mut callers);
     }
-    // H11's prompt and A7498a's one Enter for a first prompt (both in `steer.rs`), H13's
-    // Interrupt, B6's explicit Terminal path (user input and original-prompt guarded bytes) and
-    // A7's exit keys, U7889c's click on a command the Agent printed, and PH4's typing from the Phone page. A lost Signal must never add a fallback caller.
     assert_eq!(
         callers,
         [
@@ -586,7 +569,6 @@ async fn h16_no_signal_text_reaches_the_terminal_and_only_one_function_writes_to
     );
 }
 
-/// Raw and guarded Terminal writes in the code under `dir`, tests excluded, per file.
 fn collect(dir: &Path, found: &mut Vec<String>) {
     let mut entries: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().collect();
     entries.sort_by_key(std::fs::DirEntry::path);
@@ -601,7 +583,6 @@ fn collect(dir: &Path, found: &mut Vec<String>) {
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
         };
-        // Everything after `#[cfg(test)]` is test code; rustfmt may split a call over lines.
         let code = text.split("#[cfg(test)]").next().unwrap_or_default();
         let squeezed: String = code.chars().filter(|c| !c.is_whitespace()).collect();
         let count =
@@ -807,14 +788,12 @@ async fn h11_a_slash_command_ignores_acceptance_before_its_write_or_from_another
     start(&f, &node.id).await;
     let call = steer(&f, &node.id, "/clear");
     entering.recv().await.unwrap();
-    // The write is reserved but still has not started.
     signal(&f, &node.id, "UserPromptSubmit").await;
     signal(&f, &node.id, "SessionStart").await;
     assert!(read(&typed(&f)).is_empty());
     release.send(()).unwrap();
     let bytes = "\x1b[200~/clear\x1b[201~\r";
     assert_eq!(until_typed(&f, bytes.len()).await, bytes);
-    // An idle-to-idle Stop is not a local-command acknowledgement.
     signal(&f, &node.id, "Stop").await;
     let attempt = f.attempt(&node.id).await.parse::<u64>().unwrap() + 1;
     f.call("agent.signal", json!({"id":node.id,"attempt":attempt.to_string(),"payload":{"hook_event_name":"SessionStart"}})).await.unwrap();
@@ -826,13 +805,10 @@ async fn h11_a_slash_command_ignores_acceptance_before_its_write_or_from_another
     assert_eq!(read(&typed(&f)), bytes);
 }
 
-// A7498a: a Mode's first prompt waits for its receipt, presses Enter once, then reports unknown.
-
 fn verbatim(text: &str) -> String {
     format!("\x1b[200~{text}\x1b[201~\r")
 }
 
-/// A started, idle Agent and `mode_prompt` of `text` running against it.
 async fn mode_prompt(
     text: &str,
 ) -> (
@@ -915,7 +891,6 @@ async fn a7498a_no_receipt_reports_unknown_naming_the_mode_after_one_enter() {
 #[tokio::test]
 async fn a7498a_no_enter_is_written_to_a_working_agent() {
     let (f, id, call) = mode_prompt("audit the parser").await;
-    // The Agent turned Working with no receipt: it may sit at a permission prompt.
     signal(&f, &id, "PreToolUse").await;
     signal(&f, &id, "PermissionRequest").await;
     let err = call.await.unwrap().unwrap_err();
@@ -938,8 +913,6 @@ async fn u7951b_agent_prompt_after_the_bound_leaves_the_first_text_in_the_inbox_
     assert_eq!(copies, 1);
 }
 
-/// A26b: a spawned Agent on a fake `claude` that has `roundup` MCP on, so its first prompt waits
-/// for `agent.channelUp`; `bound` is the first-prompt bound.
 fn awaiting_channel(bound: Duration) -> Fixture {
     let mut f = frozen(Fixture::running(RECORD), Duration::from_secs(30));
     f.agents = f

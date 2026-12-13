@@ -1,5 +1,3 @@
-//! OSW1, OSW2: the Rail counts the files a shell or REPL call changed (`scenarios/owned-by-shell.md`).
-
 use std::path::{Path, PathBuf};
 
 use agents::claude_code::toolcall::{changes_checkout, pathless_writer};
@@ -25,7 +23,6 @@ fn put(dir: &Path, name: &str, text: &str) {
     std::fs::write(path, text).unwrap();
 }
 
-/// A clone on `main` of a bare origin, holding `keep.txt`, `old.txt` and `gone.txt`.
 fn checkout() -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let root = std::fs::canonicalize(tmp.path()).unwrap();
@@ -45,7 +42,6 @@ fn checkout() -> (tempfile::TempDir, PathBuf) {
     (tmp, work)
 }
 
-/// What the Rail lists for an Agent started in `work` whose call changed things through `act`.
 fn owned_by(work: &Path, act: impl FnOnce()) -> Vec<String> {
     let git_reads = Git::from_env();
     let before = git_reads.list_before(work, &[]);
@@ -81,7 +77,6 @@ fn osw1_a_shell_call_owns_the_files_it_created_edited_moved_and_deleted() {
         owned.iter().any(|path| path.ends_with("/old.txt")),
         "{owned:?}"
     );
-    // The Rail lists a move as one file that names where it came from.
     assert_eq!(
         owned_after(&reads, &work, &before, &[]),
         ["gone.txt", "keep.txt", "made.txt", "moved.txt"]
@@ -120,8 +115,6 @@ fn osw2_a_cd_during_the_session_changes_no_owned_file() {
     let first = reads.list_before(&work, &[]);
     put(&work, "keep.txt", "edited\n");
     let edits = reads.changed_since(&first);
-    // A later call ran in a subfolder, then in a repository outside the Project: the start
-    // folder, never the call's working directory, names the checkout read.
     let second = reads.list_before(&work, &edits);
     put(&work, "sub/deep.txt", "y\n");
     put(&outside, "keep.txt", "elsewhere\n");
@@ -142,7 +135,6 @@ fn osw2_a_finished_pathless_call_asks_for_a_new_count() {
     }
 }
 
-/// Git children counted so far under `kind`, e.g. `git rev-parse`.
 fn spawned(kind: &str) -> u64 {
     rpc::busy::snapshot()
         .iter()
@@ -173,7 +165,6 @@ fn osw3_a_listing_spawns_no_git_per_changed_file() {
     assert_eq!(few, many, "rev-parse and hash-object children per listing");
 }
 
-/// A `git` that waits two seconds once `marker` exists, then runs the real one.
 fn slow_git(bin: &Path, marker: &Path) -> Git {
     let real = std::process::Command::new("sh")
         .args(["-c", "command -v git"])
@@ -223,7 +214,6 @@ async fn osw4_a_signal_reading_git_never_holds_up_the_lookup_every_terminal_writ
         })
     };
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    // `terminal.write` finds who is writing by this lookup; it must answer while the signal's git runs.
     let asked = std::time::Instant::now();
     let lookup = std::sync::Arc::clone(&f);
     tokio::task::spawn_blocking(move || lookup.agents.agent_of_peer(1))

@@ -1,5 +1,3 @@
-//! U7610a `agent.changedFiles` returns each file's line counts, as git counts them (`scenarios/ui-changes-counts.md`).
-
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::Path;
@@ -58,7 +56,6 @@ async fn counts(f: &Fixture, id: &str) -> BTreeMap<String, Value> {
         .collect()
 }
 
-/// Every file state at once: committed, staged, unstaged, untracked, a rewrite of 10,000 lines.
 async fn seeded(f: &Fixture) -> (String, std::path::PathBuf) {
     write(f.dir.path(), "big.txt", &lines(10_000, "old"));
     write(f.dir.path(), "edit.txt", b"a\nb\nc\n");
@@ -95,7 +92,6 @@ async fn u7610a_counts_equal_git_numstat_for_every_file_state() {
             (name.to_owned(), json!({"added": added.parse::<u32>().unwrap(), "removed": removed.parse::<u32>().unwrap()}))
         })
         .collect();
-    // Untracked files: numstat against nothing counts every line as added.
     expected.insert("loose.txt".into(), json!({"added": 3, "removed": 0}));
     expected.insert("empty.txt".into(), json!({"added": 0, "removed": 0}));
     assert_eq!(

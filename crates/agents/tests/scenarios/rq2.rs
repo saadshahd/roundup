@@ -1,5 +1,3 @@
-//! RQ2–RQ4: a dialog that waits in the Terminal while the Agent keeps working shows `needs-you`.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -29,8 +27,6 @@ struct Marks {
     stop: bool,
 }
 
-/// The Status after each recorded event, with the event. Each Signal is the line `rup signal`
-/// spools (A8473m's cut), the only form the Daemon's Adapter reads.
 fn replay() -> Vec<(Marks, Option<Status>)> {
     let now = Arc::new(AtomicI64::new(0));
     let clock = Arc::clone(&now);
@@ -113,7 +109,6 @@ fn rq4_repl_question() {
             "tool_input": {"questions": [{"question": QUESTION}]}}),
     );
     assert_eq!(asked.map(|s| s.kind), Some(Kind::NeedsYou));
-    // The vendor returns the REPL call's AskUserQuestion at once, empty, while the dialog waits.
     let early = json!({"hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion",
         "tool_use_id": "repl_call_2", "tool_response": {"questions": [], "answers": {}}});
     assert_eq!(signal(&mut a, early), None);
@@ -138,7 +133,6 @@ fn rq4_background_subagent_permission() {
     );
     let asked = asked.unwrap();
     assert_eq!(asked.kind, Kind::NeedsYou);
-    // The main thread keeps working tools, and the subagent's own tool calls arrive.
     assert_eq!(signal(&mut a, hook("PreToolUse", "Read")), None);
     assert_eq!(signal(&mut a, hook("PostToolUse", "Read")), None);
     assert_eq!(
@@ -149,7 +143,6 @@ fn rq4_background_subagent_permission() {
         None
     );
     assert_eq!(feed(&mut a, Observation::Title("◐ work".into())), None);
-    // The prompt is the subagent's: its tool's PostToolUse answers it.
     let answered = signal(
         &mut a,
         json!({"hook_event_name": "PostToolUse", "tool_name": "Bash", "agent_id": "sub_1"}),

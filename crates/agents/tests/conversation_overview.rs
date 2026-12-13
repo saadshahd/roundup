@@ -1,4 +1,3 @@
-//! A2681: retained conversation overview facts.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -79,8 +78,6 @@ fn a2681b_last_reply_context_sums_three_counts() {
 #[test]
 fn a2681b_context_limit_comes_from_reply_model() {
     let conversation = Conversation::new();
-    // Claude Code model-config#extended-context (2026-10-18): 4.6 needs [1m];
-    // Opus >=4.7, Sonnet >=5, Fable and Haiku 5.5 have native 1M windows.
     for (model, limit) in [
         ("claude-haiku-4-5-20251001", Some(200000)),
         ("claude-haiku-4-5", Some(200000)),
@@ -167,7 +164,6 @@ fn a2681d_split_comes_from_the_latest_context_record_and_other_takes_the_rest() 
             {"kind":"other","tokens":2834},
         ])
     );
-    // No remainder: no `other`. A category the record omits is omitted, never zero.
     let mut exact = context.clone();
     exact["contextUsage"]["categories"]
         .as_array_mut()
@@ -175,12 +171,10 @@ fn a2681d_split_comes_from_the_latest_context_record_and_other_takes_the_rest() 
         .retain(|c| c["name"] != "Memory files");
     let overview = conversation_overview(&[used_reply(17163), exact.clone()]);
     assert_eq!(overview["context_parts"].as_array().unwrap().len(), 3);
-    // The latest record wins.
     let mut later = exact;
     later["contextUsage"]["categories"][0]["tokens"] = json!(1);
     let overview = conversation_overview(&[used_reply(20000), context, later]);
     assert_eq!(overview["context_parts"][0]["tokens"], 1);
-    // Parts above the used total are unreliable.
     let big: Value =
         serde_json::from_str(include_str!("fixtures/overview/2.1.296-context.jsonl")).unwrap();
     assert!(

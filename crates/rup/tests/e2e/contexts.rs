@@ -1,6 +1,5 @@
 use super::*;
 
-/// A Daemon whose one Agent has called `todo_create`; the Todo exists once this returns.
 pub(super) async fn agent_created_a_todo(fixture: &str) -> (Project, RailNode, Todo) {
     let project = daemon::start_real(fixture, &[]);
     let mut client = project.subscribed().await;
@@ -74,9 +73,6 @@ pub(super) async fn e11_a_tool_result_matches_the_next_turn() {
     assert_eq!(history[0].actor.id, agent.id);
 }
 
-/// A16: `rail.remove` has no `pads` or `todos` dependency in `crates/agents`, so this proves it
-/// against a real Daemon instead. Removing an Agent that owns a Pad and has made a Todo must
-/// leave both exactly as they were; the user still reclaims the Pad by `pad.setOwner` (U18).
 #[tokio::test]
 pub(super) async fn a16_removing_an_agent_leaves_its_pads_and_todos_untouched() {
     let (project, agent, _todo) =
@@ -104,7 +100,6 @@ pub(super) async fn a16_removing_an_agent_leaves_its_pads_and_todos_untouched() 
     assert_eq!(pads_after, pads_before);
 }
 
-/// How much memory the Daemon allows its own share of ten idle Agents (rule 7).
 pub(super) const BUDGET_MB: u64 = 150;
 
 pub(super) fn resident_kb(pid: u32) -> u64 {
@@ -126,8 +121,6 @@ pub(super) async fn d4_ten_idle_agents_cost_the_daemon_less_than_150_mb() {
     let mut client = project.subscribed().await;
     let before = resident_kb(project.pid());
 
-    // One deadline for all ten Agents together, from the first spawn (scenario D4): moving this
-    // inside the loop would reset it on every spawn and let a slow first Agent dodge the bound.
     let deadline = Instant::now() + TEN_IDLE_BOUND;
     let mut ids = Vec::new();
     for _ in 0..10 {
@@ -142,8 +135,6 @@ pub(super) async fn d4_ten_idle_agents_cost_the_daemon_less_than_150_mb() {
     assert!(growth_kb < BUDGET_MB * 1024);
 }
 
-/// A test that passes by waiting longer is not a pass (scenario D4): the wait must return once
-/// every watched Agent is Idle, not sit until the deadline.
 #[tokio::test]
 pub(super) async fn d4_wait_returns_once_every_watched_agent_is_idle_not_at_the_deadline() {
     let project = start(&[]);
@@ -173,14 +164,11 @@ pub(super) async fn d4_wait_returns_once_every_watched_agent_is_idle_not_at_the_
     );
 }
 
-/// Scenario D4's failure output: a miss names each Agent not yet Idle, the status last seen on
-/// the event stream and the Daemon's own `rail.tree` view of it.
 #[tokio::test]
 pub(super) async fn d4_a_miss_names_the_not_idle_agents_their_last_status_and_the_rail_tree() {
     let project = start(&[]);
     let mut client = project.subscribed().await;
     let agent = project.spawn_agent(&client).await;
-    // A Signal that does arrive, so "last seen" is never trivially None; it never reaches Idle.
     signal(
         &client,
         &agent.id,
@@ -211,14 +199,12 @@ pub(super) async fn d4_a_miss_names_the_not_idle_agents_their_last_status_and_th
     );
 }
 
-/// The `ids` guard: a Status for an Agent nobody is waiting on must not count toward the wait.
 #[tokio::test]
 pub(super) async fn d4_an_agent_not_in_ids_does_not_count_toward_idle() {
     let project = start(&[]);
     let mut client = project.subscribed().await;
     let watched = project.spawn_agent(&client).await;
     let other = project.spawn_agent(&client).await;
-    // `other` reaches Idle quickly; only `watched` is in the `ids` this wait names.
     signal(
         &client,
         &other.id,
@@ -241,7 +227,6 @@ pub(super) async fn d4_an_agent_not_in_ids_does_not_count_toward_idle() {
     assert!(report.contains(&format!("  {}:", watched.id)), "{report}");
 }
 
-/// The not-Idle filter: an Agent that already reached Idle must not get a line of its own.
 #[tokio::test]
 pub(super) async fn d4_a_miss_report_omits_agents_already_idle() {
     let project = start(&[]);
@@ -271,8 +256,6 @@ pub(super) async fn d4_a_miss_report_omits_agents_already_idle() {
     assert!(!report.contains(&format!("  {}:", done.id)), "{report}");
 }
 
-/// A Status the Daemon already holds but this client never saw (it never subscribed) is told
-/// apart from a Daemon that is merely slow to reach the watched Agent.
 #[tokio::test]
 pub(super) async fn d4_an_event_not_seen_on_the_stream_is_told_from_a_slow_daemon() {
     let project = start(&[]);
@@ -285,7 +268,6 @@ pub(super) async fn d4_an_event_not_seen_on_the_stream_is_told_from_a_slow_daemo
     )
     .await;
 
-    // Never subscribed, so it can never see the Idle event, however long it waits.
     let mut unsubscribed = project.client().await;
     let report = wait_until_idle(
         &mut unsubscribed,
@@ -306,8 +288,6 @@ pub(super) async fn d4_an_event_not_seen_on_the_stream_is_told_from_a_slow_daemo
     );
 }
 
-/// A connection that closes mid-wait is reported as closed, not folded into the usual report
-/// (which would need `rail.tree` on a connection that can no longer answer).
 #[tokio::test]
 pub(super) async fn d4_a_miss_tells_a_closed_connection_from_a_slow_daemon() {
     let project = start(&[]);
@@ -326,9 +306,6 @@ pub(super) async fn d4_a_miss_tells_a_closed_connection_from_a_slow_daemon() {
     assert!(report.contains("connection closed"), "{report}");
 }
 
-/// H15's last clause: a Signal that changes the Kind reaches a subscribed client as a Status event,
-/// within the bound every e2e wait uses. The keystroke-to-render budget itself is rule 7's
-/// `just perf-keystroke`; a wall-clock assertion of it here would only measure the CI runner.
 #[tokio::test]
 pub(super) async fn h15_a_signal_reaches_a_subscribed_client_as_a_status_event() {
     let project = start(&[]);
@@ -364,13 +341,11 @@ pub(super) async fn g6_crashed_door_provision_retains_workstream_and_children() 
     interrupted_worktree(true).await;
 }
 
-/// What the fake `claude` read from its argv and its `rup mcp`: the Brief file and the tool list.
 pub(super) struct Seen {
     pub(super) brief: String,
     pub(super) tools: Vec<String>,
 }
 
-/// The tool names a Brief puts in backticks: a snake_case word led by a roundup noun.
 pub(super) fn advertised(brief: &str) -> Vec<String> {
     const NOUNS: [&str; 9] = [
         "agent",
@@ -401,10 +376,8 @@ pub(super) fn advertised(brief: &str) -> Vec<String> {
     names
 }
 
-/// Q11: style text belongs to the plugin, never the Brief.
 pub(super) const HOLD_PLAIN: &str = include_str!("../../../agents/assets/hold-plain.md");
 
-/// Q6: the pinned skill every Brief carries.
 pub(super) const REDUCE: &str = include_str!("../../../agents/assets/reduce.md");
 
 #[tokio::test]
@@ -432,8 +405,6 @@ pub(super) async fn e1_an_agents_brief_names_only_tools_its_rup_mcp_lists() {
     );
     assert!(seen.brief.contains(REDUCE), "Q6: the pinned reduce body");
 }
-
-// E2 to E6: an Agent is told where it stands and asks again.
 
 pub(super) fn actor(kind: ActorKind, id: &str) -> Actor {
     Actor {
@@ -480,7 +451,6 @@ pub(super) async fn agent_in(
     serde_json::from_value::<RailNode>(node).unwrap().base.id
 }
 
-/// The id of the Agent that Agent `caller` starts (F3, A26).
 pub(super) async fn agent_in_as(project: &Project, caller: &str) -> String {
     let as_caller = client_as(project, actor(ActorKind::Agent, caller)).await;
     let node = as_caller
@@ -493,7 +463,6 @@ pub(super) async fn agent_in_as(project: &Project, caller: &str) -> String {
     serde_json::from_value::<RailNode>(node).unwrap().base.id
 }
 
-/// `a` and `b` under the Door `m`, and `c` under the plain Group `g`.
 pub(super) struct Rail {
     pub(super) m: String,
     pub(super) a: String,
@@ -606,7 +575,6 @@ pub(super) async fn e2_an_agent_reads_its_own_context_and_no_one_elses() {
     assert!(touches.is_empty(), "{touches:?}");
 }
 
-/// A raw MCP client of `rup mcp <id>`: the tool's text, or its error text.
 pub(super) struct Shim {
     pub(super) child: tokio::process::Child,
     pub(super) lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,

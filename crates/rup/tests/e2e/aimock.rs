@@ -1,17 +1,12 @@
-//! The model boundary shared by real-Claude integration tests; no Claude behaviour lives here.
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// How long a test that started the pinned vendor waits for one event, probe or model request: a real
-/// `claude` on a loaded runner takes longer than a fake one's `BOUND` to start and answer.
 pub const REAL_BOUND: Duration = Duration::from_secs(120);
 
 pub const KEY: &str = "sk-mock-key-000000000000000000000001";
 
-/// E8570: fixtures every Model loads after its own, one for each one-shot call of roundup's own
-/// (`shared/README.md`); a test's own fixture for the same call wins, as aimock takes the first match.
 pub const SHARED: [&str; 4] = ["stop_judge", "links_call", "placement", "note"];
 
 pub struct Model {
@@ -155,8 +150,6 @@ fn text_of(content: &Value) -> String {
     }
 }
 
-/// E8570: what one aimock request was, by its system prompt's first line and its last message, so
-/// an unmatched one-shot (or the `[structured-output-enforce]` retry that follows it) names itself.
 pub fn request_kind(entry: &Value) -> String {
     let messages = entry["body"]["messages"]
         .as_array()
@@ -195,7 +188,6 @@ pub fn request_kind(entry: &Value) -> String {
     )
 }
 
-/// Fails on the first request aimock did not serve from a fixture, naming it.
 pub fn assert_served(journal: &[Value]) {
     let bad: Vec<String> = journal
         .iter()
@@ -209,10 +201,6 @@ pub fn assert_served(journal: &[Value]) {
     );
 }
 
-/// The pinned Claude behind the model route: `ANTHROPIC_BASE_URL` and no outside traffic. The Launcher
-/// strips `ANTHROPIC_BASE_URL` from a child's environment (A30) and a lean child (LC2) reads none of the
-/// user's `env` setting, so only a program in front of Claude can carry the route: the model's URL
-/// comes from `AIMOCK_URL` in the Daemon's environment.
 pub fn routed_claude(dir: &Path) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let path = dir.join("claude-routed");
@@ -235,7 +223,6 @@ pub fn configure(config: &Path, cwd: &Path) {
         "apiKeyHelper": "printf sk-mock-key-000000000000000000000001",
     });
     std::fs::write(config.join("settings.json"), settings.to_string()).unwrap();
-    // A lean child (LC2) reads no user `permissions.defaultMode`; the Project's settings pin it.
     std::fs::create_dir_all(cwd.join(".claude")).unwrap();
     std::fs::write(
         cwd.join(".claude/settings.json"),
@@ -259,9 +246,6 @@ pub fn configure(config: &Path, cwd: &Path) {
     std::fs::write(config.join(".claude.json"), state.to_string()).unwrap();
 }
 
-/// A launch gate in front of the pinned Claude: it logs each start's argv and the launch settings
-/// it saw, creates `held` when `hold` is missing, waits for `hold` (an Agent's start only, never the Daemon's probes), then runs the real program.
-/// It scripts nothing of what Claude does.
 pub fn launch_wrapper(dir: &Path, hold: &Path, held: &Path, log: &Path) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
     let path = dir.join("claude-launch");

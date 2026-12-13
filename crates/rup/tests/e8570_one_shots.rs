@@ -1,4 +1,3 @@
-//! E8570: every one-shot call of roundup's own has one shared aimock fixture, and an unmatched one names itself.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -13,7 +12,6 @@ use daemon::aimock;
 use serde_json::{Value, json};
 use std::path::Path;
 
-/// E8570: the shared lists name one fixture for each one-shot system prompt in both harnesses.
 #[test]
 fn e8570_both_harnesses_load_one_shared_set_for_every_one_shot() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");

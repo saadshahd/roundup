@@ -1,5 +1,3 @@
-//! PS1–PS6: the Program Status Protocol (OSC 7501) as the Terminal mirror reads it.
-
 use std::sync::Arc;
 
 use crate::common::{PATIENCE, open, sh, until_exit};
@@ -22,7 +20,6 @@ struct Ran {
     printed: String,
 }
 
-/// Run `script` in a Terminal in `dir` and collect every change to its records until it exits.
 async fn run_script(dir: &tempfile::TempDir, script: &str) -> Ran {
     let (terminals, _) = open(dir);
     let mut changes = terminals.subscribe_status();
@@ -42,7 +39,6 @@ async fn run_script(dir: &tempfile::TempDir, script: &str) -> Ran {
     }
 }
 
-/// Run a program that prints `bytes` as they are.
 async fn run(bytes: &[u8]) -> Ran {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("out"), bytes).unwrap();
@@ -90,8 +86,6 @@ async fn ps1_a_bad_pair_is_skipped_and_the_rest_apply() {
     let bytes: Vec<u8> = reports.iter().flat_map(|r| report(r)).collect();
     let ran = run(&bytes).await;
     let seen: Vec<_> = ran.changes.iter().map(|c| ids(c).join(",")).collect();
-    // Five reports apply (the sixth has no state and changes nothing); `a` and `b` are working
-    // and drop when the program exits.
     assert_eq!(
         seen[..5],
         ["", ",a", ",a,b", ",a,b,c", "a,b,c,"].map(String::from)
@@ -144,7 +138,6 @@ async fn ps1_one_change_per_applied_report() {
 }
 
 fn pad(report_prefix: &str, total: usize) -> Vec<u8> {
-    // A whole report of exactly `total` bytes between `ESC ]` and the terminator.
     let mut body = format!("7501;{report_prefix}:app=");
     let fill = total - body.len();
     body.push_str(&"x".repeat(fill));
@@ -193,7 +186,6 @@ async fn ps2_limits_drop_whole_reports_and_the_record_cap_evicts_the_oldest() {
     assert_eq!(held, expect);
     assert_eq!(ran.changes.len(), expect.len());
 
-    // The 257th record evicts the least recently updated one, not the oldest created.
     let mut cap: Vec<u8> = (0..256)
         .flat_map(|i| report(&format!("state=done:id=i{i}")))
         .collect();
@@ -305,7 +297,6 @@ async fn ps5_the_query_gets_the_fixed_reply_and_nothing_else() {
     let reply =
         "\x1b]7501;?:states=idle,working,done,blocked,error,clear:kinds=permission,question,auth";
     let dir = tempfile::tempdir().unwrap();
-    // `?x` is no query; the two real ones end as they were asked; the report adds nothing.
     let script = format!(
         "stty raw -echo; printf '\\033]7501;?x\\033\\\\\\033]7501;state=done:msg=SECRET\\033\\\\\\033]7501;?\\033\\\\\\033]7501;?\\007'; \
          head -c {} | cat -v; echo END",

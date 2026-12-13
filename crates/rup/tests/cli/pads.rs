@@ -1,4 +1,3 @@
-//! P15/P2544d: guarded Pad edits through the built CLI.
 use super::*;
 
 #[tokio::test]

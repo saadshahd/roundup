@@ -1,5 +1,3 @@
-//! N1, N2 and N4: current Project data placement and isolation.
-//! The real `rupd`, with the fake `claude` for every Agent.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -19,8 +17,6 @@ use std::time::{Duration, Instant};
 use daemon::{Project, rail_tree, start_in};
 use serde_json::{Value, json};
 
-/// Every path under `root`, hidden files included, relative to it; `.git` and the test harness's
-/// own socket are left out.
 fn listing(root: &Path) -> BTreeSet<PathBuf> {
     fn walk(root: &Path, dir: &Path, into: &mut BTreeSet<PathBuf>) {
         for entry in std::fs::read_dir(dir).unwrap() {
@@ -77,7 +73,6 @@ fn repository() -> tempfile::TempDir {
     dir
 }
 
-/// The environment that keeps the fake `claude`'s own config out of the Project folder.
 fn env_for(data: &Path) -> Vec<(String, String)> {
     let config = data.join("claude-config");
     vec![
@@ -96,7 +91,6 @@ fn open(dir: tempfile::TempDir, data: tempfile::TempDir) -> Project {
     start_in(dir, data, &pairs)
 }
 
-/// Spawn an Agent, start a Door, write a Todo and a Pad (file storage on).
 async fn work(project: &Project) -> Vec<String> {
     let client = project.client().await;
     let agent = project.spawn_agent(&client).await;
@@ -202,7 +196,6 @@ async fn dv2_retained_revision_n2_with_worktrees_on_only_the_worktree_folders_ap
     assert_eq!(new, BTreeSet::new());
     assert_eq!(git(project.dir.path(), &["status", "--porcelain"]), "");
 
-    // DV2/DV3: cleaning a real maker Worktree cannot revoke its Project-stored Pad.
     let client = project.client().await;
     let db = rusqlite::Connection::open(project.data_dir().join("project.db")).unwrap();
     let before = pads::source(&db, "notes").unwrap().unwrap();
@@ -266,12 +259,10 @@ async fn dv2_retained_revision_n2_with_worktrees_on_only_the_worktree_folders_ap
     );
 }
 
-/// A Daemon on `dir` with `data` that is expected to refuse: its exit status and stderr.
 fn refused(dir: &Path, data: &Path) -> (bool, String) {
     refused_with(dir, data, Duration::from_secs(10), |_| {})
 }
 
-// This launch expects refusal, so it cannot use the serving harness's ping handshake.
 struct Refused {
     child: Child,
 }
@@ -370,7 +361,6 @@ fn n7_refused_launch_cleans_on_write_and_timeout_panic() {
             refused_with(dir.path(), data.path(), Duration::ZERO, |daemon| {
                 pid = Some(daemon.id());
                 if write_failure {
-                    // A failed observer write must unwind through the Daemon owner.
                     std::fs::write(data.path(), b"observer result").unwrap();
                 }
             });
@@ -395,7 +385,6 @@ async fn n1_fallback_uses_a_nested_temporary_home() {
     let dir = tempfile::tempdir().unwrap();
     let rupd = PathBuf::from(env!("CARGO_BIN_EXE_rup")).with_file_name("rupd");
     let socket = dir.path().join("rupd.sock");
-    // The serving harness always supplies owned data; this observer must exercise fallback.
     let mut command = Command::new(rupd);
     daemon::rupd_harness::isolate(
         &mut command,
@@ -459,7 +448,6 @@ async fn worktrees_on(project: &Project) {
         .unwrap();
 }
 
-/// A repository named `same`, in a folder of its own, so two Projects share a folder name.
 fn same_named() -> tempfile::TempDir {
     let parent = tempfile::tempdir().unwrap();
     let dir = tempfile::Builder::new()

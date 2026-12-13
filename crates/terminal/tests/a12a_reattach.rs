@@ -1,5 +1,3 @@
-//! A12a: a Terminal the core kept across the Daemon is attached again from the core's own record,
-//! with no launch; a terminal the core lost is not found, so its Agent stays `done` (A8).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -78,7 +76,6 @@ async fn a12a_reattach_of_a_terminal_the_core_lost_is_not_found() {
     );
 }
 
-/// MC12: no code opens a PTY for a Terminal, and none reads the old owner socket.
 #[test]
 fn mc12_no_owner_socket_reads() {
     let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");

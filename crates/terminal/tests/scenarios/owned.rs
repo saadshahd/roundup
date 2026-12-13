@@ -1,5 +1,3 @@
-//! X11, X12: a Terminal with an owner is a bubble's, and `terminal.close` forgets it.
-
 use contracts::EventData;
 use rpc::code;
 

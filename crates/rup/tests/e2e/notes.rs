@@ -1,6 +1,3 @@
-//! B46 to B49 through a real Daemon with the fake `claude`: a note is delivered once, a status flip
-//! makes none, a refused wake says why, and an end note carries only the child's own summary.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -15,8 +12,6 @@ use super::wake::{
 };
 use super::{Shim, actor, client_as, rail, socket};
 
-/// DTC2: a quiet note about a child waits for a Message the Door takes, so every eighth poll a
-/// note to `to` and its Stop offer to carry the waiting ones out.
 pub async fn carry_quiet_notes(client: &rpc::Client, to: &str, polls: &mut u32) {
     *polls += 1;
     if !(*polls).is_multiple_of(8) {
@@ -31,7 +26,6 @@ fn env(prompts: &Path) -> [(&str, &str); 1] {
     [("FAKE_CLAUDE_PROMPT_LOG", prompts.to_str().unwrap())]
 }
 
-/// How many times the fake `claude` of the run took up the inbox entry of Message `id` (B50).
 fn inbox_takes_of(prompts: &Path, id: u64) -> usize {
     let entry = format!("rup-{id}");
     std::fs::read_to_string(prompts)
@@ -41,8 +35,6 @@ fn inbox_takes_of(prompts: &Path, id: u64) -> usize {
         .count()
 }
 
-/// How many `message.delivered` Events for `id` the client received, after the Daemon had every
-/// chance to send more. Unrelated periodic observations cannot extend this window.
 async fn delivered_events(events: &mut rpc::Client, id: u64) -> usize {
     let mut count = 0;
     let quiet = Duration::from_millis(700);
@@ -102,7 +94,6 @@ async fn b46_a_restart_with_a_note_pending_delivers_it_once() {
     let mut project = start(&env(&prompts));
     let user0 = project.client().await;
     let door = super::start_door(&user0).await;
-    // The Door's own first turn ends before it is made to work.
     poll_until("the Door's first prompt", async || {
         std::fs::read_to_string(&prompts)
             .ok()
@@ -110,7 +101,6 @@ async fn b46_a_restart_with_a_note_pending_delivers_it_once() {
     })
     .await;
     tokio::time::sleep(Duration::from_secs(1)).await;
-    // A working Door takes nothing, so the note waits for its next idle.
     drive(&user0, &door, WORK).await;
     let lone = named(&project, &user0, "lone", None).await;
     drive(&user0, &lone, WORK).await;
@@ -186,7 +176,6 @@ async fn b46_every_note_has_its_own_id() {
     assert_eq!(ids.len(), 3);
 }
 
-/// Every Message to `to` the Daemon made, as bodies.
 async fn made(user: &rpc::Client, to: &str) -> Vec<String> {
     let listed = user
         .request("message.list", json!({ "to": to }))
@@ -205,7 +194,6 @@ fn count(bodies: &[String], head: &str) -> usize {
     bodies.iter().filter(|b| b.starts_with(head)).count()
 }
 
-/// The name `id` has on the Rail.
 async fn name_of(user: &rpc::Client, id: &str) -> String {
     super::daemon::rail_tree(user)
         .await
@@ -216,7 +204,6 @@ async fn name_of(user: &rpc::Client, id: &str) -> String {
         .name
 }
 
-/// The notes made for `to` and the prompts typed.
 async fn turns(user: &rpc::Client, to: &str, prompts: &std::path::Path) -> (Vec<String>, usize) {
     (made(user, to).await, typed(prompts, 0).await.len())
 }
@@ -233,8 +220,6 @@ async fn b47_a_replay_of_status_flips_starts_no_door_turn() {
     let user = project.client().await;
     let mut startup = project.subscribed().await;
     let door = super::start_door(&user).await;
-    // SessionStart can report Idle before the opening prompt runs. Observe that
-    // prompt's Working -> Idle events before driving any replayed statuses.
     for kind in [Kind::Working, Kind::Idle] {
         super::daemon::next(&mut startup, |data| match data {
             contracts::EventData::AgentStatus(status)
@@ -259,7 +244,7 @@ async fn b47_a_replay_of_status_flips_starts_no_door_turn() {
             .map(|_| ())
     })
     .await;
-    project.spool_drained().await; // the Idle came from the title; SessionStart may still be spooled
+    project.spool_drained().await;
     let as_child = client_as(&project, actor(ActorKind::Agent, &child)).await;
     as_child
         .request(
@@ -269,8 +254,6 @@ async fn b47_a_replay_of_status_flips_starts_no_door_turn() {
         .await
         .unwrap();
     drive(&user, &child, WORK).await;
-    // Ask as the Door to establish its seen entry even when a Kind-only push
-    // is suppressed. Waiting for such a push would make setup depend on timing.
     let as_door = client_as(&project, actor(ActorKind::Agent, &door)).await;
     let digest = as_door
         .request("agent.digest", json!({"id": door}))
@@ -283,12 +266,9 @@ async fn b47_a_replay_of_status_flips_starts_no_door_turn() {
         .find(|node| node.id == child)
         .unwrap()
         .status_revision();
-    // A digest read can overtake an older background comparison. Its acknowledgement
-    // bounds every setup push before message.list is used to await their delivery.
     poll_until("the child's working Digest comparison", async || {
         std::fs::read_to_string(&comparisons)
             .unwrap()
-            // An unterminated row is still being written, not an acknowledgement.
             .split_inclusive('\n')
             .filter(|line| line.ends_with('\n'))
             .any(|line| {
@@ -315,7 +295,6 @@ async fn b47_a_replay_of_status_flips_starts_no_door_turn() {
             .then_some(())
     })
     .await;
-    // DTC2: carry the setup's quiet notes out before the window.
     let mut polls = 7;
     carry_quiet_notes(&user, &door, &mut polls).await;
     tokio::time::sleep(Duration::from_secs(2)).await;
@@ -324,7 +303,6 @@ async fn b47_a_replay_of_status_flips_starts_no_door_turn() {
         drive(&user, &child, STOP).await;
         drive(&user, &child, WORK).await;
     }
-    // Observation window: a forbidden extra Digest/turn has no completion event.
     tokio::time::sleep(Duration::from_secs(1)).await;
     let after = turns(&user, &door, &prompts).await;
     assert_eq!(after, before);
@@ -352,7 +330,6 @@ async fn b47_a_note_is_made_for_a_wake_needs_you_error_or_end() {
         name_of(&s.user, &end).await,
     );
     poll_until("the four notes", async || {
-        // DTC2: the quiet notes ride out in the rollup of the end note.
         let bodies = made(&s.user, &s.door).await;
         let digests = bodies.iter().filter(|b| b.starts_with("[digest] "));
         let entries: Vec<String> = digests
@@ -412,17 +389,14 @@ async fn b47_the_same_kind_after_another_kind_is_a_new_note() {
 #[tokio::test]
 async fn b48_a_wake_that_fires_nothing_says_already_working() {
     let s = scene(&[]).await;
-    // An `all` request with one finished and one working Agent.
     drive(&s.user, &s.a, STOP).await;
     let all = ask(&s.as_w, &[&s.a, &s.b], false).await.unwrap();
     assert_eq!(all["fired"], false);
     assert_eq!(all["why"], "already working");
-    // An `any` request with only working Agents.
     drive(&s.user, &s.a, WORK).await;
     let any = ask(&s.as_w, &[&s.a, &s.b], true).await.unwrap();
     assert_eq!(any["fired"], false);
     assert_eq!(any["why"], "already working");
-    // A request that fires says nothing of why.
     drive(&s.user, &s.a, STOP).await;
     let fired = ask(&s.as_w, &[&s.a], false).await.unwrap();
     assert_eq!(fired["fired"], true);
@@ -492,8 +466,6 @@ async fn b48_the_message_list_and_the_digest_return_equal_state_after_the_same_e
     assert_eq!(read["last"], "found it");
 }
 
-/// A child `finder` of the Door that sends `summary` to it (when there is one), and ends. Returns
-/// the body of the Door's end note about it.
 async fn end_note(
     s: &super::wake::Scene,
     summary: Option<&str>,
@@ -534,7 +506,6 @@ async fn end_note(
         .unwrap();
     poll_until("the end note", async || {
         made(&s.user, &s.door).await.into_iter().find_map(|body| {
-            // DTC2: the end note rides with the quiet notes before it, as one rollup.
             let rest = &body[body.find("finder is done")?..];
             let mut lines = rest.lines();
             let first = lines.next()?;
@@ -552,7 +523,6 @@ async fn end_note(
     .await
 }
 
-/// The entry of a pushed digest without the `(n changes)` line of a folded one.
 fn entry_text_of(body: &str) -> String {
     let entry = body.strip_prefix("[digest] ").unwrap();
     entry
@@ -579,7 +549,6 @@ async fn b49_a_5000_byte_summary_gives_a_note_of_at_most_600_bytes() {
         "{}",
         last.len()
     );
-    // DTC2: quiet notes waiting before the end note make its rollup hold B19's 120-byte `last`.
     assert!(last.len() >= 100, "{}", last.len());
     assert!(entry_text_of(&note).len() <= 1024, "{}", note.len());
 }
@@ -602,7 +571,6 @@ async fn b49_the_note_never_holds_the_terminal_reply() {
 #[tokio::test]
 async fn t18_three_changes_in_a_turn_one_message_with_a_real_agent() {
     let s = scene(&[]).await;
-    // `a` is working: three changes during its turn.
     let owner = json!({ "kind": "agent", "id": s.a });
     for title in ["One", "Two", "Three"] {
         s.user
@@ -647,7 +615,6 @@ async fn handoffs(user: &rpc::Client, to: &str) -> Vec<String> {
         .collect()
 }
 
-/// One turn: `a` works and stops, which is one `idle` Event.
 async fn turn(user: &rpc::Client, id: &str) {
     drive(user, id, WORK).await;
     drive(user, id, STOP).await;
@@ -663,7 +630,6 @@ async fn t25_an_idle_owner_gets_one_message_for_its_first_open_todo() {
     assert_eq!(sent[0]["body"], format!("Next: #{first} Fix login"));
     assert_eq!(sent[0]["kind"], "note");
     still(&s.user, &s.a, "Next:", 1).await;
-    // The hand-off shows in the Todo's history.
     let history = s
         .user
         .request("todo.getHistory", json!({ "id": first }))
@@ -789,7 +755,6 @@ async fn t25_a_restart_sends_nothing() {
     let user = s.project.client().await;
     still(&user, &s.a, "Next:", 1).await;
     still(&user, &s.b, "Next:", 0).await;
-    // The record is the Todo's History: one hand-off, kept across the restart.
     let history = user
         .request("todo.getHistory", json!({ "id": id }))
         .await
@@ -834,8 +799,6 @@ async fn al1_a_door_tool_reply_naming_an_agent_carries_its_link() {
     assert_eq!(named["link"], link(&rail.a));
 }
 
-/// A Daemon between a shim and the real one: a request for `method` after the first `pass` of
-/// them is never answered, or is answered with an error, and every other frame passes through.
 fn lossy_daemon(
     project: &Project,
     method: &'static str,
@@ -913,7 +876,6 @@ async fn al6_a_failed_link_lookup_returns_the_reply_without_links() {
             "{method}: {tree}"
         );
 
-        // AL7: a Pad reply is as good as the Project key read.
         let pad = door
             .request(
                 "tools/call",
@@ -923,7 +885,6 @@ async fn al6_a_failed_link_lookup_returns_the_reply_without_links() {
         assert_ne!(pad["isError"], true, "{method}: {pad}");
         let pad: Value = serde_json::from_str(pad["content"][0]["text"].as_str().unwrap()).unwrap();
         assert_eq!(pad["name"], format!("al6 {method}"));
-        // A Pad link needs only the Project key, so a failed Rail read leaves it.
         assert_eq!(
             pad.get("link").is_none(),
             method == "daemon.ping",

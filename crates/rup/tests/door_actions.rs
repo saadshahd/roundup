@@ -1,4 +1,3 @@
-//! A26, A39, A41, B37, F3, M9, M16, Q11, U5991e: what a real Claude Door does through its tools.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
 #[path = "e2e/daemon.rs"]
@@ -28,7 +27,6 @@ async fn m9_a_door_asked_for_a_workstream_makes_one() {
         .request("rail.startDoor", json!({"id": door}))
         .await
         .unwrap();
-    // SessionStart also emits Idle; observe a completed turn before reusing its bundle.
     for kind in [Kind::Working, Kind::Idle] {
         project
             .next(&mut events, |event| match event {
@@ -77,7 +75,6 @@ async fn q11_a_loaded_bundle_allows_a_subsequent_agent() {
         .request("rail.startDoor", json!({"id": door}))
         .await
         .unwrap();
-    // SessionStart also emits Idle; observe a completed turn before reusing its bundle.
     for kind in [Kind::Working, Kind::Idle] {
         project
             .next(&mut events, |event| match event {
@@ -124,8 +121,6 @@ async fn q11_a_loaded_bundle_allows_a_subsequent_agent() {
     );
 }
 
-/// The Haiku side calls (LH1's links, A7180's stop judge) reach the model boundary too; they are no
-/// Claude program of the test's.
 fn is_side_call(entry: &serde_json::Value) -> bool {
     entry["body"]["model"]
         .as_str()
@@ -206,7 +201,6 @@ async fn b37_real_claude_receives_a_note_after_a_scripted_server_error() {
             _ => None,
         })
         .await;
-    // DTC2: the child's idle Digest is quiet; it waits in the ledger until a Message reaches the Door.
     daemon::poll_until("the child's idle Digest in the Door's ledger", async || {
         let ledger = user.request("message.list", json!({"to":door})).await;
         let ledger = ledger.ok()?.to_string();
@@ -221,7 +215,6 @@ async fn b37_real_claude_receives_a_note_after_a_scripted_server_error() {
         .await
         .unwrap();
     let setup_id: u32 = serde_json::from_value(setup["id"].clone()).unwrap();
-    // Bind the receipt to the final idle Digest, not an earlier status of the child.
     let idle_digest = project
         .next_named(
             "the Digest B37 child is idle queued for the Door",
@@ -238,7 +231,6 @@ async fn b37_real_claude_receives_a_note_after_a_scripted_server_error() {
             },
         )
         .await;
-    // DTC2: the setup note has the lower id, so take the two receipts in either order.
     let mut awaited = vec![idle_digest.id, setup_id];
     while !awaited.is_empty() {
         let found = project.next_named("receipts", &mut events, |data| match data {
@@ -248,8 +240,6 @@ async fn b37_real_claude_receives_a_note_after_a_scripted_server_error() {
         let got = found.await;
         awaited.retain(|id| *id != got);
     }
-    // B50(c): transcript receipts can follow the turn's idle edge, so poll the Rail instead
-    // of waiting for another idle event that may never follow.
     tokio::time::timeout(project.bound(), async {
         loop {
             let nodes = project.rail_tree(&user).await;
@@ -313,7 +303,6 @@ async fn b37_real_claude_receives_a_note_after_a_scripted_server_error() {
             },
         )
         .await;
-    // Polled, not awaited as an event: the transcript records the note after its turn may be over.
     tokio::time::timeout(project.bound(), async {
         loop {
             let nodes = project.rail_tree(&user).await;
@@ -338,13 +327,11 @@ async fn b37_real_claude_receives_a_note_after_a_scripted_server_error() {
     })
     .await
     .expect("the Door went idle with a new status revision after the needs-you note");
-    // The note reaches the model in a later request, so wait for that request in the journal.
     let model = project.model.as_ref().unwrap();
     daemon::poll_until("the Door's model request carrying the note", async || {
         model.journal().iter().any(has_note).then_some(())
     })
     .await;
-    // This observer expects one failed model request; the shared success-only Drop check does not.
     let model = project.model.take().unwrap();
     let journal = model.journal();
     assert_eq!(
@@ -549,7 +536,6 @@ async fn a26_a_subagent_started_by_a_subagent_sits_three_deep_under_the_door_thr
     );
     let ids: Vec<_> = tree.iter().map(|n| n.id.as_str()).collect();
     assert_eq!(ids, [door.as_str(), a.id.as_str(), b.id.as_str()]);
-    // Wait through all three real turns so late unmatched requests cannot escape the observer.
     let mut working = std::collections::BTreeSet::new();
     let mut idle = std::collections::BTreeSet::new();
     while idle.len() < 3 {
@@ -690,14 +676,12 @@ async fn b4699a_real_claude_spawns_one_shaping_child_in_the_existing_workstream(
         spawned.terminal_id().is_some(),
         "the shaping child has its own Terminal"
     );
-    // Wait for the Door and child turns so later tool calls cannot escape the count.
     let mut completed = std::collections::BTreeSet::new();
     let mut working = std::collections::BTreeSet::new();
     while completed.len() < 2 {
         let (id, kind, ended) = project
             .next(&mut client, |event| match event {
                 EventData::AgentStatus(status) if status.id == door || status.id == spawned.id => {
-                    // A7180: a turn that ends on a question to the user shows needs-you, not idle.
                     let ended = status.status.kind == Kind::Idle
                         || agents::stop_asks(status.status.kind, &status.status.label);
                     Some((status.id.clone(), status.status.kind, ended))
@@ -764,5 +748,4 @@ async fn b4699a_real_claude_spawns_one_shaping_child_in_the_existing_workstream(
     model.assert_matched();
 }
 
-/// U5991e: the bound A16 and A17 stop under, `CLEAN_EXIT_BOUND` plus `KILL_WAIT_BOUND`.
 const U5991E_EXIT_BOUND: Duration = Duration::from_secs(7);

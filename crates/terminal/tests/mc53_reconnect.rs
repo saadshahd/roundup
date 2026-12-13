@@ -1,4 +1,3 @@
-//! MC53: a connection to herdr-core that closes is replaced by the next call that needs the core.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
@@ -24,7 +23,6 @@ fn params(cwd: &std::path::Path) -> SpawnParams {
 #[tokio::test]
 async fn mc53_start_after_a_lost_connection_reconnects() {
     let dir = tempfile::tempdir().unwrap();
-    // The first core dies on its own a moment after it answers; a later one lives.
     let script = dir.path().join("core");
     let log = dir.path().join("starts");
     std::fs::write(

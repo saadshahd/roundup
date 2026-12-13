@@ -1,4 +1,3 @@
-//! E11, E12, E14: real Claude takes every model request through aimock, with credentials kept out of hooks and MCP.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -22,7 +21,6 @@ mod waiting;
 use doors::user_texts;
 use waiting::{turn_done, until_async};
 
-// E12's runtime observer is Linux-only; the Mac lane does not select this target.
 #[cfg(target_os = "linux")]
 #[tokio::test]
 async fn e12_a_complete_turn_has_only_loopback_traffic() {
@@ -61,7 +59,6 @@ async fn e12_a_complete_turn_has_only_loopback_traffic() {
                 .contains("E12 loopback todo")
         );
         model.assert_matched();
-        // Project shutdown and all descendants remain inside strace's observation window.
         drop(client);
         drop(project);
         return;
@@ -123,7 +120,6 @@ async fn e12_a_fresh_configuration_accepts_the_first_prompt() {
         .unwrap();
     let id = agent["id"].as_str().unwrap();
     let screen = || async {
-        // Snapshots encode blank cells as cursor movements; text assertions need rendered rows.
         let screen: contracts::terminal::Screen = serde_json::from_value(
             client
                 .request("terminal.screen", json!({"id": id}))
@@ -139,7 +135,6 @@ async fn e12_a_fresh_configuration_accepts_the_first_prompt() {
         || async { screen().await.contains('❯').then_some(()) },
     )
     .await;
-    // Bracketed paste prevents the TUI treating the prompt as a burst of keyboard shortcuts.
     let prompt = "E12 fresh profile first prompt";
     client
         .request(
@@ -182,8 +177,6 @@ async fn e12_a_fresh_configuration_accepts_the_first_prompt() {
         .await
         .unwrap();
     let model = project.model.as_ref().unwrap();
-    // The title request carries the prompt without tools and lands first; the turn is the request
-    // with tools, and an Idle read before it is the turn not yet begun.
     until_async(
         project.bound(),
         "the first interactive prompt reached the real model route",
@@ -375,8 +368,6 @@ os.execv(os.environ["REAL_CLAUDE_RUP_BIN"], [os.environ["REAL_CLAUDE_RUP_BIN"], 
         .unwrap()
         .tool_result("toolu_create_todo")
         .await;
-    // Aimock redacts credentials in its journal. Require its inbound-key gate instead:
-    // real Claude's successful tool round above used the dummy key; a wrong one is refused.
     let refused = std::process::Command::new("curl")
         .args([
             "--silent",
@@ -402,7 +393,7 @@ os.execv(os.environ["REAL_CLAUDE_RUP_BIN"], [os.environ["REAL_CLAUDE_RUP_BIN"], 
         .unwrap();
     assert!(refused.status.success());
     assert_eq!(String::from_utf8(refused.stdout).unwrap(), "401");
-    drop(project); // Observe shutdown hooks too.
+    drop(project);
     let records: Vec<serde_json::Value> = std::fs::read_to_string(log)
         .unwrap()
         .lines()
