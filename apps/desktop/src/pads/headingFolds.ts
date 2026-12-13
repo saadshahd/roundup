@@ -1,3 +1,4 @@
+import type { Transaction } from "@milkdown/kit/prose/state";
 import { Plugin, PluginKey } from "@milkdown/kit/prose/state";
 import { Decoration, DecorationSet, type EditorView } from "@milkdown/kit/prose/view";
 
@@ -39,6 +40,40 @@ const walkFoldMarks = (view: EditorView, event: KeyboardEvent): boolean => {
   return true;
 };
 
+type FoldChange = { pos: number; folded: boolean };
+
+const remapFolds = (tr: Transaction, previous: Set<number>): Set<number> | undefined => {
+  let folded: Set<number> | undefined;
+  let seen = 0;
+
+  for (const pos of previous) {
+    const mapped = tr.mapping.mapResult(pos);
+    const keeps = !mapped.deleted && tr.doc.nodeAt(mapped.pos)?.type.name === "heading";
+
+    if (keeps && mapped.pos === pos && !folded) {
+      seen++;
+      continue;
+    }
+
+    folded ??= new Set([...previous].slice(0, seen));
+
+    if (keeps) folded.add(mapped.pos);
+  }
+
+  return folded;
+};
+
+const applyChange = (folds: Set<number>, change: FoldChange | undefined): Set<number> => {
+  if (!change || folds.has(change.pos) === change.folded) return folds;
+
+  const next = new Set(folds);
+
+  if (change.folded) next.add(change.pos);
+  else next.delete(change.pos);
+
+  return next;
+};
+
 /** U5575a: decorations hide section blocks; native details owns disclosure interaction. */
 export const headingFolds = () => {
   const key = new PluginKey<Set<number>>("pad-heading-folds");
@@ -48,20 +83,11 @@ export const headingFolds = () => {
     state: {
       init: () => new Set(),
       apply(tr, previous) {
-        const folded = new Set<number>();
+        const change: FoldChange | undefined = tr.getMeta(key);
 
-        for (const pos of previous) {
-          const mapped = tr.mapping.mapResult(pos);
+        if (!change && (!tr.docChanged || previous.size === 0)) return previous;
 
-          if (!mapped.deleted && tr.doc.nodeAt(mapped.pos)?.type.name === "heading") folded.add(mapped.pos);
-        }
-
-        const change: { pos: number; folded: boolean } | undefined = tr.getMeta(key);
-
-        if (change?.folded) folded.add(change.pos);
-        else if (change) folded.delete(change.pos);
-
-        return folded;
+        return applyChange(remapFolds(tr, previous) ?? previous, change);
       },
     },
     props: {

@@ -168,7 +168,7 @@ impl Handle {
     }
 }
 
-type Keys = smallvec::SmallVec<[u8; 32]>;
+pub type Keys = smallvec::SmallVec<[u8; 32]>;
 
 type InputWriter = dyn Fn(Box<dyn Write + Send>) -> Box<dyn Write + Send> + Send + Sync;
 
@@ -751,7 +751,9 @@ impl Terminals {
         };
         for (number, slot, screen) in running {
             if screen.locked("terminal screen lock")?.scheme_notices {
-                self.shared.type_into(slot, number, palette.notice());
+                let mut notice = Keys::new();
+                palette.notice(&mut notice);
+                self.shared.type_into(slot, number, &notice);
             }
         }
         Ok(())

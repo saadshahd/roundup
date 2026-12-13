@@ -149,7 +149,7 @@ pub(crate) async fn q9(scratch: &Path) -> Result<()> {
         direct.push(t0.elapsed().as_secs_f64() * 1000.0);
     }
     terminals
-        .write_completed(&id, b"\rexit 0\r".to_vec())
+        .write_completed(&id, b"\rexit 0\r")
         .await?;
     // Through Rex: control write, echo on the data stream.
     let (argv, env, cwd) = agent_launch(scratch)?;
@@ -272,7 +272,7 @@ pub(crate) async fn q10(scratch: &Path) -> Result<()> {
         "today: Terminals with 10 fake agents grew this process by {today} KB"
     );
     for id in &ids {
-        let _ = terminals.write_completed(id, b"exit 0\r".to_vec()).await;
+        let _ = terminals.write_completed(id, b"exit 0\r").await;
     }
     drop(terminals);
     // Rex: a fresh own server, ten blocks; this process holds one control and ten streams,
