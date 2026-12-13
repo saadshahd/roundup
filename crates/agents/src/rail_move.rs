@@ -25,8 +25,20 @@ impl Agents {
                 node: node.clone(),
                 conversation: None,
                 saved_work: false,
+                role: None,
+                spawner: None,
+                spawn_prompt: None,
+                pin: None,
             };
             if node.kind() == NodeKind::Agent {
+                {
+                    let rail = self.shared.rail();
+                    let agent = rail::agent_id(&node.id)?;
+                    moved.role = rail.role(agent)?;
+                    moved.spawner = rail.spawner(agent)?;
+                    moved.spawn_prompt = rail.spawn_prompt(agent)?;
+                    moved.pin = rail.pin(agent)?;
+                }
                 let saved = self.shared.rail().conversation(rail::agent_id(&node.id)?)?;
                 let written = match &saved {
                     Some((session, _)) => self.launcher.has_transcript(session).await?,
@@ -103,6 +115,12 @@ impl Agents {
                         .map(|id| id.to.clone())
                 });
                 let attribution = node.door().and_then(|door| door.start_attribution.clone());
+                let spawner = item.spawner.as_ref().map(|old| {
+                    made.ids
+                        .iter()
+                        .find(|id| &id.from == old)
+                        .map_or_else(|| old.clone(), |id| id.to.clone())
+                });
                 let inserted = match node.kind() {
                     NodeKind::Agent => rail.insert_agent(rail::NewAgent {
                         name: &node.name,
@@ -110,14 +128,14 @@ impl Agents {
                         work: node.work().as_ref(),
                         start_attribution: attribution.as_ref(),
                         visibility: node.visibility,
-                        spawn_prompt: None,
-                        spawner: None,
-                        role: None,
+                        spawn_prompt: item.spawn_prompt.as_deref(),
+                        spawner: spawner.as_deref(),
+                        role: item.role,
                         engine: node.engine().as_deref(),
                         model: node.model().as_deref(),
                         effort: node.effort().as_deref(),
                         mode_prompt: node.mode_prompt().as_deref(),
-                        pin: None,
+                        pin: item.pin.as_ref(),
                         machine: node.machine().as_deref(),
                     }),
                     kind => rail.insert_ordered(
@@ -133,6 +151,11 @@ impl Agents {
                     from: node.id.clone(),
                     to: inserted.id.clone(),
                 });
+                if let Some(status) = node.status() {
+                    self.shared
+                        .rail_view
+                        .keep_status(&inserted.id, Some(status.clone()));
+                }
             }
         }
         for item in &moved.nodes {
@@ -259,6 +282,7 @@ impl Agents {
         .await;
         let mut rail = self.shared.rail();
         for id in made.ids.iter().rev() {
+            self.shared.rail_view.keep_status(&id.to, None);
             if let Ok(id) = rail::agent_id(&id.to)
                 && let Err(error) = rail.remove(id)
             {

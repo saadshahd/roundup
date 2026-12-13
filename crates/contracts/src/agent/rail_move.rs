@@ -2,7 +2,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-use super::RailNode;
+use super::{Pin, RailNode, SpawnRole};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct MoveToProjectParams {
@@ -27,6 +27,18 @@ pub struct MovedNode {
     #[serde(default)]
     #[specta(optional)]
     pub saved_work: bool,
+    #[serde(default)]
+    #[specta(optional)]
+    pub role: Option<SpawnRole>,
+    #[serde(default)]
+    #[specta(optional)]
+    pub spawner: Option<String>,
+    #[serde(default)]
+    #[specta(optional)]
+    pub spawn_prompt: Option<String>,
+    #[serde(default)]
+    #[specta(optional)]
+    pub pin: Option<Pin>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
