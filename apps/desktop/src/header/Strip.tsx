@@ -208,7 +208,7 @@ const createOverflow = (props: { tabs: StripTab[]; active: string | null }) => {
   const [cutEnd, setCutEnd] = createSignal(0);
   const elements = new Map<string, HTMLElement>();
   let list: HTMLDivElement | undefined;
-  const [listElement, setListElement] = createSignal<HTMLDivElement>(undefined, { ownedWrite: true });
+  const [listElement, setListElement] = createSignal<HTMLDivElement | undefined>(undefined, { ownedWrite: true });
   let observer: ResizeObserver | undefined;
 
   /** The strip's scrolling list, known to the observer for as long as it is shown. */

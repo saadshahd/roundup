@@ -146,7 +146,7 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
     if (gone) drawer.close("key");
   });
 
-  let detail: HTMLDivElement | undefined;
+  let detail: HTMLDivElement | undefined; const holdDetail = holdingPlace();
   let titleRow: HTMLDivElement | undefined;
 
   const toggle = () => attempt(async () => {
@@ -280,8 +280,6 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
     get content() { return deletionRefusal() && drafts.undo.uncertain() ? refusalPress : undefined; }, get recover() { return deletionRefusal() && drafts.undo.uncertain() ? { run: () => drafts.undo.retryDelete(), label: copy.todoDeleteRetry } : undefined; } });
   createMessageToast({ started: true, notice: true, get message() { return props.todos.isLoaded() && !todo() && !removedByMe() && !deleting() && !noticeDismissed() ? copy.todoDeleted(props.id) : null; }, dismiss: () => setNoticeDismissed(true) });
   createMessageToast({ started: true, get message() { return titleFailure(); }, dismiss: () => dismissTitle?.() });
-
-  const holdDetail = holdingPlace();
 
   return (
     <>

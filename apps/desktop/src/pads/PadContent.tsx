@@ -386,7 +386,7 @@ const PadBody = (props: {
     save, saved: () => cycle.save().kind === "clean" && actionFailure.message() === null, release: () => { editor = undefined; },
   }, () => connected.drawer.close("key"));
 
-  const exportToFile = () => act(() => exportPad(connected.app, name));
+  const exportToFile = () => act(() => exportPad(connected.app, name)); const holdBody = holdingPlace(host => host.querySelector(".pad-editor"));
 
   const remove = (source: ActivationSource) =>
     act(async () => {
@@ -502,8 +502,6 @@ const PadBody = (props: {
       heading={<Show when={reading()} fallback={<PadTitle name={name} incarnation={destination.object} onRenamed={props.onRenamed} locked={deleted()} reload={list.reload} returnFocus={() => editor?.focus()} fail={message => { if (message === null) actionFailure.clear(); else actionFailure.show(message); }} />}><PadReadName name={name} /></Show>}
     />
   );
-
-  const holdBody = holdingPlace(host => host.querySelector(".pad-editor"));
 
   return (
     <div class="pad-body" ref={holdBody} data-pad-width={maximised() ? width() : undefined} data-history-region={`pad:${destination.object}`}>

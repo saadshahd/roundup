@@ -191,7 +191,7 @@ export const TodoComments = (props: { id: number; onSent?: ((focus: ReturnType<t
   const failCopy = (message: string | null) => { setCopyFailure(message === null ? null : copy.copyDraftFailure(message)); };
 
   // U7310e: a comment's row opens Reply and Copy in the native menu.
-  let section: HTMLElement | undefined;
+  let section: HTMLElement | undefined; const holdComments = holdingPlace(scrollingParent);
 
   const commentMenu = createRowMenu(() => section, "[data-comment]", (row, x, y) => {
     const comment = thread.find(item => String(item.id) === row.dataset.comment);
@@ -219,8 +219,6 @@ export const TodoComments = (props: { id: number; onSent?: ((focus: ReturnType<t
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => dismiss(loaded()), recover: { run: () => refetch(), label: copy.commentRetry } });
   createMessageToast({ started: true, get message() { return sendFailure(); }, dismiss: () => setSendFailure(null) });
   createMessageToast({ started: true, get message() { return copyFailure(); }, dismiss: () => setCopyFailure(null) });
-
-  const holdComments = holdingPlace(scrollingParent);
 
   return <section class="todo-comments" aria-label={copy.activity} ref={element => { section = element; holdComments(element); }} onContextMenu={commentMenu}>
     <div class="todo-activity-head"><h3>{copy.activity}</h3>{history.copy}</div>

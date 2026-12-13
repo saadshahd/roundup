@@ -31,7 +31,7 @@ type Options = {
  * `view` renders the kept Panes; `screensOf` answers a Project's Terminal screens once its Pane has them.
  */
 export const createProjectPanes = (options: Options) => {
-  const [screens, setScreens] = createSignal<ReadonlyMap<string, Screens>>(new Map());
+  const [screens, setScreens] = createSignal<ReadonlyMap<string, Screens>>(new Map(), { ownedWrite: true });
 
   const [shown, setShown] = createSignal<string[]>([]);
 

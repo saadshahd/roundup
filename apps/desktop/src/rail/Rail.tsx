@@ -137,6 +137,15 @@ const ctrlClickGuard = () => {
   };
 };
 
+const guardCtrlClick = (element: HTMLElement, settleItems: () => void) => {
+  const ctrlClick = ctrlClickGuard();
+  const disarm = () => { settleItems(); ctrlClick.disarm(); };
+
+  makeEventListener(element, "keydown", disarm, { capture: true });
+  makeEventListener(element, "pointerdown", ctrlClick.press, { capture: true });
+  makeEventListener(element, "click", ctrlClick.click, { capture: true });
+};
+
 export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: { collapsed: boolean; onToggle: () => void } } = {}) => {
   const connected = useConnectedProject();
   const { app, project, rail, daemonExit } = connected;
@@ -644,18 +653,9 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     },
   );
 
-  const guardCtrlClick = (element: HTMLElement) => {
-    const ctrlClick = ctrlClickGuard();
-    const disarm = () => { settleItems(); ctrlClick.disarm(); };
-
-    makeEventListener(element, "keydown", disarm, { capture: true });
-    makeEventListener(element, "pointerdown", ctrlClick.press, { capture: true });
-    makeEventListener(element, "click", ctrlClick.click, { capture: true });
-  };
-
   createEffect(container, element => {
     if (!element) return;
-    guardCtrlClick(element);
+    guardCtrlClick(element, settleItems);
     rowKeys(element, () => ({ rows: treeRows(), ...dropRules }), moveTo);
     trackFocus(element, setFocused);
   });
