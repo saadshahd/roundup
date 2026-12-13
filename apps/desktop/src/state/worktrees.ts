@@ -16,7 +16,7 @@ type Entry = { identity: Worktree; read: Accessor<Read | undefined>; loading: ()
 /** One visible Project owner; neither consumer can retain an entry across a recorded identity change. OC8788b: the Daemon holds each state and sends it as an `agent.worktreeState` event; the App asks once on first sight and never on a timer. */
 export const createWorktreeState = (app: AppSeam, rail: RailState, events: Events, daemonExit: Accessor<DaemonExit | null>) => {
   const entries = new Map<string, Entry>();
-  const [revision, changed] = createSignal(0);
+  const [revision, changed] = createSignal(0, { ownedWrite: true });
 
   const current = (id: string) => {
     revision();

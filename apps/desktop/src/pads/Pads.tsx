@@ -1,5 +1,5 @@
 import { plainFailure } from "../app/refusalCopy";
-import { makeEventListener } from "@solid-primitives/event-listener";
+import { createEventListener } from "@solid-primitives/event-listener";
 import { applied, applying } from "../app/pending";
 import { Age } from "../shelf/Age";
 import { exportPad } from "./padExport";
@@ -52,7 +52,7 @@ const NameRecovery = (props: { app: Pick<App, "writeClipboardText">; text: strin
 
 /** The failure of one action on one Pad. It shows while that Pad is listed: a late reply for a deleted source never brings its error back. */
 const createPadFailure = (pads: () => readonly PadRow[]) => {
-  const [itemFailure, setItemFailure] = createSignal<{ incarnation: string; message: string; action: string } | null>(null);
+  const [itemFailure, setItemFailure] = createSignal<{ incarnation: string; message: string; action: string } | null>(null, { ownedWrite: true });
 
   const reportItemFailure = (pad: PadRow, message: string | null, action: string) => {
     if (message !== null) {
@@ -103,6 +103,7 @@ export const Pads = () => {
   const [name, setName] = createSignal(parsed?.success ? parsed.output.name : "");
   const draft = createDraftField(connected.drafts, creation, v.object({ name: v.string(), home: v.nullable(v.string()) }), restored);
   let input: HTMLInputElement | undefined;
+  const [nameField, setNameField] = createSignal<HTMLInputElement>();
   let home = parsed?.success ? parsed.output.home : null;
   const kept = () => draft.value().success;
 
@@ -152,6 +153,14 @@ export const Pads = () => {
         await list.reload();
       }
     });
+
+  createEventListener(nameField, "keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== "Escape") return;
+    event.preventDefault();
+
+    if (event.key === "Enter" && name().trim()) void create();
+    else { setNaming(false); plusButton?.focus(); }
+  });
 
   const shown = shownPads(connected, list);
   const padRead = usePadRead(list);
@@ -251,14 +260,7 @@ export const Pads = () => {
             <Editable.Input spellcheck="false" autocorrect="off" autocapitalize="off" type="text" class="entry-field shelf-title field-inline" aria-label={copy.padName} placeholder={copy.newPadPlaceholder} value={name()}
               ref={(element) => {
                 input = element;
-                makeEventListener(element, "keydown", (event) => {
-                  if (event.key === "Enter" && name().trim()) { event.preventDefault(); void create(); }
-                  else if (event.key === "Escape" || (event.key === "Enter" && !name().trim())) {
-                    event.preventDefault();
-                    setNaming(false);
-                    plusButton?.focus();
-                  }
-                });
+                setNameField(element);
                 queueFocus(() => {
                   if (!element.isConnected) return;
                   element.focus();
@@ -369,6 +371,13 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
   createEffect(() => pad.name, () => { setAsked(null); }, { defer: true });
 
   let row: HTMLButtonElement | undefined;
+  const [rowField, setRowField] = createSignal<HTMLButtonElement>();
+
+  createEventListener(rowField, "keydown", (event) => {
+    props.bulk.key(event);
+
+    if (!event.defaultPrevented && !props.bulk.pending()) props.selection.key(pad.incarnation, event);
+  });
   const reduced = useContext(ReducedMotionContext);
   const frame = () => row?.closest<HTMLElement>("[data-incarnation]");
 
@@ -454,11 +463,7 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
               ref={(element) => {
                 row = element;
                 props.selection.register(pad.incarnation, element);
-                makeEventListener(element, "keydown", (event) => {
-                  props.bulk.key(event);
-
-                  if (!event.defaultPrevented && !props.bulk.pending()) props.selection.key(pad.incarnation, event);
-                });
+                setRowField(element);
 
                 if (element) props.rowButtons.set(pad.name, element);
                 else props.rowButtons.delete(pad.name);

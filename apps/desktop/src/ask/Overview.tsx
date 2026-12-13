@@ -1,5 +1,5 @@
-import { makeEventListener } from "@solid-primitives/event-listener";
-import { createMemo, For, onCleanup, Show } from "solid-js";
+import { createEventListener } from "@solid-primitives/event-listener";
+import { createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { createRowCollection, rowKey } from "../ui/RowCollection";
 import { copy } from "./copy";
 import { queueFocus } from "../keys/focus";
@@ -54,10 +54,12 @@ export const ProjectOverview = () => {
     return <OverviewEntry node={node} waiting={waiting} status={true} select={() => rail.select(node.id)} selected={content.selection.isSelected(node.id)} head={head} />;
   };
 
-  return <section class="project-overview" aria-label={copy.projectOverview} ref={element => {
-    makeEventListener(element, "click", content.click, true);
-    makeEventListener(element, "keydown", rowKey, true);
-  }}>
+  const [root, setRoot] = createSignal<HTMLElement>();
+
+  createEventListener(root, "click", content.click, true);
+  createEventListener(root, "keydown", rowKey, true);
+
+  return <section class="project-overview" aria-label={copy.projectOverview} ref={setRoot}>
     <Show when={hasView("workstreams")}><div class="made-heading"><h2 class="overview-heading">{copy.workstreams}</h2><button type="button" data-button="quiet" onClick={() => { hideView("workstreams"); queueFocus(() => document.querySelector<HTMLElement>(".ask-input")?.focus()); }}>{copy.closeView(copy.workstreams)}</button></div></Show>
     <Show when={attention().length === 0}><p class="overview-quiet">{emptyWorkstreams() ? copy.noWorkstreamYet : copy.projectAttention(0)}</p></Show>
     <ul class="overview-list">

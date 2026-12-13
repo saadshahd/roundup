@@ -7,7 +7,7 @@ type Item = { kind: "rail"; id: string | null } | { kind: "terminal"; terminal: 
 
 /** P3557c: one failure line about at most one item. It goes when that item is gone, when a later save of it is acknowledged, or when dismissed; a failure with no item stays until `clear`. */
 export const createItemFailure = (exists: (item: string) => boolean, terminals: () => readonly Terminal[] = () => []) => {
-  const [state, setState] = createSignal<{ message: string; item: Item; surface: "rail" | "pane"; retry: (() => void) | null; notice: boolean; details: string | null; restartsCore: boolean } | null>(null);
+  const [state, setState] = createSignal<{ message: string; item: Item; surface: "rail" | "pane"; retry: (() => void) | null; notice: boolean; details: string | null; restartsCore: boolean } | null>(null, { ownedWrite: true });
 
   const live = () => {
     const current = state();

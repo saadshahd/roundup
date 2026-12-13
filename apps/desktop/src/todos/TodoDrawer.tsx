@@ -10,7 +10,7 @@ import type { Change } from "@contracts/todo/Change";
 import type { Todo } from "@contracts/todo/Todo";
 import type { TodoRow } from "@contracts/todo/TodoRow";
 import { StateMark } from "../ink/StateMark";
-import { createMessageToast } from "../ink/messageToast";
+import { createLastingMessageToast, createMessageToast } from "../ink/messageToast";
 import { TodoComments } from "./TodoComments";
 import { TodoRefs } from "./TodoRefs";
 import { TodoPr } from "./TodoPr";
@@ -146,7 +146,7 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
     if (gone) drawer.close("key");
   });
 
-  let detail: HTMLDivElement | undefined;
+  let detail: HTMLDivElement | undefined; const holdDetail = holdingPlace();
   let titleRow: HTMLDivElement | undefined;
 
   const toggle = () => attempt(async () => {
@@ -278,12 +278,12 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
   const refusalPress = <Show when={deleteRefused()} keyed>{press => <span>{press > 0 && deletionRefusal()}</span>}</Show>;
   createMessageToast({ started: true, dismiss: () => { setDeleteRefused(0); setFailure(null); }, get message() { return deletionRefusal() && drafts.undo.uncertain() ? deletionRefusal() : failure(); },
     get content() { return deletionRefusal() && drafts.undo.uncertain() ? refusalPress : undefined; }, get recover() { return deletionRefusal() && drafts.undo.uncertain() ? { run: () => drafts.undo.retryDelete(), label: copy.todoDeleteRetry } : undefined; } });
-  createMessageToast({ started: true, notice: true, get message() { return props.todos.isLoaded() && !todo() && !removedByMe() && !deleting() && !noticeDismissed() ? copy.todoDeleted(props.id) : null; }, dismiss: () => setNoticeDismissed(true) });
+  createLastingMessageToast({ started: true, notice: true, get message() { return props.todos.isLoaded() && !todo() && !removedByMe() && !deleting() && !noticeDismissed() ? copy.todoDeleted(props.id) : null; }, dismiss: () => setNoticeDismissed(true) });
   createMessageToast({ started: true, get message() { return titleFailure(); }, dismiss: () => dismissTitle?.() });
 
   return (
     <>
-      <div class="todo-detail" tabindex={-1} ref={element => { detail = element; holdingPlace()(element); }} data-history-region={`todo:${props.id}`}>
+      <div class="todo-detail" tabindex={-1} ref={element => { detail = element; holdDetail(element); }} data-history-region={`todo:${props.id}`}>
         <Show when={todo()}>{current => <TodoHeader navigation={props.navigation} todo={current()} order={order()} navigate={navigate} remove={remove} deleting={deleting()} fail={setFailure} registerOwner={open => { openOwner = open; }} />}</Show>
         <RestorePending refusal={deletionRefusal()} uncertain={drafts.undo.uncertain()} press={deleteRefused()} />
           <Show

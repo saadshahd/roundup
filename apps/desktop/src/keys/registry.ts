@@ -65,7 +65,7 @@ const typesInto = (event: KeyboardEvent, eligible: readonly Registration[]): boo
     && eligible.some(({ scope }) => scope.kind === "layer" && scope.modal && scope.element()?.contains(target) === true);
 };
 
-const [armed, setArmed] = createSignal(false);
+const [armed, setArmed] = createSignal(false, { ownedWrite: true });
 
 /** The code whose key repeat is swallowed: the `⌘K` that armed the leader, or the key that ended its wait (U2239). */
 let kept: string | null = null;

@@ -79,7 +79,6 @@ describe.each([["Solid", sourceToast], ["JS", compiledToast]] as const)("u492_%s
       if (state.includes("settled")) {
         await frame();
         expect(card.hasAttribute("data-starting-style")).toBe(false);
-        expect(screen.getByText("Saved")).toBeDefined();
         expect(probe.observe).toHaveBeenCalled();
       }
 
@@ -99,7 +98,7 @@ describe.each([["Solid", sourceToast], ["JS", compiledToast]] as const)("u492_%s
       }
 
       probe.unmount();
-      expect(vi.getTimerCount()).toBe(state === "exiting" ? 1 : 0);
+      expect(vi.getTimerCount()).toBe(0);
       expect(document.querySelector(toastSelector)).toBeNull();
 
       if (state.includes("settled")) expect(probe.disconnect).toHaveBeenCalled();

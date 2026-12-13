@@ -46,7 +46,8 @@
       "@anthropic-ai/claude-agent-sdk@0.3.309": "patches/@anthropic-ai__claude-agent-sdk@0.3.309.patch",
       "@json-render/solid@0.23.1": "patches/@json-render__solid@0.23.1.patch",
       "@xterm/xterm@6.1.0-beta.338": "patches/@xterm__xterm@6.1.0-beta.338.patch",
-      "@xterm/addon-fit@0.12.0-beta.334": "patches/@xterm__addon-fit@0.12.0-beta.334.patch"
+      "@xterm/addon-fit@0.12.0-beta.334": "patches/@xterm__addon-fit@0.12.0-beta.334.patch",
+      "@ui-sdk/core@0.1.0-beta.20": "patches/@ui-sdk__core@0.1.0-beta.20.patch"
     }
   }
 }

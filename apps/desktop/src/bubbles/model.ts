@@ -33,7 +33,7 @@ export const samePlaces = (a: Record<string, Place>, b: Record<string, Place>): 
 export const createBubblesModel = (store: ReturnType<typeof placesStorage>, writable: () => boolean, rail?: { revealTerminal?: ((id: string) => void) | undefined }) => {
   // Reads lag writes until the next flush. `latest` is what the last write set, so a handler that writes and reads in one turn (a Pull's frame, then the focus that ends it) builds on it.
   let latest = store.read();
-  const [shownPlaces, showPlaces] = createSignal<Record<string, Place>>(latest);
+  const [shownPlaces, showPlaces] = createSignal<Record<string, Place>>(latest, { ownedWrite: true });
 
   const places = (): Record<string, Place> => {
     shownPlaces();

@@ -1,5 +1,5 @@
 import { plainFailure } from "../app/refusalCopy";
-import { makeEventListener } from "@solid-primitives/event-listener";
+import { createEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import * as v from "valibot";
 import { applying } from "../app/pending";
@@ -82,20 +82,26 @@ export const NameField = (props: {
     if (problem && (!problem.destination || problem.destination.object === destination.object)) props.fail(copy.draftRetention(name, copy.name, problem.cause));
   });
 
+  const [typing, setTyping] = createSignal<HTMLInputElement>();
+
+  createEventListener(typing, "keydown", event => {
+    event.stopPropagation();
+
+    if (event.key === "Enter") {
+      event.preventDefault();
+
+      const field = typing();
+
+      if (field && !event.repeat) void submit(field);
+    }
+
+    if (event.key === "Escape") { event.preventDefault(); props.close(); }
+  });
+
   return <Editable.Root edit selectOnFocus={false} value={text()} submitMode="none" class="row-name-editor">
     <Editable.Input spellcheck="false" autocorrect="off" autocapitalize="off" type="text" placeholder={current} class={`${props.plain ? "" : "shelf-title "}field-inline rename-field`} aria-label={copy.name} aria-invalid={conflict() || draft.draft()?.status === "failed" ? "true" : undefined} aria-busy={!ready() ? "true" : "false"} ref={field => {
       input = field;
-      makeEventListener(field, "keydown", event => {
-        event.stopPropagation();
-
-        if (event.key === "Enter") {
-          event.preventDefault();
-
-          if (!event.repeat) void submit(field);
-        }
-
-        if (event.key === "Escape") { event.preventDefault(); props.close(); }
-      });
+      setTyping(field);
 
       captureFocus(true);
       queueFocus(() => {

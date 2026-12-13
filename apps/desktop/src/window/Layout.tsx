@@ -65,7 +65,7 @@ export const Layout = (props: {
   /** Publishes whether the Shelf floats over the centre. */
   onOverlaid?: (overlaid: boolean) => void;
 }) => {
-  const [shelfFocus, setShelfFocus] = createSignal<Element | null>(null);
+  const [shelfFocus, setShelfFocus] = createSignal<Element | null>(null, { ownedWrite: true });
 
   const sync = () => setShelfFocus(shelfFocusOf(document.activeElement));
 

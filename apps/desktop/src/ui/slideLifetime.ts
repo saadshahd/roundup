@@ -10,8 +10,8 @@ export type SlideLifetime = {
 };
 
 export const createSlideLifetime = (elements: Accessor<readonly (HTMLElement | undefined)[]>): SlideLifetime => {
-  const [sliding, setSliding] = createSignal(false);
-  const [exiting, setExiting] = createSignal(false);
+  const [sliding, setSliding] = createSignal(false, { ownedWrite: true });
+  const [exiting, setExiting] = createSignal(false, { ownedWrite: true });
   let revision = 0;
   let frame: number | undefined;
 

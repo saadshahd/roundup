@@ -1,7 +1,8 @@
 import { isDoor } from "../state/doorNode";
 import { leaderKey } from "../keys/leaderFixture";
-import { render, waitFor } from "@solidjs/testing-library";
+import { fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { createSignal, flush, Show } from "solid-js";
+import { expect } from "vitest";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { ActionRow } from "@contracts/action/ActionRow";
 import type { Todo } from "@contracts/todo/Todo";
@@ -104,5 +105,18 @@ export const openSwitcher = (): void => {
 };
 
 export const field = (): HTMLInputElement | null => document.querySelector<HTMLInputElement>(".switcher input");
+
+export const typeQuery = async (text: string): Promise<void> => {
+  const input = await waitFor(() => {
+    const shown = field();
+
+    if (!shown) throw new Error("the switcher field is not shown");
+
+    return shown;
+  });
+
+  fireEvent.input(input, { target: { value: text } });
+  await waitFor(() => expect(input.value).toBe(text));
+};
 
 export const rows = (): string[] => [...document.querySelectorAll('.switcher .app-combobox-item:not([data-value^="action:"])')].map((row) => [...row.querySelectorAll("span:not(.glyph, .switcher-mark, .switcher-row, .failure-line):not(.glyph *)")].map((part) => part.textContent).join(" "));

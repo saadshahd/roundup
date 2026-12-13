@@ -28,7 +28,7 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
   const { app, rail, events } = connected;
   const [printed, setPrinted] = createSignal<readonly string[]>([]);
   const [lines, setLines] = createSignal<PlayLine[]>([], { equals: sameLines });
-  const [hover, setHover] = createSignal<number | null>(null);
+  const [hover, setHover] = createSignal<number | null>(null, { ownedWrite: true });
   const [readAt, setReadAt] = createSignal<number | undefined>();
   const now = useDisplayNow(() => readAt() !== undefined);
 

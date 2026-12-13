@@ -206,6 +206,8 @@ const candidates = (source: string): { line: number; text: string }[] => {
     if (parent?.type === "ArrayExpression" && holder?.type === "CallExpression" && holder.callee.type === "Identifier" && holder.callee.name === "splitProps" && holder.arguments.indexOf(parent) > 0) return;
 
     if (parent?.type === "ArrayExpression" && holder?.type === "ObjectProperty" && holder.key.type === "Identifier" && holder.key.name === "chords") return;
+
+    if (parent?.type === "CallExpression" && parent.callee.type === "Identifier" && /^(create|make)EventListener$/.test(parent.callee.name) && parent.arguments[1] === node) return;
     let text: string;
 
     if (node.type === "JSXText") text = node.value.trim();

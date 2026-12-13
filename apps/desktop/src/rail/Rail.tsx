@@ -138,6 +138,15 @@ const ctrlClickGuard = () => {
   };
 };
 
+const guardCtrlClick = (element: HTMLElement, settleItems: () => void) => {
+  const ctrlClick = ctrlClickGuard();
+  const disarm = () => { settleItems(); ctrlClick.disarm(); };
+
+  makeEventListener(element, "keydown", disarm, { capture: true });
+  makeEventListener(element, "pointerdown", ctrlClick.press, { capture: true });
+  makeEventListener(element, "click", ctrlClick.click, { capture: true });
+};
+
 export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: { collapsed: boolean; onToggle: () => void } } = {}) => {
   const connected = useConnectedProject();
   const { app, project, rail, daemonExit } = connected;
@@ -644,21 +653,21 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     },
   );
 
-  const guardCtrlClick = (element: HTMLElement) => {
-    const ctrlClick = ctrlClickGuard();
-    const disarm = () => { settleItems(); ctrlClick.disarm(); };
+  createEffect(container, element => {
+    if (!element) return;
+    guardCtrlClick(element, settleItems);
+    rowKeys(element, () => ({ rows: treeRows(), ...dropRules }), moveTo);
+    trackFocus(element, setFocused);
+  });
 
-    makeEventListener(element, "keydown", disarm, { capture: true });
-    makeEventListener(element, "pointerdown", ctrlClick.press, { capture: true });
-    makeEventListener(element, "click", ctrlClick.click, { capture: true });
-  };
+  const holdScroll = holdingPlace();
 
   return (
     <>
     <MovePicker replacement={rowElement} target={moveAgent.target()} destinations={moveAgent.destinations()} close={moveAgent.close} choose={(id, parent) => { void moveAgent.move({ id, parent, index: siblingsOf(topology(), parent).length }); }} />
     <Show when={isEmpty()}><EmptyRail onNew={() => captureActions(document.activeElement).find(action => action.value === "action:chord:⌘N")?.run()} onWorkstream={() => captureActions(document.activeElement).find(action => action.value === "action:chord:⇧⌘N")?.run()} available={canSpawn()} /></Show>
-    <div class="rail-scroll" ref={holdingPlace()}>
-    <div class="rail-tree" data-history-region="rail" tabindex="-1" ref={element => { setContainer(element); guardCtrlClick(element); rowKeys(element, () => ({ rows: treeRows(), ...dropRules }), moveTo); trackFocus(element, setFocused); }}>
+    <div class="rail-scroll" ref={holdScroll}>
+    <div class="rail-tree" data-history-region="rail" tabindex="-1" ref={setContainer}>
       <Show when={composing()}>
         <StatusNote text={task() && taskParent() !== parent() ? (copy.railDraftTaskTarget(taskParent() === null ? project.name : destinationName(taskParent()!))) : null} />
         <SpawnPromptField

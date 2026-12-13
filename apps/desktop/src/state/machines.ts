@@ -5,7 +5,7 @@ import type { AppSeam, DaemonExit } from "../app/seam";
 /** MC3, MC15: the Machines herdr-core lists, read on the App's coarse tick while an Agent runs on one. */
 export const createMachines = (app: AppSeam, now: Accessor<number>, daemonExit: Accessor<DaemonExit | null>) => {
   const [list, setList] = createSignal<Machine[]>([]);
-  const [start, setStart] = createSignal("");
+  const [start, setStart] = createSignal("", { ownedWrite: true });
   const [loaded, setLoaded] = createSignal(false);
   const online = () => list().filter(machine => machine.reachable !== false);
 

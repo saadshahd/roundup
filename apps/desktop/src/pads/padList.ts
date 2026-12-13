@@ -1,5 +1,5 @@
 import { plainFailure } from "../app/refusalCopy";
-import { createEffect, createMemo, createRoot, createSignal, createStore, flush, onCleanup, reconcile, refresh, runWithOwner, untrack, type Accessor } from "solid-js";
+import { createEffect, createMemo, createRoot, createSignal, createStore, flush, onCleanup, reconcile, runWithOwner, untrack, type Accessor } from "solid-js";
 import type { PadRow } from "@contracts/pad/PadRow";
 import { useConnectedProject } from "../state/connectedProject";
 import type { ConnectedProject } from "../state/connectedProject";
@@ -54,9 +54,15 @@ const open = (connected: ConnectedProject): Shared =>
       for (const resolve of waiting.splice(0)) resolve();
     };
 
+    const [asked, ask] = createSignal(0);
+
     // Equal replies still answer: a handler may return the same array twice.
     // read-guarded: the effect's `error` handler below shows the failure.
-    const answer = createMemo(async () => connected.app.rpc("pad.list", null), { equals: false });
+    const answer = createMemo(async () => {
+      asked();
+
+      return connected.app.rpc("pad.list", null);
+    }, { equals: false });
 
     createEffect(answer, {
       effect: (reply) => {
@@ -100,7 +106,7 @@ const open = (connected: ConnectedProject): Shared =>
       await Promise.resolve();
       landing = landed;
       reading = true;
-      refresh(answer);
+      ask(count => count + 1);
       await settled();
     };
 
