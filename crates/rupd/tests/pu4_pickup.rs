@@ -1,4 +1,3 @@
-//! PU4: `agent.pickUp {scope}` starts a fresh Agent for every note, through a real Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

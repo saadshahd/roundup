@@ -24,7 +24,6 @@ const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", sta
 
 const DEEP = "src/gaps/composition-commutes-like-arithmetic/worlds/compose-or-refuse/";
 
-// A module holding a file under a deep path, two files sharing the name index.ts, and a sibling module.
 const FILES = [
   sized("crates/core/" + DEEP + "bake.ts", 12, 3),
   sized("crates/core/src/a/index.ts", 4, 1),
@@ -35,7 +34,6 @@ const FILES = [
 
 const present = (expression: string) => "!!document.querySelector(" + JSON.stringify(expression) + ")";
 
-// U8027d: `just capture U8027d` writes the Modules tab with a module opened, at 1512 by 950 and at the centre's 388 px minimum, dark and light, over the U26 harness; the design critic judges overlap and word breaks.
 it("u8027d_the_tabs_are_captured_for_the_critic", async () => {
   const directory = captureDir("U8027d");
 
@@ -116,7 +114,6 @@ it("u8027d_the_tabs_are_captured_for_the_critic", async () => {
   const lanes = [{ name: "dark-wide", scheme: "dark", wide: true }, { name: "dark-centre", scheme: "dark", wide: false }, { name: "light-wide", scheme: "light", wide: true }, { name: "light-centre", scheme: "light", wide: false }];
 
   try {
-    // Each state is a session of its own: a page that opened the view several times stops answering.
     for (const each of lanes) {
       for (const state of states) {
         lane = each.name;

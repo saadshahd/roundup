@@ -144,7 +144,6 @@ fn b5640a_history_materializes_only_matching_rows() {
         )
         .unwrap();
     let expected = [1, 2, 3, 4, 14];
-    // B6506: the payload alone says which of them are digests.
     store
         .db
         .execute(
@@ -172,7 +171,6 @@ fn b5640a_history_materializes_only_matching_rows() {
     }
 }
 
-/// B6506: `body` as a row written before the `payload` column: from `from`, a `note`.
 fn old_row(db: &rusqlite::Connection, from: &contracts::Actor, body: &str) -> i64 {
     db.execute(
         "INSERT INTO messages (from_actor, to_id, kind, body, status, at)
@@ -321,12 +319,9 @@ fn b6506_a_pending_digest_is_never_stored_as_note() {
         .unwrap()
     };
     assert_eq!(count("json_extract(payload, '$.Digest') IS NOT NULL"), 1);
-    // B1 counts only the Messages that are neither a Digest nor a Wake.
     assert_eq!(count("json_extract(payload, '$.Digest') IS NULL"), 1);
 }
 
-/// ES8859a: the push clock and the failure sweep read the `pending` Messages without walking the
-/// delivered history, so a long-lived Project's Daemon answers a keystroke as a new one does.
 #[test]
 fn es8859a_pending_reads_skip_the_delivered_history() {
     use std::sync::Arc;

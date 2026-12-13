@@ -1,6 +1,3 @@
-//! ST4: `agent.spawn` takes `settings` only from the user and from an Extension approved for
-//! `agents.settings` (EP7); an Agent's call is forbidden. Every call here is a real process of a
-//! real `rupd` with a fake vendor. SD1's `extraDirs` tests share the harness.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,7 +13,6 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// Sends one request on its own connection, after the identity it claims, and writes the reply.
 const CALLER: &str = r#"
 import json, socket, sys
 sock = socket.socket(socket.AF_UNIX)
@@ -41,12 +37,9 @@ struct Run {
     user: Client,
 }
 
-/// A call an Agent's fake `claude` makes from its own process: `method` with `params`, the reply
-/// written to the file.
 struct Child<'a> {
     out: &'a Path,
     method: &'a str,
-    /// The params, given the Project folder; the default is a Job spawn with settings.
     params: Option<fn(&Path) -> Value>,
 }
 
@@ -104,8 +97,6 @@ impl Run {
         Self::start_in(child, false).await
     }
 
-    /// `linked`: the Project folder is spelled through a symlink to its directory, as macOS
-    /// spells `/var` for `/private/var`.
     async fn start_in(child: Option<Child<'_>>, linked: bool) -> Self {
         let root = tempfile::tempdir().unwrap();
         let real = root.path().canonicalize().unwrap();
@@ -138,7 +129,6 @@ impl Run {
         params
     }
 
-    /// Returns once the Daemon has applied the Agent's hook Spool line, so its conversation is saved.
     async fn saved_conversation(&self, id: &Value) {
         let read = || async {
             let tree = self.user.request("rail.tree", Value::Null).await.unwrap();
@@ -222,7 +212,6 @@ impl Run {
         json!({"cwd": self.dir, "extraDirs": dirs})
     }
 
-    /// Every `--add-dir` value of each launch the fake `claude` recorded, in order.
     async fn added_dirs(&self, launches: usize) -> Vec<Vec<String>> {
         let log = self._root.path().join("launches");
         let read = || async {

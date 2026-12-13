@@ -1,4 +1,4 @@
-#![allow(clippy::disallowed_methods)] // a test reads its own harness environment
+#![allow(clippy::disallowed_methods)]
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -7,7 +7,6 @@ pub fn snapshot(path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     fn visit(root: &Path, path: &Path, entries: &mut Vec<(PathBuf, Vec<u8>)>) {
         for entry in std::fs::read_dir(path).unwrap() {
             let path = entry.unwrap().path();
-            // The Config's own AGENTS.md (MC44) is shipped, not data.
             if path.file_name().is_some_and(|name| name == ".roundup") {
                 continue;
             }
@@ -29,8 +28,6 @@ pub fn snapshot(path: &Path) -> Vec<(PathBuf, Vec<u8>)> {
     entries
 }
 
-// Each test re-enters in a separate executable so inherited environment is exercised
-// without mutating the parallel test runner's environment.
 pub fn isolated(test: &str) -> bool {
     if std::env::var_os("N7_APP_DATA").is_some() {
         return false;

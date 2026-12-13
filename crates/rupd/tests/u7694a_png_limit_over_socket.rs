@@ -1,4 +1,3 @@
-//! U7694a through a real Daemon: two PNG sides of exactly 4 MiB arrive whole over its socket.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -33,7 +32,6 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(status.success(), "git {args:?}");
 }
 
-/// A PNG signature and IHDR for a `w`×`h` image, zero-padded to exactly `LIMIT` bytes.
 fn png_of_limit(w: u32, h: u32) -> Vec<u8> {
     let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
     bytes.extend(w.to_be_bytes());

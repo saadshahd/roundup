@@ -1,4 +1,3 @@
-//! RO3: no Daemon call waits on the overview reader.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -48,7 +47,6 @@ async fn saved(user: &Client, node: &serde_json::Value, project: &Path) {
     })
     .await
     .expect("the fake Agent saved its conversation");
-    // Its hook only spooled the session id: the Daemon holds it once it drains.
     rupd_harness::spool_drained(project).await;
 }
 
@@ -89,7 +87,6 @@ async fn ro3_pad_list_and_rename_answer_while_rail_tree_is_slow() {
         .await
         .unwrap();
 
-    // The first `rail.tree` asks for the closed Agent's overview; the reader then sits on the gate.
     std::fs::write(&gate, "hold").unwrap();
     user.request("rail.tree", ()).await.unwrap();
     tokio::time::timeout(Duration::from_secs(15), async {

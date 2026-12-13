@@ -1,5 +1,3 @@
-//! LH4: the Daemon keeps each Agent's last link set and sends it, through a real Daemon with a
-//! fake model (no `claude`, no network) and a transcript the test writes.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -21,7 +19,6 @@ use tokio::net::UnixListener;
 const BOUND: Duration = Duration::from_secs(5);
 const PR: &str = "https://github.com/acme/app/pull/7";
 
-/// Answers the PR link for the text it is given, or fails when `fail` is set.
 struct Model {
     calls: Arc<AtomicUsize>,
     fail: bool,
@@ -121,7 +118,6 @@ impl Run {
         }
     }
 
-    /// A turn that adds `text` to the transcript and stops.
     async fn turn(&mut self, text: &str) {
         let path = self.dir.path().join("transcript.jsonl");
         let mut body = std::fs::read_to_string(&path).unwrap_or_default();
@@ -158,7 +154,6 @@ impl Run {
         serde_json::from_value(set).unwrap()
     }
 
-    /// The next `agent.links` event.
     async fn event(&mut self) -> LinkSet {
         tokio::time::timeout(BOUND, async {
             loop {
@@ -172,10 +167,7 @@ impl Run {
         .expect("an agent.links event")
     }
 
-    /// Whether an `agent.links` event is waiting, after the work in flight has run.
     async fn quiet(&mut self) -> bool {
-        // A later event arrives after the one this waits for, so a short wait that sees none
-        // shows no second `agent.links` event was sent.
         let next = tokio::time::timeout(Duration::from_millis(300), async {
             loop {
                 if let Ok(event) = self.events.recv().await
@@ -206,7 +198,6 @@ async fn lh4_a_turn_without_a_call_keeps_the_set_and_emits_nothing() {
     let mut run = Run::start(false).await;
     run.turn(&format!("opened {PR}")).await;
     let kept = run.event().await;
-    // Plain prose runs no call; a failed call is retried once, then changes nothing and emits nothing.
     run.turn("done, nothing more to say").await;
     assert!(run.quiet().await);
     assert_eq!(run.calls.load(Ordering::SeqCst), 1);
@@ -231,7 +222,6 @@ async fn lh4_the_link_read_returns_the_last_set() {
     assert_eq!(run.links().await, sent);
 }
 
-/// The lines of `links.log` once at least `n` are there.
 async fn log(run: &Run, n: usize) -> Vec<String> {
     let path = run.dir.path().join("data").join("links.log");
     let mut tick = tokio::time::interval(Duration::from_millis(30));

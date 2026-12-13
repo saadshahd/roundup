@@ -1,5 +1,3 @@
-//! U6248a: only a written Message can miss its receipt.
-
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use agents::claude_code::inbox::Entry;
@@ -9,7 +7,6 @@ use super::*;
 use crate::failure;
 use crate::inbox::tests::{BatchInbox, BatchRail, live, pending};
 
-/// An inbox that holds Agent notes until first input, as A5556a does.
 #[derive(Default)]
 struct Gated {
     inner: BatchInbox,
@@ -118,7 +115,6 @@ async fn u6248a_redelivery_backs_off_and_shows_after_four_misses() {
     }
     assert_eq!(shown_after, Some(4));
     assert!(writes(&inbox).iter().all(|batch| batch == &vec![note.id]));
-    // Each wait is its step plus jitter of at most the step, so never early and never double.
     let steps = [30_000, 60_000, 120_000, 240_000];
     let mut last = 0;
     for (wait, step) in at.iter().zip(steps) {

@@ -1,4 +1,3 @@
-//! B6's Agent prerequisite: real Daemon, fake Claude and its recorded Terminal input.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -38,7 +37,6 @@ async fn door_write_completes_after_earlier_input_and_its_physical_effect() {
     let (run, caller) = door_terminal().await;
     let gate = run.dir.path().join("input-gate");
     std::fs::write(&gate, "pause").unwrap();
-    // Direct user input still acknowledges enqueue while its physical write is held.
     run.user
         .request(
             "terminal.write",
@@ -62,7 +60,6 @@ async fn door_write_completes_after_earlier_input_and_its_physical_effect() {
             )
             .await
     });
-    // This window observes absence of completion, rather than assuming task scheduling.
     let early = tokio::time::timeout(Duration::from_millis(200), &mut completion).await;
     std::fs::remove_file(gate).unwrap();
     assert!(
@@ -151,7 +148,6 @@ async fn uncertain_terminal_write(failure: &str, expected: &[u8]) {
         "{failure}: {error:?}"
     );
     assert!(error.message.contains("do not retry"), "{error:?}");
-    // A later completed Door write and child barrier account for all earlier effects.
     caller
         .request(
             "terminal.write",
@@ -193,8 +189,6 @@ async fn door_write_lost_input_thread_result_stays_unknown() {
     assert_eq!(error.code, rpc::code::UNKNOWN_OUTCOME);
     assert!(error.message.contains("do not retry"), "{error:?}");
     assert!(error.message.contains("input ended"), "{error:?}");
-    // The input thread drops its result before it drops its queue; wait until the queue is gone,
-    // so the later write meets the ended thread and not one still unwinding.
     tokio::time::timeout(BOUND, async {
         loop {
             let probe = caller
@@ -211,7 +205,6 @@ async fn door_write_lost_input_thread_result_stays_unknown() {
     })
     .await
     .expect("the ended input thread drops its queue");
-    // The failed input thread cannot accept or replay bytes through a replacement queue.
     let later = caller
         .request(
             "terminal.write",
@@ -220,8 +213,6 @@ async fn door_write_lost_input_thread_result_stays_unknown() {
         .await
         .unwrap_err();
     assert_ne!(later.code, rpc::code::UNKNOWN_OUTCOME);
-    // portable-pty's writer Drop may send newline/EOF; neither is a byte from
-    // the lost call or the refused later call.
     let output = run.screen().await;
     assert!(
         !output.contains("BYTE:75"),
@@ -235,7 +226,6 @@ async fn door_write_lost_input_thread_result_stays_unknown() {
 async fn door_interrupt_completion_accounts_for_a_blocked_escape() {
     let (run, caller) = order_child().await;
     idle(&run).await;
-    // A hook only spools its report: the Agent's startup Stop must apply before the signal, not after.
     rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
     let gate = run.dir.path().join("order-effect-gate");
     std::fs::write(&gate, "pause").unwrap();
@@ -251,8 +241,6 @@ async fn door_interrupt_completion_accounts_for_a_blocked_escape() {
     let child = run.child.clone();
     let mut interrupt =
         tokio::spawn(async move { caller.request("agent.interrupt", json!({"id":child})).await });
-    // INTERRUPT_BOUND is the acknowledgement timer being tested. No completion may
-    // escape that timer while the input thread still has an Escape to write.
     let early = tokio::time::timeout(
         agents::INTERRUPT_BOUND + Duration::from_millis(200),
         &mut interrupt,
@@ -278,7 +266,6 @@ async fn door_interrupt_completion_accounts_for_a_blocked_escape() {
 async fn door_a_full_terminal_refuses_interrupt_before_bytes() {
     let (run, caller) = order_child().await;
     idle(&run).await;
-    // A hook only spools its report: the Agent's startup Stop must apply before the signal, not after.
     rupd_harness::agent_spool_drained(run.dir.path(), &run.child).await;
     let gate = run.dir.path().join("order-effect-gate");
     std::fs::write(&gate, "pause").unwrap();

@@ -1,4 +1,3 @@
-//! B6 cleanup completion: Resume completion includes the failed Attempt's physical Terminal cleanup.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -9,7 +8,6 @@
 mod rupd_harness;
 
 mod cleanup_completion {
-    // Resume completion includes the failed Attempt's physical Terminal cleanup.
     use super::rupd_harness;
 
     use rpc::Client;
@@ -110,7 +108,6 @@ while True:
             })
             .await
             .unwrap();
-            // The hook only spools its report; the Daemon has saved the conversation once it drains.
             rupd_harness::spool_drained(dir.path()).await;
             user.request("agent.stop", json!({"id":node["id"]}))
                 .await
@@ -208,13 +205,10 @@ while True:
                     "2",
                     "retry allocated an Attempt during cleanup"
                 );
-                // The acknowledgement timer must not escape cleanup, even when it expires.
                 let early = tokio::time::timeout(
                     if column == "terminal_id" && !early_ack {
                         agents::RESUME_ACK_BOUND + Duration::from_millis(100)
                     } else {
-                        // The other cases exercise different save/ack paths, but share the
-                        // same completion timer. Cross its deadline once, not four times.
                         Duration::from_millis(100)
                     },
                     &mut resume,
@@ -239,7 +233,6 @@ while True:
                     !run.terminal_running(&terminal).await,
                     "cleanup reported before exit"
                 );
-                // A following Resume gets a new Terminal. No task from the failed one can kill it.
                 run.db.execute_batch("DROP TRIGGER refuse_resume;").unwrap();
                 let caller = Arc::clone(&run.user);
                 let child = run.child.clone();
@@ -339,7 +332,6 @@ while True:
         assert_eq!(node["attempt"], "2");
         assert_eq!(node["terminal_id"], terminal);
         assert_eq!(node["can_resume"], false);
-        // Only explicit resolution of the remaining Terminal makes another Resume safe.
         if uncertain {
             let stop = run
                 .user

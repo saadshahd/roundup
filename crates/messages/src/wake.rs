@@ -1,7 +1,3 @@
-//! B41 to B44: the saved Wake requests of Agents, and the one write that fires one. The Daemon
-//! decides from `agent.status` Events when a request holds; this module keeps the requests across a
-//! restart and turns a pending request into exactly one Message.
-
 use crate::Error;
 use contracts::agent::DigestEntry;
 use contracts::message::{MessageKind, SendParams};
@@ -19,26 +15,20 @@ pub const MAX_WITHIN_MIN: u32 = 1440;
 const MINUTE_MS: i64 = 60_000;
 const ENTRY_BYTES: usize = 512;
 const OPEN_REQUESTS: u32 = 8;
-/// The text of the refusal that tells a firing its request was already fired.
 const GONE: &str = "wake request already fired";
 
-/// One open request: `waiter` is told when `ids` finish, all of them or `any_of` the first.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Wake {
     pub id: u32,
     pub waiter: String,
     pub ids: Vec<String>,
     pub any_of: bool,
-    /// The named Agents seen finished since the request, in the order named.
     pub finished: Vec<String>,
-    /// The Event number up to which the request was decided (B44).
     pub seen: u64,
-    /// B56a: Unix ms on the Daemon's clock when this request fires as a deadline if unfinished.
     pub due_at: Option<i64>,
 }
 
 impl Wake {
-    /// B41: whether the request holds.
     #[must_use]
     pub fn holds(&self) -> bool {
         if self.any_of {
@@ -49,15 +39,11 @@ impl Wake {
     }
 }
 
-/// B41: a Kind is finished when the Agent has nothing running for the one who waits. DCL3a: the
-/// Adapter reports `Working`, never `Idle`, while background work outlives a Stop, so work still
-/// running is already unfinished here.
 #[must_use]
 pub fn finished(kind: Kind) -> bool {
     matches!(kind, Kind::Idle | Kind::Done | Kind::Error | Kind::NeedsYou)
 }
 
-/// B42: the body of a firing: `[wake]`, then one entry for each named Agent in the order named.
 #[must_use]
 pub fn note_body(entries: &[DigestEntry]) -> String {
     let line = |text: &str| text.replace(['\n', '\r'], " ");
@@ -75,8 +61,6 @@ pub fn note_body(entries: &[DigestEntry]) -> String {
     body
 }
 
-/// B56b: the body of a deadline firing: `[wake] deadline`, then one entry for each named Agent in
-/// the order named, with the whole minutes in that Kind at the firing (`0` below a minute).
 #[must_use]
 pub fn deadline_body(entries: &[(DigestEntry, u64)]) -> String {
     let line = |text: &str| text.replace(['\n', '\r'], " ");
@@ -96,14 +80,11 @@ pub fn deadline_body(entries: &[(DigestEntry, u64)]) -> String {
 }
 
 impl Messages {
-    /// Current time on the store's clock, in milliseconds since the Unix epoch.
     #[must_use]
     pub fn now_ms(&self) -> i64 {
         (self.inner.clock)()
     }
 
-    /// B41, B56a: saves a request for `waiter`, due `within` minutes from now (default 60).
-    /// Refused with `INVALID_PARAMS` outside 1 to 1440, or `CONFLICT` at the eighth open request.
     pub fn save_wake(
         &self,
         waiter: &str,
@@ -129,12 +110,10 @@ impl Messages {
         store.insert_wake(waiter, ids, any_of, finished, seen, due_at)
     }
 
-    /// B44: every open request, oldest first.
     pub fn wakes(&self) -> Result<Vec<Wake>, Error> {
         lock(&self.inner.store).wakes()
     }
 
-    /// B56d: gives a request saved before due times existed the default deadline, counted from now.
     pub fn assign_missing_due(&self, id: u32) -> Result<(), Error> {
         let due_at = self
             .now_ms()
@@ -142,23 +121,18 @@ impl Messages {
         lock(&self.inner.store).set_due_if_missing(id, due_at)
     }
 
-    /// B44: the request `id` if it is still open.
     pub fn wake(&self, id: u32) -> Result<Option<Wake>, Error> {
         lock(&self.inner.store).wake(id)
     }
 
-    /// B44: the request `id` has been decided up to Event `seen`, with `finished` seen finished.
     pub fn keep_wake(&self, id: u32, finished: &[String], seen: u64) -> Result<(), Error> {
         lock(&self.inner.store).update_wake(id, finished, seen)
     }
 
-    /// B41(f): `waiter` ended, so its requests are dropped without a note.
     pub fn drop_wakes_of(&self, waiter: &str) -> Result<(), Error> {
         lock(&self.inner.store).delete_wakes_of(waiter)
     }
 
-    /// B42: in one write, removes request `wake` and creates the Message `body` from the Daemon
-    /// to `to`, a Wake of `ids`, the Agents it names in the order named. `false` when the request was not open, so nothing was made.
     pub async fn fire_wake(
         &self,
         wake: u32,
@@ -187,8 +161,6 @@ impl Messages {
         }
     }
 
-    /// B43: tells `parent`, at once and outside B22's caps, that `entry`'s Agent failed or needs
-    /// the user. The note is the digest push of that entry (B33).
     pub async fn note_attention(&self, parent: &str, entry: &DigestEntry) -> Result<(), Error> {
         let ctx = Ctx {
             actor: Actor::daemon(),
@@ -211,7 +183,6 @@ impl Messages {
             .map(drop)
     }
 
-    /// B42: inside the write that makes the note, the request goes with it.
     pub(crate) fn fire_inside(&self, store: &crate::store::Store, wake: u32) -> Result<(), Error> {
         if store.delete_wake(wake)? {
             Ok(())
@@ -389,7 +360,6 @@ mod tests {
         let saved = messages.store().unwrap().list().unwrap();
         assert_eq!(saved.len(), 1);
         assert_eq!(saved[0].body, body);
-        // Firing again finds it gone and creates no second note.
         assert!(
             !messages
                 .fire_wake(wake.id, "w", vec!["c".into()], body)

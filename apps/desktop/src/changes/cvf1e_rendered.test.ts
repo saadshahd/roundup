@@ -28,7 +28,6 @@ const CHANGED: [number, number][] = [[180, 33], [40, 8], [22, 3], [12, 0], [9, 2
 
 const module = (n: number) => "crates/module-" + String(n + 1).padStart(2, "0");
 
-// Fourteen modules of very different size, a test for every second one, two modules that share the name core, and a noise file.
 const FILES = [
   ...CHANGED.map(([added, removed], n) => sized(module(n) + "/src/lib.rs", added, removed)),
   ...CHANGED.flatMap((_, n) => n % 2 === 0 ? [sized(module(n) + "/tests/it.rs", 10, 4)] : []),
@@ -41,7 +40,6 @@ type Group = { repo: string; checkout: string; branch: string; base: string; fil
 
 const present = (expression: string) => "!!document.querySelector(" + JSON.stringify(expression) + ")";
 
-// CVF1e: `just capture CVF1e` writes a three-file item at 1512 by 950 in dark, with the read line on the second file and the first file folded and unfolded above it, over the U26 harness; the line holds its screen place through both, and the design critic judges the looks.
 it("cvf1e_the_read_line_holds_still_captured_for_the_critic", async () => {
   const directory = captureDir("CVF1e");
 
@@ -65,7 +63,6 @@ it("cvf1e_the_read_line_holds_still_captured_for_the_critic", async () => {
 
   const until = (expression: string) => browser("wait", "--fn", expression);
 
-  /** The Daemon lists `files`, reads each as a small change, and answers the repeat scan and the defect pass. */
   const serve = (files: ChangedFile[]) => {
     const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files }];
 
@@ -94,14 +91,12 @@ it("cvf1e_the_read_line_holds_still_captured_for_the_critic", async () => {
     shots.push({ name, checks });
   };
 
-  /** The Changes view over the listing: the Daemon answers first, then the icon opens the view on the Overview; `wide` false narrows the window to the centre's minimum. */
   const opened = async (wide: boolean) => {
     await serve(FILES);
     await until("!!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side [data-row=\"module\"]')");
 
-    // The width that leaves the view the centre's minimum: the wide window less what the view has over it.
     const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
 
     if (!wide) await browser("set", "viewport", String(SIZE.wide - Math.max(0, Math.floor(view) - SIZE.centre)), String(SIZE.height));
@@ -109,7 +104,6 @@ it("cvf1e_the_read_line_holds_still_captured_for_the_critic", async () => {
 
   const top = (path: string) => read<number>(`document.querySelector('.module-file[data-path="${path}"]').getBoundingClientRect().top`);
 
-  /** The item opens with its second file at the read line; the first file above it folds and unfolds, and the read line keeps its place. */
   const kept = async () => {
     await browser("click", '.changes-row[data-key="m:crates/module-01"]');
     await until(present(".module-file[data-path]"));
@@ -120,7 +114,6 @@ it("cvf1e_the_read_line_holds_still_captured_for_the_critic", async () => {
     await read(`(() => { const scroller = document.querySelector('.module-scroll'); scroller.scrollTop = document.querySelector('.module-file[data-path="${second}"]').offsetTop; return true; })()`);
     const before = await top(second);
 
-    // Folded and unfolded twice: a hold that re-took its place on its own correction would drift on the second round.
     for (const round of [1, 2]) {
       await browser("click", `.file-line[aria-label="File ${first}"]`);
       await until(present(`.module-file[data-path="${first}"][data-folded]`));
@@ -139,7 +132,6 @@ it("cvf1e_the_read_line_holds_still_captured_for_the_critic", async () => {
   const lanes = [{ name: "dark-wide", scheme: "dark", wide: true }, { name: "dark-centre", scheme: "dark", wide: false }];
 
   try {
-    // Each lane is a session of its own: a page that opened the view several times stops answering.
     for (const each of lanes) {
       lane = each.name;
       session = "changes-folds-" + process.pid + "-" + lane;

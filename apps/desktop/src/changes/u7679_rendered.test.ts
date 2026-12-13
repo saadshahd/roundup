@@ -24,16 +24,12 @@ const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", sta
 
 const many = (count: number, make: (n: number) => string) => Array.from({ length: count }, (_, n) => file(make(n)));
 
-// Fourteen modules, each with logic and every second one with a test, so every lens lists modules.
 const FOURTEEN = many(14, n => `crates/module-${String(n + 1).padStart(2, "0")}/src/lib.rs`).concat(many(7, n => `crates/module-${String(n * 2 + 1).padStart(2, "0")}/tests/it.rs`));
 
-// A change with no test: the Tests lens lists no module.
 const NO_TESTS = [file("crates/a/src/x.rs"), file("README.md")];
 
-// The dense fixture: 499 files in 25 modules and the 120-character path.
 const DENSE = [...many(499, n => `crates/dense-${String(n % 25).padStart(2, "0")}/src/file-${n}.ts`), file(`${"directory/".repeat(10)}very-long-file-name.ts`)];
 
-// The worst cases: a module of 100 files, a 120-character module name, a one-letter name, an emoji name, and the noise rows.
 const WORST = [...many(100, n => `crates/aa-big/src/f-${n}.rs`), file(`${"m".repeat(120)}/src/a.rs`), file("x/src/a.rs"), file("crates/🦀-lenses/src/a.rs"), file("README.md"), file("pnpm-lock.yaml"), file("crates/gen/generated/g.rs")];
 
 type Group = { repo: string; checkout: string; branch: string; base: string; files: ChangedFile[] };
@@ -46,7 +42,6 @@ const FOCUS_DIFF = "(() => { document.querySelector('.diff-content').focus(); re
 
 const LENS = (lens: string, checked = "") => `!!document.querySelector('.changes-side .app-segment[aria-label^="${lens} "]${checked}')`;
 
-// U7679f: `just capture U7679f` writes each state at 1512 by 950 and at the centre's 388 px minimum, dark, over the U26 harness; the design critic judges layout and looks.
 it("u7679f_the_lenses_overview_and_find_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7679f");
 
@@ -70,7 +65,6 @@ it("u7679f_the_lenses_overview_and_find_are_captured_for_the_critic", async () =
 
   const until = (expression: string) => browser("wait", "--fn", expression);
 
-  /** The Daemon answers with `groups` and each file's comparison. */
   const serve = (files: ChangedFile[]) => {
     const groups: Group[] = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files }];
 
@@ -98,7 +92,6 @@ it("u7679f_the_lenses_overview_and_find_are_captured_for_the_critic", async () =
     shots.push({ name, checks });
   };
 
-  /** The Changes view over `files`, closed and opened again so each state reads afresh; it opens on the Overview of the lens last used (U7679c). */
   const opened = async (files: ChangedFile[]) => {
     await read("(() => { document.querySelector('.changes-view [data-button=\"quiet\"]:last-of-type')?.click(); return true; })()");
     await serve(files);
@@ -139,7 +132,6 @@ it("u7679f_the_lenses_overview_and_find_are_captured_for_the_critic", async () =
     { name: "empty", run: async () => { await opened(NO_TESTS); await serve([]); await shot("empty", said("No changes against remote main")); } },
   ];
 
-  // Each lane is a session of its own: after `set viewport` this Chrome loads no further page in the session.
   const lanes = [{ name: "dark-wide", wide: true }, { name: "dark-centre", wide: false }];
 
   try {
@@ -153,7 +145,6 @@ it("u7679f_the_lenses_overview_and_find_are_captured_for_the_critic", async () =
       await browser("click", ".changes-icon");
       await until("!!document.querySelector('.changes-view .changes-side')");
 
-      // The width that leaves the view the centre's minimum: the wide window less what the view has over it.
       const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
 
       if (!each.wide) await browser("set", "viewport", String(SIZE.wide - Math.max(0, Math.floor(view) - SIZE.centre)), String(SIZE.height));

@@ -1,4 +1,3 @@
-// T4902 retires T29 migration inventory only; existing migration proofs remain.
 use rusqlite::Connection;
 
 pub fn schema(db: &Connection) -> Vec<(String, String)> {
@@ -18,7 +17,6 @@ pub fn schema(db: &Connection) -> Vec<(String, String)> {
         .unwrap()
 }
 
-// Storage-only prerequisite: no Ask RPC exists yet.
 pub fn write_ask(db: &Connection) {
     db.execute_batch(
         r#"INSERT INTO asks(id,text,at) VALUES('ask-kept','first second',42);

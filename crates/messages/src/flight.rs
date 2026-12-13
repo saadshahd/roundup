@@ -1,7 +1,5 @@
-//! Records the transcript receipt of Messages written to an inbox.
 use super::*;
 
-/// Judges `agent`'s delivery failure after Messages to it left `pending`.
 pub(crate) fn settle(inner: &Inner, agent: &str) {
     if let Err(err) = failure::settle(inner, agent) {
         log_failure("confirm_inbox", &err.to_string());

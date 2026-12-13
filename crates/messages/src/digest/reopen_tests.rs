@@ -1,8 +1,6 @@
 use super::tests::{rail, sources, status, todo};
 use super::*;
 
-/// DCL8: what was told survives a reopen, and a change that happened while the Daemon was closed
-/// is still untold: no baseline marks it told.
 #[test]
 fn dcl8_reopen_keeps_told_and_marks_no_untold_fact_told() {
     let dir = tempfile::tempdir().unwrap();
@@ -14,13 +12,11 @@ fn dcl8_reopen_keeps_told_and_marks_no_untold_fact_told() {
     assert_eq!(seen.changed(&sources(&nodes, &none, &[], &[])).len(), 1);
     drop(seen);
 
-    // Told stays told: the same fact is not queued again.
     let seen = Seen::open(dir.path()).unwrap();
     seen.baseline(&sources(&nodes, &none, &[], &[]));
     assert!(seen.changed(&sources(&nodes, &none, &[], &[])).is_empty());
     drop(seen);
 
-    // A change while closed is untold after the reopen, and queued once.
     let todos = vec![todo(1, "a", false)];
     let seen = Seen::open(dir.path()).unwrap();
     seen.baseline(&sources(&nodes, &todos, &[], &[]));
@@ -30,7 +26,6 @@ fn dcl8_reopen_keeps_told_and_marks_no_untold_fact_told() {
     assert!(seen.changed(&sources(&nodes, &todos, &[], &[])).is_empty());
 }
 
-/// A second connection to `path` that makes `door_told` refuse every write, as a full DB does.
 fn refuse_told_writes(path: &std::path::Path, refuse: bool) {
     let db = rusqlite::Connection::open(path).unwrap();
     let sql = if refuse {
@@ -54,7 +49,6 @@ fn dcl10a_a_refused_told_write_keeps_the_fact_untold() {
 
     refuse_told_writes(&path, true);
     assert!(seen.changed(&sources(&nodes, &none, &[], &[])).is_empty());
-    // Still untold: the next pass offers it again, and queues it once the DB accepts writes.
     assert!(seen.changed(&sources(&nodes, &none, &[], &[])).is_empty());
     refuse_told_writes(&path, false);
     assert_eq!(seen.changed(&sources(&nodes, &none, &[], &[])).len(), 1);

@@ -1,5 +1,3 @@
-//! MC73: the Add dialog's ssh-config list.
-
 #[test]
 fn mc73_ssh_hosts_lists_concrete_hosts_without_patterns_or_added_machines() {
     let dir = tempfile::tempdir().unwrap();

@@ -20,7 +20,6 @@ import type { Composing } from "./ItemNoteForm";
 import type { ItemTarget } from "./itemNotes";
 import type { AgentFolds } from "./folds";
 
-/** U7691a: the form open on an item. The element with focus when it opened takes focus back when it closes, `fallback` when that element left. */
 const createComposer = (fallback: () => void) => {
   const [form, setForm] = createSignal<Composing>();
   let opener: Element | null = null;
@@ -35,13 +34,10 @@ const createComposer = (fallback: () => void) => {
   return { form, compose };
 };
 
-/** The reader's keys, and U7691a's: N on a list row opens the form of that item. */
-export type ScrollKeys = DiffKeys & { noteItem: (item: Pick<Item, "kind" | "name">) => void; /** U8011a, CVF1d: Space and Shift-Space scroll the item by one pane; true says Space found the last line already in view, and nothing moved. */ page: (direction: 1 | -1) => boolean };
+export type ScrollKeys = DiffKeys & { noteItem: (item: Pick<Item, "kind" | "name">) => void; page: (direction: 1 | -1) => boolean };
 
-/** U8031a: how far below and above the scroll a file is read and drawn, the read-ahead of `@pierre/diffs`' Virtualizer. */
 const READ_AHEAD = 4000;
 
-/** The sections the scroll reports as they near its view, read ahead by READ_AHEAD; undefined where the platform has no IntersectionObserver. */
 const watching = (root: HTMLElement | undefined, sections: Map<string, HTMLElement>, report: (path: string) => void) => {
   if (typeof IntersectionObserver === "undefined" || !root) return undefined;
 
@@ -56,10 +52,8 @@ const watching = (root: HTMLElement | undefined, sections: Map<string, HTMLEleme
 
 type Line = { side: "old" | "new"; line: number };
 
-/** CVF1b: a file's path relative to the item's path (`src/door.rs` under `crates/agents`), else the path itself. */
 const relativeTo = (path: string, base: string | undefined) => base !== undefined && path.startsWith(`${base}/`) ? path.slice(base.length + 1) : path;
 
-/** CVF1b, CVF1c: a file's name line: the fold chevron, the path, `+a −r` and a slot for the dot, empty until a folded file changed. A click folds the file down to this line or unfolds it. */
 const FileLine = (props: { file: ChangedFile; text: string; counts: ChangedFile["counts"]; folded: boolean; changed: boolean; toggle: () => void }) => <button type="button" class="file-line" aria-label={copy.fileLine(props.file.path)} aria-expanded={props.folded ? "false" : "true"} onClick={() => props.toggle()}>
   <span class="file-line-chevron"><Icon name={props.folded ? "right" : "down"} /></span>
   <span class="diff-path">{props.text}</span>
@@ -67,7 +61,6 @@ const FileLine = (props: { file: ChangedFile; text: string; counts: ChangedFile[
   <span class="file-line-dot"><Show when={props.changed}><span class="file-line-mark" role="img" aria-label={copy.changedSinceFolded} /></Show></span>
 </button>;
 
-/** The diff's first row: the item's name (the file's path for a file no module holds), its +/− and the note icon; in an item of one file the path is that file's name line (CVF1b). The view's corner (the remote chip and Close) ends it, in its own flow. */
 const ModuleHead = (props: { files: readonly ChangedFile[]; item: ItemTarget | undefined; folds: AgentFolds; corner: JSX.Element; compose: (next: Composing, from: Element | null) => void }) => {
   const added = () => props.files.reduce((sum, file) => sum + (file.counts?.added ?? 0), 0);
   const removed = () => props.files.reduce((sum, file) => sum + (file.counts?.removed ?? 0), 0);
@@ -82,7 +75,6 @@ const ModuleHead = (props: { files: readonly ChangedFile[]; item: ItemTarget | u
   </header>;
 };
 
-/** CVF1e: the line being read keeps its place. The browser's scroll anchoring is off in this scroll (the diff's own library lays its files out in it) and WebKit has none, so the App holds the first section in view where it stood: a section above it that grows, shrinks, folds or unfolds moves the scroll by the same amount. A scroll event the user's own wheel, key or scrollbar makes takes the new place; the scroll the hold itself makes does not. */
 const createHold = (scroller: () => HTMLElement | undefined, sections: ReadonlyMap<string, HTMLElement>) => {
   let anchor: { element: HTMLElement; top: number } | undefined;
   let own = false;
@@ -106,7 +98,6 @@ const createHold = (scroller: () => HTMLElement | undefined, sections: ReadonlyM
     if (Math.abs(delta) < 1) return;
     own = true;
     root.scrollTop += delta;
-    // The scroll event of this write lands before the next frame's callbacks; one that never comes (a clamped write) must not swallow the user's next.
     requestAnimationFrame(() => { own = false; });
   };
 
@@ -117,8 +108,7 @@ const createHold = (scroller: () => HTMLElement | undefined, sections: ReadonlyM
   return { take, hold, scrolled };
 };
 
-/** U7678c: one module's files as one scroll, each read only once the scroll reports it in view or next after one that is, and a note batch shared by all of them. */
-export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: string; files: readonly ChangedFile[]; start: string | undefined; scroll: { get: () => number | undefined; set: (top: number) => void }; places: Places; keys: (keys: ScrollKeys) => void; /** U7691a: the item this scroll is, when it takes a note; U7691c: whether a Sent note on an item has gone Outdated. */ item?: ItemTarget | undefined; itemOutdated: (note: ItemNote) => boolean; target: DiffTarget | undefined; arrived: () => void; onReady: () => void; to: CompareTarget; group?: OwnedGroupKey | undefined; folds: AgentFolds; notes: Notes; recover: () => void; open: (path: string, at?: Line) => void; /** U7704a: the spots of the comparison, each drawn by the file that holds its lines. */ spots?: readonly Spot[] | undefined }) => {
+export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: string; files: readonly ChangedFile[]; start: string | undefined; scroll: { get: () => number | undefined; set: (top: number) => void }; places: Places; keys: (keys: ScrollKeys) => void; item?: ItemTarget | undefined; itemOutdated: (note: ItemNote) => boolean; target: DiffTarget | undefined; arrived: () => void; onReady: () => void; to: CompareTarget; group?: OwnedGroupKey | undefined; folds: AgentFolds; notes: Notes; recover: () => void; open: (path: string, at?: Line) => void; spots?: readonly Spot[] | undefined }) => {
   let scroller: HTMLDivElement | undefined;
   const sections = new Map<string, HTMLElement>();
   const readers = new Map<string, DiffKeys>();
@@ -129,7 +119,6 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
   const paths = createMemo(() => props.files.map(file => file.path));
   const fileOf = (path: string) => props.files.find(file => file.path === path);
 
-  // A place sized from the file's counts holds its section until it is read.
   const lines = (path: string) => {
     const counts = fileOf(path)?.counts;
 
@@ -149,7 +138,6 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
 
   const reported = (path: string) => want(path, paths()[paths().indexOf(path) + 1]);
 
-  // The library reports sections as they near the view; a reported file and the one after it are read. The scroll is the root, so it exists once the sections have mounted.
   let observer: IntersectionObserver | undefined;
 
   const watch = () => {
@@ -185,7 +173,6 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
 
     current = startPath() ?? "";
 
-    // The file the scroll opens on is in view by definition; the library's report brings the rest.
     want(current);
 
     if (scroller) {
@@ -204,7 +191,6 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
     return undefined;
   });
 
-  // U7678c: a file row of the open module moves the scroll to that file.
   createEffect(() => props.start, start => {
     if (!start || !scroller) return;
     current = start;
@@ -213,7 +199,6 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
     hold.take();
   });
 
-  // U7678d: `]` and `[` leave a file for the next one with a change, reading it when unread.
   const cross = (from: number, direction: 1 | -1) => {
     for (let at = from + direction; at >= 0 && at < paths().length; at += direction) {
       const path = paths()[at] ?? "";
@@ -245,7 +230,6 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
 
   const here = () => readers.get(current);
 
-  // CVF1b: a folded file draws no diff, so its reader is gone and `]` and `[` pass it.
   createEffect(() => paths().filter(path => props.folds.folded(path)), folded => { for (const path of folded) readers.delete(path); });
 
   createEffect(() => props.keys, keys => keys({

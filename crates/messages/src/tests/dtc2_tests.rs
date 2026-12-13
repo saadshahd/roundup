@@ -1,4 +1,3 @@
-//! DTC2: a note about a child wakes the Door only when the Door must act.
 use super::*;
 
 impl Pushes {
@@ -31,7 +30,6 @@ async fn dtc2_a_status_flip_of_a_child_starts_no_door_turn() {
     for n in 0..12 {
         h.quiet(&entry("d", n)).await;
     }
-    // Not even the window's end writes a quiet note.
     h.at(120_000).await;
     assert!(h.all().await.is_empty());
 }
@@ -105,7 +103,6 @@ async fn dtc2_a_report_wakes_the_door_within_2s() {
     let dir = tempfile::tempdir().unwrap();
     let h = Pushes::new(dir.path());
     h.quiet(&entry("d", 1)).await;
-    // The Door waits on the child `c`, whose own report is still a waking note.
     h.messages
         .save_wake("top", &["c".to_owned()], false, &[], 0, None)
         .unwrap();
@@ -113,8 +110,6 @@ async fn dtc2_a_report_wakes_the_door_within_2s() {
     let mut ended = entry("c", 0);
     ended.kind = Kind::Done;
     h.push(&ended).await;
-    // No flush and no later clock: the 2 s after the Stop have not passed, and the report is
-    // written, with the quiet note, whatever the open request.
     h.clock.store(11_999, Ordering::SeqCst);
     let sent = h.standing().await;
     assert_eq!(sent.len(), 1);
@@ -143,12 +138,10 @@ async fn dtc2_a_quiet_note_rides_in_a_turn_the_users_prompt_starts() {
     let h = Pushes::new(dir.path());
     h.quiet(&entry("d", 3)).await;
     assert!(h.all().await.is_empty());
-    // Nothing else is pending for the Door: its status turns `working` as the prompt starts.
     pushes::release_quiet(&h.messages.inner, "top", true).await;
     let sent = h.standing().await;
     assert_eq!(sent.len(), 1);
     assert_eq!(h.pl(&sent[0]).entries()[0].todos, 3);
-    // A Door at rest takes nothing for quiet notes alone.
     let dir = tempfile::tempdir().unwrap();
     let h = Pushes::new(dir.path());
     h.quiet(&entry("e", 1)).await;

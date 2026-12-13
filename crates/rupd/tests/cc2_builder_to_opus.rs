@@ -1,5 +1,3 @@
-//! CC2: a Builder on Sonnet whose PR's checks fail restarts on Opus with the same Effort, once,
-//! through a real Daemon, a fake `claude` and `gh`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -35,8 +33,6 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(ok, "git {args:?}");
 }
 
-/// The Project is a git repository with a GitHub remote, and a fake `gh api` on `PATH` reports a
-/// failed required check on the open PR of any branch.
 fn forge(dir: &Path) {
     git(dir, &["init", "-q", "-b", "main"]);
     git(dir, &["add", "-A"]);
@@ -99,7 +95,6 @@ async fn model_of(run: &Run, id: &str) -> Option<String> {
         .and_then(|node| node["model"].as_str().map(str::to_owned))
 }
 
-/// The launches the fake `claude` recorded in the Builder's Worktree.
 fn launches(worktree: &Path, id: &str) -> Vec<Value> {
     let all: Vec<Value> = std::fs::read_to_string(worktree.join(format!("launches-{id}.jsonl")))
         .unwrap_or_default()

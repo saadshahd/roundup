@@ -65,13 +65,11 @@ for name, command, cwd, extra_env in observations:
                       report=report, log=log)
         with records.open('a') as file:
             file.write(json.dumps(record) + '\n')
-        # The append-only row retains the complete report and log before removing scratch output.
         report_path.unlink(missing_ok=True)
         if report:
             print(stem, exit_code, 'load/CPU', load, 'Rail-40', report['metrics']['rail_tree_40_p95_ms'], flush=True)
         else:
             print(stem, exit_code, log.strip(), flush=True)
-        # Ceiling misses (exit 1) are observations, never retried into a pass.
         if clean:
             break
         if attempt >= 3:

@@ -1,11 +1,9 @@
-//! U3078: immutable evidence in the Project Message holder, separate from delivery status.
 use crate::Error;
 use contracts::message::{ResultAcceptance, ResultObservation, ResultReport};
 use rusqlite::{OptionalExtension, params};
 
 use crate::Messages;
 
-/// Shared by standalone Message migrations and the Project migration sequence.
 #[doc(hidden)]
 pub const SCHEMA: &str = "
 CREATE TABLE message_results (
@@ -24,7 +22,6 @@ CREATE TABLE message_result_facts (
 );";
 
 impl Messages {
-    /// Append or reconcile an equal report retry. Conflicting keys never overwrite history.
     pub fn record_result(&self, mut report: ResultReport) -> Result<ResultReport, Error> {
         let mut store = self.store()?;
         store.atomically(|store| {
@@ -71,7 +68,6 @@ impl Messages {
         })
     }
 
-    /// Read retained reports in append order, never names or current paths.
     pub fn result_reports(&self, agent: &str) -> Result<Vec<ResultReport>, Error> {
         self.store()?
             .db
@@ -83,12 +79,10 @@ impl Messages {
             .collect()
     }
 
-    /// Append exact-version acceptance; repeating an identical fact does not duplicate it.
     pub fn accept_result(&self, report: &str, acceptance: &ResultAcceptance) -> Result<(), Error> {
         self.result_fact(report, "acceptance", acceptance)
     }
 
-    /// Only the Daemon's source observer calls this operation; no RPC payload carries a verdict.
     pub fn observe_result(
         &self,
         report: &str,

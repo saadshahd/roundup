@@ -8,7 +8,6 @@ import { at, comparison, content, counted, drawn, fresh, marks, moduleRow, press
 
 setUpView();
 
-// U8033a: the bar of three icon buttons beside the selected lines.
 
 const NEW = "pkg/src/new.ts";
 

@@ -1,5 +1,3 @@
-//! HU29: hum comes with roundup. A real `rupd` is started with a bundle folder holding
-//! `extensions/hum/` (the repo's manifest, a stand-in module); no `claude`, network or GitHub.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -31,7 +29,6 @@ fn hum_manifest() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions/hum/rup-extension.json")
 }
 
-/// The repo's own manifest for hum, with a stand-in module that lists the action `probe.hum`.
 fn write_bundle(bundle: &Path) {
     let dir = bundle.join("extensions/hum");
     std::fs::create_dir_all(dir.join("dist")).unwrap();
@@ -52,7 +49,6 @@ impl Home {
         Self::with(write_bundle)
     }
 
-    /// A Home whose bundle folder `bundle` fills.
     fn with(bundle: impl FnOnce(&Path)) -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
@@ -61,12 +57,10 @@ impl Home {
         Self { base, _root: root }
     }
 
-    /// A `rupd` on its own Project and data folder, started with the bundle folder.
     fn project(&self, name: &str) -> Project {
         self.project_with(name, |_| {})
     }
 
-    /// `project`, with `configure` adding to the Daemon's environment.
     fn project_with(&self, name: &str, configure: impl FnOnce(&mut Command)) -> Project {
         let project = self.base.join(name);
         let data = self.base.join(format!("data-{name}"));
@@ -118,7 +112,6 @@ impl Project {
         client
     }
 
-    /// Once the loader has scanned the bundle folder and knows `dir`.
     async fn settings(&self, dir: &str) -> Value {
         let mut tick = tokio::time::interval(Duration::from_millis(50));
         for _ in 0..200 {
@@ -188,7 +181,6 @@ async fn hu29_hum_runs_only_where_it_is_on() {
     let b = home.project("b");
 
     a.settings("hum").await;
-    // EP5c: turning hum on is its approval, so nothing waits.
     assert_eq!(a.set_on("hum", true).await, json!({"waiting": []}));
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     for _ in 0..400 {
@@ -208,7 +200,6 @@ async fn hu29_hum_runs_only_where_it_is_on() {
 
 const BOUND: Duration = Duration::from_secs(30);
 
-/// Claude Code stand-in: it starts, begins a turn and keeps it open.
 const FAKE: &str = r#"#!/usr/bin/env python3
 import json, os, subprocess, sys, time, tty
 if sys.argv[1:2] == ['--version']:
@@ -241,7 +232,6 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(done.status.success(), "git {args:?}: {done:?}");
 }
 
-/// hum as the App bundles it: its manifest, its defaults and `esbuild`'s one file from its source.
 fn write_real_bundle(bundle: &Path) {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions/hum");
     let dir = bundle.join("extensions/hum");
@@ -297,7 +287,6 @@ async fn until<T>(what: &str, mut probe: impl AsyncFnMut() -> Option<T>) -> T {
     .unwrap_or_else(|_| panic!("never saw {what}"))
 }
 
-/// The comments of the Todo that ask which kind of work it is.
 async fn questions(user: &Client, id: u64) -> Vec<Value> {
     let comments = user
         .request("todo.comments", json!({"id": id}))

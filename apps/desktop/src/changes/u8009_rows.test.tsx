@@ -8,7 +8,6 @@ import { comparison, counted, fresh, landed, lensGroup, moduleRow, press, setUpV
 
 setUpView();
 
-// U8009: a row's words, a shared name's folder and the tabs.
 
 const FILES = [
   counted("crates/a/src/x.rs", 5, 1),

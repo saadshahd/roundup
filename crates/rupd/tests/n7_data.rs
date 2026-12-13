@@ -1,4 +1,3 @@
-//! N7: real test launches own data and leave seeded App data untouched.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -54,7 +53,6 @@ fn n7_launch_sites_clean_on_success_and_failure() {
     assert_exited(pid);
     assert!(!data.exists());
 
-    // An observer that fails after a successful launch unwinds through the Daemon owner.
     let mut launched = None;
     let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         let daemon = rupd_harness::start(
@@ -74,7 +72,6 @@ fn n7_launch_sites_clean_on_success_and_failure() {
     assert_exited(pid);
     assert!(!data.exists());
 
-    // An exec wrapper records the real Daemon's inherited data and PID before startup fails.
     use std::os::unix::fs::PermissionsExt;
     let wrapper = project.path().join("launch");
     std::fs::write(&wrapper, "#!/bin/sh\nprintf '%s\n%s\n' \"$ROUNDUP_DATA_DIR\" \"$$\" > \"$N7_RECORD\"\nexec \"$N7_RUPD\" \"$@\"\n").unwrap();
@@ -162,7 +159,6 @@ fn n7_caller_owned_data_survives_restart_and_failed_start() {
     );
 }
 
-// X14 observes an isolated in-process Daemon and owns its Terminal cleanup.
 mod x14_daemon_observer {
 
     use std::sync::Arc;
@@ -220,8 +216,6 @@ mod x14_daemon_observer {
                 }}),
             )
             .await?;
-            // A connection cannot claim the user (EP2), so a marker is an Agent's own Workstream,
-            // which emits only RailChanged and keeps one marker per Bus slot.
             self.call("rail.createWorkstream", json!({"name": identity}))
                 .await?;
             Ok(())
@@ -245,8 +239,6 @@ mod x14_daemon_observer {
                     if stopped {
                         return Ok::<(), Error>(());
                     }
-                    // Reaping precedes the pump's exit record. Subscribe before stopping so
-                    // that record cannot fall between the list and this wait.
                     match exits.recv().await {
                         Ok(_) | Err(RecvError::Lagged(_)) => {}
                         Err(RecvError::Closed) => return Err("shutdown observation closed".into()),
@@ -277,7 +269,6 @@ mod x14_daemon_observer {
     }
 
     impl Fixture {
-        /// A connection that selects Terminal output, and its bounded receiver.
         async fn output_client(
             &self,
         ) -> Result<(Client, tokio::sync::broadcast::Receiver<rpc::OutputFrame>), Error> {
@@ -287,7 +278,6 @@ mod x14_daemon_observer {
             Ok((client, output))
         }
 
-        /// Spawn a Terminal, select its output on `output`, then let its program start.
         async fn terminal(&mut self, output: &Client) -> Result<String, Error> {
             let terminal = self.call("terminal.spawn", json!({
             "cwd": self.dir.path().join("project"),
@@ -371,11 +361,9 @@ mod x14_daemon_observer {
             if chunks <= capacity {
                 return Err("Terminal chunks must exceed Bus capacity".into());
             }
-            // RPC continues while the actual receiver is unread, with only one paused Rail marker.
             if fixture.call("daemon.ping", Value::Null).await?["pong"] != true {
                 return Err("RPC stalled during observation".into());
             }
-            // The unread receiver holds the paused marker and no Terminal payload: it did not lag.
             rail_marker(timeout(BOUND, receiver.recv()).await??, "paused-output")?;
             fixture.marker("after-output").await?;
             rail_marker(timeout(BOUND, receiver.recv()).await??, "after-output")?;

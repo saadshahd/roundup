@@ -1,6 +1,3 @@
-//! EP23: an Extension's `$.store` survives a restart of the Daemon, per Extension folder. Each
-//! Extension is a real `node` child of a real `rupd`, restarted on the same Project directory;
-//! no real App or `claude`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -100,7 +97,6 @@ impl Fx {
         self.base.join("home/.roundup/extensions").join(folder)
     }
 
-    /// `rupd` killed and started again on the same Project, as a quit and a launch of the App.
     fn restart(&mut self) {
         let _ = self.daemon.child.kill();
         let _ = self.daemon.child.wait();
@@ -132,7 +128,6 @@ impl Fx {
             .collect()
     }
 
-    /// Runs the action once it is listed, and returns what the folder's module logged for it.
     async fn run(&self, folder: &str, action: &str) -> Value {
         let user = Client::connect(&self.daemon.socket).await.unwrap();
         let before = self.lines(folder).len();
@@ -173,7 +168,6 @@ async fn ep23_a_written_key_survives_a_daemon_restart() {
 async fn ep23_a_write_that_answered_survives_a_kill() {
     let mut fx = Fx::start(&[("one", "one")]).await;
     fx.run("one", "one.write").await;
-    // The Extension logged after `set` answered; the kill follows at once.
     fx.restart();
     fx.restart();
     assert_eq!(
@@ -194,7 +188,6 @@ async fn ep23_a_second_folder_with_the_same_name_reads_none_of_the_keys() {
 async fn ep23_a_reload_a_restart_and_a_turn_off_keep_the_keys() {
     let mut fx = Fx::start(&[("one", "one")]).await;
     fx.run("one", "one.write").await;
-    // A hot reload: the module is saved, so the Extension stops and starts again.
     let module = fx.ext("one").join("index.mjs");
     let saved = std::fs::read_to_string(&module).unwrap();
     std::fs::write(&module, format!("{saved}// saved\n")).unwrap();
@@ -223,7 +216,6 @@ async fn ep23_removing_an_extension_deletes_only_its_keys() {
     for _ in 0..30 {
         tick.tick().await;
     }
-    // The folder comes back: its keys went with the removal.
     let ext = fx.ext("one");
     std::fs::create_dir_all(&ext).unwrap();
     std::fs::write(
@@ -243,7 +235,6 @@ async fn ep23_removing_an_extension_deletes_only_its_keys() {
 #[tokio::test]
 async fn ep23_a_store_write_that_fails_fails_the_call() {
     let fx = Fx::start(&[("one", "one")]).await;
-    // The Daemon has the Project's database open by now: a write to it has landed.
     fx.run("one", "one.write").await;
     let db = rusqlite::Connection::open(fx.project_db()).unwrap();
     db.execute("DELETE FROM extension_store", []).unwrap();

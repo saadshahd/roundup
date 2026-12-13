@@ -1,4 +1,3 @@
-//! B6's Agent prerequisite: real Daemon, fake Claude and its recorded Terminal input.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -35,7 +34,6 @@ async fn u2773c_orders_external_change_keeps_original() {
         .await
         .unwrap();
     let captured = stored_order(&run).await;
-    // This authorized external write is after the editor's final read.
     let external = json!({"kind":"work","ask":"another Actor's exact Order","limits":["keep B"]});
     run.user
         .request("agent.setOrder", json!({"id":run.child,"order":external}))
@@ -152,7 +150,6 @@ async fn u2773c_orders_removed_original_never_substitutes_same_named_objects() {
         .unwrap();
     run.spawn().await;
     assert_ne!(run.child, original);
-    // Both temporary Projects contain an identically named child.
     assert_eq!(stored_order(&run).await, Value::Null);
     assert_eq!(stored_order(&other).await, Value::Null);
     let before = order_writes(&run).await;

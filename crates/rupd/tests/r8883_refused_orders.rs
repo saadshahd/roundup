@@ -1,6 +1,3 @@
-//! R8883 through a real Daemon: a spawn order whose first write is refused is written again until
-//! the session takes it, and reaches the parent once the tries are spent. The Messages fault file
-//! makes every inbox write fail while it exists.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -56,7 +53,6 @@ async fn caller_for(run: &Run, door: &str) -> Arc<Client> {
     caller
 }
 
-/// A Door spawns an Agent with an order; the Messages fault holds from the first write.
 async fn spawn_refused(pause_ms: u32, core_outlives_daemon: bool) -> Order {
     let run = Run::start_with(|dir| {
         std::fs::write(dir.join("order-pause-ms"), pause_ms.to_string()).unwrap();

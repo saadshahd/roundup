@@ -1,4 +1,3 @@
-//! PU2: `agent.pickUp` starts an exited Agent afresh from its note, through a real Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

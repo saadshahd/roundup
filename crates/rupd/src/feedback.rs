@@ -9,11 +9,9 @@ use crate::github::gh;
 use crate::{Conn, Daemon};
 
 const REPO: &str = "saadshahd/roundup";
-/// FB11: how many of the newest Daemon log lines a report carries.
 const LOG_LINES: usize = 30;
 const TITLE_CHARS: usize = 70;
 
-/// U7210c: the first line of `text` that is not blank, trimmed and cut to 70 characters.
 fn title(text: &str) -> Option<String> {
     let line = text.lines().map(str::trim).find(|line| !line.is_empty())?;
     Some(
@@ -25,7 +23,6 @@ fn title(text: &str) -> Option<String> {
     )
 }
 
-/// FB11: `line` with each home folder (`/Users/<name>`, `/home/<name>`) shown as `~`.
 fn without_homes(line: &str) -> String {
     let mut out = String::new();
     let mut rest = line;
@@ -47,7 +44,6 @@ fn without_homes(line: &str) -> String {
     out
 }
 
-/// FB11: `line` with the home folder as `~` and each token-shaped word masked.
 fn redacted(line: &str) -> String {
     let mut mask_next = false;
     without_homes(line)

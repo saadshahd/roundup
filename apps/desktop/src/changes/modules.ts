@@ -1,7 +1,6 @@
 import type { ChangedFile } from "@contracts/agent/ChangedFile";
 import { copy } from "./copy";
 
-/** U7678b: the name of the module a file with no directory left belongs to. */
 export const TOP_LEVEL = copy.topLevel;
 
 const SOURCE_ROOTS = new Set(["src", "lib", "test", "tests", "__tests__", "spec"]);
@@ -14,7 +13,6 @@ const nameOf = (path: string) => path.split("/").at(-1) ?? path;
 
 const directoriesOf = (path: string) => path.split("/").slice(0, -1);
 
-/** U7678b: a file's module, from its path alone: its directory without trailing source and test segments. */
 export const moduleOf = (path: string): string => {
   const directories = directoriesOf(path);
 
@@ -23,7 +21,6 @@ export const moduleOf = (path: string): string => {
   return directories.join("/") || TOP_LEVEL;
 };
 
-/** U7678b: a test by its path; #7679's Logic and Tests lenses read this and no copy. */
 export const isTest = (path: string): boolean => {
   const base = nameOf(path);
   const stem = base.replace(/\.[^.]*$/, "");
@@ -37,7 +34,6 @@ const GENERATED: NoiseKind = "generated";
 
 const LOCKFILE: NoiseKind = "lockfile";
 
-/** U7678b: a lockfile or a generated file by its path, else `undefined`. */
 export const noiseOf = (path: string): NoiseKind | undefined => {
   const base = nameOf(path);
 
@@ -48,17 +44,14 @@ export const noiseOf = (path: string): NoiseKind | undefined => {
   return undefined;
 };
 
-/** `total` is the files the row counts; a find (U7679d) narrows `files` and leaves it. */
 export type ModuleGroup = { name: string; files: ChangedFile[]; total: number; added: number; removed: number; counted: boolean };
 
 export type Grouped = { modules: ModuleGroup[]; noise: { kind: NoiseKind; files: ChangedFile[]; total: number }[] };
 
 const byPath = (a: ChangedFile, b: ChangedFile) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: "base" });
 
-/** U7678a, U7678c: files in the order a module's scroll reads them: logic then tests, each in path order. */
 export const scrollOrder = (files: readonly ChangedFile[]): ChangedFile[] => [...files.filter(file => !isTest(file.path)).sort(byPath), ...files.filter(file => isTest(file.path)).sort(byPath)];
 
-/** U7678a, U7678b: the list's modules in path order with summed counts, and a noise row for each kind the change holds. */
 export const groupModules = (files: readonly ChangedFile[]): Grouped => {
   const modules = new Map<string, ChangedFile[]>();
   const noise = new Map<NoiseKind, ChangedFile[]>();
@@ -84,7 +77,6 @@ export const groupModules = (files: readonly ChangedFile[]): Grouped => {
   };
 };
 
-/** U7678c: the function git's default hunk header names: the nearest line above `line` (1-based) starting with a letter, `_` or `$`, cut to 80 characters. */
 export const hunkFunction = (lines: readonly string[], line: number): string | undefined => {
   for (let at = Math.min(line - 1, lines.length) - 1; at >= 0; at--) {
     const text = lines[at] ?? "";

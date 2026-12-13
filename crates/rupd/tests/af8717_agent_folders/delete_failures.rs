@@ -1,5 +1,3 @@
-//! AF8717m: a removal whose delete step fails reports by the folder, never by the step's exit
-//! code, through a real Daemon and a real `git` behind a shim that fails `worktree remove`.
 use super::{
     Run, agents, git_out, picture, rail_ids, repository, unsaved_work, wait_gone, wait_launched,
 };
@@ -7,8 +5,7 @@ use serde_json::json;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-#[allow(clippy::disallowed_methods)] // a test reads its own harness path
-/// A `bin/git` that fails `worktree remove`, first deleting the folder when `delete` is set.
+#[allow(clippy::disallowed_methods)]
 fn failing_remove(project: &Path, delete: bool) {
     repository(project);
     let real = std::env::var("PATH")
@@ -74,7 +71,6 @@ async fn af8717m_a_delete_that_fails_after_the_folder_went_is_not_a_failure() {
         .await
         .unwrap();
     wait_gone(std::slice::from_ref(&folder), Duration::from_secs(10)).await;
-    // The row is not put back once the folder is gone.
     tokio::time::sleep(Duration::from_secs(2)).await;
 
     assert!(!rail_ids(&run).await.contains(&id.to_owned()));

@@ -1,5 +1,3 @@
-//! HU2: an Extension's `register` receives `$` as a third argument and may call roundup before it
-//! returns. Each Extension is a real `node` child of a real `rupd`; no `claude`, network or GitHub.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

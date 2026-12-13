@@ -14,7 +14,6 @@ import { calls, comparison, counted, drawnIn, fresh, moduleRow, setUpView, text 
 
 setUpView();
 
-// U7704: the spots tools post, marked in the Changes view's gutter and counted in the item's row, over a fake Daemon that answers `agent.spots`.
 
 const NEW = "pkg/src/new.ts";
 
@@ -41,7 +40,6 @@ const deferred = <T,>() => {
   return { promise, resolve };
 };
 
-/** The view over the Tree target, whose `agent.spots` `answer` answers by the number of the ask and whose repeat scan holds `repeats`. */
 const treeOpen = async (answer: (n: number) => Spots | Promise<Spots>, repeats: readonly Spot[] = []) => {
   const mounted = await mountControl(() => ({ files: FILES }), fresh());
   let asked = 0;
@@ -56,7 +54,6 @@ const treeOpen = async (answer: (n: number) => Spots | Promise<Spots>, repeats: 
   return mounted;
 };
 
-/** The new-side lines of `path` that carry the spot stamp. */
 const stamped = (path: string) => drawnIn(path).flatMap(each => [...each.shadowRoot?.querySelectorAll("[data-line][data-spot]") ?? []]).map(line => Number(line.getAttribute("data-line")));
 
 const said = (name: string) => moduleRow(name).getAttribute("aria-label") ?? "";
@@ -124,7 +121,6 @@ it("u7704d_a_turn_end_reads_again_and_keeps_the_marks_meanwhile", async () => {
   const before = calls(app, "agent.spots");
 
   late = before + 1;
-  // A turn that wrote nothing still reads again; the marks stay while the answer is pending.
   app.emit(event({ name: "agent.status", data: status("done") }));
   await waitFor(() => expect(calls(app, "agent.spots")).toBe(before + 1));
   expect(stamped(NEW)).toEqual([8, 9]);
@@ -138,14 +134,12 @@ it("u7704e_a_spot_no_line_shows_is_listed_under_other_spots", async () => {
 
   await treeOpen(() => ({ spots: [past, gone] }));
 
-  // The Overview holds the spot of the file the listing lacks, and not the other.
   const overview = within(await screen.findByRole("region", { name: copy.overview }));
   const unlisted = await overview.findByRole("list", { name: copy.otherSpots });
 
   expect(unlisted.textContent).toContain(gone.message);
   expect(unlisted.textContent).not.toContain(past.message);
 
-  // The file's diff ends with the spot that ends past its last line.
   await openFile(NEW);
   const group = await screen.findByRole("list", { name: copy.otherSpots });
 

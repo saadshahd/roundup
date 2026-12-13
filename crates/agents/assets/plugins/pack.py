@@ -7,7 +7,7 @@ import pathlib
 import subprocess
 import sys
 
-PIN = "b039a00a942f3c88a7d2075d49d463ca1aa7b8da"
+PIN = "98e0a759aace76531ea7efcf3a6ac8f61a806c5c"
 source = pathlib.Path(sys.argv[1])
 out = pathlib.Path(__file__).parent
 files = subprocess.check_output(

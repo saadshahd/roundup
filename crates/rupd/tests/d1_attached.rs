@@ -1,4 +1,3 @@
-//! D1 attached: the Daemon exits with its stdin, and takes its Terminals' programs with it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -19,10 +18,8 @@ use serde_json::json;
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
 
-/// How long the Daemon has to stop its programs and exit after its stdin closes.
 const EXIT_BOUND: Duration = Duration::from_secs(15);
 
-/// Start `rupd` on a temp Project through the shared harness.
 fn start(attached: bool, stdin: impl FnOnce(&mut Command)) -> Running {
     let dir = tempfile::tempdir().unwrap();
     let daemon = rupd_harness::start(
@@ -39,7 +36,6 @@ struct Running {
     _dir: tempfile::TempDir,
 }
 
-/// Kills the program on drop, so a failing test leaks no `sleep`.
 struct Program(u32);
 
 impl Drop for Program {
@@ -75,7 +71,6 @@ fn is_alive(pid: u32) -> bool {
         .success()
 }
 
-/// Start a program that ignores SIGHUP, so only a SIGKILL ends it; return its pid.
 async fn spawn_stubborn_program(client: &mut rpc::Client, cwd: &Path) -> Program {
     let mut output = client.take_output().unwrap();
     let params = SpawnParams {
@@ -97,7 +92,6 @@ async fn spawn_stubborn_program(client: &mut rpc::Client, cwd: &Path) -> Program
         .request("terminal.output", TerminalId { id: id.clone() })
         .await
         .unwrap();
-    // The program waits for this line, so no output precedes the selection.
     client
         .request(
             "terminal.write",
@@ -133,7 +127,6 @@ async fn d1_attached_daemon_exits_when_stdin_closes_and_its_programs_are_gone() 
     let program = spawn_stubborn_program(&mut client, running._dir.path()).await;
     assert!(is_alive(program.0));
 
-    // The App's death closes both pipes at once.
     drop(running.daemon.stdin.take());
     drop(running.daemon.stderr.take());
 
@@ -161,7 +154,6 @@ async fn d1_attached_daemon_exits_cleanly_when_programs_end_by_themselves_during
         };
         client.request("terminal.spawn", params).await.unwrap();
     }
-    // Close stdin just as the programs reach their end, so some finish between list and kill.
     tokio::time::sleep(Duration::from_millis(250)).await;
 
     drop(running.daemon.stdin.take());
@@ -177,7 +169,6 @@ async fn d1_attached_daemon_exits_cleanly_when_programs_end_by_themselves_during
 
 #[tokio::test]
 async fn d1_attached_daemon_exits_when_stdin_is_already_closed() {
-    // The handshake `start` writes is all there is: stdin then ends (a null stdin never completes one, H18).
     let mut running = start(true, piped);
     drop(running.daemon.stdin.take());
 
@@ -199,7 +190,6 @@ async fn d1_without_attached_a_closed_stdin_changes_nothing() {
     assert_eq!(pong["pong"], true);
 }
 
-// Startup notification observers share the attached-Daemon process seam.
 mod startup {
     use std::path::Path;
     use std::process::Stdio;
@@ -259,7 +249,6 @@ mod startup {
     #[tokio::test]
     async fn z3799b_startup_refusal_publishes_no_notification() {
         let project = tempfile::tempdir().unwrap();
-        // A live listener refuses the second bind. It belongs to this test, never a real App.
         let _listener =
             std::os::unix::net::UnixListener::bind(project.path().join("rupd.sock")).unwrap();
         let mut daemon = rupd_harness::spawn(
@@ -299,8 +288,6 @@ mod startup {
                     .stdout(writer.into_blocking_fd().unwrap());
             },
         );
-        // Keep stdin open throughout: a blocking stdin task started before notification failure
-        // would prevent runtime shutdown. EOF on stderr must arrive within the observer bound.
         let mut stderr = Receiver::from_owned_fd(daemon.stderr.take().unwrap().into()).unwrap();
         let mut diagnostics = String::new();
         timeout(BOUND, stderr.read_to_string(&mut diagnostics))
