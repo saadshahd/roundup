@@ -12,8 +12,9 @@ impl Terminals {
     }
 
     pub(super) fn write_at(&self, id: &str, bytes: &[u8], received: f64) -> Result<(), Error> {
-        self.refuse_read_only(id)?;
-        let handle = self.running(id)?;
+        let slot = self.slot(id)?;
+        self.refuse_read_only_at(id, slot)?;
+        let handle = self.running_at(id, slot)?;
         let samples = match handle.recorder.get() {
             Some(recorder) => recorder.locked("recorder lock")?.receive(bytes, received)?,
             None => Vec::new(),
@@ -41,24 +42,22 @@ impl Terminals {
         id: &str,
         effect: impl FnOnce(&mut dyn Write) -> Result<(), RpcError> + Send + 'static,
     ) -> Result<(), RpcError> {
-        self.refuse_read_only(id)?;
+        let slot = self.slot(id)?;
+        self.refuse_read_only_at(id, slot)?;
         #[cfg(feature = "test-support")]
         if let Some(writer) = &self.test_input {
             return effect(&mut **writer.locked("test input lock")?);
         }
         let (tx, rx) = tokio::sync::oneshot::channel();
         let effect = move |writer: &mut dyn Write| effect(writer).map_err(Error::from);
-        self.enqueue(id, Input::Effect(Box::new(effect), tx))?;
+        self.running_at(id, slot)?
+            .enqueue(id, Input::Effect(Box::new(effect), tx))?;
         let result = rx.await.map_err(|_| {
             Error::unknown_outcome(
                 "Terminal input ended before reporting its physical effect; do not retry",
             )
         })?;
         Ok(result?)
-    }
-
-    fn enqueue(&self, id: &str, input: Input) -> Result<(), Error> {
-        self.running(id)?.enqueue(id, input)
     }
 }
 

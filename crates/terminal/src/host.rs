@@ -118,6 +118,7 @@ pub(super) async fn finished_code(
 pub(super) async fn feed(
     shared: &Shared,
     number: u64,
+    slot: slots::Slot,
     stream: herdr::Stream,
     relink: Option<Relink>,
     remote: Option<pictures::Fetch>,
@@ -134,7 +135,7 @@ pub(super) async fn feed(
     let recorder = OnceLock::new();
     while let Some(frame) = reader.frame().await {
         for cut in cutter.feed(&frame).await.chunks(READ_CHUNK) {
-            stream::publish(shared, number, cut, &recorder, screen, output)?;
+            stream::publish(shared, number, slot, cut, &recorder, screen, output)?;
         }
         if !shared.is_stopping(number) {
             tokio::task::yield_now().await;
@@ -615,9 +616,18 @@ pub(crate) mod tests {
         let (output, out) = broadcast::channel(1 << 16);
         let (shared, mirror) = (terminals.shared.clone(), screen.clone());
         let code = tokio::spawn(async move {
-            feed(&shared, 1, stream, None, None, &mirror, &output)
-                .await
-                .unwrap()
+            feed(
+                &shared,
+                1,
+                slots::Slot::VACANT,
+                stream,
+                None,
+                None,
+                &mirror,
+                &output,
+            )
+            .await
+            .unwrap()
         })
         .await
         .unwrap();
@@ -655,6 +665,7 @@ pub(crate) mod tests {
             stream::publish(
                 &got.terminals.shared,
                 2,
+                slots::Slot::VACANT,
                 chunk,
                 &OnceLock::new(),
                 &direct,
@@ -696,9 +707,18 @@ pub(crate) mod tests {
         let (output, out) = broadcast::channel(1 << 16);
         let shared = terminals.shared.clone();
         let feeding = tokio::spawn(async move {
-            feed(&shared, 1, stream, None, None, &screen, &output)
-                .await
-                .unwrap()
+            feed(
+                &shared,
+                1,
+                slots::Slot::VACANT,
+                stream,
+                None,
+                None,
+                &screen,
+                &output,
+            )
+            .await
+            .unwrap()
         });
         let echo = tokio::spawn(async move { out.len() });
         let published = echo.await.unwrap();
@@ -714,12 +734,13 @@ pub(crate) mod tests {
         let text = "a🙂b".as_bytes();
         let frames = vec![text[..2].to_vec(), text[2..4].to_vec(), text[4..].to_vec()];
         let mut got = fed(frames, json!({})).await;
-        let mut seen = Vec::new();
+        let mut announced = 0;
         while let Ok(chunk) = got.out.try_recv() {
-            seen.extend_from_slice(&chunk.bytes);
+            announced += chunk.len as usize;
         }
-        assert_eq!(seen, text);
+        assert_eq!(announced, text.len());
         let state = got.screen.lock().unwrap();
+        assert_eq!(state.log.lock().unwrap().raw(0).unwrap(), text);
         let ScreenParser::Active(parser) = &state.parser else {
             panic!("no parser");
         };
@@ -736,9 +757,18 @@ pub(crate) mod tests {
         let screen = Mutex::new(ScreenState::new(100, 30));
         let (output, _keep) = broadcast::channel(16);
         let shared = terminals.shared.clone();
-        feed(&shared, 7, stream, None, None, &screen, &output)
-            .await
-            .unwrap();
+        feed(
+            &shared,
+            7,
+            slots::Slot::VACANT,
+            stream,
+            None,
+            None,
+            &screen,
+            &output,
+        )
+        .await
+        .unwrap();
         let change = changes.try_recv().unwrap();
         assert_eq!(change.terminal, "7");
         assert!(!change.records.is_empty());
