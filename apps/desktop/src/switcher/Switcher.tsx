@@ -56,7 +56,7 @@ const ownerOf = (entry: Entry): string | undefined => "owner" in entry ? entry.o
 
 /** U529, U530: leader `K` opens a filter field over the centre pane listing every row by name; `⏎` selects the highlighted one as a click does. `onFailure` gets a failed selection's message; `onOpen` runs as it opens, so an overlaid Shelf can close and leave no scrim over it. */
 export const Switcher = (props: { onFailure: (message: string | null) => void; onOpen: () => void; notify?: ToastQueue["notify"] | undefined }) => {
-  const { app, events, rail, project, drafts, drawer } = useConnectedProject();
+  const { app, events, rail, project, drafts, drawer, padCentre } = useConnectedProject();
   const todos = useTodoList();
   const pads = usePadList();
   const [open, setOpen] = createSignal(false);
@@ -215,7 +215,7 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
   };
 
   const choose = (entry: Entry): void => {
-    if (entry.kind === "found") return chooseHit(entry.hit, { connected: { drawer, project, rail }, closeWith: close, onFailure: props.onFailure, gone: setGone });
+    if (entry.kind === "found") return chooseHit(entry.hit, { connected: { drawer, padCentre, project, rail }, closeWith: close, onFailure: props.onFailure, gone: setGone });
 
     // The chosen row's pane mounts before the Dialog asks `finalFocus` where focus goes.
     if (entry.kind === "node") {
@@ -227,9 +227,9 @@ export const Switcher = (props: { onFailure: (message: string | null) => void; o
     props.onFailure(null);
 
     // U5240b: the Switcher has closed; the item opens as a click on its row does.
-    if (entry.kind === "todo") return openItem({ drawer, project }, "todo", String(entry.todo.id));
+    if (entry.kind === "todo") return openItem({ drawer, padCentre, project }, "todo", String(entry.todo.id));
 
-    if (entry.kind === "pad") return openItem({ drawer, project }, "pad", entry.pad.name);
+    if (entry.kind === "pad") return openItem({ drawer, padCentre, project }, "pad", entry.pad.name);
 
     if (entry.kind === "terminal") revealTerminal(rail, project.path, entry.terminal);
   };

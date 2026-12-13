@@ -615,3 +615,79 @@ async fn rm9814e_a_todo_or_pad_that_cannot_be_written_leaves_both_projects_as_th
         assert_eq!(steady(tree(&a).await), source);
     }
 }
+
+#[tokio::test]
+async fn rm9814f_a_moved_agent_keeps_role_spawner_pin_and_spawn_prompt() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    let first = named(&tree(&a).await, "first").unwrap().clone();
+    let prompt = a
+        .user
+        .request("agent.spawnPrompt", json!({"id": first["id"]}))
+        .await
+        .unwrap();
+    let kept = |bundle: &Value| {
+        let node = bundle["nodes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|moved| moved["node"]["name"] == "first")
+            .unwrap()
+            .clone();
+        (
+            node["role"].clone(),
+            node["spawner"].is_null(),
+            node["spawn_prompt"].clone(),
+            node["pin"].clone(),
+        )
+    };
+    let bundle_a = a
+        .user
+        .request("rail.moveToProject", json!({"id": door["id"]}))
+        .await
+        .unwrap();
+    assert_eq!(kept(&bundle_a).0, json!("job"));
+    assert!(!kept(&bundle_a).1);
+
+    move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+    let in_b = tree(&b).await;
+    let team_b = named(&in_b, "team").unwrap();
+    let bundle_b = b
+        .user
+        .request("rail.moveToProject", json!({"id": team_b["id"]}))
+        .await
+        .unwrap();
+    assert_eq!(kept(&bundle_b), kept(&bundle_a));
+    let moved_first = named(&in_b, "first").unwrap();
+    let in_b_prompt = b
+        .user
+        .request("agent.spawnPrompt", json!({"id": moved_first["id"]}))
+        .await
+        .unwrap();
+    assert_eq!(in_b_prompt, prompt);
+    let spawner = bundle_b["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|moved| moved["node"]["name"] == "first")
+        .unwrap()["spawner"]
+        .clone();
+    assert_eq!(spawner, team_b["id"]);
+}
+
+#[tokio::test]
+async fn rm9814f_a_moved_door_keeps_its_status() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    let status_a = named(&tree(&a).await, "team").unwrap()["status"].clone();
+    assert!(!status_a.is_null());
+
+    move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(named(&tree(&b).await, "team").unwrap()["status"], status_a);
+}

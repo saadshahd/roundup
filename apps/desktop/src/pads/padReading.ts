@@ -48,7 +48,7 @@ export const createPadReading = (o: Reading, shut: () => void) => {
 
   /** U8081: a finished walk closes the Pad; the Drawer hands focus to the centre pane, or back to where the Pad opened from. */
   const finish = () => {
-    const close = document.activeElement?.closest(".drawer")?.querySelector<HTMLElement>(".close");
+    const close = document.activeElement?.closest(".drawer, .pad-centre")?.querySelector<HTMLElement>(".close, .pad-back");
 
     // The Finish control leaves with the walk, and focus must still be in the Drawer when it closes.
     close?.focus({ preventScroll: true });

@@ -24,7 +24,6 @@ serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 serde_norway = "0.9"
 flate2 = "1"
-# WF8928: Worktree state read in process; `git` still writes (docs/worktrees.md).
 git2 = { version = "0.21", default-features = false }
 fs-more = "0.8.1"
 sha2 = "0.10"
@@ -63,7 +62,6 @@ messages = { path = "../messages" }
 tokio = { workspace = true, features = ["test-util"] }
 
 [features]
-# Fixture entries for another crate's tests; dev-dependencies only.
 test-support = []
 
 [lints]

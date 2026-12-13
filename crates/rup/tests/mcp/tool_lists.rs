@@ -470,6 +470,11 @@ fn pa1_the_mcp_tool_and_the_rup_command_reach_pad_need() {
     assert!(expected_tools().contains(&"pad_need".to_string()));
 }
 
+#[test]
+fn pa9_the_mcp_tool_and_the_rup_command_reach_pad_keep() {
+    assert!(expected_tools().contains(&"pad_keep".to_string()));
+}
+
 #[tokio::test]
 async fn af1_the_tool_is_listed_for_every_engine() {
     let project = super::start_daemon();

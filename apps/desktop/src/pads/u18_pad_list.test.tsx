@@ -26,7 +26,7 @@ describe("u18 list and ownership", () => {
 
     expect(
       calls().filter(
-        (method) => method !== "daemon.ping" && method !== "terminal.scheme" && method !== "rail.tree" && method !== "terminal.list" && method !== "workstream.queue" && method !== "deliverable.list" && method !== "agent.linksHeader",
+        (method) => method !== "daemon.ping" && method !== "terminal.scheme" && method !== "rail.tree" && method !== "terminal.list" && method !== "workstream.queue" && method !== "deliverable.list" && method !== "agent.linksHeader" && method !== "pad.cleared",
       ),
     ).toEqual(["pad.list", "pad.get", "pad.list"]);
     await waitFor(() => expect(calls()).not.toContain("pad.read"));

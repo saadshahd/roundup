@@ -55,7 +55,7 @@ For the inventory adapter, [reviewdog](https://github.com/reviewdog/reviewdog/re
 
 `scan.py comments` bans every comment. Each file's `comments` debt row holds its `ceiling`: the lines its comments sit on, doc comments included. A new comment in a file fails; a file below its ceiling must lower it; a file at zero drops its row; a file with no row has ceiling zero. `scan.py comments --measure` prints the lines deleting them all sheds by module folder (a line holding code and a trailing comment sheds none), and `scan.py comments --list <folder>` prints each comment in a folder. The `delete-comment` skill sweeps one folder.
 
-Covered, by ast-grep 0.51.0: `.rs`, `.ts`, `.tsx`, `.js`, `.mjs`, `.py`, `.sh`, `.css`, `.yml`, `.yaml`. Not covered, because ast-grep has no parser for them: `.sql`, `.toml`, `.html`. Outside the ban: `vendor/`, `spikes/`, `patches/`, `contracts/generated/` and any file the size guard's `generated()` predicate names (`@generated` or `Code generated … DO NOT EDIT` in its first five lines).
+Covered, by ast-grep 0.51.0: `.rs`, `.ts`, `.tsx`, `.js`, `.mjs`, `.py`, `.sh`, `.css`, `.yml`, `.yaml`. Covered by a whole-line scan, because ast-grep has no parser for them: `.toml`, `.just` and `justfile` (lines starting with `#`, except `#!` and `#:schema`), and `.sql` outside `migrations/` (lines starting with `--`; sqlx checksums migrations, so they stay exempt). A trailing comment in those files is not counted. Not covered: `.html`. Outside the ban: `vendor/`, `spikes/`, `patches/`, `contracts/generated/` and any file the size guard's `generated()` predicate names (`@generated` or `Code generated … DO NOT EDIT` in its first five lines).
 
 A comment a tool reads is no comment. The allowlist is `DIRECTIVES` in `comments.py`:
 

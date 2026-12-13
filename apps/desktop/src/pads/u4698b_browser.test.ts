@@ -90,7 +90,7 @@ it.skipIf(typographyOutputs.length > 0 || Boolean(captureDir("U5705"))).each([[1
   await evaluate(`(() => { document.querySelector(${JSON.stringify('.pads-tab [data-pad=' + JSON.stringify(name) + '] .pad-name')}).focus(); return true; })()`);
   await browser("press", "Enter");
   await editWalk(browser);
-  await browser("wait", ".drawer .ProseMirror");
+  await browser("wait", ".pad-centre .ProseMirror");
   await settle();
 
   if (captureDir("U5560a")) {
@@ -103,7 +103,7 @@ it.skipIf(typographyOutputs.length > 0 || Boolean(captureDir("U5705"))).each([[1
     await browser("wait", "--fn", `innerWidth === ${width} && innerHeight === ${height}`);
     await settle();
 
-    expect(await evaluate("document.querySelectorAll('.drawer [aria-label=Restore], .drawer [aria-label=Maximise]').length")).toBe(0);
+    expect(await evaluate("document.querySelectorAll('.pad-centre [aria-label=Restore], .pad-centre [aria-label=Maximise]').length")).toBe(0);
 
     if (captureDir("U5560a")) {
       for (const choice of ["Narrow", "Wide", "Full"]) {
@@ -153,7 +153,7 @@ it.skipIf(typographyOutputs.length > 0 || Boolean(captureDir("U5705"))).each([[1
     await evaluate("document.querySelector('.pad-editor').scrollTop = 650; true");
     await settle();
     await capture(`scrolled-${viewportWidth}`);
-    await browser("focus", ".drawer .ProseMirror");
+    await browser("focus", ".pad-centre .ProseMirror");
     await browser("press", "Control+End");
     await evaluate("window.__fake.failNext(-32000, 'The Pad could not be saved', 'pad.write'); true");
     await browser("press", "x");
@@ -169,11 +169,11 @@ it.skipIf(typographyOutputs.length > 0 || Boolean(captureDir("U5705"))).each([[1
       window.__fake.actAs({kind:'user',id:'you',parent:null});
       return true;
     })()`);
-    await browser("wait", "--fn", "[...document.querySelectorAll('.drawer button')].some(button => button.textContent === 'Keep mine')");
+    await browser("wait", "--fn", "[...document.querySelectorAll('.pad-centre button')].some(button => button.textContent === 'Keep mine')");
     await capture(`conflict-${viewportWidth}`);
   }
 
-  await browser("click", ".drawer .close");
+  await browser("click", ".pad-back");
   await settle();
 
   if (captureDir("U5560a") && !baseline) {
@@ -230,7 +230,7 @@ it.skipIf(typographyOutputs.length === 0).each([{ name: "owner", text: ownerSamp
   await browser("wait", ".pad-name");
   await evaluate(`(() => { document.querySelector(${JSON.stringify('.pads-tab [data-pad=' + JSON.stringify(fixture.name) + '] .pad-name')}).focus(); return true; })()`);
   await browser("press", "Enter");
-  await browser("wait", ".drawer .ProseMirror");
+  await browser("wait", ".pad-centre .ProseMirror");
   await settle();
 
   for (const renderer of ["editor", "readonly"]) {
@@ -266,7 +266,7 @@ it.skipIf(typographyOutputs.length === 0).each([{ name: "owner", text: ownerSamp
         for (const expanded of [true, false]) {
           const action = expanded ? "Maximise" : "Restore";
 
-          if (await evaluate(`Boolean(document.querySelector('.drawer [aria-label="${action}"]'))`)) await browser("click", `.drawer [aria-label="${action}"]`);
+          if (await evaluate(`Boolean(document.querySelector('.pad-centre [aria-label="${action}"]'))`)) await browser("click", `.pad-centre [aria-label="${action}"]`);
           await settle();
           const prefix = `${fixture.name}-${renderer}-${scheme}-${width}-${expanded ? "expanded" : "side"}`;
           await evaluate(`document.querySelector(${JSON.stringify(surface)}).closest('.pad-editor').scrollTop = 0; true`);
@@ -319,7 +319,7 @@ it.skipIf(typographyOutputs.length === 0)("u5574b_empty_document_remains_editabl
   await browser("wait", ".pad-name");
   await evaluate(`(() => { document.querySelector('.pads-tab [data-pad="rhythm-probe"] .pad-name').focus(); return true; })()`);
   await browser("press", "Enter");
-  await browser("wait", ".drawer .ProseMirror h1");
+  await browser("wait", ".pad-centre .ProseMirror h1");
 
   const save = async (name: string) => {
     await settle();
@@ -403,7 +403,7 @@ it.skipIf(typographyOutputs.length === 0)("u5574b_empty_document_remains_editabl
   })()`);
   await browser("wait", "--fn", "[...document.querySelectorAll('.pad-body button')].some(button => button.textContent === 'Keep mine')");
   await save("dense-conflict");
-  await browser("click", ".drawer .close");
+  await browser("click", ".pad-back");
   await settle();
   await evaluate(`(async () => { await window.__fake.app.rpc('pad.create', {name:'empty-rhythm',text:''}); return true; })()`);
   await evaluate(openPadsSearch);
@@ -442,13 +442,13 @@ it.skipIf(!todoWidthOutput)("u5705_observe_nonempty_todo_and_pad_reading_columns
     writeFileSync(join(dir, `${name}.checks.json`), JSON.stringify(await evaluate("window.__checks()")));
 
     const widths = await evaluate(`(() => {
-      const editor = document.querySelector('.drawer .ProseMirror');
+      const editor = document.querySelector(':is(.drawer, .pad-centre) .ProseMirror');
       const ancestors = [];
       for (let node = editor; node && !node.matches('.window'); node = node.parentElement) {
         const style = getComputedStyle(node), rect = node.getBoundingClientRect();
         ancestors.push({class: node.className, width: rect.width, x: rect.x, maxWidth: style.maxWidth, fontSize: style.fontSize, lineHeight: style.lineHeight, paddingInline: style.paddingInline, readingWidth: style.getPropertyValue('--reading-width'), padReadingWidth: style.getPropertyValue('--pad-reading-width'), gutter: style.getPropertyValue('--reading-gutter')});
       }
-      const edges = [...document.querySelectorAll('.drawer .todo-detail-title, .drawer .pad-head, .drawer .milkdown-top-bar, .drawer .ProseMirror')].map(node => {
+      const edges = [...document.querySelectorAll('.drawer .todo-detail-title, .pad-centre .pad-head, :is(.drawer, .pad-centre) .milkdown-top-bar, :is(.drawer, .pad-centre) .ProseMirror')].map(node => {
         const rect = node.getBoundingClientRect(), style = getComputedStyle(node);
         return {class: node.className, x: rect.x, width: rect.width, paddingInline: style.paddingInline};
       });
@@ -493,11 +493,11 @@ it.skipIf(!todoWidthOutput)("u5705_observe_nonempty_todo_and_pad_reading_columns
   await browser("wait", ".pad-name");
   await evaluate("document.querySelector('.pads-tab [data-pad=\"Reading review\"] .pad-name').focus(); true");
   await browser("press", "Enter");
-  await browser("wait", ".drawer .ProseMirror");
+  await browser("wait", ".pad-centre .ProseMirror");
   await settle();
-  await browser("focus", ".drawer .ProseMirror");
+  await browser("focus", ".pad-centre .ProseMirror");
   await save("pad-expanded");
-  await browser("focus", ".drawer .ProseMirror");
+  await browser("focus", ".pad-centre .ProseMirror");
   await evaluate("window.__fake.failNext(-32000, 'Pad save rejected: disk is full. Free space and retry.', 'pad.write'); true");
   await browser("press", "Control+End");
   await browser("keyboard", "type", "Retained review draft");
@@ -505,7 +505,7 @@ it.skipIf(!todoWidthOutput)("u5705_observe_nonempty_todo_and_pad_reading_columns
   await browser("wait", "--fn", "document.body.textContent.includes('disk is full')");
   await evaluate("document.querySelector('.pad-editor').scrollTop = 0; true");
   await save("pad-save-rejected");
-  await browser("click", ".drawer .close");
+  await browser("click", ".pad-back");
   await settle();
   await openTodo();
   await save("todo-after-pad");
@@ -548,7 +548,7 @@ it.each(["plus", "slash"].flatMap(entry => [false, true].map(afterPad => ({ entr
       await browser("focus", ".pad-name");
       await browser("press", "Enter");
       await editWalk(browser);
-      await browser("focus", ".drawer .ProseMirror");
+      await browser("focus", ".pad-centre .ProseMirror");
       await browser("press", "Control+End");
       await settle();
       await browser("press", "Enter");
@@ -557,7 +557,7 @@ it.each(["plus", "slash"].flatMap(entry => [false, true].map(afterPad => ({ entr
       await browser("wait", ".milkdown-slash-menu[data-show=true] li[data-index]");
       await browser("press", "Escape");
       await settle();
-      await browser("click", ".drawer .close");
+      await browser("click", ".pad-back");
       await settle();
     }
 

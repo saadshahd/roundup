@@ -127,7 +127,7 @@ it.each(["pad", "todo"].flatMap(kind => ["pointer", "Enter", "Space"].map(activa
     await browser("press", activation);
   }
 
-  await wait("document.querySelector('.drawer[data-open=true]')");
+  await wait(`document.querySelector('${kind === "pad" ? ".pad-centre" : ".drawer"}[data-open=true]')`);
   const method = kind === "pad" ? "pad.read" : "todo.getHistory";
   expect(await read(`window.__fake.app.calls.filter(call => call.method === '${method}').map(call => call.params)`)).toEqual([kind === "pad" ? {name:"a-pad-with-a-very-long-name-here"} : {id:1}]);
   expect(await read("window.__fake.app.calls.filter(call => ['pad.rename','pad.move','todo.update','todo.complete','todo.reopen','todo.move','todo.assign'].includes(call.method))")).toEqual([]);
@@ -236,13 +236,14 @@ it.skipIf(!captureDir("U4908") && !ageCaptures().length).each([true, false].flat
         await browser("focus", row);
         await wait(`document.activeElement === document.querySelector('${row}')`);
         await browser("press", "Enter");
-        await wait("document.querySelector('.drawer[data-open=true]')");
+        const layer = kind === "pads" ? ".pad-centre" : ".drawer";
+        await wait(`document.querySelector('${layer}[data-open=true]')`);
 
         if (kind === "pads") await browser("eval", "import('/src/pads/PadRichEditor.tsx').then(() => true)");
 
         await shot("U4908", stage, `${prefix}-opened`);
-        await browser("click", ".drawer[data-open=true] .close");
-        await wait("!document.querySelector('.drawer[data-open=true]')");
+        await browser("click", kind === "pads" ? ".pad-back" : ".drawer[data-open=true] .close");
+        await wait(`!document.querySelector('${layer}[data-open=true]')`);
         await browser("click", ".shelf-add");
         await wait("document.querySelector('.entry-field')");
         await shot("U4908", stage, `${prefix}-add`);

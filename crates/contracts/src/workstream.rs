@@ -142,9 +142,6 @@ pub struct ClearFinishedParams {
     #[schemars(description = "Todos by number.")]
     #[serde(default)]
     pub todos: Vec<u32>,
-    #[schemars(description = "Pads by name.")]
-    #[serde(default)]
-    pub pads: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -163,9 +160,6 @@ pub enum ClearRefusal {
     Asking,
     OpenTodo,
     BlockerOfOpenTodo,
-    LinkedByOpenTodo,
-    ShownMessage,
-    Deliverable,
     NotFinished,
     NotInWorkstream,
 }
@@ -174,7 +168,9 @@ pub enum ClearRefusal {
 #[schemars(description = "One named item, cleared or kept.")]
 pub struct ClearItem {
     pub kind: ClearKind,
-    #[schemars(description = "The Agent's Rail id, the Todo's number or the Pad's name.")]
+    #[schemars(
+        description = "The Agent's Rail id or the Todo's number, or the Pad's name for a clear from before PA10."
+    )]
     pub id: String,
     pub name: String,
     #[schemars(description = "Set on a kept item.")]
@@ -195,7 +191,7 @@ pub struct ClearFinished {
     )]
     pub summary: String,
     #[schemars(
-        description = "The key the removals are retained under: `<operation>-agents` for `rail.restore`,\n`<operation>-todos` for `todo.restore` and `<operation>-pad-<n>` for `pad.restore`, `n` from 0\nin the order the cleared Pads are listed."
+        description = "The key the removals are retained under: `<operation>-agents` for `rail.restore`,\n`<operation>-todos` for `todo.restore`."
     )]
     pub operation: String,
 }

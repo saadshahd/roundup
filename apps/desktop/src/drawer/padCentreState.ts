@@ -1,0 +1,29 @@
+import { createSignal, type Accessor } from "solid-js";
+import { captureFocus } from "../keys/focus";
+
+export type PadCentreOpen = {
+  name: string;
+  heading?: string | undefined;
+  door: string | null;
+  onLateFailure?: ((message: string) => void) | undefined;
+  onFailureCleared?: (() => void) | undefined;
+};
+
+export type PadCentreState = {
+  current: Accessor<PadCentreOpen | null>;
+  open(name: string, options?: { heading?: string | undefined; onLateFailure?: (message: string) => void; onFailureCleared?: () => void }): void;
+  close(): void;
+};
+
+export const createPadCentre = (door: () => string | null): PadCentreState => {
+  const [current, setCurrent] = createSignal<PadCentreOpen | null>(null);
+
+  return {
+    current,
+    open: (name, options = {}) => {
+      captureFocus(true);
+      setCurrent(previous => ({ name, door: previous?.door ?? door(), ...options }));
+    },
+    close: () => { setCurrent(null); },
+  };
+};

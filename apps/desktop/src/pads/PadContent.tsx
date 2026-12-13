@@ -2,10 +2,10 @@ import { DrawerMaximisedContext } from "../drawer/DrawerHost";
 import { SegmentGroup } from "../ui/SegmentGroup";
 import { appSettings } from "../settings/preferences";
 import { applying, SAVE_PAUSE_MS } from "../app/pending";
-import { historyRegion } from "../keys/focus";
-import { captureFocus, keepRegionFocus } from "../keys/focus";
+import { captureFocus, historyRegion, keepRegionFocus } from "../keys/focus";
 import { CopyButton } from "../ui/CopyButton";
 import * as v from "valibot";
+import type { JSX } from "@solidjs/web";
 import { IconButton } from "../ui/IconButton";
 import type { ActivationSource } from "../keys/registry";
 import { debounce } from "@solid-primitives/scheduled";
@@ -39,9 +39,9 @@ import { PadChangesView, usePadChanges } from "./PadChanges";
 import { PadHead } from "./PadHead";
 import { SharedLines, useSharing, written } from "../share/sharing";
 import { wholeWord } from "./nameLine";
-
 import type { PadEditorHandle } from "./PadRichEditor";
 import { PadNotes } from "./PadNotes";
+import { PadKeep } from "./PadKeep";
 import "./styles.css";
 
 const PadRichEditor = lazyOnIdle("pad.editor", () => import("./PadRichEditor").then(module => module.default));
@@ -102,6 +102,8 @@ const adoptEditor = (
   if (from.first && from.recovered && from.recovered.selection) ready.restoreSelection(from.recovered.selection);
 };
 
+type Surface = { close: (source: ActivationSource) => void; reopen: (name: string) => void };
+
 const retentionProblemOf = <P extends { destination?: { surface: string; object: string } | null | undefined }>(problem: P | null | undefined, destination: { surface: string; object: string }, invalid: boolean) =>
   problem && (!problem.destination || (problem.destination.surface === destination.surface && problem.destination.object === destination.object)) ? problem : invalid ? { cause: "invalid" } : null;
 
@@ -115,8 +117,8 @@ const PadBody = (props: {
   onFailureCleared?: (() => void) | undefined;
   /** Successful pad.write reply for the captured original incarnation, even after closure; never an event echo or read recovery. */
   onAcknowledged?: ((incarnation: Pad["incarnation"], saved: Pad) => void) | undefined;
-  /** The Pad took this name from its own title (U7641a); a Drawer keyed by name reopens on it. */
-  onRenamed?: ((name: string) => void) | undefined;
+  /** `reopen`: the Pad took this name from its own title (U7641a); a surface keyed by name reopens on it. */
+  surface: Surface; above?: JSX.Element; below?: JSX.Element;
 }) => {
   const connected = useConnectedProject();
   const list = usePadList();
@@ -145,9 +147,7 @@ const PadBody = (props: {
 
   const sourceLabel = copy.copyField(copy.draftField("source").toLowerCase());
 
-  const statusLabel = () => {
-    return copy.draftIdentity(copy.currentDraft, copy.draftStatus[ownDrafts().at(-1)?.status ?? "draft"]);
-  };
+  const statusLabel = () => copy.draftIdentity(copy.currentDraft, copy.draftStatus[ownDrafts().at(-1)?.status ?? "draft"]);
 
   const changed = recovered && (base !== opened.text || sourceRevision !== opened.revision);
   const cycle = createSave(restoredSave(Boolean(changed), Boolean(retained)));
@@ -384,14 +384,14 @@ const PadBody = (props: {
   const { reading, walkAt, edit, done, finish, editFocus, mount } = createPadReading({
     kept: () => Boolean(recovered) || invalid(), text: opened.text, name, origin, initialFocus: props.initialFocus, editor: () => editor, act,
     save, saved: () => cycle.save().kind === "clean" && actionFailure.message() === null, release: () => { editor = undefined; },
-  }, () => connected.drawer.close("key"));
+  }, () => props.surface.close("key"));
 
   const exportToFile = () => act(() => exportPad(connected.app, name)); const holdBody = holdingPlace(host => host.querySelector(".pad-editor"));
 
   const remove = (source: ActivationSource) =>
     act(async () => {
       const focus = captureFocus();
-      const close = document.activeElement?.closest(".drawer")?.querySelector<HTMLElement>(".close");
+      const close = document.activeElement?.closest(".drawer, .pad-centre")?.querySelector<HTMLElement>(".close, .pad-back");
       saveAfterPause.clear();
       cycle.send({ kind: "skipped" });
       const failures = await connected.drafts.undo.removePads([{ name, incarnation: destination.object }], `pad:${destination.object}`);
@@ -403,7 +403,7 @@ const PadBody = (props: {
       await list.reload();
       // A deletion event can remove the focused Delete button before its reply closes the Drawer.
       focus(() => { if (document.activeElement === document.body) close?.focus({ preventScroll: true }); });
-      connected.drawer.close(source);
+      props.surface.close(source);
       queueMicrotask(() => connected.drafts.undo.handoff(`pad:${destination.object}`, historyRegion(document.activeElement)));
       await keepRegionFocus(list.reload, ".pad-name");
     });
@@ -498,8 +498,8 @@ const PadBody = (props: {
     <PadHead
       reading={reading()} deleted={deleted()} changes={changes}
       deleteBlocked={connected.drafts.undo.pending() || connected.drafts.undo.uncertain()}
-      onExport={() => void exportToFile()} onDelete={() => { actionFailure.clear(); void remove("key"); }} onEdit={edit} onDone={() => done()}
-      heading={<Show when={reading()} fallback={<PadTitle name={name} incarnation={destination.object} onRenamed={props.onRenamed} locked={deleted()} reload={list.reload} returnFocus={() => editor?.focus()} fail={message => { if (message === null) actionFailure.clear(); else actionFailure.show(message); }} />}><PadReadName name={name} /></Show>}
+      onExport={() => void exportToFile()} onDelete={() => { actionFailure.clear(); void remove("key"); }} onEdit={edit} onDone={() => done()} above={props.above} below={props.below}
+      heading={<Show when={reading()} fallback={<PadTitle name={name} incarnation={destination.object} onRenamed={props.surface.reopen} locked={deleted()} reload={list.reload} returnFocus={() => editor?.focus()} fail={message => { if (message === null) actionFailure.clear(); else actionFailure.show(message); }} />}><PadReadName name={name} /></Show>}
     />
   );
 
@@ -523,6 +523,7 @@ const PadBody = (props: {
           }}
         />
       </Loading></Show></PadChangesView>
+      <Show when={!deleted()}><PadKeep name={name} home={props.initial.home} kept={props.initial.kept ?? false} onFailure={message => actionFailure.show(message)} /></Show>
       <PadNotes name={name} revision={() => originalRevision} selection={selected} restoreFocus={() => editor?.focus()} />
     </div>
   );
@@ -537,9 +538,14 @@ export const PadDrawer = (props: {
   onFailureCleared?: (() => void) | undefined;
   /** Successful pad.write reply for the captured original incarnation, even after closure; never an event echo or read recovery. */
   onAcknowledged?: ((incarnation: Pad["incarnation"], saved: Pad) => void) | undefined;
+  above?: JSX.Element; below?: JSX.Element;
+  surface?: Surface;
 }) => {
   const connected = useConnectedProject();
   const initialFocus = captureFocus();
+
+  const surface = untrack(() => props.surface) ?? {
+    close: (source: ActivationSource) => connected.drawer.close(source), reopen: (name: string) => connected.drawer.open(() => <PadDrawer name={name} pads={props.pads} onLateFailure={props.onLateFailure} onFailureCleared={props.onFailureCleared} onAcknowledged={props.onAcknowledged} />, "key", { kind: "pad", project: connected.project.path }) };
 
   // U7499b: the Pad is read when the Drawer opens on it and when it leaves it, and it keeps its place on the Pads tab meanwhile.
   const padRead = usePadRead();
@@ -578,7 +584,7 @@ export const PadDrawer = (props: {
             padRead.record(saved);
             props.onAcknowledged?.(incarnation, saved);
           }}
-          onRenamed={name => connected.drawer.open(() => <PadDrawer name={name} pads={props.pads} onLateFailure={props.onLateFailure} onFailureCleared={props.onFailureCleared} onAcknowledged={props.onAcknowledged} />, "key", { kind: "pad", project: connected.project.path })}
+          above={props.above} below={props.below} surface={surface}
         />
       )}
     </OpenItem>

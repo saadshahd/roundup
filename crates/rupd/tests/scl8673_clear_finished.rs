@@ -176,10 +176,6 @@ impl Run {
         self.call("pad.read", json!({"name": name})).await
     }
 
-    fn link(&self, pad: &str) -> String {
-        contracts::link::object_link("pad", pad, &self.key)
-    }
-
     async fn notes(&self, tag: &str) -> usize {
         self.call("message.list", json!({"to": self.door}))
             .await
@@ -201,11 +197,11 @@ impl Run {
         .expect("no [settled] note");
     }
 
-    async fn clear(&self, agents: &[&str], todos: &[u32], pads: &[&str]) -> Value {
+    async fn clear(&self, agents: &[&str], todos: &[u32]) -> Value {
         self.door_client
             .request(
                 "workstream.clear_finished",
-                json!({"id": self.door, "agents": agents, "todos": todos, "pads": pads}),
+                json!({"id": self.door, "agents": agents, "todos": todos}),
             )
             .await
             .unwrap()
@@ -230,16 +226,7 @@ impl Run {
             .collect()
     }
 
-    async fn pad_names(&self) -> Vec<String> {
-        let pads = self.call("pad.list", Value::Null).await;
-        pads.as_array()
-            .unwrap()
-            .iter()
-            .map(|p| p["name"].as_str().unwrap().to_owned())
-            .collect()
-    }
-
-    async fn removal_projects(&self) -> (String, String) {
+    async fn removal_project(&self) -> String {
         let shelf = self
             .call("rail.createWorkstream", json!({"name": "Probe"}))
             .await;
@@ -249,18 +236,7 @@ impl Run {
                 json!({"id": shelf["id"], "operation": "probe-rail"}),
             )
             .await;
-        self.call("pad.create", json!({"name": "probe", "text": "x"}))
-            .await;
-        let pad = self
-            .call(
-                "pad.delete",
-                json!({"name": "probe", "operation": "probe-pad"}),
-            )
-            .await;
-        (
-            rail["deletion"]["project"].as_str().unwrap().to_owned(),
-            pad["project"].as_str().unwrap().to_owned(),
-        )
+        rail["deletion"]["project"].as_str().unwrap().to_owned()
     }
 
     async fn settled_notes(&self) -> usize {
@@ -301,8 +277,6 @@ struct Scene {
     asking: String,
     done: Vec<u32>,
     open: u32,
-    linked: String,
-    free: String,
     result: Value,
     told: usize,
 }
@@ -323,26 +297,19 @@ async fn scene(run: &Run) -> Scene {
         done.push(run.todo(&format!("done {i}"), true).await);
     }
     let open = run.todo("open", false).await;
-    let linked = "linked";
-    run.pad(linked).await;
-    run.call("todo.addRef", json!({"id": open, "url": run.link(linked)}))
-        .await;
-    run.pad("free").await;
     run.settle().await;
     run.asks(&asking).await;
     let told = run.settled_notes().await;
     let mut agents: Vec<&str> = landed.iter().map(String::as_str).collect();
     agents.extend([unlanded.as_str(), asking.as_str()]);
     let todos: Vec<u32> = done.iter().copied().chain([open]).collect();
-    let result = run.clear(&agents, &todos, &[linked, "free"]).await;
+    let result = run.clear(&agents, &todos).await;
     Scene {
         landed,
         unlanded,
         asking,
         done,
         open,
-        linked: linked.into(),
-        free: "free".into(),
         told,
         result,
     }
@@ -362,20 +329,17 @@ async fn scl8673d_one_settlement_turn_clears_the_finished_items_and_keeps_the_re
     let todos = run.todo_ids().await;
     assert!(s.done.iter().all(|id| !todos.contains(id)));
     assert!(todos.contains(&s.open));
-    let pads = run.pad_names().await;
-    assert!(pads.contains(&s.linked) && !pads.contains(&s.free));
     assert_eq!(
         reasons(&s.result),
         [
             ("unlanded".to_owned(), "unlanded".to_owned()),
             ("asking".to_owned(), "asking".to_owned()),
             ("open".to_owned(), "open_todo".to_owned()),
-            ("linked".to_owned(), "linked_by_open_todo".to_owned()),
         ]
     );
     let summary = s.result["summary"].as_str().unwrap();
     assert!(
-        summary.starts_with("Cleared 3 Agents, 4 Todos, 1 Pad. Restore: roundup://"),
+        summary.starts_with("Cleared 3 Agents, 4 Todos. Restore: roundup://"),
         "{summary}"
     );
 
@@ -387,7 +351,7 @@ async fn scl8673d_one_settlement_turn_clears_the_finished_items_and_keeps_the_re
 #[tokio::test(flavor = "multi_thread")]
 async fn scl8673d_restore_brings_every_cleared_item_back() {
     let run = Run::start().await;
-    let (rail_project, pad_project) = run.removal_projects().await;
+    let rail_project = run.removal_project().await;
     let s = scene(&run).await;
     let operation = s.result["operation"].as_str().unwrap();
 
@@ -401,17 +365,11 @@ async fn scl8673d_restore_brings_every_cleared_item_back() {
         json!({"operation": format!("{operation}-todos")}),
     )
     .await;
-    run.call(
-        "pad.restore",
-        json!({"project": pad_project, "operation": format!("{operation}-pad-0")}),
-    )
-    .await;
 
     let rail = run.rail_ids().await;
     assert!(s.landed.iter().all(|id| rail.contains(id)));
     let todos = run.todo_ids().await;
     assert!(s.done.iter().all(|id| todos.contains(id)));
-    assert!(run.pad_names().await.contains(&s.free));
     run.finish().await;
 }
 
@@ -424,20 +382,6 @@ async fn scl8673a_each_refusal_names_its_reason() {
     run.call(
         "todo.setBlockers",
         json!({"id": open, "blockers": [blocker]}),
-    )
-    .await;
-    run.pad("shown").await;
-    run.call(
-        "message.send",
-        json!({"to": run.door, "kind": "note", "body": format!("see {}", run.link("shown"))}),
-    )
-    .await;
-    let published = run.pad("published").await;
-    run.call(
-        "deliverable.publish",
-        json!({"key": "report", "title": "Report", "target": {
-            "kind": "pad", "name": "published",
-            "incarnation": published["incarnation"], "revision": published["revision"]}}),
     )
     .await;
     let prompt = run.agent("prompt").await;
@@ -472,13 +416,7 @@ async fn scl8673a_each_refusal_names_its_reason() {
         .to_owned();
     run.turn(&stranger).await;
 
-    let result = run
-        .clear(
-            &[&prompt, &job, &stranger],
-            &[blocker],
-            &["shown", "published"],
-        )
-        .await;
+    let result = run.clear(&[&prompt, &job, &stranger], &[blocker]).await;
     assert_eq!(
         reasons(&result),
         [
@@ -486,8 +424,6 @@ async fn scl8673a_each_refusal_names_its_reason() {
             ("job".to_owned(), "not_finished".to_owned()),
             ("stranger".to_owned(), "not_in_workstream".to_owned()),
             ("blocker".to_owned(), "blocker_of_open_todo".to_owned()),
-            ("shown".to_owned(), "shown_message".to_owned()),
-            ("published".to_owned(), "deliverable".to_owned()),
         ]
     );
     assert!(result["cleared"].as_array().unwrap().is_empty());
@@ -518,14 +454,7 @@ async fn scl8683_link_read_of_a_restore_link_lists_the_cleared_items() {
             .filter(|i| i["kind"] == kind && i["restorable"] == restorable)
             .count()
     };
-    assert_eq!(
-        (
-            kinds("agent", true),
-            kinds("todo", true),
-            kinds("pad", true)
-        ),
-        (3, 4, 1)
-    );
+    assert_eq!((kinds("agent", true), kinds("todo", true)), (3, 4));
 
     run.call(
         "todo.restore",
@@ -560,83 +489,171 @@ async fn scl8683_an_unknown_restore_key_is_not_found() {
     run.finish().await;
 }
 
+impl Run {
+    async fn pad_as_door(&self, name: &str) {
+        self.door_client
+            .request("pad.create", json!({"name": name, "text": "notes"}))
+            .await
+            .unwrap();
+        self.call("pad.move", json!({"name": name, "home": self.door}))
+            .await;
+    }
+
+    async fn pad_names(&self) -> Vec<String> {
+        let pads = self.call("pad.list", Value::Null).await;
+        pads.as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    async fn settled_body(&self, at: usize) -> String {
+        let notes = self.call("message.list", json!({"to": self.door})).await;
+        notes
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["body"].as_str().unwrap().starts_with("[settled]"))
+            .nth(at)
+            .expect("a [settled] note")["body"]
+            .as_str()
+            .unwrap()
+            .to_owned()
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
-async fn scl8738_an_expired_first_pad_does_not_hide_the_next() {
+async fn pa10_a_settled_note_with_no_open_need_removes_every_unkept_pad_including_a_made_one() {
     let run = Run::start().await;
-    run.pad("first").await;
-    run.pad("second").await;
-    let result = run.clear(&[], &[], &["first", "second"]).await;
-    let operation = result["operation"].as_str().unwrap();
+    run.pad_as_door("made").await;
+    run.pad("plain").await;
+    run.agent("one").await;
+    run.settle().await;
+    assert!(run.pad_names().await.is_empty());
+    run.finish().await;
+}
 
-    let db = rusqlite::Connection::open(run.dir.path().join("data/project.db")).unwrap();
-    let expired = db
-        .execute(
-            "DELETE FROM pad_deletions WHERE operation = ?1",
-            [format!("client:{operation}-pad-0")],
-        )
-        .unwrap();
-    assert_eq!(expired, 1);
-
-    let read = run
-        .call("link.read", json!({"url": restore_link(&run, operation)}))
+#[tokio::test(flavor = "multi_thread")]
+async fn pa10_a_kept_pad_stays() {
+    let run = Run::start().await;
+    run.pad("record").await;
+    run.pad("scratch").await;
+    run.call("pad.keep", json!({"name": "record", "kept": true}))
         .await;
-    let items: Vec<(String, bool)> = read["items"]
-        .as_array()
+    run.agent("one").await;
+    run.settle().await;
+    assert_eq!(run.pad_names().await, ["record"]);
+    let cleared = run.call("pad.cleared", Value::Null).await;
+    assert_eq!(cleared[0]["kept"], 1);
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa10_one_open_need_keeps_every_pad_of_the_workstream() {
+    let run = Run::start().await;
+    run.pad("asking").await;
+    run.pad("other").await;
+    run.call(
+        "pad.need",
+        json!({"name": "asking", "kind": "read", "why": "read me"}),
+    )
+    .await;
+    run.agent("one").await;
+    run.settle().await;
+    run.settled_notes().await;
+    let mut names = run.pad_names().await;
+    names.sort();
+    assert_eq!(names, ["asking", "other"]);
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa10_the_clear_is_one_operation_with_cause_settled() {
+    let run = Run::start().await;
+    run.pad("a").await;
+    run.pad("b").await;
+    run.agent("one").await;
+    run.settle().await;
+    let cleared = run.call("pad.cleared", Value::Null).await;
+    let clear = &cleared[0];
+    assert_eq!(clear["workstream"], run.door);
+    let pads = clear["pads"].as_array().unwrap();
+    assert_eq!(pads.len(), 2);
+    let db = rusqlite::Connection::open(run.dir.path().join("data/project.db")).unwrap();
+    let causes: Vec<String> = db
+        .prepare("SELECT deletion FROM pad_sources WHERE deletion IS NOT NULL")
         .unwrap()
-        .iter()
-        .map(|i| {
-            (
-                i["operation"].as_str().unwrap().to_owned(),
-                i["restorable"].as_bool().unwrap(),
-            )
-        })
-        .collect();
-    assert_eq!(
-        items,
-        [
-            (format!("{operation}-pad-0"), false),
-            (format!("{operation}-pad-1"), true),
-        ]
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(causes, ["settled", "settled"]);
+    let at = clear["at"].as_i64().unwrap();
+    assert!(
+        pads.iter()
+            .all(|p| p["operation"].as_str().unwrap().contains(&at.to_string()))
     );
     run.finish().await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn scl8775_a_run_of_expired_pads_does_not_hide_a_later_one() {
+async fn pa10_pad_restore_of_the_clear_brings_every_pad_back() {
     let run = Run::start().await;
-    let names: Vec<String> = (0..40).map(|n| format!("p{n}")).collect();
-    for name in &names {
-        run.pad(name).await;
-    }
-    let refs: Vec<&str> = names.iter().map(String::as_str).collect();
-    let result = run.clear(&[], &[], &refs).await;
-    let operation = result["operation"].as_str().unwrap();
-
-    let db = rusqlite::Connection::open(run.dir.path().join("data/project.db")).unwrap();
-    for at in (0..32).chain(33..40) {
-        db.execute(
-            "DELETE FROM pad_deletions WHERE operation = ?1",
-            [format!("client:{operation}-pad-{at}")],
+    run.pad("a").await;
+    run.pad("b").await;
+    run.agent("one").await;
+    run.settle().await;
+    let cleared = run.call("pad.cleared", Value::Null).await;
+    let clear = &cleared[0];
+    for pad in clear["pads"].as_array().unwrap() {
+        run.call(
+            "pad.restore",
+            json!({"project": clear["project"], "operation": pad["operation"]}),
         )
-        .unwrap();
-    }
-    let read = run
-        .call("link.read", json!({"url": restore_link(&run, operation)}))
         .await;
-    let items: Vec<(String, bool)> = read["items"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|i| {
-            (
-                i["operation"].as_str().unwrap().to_owned(),
-                i["restorable"].as_bool().unwrap(),
-            )
-        })
-        .collect();
-    let expected: Vec<(String, bool)> = (0..40)
-        .map(|at| (format!("{operation}-pad-{at}"), at == 32))
-        .collect();
-    assert_eq!(items, expected);
+    }
+    let mut names = run.pad_names().await;
+    names.sort();
+    assert_eq!(names, ["a", "b"]);
+    let cleared = run.call("pad.cleared", Value::Null).await;
+    assert!(
+        cleared[0]["pads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["restored"] == true)
+    );
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa10_the_note_names_the_cleared_pads_and_the_next_note_has_no_line_when_none_left() {
+    let run = Run::start().await;
+    run.pad("alpha").await;
+    run.pad("beta").await;
+    run.agent("one").await;
+    run.settle().await;
+    let first = run.settled_body(0).await;
+    assert!(first.contains("Cleared 2 Pads: "), "{first}");
+    assert!(first.contains("alpha") && first.contains("beta"), "{first}");
+    assert!(
+        first.contains(
+            "Keep what the next round needs with pad_keep, or bring one back with pad_restore."
+        ),
+        "{first}"
+    );
+
+    run.settled_notes().await;
+    run.agent("two").await;
+    run.call("todo.create", json!({"title": "pass"})).await;
+    tokio::time::timeout(BOUND, async {
+        while run.notes("[settled]").await < 2 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("no second [settled] note");
+    assert!(!run.settled_body(1).await.contains("Cleared"));
     run.finish().await;
 }

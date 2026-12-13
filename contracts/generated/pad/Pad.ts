@@ -15,4 +15,5 @@ export type Pad = {
 	writtenBy?: Actor.Actor,
 	current?: boolean,
 	need?: pad$PadNeed.PadNeed,
+	kept?: boolean,
 };

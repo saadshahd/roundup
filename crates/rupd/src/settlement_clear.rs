@@ -1,11 +1,10 @@
 //! SCL8673: a settled Workstream's Door names the children it thinks are finished in one call; the
 //! Daemon checks each against the rule and removes the ones that meet it as the user's own
-//! restorable removal, so `rail.restore`, `todo.restore` and `pad.restore` bring them back.
+//! restorable removal, so `rail.restore` and `todo.restore` bring them back.
 
 use std::collections::HashSet;
 
 use contracts::agent::NodeKind;
-use contracts::deliverable::PublishedTarget;
 use contracts::workstream::{
     ClearFinished, ClearFinishedParams, ClearItem, ClearKind, ClearRefusal,
 };
@@ -27,17 +26,13 @@ fn item(kind: ClearKind, id: impl ToString, name: &str, reason: Option<ClearRefu
 
 /// The count line of the Door's summary: a kind with none is left out.
 fn summary(cleared: &[ClearItem], restore: &str) -> String {
-    let counts: Vec<String> = [
-        (ClearKind::Agent, "Agent"),
-        (ClearKind::Todo, "Todo"),
-        (ClearKind::Pad, "Pad"),
-    ]
-    .into_iter()
-    .filter_map(|(kind, word)| {
-        let n = cleared.iter().filter(|c| c.kind == kind).count();
-        (n > 0).then(|| format!("{n} {word}{}", if n == 1 { "" } else { "s" }))
-    })
-    .collect();
+    let counts: Vec<String> = [(ClearKind::Agent, "Agent"), (ClearKind::Todo, "Todo")]
+        .into_iter()
+        .filter_map(|(kind, word)| {
+            let n = cleared.iter().filter(|c| c.kind == kind).count();
+            (n > 0).then(|| format!("{n} {word}{}", if n == 1 { "" } else { "s" }))
+        })
+        .collect();
     if counts.is_empty() {
         "Cleared nothing.".to_owned()
     } else {
@@ -51,12 +46,7 @@ impl Daemon {
         conn: &mut Conn,
         p: ClearFinishedParams,
     ) -> Result<ClearFinished, RpcError> {
-        let ClearFinishedParams {
-            id,
-            agents,
-            todos,
-            pads,
-        } = p;
+        let ClearFinishedParams { id, agents, todos } = p;
         let reader = self.reader();
         let nodes = reader.rail().await?;
         let door = nodes
@@ -68,7 +58,7 @@ impl Daemon {
                 "only the Door of a Workstream clears its finished work",
             ));
         }
-        if agents.is_empty() && todos.is_empty() && pads.is_empty() {
+        if agents.is_empty() && todos.is_empty() {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
                 "name at least one child to clear",
@@ -93,8 +83,6 @@ impl Daemon {
         };
         let mut user = conn.clone();
         user.actor = Actor::user();
-        let published = Box::pin(self.route(&mut user, "deliverable.list", json!({}))).await?;
-        let published: Vec<contracts::deliverable::Deliverable> = rpc::params(published)?;
 
         let mut cleared = Vec::new();
         let mut refused = Vec::new();
@@ -165,85 +153,12 @@ impl Daemon {
             }
         }
 
-        let messages: Vec<contracts::message::Message> = reader
-            .call("message", "message.list", json!({}), Actor::user())
-            .await?;
-        let all_pads: Vec<contracts::pad::PadRow> = reader
-            .call("pad", "pad.list", serde_json::Value::Null, Actor::daemon())
-            .await?;
-        let settled_at = messages
-            .iter()
-            .filter(|m| m.to == door.id && m.body.starts_with("[settled]"))
-            .map(|m| m.at)
-            .max();
-        let mut clear_pads = Vec::new();
-        let mut seen_pads = HashSet::new();
-        for wanted in pads.iter().filter(|w| seen_pads.insert(w.to_string())) {
-            let pad = all_pads
-                .iter()
-                .find(|pad| pad.name == *wanted)
-                .ok_or_else(|| RpcError::not_found(format!("pad {wanted}")))?;
-            let named = |reason| item(ClearKind::Pad, &pad.name, &pad.name, reason);
-            let link = contracts::link::object_link("pad", &pad.name, &self.project_key);
-            let link = link.split('?').next().unwrap_or_default().to_owned();
-            let reason = if pad.home.as_deref() != Some(&door.id) {
-                Some(ClearRefusal::NotInWorkstream)
-            } else if all_todos.iter().filter(open).any(|t| {
-                t.refs.iter().any(|r| {
-                    pads::reference::parse(r)
-                        .is_ok_and(|r| r.project == self.project_key && r.name == pad.name)
-                })
-            }) {
-                Some(ClearRefusal::LinkedByOpenTodo)
-            } else if messages
-                .iter()
-                .filter(|m| settled_at.is_none_or(|at| m.at > at))
-                .any(|m| m.body.contains(&link))
-            {
-                Some(ClearRefusal::ShownMessage)
-            } else if published.iter().any(|d| {
-                matches!(&d.target, PublishedTarget::Pad { name, incarnation, .. }
-                    if *name == pad.name && *incarnation == pad.incarnation)
-            }) {
-                Some(ClearRefusal::Deliverable)
-            } else {
-                None
-            };
-            match reason {
-                Some(reason) => refused.push(named(Some(reason))),
-                None => {
-                    clear_pads.push(pad.name.clone());
-                    cleared.push(named(None));
-                }
-            }
-        }
-
         let key = format!("clear-{}-{}", door.id, provenance::now_ms());
         if !clear_todos.is_empty() {
             Box::pin(self.route(
                 &mut user,
                 "todo.delete",
                 json!({"operation": format!("{key}-todos"), "ids": clear_todos}),
-            ))
-            .await?;
-        }
-        if !clear_pads.is_empty() {
-            let (path, operation, pads) = (
-                self.data_dir.join("project.db"),
-                key.clone(),
-                clear_pads.len(),
-            );
-            crate::data::blocking(path, move |db| {
-                crate::data::write_clear_pads(db, &operation, pads)
-            })
-            .await
-            .map_err(RpcError::internal)?;
-        }
-        for (at, name) in clear_pads.iter().enumerate() {
-            Box::pin(self.route(
-                &mut user,
-                "pad.delete",
-                json!({"name": name, "operation": format!("{key}-pad-{at}")}),
             ))
             .await?;
         }

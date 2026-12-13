@@ -79,6 +79,9 @@ fn pads_standalone(db: &mut Connection, _: &Path) -> rusqlite::Result<()> {
         M::up(include_str!(
             "../../storage/migrations/project/0093-pad-need.sql"
         )),
+        M::up(include_str!(
+            "../../storage/migrations/project/0094-pad-kept.sql"
+        )),
     ])
     .to_latest(db)
     .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))
@@ -314,8 +317,6 @@ async fn n16_all_stores_share_one_project_database() {
     expected.remove("iterations");
     let mut actual: std::collections::BTreeMap<_, _> =
         standalone::schema(&db).into_iter().collect();
-    // The Project-only publication trigger is proved through the Daemon's U3787a RPC test.
-    actual.remove("pad_publications_revoked");
     // DCL6: the Daemon's settlement markers have no standalone store; they are proved through its RPC.
     actual.remove("door_settlement");
     // EP8: the panel render counter is the Daemon's own; the EP8 tests prove it through the Daemon.
