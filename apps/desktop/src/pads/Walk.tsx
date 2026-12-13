@@ -109,18 +109,22 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
 
   createEventListener(bodyEl, "scroll", measure, { capture: true });
 
+  let sizeObserver: ResizeObserver | undefined;
+
   const watch = (el: HTMLElement) => {
     if (typeof ResizeObserver === "undefined") return;
 
     const observer = new ResizeObserver(() => { setFolded((el.clientWidth || Infinity) < SIDE_BY_SIDE); measure(); });
 
+    sizeObserver = observer;
     queueMicrotask(() => {
       observer.observe(el);
 
       if (body) observer.observe(body);
     });
-    onCleanup(() => observer.disconnect());
   };
+
+  onCleanup(() => sizeObserver?.disconnect());
 
   const remember = (step: number | null) => {
     const all = { ...props.storage.read() };

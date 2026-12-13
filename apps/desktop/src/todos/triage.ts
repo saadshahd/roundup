@@ -4,7 +4,7 @@ import { surfaceOpen } from "../ui/openSurfaces";
 import { createSignal } from "solid-js";
 
 /** U3751: the mode's one flag, a webview state of the Todos tab that is never saved. */
-const [on, setOn] = createSignal(false);
+const [on, setOn] = createSignal(false, { ownedWrite: true });
 
 /** U3753: the Todo whose Drawer comment field is asked to take focus once it exists. */
 const [commentFor, setCommentFor] = createSignal<number | null>(null);

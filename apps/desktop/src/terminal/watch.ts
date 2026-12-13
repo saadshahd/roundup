@@ -148,7 +148,16 @@ export const createWatches = ({ connected, exited, streaming, shownTo, disposed 
     markUnseen,
     unseen: (id) => !!unseenIds[id],
     setBubbled: (id, on) => {
-      if (untrack(bubbled).has(id) !== on) setBubbled(previous => { const next = new Set(previous); if (on) next.add(id); else next.delete(id); return next; });
+      if (untrack(bubbled).has(id) === on) return;
+
+      setBubbled(previous => {
+        const next = new Set(previous);
+
+        if (on) next.add(id);
+        else next.delete(id);
+
+        return next;
+      });
     },
     bubbled: (id) => bubbled().has(id),
     reconcile,

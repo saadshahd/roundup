@@ -26,7 +26,9 @@ const METRICS = (["lines", "files"] as const).map(value => ({ value, label: copy
 
 const LENSES = (["folders", "kinds"] as const).map(value => ({ value, label: copy.lenses[value] }));
 
-const Layer = (props: { tiles: Tile[]; metric: Metric; inert: boolean; onMount: (element: HTMLElement) => void; onOpen: (tile: Tile, source: ActivationSource) => void }) => {
+const Layer = (props: { tiles: Tile[]; metric: Metric; inert: boolean; onMount: (element: HTMLElement) => void; onRelease: () => void; onOpen: (tile: Tile, source: ActivationSource) => void }) => {
+  onCleanup(() => props.onRelease());
+
   const placed = createMemo(() => new Map(props.tiles.map(tile => [tile.item, tile])));
 
   return <div class="map-level" inert={props.inert} ref={props.onMount}>
@@ -270,7 +272,7 @@ export const ProjectMap = () => {
       }}>
         <Show when={failure()}>{error => <p class="map-note" role="status">{copy.readFailed(error())}</p>}</Show>
         <Show when={failure() === null && trail().length === 0}><p class="map-note">{copy.reading}</p></Show>
-        <For each={shown()}>{each => <Layer tiles={tiles(each)} metric={metric()} inert={each === leaving()} onMount={element => { layers.set(each, element); onCleanup(() => layers.delete(each)); }} onOpen={zoomIn} />}</For>
+        <For each={shown()}>{each => <Layer tiles={tiles(each)} metric={metric()} inert={each === leaving()} onMount={element => { layers.set(each, element); }} onRelease={() => layers.delete(each)} onOpen={zoomIn} />}</For>
       </div>
     </section>
   );

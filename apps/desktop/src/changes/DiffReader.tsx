@@ -176,7 +176,7 @@ const createComparisonRead = (props: ReadProps) => {
 
 export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
   const [selection, setSelection] = createSignal<LineSelection>({ side: "new", start: 1, end: 1 });
-  const [focused, setFocused] = createSignal(false);
+  const [focused, setFocused] = createSignal(false, { ownedWrite: true });
   const owner = getOwner();
 
   const { read, failure, setFailure, loading, slow, updated, retry, reread } = createComparisonRead(props);
