@@ -2,5 +2,4 @@
 
 import type * as agent$CallPathsAnswer from "./CallPathsAnswer";
 import type * as agent$Languages from "./Languages";
-/**  What `agent.callPaths` returns (CP1): the languages, or one language's answer. */
 export type CallPaths = agent$Languages.Languages | agent$CallPathsAnswer.CallPathsAnswer;
