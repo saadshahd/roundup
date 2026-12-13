@@ -148,12 +148,13 @@ fn u9463a_a_shared_checkout_lists_the_files_its_commits_changed() {
     let start = git(&project, &["rev-parse", "HEAD"]);
     git(&project, &["checkout", "-q", "-b", "feature"]);
     let edited = write(&project, "edited.txt", "e\n");
-    write(&project, "committed.txt", "c\n");
+    let by_shell = write(&project, "committed.txt", "c\n");
+    write(&project, "hand.txt", "another hand's\n");
     git(&project, &["add", "."]);
     git(&project, &["commit", "-qm", "work"]);
     let starts = vec![(std::fs::canonicalize(&project).unwrap(), start)];
 
-    let groups = git_.owned_groups_since(&project, &[edited], &starts);
+    let groups = git_.owned_groups_since(&project, &[edited, by_shell], &starts);
 
     assert_eq!(groups.len(), 1);
     assert_eq!(groups[0].branch, "feature");

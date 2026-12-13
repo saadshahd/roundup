@@ -13,6 +13,28 @@ pub(crate) fn see(payload: &Value) -> Seen<'_> {
         .unwrap_or_else(|| claude_code::see(payload))
 }
 
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct Writes {
+    pub(crate) paths: Vec<String>,
+    pub(crate) shell: Option<Shell>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Shell {
+    Started,
+    Ended,
+}
+
+pub(crate) fn writes(payload: &Value) -> Writes {
+    if agy::owns(payload) || codex::owns(payload) {
+        Writes::default()
+    } else if opencode::owns(payload) {
+        opencode::writes(payload)
+    } else {
+        claude_code::toolcall::writes(payload)
+    }
+}
+
 /// `payload` with only the fields a Daemon reads, each cut where its reader cuts it (A8473m).
 pub fn cut_payload(payload: &Value) -> Value {
     if agy::owns(payload) {

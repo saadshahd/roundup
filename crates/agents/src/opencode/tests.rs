@@ -606,3 +606,34 @@ fn oa2_the_inline_config_names_the_brief_file_beside_the_users_instructions() {
         );
     }
 }
+
+#[test]
+fn scw1_the_tool_hooks_name_the_files_a_call_wrote_and_the_ends_of_a_shell_call() {
+    use crate::hooks::{Shell, Writes, cut_payload, writes};
+    let recorded: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("recorded/tool_hooks.json")).unwrap();
+    let read: Vec<Writes> = recorded
+        .iter()
+        .map(|payload| writes(&cut_payload(payload)))
+        .collect();
+    let wrote = |path: &str| Writes {
+        paths: vec![format!("/private/tmp/project/{path}")],
+        shell: None,
+    };
+    let shell = |end| Writes {
+        paths: Vec::new(),
+        shell: Some(end),
+    };
+    assert_eq!(
+        read,
+        [
+            wrote("docs/w.md"),
+            wrote("a.txt"),
+            shell(Shell::Started),
+            shell(Shell::Ended)
+        ]
+    );
+    let mut failed = recorded[1].clone();
+    failed["status"] = serde_json::json!("error");
+    assert_eq!(writes(&failed), Writes::default());
+}

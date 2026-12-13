@@ -559,17 +559,13 @@ impl Shared {
         payload: &serde_json::Value,
         tool_git: ToolGit,
     ) {
-        if let Some(path) = claude_code::toolcall::written_path(payload) {
-            if !agent_facts
-                .starts
-                .iter()
-                .any(|(top, _)| Path::new(&path).starts_with(top))
-                && let Some((top, head)) = tool_git.start
-            {
-                agent_facts.starts.push((top, head));
-            }
-            agent_facts.edits.retain(|each| *each != path);
-            agent_facts.edits.push(path);
+        if let Some((top, head)) = tool_git.start
+            && !agent_facts.starts.iter().any(|(each, _)| *each == top)
+        {
+            agent_facts.starts.push((top, head));
+        }
+        for path in crate::hooks::writes(payload).paths {
+            agent_facts.record(path);
         }
         Self::own_shell_call(agent_facts, tool_git.shell);
         if claude_code::toolcall::fold(&mut agent_facts.tool_call, payload, cwd, (self.clock)())
