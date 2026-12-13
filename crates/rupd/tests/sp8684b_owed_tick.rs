@@ -1,4 +1,3 @@
-//! SP8684b: a drain tick reads only what this Daemon owes. OC8711e: a file event names its Extension.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::alloc::System;
@@ -13,7 +12,6 @@ use tokio::net::UnixListener;
 #[global_allocator]
 static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
-/// The owner's moved Spool: 10,000 items of other Projects, 300 MB (sparse), none of them readable.
 fn others(root: &std::path::Path) {
     for project in 0..100 {
         let queue = rpc::spool::queue(root, &std::path::PathBuf::from(format!("/p{project}.sock")));
@@ -66,13 +64,11 @@ async fn sp8684b_a_tick_reads_none_of_another_projects_items() {
     let queue = mine(&root, &socket);
     daemon(&socket);
 
-    // The pass lists only its own two items and applies both, whatever the other queues hold.
     let owed = rpc::spool::pending(&queue).unwrap();
     assert_eq!(owed.len(), 2);
     assert_eq!(rupd::drain::drain_once(&root, &socket).await, 2);
     assert!(rpc::spool::pending(&queue).unwrap().is_empty());
-    // An empty own queue: a tick lists no item and starts no worker.
-    let (mut workers, mut retry) = (HashMap::new(), HashMap::new());
+    let (mut workers, mut retry) = (HashMap::new(), rupd::drain::Backoff::default());
     rupd::drain::tick(&queue, &socket, &mut workers, &mut retry).await;
     assert!(workers.is_empty());
 }
@@ -85,11 +81,11 @@ async fn sp8684b_a_tick_allocates_under_1mb() {
     let queue = mine(&root, &socket);
     daemon(&socket);
 
-    let (mut workers, mut retry) = (HashMap::new(), HashMap::new());
+    let (mut workers, mut retry) = (HashMap::new(), rupd::drain::Backoff::default());
     let region = Region::new(ALLOCATOR);
     rupd::drain::tick(&queue, &socket, &mut workers, &mut retry).await;
     for (_, worker) in workers.drain() {
-        assert!(worker.await.unwrap());
+        assert!(worker.await.unwrap().1);
     }
     let stats = region.change();
     assert!(

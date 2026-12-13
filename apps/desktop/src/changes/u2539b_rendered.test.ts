@@ -87,12 +87,10 @@ it.each(["tree-40", "agents-10", "tabs-8", "empty-project", "resources"])("u2539
         await capture(lane, "tree-40-todo-drawer");
         await browser("press", "Escape");
         await until("!!document.querySelector('.drawer[data-open=false]')");
-        // U3721a: with a Todo selected `⌘K` then `B` opens it again, so the Bench closes by its head's Close button.
         await evaluate("document.querySelector('.shelf [aria-label=\"Close the Bench\"]').click() ?? true");
         await until("document.querySelector('.window').dataset.shelf === 'closed'");
       }
 
-      // U4274b: the Rail and Terminal bar are primary navigation and stay mounted; secondary surfaces open on request.
       if (lane === "head") {
         expect(await evaluate("document.querySelectorAll('.todos-tab, .resource-value, .ask-rows').length")).toBe(0);
         await evaluate("window.__fake.app.projects().then(list => window.dispatchEvent(new CustomEvent('open-project-page', {detail:{path: JSON.parse(localStorage.getItem('roundup:open-tab') ?? 'null') ?? list.at(-1).path,command:'view:workstreams'}})))");
@@ -111,7 +109,6 @@ it.each(["tree-40", "agents-10", "tabs-8", "empty-project", "resources"])("u2539
           return node.id;
         })()`);
 
-        // U7205c: hover overlays a row's end with its controls, so the click lands on the row's start (its state glyph), not its centre.
         await browser("click", `.rail-row[data-id="${selected}"] .row-state`);
         await until("!!document.querySelector('.app-toasts [role=alert]')");
         await capture(lane, "tree-40-failed-read");
@@ -123,7 +120,6 @@ it.each(["tree-40", "agents-10", "tabs-8", "empty-project", "resources"])("u2539
 
       for (const count of [0, 1, 500]) {
         await evaluate(`window.__fake.app.handlers['agent.ownedChanges'] = () => ({groups: ${count === 0 ? "[]" : `[{repo: '/p/worktree-agent', branch: 'roundup/' + 'long-branch-'.repeat(20), base: 'main', files: Array.from({length:${count}}, (_, n) => ({path:'folder/' + 'p'.repeat(120) + n + '.ts', status:'modified', line:1, counts:{added:1, removed:0}}))}]`}})`);
-        // An Agent's idle status reads what it owns again, including the empty→nonempty case.
         await evaluate("window.__fake.setStatus('worktree-agent', 'idle', 'ready')");
         await browser("click", '.rail-row[data-id="worktree-agent"] .row-state');
 
@@ -131,7 +127,7 @@ it.each(["tree-40", "agents-10", "tabs-8", "empty-project", "resources"])("u2539
           await until(`!document.querySelector('${icon}')`);
           await capture(lane, "changes-0");
         } else {
-          await until(`document.querySelector('${icon} .changes-count')?.textContent === '${count}'`);
+          await until(`document.querySelector('${icon} ')?.getAttribute('aria-label')?.startsWith('${count} changed')`);
           await browser("click", icon);
           await until("!!document.querySelector('.changes-view .changes-side .changes-tree [data-row]')");
           await capture(lane, `changes-${count}`);

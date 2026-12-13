@@ -1,8 +1,9 @@
 use super::*;
 use crate::codex::launch::{Request, hook_hash, launch_with};
-use crate::{AgentAdapter, Folded, Observation};
+use crate::{AgentAdapter, Folded, Observation, Role, brief};
 use contracts::{Kind, Status};
 use rpc::code;
+use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
@@ -196,6 +197,8 @@ struct Fixture {
     cwd: PathBuf,
     rup: PathBuf,
     bin: PathBuf,
+    data: PathBuf,
+    home: PathBuf,
 }
 
 fn fixture() -> Fixture {
@@ -208,17 +211,25 @@ fn fixture() -> Fixture {
         std::fs::write(file, "#!/bin/sh\n").unwrap();
         std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
+    let home = root.join("codex-home");
+    for name in ["hope", "hunch", "hold"] {
+        std::fs::create_dir_all(home.join("plugins/cache/moo-md").join(name).join("1.0.0"))
+            .unwrap();
+    }
     Fixture {
         _tmp: tmp,
         cwd,
         rup,
         bin,
+        data: root.join("data"),
+        home,
     }
 }
 
 impl Fixture {
     fn request(&self) -> Request<'_> {
         Request {
+            data: &self.data,
             id: "7",
             attempt: "3",
             cwd: &self.cwd,
@@ -226,6 +237,7 @@ impl Fixture {
             model: None,
             effort: None,
             mcp: false,
+            role: Role::Agent,
             rup: &self.rup,
             resume: false,
             machine: None,
@@ -233,11 +245,11 @@ impl Fixture {
     }
 
     fn var(&self) -> impl Fn(&str) -> Option<OsString> + use<> {
-        let bin = self.bin.clone();
+        let (bin, home) = (self.bin.clone(), self.home.clone());
         move |name| match name {
             "ROUNDUP_CODEX_BIN" => Some(bin.clone().into()),
             "PATH" => Some("/usr/bin".into()),
-            "CODEX_HOME" => Some("/home/user/.codex".into()),
+            "CODEX_HOME" => Some(home.clone().into()),
             _ => None,
         }
     }
@@ -256,11 +268,12 @@ fn ca2_a_start_carries_its_cwd_agent_id_and_path() {
         ]
     );
     assert_eq!(argv[3], "--no-daemon");
-    assert_eq!(argv.len(), 8);
-    assert_eq!(argv[4], "-c");
-    assert!(argv[5].starts_with("hooks.UserPromptSubmit="));
+    assert_eq!(argv.len(), 10);
+    assert!(argv[5].starts_with("developer_instructions="));
     assert_eq!(argv[6], "-c");
-    assert!(argv[7].starts_with("hooks.state="));
+    assert!(argv[7].starts_with("hooks.UserPromptSubmit="));
+    assert_eq!(argv[8], "-c");
+    assert!(argv[9].starts_with("hooks.state="));
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
     assert_eq!(env["ROUNDUP_ATTEMPT"], "3");
     assert_eq!(
@@ -459,7 +472,6 @@ fn a9254b_launch_wires_user_prompt_submit_hook_and_attempt() {
     assert_eq!(env["ROUNDUP_ATTEMPT"], "9");
     assert!(!env.contains_key("CODEX_HOME"));
 
-    // Codex runs a hook only when its hash is trusted: the launch trusts exactly this one.
     let trust = argv
         .iter()
         .find(|arg| arg.starts_with("hooks.state="))
@@ -520,7 +532,6 @@ fn a9254b_codex_hook_reads_only_user_prompt_submit_and_cuts_extra_fields() {
             .is_none()
     );
 
-    // CA3: the recorded Signal still folds no Status or Kind change.
     let (mut adapter, _) = fold();
     adapter.observe(Observation::Program {
         status: status(Kind::Idle),
@@ -531,5 +542,100 @@ fn a9254b_codex_hook_reads_only_user_prompt_submit_and_cuts_extra_fields() {
             .observe(Observation::Signal(payload))
             .changed
             .is_none()
+    );
+}
+
+fn root_text(fx: &Fixture) -> String {
+    fx.data
+        .join("agents/7.codex/moo")
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// The `-c hooks.<event>=` values of an argv, by event (`hooks.state`, the trust, is no event).
+fn hook_settings(argv: &[String]) -> BTreeMap<&str, &str> {
+    argv.iter()
+        .filter_map(|arg| arg.strip_prefix("hooks.")?.split_once('='))
+        .filter(|(event, _)| *event != "state")
+        .collect()
+}
+
+#[test]
+fn ca2_a_start_without_moo_installed_carries_moos_hooks_once_and_discard_removes_them() {
+    let fx = fixture();
+    let empty = fx.data.join("no-codex-home");
+    let var = |name: &str| {
+        (name == "CODEX_HOME")
+            .then(|| empty.clone().into())
+            .or_else(|| fx.var()(name))
+    };
+    let (argv, env) = launch_with(var, &fx.request()).unwrap();
+    assert_eq!(env["ROUNDUP_MOO_ROOT"], root_text(&fx));
+    let hooks = hook_settings(&argv);
+    assert_eq!(
+        hooks.keys().copied().collect::<Vec<_>>(),
+        ["SessionStart", "Stop", "UserPromptSubmit"]
+    );
+    // roundup's naming hook first, then the moo plugins' own: one `-c` per event.
+    let prompt = hooks["UserPromptSubmit"];
+    assert!(prompt.find(" signal ").unwrap() < prompt.find("hooks/codex/run.sh").unwrap());
+    let root = fx.data.join("agents/7.codex/moo");
+    assert!(
+        !prompt.contains(&fx.data.display().to_string()),
+        "hook text names no Agent path"
+    );
+    for name in ["hope", "hunch", "hold"] {
+        assert!(root.join(name).join("hooks/codex.json").is_file());
+        let export = format!("export PLUGIN_ROOT=\\\"$ROUNDUP_MOO_ROOT/{name}\\\"");
+        assert!(hooks["SessionStart"].contains(&export), "{name}");
+    }
+    assert!(hooks["SessionStart"].contains("hooks/codex/plain.sh"));
+    assert!(fx.data.join("agents/7.codex/data/hope").is_dir());
+    discard(&fx.data, "7").unwrap();
+    assert!(!fx.data.join("agents/7.codex").exists());
+}
+
+#[test]
+fn ca2_a_moo_plugin_installed_in_codex_gets_no_hook_from_roundup() {
+    let fx = fixture();
+    let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    assert_eq!(
+        hook_settings(&argv).keys().copied().collect::<Vec<_>>(),
+        ["UserPromptSubmit"]
+    );
+    assert!(!fx.data.join("agents/7.codex").exists());
+    std::fs::remove_dir_all(fx.home.join("plugins/cache/moo-md/hold")).unwrap();
+    let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    let hooks = hook_settings(&argv);
+    assert!(hooks["SessionStart"].contains("hooks/codex/plain.sh"));
+    assert!(!hooks["UserPromptSubmit"].contains("hope"));
+}
+
+#[test]
+fn ca2_the_launch_adds_the_brief_to_codexs_own_instructions() {
+    let fx = fixture();
+    for (role, mcp) in [(Role::Agent, false), (Role::Door, true)] {
+        let request = Request {
+            role,
+            mcp,
+            ..fx.request()
+        };
+        let (argv, _) = launch_with(fx.var(), &request).unwrap();
+        let set = argv.windows(2).find_map(|pair| {
+            (pair[0] == "-c")
+                .then(|| pair[1].strip_prefix("developer_instructions="))
+                .flatten()
+        });
+        assert_eq!(
+            set.map(|text| serde_json::from_str::<String>(text).unwrap()),
+            Some(brief::text(role, mcp)),
+            "{role:?}"
+        );
+    }
+    let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    assert!(
+        !argv
+            .iter()
+            .any(|arg| arg.contains("model_instructions_file"))
     );
 }

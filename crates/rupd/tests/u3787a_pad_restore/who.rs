@@ -1,7 +1,6 @@
 use rpc::Client;
 use serde_json::Value;
 
-/// A connection starts as the user and cannot claim to be one (EP2): the user and the identified Agent are two connections.
 pub struct Who {
     pub user: Client,
     pub agent: Client,

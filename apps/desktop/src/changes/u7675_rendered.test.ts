@@ -28,14 +28,12 @@ const TWO = [file("src/a.ts"), file("src/b.ts")];
 
 const MANY = Array.from({ length: 500 }, (_, n) => file("folder/" + "p".repeat(100) + n + ".ts"));
 
-/** What the page's fake Daemon answers: the files the Agent owns, each file's comparison (`"never"` never answers) and, for the Tree and Branch switch values, the listing expression. */
 type Served = { files: ChangedFile[]; answers?: Record<string, FileComparison | "never">; listing?: string };
 
 const READY = "!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]')";
 
 const said = (words: string) => `document.querySelector('.changes-view')?.textContent.includes(${JSON.stringify(words)})`;
 
-// U7675g: `just capture U7675g` writes each state at 1512 by 950 and at the centre's 388 px minimum, dark, over the U26 harness; the design critic judges layout and looks.
 it("u7675g_the_states_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7675g");
 
@@ -72,7 +70,6 @@ it("u7675g_the_states_are_captured_for_the_critic", async () => {
     return true;
   })()`);
 
-  /** The Agent owns `files` now: the Rail reads what it owns again, as it does when the Agent goes idle. */
   const owns = (files: ChangedFile[]) => read(`(() => {
     const files = ${JSON.stringify(files)};
 
@@ -85,7 +82,6 @@ it("u7675g_the_states_are_captured_for_the_critic", async () => {
   const shots: { name: string; checks: Checks }[] = [];
   let lane = "";
 
-  /** Waits for `ready`, then writes `<lane>-<name>.png` and its Checks. */
   const shot = async (state: string, ready: string) => {
     const name = `${lane}-${state}`;
 
@@ -99,7 +95,6 @@ it("u7675g_the_states_are_captured_for_the_critic", async () => {
     shots.push({ name, checks });
   };
 
-  /** A fresh page over `served`, the Agent named `name`, the Changes view open on its first read. */
   const opened = async (served: Served, name?: string) => {
     await browser("open", new URL("/src/changes/u2540.html", server.resolvedUrls.local[0] ?? "").href);
     await until("!!window.__fake && !!document.querySelector('.changes-icon')");
@@ -111,10 +106,9 @@ it("u7675g_the_states_are_captured_for_the_critic", async () => {
     }
 
     await owns(served.files);
-    await until(`document.querySelector('.rail-row[data-id="agent-1"] .changes-icon .changes-count')?.textContent === '${served.files.length}'`);
+    await until(`document.querySelector('.rail-row[data-id="agent-1"] .changes-icon ')?.getAttribute('aria-label')?.startsWith('${served.files.length} changed')`);
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side')");
-    // U7679c: the view opens on the Overview and reads no file; this step chooses the first module, as a user does.
     await until("!!document.querySelector('.changes-side [data-row=\"module\"]')");
     await browser("click", '.changes-side [data-row="module"]');
   };
@@ -151,12 +145,10 @@ it("u7675g_the_states_are_captured_for_the_critic", async () => {
     { run: async () => {
       await opened({ files: MANY });
       await until(READY);
-      // The 500 files are one module: unfold it, then scroll the list itself.
       await read("(() => { document.querySelector('.changes-side [data-row=\"module\"]').focus(); return true; })()");
       await browser("press", "ArrowRight");
       await read("(() => { document.querySelector('.changes-tree').scrollTop = 2400; return true; })()");
       await shot("tree-scrolled", READY);
-      // U7675c: a file leaves the list; the tree's scroll and focus stay for the critic to compare with the shot before.
       await owns(MANY.slice(1));
       await shot("tree-list-changed", said(copy.changedFiles(499)));
     } },
@@ -170,7 +162,6 @@ it("u7675g_the_states_are_captured_for_the_critic", async () => {
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side')");
 
-    // The width that leaves the view the centre's minimum: the wide window less what the view has over it.
     const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
     const lanes = [["wide", SIZE.wide], ["centre", SIZE.wide - Math.max(0, Math.floor(view) - SIZE.centre)]] as const;
 
@@ -185,6 +176,5 @@ it("u7675g_the_states_are_captured_for_the_critic", async () => {
     finally { rmSync(profile, { recursive: true, force: true }); await server.close(); }
   }
 
-  // D2, D5 and D6 hold on every state (U7675g); every capture is written before one fails the run.
   expect(shots.flatMap(each => [each.checks.D2, each.checks.D5, each.checks.D6].some(check => check.status !== "pass") ? [each.name] : [])).toEqual([]);
 }, 540_000);

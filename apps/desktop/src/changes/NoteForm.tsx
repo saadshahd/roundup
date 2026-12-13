@@ -11,11 +11,9 @@ import type { LineNote, Notes, NoteFormDraft } from "./notes";
 
 type Fields = Pick<NoteFormDraft, "side" | "start" | "end" | "text"> & Extras;
 
-/** The note the field was opened on, with nothing changed. */
 const unedited = (note: LineNote, fields: Fields) => fields.text === note.text && fields.side === note.side && fields.start === String(note.start) && fields.end === String(note.end) && sameExtras(fields, extrasOf(note));
 
-/** Keyboard selection uses the same source and inclusive range as Pierre's gutter selection. */
-export const NoteForm = (props: { id: string; comparison: FileComparison; notes: Notes; selection: { side: "old" | "new"; start: number; end: number }; editing?: LineNote | undefined; recovered?: NoteFormDraft | undefined; close: () => void; /** U7677d: the field holds or loses focus, for the gutter bar. */ focus?: ((active: boolean) => void) | undefined }) => {
+export const NoteForm = (props: { id: string; comparison: FileComparison; notes: Notes; selection: { side: "old" | "new"; start: number; end: number }; editing?: LineNote | undefined; recovered?: NoteFormDraft | undefined; close: () => void; focus?: ((active: boolean) => void) | undefined }) => {
   const restored = untrack(() => props.recovered ?? props.notes.form(props.id, props.comparison, props.editing?.id));
   const comparison = restored?.comparison ?? props.editing?.comparison ?? props.comparison;
   const revision = restored?.revision ?? crypto.randomUUID();
@@ -32,7 +30,6 @@ export const NoteForm = (props: { id: string; comparison: FileComparison; notes:
   };
 
   const [fields, setFields] = createSignal(initial);
-  // rc.21 reads lag writes until flush; the retained form must carry what the last edit wrote, so `written` keeps it.
   let written = initial;
   const side = () => fields().side;
   const start = () => fields().start;
@@ -44,13 +41,10 @@ export const NoteForm = (props: { id: string; comparison: FileComparison; notes:
   const [active, setActive] = createSignal(false);
   let form: HTMLFormElement | undefined;
 
-  // The attribute is set outside the template so a focus change never re-applies the textarea's bound value over the user's input.
   createEffect(active, on => { form?.toggleAttribute("data-focused", on); });
 
-  // U7677d: the field grows with its text to 12 lines, then scrolls.
   const rows = () => Math.min(12, Math.max(2, text().split("\n").length));
 
-  // U7676c: a stored note ends its field's draft; from the Save click to the close no late select event writes the draft back.
   let closing = false;
 
   onCleanup(() => { disposed = true; props.focus?.(false); });
@@ -95,8 +89,6 @@ export const NoteForm = (props: { id: string; comparison: FileComparison; notes:
     if (closing) props.close();
   };
 
-  // U170: the Save click holds the save, so the button is busy while it runs; Enter clicks it too.
-  // U7676b: Esc keeps typed text as unfinished work; an empty or unchanged field leaves nothing behind.
   const leave = () => {
     const untouched = text().trim() === "" || (editing !== undefined && unedited(editing, fields()));
 

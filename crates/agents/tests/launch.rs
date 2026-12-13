@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use agents::claude_code::{Launcher, Role};
+use agents::{Role, claude_code::Launcher};
 use rpc::code;
 use serde_json::{Value, json};
 
@@ -433,14 +433,14 @@ fn m11_permission_for_roundup_tools_is_still_allowed() {
 fn m11_the_brief_names_how_to_load_and_the_first_turn_tools() {
     let s = setup();
     for (role, first) in [
-        (Role::Agent, "Load `agent_context` and `todo_list` together"),
+        (Role::Agent, "Call `agent_context` and `todo_list` together"),
         (
             Role::Door,
-            "Load `agent_context`, `message_list` and `agent_digest` together",
+            "Call `agent_context`, `message_list` and `agent_digest` together",
         ),
     ] {
         let text = brief(&s, "7", role);
-        assert!(text.contains("`ToolSearch`") && text.contains("select:mcp__roundup__<name>"));
+        assert!(text.contains("load every one you need in one search"));
         assert!(text.contains(first), "{first}");
     }
 }

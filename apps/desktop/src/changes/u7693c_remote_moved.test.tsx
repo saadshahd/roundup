@@ -18,7 +18,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A call the test answers by hand, when it chooses. */
 const deferred = <T,>() => {
   let resolve!: (value: T) => void;
   let reject!: (error: Error) => void;
@@ -27,7 +26,6 @@ const deferred = <T,>() => {
   return { promise, resolve, reject };
 };
 
-/** The view open on Agent `a` over a fake App whose two new methods answer as the test says. */
 const open = async (remote: () => Promise<RemoteMain>, fetch: () => Promise<FetchedMain> = () => Promise.resolve({ commits: 0 })) => {
   const mounted = await mountControl();
 
@@ -46,19 +44,16 @@ it("u7693c_opening_reads_once_waits_for_no_key_and_a_late_answer_never_crosses_a
   const mounted = await open(() => first.promise);
 
   await waitFor(() => expect(mounted.calls("agent.remoteMain")).toBe(1));
-  // The read is still pending, and a key moves on.
   const shown = () => document.querySelector(".diff-path")?.textContent;
   const was = shown();
 
   const region = screen.getByRole("region", { name: copy.changes });
 
-  // J steps to the next file, K to the previous: one of them has a file to move to.
   fireEvent.keyDown(region, { key: "j" });
   await new Promise(resolve => setTimeout(resolve, 50));
 
   if (shown() === was) fireEvent.keyDown(region, { key: "k" });
   await waitFor(() => expect(shown()).not.toBe(was));
-  // The view for another Agent reads for itself; the first Agent's late answer never shows there.
   const second = deferred<RemoteMain>();
 
   mounted.app.handlers["agent.remoteMain"] = () => second.promise;
@@ -79,7 +74,6 @@ it("u8333c_the_remote_line_shows_for_moved_fetching_and_failed_only", async () =
   const fetch = deferred<FetchedMain>();
   const mounted = await open(() => read.promise, () => fetch.promise);
 
-  // Checking: no line, and the Fetch button is not there yet.
   expect(screen.queryByLabelText(copy.checkingRemote)).toBeNull();
   expect(screen.queryByRole("button", { name: copy.fetch })).toBeNull();
   read.resolve({ kind: "moved" });
@@ -94,7 +88,6 @@ it("u8333c_the_remote_line_shows_for_moved_fetching_and_failed_only", async () =
   expect(mounted.calls("agent.fetchRemoteMain")).toBe(1);
   cleanup();
 
-  // Failed: the cause in full and Retry; the other states (current, none) show no line.
   await open(() => Promise.reject(new RpcError(-32603, "remote_unreachable: ssh: Could not resolve hostname origin.example")));
   await screen.findByLabelText("ssh: Could not resolve hostname origin.example", { exact: false });
   screen.getByRole("button", { name: copy.retry });
@@ -113,7 +106,6 @@ it("u8333c_the_remote_line_shows_for_moved_fetching_and_failed_only", async () =
 
 it("u7693c_a_failed_read_shows_its_cause_and_retry_repeats_the_call_that_failed", async () => {
   let reachable = false;
-  // The connection retries a failed read by itself, so the remote fails every time until the test lets it answer.
   const mounted = await open(() => reachable ? Promise.resolve({ kind: "moved" }) : Promise.reject(new RpcError(-32603, "remote_unreachable: ssh: Could not resolve hostname origin.example")));
 
   await screen.findByLabelText(copy.remoteUnreachable, { exact: false });
@@ -132,7 +124,6 @@ it("u7693c_only_the_click_fetches_and_opening_reads_once", async () => {
 
   await screen.findByLabelText(copy.remoteMoved);
   vi.useFakeTimers();
-  // A key, an Agent's write refresh and ten minutes of timers fetch nothing and read nothing again.
   fireEvent.keyDown(screen.getByRole("region", { name: copy.changes }), { key: "j" });
   await mounted.connected.owned.refresh("a");
   await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
@@ -161,7 +152,6 @@ it("u7693c_fetch_is_reachable_by_tab", async () => {
   await screen.findByLabelText(copy.remoteMoved);
   const user = userEvent.setup();
 
-  // CVF1b: Fetch sits in the diff's first row, after the list, whose Tab enters the diff; Shift+Tab from the diff walks back through that row.
   const diff = document.querySelector<HTMLElement>(".module-scroll");
 
   expect(diff).not.toBeNull();

@@ -1,5 +1,3 @@
-//! HU9: an Extension's settings are Project settings. Each Extension is a real `node` child of a
-//! real `rupd`, two Projects share one Extensions folder; no `claude`, network or GitHub.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -35,9 +33,6 @@ fn manifest_settings() -> Value {
     ])
 }
 
-/// A folder declaring the settings and `uses`; its module writes what `$.settings.get()` returned
-/// to `settings.json`, and `hello.json` with the `hello` it was sent, and lists the action
-/// `probe.<folder>`.
 fn write_ext(extensions: &Path, folder: &str, uses: &[&str]) {
     let dir = extensions.join(folder);
     std::fs::create_dir_all(&dir).unwrap();
@@ -87,7 +82,6 @@ impl Home {
         }
     }
 
-    /// A `rupd` on its own Project and data folder, with this Home's Extensions.
     fn project(&self, name: &str) -> Project {
         let project = self.base.join(name);
         let data = self.base.join(format!("data-{name}"));
@@ -123,7 +117,6 @@ impl Home {
         self.extensions.join(folder).join(file)
     }
 
-    /// The JSON `file` of `folder` once it holds something satisfying `ready`.
     async fn written(&self, folder: &str, file: &str, ready: impl Fn(&Value) -> bool) -> Value {
         let path = self.file(folder, file);
         let mut tick = tokio::time::interval(Duration::from_millis(50));
@@ -166,7 +159,6 @@ impl Project {
             .unwrap()
     }
 
-    /// `dir` once this Daemon's first scan has loaded it; its calls before that find no Extension.
     async fn loaded(&self, dir: &str) {
         let mut tick = tokio::time::interval(Duration::from_millis(50));
         for _ in 0..400 {
@@ -299,7 +291,6 @@ async fn hu9_settings_are_stored_per_project_per_extension() {
     }
     assert_eq!(value_of(&a.settings("one").await, "many"), 5);
 
-    // An Agent's connection is not attested: it sets nothing and turns nothing on.
     let agent = a.user().await;
     let refused = agent
         .request(
@@ -323,7 +314,6 @@ async fn hu9_settings_are_stored_per_project_per_extension() {
 async fn hu9_the_extension_reads_its_settings() {
     let home = Home::new(&[("one", &[])]);
     let a = home.project("a");
-    // Off, it does not run; on, `$.settings.get()` answers the defaults, then what the user set.
     assert!(!home.file("one", "settings.json").exists());
     a.set_on("one", true).await;
     let seen = home
@@ -333,7 +323,6 @@ async fn hu9_the_extension_reads_its_settings() {
 
     a.set("one", "many", json!(7)).await.unwrap();
     a.set("one", "alpha", json!(true)).await.unwrap();
-    // Reads at register: a reload sees the values.
     a.set_on("one", false).await;
     a.set_on("one", true).await;
     let seen = home
@@ -342,7 +331,6 @@ async fn hu9_the_extension_reads_its_settings() {
     assert_eq!(seen, json!({"alpha": true, "many": 7, "where": "mac"}));
 }
 
-/// `extension.capabilities` of `project` until `ready` holds for `dir`.
 async fn capabilities_of(project: &Project, dir: &str, ready: impl Fn(&Value) -> bool) -> Value {
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     for _ in 0..400 {
@@ -370,13 +358,11 @@ async fn capabilities_of(project: &Project, dir: &str, ready: impl Fn(&Value) ->
 async fn hu9_the_first_turn_on_asks_the_approval_once() {
     let home = Home::new(&[("one", &["panel"])]);
     let a = home.project("a");
-    // Already running when `a` turns it on: it must find the approval without a restart.
     let b = home.project("b");
     let before = capabilities_of(&b, "one", |_| true).await;
     assert_eq!(before["waiting"], json!(["panel"]));
     assert_eq!(before["switch"], true);
 
-    // Turning on is the approval: no pop-up, the set is recorded and the Extension starts granted.
     assert_eq!(a.set_on("one", true).await, json!({"waiting": []}));
     home.written("one", "hello.json", |hello| {
         hello["granted"] == json!(["panel"])
@@ -384,7 +370,6 @@ async fn hu9_the_first_turn_on_asks_the_approval_once() {
     .await;
     assert_eq!(a.set_on("one", true).await, json!({"waiting": []}));
 
-    // A Project started before it, turning the same folder, name and set on, asks nothing.
     let seen = capabilities_of(&b, "one", |row| row["granted"] == json!(["panel"])).await;
     assert_eq!(seen["waiting"], json!([]));
     assert_eq!(b.set_on("one", true).await, json!({"waiting": []}));
@@ -436,7 +421,6 @@ async fn hu9_an_extension_shows_only_where_it_is_on() {
     assert!(a.has_mode_node("one").await);
     assert_eq!(a.listed_actions().await, ["probe.one"]);
 
-    // Project b never turned it on: no node, no action, and its process never started there.
     tokio::time::sleep(Duration::from_millis(500)).await;
     assert!(!b.has_mode_node("one").await);
     assert!(b.listed_actions().await.is_empty());

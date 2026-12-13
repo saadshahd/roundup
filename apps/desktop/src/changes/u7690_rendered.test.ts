@@ -38,7 +38,6 @@ const BODY = "Rename this once the callers agree";
 
 const REPLACEMENT = "const first = renamedOnceTheCallersAgree(withAVeryLongArgumentList, andAnotherLongArgument, andYetAnotherArgument);";
 
-// U7690d: `just capture U7690d` writes each state at 1512 by 950, App dark, over the U26 harness; the design critic judges layout and looks.
 it("u7690d_the_notes_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7690d");
 
@@ -77,7 +76,6 @@ it("u7690d_the_notes_are_captured_for_the_critic", async () => {
 
   const shots: { name: string; checks: Checks }[] = [];
 
-  /** Waits for `ready`, then writes `<name>.png` and its Checks. */
   const shot = async (name: string, ready: string) => {
     await until(ready);
     mkdirSync(directory, { recursive: true });
@@ -92,7 +90,6 @@ it("u7690d_the_notes_are_captured_for_the_critic", async () => {
     shots.push({ name, checks });
   };
 
-  /** A fresh page of the harness (`query` after its path), the Changes view open on its first file. */
   const opened = async (query = "") => {
     await browser(
       "open",
@@ -103,13 +100,11 @@ it("u7690d_the_notes_are_captured_for_the_critic", async () => {
     );
     await until("!!window.__fake && !!document.querySelector('.changes-icon')");
     await browser("click", ".changes-icon");
-    // U7679c: the view opens on the Overview and reads no file; this step chooses the first module, as a user does.
     await until("!!document.querySelector('.changes-side [data-row=\"module\"]')");
     await browser("click", '.changes-side [data-row="module"]');
     await until(READY);
   };
 
-  /** U7676b: N on the focused diff starts a note at the selection. */
   const startNote = async () => {
     await read(FOCUS_DIFF);
     await browser("press", "n");
@@ -119,7 +114,6 @@ it("u7690d_the_notes_are_captured_for_the_critic", async () => {
   const write = (text: string) =>
     browser("find", "label", "Note", "fill", text);
 
-  /** Sends the batch, rewrites the opened file so its notes read Outdated, adds an unsent note, and opens the list. */
   const sentAndOutdated = async () => {
     await read(SEND);
     await until(noteIn("sent"));
@@ -133,7 +127,6 @@ it("u7690d_the_notes_are_captured_for_the_critic", async () => {
     await browser("press", "g");
   };
 
-  /** U7690d: each label, a replacement in the composer and saved, and the jump list, App dark. */
   const states = async () => {
     await browser("set", "media", "dark");
 
@@ -183,7 +176,6 @@ it("u7690d_the_notes_are_captured_for_the_critic", async () => {
     }
   }
 
-  // D2, D5 and D6 hold on every state (U7690d); every capture is written before one fails the run.
   expect(
     shots.flatMap((each) =>
       [each.checks.D2, each.checks.D5, each.checks.D6].some(

@@ -22,7 +22,6 @@ const file = (path: string, over: Partial<ChangedFile> = {}): ChangedFile => ({ 
 
 const text = (revision: string, body: string) => ({ kind: "text", revision, text: body }) as const;
 
-/** Sixty lines with a function every twenty and a change at lines 5 and 45, so the diff holds two hunks that each name their function. */
 const body = (tag: string) => Array.from({ length: 60 }, (_, n) => n % 20 === 0 ? "function part" + n + "() {" : "  const value" + n + " = " + n + (n === 5 || n === 45 ? tag : "") + ";").join("\n") + "\n";
 
 const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", status: "modified", old: text("o", body("")), new: text("n", body(" + 1")) };
@@ -31,13 +30,10 @@ const BINARY: Partial<FileComparison> = { old: { kind: "binary", revision: "o" }
 
 const NAMES = Array.from({ length: 14 }, (_, n) => `pkg-${String(n).padStart(2, "0")}`);
 
-// Fourteen modules, one with no counts, and a row for each kind of noise.
 const FOURTEEN = [...NAMES.flatMap((name, n) => [file(`${name}/src/a.ts`, n === 13 ? { counts: null } : {}), file(`${name}/src/b.test.ts`)]), file("yarn.lock", { counts: null }), file("api/generated/g.ts")];
 
-// The dense fixture: 500 files under one folder, each path 120 characters.
 const DENSE = Array.from({ length: 500 }, (_, n) => file(`folder/${"p".repeat(107)}${String(n).padStart(3, "0")}.ts`));
 
-/** What the page's fake Daemon answers: the files the Agent owns, and each file's comparison: COMPARISON at the file's path, less what `special` overrides for it. */
 type Served = { files: ChangedFile[]; special?: Record<string, Partial<FileComparison>> };
 
 const READY = "!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]')";
@@ -50,7 +46,6 @@ const LIST_END = "(() => { document.querySelector('.changes-tree').scrollTop = 1
 
 const NOISE = "document.querySelectorAll('.changes-side [data-row=\"noise\"]')";
 
-// U7678e: `just capture U7678e` writes each state at 1512 by 950 and at the centre's 388 px minimum, dark, over the U26 harness; the design critic judges layout and looks.
 it("u7678e_the_modules_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7678e");
 
@@ -83,7 +78,6 @@ it("u7678e_the_modules_are_captured_for_the_critic", async () => {
     return true;
   })()`);
 
-  /** The Agent owns `files` now: the Rail reads what it owns again, as it does when the Agent goes idle. */
   const owns = (files: ChangedFile[]) => read(`(() => {
     const files = ${JSON.stringify(files)};
 
@@ -96,7 +90,6 @@ it("u7678e_the_modules_are_captured_for_the_critic", async () => {
   const shots: { name: string; checks: Checks }[] = [];
   let lane = "";
 
-  /** Waits for `ready`, then writes `<lane>-<name>.png` and its Checks. */
   const shot = async (state: string, ready: string) => {
     const name = `${lane}-${state}`;
 
@@ -110,16 +103,14 @@ it("u7678e_the_modules_are_captured_for_the_critic", async () => {
     shots.push({ name, checks });
   };
 
-  /** A fresh page over `served`, the Changes view open on its first module. */
   const opened = async (served: Served) => {
     await browser("open", new URL("/src/changes/u2540.html", server.resolvedUrls.local[0] ?? "").href);
     await until("!!window.__fake && !!document.querySelector('.changes-icon')");
     await serve(served);
     await owns(served.files);
-    await until(`document.querySelector('.rail-row[data-id="agent-1"] .changes-icon .changes-count')?.textContent === '${served.files.length}'`);
+    await until(`document.querySelector('.rail-row[data-id="agent-1"] .changes-icon ')?.getAttribute('aria-label')?.startsWith('${served.files.length} changed')`);
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side')");
-    // U7679c: the view opens on the Overview and reads no file; this step chooses the first module, as a user does.
     await until("!!document.querySelector('.changes-side [data-row=\"module\"]')");
     await browser("click", '.changes-side [data-row="module"]');
   };
@@ -153,7 +144,6 @@ it("u7678e_the_modules_are_captured_for_the_critic", async () => {
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side')");
 
-    // The width that leaves the view the centre's minimum: the wide window less what the view has over it.
     const view = await read<number>("document.querySelector('.changes-view').getBoundingClientRect().width");
     const lanes = [["wide", SIZE.wide], ["centre", SIZE.wide - Math.max(0, Math.floor(view) - SIZE.centre)]] as const;
 
@@ -168,6 +158,5 @@ it("u7678e_the_modules_are_captured_for_the_critic", async () => {
     finally { rmSync(profile, { recursive: true, force: true }); await server.close(); }
   }
 
-  // D2, D5 and D6 hold on every state (U7678e); every capture is written before one fails the run.
   expect(shots.flatMap(each => [each.checks.D2, each.checks.D5, each.checks.D6].some(check => check.status !== "pass") ? [each.name] : [])).toEqual([]);
 }, 540_000);

@@ -1,6 +1,5 @@
 use super::*;
 
-/// One fake Agent of A3564c, with the files its own `claude` keeps.
 struct Peer {
     id: String,
     terminal: Value,
@@ -21,7 +20,6 @@ impl Peer {
         std::fs::metadata(self.dir.join("typed.bin")).map_or(0, |m| m.len() as usize)
     }
 
-    /// Its transcript records `id` the way Claude Code does, then it signals.
     async fn record(&self, run: &Run, id: u32) {
         use std::io::Write;
         let transcript = self.dir.join("transcript.jsonl");
@@ -81,8 +79,6 @@ async fn ready_peer(run: &Run, node: Value) -> Peer {
         .request("daemon.identify", json!({"actor":{"kind":"agent","id":id}}))
         .await
         .unwrap();
-    // The fake `claude` starts no `rup mcp`, so it never calls `agent.channelUp` (E6) and the Daemon
-    // keeps a Door's Messages back for the 15 s deadline, as long as `BOUND`; call it as `rup mcp` does.
     client
         .request("agent.channelUp", json!({"id":id}))
         .await
@@ -96,14 +92,12 @@ async fn ready_peer(run: &Run, node: Value) -> Peer {
     }
 }
 
-// A3564c: a question and its reply are ordinary Messages through each Agent's inbox.
 #[tokio::test]
 async fn a3564c_two_agents_exchange_a_question_and_reply_without_a_view() {
     let mut run = Run::open(1, false).await;
     std::fs::write(run.dir.path().join("per-agent"), "").unwrap();
     let asker = peer(&run, "asker").await;
     let answerer = peer(&run, "answerer").await;
-    // The Daemon types each Agent's start-up context first; count from where that ends.
     let settled = (asker.typed(), answerer.typed());
     let _ = run.seen().await;
 
@@ -166,7 +160,6 @@ async fn a3564c_two_agents_exchange_a_question_and_reply_without_a_view() {
     })
     .await;
 
-    // Idle edges replay on both Agents: nothing is forwarded, passed up or sent to the user.
     for peer in [&asker, &answerer] {
         for _ in 0..3 {
             for event in ["PreToolUse", "Stop"] {
@@ -204,7 +197,6 @@ async fn a3564c_two_agents_exchange_a_question_and_reply_without_a_view() {
 }
 
 impl Peer {
-    /// Claude Code shows its native prompt for `tool`: the `PermissionRequest` hook fires.
     async fn prompts(&self, run: &Run, tool: &str) {
         run.user
             .request(
@@ -245,8 +237,6 @@ async fn waiting_peer(tool: &str) -> (Run, Peer, usize) {
     (run, peer, settled)
 }
 
-// A3564a: the Agent that asks natively keeps its question in its own Terminal; roundup types
-// nothing, and the user's typing reaches it.
 #[tokio::test]
 async fn a3564a_native_question_uses_only_the_requesting_terminal() {
     native_question_answer(false).await;
@@ -293,13 +283,11 @@ async fn native_question_answer(quiet: bool) {
             .is_empty(),
         "a question record or Message exists"
     );
-    // The user answers with the vendor control; the answer reaches only that Terminal.
     peer.write(&run.user, "1").await.unwrap();
     until("the answer reaches the Terminal", async || {
         (peer.typed() > typed).then_some(())
     })
     .await;
-    // The vendor continues: the next ordinary observation leaves needs-you with no record.
     run.user
         .request(
             "agent.signal",
@@ -318,8 +306,6 @@ async fn native_question_answer(quiet: bool) {
     .await;
 }
 
-// A3564a: while a native prompt waits, an Agent's write is refused with zero bytes; the user's
-// reaches the Terminal.
 #[tokio::test]
 async fn a3564a_native_prompt_accepts_only_user_input() {
     let (run, peer, typed) = waiting_peer("Bash").await;
@@ -381,8 +367,6 @@ async fn signal(run: &Run, peer: &Peer, payload: Value) {
 
 async fn receive(run: &Run, peer: &Peer, id: u32) -> String {
     let content = until("inbox Message", async || {
-        // TS1: a Message the Daemon holds for a busy Agent is written once its turn ends, and the
-        // delivery of an earlier one starts a turn; end it as Claude Code does, until this one lands.
         signal(run, peer, json!({"hook_event_name":"Stop"})).await;
         peer.entries().into_iter().find(|e| {
             e["msg_id"] == format!("00000000-0000-4000-8000-{id:012x}")
@@ -402,14 +386,12 @@ async fn receive(run: &Run, peer: &Peer, id: u32) -> String {
 
 async fn native_requests(run: &mut Run, lead: &Peer, child: &Peer) -> usize {
     let mut count = 0;
-    // All actions have completed; drain their events, bounding absence of another native request.
     while let Ok(Some(event)) =
         tokio::time::timeout(Duration::from_millis(300), run.watcher.next_event()).await
     {
         if let EventData::AgentStatus(status) = event.data
             && status.status.kind == contracts::Kind::NeedsYou
         {
-            // A7180: a stop that asks in text shows `needs-you`; a native question is still refused.
             assert!(
                 status.id != child.id
                     || agents::stop_asks(status.status.kind, &status.status.label),
@@ -545,11 +527,8 @@ async fn a5482c_plain_text_question_reaches_the_lead_and_gets_an_inbox_answer() 
         ),
         "Publishing is complete".to_owned(),
     ] {
-        // Each completion case has its own B22 window; this observes A5482c, not the push cap.
         let (mut run, lead, child) = family().await;
         let typed = (lead.typed(), child.typed());
-        // The fake `claude` ends the turn itself once it takes the Message: its tool use, its text on
-        // the Terminal and its Stop carrying `last_assistant_message`, in that order from one source.
         std::fs::write(child.dir.join("final-reply.txt"), &text).unwrap();
         run.user
             .request(
@@ -558,10 +537,6 @@ async fn a5482c_plain_text_question_reaches_the_lead_and_gets_an_inbox_answer() 
             )
             .await
             .unwrap();
-        // DTC2: the child's Digest is quiet; each Message the lead takes offers to carry it out.
-        // DTC4 folds the Digest `message.list` shows into a later one, and B50(d) cuts an inbox entry at
-        // 200 bytes in all, so a Rollup's header leaves `last` 22 bytes fewer than a lone Digest's: wait
-        // for the lead's inbox to take the entry holding the head of the text, whichever Digest id carries it.
         let marker = format!("last: {}", &text[..text.len().min(40)]);
         let entry = until("final text Digest", async || {
             run.user
@@ -593,7 +568,6 @@ async fn a5482c_plain_text_question_reaches_the_lead_and_gets_an_inbox_answer() 
             .unwrap();
         assert_eq!(digest["kind"], "note");
         let body = digest["body"].as_str().unwrap();
-        // A7180: a final text that asks makes the child `needs-you`; a report leaves it idle.
         let status = if text == "Publishing is complete" {
             "builder is idle"
         } else {
@@ -683,8 +657,6 @@ impl Peer {
     }
 }
 
-// U8030b: a Message to an Agent with an open question leaves it `needs-you` in every reader: the
-// Rail, its Door's Digest and the notes its Door takes; the user's answer moves it on.
 #[tokio::test]
 async fn u8030b_an_agent_with_an_open_question_that_receives_a_message_stays_needs_you_in_every_reader()
  {
@@ -765,10 +737,6 @@ async fn u8030b_an_agent_with_an_open_question_that_receives_a_message_stays_nee
     assert_ne!(digest, "needs-you");
 }
 
-// U8030c: every wait kind survives every other event of U8030a, through the Daemon: Signals,
-// a Message and a Todo here; the Observation kinds that no RPC reaches (titles, ticks, delivery,
-// process snapshots, the stop check answer, the program report) are the cells of `u8030a_` in
-// `crates/agents/tests/scenarios/u8030.rs`.
 #[tokio::test]
 async fn u8030c_every_wait_kind_survives_every_event_kind() {
     let run = Run::open(1, false).await;
@@ -822,9 +790,6 @@ async fn u8030c_every_wait_kind_survives_every_event_kind() {
     }
 }
 
-// RQ5: the recorded REPL question (RQ1's fixture) through the real Daemon: the Rail and the
-// Door's Digest read `needs-you` with the question's text from the dialog's opening until the
-// answer, while the Agent's tool Signals keep arriving, then `working`.
 #[tokio::test]
 async fn rq5_the_daemon_shows_the_repl_question() {
     let (run, lead, child) = family().await;

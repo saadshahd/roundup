@@ -28,10 +28,8 @@ import { filesOf, isItem, isLine, reply, titleOf } from "./notes";
 import { NoteForm } from "./NoteForm";
 import type { Form, ItemNote, LineNote, Note, NoteFormDraft, Notes } from "./notes";
 
-/** U7690c, U7695c: where a jump aims: a line, or a function's `span`, whose first changed line takes the focus (`line` when it holds none). */
 export type DiffTarget = { path: string; side: "old" | "new"; line: number; span?: LineSpan };
 
-/** The lines of a line note or an unfinished form, as the batch words them. */
 const spanOf = (row: { side: "old" | "new"; start: number | string; end: number | string }) => {
   const start = Number(row.start);
   const end = Number(row.end);
@@ -39,14 +37,12 @@ const spanOf = (row: { side: "old" | "new"; start: number | string; end: number 
   return copy.selectedLines(row.side, start === end ? `${start}` : `${start}–${end}`, start === end);
 };
 
-/** What a stored row names: an item's title and kind, or a file and its lines (U7691b). */
 const target = (row: Note | Form, older?: (comparison: FileComparison) => string | null) => isItem(row)
   ? <><p class="note-path">{row.item.title}</p><p>{copy.itemMeta(row.item.kind, filesOf(row.item).length)}</p></>
   : <><p class="note-path">{row.comparison.newPath}{older?.(row.comparison)}</p><p>{spanOf(row)}</p></>;
 
 const olderComparison = (current: FileComparison | undefined, original: FileComparison) => current && current.newPath === original.newPath && (current.oldPath !== original.oldPath || current.base !== original.base || current.old.revision !== original.old.revision || current.new.revision !== original.new.revision);
 
-/** About as many notes as the batch shows without scrolling. */
 const SLICE = 5;
 
 const NotePath = (props: { path: string }) => {
@@ -55,7 +51,6 @@ const NotePath = (props: { path: string }) => {
   return <p {...cut.attrs()} class="note-path" style={{ width: "fit-content", "max-width": "100%" }}>{props.path}</p>;
 };
 
-/** The keyboard-reachable batch remains available from the tree as well as the reader. */
 export const NoteBatch = (props: { id: string; name: string; fallback?: () => void; notes: Notes; comparison?: FileComparison | undefined; readOf?: ((path: string) => FileComparison | undefined) | undefined; edit: (note: Note) => void; recover: () => void }) => {
   const state = () => props.notes.state(props.id);
 
@@ -75,7 +70,6 @@ export const NoteBatch = (props: { id: string; name: string; fallback?: () => vo
     return value.text;
   };
 
-  // U7676c, U7676d: the Sent and kept-from-restart lines stay until the user starts another note or dismisses them.
   const sentLine = () => {
     const value = state();
 
@@ -91,7 +85,6 @@ export const NoteBatch = (props: { id: string; name: string; fallback?: () => vo
 
   const older = (note: Note) => !isItem(note) && olderComparison(props.readOf ? props.readOf(note.comparison.newPath) : props.comparison, note.comparison);
 
-  // U7610b: a batch already long when the view opens mounts a slice of notes per task, so the view never waits on every note; a batch that starts short shows each note at once.
   const list = () => props.notes.list(props.id);
   const [mounted, setMounted] = createSignal(untrack(list).length > SLICE ? SLICE : Infinity);
 
@@ -153,7 +146,6 @@ export const NoteBatch = (props: { id: string; name: string; fallback?: () => vo
 };
 
 
-/** Project-local access stays available when the original Agent or Worktree is gone. */
 export const NoteRecovery = (props: { compact?: boolean | undefined; notes: Notes; available: (id: string) => boolean; name: (id: string) => string; open: boolean; onOpenChange: (open: boolean) => void }) => {
   const { app, owned } = useConnectedProject();
   const [element, setElement] = createSignal<HTMLElement>();
@@ -166,11 +158,9 @@ export const NoteRecovery = (props: { compact?: boolean | undefined; notes: Note
 
     setComparisons(new Map());
 
-    // The files compared are those of the notes kept, and the Agents still in the Rail, when the panel opens.
     for (const [id, value] of untrack(() => props.notes.entries().filter(([id]) => props.available(id) || rail.nodes.some(node => node.id === id)))) {
       const paths = new Set([...value.forms, ...value.notes, ...value.submissions.flatMap(submission => submission.notes), ...value.recovered.flatMap(record => [...record.data.forms, ...record.data.notes])].flatMap(note => isLine(note) ? [note.comparison.newPath] : []));
 
-      // U7873a, U8041b: a file is read through the group of the one owned-changes read that lists it, so an Agent with no Worktree reads as one with its own.
       const groups = owned.refresh(id).then(next => next ?? owned.read(id));
 
       for (const path of paths) void groups.then(async read => {
@@ -198,7 +188,6 @@ export const NoteRecovery = (props: { compact?: boolean | undefined; notes: Note
 
   const [editing, setEditing] = createWritableMemo<{ id: string; form: NoteFormDraft } | undefined>(previous => props.open ? previous : undefined);
 
-  // P3557c: a copy failure leaves with its record; a Daemon-side problem keeps every one.
   const revisions = createMemo(() => [...props.notes.entries().flatMap(([, value]) => [
     ...value.forms.map(form => form.revision), ...value.notes.map(note => note.revision),
     ...value.recovered.map(record => record.revision), ...value.submissions.map(submission => submission.revision),
@@ -215,7 +204,6 @@ export const NoteRecovery = (props: { compact?: boolean | undefined; notes: Note
   const clear = failures.clear;
   const close = () => { props.onOpenChange(false); setEditing(undefined); };
 
-  // U7677e: a Sent note is kept on the diff, never recovered work.
   const unsent = (notes: readonly Note[]) => notes.filter(note => note.sent === undefined);
 
   const entries = () => props.notes.entries().filter(([, value]) => value.forms.length || unsent(value.notes).length || value.submissions.length || value.recovered.length);
@@ -255,22 +243,17 @@ export const NoteRecovery = (props: { compact?: boolean | undefined; notes: Note
   </Dialog.Root>;
 };
 
-/** Recovery uses the same path, range and text presentation as live notes. */
 const RecordPreview = (props: { rows: readonly (Note | Form)[]; older?: (comparison: FileComparison) => string | null }) => <For each={props.rows} fallback={<p>{copy.unreadableNoteDraft}</p>}>{note => <div class="note-recovered-batch">{target(note, props.older)}<p class="note-text">{note.text}</p></div>}</For>;
 
 
-/** U7690c: a note in the jump list: its state, and whether its file is still in the change. */
 export type JumpRow = { note: Note; status: NoteStatus; listed: boolean };
 
-/** A note's file in file order: an item note's first file (U7691d). */
 const pathOf = (note: Note) => isItem(note) ? filesOf(note.item)[0] ?? "" : note.comparison.newPath;
 
 const rank = (note: Note) => isItem(note) ? { line: 0, start: 0, side: 0 } : { line: 1, start: note.start, side: Number(note.side === "new") };
 
-/** U7690c, U7691d: the notes of one Agent in file order: the files in path order, an item note before the line notes of its first file, then line, the old side before the new. */
 export const jumpOrder = (notes: readonly Note[]) => [...notes].sort((left, right) => (pathOf(left) < pathOf(right) ? -1 : pathOf(left) > pathOf(right) ? 1 : 0) || rank(left).line - rank(right).line || rank(left).start - rank(right).start || rank(left).side - rank(right).side || left.id - right.id);
 
-/** U7690c: every note of the Agent in one list; ui-sdk's Command owns the highlight, Up, Down and Enter, and the query only narrows it. */
 export const NoteJump = (props: { rows: readonly JumpRow[]; highlighted: number; choose: (note: Note) => void; close: () => void }) => {
   const [query, setQuery] = createSignal("");
   const [value, setValue] = createSignal<string | null>(null);
@@ -279,7 +262,6 @@ export const NoteJump = (props: { rows: readonly JumpRow[]; highlighted: number;
   const key = (row: JumpRow) => String(row.note.id);
   let input: HTMLInputElement | undefined;
 
-  // ui-sdk 0.1.0-beta.5 recurses without end when a Command unmounts in the turn it mounted while its value names a row, so the value names one only once settled.
   onSettled(() => {
     const row = props.rows[props.highlighted];
 
@@ -306,7 +288,6 @@ export const NoteJump = (props: { rows: readonly JumpRow[]; highlighted: number;
   </section>;
 };
 
-/** U7690c: G opens the list; a choice opens its file (`open`) and aims the reader at its line until `arrived`. */
 export const createJump = (deps: { id: string; notes: Notes; files: () => readonly ChangedFile[]; keys: () => { at: () => { path: string; side: "old" | "new"; line: number }; outdated: (note: LineNote) => boolean } | undefined; itemOutdated: (note: ItemNote) => boolean; section: () => HTMLElement | undefined; open: (path: string) => void }) => {
   const [jumping, setJumping] = createSignal(false);
   const [aim, setAim] = createSignal<DiffTarget>();
@@ -320,7 +301,6 @@ export const createJump = (deps: { id: string; notes: Notes; files: () => readon
 
   const rows = () => jumpOrder(deps.notes.all(deps.id)).map(note => ({ note, status: status(note), listed: filesOfNote(note).some(listed) }));
 
-  // The first note after the focused line in file order, else the first.
   const start = (list: readonly JumpRow[]) => {
     const at = deps.keys()?.at();
     const after = at === undefined ? -1 : list.findIndex(({ note }) => pathOf(note) > at.path || (pathOf(note) === at.path && !isItem(note) && (note.start > at.line || (note.start === at.line && note.side === "new" && at.side === "old"))));
@@ -328,7 +308,6 @@ export const createJump = (deps: { id: string; notes: Notes; files: () => readon
     return Math.max(after, 0);
   };
 
-  // Esc returns focus to where it was, the view when that element cannot take it; the view first, so the list's field never holds it as it leaves.
   const close = () => {
     deps.section()?.focus();
 
@@ -336,13 +315,11 @@ export const createJump = (deps: { id: string; notes: Notes; files: () => readon
     setJumping(false);
   };
 
-  // The file opens in the scroll and its diff puts the focus on the target once it is drawn.
   const aimAt = (target: DiffTarget) => {
     deps.open(target.path);
     setAim(target);
   };
 
-  // An item note opens its first file the change still lists; a line note aims the reader at its line.
   const choose = (note: Note) => {
     setJumping(false);
 

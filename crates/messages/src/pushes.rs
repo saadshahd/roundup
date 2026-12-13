@@ -1,8 +1,3 @@
-//! B22: what keeps pushed digests (B21) from flooding a Door. At most 8 go out in any
-//! 60 000 ms; the rest wait and leave as one rollup; at most 20 stay `pending`, the
-//! oldest two merging into one when a twenty-first arrives. No cap loses a count: each digest has
-//! a weight, kept in its payload, and a rollup or a merge weighs what it holds.
-
 use crate::Error;
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
@@ -19,38 +14,28 @@ use crate::{Inner, Messages, lock, pushes};
 pub(crate) const PREFIX: &str = "[digest]";
 const WINDOW_MS: i64 = 60_000;
 const PUSHES: usize = 8;
-/// How long a waiting entry the window has room for, but no send took, waits for the next pass.
 const RETRY_MS: i64 = 500;
 const OPEN_DIGESTS: usize = 20;
 const ROLLUP_CHILDREN: usize = 8;
 const ROLLUP_BYTES: usize = 4096;
 const MORE_BYTES: usize = 512;
 
-/// What was sent to each Door lately, and the changes still waiting for the window.
 #[derive(Default)]
 pub(crate) struct Ledger {
     metas: HashMap<String, Slot>,
-    /// The `push_slots` rows as last read or written, by Door, so a write that would change none
-    /// is not made.
     stored: BTreeMap<String, String>,
 }
 
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 struct Slot {
-    /// When the pushes of the last window went out, oldest first; B23: a restart starts the
-    /// window again, so it is not stored.
     #[serde(skip)]
     sent: VecDeque<i64>,
-    /// The entries of the changes kept back, oldest first.
     waiting: Vec<(String, DigestEntry, u32)>,
-    /// DTC2: every waiting entry is quiet, so no clock sends it; the Door's next turn does.
     #[serde(default)]
     all_quiet: bool,
 }
 
 impl Ledger {
-    /// The slots stored in `push_slots`, as they were when the Daemon last ran (DCL8): a change
-    /// `Seen` recorded as told and kept back here is sent after a restart, not lost.
     pub(crate) fn load(db: &rusqlite::Connection) -> Self {
         let stored: BTreeMap<String, String> = db
             .prepare("SELECT door, slot FROM push_slots")
@@ -68,10 +53,6 @@ impl Ledger {
         Self { metas, stored }
     }
 
-    /// Writes each slot through, and drops the rows of those that are gone; a write that would
-    /// leave every row as it is, and replaces no `push_intents` row, makes no transaction. A
-    /// refused write is returned and leaves the stored rows as they were (DCL10a).
-    /// `queued` names the Door and child whose `push_intents` row this write replaces (DCL4).
     fn save(&mut self, store: &Mutex<Store>, queued: Option<(&str, &str)>) -> rusqlite::Result<()> {
         let rows = self
             .metas
@@ -105,7 +86,6 @@ impl Ledger {
         Ok(())
     }
 
-    /// `save`, logging a refused write; the entries stay waiting in memory.
     fn persist(&mut self, store: &Mutex<Store>, queued: Option<(&str, &str)>) {
         if let Err(err) = self.save(store, queued) {
             crate::log_failure("push ledger", &err.to_string());
@@ -137,28 +117,24 @@ impl Slot {
     }
 }
 
-/// B6506: what a stored Message is, typed once where it enters and kept in `messages.payload`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum Payload {
     #[default]
     Note,
-    /// A pushed digest: the entries its body lists, and the changes it stands for (B22(c)).
     Digest {
         entries: Vec<DigestEntry>,
         stands_for: u32,
     },
-    /// A firing (B42): the Agents it names, in the order named.
-    Wake { ids: Vec<String> },
+    Wake {
+        ids: Vec<String>,
+    },
 }
 
 impl Payload {
-    /// Whether the Message is a pushed digest (B22).
     pub(crate) fn is_digest(&self) -> bool {
         matches!(self, Payload::Digest { .. })
     }
 
-    /// B22(c): the changes a Message stands for: 1 for a plain push or a note, K for a rollup,
-    /// N for a merge, W for a plain push that folded older ones (B34).
     pub(crate) fn weight(&self) -> u32 {
         match self {
             Payload::Digest { stands_for, .. } => *stands_for,
@@ -166,7 +142,6 @@ impl Payload {
         }
     }
 
-    /// The entries a pushed digest holds, in the order its body lists them.
     pub(crate) fn entries(&self) -> &[DigestEntry] {
         match self {
             Payload::Digest { entries, .. } => entries,
@@ -174,12 +149,10 @@ impl Payload {
         }
     }
 
-    /// B34: the names of the children a pushed digest holds an entry of.
     pub(crate) fn names(&self) -> Vec<String> {
         self.entries().iter().map(|e| e.name.clone()).collect()
     }
 
-    /// B34: whether a Message with this `body` is one child's push, not a rollup or a merge.
     pub(crate) fn is_plain_push(&self, body: &str) -> bool {
         match self {
             Payload::Digest {
@@ -192,7 +165,6 @@ impl Payload {
     }
 }
 
-/// The payloads of some stored Messages, by id; a Message not in it is a `Note`.
 #[derive(Default)]
 pub(crate) struct Payloads(pub(crate) HashMap<u32, Payload>);
 
@@ -203,8 +175,6 @@ impl Payloads {
     }
 }
 
-/// B34: `body`, a pushed digest of `payload`, without the entries of the children in `gone`, and
-/// with nothing at all when that leaves no entry of a plain push.
 pub(crate) fn without(
     body: &str,
     payload: &Payload,
@@ -238,8 +208,6 @@ pub(crate) fn without(
     out
 }
 
-/// B34: the text of each of `found` (oldest first) for one prompt: a pushed digest loses the
-/// entries of the children that a newer one in `found` holds, so the prompt names each child once.
 pub(crate) fn bodies_of(found: &[Message], payloads: &Payloads) -> Vec<String> {
     let mut later = std::collections::HashSet::new();
     let mut bodies: Vec<String> = found
@@ -252,8 +220,6 @@ pub(crate) fn bodies_of(found: &[Message], payloads: &Payloads) -> Vec<String> {
                 return message.body.clone();
             }
             let body = without(&message.body, payload, &later);
-            // Equal adjacent digests reach the shared rendered comparison together (B5763b).
-            // Different updates still replace the older child's content under B34.
             if index
                 .checked_sub(1)
                 .and_then(|previous| found.get(previous))
@@ -272,7 +238,6 @@ pub(crate) fn bodies_of(found: &[Message], payloads: &Payloads) -> Vec<String> {
     bodies
 }
 
-/// B34: `body`, a plain push, ending with the line that says it stands for `weight` changes.
 pub(crate) fn counted(body: &str, weight: u32) -> String {
     if weight > 1 {
         format!("{body}\n  ({weight} changes)")
@@ -281,11 +246,7 @@ pub(crate) fn counted(body: &str, weight: u32) -> String {
     }
 }
 
-/// `header`, then `entries` (newest first, one per child) one to a line, at most 8 and 4096 bytes
-/// in all; the children left out are named on one last line, cut at 512 bytes.
-/// The entries the body lists are the payload's, as the body renders them.
 fn compose(header: &str, entries: &[DigestEntry], children: usize) -> (String, Vec<DigestEntry>) {
-    // B49: inside a Rollup or a merge an end note keeps B19's bounds.
     let mut rolled: Vec<DigestEntry> = entries.iter().map(digest::rolled).collect();
     let lines: Vec<String> = rolled.iter().map(entry_text).collect();
     let fit = |reserve: usize| {
@@ -323,7 +284,6 @@ fn compose(header: &str, entries: &[DigestEntry], children: usize) -> (String, V
     (body, rolled)
 }
 
-/// The newest entry of each child, from `entries` newest first.
 fn newest_per_child(entries: impl IntoIterator<Item = DigestEntry>) -> Vec<DigestEntry> {
     let mut seen = std::collections::HashSet::new();
     entries
@@ -332,7 +292,6 @@ fn newest_per_child(entries: impl IntoIterator<Item = DigestEntry>) -> Vec<Diges
         .collect()
 }
 
-/// B22(b): the Message that stands for `older` and `newer`.
 pub(crate) fn merged(
     (older, older_payload): (&Message, &Payload),
     (newer, newer_payload): (&Message, &Payload),
@@ -349,7 +308,6 @@ pub(crate) fn merged(
             .chain(older_payload.entries())
             .cloned(),
     );
-    // DTC4: a merge names every child its entries hold, within the byte bound.
     let (body, entries) = compose(&header, &entries, usize::MAX);
     (
         body,
@@ -360,7 +318,6 @@ pub(crate) fn merged(
     )
 }
 
-/// B22(a): the Message that stands for the `waiting` changes, oldest first.
 pub(crate) fn rollup_body(waiting: &[(String, DigestEntry, u32)]) -> (String, Payload) {
     let count: u32 = waiting.iter().map(|(_, _, weight)| weight).sum();
     let header = format!("{PREFIX} [{count} updates kept back]");
@@ -383,11 +340,9 @@ pub(crate) fn rollup_body(waiting: &[(String, DigestEntry, u32)]) -> (String, Pa
 }
 
 tokio::task_local! {
-    /// Set while this task holds the ledger, so a nested `release` does not wait on its holder.
     static IN_LEDGER: ();
 }
 
-/// Runs `work` in a spawned task as the part of the caller it is: a ledger holder's task passes its hold on.
 pub(crate) fn carrying_ledger_hold<F: std::future::Future + Send + 'static>(
     work: F,
 ) -> impl std::future::Future<Output = F::Output> + Send + 'static
@@ -404,10 +359,6 @@ where
     }
 }
 
-/// B21, B22: accepts one changed entry, retaining it until its Door can receive it.
-///
-/// DTC2: a quiet entry (`waking` false) is stored and starts no turn; a waking one, the report or
-/// end note of a child, is never made quiet, whatever Wake request the Door holds; `release_quiet` writes it with the next Message the Door takes.
 pub(crate) async fn push(
     inner: &Arc<Inner>,
     meta: &str,
@@ -428,8 +379,6 @@ async fn push_locked(
     waking: bool,
 ) {
     let quiet = !waking;
-    // DCL4's observer ends the Daemon here, after the change was recorded as told and before it is
-    // queued; the hook refuses nothing.
     let _ = crate::trip(inner, "push.queue");
     let mut ledger = inner.pushes.lock().await;
     let now = (inner.clock)();
@@ -461,10 +410,6 @@ async fn push_locked(
     ledger.persist(&inner.store, Some((meta, subagent)));
 }
 
-/// B34: an attention note sent at once is the newest word of its child, so the entries of that
-/// child still waiting for `door` are older than it. They leave the ledger here and the note
-/// carries their weight (B22(c)); left waiting, a later rollup would take a higher id and give the
-/// note's text way to a state the child has left.
 pub(crate) async fn take_waiting(inner: &Arc<Inner>, door: &str, name: &str) -> u32 {
     let mut ledger = inner.pushes.lock().await;
     let Some(slot) = ledger.metas.get_mut(door) else {
@@ -484,20 +429,15 @@ pub(crate) async fn take_waiting(inner: &Arc<Inner>, door: &str, name: &str) -> 
     taken
 }
 
-/// DTC2: a Door is about to take Messages, so the quiet entries waiting for it go out with them, as
-/// one rollup (B22) in the same inbox write. A busy ledger is a push in progress that sends its own.
 pub(crate) fn release_quiet<'a>(
     inner: &'a Arc<Inner>,
     door: &'a str,
     turn_start: bool,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
-    // Boxed: the rollup it sends is delivered through `on_idle`, which calls this again.
     Box::pin(release(inner, door, turn_start))
 }
 
 async fn release(inner: &Arc<Inner>, door: &str, turn_start: bool) {
-    // A call beneath a ledger holder in this task is that holder's own rollup being delivered: it
-    // sends its own. Any other call waits for a concurrent push, whose entries it then carries out.
     let mut ledger = if IN_LEDGER.try_with(|()| ()).is_ok() {
         let Ok(ledger) = inner.pushes.try_lock() else {
             return;
@@ -518,13 +458,7 @@ async fn release_locked(inner: &Arc<Inner>, door: &str, turn_start: bool, ledger
     if slot.waiting.is_empty() || (turn_start && !slot.all_quiet) {
         return;
     }
-    // DTC4: at a Stop the entries the window cap kept back are pending for the Door too, so they
-    // ride the one catch-up note.
     let kept = !turn_start && !slot.all_quiet;
-    // A Door turn the user's prompt starts takes the quiet notes though nothing else waits; a Door at
-    // rest takes them only with a Message, so quiet notes alone start no turn. A turn that starts
-    // with a Message pending is that Message's turn, already written: a quiet note arriving after
-    // the write stays stored, since a second Message would cost the Door a second turn.
     let pending = lock(&inner.store)
         .list_pending_to(door)
         .is_ok_and(|pending| !pending.is_empty());
@@ -544,13 +478,10 @@ async fn release_locked(inner: &Arc<Inner>, door: &str, turn_start: bool, ledger
     ledger.persist(&inner.store, None);
 }
 
-/// DTC4: a Door at its Stop is written one note for what the Daemon has pending for it: its pending
-/// digests fold into one Message with one entry per child, the newest, as B22(b) merges two.
 pub(crate) fn catch_up<'a>(
     inner: &'a Arc<Inner>,
     door: &'a str,
 ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
-    // Boxed: the merged Message it sends is delivered through `on_idle`, which calls this again.
     Box::pin(fold_pending(inner, door))
 }
 
@@ -581,7 +512,6 @@ async fn fold_pending(inner: &Arc<Inner>, door: &str) {
         let foldable = {
             let store = lock(&inner.store);
             store.open_digests(door).map(|open| {
-                // A digest in flight is being written: it is not folded under its writer.
                 open.len() > 1
                     && !open
                         .iter()
@@ -606,14 +536,11 @@ async fn fold_pending(inner: &Arc<Inner>, door: &str) {
     }
 }
 
-/// B22(a): at the window's end, the changes kept back go out as one Message.
 pub(crate) async fn flush(inner: &Arc<Inner>) -> Option<i64> {
     let _busy = rpc::busy::pass("push_flush");
     IN_LEDGER.scope((), flush_locked(inner)).await
 }
 
-/// When the next pass is due: the end of a window a slot waits on or lets a send out of, or
-/// half a second on when a waiting entry could not go; `None` when only an event can move a slot.
 async fn flush_locked(inner: &Arc<Inner>) -> Option<i64> {
     let now = (inner.clock)();
     let wanted = {
@@ -626,9 +553,6 @@ async fn flush_locked(inner: &Arc<Inner>) -> Option<i64> {
             .values()
             .any(|slot| !slot.waiting.is_empty() && !slot.all_quiet)
     };
-    // The ledger is free across the Rail load and each send, so a read of `waiting_counts` never
-    // waits behind a delivery (HM8660a). A slot's entries leave it while they are being sent and
-    // return when the send fails.
     let mut sends = Vec::new();
     if wanted {
         match crate::load_rail_nodes(inner).await {
@@ -675,15 +599,12 @@ async fn flush_locked(inner: &Arc<Inner>) -> Option<i64> {
     ledger.metas.values().filter_map(|slot| slot.due(now)).min()
 }
 
-/// What a slot sends now, or `None` when it sends nothing: a Door that left the Rail drops its
-/// queue, one that cannot take a push or whose window is full keeps it.
 fn plan(
     meta: &str,
     slot: &mut Slot,
     plain: bool,
     nodes: &[contracts::agent::RailNode],
 ) -> Option<(String, Payload)> {
-    // Resolve lifecycle before the cap: removal must discard even a full window's queue.
     let Some(door) = nodes.iter().find(|node| node.id == meta) else {
         slot.waiting.clear();
         return None;
@@ -728,7 +649,6 @@ async fn roll_up(
     }
 }
 
-/// Sends one pushed digest, then merges the oldest two while more than 20 are open.
 async fn send_digest(
     inner: &Arc<Inner>,
     meta: &str,
@@ -772,9 +692,6 @@ async fn send_digest(
     Ok(())
 }
 
-/// DCL10: per Door, the changes it has not received, read from storage: pending Messages
-/// (a pushed digest standing for its weight) plus the ledger's waiting entries, a change counted
-/// once when a pending digest already holds its entry.
 pub(crate) async fn waiting_counts(
     inner: &Arc<Inner>,
     with_quiet: bool,
@@ -803,8 +720,6 @@ pub(crate) async fn waiting_counts(
     Ok(counts)
 }
 
-/// DTC6: the Daemon's settled, stop and compaction notes about a Workstream's children tell a Door
-/// nothing to decide, so they wait for the turn another Message starts, as a quiet digest does.
 pub(crate) fn is_passive(message: &Message) -> bool {
     message.kind == MessageKind::Note
         && message.from == Actor::daemon()
@@ -813,8 +728,6 @@ pub(crate) fn is_passive(message: &Message) -> bool {
             .any(|tag| message.body.starts_with(tag))
 }
 
-/// DTC2: the pending digests no inbox write carries, which a Door at rest takes only with a
-/// Message that is no quiet digest (B5168f); the Message that settles a Workstream is such a one.
 fn deferred_digests_in(
     store: &crate::store::Store,
     pending: &[Message],
@@ -832,11 +745,6 @@ fn deferred_digests_in(
 }
 
 impl Messages {
-    /// B21, B22: accepts one change of the Subagent's entry. `subagent` is its stable Rail id,
-    /// not its mutable display name. Waiting changes compact to the newest entry per id while
-    /// retaining their weight. A stopped Door waits until a successful start; a removed Door's
-    /// queue is discarded. Other refusals are logged with the receiver and retried by Messages,
-    /// so acceptance is successful even when the entry cannot yet be sent.
     pub async fn push_digest(
         &self,
         meta: &str,
@@ -847,9 +755,6 @@ impl Messages {
         pushes::push(&self.inner, meta, subagent, entry, waking).await
     }
 
-    /// B21, RC8901h: pushes every change `seen` finds between its told book and `state` (startup,
-    /// lag recovery and Wake fire). One comparison runs at a time and returns only once its pushes
-    /// are stored (DTC3).
     pub async fn push_changes_state(
         &self,
         seen: &crate::digest::Seen,
@@ -862,7 +767,6 @@ impl Messages {
         }
     }
 
-    /// RC8901h: push only changes for `children` and farewells for `removed`, in O(1) per event.
     pub async fn push_changes_for(
         &self,
         seen: &crate::digest::Seen,
@@ -880,7 +784,6 @@ impl Messages {
         }
     }
 
-    /// RC8901h: one Door's unquiet waiting count, without scanning other Doors.
     pub async fn waiting_count_unquiet(&self, door: &str) -> Result<u32, Error> {
         let ledger = self.inner.pushes.lock().await;
         let store = lock(&self.inner.store);
@@ -903,8 +806,6 @@ impl Messages {
         Ok(count)
     }
 
-    /// RC8901h: whether any recipient in `ids` has a pending Message that is not a deferred digest,
-    /// reading only those recipients' pending rows.
     pub async fn has_non_deferred_pending(&self, ids: &[&str]) -> Result<bool, Error> {
         let store = lock(&self.inner.store);
         for &id in ids {
@@ -921,13 +822,10 @@ impl Messages {
         Ok(false)
     }
 
-    /// DCL10: per Door, how many changes it has not received, read from the stored backlog.
     pub async fn waiting_counts(&self) -> Result<HashMap<String, u32>, Error> {
         waiting_counts(&self.inner, true).await
     }
 
-    /// DTC2: `waiting_counts` without the quiet notes, which wait for a Message the Door takes
-    /// and so cannot be waited on by the Message that settles a Workstream.
     #[cfg(test)]
     pub(crate) async fn waiting_counts_unquiet(&self) -> Result<HashMap<String, u32>, Error> {
         waiting_counts(&self.inner, false).await

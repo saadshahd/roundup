@@ -297,21 +297,25 @@ pub(crate) async fn apply(line: &Value, socket: &Path) -> Option<Result<(), rpc:
     })
 }
 
-/// A8551: whether the Rail has listed nodes and none is `agent`; a Rail with no node yet, or no
-/// answer, is still starting, so it says nothing about the Agent.
-pub(crate) async fn rail_lacks(agent: &str, socket: &Path) -> bool {
+/// A8551, SP8684k: whether no later try can apply `agent`'s lines. The Rail has listed nodes and
+/// holds none for `agent`, or its node's Status is `done`: the Run has ended, and a resume starts a
+/// new Attempt that ignores this one's lines. A Rail with no node yet, or no answer, is still
+/// starting, so it says nothing about the Agent.
+pub(crate) async fn agent_over(agent: &str, socket: &Path) -> bool {
     let Some(reply) = call_as(agent, json!("rail.tree"), Value::Null, socket).await else {
         return false;
     };
-    reply
+    let Some(nodes) = reply
         .get("result")
         .and_then(Value::as_array)
-        .is_some_and(|nodes| {
-            !nodes.is_empty()
-                && nodes
-                    .iter()
-                    .all(|n| n.get("id").and_then(Value::as_str) != Some(agent))
-        })
+        .filter(|nodes| !nodes.is_empty())
+    else {
+        return false;
+    };
+    nodes
+        .iter()
+        .find(|n| n.get("id").and_then(Value::as_str) == Some(agent))
+        .is_none_or(|node| node.pointer("/status/kind").and_then(Value::as_str) == Some("done"))
 }
 
 /// MC23: hand one Spool line to the Daemon as its Agent and answer the machine: `ack` once the

@@ -10,7 +10,6 @@ import type { ItemTarget } from "./itemNotes";
 import { itemFormOf } from "./notes";
 import type { Item, ItemNote, Notes } from "./notes";
 
-/** U7691a: the form open on an item, and the unsent note it edits. */
 export type Composing = {
   item: Pick<Item, "kind" | "name">;
   editing?: ItemNote;
@@ -18,7 +17,6 @@ export type Composing = {
 
 type Fields = { text: string; label: Extras["label"] };
 
-/** U7691a: the field of a note on a module, flow or file: its text and label, no lines and no replacement; Esc keeps typed text as unfinished work (U2773a). */
 const ItemNoteForm = (props: {
   id: string;
   notes: Notes;
@@ -41,11 +39,9 @@ const ItemNoteForm = (props: {
 
   const [fields, setFields] = createSignal(initial);
 
-  // The retained form must carry what the last edit wrote, so `written` keeps it ahead of the signal.
   let written = initial;
   let field: HTMLTextAreaElement | undefined;
   let disposed = false;
-  // A stored note ends its field's draft: from the Save click to the close no late write keeps it.
   let closing = false;
 
   onCleanup(() => {
@@ -191,7 +187,6 @@ const ItemNoteForm = (props: {
   );
 };
 
-/** U7691d: the notes on one item, each under its header, and the form when it is open on that item. */
 export const ItemNotes = (props: {
   id: string;
   notes: Notes;

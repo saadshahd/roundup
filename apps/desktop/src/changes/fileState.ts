@@ -6,20 +6,16 @@ import type { OwnedGroupKey } from "@contracts/agent/OwnedGroupKey";
 import type { LineSelection } from "./lines";
 import { drawsLines, imageHidden, imageSides, imageSizes } from "./images";
 
-/** U7853a: a Changes read names the open group; Tree and Branch name the Worktree's `to`. */
 export const compareParams = (id: string, path: string, to: CompareTarget, group: OwnedGroupKey | undefined): CompareFileParams => group ? { id, path, group } : { id, path, to };
 
-/** U7675b: a side over this many lines is offered with Show anyway, not drawn at once. */
 const TOO_LARGE_LINES = 20000;
 
-/** Why a text comparison draws no lines: only its mode changed, it is too large, or only whitespace differs. */
 export type Hidden = "mode" | "large" | "whitespace";
 
 const lineCount = (text: string) => text.split("\n").length;
 
 const withoutSpace = (text: string) => text.replace(/\s+/g, "");
 
-/** U7675b: the reason `value` draws no lines, unless the reader asked to see it (`revealed`). */
 export const hiddenKind = (value: FileComparison | undefined, revealed: Hidden | undefined): Hidden | null => {
   if (value?.status == null || value.old.kind !== "text" || value.new.kind !== "text") return null;
   const { text: before } = value.old;
@@ -48,7 +44,6 @@ type NoticeInput = {
 
 export const selectedNotice = ({ side, start, end }: LineSelection) => copy.selectedLines(side, start === end ? `${start}` : `${start}–${end}`, start === end);
 
-/** The line under the file's header: what the reader waits for, what is not drawn, or the selected lines. */
 export const noticeFor = (input: NoticeInput): string | null => {
   const { value } = input;
 
@@ -71,16 +66,12 @@ export const noticeFor = (input: NoticeInput): string | null => {
   return input.coarse ? copy.replacementDiff : null;
 };
 
-/** Two reads of one comparison that differ in no revision, path, status or kind: the pane keeps the earlier one. */
 export const sameRead = (previous: FileComparison, next: FileComparison) => previous.base === next.base && previous.oldPath === next.oldPath && previous.newPath === next.newPath
   && previous.status === next.status && previous.old.kind === next.old.kind && previous.new.kind === next.new.kind && sameRevisions(previous, next);
 
-/** U7675d: a file's first line: on the new side, else on the old side of a deleted file. */
 export const firstLine = (value: FileComparison): LineSelection => ({ side: value.new.kind === "absent" ? "old" : "new", start: 1, end: 1 });
 
-/** What a comparison reads: its base and the two revisions it compares. */
 export const revisionOf = (value: FileComparison) => [value.base, value.old.revision, value.new.revision].join(" ");
 
-/** The same two revisions of the same two paths from the same base. */
 export const sameRevisions = (left: FileComparison, right: FileComparison) => left.oldPath === right.oldPath && left.newPath === right.newPath && left.base === right.base
   && left.old.revision === right.old.revision && left.new.revision === right.new.revision;

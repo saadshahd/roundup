@@ -49,7 +49,6 @@ alert_tokens = {
     "apps/desktop/src/state/held.ts": {"createHeld", "heldSchema", "roundup:held", "roundup:held:"},
     "apps/desktop/src/terminal/screens.ts": {"held"},
     "crates/rupd/src/attention.rs": {"held"},
-    "crates/agents/src/claude_code/brief.rs": {"held"},
     "crates/agents/src/rail_view.rs": {"held", "PinCheckKind::Held"},
     "crates/agents/src/rail.rs": {"PinCheckKind::Held"},
     "crates/contracts/src/agent/launch.rs": {"held", "Held"},

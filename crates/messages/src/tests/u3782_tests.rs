@@ -1,5 +1,3 @@
-//! U3782: the user removes a `pending` note of theirs that the Daemon has not typed.
-
 use contracts::Kind;
 use rpc::code;
 use serde_json::json;

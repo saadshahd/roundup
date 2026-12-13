@@ -6,7 +6,6 @@ import { fileValue, kindValue, moduleKey, noiseKey } from "./ChangedTree";
 import { narrow, OVERVIEW } from "./lens";
 import type { Grouped } from "./modules";
 
-/** What the find reads of the view around it: the lens's rows, the open item, the list and its focus. */
 type Around = {
   files: () => readonly ChangedFile[];
   listing: () => Grouped;
@@ -17,7 +16,6 @@ type Around = {
   choose: (key: string, file?: string) => void;
 };
 
-/** U7679d: the letters typed in the find narrow what the list shows, never what is open; `/` opens it, Escape clears and closes it, and the list returns as it was, with focus where it was before the find. */
 export const createFind = (around: Around) => {
   const [finding, setFinding] = createSignal(false);
   const [letters, setLetters] = createSignal("");
@@ -55,7 +53,6 @@ export const createFind = (around: Around) => {
     setLetters(value);
   };
 
-  // The first row the find shows, and the first file under it.
   const firstRow = () => {
     const module = grouped().modules[0];
     const noise = grouped().noise[0];
@@ -101,7 +98,6 @@ export const createFind = (around: Around) => {
 
 export type Find = ReturnType<typeof createFind>;
 
-/** U7679d: the find's field, over the list while the find is open. */
 export const FindField = (props: { find: Find }) => <Show when={props.find.finding()}>
   <div class="changes-find" ref={props.find.attach} onKeyDown={event => props.find.keys(event)}>
     <Field.Root>

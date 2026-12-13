@@ -7,7 +7,6 @@ import { COMPARISON, openFirstModule, treeRow } from "./noteHarness";
 
 let reported: (targets: Element[]) => void = () => {};
 
-/** An observer that reports only what the test says is in view. */
 class DrivenObserver {
   constructor(callback: IntersectionObserverCallback) {
     // SAFETY: the scroll reads only `target` and `isIntersecting` from an entry and nothing from the observer argument.
@@ -62,7 +61,6 @@ it("u7678c_opening_a_module_reads_only_the_files_its_first_screen_shows", async 
   const sections = [...document.querySelectorAll<HTMLElement>(".module-scroll [data-path]")];
 
   expect(sections.map(each => each.dataset.path)).toEqual(names);
-  // The scroll reports only the first two sections in view: they and the one after are read, no other.
   reported(sections.slice(0, 2));
   await waitFor(() => expect(new Set(compared())).toEqual(new Set(names.slice(0, 3))));
   expect(compared().length).toBeLessThan(names.length);

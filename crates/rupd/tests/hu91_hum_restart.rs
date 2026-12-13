@@ -1,5 +1,3 @@
-//! HU91: a real `rupd` restarted on the same Project directory, with the real hum built from
-//! `extensions/hum/` loaded; a stand-in `claude`, no network or GitHub.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -28,7 +26,6 @@ fn hum_source() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../extensions/hum")
 }
 
-/// hum as the App bundles it (HU29): its manifest, defaults and the module esbuild makes of it.
 fn write_bundle(bundle: &Path) {
     let source = hum_source();
     let dir = bundle.join("extensions/hum");
@@ -95,7 +92,6 @@ fn spawn(bin: &Path, base: &Path) -> (rupd_harness::Rupd, String) {
 }
 
 impl Fx {
-    /// A Project where hum is on.
     async fn start() -> Self {
         let root = tempfile::tempdir().unwrap();
         let base = root.path().canonicalize().unwrap();
@@ -148,7 +144,6 @@ impl Fx {
         fx
     }
 
-    /// `rupd` killed and started again on the same Project, as a quit and a launch of the App.
     fn restart(&mut self) {
         let _ = self.daemon.child.kill();
         let _ = self.daemon.child.wait();
@@ -166,7 +161,6 @@ impl Fx {
         client
     }
 
-    /// The names of the Agents on the Rail.
     async fn agents(&self) -> Vec<String> {
         let tree = Client::connect(&self.daemon.socket)
             .await
@@ -182,12 +176,10 @@ impl Fx {
             .collect()
     }
 
-    /// hum checks its record as it registers; a second setup Agent would follow at once.
     async fn settle(&self) {
         tokio::time::sleep(Duration::from_secs(2)).await;
     }
 
-    /// Until the Rail holds an Agent named `name`.
     async fn until_agent(&mut self, name: &str) {
         let mut tick = tokio::time::interval(Duration::from_millis(100));
         for _ in 0..300 {
@@ -205,7 +197,6 @@ impl Fx {
         panic!("no Agent named {name}: {tree}");
     }
 
-    /// Until hum, loaded again, has listed its action `hum.setup`.
     async fn until_hum_runs(&self) {
         let mut tick = tokio::time::interval(Duration::from_millis(100));
         for _ in 0..300 {
@@ -280,7 +271,6 @@ async fn hu91_a_daemon_restart_restores_every_run_and_loses_no_step() {
         "no step Agent: {before:?} {:?}",
         app.request("rail.tree", Value::Null).await
     );
-    // The Daemon restores an Agent once its session has begun.
     tokio::time::sleep(Duration::from_secs(3)).await;
     fx.restart();
     fx.until_hum_runs().await;

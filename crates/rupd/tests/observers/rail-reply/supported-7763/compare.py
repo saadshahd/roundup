@@ -22,7 +22,6 @@ for metric in historical[0]['report']['metrics']:
     baseline = statistics.median(row['report']['metrics'][metric] for row in historical)
     ceiling = baseline * 1.10 + budget.get('noise', 0) if 'linux' in budget.get('baseline', {}) else budget['limit']
     values = [row['report']['metrics'][metric] for row in repaired]
-    # RSS is evaluated on every retained repaired report, including busy invocations.
     qualified = [row for row in rows if row['name'].endswith('repaired') and row['report']
                  and (metric == 'rss_extra_mb' or row['qualification'] == 'clean')]
     summary['metrics'][metric] = {'historical_median': baseline, 'ceiling': ceiling,

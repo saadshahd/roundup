@@ -17,7 +17,6 @@ use serde_json::{Map, Value, json};
 use tokio::sync::OnceCell;
 use unicode_normalization::UnicodeNormalization;
 
-use super::brief::Role;
 use super::extras;
 use super::launch_files::{
     ConfigLock, is_symlink, landing, replace_file, replace_text, user_settings, user_settings_read,
@@ -25,6 +24,7 @@ use super::launch_files::{
 use super::models::{LaunchFacts, Lean, Permission};
 use super::plugins;
 use super::profiles::profile;
+use crate::brief::Role;
 
 /// LC14: the one line a Door shows when its bundle lacks the `intent` skill.
 pub const INTENT_MISSING: &str =

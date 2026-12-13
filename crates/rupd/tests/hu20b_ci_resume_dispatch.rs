@@ -1,5 +1,3 @@
-//! HU20b: a cut-off CI run resumes from its last finished step, up to the cap. GitHub is the fake
-//! of `support/fake_github.rs`: no network, no `claude`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

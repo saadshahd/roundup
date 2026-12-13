@@ -1,5 +1,3 @@
-//! A5335b through a real Daemon: after a restart no Terminal starts for a finished child (AP1: only
-//! an Agent's call resumes it).
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -155,7 +155,8 @@ async fn m2219_a_rup_command_is_judged_and_touched_like_the_tool() {
 
 #[tokio::test]
 async fn m2219_every_command_the_off_brief_names_is_in_rup_help() {
-    use agents::claude_code::{Folders, LaunchFacts, Launcher, Role};
+    use agents::Role;
+    use agents::claude_code::{Folders, LaunchFacts, Launcher};
     let root = tempfile::tempdir().unwrap();
     let project = root.path().join("proj");
     let data = project.join(".roundup");

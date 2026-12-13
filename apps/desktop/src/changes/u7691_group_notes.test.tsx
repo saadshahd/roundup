@@ -26,7 +26,6 @@ import {
 
 setUpView();
 
-// U7691: a note on a module, over the view and the fake App.
 
 const present = <T,>(value: T | null | undefined): T => {
   if (value === null || value === undefined)
@@ -40,7 +39,6 @@ const file = (path: string, blob = "one"): ChangedFile => ({
   blob: `${path}@${blob}`,
 });
 
-/** The blob each file lists now, and `undefined` for a file the change no longer lists; a test moves one to say the Agent wrote it. */
 const blobs: Record<string, string | undefined> = {};
 
 const listing = () => ({
@@ -70,7 +68,6 @@ const anyForm = () => document.querySelector("form.note-form");
 const typed = (kind: keyof typeof copy.noteOn) =>
   form(kind).getByLabelText<HTMLTextAreaElement>(copy.note);
 
-/** N on a list row waits for the pane's read, as a user's key does. */
 const noteRow = async (row: HTMLElement, kind: keyof typeof copy.noteOn) => {
   take(row);
   await waitFor(() => {
@@ -93,7 +90,6 @@ const write = (kind: keyof typeof copy.noteOn, text: string) => {
   });
 };
 
-/** A line note on the first drawn diff: N on it, as a user does. */
 const lineNote = async (text: string) => {
   await waitFor(() => {
     const diff = present(document.querySelector<HTMLElement>(".diff-content"));
@@ -135,7 +131,6 @@ const state = () =>
 
 const tick = (ms = 60) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The Agent wrote: the view reads what it owns again. */
 const written = async (mounted: Mounted) => {
   await mounted.connected.owned.refresh("a");
   await tick();

@@ -18,7 +18,6 @@ it("z3_diff_reader_prefers_highlights", async () => {
   await waitFor(() => expect(getHighlighterType()).toBe("highlights"));
 });
 
-/** The options the reader gave the library: the open view's diff instance holds them as `options`. */
 const readerOptions = (render: { mock: { contexts: unknown[] } }) => {
   const view = render.mock.contexts.at(-1);
 

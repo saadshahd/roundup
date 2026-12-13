@@ -1,6 +1,3 @@
-//! B3, U3782: the user takes a `pending` Message of theirs back; it is dropped as `removed`.
-//! `lib.rs` routes the call and `store.rs` keeps the rows.
-
 use crate::Error;
 use contracts::message::{Message, MessageId, MessageStatus, Reason};
 use contracts::{ActorKind, EventData, Verb};
@@ -33,8 +30,6 @@ impl Messages {
 }
 
 impl Store {
-    /// B3: the user removes a `pending` Message of theirs that was never typed. `false` when it
-    /// is not `pending` or has an in-flight record (B39(a)).
     pub(crate) fn drop_pending(&self, id: u32, reason: Reason) -> Result<bool, Error> {
         let changed = self
             .db

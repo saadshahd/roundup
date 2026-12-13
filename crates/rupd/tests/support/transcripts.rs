@@ -1,4 +1,3 @@
-//! Readers of what the Daemon and Claude Code wrote under a test's project and config directories.
 use std::path::Path;
 
 use serde_json::Value;
@@ -11,8 +10,6 @@ pub fn snapshots(project: &Path) -> Vec<Value> {
         .collect()
 }
 
-// The burst's Todos only accumulate, so its newest complete comparison acknowledges every
-// earlier Todo too. Parsing the full history for each input repeatedly decodes all earlier Todos.
 pub fn latest_snapshot(project: &Path) -> Option<Value> {
     std::fs::read_to_string(project.join("comparisons"))
         .unwrap_or_default()
@@ -21,8 +18,6 @@ pub fn latest_snapshot(project: &Path) -> Option<Value> {
         .find_map(|line| serde_json::from_str(line).ok())
 }
 
-/// Whether Claude Code, configured in `config`, has written a conversation whose user message
-/// holds `prompt`.
 pub fn written(config: &Path, prompt: &str) -> bool {
     std::fs::read_dir(config.join("projects"))
         .into_iter()
@@ -43,7 +38,6 @@ pub fn written(config: &Path, prompt: &str) -> bool {
         })
 }
 
-/// Conversation entries of type `user` that carry `text`; Claude Code also logs the same request as an `api-request-blob` entry.
 pub fn user_turns_with(written: &str, text: &str) -> usize {
     written
         .lines()
@@ -52,7 +46,6 @@ pub fn user_turns_with(written: &str, text: &str) -> usize {
         .count()
 }
 
-/// The conversation file of the Door, the one that holds the retained Messages.
 pub fn transcript(config: &Path) -> String {
     std::fs::read_dir(config.join("projects"))
         .into_iter()

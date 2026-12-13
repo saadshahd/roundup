@@ -415,7 +415,6 @@ fn b21_only_a_change_to_kind_todos_or_pads_is_pushed_and_once() {
     seen.baseline(&sources(&nodes, &none, &[], &[]));
     assert!(seen.changed(&sources(&nodes, &none, &[], &[])).is_empty());
 
-    // A Kind change.
     nodes[1].door_mut().unwrap().status = Some(status(Kind::Idle, "done"));
     let pushes = seen.changed(&sources(&nodes, &none, &[], &[]));
     assert_eq!(pushes.len(), 1);
@@ -424,11 +423,9 @@ fn b21_only_a_change_to_kind_todos_or_pads_is_pushed_and_once() {
     assert!(push_body(&pushes[0].entry).starts_with("[digest] a-name is "));
     assert!(seen.changed(&sources(&nodes, &none, &[], &[])).is_empty());
 
-    // A label that leaves Kind, Todos and Pads as they were.
     nodes[1].door_mut().unwrap().status = Some(status(Kind::Idle, "still done"));
     assert!(seen.changed(&sources(&nodes, &none, &[], &[])).is_empty());
 
-    // A Todo, then a Pad.
     let todos = vec![todo(1, "a", false)];
     let pushes = seen.changed(&sources(&nodes, &todos, &[], &[]));
     assert_eq!(pushes[0].entry.todos, 1);
@@ -470,7 +467,6 @@ fn b35_a_flip_pair_between_two_changes_leaves_the_weight_total_exact() {
     let mut step = |nodes: &[RailNode], todos: &[TodoRow], expect: usize| {
         let pushes = seen.changed(&sources(nodes, todos, &[], &[]));
         assert_eq!(pushes.len(), expect);
-        // A fresh plain push stands for one change.
         total += u32::try_from(pushes.len()).unwrap();
     };
     step(&nodes, &one, 1);
@@ -515,7 +511,6 @@ fn b43_other_kind_changes_are_pushed_as_b21_says() {
         seen.baseline(&sources(&nodes, &none, &[], &[]));
         nodes[1].door_mut().unwrap().status = Some(status(kind, "reading"));
         assert!(seen.changed(&sources(&nodes, &none, &[], &[])).is_empty());
-        // The change is told, so the way out of it is a change again.
         nodes[1].door_mut().unwrap().status = Some(status(Kind::Done, "reading"));
         assert_eq!(seen.changed(&sources(&nodes, &none, &[], &[])).len(), 1);
     }
@@ -567,7 +562,6 @@ fn b23_a_removed_child_gets_one_last_push_with_its_kind_and_a_gone_door_none() {
     assert_eq!(pushes[0].entry.kind, Kind::Working);
     assert!(seen.changed(&sources(&nodes, &none, &[], &[])).is_empty());
 
-    // The Door goes with its child: nobody is left to tell.
     nodes.retain(|node| node.id == "t");
     assert!(seen.changed(&sources(&nodes, &none, &[], &[])).is_empty());
 }
@@ -589,7 +583,6 @@ fn b23_a_child_that_ended_before_it_was_removed_and_one_that_moved_get_no_second
         "the ended child was told of when it ended"
     );
 
-    // `b` moves under `n`: `n` is told of its new child, and `m` is told of no removal.
     nodes[1].parent = Some("n".into());
     let pushes = seen.changed(&sources(&nodes, &none, &[], &[]));
     assert_eq!(
@@ -669,7 +662,6 @@ fn b5519a_a_later_turn_note_replaces_the_previous_final_text() {
     for (pushed, since) in [(false, 30), (true, 30), (false, 60), (true, 60)] {
         let mut nodes = rail();
         nodes[1].door_mut().unwrap().status = Some(Status {
-            // A same-turn permission prompt can advance Status after the note.
             since,
             finished: "1".into(),
             ..status(Kind::Working, "reading page two")
@@ -685,7 +677,6 @@ fn b5519a_a_later_turn_note_replaces_the_previous_final_text() {
         seen.baseline(&from);
         from.messages = &notes;
         let entry = if pushed {
-            // Progress alone is silent; an open Todo makes the next push eligible (B21).
             assert!(seen.changed(&from).is_empty());
             let todos = [todo(1, "a", false)];
             from.todos = &todos;
@@ -749,7 +740,6 @@ fn b37_an_older_idle_snapshot_cannot_supersede_a_needs_you_digest() {
     );
 }
 
-// B5641's fixtures are built outside every measured region.
 type Fixture = (Vec<RailNode>, Vec<TodoRow>, Vec<PadRow>, Vec<Message>);
 
 fn projection_fixture(agents: usize, history: usize) -> Fixture {
@@ -903,7 +893,6 @@ fn b5641b_projection_preserves_entries_and_pushes() {
     from.touches = touches;
     let pushes = seen.changed(&from);
     let actual = serde_json::json!({"read": before, "pushes": pushes.iter().map(|p| serde_json::json!([p.meta, p.subagent(), p.entry, push_body(&p.entry)])).collect::<Vec<_>>()});
-    // Captured from 4e3cb8273 before the projection; exact entries, receiver and formatted push.
     let expected: serde_json::Value = serde_json::from_str(r###"{"read":{"children":[{"name":"c0-name","kind":"working","last":"last tied id","todos":0,"pads":["成果-48","成果-72","成果-92","成果-90","[cut]"]},{"name":"c2-name","kind":"working","last":"a note","todos":0,"pads":["成果-2","成果-26","成果-50","成果-74"]},{"name":"c4-name","kind":"working","last":"a note","todos":1,"pads":["成果-4","成果-28","成果-52","成果-76"]},{"name":"c6-name","kind":"working","last":"reading","todos":0,"pads":["成果-6","成果-30","成果-54","成果-78"]},{"name":"c8-name","kind":"working","last":"a note","todos":1,"pads":["成果-8","成果-32","成果-56","成果-80"]},{"name":"c10-name","kind":"working","last":"a note","todos":1,"pads":["成果-10","成果-34","成果-58","成果-82"]},{"name":"c12-name","kind":"working","last":"reading","todos":0,"pads":["成果-12","成果-36","成果-60","成果-84"]},{"name":"c14-name","kind":"working","last":"a note","todos":1,"pads":["成果-14","成果-38","成果-62","成果-86"]},{"name":"c16-name","kind":"working","last":"a note","todos":1,"pads":["成果-16","成果-40","成果-64","成果-88"]},{"name":"c18-name","kind":"working","last":"reading","todos":0,"pads":["成果-18","成果-42","成果-66","成果-90"]},{"name":"c20-name","kind":"working","last":"a note","todos":1,"pads":["成果-20","成果-44","成果-68","成果-92"]},{"name":"c22-name","kind":"working","last":"a note","todos":1,"pads":["成果-22","成果-46","成果-70"]}]},"pushes":[["m","c0",{"name":"c0-name","kind":"done","last":"done","todos":0,"pads":["成果-48","成果-72","成果-92","成果-90","[cut]"]},"[digest] c0-name is done\n  last: done\n  open todos: 0\n  pads: 成果-48, 成果-72, 成果-92, 成果-90, [cut]"]]}"###).unwrap();
     assert_eq!(actual, expected);
     assert!(seen.changed(&from).is_empty());

@@ -5,7 +5,6 @@ import { Show } from "solid-js";
 import { copy } from "./copy";
 import { causeOf, wordsOf, type RemoteChip as Chip } from "./remote";
 
-// U7693, U8333c, U8889b: the remote state is a mark in the corner the view already mounts, with the one button each state offers.
 export const RemoteChip = (props: { chip: Chip; fetch: () => void; retry: () => void }) => (
   <span class="changes-remote">
     <StateMark text={[props.chip.kind === "fetching" ? copy.fetching : wordsOf(props.chip), causeOf(props.chip)].filter(Boolean).join(": ")} busy={props.chip.kind === "fetching"} />

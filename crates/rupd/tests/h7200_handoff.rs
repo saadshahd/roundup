@@ -1,4 +1,3 @@
-//! H7200: `agent.handoff` through a real Daemon and a fake Claude.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -34,7 +33,6 @@ async fn tree(run: &Run) -> Vec<Value> {
         .clone()
 }
 
-/// The ids under `parent`, in Rail order.
 async fn children(run: &Run, parent: Option<&str>) -> Vec<String> {
     tree(run)
         .await
@@ -66,7 +64,6 @@ async fn gone(run: &Run, id: &str) {
     .unwrap();
 }
 
-/// Three Agents under one Workstream; the middle one is the caller.
 async fn row() -> (Run, String, [String; 3]) {
     let mut run = Run::start().await;
     let ws = run
@@ -118,7 +115,6 @@ async fn h7200a_the_builder_takes_the_callers_place() {
     assert!(prompt.contains("plan"), "{prompt}");
     gone(&run, &caller).await;
     assert_eq!(children(&run, Some(&ws)).await, [first, b.clone(), last]);
-    // The builder is no child of the caller, so ending the caller left it running.
     let nodes = tree(&run).await;
     let node = nodes.iter().find(|n| n["id"] == b).unwrap();
     assert!(node["terminal_id"].is_string(), "{node}");
@@ -148,7 +144,6 @@ async fn h7200b_a_failed_start_keeps_the_caller_running() {
         .await
         .unwrap_err();
     assert_eq!(err.code, rpc::code::INVALID_PARAMS);
-    // Time for an end that must not come.
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
     assert_eq!(children(&run, Some(&ws)).await, before);
     let nodes = tree(&run).await;
@@ -159,7 +154,6 @@ async fn h7200b_a_failed_start_keeps_the_caller_running() {
 async fn h7200b_the_caller_is_stopped_after_its_reply() {
     let (run, _, [_, caller, _]) = row().await;
     let agent = as_agent(&run, &caller).await;
-    // The reply reaches the caller's own connection, which would drop with the caller's end.
     let builder = agent
         .request("agent.handoff", json!({"order":order(),"pad":"plan"}))
         .await
@@ -256,7 +250,6 @@ async fn h7200e_a_mode_keeps_its_row_and_restarts_fresh() {
     run.terminal = attempt["terminal_id"].clone();
     assert_eq!(attempt["mode_prompt"], prompt);
     let expected = format!("\x1b[200~{prompt}\x1b[201~\r").into_bytes();
-    // The fake takes the typed prompt as submitted once its Enter arrives.
     tokio::time::timeout(BOUND, async {
         while !run.screen().await.contains("SUBMITTED") {
             tokio::task::yield_now().await;

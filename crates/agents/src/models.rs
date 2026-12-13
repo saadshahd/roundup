@@ -4,7 +4,8 @@
 use contracts::project::{Choice, EngineOffer, ModelList, ProjectModels};
 use rpc::{RpcError, code};
 
-use crate::claude_code::{self, Role};
+use crate::Role;
+use crate::claude_code;
 use crate::{agy, codex, opencode};
 
 fn choices(table: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>) -> Vec<Choice> {
@@ -74,6 +75,7 @@ impl Adapter {
 pub(crate) fn discard_launch(dir: &std::path::Path, id: &str) -> std::io::Result<()> {
     claude_code::Launcher::discard(dir, id)?;
     opencode::discard(dir, id)?;
+    codex::discard(dir, id)?;
     agy::discard(dir, id)
 }
 

@@ -1,5 +1,3 @@
-//! A8535, A8551: a removed Agent's Spool lines leave the Spool; any other refusal, or an Agent the
-//! Rail may not have listed yet, keeps the line.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::Path;
@@ -10,7 +8,6 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 
-/// This test's Daemon's queue: the one its drain at `rupd.sock` beside `root` lists.
 fn queue(root: &Path) -> std::path::PathBuf {
     rpc::spool::queue(root, &root.with_file_name("rupd.sock"))
 }
@@ -22,8 +19,6 @@ fn spool(root: &Path, ids: &[&str]) {
     }
 }
 
-/// A Daemon whose `rail.tree` lists `nodes`, and that answers each line of an Agent with
-/// `refuse(report)`'s error, or a result for `None`; it records every report it receives.
 fn daemon(
     socket: &Path,
     nodes: Vec<&'static str>,
@@ -42,7 +37,13 @@ fn daemon(
                 let call: Value =
                     serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
                 let reply = if call["method"] == "rail.tree" {
-                    let tree: Vec<Value> = nodes.iter().map(|id| json!({"id": id})).collect();
+                    let tree: Vec<Value> = nodes
+                        .iter()
+                        .map(|spec| match spec.split_once('/') {
+                            Some((id, kind)) => json!({"id": id, "status": {"kind": kind}}),
+                            None => json!({"id": spec}),
+                        })
+                        .collect();
                     json!({"jsonrpc": "2.0", "id": 2, "result": tree})
                 } else {
                     let report = call["params"]["report"].as_str().unwrap().to_owned();
@@ -94,7 +95,6 @@ async fn a8535b_a_refused_line_other_than_a_removed_agent_stays() {
         assert_eq!(rpc::spool::pending(&queue(&root)).unwrap().len(), 2);
     }
 
-    // No Daemon answers: the lines stay too.
     let dir = tempfile::tempdir().unwrap();
     let (root, socket) = (dir.path().join("rupq"), dir.path().join("rupd.sock"));
     spool(&root, &["a1:7", "a1:8"]);
@@ -107,7 +107,6 @@ async fn a8551a_a_line_for_an_unlisted_live_agent_stays() {
     let dir = tempfile::tempdir().unwrap();
     let (root, socket) = (dir.path().join("rupq"), dir.path().join("rupd.sock"));
     spool(&root, &["c3:4", "c3:5"]);
-    // The Rail lists no node yet, so `not_found` says nothing about the Agent.
     daemon(&socket, vec![], |_| {
         Some(json!({"code": rpc::code::NOT_FOUND, "message": "not found: agent c3"}))
     });
@@ -131,4 +130,21 @@ async fn a8551b_a_line_is_dropped_only_after_the_rail_has_listed() {
         rupd::drain::drain_once(&root, &socket).await;
         assert_eq!(rpc::spool::pending(&queue(&root)).unwrap().len(), left);
     }
+}
+
+#[tokio::test]
+async fn sp8684k_a_line_for_an_ended_agent_is_sent_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let (root, socket) = (dir.path().join("rupq"), dir.path().join("rupd.sock"));
+    spool(&root, &["a1:7", "b2:3"]);
+    let seen = daemon(&socket, vec!["a1/done", "b2/working"], |_| {
+        Some(json!({"code": rpc::code::NOT_FOUND, "message": "not found: has ended"}))
+    });
+
+    assert_eq!(rupd::drain::drain_once(&root, &socket).await, 1);
+    assert_eq!(rpc::spool::pending(&queue(&root)).unwrap().len(), 1);
+    rupd::drain::drain_once(&root, &socket).await;
+    let sent = seen.lock().clone();
+    assert_eq!(sent.iter().filter(|id| *id == "a1:7").count(), 1);
+    assert_eq!(sent.iter().filter(|id| *id == "b2:3").count(), 2);
 }

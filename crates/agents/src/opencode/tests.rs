@@ -1,6 +1,6 @@
 use super::*;
 use crate::opencode::launch::{Request, launch_with};
-use crate::{AgentAdapter, Folded, Observation};
+use crate::{AgentAdapter, Folded, Observation, Role, brief};
 use contracts::{Kind, Status};
 use rpc::code;
 use std::ffi::OsString;
@@ -212,6 +212,7 @@ impl Fixture {
             prompt: None,
             model: None,
             mcp: true,
+            role: Role::Agent,
             rup: &self.rup,
             resume: false,
             machine: None,
@@ -562,4 +563,26 @@ fn a9254c_launch_installs_chat_message_plugin_calling_rup_signal() {
     let err = launch_with(fx.var(), &request).unwrap_err();
     assert_eq!(err.code, code::INVALID_PARAMS);
     assert!(std::fs::read_dir(&elsewhere).unwrap().next().is_none());
+}
+
+#[test]
+fn oa2_the_inline_config_names_the_brief_file_beside_the_users_instructions() {
+    let fx = fixture();
+    for (role, mcp) in [(Role::Agent, false), (Role::Door, true)] {
+        let request = Request {
+            role,
+            mcp,
+            ..fx.request()
+        };
+        let file = fx.data.join("agents/7.opencode/brief.md");
+        assert_eq!(
+            fx.config(&request)["instructions"],
+            serde_json::json!([file.to_string_lossy()])
+        );
+        assert_eq!(
+            std::fs::read_to_string(file).unwrap(),
+            brief::text(role, mcp),
+            "{role:?}"
+        );
+    }
 }

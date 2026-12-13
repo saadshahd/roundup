@@ -42,7 +42,6 @@ const open = async (path: string) => { await browser("open", new URL(path, serve
 
 const showDiff = async () => {
   await browser("click", ".changes-icon");
-  // U7679c: the view opens on the Overview and reads no file; this step chooses the first module, as a user does.
   await wait("!!document.querySelector('.changes-side [data-row=\"module\"]')");
   await browser("click", '.changes-side [data-row="module"]');
   await wait("!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line]')");
@@ -78,7 +77,6 @@ afterAll(async () => {
  if (profile) await rm(profile, { recursive: true, force: true }); }
 });
 
-/** What each fold of the module's first file draws at `selector`, by the fold's index, read down the module's scroll (U7678c): Pierre draws only the window around the scroll. */
 const foldsRead = async (selector: string) => browser("eval", `(async () => {
   const mount = document.querySelector('.module-scroll');
   const found = {};
@@ -99,10 +97,8 @@ const foldsRead = async (selector: string) => browser("eval", `(async () => {
   return found;
 })()`);
 
-/** The library's "N unmodified lines" of each fold. */
 const counts = () => foldsRead("[data-unmodified-lines]");
 
-/** Clicks the count of the fold at `index`, scrolled into the window first. */
 const clickCount = (index: number) => browser("eval", `(async () => {
   const mount = document.querySelector('.module-scroll');
 
@@ -129,7 +125,6 @@ const ALL = { "1": "450 unmodified lines", "2": "150 unmodified lines", "3": "3 
 
 const EXAMPLE = "src/example.ts";
 
-/** The module's scroll holds src/example.ts, which folds, and src/file-0.ts, whose one changed line has no fold. */
 const drawn = (path: string) => `!!document.querySelector('.module-file[data-path="${path}"] diffs-container')?.shadowRoot?.querySelector('[data-line]')`;
 
 const smallBeside = (path: string) => browser("eval", `(() => { const { handlers } = window.__fake.app; const read = handlers['agent.compareFile']; handlers['agent.compareFile'] = params => params.path === '${path}' ? read(params) : { base: 'b', oldPath: params.path, newPath: params.path, status: 'modified', old: { kind: 'text', revision: 'o', text: 'one\\n' }, new: { kind: 'text', revision: 'n', text: 'two\\n' } }; })()`);
@@ -157,7 +152,6 @@ it("u7692a_a_click_on_the_count_reveals_100_lines_at_each_end_and_a_short_fold_o
   expect(await calls()).toBe(before);
 }, 60_000);
 
-/** The diff holds focus, as Tab from the list leaves it. */
 const focusDiff = async (path = EXAMPLE) => {
   await browser("eval", `(() => { const mount = document.querySelector('.module-file[data-path="${path}"] .diff-content'); mount.tabIndex = -1; mount.focus(); })()`);
 };
@@ -171,7 +165,6 @@ it("u7692b_x_reveals_the_nearest_fold_by_the_click_step", async () => {
 
   await focusDiff();
 
-  // The focused line is the first change's, line 1: X opens the fold after it, then each further X opens more of it, then the next.
   await browser("press", "x");
   await folded({ ...ALL, "1": "250 unmodified lines" });
   await browser("press", "x");
@@ -181,12 +174,10 @@ it("u7692b_x_reveals_the_nearest_fold_by_the_click_step", async () => {
   await browser("press", "x");
   await folded({ "3": ALL["3"] });
 
-  // A file with no fold: X does nothing, and the file above it keeps its last fold. `]` steps through the four changes, then into the next file.
   for (let step = 0; step < 4; step++) await browser("press", "]");
   await browser("press", "x");
   await folded({ "3": ALL["3"] });
 
-  // Back at the last change of the first file, X opens its last fold, and a further X has nothing to open.
   await browser("press", "[");
   await browser("press", "x");
   await folded({});
@@ -209,12 +200,10 @@ it("u7692a_reveals_stay_across_a_note_and_a_refresh_and_fold_again_on_a_file_swi
   await browser("eval", "(async () => { await window.__worktrees.refresh('agent-1'); await window.__worktrees.refresh('agent-1'); })()");
   await folded({ ...ALL, "1": "250 unmodified lines" });
 
-  // The file scrolled out of view and back keeps its reveals.
   await browser("eval", "(() => { const mount = document.querySelector('.module-scroll'); mount.scrollTop = mount.scrollHeight; })()");
   await wait(drawn("src/file-0.ts"));
   await folded({ ...ALL, "1": "250 unmodified lines" });
 
-  // Another module and back: its scroll starts again and folds the file.
   await browser("click", '.changes-side [data-row="module"][aria-label^="util"]');
   await wait(drawn("util/index.ts"));
   await browser("click", '.changes-side [data-row="module"][aria-label^="Top level"]');
@@ -228,7 +217,6 @@ it("u7692a_reload_folds_the_file_again", async () => {
   await clickCount(1);
   await folded({ ...ALL, "1": "250 unmodified lines" });
 
-  // The file's entry takes a new blob: the reader waits for Reload, which reads it again and folds it.
   await browser("eval", `(() => {
     const { handlers } = window.__fake.app;
     const ownedChanges = handlers['agent.ownedChanges'];
@@ -242,7 +230,6 @@ it("u7692a_reload_folds_the_file_again", async () => {
 
     return window.__worktrees.refresh('agent-1').then(() => true);
   })()`);
-  // U8889b: the "updated, reload" notice is a toast whose Reload reads the file again.
   const reloadShown = "[...document.querySelectorAll('.app-toasts button')].some(button => (button.getAttribute('aria-label') || button.textContent.trim()) === 'Reload')";
 
   await wait(`${reloadShown}`);

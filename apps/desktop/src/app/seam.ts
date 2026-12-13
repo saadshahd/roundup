@@ -146,7 +146,7 @@ export const SEAM_COMMANDS = [
   "update_core",
   "check_updates",
   "look_for_updates",
-  "feedback_capture",
+  "feedback_facts",
   "fork_branch",
   "fork_colour",
   "fork_make",
@@ -256,14 +256,10 @@ export type ForkPick = { key: string; agents: "all" | "none" | string[] };
 
 export type StateAlert = { agent: string; title: string; body: string; alert: boolean; sound: boolean };
 
-/** U7210b, U7210d: the shot of the window and the App's versions, as the `feedback_capture` command answers. */
-export const feedbackReportSchema = v.object({
-  shot: v.nullable(v.string()),
-  shot_error: v.nullable(v.string()),
-  facts: v.object({ version: v.string(), commit: v.string(), macos: v.string() }),
-});
+/** U7210b, FB12: the App's versions, as the `feedback_facts` command answers. The App takes no shot, so macOS asks for no Screen Recording grant. */
+export const feedbackFactsSchema = v.object({ version: v.string(), commit: v.string(), macos: v.string() });
 
-export type FeedbackReport = v.InferOutput<typeof feedbackReportSchema>;
+export type FeedbackFacts = v.InferOutput<typeof feedbackFactsSchema>;
 
 export const stateAlertClickedSchema = v.object({ agent: v.string() });
 
@@ -320,8 +316,8 @@ export type App = {
   dragWindow(): Promise<void>;
   /** Toggles native zoom of the current window; rejects as RpcError on failure. */
   zoomWindow(): Promise<void>;
-  /** U7210d: takes the shot of the window as drawn now (base64 PNG, or none with its cause) and reads the App's facts. */
-  feedbackCapture?(): Promise<FeedbackReport>;
+  /** U7210b, FB12: reads the App's version (the release's), commit and macOS. */
+  feedbackFacts?(): Promise<FeedbackFacts>;
   /** Opens a web link in the default browser, or an absolute path: a text file in the code editor `editor` (a bundle id; absent is `Automatic`, U6372b), any other in its default app (a folder in Finder). Rejects NOT_FOUND for a missing path and FORBIDDEN for a scheme but http and https (U365). */
   openTarget(target: OpenTarget, editor?: string): Promise<void>;
   /** Opens the absolute directory or file `path` in the user's code editor, a file at `line` when the editor takes one (U429, U2539c). Rejects NOT_FOUND for a missing path or when no editor is found, and CONFLICT for a relative path. */

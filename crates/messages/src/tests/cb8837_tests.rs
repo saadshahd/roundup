@@ -1,5 +1,3 @@
-//! CB8837: a waiting Message costs no pass until it is due.
-
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
@@ -54,7 +52,6 @@ fn open(dir: &std::path::Path, kind: Kind) -> Fixture {
 }
 
 impl Fixture {
-    /// Moves the paused runtime clock and the Daemon's clock on together, a second at a time.
     async fn advance(&self, seconds: u64) {
         for _ in 0..seconds {
             tokio::time::advance(Duration::from_secs(1)).await;
@@ -63,7 +60,6 @@ impl Fixture {
         }
     }
 
-    /// The clock passes run since the last call.
     fn passes(&mut self) -> usize {
         let mut count = 0;
         while let Ok(name) = self.passes.try_recv() {
@@ -98,7 +94,6 @@ async fn cb8837b_a_never_acknowledged_message_is_swept_no_more_than_its_schedule
     let note = pending(&f.messages, &Actor::daemon(), "first");
     f.start().await;
     f.advance(600).await;
-    // The first write comes with the start; then 30 s, doubling toward the 8 min cap: 30, 90, 210, 450 s.
     let writes = lock(&f.inbox.batches).len();
     assert_eq!(writes, 5);
     let passes = f.passes();

@@ -1,14 +1,9 @@
-//! B2, B3563c, B3563d: a Message to an Agent already `idle` reaches its inbox at once, with no new
-//! `idle` event; an unavailable inbox keeps it `pending`; Routes are `auto` or `drop`.
-
 use contracts::Kind;
 use serde_json::json;
 
 use super::*;
 use super::{agent, agent_node, attach_inbox, ext};
 
-/// A Rail whose next `rail.tree` answers `working` once, as a read taken just before the receiver
-/// went `idle`; every later read answers `idle`.
 struct StaleOnce {
     stale: std::sync::atomic::AtomicBool,
     read: Option<(tokio::sync::Notify, tokio::sync::Semaphore)>,
@@ -87,8 +82,6 @@ async fn b2_initial_acknowledgement_waits_for_idle_reconciliation() {
             completed.try_recv().is_err(),
             "a blocked Rail read is not reconciled"
         );
-        // From here the Rail answers every read: the initial reconciliation reads it twice (resync, then settle),
-        // and the clock's passes may read it before, between or after those.
         release.add_permits(tokio::sync::Semaphore::MAX_PERMITS);
         while completed.recv().await.unwrap() != "initial" {}
     })
@@ -96,8 +89,6 @@ async fn b2_initial_acknowledgement_waits_for_idle_reconciliation() {
     .expect("initial reconciliation acknowledged after Rail answers");
 }
 
-/// A receiver `b` that is `idle` with a Terminal, a Working sender `a`, an inbox that fails with
-/// `failure` and records no receipt; `kind` is sent once.
 async fn recovering_note(dir: &Path, kind: &str, failure: contracts::agent::Inbox) -> Harness {
     let mut receiver = agent_node("b", Kind::Idle);
     receiver.door_mut().unwrap().terminal_id = Some("terminal-b".into());
@@ -135,7 +126,6 @@ async fn b3563c_unavailable_inbox_keeps_pending_identity_and_reports_the_cause()
             for restart in [false, true] {
                 let dir = tempfile::tempdir().unwrap();
                 let mut h = recovering_note(dir.path(), kind, failure).await;
-                // A second Message queues behind the first; only a mismatch is told to its sender.
                 let second = h
                     .call_as(
                         agent("a"),
@@ -178,7 +168,6 @@ async fn b3563c_unavailable_inbox_keeps_pending_identity_and_reports_the_cause()
                 }
                 on_status(&h.messages.inner, "b", "1", "9", Kind::Idle).await;
 
-                // The same ids, in order, once; the receipt alone delivers them.
                 assert_eq!(
                     h.inbox.written(),
                     [1, 2],
@@ -242,7 +231,6 @@ async fn b3563c_every_sender_and_kind_uses_the_inbox_and_never_the_terminal() {
     }
 }
 
-// B51(g): rejects a kind-scoped repeat filter and allocation before refusal.
 #[tokio::test]
 async fn b51_repeat_refusal_compares_both_kinds_before_allocating() {
     for first_kind in ["note", "question"] {
@@ -275,7 +263,6 @@ async fn b51_repeat_refusal_compares_both_kinds_before_allocating() {
     }
 }
 
-// B52(a), B39/B40: rejects clearing in-flight on idle or recording delivery on socket success.
 #[tokio::test]
 async fn b52_every_completed_idle_and_receipt_preserves_one_delivery() {
     for kind in ["note", "question"] {
@@ -328,7 +315,6 @@ async fn b3563d_routes_are_auto_or_drop_and_keep_authority() {
     );
     let route = |to: &str, delivery: &str| json!({"from": "a", "to": to, "delivery": delivery});
 
-    // The obsolete third value is invalid and stores nothing.
     for caller in [Actor::user(), agent("m")] {
         let err = h
             .call_as(caller, "route.set", route("b", "ask-first"))
@@ -338,7 +324,6 @@ async fn b3563d_routes_are_auto_or_drop_and_keep_authority() {
     }
     assert_eq!(h.call("route.list", Value::Null).await.unwrap(), json!([]));
 
-    // auto sends, drop records a dropped Message without a send.
     h.call("route.set", route("b", "auto")).await.unwrap();
     h.call("route.set", route("c", "drop")).await.unwrap();
     assert_eq!(
@@ -370,7 +355,6 @@ async fn b3563d_routes_are_auto_or_drop_and_keep_authority() {
     );
     assert!(h.inbox.written().is_empty());
 
-    // An Extension may not set a Route; an Agent may not override the user's.
     let ext = h
         .call_as(ext("e"), "route.set", route("b", "drop"))
         .await

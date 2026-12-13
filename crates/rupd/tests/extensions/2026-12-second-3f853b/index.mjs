@@ -1,5 +1,3 @@
-// A second Extension, written against the same interface: a form whose input value comes back in
-// the click's `inputs` and is shown on the next panel.
 const panel = (greeting) => ({
   root: "page",
   elements: {

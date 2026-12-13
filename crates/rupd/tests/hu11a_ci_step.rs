@@ -1,7 +1,4 @@
 #![allow(clippy::print_stderr)]
-//! HU11a: `rupd --ci --run <key>` runs one step of a Todo on a CI runner. Origin is a bare repo
-//! on disk, the Extension a fixture on `node`, `claude` a fake in a PTY; no network, no GitHub.
-//! HU11b's tests read the outbox the run leaves on that origin.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -65,7 +62,6 @@ fn sidecar() -> PathBuf {
         .unwrap()
 }
 
-/// One complete record, as Claude Code writes it to its saved conversation.
 fn transcript(cwd: &Path, text: &str) -> String {
     format!(
         "{}\n",
@@ -114,16 +110,12 @@ impl Drop for Run {
     }
 }
 
-/// A bare `origin` holding the run's inbox ref (and a stop ref when `stop`), then `rupd --ci`
-/// started in a checkout of it.
 fn start(stop: bool, token: bool) -> Run {
     start_with(stop, token, None, false, None)
 }
 
 const SESSION: &str = "00000000-0000-4000-8000-000000000036";
 
-/// `resume_of` makes the payload a resume of run `k0`, whose saved conversation sits on origin.
-/// `script` is the whole of the fake `claude` when given.
 fn start_with(
     stop: bool,
     token: bool,
@@ -300,8 +292,6 @@ fn start_with(
     }
 }
 
-/// Claude Code keeps a session's conversation at `projects/<folder with `-` for each other
-/// character>/<session>.jsonl` under its config dir; the fake claude writes it there as it starts.
 fn writes_conversation(base: &Path) -> String {
     let record = transcript(&base.join("out/project"), "Do the step");
     format!(
@@ -390,7 +380,6 @@ async fn hu11a_the_agent_runs_through_the_adapter_with_the_jobs_credential() {
     assert!(launch.contains("--settings"), "{launch}");
 }
 
-/// The step's Agent, once it has spoken and its conversation is saved.
 async fn agent_node(run: &Run) -> (Client, RailNode) {
     let socket = until("the socket", || {
         let socket = run.socket();
@@ -413,7 +402,6 @@ async fn agent_node(run: &Run) -> (Client, RailNode) {
     (client, node)
 }
 
-/// The fake Agent turns needs-you the way Claude Code's `PermissionRequest` hook does.
 async fn needs_you(run: &Run) {
     let (client, node) = agent_node(run).await;
     client
@@ -479,7 +467,6 @@ impl Taken for Child {
     }
 }
 
-/// The fake step changes the Todo and a Pad, then the Agent needs the user.
 async fn effects_then_question(run: &mut Run) {
     let seen = until("the step to run", || run.seen()).await;
     let todo = seen["args"]["todo"]["id"].clone();
@@ -496,7 +483,6 @@ async fn effects_then_question(run: &mut Run) {
     until("the run to end", || run.child.try_wait().unwrap()).await;
 }
 
-/// The one Agent's lane on origin: its ref name and its reports.
 fn outbox(run: &Run) -> (String, Vec<Value>) {
     let origin = run.path("origin.git");
     let refs = Command::new("git")
@@ -587,8 +573,6 @@ async fn hu11b_a_report_names_its_hold_so_an_ended_hold_can_be_refused() {
     assert!(reports.iter().all(|report| report["hold"] == "h1"));
 }
 
-/// The saved conversations on origin: each ref below `refs/roundup/conversations/` with the
-/// name and text of its one file.
 fn conversations(run: &Run) -> Vec<(String, String, String)> {
     let origin = run.path("origin.git");
     let out = |args: &[&str]| {
@@ -652,14 +636,11 @@ async fn hu20a_a_resume_ends_at_once_on_a_stop_ref() {
     assert!(!run.path("launches").exists());
 }
 
-/// The fake `claude`, its `--resume` start held before SessionStart until `{HOLD}` exists.
 const RESUME_HELD: &str =
     "{CONV}export FAKE_CLAUDE_SESSION_HOLD={HOLD}\nprintf 'AGENT-SCREEN-8830 '\nexec {FAKE} \"$@\"";
 
 #[tokio::test]
 async fn hu20a_the_resume_runs_agent_resume_from_the_saved_conversation() {
-    // A real Agent signals inside its turn, before the Idle that ends it, so the fake holds its
-    // SessionStart (and the Idle it brings) until the signal is sent.
     let mut run = start_with(false, true, Some("k0"), true, Some(RESUME_HELD));
     let launch = until("the fake claude to start", || {
         std::fs::read_to_string(run.path("launches"))
@@ -689,10 +670,6 @@ async fn hu25_the_answer_reaches_the_resumed_agent_as_a_message() {
     assert!(seen.contains("\"resume\": true"), "{seen}");
 }
 
-/// The usual fake runs beside a script that prints 50 marks, one every 0.2 s; its title escape
-/// still opens the gate, so its output stays. The runtime probe (`plugin test`) runs
-/// the fake alone: the marks are the Agent's, and a probe that waits them out takes 10 s, longer
-/// than the step's own call bound.
 const MARKS: &str = "case \"$1\" in plugin) exec {FAKE} \"$@\";; esac; {FAKE} \"$@\" <&0 & i=0; while [ $i -lt 50 ]; do printf 'M%03d-' $i; i=$((i+1)); sleep 0.2; done; wait";
 
 fn marks() -> Vec<u8> {
@@ -701,7 +678,6 @@ fn marks() -> Vec<u8> {
         .collect()
 }
 
-/// The marks among `bytes`, in the order they came.
 fn marks_in(bytes: &[u8]) -> Vec<u8> {
     bytes
         .windows(5)
@@ -751,11 +727,8 @@ async fn hu16_the_job_log_holds_none_of_the_bytes() {
     assert!(!log.contains("M000-") && !log.contains("M049-"), "{log}");
 }
 
-/// The usual fake beside a script that prints 3 MB at once, more than the Terminal keeps between
-/// two reads, then a closing mark.
 const BURST: &str = "case \"$1\" in plugin) exec {FAKE} \"$@\";; esac; {FAKE} \"$@\" <&0 & sleep 1; head -c 3000000 /dev/zero | tr '\\0' x; printf 'END-'; sleep 3; wait";
 
-/// The run's Terminal reports in order: a chunk's bytes, or a gap's offsets and stamp.
 async fn burst_reports() -> Vec<(Option<Vec<u8>>, Value)> {
     let mut run = start_with(false, true, None, false, Some(BURST));
     until("the step to run", || run.seen()).await;
@@ -819,8 +792,6 @@ async fn hu38_chunks_and_gap_records_cover_every_offset_once() {
     assert!(covered > 3_000_000, "{covered}");
 }
 
-/// The usual fake, except that the SDK's handshake is answered by the stand-in that lists a
-/// folder's own commands (`cmds/`, which holds one), never the user's `~/.claude`.
 const HANDSHAKE: &str = "case \"$1\" in plugin) exec {FAKE} \"$@\";; esac\ncase \"$*\" in *--input-format*) cd {CMDS} && exec node {HANDSHAKE};; esac\n{CONV}printf 'AGENT-SCREEN-8830 '\nexec {FAKE} \"$@\"";
 
 fn commands_reports(run: &Run) -> Vec<Value> {
@@ -854,7 +825,6 @@ fn names(report: &Value) -> Vec<String> {
         .collect()
 }
 
-/// A step whose list is reported at its start and again after a `commands_changed` push.
 async fn listed_run() -> Run {
     let mut run = start_with(false, true, None, true, Some(HANDSHAKE));
     until("the step to run", || run.seen()).await;

@@ -1,5 +1,3 @@
-//! CC1: an Agent over the hand-off threshold is asked for its note at its Stop and replaced by a
-//! fresh Agent that starts from it, through a real Daemon and a fake `claude`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

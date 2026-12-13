@@ -1,5 +1,3 @@
-//! A24: a Door whose Run is gone takes a Message once it resumes.
-
 use contracts::{Actor, Kind, Status};
 
 use serde_json::json;
@@ -46,7 +44,6 @@ async fn a24_a_door_resumed_after_its_run_is_gone_takes_a_message() {
         .unwrap();
     assert_eq!(accepted["status"], "pending");
 
-    // Resuming: Attempt 2 shows `starting` at Status revision 1, then the ack makes it idle.
     let resuming = edit(
         node(
             "m",
@@ -164,7 +161,6 @@ async fn b5551a_a_surviving_agent_accepts_messages_after_its_first_status() {
 #[tokio::test]
 async fn b5551a_messages_wait_for_a_surviving_agents_status() {
     for kind in ["note", "question"] {
-        // A cached idle Kind and an absent Status must both wait for a revision.
         for cached in [true, false] {
             let dir = tempfile::tempdir().unwrap();
             let rail = FakeRail::new(vec![survivor(Kind::Working, Some("41"))]);
@@ -187,7 +183,6 @@ async fn b5551a_messages_wait_for_a_surviving_agents_status() {
             let mut h = Harness::open(dir.path(), rail.clone(), true);
             h.inbox.receipt(false);
             initial(&h.messages).await;
-            // U6296a: the busy reason lives in memory, so the restarted Daemon does not carry it.
             let mut saved = saved;
             saved.as_object_mut().unwrap().remove("waiting");
             assert_eq!(h.call("message.get", json!({"id":1})).await.unwrap(), saved);

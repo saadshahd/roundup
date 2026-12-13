@@ -1,24 +1,15 @@
-//! B50, B51, B3563c: every Message to an Agent uses the receiver's inbox, never Terminal input.
-//! A failed check leaves them `pending`; the next eligible event retries them in id order.
-
 use contracts::agent::Inbox;
 
 use crate::plan::{self, Batch, Plan};
 
 use super::*;
 
-/// B51(g): what the sender hears of a note Claude Code would drop for repeating the last one.
 pub(crate) const REPEAT: &str = "same text as your last Message; Claude Code drops repeats";
 
-/// B51(f), B51(g), AY9: whether this send uses the inbox and its refusal rules.
 pub(crate) fn is_inbox_send(inner: &Inner, p: &SendParams) -> bool {
     p.to != Actor::user().id && inner.inbox.get().is_none_or(|inbox| inbox.has_inbox(&p.to))
 }
 
-/// B51(f): after a note is stored, the sender hears `INBOX_UNAVAILABLE` when its receiver's inbox
-/// is a `mismatch`: the note stays `pending` until Claude Code or the Daemon changes. A `missing`
-/// inbox is not told: the session is starting or gone, and the note goes at the Agent's next
-/// passing check.
 pub(crate) async fn refuse_mismatch(inner: &Arc<Inner>, note: &Message) -> Result<(), Error> {
     let Some(inbox) = inner.inbox.get() else {
         return Ok(());
@@ -31,8 +22,6 @@ pub(crate) async fn refuse_mismatch(inner: &Arc<Inner>, note: &Message) -> Resul
     ))
 }
 
-/// DCL8: the open-Job snapshot the first batch of a Door's Attempt carries, listing each Job
-/// whose current Attempt has no report; `None` when it was given or no Job is open.
 fn open_job_snapshot(inner: &Arc<Inner>, agent: &str, at: store::Binding) -> Option<String> {
     let inbox = inner.inbox.get()?;
     if lock(&inner.snapshotted).contains(&(agent.to_owned(), at.0)) {
@@ -55,7 +44,6 @@ fn open_job_snapshot(inner: &Arc<Inner>, agent: &str, at: store::Binding) -> Opt
         }
         Ok(attempts)
     };
-    // The seam to `agents` speaks `RpcError`.
     let reported = |id: &str| attempts(id).map_err(RpcError::from);
     let jobs: Vec<_> = inbox
         .open_jobs(agent, &reported)
@@ -72,19 +60,12 @@ fn open_job_snapshot(inner: &Arc<Inner>, agent: &str, at: store::Binding) -> Opt
     Some(format!("[open jobs]\n{}", lines.join("\n")))
 }
 
-/// What `commit` found when it took the batch's Messages.
 enum Committed {
-    /// A revision, binding or concurrent write moved on first: nothing was written.
     Stale,
     Written,
-    /// A prefix may be written: the comparison value and the flights are cleared.
     WriteFailed,
 }
 
-/// B50(a), B50(c): writes `notes` to `agent`'s inbox when `state` is `ok` and leaves them
-/// `pending` otherwise. A note already written and not yet recorded is not written again. The
-/// answer is the plan carried out: `Stale` when the batch must not go on (a stale revision or a
-/// Message no longer `pending`).
 pub(crate) async fn send(
     inner: &Arc<Inner>,
     agent: &str,
@@ -111,8 +92,6 @@ pub(crate) async fn send(
     Ok(plan)
 }
 
-/// Reads what `plan` decides from, applying the waiting reasons of the Messages that cannot go
-/// yet. `Err` is the plan when the batch ends here.
 async fn load<'a>(
     inner: &'a Arc<Inner>,
     agent: &'a str,
@@ -163,7 +142,6 @@ async fn load<'a>(
         };
         names
     };
-    // DCL8: the open-Job snapshot goes with the batch that leaves no Message of the receiver pending.
     let last = {
         let store = lock(&inner.store);
         let pending = store.pending_all()?;
@@ -237,7 +215,6 @@ async fn load<'a>(
     Ok(Ok((batch, session)))
 }
 
-/// Takes the planned Messages, writes `said`, then records the outcome and emits the Events.
 fn commit(
     inner: &Arc<Inner>,
     batch: &Batch,
@@ -308,7 +285,6 @@ fn commit(
     }
     if written.is_err() {
         failure::record(inner, agent, failure::WRITE_FAILED);
-        // A failed batch may have written a prefix; its previous comparison value is uncertain.
         lock(&inner.store)
             .db
             .execute(
@@ -324,7 +300,6 @@ fn commit(
     let repeated = {
         let mut store = lock(&inner.store);
         if !said.is_empty() {
-            // What the receiver was last given is the content of the last entry written.
             if let Some(last) = said.last() {
                 let previous =
                     (batch.render)(last).map_err(|_| Error::internal("inbox content"))?;
@@ -341,7 +316,6 @@ fn commit(
             .filter_map(|id| store.deliver_repeat(*id).transpose())
             .collect::<Result<Vec<_>, _>>()?
     };
-    // U6243a: a repeat has no receipt to settle it, so its failure is judged before the Event it starts.
     if !repeated.is_empty() {
         flight::settle(inner, agent);
         for message in repeated {
@@ -355,7 +329,6 @@ fn commit(
             if said.iter().any(|entry| entry.id == note.id) {
                 inbox.submitted(agent, &note.from);
                 if note.from.kind == ActorKind::User {
-                    // OC8721c: the first-input gate `admits` reads may have opened.
                     failure::rail_changed(inner);
                 }
             }
@@ -369,18 +342,15 @@ fn commit(
 }
 
 impl Messages {
-    /// B50: send every Message to an Agent through `inbox`. Set once, before any Message.
     pub fn set_inbox(&self, inbox: Arc<dyn NoteInbox>) {
         let _ = self.inner.inbox.set(inbox);
     }
 
-    /// B50(c): the transcript of `agent` records these Messages' entries, so they are `delivered`.
     pub fn confirm_inbox(&self, agent: &str, ids: &[u32]) {
         confirm_ids(&self.inner, agent, ids);
     }
 }
 
-/// Removes its Messages from `Inner::typing` when the inbox write that carries them is done.
 struct Typing<'a> {
     set: &'a Mutex<std::collections::HashSet<u32>>,
     ids: Vec<u32>,
@@ -947,7 +917,6 @@ pub(crate) mod tests {
         }
     }
 
-    /// DTC6: settled, stop and compaction notes write nothing at rest and ride the next note, oldest first.
     #[tokio::test(start_paused = true)]
     async fn dtc6_passive_notes_wait_and_ride_the_next_note() {
         let dir = tempfile::tempdir().unwrap();
@@ -972,7 +941,6 @@ pub(crate) mod tests {
         assert_eq!(batches[0].iter().map(|e| e.0).collect::<Vec<_>>(), ids);
     }
 
-    /// DTC6(c): the notes that decide something for the Door are no passive note: each is written at once.
     #[tokio::test(start_paused = true)]
     async fn dtc6_stalled_return_and_ended_notes_are_written_at_once() {
         let dir = tempfile::tempdir().unwrap();
