@@ -4,7 +4,8 @@
 use contracts::project::{Choice, EngineOffer, ModelList, ProjectModels};
 use rpc::{RpcError, code};
 
-use crate::claude_code::{self, Role};
+use crate::Role;
+use crate::claude_code;
 use crate::{agy, codex, opencode};
 
 fn choices(table: impl IntoIterator<Item = (impl Into<String>, impl Into<String>)>) -> Vec<Choice> {

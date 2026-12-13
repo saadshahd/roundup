@@ -7,13 +7,13 @@
   const record = label => {
     const mark = glyph.querySelector(':scope > .kind-mark');
     const leaving = glyph.querySelector('.kind-mark-leaving');
-    const arc = glyph.querySelector(':scope > .kind-mark .working-arc');
+    const arc = glyph.dataset.drawing === 'quarter' ? mark : null;
     const box = element => { const r = element?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height] : null; };
     samples.push({ label, time: performance.now() - started, drawing: glyph.dataset.drawing,
       reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
-      arcs: glyph.querySelectorAll('.working-arc').length, marks: glyph.querySelectorAll('svg').length,
+      arcs: [...glyph.querySelectorAll('svg')].filter(svg => svg.getAnimations().some(a => a.effect.getTiming().iterations === Infinity)).length, marks: glyph.querySelectorAll('svg').length,
       transform: arc ? getComputedStyle(arc).transform : null,
-      outgoingTransform: leaving?.querySelector('.working-arc') ? getComputedStyle(leaving.querySelector('.working-arc')).transform : null,
+      outgoingTransform: leaving?.querySelector('svg') ? getComputedStyle(leaving.querySelector('svg')).transform : null,
       opacity: mark ? getComputedStyle(mark).opacity : null, outgoingOpacity: leaving ? getComputedStyle(leaving).opacity : null,
       currentBox: box(mark), leavingBox: box(leaving?.querySelector('svg')),
       animations: [...glyph.querySelectorAll('*')].flatMap(element => element.getAnimations().map(a => ({ target: element.classList.value, time: a.currentTime, timing: a.effect.getTiming(), frames: a.effect.getKeyframes() }))) });

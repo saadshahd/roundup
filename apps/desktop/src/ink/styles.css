@@ -176,12 +176,6 @@ p.ink[data-kind="notice"] {
   overflow-wrap: anywhere;
 }
 
-/* U446: state indication, a constant turn; the ring and its box remain fixed. */
-.working-arc {
-  transform-origin: center;
-  transform-box: view-box;
-}
-
 .section-head {
   display: flex;
   align-items: center;

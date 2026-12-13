@@ -1,6 +1,6 @@
 use super::*;
 use crate::codex::launch::{Request, hook_hash, launch_with};
-use crate::{AgentAdapter, Folded, Observation};
+use crate::{AgentAdapter, Folded, Observation, Role, brief};
 use contracts::{Kind, Status};
 use rpc::code;
 use std::collections::BTreeMap;
@@ -238,6 +238,7 @@ impl Fixture {
             model: None,
             effort: None,
             mcp: false,
+            role: Role::Agent,
             rup: &self.rup,
             resume: false,
             machine: None,
@@ -268,11 +269,12 @@ fn ca2_a_start_carries_its_cwd_agent_id_and_path() {
         ]
     );
     assert_eq!(argv[3], "--no-daemon");
-    assert_eq!(argv.len(), 8);
-    assert_eq!(argv[4], "-c");
-    assert!(argv[5].starts_with("hooks.UserPromptSubmit="));
+    assert_eq!(argv.len(), 10);
+    assert!(argv[5].starts_with("developer_instructions="));
     assert_eq!(argv[6], "-c");
-    assert!(argv[7].starts_with("hooks.state="));
+    assert!(argv[7].starts_with("hooks.UserPromptSubmit="));
+    assert_eq!(argv[8], "-c");
+    assert!(argv[9].starts_with("hooks.state="));
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
     assert_eq!(env["ROUNDUP_ATTEMPT"], "3");
     assert_eq!(
@@ -611,4 +613,33 @@ fn ca2_a_moo_plugin_installed_in_codex_gets_no_hook_from_roundup() {
     let hooks = hook_settings(&argv);
     assert!(hooks["SessionStart"].contains("hooks/codex/plain.sh"));
     assert!(!hooks["UserPromptSubmit"].contains("hope"));
+}
+
+#[test]
+fn ca2_the_launch_adds_the_brief_to_codexs_own_instructions() {
+    let fx = fixture();
+    for (role, mcp) in [(Role::Agent, false), (Role::Door, true)] {
+        let request = Request {
+            role,
+            mcp,
+            ..fx.request()
+        };
+        let (argv, _) = launch_with(fx.var(), &request).unwrap();
+        let set = argv.windows(2).find_map(|pair| {
+            (pair[0] == "-c")
+                .then(|| pair[1].strip_prefix("developer_instructions="))
+                .flatten()
+        });
+        assert_eq!(
+            set.map(|text| serde_json::from_str::<String>(text).unwrap()),
+            Some(brief::text(role, mcp)),
+            "{role:?}"
+        );
+    }
+    let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    assert!(
+        !argv
+            .iter()
+            .any(|arg| arg.contains("model_instructions_file"))
+    );
 }
