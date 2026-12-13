@@ -154,6 +154,7 @@ export type ConnectedProject = ProjectView & {
   drawer: DrawerState;
   /** U504: the Asks the user sent and where each part went. */
   asks: AsksState;
+  routing: AskRouting | undefined;
   /** U3780: the notes waiting for each Agent. */
   notes: NoteQueue;
   /** U3764: the Project settings view in the centre. */
@@ -352,7 +353,7 @@ export const connectProject = async (
     select(id, intent, focus);
   };
 
-  return { ...projectView, project, drafts, app, events, rail, removalFailures: inChildren(() => createRemovalFailures(events)), panels: inChildren(() => createPanels(app, events)), held, terminalScheme, unseen, queue, continuation, importing, worktrees: createWorktreeState(app, rail, events, daemonExit), links: inChildren(() => createLinkSets(app, events, daemonExit)), made: inChildren(() => createMadeItems(app, events, daemonExit)), owned: inChildren(() => createOwnedChanges(app, events, daemonExit)), changePlaces: createChangePlaces(), machines: createMachines(app, now, daemonExit), phone: inChildren(() => createPhoneView(app, events, daemonExit)), drawer: createDrawer(), asks, settingsView: drafts.settingsView, notes: createNoteQueue(app, events, daemonExit), reducedMotion, now, contractNotice, daemonExit, stopTerminalScheme: () => { stopped = true; stopChildren(); terminalScheme.stop(); } };
+  return { ...projectView, project, drafts, app, events, rail, removalFailures: inChildren(() => createRemovalFailures(events)), panels: inChildren(() => createPanels(app, events)), held, terminalScheme, unseen, queue, continuation, importing, worktrees: createWorktreeState(app, rail, events, daemonExit), links: inChildren(() => createLinkSets(app, events, daemonExit)), made: inChildren(() => createMadeItems(app, events, daemonExit)), owned: inChildren(() => createOwnedChanges(app, events, daemonExit)), changePlaces: createChangePlaces(), machines: createMachines(app, now, daemonExit), phone: inChildren(() => createPhoneView(app, events, daemonExit)), drawer: createDrawer(), asks, routing, settingsView: drafts.settingsView, notes: createNoteQueue(app, events, daemonExit), reducedMotion, now, contractNotice, daemonExit, stopTerminalScheme: () => { stopped = true; stopChildren(); terminalScheme.stop(); } };
 };
 
 /** App-run authority for owners outside a connection, including Project tabs.
