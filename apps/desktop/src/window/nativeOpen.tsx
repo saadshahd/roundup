@@ -65,10 +65,16 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
     await project.app.rpc("message.send", { to: sender, kind: "note", body: linkCopy.walkFinished(name, await inProject(project.app, url)), replyTo: null }).catch(error => fail(error instanceof Error ? plainFailure(error) : String(error)));
   };
 
+  const isWalk = (target: { focus: object }) => {
+    const origin = origins.get(target.focus);
+
+    return origin !== undefined && new URL(origin.url).hostname === "walk";
+  };
+
   const bodyOf = (target: { path: string; focus: object }, content: Exclude<LinkContent, { kind: "agent" | "workstream" | "terminal" | "deliverable" }>) => {
     const origin = origins.get(target.focus);
 
-    return content.kind === "pad" && origin && new URL(origin.url).hostname === "walk"
+    return content.kind === "pad" && origin && isWalk(target)
       ? walk(content, target.path, () => void finishWalk(target.path, origin.url, origin.before, content.id))
       : item(content, fail);
   };
@@ -104,7 +110,8 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
       open.rail.select(owner === target.path ? null : owner ?? null);
       // The active Project mounts its existing Bubble listener after selection.
       queueMicrotask(() => window.dispatchEvent(new CustomEvent(REVEAL_BUBBLE, { detail: content.id })));
-    } else {
+    } else if (content.kind === "pad" && !isWalk(target)) open.padCentre.open(content.id, { heading: content.section?.heading, onLateFailure: fail });
+    else {
       open.drawer.open(() => bodyOf(target, content), "key", { kind: content.kind, project: target.path });
     }
 
