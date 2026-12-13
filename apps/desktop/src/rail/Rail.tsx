@@ -190,7 +190,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         { when: actions.kind === "workstream" && rail.exitOf(node) !== null && !connected.queue.entryOf(node.id), id: "start", label: rail.doorRetryable(node.id) ? copy.retryDoor : copy.startDoor, enabled: !rail.launching(node.id), run: () => { failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(node.id); } },
       ]);
     },
-    feedback: id => copied.get(id), projects: moveTargets(connected.routing, { app, path: project.path, rail }),
+    feedback: id => copied.get(id), projects: moveTargets(connected.routing, { app, path: project.path, name: project.name, rail }),
     known: () => knownTodos.isLoaded() && !knownTodos.failure() && knownPads.loaded() && !knownPads.failure() ? { todos: knownTodos.all(), pads: knownPads.pads() } : null,
   });
 
