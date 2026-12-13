@@ -26,8 +26,6 @@ mod routes;
 mod send;
 mod u3782_tests;
 
-/// Stands in for the `agents` module's `rail.tree`: the only Rail fact `message.send` needs,
-/// without a real Agent, Terminal or Launcher.
 struct FakeRail(StdMutex<Vec<RailNode>>);
 
 impl FakeRail {
@@ -75,8 +73,6 @@ fn agent(id: &str) -> Actor {
     }
 }
 
-/// The Claude inbox as tests see it: entries written are kept as `(agent, text)`.
-/// With `confirm`, a write also stands for the transcript receipt, as Claude Code's would.
 struct FakeInbox {
     state: StdMutex<contracts::agent::Inbox>,
     entries: StdMutex<Vec<(String, u32, contracts::message::MessageKind, String)>>,
@@ -89,22 +85,18 @@ impl FakeInbox {
         *self.state.lock().unwrap() = state;
     }
 
-    /// Every entry written, in order, as `(agent, id, kind, text)`.
     fn entries(&self) -> Vec<(String, u32, contracts::message::MessageKind, String)> {
         self.entries.lock().unwrap().clone()
     }
 
-    /// `(agent, text)` of every entry written.
     fn typed(&self) -> Vec<(String, String)> {
         self.entries().into_iter().map(|e| (e.0, e.3)).collect()
     }
 
-    /// The ids of every entry written, in order.
     fn written(&self) -> Vec<u32> {
         self.entries().into_iter().map(|e| e.1).collect()
     }
 
-    /// Whether a write also stands for the transcript receipt.
     fn receipt(&self, on: bool) {
         self.confirm.store(on, std::sync::atomic::Ordering::SeqCst);
     }
@@ -140,7 +132,6 @@ impl NoteInbox for FakeInbox {
     }
 }
 
-/// An inbox whose check blocks until released: delivery is in progress meanwhile.
 struct GatedInbox {
     inbox: Arc<FakeInbox>,
     entered: Arc<tokio::sync::Notify>,
@@ -164,7 +155,6 @@ impl NoteInbox for GatedInbox {
     }
 }
 
-/// A `FakeInbox` for `messages`, not yet set on it.
 fn fake_inbox(messages: &Messages, confirm: bool) -> Arc<FakeInbox> {
     Arc::new(FakeInbox {
         state: StdMutex::new(contracts::agent::Inbox::Ok),
@@ -174,7 +164,6 @@ fn fake_inbox(messages: &Messages, confirm: bool) -> Arc<FakeInbox> {
     })
 }
 
-/// Sets a new `FakeInbox` on `messages`.
 fn attach_inbox(messages: &Messages, confirm: bool) -> Arc<FakeInbox> {
     let inbox = fake_inbox(messages, confirm);
     messages.set_inbox(inbox.clone());
@@ -190,12 +179,10 @@ struct Harness {
 }
 
 impl Harness {
-    /// No inbox is set: Messages to an Agent stay `pending`.
     fn new(dir: &Path, rail: Vec<RailNode>) -> Self {
         Self::open(dir, FakeRail::new(rail), false)
     }
 
-    /// An `ok` inbox that records every entry and confirms it at once.
     fn with_inbox(dir: &Path, rail: Vec<RailNode>) -> Self {
         Self::open(dir, FakeRail::new(rail), true)
     }
@@ -234,7 +221,6 @@ impl Harness {
         self.call_as(Actor::user(), method, params).await
     }
 
-    /// Event names, oldest first.
     fn events(&mut self) -> Vec<String> {
         let mut seen = Vec::new();
         while let Ok(event) = self.bus_events.try_recv() {

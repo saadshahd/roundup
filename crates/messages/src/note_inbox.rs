@@ -1,40 +1,27 @@
-//! The seam to an Agent's Claude inbox: what `message` asks of it and what `Agents` answers.
-
 use agents::claude_code::inbox::Entry;
 use contracts::agent::Inbox;
 
 use super::*;
 
-/// What the adapter exposes for an Agent's Claude inbox; the Daemon passes `Agents`.
 #[async_trait]
 pub trait NoteInbox: Send + Sync {
-    /// B51, B3563c, AY9: whether `agent`'s Engine has a Claude inbox (else Messages are typed when
-    /// idle).
     fn has_inbox(&self, _agent: &str) -> bool {
         true
     }
-    /// B51: check the inbox of `agent` and show the outcome on the Rail.
     async fn check(&self, agent: &str) -> Inbox;
-    /// A5556: automatic entries wait for first input; authenticated user entries may start it.
     fn admits(&self, _agent: &str, _from: &Actor) -> bool {
         true
     }
-    /// Account for the authenticated sender only after physical delivery.
     fn submitted(&self, _agent: &str, _from: &Actor) {}
-    /// B5763b: the receiving session, preserved when the Daemon reopens.
     fn session(&self, _agent: &str) -> Option<String> {
         None
     }
-    /// B5763b: exact Adapter-rendered peer content, including labels and question identity.
     fn content(&self, _agent: &str, entry: &Entry) -> Result<String, Inbox> {
         Ok(entry.content("", ""))
     }
-    /// B5763c: last admitted entry in the current peer transcript, for history recovery.
     fn previous(&self, _agent: &str) -> Result<Option<String>, Inbox> {
         Ok(None)
     }
-    /// DCL8: the Jobs of `reported`-less Attempts, as `id (name), attempt` lines, for the open-Job
-    /// snapshot a Door's batch carries. `reported` gives the Attempts an Agent has reported.
     fn open_jobs(
         &self,
         _agent: &str,
@@ -42,14 +29,10 @@ pub trait NoteInbox: Send + Sync {
     ) -> Vec<(String, String, String)> {
         Vec::new()
     }
-    /// DCR3: whether `job` is in the Reach of `door`, the only Jobs its snapshot may name.
     fn in_reach(&self, _door: &str, _job: &str) -> bool {
         true
     }
-    /// B50: write `notes` as entries; the answer names the failed state.
     fn write(&self, agent: &str, notes: &[Entry]) -> Result<(), Inbox>;
-    /// AY9: type `text` into an inboxless Agent's Terminal as `agent.prompt` does, returning once
-    /// the write and its receipt land.
     async fn prompt(&self, _agent: &str, _text: &str) -> Result<(), RpcError> {
         Err(RpcError::internal("typed delivery is not supported"))
     }
@@ -92,7 +75,6 @@ impl NoteInbox for agents::Agents {
         agent: &str,
         reported: &dyn Fn(&str) -> Result<Vec<String>, RpcError>,
     ) -> Vec<(String, String, String)> {
-        // DCL8: only a Door's batch carries the snapshot.
         if !self.is_door(agent) {
             return Vec::new();
         }
@@ -118,7 +100,6 @@ impl NoteInbox for agents::Agents {
     }
 }
 
-/// Removes its Messages from `Inner::typing` when the typed delivery that carries them ends.
 struct TypedGuard<'a> {
     set: &'a Mutex<std::collections::HashSet<u32>>,
     ids: Vec<u32>,
@@ -232,8 +213,6 @@ async fn render_typed_batch(
     Ok(Some((empty_ids, typed_ids, parts.join("\n\n"))))
 }
 
-/// AY9: deliver pending Messages to an Engine without an inbox by typing them as one batch into its
-/// Terminal through `agent.prompt`, confirming on its receipt.
 pub(crate) async fn deliver_typed(
     inner: &Arc<Inner>,
     agent: &str,
@@ -315,7 +294,6 @@ pub(crate) async fn deliver_typed(
             failure::record(inner, agent, failure::WRITE_FAILED);
         }
         Err(_) => {
-            // Bytes may have reached the Terminal: keep flight so nothing is typed twice (B3563).
             failure::record(inner, agent, failure::WRITE_FAILED);
         }
     }
@@ -414,7 +392,6 @@ mod ay9_tests {
         assert_eq!(got.status, MessageStatus::Delivered);
         assert_eq!(failure::with_waiting(&messages.inner, got).waiting, None);
 
-        // No Terminal attached: refused with its cause, never left pending without a reason.
         lock(&rail.nodes)[0].door_mut().unwrap().terminal_id = None;
         lock(&rail.nodes)[0].door_mut().unwrap().status = Some(contracts::Status {
             kind: Kind::Done,

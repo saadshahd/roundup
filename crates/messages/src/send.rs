@@ -1,5 +1,3 @@
-//! Authenticated Message acceptance and atomic allocation.
-
 use crate::pushes::Payload;
 use contracts::message::Delivery;
 
@@ -10,10 +8,8 @@ use receiver_view::send_status;
 
 const OPEN_BOUND: u32 = 32;
 
-/// How long a send waits on the resume and the nudge: well inside the shim's `CALL_TIMEOUT` of 10 s.
 const SETTLE: std::time::Duration = std::time::Duration::from_secs(3);
 
-/// ISE8838d: a Job the Daemon ended for idleness, which a Message resumes.
 fn ended_by_idleness(node: &RailNode) -> bool {
     node.role.door().is_some_and(|door| {
         door.can_resume
@@ -24,7 +20,6 @@ fn ended_by_idleness(node: &RailNode) -> bool {
     })
 }
 
-/// A send's resume or nudge, run in the sender's task; dropped unfinished, it carries on in a spawned one.
 struct Handoff(Option<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>);
 
 impl Drop for Handoff {
@@ -37,7 +32,6 @@ impl Drop for Handoff {
 
 impl Messages {
     pub(super) async fn send(&self, ctx: &Ctx, p: SendParams) -> Result<Message, Error> {
-        // B51(f): the authenticated sender hears when the inbox format is unavailable.
         let uses_inbox = inbox::is_inbox_send(&self.inner, &p);
         if uses_inbox {
             self.refuse_repeat(ctx, &p).await?;
@@ -49,7 +43,6 @@ impl Messages {
         Ok(message)
     }
 
-    /// B51(g): a new send is refused before allocating a Message or question chain.
     async fn refuse_repeat(&self, ctx: &Ctx, p: &SendParams) -> Result<(), Error> {
         let Ok(Some(receiver)) = self.resolve_receiver(&p.to).await else {
             return Ok(());
@@ -63,8 +56,6 @@ impl Messages {
         Ok(())
     }
 
-    /// `message.send`. `merge` makes the Message the merge of the two oldest pushed digests to
-    /// `p.to`, which it drops in the same write (B22), and ignores `p.body` but for its prefix.
     pub(super) async fn send_message(
         &self,
         ctx: &Ctx,
@@ -76,7 +67,6 @@ impl Messages {
             .await
     }
 
-    /// `send_message`; with `wake`, the Wake request of that number is fired in the same write (B42);
     pub(super) async fn send_message_with(
         &self,
         ctx: &Ctx,
@@ -117,13 +107,9 @@ impl Messages {
                 p.to
             )));
         }
-        // The reply-to check, the bound check and the insert run while one lock is taken, so a
-        // second sender racing for the same receiver's last open slot cannot pass its own check
-        // before this one's insert lands (B1).
         let digest = matches!(payload, Payload::Digest { .. });
         let (message, merged) = {
             let mut store = self.store()?;
-            // Outside the transaction: a refusal keeps the drops `accept_receiver` reconciled.
             if let Some(node) = &receiver_status {
                 accept_receiver(&self.inner, &mut store, node)?;
             }
@@ -153,8 +139,6 @@ impl Messages {
                         p.to
                     )));
                 }
-                // B10: a Message to the user is delivered at once, whatever Routes exist; the
-                // user has no `idle` for B2's pending-until-idle rule to wait on.
                 let (status, reason) = if p.to == Actor::user().id {
                     (MessageStatus::Delivered, None)
                 } else {
@@ -175,7 +159,6 @@ impl Messages {
                         pushes::merged((first, first_payload), (second, second_payload));
                     folded = vec![first.id, second.id];
                 } else if payload.is_plain_push(&p.body) {
-                    // B34: a plain push of a child stands for the older ones it waits with.
                     let names = payload.names();
                     let older: Vec<(Message, Payload)> = store
                         .open_digests(&p.to)?
@@ -186,7 +169,6 @@ impl Messages {
                                 && m.body != p.body
                         })
                         .collect();
-                    // The push may already stand for changes it took over (an attention note).
                     let weight = payload.weight()
                         + older.iter().map(|(_, other)| other.weight()).sum::<u32>();
                     if let [entry] = payload.entries() {
@@ -237,10 +219,6 @@ impl Messages {
             MessageStatus::Dropped => ctx.emit(EventData::MessageDropped(message.clone().into())),
             MessageStatus::Pending => {}
         }
-        // The Status read before the insert may be stale: an `idle` that landed between that read
-        // and the insert found nothing pending and no other will follow. Read it again now that
-        // the Message is stored; an `idle` after this read finds the Message itself.
-        // B9724: the answer waits on the stored Message, not on a slow resume or nudge.
         if message.status == MessageStatus::Pending && receiver_status.is_some() {
             let resume = receiver_status
                 .as_ref()
@@ -251,7 +229,6 @@ impl Messages {
             let mut delivery = Handoff(Some(Box::pin(crate::pushes::carrying_ledger_hold(
                 async move {
                     if let Some(job) = resume {
-                        // ISE8838d: the Job's session ended idle; resume it, then `idle` delivers.
                         let ctx = Ctx {
                             actor: Actor::user(),
                             bus: inner.bus.clone(),
@@ -265,8 +242,6 @@ impl Messages {
                     nudge(&inner, &to).await;
                 },
             ))));
-            // A quick receiver is still answered with its delivered Message; a slow one, or a sender
-            // that hangs up, hands the rest to a spawned task.
             let finished = match delivery.0.as_mut() {
                 Some(running) => tokio::time::timeout(SETTLE, running).await.is_ok(),
                 None => true,

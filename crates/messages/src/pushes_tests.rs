@@ -66,7 +66,6 @@ async fn b5640d_flush_reads_once_for_waiting_slots_and_never_for_sent_only() {
     assert!(messages.inner.pushes.lock().await.metas.is_empty());
 }
 
-/// DCL8: changes kept back for a stopped Door and the window's sends survive a reopen.
 #[tokio::test(start_paused = true)]
 async fn dcl8_kept_back_changes_survive_a_reopen() {
     let dir = tempfile::tempdir().unwrap();
@@ -122,7 +121,6 @@ async fn b5640d_flush_preserves_lifecycle_and_retries() {
             slot.sent.clear();
         }
     }
-    // A receiver validation failure after the shared read must keep the work.
     lock(&messages.inner.store)
         .reserve_retirement("m", "retire")
         .unwrap();

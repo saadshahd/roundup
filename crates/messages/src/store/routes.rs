@@ -23,7 +23,6 @@ impl Store {
         Ok(())
     }
 
-    /// M14: whether an Agent set the Route `from` to `to`; false for none, the user's or an Extension's.
     pub(crate) fn route_set_by_agent(&self, from: &str, to: &str) -> Result<bool, Error> {
         self.db
             .query_row(

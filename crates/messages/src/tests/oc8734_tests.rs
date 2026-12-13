@@ -1,5 +1,3 @@
-//! OC8734a: the Messages' revision moves on a write and not on a read.
-
 use super::*;
 use crate::inbox::tests::{BatchRail, pending};
 

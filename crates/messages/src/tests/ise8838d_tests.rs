@@ -1,5 +1,3 @@
-//! ISE8838d: a Message to a Job the Daemon ended for idleness resumes it first.
-
 use contracts::{Actor, Kind};
 use serde_json::json;
 

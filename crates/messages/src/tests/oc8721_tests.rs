@@ -1,5 +1,3 @@
-//! OC8721: the sweep reads the Rail only after a fact it read has changed.
-
 use std::sync::atomic::{AtomicI64, Ordering};
 
 use super::*;
@@ -142,7 +140,6 @@ async fn oc8721c_a_first_input_wakes_the_sweep_for_a_waiting_message() {
         lock(&batch.batches).is_empty(),
         "waiting before first input"
     );
-    // the input is delivered and receipted outside the sweep and sends no Rail event
     let sent = pending(&messages, &Actor::user(), "hi");
     messages.retry_delivery("m").await;
     crate::flight::confirm_ids(inner, "m", &[sent.id]);
