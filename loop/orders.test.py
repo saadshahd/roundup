@@ -391,6 +391,12 @@ class Orders(unittest.TestCase):
         urgent = issue(2,'U84',body=issue(2,'U84')['body'].replace('Priority: 2','Priority: 0'))
         self.assertEqual([r['issue'] for r in orders.classify([issue(),urgent],{},[])],[2,1])
 
+    def test_l34_a_bug_builds_before_a_feature_whatever_their_priorities(self):
+        bug = issue(2, 'U84', body=issue(2, 'U84')['body'].replace('Priority: 2', 'Priority: 90'), labels=[dict(name='bug')])
+        feature = issue(1, 'U83', body=issue(1, 'U83')['body'].replace('Priority: 2', 'Priority: 10'))
+        request = issue(3, body='The send button stays enabled.', labels=[dict(name='bug')])
+        self.assertEqual([r['issue'] for r in orders.classify([feature, bug, request], {}, [])], [3, 2, 1])
+
     def test_l34_dependency_cycle_never_dispatches(self):
         rows = orders.classify([issue(),issue(2,'U84')],
                                {1:[issue(2,'U84')],2:[issue()]},[])
