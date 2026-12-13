@@ -10,7 +10,7 @@ const stopped = "You cancelled";
 
 it("sh29_the_app_shows_the_knock_wait", async () => {
   const { calls } = await mountGuest({ "share.open": () => knockOf({ state: "waiting", key: "SHA256:3fQ", words: ["maple", "orbit", "canvas", "thunder"] }) });
-  expect(await screen.findByText(copy.waitingFor("saadshahd"))).toBeTruthy();
+  expect(await screen.findByText(copy.waitingFor)).toBeTruthy();
   expect(screen.getByRole("region", { name: copy.knockTitle("Audit") })).toBeTruthy();
   expect(calls("share.withdraw")).toBe(0);
 });
