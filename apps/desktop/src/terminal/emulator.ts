@@ -9,7 +9,7 @@ import { attachLinkGestures } from "./linkGestures";
 import { terminalTokens, loadDefaultFaces, loadEffectiveFont, remeasure } from "./fonts";
 import { attachNativeMenu } from "./nativeMenu";
 import { paintSelection } from "./selectionPaint";
-import { arabicRuns, atlasTrimmer, loadWebgl, releaseWebgl } from "./renderer";
+import { arabicRuns, atlasTrimmer, leaveWebgl, loadWebgl, releaseWebgl } from "./renderer";
 import type { Renderer, RendererAddon } from "./renderer";
 import { keepSelection } from "./reflowSelection";
 import type { Printed } from "./links";
@@ -460,7 +460,6 @@ export const createXtermEmulators = (
     let resized: (size: Size) => void = () => {};
 
     let opened = false;
-    let parked = false;
     let disposed = false;
     let focusOnShow = true;
     let fontsReady = !document.fonts;
@@ -711,6 +710,8 @@ export const createXtermEmulators = (
     const loadRenderer = () => {
       if (renderer.kind === "arabic") return;
 
+      if (renderer.kind === "parked") renderer = { kind: "dom" };
+
       if (!webglDenied) {
         renderer = loadWebgl(terminal, createWebgl, console.warn, () => probe?.renderer(false, id));
         webglDenied = renderer.kind !== "webgl";
@@ -765,10 +766,7 @@ export const createXtermEmulators = (
       focusOnShow = focus;
       open();
 
-      if (parked) {
-        parked = false;
-        loadRenderer();
-      }
+      if (renderer.kind === "parked") loadRenderer();
 
       const fitted = size();
 
@@ -834,15 +832,12 @@ export const createXtermEmulators = (
       ready,
       write: (bytes, parsed) => { atlas.wrote(); terminal.write(bytes, () => { probe?.written(bytes, id); parsed?.(); }); },
       setSize: ({ cols, rows }) => {
-        if (opened && renderer.kind === "webgl" && (terminal.cols !== cols || terminal.rows !== rows)) {
-          releaseWebgl(terminal, renderer.addon);
-          renderer = { kind: "dom" };
-        }
+        if (opened && (terminal.cols !== cols || terminal.rows !== rows)) renderer = leaveWebgl(terminal, renderer, "dom");
 
         terminal.resize(cols, rows);
 
         // Recreate after the snapshot resize so the old renderer never reads the reflowing buffer.
-        if (opened && !parked && renderer.kind === "dom") loadRenderer();
+        if (opened && renderer.kind === "dom") loadRenderer();
 
         if (opened) { terminal.refresh(0, terminal.rows - 1); syncViewport(terminal); }
       },
@@ -853,13 +848,7 @@ export const createXtermEmulators = (
 
         terminal.options.fontSize = size;
       },
-      park: () => {
-        if (!opened || renderer.kind !== "webgl") return;
-
-        releaseWebgl(terminal, renderer.addon);
-        renderer = { kind: "dom" };
-        parked = true;
-      },
+      park: () => { if (opened) renderer = leaveWebgl(terminal, renderer, "parked"); },
       reset: () => terminal.write("\x1bc"),
       setPictures: pictures.setKnown,
       outputArrived: probe ? (bytes) => probe.arrived(bytes, id) : undefined,
