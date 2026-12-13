@@ -386,7 +386,7 @@ const PadBody = (props: {
     save, saved: () => cycle.save().kind === "clean" && actionFailure.message() === null, release: () => { editor = undefined; },
   }, () => props.surface.close("key"));
 
-  const exportToFile = () => act(() => exportPad(connected.app, name));
+  const exportToFile = () => act(() => exportPad(connected.app, name)); const holdBody = holdingPlace(host => host.querySelector(".pad-editor"));
 
   const remove = (source: ActivationSource) =>
     act(async () => {
@@ -504,7 +504,7 @@ const PadBody = (props: {
   );
 
   return (
-    <div class="pad-body" ref={holdingPlace(host => host.querySelector(".pad-editor"))} data-pad-width={maximised() ? width() : undefined} data-history-region={`pad:${destination.object}`}>
+    <div class="pad-body" ref={holdBody} data-pad-width={maximised() ? width() : undefined} data-history-region={`pad:${destination.object}`}>
       {head()}
       <SharedLines actor={pad().creator} key={`pad:${destination.object}`} />
       <PadChangesView changes={changes}><Show when={!reading()} fallback={<Walk home={props.initial.home} name={name} text={origin()} storage={walkStorage(connected.project.path)} reducedMotion={connected.reducedMotion} heading={props.heading} at={walkAt()} onEdit={edit} onFinish={finish} />}><Loading>

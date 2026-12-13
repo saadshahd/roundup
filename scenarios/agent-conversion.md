@@ -1,6 +1,6 @@
 # Turn an Agent into a Workstream or a Mode (A5214a, A5214b, U5214)
 
-Module: `crates/contracts`, `crates/agents`, `crates/rupd`, `apps/desktop/src/rail/` and `contracts/generated/`. Ids: A5214a, A5214b, U5214. Acceptance for #5214. Decided by the owner (2026-10-31): "we should be able to convert an regular agent to a workstream or a mode"; the Workstream keeps the chat. Builds on A22 (resume), A2693a (resume with a mode restarts a running target), A4452c (a Mode's saved first prompt) and #5213's rule that a menu offers only what the Daemon carries out.
+Module: `crates/contracts`, `crates/agents`, `crates/rupd`, `apps/desktop/src/rail/` and `packages/contracts/generated/`. Ids: A5214a, A5214b, U5214. Acceptance for #5214. Decided by the owner (2026-10-31): "we should be able to convert an regular agent to a workstream or a mode"; the Workstream keeps the chat. Builds on A22 (resume), A2693a (resume with a mode restarts a running target), A4452c (a Mode's saved first prompt) and #5213's rule that a menu offers only what the Daemon carries out.
 
 ## Checks on main
 

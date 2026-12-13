@@ -1,6 +1,6 @@
 # A Door resumes the Jobs an App quit cut off (DCR)
 
-Module: `crates/agents` (resume, open Jobs), `crates/messages` (start note), `crates/desktop` (quit). Ids: DCR1–DCR4. Work order: #6638. Amends A5335b and DCL7–DCL9; adds no RPC method and no public type.
+Module: `crates/agents` (resume, open Jobs), `crates/messages` (start note), `apps/desktop/src-tauri` (quit). Ids: DCR1–DCR4. Work order: #6638. Amends A5335b and DCL7–DCL9; adds no RPC method and no public type.
 
 ## Checks on main
 

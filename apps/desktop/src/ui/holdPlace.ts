@@ -1,4 +1,4 @@
-import { onCleanup } from "solid-js";
+import { onSettled } from "solid-js";
 
 export const scrollingParent = (element: Element): HTMLElement | null => {
   for (let node = element.parentElement; node; node = node.parentElement) if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
@@ -62,6 +62,14 @@ export const holdPlace = (host: Element, scroller: () => Element | null = () => 
   return () => { watch.disconnect(); host.removeEventListener("scroll", record, { capture: true }); recorded?.removeEventListener("scroll", record); };
 };
 
-export const holdingPlace = (scroller?: (host: HTMLElement) => Element | null) => (host: HTMLElement): void => {
-  onCleanup(holdPlace(host, scroller && (() => scroller(host))));
+export const holdingPlace = (scroller?: (host: HTMLElement) => Element | null) => {
+  let host: HTMLElement | undefined;
+
+  onSettled(() => {
+    const element = host;
+
+    return element ? holdPlace(element, scroller && (() => scroller(element))) : undefined;
+  });
+
+  return (element: HTMLElement): void => { host = element; };
 };

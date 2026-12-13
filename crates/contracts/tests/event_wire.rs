@@ -128,7 +128,7 @@ fn r16_large_event_payloads_keep_the_exact_wire_envelope() {
 
 #[test]
 fn r16_event_data_keeps_the_generated_typescript_shape() {
-    let committed = include_str!("../../../contracts/generated/EventData.ts");
+    let committed = include_str!("../../../packages/contracts/generated/EventData.ts");
     assert!(committed.contains(&contracts::export::event_data_declaration().unwrap().0));
 }
 
@@ -145,7 +145,7 @@ fn a34_pad_deleted_round_trips_the_pad_name() {
 #[test]
 fn a34_pad_deleted_is_in_generated_typescript() {
     assert!(
-        include_str!("../../../contracts/generated/EventData.ts")
+        include_str!("../../../packages/contracts/generated/EventData.ts")
             .contains("{ \"name\": \"pad.deleted\", \"data\": PadName }")
     );
 }

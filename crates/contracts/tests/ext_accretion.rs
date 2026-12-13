@@ -38,11 +38,12 @@ mod ext_accretion {
     }
 
     fn history() -> Vec<PathBuf> {
-        let mut dirs: Vec<_> = std::fs::read_dir(root().join("contracts/extension/history"))
-            .unwrap()
-            .map(|entry| entry.unwrap().path())
-            .filter(|path| path.is_dir())
-            .collect();
+        let mut dirs: Vec<_> =
+            std::fs::read_dir(root().join("packages/contracts/extension/history"))
+                .unwrap()
+                .map(|entry| entry.unwrap().path())
+                .filter(|path| path.is_dir())
+                .collect();
         dirs.sort();
         dirs
     }

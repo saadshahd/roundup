@@ -272,7 +272,19 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
 
       const folded = () => props.folds.folded(path);
 
-      return <section class="module-file" data-path={path} data-folded={folded() ? "true" : undefined} style={folded() ? undefined : { "min-block-size": `calc(var(--space-5) * ${lines(path)})` }} ref={element => { sections.set(path, element); observer?.observe(element); resizing?.observe(element); onCleanup(() => { observer?.unobserve(element); resizing?.unobserve(element); sections.delete(path); readers.delete(path); }); }}>
+      let section: HTMLElement | undefined;
+
+      onCleanup(() => {
+        if (section) {
+          observer?.unobserve(section);
+          resizing?.unobserve(section);
+        }
+
+        sections.delete(path);
+        readers.delete(path);
+      });
+
+      return <section class="module-file" data-path={path} data-folded={folded() ? "true" : undefined} style={folded() ? undefined : { "min-block-size": `calc(var(--space-5) * ${lines(path)})` }} ref={element => { section = element; sections.set(path, element); observer?.observe(element); resizing?.observe(element); }}>
         <Show when={props.files.length > 1 ? fileOf(path) : undefined}>{file => <FileLine file={file()} text={relativeTo(path, props.item?.name)} counts={file().counts} folded={folded()} changed={props.folds.changed(file())} toggle={() => props.folds.toggle(file())} />}</Show>
         <Show when={!folded()}>
           <DiffReader waiting={!wanted().has(path)} shared={shared} batch={false} id={props.id} name={props.name} path={path} blob={fileOf(path)?.blob} spots={spots()} openAt={props.open} places={props.places} to={props.to} group={props.group} notes={props.notes} editing={editing()?.comparison.newPath === path ? editing() : undefined} onEdited={() => setEditing(undefined)} onFocus={() => { current = path; }} target={props.target?.path === path ? props.target : undefined} arrived={props.arrived} onDrawn={() => { props.onReady(); resume(); }} keys={api => { readers.set(path, api); resume(); }} recover={props.recover} />

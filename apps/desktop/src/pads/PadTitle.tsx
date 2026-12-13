@@ -28,7 +28,7 @@ export const PadTitle = (props: {
 }) => {
   const connected = useConnectedProject();
   const cut = createCutTitle(() => props.name);
-  const [renaming, setRenaming] = createSignal(false);
+  const [renaming, setRenaming] = createSignal(false, { ownedWrite: true });
 
   const rename = async (text: string, base: string, incarnation: string | null) => {
     if (incarnation === null) throw new Error(copy.padRenameVersionMissing);

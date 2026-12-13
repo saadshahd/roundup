@@ -1,7 +1,7 @@
 import "./styles.css";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import ChevronUp from "@lucide/solid/icons/chevron-up";
-import { createMemo, createSignal, deep, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, deep, Show } from "solid-js";
 import { usePadList } from "../pads/padList";
 import { isDoor } from "../state/doorNode";
 import { resolvedWorkstream } from "../state/railTopology";
@@ -46,15 +46,18 @@ export const LinksHeader = (props: { active: () => boolean }) => {
   // LH13: the header is one row inside the inset, so the icons that do not fit the pane's width fold into the count.
   const [width, setWidth] = createSignal(Infinity);
 
-  const watch = (el: HTMLElement) => {
-    if (typeof ResizeObserver === "undefined") return;
+  const [header, setHeader] = createSignal<HTMLElement>();
+
+  createEffect(header, el => {
+    if (!el || typeof ResizeObserver === "undefined") return;
 
     // The ref runs before the element is attached, so its pane is read a microtask later.
     const observer = new ResizeObserver(() => setWidth(el.parentElement?.clientWidth || Infinity));
 
     queueMicrotask(() => { if (el.parentElement) observer.observe(el.parentElement); });
-    onCleanup(() => observer.disconnect());
-  };
+
+    return () => observer.disconnect();
+  });
 
   const pads = usePadList();
 
@@ -102,7 +105,7 @@ export const LinksHeader = (props: { active: () => boolean }) => {
   return (
     <Show when={appSettings().linksHeader && props.active() && door()}>
       {node => (
-        <div ref={watch} class="links-header" role="group" aria-label={copy.region} data-open={open() ? "" : undefined} data-agent={node().id}>
+        <div ref={setHeader} class="links-header" role="group" aria-label={copy.region} data-open={open() ? "" : undefined} data-agent={node().id}>
           <Show when={open()}><LinksView spec={spec(node().id)} env={env} shown={inlineFor(width(), total(node().id))} /></Show>
           <IconButton class="links-handle" aria-label={open() ? copy.collapse : copy.expand} aria-expanded={open() ? "true" : "false"} onClick={() => setToggled({ revision: revision(), open: !open() })}>
             <Show when={open()} fallback={<ChevronDown size={14} aria-hidden="true" />}><ChevronUp size={14} aria-hidden="true" /></Show>

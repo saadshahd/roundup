@@ -41,10 +41,10 @@ export const createDraftField = <Value extends Stored>(drafts: Drafts, destinati
 
   const newest = (own: Draft[], revision: string | undefined) => own.find(draft => draft.revision === revision) ?? own.at(-1);
 
-  const [followed, follow] = createSignal(from?.revision);
+  const [followed, follow] = createSignal(from?.revision, { ownedWrite: true });
 
   // A draft found at creation is recovered; typing or an explicit save makes the owner's revisions its own.
-  const [owned, setOwned] = createSignal<ReadonlySet<string>>(new Set<string>());
+  const [owned, setOwned] = createSignal<ReadonlySet<string>>(new Set<string>(), { ownedWrite: true });
 
   const latest = createMemo(() => newest(drafts.list(inDestination), followed()));
 

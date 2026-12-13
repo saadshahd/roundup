@@ -118,8 +118,8 @@ const present = (rail: ConnectedProject["rail"], id: string): boolean =>
   rail.nodes.some(node => isDoor(node) && node.terminal_id === id) || rail.terminals().some(terminal => terminal.id === id);
 
 const newView = (): View => {
-  const [atBottom, setAtBottom] = createSignal(true);
-  const [rows, setRows] = createSignal<ViewRows | null>(null);
+  const [atBottom, setAtBottom] = createSignal(true, { ownedWrite: true });
+  const [rows, setRows] = createSignal<ViewRows | null>(null, { ownedWrite: true });
 
   return { atBottom, setAtBottom, rows, setRows, scroll: null };
 };

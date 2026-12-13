@@ -2,7 +2,7 @@
 //! reads its status in full once, then only the paths, index, HEAD and refs a change names, and
 //! starts no child. It answers what `Git::state` answers (G3, LR8672a, LR8672b); `Git::state` stays
 //! the reader where `git2` cannot open the repository (a reftable one,
-//! `crates/agents/evidence/z3802d/README.md`) or the Project is on a Machine.
+//! `docs/evidence/crates/agents/evidence/z3802d/README.md`) or the Project is on a Machine.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};

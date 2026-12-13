@@ -1,4 +1,4 @@
-import type { Panel } from "../../../contracts/generated/extension/Panel";
+import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 
 /** The rows of a panel, each with its State fact's value: HU88's full state text. */
 export const rowsOf = (panel: Panel | undefined) => {

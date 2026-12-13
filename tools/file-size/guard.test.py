@@ -67,10 +67,12 @@ class FileSize(unittest.TestCase):
         self.assertIn("large\tname", result.stdout)
 
     def test_r4132b_existing_large_files_do_not_fail(self):
-        for name in ("unchanged", "same", "shrink", "delete"):
+        for name in ("unchanged", "same", "shrink", "delete", "move"):
             self.write(name, 1_000_002)
         self.commit()
         base = self.git("rev-parse", "HEAD").strip()
+        (self.root / "moved").mkdir()
+        self.git("mv", "move", "moved/move")
         self.write("same", 1_000_002, b"y")
         self.write("shrink", 1_000_001)
         (self.root / "delete").unlink()
@@ -90,15 +92,15 @@ class FileSize(unittest.TestCase):
 
     def test_r4132b_only_named_icons_are_exempt(self):
         for name in ("artwork.png", "icon.png", "social-preview.png"):
-            self.write(f"crates/desktop/icons/{name}", 1_000_001)
+            self.write(f"apps/desktop/src-tauri/icons/{name}", 1_000_001)
         self.commit()
         result = self.guard(self.base)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.write("crates/desktop/icons/other.png", 1_000_001)
+        self.write("apps/desktop/src-tauri/icons/other.png", 1_000_001)
         self.commit()
         result = self.guard(self.base)
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("crates/desktop/icons/other.png", result.stdout)
+        self.assertIn("apps/desktop/src-tauri/icons/other.png", result.stdout)
 
     def test_r4132b_missing_git_input_fails(self):
         for ref in ("missing-base", "HEAD:."):

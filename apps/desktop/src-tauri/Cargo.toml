@@ -1,0 +1,69 @@
+[package]
+name = "desktop"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "roundup"
+path = "src/main.rs"
+
+[features]
+idle-perf = ["native/idle-perf"]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+contracts = { path = "../../../crates/contracts" }
+dirs = "7"
+fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", rev = "c4c45d503ea115a839aae718d02f79e7c7f0f673" }
+indexmap = "2"
+getrandom = "0.3"
+log = "0.4"
+tauri-plugin-log = "=2.10.1"
+native = { path = "../../../crates/native" }
+provenance = { path = "../../../crates/provenance" }
+rpc = { path = "../../../crates/rpc" }
+rupd = { path = "../../../crates/rupd" }
+semver = "1"
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "tray-icon"] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-window-state = { version = "=2.5.0", path = "../../../vendor/tauri-plugin-window-state-2.5.0" }
+tauri-plugin-store = { version = "=2.5.0", path = "../../../vendor/tauri-plugin-store-2.5.0" }
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls"] }
+thiserror.workspace = true
+time = "0.3.55"
+which = "8.0.6"
+tokio = { workspace = true, features = ["process", "io-util"] }
+icns = { version = "0.5.0", default-features = false, features = ["pngio"] }
+
+[[test]]
+name = "s2297a"
+harness = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dev-dependencies]
+allocation-counter = "0.8.1"
+json-patch = "4"
+tauri-plugin-global-shortcut = "=2.4.1"
+agents = { path = "../../../crates/agents" }
+native = { path = "../../../crates/native", features = ["idle-perf"] }
+rupd = { path = "../../../crates/rupd", features = ["test-support"] }
+tauri = { version = "2", features = ["test"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+tauri-plugin-deep-link = "=2.6.2"
+tauri-plugin-single-instance = { version = "=2.5.4", features = ["deep-link"] }
+mac-notification-sys = "=0.6.15"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSSound", "NSWorkspace"] }
+objc2-foundation = { version = "0.3", features = ["block2"] }

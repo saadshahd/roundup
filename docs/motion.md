@@ -167,7 +167,7 @@ and Ark still own activation; feedback dispatches no click and changes no backgr
 D9 observes browser animation timings as well as CSS declarations and permits only
 opacity for its reduced-motion fade exception.
 
-`apps/desktop/observers/U3010c/layout.eval` is the preliminary rendered Solid probe:
+the retired U3010c layout probe is the preliminary rendered Solid probe:
 evaluate it with `agent-browser eval --stdin` in a fresh headless Vite harness,
 after loading the App/choice fixture so Vite has optimized Motion. It renders a keyed
 Solid `For`, inserts/removes, reparents a row into/out of a nested `For`, then reverses
@@ -245,7 +245,7 @@ resumes the still-working indication, without replaying a Kind crossfade.
 
 The CSS build now preserves `--duration-reduced` while zeroing other legacy movement
 Tokens. This is a prerequisite for M10, not completion of the remaining legacy
-preference layers. `observers/U3010c/glyph.eval` records the actual App's arc matrices,
+preference layers. the retired U3010c glyph probe records the actual App's arc matrices,
 mark alignment, opacity and browser animations. Its base/head traces under
 `artifacts/ux/U3010c/glyph-engine/` distinguish the previous outgoing arc's continued
 rotation from the new frozen phase. All layer/layout/completion adoption, remaining
@@ -267,7 +267,7 @@ request and suppresses the slide when that order arrives. The shared
 its pointer/incoming engine remains pending M5 migration. This is limited to the
 Alt ordering path, not completion, nesting or keyboard drag acceptance.
 
-`observers/U3010c/keyboard-reorder.eval` records the rendered Shelf action on dark
+the retired U3010c keyboard-reorder probe records the rendered Shelf action on dark
 `tree-40`, 1512×950. Evaluate with `agent-browser eval --stdin` in an isolated
 headless harness. The base trace starts two row animations after one reorder;
 the head starts none and retains focus on Todo 2 at the final order on the first
@@ -304,7 +304,7 @@ M1 keyboard nesting also cancels the list owner's running sibling projections be
 Tab or Shift+Tab dispatches `todo.setBlockers`. The same cancellation is shared with
 Alt ordering; it changes no blocker, drag, focus or refusal ownership. Nesting itself
 starts no projection, so this path arms no suppression for a later pointer reorder.
-`observers/U3010c/keyboard-nest.eval` records a lower-row incoming reorder interrupted
+the retired U3010c keyboard-nest probe records a lower-row incoming reorder interrupted
 by nesting a different upper row, including the synchronous post-key state. Existing
 U3709/U3711 tests retain the mutation/focus/refusal proof; geometry remains a rendered
 observation. This does not complete keyboard completion, Motion layout, layer springs,

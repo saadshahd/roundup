@@ -13,12 +13,12 @@ fn lh2_the_schema_and_the_catalogue_come_from_one_definition() {
     let entry = &defs["LinkEntry"]["properties"];
     let generated = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../contracts/generated/links/LinkEntry.ts"),
+            .join("../../packages/contracts/generated/links/LinkEntry.ts"),
     )
     .unwrap();
     let kinds = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../contracts/generated/links/LinkKind.ts"),
+            .join("../../packages/contracts/generated/links/LinkKind.ts"),
     )
     .unwrap();
     let fields: Vec<_> = entry.as_object().unwrap().keys().cloned().collect();

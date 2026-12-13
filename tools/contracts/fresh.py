@@ -8,10 +8,10 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def drift():
     tracked = subprocess.check_output(
-        ["git", "diff", "HEAD", "--name-only", "--", "contracts/generated"], cwd=ROOT, text=True
+        ["git", "diff", "HEAD", "--name-only", "--", "packages/contracts/generated"], cwd=ROOT, text=True
     )
     extra = subprocess.check_output(
-        ["git", "ls-files", "--others", "contracts/generated"], cwd=ROOT, text=True
+        ["git", "ls-files", "--others", "packages/contracts/generated"], cwd=ROOT, text=True
     )
     return set((tracked + extra).splitlines())
 

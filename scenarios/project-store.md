@@ -56,7 +56,7 @@ Checks on `main` before the move, over `crates/todos/src`, `crates/pads/src`, `c
 2. `rg 'sqlite_schema WHERE name='` matches 7 lines: `pads/src/store.rs` (`set_home` 1), `pads/src/deletion.rs` (`retain` 1, `restore` 1), `todos/src/store.rs` (`set_home` 1, `set_owner` 1), `todos/src/deletion.rs` (`restore_with` 1, `retain` 1).
 3. `rg 'schema::open'` matches 5 lines, one in each of `todos`, `pads`, `provenance` and `messages` `store.rs`, and `messages/src/digest.rs`.
 
-Keeper: a rule `one-schema-owner` in `tools/lint/rules.json` (outside the frozen `loop/`), run by `just lint-rust` through `python3 tools/lint/scan.py ast`: it fails a string `"project.db"`, a `sqlite_schema` string or a `schema::open` path under `crates/{todos,pads,messages,provenance}/src`. Exit 0 passes, 1 is a violation, 2 an incomplete scan; the debt file gains no entry for it.
+Keeper: a rule `one-schema-owner` in `packages/lint/rules.json` (outside the frozen `loop/`), run by `just lint-rust` through `python3 packages/lint/scan.py ast`: it fails a string `"project.db"`, a `sqlite_schema` string or a `schema::open` path under `crates/{todos,pads,messages,provenance}/src`. Exit 0 passes, 1 is a violation, 2 an incomplete scan; the debt file gains no entry for it.
 
 Policy: the codec fixes the failure policy for stored words at once. `Word<T>` and `Json<T>` implement rusqlite `FromSql`/`ToSql`; an unknown stored word fails the read and is never defaulted (`provenance-unknown-kind`, #6420, fixed the case where provenance mapped one to the user).
 
@@ -64,7 +64,7 @@ Policy: the Terminal owner builds `Touches::open(Path::new(":memory:"))` in `cra
 
 Policy: `todos::Store::remove_workstream` (`crates/todos/src/store.rs`) receives the coordinator's `db: &Connection` yet calls `self.list()`, which reads through the Store's own connection and cannot see the coordinator's earlier writes in the same transaction. The fix passes the transaction to the read (a `list` over `&Transaction`); it never shares a connection. A34's `scenarios/workstream-remove.md` removal tests stay the proof.
 
-Required checks (policy): N16, N17, N20, R3696c (fresh image) and A34 on `main`'s tests; `just perf` cold start within 10% of `main`. Observer: Linux Rust tests and `python3 tools/lint/scan.py ast`; exit 0 passes, any other exit fails, one row per failed command with its exit code. No Mac observation is required.
+Required checks (policy): N16, N17, N20, R3696c (fresh image) and A34 on `main`'s tests; `just perf` cold start within 10% of `main`. Observer: Linux Rust tests and `python3 packages/lint/scan.py ast`; exit 0 passes, any other exit fails, one row per failed command with its exit code. No Mac observation is required.
 
 ## Message sender name storage
 

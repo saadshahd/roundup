@@ -5,7 +5,7 @@ Status: Accepted
 ## Decision
 
 - `crates/contracts`: the generation command compiles even when a committed derived file is missing.
-- `crates/desktop`: a release build loads the files embedded from `frontendDist`, never the dev server.
+- `apps/desktop/src-tauri`: a release build loads the files embedded from `frontendDist`, never the dev server.
 - `crates/herdr` (MC72): a build with schema checks validates every request against the pinned schema's `params` before sending it.
 - `crates/rupd/clippy.toml`: Clippy reads only the nearest `clippy.toml`, so this crate-level file is the one rupd's lint uses.
 - `crates/terminal`: tests start the test-support herdr-core as `herdr-core-test connect`, as the product starts the real core.

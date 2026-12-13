@@ -12,7 +12,7 @@ SHA_linux_x64=df450af89261115ef9f9e3830c3eeb2cc9213b63c720b1af623cb5dcbe2e02de
 
 dest=${1:?usage: bundle.sh <dest-dir>}
 root=$(cd "$(dirname "$0")/../.." && pwd)
-src=$root/crates/agents/sidecar
+src=$root/packages/sidecar
 
 # Test Daemons use the installed runtime and SDK without a network download. Each
 # fixture owns its destination; symlinks keep parallel fixtures from copying the SDK.

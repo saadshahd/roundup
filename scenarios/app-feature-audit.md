@@ -69,7 +69,7 @@ These numbered checks are source anchors, not claims the audit already passes. R
 
 1. `apps/desktop/src/app/Layout.tsx`, `Layout`, and `apps/desktop/src/terminal/Pane.tsx`, `Pane`: production App composition and requested centre views.
 2. `apps/desktop/src/settings/AppSettings.tsx`, `AppSettings`, and `apps/desktop/src/rail/ProjectSettings.tsx`, `ProjectSettingsView`: settings surfaces, including individual conditional fields.
-3. `apps/desktop/src/keys/chords.ts`, `CHORDS`, `LEADER`, `ACTION_ROWS`; `apps/desktop/src/keys/registry.ts`, `registerKeys` and `captureEvery`; `crates/desktop/src/menu.rs`, `app_menu`: keyboard/named actions and native menu entries.
+3. `apps/desktop/src/keys/chords.ts`, `CHORDS`, `LEADER`, `ACTION_ROWS`; `apps/desktop/src/keys/registry.ts`, `registerKeys` and `captureEvery`; `apps/desktop/src-tauri/src/menu.rs`, `app_menu`: keyboard/named actions and native menu entries.
 4. `crates/rup/src/cli/help.rs`, `help_text`; `crates/rup/src/cli/actions.rs`, `command`; `crates/rup/src/mcp.rs`, `tools`: explicit CLI commands and role-dependent shared tool catalogue. `crates/rup/tests/cli/tool_catalogue.rs`, `i1_every_mcp_tool_is_a_command_and_no_command_is_extra`: catalogue parity.
 5. `crates/rup/tests/mcp/tool_lists.rs`, `m5_every_app_action_has_a_tool_or_a_reason`; `scenarios/mcp.md`, M5: tool/no-tool authority inventory. The audit does not grant an Agent new authority.
 6. `.agents/data/journey.md`, “What must work”; `PRINCIPLES.md`, P1/P3/P6/P9/P11/P12: required journey, direct access, attention, work ownership, intentional Agent turns, drafts and deliverables. Their Gates apply to each retirement's changed paths; the audit grants no blanket waiver.

@@ -74,9 +74,12 @@ pub fn quoted_after(file: &str, marker: &str) -> Vec<String> {
 
 pub fn seam_commands() -> Vec<String> {
     let table = quoted_after("apps/desktop/src/app/seam.ts", "SEAM_COMMANDS = [");
-    let mut registered = quoted_after("crates/desktop/src/commands.rs", "generate_handler![");
+    let mut registered = quoted_after(
+        "apps/desktop/src-tauri/src/commands.rs",
+        "generate_handler![",
+    );
     registered.extend(quoted_after(
-        "crates/desktop/src/idle.rs",
+        "apps/desktop/src-tauri/src/idle.rs",
         "generate_handler![",
     ));
     for command in &mut registered {
@@ -85,7 +88,7 @@ pub fn seam_commands() -> Vec<String> {
         }
     }
     registered.extend(
-        quoted_after("crates/desktop/src/window.rs", "generate_handler![")
+        quoted_after("apps/desktop/src-tauri/src/window.rs", "generate_handler![")
             .into_iter()
             .map(|command| format!("plugin:window-bar|{command}")),
     );

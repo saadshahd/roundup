@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { Element } from "../../../contracts/generated/extension/Element";
-import type { Panel } from "../../../contracts/generated/extension/Panel";
+import type { Element } from "../../../packages/contracts/generated/extension/Element";
+import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import { createRuns, type Host, type StepSpawn } from "../src/run.ts";
 import type { Saved } from "../src/saved.ts";
 import type { z } from "zod";

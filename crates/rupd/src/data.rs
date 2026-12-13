@@ -257,8 +257,10 @@ mod tests {
 
     #[test]
     fn u5984q_a_picture_path_the_daemon_wrote_is_inside_the_asset_scope() {
-        let config: serde_json::Value =
-            serde_json::from_str(include_str!("../../desktop/tauri.conf.json")).unwrap();
+        let config: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../apps/desktop/src-tauri/tauri.conf.json"
+        ))
+        .unwrap();
         let scopes = config["app"]["security"]["assetProtocol"]["scope"]
             .as_array()
             .unwrap();

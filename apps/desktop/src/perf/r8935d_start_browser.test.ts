@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -44,8 +44,7 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
   try {
     await mkdir(join(REPO, "target"), { recursive: true });
     git("worktree", "add", "--detach", checkout, baseCommit());
-    await symlink(join(REPO, "node_modules"), join(checkout, "node_modules"));
-    await symlink(join(process.cwd(), "node_modules"), join(checkout, "apps/desktop/node_modules"));
+    execFileSync("pnpm", ["install", "--frozen-lockfile", "--prefer-offline", "--ignore-scripts"], { cwd: checkout, stdio: "ignore" });
 
     const baseApp = join(checkout, "apps/desktop");
 

@@ -1,6 +1,6 @@
 # A parent starts a child with the extra directories its order names, and an agy child's first prompt stays delivered (SD1–SD5)
 
-Module: `crates/contracts`, `contracts/generated/`, `crates/rupd` (who may send it), `crates/rup` (`agent spawn`, MCP `agent_spawn`), `crates/agents` (`agy/launch.rs`, `claude_code/launch/`, `steer.rs`). Ids: SD1–SD5. Work order: [#9455](https://github.com/saadshahd/roundup/issues/9455). Principles served: P8, P9, P11 (`PRINCIPLES.md`). Extends F3 (`scenarios/spawn-boundary.md`) and AY2/AY13 (`scenarios/agy.md`); leaves ST4 (`scenarios/start-settings.md`) as it is.
+Module: `crates/contracts`, `packages/contracts/generated/`, `crates/rupd` (who may send it), `crates/rup` (`agent spawn`, MCP `agent_spawn`), `crates/agents` (`agy/launch.rs`, `claude_code/launch/`, `steer.rs`). Ids: SD1–SD5. Work order: [#9455](https://github.com/saadshahd/roundup/issues/9455). Principles served: P8, P9, P11 (`PRINCIPLES.md`). Extends F3 (`scenarios/spawn-boundary.md`) and AY2/AY13 (`scenarios/agy.md`); leaves ST4 (`scenarios/start-settings.md`) as it is.
 
 Decided (policy): the Issue's option 2. A parent passes directories at spawn, so the vendor's workspace prompt never appears; no Agent answers another Agent's vendor prompt or types into its Terminal (A3564a, #7627 stand). The directories ride a new `agent.spawn` field `extraDirs` (code term, added to `GLOSSARY.md` in the implementing PR, user label "extra folders"); it is not `settings`, so ST4's refusal of `settings` is unchanged.
 

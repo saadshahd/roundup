@@ -9,8 +9,8 @@ scratch=$(mktemp -d)
 trap 'chmod -R u+rwx "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
 
 layout() { # layout <dir>: one clean file in each root family
-  mkdir -p "$1/apps/desktop/src" "$1/crates/agents/src" "$1/crates/contracts/src"
-  for file in apps/desktop/src/app.ts crates/agents/src/lib.rs crates/contracts/src/lib.rs; do
+  mkdir -p "$1/apps/desktop/src" "$1/apps/desktop/src-tauri/src" "$1/crates/agents/src" "$1/crates/contracts/src"
+  for file in apps/desktop/src/app.ts apps/desktop/src-tauri/src/lib.rs crates/agents/src/lib.rs crates/contracts/src/lib.rs; do
     echo "clean" > "$1/$file"
   done
 }

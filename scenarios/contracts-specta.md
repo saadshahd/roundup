@@ -2,7 +2,7 @@
 
 Specification for #3801. This document defines acceptance; it does not deliver the migration.
 Scope: `crates/contracts`, existing module dispatchers, `crates/rup/src/mcp.rs` and
-its helpers, `contracts/generated/`, the `justfile` contract recipe and affected callers.
+its helpers, `packages/contracts/generated/`, the `justfile` contract recipe and affected callers.
 No App behavior, method permissions, wire names or Message delivery rules change.
 
 **C4 a method is one declaration and one handler.** Given the migrated contracts,
@@ -78,7 +78,7 @@ its clause under rule 10; no wire assertion is weakened to fit the exporter.
 ## Baseline and migration decisions
 
 Verified on main commit `b12863417c718aaddd916a0832243d3dc96cb860`:
-`contracts/generated/` contains 276 tracked files. For a null-to-null method in
+`packages/contracts/generated/` contains 276 tracked files. For a null-to-null method in
 an existing module, a disposable `project.contractProbe` addition has three
 hand-edited files: `crates/contracts/src/methods.rs` (`METHODS`),
 `crates/agents/src/dispatch.rs` (`Module::call`, inline handler), and

@@ -14,7 +14,7 @@ export type Failure = {
 };
 
 export const createFailure = (): Failure => {
-  const [shown, setShown] = createSignal<{ message: string; kind?: FailureKind | undefined } | null>(null);
+  const [shown, setShown] = createSignal<{ message: string; kind?: FailureKind | undefined } | null>(null, { ownedWrite: true });
 
   return {
     message: () => shown()?.message ?? null,
