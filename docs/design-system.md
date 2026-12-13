@@ -27,7 +27,7 @@ Pad Blue and Purple use `--pad-blue` and `--pad-purple` (Radix scale 11). Pad Gr
 
 Pad fenced code maps keyword, string, number and comment classifications to `--red`, `--accent`, `--pad-amber` and `--grey`, respectively. These existing Tokens adapt to light, dark and increased contrast; no editor theme supplies colour literals.
 
-`--text-selection` uses `--button-accent-fill` and `--text-selection-ink` uses `--button-accent-ink` in both schemes and increased contrast. Row/tab selection uses the green `--selected` wash; existing shared-form focus rings use `--accent`. U3517c’s Terminal cells retain their Solo/Tomorrow selection Tokens.
+`--text-selection` uses `--button-accent-fill` and `--text-selection-ink` uses `--button-accent-ink` in both schemes and increased contrast. Row/tab selection uses the green `--selected` wash; existing shared-form focus rings use `--accent`. A Terminal cell's selection swaps its scheme's `--terminal-foreground` and `--terminal-background` (U3517c), so selected text reads at the contrast of unselected text.
 
 All Tokens live in one file, `apps/desktop/src/tokens.css`. No other stylesheet, and no inline style, holds a colour, font size, radius, shadow, duration or easing literal; it reads `var(--…)`. Spacing uses the space Tokens, and `0`.
 
