@@ -579,7 +579,7 @@ fn ca2_a_start_without_moo_installed_carries_moos_hooks_once_and_discard_removes
         hooks.keys().copied().collect::<Vec<_>>(),
         ["SessionStart", "Stop", "UserPromptSubmit"]
     );
-    // roundup's naming hook first, then hope's, hunch's and hold's own: one `-c` per event.
+    // roundup's naming hook first, then the moo plugins' own: one `-c` per event.
     let prompt = hooks["UserPromptSubmit"];
     assert!(prompt.find(" signal ").unwrap() < prompt.find("hooks/codex/run.sh").unwrap());
     let root = fx.data.join("agents/7.codex/moo");

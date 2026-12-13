@@ -1,7 +1,7 @@
 //! CA2, A9254b: what an Agent's Codex is started with: `--cd <cwd>`, `-c` overrides for the Model,
 //! the Effort, the Brief, the `roundup` MCP server and the hooks, and the opening prompt as the
-//! final positional. The hooks are `UserPromptSubmit` for naming, with its trust, and the pinned moo.md plugins' own. The
-//! user's login stays in the vendor's own home: nothing is set or copied there, and the only read
+//! final positional. The hooks are `UserPromptSubmit` for naming, with its trust, and the pinned
+//! moo.md plugins' own. The user's login stays in the vendor's own home: nothing is set or copied there, and the only read
 //! is whether a moo plugin is installed there.
 
 use crate::Role;

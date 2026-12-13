@@ -1,7 +1,8 @@
 //! AY2: what an Agent's agy is started with. agy reads hooks and MCP servers only from a
 //! customization root (a project's `.agents/`, the user's `~/.gemini/config/`) and takes no
-//! launch flag for either, nor for standing instructions (its `rules/`), so a launch carries them in a
-//! workspace of roundup's own, added with `--add-dir`; the Agent's project and the user's agy setup are never written.
+//! launch flag for either, nor for standing instructions (its `rules/`), so a launch carries them
+//! in a workspace of roundup's own, added with `--add-dir`; the Agent's project and the user's agy
+//! setup are never written.
 
 use crate::Role;
 use crate::brief;
