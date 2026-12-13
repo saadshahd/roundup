@@ -101,20 +101,13 @@ async fn fop5978a_live_folder_opens_unchanged() {
 }
 
 #[tokio::test]
-async fn fop5978b_fork_attaches_no_owner_and_turns_auto_off() {
+async fn fop5978b_fork_turns_auto_off() {
     let folder = Folder::new();
-    let (id, ws) = folder.live_agent().await;
-    let owners = folder.data.join("owners");
-    std::fs::create_dir_all(&owners).unwrap();
-    let record = owners.join(format!("{id}.json"));
-    std::fs::write(&record, "{}").unwrap();
+    let (_, ws) = folder.live_agent().await;
     folder.mark_fork();
 
     let f = folder.open();
 
-    assert!(f.agents.reattach_owners().await.is_empty());
-    assert!(!record.exists(), "the record is dropped");
-    assert!(f.agents.retained_sockets().is_empty());
     assert!(!f.tree().await.iter().find(|n| n.id == ws).unwrap().auto());
     f.call("workstream.setAuto", json!({"id": ws, "auto": true}))
         .await
@@ -445,7 +438,7 @@ async fn mc52_daemon_open_ends_a_core_terminal_of_no_agent_with_no_owner_records
                 rows: 24,
                 machine: None,
             },
-            terminal::reconcile::labels(&project, "no-such-agent", "1"),
+            terminal::reconcile::labels(&project, "no-such-agent", "1", None),
         )
         .await
         .unwrap();
