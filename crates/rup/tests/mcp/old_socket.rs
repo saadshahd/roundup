@@ -14,7 +14,15 @@ async fn m9949_a_shim_on_the_old_socket_reaches_the_new_daemon() {
     ];
     let mut project = daemon::start(&fake);
     let c = project.client().await;
+    let mut events = project.subscribed().await;
     let agent = project.spawn_agent(&c).await;
+    daemon::wait_until_idle(
+        &mut events,
+        std::slice::from_ref(&agent.id),
+        std::time::Instant::now() + Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
     let first = project.socket().to_owned();
     drop(c);
     let (_, mcp) = daemon::launched_files(&launches).remove(0);
