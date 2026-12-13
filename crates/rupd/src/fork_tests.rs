@@ -182,7 +182,6 @@ async fn fk5977a_the_full_copy_reads_back_through_a_second_daemon() {
     );
 }
 
-/// FOP5978b: an owner record names a Terminal of the live App, so the copy holds none.
 #[tokio::test]
 async fn fop5978b_the_copy_carries_no_owner_record() {
     let live = live();

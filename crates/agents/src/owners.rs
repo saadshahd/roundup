@@ -33,8 +33,6 @@ struct Stored {
 impl Agents {
     /// Save the owner behind client Terminal `terminal_id` for Agent `id`'s current Attempt.
     /// A Terminal the client owns directly has no record, and reopening reports its Agent `done`.
-    /// `inherited` is the socket its program was given, recorded unless a record of the same
-    /// Terminal already names one; the socket of the Daemon now running is never assumed (M9949).
     pub(super) fn save_owner(
         &self,
         id: &str,
@@ -151,8 +149,6 @@ impl Agents {
     /// Agents, and the one live program left for each is answered. A core that cannot be reached
     /// leaves each Agent's start to read the list (MC53).
     async fn reconcile_core(&self) -> Vec<terminal::reconcile::Listed> {
-        // FOP5978b: a Fork may share the live App's core and Project folder; it joins and ends
-        // none of the programs listed there.
         if self.forked {
             return Vec::new();
         }
@@ -229,8 +225,7 @@ impl Agents {
         true
     }
 
-    /// UKR1, LP8753: the current run's Terminal is attached, so its owner record is saved, with
-    /// `inherited` the socket its program was given when known.
+    /// UKR1, LP8753: the current run's Terminal is attached, so its owner record is saved.
     pub(super) fn save_current_owner(&self, id: &str, inherited: Option<PathBuf>) {
         let terminal = match self.shared.runs().slot(id) {
             Some(Slot::Running(run)) => run.terminal_id().to_owned(),

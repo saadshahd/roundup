@@ -392,7 +392,6 @@ fn copy_project(from: &Path, to: &Path, keep: &Keep) -> Result<Copied, RpcError>
         }
         match name.as_str() {
             "pads" if !keep.pads => {}
-            // FOP5978b: an owner record names a Terminal of the live App, never one of the Fork.
             "owners" => {}
             "agents" => {
                 fs::create_dir_all(to.join("agents")).map_err(|e| failed(to, e))?;

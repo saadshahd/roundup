@@ -722,7 +722,6 @@ impl Agents {
             .attempt()
             .map(|attempt| attempt.to_string())
             .unwrap_or_default();
-        // M9949: the program inherits this Daemon's socket, and its labels say so.
         let socket = rpc::socket_path().ok();
         let labels = terminal::reconcile::labels(
             &self.project_dir().to_string_lossy(),

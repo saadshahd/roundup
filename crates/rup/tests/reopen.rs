@@ -468,15 +468,12 @@ async fn m9949_a_report_over_the_old_socket_reaches_the_door() {
 }
 
 #[tokio::test]
-async fn m9949_a_forked_restart_keeps_a_live_childs_hooks_moving_its_state() {
+async fn m9949_a_forked_restart_keeps_a_live_child_hook_moving_its_state() {
     let data = tempfile::tempdir().unwrap();
-    // FOP5978: `fork.json` marks the data folder as a Fork's, as the Dev App's is.
     std::fs::write(data.path().join("fork.json"), r#"{"name":"Dev"}"#).unwrap();
     a_hook_over_the_first_socket_moves_the_rail(data).await;
 }
 
-/// M9949: a child launched before two restarts on new sockets runs its hook with its first
-/// `RUPD_SOCKET`, and its Rail Status moves to needs-you.
 async fn a_hook_over_the_first_socket_moves_the_rail(data: tempfile::TempDir) {
     let logs = tempfile::tempdir().unwrap();
     let launches = logs.path().join("launches");

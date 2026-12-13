@@ -8,8 +8,6 @@ pub(crate) const AGENT: &str = "roundup.agent";
 const ATTEMPT: &str = "roundup.attempt";
 const SOCKET: &str = "roundup.socket";
 
-/// The labels of an Agent's program: its Project, Agent and Attempt, and the Daemon socket it
-/// inherits as `RUPD_SOCKET`, so a later Daemon reads that socket from the program itself.
 pub fn labels(project: &str, agent: &str, attempt: &str, socket: Option<&Path>) -> Value {
     let mut labels = json!({PROJECT: project, AGENT: agent, ATTEMPT: attempt});
     if let Some(socket) = socket {
@@ -23,7 +21,6 @@ pub struct Listed {
     pub address: String,
     pub agent: String,
     pub attempt: Option<String>,
-    /// The socket the program inherited, when its labels name one.
     pub socket: Option<PathBuf>,
     pub cwd: String,
     pub program: String,

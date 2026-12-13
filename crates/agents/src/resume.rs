@@ -213,7 +213,6 @@ impl Agents {
         }
         outcome?;
         self.shared.retry_ends().remove(id);
-        // The resumed program was launched by this Daemon, so it inherited this socket.
         self.save_current_owner(id, rpc::socket_path().ok());
         self.shared.node(id)
     }
