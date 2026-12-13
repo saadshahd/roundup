@@ -1,5 +1,5 @@
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
-import { feedbackReportSchema, menuBarActionSchema, claudeBinarySchema, opencodeBinarySchema, ghStatusSchema, nativeOpenSchema, captureActionSchema, captureStateSchema, projectPageSchema } from "./seam";
+import { feedbackFactsSchema, menuBarActionSchema, claudeBinarySchema, opencodeBinarySchema, ghStatusSchema, nativeOpenSchema, captureActionSchema, captureStateSchema, projectPageSchema } from "./seam";
 import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { InvokeArgs, InvokeOptions } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -200,7 +200,7 @@ export const createTauriApp = (): App => {
     setWindowTitle: (title) => command<void>("plugin:window-bar|set_window_title", { title }),
     dragWindow: () => command<void>("plugin:window-bar|drag_window", {}),
     zoomWindow: () => command<void>("plugin:window-bar|zoom_window", {}),
-    feedbackCapture: () => parsedCommand(feedbackReportSchema, "feedback_capture", {}),
+    feedbackFacts: () => parsedCommand(feedbackFactsSchema, "feedback_facts", {}),
     openTarget: async (target, editor) => {
       await command("open_target", { target, editor: editor || undefined });
     },

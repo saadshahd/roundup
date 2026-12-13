@@ -161,6 +161,7 @@ impl Agents {
             }
             if adapter == models::Adapter::Codex {
                 return codex::launch(&codex::Request {
+                    data: &data,
                     id: &id_text,
                     attempt: &attempt_text,
                     cwd: &cwd_path,

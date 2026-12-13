@@ -55,7 +55,7 @@ pub(crate) fn invoke_handler<R: Runtime>()
         alert::state_alert,
         save_pasted_image,
         save_dropped_image,
-        feedback::feedback_capture,
+        feedback::feedback_facts,
         menu_bar::set_menu_bar,
         menu::select_project_menu,
         menu::show_context_menu

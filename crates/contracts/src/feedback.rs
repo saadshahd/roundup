@@ -1,19 +1,18 @@
-//! U7210c to U7210e (`scenarios/send-feedback.md`): Send feedback… files an Issue through the
+//! U7210c to U7210e, FB11 (`scenarios/send-feedback.md`): Send feedback… files an Issue through the
 //! owner's `gh`; the dialog asks first whether `gh` can.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-/// U7210c: the owner's text, the shot and the versions line as the dialog showed them.
+/// U7210c, FB11: the owner's text, the versions line and the diagnostics as the dialog showed them.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct SendParams {
     pub text: String,
-    /// The PNG, base64; absent when the owner turned it off or the capture failed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[specta(optional, type = String)]
-    pub shot: Option<String>,
-    /// The versions line: roundup, herdr-core and macOS.
+    /// The versions line: roundup, herdr-core, the engines and macOS.
     pub versions: String,
+    /// FB11: what `feedback.check` answered, filed under the versions line.
+    #[serde(default)]
+    pub diagnostics: String,
     /// AF4: the open Issue a draft matched; the text is posted there as a comment.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<specta_typescript::Number>)]
@@ -62,12 +61,12 @@ pub enum Gh {
     SignedOut,
 }
 
-/// U7210d, U7210e: what the dialog needs before it offers Send.
+/// U7210e, FB11: what the dialog needs before it offers Send.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct Check {
     pub gh: Gh,
-    /// `gh` is 2.103 or newer, so `gh issue create --attach` exists.
-    pub attach: bool,
+    /// FB11: the Rail state and the recent Daemon log lines, redacted, as Markdown lines.
+    pub diagnostics: String,
     /// herdr-core's version from its `hello`; absent when no core answered.
     #[serde(rename = "herdrCore", default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]

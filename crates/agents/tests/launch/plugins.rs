@@ -288,7 +288,7 @@ async fn sks1_every_launch_loads_the_structure_plugin() {
                 .any(|pair| {
                     let manifest = read(&Path::new(&pair[1]).join(".claude-plugin/plugin.json"));
                     manifest["name"] == "structure"
-                        && manifest["version"] == "0.1.0"
+                        && manifest["version"] == "0.2.0"
                         && Path::new(&pair[1]).join("skills/sketch/SKILL.md").is_file()
                 });
             assert!(loaded, "{role:?} resume={resume:?}");
@@ -299,7 +299,7 @@ async fn sks1_every_launch_loads_the_structure_plugin() {
 #[test]
 fn sks1_the_structure_plugin_is_pinned_with_the_bundle() {
     let versions: Vec<_> = agents::plugins::PLUGINS.iter().collect();
-    assert!(versions.contains(&&("structure", "0.1.0")));
+    assert!(versions.contains(&&("structure", "0.2.0")));
     let inventory = include_str!("../../assets/plugins/inventory.tsv");
     assert!(
         inventory

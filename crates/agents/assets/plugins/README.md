@@ -1,11 +1,11 @@
 # Pinned moo.md plugins (Q11, AY6)
 
-Source: https://github.com/saadshahd/moo.md/tree/b039a00a942f3c88a7d2075d49d463ca1aa7b8da
+Source: https://github.com/saadshahd/moo.md/tree/98e0a759aace76531ea7efcf3a6ac8f61a806c5c
 
-hope 15.2.0, hunch 0.47.0, hold 5.1.0, sound 0.14.0, structure 0.1.0, craft 0.5.0,
-design 0.2.0. `moo.json.gz` contains every tracked file
+hope 15.3.0, hunch 0.48.0, hold 5.2.0, sound 0.15.0, structure 0.2.0, craft 0.6.0,
+design 0.3.0. `moo.json.gz` contains every tracked file
 under those seven directories, moo's native OpenCode plugin (`opencode/` and the root
-`package.json`) and the upstream MIT LICENSE (570 files). Tests are
+`package.json`) and the upstream MIT LICENSE (596 files). Tests are
 retained too. Every entry preserves its source UTF-8 bytes and Git executable
 mode, and records its Git blob and SHA-256. `inventory.tsv` exposes those records
 without decompressing the archive. `moo.sha256` pins the complete archive.

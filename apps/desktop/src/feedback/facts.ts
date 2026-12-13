@@ -1,16 +1,18 @@
 import { copy } from "./copy";
-import type { FeedbackReport } from "../app/seam";
+import type { FeedbackFacts } from "../app/seam";
 
 /** U7210b: the versions line the dialog shows and the Daemon files under the text; herdr-core's part is left out when no core answered. */
 export const versionsText = (
-  facts: FeedbackReport["facts"] | null,
+  facts: FeedbackFacts | null,
   herdrCore: string | undefined,
+  engines: readonly string[] = [],
 ): string =>
   [
     facts
       ? `roundup ${facts.version} (${facts.commit || copy.noCommit})`
       : "roundup",
     herdrCore ? `herdr-core ${herdrCore}` : null,
+    ...engines,
     `macOS ${facts?.macos || copy.unknown}`,
   ]
     .filter(Boolean)
@@ -50,12 +52,15 @@ const issuePath = (issue: number): string => `${REPO}/issues/${issue}`;
 
 const newIssueUrl = (title: string, body: string): string => `${REPO}/issues/new?title=${encodeURIComponent(title)}&body=${encodeURIComponent(body)}`;
 
-/** AF6: the page the browser opens when `gh` cannot send: the new-Issue form with the text and versions filled in, or the matching Issue's page. */
-export const browserUrl = (text: string, versions: string, issue: number | undefined): string => {
+/** FB11: the Issue body, as the Daemon files it through `gh`: what happened, the outcome, then the diagnostics, so a URL cut drops the log first. */
+const issueBody = (text: string, versions: string, diagnostics: string): string =>
+  `## What happened\n${text.trimEnd()}\n\n## Done when\nThe behaviour above no longer happens; a scenario and a test name it.\n\n## Diagnostics\n- ${versions}\n${diagnostics.trimEnd()}\n`;
+
+/** AF6, FB11: the page the browser opens when `gh` cannot send: the new-Issue form filled in as `gh` would, the log cut first to fit, or the matching Issue's page. */
+export const browserUrl = (text: string, versions: string, diagnostics: string, issue: number | undefined): string => {
   if (issue !== undefined) return issuePath(issue);
 
   const title = [...(text.trim().split("\n")[0] ?? "")].slice(0, 70).join("");
-  const body = fitted(`${text.trimEnd()}\n\n${versions}\n`);
 
-  return newIssueUrl(title, body);
+  return newIssueUrl(title, fitted(issueBody(text, versions, diagnostics)));
 };
