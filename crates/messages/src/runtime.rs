@@ -13,10 +13,12 @@ impl IdSet {
         self.0.grow_and_insert(id as usize);
     }
 
-    pub(crate) fn remove(&mut self, id: &u32) {
+    pub(crate) fn remove(&mut self, id: &u32) -> bool {
         let at = *id as usize;
-        if at < self.0.len() {
+        at < self.0.len() && {
+            let had = self.0.contains(at);
             self.0.set(at, false);
+            had
         }
     }
 
