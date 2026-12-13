@@ -1,12 +1,7 @@
-//! AI7152: every App told apart. One table of the Channels' names and colours, and the one
-//! comparison that decides whether a Fork's name or colour is already held.
-
 use std::path::{Path, PathBuf};
 
 use crate::data::{ForkColour, ForkRecord};
 
-/// AI7152a: a Channel's fixed identity: the App's name, the colour of its plate and the other
-/// names no Fork may take. `channel` is what a refusal names as the holder.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ChannelIdentity {
     pub channel: &'static str,
@@ -15,7 +10,6 @@ pub struct ChannelIdentity {
     pub colour: ForkColour,
 }
 
-/// CH7077c: the name of the Fork Dev runs on, which only Dev's own first make may take.
 pub const DEV_FORK: &str = "Dev";
 
 pub const STABLE: ChannelIdentity = ChannelIdentity {
@@ -38,17 +32,14 @@ pub const SOURCE: ChannelIdentity = ChannelIdentity {
 };
 pub const CHANNELS: [ChannelIdentity; 3] = [STABLE, DEV, SOURCE];
 
-/// AI7152b: the one comparison: equal after trimming and lower-casing.
 pub fn same_name(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
-/// AI7152c: Dev's own Fork lives in the folder `dev`.
 pub fn is_dev_fork_path(folder: &Path) -> bool {
     folder.file_name().is_some_and(|name| name == "dev")
 }
 
-/// One Fork under `<home>/forks` that holds a name and colour.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TakenFork {
     pub path: PathBuf,
@@ -57,7 +48,6 @@ pub struct TakenFork {
     pub created_ms: u64,
 }
 
-/// Every Fork under `forks` with a readable `fork.json`, by folder name.
 pub fn forks_in(forks: &Path) -> Vec<TakenFork> {
     let mut found: Vec<TakenFork> = std::fs::read_dir(forks)
         .into_iter()
@@ -79,8 +69,6 @@ pub fn forks_in(forks: &Path) -> Vec<TakenFork> {
     found
 }
 
-/// The Channel that holds `name`: its App name or a name it reserves. `dev_first` frees the one
-/// name Dev's own Fork takes.
 fn channel_named(name: &str, dev_first: bool) -> Option<&'static ChannelIdentity> {
     CHANNELS.iter().find(|channel| {
         std::iter::once(&channel.app)
@@ -89,17 +77,12 @@ fn channel_named(name: &str, dev_first: bool) -> Option<&'static ChannelIdentity
     })
 }
 
-/// The Channel whose plate is `colour`; `dev_first` frees Dev's.
 fn channel_coloured(colour: ForkColour, dev_first: bool) -> Option<&'static ChannelIdentity> {
     CHANNELS
         .iter()
         .find(|channel| channel.colour == colour && !(dev_first && *channel == &DEV))
 }
 
-/// AI7152c: who holds `name` or `colour` among the Channels, the reserved names and the Forks in
-/// `forks`, as the refusal text; `None` when both are free. `own` is a Fork folder excused from
-/// the check (its own current values); `dev_first` excuses the `Dev` name and `violet` colour,
-/// which only Dev's own first make may take.
 pub fn refusal(
     forks: &[TakenFork],
     name: &str,
@@ -145,8 +128,6 @@ fn colour_name(colour: ForkColour) -> String {
         .unwrap_or_default()
 }
 
-/// AI7152e: the other App a Fork collides with, or `None`; of two Forks, the later `created_ms`
-/// is the one marked. The Channels are never marked, and Dev's own Fork keeps `Dev` and `violet`.
 pub fn collides(forks: &[TakenFork], fork: &TakenFork) -> Option<String> {
     let dev = is_dev_fork_path(&fork.path);
     if let Some(channel) =
@@ -163,7 +144,6 @@ pub fn collides(forks: &[TakenFork], fork: &TakenFork) -> Option<String> {
         .map(|o| o.name.clone())
 }
 
-/// AI7152e: one row of `fork_list`.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct ForkListed {
     pub path: String,
@@ -172,7 +152,6 @@ pub struct ForkListed {
     pub collides: Option<String>,
 }
 
-/// AI7152e: every Fork in `forks` with the App it collides with.
 pub fn listed(forks: &Path) -> Vec<ForkListed> {
     let taken = forks_in(forks);
     taken
@@ -186,10 +165,6 @@ pub fn listed(forks: &Path) -> Vec<ForkListed> {
         .collect()
 }
 
-/// AI7152e: rewrite only `name` and `colour` in the `fork.json` of the Fork at `path`, a folder
-/// directly under `forks`. A value AI7152b holds is refused with AI7152c's message, the Fork's
-/// own current values excepted (Dev's folder keeps `Dev` and `violet`). Returns the name before
-/// the edit.
 pub fn edit(
     forks: &Path,
     path: &Path,
@@ -242,7 +217,6 @@ mod tests {
         }
     }
 
-    /// A folder under the system temporary folder, empty and named for the test.
     fn scratch(test: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("{test}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -285,7 +259,6 @@ mod tests {
         for free in ["roundups", "Mainline"] {
             assert!(refusal(&forks, free, ForkColour::Pink, None, false).is_none());
         }
-        // A tab-padded name collides with the Fork named `main`.
         assert!(refusal(&forks, "\tmain\t", ForkColour::Pink, None, false).is_some());
     }
 
@@ -373,7 +346,6 @@ mod tests {
             collides(&all, &fork("x", ForkColour::Orange)).as_deref(),
             Some("Roundup")
         );
-        // Dev's own Fork keeps `Dev` and `violet`: it is not marked.
         let mut dev = fork("Dev", ForkColour::Violet);
         dev.path = "/h/forks/dev".into();
         assert_eq!(collides(std::slice::from_ref(&dev), &dev), None);

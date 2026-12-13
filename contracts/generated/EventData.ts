@@ -29,100 +29,28 @@ import type { TodoId } from "./todo/TodoId";
 import type { ToolCallEvent } from "./agent/ToolCallEvent";
 import type { WorktreeStateEvent } from "./agent/WorktreeStateEvent";
 
-/**  Pushed to subscribers as a JSON-RPC notification: `{"method":"event","params":<Event>}`. */
 export type EventData = { "name": "workstream.updated", "data": AutoParams } | { "name": "ask.changed", "data": {
 	ask: Ask,
-} } | { "name": "terminal.title", "data": TitleEvent } | { "name": "terminal.status", "data": TerminalStatusEvent } | { "name": "terminal.exited", "data": ExitedEvent } | 
-/**  A Terminal with an owner opened, closed or was forgotten (X11, X12): read `terminal.list`. */
-{ "name": "terminal.changed" } | 
-/**
- *  PH2, PH8, PH9: a phone signed in or out, opened or closed an Agent's Terminal, or a node's No
- *  phone access changed: read `phone.list`, `phone.looking` and `phone.hidden`.
- */
-{ "name": "phone.changed" } | 
-/**  B53: the Daemon answered a Show request; the App selects the Terminal's owner so the user sees it. */
-{ "name": "terminal.shown", "data": TerminalId } | { "name": "todo.created", "data": Todo } | { "name": "todo.updated", "data": Todo } | 
-/**  Data restoration only: consumers must not replay creation or external effects. */
-{ "name": "todo.restored", "data": Todo } | { "name": "todo.unblocked", "data": TodoId } | { "name": "todo.deleted", "data": TodoId } | 
-/**  T20: a comment was added to the Todo; read `todo.comments`. */
-{ "name": "todo.commented", "data": TodoId } | 
-/**  T23: the Todo's comments were marked read. */
-{ "name": "todo.commentsRead", "data": TodoId } | 
-/**  T27: a ref was added to the Todo; read `todo.refs`. */
-{ "name": "todo.refAdded", "data": TodoId } | 
-/**  T27: a ref was removed from the Todo. */
-{ "name": "todo.refRemoved", "data": TodoId } | 
-/**  T7708b: the Daemon read the Todo's linked pull request. */
-{ "name": "todo.prChecked", "data": PrCheck } | 
-/**  PU3: a call it a day finished: read `stopped` and `kept`. */
-{ "name": "agent.callItADay", "data": DayEnded } | { "name": "pad.changed", "data": PadName } | 
-/**  Accepted name change; the original incarnation remains authoritative. */
-{ "name": "pad.renamed", "data": {
+} } | { "name": "terminal.title", "data": TitleEvent } | { "name": "terminal.status", "data": TerminalStatusEvent } | { "name": "terminal.exited", "data": ExitedEvent } | { "name": "terminal.changed" } | { "name": "phone.changed" } | { "name": "terminal.shown", "data": TerminalId } | { "name": "todo.created", "data": Todo } | { "name": "todo.updated", "data": Todo } | { "name": "todo.restored", "data": Todo } | { "name": "todo.unblocked", "data": TodoId } | { "name": "todo.deleted", "data": TodoId } | { "name": "todo.commented", "data": TodoId } | { "name": "todo.commentsRead", "data": TodoId } | { "name": "todo.refAdded", "data": TodoId } | { "name": "todo.refRemoved", "data": TodoId } | { "name": "todo.prChecked", "data": PrCheck } | { "name": "agent.callItADay", "data": DayEnded } | { "name": "pad.changed", "data": PadName } | { "name": "pad.renamed", "data": {
 	incarnation: string,
 	name: string,
 	previous_name: string,
-} } | { "name": "pad.deleted", "data": PadName } | { "name": "message.sent", "data": Message } | { "name": "message.delivered", "data": Message } | { "name": "message.dropped", "data": Message } | { "name": "route.changed", "data": Route } | { "name": "agent.status", "data": StatusEvent } | { "name": "agent.channel", "data": ChannelEvent } | { "name": "agent.stray", "data": StrayEvent } | { "name": "agent.toolCall", "data": ToolCallEvent } | 
-/**  LH4: the Agent's link set changed; read `agent.links`. */
-{ "name": "agent.links", "data": LinksEvent } | 
-/**  OC8788a: the Agent's Worktree state changed; the Daemon holds it, so the App never asks on a timer. */
-{ "name": "agent.worktreeState", "data": WorktreeStateEvent } | 
-/**  OC8788e: the Agent's printed commands changed; the Daemon reads the record on from its last byte, so the App never asks per frame. */
-{ "name": "agent.printedCommands", "data": PrintedCommandsEvent } | 
-/**  LH20: what the Agent made for the user changed; read `agent.made`. */
-{ "name": "agent.made", "data": NodeId } | 
-/**  RE9023: the Agent's memory, CPU or disk moved; read `project.resources`. */
-{ "name": "agent.resourcesChanged", "data": NodeId } | 
-/**  U504: a matched completed turn, independent of Kind or final text contents. */
-{ "name": "agent.completed", "data": Completion } | 
-/**  U504: a new publication committed; retries, moves and removals never emit this fact. */
-{ "name": "deliverable.published", "data": {
+} } | { "name": "pad.deleted", "data": PadName } | { "name": "message.sent", "data": Message } | { "name": "message.delivered", "data": Message } | { "name": "message.dropped", "data": Message } | { "name": "route.changed", "data": Route } | { "name": "agent.status", "data": StatusEvent } | { "name": "agent.channel", "data": ChannelEvent } | { "name": "agent.stray", "data": StrayEvent } | { "name": "agent.toolCall", "data": ToolCallEvent } | { "name": "agent.links", "data": LinksEvent } | { "name": "agent.worktreeState", "data": WorktreeStateEvent } | { "name": "agent.printedCommands", "data": PrintedCommandsEvent } | { "name": "agent.made", "data": NodeId } | { "name": "agent.resourcesChanged", "data": NodeId } | { "name": "agent.completed", "data": Completion } | { "name": "deliverable.published", "data": {
 	record: Deliverable,
-	/**  None for a user publication or when no authoritative maker turn was observed. */
 	completion: Completion | null,
-} } | 
-/**
- *  Publication metadata committed; read `deliverable.list`.
- *  Older stored invalidations carry no historical publication evidence.
- */
-{ "name": "deliverable.changed" } | { "name": "rail.changed" } | 
-/**  RT8881b: derived values moved on these rows (a Workstream's state, a Door's reach); each is the row as `rail.tree` presents it, so a client applies it and reads nothing. */
-{ "name": "rail.nodesChanged", "data": RailNode[] } | 
-/**
- *  A2741a: the exact destination and name committed under the Rail mutation lock.
- *  RF8741a: a removal's stop or delete failed after its reply; the rows are back on the Rail.
- *  `text` is one line the App shows beside them.
- */
-{ "name": "rail.removalFailed", "data": {
+} } | { "name": "deliverable.changed" } | { "name": "rail.changed" } | { "name": "rail.nodesChanged", "data": RailNode[] } | { "name": "rail.removalFailed", "data": {
 	operation: string,
 	ids: string[],
 	text: string,
-	/**  RM9142a: the step that failed and its error, per failed Agent; the App shows it only in a details line. */
 	causes: RemovalCause[],
-} } | 
-/**  AF1, AF2: an Agent's draft report was saved (`draft` set) or discarded (`draft` absent). */
-{ "name": "feedback.drafted", "data": {
+} } | { "name": "feedback.drafted", "data": {
 	agent: string,
 	draft?: Draft | null,
 } } | { "name": "rail.renamed", "data": {
 	id: string,
 	name: string,
-} } | { "name": "project.requested", "data": Requested } | 
-/**  A3195: the Queue or the Project's cap changed; read `workstream.queue`. */
-{ "name": "workstream.queueChanged" } | 
-/**  UA7: the User actions changed (a load, reload or removal); read `action.userList`. */
-{ "name": "action.userChanged" } | 
-/**  UA2, UA6, UA8: an Extension failed; the App shows one Toast. */
-{ "name": "extension.problem", "data": ExtensionProblem } | 
-/**
- *  EP8: an Extension's panel is a new render; read `panel.read`. Nothing is raised: no Toast,
- *  badge, count or Inbox row.
- */
-{ "name": "panel.changed", "data": {
+} } | { "name": "project.requested", "data": Requested } | { "name": "workstream.queueChanged" } | { "name": "action.userChanged" } | { "name": "extension.problem", "data": ExtensionProblem } | { "name": "panel.changed", "data": {
 	dir: string,
 	render: string,
-} } | 
-/**  MC40, MC41: the Config's look or keys changed; read `config.read`. */
-{ "name": "config.changed" } | 
-/**  MC40, MC41: a Config file was refused; the App shows one Toast. */
-{ "name": "config.problem", "data": ConfigProblem };
+} } | { "name": "config.changed" } | { "name": "config.problem", "data": ConfigProblem };
 
