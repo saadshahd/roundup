@@ -6,7 +6,6 @@ type RootProps = { open: boolean; onPointerDownOutside: (event: Event) => void; 
 
 const PanelContext = createContext<RootProps | null>(null);
 
-/** The Panel primitive: a non-modal layer in the shared layer stack, without a scrim, a focus trap or an Escape close; the caller decides what an outside press does. */
 export const Panel = {
   Root: (props: RootProps) => <PanelContext value={props}>{props.children}</PanelContext>,
   Content: (props: JSX.HTMLAttributes<HTMLDivElement>) => {
@@ -16,7 +15,6 @@ export const Panel = {
 
     const [element, setElement] = createSignal<HTMLElement>();
 
-    // A memo: binding again would move the layer above a modal that opened since.
     const shown = createMemo(() => root.open);
 
     createEffect(() => [shown(), element()] as const, ([open, panel]) => {

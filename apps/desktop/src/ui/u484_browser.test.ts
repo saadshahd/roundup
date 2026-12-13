@@ -16,7 +16,6 @@ const load = async (dense = false, query = dense ? "?dense" : "") => {
 
 const order = () => read<string[]>(`[...document.querySelectorAll('.sortable-fixture > .sortable-row:not([data-dnd-placeholder])')].map(el => el.dataset.id)`);
 
-// A pointer drag moves no row in the DOM: the other rows make room by translate, so the order it previews is the order the rows show in.
 const shownOrder = () => read<string[]>(`[...document.querySelectorAll('.sortable-fixture > .sortable-row:not([data-dnd-placeholder])')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(el => el.dataset.id)`);
 
 const committed = async (value: string, count = 1) => {
@@ -104,7 +103,6 @@ it("u484_external_drop", async () => {
   expect(await dropped()).toHaveLength(0);
 }, 90_000);
 
-// U3800a: one drop look's behaviour — pointer drag, Escape and a following click — through the installed shared Sortable. U7276c's `u7276c_*` prove the moves by key that replaced the keyboard lift.
 it("u3800a_one_drag_fixture", async () => {
   const idle = `[...document.querySelectorAll('.sortable-fixture > .sortable-row:not([data-dnd-placeholder])')].map(el => el.dataset.id).join(',') === 'A,B,C' && document.querySelector('[data-id=A]').dataset.dragging === 'false'`;
   const commits = () => read<number>(`Number(document.querySelector('[aria-label=Commits]').textContent)`);
@@ -113,7 +111,6 @@ it("u3800a_one_drag_fixture", async () => {
   await load();
   await drag("A", "C");
   await browser("wait", "--fn", `document.querySelector('.sortable-fixture').dataset.sortableIndex === '2'`);
-  // U3800a commissions this one assertion: the order the rows show mid-drag, since a pointer drag moves no row in the DOM.
   // oxlint-disable-next-line anti-slop/no-new-web-assertions
   expect(await shownOrder()).toEqual(['B', 'C', 'A']);
   await browser("press", "Escape");
@@ -149,10 +146,8 @@ it("u3800a_one_drag_fixture", async () => {
   expect(await commits()).toBe(0);
   expect(await read<number>(`document.querySelectorAll('[data-dragging=true]').length`)).toBe(0);
 
-  // Native path routing runs through the real App and fake event seam.
   await browser("open", new URL("harness.html?view=workstreams&items=1&tabs=1&seed=tree-40", origin).href);
   await browser("wait", "--fn", "!!document.querySelector('.rail-row[data-id=tokens]')");
-  // Hover actions cover the name midpoint; select through the fixed state column.
   await browser("click", ".rail-row[data-id=tokens] .row-state");
   await browser("wait", "--fn", "document.querySelector('.pane-body .xterm') !== null");
 
@@ -171,7 +166,6 @@ it("u3800a_one_drag_fixture", async () => {
     expect(await read<string[]>(`[...document.querySelectorAll('[data-drop=hover]')].map(row => row.dataset.id)`)).toEqual([id]);
   }
 
-  // Rail hover can open its target after U348's hold; leave it and choose the starting pane explicitly.
   await feed("leave");
   await browser("click", ".rail-row[data-id=tokens] .row-state");
   await browser("wait", "--fn", "document.querySelector('.rail-row[data-selected]')?.dataset.id === 'tokens'");
@@ -182,7 +176,6 @@ it("u3800a_one_drag_fixture", async () => {
   await feed("leave");
   expect(await read<number>("document.querySelectorAll('.drop-over,[data-drop=hover]').length")).toBe(0);
   await feed("over");
-  // U7915a: migrate shows needs-you, so the first click on its dot marks it done and selects nothing; the plain dot then selects.
   await browser("click", ".rail-row[data-id=migrate] .row-state");
   await browser("wait", "--fn", "!document.querySelector('.rail-row[data-id=migrate] .row-mark')");
   await browser("click", ".rail-row[data-id=migrate] .row-state");
@@ -231,7 +224,6 @@ it("u484_scroll_and_stop", async () => {
     requestAnimationFrame(sample);
   })`);
 
-  // U484 observes stopped auto-scroll across ten frames after cancellation/release; scroll events prove the behavior without asserting geometry.
   expect(await stopped()).toBe(0);
   await load(true);
   await drag("1", "4");

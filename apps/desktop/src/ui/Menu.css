@@ -1,6 +1,5 @@
 @import "./popup-motion.css";
 
-/* ui-sdk's stylesheet gives the menu its own look: these zero-specificity rules hand every property it sets back to the App's buttons and surfaces, and any rule of the App wins over them. */
 :where(.app-menu) {
   min-width: revert;
   font-size: var(--text-body);
@@ -22,7 +21,6 @@
   padding: var(--space-1);
 }
 
-/* U6870a: rows and highlight match the Select list; the highlight has no transition. */
 .app-menu :is([data-slot="menu-item"], [data-slot="menu-radio-item"]) {
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -50,7 +48,6 @@
   cursor: default;
 }
 
-/* Columns are icon, label, chips: a row without an icon starts at the label, and the chips always take the last column, so they form one column after the widest label. */
 .app-menu .key-chips {
   grid-column: 3;
   padding-inline-start: var(--space-5);

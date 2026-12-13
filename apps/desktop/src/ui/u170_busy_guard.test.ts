@@ -13,7 +13,6 @@ const sources = (dir: string): string[] =>
     return entry.name.endsWith(".tsx") && !/\.test\./.test(entry.name) ? [path] : [];
   });
 
-/** The `{…}` value that starts at `from`, braces balanced. */
 const braced = (text: string, from: number): string => {
   let depth = 0;
 
@@ -28,7 +27,6 @@ const braced = (text: string, from: number): string => {
 
 const PROMISING = /\basync\b|\bawait\b|\bvoid\b|\.then\(/;
 
-/** The code a handler runs: an inline handler as written; one named by an identifier read whole at its `const` or `function` in the same file. */
 const handler = (text: string, expression: string): string => {
   const name = /^\{\s*([A-Za-z_$][\w$]*)\s*\}$/.exec(expression)?.[1];
 
@@ -41,11 +39,9 @@ const handler = (text: string, expression: string): string => {
   const open = text.indexOf("{", at);
   const semi = text.indexOf(";", at);
 
-  // An expression-bodied arrow ends at its semicolon; a block body is braced.
   return semi >= 0 && (open < 0 || semi < open) ? text.slice(at, semi) : text.slice(at, open) + braced(text, open);
 };
 
-/** Every `<button` whose click, or whose form's submit for a submit button, awaits or returns a promise. */
 const offenders = (file: string): string[] => {
   const text = readFileSync(file, "utf8");
   const found: string[] = [];

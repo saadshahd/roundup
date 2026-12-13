@@ -1,4 +1,3 @@
-/* ui-sdk's stylesheet gives each overlay trigger its own look: this zero-specificity rule hands every property it sets back to the App's controls, and any rule of the App wins over it. */
 :where([data-slot="menu-trigger"], [data-slot="popover-trigger"], [data-slot="tooltip-trigger"]) {
   display: revert;
   align-items: revert;

@@ -7,12 +7,10 @@ import { claimKeys } from "./RowCollection";
 
 export type RadioChoice<V extends string> = { value: V; label: string };
 
-/** The radios' own keys: a modal passes them to the focused radio instead of swallowing them. */
 const RADIO_KEYS = /^(Arrow(Down|Up|Left|Right)|Home|End)$/;
 
 const claim = (element: HTMLElement) => claimKeys(element, event => RADIO_KEYS.test(event.key) && !event.metaKey && !event.ctrlKey && !event.altKey);
 
-/** A labelled one-of-many choice over ui-sdk's RadioGroup; arrows move and select, Tab leaves the group, and the caller owns the value. */
 export const RadioGroup = <V extends string>(props: {
   class?: string;
   label: string;

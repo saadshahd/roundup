@@ -77,8 +77,6 @@ it("u474_dialog_focus_returns", async () => {
   await browser("press", "Escape"); await focus("Open Dialog");
 }, 60_000);
 
-// App caller inventory: each selector denotes a source occurrence, not one seeded instance.
-// Bubbles seed reveals the floating header and terminal bar; tree-40 reveals Todo actions.
 const appIcons = [
   { seed: "bubbles", selector: '.bubble:not([hidden]) .bubble-header button[aria-label="Minimise"]', tooltip: true },
   { seed: "bubbles", selector: '.bubble:not([hidden]) .bubble-header button[aria-label="Close"]', tooltip: false },
@@ -132,18 +130,15 @@ it("u477_app_focus_shows_each_icon_button_name", async () => {
     await browser("eval", `document.querySelector(${JSON.stringify(selector)}).id = "u477-target"`);
     const query = `document.getElementById("u477-target")`;
 
-    // Start on the preceding tab stop, then use browser keyboard navigation.
     await browser("eval", `(() => { const button = ${query}; const stops = [...document.querySelectorAll('button,input,textarea,[tabindex="0"]')].filter(el => el.getClientRects().length && !el.disabled); const previous = stops[stops.indexOf(button) - 1]; previous.id = "u477-previous"; previous.focus(); })()`);
     await browser("wait", "--fn", `document.activeElement?.id === "u477-previous"`);
     await browser("press", "Tab");
     await browser("wait", "--fn", `document.activeElement === ${query}`);
 
     if (tooltip) {
-      // A closed tooltip stays mounted, so wait for the described tooltip to open.
       await browser("wait", "--fn", `document.getElementById(${query}.getAttribute('aria-describedby'))?.hasAttribute('data-open')`);
       expect(await read<boolean>(`document.getElementById(${query}.getAttribute('aria-describedby'))?.getAttribute('role') === 'tooltip'`), selector).toBe(true);
     } else {
-      // Universal icons show no name tooltip; the accessible name stays.
       await browser("wait", "800");
       expect(await read<boolean>(`!document.querySelector('[role=tooltip][data-open]')`), selector).toBe(true);
       expect(await read<boolean>(`!!${query}.getAttribute('aria-label')`), selector).toBe(true);
