@@ -1,6 +1,34 @@
 use super::*;
 use provenance::now_ms;
 
+#[derive(Clone, Default)]
+pub(crate) struct IdSet(fixedbitset::FixedBitSet);
+
+impl IdSet {
+    pub(crate) fn contains(&self, id: &u32) -> bool {
+        self.0.contains(*id as usize)
+    }
+
+    pub(crate) fn insert(&mut self, id: u32) {
+        self.0.grow_and_insert(id as usize);
+    }
+
+    pub(crate) fn remove(&mut self, id: &u32) -> bool {
+        let at = *id as usize;
+        at < self.0.len() && {
+            let had = self.0.contains(at);
+            self.0.set(at, false);
+            had
+        }
+    }
+
+    pub(crate) fn extend(&mut self, ids: impl IntoIterator<Item = u32>) {
+        for id in ids {
+            self.insert(id);
+        }
+    }
+}
+
 impl Env {
     pub fn system(touches: Arc<provenance::Touches>) -> Self {
         Self {
@@ -26,9 +54,9 @@ pub(super) struct Inner {
     pub(super) comparing: tokio::sync::Mutex<()>,
     pub(super) work: Arc<tokio::sync::Notify>,
     pub(super) delivery: tokio::sync::RwLock<()>,
-    pub(super) typing: Mutex<std::collections::HashSet<u32>>,
-    pub(super) inbox_written: Mutex<std::collections::HashSet<u32>>,
-    pub(super) rewrite: Mutex<std::collections::HashSet<u32>>,
+    pub(super) typing: Mutex<IdSet>,
+    pub(super) inbox_written: Mutex<IdSet>,
+    pub(super) rewrite: Mutex<IdSet>,
     pub(super) snapshotted: Mutex<std::collections::HashSet<(String, i64)>>,
     pub(super) failures: Mutex<failure::Failures>,
     pub(super) rail_changes: std::sync::atomic::AtomicU64,

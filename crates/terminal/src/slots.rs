@@ -18,7 +18,7 @@ impl Slot {
         Self((index as u64 & INDEX_MASK) | (u64::from(generation) << GENERATION_SHIFT))
     }
 
-    fn index(self) -> usize {
+    pub(crate) fn index(self) -> usize {
         (self.0 & INDEX_MASK) as usize
     }
 

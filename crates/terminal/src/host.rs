@@ -138,7 +138,7 @@ pub(super) async fn feed(
         for cut in cutter.feed(&frame).await.chunks(READ_CHUNK) {
             stream::publish(shared, number, slot, cut, &recorder, screen, output)?;
         }
-        if !shared.is_stopping(number) {
+        if !shared.is_stopping(slot) {
             tokio::task::yield_now().await;
         }
     }

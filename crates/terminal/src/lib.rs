@@ -197,7 +197,7 @@ struct Shared {
     bus: Bus,
     table: Mutex<slots::Table<Entry>>,
     program_ends: Mutex<Vec<Option<watch::Receiver<bool>>>>,
-    stopping: Mutex<Vec<bool>>,
+    stopping: Mutex<fixedbitset::FixedBitSet>,
     clean_env: Vec<String>,
     scheme: Mutex<Option<scheme::Palette>>,
     status: broadcast::Sender<Arc<Change>>,
@@ -228,16 +228,21 @@ impl Shared {
         self.table.locked("terminal table lock")
     }
 
-    fn mark_stopping(&self, number: u64, stopping: bool) {
-        if let Ok(mut marks) = self.stopping.locked("terminal stopping lock") {
-            slots::put(&mut marks, number, stopping);
+    fn mark_stopping(&self, slot: slots::Slot, stopping: bool) {
+        if let Ok(mut set) = self.stopping.locked("terminal stopping lock") {
+            let index = slot.index();
+            if stopping {
+                set.grow_and_insert(index);
+            } else if index < set.len() {
+                set.set(index, false);
+            }
         }
     }
 
-    fn is_stopping(&self, number: u64) -> bool {
+    fn is_stopping(&self, slot: slots::Slot) -> bool {
         self.stopping
             .locked("terminal stopping lock")
-            .is_ok_and(|marks| marks.get(number as usize).copied().unwrap_or(false))
+            .is_ok_and(|set| set.contains(slot.index()))
     }
 
     fn publish(&self, number: u64, data: EventData) -> Result<(), Error> {
