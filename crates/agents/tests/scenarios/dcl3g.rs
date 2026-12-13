@@ -1,5 +1,3 @@
-//! DCL3g: the live process lookup holds Working for a versioned binary with a tool shell.
-
 use std::os::unix::fs::PermissionsExt;
 use std::process::Command;
 

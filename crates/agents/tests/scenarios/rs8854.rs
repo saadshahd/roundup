@@ -1,5 +1,3 @@
-//! RS8854 (`scenarios/resume-after-signal.md`): the end a run made survives a Daemon restart.
-
 use contracts::agent::EndedBy;
 use serde_json::json;
 

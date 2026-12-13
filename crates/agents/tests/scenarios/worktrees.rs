@@ -1,5 +1,3 @@
-//! G1 the `worktrees` setting, and G2 spawn provisions a Worktree (`scenarios/worktrees.md`).
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -51,7 +49,6 @@ fn git_output(project: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// `git branch` and `git worktree list`, to compare before and after a failed call (G2, P5).
 fn git_state(project: &Path) -> (String, String) {
     (
         git_output(project, &["branch", "--list"]),
@@ -73,8 +70,6 @@ fn real_git() -> String {
     .to_owned()
 }
 
-/// A `git` named `git` in `dir`, running `script` with the real one's path as `$REAL`, put in
-/// front of the real `PATH`.
 fn wrapped_git(dir: &Path, script: &str) -> Git {
     let wrapper = dir.join("git");
     std::fs::write(
@@ -90,7 +85,6 @@ fn wrapped_git(dir: &Path, script: &str) -> Git {
     ))
 }
 
-/// `git` on `PATH` that fails `git worktree add` and passes every other command to the real one.
 fn failing_git(dir: &Path) -> Git {
     wrapped_git(
         dir,
@@ -98,8 +92,6 @@ fn failing_git(dir: &Path) -> Git {
     )
 }
 
-/// `git` on `PATH` that fails any command that starts while another is still running, as two
-/// concurrent `git` commands on one repository can (`index.lock`).
 fn exclusive_git(dir: &Path) -> Git {
     let busy = dir.join("busy");
     wrapped_git(
@@ -118,7 +110,6 @@ fn failing_commands_git(dir: &Path, conditions: &str) -> Git {
     )
 }
 
-/// `git rev-parse --git-path`, the step after `git worktree add` that locates `info/exclude`.
 const GIT_PATH_FAILS: &str = "[ \"$1\" = rev-parse ] && [ \"$2\" = --git-path ]";
 
 async fn terminal_cwd(f: &Fixture, node: &RailNode) -> String {
@@ -152,7 +143,6 @@ mod spa;
 #[path = "worktrees/spare.rs"]
 mod spare;
 
-// G2542a–G2542d: prepared directories (`scenarios/worktrees.md`).
 mod prepared {
     use std::collections::BTreeMap;
     use std::time::Duration;
@@ -165,16 +155,16 @@ mod prepared {
     }
 
     async fn until_lines(path: &Path, lines: usize) -> String {
+        let mut tick = tokio::time::interval(Duration::from_millis(20));
         for _ in 0..500 {
             if count(path) >= lines {
                 return std::fs::read_to_string(path).unwrap();
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            tick.tick().await;
         }
         panic!("{} never reached {lines} lines", path.display());
     }
 
-    /// Whether a process still runs; a zombie is gone.
     fn alive(pid: &str) -> bool {
         let out = std::process::Command::new("ps")
             .args(["-o", "stat=", "-p", pid.trim()])
@@ -253,7 +243,6 @@ mod prepared {
         until_lines(&launches, 1).await;
         remove(&f, &first.id).await;
 
-        // A changed environment fails readiness on the next assignment: nothing launches.
         std::fs::write(dir.join(".env"), "short").unwrap();
         let err = f.spawn(None, None).await.unwrap_err();
         let lines: Vec<&str> = err.message.lines().collect();
@@ -280,7 +269,6 @@ mod prepared {
             "the failed directory is parked, detached"
         );
 
-        // Fixed environment, still unavailable until an explicit preparation succeeds.
         std::fs::write(dir.join(".env"), "ok").unwrap();
         let err = f.spawn(None, None).await.unwrap_err();
         assert!(
@@ -300,7 +288,6 @@ mod prepared {
         until_lines(&launches, 2).await;
         remove(&f, &again.id).await;
 
-        // Output is capped at 16 KiB.
         std::fs::write(dir.join(".env"), "big").unwrap();
         let err = f.spawn(None, None).await.unwrap_err();
         assert!(err.message.len() < 16 * 1024 + 300, "{}", err.message.len());
@@ -313,7 +300,6 @@ mod prepared {
         .await
         .unwrap();
 
-        // A readiness command that outlives its timeout is killed and launches nothing.
         let slow = format!("echo $$ > '{}'; sleep 10", pid.display());
         enroll(&f, &[&dir], &slow, 300).await.unwrap();
         let err = f.spawn(None, None).await.unwrap_err();
@@ -325,7 +311,6 @@ mod prepared {
         assert!(!alive(&std::fs::read_to_string(&pid).unwrap()));
         assert_eq!(count(&launches), 2);
 
-        // Cancelling the start stops readiness and launches nothing; the directory stays parked.
         enroll(&f, &[&dir], check, 5000).await.unwrap();
         f.call(
             "project.prepareDirectory",
@@ -348,7 +333,6 @@ mod prepared {
         );
     }
 
-    /// One Project with a single ecosystem's real dependencies in its enrolled directory.
     async fn ecosystem_runs_without_install(prepare: fn(&Path), smoke: &str) {
         let logs = tempfile::tempdir().unwrap();
         let installs = logs.path().join("installs");
@@ -437,7 +421,6 @@ mod prepared {
         for round in 1..=3 {
             let node = f.spawn(None, None).await.unwrap();
             until_lines(&launches, round).await;
-            // A new target commit each time: tracked files switch, ignored paths stay.
             std::fs::write(dir.join("untracked-agent-file.txt"), "agent work").unwrap();
             f.call("agent.discard", json!({"id": node.id}))
                 .await
@@ -456,7 +439,6 @@ mod prepared {
         assert_eq!(std::fs::read(dir.join(".env")).unwrap(), env_before);
     }
 
-    /// Everything in `dir` but git's own files and roundup's data folder, with its bytes.
     fn tree_bytes(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         let mut found = BTreeMap::new();
         let mut pending = vec![dir.to_owned()];
@@ -600,7 +582,6 @@ mod prepared {
             .unwrap_err();
         assert!(err.message.contains("duplicate_path"), "{}", err.message);
 
-        // One available directory, two simultaneous starts: one launches.
         enroll(&f, &[&dir], "true", 5000).await.unwrap();
         let workstream = f.workstream("w", None).await;
         let (a, b) = tokio::join!(f.spawn(None, None), f.spawn(None, None));
@@ -617,7 +598,6 @@ mod prepared {
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(count(&launches), 1);
 
-        // A recorded Agent holds the directory even when it has stopped and git reports clean.
         f.call("agent.stop", json!({"id": won.id})).await.unwrap();
         assert_eq!(git(&dir, &["status", "--porcelain"]), "");
         let (before_refs, before_bytes) = (refs(&project), tree_bytes(&dir));
@@ -674,7 +654,6 @@ mod prepared {
         let registered =
             || git(&project, &["worktree", "list"]).contains(&dir.display().to_string());
 
-        // Clean removal: the Agent branch and node go, the directory and ignored files stay.
         let node = f.spawn(None, None).await.unwrap();
         until_lines(&launches, 1).await;
         remove(&f, &node.id).await;
@@ -683,7 +662,6 @@ mod prepared {
         assert!(detached(&dir) && registered());
         assert_eq!(ignored_snapshot(&dir), ignored);
 
-        // Dirty or ahead work stays attached to its Agent; nothing is reset or stashed.
         let node = f.spawn(None, None).await.unwrap();
         std::fs::write(dir.join("scratch.txt"), "dirty").unwrap();
         assert_eq!(std::fs::read(dir.join("scratch.txt")).unwrap(), b"dirty");
@@ -700,7 +678,6 @@ mod prepared {
             err.message
         );
 
-        // Explicit discard drops the Agent's work but never the ignored files.
         std::fs::write(dir.join("again.txt"), "untracked").unwrap();
         f.call("agent.discard", json!({"id": node.id}))
             .await
@@ -715,7 +692,6 @@ mod prepared {
             "sources"
         );
 
-        // A Workstream's removal retains the directory too.
         let workstream = f.workstream("w", None).await;
         f.call("rail.startDoor", json!({"id": workstream}))
             .await
@@ -729,12 +705,10 @@ mod prepared {
         assert_eq!(branches(&project), "");
         assert_eq!(ignored_snapshot(&dir), ignored);
 
-        // Unenrolling deletes nothing.
         enroll(&f, &[], "true", 1000).await.unwrap();
         assert!(dir.is_dir());
         assert_eq!(ignored_snapshot(&dir), ignored);
 
-        // A restarted Door reuses its assignment: no switch, no readiness, work intact.
         enroll(&f, &[&dir], &readiness, 5000).await.unwrap();
         let readiness_runs = count(&ready);
         let door = f.workstream("again", None).await;
@@ -752,8 +726,6 @@ mod prepared {
         assert_eq!(std::fs::read(dir.join("door.txt")).unwrap(), b"door work");
     }
 
-    /// `git` that "dies" at `trigger`: that command and every later one fail, as they would in a
-    /// Daemon killed there, so no in-process cleanup can run.
     fn dying_git(dir: &Path, dead: &Path, trigger: &str) -> Git {
         wrapped_git(
             dir,
@@ -766,7 +738,6 @@ mod prepared {
 
     #[tokio::test]
     async fn g2542d_crash_recovery_never_deletes_or_double_assigns() {
-        // Process death after the reservation, after the branch exists, and after readiness.
         let points: [(&str, Option<&str>); 3] = [
             ("[ \"$1\" = update-ref ]", None),
             ("[ \"$1\" = switch ]", None),
@@ -808,8 +779,6 @@ mod prepared {
                 assert_eq!(ignored_snapshot(&dir), ignored, "point {index}");
                 assert!(dir.is_dir());
                 if readiness_dies.is_some() {
-                    // Readiness passed, so the Agent is recorded: it keeps its directory, with
-                    // any work in it, and no second start can take it.
                     let tree = f.tree().await;
                     assert_eq!(tree.len(), 1);
                     let branch = tree[0].worktree().unwrap().branch.clone();
@@ -834,7 +803,6 @@ mod prepared {
                 assert_eq!(branches(&project), "", "point {index}");
                 assert_eq!(git(&project, &["for-each-ref", "refs/roundup"]), "");
                 assert_eq!(count(&launches), 0);
-                // One owner: a retry assigns the directory and a second start finds none.
                 let owner = f.spawn(None, None).await.unwrap();
                 until_lines(&launches, 1).await;
                 let err = f.spawn(None, None).await.unwrap_err();
@@ -860,7 +828,6 @@ mod prepared {
         let err = f.spawn(None, None).await.unwrap_err();
         assert!(err.message.contains("phase=readiness"), "{}", err.message);
 
-        // Parking would lose the edits, so the directory stays parked, unavailable and intact.
         assert_eq!(f.tree().await.len(), 1);
         let err = f.spawn(None, None).await.unwrap_err();
         assert!(

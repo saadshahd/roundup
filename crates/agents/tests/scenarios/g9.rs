@@ -1,4 +1,3 @@
-//! G9 filesystem outcomes at the Worktree retention seam, with real directories and git.
 use super::*;
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::process::Command;
@@ -66,7 +65,6 @@ fn g9_success_removes_worktrees_branches_and_backups() {
         .unwrap();
     let backup = removal.entries[0].2.as_ref().unwrap().path().to_owned();
     removal.remove(&git, dir.path()).unwrap();
-    // Retained until the caller finishes its coordinated commit and releases the guard.
     assert!(backup.join("worktree/ignored").exists());
     assert!(
         !git.run(dir.path(), &["branch", "--list"])
@@ -146,7 +144,6 @@ fn g9_cross_device_backup_uses_copy_only_after_exdev() {
         Path::new("nested")
     );
     assert_eq!(std::fs::read_to_string(outside).unwrap(), "external bytes");
-    // Restoration uses the same EXDEV-only seam.
     retain_directory(&target, &source, |_, _| {
         Err(std::io::ErrorKind::CrossesDevices.into())
     })
@@ -257,7 +254,6 @@ fn g9_failed_restore_keeps_recoverable_backup() {
         .unwrap();
     let backup = removal.entries[0].2.as_ref().unwrap().path().to_owned();
     removal.remove(&git, dir.path()).unwrap();
-    // A filesystem restoration failure: the destination is now an external regular file.
     std::fs::write(&w.path, "external files").unwrap();
     let err = removal.restore(&git, dir.path()).unwrap_err();
     assert!(err.message.starts_with("worktree_failed:"));
@@ -292,7 +288,6 @@ fn g9_later_preparation_failure_restores_earlier_moves() {
     let (dir, git, w) = repository();
     let plan = git.plan(dir.path(), "second").unwrap();
     let second = git.provision(dir.path(), &plan).unwrap();
-    // A special file the second folder holds stops its preparation after the first moved.
     let exclude = git
         .run(dir.path(), &["rev-parse", "--git-path", "info/exclude"])
         .unwrap();
@@ -396,7 +391,6 @@ fn g9_removal_preserves_a_branch_advanced_after_preparation() {
             &["commit-tree", "HEAD^{tree}", "-p", "HEAD", "-m", "external"],
         )
         .unwrap();
-    // Even if the external writer also advances Base, no prepared tip may be deleted.
     for branch in ["main", &w.branch] {
         git.run(
             dir.path(),
@@ -456,7 +450,6 @@ fn g2542d_enrolled_removal_and_rollback_retain_the_directory() {
     let reference = format!("refs/heads/{}", w.branch);
     let tip = git.run(dir.path(), &["rev-parse", &reference]).unwrap();
 
-    // Rolled back: nothing moved, nothing deleted.
     let removal = git
         .prepare_removal(dir.path(), std::slice::from_ref(&w))
         .unwrap();
@@ -468,7 +461,6 @@ fn g2542d_enrolled_removal_and_rollback_retain_the_directory() {
         tip
     );
 
-    // Removed: the branch goes, the directory parks on its tip with the ignored file.
     let mut removal = git
         .prepare_removal(dir.path(), std::slice::from_ref(&w))
         .unwrap();
@@ -482,7 +474,6 @@ fn g2542d_enrolled_removal_and_rollback_retain_the_directory() {
             .is_err()
     );
 
-    // A failed metadata restore keeps the directory and says how to resume.
     git.run(
         &w.path,
         &["commit", "-q", "--allow-empty", "-m", "moved on"],

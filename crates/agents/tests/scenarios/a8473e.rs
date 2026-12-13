@@ -1,5 +1,3 @@
-//! A8473e (`scenarios/hook-never-waits.md`): a run ends only for a named cause.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -11,7 +9,6 @@ use crate::common::{Fixture, until_file};
 
 const CONVERSATION: &str = "11111111-1111-1111-1111-111111111111";
 
-/// The end record the next Status of `id` carries, with its label.
 pub(crate) async fn end_of(f: &mut Fixture, id: &str) -> (RunEnd, String) {
     loop {
         let event = tokio::time::timeout(Duration::from_secs(20), f.events.recv())
@@ -135,7 +132,6 @@ async fn timed_out_resume(f: Fixture, signal_attempt: Option<&str>) -> (RunEnd, 
     tokio::time::resume();
     resuming.await.unwrap().unwrap_err();
     let mut f = Arc::into_inner(f).unwrap();
-    // The stop before the resume left its own end record; the resume's is the next.
     let (stop, _) = end_of(&mut f, &node.id).await;
     assert_eq!(stop.ended_by, EndedBy::UserStop);
     end_of(&mut f, &node.id).await

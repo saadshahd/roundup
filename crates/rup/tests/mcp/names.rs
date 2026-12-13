@@ -17,7 +17,6 @@ async fn named_actions(rename: bool) {
     if rename {
         let discarded = door.call("agent_discard", json!({"id":fx.child})).await;
         assert_eq!(discarded.is_error, Some(false), "{discarded:?}");
-        // Discard removes the identity permanently; recreate its precondition before renaming.
         fx.child = fx.spawn("Writer").await;
     }
     for phase in 0..=usize::from(rename) {
@@ -57,7 +56,6 @@ async fn named_actions(rename: bool) {
             format!("moved {door_name} to Project root")
         );
     }
-    // Discard deletes its node; names must have been resolved before the call.
     let name = if rename { "Author" } else { "Writer" };
     let tree = fx.user.request("rail.tree", ()).await.unwrap();
     let path = tree

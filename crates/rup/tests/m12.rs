@@ -1,5 +1,3 @@
-//! M12: a Door picks a child's Model from any the Adapter lists. The built `rup mcp <agent-id>`
-//! over stdio against the real `rupd` and the fake `claude`, which records each launch.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -45,7 +43,6 @@ impl Shim {
             .unwrap()
     }
 
-    /// The whole `tools/list`, descriptions and schemas.
     async fn tools(&self) -> Value {
         let tools = tokio::time::timeout(BOUND, self.client.list_all_tools())
             .await
@@ -84,7 +81,6 @@ impl Run {
         }
     }
 
-    /// Wait until `count` launches are recorded and return the last.
     fn launch_number(&self, count: usize) -> Value {
         let deadline = std::time::Instant::now() + BOUND;
         while std::time::Instant::now() < deadline {
@@ -108,10 +104,8 @@ impl Run {
         self.project.dir.path().to_string_lossy().into_owned()
     }
 
-    /// An Agent `m` with its `rup mcp`.
     async fn caller(&self, client: &Client) -> (RailNode, Shim) {
         let node = self.project.spawn_agent(client).await;
-        // The child must not race its caller for the first launch-log entry.
         self.launch_number(1);
         let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"))
             .args(["mcp", &node.id])
@@ -136,7 +130,6 @@ impl Run {
         )
     }
 
-    /// The Brief text the first launch read, once it was reported.
     async fn brief(&self) -> String {
         tokio::time::timeout(BOUND, async {
             loop {
@@ -152,7 +145,6 @@ impl Run {
         .expect("the fake claude reported")
     }
 
-    /// Every file of every launch, by name with the Agent's number left out.
     fn launch_files(&self) -> BTreeMap<String, Vec<u8>> {
         let agents = self.project.data_dir().join("agents");
         std::fs::read_dir(agents)

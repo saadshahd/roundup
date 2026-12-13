@@ -1,5 +1,3 @@
-//! X11 an Agent's Run and X12 a Terminal the user opens: Terminals a bubble shows, never Rail rows.
-
 use std::time::Duration;
 
 use contracts::agent::NodeKind;
@@ -38,17 +36,17 @@ impl Fixture {
     }
 
     async fn until_exited(&self, id: &str) {
+        let mut tick = tokio::time::interval(Duration::from_millis(20));
         for _ in 0..500 {
             if self.listed(id).await.is_some_and(|t| !t.running) {
                 return;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            tick.tick().await;
         }
         panic!("terminal {id} never exited");
     }
 }
 
-/// How many `terminal.changed` events arrived on `events` since the last call.
 fn terminal_changes(events: &mut rpc::Live) -> usize {
     std::iter::from_fn(|| events.try_recv().ok())
         .filter(|event| matches!(event.data, EventData::TerminalChanged))
@@ -225,7 +223,6 @@ async fn x12_open_starts_the_login_shell_owned_by_the_workstream_with_no_rail_no
     let terminal = f.listed(&id).await.expect("the Terminal is listed");
     assert_eq!(terminal.owner.as_deref(), Some(workstream.as_str()));
     assert!(terminal.running);
-    // The Fixture's folder stands in for `.roundup/`: the Project folder is its parent.
     assert_eq!(
         std::path::Path::new(&terminal.cwd).canonicalize().unwrap(),
         f.dir.path().parent().unwrap().canonicalize().unwrap()

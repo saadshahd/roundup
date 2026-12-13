@@ -1,7 +1,3 @@
-//! LP8753a–c (`scenarios/core-restart.md`): a program the core lists live is its Agent's run. ▶
-//! attaches it, the Daemon's open attaches it with or without an owner record, and it never shows
-//! a saved end Status.
-
 use contracts::Kind;
 use serde_json::json;
 
@@ -14,7 +10,6 @@ fn owner_record(f: &Fixture, id: &str) -> std::path::PathBuf {
     f.dir.path().join("owners").join(format!("{id}.json"))
 }
 
-/// Change the Rail's one node as a build before this one left it.
 fn rail_update(f: &Fixture, sql: &str, params: impl rusqlite::Params) {
     rusqlite::Connection::open(f.dir.path().join("agents.db"))
         .unwrap()
@@ -26,7 +21,6 @@ async fn pid_of(f: &Fixture, id: &str) -> Option<u32> {
     f.terminals.program_pid(&terminal_of(f, id).await?)
 }
 
-/// A reattach with no saved Status is `idle` once the Channel deadline passes (A8473k).
 async fn past_channel_deadline() {
     tokio::time::pause();
     tokio::time::advance(agents::CHANNEL_DEADLINE + std::time::Duration::from_secs(1)).await;
@@ -34,7 +28,6 @@ async fn past_channel_deadline() {
     tokio::time::resume();
 }
 
-/// Send `text` as a Message and answer how many times the program read it.
 async fn message(f: &Fixture, id: &str, text: &str) -> usize {
     let sending = f.call("agent.prompt", json!({"id": id, "text": text}));
     let submitted = async {
@@ -50,8 +43,6 @@ async fn message(f: &Fixture, id: &str, text: &str) -> usize {
 async fn lp8753a_play_on_an_ended_run_attaches_its_live_program() {
     let (mut f, id) = idle_agent().await;
     let (pid, attempt) = (pid_of(&f, &id).await.unwrap(), f.attempt(&id).await);
-    // No owner record names the program, so the core's restart ends the run (CR8718a) while the
-    // program stays live.
     std::fs::remove_file(owner_record(&f, &id)).unwrap();
     f.terminals.restart_core().await.unwrap();
     crate::a8473e::end_of(&mut f, &id).await;
@@ -111,7 +102,6 @@ async fn lp8753a_a_door_start_on_an_ended_run_attaches_its_live_program() {
 async fn lp8753b_open_attaches_a_live_program_with_no_owner_record() {
     let (f, id) = idle_agent().await;
     let (pid, attempt) = (pid_of(&f, &id).await.unwrap(), f.attempt(&id).await);
-    // Starts refused before this build moved the Attempt and left no record.
     std::fs::remove_file(owner_record(&f, &id)).unwrap();
     rail_update(&f, "UPDATE nodes SET attempt = attempt + 4", []);
 

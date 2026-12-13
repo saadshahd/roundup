@@ -1,4 +1,3 @@
-//! D2, E3, H15: real Claude drives the Agent status through its hooks and session start.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -19,8 +18,6 @@ async fn e3_real_claude_runs_both_session_start_commands_and_reads_the_context()
     let project = daemon::start_real("e3_startup_context", &[]);
     let user = project.client().await;
     let mut events = project.subscribed().await;
-    // Exclude A9's extra rename-note turn from this single-request observer.
-    // d2_the_first_prompt_names_the_agent retains the first-prompt naming proof.
     let node = user
         .request(
             "agent.spawn",
@@ -69,7 +66,6 @@ async fn e3_real_claude_runs_both_session_start_commands_and_reads_the_context()
         .unwrap();
     let hook: Value = serde_json::from_str(brief["stdout"].as_str().unwrap()).unwrap();
     assert_eq!(hook["hookSpecificOutput"]["hookEventName"], "SessionStart");
-    // The naming lines follow the live first-prompt state, not the request's Context.
     for line in hook["hookSpecificOutput"]["additionalContext"]
         .as_str()
         .unwrap()
@@ -227,8 +223,6 @@ sys.exit(result.returncode)
     let model = project.model.as_ref().unwrap();
     model.assert_matched();
     let journal = model.journal();
-    // Aimock truncates long request bodies at 64 KB. Its selected fixture records the
-    // last-result ID and content constraints that actually matched even after that cap.
     for index in 0..10 {
         let id = format!("toolu_h15_{index:03}");
         assert!(

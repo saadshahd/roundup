@@ -1,7 +1,3 @@
-//! H13 the Interrupt, H17 its lost acknowledgement. The fake `claude` puts its Terminal in raw
-//! mode, records every byte written to it and, for the acknowledging one, answers the first byte
-//! with the star title. The bound is named by each test and the clock is injected and frozen.
-
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -12,22 +8,17 @@ use serde_json::{Value, json};
 
 use crate::common::{Fixture, status_of, until_file};
 
-/// Raw before anything is written; the first byte is kept, then the star title is set, then
-/// everything after is recorded.
 const ACKS: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\"; \
     dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
     printf '\\033]0;\\342\\234\\263 Claude Code\\007'; \
     exec cat >> \"$(dirname \"$0\")/typed\"";
-/// `ACKS`, after one spinner title: the last one before a quiet stretch.
 const SPINS: &str = "stty raw -echo; printf '\\033]0;\\342\\227\\220 Claude Code\\007'; \
     echo 1 > \"$(dirname \"$0\")/ready\"; \
     dd bs=1 count=1 > \"$(dirname \"$0\")/typed\" 2>/dev/null; \
     printf '\\033]0;\\342\\234\\263 Claude Code\\007'; \
     exec cat >> \"$(dirname \"$0\")/typed\"";
-/// The same Terminal, ignoring the Esc: no title follows it.
 const IGNORES: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\"; \
     cat > \"$(dirname \"$0\")/typed\"";
-/// Ignores the Esc, and sets the star title once the test creates `go`.
 const LATE: &str = "stty raw -echo; echo 1 > \"$(dirname \"$0\")/ready\"; \
     while [ ! -f \"$(dirname \"$0\")/go\" ]; do sleep 0.05; done; \
     printf '\\033]0;\\342\\234\\263 Claude Code\\007'; exec sleep 30";
@@ -52,7 +43,6 @@ async fn signal(f: &Fixture, id: &str, event: &str) {
     .unwrap();
 }
 
-/// A `working` Agent whose Terminal is raw, on a frozen clock.
 async fn working(script: &str, bound: Duration) -> (Arc<Fixture>, String) {
     let mut f = Fixture::running(script);
     f.agents = f.agents.with_clock(|| 0).with_interrupt_bound(bound);
@@ -153,7 +143,6 @@ async fn h17_a_later_star_is_still_folded_as_a2_says() {
         .await;
 }
 
-/// An `AskUserQuestion` open: `needs-you`, the Terminal title untouched.
 async fn asking(bound: Duration) -> (Arc<Fixture>, String) {
     let (f, id) = working(IGNORES, bound).await;
     let attempt = f.attempt(&id).await;
@@ -199,8 +188,6 @@ async fn h4702a_an_unobserved_question_outcome_remains_uncertain() {
     assert_eq!(read(&typed(&f)), b"\x1b", "a second byte was written");
 }
 
-/// A Message-started turn on a clock the test moves: the Message is written while idle, so the
-/// vendor sends no prompt Signal, and a hung tool call leaves the last spinner far behind.
 async fn message_turn(script: &str) -> (Arc<Fixture>, String, Arc<std::sync::atomic::AtomicI64>) {
     use std::sync::atomic::{AtomicI64, Ordering};
     let now = Arc::new(AtomicI64::new(0));

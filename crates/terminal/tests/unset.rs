@@ -1,4 +1,3 @@
-//! A36: a spawn's `unset` removes a Daemon variable from that program alone.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -9,7 +8,6 @@ use contracts::terminal::SpawnParams;
 use std::collections::BTreeMap;
 use terminal::Terminals;
 
-// A variable every test process has, so no test sets one.
 const NAME: &str = "CARGO_PKG_NAME";
 
 async fn program_sees(terminals: &Terminals, unset: Vec<String>) -> String {

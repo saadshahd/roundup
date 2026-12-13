@@ -1,5 +1,3 @@
-//! A16 `rail.remove`.
-
 use std::time::{Duration, Instant};
 
 use agents::KILL_WAIT_BOUND;
@@ -20,7 +18,6 @@ async fn start_door(f: &Fixture, id: &str) {
     f.call("rail.startDoor", json!({"id": id})).await.unwrap();
 }
 
-/// `name:order` of the children of `parent`, in order; an Agent shows as `agent` whatever its name.
 fn names(tree: &[RailNode], parent: Option<&str>) -> Vec<String> {
     let mut kids: Vec<_> = tree
         .iter()
@@ -58,11 +55,12 @@ async fn a16_a_descendant_holding_the_pty_open_does_not_hang_remove() {
     let f = Fixture::running("trap '' HUP; sleep 20 & touch marker; wait");
     let agent = f.spawn(None, None).await.unwrap();
     let marker = f.dir.path().join("marker");
+    let mut tick = tokio::time::interval(Duration::from_millis(20));
     for _ in 0..500 {
         if marker.exists() {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tick.tick().await;
     }
     assert!(marker.exists(), "the descendant never started");
     let began = Instant::now();
@@ -159,9 +157,6 @@ async fn a16_remove_emits_rail_changed() {
     assert_eq!(f.changed(), 1);
 }
 
-/// A16: a successful delete also drops the id from the Agents module's own run-tracking, not
-/// just the Rail, so a Signal for it goes back to `NOT_FOUND` instead of quietly reaching an
-/// Agent no longer on the Rail.
 #[tokio::test]
 async fn a16_a_removed_agents_id_no_longer_answers_agent_signal() {
     let f = Fixture::running("sleep 30");

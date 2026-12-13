@@ -1,4 +1,3 @@
-//! X14: Terminal output is selected per Terminal over the real Daemon's socket.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -92,7 +91,6 @@ impl Fixture {
     }
 }
 
-/// The bytes a selection received until `expected` appeared in them; other Terminals' ids fail.
 async fn bytes_until(output: &mut Receiver<OutputFrame>, id: &str, expected: &str) -> String {
     timeout(BOUND, async {
         let mut text = String::new();
@@ -152,7 +150,6 @@ async fn x14_socket_output_is_selected_by_terminal() {
     );
     fixture.write(&a, "tail\n").await;
     bytes_until(&mut first_output, &a, "A:tail").await;
-    // Whatever else arrived on a connection belongs to its own Terminal.
     for (output, id) in [(&mut first_output, &a), (&mut second_output, &b)] {
         while let Ok(frame) = output.try_recv() {
             assert!(matches!(frame, OutputFrame::Bytes(event) if event.id == *id));
@@ -179,7 +176,6 @@ async fn x14_output_subscription_lifetime() {
     fixture.write(&id, "x\n").await;
     fixture.write(&id, "1\n").await;
     bytes_until(&mut output, &id, "x:1").await;
-    // Releasing the selection stops delivery to this connection only.
     let (other, mut other_output) = fixture.connect().await;
     other
         .request("terminal.output", json!({"id": id}))
@@ -191,15 +187,12 @@ async fn x14_output_subscription_lifetime() {
         .unwrap();
     fixture.write(&id, "2\n").await;
     bytes_until(&mut other_output, &id, "x:2").await;
-    // Frames sent before the stop may still arrive; nothing written after it does.
     while let Ok(OutputFrame::Bytes(event)) = output.try_recv() {
         let text = String::from_utf8_lossy(&STANDARD.decode(event.data).unwrap()).into_owned();
         assert!(!text.contains("x:2"), "{text}");
     }
-    // A closed connection releases its selection; the Terminal and others carry on.
     drop(other);
     fixture.write(&id, "3\n").await;
-    // An exited Terminal is NOT_FOUND again, and its final bytes arrive first.
     let (again, _final_output) = fixture.connect().await;
     again
         .request("terminal.output", json!({"id": id}))
@@ -216,7 +209,6 @@ async fn x14_output_subscription_lifetime() {
     fixture.finish().await;
 }
 
-/// Run capture and MCP read plain text through the selected-stream Daemon, not output events.
 #[tokio::test]
 async fn x14_all_output_callers_use_selected_streams() {
     let fixture = Fixture::open().await;
@@ -246,7 +238,6 @@ async fn x14_all_output_callers_use_selected_streams() {
     fixture.finish().await;
 }
 
-/// Where the test-support core records the most bytes it held unread by this Daemon's viewer.
 fn backlog_file() -> std::path::PathBuf {
     std::path::Path::new("/tmp").join(format!(
         "herdr-core-backlog-roundup-test-{}",
@@ -257,8 +248,6 @@ fn backlog_file() -> std::path::PathBuf {
 #[tokio::test(flavor = "multi_thread")]
 async fn x14_stop_of_a_flood_does_not_wait_for_the_backlog() {
     const KILL_WAIT: Duration = Duration::from_secs(10);
-    // The core's credit window (64 KiB) plus the one read in flight; a core reading without credit
-    // holds megabytes after a second of ten floods.
     const BACKLOG_BOUND: i64 = 128 * 1024;
     let file = backlog_file();
     std::fs::write(&file, "").unwrap();

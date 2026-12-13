@@ -1,4 +1,3 @@
-//! CL1 to CL4 (`scenarios/rup-ext.md`): the built `rup` against an in-process Daemon on a temp socket.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

@@ -1,4 +1,3 @@
-//! NA11–NA13: `rup actions` lists the App's named actions and `rup do` runs one.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -102,8 +101,6 @@ async fn start_daemon() -> Project {
     }
 }
 
-/// A fake App on `socket`: it registers with `action.serve`, answers `action.list` with `rows` and
-/// every `action.run` as `run` says. The received `action.run` params arrive on the channel.
 async fn fake_app(
     socket: &Path,
     rows: Value,

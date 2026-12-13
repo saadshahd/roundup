@@ -1,4 +1,3 @@
-//! U4547e through a real Daemon: a moved running Agent survives a killed Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -21,8 +20,6 @@ use tokio::io::AsyncWriteExt;
 
 use daemon::{rail_tree, wait_until_idle};
 
-/// U4547e, A12a, D6: a moved running Agent survives a killed Daemon with its identity, parent and
-/// one running Terminal, and its retained hooks still reach the reopened Project.
 #[tokio::test]
 async fn u4547e_reparenting_survives_reopen() {
     let logs = tempfile::tempdir().unwrap();
@@ -55,7 +52,6 @@ async fn u4547e_reparenting_survives_reopen() {
     .unwrap();
     let mut events = project.subscribed().await;
     let into_workstream = project.spawn_agent(&c).await;
-    // A Mode's children are the Agents it starts itself (U4547a); the user nests none under it.
     let mode_agent = project.client().await;
     mode_agent
         .request(
@@ -90,8 +86,6 @@ async fn u4547e_reparenting_survives_reopen() {
     let before = rail_tree(&c).await;
     let original: Vec<contracts::terminal::TerminalInfo> =
         serde_json::from_value(c.request("terminal.list", Value::Null).await.unwrap()).unwrap();
-    // Start the vendor's actual MCP command before the crash. Its process and inherited
-    // socket stay unchanged across recovery; every tool call must reconnect to this Project.
     let launched: Vec<Value> = std::fs::read_to_string(&launches)
         .unwrap()
         .lines()
@@ -173,7 +167,6 @@ async fn u4547e_reparenting_survives_reopen() {
             .find(|terminal| Some(&terminal.id) == now.terminal_id().as_ref())
             .unwrap();
         assert!(now_terminal.running);
-        // The reopened Daemon mirrors the core's Terminal anew, so a catch-up starts over.
         assert_ne!(now_terminal.incarnation, was_terminal.incarnation);
         assert_eq!(
             now_terminal.program_pid, was_terminal.program_pid,
@@ -212,7 +205,6 @@ async fn u4547e_reparenting_survives_reopen() {
             node.parent.as_deref()
         );
         let mut events = project.subscribed().await;
-        // Run the unchanged vendor hook command with its original inherited routing.
         let mut hook = tokio::process::Command::new("sh")
             .args([
                 "-c",
@@ -243,8 +235,6 @@ async fn u4547e_reparenting_survives_reopen() {
                 .unwrap()
                 .success()
         );
-        // A reattached Agent starts `working` and reads its program's title in its own time
-        // (A12a), so an `idle` may still come first; the hook's `needs-you` must follow.
         project
             .next_named("the hook's needs-you", &mut events, |data| match data {
                 EventData::AgentStatus(status)
@@ -269,11 +259,8 @@ async fn u4547e_reparenting_survives_reopen() {
     }
 }
 
-/// A12a: a reopen publishes no `working` or `idle` the program did not cause, and the reattached
-/// Agent's finish count stays put.
 #[tokio::test]
 async fn a12a_a_reopen_keeps_the_status_and_the_finish_count() {
-    // The launch log makes the fake program play SessionStart and idle, as the vendor does.
     let logs = tempfile::tempdir().unwrap();
     let launches = logs.path().join("launches");
     let fake = [
@@ -312,7 +299,6 @@ async fn a12a_a_reopen_keeps_the_status_and_the_finish_count() {
         .unwrap();
     assert_eq!(now.kind, Kind::Idle, "first Status is the Run's own");
     assert_eq!(now.finished, was.finished);
-    // The program's retained title is read in its own time; give it room to speak.
     tokio::time::sleep(Duration::from_secs(2)).await;
     while let Ok(Some(event)) =
         tokio::time::timeout(Duration::from_millis(200), events.next_event()).await
@@ -326,7 +312,6 @@ async fn a12a_a_reopen_keeps_the_status_and_the_finish_count() {
     }
 }
 
-/// D1/D5/S3, A12a: App exit stops independently owned programs, including recovered ones.
 #[tokio::test]
 async fn d5_attached_shutdown_stops_owner_held_agents_after_reopen() {
     for reopen in [false, true] {

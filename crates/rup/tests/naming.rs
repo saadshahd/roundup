@@ -1,4 +1,3 @@
-//! Session-fixed naming guides through the real Daemon and built MCP shim.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -42,8 +41,6 @@ async fn spawn(project: &daemon::Project, client: &rpc::Client) -> RailNode {
 }
 
 async fn prompt(bound: Duration, client: &rpc::Client, id: &str, text: &str) {
-    // SessionStart and Idle can precede completion of the child's initial coordination.
-    // BUSY refuses the prompt before writing it; every other error must fail without retry.
     waiting::until_async(bound, "the Agent accepts the naming probe", || async {
         match client
             .request("agent.prompt", json!({"id": id, "text": text}))
@@ -67,7 +64,6 @@ async fn shim(
     shim_with(project, id, true).await
 }
 
-/// `with_guide` false starts the shim as if its launch had passed no guide.
 async fn shim_with(
     project: &daemon::Project,
     id: &str,
@@ -360,7 +356,6 @@ async fn a4688d_guide_is_fixed_for_each_session() {
         assert_eq!(std::fs::read(path).unwrap(), expected);
     }
     assert_eq!(std::fs::read(&prompts).unwrap_or_default(), prompt_bytes);
-    // Even a shim connected late in the same vendor launch must retain the launch's guide.
     let (late, _late_child) = shim(&project, &first.id).await;
     assert!(spawn_description(&late.list_tools(None).await.unwrap()).contains(G1));
     let second = spawn(&project, &user).await;

@@ -1,5 +1,3 @@
-//! A9 a first prompt names its Agent.
-
 use contracts::agent::RailNode;
 use rpc::Module;
 use serde_json::json;
@@ -662,7 +660,6 @@ async fn a2741a_unchanged_prompt_names_produce_no_change() {
             }
             _ => {}
         }
-        // Attach after setup naming; only the guarded prompt belongs to this window.
         let mut events = f.bus.subscribe();
         let prompt = match case {
             "no words" => "please, the...",
@@ -729,7 +726,6 @@ async fn a4688a_a_parked_prompt_while_off_consumes_its_naming_opportunity() {
 const TITLED: &str = "Printing public MakerWorld models";
 
 impl Fixture {
-    /// Claude Code's `ai-title` for conversation `session`, appended to its transcript.
     fn write_title(&self, session: &str, title: &str) {
         use std::io::Write;
         let cwd = self.dir.path().canonicalize().unwrap();
@@ -753,7 +749,6 @@ impl Fixture {
         writeln!(file, "{}", json!({"type":"ai-title","aiTitle":title})).unwrap();
     }
 
-    /// The Agent's conversation starts, so its Signals can reach the transcript.
     async fn start_conversation(&self, id: &str, session: &str) {
         let payload = json!({"hook_event_name": "SessionStart", "session_id": session});
         let attempt = self.attempt(id).await;
@@ -788,7 +783,6 @@ async fn a9_the_first_session_title_renames_a_row_automatic_naming_named() {
     let f = Fixture::running_switched("sleep 30", move || switch.load(Ordering::SeqCst));
     let session = |n: u8| format!("{n}1111111-1111-4111-8111-111111111111");
 
-    // The first title renames; a second never does.
     let auto = f.spawn(None, None).await.unwrap().base.id;
     f.start_conversation(&auto, &session(1)).await;
     f.submit(
@@ -806,7 +800,6 @@ async fn a9_the_first_session_title_renames_a_row_automatic_naming_named() {
     f.signal_on(&auto).await;
     assert_eq!(f.name_of(&auto).await, "Printing Public MakerWorld Models");
 
-    // A row the user named keeps its name.
     let user = f.spawn(None, None).await.unwrap().base.id;
     f.start_conversation(&user, &session(2)).await;
     f.submit(&user, "fix the build").await;
@@ -817,7 +810,6 @@ async fn a9_the_first_session_title_renames_a_row_automatic_naming_named() {
     f.signal_on(&user).await;
     assert_eq!(f.name_of(&user).await, "Mine");
 
-    // A row the Agent renamed itself keeps its name.
     let own = f.spawn(None, None).await.unwrap().base.id;
     f.start_conversation(&own, &session(3)).await;
     f.submit(&own, "fix the build").await;
@@ -835,7 +827,6 @@ async fn a9_the_first_session_title_renames_a_row_automatic_naming_named() {
     f.signal_on(&own).await;
     assert_eq!(f.name_of(&own).await, "Own");
 
-    // A row spawned with a name keeps it.
     let given = f.spawn_named(Some("Given"), None).await.unwrap().base.id;
     f.start_conversation(&given, &session(4)).await;
     f.submit(&given, "fix the build").await;
@@ -843,7 +834,6 @@ async fn a9_the_first_session_title_renames_a_row_automatic_naming_named() {
     f.signal_on(&given).await;
     assert_eq!(f.name_of(&given).await, "Given");
 
-    // Automatic renaming off at the first prompt: turning it on later replays no title.
     enabled.store(false, Ordering::SeqCst);
     let off = f.spawn(None, None).await.unwrap().base.id;
     f.start_conversation(&off, &session(5)).await;
@@ -855,7 +845,6 @@ async fn a9_the_first_session_title_renames_a_row_automatic_naming_named() {
 }
 
 impl Fixture {
-    /// `agent.restartMode` starts the row and its conversation `session` begins.
     async fn restart(&self, id: &str, session: &str) {
         let ctx = self.ctx();
         let params = serde_json::from_value(json!({"id": id, "request": "start"})).unwrap();
@@ -896,7 +885,6 @@ impl Fixture {
         assert_eq!(err.message, "the user named this row; keep its name");
     }
 
-    /// A user `rail.rename` works, and the Agent's own is still refused after it.
     async fn user_rename_keeps_mark(&self, id: &str) {
         self.call("rail.rename", json!({"id": id, "name": "Theirs"}))
             .await
@@ -938,7 +926,6 @@ async fn un1a_every_user_typed_name_is_marked() {
         f.agent_rename_is_refused(id).await;
     }
 
-    // UN1d: neither the first prompt, the `ai-title` nor a restart renames a Mode.
     for (n, id) in [&typed[2], &typed[3]].into_iter().enumerate() {
         let want = f.name_of(id).await;
         let session = format!("{}2222222-2222-4222-8222-222222222222", n + 1);

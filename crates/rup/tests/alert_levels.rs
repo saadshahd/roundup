@@ -1,4 +1,3 @@
-//! U5501: authoritative levels through the real Daemon's public calls.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -66,7 +65,6 @@ async fn u5501_levels_survive_reopen_restart_and_home_move() {
     c.request("rail.move", json!({"id":a.id,"parent":home,"index":0}))
         .await
         .unwrap();
-    // A fresh connection observes the acknowledged value, independent of the caller's lifetime.
     assert_eq!(levels(&p.client().await).await.last().unwrap().1, "quiet");
     p.close().await;
     p.restart(&[]);
@@ -79,7 +77,6 @@ async fn u5501_levels_survive_reopen_restart_and_home_move() {
         tree.iter().all(|n| n.terminal_id().is_none()),
         "choosing/restoring levels starts no Agent"
     );
-    // An acknowledged choice also survives an abrupt Daemon restart.
     set(&p, &c, &a.id, "all").await.unwrap();
     p.restart(&[]);
     let c = p.client().await;

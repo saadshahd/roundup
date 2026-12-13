@@ -1,5 +1,3 @@
-//! G1 to G6 exclude handling, symlinked folders, removal and recovery (`scenarios/worktrees.md`).
-
 use super::*;
 
 #[tokio::test]
@@ -398,7 +396,6 @@ async fn a34_a_door_worktree_failure_preserves_files_for_retry() {
     let node = start_door(&f, &id).await.unwrap();
     std::fs::write(fail, "once").unwrap();
     f.call("rail.remove", json!({"id":id})).await.unwrap_err();
-    // A34 narrows G5 for a Workstream: restore the directory after a later branch failure.
     assert!(Path::new(&node.worktree().unwrap().path).exists());
     assert_eq!(f.tree().await[0].worktree(), node.worktree());
     f.call("rail.remove", json!({"id":id})).await.unwrap();
@@ -448,7 +445,6 @@ async fn g5_branch_advance_after_safety_check_is_not_deleted() {
         commit
     );
     assert_eq!(f.tree().await[0].worktree(), Some(worktree.clone()));
-    // AF8717b: the next removal saves the commit that moved the branch.
     f.call("rail.remove", json!({"id":id})).await.unwrap();
     let saved = worktree
         .branch
@@ -474,8 +470,6 @@ async fn g6_a_record_recovery_refuses_keeps_its_work_and_the_project_opens() {
         let path = PathBuf::from(node.worktree().unwrap().path);
         std::fs::write(path.join("keep"), "user work").unwrap();
         f.call("agent.stop", json!({"id": node.id})).await.unwrap();
-        // A crash during `git` leaves the row provisioning: before ownership proofs with no
-        // owner at all, or with an owner ref that no longer proves the destination is ours.
         let owner = if record == "legacy" {
             "NULL"
         } else {

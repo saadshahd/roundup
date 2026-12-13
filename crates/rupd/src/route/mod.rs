@@ -5,6 +5,7 @@ mod gates;
 pub(crate) mod guest;
 #[cfg(test)]
 mod guest_tests;
+pub(crate) mod marks;
 pub(crate) mod policy;
 
 use policy::{Actor as Caller, After, Entry, Gate, Policy, policy};
@@ -183,22 +184,31 @@ impl Daemon {
                     "report must be <agent>:<seq>, seq from 1",
                 )
             })?;
-        let gate = Arc::clone(self.reports.lock().entry(agent.to_owned()).or_default());
-        let _one_at_a_time = gate.lock().await;
+        let live = self.reports.of(agent);
+        let mut mark = live.lock().await;
         let path = self.data_dir.join("project.db");
-        let who = agent.to_owned();
-        let mark = crate::data::blocking(path.clone(), move |db| crate::data::read_mark(db, &who))
-            .await
-            .map_err(RpcError::internal)?;
-        if seq <= mark {
+        let read = match mark.seq {
+            Some(read) => read,
+            None => {
+                let who = agent.to_owned();
+                let read = mark
+                    .with_db(path.clone(), move |db| crate::data::read_mark(db, &who))
+                    .await
+                    .map_err(RpcError::internal)?;
+                mark.seq = Some(read);
+                read
+            }
+        };
+        if seq <= read {
             return Ok(Report::Ack(serde_json::json!({ "ack": report })));
         }
         let routed = self.route(conn, method, params).await;
         if routed.is_ok() {
             let who = agent.to_owned();
-            crate::data::blocking(path, move |db| crate::data::write_mark(db, &who, seq))
+            mark.with_db(path, move |db| crate::data::write_mark(db, &who, seq))
                 .await
                 .map_err(RpcError::internal)?;
+            mark.seq = Some(seq);
         }
         Ok(Report::Applied(routed))
     }

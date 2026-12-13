@@ -1,5 +1,3 @@
-//! LC4, LC6, LC7, LC8: what a child's start holds, read from the arguments the fake `claude`
-//! records, and what the Door's extras do to a running one.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -60,7 +58,6 @@ impl Run {
         self.project.dir.path().to_path_buf()
     }
 
-    /// The user's Claude folder, where `CLAUDE_CONFIG_DIR` points.
     fn user_dir(&self) -> PathBuf {
         self.root().join("claude-config")
     }
@@ -91,7 +88,6 @@ impl Run {
         panic!("{id} never went idle");
     }
 
-    /// A skill of the Project, a plugin the user installed and an MCP server of the user's.
     fn known_extras(&self) {
         let skill = self.root().join(".claude/skills/zzskill");
         std::fs::create_dir_all(&skill).unwrap();
@@ -187,7 +183,6 @@ async fn lc4_an_agents_scout_and_worker_start_lean() {
         .unwrap();
     run.spawn(&door, json!({ "role": "job" })).await.unwrap();
     let launches = run.launches_after(3).await;
-    // The fake `claude` processes start together, so their log order is not the spawn order.
     let (mut scout, mut worker): (Vec<_>, Vec<_>) = launches[..3]
         .iter()
         .map(argv)
@@ -304,7 +299,6 @@ async fn lc8_a_missing_extra_relaunches_with_resume_and_snapshot_off() {
     assert_eq!(run.launches().len(), 2, "the child keeps running");
     run.idle(&user, &child.id).await;
 
-    // The session id reaches the Daemon through the Spool's drain, so it may land after idle.
     daemon::poll_until("the session id to reach the Daemon", async || {
         let added = door
             .request(
@@ -331,7 +325,6 @@ async fn lc8_a_missing_extra_relaunches_with_resume_and_snapshot_off() {
         args.windows(2)
             .any(|pair| pair[0] == "--plugin-dir" && pair[1].ends_with("zzplug-install"))
     );
-    // The changed Brief applied once: a later resume keeps the default.
     run.idle(&user, &child.id).await;
     user.request("agent.stop", json!({ "id": child.id }))
         .await

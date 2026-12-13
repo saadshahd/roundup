@@ -1,25 +1,15 @@
-//! M5: which methods have a tool for every Agent, for a Door only, or none, with the reason.
-
 use std::path::Path;
-/// M5: App seam commands kept outside the RPC declaration.
 pub const NO_TOOL: &[&str] = &[
-    // U4461: only the user answers native removal consent; Agents use rail.remove within Reach.
     "ask_removal",
-    // U7157: the user answers every native question; an Agent cannot press its buttons.
     "ask_question",
-    // D8: the App's Resource strip
     "close_project",
-    // S5981a: only the user quits the App for an update; an Agent cannot end the Daemons.
     "exit_for_update",
-    // U7208: only the user presses Update roundup or Update herdr-core, and the facts are the App's own.
     "updates",
     "install_update",
     "update_core",
     "check_updates",
     "look_for_updates",
-    // FB12: the App versions for the user's report; an Agent has no dialog to fill.
     "feedback_facts",
-    // FS5979: only the user forks their data; the Fork sheet is the one caller.
     "fork_branch",
     "fork_colour",
     "fork_make",
@@ -27,9 +17,7 @@ pub const NO_TOOL: &[&str] = &[
     "fork_rename",
     "fork_recolour",
     "projects",
-    // A5765c: the App compares filesystem identities; this read grants no Agent authority.
     "canonical_project_path",
-    // S6, U52: first-run facts belong to the App; Agents reach only their own Project's Daemon.
     "recent_projects",
     "claude_binary",
     "opencode_binary",
@@ -39,35 +27,22 @@ pub const NO_TOOL: &[&str] = &[
     "list_editors",
     "save_pasted_image",
     "save_dropped_image",
-    // U3787f: only the user opens and controls the native Capture presentation.
     "plugin:capture-panel|control",
-    // U3560a: only the user writes the native pasteboard.
     "plugin:clipboard-manager|write_text",
-    // U2694a: the native menu of the user's right-click
     "show_context_menu",
-    // U3813: native commands act on the user’s selected tab.
     "select_project_menu",
-    // R24: the measurement-only producer has no Agent tool or execution authority.
     "record_idle_evidence",
-    // U5232f: the user's macOS banner and sound, which an Agent cannot raise.
     "state_alert",
-    // U5502: passive native menu presentation belongs to the user's App, never an Agent.
     "set_menu_bar",
-    // U449–U451: the user's native window, which an Agent cannot move or rename.
     "plugin:window-bar|set_window_title",
     "plugin:window-bar|drag_window",
     "plugin:window-bar|zoom_window",
-    // U134: the user's native window appearance, which an Agent cannot change.
     "plugin:window-bar|native_material",
-    // N5467b: only the App reads its native storage location for recovery.
     "plugin:window-bar|webview_data_path",
-    // U3787f: the operating system hands the App a roundup link; an Agent reads one with link.read.
     "native_open",
     "rpc",
-    // LK6: the App reads another open Project's link for the Daemon; an Agent calls link.read.
     "link_read",
     "subscribe",
-    // NA6: the user's App answers the Daemon's relayed action calls; the Daemon's action methods carry no tool.
     "action_serve",
     "action_answer",
     "terminal_output",
@@ -82,7 +57,6 @@ pub fn tool_name(method: &str) -> String {
     }
 }
 
-/// The names of the strings inside the first `[...]` after `marker` in `file`.
 pub fn quoted_after(file: &str, marker: &str) -> Vec<String> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let text = std::fs::read_to_string(root.join(file)).unwrap();
@@ -98,7 +72,6 @@ pub fn quoted_after(file: &str, marker: &str) -> Vec<String> {
         .collect()
 }
 
-/// The seam commands of `apps/desktop/src/app/seam.ts`, and whether `crates/desktop` registers the same.
 pub fn seam_commands() -> Vec<String> {
     let table = quoted_after("apps/desktop/src/app/seam.ts", "SEAM_COMMANDS = [");
     let mut registered = quoted_after("crates/desktop/src/commands.rs", "generate_handler![");
@@ -121,7 +94,6 @@ pub fn seam_commands() -> Vec<String> {
             .into_iter()
             .map(|command| format!("plugin:capture-panel|{command}")),
     );
-    // The maintained clipboard plugin registers its own commands. The web adapter observer probes this command.
     registered.push("plugin:clipboard-manager|write_text".into());
     let mut declared = table.clone();
     registered.sort();
@@ -133,7 +105,6 @@ pub fn seam_commands() -> Vec<String> {
     table
 }
 
-/// M5, M6: the tools a non-Door Agent is offered.
 pub fn expected_tools() -> Vec<String> {
     contracts::methods::metadata()
         .iter()
@@ -393,7 +364,6 @@ async fn p16_shared_pad_access_over_public_seams() {
     }
     project.daemon.abort();
     let _ = project.daemon.await;
-    // Reopen the same authoritative Project store; no fixture data is reconstructed.
     let socket = project._dir.path().join("reopened.sock");
     let serving = super::common::serve(project._dir.path(), &socket);
     let reopened = super::client_as(&socket, contracts::Actor::user()).await;
@@ -534,7 +504,6 @@ async fn b56a_the_mcp_tool_takes_within() {
         schema["properties"]["within"]["type"],
         json!(["integer", "null"])
     );
-    // Out-of-range and non-integer values fail validation before lookup; valid `within` passes validation.
     for bad in [json!(0), json!(1441), json!(-3), json!(1.5)] {
         let reply = shim
             .call("agent_wake", json!({"ids": ["a2"], "within": bad}))

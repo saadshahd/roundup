@@ -1,4 +1,3 @@
-//! RO1: an overview is read once, then only what was appended.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

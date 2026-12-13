@@ -1,4 +1,3 @@
-//! Q11: pinned plugin delivery and runtime support.
 use super::*;
 
 #[tokio::test]

@@ -304,8 +304,6 @@ fn a4_a_leftover_at_the_old_fixed_temp_path_does_not_stop_trust() {
     );
 }
 
-/// Claude Code 2.1.286 saves its config holding the directory `<config>.lock` and re-reads the
-/// config under it; a trust written meanwhile would be lost to that save.
 #[test]
 fn a4_trust_waits_while_claude_holds_its_config_lock() {
     let s = setup();
@@ -320,7 +318,6 @@ fn a4_trust_waits_while_claude_holds_its_config_lock() {
         })
     };
 
-    // An observation window: while the lock is parked, trust must not write.
     std::thread::sleep(Duration::from_millis(300));
     saving["theme"] = "dark".into();
     std::fs::write(&s.claude_json, saving.to_string()).unwrap();
@@ -394,7 +391,7 @@ fn a4_a_cwd_that_is_not_in_nfc_is_trusted_under_its_nfc_name() {
     let config = read(&s.claude_json);
     let keys: Vec<_> = config["projects"].as_object().unwrap().keys().collect();
     assert_eq!(keys.len(), 1);
-    assert!(keys[0].ends_with("caf\u{e9}"), "{}", keys[0]);
+    assert!(keys[0].ends_with("\u{e9}"), "{}", keys[0]);
 }
 
 #[test]

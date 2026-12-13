@@ -1,5 +1,3 @@
-//! G2d a new Agent starts within 300 ms when a Spare Worktree is free (`scenarios/worktrees.md`).
-
 use std::time::{Duration, Instant};
 
 use super::g2c::Remote;
@@ -16,7 +14,6 @@ fn lines(path: &Path) -> Vec<String> {
         .collect()
 }
 
-/// A bare `origin` for the Fixture's Project, with the Base tracking it.
 fn with_origin(f: &Fixture) -> tempfile::TempDir {
     let origin = tempfile::tempdir().unwrap();
     git_output(origin.path(), &["init", "-q", "--bare"]);
@@ -31,7 +28,6 @@ fn refs(project: &Path) -> String {
     git_output(project, &["for-each-ref", "refs/remotes"])
 }
 
-/// A Fixture whose git counts its `fetch` calls in the returned file.
 fn counting_fixture() -> (Fixture, PathBuf, tempfile::TempDir, tempfile::TempDir) {
     let tools = tempfile::tempdir().unwrap();
     let fetches = tools.path().join("fetches");
@@ -188,7 +184,6 @@ async fn g2d_a_count_of_zero_keeps_none() {
     assert!(!f.dir.path().join(".roundup/spares").exists());
 }
 
-/// A Project of 6,000 files whose fake `claude` stamps the time it starts and exits.
 fn big_project(script: &str, git: Git) -> Fixture {
     let f = Fixture::in_git_project(script, git);
     std::fs::remove_file(f.dir.path().join(".roundup/spare.json")).unwrap();
@@ -202,8 +197,6 @@ fn big_project(script: &str, git: Git) -> Fixture {
     f
 }
 
-/// A `git` that stamps each `worktree add` into `adds` and, once `slow` exists, holds a Spare's
-/// checkout for 2 s.
 fn stamping_git(tools: &Path, adds: &Path, slow: &Path, slow_began: &Path) -> Git {
     wrapped_git(
         tools,

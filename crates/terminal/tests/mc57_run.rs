@@ -1,5 +1,3 @@
-//! MC57: a run with a `herdr-core` on `PATH` that would be the user's core. A test of its own core
-//! never starts it, and ends its Terminal.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
@@ -41,8 +39,6 @@ async fn mc57_no_test_reaches_the_users_core_run() {
     assert!(!mark.exists(), "the user's core was started");
 }
 
-/// MC56: the first start fails because the core closes its pipe; the retry reconnects and starts the
-/// program once.
 #[tokio::test]
 async fn mc56_retry_after_connection_closed_succeeds() {
     use std::collections::BTreeMap;
@@ -77,7 +73,6 @@ async fn mc56_retry_after_connection_closed_succeeds() {
         rows: 24,
         machine: None,
     };
-    // The first start fails, the closed core is reopened and the start retried (U7191e).
     let started = terminals.spawn(params()).await.unwrap();
     assert!(terminals.core_record(&started.id).unwrap().is_some());
     assert_eq!(std::fs::read_to_string(&count).unwrap().lines().count(), 2);

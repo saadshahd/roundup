@@ -1,5 +1,3 @@
-//! A7 start_door and stop, and A8 for Doors.
-
 use contracts::Kind;
 use contracts::agent::{NodeKind, RailNode};
 use rpc::code;
@@ -18,7 +16,6 @@ impl Fixture {
     }
 }
 
-/// `name:order` of each node under `parent`, in order; an Agent shows as `agent` whatever its name.
 fn names(tree: &[RailNode], parent: Option<&str>) -> Vec<String> {
     let mut kids: Vec<_> = tree
         .iter()
@@ -33,7 +30,6 @@ fn names(tree: &[RailNode], parent: Option<&str>) -> Vec<String> {
         .collect()
 }
 
-/// A Workstream `team` between two other Workstreams, holding two running Agents.
 async fn team(f: &Fixture) -> (String, Vec<String>) {
     f.workstream("before", None).await;
     let team = f.workstream("team", None).await;
@@ -182,7 +178,6 @@ async fn a7_a_stopped_agent_is_done_not_an_error() {
         .until(|t| status_of(t, &agent.id).kind != Kind::Working)
         .await;
     assert_eq!(status_of(&tree, &agent.id).kind, Kind::Done);
-    // The kill's exit must not turn it into an error afterwards.
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     assert_eq!(status_of(&f.tree().await, &agent.id).kind, Kind::Done);
 }
@@ -366,7 +361,6 @@ async fn a7_stopping_a_door_an_earlier_daemon_ran_keeps_its_children() {
     );
 }
 
-/// The `ROUNDUP_ATTEMPT` the Door's settings file hands its Stop hook.
 fn hook_attempt(f: &Fixture, id: &str) -> String {
     let path = f.dir.path().join(format!("agents/{id}.settings.json"));
     let settings: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();

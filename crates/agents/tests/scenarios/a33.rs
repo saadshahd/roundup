@@ -1,5 +1,3 @@
-//! A33: an idle Agent that waits on an open blocker reads `blocked`.
-
 use std::collections::HashMap;
 
 use contracts::agent::StatusEvent;

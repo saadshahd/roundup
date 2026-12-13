@@ -1,5 +1,3 @@
-//! A21 saving an Agent's conversation, and A22 resuming it.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -28,7 +26,6 @@ impl Fixture {
         .await
     }
 
-    /// A `SessionStart` of `id`'s current Attempt, naming `conversation` with `source`.
     pub(crate) async fn session_start(
         &self,
         id: &str,
@@ -53,9 +50,6 @@ impl Fixture {
         tree.iter().find(|n| n.id == id).expect("node").can_resume()
     }
 
-    /// The tree once `id`'s Attempt differs from `old`, for a caller racing a pending
-    /// `agent.resume` (which has already allocated and announced the new one before it blocks
-    /// on acknowledgement).
     pub async fn until_attempt_changed(&self, id: &str, old: &str) -> Vec<RailNode> {
         self.until(|tree| {
             tree.iter().find(|n| n.id == id).and_then(|n| n.attempt())
@@ -126,9 +120,6 @@ async fn a21_a_later_session_start_overrides_the_earlier_saved_conversation() {
         .unwrap();
     f.call("agent.stop", json!({"id": node.id})).await.unwrap();
 
-    // The resume below only acknowledges with the later id; a mismatched ack (the first,
-    // overridden one) would time out instead of promoting, which `a22_...timeout` proves
-    // separately, so succeeding here is itself the proof the later save won.
     let f = Arc::new(f);
     let old_attempt = f.attempt(&node.id).await;
     let id = node.id.clone();
@@ -161,7 +152,6 @@ async fn a21_a_failed_save_while_parked_fails_the_whole_spawn() {
             .await
         })
     };
-    // Reserve the node before installing write failures, so only save/cleanup fail.
     let id = f
         .until(|tree| !tree.is_empty())
         .await
@@ -170,8 +160,6 @@ async fn a21_a_failed_save_while_parked_fails_the_whole_spawn() {
         .expect("the node exists while its launch is parked");
     let db = rusqlite::Connection::open(f.dir.path().join("agents.db")).unwrap();
     db.execute_batch("CREATE TRIGGER fail_save BEFORE UPDATE OF conversation_id ON nodes BEGIN SELECT RAISE(ABORT,'save refused'); END; CREATE TRIGGER fail_delete BEFORE DELETE ON nodes BEGIN SELECT RAISE(ABORT,'delete refused'); END;").unwrap();
-    // The parked SessionStart reaches `agent.signal` before the config read `start` is waiting on
-    // returns, exactly as A14's own window does.
     f.signal_payload(
         &id,
         "1",
@@ -196,8 +184,6 @@ async fn a21_a_failed_save_while_parked_fails_the_whole_spawn() {
     })
     .await
     .expect("failed parked save must reap its actual Terminal");
-    // Node deletion was also refused. The process-free registration test proves
-    // reinsertion for caller cleanup; this observer proves the real Terminal is reaped.
     assert_eq!(
         f.tree().await.len(),
         1,
@@ -336,8 +322,6 @@ async fn a22_a_failed_launch_rolls_back_to_the_old_node() {
         .into_iter()
         .find(|n| n.id == node.id)
         .unwrap();
-    // `claude` itself cannot run at all, so the Terminal spawn fails, same seam
-    // `a4_a_missing_claude_leaves_no_agent_and_no_settings_file` uses.
     std::fs::remove_file(f.dir.path().join("fake-claude")).unwrap();
 
     let err = f.resume(&node.id).await.unwrap_err();
@@ -379,7 +363,6 @@ async fn a22_can_resume_survives_a_reopen() {
 async fn a22_no_acknowledgement_within_ten_seconds_times_out_and_rolls_back() {
     let f = Fixture::running("sleep 30");
     let node = exited_with_conversation(&f, CONVERSATION).await;
-    // Plugin compatibility probes use a real process; pause only the resume deadline.
     tokio::time::pause();
     let f = Arc::new(f);
     let old_attempt = node.attempt().unwrap();
@@ -391,18 +374,15 @@ async fn a22_no_acknowledgement_within_ten_seconds_times_out_and_rolls_back() {
         tokio::spawn(async move { f.resume(&id).await })
     };
     f.until_attempt_changed(&id, &old_attempt).await;
-    // The resume registers its deadline on a real thread's schedule; let it before time moves.
     tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_millis(300)))
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(11)).await;
-    // Cleanup waits on the real PTY reader; its exit bound needs the real clock.
     tokio::time::resume();
 
     let err = resuming.await.unwrap().unwrap_err();
 
     assert_eq!(err.code, code::CONFLICT);
-    // RLH3: a run that never acknowledges names its step and cause.
     assert!(
         err.message.contains("acknowledge failed") && err.message.contains("no start signal"),
         "{}",
@@ -414,14 +394,9 @@ async fn a22_no_acknowledgement_within_ten_seconds_times_out_and_rolls_back() {
     assert_eq!(after.terminal_id(), None);
 }
 
-/// A `SessionStart` is the ack only with source `resume` naming the saved id; anything else is
-/// parked exactly as a non-`SessionStart` Signal is, never promoting the pending resume. Proven by
-/// timing it out (success would mean the mismatched ack was mistaken for the real one) rather
-/// than by only sending the real one afterward, which would pass even if the check were a no-op.
 async fn parked_as_not_the_ack(session_id: &str, source: &str) {
     let f = Fixture::running("sleep 30");
     let node = exited_with_conversation(&f, CONVERSATION).await;
-    // Plugin compatibility probes use a real process; pause only the resume deadline.
     tokio::time::pause();
     let f = Arc::new(f);
     let old_attempt = node.attempt().unwrap();
@@ -434,12 +409,10 @@ async fn parked_as_not_the_ack(session_id: &str, source: &str) {
     f.until_attempt_changed(&id, &old_attempt).await;
 
     f.session_start(&id, session_id, source).await.unwrap();
-    // The resume registers its deadline on a real thread's schedule; let it before time moves.
     tokio::task::spawn_blocking(|| std::thread::sleep(Duration::from_millis(300)))
         .await
         .unwrap();
     tokio::time::advance(Duration::from_secs(11)).await;
-    // Cleanup waits on the real PTY reader; its exit bound needs the real clock.
     tokio::time::resume();
 
     let err = resuming.await.unwrap().unwrap_err();
@@ -456,8 +429,6 @@ async fn a22_an_ack_naming_a_different_conversation_is_parked_not_promoted() {
     parked_as_not_the_ack(OTHER_CONVERSATION, "resume").await;
 }
 
-/// A non-ack parked first, then the real ack: proves a mismatch is parked (not rejected outright)
-/// and the resume still resolves once the real one arrives.
 #[tokio::test]
 async fn a22_a_mismatched_signal_parked_before_the_real_ack_still_lets_it_resolve() {
     let f = Fixture::running("sleep 30");
@@ -544,8 +515,8 @@ async fn a22_resume_in_a_worktree_subfolder_keeps_the_saved_subfolder_not_the_wo
     assert_eq!(cwd, worktree_path.join("sub").to_string_lossy());
 }
 
-/// The fake `claude`'s recorded argv once a launch with `--resume` has written its line.
 async fn until_resumed(f: &Fixture) -> String {
+    let mut tick = tokio::time::interval(Duration::from_millis(20));
     for _ in 0..500 {
         let text = std::fs::read_to_string(f.dir.path().join("argv.txt")).unwrap_or_default();
         if text.split_inclusive('\n').any(|line| {
@@ -557,7 +528,7 @@ async fn until_resumed(f: &Fixture) -> String {
         }) {
             return text;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tick.tick().await;
     }
     panic!("no launch ever resumed");
 }
@@ -696,7 +667,6 @@ async fn a5213_an_exited_workstream_resumes_in_its_last_mode() {
     let door = exited_door(&f).await;
     let id = door.id.clone();
 
-    // Normal: plain `agent.resume {id}` resumes the Door's conversation.
     let normal = {
         let old = door.attempt().unwrap();
         let task = {
@@ -713,7 +683,6 @@ async fn a5213_an_exited_workstream_resumes_in_its_last_mode() {
     let argv = until_resumed(&f).await;
     assert!(!argv.contains("--dangerously-skip-permissions"), "{argv}");
 
-    // YOLO: the mode the Attempt last ran in carries over to the next plain resume.
     f.call("agent.stop", json!({"id": id})).await.unwrap();
     let old = f.attempt(&id).await;
     let yolo = {
@@ -793,7 +762,6 @@ async fn a5213_can_resume_matches_the_guard() {
     assert!(!f.can_resume(&tree, &running.id) && !f.can_resume(&tree, &bare));
 }
 
-/// AP1: after a reopen an Agent's `agent.resume` of a finished child resumes its saved conversation.
 #[tokio::test]
 async fn ap1_an_agent_resumes_a_finished_agent() {
     let f = Fixture::running("sleep 30");
@@ -829,7 +797,6 @@ async fn ap1_an_agent_resumes_a_finished_agent() {
     );
 }
 
-/// A5335c: with no saved conversation a resume is `CONFLICT` and starts no Terminal.
 #[tokio::test]
 async fn a5335c_resume_without_a_saved_conversation_starts_nothing() {
     let f = Fixture::running("sleep 30");
@@ -894,7 +861,6 @@ fn agent_ctx(f: &Fixture, id: &str) -> rpc::Ctx {
     ctx
 }
 
-/// A Job under `door` that is mid-turn (`Working`) when the quit marks it.
 async fn working_job(f: &Fixture, door: &str) -> RailNode {
     let job = f.spawn_as(door, Some(door)).await.unwrap();
     f.session_start(&job.id, CONVERSATION, "startup")
@@ -910,8 +876,6 @@ async fn working_job(f: &Fixture, door: &str) -> RailNode {
     job
 }
 
-/// DCR2 (a), (b): after a restart an Agent's `agent_resume` without `mode` takes the Job the
-/// quit cut off (AP1: a finished Job resumes too, see `ap1_an_agent_resumes_a_finished_agent`).
 #[tokio::test(flavor = "multi_thread")]
 async fn dcr2_resume_without_mode_takes_a_cut_off_job() {
     let f = Fixture::running("sleep 30");
@@ -923,7 +887,6 @@ async fn dcr2_resume_without_mode_takes_a_cut_off_job() {
         .await
         .unwrap();
     let reported_attempt = f.attempt(&reported.id).await;
-    // The quit: Jobs are marked before any program ends. `reported` sent its report.
     f.agents
         .mark_cut_off(|id| {
             Ok(if id == reported.id {

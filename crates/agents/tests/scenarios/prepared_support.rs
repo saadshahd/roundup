@@ -1,6 +1,3 @@
-//! Helpers for G2542's prepared-directory tests: enrolled directories, real ecosystem fixtures
-//! (Node, Rust, Python) and a filesystem snapshot that proves dependency roots stayed put.
-
 use std::collections::BTreeMap;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
@@ -25,8 +22,6 @@ pub fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_owned()
 }
 
-/// An extra Worktree of the Project's repository, detached at `HEAD` (parked), as a user or a
-/// vendor tool leaves it: the Project prepared it before enrolling.
 pub fn parked_dir(project: &Path, name: &str) -> PathBuf {
     let path = project.join(".roundup/prepared").join(name);
     git(
@@ -57,8 +52,6 @@ pub async fn enroll(
     .await
 }
 
-/// Every file under `root` with what a create, write, rename or unlink changes: device, inode,
-/// size, modification and change times, and link target; directories carry their times too.
 pub fn snapshot(root: &Path) -> BTreeMap<PathBuf, String> {
     let mut found = BTreeMap::new();
     let mut pending = vec![root.to_owned()];
@@ -100,7 +93,6 @@ pub fn snapshot(root: &Path) -> BTreeMap<PathBuf, String> {
     found
 }
 
-/// The three dependency roots and the local config file a Project keeps ignored.
 pub const IGNORED: [&str; 4] = ["node_modules", "target", ".venv", ".env"];
 
 pub fn ignored_snapshot(dir: &Path) -> BTreeMap<PathBuf, String> {
@@ -125,7 +117,6 @@ pub fn ignored_snapshot(dir: &Path) -> BTreeMap<PathBuf, String> {
     all
 }
 
-/// Shims for every installer: each records its call in `log` and fails.
 pub fn installer_shims(dir: &Path, log: &Path) -> PathBuf {
     let bin = dir.join("shims");
     std::fs::create_dir_all(&bin).unwrap();
@@ -141,7 +132,6 @@ pub fn installer_shims(dir: &Path, log: &Path) -> PathBuf {
         .unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    // `cargo` itself is a legitimate tool; only its fetching and building forms install.
     let real = String::from_utf8(
         Command::new("sh")
             .args(["-c", "command -v cargo"])
@@ -164,7 +154,6 @@ pub fn installer_shims(dir: &Path, log: &Path) -> PathBuf {
     bin
 }
 
-/// Commit the Project's tracked files: a source file per ecosystem and an ignore file.
 pub fn commit_sources(project: &Path) {
     std::fs::write(
         project.join(".gitignore"),
@@ -187,15 +176,12 @@ pub fn commit_sources(project: &Path) {
     git(project, &["commit", "-q", "-m", "sources"]);
 }
 
-/// Project setup, outside any timing: a real Node module under `node_modules`.
 pub fn prepare_node(dir: &Path) {
     let node = dir.join("node_modules/left");
     std::fs::create_dir_all(&node).unwrap();
     std::fs::write(node.join("index.js"), "module.exports = 'node-ok';\n").unwrap();
 }
 
-/// A real `venv` (no installer) whose console script names its interpreter by absolute path,
-/// so a relocated or copied environment fails.
 pub fn prepare_python(dir: &Path) {
     let status = Command::new("python3")
         .args([
@@ -228,7 +214,6 @@ pub fn prepare_python(dir: &Path) {
     std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// A real optimized binary under `target`, compiled from the committed dependency-free source.
 pub fn prepare_rust(dir: &Path) {
     std::fs::create_dir_all(dir.join("target/release")).unwrap();
     let status = Command::new("rustc")
@@ -257,7 +242,6 @@ pub fn prepare_all(dir: &Path, files: usize) {
     pad(dir, files);
 }
 
-/// Ignored padding spread over many directories of the three roots, up to `files` ignored files.
 pub fn pad(dir: &Path, files: usize) {
     let roots = ["node_modules", "target/debug", ".venv/lib/pad"];
     let per_root = files / roots.len() + 1;
@@ -276,8 +260,6 @@ pub fn pad(dir: &Path, files: usize) {
     }
 }
 
-/// The Project's smoke commands, one per ecosystem; each exits 0 only when its environment works,
-/// writing no bytecode.
 pub const SMOKE_NODE: &str =
     "test \"$(node -e \"process.stdout.write(require('left'))\")\" = node-ok";
 pub const SMOKE_RUST: &str = "test \"$(target/release/smoke)\" = rust-ok";

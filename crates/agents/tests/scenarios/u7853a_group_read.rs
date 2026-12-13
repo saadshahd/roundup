@@ -1,6 +1,3 @@
-//! U7853a: every file the Changes view lists opens its diff for an Agent with no Worktree of its
-//! own (`scenarios/ui-changes-remote-main.md`).
-
 use std::path::{Path, PathBuf};
 
 use agents::worktree::Git;
@@ -32,7 +29,6 @@ pub(crate) fn write(dir: &Path, name: &str, text: &str) -> String {
     path.display().to_string()
 }
 
-/// A project on `main` with an origin, no Worktree setting and one Agent in the shared folder.
 pub(crate) async fn shared_checkout() -> (Fixture, String, PathBuf, tempfile::TempDir) {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
     let project = std::fs::canonicalize(f.dir.path()).unwrap();
@@ -51,7 +47,6 @@ pub(crate) async fn shared_checkout() -> (Fixture, String, PathBuf, tempfile::Te
     (f, node.base.id, project, origin)
 }
 
-/// The Agent's file-writing tool call ends, as the vendor's hook reports it.
 pub(crate) async fn wrote(f: &Fixture, id: &str, path: &str) {
     let payload = json!({"hook_event_name": "PostToolUse", "tool_name": "Write", "tool_input": {"file_path": path}});
     f.call(
@@ -83,7 +78,6 @@ pub(crate) fn key(group: &Value) -> Value {
 #[tokio::test]
 async fn u7853a_every_listed_file_opens_for_an_agent_without_a_worktree() {
     let (f, id, project, _origin) = shared_checkout().await;
-    // The Agent edits a tracked file, creates one, and works in a git worktree it made itself.
     let edited = write(&project, "seed.txt", "a\nchanged\n");
     let created = write(&project, "docs/new.txt", "new\n");
     let linked = tempfile::tempdir().unwrap();
@@ -155,7 +149,6 @@ async fn u7853a_a_read_stays_inside_the_repositories_the_agent_wrote_in() {
         .unwrap();
     let mine = key(&owned["groups"][0]);
 
-    // A repository the Agent never wrote in is not read, whatever the caller names.
     let other = tempfile::tempdir().unwrap();
     let other_dir = std::fs::canonicalize(other.path()).unwrap();
     git(&other_dir, &["init", "-q", "-b", "main"]);
@@ -182,7 +175,6 @@ async fn u7853a_a_read_stays_inside_the_repositories_the_agent_wrote_in() {
         assert!(err.message.starts_with("unsafe_path: "), "{}", err.message);
     }
 
-    // Inside it, a path stays within the checkout, as U2540a requires.
     std::os::unix::fs::symlink(&other_dir, project.join("leak")).unwrap();
     for path in ["../outside", "/etc/hosts", "leak/secret.txt", ".git/config"] {
         let err = read(&f, &id, path, &mine, None).await.unwrap_err();

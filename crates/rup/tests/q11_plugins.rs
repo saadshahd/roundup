@@ -1,4 +1,3 @@
-//! Q11: plugins survive a real Daemon launch and resume.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -104,7 +103,6 @@ async fn q11_plugins_survive_real_daemon_launch_and_resume() {
             .filter(|pair| pair[0] == "--plugin-dir")
             .map(|pair| std::path::Path::new(pair[1].as_str().unwrap()))
             .collect();
-        // LC5: the same bundles survive every role's launch and resume.
         let bundled = [
             ("hope", "15.3.0"),
             ("hunch", "0.48.0"),
@@ -138,7 +136,6 @@ async fn q11_plugins_survive_real_daemon_launch_and_resume() {
         ("resume_2", &["hope:intent", "hunch:fly", "hold:grasp"][..]),
     ] {
         for (index, skill) in skills.iter().enumerate() {
-            // Match the real result before journal truncation can hide a long resumed conversation.
             let call = format!("toolu_q11_{phase}_{index}");
             let expected = format!("Launching skill: {skill}");
             until(project.bound(), &format!("{phase} loaded {skill}"), || {
