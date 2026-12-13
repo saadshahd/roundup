@@ -9,8 +9,6 @@ import { Dialog } from "../ui/Dialog";
 import { copy } from "./copy";
 import "./KnockSheet.css";
 
-const started = new Map<string, ShareLink>();
-
 export const ShareSheet = (props: { workstream: string; onClose: () => void; finalFocus: () => HTMLElement | null }) => {
   const { app } = useConnectedProject();
   const [open, setOpen] = createSignal(true);
@@ -40,10 +38,7 @@ export const ShareSheet = (props: { workstream: string; onClose: () => void; fin
   };
 
   createEffect(() => props.workstream, workstream => void guard(async () => {
-    const known = started.get(workstream) ?? await app.rpc("share.start", { workstream });
-
-    started.set(workstream, known);
-    setLink(known);
+    setLink(await app.rpc("share.start", { workstream }));
 
     setPeople((await app.rpc("share.knocks", { workstream })).knocks.filter(knock => knock.state === "accepted" && knock.login !== null));
   }));
@@ -54,7 +49,6 @@ export const ShareSheet = (props: { workstream: string; onClose: () => void; fin
     setBusy(true);
     await guard(async () => {
       await app.rpc("share.revoke", { workstream });
-      started.delete(workstream);
       setClosed(true);
     });
     setBusy(false);

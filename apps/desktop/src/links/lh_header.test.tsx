@@ -264,13 +264,13 @@ it("lh21_a_tooltip_stays_within_five_words", () => {
 
 it("lh22_a_click_opens_the_pad_or_file_once", async () => {
   const { app, connected } = await mount({ made: madeSet, ...unread });
-  const open = vi.spyOn(connected.drawer, "open").mockImplementation(() => undefined);
+  const open = vi.spyOn(connected.padCentre, "open").mockImplementation(() => undefined);
 
   app.handlers["deliverable.resolve"] = () => ({ kind: "retained", path: "/p/report.md", sha256: "x" });
   await waitFor(() => expect(names()).toContain("Pad: Plan"));
   fireEvent.click(screen.getByRole("button", { name: "Pad: Plan" }));
   expect(open).toHaveBeenCalledTimes(1);
-  expect(open.mock.calls[0]?.[2]).toEqual({ kind: "pad", project: "/p" });
+  expect(open.mock.calls[0]?.[0]).toBe("plan");
   fireEvent.click(screen.getByRole("button", { name: "File: Report" }));
   await waitFor(() => expect(app.calls.filter(call => call.method === "deliverable.resolve").length).toBe(1));
   expect(open).toHaveBeenCalledTimes(1);

@@ -47,6 +47,7 @@ import { createRailTree, sameList, sections } from "./railTree";
 import { RailFooter } from "./RailFooter";
 import { StartMachine } from "./StartMachine";
 import { createLaunch, railCommand } from "./railCommands";
+import { moveTargets } from "./moveTargets";
 import { markedBy } from "./attention";
 import { hasConversation, isDoor } from "../state/doorNode";
 import { createDraftField } from "../state/draftField";
@@ -163,7 +164,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
   const moveAgent = createMove(connected, id => rowElement(id));
-
   const knownTodos = useTodoList(), knownPads = usePadList();
 
   const menu = createRailMenu({
@@ -190,7 +190,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         { when: actions.kind === "workstream" && rail.exitOf(node) !== null && !connected.queue.entryOf(node.id), id: "start", label: rail.doorRetryable(node.id) ? copy.retryDoor : copy.startDoor, enabled: !rail.launching(node.id), run: () => { failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(node.id); } },
       ]);
     },
-    feedback: id => copied.get(id),
+    feedback: id => copied.get(id), projects: moveTargets(connected.routing, { app, path: project.path, rail }),
     known: () => knownTodos.isLoaded() && !knownTodos.failure() && knownPads.loaded() && !knownPads.failure() ? { todos: knownTodos.all(), pads: knownPads.pads() } : null,
   });
 

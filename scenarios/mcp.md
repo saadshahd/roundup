@@ -1,6 +1,6 @@
 # Todos and Pads over MCP
 
-Module: `crates/rup` (the `rup mcp` subcommand), with `crates/rupd` (Reach, M7; `project.open`, M8) and `crates/contracts`. Ids: M1–M11, M13–M15, M17, M2219, M5159a–M5159c, M5179.
+Module: `crates/rup` (the `rup mcp` subcommand), with `crates/rupd` (Reach, M7; `project.open`, M8) and `crates/contracts`. Ids: M1–M11, M13–M15, M17, M2219, M5159a–M5159c, M5179, M9949.
 
 ADR 0007: the Daemon serves MCP to Agents through a stdio shim, so every call is a Touch by the calling Agent. The shim is `rup mcp <agent-id>` in `crates/rup`. Build it on the official Rust MCP SDK (`rmcp`), not a hand-rolled protocol. Tests start the built `rup` (`CARGO_BIN_EXE_rup`) against an in-process Daemon on a temp socket, as `crates/rup/tests/ping.rs` does, and speak MCP to it over stdio. No `claude` is involved.
 
@@ -197,3 +197,16 @@ Given the built `rup mcp <agent-id>` on stdio, when a client lists its tools, th
 **Checks on main.** 1. `crates/contracts/src/message.rs`, `SendParams` holds `to`, `kind`, `body`, `replyTo`. 2. `crates/rup/tests/mcp.rs`, `m1_offers_one_tool_per_method_and_no_others` retains the tool list.
 
 Observer (policy): `cargo nextest run -p rup`; exit 0 means the clause holds, exit 1 names the failing test. No real Claude or Mac observation is required; whether the user's client shows the line is their Mac report.
+
+**M9949 a restarted Daemon keeps the live Agents' tools and Terminals.** Found by a Door's report (#9949): after the App updated and restarted its Daemon on a new socket, every running Agent still held the old `RUPD_SOCKET`, each roundup tool failed with "no Daemon at <old socket>", and the new Daemon marked those Agents "Terminal closed" while their programs ran on, so a resume would have started a second copy beside the live one. Narrows M5179 and A12a to a restart onto a different socket path (an update, not only a rebuild on the same path). Ownership: `crates/rup`, `crates/rupd`, `crates/agents`; no new RPC method and no change to the vendor setup (A11).
+
+Given a Project with a Door and two child Agents whose Terminals run under surviving owners (X8) that recorded the socket their programs inherited, and the first Daemon ended without the explicit attached shutdown (D1, S3), when a second Daemon opens the same Project on a different socket path, then:
+
+- **The old socket answers.** The second Daemon also listens on each recorded old socket, so `rup mcp <child-id>` started before the restart, with `RUPD_SOCKET` still the old path, has its next tool call succeed through the second Daemon as that child, with no restart of the shim and no text asking for a reconnect (`m9949_a_shim_on_the_old_socket_reaches_the_new_daemon` in `crates/rup/tests/mcp.rs`).
+- **Agents stay live.** Each child keeps its id, parent and conversation and reports its Status from its Run, never "Terminal closed", with one running Terminal and a launch count of one; `agent.resume` on a live one is refused, so no second copy starts (`m9949_a_restart_on_a_new_socket_keeps_the_agents_live` in `crates/rup/tests/reopen.rs`).
+- **Only a lost owner closes.** An Agent whose owner is gone still reports `done` with `terminal_id: null` as A12a says (`m9949_a_gone_owner_still_closes_its_agent`, same file).
+- **Reports land.** A hook or MCP call of a live child over the old socket after the restart records its Touch with that child as actor, and the Door's `agent_digest` shows it (`m9949_a_report_over_the_old_socket_reaches_the_door`, same file).
+
+**Checks on main.** 1. `scenarios/agents.md`, heading A12a holds owner reattachment and the old-socket service. 2. `crates/agents/src/owners.rs`, `retained_sockets` lists the recorded sockets. 3. `scenarios/mcp.md`, heading M5179 holds the shim's fresh connection per call. 4. `crates/rup/tests/mcp.rs`, `m5179_the_next_call_reaches_the_reopened_daemon` retains the same-path case.
+
+Observer (policy): `cargo nextest run -p rup -p rupd -p agents` with real Daemons on temp sockets and a fake Terminal owner; exit 0 means every then-clause holds, exit 1 names the failing test. No real Claude or Mac observation is required; the user reports what they meet after an update on the Mac.

@@ -30,7 +30,7 @@ describe("pv the Pad view's header", () => {
 
     for (const name of [copy.exportMd, copy.delete, copy.edit]) expect(named(name)).not.toBeNull();
 
-    for (const each of header().querySelectorAll("button")) expect(each.textContent).toBe("");
+    for (const each of header().querySelectorAll("button:not(.pad-back)")) expect(each.textContent).toBe("");
     expect(named(copy.done)).toBeNull();
 
     fireEvent.click(button(copy.edit));

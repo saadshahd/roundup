@@ -10,6 +10,8 @@ mod name;
 mod operations;
 pub mod reference;
 mod rename;
+mod settle;
+pub use settle::Settled;
 pub mod section;
 mod store;
 

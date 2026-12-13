@@ -18,7 +18,7 @@ describe("u150 delete asks first (Pad)", () => {
 
     app.emit({ actor: USER, name: "pad.changed", data: { name: "notes" } });
 
-    await waitFor(() => expect(connected.drawer.content()).toBeNull());
+    await waitFor(() => expect(connected.padCentre.current()).toBeNull());
     expect([calls(app), screen.queryByText(/was deleted/)]).toEqual([[{ method: "pad.delete", params: { name: "notes", expectedIncarnation: "fixture-notes", operation: expect.any(String) } }], null]);
   });
 
@@ -30,7 +30,7 @@ describe("u150 delete asks first (Pad)", () => {
 
 
     expect([(await screen.findByText(/forbidden/)).textContent]).toEqual(["forbidden"]);
-    expect(connected.drawer.content()).not.toBeNull();
+    expect(connected.padCentre.current()).not.toBeNull();
     expect(screen.getAllByText("notes").length).toBeGreaterThan(0);
   });
 });
