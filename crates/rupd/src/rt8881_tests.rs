@@ -1,4 +1,3 @@
-//! RT8881b: a hook storm reaches a client as the rows that moved, never as a reason to re-read the Rail.
 use std::time::Duration;
 
 use contracts::EventData;
