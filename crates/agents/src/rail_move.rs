@@ -1,0 +1,275 @@
+use super::*;
+use contracts::agent::{MovedConversation, MovedId, MovedNode, RailMove, RailMoved};
+use removal::collect_below;
+
+fn plain(why: impl std::fmt::Display) -> RpcError {
+    RpcError::new(rpc::code::INVALID_PARAMS, why.to_string())
+}
+
+impl Agents {
+    pub async fn move_to_project(&self, id: &str) -> Result<RailMove, RpcError> {
+        let _lifecycle = self.shared.door_lifecycle.read().await;
+        let tree = self.shared.tree()?;
+        let root = tree
+            .iter()
+            .find(|node| node.id == id)
+            .ok_or_else(|| RpcError::not_found("Rail node"))?;
+        if root.kind() == NodeKind::Extension {
+            return Err(plain("A Mode moves with the Agent that started it."));
+        }
+        let mut below = Vec::new();
+        collect_below(&tree, id, &mut below);
+        let mut nodes = Vec::new();
+        for node in std::iter::once(root.clone()).chain(below) {
+            let mut moved = MovedNode {
+                node: node.clone(),
+                conversation: None,
+                saved_work: false,
+            };
+            if node.kind() == NodeKind::Agent {
+                let saved = self.shared.rail().conversation(rail::agent_id(&node.id)?)?;
+                let written = match &saved {
+                    Some((session, _)) => self.launcher.has_transcript(session).await?,
+                    None => false,
+                };
+                if written && let Some((session, records)) = self.saved_conversation(&node.id)? {
+                    let records = String::from_utf8(records)
+                        .map_err(|_| plain("A conversation could not be read."))?;
+                    let yolo = self
+                        .shared
+                        .rail()
+                        .conversation_yolo(rail::agent_id(&node.id)?)?;
+                    moved.conversation = Some(MovedConversation {
+                        session,
+                        records,
+                        yolo,
+                    });
+                }
+                if let Some(record) = node.worktree() {
+                    let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
+                    let worktree = worktree::Worktree::from(&record);
+                    moved.saved_work =
+                        tokio::task::spawn_blocking(move || git.save_work(&project, &worktree))
+                            .await
+                            .map_err(RpcError::internal)??;
+                }
+            }
+            nodes.push(moved);
+        }
+        Ok(RailMove {
+            from_dir: self.project_dir().to_string_lossy().into_owned(),
+            nodes,
+        })
+    }
+
+    pub async fn move_from_project(
+        &self,
+        actor: Actor,
+        moved: RailMove,
+    ) -> Result<RailMoved, RpcError> {
+        let _lifecycle = self.shared.door_lifecycle.write().await;
+        let mut made = Made::default();
+        let result = self.bring_nodes_in(&moved, &mut made).await;
+        let result = match result {
+            Ok(notes) => Ok(RailMoved {
+                ids: made.ids.clone(),
+                notes,
+            }),
+            Err(error) => {
+                self.undo_moved_in(made).await;
+                Err(error)
+            }
+        };
+        self.shared
+            .bus
+            .emit(actor, contracts::EventData::RailChanged);
+        result
+    }
+
+    async fn bring_nodes_in(
+        &self,
+        moved: &RailMove,
+        made: &mut Made,
+    ) -> Result<Vec<String>, RpcError> {
+        let mut notes = Vec::new();
+        {
+            let mut rail = self.shared.rail();
+            for item in &moved.nodes {
+                let node = &item.node;
+                let parent = node.parent.as_ref().and_then(|old| {
+                    made.ids
+                        .iter()
+                        .find(|id| &id.from == old)
+                        .map(|id| id.to.clone())
+                });
+                let attribution = node.door().and_then(|door| door.start_attribution.clone());
+                let inserted = match node.kind() {
+                    NodeKind::Agent => rail.insert_agent(rail::NewAgent {
+                        name: &node.name,
+                        parent: parent.as_deref(),
+                        work: node.work().as_ref(),
+                        start_attribution: attribution.as_ref(),
+                        visibility: node.visibility,
+                        spawn_prompt: None,
+                        spawner: None,
+                        role: None,
+                        engine: node.engine().as_deref(),
+                        model: node.model().as_deref(),
+                        effort: node.effort().as_deref(),
+                        mode_prompt: node.mode_prompt().as_deref(),
+                        pin: None,
+                        machine: node.machine().as_deref(),
+                    }),
+                    kind => rail.insert_ordered(
+                        kind,
+                        &node.name,
+                        parent.as_deref(),
+                        None,
+                        node.work().as_ref(),
+                        attribution.as_ref(),
+                    ),
+                }?;
+                made.ids.push(MovedId {
+                    from: node.id.clone(),
+                    to: inserted.id.clone(),
+                });
+            }
+        }
+        for item in &moved.nodes {
+            if item.node.kind() == NodeKind::Agent {
+                let to = made
+                    .ids
+                    .iter()
+                    .find(|id| id.from == item.node.id)
+                    .map(|id| id.to.clone())
+                    .ok_or_else(|| RpcError::internal("moved node was not made"))?;
+                self.bring_in_agent(moved, item, &to, made, &mut notes)
+                    .await?;
+            }
+        }
+        Ok(notes)
+    }
+
+    async fn bring_in_agent(
+        &self,
+        moved: &RailMove,
+        item: &MovedNode,
+        to: &str,
+        made: &mut Made,
+        notes: &mut Vec<String>,
+    ) -> Result<(), RpcError> {
+        let name = item.node.name.clone();
+        let mut folder = self.project_dir().to_owned();
+        if item.node.worktree().is_some() {
+            match self.make_folder(moved, item, to, made).await {
+                Ok((worktree, carried)) => {
+                    folder.clone_from(&worktree.path);
+                    self.shared.rail().set_worktree(
+                        rail::agent_id(to)?,
+                        &contracts::agent::Worktree {
+                            path: worktree.path.to_string_lossy().into_owned(),
+                            branch: worktree.branch.clone(),
+                            base: worktree.base.clone(),
+                            adopted: false,
+                        },
+                    )?;
+                    if item.saved_work && !carried {
+                        notes.push(format!(
+                            "{name} starts in a new Worktree without its unsaved work: it does not fit this Project."
+                        ));
+                    }
+                }
+                Err(why) => notes.push(format!(
+                    "{name} works in this Project's folder, not a Worktree: {}",
+                    why.message
+                )),
+            }
+        }
+        if let Some(conversation) = &item.conversation {
+            self.place_conversation(
+                &folder,
+                &conversation.session,
+                conversation.records.as_bytes(),
+            )?;
+            let mut rail = self.shared.rail();
+            let id = rail::agent_id(to)?;
+            rail.save_conversation(id, &conversation.session, &folder.to_string_lossy())?;
+            rail.save_conversation_yolo(id, conversation.yolo)?;
+        }
+        Ok(())
+    }
+
+    async fn make_folder(
+        &self,
+        moved: &RailMove,
+        item: &MovedNode,
+        to: &str,
+        made: &mut Made,
+    ) -> Result<(worktree::Worktree, bool), RpcError> {
+        if !self.shared.rail().get_worktrees()?.on {
+            return Err(plain("this Project keeps no Worktrees."));
+        }
+        let record = item
+            .node
+            .worktree()
+            .ok_or_else(|| RpcError::internal("no Worktree"))?;
+        if record.adopted {
+            return Err(plain("its folder is your own."));
+        }
+        let old = worktree::Worktree::from(&record);
+        let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
+        let (from, old_key, new_key) = (
+            std::path::PathBuf::from(&moved.from_dir),
+            old.agent_key(),
+            to.to_owned(),
+        );
+        let wanted = item.saved_work;
+        let made_one = tokio::task::spawn_blocking(move || {
+            let plan = git
+                .plan(&project, &new_key)
+                .map_err(|_| plain("this Project is not a git repository."))?;
+            let worktree = plan.worktree;
+            let mut carried = wanted && git.carry_saved(&project, &from, &old_key, &new_key)?;
+            let mut result = git.make_again(&project, &worktree);
+            if result.is_err() && carried {
+                git.drop_saved(&project, &new_key)?;
+                carried = false;
+                result = git.make_again(&project, &worktree);
+            }
+            result?;
+            Ok::<_, RpcError>((worktree, carried))
+        })
+        .await
+        .map_err(RpcError::internal)??;
+        made.worktrees.push(made_one.0.clone());
+        Ok(made_one)
+    }
+
+    async fn undo_moved_in(&self, made: Made) {
+        let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
+        let worktrees = made.worktrees;
+        let _ = tokio::task::spawn_blocking(move || {
+            for worktree in worktrees {
+                let _ = git.drop_saved(&project, &worktree.agent_key());
+                if let Err(error) = git.discard(&project, &worktree) {
+                    log::warn!("agents: could not undo a moved Worktree: {error}");
+                }
+            }
+        })
+        .await;
+        let mut rail = self.shared.rail();
+        for id in made.ids.iter().rev() {
+            if let Ok(id) = rail::agent_id(&id.to)
+                && let Err(error) = rail.remove(id)
+            {
+                log::warn!("agents: could not undo a moved Rail row: {error}");
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+struct Made {
+    ids: Vec<MovedId>,
+    worktrees: Vec<worktree::Worktree>,
+}

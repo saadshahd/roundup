@@ -74,6 +74,7 @@ mod pr_checks;
 mod program_status;
 mod queue;
 mod rail_index;
+mod rail_move;
 mod removal;
 mod resources;
 mod restart;
