@@ -203,7 +203,7 @@ const legality = (tree: SortableTree | undefined, source: Draggable | null): [(t
   const id = String(source.id);
   const gaps = tree.takes ? legalGaps(tree.rows, tree, id) : null;
 
-  return [(to) => isLegalIndex(tree, id, to), (count) => Array.from({ length: count }, (_, to) => gaps ? gaps[to] ?? false : true)];
+  return [(to) => isLegalIndex(tree, id, to), (count) => Array.from({ length: count }, (_, to) => gaps ? ((gaps[to >>> 5] ?? 0) >>> (to & 31) & 1) === 1 : true)];
 };
 
 const Root = <T extends ExternalTarget>(props: RootProps<T>) => {

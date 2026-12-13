@@ -71,6 +71,10 @@ if (!import.meta.env.VITE_ROUNDUP_IDLE_PERF && import.meta.env.VITE_ROUNDUP_PERF
 
 const app = keystrokes?.traced(tauri) ?? tauri;
 
+const shared = new URLSearchParams(location.search);
+
+const guest = shared.has("share") ? { link: shared.get("share") ?? "", login: shared.get("login") ?? "", owner: shared.get("owner") ?? "", workstream: shared.get("workstream") ?? "" } : undefined;
+
 routeWebLinks(document, tauri);
 
 setLinkOpener(boxLinkOpener((target) => tauri.openTarget(target)));
@@ -79,7 +83,7 @@ setLinkOpener(boxLinkOpener((target) => tauri.openTarget(target)));
 if (new URLSearchParams(location.search).has("capture") && tauri.capture) {
   render(() => <CapturePanel port={tauri.capture!} />, root);
 } else render(() => <StorageRecovery>
-  <App app={app} reducedMotion={reducedMotion} clock={Date.now} createEmulator={idle?.createEmulator ?? keystrokes?.createEmulator} observeTerminal={idle?.selected} prepareIdle={idle?.prepare} />
+  <App guest={guest} app={app} reducedMotion={reducedMotion} clock={Date.now} createEmulator={idle?.createEmulator ?? keystrokes?.createEmulator} observeTerminal={idle?.selected} prepareIdle={idle?.prepare} />
 </StorageRecovery>, root);
 
 void keystrokes?.start();

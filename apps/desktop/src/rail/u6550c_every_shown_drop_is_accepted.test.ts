@@ -110,7 +110,8 @@ it("u6550c_a_lifted_workstream_stops_only_at_root_gaps", () => {
   const rules = { nests: (id: string) => nodes.get(id)?.kind === "workstream", takes: (id: string, parent: string | null) => placeable(nodes, id, parent) };
 
   // Drop indices 0..4 of the lifted W0 among [W1, a, b, W2]: before W1, before a, before b, before W2, after W2.
-  expect(legalGaps(rows, rules, "n0")).toEqual([true, false, false, true, true]);
+  const bits = legalGaps(rows, rules, "n0");
+  expect(Array.from({ length: 5 }, (_, at) => ((bits[at >>> 5] ?? 0) >>> (at & 31) & 1) === 1)).toEqual([true, false, false, true, true]);
 });
 
 it("dc9841h_a_pointer_move_finds_the_legal_index_without_a_cache", () => {
@@ -123,6 +124,8 @@ it("dc9841h_a_pointer_move_finds_the_legal_index_without_a_cache", () => {
   const rules = { nests: (id: string) => nodes.get(id)?.kind === "workstream", takes: (id: string, parent: string | null) => placeable(nodes, id, parent) };
   const tree = { ...rules, rows };
 
-  expect([0, 1, 2, 3, 4].map((index) => isLegalIndex(tree, "n0", index))).toEqual(legalGaps(rows, rules, "n0"));
+  const bits = legalGaps(rows, rules, "n0");
+
+  expect([0, 1, 2, 3, 4].map((index) => isLegalIndex(tree, "n0", index))).toEqual([0, 1, 2, 3, 4].map((index) => ((bits[index >>> 5] ?? 0) >>> (index & 31) & 1) === 1));
   expect(isLegalIndex(tree, "n0", 5)).toBe(false);
 });

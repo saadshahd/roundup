@@ -80,17 +80,17 @@ export const legalSlot = (rows: readonly DepthRow[], tree: DropRules, dragged: s
   return gaps.find((gap) => legalDepths(rows, tree, dragged, gap).length > 0) ?? 0;
 };
 
-/** Whether each drop index of `dragged` in `tree` has a gap the tree's owner takes. */
-export const legalGaps = (tree: readonly TreeRow[], rules: DropRules, dragged: string): boolean[] => {
+/** One bit per drop index of `dragged` in `tree`: set where a gap the tree's owner takes exists. */
+export const legalGaps = (tree: readonly TreeRow[], rules: DropRules, dragged: string): Uint32Array => {
   const rows = withDepth(tree);
   const remaining = remainingRows(rows, dragged);
   const kept = new Set(remaining.map((row) => row.id));
   const others = rows.filter((row) => row.id !== dragged);
-  const ok: boolean[] = [];
+  const ok = new Uint32Array((others.length + 32) >>> 5);
   let gap = 0;
 
   for (let at = 0; at <= others.length; at++) {
-    ok.push(legalDepths(remaining, rules, dragged, gap).length > 0);
+    if (legalDepths(remaining, rules, dragged, gap).length > 0) ok[at >>> 5] = (ok[at >>> 5] ?? 0) | (1 << (at & 31));
 
     if (others[at] && kept.has(others[at]!.id)) gap++;
   }
