@@ -1,5 +1,3 @@
-//! RM9814d: Todos brought in from another Project's Daemon.
-
 use std::collections::HashMap;
 
 use contracts::agent::{MovedTodo, MovedTodoId};
@@ -10,8 +8,6 @@ use crate::Todos;
 use crate::error::Error;
 use crate::store::creator_json;
 
-/// What the target reissued: Rail ids of the source to the target's, Pad names likewise, and the
-/// target's own Project key for the links.
 pub struct Landing<'a> {
     pub nodes: &'a HashMap<String, String>,
     pub pads: &'a HashMap<String, String>,
@@ -19,10 +15,6 @@ pub struct Landing<'a> {
 }
 
 impl Todos {
-    /// Every Todo in `moved` is written here with its comments and links, or none is. Ids are
-    /// reissued; blockers between moved Todos follow the new ids, and a blocker that stayed behind
-    /// is dropped. An owner Agent follows `landing.nodes`; one that did not move leaves the Todo
-    /// Unassigned. The ids are in the order given.
     pub fn import_moved(
         &self,
         moved: &[MovedTodo],
@@ -108,7 +100,6 @@ fn follow(owner: &Actor, landing: &Landing<'_>) -> Option<Actor> {
     })
 }
 
-/// A link to a Pad that moved names the new Pad in this Project; any other link stays as it is.
 fn relink(url: &str, landing: &Landing<'_>) -> Result<(String, String), Error> {
     let link = pads::reference::parse(url)
         .map_err(|why| Error::InvalidParams(format!("not a Pad link: {why}")))?;

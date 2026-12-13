@@ -1,5 +1,3 @@
-//! RM9814d: Pads brought in from another Project's Daemon.
-
 use std::collections::HashMap;
 
 use contracts::agent::MovedPadName;
@@ -9,9 +7,6 @@ use crate::store::{PadDeletion, Store};
 use crate::{Error, Pads, files, name};
 
 impl Pads {
-    /// Every Pad in `pads` is written here, or none is. A name this Project already holds is
-    /// reissued with a number; `homes` maps the source Rail ids to this Project's, and a Pad whose
-    /// Home is not in it lands at the Project root. The written names are in the order given.
     pub fn import_moved(
         &self,
         pads: &[Pad],
@@ -42,7 +37,6 @@ impl Pads {
         })
     }
 
-    /// Takes back what `import_moved` wrote, files included.
     pub fn discard_moved(&self, made: &[MovedPadName]) -> Result<(), Error> {
         let store = self.store()?;
         let files_on = store.files().map_err(Error::internal)?;
