@@ -534,19 +534,16 @@
   flex: none;
 }
 /* U7590: names first. Every row holds the same slots at rest, in one fixed place: the changes mark when it has one, the Todos ring, the three action slots (hidden until hover, focus or selection) and the age at the end edge. Revealing the actions moves no mark. A group's chevron keeps its one slot. */
-:root { --rail-age-room: calc(var(--text-caption) * 3.6); --rail-changes-room: calc(var(--space-4) + var(--text-caption) * 1.8); }
+:root { --rail-age-room: calc(var(--text-caption) * 3.6); }
 .rail-row .line { position: relative; }
 .rail-row .row-tail { justify-content: flex-end; }
 .rail-row .row-tail:has(.rail-group-chevron) { inline-size: var(--rail-slot); min-inline-size: var(--rail-slot); }
 .rail-row .action-slot { display: inline-flex; flex: none; align-items: center; justify-content: center; box-sizing: border-box; inline-size: var(--rail-slot); min-inline-size: var(--rail-slot); }
-/* The changes mark and its count are wider than an icon, and have their own room. */
-.rail-row .action-slot[data-slot="changes"] { justify-content: flex-start; font-size: var(--text-caption); }
-/* U7590a: an Agent row's Todos slot holds its room when empty, so the ring's x and the Changes mark's never depend on the Todos; a drafted report takes that room, and a Workstream row, which has no Todos slot, holds none. */
+/* U7590a: an Agent row's Todos slot holds its room when empty, so the ring's x and the Changes icon's never depend on the Todos; a drafted report takes that room, and a Workstream row, which has no Todos slot, holds none. */
 .rail-row .action-slot[data-slot="todos"] { inline-size: var(--rail-slot); min-inline-size: var(--rail-slot); }
 .rail-row .action-slot[data-slot="report"]:empty,
 [data-slot="report"]:not(:empty) + [data-slot="todos"]:empty { display: none; }
 .rail-row .rail-pads-control { min-inline-size: 0; inline-size: var(--rail-slot); justify-content: center; }
-.rail-row .action-slot[data-slot="changes"] { inline-size: var(--rail-changes-room); min-inline-size: var(--rail-changes-room); }
 .rail-row .row-icons { display: inline-flex; flex: none; align-items: center; } /* U7590b: the actions hold their slots at rest (hidden, not removed), so revealing them moves no mark. */
 .rail:has(.empty-state) .rail-scroll { flex: none; }
 

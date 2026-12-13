@@ -8,7 +8,7 @@ import { copy } from "./copy";
 import { ownedCount } from "./owned";
 import "./styles.css";
 
-/** U7186c: an Agent's Rail icon with the count of files it owns; none at 0, none while loading or failed. */
+/** U7186c: an Agent's Rail icon, its count in the name and tooltip only (U7590d); none at 0, none while loading or failed. */
 export const ChangesIcon = (props: { id: string }) => {
   const { owned, rail, showView } = useConnectedProject();
 
@@ -36,7 +36,7 @@ export const ChangesIcon = (props: { id: string }) => {
       if (rail.selected() !== id) rail.select(id);
       showView("changes", activationSource(click));
     }}>
-      <Icon name="branch" /><span class="changes-count">{count()}</span>
+      <Icon name="branch" />
     </IconButton>
   </Show>;
 };

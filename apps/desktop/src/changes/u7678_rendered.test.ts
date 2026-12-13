@@ -116,7 +116,7 @@ it("u7678e_the_modules_are_captured_for_the_critic", async () => {
     await until("!!window.__fake && !!document.querySelector('.changes-icon')");
     await serve(served);
     await owns(served.files);
-    await until(`document.querySelector('.rail-row[data-id="agent-1"] .changes-icon .changes-count')?.textContent === '${served.files.length}'`);
+    await until(`document.querySelector('.rail-row[data-id="agent-1"] .changes-icon ')?.getAttribute('aria-label')?.startsWith('${served.files.length} changed')`);
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side')");
     // U7679c: the view opens on the Overview and reads no file; this step chooses the first module, as a user does.

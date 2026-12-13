@@ -108,3 +108,35 @@ run("u7590c_the_chevron_keeps_a_gap_to_the_name", async () => {
   expect(hovered.gap).toBeGreaterThanOrEqual(space);
   expect(Math.abs(hovered.name.left - rest.name.left)).toBeLessThanOrEqual(1);
 }, 60_000);
+
+run("u7590d_the_changes_icon_and_ring_hold_one_x_whatever_the_count", async () => {
+  await load("tree-40");
+  await page.call(`async () => {
+    const f = window.__fake;
+    const ids = [...document.querySelectorAll('.rail-tree .rail-row')].filter(r => r.querySelector('.action-slot[data-slot="todos"]')).map(r => r.getAttribute('data-id'));
+    const counts = [1, 12, 123, 300];
+    const owned = Object.fromEntries(ids.map((id, n) => [id, counts[n % counts.length]]));
+    f.app.handlers['agent.ownedChanges'] = ({ id }) => ({ groups: [{ repo: '/r', checkout: '/r', branch: 'b', base: 'main', files: Array.from({ length: owned[id] }, (_, k) => ({ path: 'f' + k + '.ts', status: 'modified', line: null, counts: null, blob: null })) }] });
+    for (const id of ids.filter((_, n) => n % 2 === 0)) {
+      f.actAs({ kind: 'agent', id, parent: null });
+      await f.app.rpc('todo.create', { title: 'Ring ' + id, body: '', blockers: null });
+    }
+    f.actAs({ kind: 'user', id: 'you', parent: null });
+    for (const id of ids) f.emit({ name: 'agent.toolCall', data: { id, call: { tool: 'Write', arguments: '{}', state: 'done' } } });
+    return true;
+  }`);
+  await page.until(`() => document.querySelectorAll('.rail-tree .changes-icon').length > 3 && document.querySelectorAll('.rail-tree .todo-ring').length > 1`);
+
+  const marks = await page.call<{ icon: number; ring: number | null; text: string }[]>(`() => [...document.querySelectorAll('.rail-tree .rail-row')].filter(r => r.querySelector('.changes-icon')).map(r => ({ icon: r.querySelector('.changes-icon').getBoundingClientRect().left, ring: r.querySelector('.todo-ring')?.getBoundingClientRect().left ?? null, text: r.querySelector('.changes-icon').textContent.trim() }))`);
+  const rings = marks.flatMap(mark => mark.ring === null ? [] : [mark.ring]);
+
+  expect(marks.length).toBeGreaterThan(3);
+  expect(rings.length).toBeGreaterThan(1);
+
+  for (const mark of marks) {
+    expect(mark.text).toBe("");
+    expect(Math.abs(mark.icon - (marks[0]?.icon ?? Number.NaN))).toBeLessThanOrEqual(1);
+  }
+
+  for (const ring of rings) expect(Math.abs(ring - (rings[0] ?? Number.NaN))).toBeLessThanOrEqual(1);
+}, 60_000);
