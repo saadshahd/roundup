@@ -93,7 +93,7 @@ async fn x13_read_from_next_returns_only_what_is_new() {
     let mut spawned = terminals
         .spawn(sh(
             dir.path(),
-            "printf '\\033[1mone\\033[0m\\r\\n'; read a; printf 'two\\r\\n'; read b",
+            "printf '\\033[1m%s\\033[0m\\r\\n' one; read a; printf 'two\\r\\n'; read b",
         ))
         .await
         .unwrap();
