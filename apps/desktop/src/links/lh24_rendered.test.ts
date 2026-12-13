@@ -16,15 +16,17 @@ it("lh24_header_with_made_items_shows_all_three_kinds_and_a_count", async () => 
         { kind: 'pad', id: 'plan', title: 'Plan' },
         { kind: 'file', id: 'd1', title: 'Report' },
       ];
-      const row = document.querySelector('.rail-row[data-id]');
       // PA15: a Pad shows while it holds an open need.
-      app.handlers['pad.list'] = () => [{ incarnation: 'plan-1', name: 'plan', text: 'x', updated_at: 0, revision: 1, home: row.dataset.id, need: { kind: 'read', why: 'read it', by: { kind: 'agent', id: 'gone', parent: null }, at: 1 }, creator: { kind: 'agent', id: 'a', parent: null }, visibility: 'shown' }];
+      const tree = app.handlers['rail.tree'];
+      app.handlers['rail.tree'] = (...args) => Promise.resolve(tree(...args)).then(nodes => nodes.map(node => node.id === 'agent-1' ? { ...node, kind: 'workstream', attempt: '1' } : node));
+      app.emit({ actor: { kind: 'user', id: 'you', parent: null }, name: 'rail.changed', data: {} });
+      app.handlers['pad.list'] = () => [{ incarnation: 'plan-1', name: 'plan', text: 'x', updated_at: 0, revision: 1, home: 'agent-1', need: { kind: 'read', why: 'read it', by: { kind: 'agent', id: 'gone', parent: null }, at: 1 }, creator: { kind: 'agent', id: 'a', parent: null }, visibility: 'shown' }];
       app.emit({ actor: { kind: 'user', id: 'you', parent: null }, name: 'pad.changed', data: { name: 'plan' } });
-      document.querySelector('.rail-row[data-id]').click();
+      document.querySelector('.rail-row[data-id="' + CSS.escape('agent-1') + '"]').click();
       return true;
     })()`);
-    await until("document.querySelector('.links-header .links-made')");
-    expect(await evaluate("[...document.querySelectorAll('.links-header .links-made')].map(el => el.getAttribute('aria-label')).join('|')")).toContain("Pad: Plan");
+    await until("[...document.querySelectorAll('.links-header .links-made')].some(el => el.getAttribute('aria-label') === 'Pad: plan')");
+    expect(await evaluate("[...document.querySelectorAll('.links-header .links-made')].map(el => el.getAttribute('aria-label')).join('|')")).toContain("Pad: plan");
     await capture("LH24", "links-header-made-dark");
   } finally {
     await page.close();
