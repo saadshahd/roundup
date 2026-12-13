@@ -1,5 +1,3 @@
-//! RM9814: a Rail item and its children read out of this Project and brought into another's.
-
 use super::*;
 use contracts::agent::{MovedConversation, MovedId, MovedNode, RailMove, RailMoved};
 use removal::collect_below;
@@ -9,9 +7,6 @@ fn plain(why: impl std::fmt::Display) -> RpcError {
 }
 
 impl Agents {
-    /// RM9814: read the item `id` and every node below it, each Agent's conversation and whether
-    /// its Worktree's work is saved. Nothing of this Project changes but the saved refs, so a move
-    /// that goes no further leaves the item as it was.
     pub async fn move_to_project(&self, id: &str) -> Result<RailMove, RpcError> {
         let _lifecycle = self.shared.door_lifecycle.read().await;
         let tree = self.shared.tree()?;
@@ -67,9 +62,6 @@ impl Agents {
         })
     }
 
-    /// RM9814: make the moved nodes here, each Agent in a folder of this Project with its
-    /// conversation. Either all of it is made or none: a failure removes the rows and Worktrees
-    /// already made.
     pub async fn move_from_project(
         &self,
         actor: Actor,
@@ -207,8 +199,6 @@ impl Agents {
         Ok(())
     }
 
-    /// The Worktree of the moved Agent `to` in this Project, from its saved work when the two
-    /// Projects' histories fit; `false` when the work could not be carried.
     async fn make_folder(
         &self,
         moved: &RailMove,

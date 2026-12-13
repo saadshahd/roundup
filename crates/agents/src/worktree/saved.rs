@@ -143,8 +143,6 @@ impl Git {
         Ok(true)
     }
 
-    /// RM9814b: bring the work saved for `old_key` in the Project at `from` into `project` as the
-    /// save of `new_key`; `false` when `from` holds none.
     pub fn carry_saved(
         &self,
         project: &Path,
@@ -166,7 +164,6 @@ impl Git {
         Ok(true)
     }
 
-    /// RM9814e: drop a save `carry_saved` made.
     pub fn drop_saved(&self, project: &Path, key: &str) -> Result<(), RpcError> {
         self.delete_saved_refs(project, key)
     }

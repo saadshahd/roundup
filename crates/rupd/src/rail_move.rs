@@ -1,5 +1,3 @@
-//! RM9814: the Rail move's two calls, the user's own.
-
 use contracts::{Actor, ActorKind};
 use rpc::RpcError;
 
@@ -13,7 +11,6 @@ fn user_moves(actor: &Actor) -> Result<(), RpcError> {
 }
 
 impl Daemon {
-    /// `rail.moveToProject`: read the item to move and what goes with it.
     pub(super) async fn rail_move_to_project(
         &self,
         conn: &mut crate::Conn,
@@ -23,7 +20,6 @@ impl Daemon {
         self.agents.move_to_project(&p.id).await
     }
 
-    /// `rail.moveFromProject`: bring a moved item in, whole or not at all.
     pub(super) async fn rail_move_from_project(
         &self,
         conn: &mut crate::Conn,

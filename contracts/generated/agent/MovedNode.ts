@@ -2,10 +2,8 @@
 
 import type * as agent$MovedConversation from "./MovedConversation";
 import type * as agent$RailNode from "./RailNode";
-/**  One node of a moving item, with what the source Daemon holds for it apart from the row. */
 export type MovedNode = {
 	node: agent$RailNode.RailNode,
 	conversation?: agent$MovedConversation.MovedConversation | null,
-	/**  The Agent's Worktree in the source holds work worth carrying (`refs/roundup/saved/…`). */
 	saved_work?: boolean,
 };

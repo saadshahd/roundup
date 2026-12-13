@@ -12,10 +12,12 @@ mod door_terminals;
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
 
+use backon::{ConstantBuilder, Retryable};
 use child_run::Run;
 use rpc::{Client, RpcError};
 use serde_json::{Value, json};
 use std::path::Path;
+use std::time::Duration;
 
 fn git(dir: &Path, args: &[&str]) {
     let ok = std::process::Command::new("git")
@@ -68,7 +70,6 @@ fn named<'a>(tree: &'a [Value], name: &str) -> Option<&'a Value> {
     tree.iter().find(|node| node["name"] == name)
 }
 
-/// A Workstream "team" with a Group, a builder under it and a second builder.
 async fn team(run: &Run, worktrees: bool) -> Value {
     run.user
         .request(
@@ -103,16 +104,21 @@ async fn team(run: &Run, worktrees: bool) -> Value {
             .unwrap();
     }
     transcript(run);
-    for _ in 0..200 {
+    let ready = || async {
         let nodes = tree(run).await;
-        if ["first", "second"]
+        let saved = ["first", "second"]
             .iter()
-            .all(|name| named(&nodes, name).is_some_and(|n| n["has_conversation"] == json!(true)))
-        {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-    }
+            .all(|name| named(&nodes, name).is_some_and(|n| n["has_conversation"] == json!(true)));
+        if saved { Ok(()) } else { Err("not yet") }
+    };
+    ready
+        .retry(
+            ConstantBuilder::default()
+                .with_delay(Duration::from_millis(25))
+                .with_max_times(600),
+        )
+        .await
+        .expect("the saved conversations");
     door
 }
 
@@ -358,7 +364,6 @@ async fn rm9814e_a_failed_move_leaves_the_source_and_the_target_as_they_were() {
         .await
         .unwrap();
 
-    // Each step that can fail after the rows are made: the row itself, the conversation.
     let mut broken_row = bundle.clone();
     broken_row["nodes"][1]["node"]["parent"] = json!("999999");
     let mut broken_conversation = bundle.clone();
