@@ -1,5 +1,6 @@
-use crate::Error;
+use crate::{Error, Keys};
 use contracts::terminal::{Scheme, SchemeParams};
+use std::fmt::{self, Write as _};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Query {
@@ -31,26 +32,38 @@ impl Palette {
         })
     }
 
-    pub fn answer(&self, query: Query) -> Vec<u8> {
+    pub fn answer(&self, query: Query, out: &mut Keys) {
         match query {
-            Query::Foreground => osc_colour(10, self.foreground),
-            Query::Background => osc_colour(11, self.background),
-            Query::DeviceAttributes => b"\x1b[?62;22c".to_vec(),
-            Query::Scheme => self.notice(),
+            Query::Foreground => osc_colour(10, self.foreground, out),
+            Query::Background => osc_colour(11, self.background, out),
+            Query::DeviceAttributes => out.extend_from_slice(b"\x1b[?62;22c"),
+            Query::Scheme => self.notice(out),
         }
     }
 
-    pub fn notice(&self) -> Vec<u8> {
+    pub fn notice(&self, out: &mut Keys) {
         let code = match self.scheme {
             Scheme::Dark => 1,
             Scheme::Light => 2,
         };
-        format!("\x1b[?997;{code}n").into_bytes()
+        let _ = write!(Sink(out), "\x1b[?997;{code}n");
     }
 }
 
-fn osc_colour(code: u8, [r, g, b]: [u8; 3]) -> Vec<u8> {
-    format!("\x1b]{code};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}\x1b\\").into_bytes()
+struct Sink<'a>(&'a mut Keys);
+
+impl fmt::Write for Sink<'_> {
+    fn write_str(&mut self, text: &str) -> fmt::Result {
+        self.0.extend_from_slice(text.as_bytes());
+        Ok(())
+    }
+}
+
+fn osc_colour(code: u8, [r, g, b]: [u8; 3], out: &mut Keys) {
+    let _ = write!(
+        Sink(out),
+        "\x1b]{code};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}\x1b\\"
+    );
 }
 
 fn hex(text: &str) -> Result<[u8; 3], Error> {

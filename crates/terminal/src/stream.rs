@@ -164,7 +164,7 @@ pub(super) fn publish(
         }
         drop(log);
         if shared.answer_status_query.load(Ordering::Relaxed) && !reported.reply.is_empty() {
-            shared.type_into(number, reported.reply);
+            shared.type_into(number, &reported.reply);
         }
         for records in reported.changes {
             shared.changed(number, records);
@@ -178,7 +178,7 @@ pub(super) fn publish(
 }
 
 impl Shared {
-    pub(super) fn type_into(&self, number: u64, bytes: Vec<u8>) {
+    pub(super) fn type_into(&self, number: u64, bytes: &[u8]) {
         let handle = match self.table() {
             Ok(table) => table.get(&number).and_then(|entry| entry.handle.clone()),
             Err(err) => {
@@ -189,7 +189,7 @@ impl Shared {
         if let Some(handle) = handle
             && let Err(err) = handle
                 .input
-                .try_send(Input::Bytes(Keys::from_slice(&bytes), Vec::new()))
+                .try_send(Input::Bytes(Keys::from_slice(bytes), Vec::new()))
         {
             log::warn!("terminal {number}: scheme reply dropped: {err}");
         }
@@ -203,16 +203,14 @@ impl Shared {
                 return;
             }
         };
-        let replies: Vec<u8> = requests
-            .iter()
-            .filter_map(|request| match request {
-                scheme::Request::Ask(query) => palette.map(|palette| palette.answer(*query)),
-                scheme::Request::Notices(_) => None,
-            })
-            .flatten()
-            .collect();
+        let mut replies = Keys::new();
+        for request in requests {
+            if let (scheme::Request::Ask(query), Some(palette)) = (request, palette) {
+                palette.answer(*query, &mut replies);
+            }
+        }
         if !replies.is_empty() {
-            self.type_into(number, replies);
+            self.type_into(number, &replies);
         }
     }
 }
