@@ -17,7 +17,6 @@ const SHARE_LINK = /^\S+\/[A-Za-z0-9]+$/;
 
 const live = (knock: OpenKnock) => knock.state === "proving" || knock.state === "waiting";
 
-const ownerOf = (link: string) => link.split("/")[0]?.split(".")[0] ?? link;
 
 export const OpenShareLink = (props: { onClose: () => void; finalFocus: () => HTMLElement | null }) => {
   const { app } = useConnectedProject();
@@ -94,7 +93,7 @@ export const OpenShareLink = (props: { onClose: () => void; finalFocus: () => HT
       </>}>
         {current => <>
           <Dialog.Title>{copy.openLinkMenu}</Dialog.Title>
-          <Show when={shared()} fallback={<KnockWait knock={current} workstream={copy.aSharedWorkstream} owner={ownerOf(current.link)} onCancel={() => withdraw(current.link)} />}>
+          <Show when={shared()} fallback={<KnockWait knock={current} workstream={copy.aSharedWorkstream} onCancel={() => withdraw(current.link)} />}>
             {rows => <SharedRows shared={rows()} login="" now={Date.now()} onOpen={() => {}} />}
           </Show>
           <div class="app-dialog-actions"><Dialog.CloseTrigger type="button" data-button="quiet">{copy.closeDialog}</Dialog.CloseTrigger></div>

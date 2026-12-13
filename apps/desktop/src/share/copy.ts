@@ -5,8 +5,8 @@ export const copy = {
   /** @prose */
   signedWith: (key: string) => `You signed with your GitHub key ${key}.`,
   /** @prose */
-  readTo: (owner: string) => `Read these to @${owner}.`,
-  waitingFor: (owner: string) => `Waiting for @${owner}…`,
+  readTo: "Read these to the owner.",
+  waitingFor: "Waiting for the owner…",
   knockTitle: (workstream: string) => `Knock on ${workstream}`,
   cancel: sharedCopy.cancel,
   cancelling: "Cancelling…",
