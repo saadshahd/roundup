@@ -9,12 +9,10 @@ import { Dialog } from "../ui/Dialog";
 import { copy } from "./copy";
 import "./KnockSheet.css";
 
-/** The links this App session started, so a second `Share…` on the same Workstream opens the sheet without `share.start`. */
 const started = new Map<string, ShareLink>();
 
 const dateOf = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
 
-/** SH38: `Share…` starts the Share (or finds it started) and shows its link, its Guests and Revoke link. */
 export const ShareSheet = (props: { workstream: string; onClose: () => void; finalFocus: () => HTMLElement | null }) => {
   const { app } = useConnectedProject();
   const [open, setOpen] = createSignal(true);

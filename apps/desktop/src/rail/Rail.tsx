@@ -165,8 +165,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const moveAgent = createMove(connected, id => rowElement(id));
 
-  const knownTodos = useTodoList();
-  const knownPads = usePadList();
+  const knownTodos = useTodoList(), knownPads = usePadList();
 
   const menu = createRailMenu({
     app, rail, onFailure: (message, item, details) => failure.show(message, item, "rail", null, false, details ?? null), acknowledge: failure.acknowledge, storage: connected.drafts, queue: connected.queue, phone: connected.phone,
@@ -195,7 +194,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     feedback: id => copied.get(id),
     known: () => knownTodos.isLoaded() && !knownTodos.failure() && knownPads.loaded() && !knownPads.failure() ? { todos: knownTodos.all(), pads: knownPads.pads() } : null,
   });
-
 
   /** Gates `⌘N` in the chord handler and the add-agent click below, so an open field is never dropped mid-type (U33). */
   const [composing, setComposing] = createSignal(false);
