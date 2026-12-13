@@ -14,11 +14,11 @@ afterEach(cleanup);
 
 const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-const follow = async (answers: OpenKnock[], setup: (app: Awaited<ReturnType<typeof mountRail>>["app"]) => void = () => {}) => {
+const follow = async (answers: [OpenKnock, ...OpenKnock[]], setup: (app: Awaited<ReturnType<typeof mountRail>>["app"]) => void = () => {}) => {
   const m = await mountRail([agent("a", "idle", "")]);
   let at = 0;
 
-  m.app.handlers["share.open"] = () => answers[Math.min(at++, answers.length - 1)] as OpenKnock;
+  m.app.handlers["share.open"] = () => answers[Math.min(at++, answers.length - 1)] ?? answers[0];
   setup(m.app);
   fireEvent.click(pinnedAdd());
   fireEvent.click(await screen.findByRole("menuitem", { name: copy.openLinkMenu }));

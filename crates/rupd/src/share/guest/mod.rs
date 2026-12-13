@@ -30,9 +30,7 @@ pub struct Tools {
     pub ssh_keygen: PathBuf,
     pub ssh_add: PathBuf,
     pub gh: PathBuf,
-    /// How long one identity step (`gh`, `ssh-add`) may run before the Knock fails naming it.
     pub step: Duration,
-    /// How long the dial and the proof may take before the Knock fails naming the owner's Mac.
     pub dial: Duration,
 }
 

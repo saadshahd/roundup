@@ -22,7 +22,7 @@ const adoptRefusals = new Map([
 const prKind = (draft: boolean) => draft ? "draft" : "open";
 
 export const copy = {
-  opening: "Opening…",
+  opening: sharedCopy.opening,
   asksHand: "✋",
   openAsks: (count: number) => `${count} open ${count === 1 ? "ask" : "asks"}`,
   blocked: sharedCopy.blocked,

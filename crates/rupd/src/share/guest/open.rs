@@ -21,7 +21,6 @@ struct Entry {
     knock: Arc<Mutex<OpenKnock>>,
     shared: Arc<Mutex<Option<Arc<Shared>>>>,
     task: JoinHandle<()>,
-    /// Whether an answer has shown the Guest how this Knock ended; the next `open` then starts anew.
     told: bool,
 }
 
@@ -309,7 +308,6 @@ async fn go(
     }
 }
 
-/// The dial and the proof: the joined Link, the owner's Workstream and the words the Guest reads aloud.
 async fn dial(
     tools: &Tools,
     address: &str,

@@ -94,6 +94,7 @@ export const copy = {
   draftField: (field: string) => ({ originalName: "Original name", document: "Editor document", editorSource: "Original editor source", editorCaret: "Editor selection context", source: "Source", base: "Original source", name: word.name, title: word.title, ask: word.ask, done: word.done, password: "Password", body: word.text, text: word.text, content: word.text, limits: "Limits" })[field] ?? "Stored value",
   draftIdentity: (...parts: string[]) => parts.join(" · "),
   openDraft: "Open",
+  opening: "Opening…",
   draftStatus: { draft: "Unsubmitted", pending: "Pending", failed, unknown: "Completion unknown" },
   storageRetry: "Retry storage only",
   discardRevision: "Discard",
