@@ -23,8 +23,8 @@ lint-repo:
     just lint-artifacts
     python3 tools/path-case/guard.py
     pnpm exec ast-grep --version
-    python3 tools/lint/setup.py web
-    python3 tools/lint/scan.py web
+    python3 packages/lint/setup.py web
+    python3 packages/lint/scan.py web
 
 # The Rust checks that run no test binary; CI runs them in the `lint` job (L89).
 [script('loop/keep-going.sh')]
@@ -36,9 +36,9 @@ lint-rust base="": lint-repo
     python3 tools/path-case/guard.test.py
     cargo fmt --check
     just clippy {{quote(base)}}
-    cargo machete crates
-    python3 tools/lint/setup.py rust
-    python3 tools/lint/scan.py rust
+    cargo machete crates apps/desktop/src-tauri
+    python3 packages/lint/setup.py rust
+    python3 packages/lint/scan.py rust
     python3 loop/lint-repo.test.py
     python3 loop/affected.test.py
     python3 loop/cache-sweep.test.py
@@ -172,7 +172,7 @@ web-durations +runs:
 
 # Regenerate every contract surface from its declarations and type metadata.
 contracts:
-    cargo run --quiet -p contracts --features export --bin contracts -- contracts/generated
+    cargo run --quiet -p contracts --features export --bin contracts -- packages/contracts/generated
 
 contracts-test:
     python3 -m unittest discover -v -s tools/contracts
@@ -306,7 +306,7 @@ app-bundle channel="source" n="":
     rm -rf target/app-bundle-inputs/extensions
     mkdir -p target/app-bundle-inputs/extensions/hum
     cp -R extensions/hum/dist extensions/hum/defaults extensions/hum/rup-extension.json extensions/hum/package.json target/app-bundle-inputs/extensions/hum/
-    cd crates/desktop
+    cd apps/desktop/src-tauri
     npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol --bundles app --no-sign --runner ../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
     # `--no-sign` skips the update archive's signature too, so the archive is signed on its own.
     if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
@@ -399,7 +399,7 @@ app-bundle-check bundle:
 
 # S12: renders the App's 1024 px Dock icon from the approved artwork; needs macOS's sips.
 icon:
-    sips -z 1024 1024 crates/desktop/icons/artwork.png --out crates/desktop/icons/icon.png >/dev/null
+    sips -z 1024 1024 apps/desktop/src-tauri/icons/artwork.png --out apps/desktop/src-tauri/icons/icon.png >/dev/null
 
 # Rule 7 as a command: measures a fresh Daemon (median of 11 runs), writes target/perf.json, fails on a miss against crates/perf/budgets.json.
 perf *args:

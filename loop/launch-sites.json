@@ -5,32 +5,6 @@
     "kind": "workflow",
     "sha256": "50449a7920f2dbf68b0c4b6bd8c0222914149b9f6050e1cc149ae277d0d6906e"
   },
-  "apps/desktop/observers/U152/observe.sh": {
-    "cleanup": "No built Daemon owned here.",
-    "data": "Uses a fake or already running Daemon; does not launch built rupd.",
-    "kind": "serves",
-    "sha256": "4c6098e2c8afdd551631ec1b12f636d2bc682b850981a37137271fd6117fe457"
-  },
-  "apps/desktop/observers/U157/observe-real.sh": {
-    "cleanup": "No built Daemon owned here.",
-    "data": "Uses a fake or already running Daemon; does not launch built rupd.",
-    "kind": "serves",
-    "sha256": "8807b0031c3646a425114c5b8c4811f390350fad614968bb56b243ffaf06b3a6"
-  },
-  "apps/desktop/observers/U346/observe.sh": {
-    "cleanup": "EXIT trap closes attached stdin, waits for the Daemon, closes owned browser sessions and reaps Vite before removing dir. Observer success/failure tests in observe.test.py.",
-    "data": "Merged #1563 sets absolute run-owned dir/data after inherited overrides.",
-    "issue": 1558,
-    "kind": "real",
-    "sha256": "ce9eea604f01b607e53f9730f3109fd51fc3d88a1eb4ff0da1c2e3cd7a13b7cd"
-  },
-  "apps/desktop/observers/U346/observe.test.py": {
-    "cleanup": "Observer EXIT trap waits before deleting its owned directory; tests cover success/failure and seeded bytes.",
-    "data": "Executes the owned U346 observer with run-created wrappers and seeded temporary App data.",
-    "issue": 1558,
-    "kind": "indirect",
-    "sha256": "ec660e7f4cd0c7733cfb4756969583a4a85c89cc307aef3ed86f49be0aeed1ed"
-  },
   "apps/desktop/src/testing/n5_real_daemon.test.ts": {
     "cleanup": "afterEach stops every fixture and removes the temporary home; tests assert data, Project and cache folders gone after stop, failed server start and early Daemon exit.",
     "data": "Starts the desktop fixture under a seeded temporary HOME/XDG and a caller ROUNDUP_DATA_DIR redirection; asserts the fixture's own folder wins.",
@@ -51,13 +25,13 @@
     "kind": "serves",
     "sha256": "a7e80863b328366994cad6dada0ed59ad66035a24a6c942a22a2eca9719ad4da"
   },
-  "crates/agents/r16/owner-read/isolate.py": {
+  "docs/evidence/crates/agents/r16/owner-read/isolate.py": {
     "cleanup": "Terminates and waits for each copied rupd before its TemporaryDirectory closes; historical evidence, never a CI test.",
     "data": "R16 owner-read collector: passes its own TemporaryDirectory to a copied rupd with RUPD_SOCKET and XDG_DATA_HOME inside it; launch isolation belongs to perf.",
     "issue": 1557,
     "kind": "indirect"
   },
-  "crates/agents/r16/owner-read/reproduce.sh": {
+  "docs/evidence/crates/agents/r16/owner-read/reproduce.sh": {
     "cleanup": "Terminates and waits for each copied rupd before its TemporaryDirectory closes; historical evidence, never a CI test.",
     "data": "Builds rupd and runs isolate.py on the copy; launch isolation belongs to perf.",
     "issue": 1557,
@@ -69,33 +43,33 @@
     "kind": "fake",
     "sha256": "d7f16d2ad0654bc63b7108d16400d4c83717cf605cae5ad532419aaecd117ac1"
   },
-  "crates/desktop/tests/app.rs": {
+  "apps/desktop/src-tauri/tests/app.rs": {
     "cleanup": "Not a built rupd launch; App handles fake script lifecycle.",
     "data": "Fake executable scripts proxy separately served Daemon::open on explicit TempDir paths.",
     "kind": "in-process",
     "sha256": "40bc53b252af60a13a7ab0990527bc765f613f10e322daf460d33eb105a5a3b1"
   },
-  "crates/desktop/tests/h18.rs": {
+  "apps/desktop/src-tauri/tests/h18.rs": {
     "cleanup": "Fixture closes its Project and observes recorded Daemon PIDs gone before deleting its temporary folders; timeout retains data rather than deleting beneath a live Daemon. N6/N7 owner tests cover success and injected failure.",
     "data": "N6 wrapper exports absolute fixture/data after inherited overrides, with a separate seeded temporary HOME/XDG folder (merged #1561).",
     "issue": 1555,
     "kind": "indirect",
     "sha256": "ac21e5550d19ac685f64c5650f51489a7bfa96e5e032bd1fd731c69c8e867b07"
   },
-  "crates/desktop/tests/project_opening/mod.rs": {
+  "apps/desktop/src-tauri/tests/project_opening/mod.rs": {
     "cleanup": "Test's TempDir drops after the refused open; rupd refuses the Project and exits, so no Daemon outlives the test.",
     "data": "Config data_dir is a run-owned absolute folder inside the test's TempDir, outside the Project.",
     "issue": 6123,
     "kind": "real",
     "sha256": "b1b4dd73afa012b5ebb60236d3fc8232e9ecaa219288de48efac3c2119fa5cfe"
   },
-  "crates/desktop/tests/project_task/mod.rs": {
+  "apps/desktop/src-tauri/tests/project_task/mod.rs": {
     "cleanup": "Fixture's TempDir drops with the App; the wrapper scripts serve fake sockets, so no built rupd outlives the test.",
     "data": "Fixture config data_dir and Project are absolute folders inside the test's TempDir.",
     "kind": "in-process",
     "sha256": "bfe7b33985d57cdb6dae5f491294f14dc95354672d299b017d2e25fc9b815cc3"
   },
-  "crates/desktop/tests/update_exit/mod.rs": {
+  "apps/desktop/src-tauri/tests/update_exit/mod.rs": {
     "cleanup": "Fixture Drop closes the Project and the App; S5981 tests assert the recorded rupd and terminal-owner pids are gone before the temporary folders are removed.",
     "data": "Fixture::new's wrapper script runs rupd with an absolute TempDir data folder and Project, with a fake claude as the Agent program.",
     "issue": 5981,

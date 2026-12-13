@@ -140,7 +140,6 @@ The remaining files are sorted by descending baseline duration, path as tie-brea
 | `src/switcher/u2572_actions.test.tsx` | 2 | 32388 | 43 |
 | `src/rail/menu/u2694_menu.test.tsx` | 7 | 30590 | 31 |
 | `src/terminal/u3707_browser.test.ts` | 6 | 30478 | 1 |
-| `src/todos/u490a_browser.test.ts` | 4 | 30473 | 8 |
 | `src/terminal/u102_emulator.test.ts` | 1 | 30119 | 12 |
 
 **CI5527b all nine full shards finish under ten minutes.** Given the first green full main `check` run after the implementation merge, when Actions records each web shard's `test-web` start and completion, then every interval is strictly less than 600 seconds (policy; observer: Actions step timestamps, with one Issue row per shard naming run/job URL, commit, start, finish, seconds and conclusion). Step time includes preparation inside `test-web`, test execution and report/budget work; neither whole-job time nor the observer's child-command time replaces it. A missing shard, cancelled run, failed step or affected-only PR run cannot satisfy this observation. If an earlier full post-merge run fails, retain its evidence and repair forward; do not conceal it by selecting only successful samples.

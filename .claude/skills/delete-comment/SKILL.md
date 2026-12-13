@@ -3,15 +3,15 @@ name: delete-comment
 description: Sweep every comment out of one module folder: delete the stale and tautological ones, file the excuses as Issues, move decisions to ADRs, then lower the comment ceilings. Use when asked to delete comments, sweep a folder for comments, or when `scan.py comments` reports a ceiling to lower.
 ---
 
-Comments are banned (T9440a). Every existing comment is debt in `tools/lint/debt.json`, per file. This sweeps one module folder and lowers that debt. It changes no behaviour.
+Comments are banned (T9440a). Every existing comment is debt in `packages/lint/debt.json`, per file. This sweeps one module folder and lowers that debt. It changes no behaviour.
 
 Take one folder. List its comments:
 
 ```sh
-python3 tools/lint/scan.py comments --list <folder>
+python3 packages/lint/scan.py comments --list <folder>
 ```
 
-A comment a tool reads is no comment and never appears in the list (`tools/lint/README.md` holds the allowlist). A comment a tool reads that the list shows is missing from `DIRECTIVES` in `tools/lint/comments.py`: add it there and to the README table; do not delete it.
+A comment a tool reads is no comment and never appears in the list (`packages/lint/README.md` holds the allowlist). A comment a tool reads that the list shows is missing from `DIRECTIVES` in `packages/lint/comments.py`: add it there and to the README table; do not delete it.
 
 Sort each comment into one of four, by reading the code beside it:
 
@@ -31,11 +31,11 @@ Decision Records: one ADR per decision, not per comment, in `docs/adr/`. Number 
 Then lower the ceilings:
 
 ```sh
-python3 tools/lint/scan.py comments
+python3 packages/lint/scan.py comments
 ```
 
-Each `shrink ceiling to actual <path>: <n>` line names a `comments` row in `tools/lint/debt.json` to set to `n`; each `stale exception` line names a row to delete (the file is at zero). Run it again until it exits 0. The last output line reports the remaining debt.
+Each `shrink ceiling to actual <path>: <n>` line names a `comments` row in `packages/lint/debt.json` to set to `n`; each `stale exception` line names a row to delete (the file is at zero). Run it again until it exits 0. The last output line reports the remaining debt.
 
-Keep the PR to the one folder and about 2000 changed lines; a folder over that splits by subfolder, one PR each. Changing no behaviour means: the diff removes only comment lines and those lines `--list` printed (plus the rename a Tautology allowed), the folder's lints pass and the tests of the touched files pass. Measure before and after with `python3 tools/lint/scan.py comments --measure` and put both totals in the PR body, with the Issues filed and ADRs written, and a `Scenarios: T9440a` line.
+Keep the PR to the one folder and about 2000 changed lines; a folder over that splits by subfolder, one PR each. Changing no behaviour means: the diff removes only comment lines and those lines `--list` printed (plus the rename a Tautology allowed), the folder's lints pass and the tests of the touched files pass. Measure before and after with `python3 packages/lint/scan.py comments --measure` and put both totals in the PR body, with the Issues filed and ADRs written, and a `Scenarios: T9440a` line.
 
 The frozen paths (`loop/`, `.github/workflows/` except `check.yml`, `.agents/`, `AGENTS.md`, `scenarios/loop-*.md`) go in a separate PR that only the user merges; never mix them with another folder.

@@ -121,7 +121,7 @@ impl Shared {
         Ok(self
             .runs()
             .agent(id)
-            .map(|agent| (agent.facts.edits.clone(), agent.facts.starts.clone()))
+            .map(|agent| (agent.facts.edits(), agent.facts.starts.clone()))
             .unwrap_or_default())
     }
 

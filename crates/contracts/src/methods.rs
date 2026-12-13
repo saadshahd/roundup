@@ -1,7 +1,8 @@
 #[cfg(feature = "export")]
 pub use crate::declarations::METHODS;
 #[cfg(not(feature = "export"))]
-pub const METHODS: &[Method<'static>] = include!("../../../contracts/generated/methodTypes.rs");
+pub const METHODS: &[Method<'static>] =
+    include!("../../../packages/contracts/generated/methodTypes.rs");
 pub use crate::declarations::{metadata, owner_namespace};
 use specta::{Format, Type};
 use std::collections::BTreeSet;

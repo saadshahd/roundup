@@ -5,10 +5,10 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "typecheck": "../../node_modules/.bin/tsc -v && ../../node_modules/.bin/tsc && node copy/check.mjs",
+    "typecheck": "../../node_modules/.bin/tsc -v && ../../node_modules/.bin/tsc && node scripts/copy/check.mjs",
     "test": "vitest run",
-    "check:startup": "node budgets/startup.mjs",
-    "test:support": "if [ -z \"${ROUNDUP_CAPTURES+x}\" ]; then pnpm exec vitest run copy/guard.test.mjs --config copy/vitest.config.mjs && node --test reporting/*.test.mjs budgets/*.test.mjs; fi"
+    "check:startup": "node scripts/budgets/startup.mjs",
+    "test:support": "if [ -z \"${ROUNDUP_CAPTURES+x}\" ]; then pnpm exec vitest run scripts/copy/guard.test.mjs --config scripts/copy/vitest.config.mjs && node --test scripts/reporting/*.test.mjs scripts/budgets/*.test.mjs; fi"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "^6.2.5",

@@ -45,7 +45,7 @@ fn u378_spawn_calls_compile_with_project_defaults() {
             "--strict",
             "--exactOptionalPropertyTypes",
             "--noEmit",
-            "contracts/spawn.test.ts",
+            "packages/contracts/spawn.test.ts",
         ])
         .output()
         .unwrap();

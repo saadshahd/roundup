@@ -1,6 +1,6 @@
 # UI: a question the user can stop being asked
 
-Module: `apps/desktop` (the webview; `app/`, `ui/`, `settings/`, `bubbles/`, `header/`, `rail/`, `shelf/`, `importer/`, `state/`) and `crates/desktop/src` (the native question). Ids: U7157a–U7157d. Work order: [#7157](https://github.com/saadshahd/roundup/issues/7157). Merging this specification delivers no runtime change.
+Module: `apps/desktop` (the webview; `app/`, `ui/`, `settings/`, `bubbles/`, `header/`, `rail/`, `shelf/`, `importer/`, `state/`) and `apps/desktop/src-tauri/src` (the native question). Ids: U7157a–U7157d. Work order: [#7157](https://github.com/saadshahd/roundup/issues/7157). Merging this specification delivers no runtime change.
 
 A **question** is any confirmation the App asks before an action: the shared native question (`app.ask`, `app.askRemoval`, `ui/NativeAlert.tsx`) and every in-App dialog that asks the user to confirm. Each question has its own stable key; the keys below are the audit of `apps/desktop/src` on 2026-11-15. Three candidates of the audit ask nothing and so have no key: bulk delete dispatches at once (U3787a), Import is the action button of its panel, and the Rail's "this or all" removal question (`app.askRemoval`) is a choice of scope with two confirms, which no single remembered answer can stand for.
 

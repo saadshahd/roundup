@@ -2,7 +2,7 @@
 
 Module: `apps/desktop` (the webview). Ids: U529 to U533. Work Issue: #2223. Journey stage: Intervene (`.agents/data/journey.md`). Found by the owner's goal "switches from Solo to roundup and wants the top five jobs as fast", job 1, type a message into a running Agent or Terminal. Measured on `tree-40` at 1280 by 800: by pointer 2 clicks, then the text and Enter; by keyboard no way (`⌘1` then `↓` did not reach an Agent 25 rows down in 12 presses; `⌘2` focused a pane whose keys wrote nothing and said nothing). Solo: `⌘E`, a few letters, Enter, `⌘→`, the text, Enter.
 
-Webview only: no App seam command, no Daemon method, no `contracts/` file, no Token, no GLOSSARY term. Uses `terminal.write` as U12 does. Scope (policy): `apps/desktop/src/switcher/` (U51 never shipped; this builds it), `apps/desktop/src/keys/` (`chords.ts`, Help), one mount line in `App.tsx`. Reuse (rule 9) for the Switcher's list: the implementation PR names Ark UI's Combobox (`@ark-ui/solid`, already the wrapped primitive of `apps/desktop/src/ui/`) against at least one other maintained candidate; the filter field and list are a `ui/` primitive, not a hand-written state machine.
+Webview only: no App seam command, no Daemon method, no `packages/contracts/` file, no Token, no GLOSSARY term. Uses `terminal.write` as U12 does. Scope (policy): `apps/desktop/src/switcher/` (U51 never shipped; this builds it), `apps/desktop/src/keys/` (`chords.ts`, Help), one mount line in `App.tsx`. Reuse (rule 9) for the Switcher's list: the implementation PR names Ark UI's Combobox (`@ark-ui/solid`, already the wrapped primitive of `apps/desktop/src/ui/`) against at least one other maintained candidate; the filter field and list are a `ui/` primitive, not a hand-written state machine.
 
 Chord budget (policy): a chord is one press with a modifier; the text and its Enter are not chords. Message an Agent: `⌘K`, the letters of its name, `⇧⏎`, the text, `⏎` is 2 chords and no pointer.
 
@@ -109,7 +109,7 @@ Moves: D2, D5, D6 (`docs/design-system.md`, heading `The checks`) for the footer
 
 ## Make a Workstream from a query nothing matches (U5241a to U5241c)
 
-Work order: #5241. Outside evidence: Rex's session picker creates a session from the query when nothing matches (https://www.superlogical.com/rex/docs/llms-full.txt). Journey stage: Enter (`.agents/data/journey.md`). Builds on U529, U2572a, U5240b and the one add of U191 (`rail.createWorkstream`, `scenarios/workstream.md`). Webview only: no App seam command, no Daemon method, no `contracts/` file, no Token, no GLOSSARY term. Scope (policy): `apps/desktop/src/switcher/`, `apps/desktop/src/rail/` and `apps/desktop/src/state/rail.ts` only to share the create path of U191.
+Work order: #5241. Outside evidence: Rex's session picker creates a session from the query when nothing matches (https://www.superlogical.com/rex/docs/llms-full.txt). Journey stage: Enter (`.agents/data/journey.md`). Builds on U529, U2572a, U5240b and the one add of U191 (`rail.createWorkstream`, `scenarios/workstream.md`). Webview only: no App seam command, no Daemon method, no `packages/contracts/` file, no Token, no GLOSSARY term. Scope (policy): `apps/desktop/src/switcher/`, `apps/desktop/src/rail/` and `apps/desktop/src/state/rail.ts` only to share the create path of U191.
 
 Observer: Vitest in `apps/desktop/src/switcher/` against the mounted App with its fake seam, as `u529_` does. No browser, no Mac; the user reports what they meet on the Mac.
 
@@ -123,7 +123,7 @@ Moves: D2, D5, D6 (`docs/design-system.md`, heading `The checks`) for the empty-
 
 ## The Switcher closes by one value (U6513a to U6513d)
 
-Work order: #6513. Journey stage: Intervene (`.agents/data/journey.md`). Builds on U529, U2572a to U2572d, U2773b (`scenarios/unfinished-input.md`) and the focus registry of `keys/focus.ts`. Webview only: no App seam command, no Daemon method, no `contracts/` file, no change to what the Switcher lists or how it ranks. U530 stays retired by #3563; its quick-jump `⏎` that shows a hidden bubble is U6513b's second test.
+Work order: #6513. Journey stage: Intervene (`.agents/data/journey.md`). Builds on U529, U2572a to U2572d, U2773b (`scenarios/unfinished-input.md`) and the focus registry of `keys/focus.ts`. Webview only: no App seam command, no Daemon method, no `packages/contracts/` file, no change to what the Switcher lists or how it ranks. U530 stays retired by #3563; its quick-jump `⏎` that shows a hidden bubble is U6513b's second test.
 
 Observer: Vitest in `apps/desktop/src/switcher/` against the mounted App with its fake seam, as `u529_` and `u2572_` do. No browser, no Mac; the user reports what they meet on the Mac.
 

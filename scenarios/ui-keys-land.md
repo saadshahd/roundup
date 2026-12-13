@@ -1,6 +1,6 @@
 # UI: keys land where you think you're typing
 
-Acceptance for #7158. Webview only: no App command, no Daemon method, nothing under `contracts/`. Amends U3787c (`scenarios/ui-mac-expectations.md`, heading U3787c X3) and U40 (`scenarios/ui.md`, heading U40).
+Acceptance for #7158. Webview only: no App command, no Daemon method, nothing under `packages/contracts/`. Amends U3787c (`scenarios/ui-mac-expectations.md`, heading U3787c X3) and U40 (`scenarios/ui.md`, heading U40).
 
 Policy (owner, #7158): one rule owns stray keys, `keys/stray.ts`, called by the window-capture dispatcher in `keys/registry.ts`. It moves focus during `keydown`, so the browser delivers the key itself; a key is never re-sent through `terminal.write` or a synthetic event. Hover changes nothing. Type-to-find is dropped from every list outside an open menu or dialog: the Rail, Todos, Pads, the Shelf and the Changes tree no longer move on a letter (open menus and dialogs keep it). Opening a Drawer still moves focus into it (U40); closing it returns the keyboard to the centre Terminal when one runs, and to the row it left only when none does.
 

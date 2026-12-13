@@ -22,7 +22,7 @@ Status: provisional until the user confirms the recommendation and the steering 
 
 Recommendation: hooks plus the existing MCP server plus one keystroke path with an observable acknowledgement. An Agent asks the user with Claude Code's native `AskUserQuestion`, and the user answers in its Terminal (A3564a); a Steer and an Interrupt are the only two writes to a Terminal on behalf of the Daemon, each with an acknowledgement and a typed error (H11, H13, H16).
 
-## Seam under `contracts/` (rule 4)
+## Seam under `packages/contracts/` (rule 4)
 
 `agent.prompt {id, text}`, `agent.interrupt {id}`, the errors `BUSY`, `NOT_ACCEPTED`, `NOT_RUNNING`, `NOT_ACKED` (no question or permission store remains). architect-b's steering series builds on `agent.prompt` and the Route rules; it owns when a Steer is sent and by whom. This document owns how it is delivered.
 

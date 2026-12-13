@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Machine checks for AGENTS.md. Usage: loop/rules.sh vocab | tokens | laws | delta <base-dir> <head-dir> | architect-words | merge-loss [main-ref] | scenario-ids | principle-gates
-# Scans: `vocab` reads public Rust items and fields, TS exports, and non-comment text under contracts/.
+# Scans: `vocab` reads public Rust items and fields, TS exports, and non-comment text under packages/contracts/.
 # It does not read imports, enum variants or UI strings.
 set -euo pipefail
 caller_dir=$PWD
@@ -29,14 +29,17 @@ public_names() {
   local rust_field='^ *pub(\([a-z ]+\))? +[A-Za-z0-9_]+ *:'
   local ts='export +(declare +)?(async +)?(function|const|type|interface|class|enum) +[A-Za-z0-9_]+'
   local dirs="" d
-  for d in contracts apps ext; do [ ! -d "$d" ] || dirs="$dirs $d"; done
+  local rust_dirs="" r
+  for d in packages/contracts apps ext; do [ ! -d "$d" ] || dirs="$dirs $d"; done
+  for r in crates apps/desktop/src-tauri; do [ ! -d "$r" ] || rust_dirs="$rust_dirs $r"; done
   {
-    find crates -path crates/agents/src/claude_code -prune -o -name '*.rs' -print0 |
+    # shellcheck disable=SC2086 # $rust_dirs is a word list on purpose
+    find $rust_dirs -path crates/agents/src/claude_code -prune -o -name '*.rs' -print0 |
       xargs -0 grep -hoE "$rust_pub|$rust_field" | tr -d ':' | awk '{ print $NF }'
     # shellcheck disable=SC2086 # $dirs is a word list on purpose
     if [ -n "$dirs" ]; then
       g -rhoE "$ts" $dirs --include='*.ts' --include='*.tsx' | awk '{ print $NF }'
-      g -rhvE '^\s*(//|/\*|\*)' contracts | g -oE '[A-Za-z][A-Za-z0-9_.-]*'
+      g -rhvE '^\s*(//|/\*|\*)' packages/contracts | g -oE '[A-Za-z][A-Za-z0-9_.-]*'
     fi
   } | sed -E 's/([a-z0-9])([A-Z])/\1_\2/g' | tr 'A-Z.-' 'a-z__' | sort -u
 }

@@ -27,7 +27,7 @@ Builder and QA runs are one-shot GitHub Actions jobs, and an event ends every wa
 1. **Done**: GitHub merged the PR once its required checks passed on its head (L46), and `.agents/data/pr.md` and `.agents/data/gates.md` hold.
 2. **Slop** fails CI: `just check`, plus no public function without a test or caller.
 3. **PR size**: one module directory, about 2000 changed lines. An API change and all its callers form one PR across directories when a split would leave two interfaces live.
-4. **Contract change** (`contracts/`, a new RPC method, an App seam command, U4's tokens) follows the Contract recipe of `.agents/builder.md`: every caller changes in the same PR, and the review run's approve covers it.
+4. **Contract change** (`packages/contracts/`, a new RPC method, an App seam command, U4's tokens) follows the Contract recipe of `.agents/builder.md`: every caller changes in the same PR, and the review run's approve covers it.
 5. **Reviewer input**: the diff, the scenario, this file, earlier `VERDICT:` comments and a checkout; never the author's rationale.
 6. **Vocabulary**: no `GLOSSARY.md` _Avoid_ word in a public name outside `crates/agents/src/claude_code/`.
 7. **Perf**: cold start < 300 ms, keystroke-to-render < 16 ms p95, 10 idle agents < 150 MB extra RSS; `just perf` fails a regression above 10% (`docs/perf.md`).
@@ -41,7 +41,7 @@ Builder and QA runs are one-shot GitHub Actions jobs, and an event ends every wa
 - Work in your own worktree and branch; `pnpm install` before pushing; a loop build or fix run ends with the lints plus the test files it changed, the tests its task names as failing and one `timeout 300 just test-web-since origin/main` (skipped when `loop/affected.py web` prints `all`), and CI's `check` judges the push; an agent working by hand outside the loop may run `just check origin/main`; PRs go against `main`.
 - Loop machinery, including workflows, merges after independent review and the required checks; reviewers use main’s instructions and inspect the proposed diff.
 - Red `main`: fix forward through a PR that repairs the cause; never revert the merge or weaken a test.
-- Regenerate `contracts/generated/` from `crates/contracts`, never hand-edit it.
+- Regenerate `packages/contracts/generated/` from `crates/contracts`, never hand-edit it.
 - No run pushes to `main`; every change merges through a PR.
 - What the user reads (a needs-you comment, a PR body, a report): `reduce`, then the `show-me` layout. A verdict is for agents.
 

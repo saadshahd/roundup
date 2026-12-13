@@ -2,7 +2,7 @@
 
 Module: `apps/desktop` (the webview); begins when the Door scenarios land. Ids: U105–U110.
 
-Source: the user's $anchor rules on attention, navigation and ergonomics (2026-10-02/03). "Main" in those rules is a Door, and "main agent" is an _Avoid_ word. Webview only: no App command and nothing under `contracts/`; U108 is a spike. Every clause is read on the injected emulator, the fake App and the U26 harness, with a fake clock.
+Source: the user's $anchor rules on attention, navigation and ergonomics (2026-10-02/03). "Main" in those rules is a Door, and "main agent" is an _Avoid_ word. Webview only: no App command and nothing under `packages/contracts/`; U108 is a spike. Every clause is read on the injected emulator, the fake App and the U26 harness, with a fake clock.
 
 **U105 retired by U467.** The Thread's input is gone, so typing no longer dims the periphery.
 

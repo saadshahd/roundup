@@ -6,7 +6,7 @@ Module: `crates/agents` (`src/worktree/saved.rs`). Id: AF8798. Work order: [#879
 
 ## Gates and observers
 
-Policy: P5 holds: a ref is deleted only after the folder it rebuilt exists, so no work is lost, and a ref whose work reached the Base holds nothing. P11 holds: a failed restore leaves the ref in place. The App seam gains no command and `contracts/` no type.
+Policy: P5 holds: a ref is deleted only after the folder it rebuilt exists, so no work is lost, and a ref whose work reached the Base holds nothing. P11 holds: a failed restore leaves the ref in place. The App seam gains no command and `packages/contracts/` no type.
 
 Checks retained on main:
 

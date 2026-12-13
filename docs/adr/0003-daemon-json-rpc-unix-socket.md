@@ -16,4 +16,4 @@ One seam serves every client, so the UI has no privileged access and Extensions 
 
 ## Notes
 
-Contract lives in `contracts/`. Any edit is a Contract change (rule 4).
+Contract lives in `packages/contracts/`. Any edit is a Contract change (rule 4).

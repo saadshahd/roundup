@@ -35,22 +35,29 @@ impl Git {
             if let Some(head) = self.commit_at(&top, "HEAD") {
                 before.starts.push((top.clone(), head));
             }
-            before.listing.extend(self.list_checkout(&top));
+            before
+                .listing
+                .extend(self.list_checkout(&top).unwrap_or_default());
         }
         before
     }
 
     /// The absolute paths whose listing differs between `before` and now, in the checkouts `before`
-    /// was taken of.
+    /// was taken of; a checkout git cannot list now changed nothing.
     pub fn changed_since(&self, before: &Before) -> Vec<String> {
-        let now: Listing = before
-            .starts
-            .iter()
-            .flat_map(|(top, _)| self.list_checkout(top))
-            .collect();
+        let mut listed: Vec<&Path> = Vec::new();
+        let mut now = Listing::new();
+        for (top, _) in &before.starts {
+            if let Some(listing) = self.list_checkout(top) {
+                listed.push(top);
+                now.extend(listing);
+            }
+        }
+        let listed = |path: &Path| listed.iter().any(|top| path.starts_with(top));
         let mut changed: Vec<String> = before
             .listing
             .keys()
+            .filter(|path| listed(path))
             .chain(now.keys())
             .filter(|path| before.listing.get(*path) != now.get(*path))
             .map(|path| path.display().to_string())
@@ -60,17 +67,10 @@ impl Git {
         changed
     }
 
-    fn list_checkout(&self, top: &Path) -> Listing {
-        let git = self.bounded();
-        let Some((_, reference)) = git.default_branch(top) else {
-            return Listing::new();
-        };
-        let Ok(base) = git.run(top, &["merge-base", &reference, "HEAD"]) else {
-            return Listing::new();
-        };
-        let Ok(files) = git.listed_against(top, &base, None) else {
-            return Listing::new();
-        };
+    fn list_checkout(&self, top: &Path) -> Option<Listing> {
+        let (_, reference) = self.default_branch(top)?;
+        let base = self.run(top, &["merge-base", &reference, "HEAD"]).ok()?;
+        let files = self.listed_against(top, &base, None).ok()?;
         let mut listing = Listing::new();
         for file in files {
             if let Some(from) = &file.from {
@@ -78,6 +78,6 @@ impl Git {
             }
             listing.insert(top.join(&file.path), file.blob);
         }
-        listing
+        Some(listing)
     }
 }

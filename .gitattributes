@@ -1,4 +1,5 @@
 .agents/skills/taste-skill/** linguist-vendored
-contracts/generated/** linguist-generated
-contracts/extension/history/** linguist-generated
+packages/contracts/generated/** linguist-generated
+packages/contracts/extension/history/** linguist-generated
 extensions/hum/test/panels.json linguist-generated
+apps/desktop/src-tauri/icons/icon@2x.png linguist-generated

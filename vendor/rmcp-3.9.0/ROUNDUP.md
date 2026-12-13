@@ -31,7 +31,7 @@ Two changes.
   alternative the RUSTSEC-2026-0543 advisory names; already in `Cargo.lock`, so no
   new crate version.
 - Alternative: tolerate the duplicate sha2/digest/crypto-common chain in
-  `tools/lint/debt.json`; the merge-base ratchet refuses new debt entries.
-- Alternative: record RUSTSEC-2026-0543 in `tools/lint/debt.json`; the same ratchet
+  `packages/lint/debt.json`; the merge-base ratchet refuses new debt entries.
+- Alternative: record RUSTSEC-2026-0543 in `packages/lint/debt.json`; the same ratchet
   refuses an advisory row a PR adds.
 - Alternative: stay on rmcp 3.5.1; it carries the three advisories.

@@ -48,7 +48,7 @@ it("u4590_first_fit_keeps_later_output_visible", async () => {
   await read("localStorage.clear(); sessionStorage.clear()");
   await load("agents-10");
   await read(`(async () => {
-    const { FitAddon } = await import(performance.getEntriesByType('resource').find(entry => entry.name.includes('/@xterm_addon-fit.js')).name);
+    const { FitAddon } = await import((await (await fetch('/src/terminal/cropFit.ts')).text()).match(/["']([^"']*@xterm_addon-fit[^"']*)["']/)[1]);
     const activate = FitAddon.prototype.activate;
     FitAddon.prototype.activate = function(terminal) {
       window.__fitter = this;

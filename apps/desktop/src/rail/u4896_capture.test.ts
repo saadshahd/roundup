@@ -16,7 +16,7 @@ it.skipIf(!captureDir(id))(`${id.toLowerCase()}_rendered_policy_capture`, async 
   const root = resolve("../..");
   const base = mkdtempSync(join(tmpdir(), "u4896-base-"));
   const baseRevision = execFileSync("git", ["rev-parse", "origin/main"], { encoding: "utf8" }).trim();
-  execFileSync("tar", ["-x", "-C", base], { input: execFileSync("git", ["-C", root, "archive", baseRevision, "apps/desktop", "contracts/generated", "tsconfig.json"], { maxBuffer: 64 * 1024 * 1024 }) });
+  execFileSync("tar", ["-x", "-C", base], { input: execFileSync("git", ["-C", root, "archive", baseRevision, "apps/desktop", "packages/contracts/generated", "tsconfig.json"], { maxBuffer: 64 * 1024 * 1024 }) });
   symlinkSync(join(root, "node_modules"), join(base, "node_modules"));
   symlinkSync(join(root, "apps/desktop/node_modules"), join(base, "apps/desktop/node_modules"));
 

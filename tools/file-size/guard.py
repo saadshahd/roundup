@@ -5,9 +5,9 @@ import sys
 
 LIMIT = 1_000_000
 ICONS = {
-    b"crates/desktop/icons/artwork.png",
-    b"crates/desktop/icons/icon.png",
-    b"crates/desktop/icons/social-preview.png",
+    b"apps/desktop/src-tauri/icons/artwork.png",
+    b"apps/desktop/src-tauri/icons/icon.png",
+    b"apps/desktop/src-tauri/icons/social-preview.png",
 }
 
 
@@ -25,9 +25,9 @@ def sizes(commit):
         if not entry:
             continue
         header, path = entry.split(b"\t", 1)
-        _, kind, _, size = header.split()
+        _, kind, oid, size = header.split()
         if kind == b"blob":
-            result[path] = int(size)
+            result[path] = (int(size), oid)
     return result
 
 
@@ -48,11 +48,17 @@ def main():
         print(f"file-size: cannot read local Git input ({base or 'HEAD / origin/main'}): {detail}", file=sys.stderr)
         return 2
 
+    moved = [oid for path, (_, oid) in before.items() if path not in after]
     failed = False
-    for path, size in after.items():
-        if path not in ICONS and size > LIMIT and size > before.get(path, 0):
-            print(f"file-size: {os.fsdecode(path)}: {size} bytes (base {before.get(path, 0)}; limit {LIMIT})")
-            failed = True
+    for path, (size, oid) in after.items():
+        was = before.get(path, (0, None))[0]
+        if path in ICONS or size <= LIMIT or size <= was:
+            continue
+        if oid in moved:
+            moved.remove(oid)
+            continue
+        print(f"file-size: {os.fsdecode(path)}: {size} bytes (base {was}; limit {LIMIT})")
+        failed = True
     return int(failed)
 
 

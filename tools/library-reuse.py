@@ -30,7 +30,7 @@ def macro_call(name, pattern):
 def rules():
     here = Path(__file__).resolve().parent
     # Reuse the existing lint's call/style rules, including its CSS property catalogue.
-    existing = (here / "lint/rules.json").read_text()
+    existing = (here.parent / "packages/lint/rules.json").read_text()
     properties = json.loads((here.parent / "node_modules/mdn-data/css/properties.json").read_text())
     names = list(properties) + [re.sub(r"-([a-z])", lambda match: match[1].upper(), name) for name in properties]
     css = r"(--[a-zA-Z_][a-zA-Z0-9_-]*|" + "|".join(re.escape(name) for name in sorted(set(names))) + ")"
@@ -77,7 +77,7 @@ def exceptions(root):
         file = Path(entry["file"])
         if (entry["telltale"] not in TELLTALES or file.is_absolute() or ".." in file.parts
                 or any(char in entry["file"] + entry["symbol"] for char in "*?[]")
-                or not (entry["file"].startswith("apps/desktop/src/") or entry["file"].startswith("crates/"))
+                or not entry["file"].startswith(("apps/desktop/src/", "apps/desktop/src-tauri/", "crates/"))
                 or file.suffix not in {".rs", ".ts", ".tsx"}):
             raise ValueError("invalid exception file, symbol or telltale")
         if "helper" in entry and (entry["helper"] is not True or entry["telltale"] != "system-time"):
@@ -108,7 +108,7 @@ def main():
     if not root.is_dir() or not root.stat().st_mode & 0o444:
         raise ValueError("unreadable root")
     allowed = exceptions(root)
-    paths = [path for path in (root / "apps/desktop/src", root / "crates") if path.is_dir()]
+    paths = [path for path in (root / "apps/desktop/src", root / "apps/desktop/src-tauri", root / "crates") if path.is_dir()]
     if not paths:
         raise ValueError("root has no App or crate source")
     # os.walk raises through onerror, including inaccessible subtrees that ast-grep might skip.

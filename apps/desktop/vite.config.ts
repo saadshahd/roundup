@@ -13,7 +13,7 @@ import { deadClassRules } from "./src/testing/deadClasses.ts";
 import { browserTests } from "./src/testing/browserTests.ts";
 import TimedSequencer from "./src/testing/shardSequencer.ts";
 
-import { buildModules } from "./budgets/build.ts";
+import { buildModules } from "./scripts/budgets/build.ts";
 
 const deadClasses = deadClassRules();
 
@@ -306,7 +306,7 @@ export default defineConfig({
     conditions: ["browser", "development|production"],
     // tsconfig.json's `@contracts/*` path, for the one value the webview imports from there (S11).
     alias: {
-      "@contracts": fileURLToPath(new URL("../../contracts/generated", import.meta.url)),
+      "@contracts": fileURLToPath(new URL("../../packages/contracts/generated", import.meta.url)),
       // 0.11's ESM bundle statically imports node:diagnostics_channel (bundled lru-cache), which a browser build cannot resolve; its UMD bundle has no such import.
       "@xterm/addon-ligatures": fileURLToPath(new URL("./node_modules/@xterm/addon-ligatures/lib/addon-ligatures.js", import.meta.url)),
     },

@@ -4,14 +4,13 @@
   },
   "entry": [
     ".github/workflows/check.test.mjs",
-    "contracts/**/*.ts",
-    "tools/oxlint/pre-commit.test.mjs",
-    "tools/oxlint/pre-push.mjs",
-    "tools/oxlint/pre-push.test.mjs",
-    "tools/oxlint/staged.mjs",
+    "packages/contracts/**/*.ts",
+    "packages/lint/pre-commit.test.mjs",
+    "packages/lint/pre-push.mjs",
+    "packages/lint/pre-push.test.mjs",
+    "packages/lint/staged.mjs",
     "apps/*/harness.html",
-    "apps/desktop/ciShards.mjs",
-    "apps/desktop/observers/U3010c/layout.js",
+    "apps/desktop/scripts/ciShards.mjs",
     "vendor/tauri-plugin-global-shortcut-2.4.1/api-iife.js",
     "crates/rupd/src/extensions/runner.js",
     "crates/rupd/page/page.js",
@@ -19,7 +18,7 @@
     "crates/rupd/tests/extensions/*/index.mjs"
   ],
   "ignorePatterns": [
-    "tools/oxlint/anti-slop/**",
+    "packages/lint/anti-slop/**",
     "crates/rupd/page/vendor/**",
     "spikes/**"
   ],
