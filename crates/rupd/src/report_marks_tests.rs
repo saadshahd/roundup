@@ -96,7 +96,7 @@ async fn mc20_marks_are_per_agent() {
 }
 
 #[tokio::test]
-async fn mc20_mark_survives_a_rupd_restart() {
+async fn ms2_a_restart_still_acks_a_report_it_applied() {
     let dir = tempfile::tempdir().unwrap();
     report(&daemon_with_agent(dir.path()), "a1:7").await;
     let restarted = daemon_with_agent(dir.path());
@@ -108,8 +108,35 @@ async fn mc20_mark_survives_a_rupd_restart() {
 }
 
 #[tokio::test]
+async fn ms2_the_mark_is_read_once_per_agent_and_written_on_advance() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = daemon_with_agent(dir.path());
+    let path = daemon.data_dir.join("project.db");
+    let opens = || {
+        crate::data::OPENS
+            .lock()
+            .get(&path)
+            .copied()
+            .unwrap_or_default()
+    };
+    for n in 1..=100 {
+        let reply = report(&daemon, &format!("a1:{n}")).await;
+        assert!(reply.get("error").is_none(), "{reply}");
+    }
+    // One read on the first report, then one write for each of the 100 applied.
+    assert_eq!(opens(), 101);
+    assert_eq!(mark(&daemon, "a1"), 100);
+    assert_eq!(
+        report(&daemon, "a1:100").await["result"],
+        json!({"ack": "a1:100"})
+    );
+    assert_eq!(opens(), 101);
+}
+
+#[tokio::test]
 async fn mc20_a_failed_apply_does_not_advance_the_mark() {
-    let (_dir, daemon) = daemon();
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = daemon_in(dir.path());
     // Agent "nobody" is not on the Rail, so the apply errors.
     let failed = ask(
         &daemon,

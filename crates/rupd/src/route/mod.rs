@@ -184,12 +184,20 @@ impl Daemon {
                 )
             })?;
         let gate = Arc::clone(self.reports.lock().entry(agent.to_owned()).or_default());
-        let _one_at_a_time = gate.lock().await;
+        let mut held = gate.lock().await;
         let path = self.data_dir.join("project.db");
-        let who = agent.to_owned();
-        let mark = crate::data::blocking(path.clone(), move |db| crate::data::read_mark(db, &who))
-            .await
-            .map_err(RpcError::internal)?;
+        let mark = match *held {
+            Some(mark) => mark,
+            None => {
+                let who = agent.to_owned();
+                let read =
+                    crate::data::blocking(path.clone(), move |db| crate::data::read_mark(db, &who))
+                        .await
+                        .map_err(RpcError::internal)?;
+                *held = Some(read);
+                read
+            }
+        };
         if seq <= mark {
             return Ok(Report::Ack(serde_json::json!({ "ack": report })));
         }
@@ -199,6 +207,7 @@ impl Daemon {
             crate::data::blocking(path, move |db| crate::data::write_mark(db, &who, seq))
                 .await
                 .map_err(RpcError::internal)?;
+            *held = Some(seq);
         }
         Ok(Report::Applied(routed))
     }
