@@ -42,12 +42,15 @@ impl Terminals {
         id: &str,
         effect: impl FnOnce(&mut dyn Write) -> Result<(), RpcError> + Send + 'static,
     ) -> Result<(), RpcError> {
-        let slot = self.slot(id)?;
-        self.refuse_read_only_at(id, slot)?;
         #[cfg(feature = "test-support")]
         if let Some(writer) = &self.test_input {
+            if let Ok(slot) = self.slot(id) {
+                self.refuse_read_only_at(id, slot)?;
+            }
             return effect(&mut **writer.locked("test input lock")?);
         }
+        let slot = self.slot(id)?;
+        self.refuse_read_only_at(id, slot)?;
         let (tx, rx) = tokio::sync::oneshot::channel();
         let effect = move |writer: &mut dyn Write| effect(writer).map_err(Error::from);
         self.running_at(id, slot)?
