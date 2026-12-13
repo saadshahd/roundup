@@ -13,7 +13,7 @@ A cache hides a slow read or a rebuild. Each row names why the uncached path is 
 5. Rail signatures: `apps/desktop/src/rail/railTree.ts`, `signatures`, `shown`.
 6. Picture elements: `apps/desktop/src/terminal/pictures.ts`, `pictureElement`.
 7. Modal memo: `apps/desktop/src/keys/registry.ts`, `shownModal`.
-8. Drop index: `apps/desktop/src/ui/treeDrop.ts`, `legalIndexOf`.
+8. Drop index: `apps/desktop/src/ui/treeDrop.ts`, `isLegalIndex`.
 9. Layout cache: `apps/desktop/src/extensions/Statechart.tsx`, `cache`.
 10. Perf rows and the R25 table rule: `docs/perf.md`, Perf work and evidence (R25–R27).
 
