@@ -1,5 +1,6 @@
 import { RpcError, type AppSeam } from "./seam";
 import type { RailMoved } from "@contracts/agent/RailMoved";
+import { copy } from "./copy";
 
 export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: { from: string; to: string }): Promise<RailMoved> => {
   const bundle = await from.rpc("rail.moveToProject", { id });
@@ -27,7 +28,7 @@ export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: 
     try {
       if (root !== undefined) await to.rpc("rail.remove", { id: root });
     } catch {
-      throw new RpcError(-32602, `It now shows in both Projects, ${names.from} and ${names.to}`);
+      throw new RpcError(-32602, copy.movedTwice(names.from, names.to));
     }
 
     throw error;

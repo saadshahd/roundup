@@ -18,6 +18,7 @@ export const copy = {
   retrying: sharedCopy.retrying,
   rpcFailure: sharedCopy.rpcFailure,
   captureOff: (cause: string) => `Quick capture could not start. ${cause}`,
+  movedTwice: (from: string, to: string) => `Shows in both Projects, ${from} and ${to}.`,
   resources: sharedCopy.resources,
   switchProject: sharedCopy.switchProject,
   closeView: sharedCopy.closeView,
