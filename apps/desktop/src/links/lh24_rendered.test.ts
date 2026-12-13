@@ -16,8 +16,9 @@ it("lh24_header_with_made_items_shows_all_three_kinds_and_a_count", async () => 
         { kind: 'pad', id: 'plan', title: 'Plan' },
         { kind: 'file', id: 'd1', title: 'Report' },
       ];
-      // The first Pad list the App reads is the read baseline, so the Agent's Pad arrives after it and shows unread (LH27).
-      app.handlers['pad.list'] = () => [{ incarnation: 'plan-1', name: 'plan', text: 'x', updated_at: 0, revision: 1, home: null, creator: { kind: 'agent', id: 'a', parent: null }, visibility: 'shown' }];
+      const row = document.querySelector('.rail-row[data-id]');
+      // PA15: a Pad shows while it holds an open need.
+      app.handlers['pad.list'] = () => [{ incarnation: 'plan-1', name: 'plan', text: 'x', updated_at: 0, revision: 1, home: row.dataset.id, need: { kind: 'read', why: 'read it', by: { kind: 'agent', id: 'gone', parent: null }, at: 1 }, creator: { kind: 'agent', id: 'a', parent: null }, visibility: 'shown' }];
       app.emit({ actor: { kind: 'user', id: 'you', parent: null }, name: 'pad.changed', data: { name: 'plan' } });
       document.querySelector('.rail-row[data-id]').click();
       return true;

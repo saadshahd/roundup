@@ -1,4 +1,3 @@
-import { copy as sharedCopy } from "../../sharedCopy";
 import { copy } from "../copy";
 import { createMemo, deep, Show } from "solid-js";
 import { IconButton } from "../../ui/IconButton";
@@ -89,7 +88,7 @@ export const PadNeedMark = (props: { workstream: string }) => {
       {need => (
         <Tip kind="changing" text={need().why}>
           {trigger => (
-            <IconButton {...trigger()} {...ownKeys} class="rail-need-mark" data-pad-need-mark aria-label={`${sharedCopy.needsYou}${copy.comma}${need().why}`} onClick={click => { click.stopPropagation(); connected.padCentre.open(need().name); }}>
+            <IconButton {...trigger()} {...ownKeys} class="rail-need-mark" data-pad-need-mark aria-label={`${copy.needsYou}${copy.comma}${need().why}`} onClick={click => { click.stopPropagation(); connected.padCentre.open(need().name); }}>
               {copy.padNeedMark(need().count)}
             </IconButton>
           )}
