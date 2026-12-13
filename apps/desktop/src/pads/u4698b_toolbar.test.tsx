@@ -57,7 +57,7 @@ describe("u4698b the Pad toolbar is retains the eleven formats plus Pad colour",
     else expect(source).toContain("| :- | :- | :- |");
 
     await waitFor(() => expect(state.pads[0]?.text.trim()).toBe(source));
-    connected.drawer.close();
+    connected.padCentre.close();
     await waitFor(() => expect(screen.queryByRole("textbox")).toBeNull());
     const reopened = await openPad("note");
 

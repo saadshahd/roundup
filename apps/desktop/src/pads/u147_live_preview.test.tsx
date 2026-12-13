@@ -18,7 +18,7 @@ describe("u147 the Pad is one live-preview surface", () => {
     vi.useFakeTimers();
     fireEvent.input(field, { target: { value: "changed" } });
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
 
     // Observe past the autosave deadline: closing must cancel the timer too.
     await vi.advanceTimersByTimeAsync(1000);
@@ -65,7 +65,7 @@ describe("u147 the Pad is one live-preview surface", () => {
     const field = await openPad("note");
 
     fireEvent.input(field, { target: { value: "changed" } });
-    connected.drawer.close();
+    connected.padCentre.close();
 
     await waitFor(() => expect(writes(app.calls)).toHaveLength(1));
     expect(writes(app.calls)[0]?.params).toEqual({ name: "note", text: "changed", expectedRevision: 1, expectedIncarnation: "fixture-note" });
@@ -77,7 +77,7 @@ describe("u147 the Pad is one live-preview surface", () => {
     const field = await openPad("note");
 
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
 
     await new Promise((done) => setTimeout(done, 0));
     expect(writes(app.calls)).toHaveLength(0);

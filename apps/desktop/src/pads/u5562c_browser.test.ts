@@ -22,7 +22,7 @@ it("u5562c_code_colours_render", { retry: 0, timeout: 90000 }, async () => {
   await browser("wait", ".pad-name");
   await evaluate(`(() => { document.querySelector('.pads-tab [data-pad="Code colours"] .pad-name').focus(); return true; })()`);
   await browser("press", "Enter");
-  await browser("wait", ".drawer .pad-syntax-keyword");
+  await browser("wait", ".pad-centre .pad-syntax-keyword");
   await settle();
   const output = captureDir("U5562c");
 
@@ -37,7 +37,7 @@ it("u5562c_code_colours_render", { retry: 0, timeout: 90000 }, async () => {
   }
 
   expect(await evaluate("document.querySelector('pre code').textContent.includes('const answer')")).toBe(true);
-  await browser("click", ".drawer .close");
+  await browser("click", ".pad-back");
   await settle();
   expect(await evaluate("window.__fake.app.calls.filter(call => call.method === 'pad.write').length")).toBe(0);
 });
@@ -63,7 +63,7 @@ it("u5562a_insert_each_callout", { retry: 0, timeout: 180000 }, async () => {
     if (kind === "TIP" || kind === "WARNING") await browser("press", "Enter");
     else await browser("click", ".milkdown-slash-menu li[data-index]");
     await browser("keyboard", "type", "Inserted body");
-    await browser("click", ".drawer .close");
+    await browser("click", ".pad-back");
     await settle();
     const writes = await evaluate<{ params: { text: string } }[]>("window.__fake.app.calls.filter(call => call.method === 'pad.write')");
     const final = writes.filter(write => write.params.text.includes("Inserted body"));
@@ -83,7 +83,7 @@ it("u5562b_selection_colour_and_highlight_in_the_real_editor", { retry: 0, timeo
   await evaluate(`(() => { document.querySelector('.pads-tab [data-pad="Selection colours"] .pad-name').focus(); return true; })()`);
   await browser("press", "Enter");
   await editWalk(browser);
-  await browser("focus", ".drawer .ProseMirror");
+  await browser("focus", ".pad-centre .ProseMirror");
   await browser("press", "Control+Home");
 
   for (let i = 0; i < 7; i++) await browser("press", "ArrowRight");
@@ -155,7 +155,7 @@ it("u5562b_selection_colour_and_highlight_in_the_real_editor", { retry: 0, timeo
   await browser("click", 'button[aria-label="Highlight"]');
   expect(await evaluate("document.querySelector('.ProseMirror mark')")).toBeNull();
   expect(await evaluate('document.querySelector(\'button[aria-label="Highlight"]\').getAttribute("aria-pressed")')).toBe("false");
-  await browser("click", ".drawer .close");
+  await browser("click", ".pad-back");
   await settle();
   expect(await evaluate("window.__fake.app.calls.filter(call => call.method === 'pad.write').at(-1).params.text")).toBe("before **word** after");
 
@@ -167,7 +167,7 @@ it("u5562b_selection_colour_and_highlight_in_the_real_editor", { retry: 0, timeo
     await evaluate(`(() => { document.querySelector('.pads-tab [data-pad="Selection colours"] .pad-name').focus(); return true; })()`);
     await browser("press", "Enter");
     await browser("wait", ".ProseMirror[contenteditable=true]");
-    await evaluate(`(() => { document.querySelector('.drawer [aria-label="Restore"]')?.click(); return true; })()`);
+    await evaluate(`(() => { document.querySelector('.pad-centre [aria-label="Restore"]')?.click(); return true; })()`);
     await settle();
     await browser("focus", ".ProseMirror");
     await evaluate("window.__fake.failNext(-32000, 'Pad save rejected: disk is full. Free space and retry.', 'pad.write'); true");

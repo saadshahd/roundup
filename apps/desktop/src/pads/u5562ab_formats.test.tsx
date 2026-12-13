@@ -51,7 +51,7 @@ it.each(["Blue", "Green", "Purple", "Red", "Amber"])("u5562b_selection_colour_an
   await waitFor(() => expect(field.value).toBe("before <mark>word</mark> after"));
   await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Highlight" }));
-  connected.drawer.close();
+  connected.padCentre.close();
   expect(app.calls.filter(call => call.method === "pad.write")).toHaveLength(0);
 });
 
@@ -69,7 +69,7 @@ it("u5562b_colour_action_saves_and_reopens", async () => {
   await waitFor(() => expect(app.calls.filter(call => call.method === "pad.write")).toHaveLength(1));
   const write = app.calls.find(call => call.method === "pad.write")!;
   expect(write.params).toMatchObject({ text: '<mark><span data-pad-color="blue">word</span></mark>' });
-  connected.drawer.close();
+  connected.padCentre.close();
   const reopened = await openPad("note");
   expect(reopened.value).toBe('<mark><span data-pad-color="blue">word</span></mark>');
 });

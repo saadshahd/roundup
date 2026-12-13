@@ -59,6 +59,7 @@ const TOOLS: &[&str] = &[
     "machine_list",
     "pad_list",
     "pad_need",
+    "pad_keep",
     "pad_write",
     "pad_rename",
     "pad_append",
@@ -294,7 +295,7 @@ Your Pads start `internal`: pass `visibility: \"shown\"` to `pad_create`, or cal
 Links: when you point the user to a Pad, a Pad section, a Todo or any other object, give its clickable link in the same reply, copied from the reply's `link` and never made up, as a Markdown link whose text names the object in words, its name as the reply gives it, like `[Fix Site Build](roundup://agent/470?project=…)`; never wrap it in `https://` and never print it bare. \
 Name each file or picture by its absolute path, never by a bare file name or a path relative to the Worktree, and write each space in it as `\\ ` (a backslash and a space). \
 Where you would send a Pad's sections one by one, give the Pad's walk link instead: its `link` with `pad` replaced by `walk`. \
-Call `pad_need` on a Pad you point the user at: `pick` when a pick block waits on them, `read` when they must read it before you go on.
+Call `pad_need` on a Pad you point the user at: `pick` when a pick block waits on them, `read` when they must read it before you go on. Keep a Pad with `pad_keep` when it is the record of a decision, or when a later round will read it.
 
 A sketch, `pick`, `toy` or `statechart` block lives only in a Pad or a Todo's body, as depth; a Message, question to the user, Digest, Work order, Todo title or comment makes the same point with a table or code-shape sketch and gives that Pad's or Todo's link.
 

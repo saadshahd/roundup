@@ -782,7 +782,7 @@ export const mountStatechart = (api: StatechartApi, draw: Controls = wordControl
 
   for (const state of chart.states) states.set(state.id, stateButton(state, breaksOf(state.id), () => playTo(wayToState(state.id), state.breaks[0])));
 
-  const back = glyph("←", copy.walkBack, () => stepTo((replay?.step ?? 0) - 1));
+  const back = glyph("←", copy.back, () => stepTo((replay?.step ?? 0) - 1));
   const run = glyph("⏸", copy.statechartPause, toggleRun);
   const forward = glyph("→", copy.statechartForward, () => stepTo((replay?.step ?? 0) + 1));
   const delivery = ask ? mountDelivery() : undefined;

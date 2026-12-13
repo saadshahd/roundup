@@ -72,9 +72,10 @@ describe("u111 opening and closing a Drawer leaves the layout where it was", () 
     const spy = focusCalls();
 
     await openPad("auth-notes");
-    await waitFor(() => expect(drawerPanel().contains(document.activeElement)).toBe(true));
+    const centre = screen.getByRole("region", { name: "auth-notes" });
+    await waitFor(() => expect(centre.contains(document.activeElement)).toBe(true));
     fireEvent.keyDown(document.body, { key: "Escape" });
-    await waitFor(() => expect(drawerPanel().inert).toBe(true));
+    await waitFor(() => expect(centre.inert).toBe(true));
 
     expect(keptScroll(spy)).toBe(true);
   });

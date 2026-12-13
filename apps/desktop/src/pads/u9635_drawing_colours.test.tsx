@@ -205,7 +205,7 @@ describe("u9635c the stored block stays byte-exact", () => {
 
     await waitFor(() => expect(document.querySelector(".visual-mermaid svg")).not.toBeNull());
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
 
     await new Promise((done) => setTimeout(done, 0));
     expect(app.calls.filter((call) => call.method === "pad.write")).toHaveLength(0);
