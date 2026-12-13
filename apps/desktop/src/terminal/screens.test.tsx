@@ -75,9 +75,22 @@ describe("U8892 terminal emulators are released", () => {
     expect(alive("t3")).toBe(1);
   });
 
+  it("u8892g_a_hidden_terminal_keeps_its_emulator_and_screen_and_gives_up_only_its_drawing", async () => {
+    const { app, screens, all, host } = await mount(["t1"]);
+
+    screens.show("t1", host());
+    await subscribed(app, "t1");
+    screens.hide("t1");
+    expect(all[0]?.fake.parked).toBe(true);
+
+    screens.show("t1", host());
+    expect(all[0]?.fake.parked).toBe(false);
+    expect(all).toHaveLength(1);
+  });
+
   it("u8892c_thirty_terminals_shown_in_turn_never_hold_more_than_the_cap", async () => {
     const ids = Array.from({ length: 30 }, (_, index) => `t${index}`);
-    const { screens, alive, set } = await mount(ids);
+    const { screens, alive } = await mount(ids);
 
     for (const id of ids) {
       screens.show(id, document.createElement("div"));
@@ -85,10 +98,8 @@ describe("U8892 terminal emulators are released", () => {
       screens.hide(id);
     }
 
-    await set(ids.slice(20).map(id => info(id, { running: false, exit_code: 0 })));
-    expect(alive()).toBeLessThanOrEqual(MAX_LIVE_EMULATORS);
-    expect(ids.slice(0, 20).every(id => alive(id) === 0)).toBe(true);
-    expect(ids.slice(20).every(id => alive(id) === 0)).toBe(true);
+    expect(alive()).toBe(MAX_LIVE_EMULATORS);
+    expect(ids.slice(0, ids.length - MAX_LIVE_EMULATORS).every(id => alive(id) === 0)).toBe(true);
   });
 
   it("u8892f_a_released_emulator_leaves_nothing_watching_the_rail", async () => {

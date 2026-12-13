@@ -14,4 +14,6 @@ Module: `apps/desktop/src/terminal`. Work order: #8892. Acceptance for the Termi
 
 **U8892f a released emulator leaves nothing alive that watches the rail.** Given Terminals shown and released in turn (U8892a, U8892c), when the rail changes, then the work the App does for it does not grow with the number of Terminals released before: no effect, listener or other computation made for a released Terminal's emulator outlives its release, so the released xterm DOM, its canvases and its WebGL context are garbage. Test: `u8892f_a_released_emulator_leaves_nothing_watching_the_rail` in the file of U8892a (counts the rail reads one refresh costs after 1 and after 8 releases; they must match).
 
+**U8892g a hidden Terminal gives up its drawing, not its screen.** Given a Terminal's emulator hidden before U8892a releases it, when it is hidden, then it gives up its GPU drawing (its WebGL context and canvases) and keeps its buffer, and when it is shown again, then it draws again from that buffer without the snapshot replay a rebuilt emulator needs. Test: `u8892g_a_hidden_terminal_keeps_its_emulator_and_screen_and_gives_up_only_its_drawing` in the file of U8892a.
+
 Policy: a Terminal's look when shown again is unchanged, and output arriving while it is hidden is kept, never dropped (U8892a). The constants are named in the implementation PR body.
