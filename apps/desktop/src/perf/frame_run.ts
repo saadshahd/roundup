@@ -397,7 +397,7 @@ const workingGlyphs = (fixture?: Fixture) => [...document.querySelectorAll('.rai
 /** Read the fixture's current arcs before the shared source cancels their loops; never infer angle from animation time. */
 export const glyphDisplacement = (fixture: Pick<Fixture, "working">): NonNullable<PreferenceAction["glyphs"]> => fixture.working.flatMap(id => {
   const row = [...document.querySelectorAll<HTMLElement>('.rail-row[data-kind="working"]')].find(row => row.dataset.id === id);
-  const arc = row?.querySelector<SVGPathElement>('.glyph[data-drawing="quarter"] > .kind-mark > .working-arc');
+  const arc = row?.querySelector<SVGSVGElement>('.glyph[data-drawing="quarter"] > .kind-mark');
 
   if (!arc || !arc.isConnected || row?.closest('[hidden], [inert]')) return [];
   const box = arc.getBoundingClientRect();
