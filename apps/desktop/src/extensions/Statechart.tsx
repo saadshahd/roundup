@@ -127,7 +127,6 @@ export const drawStatechart = (id: string, chart: Chart, open: (agent: string) =
       const sized = sizesOf(chart, family());
 
       const shown = (layout: Layout): Shown => {
-
         const now = { chart, sized, layout };
 
         last.set(id, now);
