@@ -65,16 +65,9 @@ const sizesOf = (chart: Chart, family: string): Sized[] => {
 /** The last height a chart took, so the area a Todo switch or a first layout leaves empty keeps the room the chart had. */
 let kept = 0;
 
-const cache = new Map<string, Layout>();
-
 const family = (): string => getComputedStyle(document.body).fontFamily || "sans-serif";
 
 const layoutOf = async (chart: Chart, sized: Sized[], load: () => Promise<LayoutGraph>): Promise<Layout> => {
-  const key = keyOf(chart, sized);
-  const hit = cache.get(key);
-
-  if (hit) return hit;
-
   // read-guarded: `drawStatechart` shows `copy.chartFailed` when the layout fails.
   const layout = await load();
 
@@ -85,7 +78,6 @@ const layoutOf = async (chart: Chart, sized: Sized[], load: () => Promise<Layout
     OPTIONS,
   );
 
-  cache.set(key, laid);
   kept = laid.height;
 
   return laid;
@@ -128,16 +120,14 @@ type Shown = { chart: Chart; sized: Sized[]; layout: Layout };
 /** The chart last drawn under each element id, kept while the next layout is made. */
 const last = new Map<string, Shown>();
 
-const keyOf = (chart: Chart, sized: Sized[]): string => JSON.stringify([sized.map(box => [box.id, box.width]), chart.arrows.map(arrow => [arrow.from, arrow.to])]);
-
 /** U8083: the Todo's kind as its whole statechart, top to bottom, drawn with the one `loadLayout` and lit along the path the run took; a click on a state that has an Agent opens that Agent's view. A redraw keeps the chart last drawn under the same id until the new layout is ready, and an id never drawn shows an empty area of the height the last chart took. */
 export const drawStatechart = (id: string, chart: Chart, open: (agent: string) => void, load: () => Promise<LayoutGraph> = loadLayout): JSX.Element => {
   const laid = createMemo((): Shown | Promise<Shown> => {
     const build = (): Shown | Promise<Shown> => {
       const sized = sizesOf(chart, family());
-      const hit = cache.get(keyOf(chart, sized));
 
       const shown = (layout: Layout): Shown => {
+
         const now = { chart, sized, layout };
 
         last.set(id, now);
@@ -145,7 +135,7 @@ export const drawStatechart = (id: string, chart: Chart, open: (agent: string) =
         return now;
       };
 
-      return hit ? shown(hit) : layoutOf(chart, sized, load).then(shown);
+      return layoutOf(chart, sized, load).then(shown);
     };
 
     // Labels are measured once the fonts they draw in have loaded, so no label leaves its box.
