@@ -391,7 +391,7 @@ fn a4_a_cwd_that_is_not_in_nfc_is_trusted_under_its_nfc_name() {
     let config = read(&s.claude_json);
     let keys: Vec<_> = config["projects"].as_object().unwrap().keys().collect();
     assert_eq!(keys.len(), 1);
-    assert!(keys[0].ends_with(concat!("ca", "f\u{e9}")), "{}", keys[0]);
+    assert!(keys[0].ends_with("caf\u{e9}"), "{}", keys[0]);
 }
 
 #[test]

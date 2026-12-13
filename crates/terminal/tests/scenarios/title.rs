@@ -51,11 +51,7 @@ async fn x4_a_later_title_replaces_it() {
 
 #[tokio::test]
 async fn x4_a_title_split_across_reads_is_whole() {
-    let (titles, _) = titles_until_exit(concat!(
-        r"printf '\033]0;he",
-        r"l'; sleep 0.3; printf 'lo\007'"
-    ))
-    .await;
+    let (titles, _) = titles_until_exit(r"printf '\033]0;hel'; sleep 0.3; printf 'lo\007'").await;
     assert_eq!(titles, ["hello"]);
 }
 
