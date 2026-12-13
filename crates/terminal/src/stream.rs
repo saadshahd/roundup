@@ -179,7 +179,7 @@ pub(super) fn publish(
 }
 
 impl Shared {
-    pub(super) fn type_into(&self, slot: slots::Slot, number: u64, bytes: impl AsRef<[u8]>) {
+    pub(super) fn type_into(&self, slot: slots::Slot, number: u64, bytes: &[u8]) {
         if !slot.has(slots::Slot::RUNNING) {
             return;
         }
@@ -193,7 +193,7 @@ impl Shared {
         if let Some(handle) = handle
             && let Err(err) = handle
                 .input
-                .try_send(Input::Bytes(Keys::from_slice(bytes.as_ref()), Vec::new()))
+                .try_send(Input::Bytes(Keys::from_slice(bytes), Vec::new()))
         {
             log::warn!("terminal {number}: scheme reply dropped: {err}");
         }
