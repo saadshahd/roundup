@@ -1,6 +1,3 @@
-//! HU97, HU98: `github.prCreate` opens a PR with the App token the Project's settings name and
-//! sets the labels the repository has. No network: a fake `gh` stands in for GitHub.
-
 use std::sync::Arc;
 
 use serde_json::{Value, json};

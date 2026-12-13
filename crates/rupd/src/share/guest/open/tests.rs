@@ -1,4 +1,3 @@
-//! SH18, SH19 through `share.open`, with fake gh, ssh-add, ssh-keygen and tailcat programs.
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 

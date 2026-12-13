@@ -1,6 +1,3 @@
-//! HU72: an Extension's `skills/<name>/` is given as `<extension>:<name>` where the
-//! Extension is on, and by none where it is off. No `claude`, no network.
-
 use contracts::extension::SetOnParams;
 
 use super::hu13::hum;

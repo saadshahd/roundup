@@ -1,5 +1,3 @@
-//! HU81: `$.daemon.ping` needs no `daemon` permission; every other `$.daemon.*` call does.
-
 use serde_json::{Value, json};
 
 use super::{action, ext, with};
