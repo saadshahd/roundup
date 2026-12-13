@@ -578,8 +578,7 @@ export const App = (props: {
 
                 return (
                   <>
-                    <DrawerHost drawer={open.drawer} reducedMotion={open.reducedMotion} />
-                    <PadCentre />
+                    <DrawerHost drawer={open.drawer} reducedMotion={open.reducedMotion} /><PadCentre />
                     <InboxKey />
                   </>
                 );

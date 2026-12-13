@@ -168,7 +168,6 @@ export const copy = {
   moveItem: (name: string) => `Move ${name}`,
   blocks: sharedCopy.blocks,
   resume: sharedCopy.resume,
-  walkBack: "Back",
   edit: sharedCopy.editAction,
   saving: sharedCopy.saving,
   done: sharedCopy.done,

@@ -2,8 +2,7 @@ import { DrawerMaximisedContext } from "../drawer/DrawerHost";
 import { SegmentGroup } from "../ui/SegmentGroup";
 import { appSettings } from "../settings/preferences";
 import { applying, SAVE_PAUSE_MS } from "../app/pending";
-import { historyRegion } from "../keys/focus";
-import { captureFocus, keepRegionFocus } from "../keys/focus";
+import { captureFocus, historyRegion, keepRegionFocus } from "../keys/focus";
 import { CopyButton } from "../ui/CopyButton";
 import * as v from "valibot";
 import type { JSX } from "@solidjs/web";
@@ -102,6 +101,7 @@ const adoptEditor = (
   if (from.first && from.recovered && from.recovered.selection) ready.restoreSelection(from.recovered.selection);
 };
 
+type Surface = { close: (source: ActivationSource) => void; reopen: (name: string) => void };
 const PadBody = (props: {
   initialFocus: ReturnType<typeof captureFocus>;
   initial: Pad;
@@ -112,12 +112,9 @@ const PadBody = (props: {
   onFailureCleared?: (() => void) | undefined;
   /** Successful pad.write reply for the captured original incarnation, even after closure; never an event echo or read recovery. */
   onAcknowledged?: ((incarnation: Pad["incarnation"], saved: Pad) => void) | undefined;
-  /** The Pad took this name from its own title (U7641a); a Drawer keyed by name reopens on it. */
-  onRenamed?: ((name: string) => void) | undefined;
-  above?: JSX.Element;
-  below?: JSX.Element;
-  /** PA8: leaves the Pad; a Drawer closes, the centre gives the Terminal back. */
-  close: (source: ActivationSource) => void;
+  above?: JSX.Element; below?: JSX.Element;
+  /** `reopen`: the Pad took this name from its own title (U7641a); a surface keyed by name reopens on it. */
+  surface: Surface;
 }) => {
   const connected = useConnectedProject();
   const list = usePadList();
@@ -387,7 +384,7 @@ const PadBody = (props: {
   const { reading, walkAt, edit, done, finish, editFocus, mount } = createPadReading({
     kept: () => Boolean(recovered) || invalid(), text: opened.text, name, origin, initialFocus: props.initialFocus, editor: () => editor, act,
     save, saved: () => cycle.save().kind === "clean" && actionFailure.message() === null, release: () => { editor = undefined; },
-  }, () => props.close("key"));
+  }, () => props.surface.close("key"));
 
   const exportToFile = () => act(() => exportPad(connected.app, name));
 
@@ -406,7 +403,7 @@ const PadBody = (props: {
       await list.reload();
       // A deletion event can remove the focused Delete button before its reply closes the Drawer.
       focus(() => { if (document.activeElement === document.body) close?.focus({ preventScroll: true }); });
-      props.close(source);
+      props.surface.close(source);
       queueMicrotask(() => connected.drafts.undo.handoff(`pad:${destination.object}`, historyRegion(document.activeElement)));
       await keepRegionFocus(list.reload, ".pad-name");
     });
@@ -501,9 +498,8 @@ const PadBody = (props: {
     <PadHead
       reading={reading()} deleted={deleted()} changes={changes}
       deleteBlocked={connected.drafts.undo.pending() || connected.drafts.undo.uncertain()}
-      onExport={() => void exportToFile()} onDelete={() => { actionFailure.clear(); void remove("key"); }} onEdit={edit} onDone={() => done()}
-      above={props.above} below={props.below}
-      heading={<Show when={reading()} fallback={<PadTitle name={name} incarnation={destination.object} onRenamed={props.onRenamed} locked={deleted()} reload={list.reload} returnFocus={() => editor?.focus()} fail={message => { if (message === null) actionFailure.clear(); else actionFailure.show(message); }} />}><PadReadName name={name} /></Show>}
+      onExport={() => void exportToFile()} onDelete={() => { actionFailure.clear(); void remove("key"); }} onEdit={edit} onDone={() => done()} above={props.above} below={props.below}
+      heading={<Show when={reading()} fallback={<PadTitle name={name} incarnation={destination.object} onRenamed={props.surface.reopen} locked={deleted()} reload={list.reload} returnFocus={() => editor?.focus()} fail={message => { if (message === null) actionFailure.clear(); else actionFailure.show(message); }} />}><PadReadName name={name} /></Show>}
     />
   );
 
@@ -540,18 +536,14 @@ export const PadDrawer = (props: {
   onFailureCleared?: (() => void) | undefined;
   /** Successful pad.write reply for the captured original incarnation, even after closure; never an event echo or read recovery. */
   onAcknowledged?: ((incarnation: Pad["incarnation"], saved: Pad) => void) | undefined;
-  above?: JSX.Element;
-  below?: JSX.Element;
-  /** The surface the Pad sits in (the Drawer unless given): its leaving and its reopening on a new name. */
-  surface?: { close: (source: ActivationSource) => void; reopen: (name: string) => void };
+  above?: JSX.Element; below?: JSX.Element;
+  surface?: Surface;
 }) => {
   const connected = useConnectedProject();
   const initialFocus = captureFocus();
 
   const surface = untrack(() => props.surface) ?? {
-    close: (source: ActivationSource) => connected.drawer.close(source),
-    reopen: (name: string) => connected.drawer.open(() => <PadDrawer name={name} pads={props.pads} onLateFailure={props.onLateFailure} onFailureCleared={props.onFailureCleared} onAcknowledged={props.onAcknowledged} />, "key", { kind: "pad", project: connected.project.path }),
-  };
+    close: (source: ActivationSource) => connected.drawer.close(source), reopen: (name: string) => connected.drawer.open(() => <PadDrawer name={name} pads={props.pads} onLateFailure={props.onLateFailure} onFailureCleared={props.onFailureCleared} onAcknowledged={props.onAcknowledged} />, "key", { kind: "pad", project: connected.project.path }) };
 
   // U7499b: the Pad is read when the Drawer opens on it and when it leaves it, and it keeps its place on the Pads tab meanwhile.
   const padRead = usePadRead();
@@ -590,8 +582,7 @@ export const PadDrawer = (props: {
             padRead.record(saved);
             props.onAcknowledged?.(incarnation, saved);
           }}
-          onRenamed={surface.reopen}
-          above={props.above} below={props.below} close={surface.close}
+          above={props.above} below={props.below} surface={surface}
         />
       )}
     </OpenItem>

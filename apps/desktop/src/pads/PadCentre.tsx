@@ -7,7 +7,7 @@ import { useConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
 import { PadDrawer } from "./PadDrawer";
 import { usePadList } from "./padList";
-import type { PadCentreOpen } from "./padCentre";
+import type { PadCentreOpen } from "../drawer/padCentreState";
 import "./centre.css";
 
 const needChip = (need: PadNeed | undefined) => need ? need.kind === "pick" ? copy.needPick : copy.needRead : copy.needDone;

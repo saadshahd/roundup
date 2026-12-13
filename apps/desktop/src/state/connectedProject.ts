@@ -16,7 +16,7 @@ import type { Events } from "../app/events";
 import type { AppSeam, DaemonExit, Project } from "../app/seam";
 import { createDrawer } from "../drawer/drawer";
 import type { DrawerState } from "../drawer/drawer";
-import { createPadCentre, type PadCentreState } from "../pads/padCentre";
+import { createPadCentre, type PadCentreState } from "../drawer/padCentreState";
 import { createWorktreeState } from "./worktrees";
 import { createChangePlaces } from "./changePlaces";
 import { createLinkSets } from "./linkSets";
