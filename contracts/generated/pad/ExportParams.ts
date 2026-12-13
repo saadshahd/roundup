@@ -4,8 +4,6 @@ import type * as pad$ExportImage from "./ExportImage";
 export type ExportParams = {
 	name: string,
 	path: string,
-	/**  Written to `path` in place of the Pad's text. */
 	text?: string,
-	/**  Each written to the folder named by `path` without its `.md` suffix, created only when this is non-empty. */
 	images?: pad$ExportImage.ExportImage[],
 };

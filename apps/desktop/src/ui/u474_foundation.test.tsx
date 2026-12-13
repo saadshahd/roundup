@@ -22,10 +22,8 @@ import { agent, door } from "../testing/nodes";
 
 afterEach(cleanup);
 
-// U7650a: these tests open a name more than once, so every name shows.
 beforeEach(async () => { await saveAppSettings({ iconNames: "always" }); });
 
-// u474_icon_button_requires_a_name: tsc checks both sides without mounting invalid UI.
 const u474_icon_button_requires_a_name = () => {
   const named = <IconButton aria-label="Close Project">×</IconButton>;
   // @ts-expect-error An icon alone is not an accessible name.
@@ -36,14 +34,6 @@ const u474_icon_button_requires_a_name = () => {
 
 void u474_icon_button_requires_a_name;
 
-// Exhaustive source audit: all other raw callers paint words, names or counts.
-// Compact Rail actions and single-count Project edges can paint marks alone,
-// so they remain explicitly inventoried even when a seed paints their labels.
-// Stable name keys let each lane remove callers without editing this inventory.
-// PadRichEditor.tsx mounts CrepeBuilder: every Milkdown-generated toolbar/link
-// button is also owned by cancelled #1988; it produces no source JSX button.
-// drawingBlock.ts mounts Excalidraw inside a rich Pad: its generated canvas
-// toolbar, menus and action buttons likewise belong to cancelled #1988.
 const rawIconOwners = new Map([
   ["drawer/DrawerHost.tsx:{copy.close}", "#1997 close Drawer"],
   ["header/ProjectTab.tsx:{copy.closeProject(props.tab.name)}", "#1605 close Project"],
@@ -101,12 +91,10 @@ it.each([["icon", "hover"], ["icon", "focus"], ["tip", "hover"], ["tip", "focus"
   expect(tip.querySelector("kbd")).toBeNull();
   expect(button.getAttribute("aria-describedby")).toBe(tip.id);
 
-  // ui-sdk keeps a tooltip open while the pointer is inside the area spanning trigger and tooltip: leave far outside it.
   if (input === "hover") fireEvent.pointerLeave(button, { pointerType: "mouse", clientX: 900, clientY: 900 });
   else button.blur();
 
   await waitFor(() => expect(screen.queryByRole("tooltip")).toBeNull());
-  // The closed tooltip stays mounted hidden, and its trigger keeps naming it.
   expect(button.getAttribute("aria-describedby")).toBe(tip.id);
 });
 
@@ -141,13 +129,11 @@ it("u5247_a_rebound_key_shows_everywhere", async () => {
   expect(chips()).toBe(CHORDS["todo.capture"].keys);
 });
 
-// U5247a: each owner mounts for real; the button's attribute names the press, and that press must do what a click does.
 const mountOwners = async () => {
   await import("../todos/Todos");
   const app = createFakeApp();
 
   app.opened.project = { name: "p", path: "/p" };
-  // U7499b: an empty read record, so the fake Daemon's Pads are unread and list above the folds.
   padReadStorage("/p").write({});
   app.handlers["rail.tree"] = () => [door("w", "idle", "idle", { name: "lead" }), agent("a", "idle", "x", { parent: "w" })];
   app.handlers["agent.spawn"] = () => agent("b", "idle", "x", { parent: "w" });
@@ -186,7 +172,6 @@ it.each(owners)("u5247a_every_named_icon_button_key_runs_its_action: %s", async 
 
   const run = async (how: "click" | "press") => {
     cleanup();
-    // Each comparison owns a fresh adapter; pending saves from the prior mount cannot repopulate it.
     useBrowserStorage(localStorage);
     localStorage.clear();
     const app = await mountOwners();

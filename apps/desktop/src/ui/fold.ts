@@ -2,25 +2,20 @@ import { animate as motionAnimate, animateLayout as motionLayout } from "motion"
 import { durationMs, easingOutCurve } from "./reorderMotion";
 import { createRoot, createEffect, type Accessor } from "solid-js";
 
-/** Every fold control in the App: the tree's branches and indicators, the collapsible triggers, and the Rail's chevrons and section heads. */
 const folds = '[data-slot="tree-item"][data-branch], [data-slot="tree-indicator"], [data-slot="collapsible-trigger"], [data-group-toggle], .rail-chevron, .rail-group-chevron, .section-head, [data-fold]';
 
-/** What slides when a fold changes the layout above it; nesting is handled by the projection tree. */
 const movers = '[role="treeitem"], .rail-row, .todo-row, .pad-fold';
 
-/** What arrives through opacity. */
 const bodies = '[data-slot="tree-group"], [data-slot="collapsible-panel"], .shelf-group-body, .todo-group-body, .todo-group-content, .pad-fold-list';
 
 const tag = "data-layout";
 
-/** Set on the scope for a pointer fold's projection; the chevron turns by CSS only under it, so a key fold or a data change snaps (M1). */
 const turning = "data-fold-motion";
 
 type Session = { scope: Element };
 
 type Leaving = { body: HTMLElement; parent: Element; next: Node | null; rect: DOMRect };
 
-/** The slice of `motion` the folds use; tests pass a counting double. */
 export type FoldEngine = {
   animate: (element: Element, keyframes: Record<string, string[] | number[]>, options: { duration: number; ease?: Ease }) => { cancel: () => void } | void;
   animateLayout: (scope: Element, update: () => Promise<void>, options: { duration: number; ease: Ease }) => Promise<{ finished: Promise<void> }>;
@@ -28,7 +23,6 @@ export type FoldEngine = {
 
 type Ease = [number, number, number, number];
 
-/** The real `motion` engine, as the folds and a renamed row's slide use it. */
 export const motion: FoldEngine = {
   animate: (element, keyframes, options) => motionAnimate(element, keyframes, options),
   animateLayout: async (scope, update, options) => {
@@ -46,9 +40,6 @@ const scrollRegion = (from: Element): Element => {
   return from.closest('[role="tree"], section') ?? from.ownerDocument.body;
 };
 
-/**
- * One fold helper (U6398a-d): a pointer press on any fold control commits the final layout once and Motion projects the rows below from where they were drawn (M5, M11); arriving rows fade in and unmounted ones fade out. A key press (`detail` 0) folds at once (M1); reduced motion fades the arriving rows only (M10). A press while a projection runs retargets that projection from where the rows are drawn (U6398b).
- */
 export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate, animateLayout }: FoldEngine = motion): () => void {
   return createRoot(dispose => {
     let seconds = 0;
@@ -62,7 +53,6 @@ export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate,
       ease = easingOutCurve(doc.documentElement);
     });
 
-    /** Resolves once the press's own handler has changed the DOM, before the next paint: true when it changed something, false when nothing did. */
     const settled = (scope: Element) => new Promise<boolean>(resolve => {
       const watch = new MutationObserver(() => { watch.disconnect(); queueMicrotask(() => queueMicrotask(() => resolve(true))); });
       watch.observe(scope, { subtree: true, childList: true, attributes: true });
@@ -75,7 +65,6 @@ export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate,
       for (const row of scope.querySelectorAll(`[${tag}]`)) row.removeAttribute(tag);
     };
 
-    /** A body the fold unmounted, or hid, is shown again where it was, out of flow and inert, and fades out through opacity; the rows below have already been projected past it. */
     const leave = (body: HTMLElement, parent: Element, next: Node | null, rect: DOMRect) => {
       const unmounted = !body.isConnected;
 
@@ -92,7 +81,6 @@ export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate,
       const fading = animate(body, { opacity: [1, 0] }, { duration: seconds, ease });
 
       setTimeout(() => {
-        // Drop the animation first: its end would otherwise write opacity 0 after the styles below are cleared.
         fading?.cancel();
 
         if (unmounted) return body.remove();
@@ -136,7 +124,6 @@ export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate,
       const before: Leaving[] = [...known].flatMap(body => body.parentElement ? [{ body, parent: body.parentElement, next: body.nextSibling, rect: body.getBoundingClientRect() }] : []);
       const pressed = control.getBoundingClientRect().top;
 
-      /** The scroll offset follows the pressed row, so the browser's clamp never moves it under the pointer. */
       const hold = () => {
         if (!control.isConnected || scope === doc.body) return;
         const drift = control.getBoundingClientRect().top - pressed;
@@ -161,7 +148,6 @@ export function foldMotion(doc: Document, reduced: Accessor<boolean>, { animate,
 
         for (const { body, parent, next, rect } of before) {
           if (body.isConnected && !body.hidden && body.hasAttribute("data-closed")) {
-            // A closed body is hidden or unmounted a frame after its state flips; show it again in the same tick.
             const watch = new MutationObserver(() => { if (body.hidden || !body.isConnected) { watch.disconnect(); leave(body, parent, next, rect); } });
             watch.observe(body, { attributes: true, attributeFilter: ["hidden"] });
             watch.observe(parent, { childList: true });

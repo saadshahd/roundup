@@ -1,6 +1,5 @@
 import { onSettled } from "solid-js";
 
-/** The nearest ancestor whose overflow-y scrolls, whether or not it overflows yet. */
 export const scrollingParent = (element: Element): HTMLElement | null => {
   for (let node = element.parentElement; node; node = node.parentElement) if (/auto|scroll/.test(getComputedStyle(node).overflowY)) return node;
 
@@ -21,17 +20,14 @@ const firstVisible = (scroller: Element): { row: Element; offset: number } | nul
   return row === scroller ? null : { row, offset: row.getBoundingClientRect().top - top };
 };
 
-/** U8890a: after rows change above the first visible row, `scrollTop` takes the drift, so that row keeps its offset. WebKit does not anchor natively. At `scrollTop` 0 nothing moves, so a new first row shows. `host` is watched; `scroller` names the element that scrolls it, `host` itself unless it is resolved later. Returns the stop function. */
 export const holdPlace = (host: Element, scroller: () => Element | null = () => host): (() => void) => {
   let anchor: ReturnType<typeof firstVisible> = null;
-  // Reading `scrollTop` forces layout, and a change at the top moves nothing, so a settle reads it only once the scroller sat below its top at the last record; a scroll records again.
   let scrolled = false;
   let recorded: Element | null = null;
 
   const record = () => {
     const element = scroller();
 
-    // A scroller outside the host sends no scroll event through the host's capture listener.
     if (element !== recorded) {
       if (recorded && !host.contains(recorded)) recorded.removeEventListener("scroll", record);
 

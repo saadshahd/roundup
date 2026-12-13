@@ -14,8 +14,7 @@ const triggerProps = (rest: JSX.ButtonHTMLAttributes<HTMLButtonElement>, chord: 
   return merged as TriggerProps;
 };
 
-export const IconButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & { "aria-label": string; action?: ChordName | undefined; /** A key the registry names outside `CHORDS`. */ chord?: Chord | undefined; /** U7413a: the role of a universal icon, which shows no name tooltip. */ icon?: UniversalIcon | undefined; tooltip?: string | undefined; /** The name shows elsewhere (a peek, a visible label), so no tooltip. */ bare?: true }) => {
-  // The icon is the button's own child, not a spread prop: a spread re-reads every prop when one changes (the chord on focus), and a re-made icon between pointer down and up drops the click.
+export const IconButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "aria-label"> & { "aria-label": string; action?: ChordName | undefined; chord?: Chord | undefined; icon?: UniversalIcon | undefined; tooltip?: string | undefined; bare?: true }) => {
   const rest = omit(props, "class", "onClick", "action", "chord", "icon", "tooltip", "bare", "children");
 
   const click: JSX.EventHandler<HTMLButtonElement, MouseEvent> = (event) => {
@@ -40,7 +39,6 @@ export const IconButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElemen
 
   const barePlain = merge({ type: "button" as const }, rest, { onClick: click });
 
-  // Tip: Escape belongs to the surrounding App surface; blur and pointer leave dismiss the name.
   return <Show when={!props.bare} fallback={<button {...barePlain} data-button="icon" class={`word ${props.class ?? ""}`}>{props.children}</button>}><Tip kind="fixed" name={props["aria-label"]} text={name()} chord={chord()} disabled={name() === undefined && !chord()}>
     {(trigger) => {
       const merged = triggerProps(rest, chord, click);
@@ -50,6 +48,5 @@ export const IconButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElemen
   </Tip></Show>;
 };
 
-/** The App's return control retains its caller's navigation and focus ownership. */
 export const ExitButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "aria-label" | "children">) =>
   <IconButton {...props} icon="close" aria-label={copy.close}><Icon name="x" /></IconButton>;

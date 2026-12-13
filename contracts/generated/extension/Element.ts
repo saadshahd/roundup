@@ -10,38 +10,4 @@ import type * as extension$SentencePart from "./SentencePart";
 import type * as extension$Settling from "./Settling";
 import type * as extension$Shade from "./Shade";
 import type * as extension$Tone from "./Tone";
-/**
- *  One element of a `Panel`: plain text only, no markup, link or image. Children name other
- *  elements by id.
- */
-export type Element = { kind: "stack"; children: string[] } | { kind: "heading"; text: string; 
-/**  EP24: the line's ink; with one, the heading is drawn as the panel's first line. */
-tone?: extension$Shade.Shade | null } | { kind: "text"; text: string } | { kind: "row"; title: string; since?: string | null; chip?: string | null; children: string[] } | { kind: "chip"; text: string; tone: extension$Tone.Tone } | { kind: "button"; label: string; action: extension$PanelAction.PanelAction; icon?: extension$Icon.Icon | null } | { kind: "input"; label: string; name: string } | 
-/**  EPC8068a: one wait of the list; its children are the open wait's detail. */
-{ kind: "wait-row"; icon: extension$Icon.Icon; title: string; children: string[]; selected?: boolean | null; 
-/**  EP24: the id of a `chip` drawn at the row's end. */
-chip?: string | null; 
-/**  EP24: how the row's icon reads. */
-tone?: extension$Tone.Tone | null } | 
-/**  EP24: a line of parts, each plain text or a link that chooses a `wait-row`. */
-{ kind: "sentence"; parts: extension$SentencePart.SentencePart[] } | 
-/**  EPC8068a: the steps of a run, where it stands and which passed. */
-{ kind: "step-track"; steps: string[]; at: number; passed: number[]; 
-/**  HU105: what pressing each step does, by step; a step with none is not pressed. */
-actions?: (extension$PanelAction.PanelAction | null)[]; tone?: extension$Shade.Shade | null; label: string } | 
-/**  EP25: a state machine drawn whole, the path a run took lit, and the one state it is in; the App lays it out. */
-{ kind: "statechart"; states: extension$ChartState.ChartState[]; arrows: extension$ChartArrow.ChartArrow[]; current?: string | null; tone?: extension$ChartTone.ChartTone | null } | 
-/**  EPC8068a: the one question of a wait and, optionally, why it is asked. */
-{ kind: "decision-head"; question: string; reason?: string | null } | 
-/**  EPC8068a: one fact of a wait. */
-{ kind: "fact-row"; icon: extension$Icon.Icon; label: string; glyph: extension$Glyph.Glyph; value: string; mono: boolean; note?: string | null; tone?: extension$Shade.Shade | null } | 
-/**  EPC8068a: a short value with a tone. */
-{ kind: "value-chip"; text: string; tone: extension$Shade.Shade } | 
-/**  EPC8068a: one choice, picked or settled by a run, and the option it beat. */
-{ kind: "choice-row"; title: string; pick?: string | null; run?: extension$Settling.Settling | null; beat?: string | null } | 
-/**  EPC8068a: an error's first line, how many lines are hidden and the full text. */
-{ kind: "error-excerpt"; first: string; hidden: number; full: string } | 
-/**  EPC8068a: the buttons of a wait; `default` names the filled one among the children. */
-{ kind: "action-bar"; default: string; children: string[] } | 
-/**  EPC8068a: the runs behind one fold. */
-{ kind: "history-fold"; summary: string; outcomes: extension$Glyph.Glyph[]; recent: string[]; earlier: number };
+export type Element = { kind: "stack"; children: string[] } | { kind: "heading"; text: string; tone?: extension$Shade.Shade | null } | { kind: "text"; text: string } | { kind: "row"; title: string; since?: string | null; chip?: string | null; children: string[] } | { kind: "chip"; text: string; tone: extension$Tone.Tone } | { kind: "button"; label: string; action: extension$PanelAction.PanelAction; icon?: extension$Icon.Icon | null } | { kind: "input"; label: string; name: string } | { kind: "wait-row"; icon: extension$Icon.Icon; title: string; children: string[]; selected?: boolean | null; chip?: string | null; tone?: extension$Tone.Tone | null } | { kind: "sentence"; parts: extension$SentencePart.SentencePart[] } | { kind: "step-track"; steps: string[]; at: number; passed: number[]; actions?: (extension$PanelAction.PanelAction | null)[]; tone?: extension$Shade.Shade | null; label: string } | { kind: "statechart"; states: extension$ChartState.ChartState[]; arrows: extension$ChartArrow.ChartArrow[]; current?: string | null; tone?: extension$ChartTone.ChartTone | null } | { kind: "decision-head"; question: string; reason?: string | null } | { kind: "fact-row"; icon: extension$Icon.Icon; label: string; glyph: extension$Glyph.Glyph; value: string; mono: boolean; note?: string | null; tone?: extension$Shade.Shade | null } | { kind: "value-chip"; text: string; tone: extension$Shade.Shade } | { kind: "choice-row"; title: string; pick?: string | null; run?: extension$Settling.Settling | null; beat?: string | null } | { kind: "error-excerpt"; first: string; hidden: number; full: string } | { kind: "action-bar"; default: string; children: string[] } | { kind: "history-fold"; summary: string; outcomes: extension$Glyph.Glyph[]; recent: string[]; earlier: number };

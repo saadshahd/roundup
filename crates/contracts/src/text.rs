@@ -1,5 +1,3 @@
-//! A bounded string that refuses at parse: the bound belongs to the type that parses the field.
-
 use std::fmt;
 use std::ops::Deref;
 
@@ -7,21 +5,15 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-/// Refuse a string with no non-whitespace character.
 pub const TRIMMED: u8 = 0;
-/// Refuse only the empty string.
 pub const NONEMPTY: u8 = 1;
-/// Refuse neither; only the length bound holds.
 pub const BLANK: u8 = 2;
 
-/// A string of at most `MAX` bytes; `RULE` (`TRIMMED`, `NONEMPTY` or `BLANK`) says which blank
-/// strings it refuses. It is a `string` on the wire and in the generated TypeScript.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct Text<const MAX: usize, const RULE: u8 = TRIMMED>(String);
 
 impl<const MAX: usize, const RULE: u8> Text<MAX, RULE> {
-    /// The text, or the refusal the wire reports as INVALID_PARAMS.
     pub fn new(text: impl Into<String>) -> Result<Self, crate::Error> {
         let text = text.into();
         let blank = match RULE {
@@ -117,7 +109,6 @@ impl<const MAX: usize, const RULE: u8> JsonSchema for Text<MAX, RULE> {
 mod tests {
     use super::*;
 
-    /// C5459c: each bound refuses blank and N+1 bytes at parse and accepts N.
     #[test]
     fn c5459c_each_bound_refuses_blank_and_over_n_and_accepts_n() {
         fn probe<const MAX: usize, const RULE: u8>(blank_refused: [bool; 2]) {

@@ -13,15 +13,11 @@ import { markRenamed, RenameShell } from "./RenameShell";
 
 const nameSchema = v.strictObject({ text: v.string(), base: v.string(), version: v.optional(v.nullable(v.string()), null) });
 
-/** A name edited in the place it reads (U7641a): one field for a Rail, Todo or Pad row, keeping its row and version through navigation and a refused save. */
 export const NameField = (props: {
   object: string;
   name: string;
-  /** The draft surface; Rail names keep their own. */
   surface?: string;
-  /** A Rail name takes no title class. */
   plain?: boolean;
-  /** The version a save expects, read once on opening; a name with none (a Rail name) saves at once. */
   version?: () => Promise<string | null>;
   commit: (text: string, base: string, version: string | null) => Promise<void>;
   close: (restore?: boolean) => void;
@@ -29,7 +25,6 @@ export const NameField = (props: {
 }) => {
   const { drafts, project } = useConnectedProject();
   let input: HTMLInputElement | undefined;
-  // The field is made for one row and the name it has now: it reads both once.
   const { object, current, surface, read, commit } = untrack(() => ({ object: props.object, current: props.name, surface: props.surface ?? "row-name", read: props.version, commit: props.commit }));
   const destination = { surface, object, recipient: null };
   drafts.validate(surface, nameSchema);
@@ -53,7 +48,6 @@ export const NameField = (props: {
 
   const conflict = () => props.name !== base;
 
-  // The check shows exactly when Enter would send (U8132a).
   const changed = () => {
     const value = text().trim();
 
@@ -72,14 +66,12 @@ export const NameField = (props: {
     const value = text().trim();
 
     if (value === "") return props.close();
-    // Enter is the owner's own send, so a recovered name goes too.
     draft.save();
     const expected = version();
     const sent = await draft.send(() => applying(() => commit(value, base, expected)));
 
     if (sent.kind === "refused") props.fail(plainFailure(sent.error));
     else if (sent.kind === "applied" && draft.draft()?.status !== "draft") {
-      // The name is acknowledged: a surface that follows the rename may already have drawn another field in its place.
       markRenamed(object);
 
       if (field.isConnected) { props.fail(null); props.close(); }
@@ -113,7 +105,6 @@ export const NameField = (props: {
       input = field;
       setTyping(field);
 
-      // The opening is the user's focus choice; a newer choice made before the frame runs outranks it.
       captureFocus(true);
       queueFocus(() => {
         if (!field.isConnected) return;

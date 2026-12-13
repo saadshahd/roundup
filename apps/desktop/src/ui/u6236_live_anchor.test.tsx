@@ -7,13 +7,10 @@ import { mountTodos, todo } from "../todos/testHarness";
 
 afterEach(() => { Reflect.deleteProperty(HTMLElement.prototype, "checkVisibility"); Reflect.deleteProperty(HTMLElement.prototype, "getClientRects"); cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
-/** A browser gives a live node its box and a detached node zero. */
 const browserBoxes = () => {
   const read: Element[] = [];
 
-  // jsdom has no layout; a browser reports a connected element with a box as visible.
   Object.defineProperty(HTMLElement.prototype, "checkVisibility", { configurable: true, value() { return this.isConnected; } });
-  // ui-sdk positions only an anchor that has client rects, as a browser gives a connected node.
   Object.defineProperty(HTMLElement.prototype, "getClientRects", { configurable: true, value(this: HTMLElement) { return this.isConnected ? [new DOMRect(100, 100, 40, 40)] : []; } });
 
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
@@ -26,7 +23,6 @@ const browserBoxes = () => {
 };
 
 it("u6236a_replaced_trigger_keeps_the_tooltip_on_its_trigger", async () => {
-  // Solid 2 schedules its flush on queueMicrotask: a faked one dropped at useRealTimers strands every later render.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
   const read = browserBoxes();
   const [generation, setGeneration] = createSignal<number | null>(1);

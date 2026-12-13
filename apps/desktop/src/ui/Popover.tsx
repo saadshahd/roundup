@@ -17,7 +17,6 @@ type RootProps = Omit<PopoverProps, "open" | "defaultOpen" | "onOpenChange"> & {
   initialFocus?: Permission | undefined;
   initialFocusEl?: (() => HTMLElement | null | undefined) | undefined;
   finalFocusEl?: (() => HTMLElement | null | undefined) | undefined;
-  /** Whether a press or focus outside closes the popover. */
   closeOnInteractOutside?: boolean | undefined;
 };
 
@@ -31,7 +30,6 @@ const inside = () => {
   return owner;
 };
 
-/** A popover that never takes the keyboard on opening and closes on Escape, outside interaction or a modal opening. */
 export const Popover = {
   initialFocus: () => useContext(Owner)?.initialFocus(),
   dismiss: () => useContext(Owner)?.close,
@@ -75,7 +73,6 @@ export const Popover = {
     const owner = inside();
     const rest = omit(props, "class", "initialFocus", "finalFocus", "aria-label", "children");
 
-    // ui-sdk names a popover by its title, else by its trigger; an `aria-label` becomes a hidden title so it names the popover.
     return <PopoverContent {...rest} initialFocus={owner.initialTarget} finalFocus={owner.finalFocus()} class={["app-popover", props.class]}>
       <Show when={props["aria-label"]}>{label => <PopoverTitle hidden>{label()}</PopoverTitle>}</Show>
       {props.children}

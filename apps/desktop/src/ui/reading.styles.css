@@ -1,4 +1,3 @@
-/* U4698b: the reading style Pad and Todo bodies share: one column at the reading-width Token, one left edge for title, toolbar and body. */
 .reading {
   font-size: var(--text-title);
   box-sizing: border-box;
@@ -12,7 +11,6 @@
   padding-inline: var(--reading-gutter);
 }
 
-/* U7310h: each block, title and comment takes its direction from its first strong character. */
 .reading :is(p, li, h1, h2, h3, h4, h5, h6, th, td, blockquote),
 .pad-head-name, .todo-detail-title :is([data-slot="editable-preview"], [data-slot="editable-input"]), .todo-title-fallback, .todo-comment-body, .todo-comment-field {
   unicode-bidi: plaintext;
@@ -108,10 +106,8 @@
   background: var(--sunken);
 }
 
-/* PV3: a cell's text sits 8 px from its top and bottom edge; the paragraph gap belongs between blocks, not inside a cell. */
 :is(th, td) :is(p, ul, ol) { margin-block: 0; }
 
-/* The minimised Drawer uses its available width with the smaller gutter. */
 .drawer:not([data-maximised="true"]) {
   --reading-gutter: var(--space-4);
 }
@@ -123,28 +119,23 @@
 [data-pad-color="amber"] { color: var(--pad-amber); }
 .reading mark { color: var(--pad-highlight-ink); background: var(--pad-highlight); }
 
-/* Either nesting order retains the authored colour with readable ink on highlight. */
 mark[data-pad-color="blue"], mark [data-pad-color="blue"], [data-pad-color="blue"] mark { color: var(--blue-12); }
 mark[data-pad-color="green"], mark [data-pad-color="green"], [data-pad-color="green"] mark { color: var(--green-12); }
 mark[data-pad-color="purple"], mark [data-pad-color="purple"], [data-pad-color="purple"] mark { color: var(--purple-12); }
 mark[data-pad-color="red"], mark [data-pad-color="red"], [data-pad-color="red"] mark { color: var(--red-12); }
 mark[data-pad-color="amber"], mark [data-pad-color="amber"], [data-pad-color="amber"] mark { color: var(--amber-12); }
-/* U7312c: a callout's text is ink; its tone colours only its label and its leading rule. */
 .reading [data-pad-callout="note"] { --pad-callout-tone: var(--pad-blue); }
 .reading [data-pad-callout="tip"] { --pad-callout-tone: var(--pad-green); }
 .reading [data-pad-callout="important"] { --pad-callout-tone: var(--pad-purple); }
 .reading [data-pad-callout="caution"] { --pad-callout-tone: var(--red); }
 .reading [data-pad-callout="warning"] { --pad-callout-tone: var(--pad-amber); }
-/* Every border is a hairline (D8) and the ground stays one colour (D5), so the tone's leading rule is a bar inside the box, as the resize edge draws its own. */
 .reading [data-pad-callout] { position: relative; color: var(--text); padding: var(--space-3); background: var(--sunken); border: var(--hairline-width) solid var(--hairline); border-radius: var(--radius-control); }
 .reading [data-pad-callout]::before { content: ""; position: absolute; inset-block: var(--space-2); inset-inline-start: 0; inline-size: var(--stroke-width); background-color: var(--pad-callout-tone); }
 .pad-callout-label { font-weight: 600; margin-block-end: var(--space-2); color: var(--pad-callout-tone); }
 
-/* U7312c: the For Agents fold sits last under a hairline, its summary 12/500 grey, in Pads, Todo bodies and comments. */
 details[data-pad-agents] { border-block-start: var(--hairline-width) solid var(--hairline); padding-block-start: var(--space-2); }
 details[data-pad-agents] summary { font-size: var(--text-small); font-weight: 500; color: var(--grey); cursor: pointer; }
 
-/* U5574: Pad documents only. The shared editor also serves Todo bodies. U7310a: the scroller spans the Drawer, so its scrollbar runs along the Drawer's edge; the document keeps the Pad's column. */
 .pad-body {
   font-size: var(--pad-text-body);
   width: 100%;
@@ -194,7 +185,6 @@ details[data-pad-agents] summary { font-size: var(--text-small); font-weight: 50
 .pad-body blockquote { padding-inline-start: var(--pad-gap-block); }
 .pad-body :first-child { margin-block-start: 0; }
 
-/* Empty editor nodes retain their native caret without reserving block space. */
 .pad-body [data-pad-empty] {
   margin-block: 0;
   height: 0;
@@ -202,10 +192,8 @@ details[data-pad-agents] summary { font-size: var(--text-small); font-weight: 50
   line-height: 0;
 }
 
-/* An absolute placeholder would paint over the next block after its host collapses. */
 .pad-body .crepe-placeholder::before {
   content: none;
 }
 
-/* Callout padding already supplies the final paragraph’s trailing space. */
 [data-pad-callout] :last-child { margin-block-end: 0; }

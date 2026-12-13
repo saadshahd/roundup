@@ -2,7 +2,6 @@
 
 import type * as Actor from "./Actor";
 import type * as Verb from "./Verb";
-/**  One logged read or write of a Todo, Pad or Agent order. `item` is `todo:<id>`, `pad:<name>` or `agent:<id>`. */
 export type Touch = {
 	actor: Actor.Actor,
 	verb: Verb.Verb,

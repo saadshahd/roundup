@@ -11,7 +11,6 @@ import type { Checks } from "../testing/checks";
 
 const exec = promisify(execFile);
 
-// Rendered acceptance evidence runs only when requested, never as another browser regression suite.
 it.skipIf(!captureDir("U3295b"))("u3295b_rendered_modal_dismissal_and_dialog_picker", async () => {
   const server = await appServer({ root: process.env.ROUNDUP_CAPTURE_ROOT ?? process.cwd() });
   const revision = process.env.ROUNDUP_CAPTURE_REVISION ?? (await exec("git", ["rev-parse", "HEAD"])).stdout.trim();
@@ -67,7 +66,6 @@ it.skipIf(!captureDir("U3295b"))("u3295b_rendered_modal_dismissal_and_dialog_pic
     await key("Escape", "Escape");
     await key("Escape", "Escape");
 
-    // The recorded dense Shelf supplies the real owner menu and New Workstream Dialog.
     await read("document.querySelector('.rail-row').click(); if(document.querySelector('#shelf-tab-todos')?.getAttribute('aria-expanded') !== 'true') document.querySelector('#shelf-tab-todos')?.click()");
     await wait("!!document.querySelector('.shelf')");
     await read("(() => { for (const b of document.querySelectorAll('[data-shelf-group] .shelf-group-control')) if (b.closest('[role=treeitem]')?.getAttribute('aria-expanded') === 'false') b.click(); })()");

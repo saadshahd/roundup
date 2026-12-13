@@ -1,4 +1,3 @@
-/* Zero specificity: only ui-sdk's own defaults give way, never a caller's rule. */
 :where([data-slot="collapsible-trigger"]) {
   display: revert;
   align-items: revert;

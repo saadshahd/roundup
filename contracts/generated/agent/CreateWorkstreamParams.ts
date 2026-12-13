@@ -3,10 +3,8 @@
 import type * as agent$Order from "./Order";
 import type * as agent$StartAttribution from "./StartAttribution";
 export type CreateWorkstreamParams = {
-	/**  A5765e: only the target user connection may supply source attribution. */
 	start_attribution?: agent$StartAttribution.StartAttribution,
 	name: string,
 	parent: string | null,
-	/**  O3: the Door's order. */
 	order?: agent$Order.Order,
 };
