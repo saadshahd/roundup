@@ -2,7 +2,6 @@ import { copy as sharedCopy } from "../sharedCopy";
 
 export const copy = {
   removePerson: (login: string) => `Remove @${login}`,
-  dateOf: new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }),
   signing: "Signing with your GitHub key",
   /** @prose */
   signedWith: (key: string) => `You signed with your GitHub key ${key}.`,
@@ -35,7 +34,7 @@ export const copy = {
   denying: "Denying…",
   shareTitle: "Share",
   /** @prose */
-  takesKnocksUntil: (date: string) => `Takes knocks until ${date}`,
+  takesKnocksUntil: (at: number) => `Takes knocks until ${new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`,
   people: "People",
   shareLink: "Share link",
   remove: sharedCopy.remove,
