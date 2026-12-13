@@ -15,8 +15,8 @@ it.each(["pointer", "Return"].flatMap(input => [false, true].map(present => ({ i
   await wait("!!document.querySelector('.pads-count-line')");
   await openPad("!!document.querySelector('.ProseMirror')");
   // U5631: the Pad-only action must survive a Todo → Pad return.
-  await browser("click", ".drawer .close");
-  await wait("!document.querySelector('.drawer .ProseMirror')");
+  await browser("click", ".pad-back");
+  await wait("!document.querySelector('.pad-centre .ProseMirror')");
   await browser("click", "#shelf-tab-todos");
   await wait("!!document.querySelector('[data-shelf-group=unassigned] .shelf-group-control')");
 
@@ -59,12 +59,12 @@ it.each(["pointer", "Return"].flatMap(input => [false, true].map(present => ({ i
     await writeFile(join(dir, `menu-${input}-${present}.checks.json`), JSON.stringify(await read("window.__checks()")));
   }
 
-  await browser("click", ".drawer .close");
-  await wait("!document.querySelector('.drawer .ProseMirror')");
+  await browser("click", ".pad-back");
+  await wait("!document.querySelector('.pad-centre .ProseMirror')");
   const saved = await read<string>("window.__fake.app.rpc('pad.read', {name:'pad-3'}).then(pad => pad.text)");
   expect(saved).toBe("Ready to review.\n\n<details>\n<summary>For Agents</summary>\n\n Agent evidence saved. \n\n</details>");
   await openPad("!!document.querySelector('details[data-pad-agents]')");
   expect(await read("document.querySelector('details[data-pad-agents]').open")).toBe(false);
-  await browser("click", ".drawer .close");
-  await wait("!document.querySelector('.drawer .ProseMirror')");
+  await browser("click", ".pad-back");
+  await wait("!document.querySelector('.pad-centre .ProseMirror')");
 });
