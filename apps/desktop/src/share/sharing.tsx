@@ -32,14 +32,16 @@ export const WriterLine = (props: { actor?: Actor | undefined }): JSX.Element =>
   return <Show when={sharing}>{shared => <span class="share-writer">{writerLine(actor(), { own: actor().kind !== "agent" && actor().id === shared().login })}</span>}</Show>;
 };
 
-export const SharedLines = (props: { actor?: Actor | undefined; key: string }): JSX.Element => {
+export const SharedFailure = (props: { key: string }): JSX.Element => {
   const sharing = useSharing();
 
-  return <Show when={sharing}>{shared => <>
-    <WriterLine actor={props.actor} />
-    <Show when={shared().kept(props.key)}>{text => <EditFailure app={shared().app} mac={shared().mac} text={text()} onCopyFailed={shared().onCopyFailed} />}</Show>
-  </>}</Show>;
+  return <Show when={sharing}>{shared => <Show when={shared().kept(props.key)}>{text => <EditFailure app={shared().app} mac={shared().mac} text={text()} onCopyFailed={shared().onCopyFailed} />}</Show>}</Show>;
 };
+
+export const SharedLines = (props: { actor?: Actor | undefined; key: string }): JSX.Element => <>
+  <WriterLine actor={props.actor} />
+  <SharedFailure key={props.key} />
+</>;
 
 export const written = <T, P extends EditParams>(sharing: Sharing | null, key: string, text: string, method: string, direct: (params: P) => Promise<T>, params: P): Promise<T> => sharing ? sharing.edit<T>(key, text, method, params) : direct(params);
 

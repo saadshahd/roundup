@@ -21,7 +21,7 @@ import { TickBox } from "./TickBox";
 import { RowButton } from "./RowButton";
 import { doesClearTodoFailure } from "../app/failureOf";
 import { kindOf } from "./todoView";
-import { SharedLines, useSharing, written } from "../share/sharing";
+import { SharedFailure, useSharing, WriterLine, written } from "../share/sharing";
 import { createRowReveal } from "../ui/rowReveal";
 
 const KIND_LABEL = { idle: copy.idle, blocked: copy.blocked, done: copy.done } as const;
@@ -162,7 +162,7 @@ export const OpenRow = (props: {
         <Show when={!editing()} fallback={<NameField object={`todo:${props.todo.id}`} name={props.todo.title}
           version={async () => String((await connected.app.rpc("todo.getHistory", { id: props.todo.id })).changes.at(-1)?.seq ?? 0)}
           commit={(text, _base, version) => titleWrite(untrack(() => props.todo.id), text, version, update => applied(() => written(sharing, `todo:${update.id}`, text, "todo.update", params => connected.app.rpc("todo.update", params), update)))}
-          close={closeName} fail={message => { setFailedAction(copy.rename); setFailure(message); }} />}>
+          close={closeName} fail={message => { if (sharing?.kept(`todo:${props.todo.id}`)) return; setFailedAction(copy.rename); setFailure(message); }} />}>
         <RowButton
           dragSurface
           hang={false}
@@ -195,7 +195,7 @@ export const OpenRow = (props: {
         <span class="row-controls">
           <Show when={props.groupComplete === undefined}><TickBox motion={props.motion === true} todo={props.todo} onToggle={toggle} /></Show>
         </span>
-        <Age updatedAt={props.todo.updated_at} /><SharedLines actor={props.todo.creator} key={`todo:${props.todo.id}`} />
+        <Age updatedAt={props.todo.updated_at} /><WriterLine actor={props.todo.creator} />
         <OpenButton name={props.todo.title} onOpen={() => props.onOpen(props.todo, "pointer")} />
       </div>
   );
@@ -241,6 +241,7 @@ export const OpenRow = (props: {
       }}
     >
       <Show when={props.nested}>{head}</Show>
+      <SharedFailure key={`todo:${props.todo.id}`} />
       {props.connections}
       <div class="todo-group-status">{props.groupProgress}</div>
     </ShelfRow>
