@@ -198,7 +198,6 @@ struct Fixture {
     rup: PathBuf,
     bin: PathBuf,
     data: PathBuf,
-    /// A Codex home with every hooked moo plugin installed, so a launch adds no moo hook.
     home: PathBuf,
 }
 
@@ -473,7 +472,6 @@ fn a9254b_launch_wires_user_prompt_submit_hook_and_attempt() {
     assert_eq!(env["ROUNDUP_ATTEMPT"], "9");
     assert!(!env.contains_key("CODEX_HOME"));
 
-    // Codex runs a hook only when its hash is trusted: the launch trusts exactly this one.
     let trust = argv
         .iter()
         .find(|arg| arg.starts_with("hooks.state="))
@@ -534,7 +532,6 @@ fn a9254b_codex_hook_reads_only_user_prompt_submit_and_cuts_extra_fields() {
             .is_none()
     );
 
-    // CA3: the recorded Signal still folds no Status or Kind change.
     let (mut adapter, _) = fold();
     adapter.observe(Observation::Program {
         status: status(Kind::Idle),
@@ -607,7 +604,6 @@ fn ca2_a_moo_plugin_installed_in_codex_gets_no_hook_from_roundup() {
         ["UserPromptSubmit"]
     );
     assert!(!fx.data.join("agents/7.codex").exists());
-    // One plugin installed, the others not: only that one's hooks are left out.
     std::fs::remove_dir_all(fx.home.join("plugins/cache/moo-md/hold")).unwrap();
     let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
     let hooks = hook_settings(&argv);
