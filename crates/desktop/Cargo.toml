@@ -15,7 +15,6 @@ idle-perf = ["native/idle-perf"]
 custom-protocol = ["tauri/custom-protocol"]
 
 [dependencies]
-base64.workspace = true
 contracts = { path = "../contracts" }
 dirs = "7"
 fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", rev = "c4c45d503ea115a839aae718d02f79e7c7f0f673" }
@@ -41,7 +40,6 @@ time = "0.3.55"
 which = "8.0.6"
 tokio = { workspace = true, features = ["process", "io-util"] }
 icns = { version = "0.5.0", default-features = false, features = ["pngio"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
 
 [[test]]
 name = "s2297a"
@@ -68,5 +66,5 @@ workspace = true
 tauri-plugin-deep-link = "=2.6.2"
 tauri-plugin-single-instance = { version = "=2.5.4", features = ["deep-link"] }
 mac-notification-sys = "=0.6.15"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSSound", "NSApplication", "NSWindow", "NSResponder", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSSound", "NSWorkspace"] }
 objc2-foundation = { version = "0.3", features = ["block2"] }

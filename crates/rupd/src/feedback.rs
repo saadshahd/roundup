@@ -1,7 +1,6 @@
 //! U7210c to U7210e (`scenarios/send-feedback.md`): the Daemon files the owner's feedback as an
 //! Issue with the owner's `gh`, and tells the dialog whether `gh` can.
 
-use base64::Engine;
 use contracts::ActorKind;
 use contracts::feedback::{Check, Draft, DraftOf, DraftParams, Filed, Gh, SendParams};
 use rpc::{RpcError, code};
@@ -10,10 +9,9 @@ use crate::github::gh;
 use crate::{Conn, Daemon};
 
 const REPO: &str = "saadshahd/roundup";
-/// The first `gh` whose `issue create` has `--attach`.
-const ATTACH_SINCE: semver::Version = semver::Version::new(2, 103, 0);
+/// FB11: how many of the newest Daemon log lines a report carries.
+const LOG_LINES: usize = 30;
 const TITLE_CHARS: usize = 70;
-const SHOT_ALT: &str = "The roundup window";
 
 /// U7210c: the first line of `text` that is not blank, trimmed and cut to 70 characters.
 fn title(text: &str) -> Option<String> {
@@ -27,13 +25,52 @@ fn title(text: &str) -> Option<String> {
     )
 }
 
-/// U7210d: whether the `gh --version` text names `gh` 2.103 or newer.
-fn attaches(version: &str) -> bool {
-    version
-        .split_whitespace()
-        .nth(2)
-        .and_then(|number| semver::Version::parse(number).ok())
-        .is_some_and(|number| number >= ATTACH_SINCE)
+/// FB11: `line` with each home folder (`/Users/<name>`, `/home/<name>`) shown as `~`.
+fn without_homes(line: &str) -> String {
+    let mut out = String::new();
+    let mut rest = line;
+    while let Some(at) = ["/Users/", "/home/"]
+        .iter()
+        .filter_map(|root| rest.find(root).map(|at| (at, root.len())))
+        .min()
+    {
+        let (start, root) = at;
+        out.push_str(rest.get(..start).unwrap_or_default());
+        out.push('~');
+        let after = rest.get(start + root..).unwrap_or_default();
+        rest = after
+            .find('/')
+            .and_then(|slash| after.get(slash..))
+            .unwrap_or_default();
+    }
+    out.push_str(rest);
+    out
+}
+
+/// FB11: `line` with the home folder as `~` and each token-shaped word masked.
+fn redacted(line: &str) -> String {
+    let mut mask_next = false;
+    without_homes(line)
+        .split(' ')
+        .map(|word| {
+            let secret = mask_next
+                || ["ghp_", "gho_", "ghs_", "ghu_", "ghr_", "github_pat_", "sk-"]
+                    .iter()
+                    .any(|prefix| word.starts_with(prefix))
+                || word.contains("token=")
+                || word.contains("TOKEN=");
+            mask_next = word.eq_ignore_ascii_case("bearer");
+            if secret { "[redacted]" } else { word }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// FB11: the last `LOG_LINES` lines of `log`, redacted.
+fn log_tail(log: &str) -> Vec<String> {
+    let mut tail: Vec<String> = log.lines().rev().take(LOG_LINES).map(redacted).collect();
+    tail.reverse();
+    tail
 }
 
 impl Daemon {
@@ -61,9 +98,27 @@ impl Daemon {
         };
         Ok(Check {
             gh: state,
-            attach: version.as_deref().is_some_and(attaches),
+            diagnostics: self.diagnostics(),
             herdr_core: self.machine_core.version().await,
         })
+    }
+
+    /// FB11: the Rail state and the recent log lines of this Daemon, as Markdown lines. The log names
+    /// Agents and Projects by id only (S8888d); redaction covers a path or token that slipped in.
+    fn diagnostics(&self) -> String {
+        let log = self
+            .data_dir
+            .ancestors()
+            .nth(2)
+            .map(|data| data.join(format!("{}.log", crate::daemon_log::LOG_FILE)))
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .unwrap_or_default();
+        let tail = log_tail(&log).join("\n");
+        format!(
+            "- Agents running: {}\n\nRecent rupd log:\n```text\n{}\n```\n",
+            self.agents.live_agents().len(),
+            if tail.is_empty() { "(no lines)" } else { &tail }
+        )
     }
 
     /// AF4: the comment on Issue `number`, or `None` when that Issue has closed since the draft.
@@ -141,31 +196,18 @@ impl Daemon {
         Self::owner_only(conn, "feedback.send")?;
         let title = title(&p.text)
             .ok_or_else(|| RpcError::new(code::INVALID_PARAMS, "text must not be blank"))?;
-        let body = format!("{}\n\n{}\n", p.text.trim_end(), p.versions.trim());
+        let body = format!(
+            "## What happened\n{}\n\n## Done when\nThe behaviour above no longer happens; a scenario and a test name it.\n\n## Diagnostics\n- {}\n{}\n",
+            p.text.trim_end(),
+            p.versions.trim(),
+            p.diagnostics.trim_end(),
+        );
         if let Some(number) = p.issue
             && let Some(filed) = self.comment_on_issue(number, &body).await?
         {
             return Ok(filed);
         }
-        let png = match p.shot.as_deref() {
-            Some(shot) if self.gh_version().await.as_deref().is_some_and(attaches) => Some(
-                base64::engine::general_purpose::STANDARD
-                    .decode(shot)
-                    .map_err(|_| RpcError::new(code::INVALID_PARAMS, "shot is not base64"))?,
-            ),
-            _ => None,
-        };
-        // Alive until `gh` has read the file.
-        let dir = tempfile::tempdir().map_err(RpcError::internal)?;
-        let attach = match png {
-            Some(png) => {
-                let path = dir.path().join("window.png");
-                std::fs::write(&path, png).map_err(RpcError::internal)?;
-                Some(format!("{}#{SHOT_ALT}", path.display()))
-            }
-            None => None,
-        };
-        let mut args = vec![
+        let args = [
             "issue",
             "create",
             "--repo",
@@ -175,9 +217,6 @@ impl Daemon {
             "--body-file",
             "-",
         ];
-        if let Some(attach) = &attach {
-            args.extend(["--attach", attach]);
-        }
         let out = gh(&self.project, &args, Some(&body)).await?;
         let url = out
             .lines()
@@ -206,7 +245,14 @@ mod tests {
     use serde_json::{Value, json};
 
     const VERSIONS: &str = "roundup 1.0 (abc123) · herdr-core 0.1.20 · macOS 26.1";
-    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+    const DIAGNOSTICS: &str = "- Agents running: 0\n\nRecent rupd log:\n```text\n(no lines)\n```\n";
+
+    /// The body `feedback.send` files for `text`, with this module's versions and diagnostics.
+    fn filed_body(text: &str) -> String {
+        format!(
+            "## What happened\n{text}\n\n## Done when\nThe behaviour above no longer happens; a scenario and a test name it.\n\n## Diagnostics\n- {VERSIONS}\n{DIAGNOSTICS}",
+        )
+    }
 
     struct Setup {
         bin: tempfile::TempDir,
@@ -221,8 +267,7 @@ mod tests {
             r#"case "$1" in
 --version) echo "gh version {version} (2026-11-05)";;
 auth) echo "Logged in";;
-*) for a in "$@"; do case "$a" in *window.png#*) cp "${{a%%#*}}" "$0.shot";; esac; done
-echo https://github.com/o/r/issues/7300;;
+*) echo https://github.com/o/r/issues/7300;;
 esac"#
         )
     }
@@ -270,12 +315,8 @@ esac"#
             .unwrap()
     }
 
-    fn send(text: &str, shot: bool) -> Value {
-        let mut p = json!({"text": text, "versions": VERSIONS});
-        if shot {
-            p["shot"] = json!("iVBORw0KGgo=");
-        }
-        p
+    fn send(text: &str) -> Value {
+        json!({"text": text, "versions": VERSIONS, "diagnostics": DIAGNOSTICS})
     }
 
     fn argv(s: &Setup) -> Vec<String> {
@@ -294,53 +335,60 @@ esac"#
     }
 
     #[tokio::test]
-    async fn u7210c_send_runs_one_issue_create_with_the_body_on_stdin_and_the_shot_attached() {
+    async fn u7210c_send_runs_one_issue_create_with_the_work_order_body_on_stdin() {
         let s = setup(&gh_of("2.103.3"));
-        let filed = call(&s.daemon, "feedback.send", send("the Rail jumps", true)).await;
+        let filed = call(&s.daemon, "feedback.send", send("the Rail jumps")).await;
         assert_eq!(
             filed,
             json!({"number": 7300, "url": "https://github.com/o/r/issues/7300"})
         );
         let creates = creates(&s);
         assert_eq!(creates.len(), 1);
-        assert!(creates[0].starts_with(
-            "issue create --repo saadshahd/roundup --title the Rail jumps --body-file - --attach "
-        ));
-        assert!(creates[0].ends_with("window.png#The roundup window"));
-        assert_eq!(std::fs::read(s.bin.path().join("gh.shot")).unwrap(), PNG);
+        assert_eq!(
+            creates[0],
+            "issue create --repo saadshahd/roundup --title the Rail jumps --body-file -"
+        );
         let stdin = std::fs::read_to_string(s.bin.path().join("gh.stdin")).unwrap();
-        assert_eq!(stdin, format!("the Rail jumps\n\n{VERSIONS}\n"));
+        assert_eq!(stdin, filed_body("the Rail jumps"));
     }
 
     #[tokio::test]
     async fn u7210c_the_title_is_the_first_line_cut_to_70_characters() {
         let s = setup(&gh_of("2.103.3"));
         let long = format!("\n  hello  \n{}", "x".repeat(80));
-        call(&s.daemon, "feedback.send", send(&long, false)).await;
+        call(&s.daemon, "feedback.send", send(&long)).await;
         let cut = format!("{}\nsecond", "y".repeat(80));
-        call(&s.daemon, "feedback.send", send(&cut, false)).await;
+        call(&s.daemon, "feedback.send", send(&cut)).await;
         let creates = creates(&s);
         assert!(creates[0].contains("--title hello --body-file -"));
         assert!(creates[1].contains(&format!("--title {} --body-file -", "y".repeat(70))));
-        let blank = call_as(
-            &s.daemon,
-            Actor::user(),
-            "feedback.send",
-            send(" \n ", false),
-        )
-        .await
-        .unwrap_err();
+        let blank = call_as(&s.daemon, Actor::user(), "feedback.send", send(" \n "))
+            .await
+            .unwrap_err();
         assert_eq!(blank.code, code::INVALID_PARAMS);
         assert_eq!(argv(&s).len(), 2, "a blank text runs no gh");
     }
 
     #[tokio::test]
-    async fn u7210c_no_shot_runs_no_attach() {
+    async fn fb11_the_filed_body_holds_the_diagnostics_and_the_log_is_redacted() {
         let s = setup(&gh_of("2.103.3"));
-        call(&s.daemon, "feedback.send", send("the Rail jumps", false)).await;
-        let argv = argv(&s);
-        assert_eq!(argv.len(), 1, "no shot asks gh nothing but the Issue");
-        assert!(!argv[0].contains("--attach"));
+        let log = "t INFO a one\nt INFO b /Users/dev/secret ghp_abc123 Bearer abc.def\n";
+        let root = s.daemon.data_dir.ancestors().nth(2).unwrap().to_owned();
+        std::fs::write(root.join("rupd.log"), log).unwrap();
+        let check = call(&s.daemon, "feedback.check", json!(null)).await;
+        let diagnostics = check["diagnostics"].as_str().unwrap();
+        assert!(diagnostics.starts_with("- Agents running: 0\n"));
+        assert!(
+            diagnostics.contains("t INFO a one\nt INFO b ~/secret [redacted] Bearer [redacted]\n")
+        );
+        assert!(!diagnostics.contains("ghp_abc123") && !diagnostics.contains("abc.def"));
+    }
+
+    #[test]
+    fn fb11_the_log_tail_keeps_only_the_newest_lines() {
+        let log: String = (0..100).map(|n| format!("line {n}\n")).collect();
+        let tail = log_tail(&log);
+        assert_eq!((tail.len(), tail[0].as_str()), (LOG_LINES, "line 70"));
     }
 
     #[tokio::test]
@@ -352,7 +400,7 @@ esac"#
             &s.daemon,
             Actor::user(),
             "feedback.send",
-            send("the Rail jumps", false),
+            send("the Rail jumps"),
         )
         .await
         .unwrap_err();
@@ -362,7 +410,7 @@ esac"#
     #[tokio::test]
     async fn u7210c_no_token_variable_is_set_or_read() {
         let s = setup(&format!("env > \"$0.env\"; {}", gh_of("2.103.3")));
-        call(&s.daemon, "feedback.send", send("the Rail jumps", false)).await;
+        call(&s.daemon, "feedback.send", send("the Rail jumps")).await;
         let env = std::fs::read_to_string(s.bin.path().join("gh.env")).unwrap();
         for name in ["GH_TOKEN", "GITHUB_TOKEN"] {
             let seen = env.lines().any(|l| l.starts_with(&format!("{name}=")));
@@ -385,7 +433,7 @@ esac"#
             parent: None,
         };
         for (method, params) in [
-            ("feedback.send", send("the Rail jumps", false)),
+            ("feedback.send", send("the Rail jumps")),
             ("feedback.check", json!(null)),
         ] {
             let err = call_as(&s.daemon, agent(), method, params)
@@ -397,38 +445,22 @@ esac"#
     }
 
     #[tokio::test]
-    async fn u7210d_an_older_gh_attaches_nothing() {
-        let s = setup(&gh_of("2.102.9"));
-        call(&s.daemon, "feedback.send", send("the Rail jumps", true)).await;
-        let creates = creates(&s);
-        assert_eq!(creates.len(), 1);
-        assert!(!creates[0].contains("--attach"));
-    }
-
-    #[tokio::test]
-    async fn u7210d_gh_2_103_attaches() {
-        let s = setup(&gh_of("2.103.0"));
-        call(&s.daemon, "feedback.send", send("the Rail jumps", true)).await;
-        assert!(creates(&s)[0].contains("--attach "));
-    }
-
-    #[tokio::test]
     async fn u7210e_check_names_a_missing_gh_a_signed_out_gh_and_a_ready_one() {
         let s = setup(&gh_of("2.103.3"));
         let ready = call(&s.daemon, "feedback.check", json!(null)).await;
-        assert_eq!(ready, json!({"gh": "ready", "attach": true}));
+        assert_eq!(ready["gh"], json!("ready"));
         assert_eq!(argv(&s), ["--version", "auth status"], "no token is read");
 
         let s = setup(
             r#"case "$1" in --version) echo "gh version 2.102.0";; *) echo 'You are not logged into any GitHub hosts.' >&2; exit 1;; esac"#,
         );
         let out = call(&s.daemon, "feedback.check", json!(null)).await;
-        assert_eq!(out, json!({"gh": "signed-out", "attach": false}));
+        assert_eq!(out["gh"], json!("signed-out"));
 
         let s = setup("exit 0");
         FAKE.with(|f| *f.borrow_mut() = Some("/nonexistent/gh".into()));
         let missing = call(&s.daemon, "feedback.check", json!(null)).await;
-        assert_eq!(missing, json!({"gh": "missing", "attach": false}));
+        assert_eq!(missing["gh"], json!("missing"));
     }
 
     fn agent_actor(id: &str) -> Actor {
@@ -532,7 +564,7 @@ esac"#
             &s.daemon,
             agent_actor(&id),
             "feedback.send",
-            send("the Rail jumps", false),
+            send("the Rail jumps"),
         )
         .await
         .unwrap_err();
@@ -606,7 +638,7 @@ esac"#
     }
 
     fn send_to(issue: u64) -> Value {
-        let mut p = send("terminal_open failed", false);
+        let mut p = send("terminal_open failed");
         p["issue"] = json!(issue);
         p
     }
@@ -625,7 +657,7 @@ esac"#
         );
         assert!(creates(&s).is_empty());
         let stdin = std::fs::read_to_string(s.bin.path().join("gh.stdin")).unwrap();
-        assert_eq!(stdin, format!("terminal_open failed\n\n{VERSIONS}\n"));
+        assert_eq!(stdin, filed_body("terminal_open failed"));
     }
 
     #[tokio::test]
@@ -640,12 +672,7 @@ esac"#
     #[tokio::test]
     async fn af4_send_without_an_issue_runs_one_issue_create() {
         let s = setup(&gh_viewing("OPEN"));
-        call(
-            &s.daemon,
-            "feedback.send",
-            send("terminal_open failed", false),
-        )
-        .await;
+        call(&s.daemon, "feedback.send", send("terminal_open failed")).await;
         assert_eq!(creates(&s).len(), 1);
         assert!(comments(&s).is_empty());
         assert_eq!(argv(&s).len(), 1, "no Issue is read without a number");

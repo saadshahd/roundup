@@ -73,7 +73,7 @@ const ALLOWED: &[(&str, &str)] = &[
 fn u8894a_file_and_process_commands_are_async() {
     let found = scan();
     for name in [
-        "feedback_capture",
+        "feedback_facts",
         "close_project",
         "recent_projects",
         "projects",
