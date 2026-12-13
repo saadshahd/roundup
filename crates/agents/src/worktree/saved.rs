@@ -233,7 +233,7 @@ impl Git {
     /// its saved work, else from its recorded branch, else fresh from the Base on the branch
     /// roundup makes. git's stale record of the gone folder is dropped first.
     pub fn make_again(&self, project: &Path, worktree: &Worktree) -> Result<(), RpcError> {
-        if self.keeps_folder(worktree) || worktree.path.try_exists().map_err(failed)? {
+        if self.never_removes(worktree) || worktree.path.try_exists().map_err(failed)? {
             return Ok(());
         }
         self.forget_gone(project, worktree)?;

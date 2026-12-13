@@ -351,7 +351,7 @@ impl Git {
         self.forked.load(std::sync::atomic::Ordering::Relaxed)
     }
 
-    pub(super) fn keeps_folder(&self, worktree: &Worktree) -> bool {
+    pub(super) fn never_removes(&self, worktree: &Worktree) -> bool {
         worktree.adopted || self.is_forked()
     }
 

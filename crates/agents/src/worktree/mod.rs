@@ -803,7 +803,7 @@ impl Git {
     /// folder holds or which branch it is on; a directory already gone is not an error, and only
     /// git's record of it is removed.
     pub fn discard(&self, project: &Path, worktree: &Worktree) -> Result<(), RpcError> {
-        if self.keeps_folder(worktree) || self.is_occupied(&worktree.path) {
+        if self.never_removes(worktree) || self.is_occupied(&worktree.path) {
             return Ok(());
         }
         if self.is_enrolled(&worktree.path) {

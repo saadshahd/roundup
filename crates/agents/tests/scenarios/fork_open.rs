@@ -216,7 +216,8 @@ async fn fop5978d_fork_never_provisions_in_the_live_project() {
     assert_eq!(snapshot(project.path()), before);
 }
 
-async fn stopped_forked_agent_in_a_live_worktree() -> (tempfile::TempDir, Folder, Fixture, PathBuf, String) {
+async fn stopped_forked_agent_in_a_live_worktree()
+-> (tempfile::TempDir, Folder, Fixture, PathBuf, String) {
     let project = tempfile::tempdir().unwrap();
     let (folder, f, tree) = fork_over(project.path());
     let id = spawn_in(&f, project.path()).await.unwrap().base.id;

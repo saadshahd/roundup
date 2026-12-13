@@ -29,7 +29,10 @@ impl Git {
             removed: false,
         };
         let result = (|| {
-            for worktree in worktrees.iter().filter(|worktree| !self.keeps_folder(worktree)) {
+            for worktree in worktrees
+                .iter()
+                .filter(|worktree| !self.never_removes(worktree))
+            {
                 let tip = self.made_tip(project, worktree)?;
                 // G2542d: an enrolled directory is never moved aside; only its branch goes.
                 if self.is_enrolled(&worktree.path) {
@@ -96,7 +99,7 @@ impl Git {
         discard: bool,
         saved: &AtomicBool,
     ) -> Result<Option<PathBuf>, RpcError> {
-        if self.keeps_folder(worktree) || self.is_occupied(&worktree.path) {
+        if self.never_removes(worktree) || self.is_occupied(&worktree.path) {
             return Ok(None);
         }
         saved.store(discard, Ordering::Relaxed);
@@ -146,7 +149,7 @@ impl Git {
     }
 
     pub fn remove_landed(&self, project: &Path, worktree: &Worktree) -> Result<(), RpcError> {
-        if self.keeps_folder(worktree) {
+        if self.never_removes(worktree) {
             return Ok(());
         }
         let expected = self.made_tip(project, worktree)?;
