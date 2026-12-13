@@ -180,6 +180,31 @@ fn q11_the_users_output_style_replaces_plain() {
 }
 
 #[test]
+fn lc28_claude_code_takes_the_terminals_scheme_unless_the_user_sets_a_theme() {
+    for theirs in [None, Some("dark")] {
+        let s = setup();
+        if let Some(theme) = theirs {
+            std::fs::write(
+                s.root.path().join("settings.json"),
+                format!(r#"{{"theme":"{theme}"}}"#),
+            )
+            .unwrap();
+        }
+        for role in [Role::Door, Role::Scout, Role::Agent] {
+            let argv = s
+                .launcher()
+                .prepare(folders(&s.dir), "7", "1", &s.cwd, None, role)
+                .unwrap();
+            let settings = read(Path::new(&argv[2]));
+            match theirs {
+                None => assert_eq!(settings["theme"], "auto", "{role:?}"),
+                Some(_) => assert!(settings.get("theme").is_none(), "{role:?}"),
+            }
+        }
+    }
+}
+
+#[test]
 fn q11_the_brief_has_no_output_style_copy() {
     let s = setup();
     for role in [Role::Door, Role::Scout, Role::Agent] {
