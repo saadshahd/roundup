@@ -1,9 +1,9 @@
 .share-knock, .share-rows { display: grid; flex: none; gap: var(--space-2); padding: var(--space-3); }
 
-.settings-center-content:has(> .share-knock, > .share-rows) { display: flex; flex-direction: column; }
-.settings-center-content:has(> .share-knock, > .share-rows) > .centre-stack { flex: 1; height: auto; min-height: 0; }
+.share-guest { display: flex; flex-direction: column; }
+.share-guest .centre-stack { flex: 1; height: auto; min-height: 0; }
 
-.share-knock > button { justify-self: start; }
+.share-knock-cancel { justify-self: start; }
 
 .share-writer { color: var(--grey); font-size: var(--text-caption); white-space: nowrap; }
 

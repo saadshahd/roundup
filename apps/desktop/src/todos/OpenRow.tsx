@@ -241,8 +241,7 @@ export const OpenRow = (props: {
       }}
     >
       <Show when={props.nested}>{head}</Show>
-      <SharedFailure key={`todo:${props.todo.id}`} />
-      {props.connections}
+      <SharedFailure key={`todo:${props.todo.id}`} />{props.connections}
       <div class="todo-group-status">{props.groupProgress}</div>
     </ShelfRow>
   );
