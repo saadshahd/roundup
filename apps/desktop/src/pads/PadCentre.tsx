@@ -33,7 +33,6 @@ const NeedBar = (props: { name: string }) => {
 const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | undefined }) => {
   const connected = useConnectedProject();
   const list = usePadList();
-  const back = captureFocus();
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
   const leave = () => connected.padCentre.close();
 
@@ -44,7 +43,10 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
   }]);
 
   onCleanup(() => {
-    back(() => { if (!focusCentre() && opener?.isConnected) opener.focus({ preventScroll: true }); });
+    const active = document.activeElement;
+    const stayed = !active || active === document.body || props.host()?.contains(active);
+
+    if (stayed) captureFocus()(() => { if (!focusCentre() && opener?.isConnected) opener.focus({ preventScroll: true }); });
   });
 
   return (

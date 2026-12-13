@@ -191,9 +191,9 @@ it.each(["agent", "bubble", "pad-filled"])("u4690a_pointer_keeps_source_focus_an
     await browser("click", ".shelf .pad-name");
     await read(`document.querySelector('.shelf .pad-name').focus()`);
     await browser("press", "Enter");
-    await wait(`!!document.querySelector('.pad-body button') && !!document.querySelector('.drawer .ProseMirror')`);
+    await wait(`!!document.querySelector('.pad-body button') && !!document.querySelector('.pad-centre .ProseMirror')`);
 
-    await read(`window.__padEditor = document.querySelector('.drawer .ProseMirror'); window.__padDraft = window.__padEditor.textContent`);
+    await read(`window.__padEditor = document.querySelector('.pad-centre .ProseMirror'); window.__padDraft = window.__padEditor.textContent`);
     await read(`window.__source = document.querySelector('.pad-body button'); window.__source.focus()`);
   } else {
     await read(`document.querySelector('.rail-row[data-id="agent-2"]').scrollIntoView({ block: 'center' })`);
@@ -226,16 +226,9 @@ it.each(["agent", "bubble", "pad-filled"])("u4690a_pointer_keeps_source_focus_an
     await browser("mouse", "up", "left");
     await wait(`!document.querySelector('.hint-line.leader')`);
 
-    // U3721a: the `B` row rotates the Bench. From a Drawer filling the Bench it closes both, so no source survives; from the Drawer beside the list it fills it, and the source and its draft stay.
-    if (place === "pad-filled") {
-      expect(await read(`document.querySelector('.window').dataset.shelf`)).toBe("closed");
-      expect(await read(`document.querySelector('.drawer').dataset.open`)).toBe("false");
-    } else {
-      expect(await read(`document.querySelector('.window').dataset.shelf`)).toBe("open");
-      expect(await read(`document.querySelector('.drawer').dataset.maximised`)).toBe("true");
-      expect(await read(`document.activeElement === window.__source`)).toBe(true);
-      expect(await read(`document.querySelector('.drawer .ProseMirror') === window.__padEditor && window.__padEditor.textContent === window.__padDraft`)).toBe(true);
-    }
+    // A Pad in the centre has no Drawer for the `B` row to close: the Bench rotates beside it and the Pad keeps its draft.
+    expect(await read(`document.querySelector('.pad-centre').dataset.open`)).toBe("true");
+    expect(await read(`document.querySelector('.pad-centre .ProseMirror').textContent === window.__padDraft`)).toBe(true);
   }
 
   expect(await read(`window.__fake.app.calls.filter(call => call.method === 'terminal.write')`)).toEqual([]);

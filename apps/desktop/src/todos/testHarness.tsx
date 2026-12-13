@@ -21,6 +21,7 @@ import { useTodoList } from "./todoList";
 import "../pads/PadRichEditor";
 import type { TodosState } from "./state";
 import { Rail } from "../rail/Rail";
+import { PadCentre } from "../pads/PadCentre";
 
 // U4698d's browser observer exercises Milkdown itself; these fixtures keep real draft/RPC settlement
 // and substitute only the shared editor handle, as the Pad failure-lifetime fixtures do.
@@ -111,7 +112,7 @@ export const mountTodos = async (initial: Todo[], reducedMotion = true, rail: Ra
         rail={renderRail ? <Rail /> : null}
         centre={null}
         shelf={<Shelf />}
-        overlay={<DrawerHost drawer={connected.drawer} reducedMotion={reduced} />}
+        overlay={<><DrawerHost drawer={connected.drawer} reducedMotion={reduced} /><PadCentre /></>}
       />
     </ConnectedProjectContext></ToastHost>
   </DisplayClockContext>;
