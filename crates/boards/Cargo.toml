@@ -1,0 +1,21 @@
+[package]
+name = "boards"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+contracts = { path = "../contracts" }
+provenance = { path = "../provenance" }
+rpc = { path = "../rpc" }
+rusqlite.workspace = true
+serde_json.workspace = true
+storage = { path = "../storage" }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true
