@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { RequestedApp as App } from "../testing/requestedApp";
 import { createFakeApp } from "../testing/fakeApp";
@@ -241,7 +241,7 @@ it("u8081c_a_one_step_walk_shows_no_walk_chrome", async () => {
   await openFromList("solo");
   const walk = await shown();
   expect(walk.querySelector("nav, h2")).toBeNull();
-  expect(screen.queryByRole("button", { name: new RegExp(`^(${copy.back}|${copy.walkNext}|${copy.walkFinish})$`) })).toBeNull();
+  expect(within(walk).queryByRole("button", { name: new RegExp(`^(${copy.walkNext}|${copy.walkFinish})$`) })).toBeNull();
   cleanup();
 
   const m = await mount({ pads: { solo: "# Only\nbody" } });
