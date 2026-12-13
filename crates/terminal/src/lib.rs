@@ -228,20 +228,21 @@ impl Shared {
         self.table.locked("terminal table lock")
     }
 
-    fn mark_stopping(&self, number: u64, stopping: bool) {
+    fn mark_stopping(&self, slot: slots::Slot, stopping: bool) {
         if let Ok(mut set) = self.stopping.locked("terminal stopping lock") {
+            let index = slot.index();
             if stopping {
-                set.grow_and_insert(number as usize);
-            } else if (number as usize) < set.len() {
-                set.set(number as usize, false);
+                set.grow_and_insert(index);
+            } else if index < set.len() {
+                set.set(index, false);
             }
         }
     }
 
-    fn is_stopping(&self, number: u64) -> bool {
+    fn is_stopping(&self, slot: slots::Slot) -> bool {
         self.stopping
             .locked("terminal stopping lock")
-            .is_ok_and(|set| set.contains(number as usize))
+            .is_ok_and(|set| set.contains(slot.index()))
     }
 
     fn publish(&self, number: u64, data: EventData) -> Result<(), Error> {

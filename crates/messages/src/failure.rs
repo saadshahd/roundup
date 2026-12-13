@@ -40,6 +40,7 @@ pub(crate) fn hold(inner: &Inner, ids: &[u32], reason: Option<&'static str>) {
 }
 
 pub(crate) fn forget_settled(inner: &Inner) -> Result<(), Error> {
+    // Ids only grow while the pending count stays small, so the gap exceeds 4x (BS1): a bitset would outgrow the set it holds.
     let pending: HashSet<u32> = lock(&inner.store)
         .pending_all()?
         .into_iter()

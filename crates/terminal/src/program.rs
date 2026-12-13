@@ -34,7 +34,12 @@ impl Terminals {
             return Err(Error::not_found(format!("running terminal {id}")));
         }
         let number = parse_terminal_number(id)?;
-        self.shared.mark_stopping(number, true);
+        let slot = self
+            .shared
+            .table()?
+            .slot(number)
+            .ok_or_else(|| Error::not_found(format!("running terminal {id}")))?;
+        self.shared.mark_stopping(slot, true);
         match handle
             .conn()?
             .call(
@@ -48,7 +53,7 @@ impl Terminals {
                 return Err(Error::not_found("running terminal"));
             }
             Err(err) => {
-                self.shared.mark_stopping(number, false);
+                self.shared.mark_stopping(slot, false);
                 return Err(Error::core(&err));
             }
         }
@@ -59,7 +64,7 @@ impl Terminals {
                 Ok(())
             }
             Err(_) => {
-                self.shared.mark_stopping(number, false);
+                self.shared.mark_stopping(slot, false);
                 Err(Error::internal("the program did not stop"))
             }
         }
@@ -72,7 +77,10 @@ impl Terminals {
 
     #[cfg(feature = "test-support")]
     pub fn is_stopping_for_test(&self, id: &str) -> bool {
-        parse_terminal_number(id).is_ok_and(|number| self.shared.is_stopping(number))
+        parse_terminal_number(id).is_ok_and(|number| {
+            let slot = self.shared.table().ok().and_then(|table| table.slot(number));
+            slot.is_some_and(|slot| self.shared.is_stopping(slot))
+        })
     }
 
     pub async fn program_ended(&self, id: &str) -> bool {

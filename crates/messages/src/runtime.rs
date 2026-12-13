@@ -1,4 +1,5 @@
 use super::*;
+use provenance::now_ms;
 
 #[derive(Clone, Default)]
 pub(crate) struct IdSet(fixedbitset::FixedBitSet);
@@ -12,12 +13,10 @@ impl IdSet {
         self.0.grow_and_insert(id as usize);
     }
 
-    pub(crate) fn remove(&mut self, id: &u32) -> bool {
+    pub(crate) fn remove(&mut self, id: &u32) {
         let at = *id as usize;
-        at < self.0.len() && {
-            let had = self.0.contains(at);
+        if at < self.0.len() {
             self.0.set(at, false);
-            had
         }
     }
 
@@ -27,7 +26,6 @@ impl IdSet {
         }
     }
 }
-use provenance::now_ms;
 
 impl Env {
     pub fn system(touches: Arc<provenance::Touches>) -> Self {
