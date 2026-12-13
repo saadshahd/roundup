@@ -7,6 +7,8 @@ use super::*;
 use crate::Daemon;
 use crate::auto_tests::{as_door, call, door, running_daemon};
 
+const CONVERSATION: &str = "00000000-0000-4000-8000-000000009919";
+
 struct Run {
     daemon: Daemon,
     store: Arc<Settlements>,
@@ -63,6 +65,30 @@ impl Run {
     async fn job(&self) -> String {
         let order = json!({"kind":"work","ask":"Do it","done":"Done","limits":[]});
         self.spawn(json!({"role":"job","order":order})).await
+    }
+
+    async fn start_session(&self, id: &str) {
+        let attempt = self.attempt(id).await;
+        let payload =
+            json!({"hook_event_name":"SessionStart","session_id":CONVERSATION,"source":"startup"});
+        call(
+            &self.daemon,
+            "agent.signal",
+            json!({"id":id,"attempt":attempt,"payload":payload}),
+        )
+        .await;
+    }
+
+    async fn attempt(&self, id: &str) -> String {
+        let tree = call(&self.daemon, "rail.tree", Value::Null).await;
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == id)
+            .unwrap()["attempt"]
+            .as_str()
+            .unwrap()
+            .to_owned()
     }
 
     /// The Agent takes a prompt and finishes that turn.
@@ -320,19 +346,57 @@ async fn scl9919a_a_stopped_job_is_not_in_the_settlement_stop() {
 async fn scl9919a_a_resumed_job_is_open_again() {
     let run = Run::start().await;
     let job = run.job().await;
+    run.start_session(&job).await;
     run.stop(&job).await;
     as_door(&run.daemon, &run.door, "agent.stop", json!({"id": job})).await;
     run.pass().await;
     assert!(run.notes("[stopped]").await.is_empty());
     as_door(&run.daemon, &run.door, "agent.resume", json!({"id": job})).await;
+    assert_ne!(run.attempt(&job).await, "1");
     run.stop(&job).await;
     run.pass().await;
     let stop = run.notes("[stopped]").await;
     assert_eq!(stop.len(), 1);
     assert!(
-        stop[0]["body"].as_str().unwrap().contains(&run.name(&job).await),
+        stop[0]["body"]
+            .as_str()
+            .unwrap()
+            .contains(&run.name(&job).await),
         "{stop:?}"
     );
+}
+
+#[tokio::test]
+async fn scl9919b_a_resumed_order_carries_the_key_and_delivery() {
+    let run = Run::start().await;
+    let job = run.job().await;
+    run.start_session(&job).await;
+    run.stop(&job).await;
+    as_door(&run.daemon, &run.door, "agent.stop", json!({"id": job})).await;
+    as_door(&run.daemon, &run.door, "agent.resume", json!({"id": job})).await;
+    let order = json!({"kind":"work","ask":"Do it again","done":"Done","limits":[]});
+    as_door(
+        &run.daemon,
+        &run.door,
+        "agent.setOrder",
+        json!({"id": job, "order": order}),
+    )
+    .await;
+    let read = call(
+        &run.daemon,
+        "agent.instructions",
+        json!({"project": run.daemon.project_key, "id": job}),
+    )
+    .await;
+    let deliveries = read["deliveries"].as_array().unwrap();
+    let again = deliveries.last().unwrap();
+    assert_ne!(again["attempt"], deliveries[0]["attempt"]);
+    let (id, text) = (
+        again["id"].as_str().unwrap(),
+        again["text"].as_str().unwrap(),
+    );
+    assert!(text.contains(&format!("`delivery`: \"{id}\"")), "{text}");
+    assert!(text.contains(&format!("\"report-{id}\"")), "{text}");
 }
 
 /// DTC2: a digest no inbox write carries waits for a Message that is no quiet digest, so the stop
