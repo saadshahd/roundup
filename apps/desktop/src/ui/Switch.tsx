@@ -4,7 +4,6 @@ import { Switch as UiSwitch, SwitchThumb } from "@ui-sdk/solid/switch";
 import { createUniqueId, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
-/** A labelled switch over ui-sdk; the caller supplies the acknowledged value. */
 export const Switch = (props: { class?: string; checked: boolean; disabled?: boolean; invalid?: boolean; description?: string; showDescription?: boolean; onCheckedChange: (checked: boolean) => void; children: JSX.Element }): JSX.Element => {
   const descriptionId = createUniqueId(), labelId = createUniqueId();
 

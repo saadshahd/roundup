@@ -1,6 +1,5 @@
 @import "./popup-motion.css";
 
-/* ui-sdk's stylesheet gives the popover its own look: these zero-specificity rules hand every property it sets back to the App's buttons and surfaces, and any rule of the App wins over them. */
 :where(.app-popover) {
   min-width: revert;
   max-width: revert;

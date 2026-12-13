@@ -4,7 +4,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import { MousePointerEvent, windowRects } from "./splitterRects";
 import { Splitter } from "./Splitter";
 
-// One frame: the group lays out on a microtask and applies a pointer move on the next animation frame.
 const settle = () => vi.advanceTimersByTimeAsync(16);
 
 afterEach(() => {
@@ -14,10 +13,8 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A width the owner keeps. With `controlled`, the owner also follows each preview, as a window that renders the dragged width does. */
 function mount(controlled = false) {
   vi.useFakeTimers();
-  // jsdom lacks layout, ResizeObserver, pointer events and pointer capture. The resizable group itself is real.
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -104,7 +101,6 @@ const LISTENED = [
   "blur",
 ];
 
-/** Spies on the targets a drag listens on; `leaked()` is every listener of a drag event added since and not removed. */
 function watchListeners() {
   const spies = [document, window].map((target) => ({
     add: vi.spyOn(target, "addEventListener"),
@@ -127,7 +123,6 @@ function watchListeners() {
 it("u491_escape_restores_preview_without_committing_or_later_drag_events", async () => {
   const probe = mount();
 
-  // jsdom queues selectionchange on focus via setImmediate; drain it before the drag.
   probe.edge.focus();
   await settle();
   const leaked = watchListeners();
@@ -199,7 +194,6 @@ it.each(["queued", "started"])(
   async (stage) => {
     const probe = mount();
 
-    // jsdom queues selectionchange on focus via setImmediate; drain it before the drag.
     probe.edge.focus();
     await settle();
     const leaked = watchListeners();
@@ -220,7 +214,6 @@ it.each(["queued", "started"])(
 
     await probe.move(416);
     fireEvent.pointerUp(document, { clientX: 416, clientY: 100 });
-    // The group's own one-shot clean-up timer and a later frame both run; disposal leaves nothing after them.
     await vi.advanceTimersByTimeAsync(1000);
     expect(vi.getTimerCount()).toBe(0);
     expect(leaked()).toEqual([]);

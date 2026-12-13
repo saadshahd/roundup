@@ -61,7 +61,6 @@ it("u3010c_copy_disposal_cancels_feedback", () => withStylesheets(async () => {
 }));
 
 it("u3010c_newer_copy_failure_survives_an_older_acknowledgement", () => withStylesheets(async () => {
-  // A busy CopyButton refuses a second press (U170), so the overlap runs through the helper every copy control shares.
   const failed = vi.fn();
   const succeeded = vi.fn();
   let acknowledge!: () => void;

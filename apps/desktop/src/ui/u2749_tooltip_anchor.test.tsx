@@ -12,7 +12,6 @@ it.each([
   vi.stubEnv("DEV", env.DEV);
   vi.stubEnv("VITEST", env.VITEST);
   vi.useFakeTimers({ toFake: ["queueMicrotask", "setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] });
-  // A zero delay opens inside the event dispatch, where jsdom reports the throw as uncaught; one tick leaves it to the timer run below.
   render(() => <Tooltip.Root delay={1}>
     <Tooltip.Trigger>Owner</Tooltip.Trigger><Tooltip.Content>Explain</Tooltip.Content>
   </Tooltip.Root>);

@@ -6,7 +6,6 @@ import Minus from "@lucide/solid/icons/minus";
 import { onSettled } from "solid-js";
 import type { JSX } from "@solidjs/web";
 
-/** A labelled on/off choice over ui-sdk's Checkbox; Space toggles it and the caller owns the value. */
 export const Checkbox = (props: { class?: string; controlRef?: (element: HTMLButtonElement) => void; onKeyDown?: JSX.EventHandlerUnion<HTMLButtonElement, KeyboardEvent>; onClickCapture?: (event: MouseEvent) => void; checked: boolean | "indeterminate"; invalid?: boolean; disabled?: boolean; onCheckedChange: (checked: boolean) => void; children: JSX.Element }): JSX.Element => {
   let control: HTMLButtonElement | undefined;
 
