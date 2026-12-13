@@ -1,5 +1,3 @@
-//! MC52, MC54: the core's live list, read by roundup's labels, decides what runs for an Agent.
-//! A Terminal without the Project label is the user's own and is never read into a step.
 use std::collections::BTreeMap;
 
 use serde_json::{Value, json};
@@ -8,41 +6,29 @@ pub(crate) const PROJECT: &str = "roundup.project";
 pub(crate) const AGENT: &str = "roundup.agent";
 const ATTEMPT: &str = "roundup.attempt";
 
-/// What a Terminal roundup starts is labelled with, so the core's list names its owner.
 pub fn labels(project: &str, agent: &str, attempt: &str) -> Value {
     json!({PROJECT: project, AGENT: agent, ATTEMPT: attempt})
 }
 
-/// One roundup-labelled Terminal in the core's list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Listed {
     pub address: String,
     pub agent: String,
-    /// The Attempt the Terminal was started for; LP8753: a live program is that Attempt's run.
     pub attempt: Option<String>,
     pub cwd: String,
-    /// The basename of the program's argv0.
     pub program: String,
     pub finished: bool,
-    /// The program is working now; a busy extra is shown until it is idle.
     pub busy: bool,
 }
 
-/// One thing to do so the live list matches the Agents.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Step {
-    /// One live program: attach to it.
     Attach(String),
-    /// None: start one labelled program for this Agent.
     Start(String),
-    /// An idle extra, or the Terminal of an Agent that no longer exists: end it.
     End(String),
-    /// A finished Terminal, once roundup has kept its screen and exit code: remove it.
     Remove(String),
 }
 
-/// The roundup-labelled Terminals of `project` in a `terminal.list` reply. Terminals the Project
-/// label does not name are left out, so no later step can touch one (MC54).
 pub fn parse(project: &str, reply: &Value) -> Vec<Listed> {
     let Some(list) = reply.get("terminals").and_then(Value::as_array) else {
         return Vec::new();
@@ -71,9 +57,6 @@ pub fn parse(project: &str, reply: &Value) -> Vec<Listed> {
         .collect()
 }
 
-/// The steps that make `listed` match `agents`. Of two or more live programs for an Agent the
-/// busiest, else the most recent (last in the list), stays; each idle extra ends and a busy extra
-/// stays until it is idle.
 pub fn plan(listed: &[Listed], agents: &[String]) -> Vec<Step> {
     let mut by_agent: BTreeMap<&str, Vec<&Listed>> = BTreeMap::new();
     for t in listed {
@@ -112,8 +95,6 @@ pub fn plan(listed: &[Listed], agents: &[String]) -> Vec<Step> {
     steps
 }
 
-/// The core's list of `project`'s Terminals, the finished ones too: the core leaves those out
-/// unless asked with `all`, and MC52 removes them.
 async fn list(conn: &herdr::Conn, project: &str) -> Result<Vec<Listed>, herdr::Error> {
     let reply = conn
         .call(
@@ -124,8 +105,6 @@ async fn list(conn: &herdr::Conn, project: &str) -> Result<Vec<Listed>, herdr::E
     Ok(parse(project, &reply))
 }
 
-/// Read the core's list filtered by the Project label and plan against `agents`. It never reads
-/// a record of roundup's own.
 pub async fn reconcile(
     conn: &herdr::Conn,
     project: &str,
@@ -136,9 +115,6 @@ pub async fn reconcile(
     Ok((listed, steps))
 }
 
-/// MC52 at an Agent's start: read the live list by the Project label, end every idle extra of
-/// `agent`, and answer the one live program to attach to, or `None` when the Agent has none and a
-/// start is due. Another Agent's Terminal, and a finished one, is no step here.
 pub async fn for_agent(
     conn: &herdr::Conn,
     project: &str,
@@ -157,11 +133,9 @@ pub async fn for_agent(
     Ok(attach)
 }
 
-/// Carry out an `End` or `Remove`: kill a live program, and `terminal.rm` the Terminal.
 pub async fn apply(conn: &herdr::Conn, step: &Step) -> Result<(), herdr::Error> {
     match step {
         Step::End(address) => {
-            // An idle program that already ended is no failure.
             let _ = conn
                 .call("terminal.kill", json!({"terminal": address}))
                 .await;
@@ -223,7 +197,6 @@ mod tests {
             &agents(),
         );
         assert_eq!(steps, [Step::Attach("t1".into()), Step::End("t2".into())]);
-        // A second busy program is no step: it is left alone until it is idle.
         let both = plan(
             &[at("t1", "a", false, true), at("t2", "a", false, true)],
             &agents(),

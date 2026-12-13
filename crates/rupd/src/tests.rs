@@ -894,6 +894,20 @@ async fn mc20_a_failed_apply_does_not_advance_the_mark() {
     assert_eq!(mark(&daemon, "nobody"), 0);
 }
 
+#[tokio::test]
+async fn ms2_the_mark_is_read_once_per_agent_and_written_on_advance() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = daemon_with_agent(dir.path());
+    assert!(report(&daemon, "a1:1").await.get("error").is_none());
+    std::fs::remove_file(daemon.data_dir.join("project.db")).unwrap();
+    for seq in 2..=20 {
+        let reply = report(&daemon, &format!("a1:{seq}")).await;
+        assert!(reply.get("error").is_none(), "report {seq}: {reply}");
+    }
+    let repeat = report(&daemon, "a1:20").await;
+    assert_eq!(repeat["result"]["ack"], "a1:20", "{repeat}");
+}
+
 /// MC20b: a Mark write that cannot finish, as a death between the apply and the Mark leaves it.
 const MARK_WRITE_FAILS: &str = "CREATE TRIGGER mc20b_full BEFORE INSERT ON report_marks BEGIN SELECT RAISE(ABORT, 'disk full'); END";
 

@@ -1,5 +1,3 @@
-//! A26: a Workstream is one Door with Agents nested under it; Workstreams never nest.
-
 use contracts::agent::{NodeKind, RailNode};
 use rpc::code;
 use serde_json::json;

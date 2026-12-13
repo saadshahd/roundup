@@ -1,4 +1,3 @@
-//! FK5977d: `rup data fork` sends the one `data.fork` call its flags name and prints the result.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -14,8 +13,6 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixListener;
 use tokio::sync::mpsc;
 
-/// A stand-in Daemon on `socket`: it answers every call with `null` but `data.fork`, whose params
-/// arrive on the channel and whose answer is `result`, or the `INVALID_PARAMS` refusal `message`.
 fn daemon(
     socket: &std::path::Path,
     result: Result<Value, &'static str>,
@@ -104,7 +101,6 @@ async fn fk5977d_the_flags_send_the_picks_and_the_result_is_printed() {
         "{text}"
     );
 
-    // With no --project it copies everything: no picks are sent.
     rup(
         &socket,
         &["data", "fork", "/g", "--name", "All", "--colour", "red"],

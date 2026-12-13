@@ -1,10 +1,3 @@
-//! PS1–PS6: the Program Status Protocol (OSC 7501), read from a Terminal's output.
-//!
-//! A program reports `ESC ] 7501 ; state=working : msg=<base64> ST`; the mirror keeps the last
-//! accepted report for each `id` as a record and says what changed. vt100 cuts an OSC at 1024
-//! bytes, below the protocol's 4096, so a scanner of its own reads the bytes first. Nothing a
-//! report holds is ever written back to the PTY; only the fixed feature-detection reply is.
-
 use std::sync::Arc;
 
 use super::{Error, Locked, Shared, Terminals, within};
@@ -12,7 +5,6 @@ use super::{Error, Locked, Shared, Terminals, within};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 
-/// The whole report, `7501;` included, in bytes.
 const REPORT_MAX: usize = 4096;
 const MSG_ENCODED_MAX: usize = 2732;
 const MSG_DECODED_MAX: usize = 2048;
@@ -20,12 +12,10 @@ const TITLE_ENCODED_MAX: usize = 256;
 const TITLE_DECODED_MAX: usize = 192;
 const ID_MAX_BYTES: usize = 128;
 const ID_MAX_LEVELS: usize = 8;
-/// The most records a Terminal holds.
 pub const RECORDS_MAX: usize = 256;
 
 const REPORT: &[u8] = b"7501;";
 const PROMPT: &[u8] = b"133;A";
-/// X15's other marks: `B` ends the prompt, `C` starts the command, `D` ends it.
 const MARKS: &[u8] = b"133;";
 const QUERY: &[u8] = b"7501;?";
 const REPLY: &[u8] =
@@ -47,10 +37,8 @@ pub enum BlockedKind {
     Auth,
 }
 
-/// The last accepted report for one `id` in one Terminal.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Record {
-    /// A `/` path of record names; empty is the root record.
     pub id: String,
     pub state: ProgramState,
     pub kind: Option<BlockedKind>,
@@ -58,11 +46,9 @@ pub struct Record {
     pub app: Option<String>,
     pub title: Option<String>,
     pub msg: Option<String>,
-    /// Milliseconds on the Daemon's clock when the report was applied.
     pub applied: f64,
 }
 
-/// One Terminal's records after a report, a drop or a reset changed them.
 #[derive(Clone, Debug)]
 pub struct Change {
     pub terminal: String,
@@ -89,17 +75,13 @@ enum Scan {
     #[default]
     Ground,
     Esc,
-    /// Inside an OSC.
     Osc,
     OscEsc,
 }
 
-/// What a chunk did to a Terminal.
 #[derive(Default)]
 pub(crate) struct Outcome {
-    /// Bytes for the program: the replies to feature-detection queries.
     pub reply: Vec<u8>,
-    /// The records after each change, in order.
     pub changes: Vec<Vec<Arc<Record>>>,
 }
 
@@ -107,11 +89,8 @@ pub(crate) struct Outcome {
 pub(crate) struct Mirror {
     scan: Scan,
     payload: Vec<u8>,
-    /// The payload is not one this module reads, or is over the limit: collect nothing more.
     ignore: bool,
-    /// Oldest update first.
     records: Vec<Arc<Record>>,
-    /// U7889c: X15's marks say the shell waits at its prompt: `B` seen, and no `C` since.
     prompt_free: bool,
 }
 
@@ -219,18 +198,14 @@ impl Mirror {
         self.payload.clear();
     }
 
-    /// U7889c: takes the prompt when the shell waits at it, so the next claim sees it busy before
-    /// the shell's own `C` mark arrives.
     pub fn claim_prompt(&mut self) -> bool {
         std::mem::take(&mut self.prompt_free)
     }
 
-    /// PS1: the Terminal's current program status records, oldest update first.
     pub fn records(&self) -> Vec<Arc<Record>> {
         self.records.clone()
     }
 
-    /// PS4: the program exited, so what it was doing or waiting on is over.
     pub fn exited(&mut self) -> Option<Vec<Arc<Record>>> {
         self.drop_running().then(|| self.records.clone())
     }
@@ -241,14 +216,12 @@ impl Mirror {
         })
     }
 
-    /// Drop the records `gone` names; true when there was one.
     fn drop_where(&mut self, gone: impl Fn(&Record) -> bool) -> bool {
         let before = self.records.len();
         self.records.retain(|record| !gone(record));
         self.records.len() != before
     }
 
-    /// PS1–PS3: true when the records changed.
     fn apply(&mut self, pairs: &[u8], now: f64) -> bool {
         let Some(report) = Report::parse(pairs) else {
             return false;
@@ -257,7 +230,6 @@ impl Mirror {
             return false;
         };
         let Some(state) = state else {
-            // `clear`: the record of the id and every record below it.
             let id = report.id;
             let below = format!("{id}/");
             return self.drop_where(|record| {
@@ -285,7 +257,6 @@ impl Mirror {
 }
 
 struct Report {
-    /// `None`: no valid state. `Some(None)`: `clear`.
     state: Option<Option<ProgramState>>,
     kind: Option<BlockedKind>,
     id: String,
@@ -296,7 +267,6 @@ struct Report {
 }
 
 impl Report {
-    /// `None` drops the whole report: over a limit or bad base64.
     fn parse(pairs: &[u8]) -> Option<Self> {
         let mut report = Self {
             state: None,
@@ -368,14 +338,11 @@ impl Report {
     }
 }
 
-/// One line of UTF-8 with no control character.
 fn line(bytes: &[u8]) -> Option<String> {
     let text = std::str::from_utf8(bytes).ok()?;
     (!text.chars().any(char::is_control)).then(|| text.to_owned())
 }
 
-/// A base64 field. Outer `None` drops the report (over a limit or invalid base64); inner `None`
-/// skips the pair (not a line).
 fn text(value: &[u8], encoded_max: usize, decoded_max: usize) -> Option<Option<String>> {
     if value.len() > encoded_max {
         return None;
@@ -388,7 +355,6 @@ fn text(value: &[u8], encoded_max: usize, decoded_max: usize) -> Option<Option<S
 }
 
 impl Shared {
-    /// PS1: tell the Daemon what a Terminal's records are now.
     pub(super) fn changed(&self, number: u64, records: Vec<Arc<Record>>) {
         let _ = self.status.send(Arc::new(Change {
             terminal: number.to_string(),
@@ -396,7 +362,6 @@ impl Shared {
         }));
     }
 
-    /// PS4: the Terminal's program exited.
     pub(super) fn program_exited(&self, number: u64) -> Result<(), Error> {
         let screen = self
             .table()?
@@ -414,12 +379,10 @@ impl Shared {
 }
 
 impl Terminals {
-    /// PS1: every change to any Terminal's program status records, one per applied report.
     pub fn subscribe_status(&self) -> tokio::sync::broadcast::Receiver<Arc<Change>> {
         self.shared.status.subscribe()
     }
 
-    /// PS1, AY12: every live Terminal's current mirror records, for resync after broadcast lag.
     pub fn status_records(&self) -> Vec<Change> {
         let Ok(table) = self.shared.table() else {
             return Vec::new();
@@ -441,8 +404,6 @@ impl Terminals {
             .collect()
     }
 
-    /// AY12: feed OSC 7501 bytes straight into Terminal `id`'s mirror and status broadcast, with
-    /// no PTY or child process.
     #[cfg(feature = "test-support")]
     pub fn feed_status_for_test(&self, id: &str, bytes: &[u8]) {
         let Ok(number) = id.parse::<u64>() else {

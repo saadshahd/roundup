@@ -1,7 +1,3 @@
-//! B50, B51: the adapter's side of Claude Code's messaging socket, against the recorded fixtures
-//! of `fixtures/inbox/<version>/`, one per Claude Code version recorded from the real program. A
-//! new version needs a fixture only when its session file or transcript differs; the real round
-//! trip is proved by the e2e tests that run the pinned `claude`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -19,7 +15,6 @@ use agents::claude_code::inbox::{Entry, recorded};
 use contracts::agent::Inbox;
 use serde_json::Value;
 
-/// The Claude Code versions a fixture was recorded from.
 const VERSIONS: [&str; 2] = ["2.1.300", "2.1.302"];
 
 fn fixtures(version: &str) -> PathBuf {
@@ -28,7 +23,6 @@ fn fixtures(version: &str) -> PathBuf {
         .join(version)
 }
 
-/// A Launcher and the config folder it looks for sessions in.
 fn launcher() -> (Launcher, tempfile::TempDir) {
     let dir = tempfile::tempdir().unwrap();
     let bin = dir.path().join("claude");
@@ -43,13 +37,10 @@ fn launcher() -> (Launcher, tempfile::TempDir) {
     (launcher, dir)
 }
 
-/// What Claude Code does for Agent `a` at launch: listens on its socket and lists the session
-/// with its token, as the recorded `session.json` and `session.key` do.
 fn session(launcher: &Launcher, config: &Path, version: &str) -> UnixListener {
     listed(launcher, config, version, std::process::id(), |json| json)
 }
 
-/// `session` of `version`, listed under `pid` with its session file passed through `edit`.
 fn listed(
     launcher: &Launcher,
     config: &Path,
@@ -99,7 +90,6 @@ fn note(id: u32, text: &str, one_line: bool) -> Entry {
     }
 }
 
-/// The lines one connection sends, as JSON.
 fn lines(listener: &UnixListener) -> Vec<Value> {
     let (stream, _) = listener.accept().unwrap();
     BufReader::new(stream)
@@ -196,9 +186,6 @@ async fn b50_a_long_note_shows_as_one_line() {
 
 #[test]
 fn b50_the_transcript_records_a_note_as_a_peer_message_under_its_msg_id() {
-    // A note carries the msg_id it was sent under, as a user entry between turns (7) and as a
-    // queued attachment mid-turn (11); the 2.1.300 fixture also holds the user's own prompt, which
-    // carries no origin.
     for version in VERSIONS {
         let transcript = fixtures(version).join("transcript.jsonl");
         assert_eq!(recorded(&transcript, 0).0, [7, 11], "{version}");
@@ -237,7 +224,6 @@ fn b50_a_transcript_is_read_from_where_it_was_left() {
     assert_eq!(recorded(transcript.path(), 0).0, [1, 2, 3]);
 }
 
-// B50(b,d): rejects losing question/reply identity or applying the digest display cut.
 #[test]
 fn b50_a_question_carries_kind_and_reply_id_in_the_peer_entry() {
     for version in VERSIONS {
@@ -260,7 +246,6 @@ fn b50_a_question_carries_kind_and_reply_id_in_the_peer_entry() {
 #[tokio::test]
 async fn b2706_note_mode_is_the_users_default_mode() {
     let user = |mode: &str| format!(r#"{{"permissions":{{"defaultMode":"{mode}"}}}}"#);
-    // (user layer, project layer, local layer, the mode a note names)
     type Row = (Option<String>, Option<String>, Option<String>, &'static str);
     let table: [Row; 8] = [
         (Some(user("acceptEdits")), None, None, "acceptEdits"),
@@ -540,7 +525,6 @@ async fn b5763a_recorded_peer_repeats_match_the_inbox_rule() {
     }
 }
 
-// Rejects receipt-only or Message-id ordering as the source of legacy peer history.
 #[test]
 fn b5763c_legacy_history_uses_the_last_admitted_rupd_entry_in_its_session() {
     let path = fixtures("2.1.302").join("transcript.jsonl");

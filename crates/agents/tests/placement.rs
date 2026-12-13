@@ -375,7 +375,6 @@ fn a39_unplaceable_repeated_spans_return_unclear_promptly() {
         let result = runtime.block_on(place(&Answer(parts), "repeated", &request, |_, _| {}));
         let _ = sent.send((request.text, result));
     });
-    // A synchronous parser cannot be interrupted by a Tokio timeout on its own executor.
     let (text, result) = received
         .recv_timeout(std::time::Duration::from_secs(2))
         .expect("unplaceable repeated spans must finish promptly");
@@ -573,7 +572,6 @@ async fn u6271a_an_unclear_project_asks_back() {
         each.project = project.map(str::to_owned);
         each
     };
-    // A new part names the Project it fits; one that names none, or a closed one, asks back.
     for (answer, placed) in [
         (new(Some("beta")), true),
         (new(None), false),

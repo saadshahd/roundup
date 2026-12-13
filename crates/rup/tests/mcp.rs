@@ -4,7 +4,6 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-// T4902 retires T29 duration setup; all non-duration scenario proofs below remain.
 #[path = "common/served.rs"]
 mod common;
 use std::path::Path;
@@ -128,8 +127,6 @@ async fn write_line(to: &mut (impl AsyncWrite + Unpin), message: &Value) {
         .unwrap();
 }
 
-/// A stand-in Daemon that answers `null` to the `answered` methods and never to any other.
-/// It holds every connection open: a close would fail the shim's request at once instead of leaving it unanswered.
 fn fake_daemon(socket: &Path, answered: &'static [&'static str]) -> mpsc::UnboundedReceiver<Value> {
     let listener = UnixListener::bind(socket).unwrap();
     let (seen, requests) = mpsc::unbounded_channel();
@@ -187,7 +184,6 @@ async fn a40_an_agent_cannot_call_the_ask_methods() {
         assert_eq!(error.code.0, -32002, "{name}: {error:?}");
     }
 
-    // A completed Daemon round trip fences all preceding shim calls without a sleep.
     shim.call("todo_list", json!({})).await;
     loop {
         let request = tokio::time::timeout(BOUND, requests.recv())
@@ -282,7 +278,6 @@ async fn b12_a_call_is_made_as_the_agent_and_returns_the_daemons_result() {
     let project = start_daemon();
     let shim = spawn_shim(&project.socket, "a1").await;
 
-    // `from` is never a parameter: a forged one is ignored.
     let sent = shim
         .call(
             "message_send",
@@ -810,7 +805,6 @@ async fn m17_data_results_keep_their_json_text() {
         let socket = dir.path().join("data.sock");
         let server = m17_daemon(&socket, value.clone());
         let shim = spawn_shim(&socket, "a1").await;
-        // rail.remove declares nullable data, so even null must retain its JSON encoding.
         let result = shim.call("rail_remove", json!({"id":"child"})).await;
         assert_eq!(result.is_error, Some(false));
         assert_eq!(result.content[0].as_text().unwrap().text, value.to_string());
@@ -818,7 +812,6 @@ async fn m17_data_results_keep_their_json_text() {
     }
 }
 
-/// A Workstream `m` with its Door started, and a child `c` under it with a Terminal.
 #[path = "mcp/children.rs"]
 mod children;
 #[tokio::test]
@@ -947,7 +940,6 @@ async fn t28_an_agent_adds_and_removes_a_ref_over_mcp_and_cli() {
     );
     let result = shim.call("todo_removeRef", json!({"id":1,"url":url})).await;
     assert_ne!(result.is_error, Some(true));
-    // The command is the same call.
     let rup = |args: Vec<&str>| {
         tokio::process::Command::new(env!("CARGO_BIN_EXE_rup"))
             .args(args)
@@ -964,8 +956,6 @@ async fn t28_an_agent_adds_and_removes_a_ref_over_mcp_and_cli() {
     let todo = user.request("todo.get", json!({"id":1})).await.unwrap();
     assert_eq!(todo["refs"], json!([]));
 }
-
-// T4902 retires T29; t4902_public_todo_contract_has_no_duration proves the replacement contract.
 
 #[tokio::test]
 async fn t4902_public_todo_contract_has_no_duration() {

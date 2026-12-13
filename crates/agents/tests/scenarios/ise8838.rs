@@ -1,6 +1,3 @@
-//! ISE8838a–c (`scenarios/idle-session-end.md`): a reported idle Job's session ends, a session in
-//! use is kept, and the ended Job resumes the same conversation.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -29,7 +26,6 @@ fn alive(pid: &str) -> bool {
     })
 }
 
-/// A Job under a Door whose fake `claude` wrote its pid, idle after its `SessionStart`.
 async fn idle_job(f: &Fixture, role: &str) -> (String, String) {
     let door = f.spawn(None, None).await.unwrap().base.id;
     until_file(&f.dir.path().join("pid")).await;
@@ -215,7 +211,6 @@ async fn ise8838c_an_idle_ended_job_resumes_the_same_conversation() {
     assert_eq!(cwd(second), cwd(launches[1]));
 }
 
-/// A Terminal `job` owns besides its program, running `sleep 300`; answers its id and the pid.
 async fn owned_terminal(f: &Fixture, job: &str) -> (String, String) {
     let opened = f
         .terminals

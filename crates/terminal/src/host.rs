@@ -1,30 +1,19 @@
-//! herdr-core as a Terminal's host: the framed attach stream feeds the same `Chunk` broadcast,
-//! `ScreenState` and status records the PTY reader does, through `stream::read`.
 use super::spawn::{OTHER_TERMINALS, check_program};
 use super::*;
 
-/// How a Terminal on a remote Machine finds its channel again after the ssh to it is lost: waits
-/// for the Machine, attaches with the history a gap needs, and answers `None` once the program
-/// has ended.
 pub(super) type Relink = Box<
     dyn FnMut() -> std::pin::Pin<Box<dyn Future<Output = Option<herdr::Stream>> + Send>> + Send,
 >;
-/// How long a reattach's repaint may stay quiet while its seam is looked for.
 const SEAM_QUIET: Duration = Duration::from_millis(300);
 
-/// The bytes of one attached channel, frame by frame. Frames are cut anywhere, a UTF-8 character
-/// included, so bytes pass through undecoded and the screen parser decodes once.
 struct StreamReader {
     stream: herdr::Stream,
-    /// The core's reason object from the channel's CLOSE.
     closed: Option<Value>,
-    /// MC14: set for a remote Terminal, whose lost connection is followed by a reattach.
     relink: Option<Relink>,
     seam: reattach::Seam,
 }
 
 impl StreamReader {
-    /// The next event; while a repaint is kept back, `None` for the stream going quiet.
     async fn next(&mut self) -> Option<Option<herdr::Ev>> {
         if !self.seam.waiting() {
             return Some(self.stream.next().await);
@@ -34,7 +23,6 @@ impl StreamReader {
             .ok()
     }
 
-    /// Reattach after a lost connection; false when the program is gone.
     async fn relinked(&mut self) -> bool {
         let Some(relink) = self.relink.as_mut() else {
             return false;
@@ -54,7 +42,6 @@ impl StreamReader {
         bytes
     }
 
-    /// The next bytes, or `None` once the stream has ended.
     async fn frame(&mut self) -> Option<Vec<u8>> {
         loop {
             let bytes = match self.next().await {
@@ -89,13 +76,10 @@ impl StreamReader {
     }
 }
 
-/// Whether a CLOSE names a lost connection rather than the program's end or a detach.
 fn connection_lost(reason: &Value) -> bool {
     reason.get("reason").and_then(Value::as_str) == Some("connection_lost")
 }
 
-/// The core's typing path as the [`Write`] the input thread feeds; after a reattach it types into
-/// the new channel.
 pub(super) struct StreamWriter(pub(super) Arc<Mutex<Link>>);
 
 impl Write for StreamWriter {
@@ -111,7 +95,6 @@ impl Write for StreamWriter {
     }
 }
 
-/// The exit code a CLOSE carries; `None` when it names none (a detach, a lost connection).
 fn exit_code(reason: &Value) -> Option<i32> {
     reason
         .get("exit_code")
@@ -119,8 +102,6 @@ fn exit_code(reason: &Value) -> Option<i32> {
         .and_then(|code| i32::try_from(code).ok())
 }
 
-/// X8 for a core's Terminal: the exit code once the core has settled `terminal.get`, because
-/// `terminal.wait` answers `exit_code: null` right after the exit.
 pub(super) async fn finished_code(
     conn: &herdr::Conn,
     terminal: &str,
@@ -134,9 +115,6 @@ pub(super) async fn finished_code(
     exit_code(&got)
 }
 
-/// Publish everything `stream` carries to Terminal `number`'s output, screen, log and status
-/// records until the channel closes; returns the exit code the CLOSE named.
-/// MC10: as above; and when `relink` is given (MC14), again on the channel it finds after each loss.
 pub(super) async fn feed(
     shared: &Shared,
     number: u64,
@@ -158,8 +136,6 @@ pub(super) async fn feed(
         for cut in cutter.feed(&frame).await.chunks(READ_CHUNK) {
             stream::publish(shared, number, cut, &recorder, screen, output)?;
         }
-        // A flood's frames are always ready, so only a yield stops the task holding its worker, and the
-        // echoes behind it, for tokio's whole budget (TE9163b); X14: a program being stopped is drained at once.
         if !shared.is_stopping(number) {
             tokio::task::yield_now().await;
         }
@@ -167,12 +143,8 @@ pub(super) async fn feed(
     Ok(reader.closed.as_ref().and_then(exit_code))
 }
 
-/// MC51: the session roundup's own core runs under, apart from Herdr.app's.
 pub(super) const SESSION: &str = "roundup";
 
-/// MC16: the argv that starts a core on this Mac from a clean environment: `env -i` with only the
-/// named variables, since an empty-string value would set a variable rather than remove it. MC51:
-/// it connects to roundup's own session.
 pub(super) fn core_command(
     core: &str,
     vars: &BTreeMap<String, String>,
@@ -189,8 +161,6 @@ pub(super) fn core_command(
     argv
 }
 
-/// The variables a core starts with: what a program needs to find itself, and nothing of the session
-/// the Daemon runs in. A name the Daemon lacks is left out.
 fn core_vars(scratch: Option<&std::path::Path>) -> BTreeMap<String, String> {
     [
         "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR",
@@ -203,8 +173,6 @@ fn core_vars(scratch: Option<&std::path::Path>) -> BTreeMap<String, String> {
     .collect()
 }
 
-/// A test-support core whose scratch folder holds `herdr-core-persist` runs from that folder, so
-/// its programs outlive each connection and `restart_core` can close them.
 #[cfg(feature = "test-support")]
 fn kept_programs_tmp(scratch: Option<&std::path::Path>) -> Option<(String, String)> {
     let dir = scratch.filter(|dir| dir.join("herdr-core-persist").exists())?;
@@ -216,8 +184,6 @@ fn kept_programs_tmp(_: Option<&std::path::Path>) -> Option<(String, String)> {
     None
 }
 
-/// Under `test-support` the test-support core also gets the variables the fake `claude` and the
-/// Daemon's tests set, which a real core never sees.
 #[cfg(feature = "test-support")]
 fn test_vars() -> impl Iterator<Item = (String, String)> {
     std::env::vars().filter(|(name, _)| {
@@ -232,9 +198,6 @@ fn test_vars() -> impl Iterator<Item = (String, String)> {
     std::iter::empty()
 }
 
-/// The core to start. Under `test-support` it is the test-support one built beside the test binary,
-/// or none (MC59): a test never falls back to the user's `herdr-core` on `PATH`. Otherwise
-/// `herdr-core` from `PATH`.
 pub(super) fn default_core() -> Option<std::path::PathBuf> {
     #[cfg(feature = "test-support")]
     {
@@ -249,14 +212,11 @@ pub(super) fn default_core() -> Option<std::path::PathBuf> {
     Some("herdr-core".into())
 }
 
-/// MC59: a scratch `HOME`, and a session that is not `roundup`, for a test-support core, so no path
-/// of it reaches `~/.local/state/herdr-core/roundup/`.
 #[cfg(feature = "test-support")]
 pub(super) fn scratch_home() -> std::io::Result<tempfile::TempDir> {
     tempfile::Builder::new().prefix("roundup-core-").tempdir()
 }
 
-/// Whether `program` is an executable file, as given or found on the launch's `PATH`.
 fn runnable(program: &str, env: &BTreeMap<String, String>) -> bool {
     use std::os::unix::fs::PermissionsExt;
     let executable = |path: &std::path::Path| {
@@ -270,9 +230,6 @@ fn runnable(program: &str, env: &BTreeMap<String, String>) -> bool {
     std::env::split_paths(path).any(|dir| executable(&dir.join(program)))
 }
 
-/// MC60: a holder's own environment never decides a program's. The program runs under a `sh` that
-/// unsets every `CLAUDE_CONFIG_DIR`, `ROUNDUP_*` and `FAKE_CLAUDE_*` the holder carries and the launch
-/// did not name, then `exec`s the argv, so only the App's values reach it.
 fn scrub_holder_env(env: &BTreeMap<String, String>, argv: Vec<String>) -> Vec<String> {
     const SCRIPT: &str = r#"keep=" $1 "; shift
 for name in $(env | sed -n 's/^\(\(CLAUDE_CONFIG_DIR\|ROUNDUP_[A-Za-z0-9_]*\|FAKE_CLAUDE_[A-Za-z0-9_]*\)\)=.*/\1/p'); do
@@ -289,21 +246,15 @@ exec "$@""#;
 }
 
 impl Terminals {
-    /// MC15: whether the ssh to each remote Machine roundup has tried last answered, for a surface to
-    /// show on the Machine's Agents; none is shown here.
     pub fn machine_reachability(&self) -> BTreeMap<String, bool> {
         self.remotes.reachability()
     }
 
-    /// MC33: each Machine herdr-core lists with whether it answers and how many Terminals live on
-    /// it; this Mac is the entry named `None`. A Machine that does not answer in time is `live: None`.
     pub async fn machine_load(&self) -> Result<MachineLoad, RpcError> {
         let hosts = self.machine_hosts().await?;
         self.load_among(hosts).await
     }
 
-    /// MC34: a Machine the user named for a start must answer; the start fails with `CONFLICT`
-    /// and picks no other when it does not.
     pub async fn require_reachable(&self, machine: &str) -> Result<(), RpcError> {
         match tokio::time::timeout(PICK_TIMEOUT, self.remote(machine)).await {
             Ok(Ok(_)) => Ok(()),
@@ -348,21 +299,16 @@ impl Terminals {
         Ok(MachineLoad { mac, machines })
     }
 
-    /// Use the herdr-core at `binary`, not the one on `PATH`.
     pub fn with_core(mut self, binary: impl Into<std::path::PathBuf>) -> Self {
         self.core_bin = Some(binary.into());
         self
     }
 
-    /// CH7077c: keep this Daemon's Terminals in the core session `session`, not `roundup`'s, so
-    /// they never meet another session's.
     pub fn with_session(mut self, session: impl Into<String>) -> Self {
         self.session = session.into();
         self
     }
 
-    /// CR8718c: restart the core, which keeps every program alive in its holder; the next call
-    /// that needs the core reconnects (MC53) and each Agent's stream end reattaches (CR8718a).
     pub async fn restart_core(&self) -> Result<(), Error> {
         #[cfg(feature = "test-support")]
         {
@@ -409,8 +355,6 @@ impl Terminals {
         }
     }
 
-    /// CR8718c: the test-support core refuses every start, as one whose registry writer stopped,
-    /// until `restart_core`.
     #[cfg(feature = "test-support")]
     pub fn refuse_saves(&self) -> std::io::Result<()> {
         let Some(home) = self.scratch.get() else {
@@ -419,13 +363,11 @@ impl Terminals {
         std::fs::write(home.path().join("herdr-core-refuse-saves"), "")
     }
 
-    /// A file in the test-support core's scratch `HOME`.
     #[cfg(feature = "test-support")]
     pub fn scratch_file(&self, name: &str) -> Option<std::path::PathBuf> {
         self.scratch.get().map(|home| home.path().join(name))
     }
 
-    /// MC59: a test-support core whose programs outlive its connections, as a restarted core's do.
     #[cfg(feature = "test-support")]
     pub fn keep_programs_across_restarts(&self) -> std::io::Result<()> {
         let home = match self.scratch.get() {
@@ -438,8 +380,6 @@ impl Terminals {
         std::fs::write(home.path().join("herdr-core-persist"), "")
     }
 
-    /// The one core connection, started on first use from a clean environment (MC16). MC53: a
-    /// connection that has closed (the core restarted or was upgraded) is replaced by a new one.
     pub(super) async fn core(&self) -> Result<Arc<herdr::Conn>, Error> {
         let mut slot = self.core.lock().await;
         if let Some(conn) = slot.as_ref().filter(|conn| !conn.is_closed()) {
@@ -467,7 +407,6 @@ impl Terminals {
         #[cfg(not(feature = "test-support"))]
         let (scratch, session) = (None, self.session.clone());
         let vars = core_vars(scratch);
-        // HM7589a: `env` would exit 127 for a core off `PATH`, which reads as a closed pipe.
         if which::which_in(
             core_bin,
             vars.get("PATH"),
@@ -490,32 +429,21 @@ impl Terminals {
     }
 }
 
-/// MC33: how long the Door waits on a Machine before it picks another.
 const PICK_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// MC33: the Terminals alive on this Mac and on each listed Machine; `None` is unreachable.
 pub struct MachineLoad {
     pub mac: usize,
     pub machines: Vec<(String, Option<usize>)>,
 }
 
-/// How long a call to the core may take before it is lost.
 pub(super) const CORE_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// MC12: the `terminal.run` request for `params`: argv, cwd, env and size, with the environment the
-/// PTY path gave a program. A core may have started in a session that carries other variables, so
-/// every name the program must not see is dropped from `env`, and the core itself starts clean. It
-/// names no terminal: a core's names are unique among its live terminals, and one core serves every
-/// Daemon on the machine and outlives each, so the core's `address` is the only id.
 pub(super) fn run_params(
     shared: &Shared,
     params: &SpawnParams,
     number: u64,
     labels: Option<&Value>,
 ) -> Value {
-    // The program inherits the Daemon's own environment, as it did on the PTY path (A3507a), with
-    // the launch's variables on top.
-    // A Machine's program is no child of the Daemon: it gets the launch's variables and none of this Mac's.
     let remote = params.machine.is_some();
     let mut env: BTreeMap<String, String> = match remote {
         true => BTreeMap::new(),
@@ -533,15 +461,12 @@ pub(super) fn run_params(
     env.insert("TERM".into(), "xterm-256color".into());
     env.insert("CLAUDE_CODE_FORCE_SYNC_OUTPUT".into(), "1".into());
     env.insert("ROUNDUP_TERMINAL".into(), number.to_string());
-    // The core starts clean (`core_command`), so the program's argv is its own and a bad program
-    // fails the run as `spawn_failed`, which an `env` in front of it would hide.
     let mut argv = Vec::new();
     match &params.command {
         Some(command) => argv.extend(command.iter().cloned()),
         None if remote => argv.push("/bin/sh".into()),
         None => argv.push(std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into())),
     }
-    // A program that cannot run stays the core's own `spawn_failed`, which a `sh` in front would hide.
     if !remote && argv.first().is_some_and(|program| runnable(program, &env)) {
         argv = scrub_holder_env(&env, argv);
     }
@@ -554,15 +479,12 @@ pub(super) fn run_params(
         serde_json::json!({"cols": params.cols, "rows": params.rows}),
     );
     run.insert("display".into(), herdr::display());
-    // MC52: the labels name the Terminal's Project, Agent and Attempt in the core's own list.
     if let Some(labels) = labels {
         run.insert("labels".into(), labels.clone());
     }
     Value::Object(run)
 }
 
-/// Start `params` in the core. A bad cwd or program is the caller's error
-/// (`spawn_failed`); anything else is the Daemon's.
 pub(super) async fn run(
     conn: &herdr::Conn,
     shared: &Shared,
@@ -582,8 +504,6 @@ pub(super) async fn run(
     }
 }
 
-/// HL8977a: records this process as a user of the `herdr-core` server `conn` reached, which on
-/// macOS is a launchd job and not the `connect` child.
 pub async fn record_core(conn: &herdr::Conn, session: &str) {
     let (Ok(registry), Some(server)) =
         (rpc::helper::Registry::shared(), core_server_pid(conn).await)
@@ -629,8 +549,6 @@ pub(crate) mod tests {
         v
     }
 
-    /// A fake herdr-core: answers hello and one `terminal.attach` (channel 5), then plays `frames`
-    /// as DATA and ends the channel with `close`. `terminal.get` answers `state` as `exit_code 3`.
     pub(crate) async fn fake_core(frames: Vec<Vec<u8>>, close: Value) -> herdr::Conn {
         let (mac_r, mut core_w) = duplex(1 << 20);
         let (core_r, mac_w) = duplex(1 << 20);
@@ -722,7 +640,6 @@ pub(crate) mod tests {
     #[tokio::test]
     async fn mc10_attach_stream_gives_same_read_search_screen() {
         let bytes = lines();
-        // 16 KiB frames, so some end inside a character.
         let frames = bytes.chunks(16384).map(<[u8]>::to_vec).collect();
         let got = fed(frames, json!({"exit_code":0})).await;
         let state = got.screen.lock().unwrap();
@@ -732,7 +649,6 @@ pub(crate) mod tests {
             log.raw(log.start()).unwrap()
         };
         assert_eq!(kept, bytes[bytes.len() - kept.len()..]);
-        // The same bytes straight through the reader the PTY path uses answer alike.
         let direct = Mutex::new(ScreenState::new(100, 30));
         let (output, _keep) = broadcast::channel(1 << 16);
         for chunk in bytes.chunks(READ_CHUNK) {
@@ -773,7 +689,6 @@ pub(crate) mod tests {
         let frames = vec![vec![b'x'; 4096]; 200];
         let conn = fake_core(frames, json!({})).await;
         let stream = conn.attach("t", 100, 30, 0).await.unwrap();
-        // Let the stream's pump fill its queue, so every frame the feed takes is ready.
         for _ in 0..50 {
             tokio::task::yield_now().await;
         }
@@ -831,7 +746,6 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn mc10_exit_code_reaches_terminals() {
-        // A CLOSE that names no code: the code comes from `terminal.get` after a short delay.
         let got = fed(vec![b"bye\r\n".to_vec()], json!({"reason":"exited"})).await;
         assert_eq!(got.code, None);
         let code = finished_code(&got.conn, "t", Duration::from_millis(20)).await;
@@ -840,8 +754,6 @@ pub(crate) mod tests {
         assert_eq!(named.code, Some(7));
     }
 
-    /// A fake core that records each `terminal.run` it gets and answers `reply` (an error object
-    /// when it has `code`).
     async fn run_core(reply: Value) -> (herdr::Conn, tokio::sync::mpsc::UnboundedReceiver<Value>) {
         let (mac_r, mut core_w) = duplex(1 << 20);
         let (core_r, mac_w) = duplex(1 << 20);
@@ -946,7 +858,6 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open_with(dir.path(), Bus::new(), &["CLAUDECODE"]).unwrap();
         let p = run_params(&terminals.shared, &launch(), 4, None);
-        // Names the launch or the Daemon removes are neither in env nor left to the core's own.
         assert!(p["env"].get("CLAUDECODE").is_none());
         for name in [
             "CLAUDECODE",

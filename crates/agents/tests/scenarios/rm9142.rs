@@ -1,6 +1,3 @@
-//! RM9142c (`scenarios/removal-failure-cause.md`): the steps a removal runs after its reply do
-//! not fail for taking longer than an App call's Git budget.
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
@@ -10,8 +7,6 @@ use serde_json::json;
 use crate::common::Fixture;
 use crate::resume::CONVERSATION;
 
-/// A `git` on `PATH` whose save of a folder's files (`add` on a scratch index) takes 3.5 s, as it
-/// does for a large folder on a loaded Mac; every other command is real git.
 fn slow_save_git(tools: &std::path::Path) -> Git {
     let real = String::from_utf8(
         std::process::Command::new("which")

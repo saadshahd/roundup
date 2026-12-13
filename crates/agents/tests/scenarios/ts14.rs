@@ -1,6 +1,3 @@
-//! TS14 a spawned Agent's first prompt reaches its Terminal once it sits at its prompt; TS15 it is
-//! then not refused as Working.
-
 use std::time::Duration;
 
 use contracts::{Kind, Status};
@@ -18,8 +15,6 @@ fn idle_report() -> Status {
     }
 }
 
-/// A spawn with a first prompt whose `claude` draws `screen`, with the Channel pending and no
-/// `SessionStart`.
 async fn spawned_showing(screen: &str) -> (Fixture, String, String) {
     let mut f = Fixture::running(&format!("printf '{screen}'\nsleep 60"));
     f.agents = f
@@ -78,7 +73,6 @@ async fn ts15_agent_prompt_is_accepted_at_an_idle_prompt_while_starting() {
 
     f.until_inbox(1).await;
 
-    // The first prompt's write settles just after the inbox line; an Agent past it is idle.
     let mut refused = String::new();
     for _ in 0..50 {
         let call = f.call("agent.prompt", json!({"id": id, "text": "again"}));

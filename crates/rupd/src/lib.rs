@@ -158,9 +158,7 @@ pub struct Daemon {
     handoffs: parking_lot::Mutex<Vec<handoff::Pending>>,
     /// CC1: each Agent's latest context size, and the Agents mid hand-off.
     context: Arc<context_handoff::ContextWatch>,
-    /// MC20: one report of an Agent is checked, applied and marked at a time, so a repeat never races
-    /// its twin; another Agent's report never waits for it.
-    reports: parking_lot::Mutex<std::collections::HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    reports: route::marks::Marks,
     /// A3196: what the Workstream Queue remembers between passes.
     queue: Arc<queue::Memory>,
     /// SH14: the Guests the owner accepted; a Guest call is served only while its row is here.

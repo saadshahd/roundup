@@ -1,4 +1,3 @@
-//! MC21, MC22, MC23: `rup` on a machine spools a report, serves the bridge and fails loud when away.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -39,8 +38,6 @@ fn rup(dir: &Path, args: &[&str], stdin: &str) -> (Output, Duration) {
     (out, start.elapsed())
 }
 
-/// The machine queue's items by name, none opened: a poll beside the relay never reads an item
-/// its ack just removed.
 fn queued(dir: &Path) -> Vec<rpc::spool::Entry> {
     rpc::spool::pending(&rpc::spool::machine_queue(&dir.join("rupq"))).unwrap()
 }
@@ -126,7 +123,6 @@ fn mc23_a_line_leaves_the_spool_only_on_the_ack_and_replays_on_connect() {
         BufReader::new(stream).read_line(&mut line).unwrap();
         serde_json::from_str::<Value>(&line).unwrap()
     };
-    // A bridge that hangs up before acking leaves the line, and the next connect replays it.
     let first = UnixStream::connect(dir.path().join("relay.sock")).unwrap();
     assert_eq!(read(&first)["id"], "a1:1");
     drop(first);
@@ -159,7 +155,6 @@ fn mc22_a_live_call_with_no_bridge_returns_away_at_once() {
     }
 }
 
-/// A machine's `rup mcp a1` with no bridge up, or (`machine` false) this Mac's.
 async fn shim(
     dir: &Path,
     socket: &Path,
@@ -210,7 +205,6 @@ fn result_text(result: &rmcp::model::CallToolResult) -> String {
     result.content[0].as_text().unwrap().text.clone()
 }
 
-/// The tool names the scenario's `rule` bullet (`**Waits**` or `**Fail loud**`) lists.
 fn scenario_tools(bullet: &str) -> Vec<String> {
     let text = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scenarios/machine-channel.md"),
@@ -290,7 +284,6 @@ async fn mc22_a_local_agent_is_never_away() {
     assert_eq!(result_text(&listed), "[]");
 }
 
-/// What the Daemon holds of Message 1, less its id and times.
 async fn record(socket: &Path) -> Value {
     let client = rpc::Client::connect(socket).await.unwrap();
     client
@@ -332,11 +325,9 @@ async fn mc22_message_send_waits_and_applies_once_on_drain() {
         serde_json::from_str::<Value>(&result_text(&sent)).unwrap(),
         json!({"queued": true, "id": "a1:2"})
     );
-    // The shim's own Channel report is the first line of its Agent.
     let lines = spool(dir.path());
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[1]["method"], "message.send");
-    // The drain hands the line over once; the ack removes it and a later connect finds nothing.
     let mut relay = start_relay(dir.path());
     let bridge = UnixStream::connect(dir.path().join("relay.sock")).unwrap();
     let mut reader = BufReader::new(&bridge);
@@ -372,7 +363,6 @@ async fn mc22_message_send_waits_and_applies_once_on_drain() {
 async fn mc22_a_message_sent_away_is_the_one_sent_present() {
     let dir = tempfile::tempdir().unwrap();
     let arguments = json!({"to": "you", "kind": "note", "body": "hi"});
-    // Present: this Mac's shim sends it to the Daemon.
     let present_dir = dir.path().join("present");
     std::fs::create_dir_all(&present_dir).unwrap();
     let present_socket = present_dir.join("rupd.sock");
@@ -384,7 +374,6 @@ async fn mc22_a_message_sent_away_is_the_one_sent_present() {
             .is_error,
         Some(false)
     );
-    // Away: the machine's shim spools it, and the Daemon applies the spooled line.
     let away_dir = dir.path().join("away");
     std::fs::create_dir_all(&away_dir).unwrap();
     let away_socket = away_dir.join("rupd.sock");
@@ -423,7 +412,6 @@ fn mc21_seq_never_repeats_across_a_rup_restart() {
     let dir = tempfile::tempdir().unwrap();
     let mut seen = Vec::new();
     for _ in 0..3 {
-        // Each call is a fresh process on the same files, as after a reboot.
         rup(dir.path(), &["signal", "a1"], "{}");
         seen.push(spool(dir.path()).len());
     }
@@ -446,7 +434,6 @@ fn mc22_signal_waits() {
         r#"{"hook_event_name":"Stop"}"#,
     );
     assert!(out.status.success());
-    // The bridge returns later: the report is delivered once, and gone after its ack.
     let mut relay = start_relay(dir.path());
     let mut bridge = UnixStream::connect(dir.path().join("relay.sock")).unwrap();
     let mut line = String::new();

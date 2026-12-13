@@ -1,4 +1,3 @@
-//! A5765: public CLI, real source/target Daemons and a registered fake App.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -8,11 +7,9 @@
 #[path = "common/served.rs"]
 mod common;
 
-// The shared real-Daemon harness exposes helpers for other integration targets too.
 #[allow(dead_code)]
 #[path = "e2e/daemon.rs"]
 mod daemon;
-// This observer uses only the bounded file and idle probes from the shared harness.
 #[allow(dead_code)]
 #[path = "common/waiting.rs"]
 mod waiting;
@@ -451,7 +448,6 @@ async fn a5765b_unopened_c_has_no_effect_until_open() {
         };
         assert!(!path.join(".roundup").exists());
         assert!(!input.exists());
-        // Choosing Open is the only point that constructs C's real Daemon.
         let mut target = daemon::start_in(
             folder,
             tempfile::tempdir().unwrap(),

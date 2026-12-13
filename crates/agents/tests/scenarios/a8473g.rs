@@ -1,6 +1,3 @@
-//! A8473g (`scenarios/hook-never-waits.md`): one live run per conversation, and a Retry that
-//! repeats stops.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -52,15 +49,12 @@ async fn a8473g_an_outside_holder_is_named_with_its_pid() {
         let (f, id) = (Arc::clone(&f), node.id.clone());
         tokio::spawn(async move { f.resume(&id).await })
     };
-    // The transcript lookup before the Attempt runs a real process; only the stop bound after it
-    // runs on the paused clock.
     f.until_attempt_changed(&node.id, &old).await;
     tokio::time::pause();
 
     let err = resuming.await.unwrap().unwrap_err();
     holder.kill().await.unwrap();
 
-    // The end is published before the resume answers, so it is already received.
     let label = loop {
         match events.try_recv() {
             Ok(event) => match event.data {
@@ -78,7 +72,6 @@ async fn a8473g_an_outside_holder_is_named_with_its_pid() {
     );
 }
 
-/// One Retry of `id` that times out at its start ack; the label of the end it wrote.
 async fn timed_out_retry(f: Fixture, id: &str) -> (Fixture, String) {
     let old = f.attempt(id).await;
     let f = Arc::new(f);
@@ -87,15 +80,12 @@ async fn timed_out_retry(f: Fixture, id: &str) -> (Fixture, String) {
         tokio::spawn(async move { f.resume(&id).await })
     };
     f.until_attempt_changed(id, &old).await;
-    // The ack bound starts once the new Terminal is claimed, and a stopped Retry shows what the
-    // program printed; advance past the bound only once it has printed.
     let terminal = loop {
         if let Some(terminal) = f.terminals.list().await.into_iter().find(|t| t.running) {
             break terminal.id;
         }
         tokio::task::yield_now().await;
     };
-    // The stream starts where the screen has read to, so a start past 0 means it has printed.
     let mut output = f.terminals.subscribe_output(&terminal).unwrap();
     if output.start() == 0 {
         tokio::time::timeout(Duration::from_secs(10), output.next())

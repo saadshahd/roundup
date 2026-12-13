@@ -99,7 +99,6 @@ pub(super) fn d8_listing(dir: &std::path::Path) -> Vec<String> {
     found
 }
 
-/// Threads and CPU ticks the Daemon has used, less AMG4's once-a-second sampler thread.
 #[cfg(target_os = "linux")]
 pub(super) fn d8_daemon_work(pid: u32) -> (u64, u64) {
     let (mut threads, mut ticks) = (0, 0);
@@ -173,7 +172,6 @@ pub(super) async fn m14_a_spawned_terminal_is_owned_by_the_caller() {
     assert_eq!(info["owner"], json!(rail.a));
 }
 
-/// M14: the observer is the real Daemon over a real `rup mcp`; no `claude`.
 #[tokio::test]
 pub(super) async fn m14_an_agent_types_into_its_own_terminal() {
     let project = start(&[]);
@@ -188,7 +186,6 @@ pub(super) async fn m14_an_agent_types_into_its_own_terminal() {
         .await;
     let id = spawned["id"].as_str().unwrap().to_owned();
 
-    // base64 of "echo typed-by-agent\n"
     shim.call(
         "terminal_write",
         json!({ "id": id, "data": "ZWNobyB0eXBlZC1ieS1hZ2VudAo=" }),
@@ -204,7 +201,6 @@ pub(super) async fn m14_an_agent_types_into_its_own_terminal() {
     shim.call("terminal_kill", json!({ "id": id })).await;
 }
 
-/// M14: a call to a Held Message's settle through the shim is refused, since no tool exists for it.
 #[tokio::test]
 pub(super) async fn m14_an_agent_has_no_tool_to_deliver_or_drop() {
     let project = start(&[]);
@@ -224,7 +220,6 @@ pub(super) async fn m14_an_agent_has_no_tool_to_deliver_or_drop() {
     }
 }
 
-/// The next Event `client` is pushed that is a Todo created with `title`, with every number seen on the way.
 pub(super) async fn until_created(client: &mut rpc::Client, title: &str) -> Vec<(u64, bool)> {
     let mut seen = Vec::new();
     loop {
@@ -250,7 +245,6 @@ pub(super) async fn d12_a_client_resumes_after_a_killed_daemon() {
         .await
         .unwrap();
     let n = until_created(&mut first, "a").await.last().unwrap().0;
-    // Saved before the kill, never read by `first`.
     for title in ["b", "c"] {
         caller
             .request("todo.create", json!({ "title": title }))
@@ -289,7 +283,6 @@ pub(super) async fn d12_a_client_resumes_after_a_killed_daemon() {
 pub(super) const M16_START: [&str; 3] = ["agent_run", "terminal_spawn", "terminal_open"];
 
 impl Shim {
-    /// The whole JSON-RPC reply of a `tools/call`, an error included.
     pub(super) async fn call_reply(&mut self, name: &str, arguments: Value) -> Value {
         self.next += 1;
         let line = json!({ "jsonrpc": "2.0", "id": self.next, "method": "tools/call",
@@ -470,7 +463,6 @@ pub(super) async fn u2773a_captured_ask_never_reaches_equal_named_replacement() 
         )
         .await
         .unwrap();
-    // Rename again while delivery can still be starting the original Door.
     user.request("rail.rename", json!({"id":a,"name":"Renamed again"}))
         .await
         .unwrap();
@@ -572,7 +564,6 @@ pub(super) async fn u2773b_lost_intake_reply_reconciles_after_restart_without_an
     let mut events = project.subscribed().await;
     let user = project.client().await;
     let original = workstream(&user, "Same").await;
-    // The response socket is deliberately dropped unread after the durable intake event.
     let mut stream = UnixStream::connect(project.socket()).await.unwrap();
     let request = json!({"jsonrpc":"2.0","id":1,"method":"ask.send","params":{"text":"exact lost reply 🌿\n ","submission":"lost","workstream":original}});
     stream
@@ -625,7 +616,6 @@ pub(super) async fn u2773b_lost_intake_reply_reconciles_after_restart_without_an
     );
 }
 
-/// A shell that records every start and raw input byte independently of identity reads.
 pub(super) fn terminal_identity_fixture() -> tempfile::TempDir {
     use std::os::unix::fs::PermissionsExt;
     let fixture = tempfile::tempdir().unwrap();
@@ -639,7 +629,6 @@ pub(super) fn terminal_identity_fixture() -> tempfile::TempDir {
     fixture
 }
 
-/// The title observation acknowledges that the shell has started and enabled raw input.
 pub(super) async fn terminal_identity_facts(client: &rpc::Client) -> Value {
     tokio::time::timeout(Duration::from_secs(30), async {
         loop {
@@ -703,7 +692,7 @@ pub(super) async fn u2773a_terminal_identity_survives_reconnect_without_effects(
             ]
         );
         let serialized = serde_json::to_string(&facts).unwrap();
-        assert!(!serialized.contains(&"0".repeat(64))); // The harness's attached authentication Proof.
+        assert!(!serialized.contains(&"0".repeat(64)));
         assert!(!serialized.contains("vendor-editor-sentinel"));
         assert!(!serialized.contains("credential-sentinel"));
         assert_eq!(

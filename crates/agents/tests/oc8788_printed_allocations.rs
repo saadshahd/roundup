@@ -1,4 +1,3 @@
-//! OC8788d: the Daemon extends an Agent's printed commands from the last byte read.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -13,7 +12,6 @@ use stats_alloc::{INSTRUMENTED_SYSTEM, Region, StatsAlloc};
 #[global_allocator]
 static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
-/// The allocator counts the whole process, so the two tests take turns.
 static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 
 fn launcher(dir: &Path) -> Launcher {

@@ -1,6 +1,5 @@
 use super::*;
 
-/// A23: a Workstream whose Door started, saved `CONVERSATION` and was stopped.
 pub(crate) async fn exited_door(f: &Fixture) -> RailNode {
     let workstream = f.workstream("team", None).await;
     f.call("rail.startDoor", json!({"id": workstream}))
@@ -127,7 +126,6 @@ async fn a23_a_saved_conversation_that_cannot_resume_never_starts_fresh() {
 async fn a23_a_restart_without_acknowledgement_fails_with_a22s_error() {
     let f = Fixture::running("sleep 30");
     let door = exited_door(&f).await;
-    // Plugin compatibility probes use a real process; pause only the resume deadline.
     tokio::time::pause();
     let f = Arc::new(f);
     let old_attempt = door.attempt().unwrap();
@@ -137,7 +135,6 @@ async fn a23_a_restart_without_acknowledgement_fails_with_a22s_error() {
     };
     f.until_attempt_changed(&door.id, &old_attempt).await;
     tokio::time::advance(Duration::from_secs(11)).await;
-    // Cleanup waits on the real PTY reader; its exit bound needs the real clock.
     tokio::time::resume();
 
     let err = starting.await.unwrap().unwrap_err();

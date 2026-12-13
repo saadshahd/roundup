@@ -1,4 +1,3 @@
-//! A2693a, B2693b: YOLO resume, restart and note receipt in real Claude.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -131,7 +130,6 @@ async fn a2693a_real_claude_skips_only_yolo_tool_permissions() {
                 .unwrap();
         }
         if mode != Some("yolo") {
-            // The permission prompt puts the Agent in needs-you; typing its "Yes" choice allows it in the Terminal.
             project
                 .next(&mut client, |event| match event {
                     EventData::AgentStatus(s) if s.id == id && s.status.kind == Kind::NeedsYou => {

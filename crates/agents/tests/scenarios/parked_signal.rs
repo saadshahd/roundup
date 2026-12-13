@@ -1,5 +1,3 @@
-//! A14 a Signal that arrives early is parked and applied.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,7 +18,6 @@ async fn signal(f: &Fixture, id: &str, event: &str) -> Result<Value, RpcError> {
     .await
 }
 
-/// The next `n` `agent.status` Kinds announced on `events`.
 async fn next_kinds(events: &mut rpc::Live, n: usize) -> Vec<Kind> {
     let mut kinds = Vec::new();
     while kinds.len() < n {
@@ -47,10 +44,6 @@ async fn a14_signals_parked_while_starting_are_applied_in_arrival_order() {
     let tree = f.until(|t| !t.is_empty()).await;
     let id = tree[0].id.clone();
 
-    // Arrival order: working, then needs-you, then idle. The replies are captured, not unwrapped,
-    // so a `NOT_FOUND` reply — what a Signal gets if it is rejected instead of parked while starting
-    // — fails the assertion below instead of leaving this Signal's `spawn_blocking` read stuck on
-    // `config` forever (never released) when the test panics.
     let replies = [
         signal(&f, &id, "PreToolUse").await,
         signal(&f, &id, "PermissionRequest").await,
@@ -109,7 +102,6 @@ async fn a14_a_parked_session_start_still_sends_the_spawn_prompt() {
     let tree = f.until(|t| !t.is_empty()).await;
     let id = tree[0].id.clone();
 
-    // The first `SessionStart` releases the spawn prompt to the inbox (A4452a).
     let parked = signal(&f, &id, "SessionStart").await;
 
     release(config).await;
@@ -139,10 +131,7 @@ async fn a14_a_failed_spawn_discards_the_signals_it_parked() {
     let tree = f.until(|t| !t.is_empty()).await;
     let id = tree[0].id.clone();
 
-    // Captured, not unwrapped: see the comment in the ordering test above.
     let parked = signal(&f, &id, "Stop").await;
-    // Invalid JSON makes `trust` fail once it reads this: the spawn fails after the Signal was
-    // parked.
     tokio::task::spawn_blocking({
         let config = config.clone();
         move || std::fs::write(config, "{ not json")
@@ -170,14 +159,9 @@ async fn a14_a_failed_spawn_discards_the_signals_it_parked() {
 }
 
 const NOISY_OVERFLOW: &str = "ROUNDUP_TEST_NOISY_OVERFLOW";
-/// Spelled out, not the production bound, so a changed bound fails this test.
 const BOUND: usize = 8;
 const CYCLE: [&str; 3] = ["PreToolUse", "PermissionRequest", "Stop"];
 
-/// Not a test: with `NOISY_OVERFLOW` set, holds a spawn, sends `BOUND + 2` Signals for it, lets it
-/// finish, then prints the Kinds the surviving parked Signals produced, so the parent process can
-/// read both this (real) stdout and this (real) stderr without the test harness's own capturing
-/// (which a parked Signal's background task can escape) getting in the way.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn child_overflows_the_parked_signals() {
     if std::env::var_os(NOISY_OVERFLOW).is_none() {
@@ -194,11 +178,6 @@ async fn child_overflows_the_parked_signals() {
     let tree = f.until(|t| !t.is_empty()).await;
     let id = tree[0].id.clone();
 
-    // Captured, not unwrapped immediately (see the comment in the ordering test above): the
-    // scenario says every call returns success, including the ninth and later ones that only get
-    // dropped from the parked queue, so that is checked below rather than here, where a failure
-    // would panic while this Signal's `spawn_blocking` read of `config` is still stuck, never
-    // released.
     let mut replies = Vec::with_capacity(BOUND + 2);
     for i in 0..BOUND + 2 {
         replies.push(signal(&f, &id, CYCLE[i % CYCLE.len()]).await);
@@ -211,9 +190,6 @@ async fn child_overflows_the_parked_signals() {
         assert!(reply.is_ok(), "{reply:?}");
     }
 
-    // A short timeout, not `TIMEOUT`: `next_kinds` bounds each `recv` by `TIMEOUT` (10s) and
-    // panics past it, so a missing event would otherwise take up to `BOUND * TIMEOUT` to surface
-    // on this output pipe; this fails the subprocess in 2s instead.
     let kinds = tokio::time::timeout(Duration::from_secs(2), next_kinds(&mut events, BOUND))
         .await
         .unwrap_or_default();
@@ -241,8 +217,6 @@ async fn a14_past_the_bound_the_oldest_parked_signal_is_dropped_and_logged() {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{stderr}");
 
-    // The two oldest (PreToolUse=working, PermissionRequest=needs-you) are dropped; the surviving
-    // 8 start at the third Signal sent (Stop=idle) and keep cycling.
     let stdout = String::from_utf8_lossy(&out.stdout);
     let line = stdout
         .lines()

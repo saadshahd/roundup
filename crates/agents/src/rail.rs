@@ -346,6 +346,7 @@ impl Rail {
             "INSERT INTO instruction_deliveries(revision,attempt,text,state,first) VALUES(?,?,?,'prepared',?)",
             params![revision, attempt, text, first],
         )?;
+        self.undelivered_rev.fetch_add(1, Ordering::Release);
         Ok(self.db.last_insert_rowid().to_string())
     }
 

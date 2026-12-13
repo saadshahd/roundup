@@ -1,10 +1,6 @@
-//! HU17: a Terminal with no PTY and no input, fed by appending bytes. It serves `terminal_read`,
-//! the snapshot and the output stream as any Terminal does; Claude Code's bytes reach readers as
-//! they came.
 use super::*;
 
 impl Terminals {
-    /// Make a read-only Terminal of `owner`, `cols` x `rows`, and return its id.
     pub fn open_read_only(&self, owner: &str, cols: u16, rows: u16) -> Result<String, RpcError> {
         Ok(self.open_read_only_in(owner, cols, rows)?)
     }
@@ -46,7 +42,6 @@ impl Terminals {
         Ok(number.to_string())
     }
 
-    /// Append `bytes` to read-only Terminal `id`. `CONFLICT` for a Terminal that has a PTY.
     pub fn append(&self, id: &str, bytes: &[u8]) -> Result<(), RpcError> {
         Ok(self.append_in(id, bytes)?)
     }
@@ -75,7 +70,6 @@ impl Terminals {
             state.parser = ScreenParser::Failed;
         }
         state.after += bytes.len() as u64;
-        // Taken before the screen lock is released, as `stream::publish` does, so a snapshot that sees the new `after` waits for the push below.
         let log = Arc::clone(&state.log);
         let mut log = log.locked("terminal log lock")?;
         drop(state);
@@ -91,7 +85,6 @@ impl Terminals {
         Ok(())
     }
 
-    /// `CONFLICT` when Terminal `id` is read-only: it takes no input and has no window to resize.
     pub(super) fn refuse_read_only(&self, id: &str) -> Result<(), Error> {
         let number = parse_terminal_number(id)?;
         let read_only = self

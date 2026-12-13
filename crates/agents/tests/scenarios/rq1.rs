@@ -1,5 +1,3 @@
-//! RQ1 the real stream is the fixture: a recorded REPL question replays into the Adapter.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -12,7 +10,6 @@ use time::format_description::well_known::Rfc3339;
 const HOOKS: &str = include_str!("../fixtures/repl_question/hooks.jsonl");
 const TITLES: &str = include_str!("../fixtures/repl_question/titles.jsonl");
 
-/// The recorded `ts` of one line, in Unix milliseconds.
 fn millis(line: &Value) -> i64 {
     let at = OffsetDateTime::parse(line["ts"].as_str().unwrap(), &Rfc3339).unwrap();
     i64::try_from(at.unix_timestamp_nanos() / 1_000_000).unwrap()
@@ -25,7 +22,6 @@ pub fn lines(jsonl: &str) -> Vec<Value> {
         .collect()
 }
 
-/// Every recorded hook and title as an Observation at its instant, in the order they happened.
 pub fn timeline() -> Vec<(i64, Observation)> {
     let hooks = lines(HOOKS)
         .into_iter()

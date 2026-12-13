@@ -1,5 +1,3 @@
-//! PS9 Agents keep their Kind.
-
 use contracts::{Kind, Status};
 
 use crate::common::{Fixture, status_of};

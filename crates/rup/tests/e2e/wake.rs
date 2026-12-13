@@ -1,6 +1,3 @@
-//! B41 to B44 through a real Daemon: an Agent asks to be woken when named Agents finish, is told
-//! once, and a restart neither loses nor repeats the note. Statuses are driven by Signals.
-
 use std::time::Duration;
 
 use contracts::ActorKind;
@@ -28,7 +25,6 @@ pub(super) async fn ask(
         .await
 }
 
-/// Every Message to `to` whose body starts with `prefix`, as the user sees them.
 pub(super) async fn messages(user: &rpc::Client, to: &str, prefix: &str) -> Vec<Value> {
     let listed = user
         .request("message.list", json!({ "to": to }))
@@ -43,7 +39,6 @@ pub(super) async fn messages(user: &rpc::Client, to: &str, prefix: &str) -> Vec<
         .collect()
 }
 
-/// The notes of `to` once at least `least` are there.
 pub(super) async fn notes(user: &rpc::Client, to: &str, prefix: &str, least: usize) -> Vec<Value> {
     poll_until("the notes", async || {
         let found = messages(user, to, prefix).await;
@@ -52,7 +47,6 @@ pub(super) async fn notes(user: &rpc::Client, to: &str, prefix: &str, least: usi
     .await
 }
 
-/// Nothing more arrives: the count stays `count` after the Daemon has had every chance.
 pub(super) async fn still(user: &rpc::Client, to: &str, prefix: &str, count: usize) {
     tokio::time::sleep(Duration::from_millis(600)).await;
     assert_eq!(messages(user, to, prefix).await.len(), count);
@@ -84,8 +78,6 @@ pub(super) async fn named(
     serde_json::from_value::<RailNode>(node).unwrap().base.id
 }
 
-/// A started Door `d` with two working children `a` and `b`, and Agent `w` (a plain Agent) as
-/// the waiter.
 pub(super) struct Scene {
     pub(super) project: Project,
     pub(super) user: rpc::Client,
@@ -168,7 +160,6 @@ async fn b41_all_waits_for_every_named_agent_and_keeps_a_flip_finished() {
     let s = scene(&[]).await;
     ask(&s.as_w, &[&s.a, &s.b], false).await.unwrap();
     drive(&s.user, &s.a, STOP).await;
-    // `a` resumes: it stays finished for the request.
     drive(&s.user, &s.a, WORK).await;
     still(&s.user, &s.w, "[wake]", 0).await;
     drive(&s.user, &s.b, STOP).await;
@@ -225,7 +216,6 @@ async fn e2704a_wake_and_attention_notes_use_names() {
     let body = wake[0]["body"].as_str().unwrap();
     assert!(body.contains("renamed-child is idle"), "{body}");
     assert!(!body.contains(&format!("{} is idle", s.a)), "{body}");
-    // B43's non-Door parent path, after a rename of the child.
     let child = agent_in_as(&s.project, &s.w).await;
     s.user
         .request("rail.rename", json!({"id":child,"name":"attention-child"}))
@@ -271,7 +261,6 @@ async fn b41_refusals_save_nothing() {
             "{refused:?}"
         );
     }
-    // None of those was saved: all eight allowed requests still fit, and the ninth does not.
     for _ in 0..8 {
         ask(&s.as_w, &[&s.a], false).await.unwrap();
     }
@@ -284,7 +273,6 @@ async fn b41_no_timer_is_set() {
     std::fs::write(clock.path(), "0").unwrap();
     let s = scene(&[("RUPD_MESSAGES_CLOCK", clock.path().to_str().unwrap())]).await;
     let before = rail_tree(&s.user).await;
-    // B41(e), B56b: with no open wake request, advancing the clock sets no timer and fires nothing.
     std::fs::write(clock.path(), (24 * 3600 * 1000).to_string()).unwrap();
     s.user
         .request("todo.create", json!({ "title": "wakes the Daemon up" }))
@@ -360,10 +348,8 @@ async fn b42_the_note_and_the_removal_are_one_write() {
     let s = scene(&[("RUPD_MESSAGES_FAULT_FILE", fault.path().to_str().unwrap())]).await;
     ask(&s.as_w, &[&s.a], false).await.unwrap();
     drive(&s.user, &s.a, STOP).await;
-    // The fault between the note and the removal leaves neither.
     still(&s.user, &s.w, "[wake]", 0).await;
     std::fs::write(fault.path(), "").unwrap();
-    // Any later Event decides the request again: the note is made once, with the request gone.
     drive(&s.user, &s.a, WORK).await;
     drive(&s.user, &s.a, STOP).await;
     notes(&s.user, &s.w, "[wake]", 1).await;
@@ -433,7 +419,6 @@ async fn b43_one_note_not_two_for_a_door() {
     drive(&s.user, &s.a, FAIL).await;
     let a = name_of(&s.user, &s.a).await;
     notes(&s.user, &s.door, &format!("[digest] {a} is error"), 1).await;
-    // Let any second push come.
     tokio::time::sleep(Duration::from_millis(600)).await;
     let pushes = messages(&s.user, &s.door, "[digest]").await;
     let errors = pushes
@@ -474,7 +459,6 @@ async fn b43_the_note_is_outside_b22s_caps() {
     assert_eq!(notes(&s.user, &s.w, "[digest]", 10).await.len(), 10);
 }
 
-/// The lines of the fake `claude`'s prompt log that took up an inbox entry (B50), once `least` are there.
 pub(super) async fn typed(log: &std::path::Path, least: usize) -> Vec<Value> {
     poll_until("the typed prompts", async || {
         let lines: Vec<Value> = std::fs::read_to_string(log)
@@ -513,7 +497,6 @@ async fn b42_the_note_goes_through_the_inbox_at_the_next_idle() {
             .map(|line| line["prompt"].as_str().unwrap().to_owned())
     })
     .await;
-    // B41 retains a finish even if alpha resumes before firing; delivery preserves that note.
     assert_eq!(prompt, note["body"].as_str().unwrap());
     poll_until("the note to be delivered", async || {
         (status_of(&s.user, id).await == "delivered").then_some(())
@@ -525,7 +508,6 @@ pub(super) fn project_db(project: &Project) -> rusqlite::Connection {
     rusqlite::Connection::open(project.data_dir().join("project.db")).unwrap()
 }
 
-/// An `agent.status` Event as the log saves it: `id` became `kind`.
 pub(super) fn finished_event(id: &str, kind: contracts::Kind) -> String {
     serde_json::to_string(&contracts::Event {
         seq: None,
@@ -547,7 +529,6 @@ pub(super) fn finished_event(id: &str, kind: contracts::Kind) -> String {
     .unwrap()
 }
 
-/// Waiter `w` has an open request on `ids`, saved as the Daemon saves it, decided up to `seen`.
 pub(super) fn save_request(project: &Project, waiter: &str, ids: &[&str], seen: u64) {
     project_db(project)
         .execute(
@@ -564,12 +545,10 @@ pub(super) fn head(project: &Project) -> u64 {
     top as u64
 }
 
-/// The Door comes back after a restart, as the user starts it.
 pub(super) async fn start_again(user: &rpc::Client, door: &str) {
     user.request("rail.startDoor", json!({ "id": door }))
         .await
         .unwrap();
-    // A5556: resuming a stored order awaits a fresh user input before automatic delivery.
     drive(user, door, WORK).await;
     drive(user, door, STOP).await;
 }
@@ -579,7 +558,6 @@ async fn b44_a_finish_while_the_daemon_was_down_fires_once_after_the_restart() {
     let mut s = scene(&[]).await;
     let seen = head(&s.project);
     s.project.crash();
-    // The finishing Event was saved, and the Daemon went down before it decided the request.
     let db = project_db(&s.project);
     db.execute(
         "INSERT INTO events (event) VALUES (?1)",
@@ -617,7 +595,6 @@ async fn b44_a_kill_between_the_finish_and_the_decision_fires_once() {
     drive(&s.user, &s.a, STOP).await;
     let finish = head(&s.project);
     s.project.crash();
-    // The request was saved decided up to just before the finish the log holds.
     save_request(&s.project, &s.door, &[&s.a], finish - 1);
     s.project.restart(&[]);
     let user = s.project.client().await;
@@ -630,7 +607,6 @@ async fn b44_a_kill_between_the_finish_and_the_decision_fires_once() {
 async fn b44_an_expired_log_falls_back_to_the_present_kinds() {
     let mut s = scene(&[]).await;
     s.project.crash();
-    // The log no longer keeps the Event after number 0, but `a` is finished now: late, never lost.
     project_db(&s.project)
         .execute("DELETE FROM events", [])
         .unwrap();
@@ -648,7 +624,6 @@ async fn b44_a_note_in_flight_at_the_kill_is_written_again_not_made_again() {
     let hold = logs.path().join("signal");
     let prompts = logs.path().join("prompts.jsonl");
     let log = prompts.to_str().unwrap();
-    // The fake opens no Channel: wait 100 ms for it, not 15 s, before typing the note.
     let no_channel = ("ROUNDUP_CHANNEL_DEADLINE_MS", "100");
     let mut project = start(&[
         ("FAKE_CLAUDE_PROMPT_LOG", log),
@@ -657,7 +632,6 @@ async fn b44_a_note_in_flight_at_the_kill_is_written_again_not_made_again() {
     ]);
     let user0 = project.client().await;
     let door = start_door(&user0).await;
-    // Not the Door's child, so no digest competes with the note for the one typing.
     let lone = named(&project, &user0, "lone", None).await;
     drive(&user0, &lone, WORK).await;
     let as_door = client_as(&project, actor(ActorKind::Agent, &door)).await;
@@ -712,8 +686,6 @@ async fn kind_of(user: &rpc::Client, id: &str) -> String {
     node["status"]["kind"].as_str().unwrap().to_owned()
 }
 
-/// A child spawned with a prompt whose first turn the fake `claude` holds until the returned
-/// file exists, past the point where its Kind would read `idle` before the prompt.
 async fn held_child(project: &Project, user: &rpc::Client, parent: &str) -> String {
     let id = user
         .request(
@@ -807,7 +779,6 @@ async fn b56c_a_due_time_survives_a_kill_unchanged() {
     let expected_due: i64 = 1_000_000 + 5 * MINUTE_MS;
 
     s.project.crash();
-    // Advance 4 minutes while down: 1 minute left, not 60 minutes from reopening.
     std::fs::write(clock.path(), (1_000_000 + 4 * MINUTE_MS).to_string()).unwrap();
     s.project.restart(&env);
     let user = s.project.client().await;
@@ -817,7 +788,6 @@ async fn b56c_a_due_time_survives_a_kill_unchanged() {
     assert_eq!(stored_due, Some(expected_due));
     still(&user, &s.w, "[wake]", 0).await;
 
-    // Passing the original 5-minute due time (only 1m after reopen) fires the deadline note once.
     std::fs::write(clock.path(), expected_due.to_string()).unwrap();
     let found = notes(&user, &s.w, "[wake] deadline", 1).await;
     assert_eq!(found.len(), 1);
@@ -839,7 +809,6 @@ async fn b56c_an_overdue_request_fires_its_deadline_once_after_the_restart() {
     assert_eq!(reply["fired"], false);
 
     s.project.crash();
-    // Overdue while the Daemon was down.
     std::fs::write(clock.path(), (1_000_000 + 10 * MINUTE_MS).to_string()).unwrap();
     s.project.restart(&env);
     let user = s.project.client().await;
@@ -847,7 +816,6 @@ async fn b56c_an_overdue_request_fires_its_deadline_once_after_the_restart() {
     assert_eq!(found.len(), 1);
     still(&user, &s.w, "[wake]", 1).await;
 
-    // A second restart never fires it again.
     s.project.restart(&env);
     let user = s.project.client().await;
     still(&user, &s.w, "[wake]", 1).await;
@@ -887,7 +855,6 @@ async fn b56c_a_finish_during_the_downtime_fires_as_b42_not_as_a_deadline() {
     ask_within(&s.as_w, &[&s.a], 5).await.unwrap();
     s.project.crash();
 
-    // Both finished during downtime AND overdue on reopen: B44(a) decides first, firing as B42.
     let db = project_db(&s.project);
     db.execute(
         "INSERT INTO events (event) VALUES (?1)",

@@ -1,7 +1,3 @@
-//! FOP5978a–d: an Agents opened on a Fork's data folder (`<fork>/fork.json` beside
-//! `<fork>/projects/<key>`) starts every Agent stopped, attaches no owner, turns Auto off,
-//! resumes as a new branch and never changes a Worktree. FOP5978e is in the Daemon crate's `fork_tests.rs`.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -13,7 +9,6 @@ use crate::common::{Fixture, fake_claude, init_repo, status_of};
 
 const CONVERSATION: &str = "11111111-1111-1111-1111-111111111111";
 
-/// A live data folder, a recorded-argv fake `claude` and the file it records into.
 struct Folder {
     root: tempfile::TempDir,
     data: PathBuf,
@@ -43,7 +38,6 @@ impl Folder {
         folder_in_project(self, self.root.path())
     }
 
-    /// An Agent with a saved conversation, a Workstream with Auto on, then the Daemon ends.
     async fn live_agent(&self) -> (String, String) {
         let f = self.open();
         let node = spawn_in(&f, self.root.path()).await.unwrap();
@@ -180,7 +174,6 @@ fn git(project: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-/// The Project's own state a Fork must leave as it is.
 fn snapshot(project: &Path) -> (String, String) {
     (
         git(project, &["worktree", "list", "--porcelain"]),
@@ -188,7 +181,6 @@ fn snapshot(project: &Path) -> (String, String) {
     )
 }
 
-/// A Fork over `project`, a git repository the live App owns, with one Worktree of it.
 fn fork_over(project: &Path) -> (Folder, Fixture, PathBuf) {
     let folder = Folder::new();
     init_repo(project);
@@ -299,7 +291,6 @@ async fn spawn_in(
 #[tokio::test]
 async fn mc52_daemon_open_ends_a_core_terminal_of_no_agent_with_no_owner_records() {
     let f = Fixture::new();
-    // `Agents::open_with` takes the data folder's parent for the Project.
     let project = f
         .dir
         .path()
@@ -332,7 +323,6 @@ async fn mc52_daemon_open_ends_a_core_terminal_of_no_agent_with_no_owner_records
     );
 }
 
-/// UKR1–UKR4: what an update's reopen keeps (`scenarios/update-keeps-runs.md`).
 mod update_keeps_runs {
     use super::{CONVERSATION, json};
     use crate::common::{Fixture, status_of};
@@ -352,7 +342,6 @@ mod update_keeps_runs {
         .unwrap();
     }
 
-    /// Stop `id` and resume it through `method`, acknowledging the new Attempt.
     async fn resumed(f: &Fixture, method: &str, id: &str) {
         f.call("agent.stop", json!({"id": id})).await.unwrap();
         let before = f.attempt(id).await;
@@ -365,7 +354,6 @@ mod update_keeps_runs {
         resumed.unwrap();
     }
 
-    /// A Door and an Agent, each resumed once, both running.
     async fn running_pair() -> (Fixture, String, String) {
         let f = Fixture::running(LAUNCHES);
         let ws = f.workstream("ws", None).await;
@@ -382,11 +370,6 @@ mod update_keeps_runs {
         (f, ws, agent)
     }
 
-    /// Waits until `n` launch lines are logged. The fake `claude` logs its line once its shell
-    /// runs, after the Terminal is reported started, so a start or resume returns before its line
-    /// lands; a line landing after UKR2 samples `launches` would read as a reopen launch. Waiting
-    /// after each launching step, not once at the end, since a resume may stop the old program before
-    /// its `echo` runs. A Door starts the same fake `claude`, so each of the four steps adds one line.
     async fn launched(f: &Fixture, n: usize) {
         let mut tick = tokio::time::interval(std::time::Duration::from_millis(10));
         tokio::time::timeout(std::time::Duration::from_secs(10), async {
@@ -473,7 +456,6 @@ mod update_keeps_runs {
     async fn ukr3_a_start_after_reopen_leaves_the_live_program_alive() {
         let (f, ws, agent) = running_pair().await;
         let (door_pid, agent_pid) = (pid(&f, &ws).await, pid(&f, &agent).await);
-        // The Agent keeps no record, as one resumed before this build; the Door's is kept.
         std::fs::remove_file(f.dir.path().join("owners").join(format!("{agent}.json"))).unwrap();
 
         let f = f.reopen_over_core();

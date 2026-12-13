@@ -57,11 +57,9 @@ fn b24_only_a_door_brief_carries_the_role_guidance() {
     assert!(door.contains("coordinating Door"));
     assert!(door.contains("follow the Asking rules below"));
     assert!(door.contains("Report the outcome directly in your Terminal"));
-    // B4699c permits block-reporting guidance, but no coordinating-role instructions.
     assert!(agent.lines().all(|line| !line.contains("Door")
         || line.starts_with("If your Context names a coordinating Agent")));
     assert!(!agent.contains("Your role"));
-    // F3: only a Door is told it opens no Terminal.
     assert!(!agent.contains("You open and write to no Terminal"));
 }
 

@@ -1,5 +1,3 @@
-//! A4, H8: `rup signal <agent-id>` turns one hook payload on stdin into `agent.signal` as that Agent.
-//! It never exits 2, which Claude Code reads as "block": every failure is exit 1 and a message.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -19,18 +17,14 @@ use common::Served;
 use contracts::{ActorKind, EventData, Kind};
 use serde_json::json;
 
-/// Claude Code kills a command hook after this (the `timeout` roundup gives it in the settings).
 const HOOK_TIMEOUT: Duration = Duration::from_secs(5);
 
 impl Served {
-    /// Run `rup signal <agent_id>` against this Daemon.
     fn signal(&self, agent_id: &str, attempt: &str, stdin: &str) -> Output {
         rup(&self.socket(), &["signal", agent_id], stdin, Some(attempt))
     }
 }
 
-/// Run `rup <args>` with `stdin` on its standard input, pointed at `socket`. A run that outlasts
-/// Claude Code's hook timeout fails the test.
 fn rup(socket: &Path, args: &[&str], stdin: &str, attempt: Option<&str>) -> Output {
     let mut command = Command::new(env!("CARGO_BIN_EXE_rup"));
     command.env_remove("ROUNDUP_ATTEMPT");
@@ -46,7 +40,6 @@ fn rup(socket: &Path, args: &[&str], stdin: &str, attempt: Option<&str>) -> Outp
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    // A rup that exits before reading (bad arguments) closes the pipe; that is not a test error.
     let _ = rup.stdin.take().unwrap().write_all(stdin.as_bytes());
     let deadline = Instant::now() + HOOK_TIMEOUT;
     while rup.try_wait().unwrap().is_none() {
@@ -106,7 +99,6 @@ async fn a4_signal_signals_the_agent_as_that_agent() {
 #[tokio::test(flavor = "multi_thread")]
 async fn mc20_each_signal_carries_the_next_seq_and_the_counter_is_on_disk() {
     let served = Served::start("#!/bin/sh\nsleep 30\n", &[]).await;
-    // Each run takes a number whether or not the Daemon applies the report: a number is never reused.
     for _ in 0..2 {
         served.signal("999", "1", r#"{"hook_event_name":"Stop"}"#);
     }
@@ -126,7 +118,6 @@ async fn a4_signal_rejects_a_payload_that_is_not_json() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("payload"));
 }
 
-/// The Spool lines `rup signal` left under `rupq`.
 fn spooled(socket: &Path) -> Vec<serde_json::Value> {
     let queue = rpc::spool::queue(&socket.with_file_name("rupq"), socket);
     rpc::spool::pending(&queue)
@@ -168,7 +159,6 @@ fn a8473a_signal_spools_and_exits_0_with_a_slow_daemon() {
     let connected = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let seen = std::sync::Arc::clone(&connected);
     std::thread::spawn(move || {
-        // Accepted and kept open, never answered.
         let mut held = vec![];
         for stream in listener.incoming() {
             seen.store(true, std::sync::atomic::Ordering::SeqCst);
@@ -202,7 +192,6 @@ fn a8473a_signal_spools_and_exits_0_with_a_slow_daemon() {
 fn a8473a_a_spool_it_cannot_write_exits_1_with_the_cause() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("rupd.sock");
-    // `rupq` is a file, so the Spool directory cannot be made.
     std::fs::write(dir.path().join("rupq"), "").unwrap();
     let out = rup(
         &socket,
@@ -214,8 +203,6 @@ fn a8473a_a_spool_it_cannot_write_exits_1_with_the_cause() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("cannot spool the report"));
 }
 
-/// The OS threads of a live process: `/proc/<pid>/task` on Linux, one `ps -M` row per thread on
-/// macOS (the header row is not one). 0 when the process is already gone.
 fn os_threads(pid: u32) -> usize {
     if cfg!(target_os = "linux") {
         return std::fs::read_dir(format!("/proc/{pid}/task")).map_or(0, Iterator::count);
@@ -232,18 +219,12 @@ fn os_threads(pid: u32) -> usize {
         .saturating_sub(1)
 }
 
-/// H15: `rup signal` runs its `tokio::main` on a current-thread runtime (`crates/rup/src/main.rs`)
-/// so a hook process never costs the OS more than one thread to schedule. Caught straight from
-/// the OS's thread list, while the process is alive and blocked on a Daemon that never answers, so a mutant
-/// that swaps in the default multi-threaded runtime (which starts a worker thread per core) fails
-/// this even though it still exits 1 in time.
 #[test]
 fn h15_rup_signal_never_runs_more_than_one_os_thread() {
     let dir = tempfile::tempdir().unwrap();
     let socket = dir.path().join("silent.sock");
     let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
     std::thread::spawn(move || {
-        // Accepted and kept open, never answered, so `rup signal` stays alive and blocked.
         let mut held = vec![];
         for stream in listener.incoming() {
             held.push(stream);
@@ -267,9 +248,6 @@ fn h15_rup_signal_never_runs_more_than_one_os_thread() {
         .unwrap();
     let pid = child.id();
 
-    // A multi-threaded runtime spawns its worker threads lazily, a few ms after the process
-    // starts, so one read right after spawning would pass even on the mutant; the max over the
-    // whole window is what actually proves "never more than one".
     let deadline = Instant::now() + HOOK_TIMEOUT / 2;
     let mut max_tasks = 0;
     while Instant::now() < deadline {
