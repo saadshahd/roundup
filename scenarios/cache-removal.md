@@ -1,12 +1,12 @@
 # Hot paths hold no cache; each read is incremental or indexed (DC9841)
 
-Module: `crates/agents` (`src/claude_code/`), `crates/terminal`, `apps/desktop/src` (`changes/`, `todos/`, `rail/`, `terminal/`, `keys/`, `ui/`, `extensions/`). Ids: DC9841a–DC9841i. Work order: [#9841](https://github.com/saadshahd/roundup/issues/9841). Terms: Door, Rail, Terminal (`GLOSSARY.md`). Principles: P10. Rule 7 holds.
+Module: `crates/agents` (`src/claude_code/`), `crates/terminal`, `apps/desktop/src` (`changes/`, `todos/`, `rail/`, `terminal/`, `keys/`, `ui/`, `extensions/`). Ids: DC9841a–DC9841j. Work order: [#9841](https://github.com/saadshahd/roundup/issues/9841). Terms: Door, Rail, Terminal (`GLOSSARY.md`). Principles: P10. Rule 7 holds.
 
 A cache hides a slow read or a rebuild. Each row names why the uncached path is slow, removes that cost, and deletes the cache in the same PR; no site keeps a fallback cache and no PR adds one. A `createMemo` may stay only when it is the reactive graph's own node and holds no copy of derived data; the PR says so per site. Behaviour is unchanged. Each implementation PR carries the `docs/perf.md` R25 table (before/after, one host, one session, panel-click and keystroke rows) and a `Reuse:` section (rule 9). The rows split into child Issues, one module directory each, blocked in the order below when one run cannot hold them.
 
 ## Checks on main
 
-1. Overview cache: `crates/agents/src/claude_code/overview_cache.rs`, `cached_overview`; readers `rail_view.rs` and `conversation.rs` in the same directory.
+1. Overview cache: `crates/agents/src/claude_code/overview_cache.rs`, `cached_overview`; readers `crates/agents/src/rail_view.rs` and `crates/agents/src/claude_code/conversation.rs`.
 2. Terminal identity probe: `crates/terminal/src/identity.rs`, `ghostty_version`; field `ghostty` of `Shared` in `crates/terminal/src/lib.rs`.
 3. Lens memo: `apps/desktop/src/changes/ChangesView.tsx`, `createLensed`.
 4. Choices cache: `apps/desktop/src/todos/dependencyGroups.ts`, `choices`.
