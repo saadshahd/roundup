@@ -1,4 +1,5 @@
 import { For, Show } from "solid-js";
+import { BusyButton } from "../ui/BusyButton";
 import { useConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
 import { createPadCleared } from "./padCleared";
@@ -14,7 +15,7 @@ export const PadClearedLines = () => {
       <p class="pads-cleared" data-pads-cleared={clear().workstream}>
         <span>{copy.clearedLine(clear().pads.length, workstream(clear().workstream), clear().kept)}</span>
         <Show when={cleared.unrestored(clear()) > 0}><span>{copy.notRestored(cleared.unrestored(clear()))}</span></Show>
-        <button type="button" data-button="quiet" onClick={() => void cleared.undo(clear())}>{copy.undo}</button>
+        <BusyButton kind="quiet" busyLabel={copy.undoing} onClick={() => cleared.undo(clear())}>{copy.undo}</BusyButton>
       </p>
     )}</For>
   );

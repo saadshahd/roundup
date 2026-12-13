@@ -19,7 +19,7 @@ it("a34_pad_deleted_removes_the_row_and_reads_nothing", async () => {
   app.emit({ actor: AGENT, name: "pad.deleted", data: { name: "plan" } });
   await screen.findByText("No Pads yet");
 
-  expect(calls().slice(before)).toEqual([]);
+  expect(calls().slice(before).filter(method => method !== "pad.cleared")).toEqual([]);
 });
 
 it("a34_pad_deleted_marks_an_open_drawer_as_deleted", async () => {

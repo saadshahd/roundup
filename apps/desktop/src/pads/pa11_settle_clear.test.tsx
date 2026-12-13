@@ -96,7 +96,7 @@ it("pa11_a_failed_restore_keeps_the_line_and_counts_the_failures", async () => {
   await waitFor(() => expect(line()).not.toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "Undo" }));
 
-  await waitFor(() => expect(line()?.querySelectorAll("span")).toHaveLength(2));
+  await waitFor(() => expect(line()?.textContent).toContain("Could not restore 1."));
 });
 
 it("pa9_a_kept_pad_shows_kept_and_unkeeps", async () => {

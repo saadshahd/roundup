@@ -1,4 +1,5 @@
 import { createMemo, createSignal, onCleanup, untrack, type Accessor } from "solid-js";
+import { applying } from "../app/pending";
 import type { SettleClear } from "@contracts/pad/SettleClear";
 import type { PadList } from "./padList";
 import type { ConnectedProject } from "../state/connectedProject";
@@ -28,11 +29,9 @@ export const createPadCleared = (connected: ConnectedProject, list: PadList) => 
     let failed = 0;
 
     for (const pad of clear.pads.filter(pad => !pad.restored)) {
-      try {
-        await connected.app.rpc("pad.restore", { project: clear.project, operation: pad.operation });
-      } catch {
-        failed += 1;
-      }
+      const sent = await applying(() => connected.app.rpc("pad.restore", { project: clear.project, operation: pad.operation }));
+
+      if (sent.kind !== "applied") failed += 1;
     }
 
     setUnrestored(counts => ({ ...counts, [stamp(clear)]: failed }));

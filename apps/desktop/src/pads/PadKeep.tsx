@@ -2,7 +2,7 @@ import { Show } from "solid-js";
 import { failureOf } from "../app/failureOf";
 import { Icon } from "../ink/Icon";
 import { useConnectedProject } from "../state/connectedProject";
-import { IconButton } from "../ui/IconButton";
+import { BusyButton } from "../ui/BusyButton";
 import { copy } from "./copy";
 import { usePadList } from "./padList";
 
@@ -21,11 +21,11 @@ export const PadKeep = (props: { name: string; home: string | null; kept: boolea
   return (
     <div class="pad-keep">
       <Show when={kept()} fallback={<>
-        <button type="button" data-button="quiet" onClick={() => void set(props.name, true, props.onFailure)}>{copy.keep}</button>
+        <BusyButton kind="quiet" busyLabel={copy.keeping} onClick={() => set(props.name, true, props.onFailure)}>{copy.keep}</BusyButton>
         <span class="pad-keep-line">{props.home === null ? copy.leavesUnopened : copy.leavesWhenSettles(workstream())}</span>
       </>}>
         <span class="pad-keep-line">{copy.kept}</span>
-        <IconButton aria-label={copy.unkeep} onClick={() => void set(props.name, false, props.onFailure)}><Icon name="x" /></IconButton>
+        <BusyButton kind="icon" aria-label={copy.unkeep} busyLabel={copy.unkeeping} onClick={() => set(props.name, false, props.onFailure)}><Icon name="x" /></BusyButton>
       </Show>
     </div>
   );

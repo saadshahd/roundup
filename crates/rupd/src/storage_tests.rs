@@ -329,6 +329,8 @@ async fn n16_all_stores_share_one_project_database() {
     // HU13: the CI runs and the sends the Daemon owes are the Daemon's own; the HU13 tests prove them through its RPC.
     actual.retain(|name, _| !name.starts_with("ci_run") && name != "ci_owed");
     actual.remove("todo_lease");
+    // PA11: the latest settle clear of each Workstream is the Daemon's own; the PA11 tests prove it through `pad.cleared`.
+    actual.remove("pad_settle_clears");
     // HU5: the Todo question is the Daemon's own; the HU5 tests prove it through the Todos store.
     actual.remove("todo_question");
     actual.remove("todo_question_todo");
