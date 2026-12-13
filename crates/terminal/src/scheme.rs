@@ -1,6 +1,6 @@
 use crate::{Error, Keys};
 use contracts::terminal::{Scheme, SchemeParams};
-use std::fmt::{self, Write as _};
+use std::io::Write as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Query {
@@ -46,22 +46,13 @@ impl Palette {
             Scheme::Dark => 1,
             Scheme::Light => 2,
         };
-        let _ = write!(Sink(out), "\x1b[?997;{code}n");
-    }
-}
-
-struct Sink<'a>(&'a mut Keys);
-
-impl fmt::Write for Sink<'_> {
-    fn write_str(&mut self, text: &str) -> fmt::Result {
-        self.0.extend_from_slice(text.as_bytes());
-        Ok(())
+        let _ = write!(out, "\x1b[?997;{code}n");
     }
 }
 
 fn osc_colour(code: u8, [r, g, b]: [u8; 3], out: &mut Keys) {
     let _ = write!(
-        Sink(out),
+        out,
         "\x1b]{code};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}\x1b\\"
     );
 }
