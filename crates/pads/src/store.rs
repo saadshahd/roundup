@@ -24,7 +24,6 @@ pub struct PadSource {
 pub enum PadDeletion {
     User,
     Cleanup,
-    /// PA10: a settled Workstream's clear. Restorable, and no revocation of a publication.
     Settled,
 }
 
@@ -300,7 +299,6 @@ impl Store {
         Ok(changed == 1)
     }
 
-    /// Leaves Revision and `updated_at` alone: keeping is not an edit of the text.
     pub fn set_kept(&self, name: &str, kept: bool) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
             "UPDATE pads SET kept = ?2 WHERE key = ?1",

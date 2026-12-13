@@ -878,7 +878,6 @@ li[aria-selected="true"] svg {
 .pad-note-popover .note-field { display: grid; gap: var(--space-1); }
 .pad-note-popover textarea { resize: none; }
 
-/* PA11: one line above the count line, until Undo, the next clear or 7 days. */
 .pads-cleared {
   display: flex;
   flex-wrap: wrap;
@@ -890,7 +889,6 @@ li[aria-selected="true"] svg {
   color: var(--grey);
 }
 
-/* PA9: under the Pad's text. */
 .pad-keep {
   display: flex;
   align-items: center;

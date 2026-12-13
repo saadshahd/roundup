@@ -1,4 +1,3 @@
-//! PA10, PA11: a settled Workstream's Pads leave in one transaction, each through the retained deletion.
 use super::*;
 use crate::deletion::{client_key, project, retain_as};
 use contracts::pad::Pad;
@@ -8,14 +7,12 @@ use contracts::pad::{ClearedPad, DeleteParams, KeepParams, SettleClear};
 use rusqlite::params;
 use storage::ledger::{self, Ledger, Retained};
 
-/// What one settle clear removed and left.
 pub struct Settled {
     pub cleared: Vec<String>,
     pub kept: u32,
 }
 
 impl Pads {
-    /// PA9: any Actor keeps or unkeeps. Revision and `updated_at` stay; no Touch is logged.
     pub(super) async fn keep(&self, ctx: &Ctx, p: KeepParams) -> Result<Pad, Error> {
         self.guard_note(ctx, &p.name)?;
         let store = self.store()?;
@@ -33,8 +30,6 @@ impl Pads {
         })
     }
 
-    /// PA10: when no Pad of `workstream` holds an open need, every unkept Pad of it leaves as the
-    /// user's own retained deletion with cause `Settled`, and the clear is recorded for PA11.
     pub fn settle(&self, ctx: &Ctx, workstream: &str, at: i64) -> Result<Settled, Error> {
         let store = self.store()?;
         let mut files = RemovalFiles::default();
@@ -108,7 +103,6 @@ impl Pads {
         Ok(settled)
     }
 
-    /// PA11: the latest settle clear of each Workstream, each Pad with whether its deletion was restored.
     pub(super) async fn cleared(&self, _: &Ctx, _: ()) -> Result<Vec<SettleClear>, Error> {
         let store = self.store()?;
         let mut stmt = store

@@ -7,7 +7,6 @@ const stamp = (clear: SettleClear) => `${clear.workstream}:${clear.at}`;
 
 const SEVEN_DAYS = 7 * 86_400_000;
 
-/** PA11: the latest settle clear of each Workstream with Pads still to restore, and the one Undo for it. */
 export const createPadCleared = (connected: ConnectedProject, list: PadList) => {
   const [clears, setClears] = createSignal<readonly SettleClear[]>([]);
   const [unrestored, setUnrestored] = createSignal<Record<string, number>>({});
@@ -16,7 +15,6 @@ export const createPadCleared = (connected: ConnectedProject, list: PadList) => 
     try {
       setClears(await connected.app.rpc("pad.cleared", null));
     } catch {
-      // The line is an offer; a failed read leaves the last one in place.
     }
   };
 

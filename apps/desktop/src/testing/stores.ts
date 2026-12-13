@@ -32,7 +32,7 @@ export type Announce = (data: EventData) => void;
 
 export type TodoStore = { todos: Todo[]; changes?: Map<number, Change[]>; reads?: Map<number, number>; comments?: Map<number, Comment[]>; /** Ref URLs whose Pad or heading the fake Daemon calls gone. */ missing?: Set<string>; /** What the fake `gh` reports of each linked PR number; an unlisted one is open. */ prs?: Map<number, { state: PrState; cause?: string }> };
 
-export type PadStore = { pads: Pad[]; history: Touch[]; /** What `pad.cleared` answers. */ cleared?: SettleClear[] };
+export type PadStore = { pads: Pad[]; history: Touch[]; cleared?: SettleClear[] };
 
 const find = <T,>(items: T[], matches: (item: T) => boolean, what: string): T => {
   const found = items.find(matches);

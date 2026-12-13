@@ -71,7 +71,6 @@ impl Reader {
         self
     }
 
-    /// PA10: the Pads of the settled Workstream `door` that leave, and how many stay kept.
     pub(crate) fn settle_pads(&self, door: &str, at: i64) -> Option<pads::Settled> {
         let ctx = Ctx {
             actor: Actor::user(),

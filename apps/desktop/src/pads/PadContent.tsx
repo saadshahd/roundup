@@ -38,7 +38,6 @@ import { usePadRead } from "./padRead";
 import { PadChangesView, usePadChanges } from "./PadChanges";
 import { PadHead } from "./PadHead";
 import { wholeWord } from "./nameLine";
-
 import type { PadEditorHandle } from "./PadRichEditor";
 import { PadNotes } from "./PadNotes";
 import { PadKeep } from "./PadKeep";

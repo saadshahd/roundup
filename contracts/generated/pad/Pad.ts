@@ -23,6 +23,5 @@ export type Pad = {
 	current?: boolean,
 	/**  PA1: what the Agent wants of the user on this Pad; `None` when nothing is waiting. */
 	need?: pad$PadNeed.PadNeed,
-	/**  PA9: the user or an Agent keeps the Pad, so a settled Workstream's clear leaves it. */
 	kept?: boolean,
 };
