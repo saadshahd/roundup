@@ -15,7 +15,7 @@ it("pa13_a_native_pad_link_opens_in_the_centre_and_opens_no_drawer", async () =>
   const pad = padOf("plan", AGENT, "text");
   app.handlers["rail.tree"] = () => [];
   app.handlers["terminal.list"] = () => [];
-  app.handlers["link.read"] = () => ({ kind: "pad", id: "plan", pad, section: null });
+  app.handlers["link.read"] = () => ({ kind: "pad", id: "plan", pad });
   let receive: ((request: NativeOpen) => void) | undefined;
   app.onNativeOpen = listener => { receive = listener;
 
