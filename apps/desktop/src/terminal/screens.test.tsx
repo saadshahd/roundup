@@ -31,7 +31,7 @@ const mount = async (ids: string[]) => {
   const alive = (id?: string) => all.filter(entry => !entry.fake.disposed && (id === undefined || entry.id === id)).length;
   const set = async (next: TerminalInfo[]) => { terminals = next; await connected.rail.refresh({ terminals: true }); };
 
-  return { app, screens, alive, all, set, host: () => document.createElement("div") };
+  return { app, connected, screens, alive, all, set, host: () => document.createElement("div") };
 };
 
 describe("U8892 terminal emulators are released", () => {
@@ -89,5 +89,32 @@ describe("U8892 terminal emulators are released", () => {
     expect(alive()).toBeLessThanOrEqual(MAX_LIVE_EMULATORS);
     expect(ids.slice(0, 20).every(id => alive(id) === 0)).toBe(true);
     expect(ids.slice(20).every(id => alive(id) === 0)).toBe(true);
+  });
+
+  it("u8892f_a_released_emulator_leaves_nothing_watching_the_rail", async () => {
+    const ids = Array.from({ length: 8 }, (_, index) => `t${index}`);
+    const { app, connected, screens, set, host } = await mount(ids);
+    const reads = vi.spyOn(connected.rail, "terminals");
+
+    const readsOfOneRefresh = async () => {
+      reads.mockClear();
+      await set(ids.map(id => info(id)));
+
+      return reads.mock.calls.length;
+    };
+
+    const release = async (id: string) => {
+      screens.show(id, host());
+      await subscribed(app, id);
+      screens.hide(id);
+      vi.advanceTimersByTime(HIDDEN_RELEASE_MS);
+    };
+
+    await release("t0");
+    const afterOne = await readsOfOneRefresh();
+
+    for (const id of ids.slice(1)) await release(id);
+
+    expect(await readsOfOneRefresh()).toBe(afterOne);
   });
 });
