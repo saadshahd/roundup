@@ -5,7 +5,7 @@ import { dropLine } from "./dropLine";
 import { pointerSensor } from "./pointerSensor";
 import { copy } from "./copy";
 import { fixedSlots } from "./fixedSlots";
-import { depthReading, depthsAt, dropAt, gapAt, isInPlace, isLegalIndex, resolveDrop, withDepth, type DropRules, type SortableDrop, type TreeRow } from "./treeDrop";
+import { depthReading, depthsAt, dropAt, gapAt, isInPlace, isLegalIndex, legalGaps, resolveDrop, withDepth, type DropRules, type SortableDrop, type TreeRow } from "./treeDrop";
 import { easingOut, glide, reorderMs, translateOf } from "./reorderMotion";
 import "./sortable.css";
 import { Accessibility, AutoScroller, Cursor, DragDropManager, Feedback, KeyboardSensor, PointerSensor, type DragEndEvent, type DragMoveEvent, type DragStartEvent, type Draggable, type DropAnimationFunction } from "@dnd-kit/dom";
@@ -527,7 +527,14 @@ const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
     if (tree && source) tree.onLift?.(String(source.id));
     flush();
 
-    slots.allow(tree && source ? (to) => isLegalIndex(tree, String(source.id), to) : () => true);
+    slots.allow(
+      tree && source ? (to) => isLegalIndex(tree, String(source.id), to) : () => true,
+      (count) => {
+        const gaps = tree && source && tree.takes ? legalGaps(tree.rows, tree, String(source.id)) : null;
+
+        return Array.from({ length: count }, (_, to) => gaps ? gaps[to] ?? false : true);
+      },
+    );
     standing.lift(source?.element);
     picking = false;
     picked = null;
