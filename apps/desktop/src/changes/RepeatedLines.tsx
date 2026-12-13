@@ -7,12 +7,10 @@ import { reply } from "./notes";
 
 type Excerpt = { kind: "text"; text: string } | { kind: "none" } | { kind: "failed"; cause: string };
 
-/** U7685b: lines `start` to `end` (1-based, inclusive) of `text`. */
 const linesOf = (text: string, start: number, end: number) => text.split("\n").slice(start - 1, end).join("\n");
 
 const body = (each: Excerpt) => each.kind === "text" ? <pre class="repeat-excerpt">{each.text}</pre> : each.kind === "none" ? <p>{copy.noTextToShow}</p> : <p>{each.cause}</p>;
 
-/** U7685a, U7685b: the mark under a repeat's last line: it names the other place, and a click shows that place's lines, read once, with the path that opens it in the editor. */
 export const RepeatedLines = (props: { id: string; other: SpotPlace; to: CompareTarget; open: (path: string, at: { side: "new"; line: number }) => void }) => {
   const { app } = useConnectedProject();
   const [shown, setShown] = createSignal(false);
@@ -29,7 +27,6 @@ export const RepeatedLines = (props: { id: string; other: SpotPlace; to: Compare
     return setExcerpt(side.kind === "text" ? { kind: "text", text: linesOf(side.text, at.start, at.end) } : { kind: "none" });
   };
 
-  // A failed read asks again at the next opening.
   createEffect(shown, on => {
     if (on && (excerpt()?.kind === undefined || excerpt()?.kind === "failed")) void read(props.id, props.to, props.other);
   });

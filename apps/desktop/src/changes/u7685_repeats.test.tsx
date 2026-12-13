@@ -15,7 +15,6 @@ import { calls, chooseLens, comparison, counted, drawn, drawnIn, fresh, landed, 
 
 setUpView();
 
-// U7685: repeats marked in the Changes view's gutter and counted in the item's row, over a fake Daemon that answers `agent.repeatScan`.
 
 const NEW = "pkg/src/new.ts";
 
@@ -27,7 +26,6 @@ const FILES = [NEW, "mod/b.ts", "tools/d.ts"].map(path => counted(path, 17, 17))
 
 const lines = (change: (line: number) => string) => Array.from({ length: 40 }, (_, index) => change(index + 1)).join("\n") + "\n";
 
-/** `src/new.ts` changes lines 6 to 22; `src/owned.ts` is a file the listing does not name, read unchanged. */
 const read = (path: string): FileComparison => path === OWNED
   ? comparison(path, { status: null, old: text("o", lines(line => `owned ${line}`)), new: text("o", lines(line => `owned ${line}`)) })
   : comparison(path, { old: text("old", lines(line => `line ${line}`)), new: text("new", lines(line => line >= 6 && line <= 22 ? `line ${line} new` : `line ${line}`)) });
@@ -43,7 +41,6 @@ const deferred = <T,>() => {
   return { promise, resolve };
 };
 
-/** The view over the Tree target, whose scan `scan` answers. */
 const treeOpen = async (scan: (n: number) => ScanSpots | Promise<ScanSpots> = () => found(hit), files = FILES, prepare: (app: Awaited<ReturnType<typeof landed>>["app"]) => void = () => undefined) => {
   const mounted = await mountControl(() => ({ files }), fresh());
   let asked = 0;
@@ -57,7 +54,6 @@ const treeOpen = async (scan: (n: number) => ScanSpots | Promise<ScanSpots> = ()
   return mounted;
 };
 
-/** The new-side lines of `path` that carry the repeat stamp. */
 const stamped = (path: string) => drawnIn(path).flatMap(each => [...each.shadowRoot?.querySelectorAll('[data-line][data-spot]') ?? []]).map(line => Number(line.getAttribute("data-line")));
 
 const range = (start: number, end: number) => Array.from({ length: end - start + 1 }, (_, index) => start + index);
@@ -90,14 +86,12 @@ it("u7685b_clicking_the_mark_shows_the_other_place_and_enter_opens_it_in_the_edi
   await waitFor(() => expect(document.querySelector(".repeat-excerpt")?.textContent).toBe(OWNED_LINES));
   expect(calls(app, "agent.compareFile")).toBeGreaterThan(0);
 
-  // The listing does not name the file, and Enter on the shown place opens it at its first line.
   const user = userEvent.setup();
 
   shown.getByRole("button", { name: copy.openRepeat(place) }).focus();
   await user.keyboard("{Enter}");
   await waitFor(() => expect(app.editorCalls).toEqual([{ path: `${WORKTREE.path}/${OWNED}`, line: 12 }]));
 
-  // Another click hides it.
   fireEvent.click(screen.getByRole("button", { name: markName }));
   await waitFor(() => expect(screen.queryByRole("group", { name: place })).toBeNull());
 });
@@ -149,7 +143,6 @@ it("u7685d_the_scan_never_delays_a_key", async () => {
   mounted.app.handlers["agent.repeatScan"] = () => never;
   await tick();
 
-  // The scan never answers, and J still opens the first module.
   press("j");
   await showing("a/x.ts");
 });
@@ -195,7 +188,6 @@ it("u7685f_a_changed_diff_scans_again_once_and_keeps_the_marks_meanwhile", async
   await openFile(NEW);
   await waitFor(() => expect(stamped(NEW)).toEqual(range(6, 22)));
 
-  // A turn that wrote nothing asks nothing; a turn of two writes asks once.
   ended();
   await tick();
   expect(calls(app, "agent.repeatScan")).toBe(1);
@@ -204,7 +196,6 @@ it("u7685f_a_changed_diff_scans_again_once_and_keeps_the_marks_meanwhile", async
   ended();
   await waitFor(() => expect(calls(app, "agent.repeatScan")).toBe(2));
 
-  // The marks stay while the answer is pending, and a turn that ends meanwhile waits for it.
   expect(stamped(NEW)).toEqual(range(6, 22));
   wrote();
   ended();
@@ -213,7 +204,6 @@ it("u7685f_a_changed_diff_scans_again_once_and_keeps_the_marks_meanwhile", async
   second.resolve(found(hit));
   await waitFor(() => expect(calls(app, "agent.repeatScan")).toBe(3));
 
-  // A Fetch lists again and scans again.
   fireEvent.click(await screen.findByRole("button", { name: copy.fetch }));
   await waitFor(() => expect(calls(app, "agent.repeatScan")).toBe(4));
 });
@@ -223,10 +213,8 @@ it("u7685g_a_mark_is_read_only_and_its_line_takes_a_note_as_any_line_does", asyn
   await openFile(NEW);
   await waitFor(() => expect(stamped(NEW)).toEqual(range(6, 22)));
 
-  // The mark's one control shows the other place; none edits, sends or removes.
   expect([...document.querySelectorAll(".repeat-mark button")].map(button => button.textContent)).toEqual([markName]);
 
-  // N on a marked line takes a note that keeps the line, and the marks stay.
   press("]");
   await saveNote("same as owned");
   expect(screen.getByRole("list", { name: copy.notes }).textContent).toMatch(/line 6/i);

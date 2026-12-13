@@ -13,10 +13,8 @@ afterAll(async () => {
   await server?.close();
 });
 
-/** U7610d: ten fresh pages in a row, so one check run holds the ten-run margin. */
 const RUNS = 10;
 
-/** The longest stretch the page's main thread ran without yielding while Changes opened on the big file, in a fresh page. */
 const longestBlock = async (engine: Browser, query = "dense") => {
   const context = await engine.newContext();
 
@@ -24,8 +22,6 @@ const longestBlock = async (engine: Browser, query = "dense") => {
     const page = await context.newPage();
 
     await page.goto(new URL(`/src/changes/u2540.html?${query}`, server.resolvedUrls.local[0]).href);
-    // The lazy diff chunk loads and evaluates once at startup (R3800), not per open; the beat measures the list.
-    // A string, so vitest does not rewrite the page's native import().
     await page.evaluate(`(async () => {
       const chunks = await import("/src/changes/chunks.ts");
 
@@ -36,7 +32,6 @@ const longestBlock = async (engine: Browser, query = "dense") => {
       window.__fake.setStatus("agent-1", "idle", "idle");
     });
 
-    // A first open pays the engine's one-time style, layout and JIT warm-up for the view; open and close it once so the beat measures an open.
     await page.click(".changes-icon");
     await page.waitForSelector(".changes-side .changes-tree [data-row]");
     await page.getByRole("button", { name: "Close changes" }).click();
@@ -59,7 +54,6 @@ const longestBlock = async (engine: Browser, query = "dense") => {
 
     await page.click(".changes-icon");
     await page.waitForSelector(".changes-side .changes-tree [data-row]");
-    // U8010a: the view opens on the big file's code with no click, and U8005a folds the Rail and the Bench as it opens; the beat spans the slide and the whole draw.
     await page.waitForTimeout(1000);
 
     return await beat.evaluate(gaps => gaps.longest);
@@ -87,7 +81,6 @@ type Frame = { at: number; state: string; out: number };
 
 type Motion = { before: string; cut: number; early: number; tasks: { at: number; length: number }[]; finished: number; firstFrame: number; frames: Frame[]; longest: number };
 
-/** CF1a, CF1b, CF1e: every animation frame from the press to rest on one open or close, in milliseconds from the press. */
 const motionOf = async (engine: Browser, query: string, direction: "open" | "close") => {
   const context = await engine.newContext();
 
@@ -98,7 +91,6 @@ const motionOf = async (engine: Browser, query: string, direction: "open" | "clo
     await page.evaluate(`(async () => { await (await import("/src/changes/chunks.ts")).loadReader(); })()`);
     await page.evaluate(() => { window.__fake.setStatus("agent-1", "idle", "idle"); });
 
-    // A first open pays the engine's one-time warm-up; open and close once so the log holds a real switch.
     await page.click(".changes-icon");
     await page.waitForSelector(".changes-side .changes-tree [data-row]");
     await page.waitForSelector("diffs-container");
@@ -167,7 +159,6 @@ it.each([["normal", "normal"], ["dense", "dense"]] as const)("u7610b_responsive_
       const states = after.map(frame => frame.state).filter((state, index, all) => index === 0 || state !== all[index - 1]);
 
       expect(run.cut, `${direction} cut`).toBeGreaterThanOrEqual(0);
-      // The cut is the first frame that shows a changed picture. No frame runs during the hold, so the press's own frame is the only one before it.
       expect(run.early, `${direction} frames painted before the cut`).toBeLessThanOrEqual(1);
       expect(run.cut, `${direction} cut time`).toBeLessThanOrEqual(200);
       expect(run.longest, `${direction} longest task in the hold`).toBeLessThanOrEqual(50);

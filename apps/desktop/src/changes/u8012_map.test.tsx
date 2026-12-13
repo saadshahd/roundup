@@ -5,7 +5,6 @@ import { chooseLens, counted, landed, lensGroup, moduleKeys, press, region, setU
 
 setUpView();
 
-// U8012: the change map beside the list.
 
 const FILES = [
   counted("crates/a/src/x.rs", 5, 1),

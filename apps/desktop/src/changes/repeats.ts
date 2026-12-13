@@ -12,24 +12,17 @@ import { createRetries } from "./retries";
 
 const NONE: readonly Spot[] = [];
 
-/** U7685d: the browser has painted a frame: the next frame's callback runs before the paint, so the task after it runs after. */
 const afterPaint = () => new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve)));
 
-/** A place in a file's new side: the lines `start` to `end` of `path`. */
 export type Span = { path: string; start: number; end: number };
 
 const itemHolds = (item: ModuleGroup, span: Span) => item.files.some(file => file.path === span.path);
 
-/** U7685c, U7704c: for each item of `grouped` by its name, the places (repeats, spots) whose lines it holds; an item with none is left out. */
 export const placeCounts = (grouped: Grouped, spans: readonly Span[]): ReadonlyMap<string, number> =>
   new Map(grouped.modules.flatMap(item => { const count = spans.filter(span => itemHolds(item, span)).length;
 
     return count > 0 ? [[item.name, count] as const] : []; }));
 
-/**
- * U7685d, U7685e, U7685f: the repeat scan of the working tree: the Tree target or the open Changes group. `agent.repeatScan` is asked once `on` and `ready` hold and a frame has painted, again when `again` is called and when a turn that wrote ends, and one at a time: a call made while one runs waits for it.
- * The answer before stays until the next lands. Leaving `on` drops the answer and what is running. A failed scan says nothing and is asked again twice (U8545a).
- */
 export const createRepeatScan = (input: { app: AppSeam; events: Events; id: string; on: () => Reach | null; ready: () => boolean }) => {
   const [answer, setAnswer] = createSignal<ScanSpots>();
   const [running, setRunning] = createSignal(false);
@@ -64,7 +57,6 @@ export const createRepeatScan = (input: { app: AppSeam; events: Events; id: stri
     setRunning(queue.size > 0);
   };
 
-  /** One scan runs at a time and one waits behind it, however many ask meanwhile. */
   const run = () => { if (queue.size === 0) void queue.add(scan); };
 
   createEffect(() => ({ on: reachKey(input.on()), ready: input.ready() }), ({ on, ready }) => {
@@ -98,7 +90,6 @@ export const createRepeatScan = (input: { app: AppSeam; events: Events; id: stri
     spots: (): readonly Spot[] => answer()?.spots ?? NONE,
     scanning: () => running() && late(),
     partial: () => answer()?.complete === false,
-    /** The comparison changed under the marks: ask once more. */
     again: () => { if (begun) { retries.fresh(); run(); } },
   };
 };

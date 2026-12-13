@@ -4,7 +4,6 @@ import type { AppSeam } from "../app/seam";
 import { copy } from "./copy";
 import { createLate } from "./late";
 
-/** U7693c: what the header chip says; `current` and `none` draw nothing, so they are not states. */
 export type RemoteChip =
   | { kind: "checking" }
   | { kind: "moved" }
@@ -12,7 +11,6 @@ export type RemoteChip =
   | { kind: "fetched"; commits: number }
   | { kind: "failed"; cause: string };
 
-/** What the chip says for its state: the words only, never the cause. */
 export const wordsOf = (chip: RemoteChip): string => {
   switch (chip.kind) {
     case "checking": return copy.checkingRemote;
@@ -23,13 +21,8 @@ export const wordsOf = (chip: RemoteChip): string => {
   }
 };
 
-/** The cause a failed chip names in full, without the error code in front; nothing for another state. */
 export const causeOf = (chip: RemoteChip): string => chip.kind === "failed" ? chip.cause.replace(/^[a-z_]+: /, "") : "";
 
-/**
- * U7693c: the Agent's remote main, read once after the view's first state draws and fetched only by `fetch`. The view for an
- * Agent is mounted per Agent, so one answer never reaches another's header; `fetched` runs after a fetch succeeds.
- */
 export const createRemoteMain = (app: AppSeam, id: string, ready: () => boolean, fetched: () => void) => {
   const [state, setState] = createSignal<RemoteChip | null>(null);
   const late = createLate(() => state()?.kind === "checking");

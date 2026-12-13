@@ -14,7 +14,6 @@ import { countFor, groupTarget } from "./itemNotes";
 import type { ItemNote } from "./notes";
 import type { Aim, Unfold } from "./unfold";
 
-/** U7678a: a row's key in the open view: a module by its name, a noise file by its path. */
 export const moduleKey = (name: string) => `m:${name}`;
 
 export const noiseKey = (path: string) => `n:${path}`;
@@ -29,13 +28,10 @@ type DotSignal = "repeat" | "note";
 
 const signalIcons: Record<DotSignal, typeof Copy> = { repeat: Copy, note: MessageSquare } as const;
 
-/** U8034: a row's one mark, the icon of its most urgent signal; its tooltip and name are that signal's words. Clicking it falls through to the row, which opens the item. */
 const SignalMark = (props: { signal: DotSignal; words: string }) => <Tip kind="changing" text={props.words}>{trigger => <button {...trigger()} type="button" tabindex="-1" class="changes-row-icon" data-signal={props.signal} aria-label={props.words}><Dynamic component={signalIcons[props.signal]} aria-hidden="true" /></button>}</Tip>;
 
-/** U8009b: a module's own name, the last segment of its folder. */
 const leafOf = (module: ModuleGroup) => module.name.split("/").at(-1) ?? module.name;
 
-/** U8009b: the folder a row shares its name under, dimmed before the name; none for a row whose name is its own. */
 const folderOf = (module: ModuleGroup, shared: ReadonlySet<string>) => {
   if (!shared.has(leafOf(module))) return undefined;
 
@@ -44,10 +40,8 @@ const folderOf = (module: ModuleGroup, shared: ReadonlySet<string>) => {
   return parent === "" ? copy.rootFolder : `${parent}/`;
 };
 
-/** U8027a: a file's own name, the last segment of its path. */
 const fileName = (path: string) => path.split("/").at(-1) ?? path;
 
-/** U8027b: the folder a file row shares its name under; none for a row whose name is its own. */
 const fileFolder = (path: string, shared: ReadonlySet<string>) => {
   if (!shared.has(fileName(path))) return undefined;
 
@@ -56,12 +50,10 @@ const fileFolder = (path: string, shared: ReadonlySet<string>) => {
   return parent === "" ? copy.rootFolder : `${parent}/`;
 };
 
-/** A file row's tree value: its path under the item that holds it. */
 export const fileValue = (owner: string, path: string) => `f:${owner}\0${path}`;
 
 export const kindValue = (kind: NoiseKind) => `k:${kind}`;
 
-/** U8032a: an unfolded row's tree value under its item. */
 export const unfoldValue = (owner: string, row: string) => `c:${owner}\0${row}`;
 
 const unfoldData = (owner: string, rows: readonly Unfold[]): TreeItemData[] => rows.map(row => {
@@ -72,7 +64,6 @@ const unfoldData = (owner: string, rows: readonly Unfold[]): TreeItemData[] => r
   return item;
 });
 
-/** An unfolded row and how deep it sits, the rows below a folded one left out. */
 const flatten = (rows: readonly Unfold[], open: (row: Unfold) => boolean, depth = 0): { row: Unfold; depth: number }[] => rows.flatMap(row => [{ row, depth }, ...open(row) ? flatten(row.children, open, depth + 1) : []]);
 
 const foldable = (rows: readonly Unfold[]): Unfold[] => rows.flatMap(row => [...row.children.length > 0 ? [row] : [], ...foldable(row.children)]);
@@ -82,7 +73,6 @@ const treeItems = (grouped: Grouped, unfolded: (module: ModuleGroup) => readonly
   ...grouped.noise.map(noise => ({ value: kindValue(noise.kind), label: noiseName[noise.kind], children: noise.files.map(file => ({ value: noiseKey(file.path), label: file.path })) })),
 ];
 
-/** U7691a: the item a module row's N notes and the key of the scroll that holds it; none for the Overview, a file and a noise kind. */
 const rowItem = (value: string | undefined, modules: readonly ModuleGroup[]) => {
   if (value === undefined) return undefined;
 
@@ -91,14 +81,12 @@ const rowItem = (value: string | undefined, modules: readonly ModuleGroup[]) => 
   return target && { item: { kind: target.kind, name: target.name }, pane: value };
 };
 
-/** U7691a: N on a list row asks the scroll it opened to take a note on that row's item. */
 export const noteOnRow = (value: string | undefined, modules: readonly ModuleGroup[], opened: string | undefined, keys: { noteItem: (item: { kind: "module"; name: string }) => void } | undefined) => {
   const row = rowItem(value, modules);
 
   if (row !== undefined && row.pane === opened) keys?.noteItem(row.item);
 };
 
-/** The tree value of the row that holds focus, if one does. */
 const focusedValue = (): string | undefined => {
   const row = document.activeElement instanceof Element ? document.activeElement.closest<HTMLElement>(".changes-tree [data-row]") : null;
   const { row: kind, key, path } = row?.dataset ?? {};
@@ -106,13 +94,11 @@ const focusedValue = (): string | undefined => {
   return kind === "file" && path !== undefined && key !== undefined && !key.startsWith("n:") ? fileValue(key, path) : key;
 };
 
-/** U7678a, U7678b, U7679c: the lens's modules in path order, each folded to its files, and a quiet row for each noise kind; a row that takes focus is chosen, a file row chooses its module at that file, and Enter or a double click on a file edits it (U2539d). `finding` is U7679d: the rows of a narrowed list, each unfolded, narrowed to the matches. */
-export const ChangedTree = (props: { grouped: Grouped; lens: Lens; finding: boolean; selected: string | undefined; onChoose: (key: string, file?: string) => void; onEdit: (path: string) => void; /** U8011c: a click on a row's dot opens its item at its first flagged line. */ onDot: (key: string) => void; /** U7691d: the item notes each row counts. */ itemNotes: readonly ItemNote[]; /** U7685c: each item's repeats, by its name. */ repeats?: ReadonlyMap<string, number> | undefined; /** U7704c: each item's tool spots, by its name, one entry for each source. */ sources?: ReadonlyMap<string, readonly (readonly [string, number])[]> | undefined; /** U8032a, U8032c: the rows the open item unfolds into, and the lines above them; none for an item that is not open. */ unfolded?: ((module: ModuleGroup) => readonly Unfold[]) | undefined; states?: ((module: ModuleGroup) => JSX.Element) | undefined; onAim?: ((aim: Aim) => void) | undefined; controls?: (controls: { focus: (key: string) => void; focused: () => string | undefined }) => void }) => {
+export const ChangedTree = (props: { grouped: Grouped; lens: Lens; finding: boolean; selected: string | undefined; onChoose: (key: string, file?: string) => void; onEdit: (path: string) => void; onDot: (key: string) => void; itemNotes: readonly ItemNote[]; repeats?: ReadonlyMap<string, number> | undefined; sources?: ReadonlyMap<string, readonly (readonly [string, number])[]> | undefined; unfolded?: ((module: ModuleGroup) => readonly Unfold[]) | undefined; states?: ((module: ModuleGroup) => JSX.Element) | undefined; onAim?: ((aim: Aim) => void) | undefined; controls?: (controls: { focus: (key: string) => void; focused: () => string | undefined }) => void }) => {
   const controller = createTreeController();
   const [expanded, setExpanded] = createSignal<string[]>([]);
   const [folded, setFolded] = createSignal<string[]>([]);
 
-  /** U8032a: only the open item unfolds, and it holds its rows open with its files below. */
   const unfoldOf = (module: ModuleGroup) => props.selected === moduleKey(module.name) ? props.unfolded?.(module) ?? [] : [];
   const unfoldedRows = createMemo(() => props.grouped.modules.map(module => [moduleKey(module.name), unfoldOf(module)] as const).filter(([, rows]) => rows.length > 0));
   const open = (value: string) => props.finding || expanded().includes(value) || unfoldedRows().some(([key]) => key === value);
@@ -121,26 +107,20 @@ export const ChangedTree = (props: { grouped: Grouped; lens: Lens; finding: bool
   const opened = () => [...props.finding ? items().map(item => item.value) : expanded(), ...unfoldedRows().flatMap(([owner, rows]) => [owner, ...foldable(rows).filter(row => callOpen(owner, row)).map(row => unfoldValue(owner, row.value))])];
   const aims = createMemo(() => new Map(unfoldedRows().flatMap(([owner, rows]) => flatten(rows, () => true).map(({ row }) => [unfoldValue(owner, row.value), row.aim] as const))));
 
-  /** U7685c: the repeats an item holds, by its row's key. */
   const repeatsOf = (key: string) => props.repeats?.get(key.slice(2)) ?? 0;
 
-  /** U7704c: the spots of each tool an item holds, by its row's key. */
   const sourcesOf = (key: string) => props.sources?.get(key.slice(2)) ?? [];
 
-  /** The counts an item row says: its repeats, then each tool's spots. */
   const countWords = (key: string | undefined) => key === undefined ? [] : (repeatsOf(key) > 0 ? [copy.repeatsCount(repeatsOf(key))] : []).concat(sourcesOf(key).map(([name, count]) => copy.fromSource(count, name)));
 
   const notesOf = (item: ModuleGroup) => countFor(props.itemNotes, item);
 
-  /** A module row's name adds the words it shows: its notes, repeats and tool spots. */
   const label = (text: string, key?: string, item?: ModuleGroup) => [item !== undefined && notesOf(item) > 0 ? copy.noteCount(notesOf(item)) : "", ...countWords(key)].filter(Boolean).reduce(copy.rowLabel, text);
 
-  /** U8009a: the longest change among the list's modules; each bar is drawn against it. */
   const longest = createMemo(() => Math.max(1, ...props.grouped.modules.map(module => module.added + module.removed)));
 
   const share = (lines: number) => lines === 0 ? 0 : Math.max(3, lines / longest() * 100);
 
-  /** U8009b: the last segments that more than one module row ends in. */
   const shared = createMemo(() => {
     const seen = new Map<string, number>();
 
@@ -149,7 +129,6 @@ export const ChangedTree = (props: { grouped: Grouped; lens: Lens; finding: bool
     return new Set([...seen].flatMap(([leaf, count]) => count > 1 ? [leaf] : []));
   });
 
-  /** U8009a: the one dot's signal, the most urgent the module holds: a repeat, a note. */
   const signalOf = (module: ModuleGroup): { signal: DotSignal; words: string } | undefined => {
     const key = moduleKey(module.name);
 
@@ -160,10 +139,8 @@ export const ChangedTree = (props: { grouped: Grouped; lens: Lens; finding: bool
     return found && { signal: found[1], words: found[2](found[0]) };
   };
 
-  /** Each file row's module key and path, by the file's tree value. */
   const owners = createMemo(() => new Map(props.grouped.modules.flatMap(module => module.files.map(file => [fileValue(moduleKey(module.name), file.path), { owner: moduleKey(module.name), path: file.path }] as const))));
 
-  /** A module row chooses itself, a file row its module at that file; a noise row (`k:`) chooses nothing, so the open scroll stays. */
   const choose = (value: string | null) => {
     if (value === null || value.startsWith("c:")) return;
 
@@ -176,10 +153,8 @@ export const ChangedTree = (props: { grouped: Grouped; lens: Lens; finding: bool
 
   createEffect(() => props.controls, controls => controls?.({ focus: key => { if (key !== OVERVIEW) controller.focus(key); }, focused: focusedValue }));
 
-  // Opening lands focus on the open row, so Escape and the keys act from the list.
   onSettled(() => { if (props.selected && props.selected !== OVERVIEW) controller.focus(props.selected); });
 
-  /** U8027b: the file names that more than one shown file row ends in. */
   const sharedFiles = createMemo(() => {
     const seen = new Map<string, number>();
     const shown = [...props.grouped.modules.filter(module => open(moduleKey(module.name))).flatMap(module => module.files), ...props.grouped.noise.filter(noise => open(kindValue(noise.kind))).flatMap(noise => noise.files)];
@@ -189,7 +164,6 @@ export const ChangedTree = (props: { grouped: Grouped; lens: Lens; finding: bool
     return new Set([...seen].flatMap(([name, count]) => count > 1 ? [name] : []));
   });
 
-  /** U8027a, U8027b: a file row's name; its folder only when another shown row shares the name. */
   const File = (each: { file: ChangedFile; value: string; key: string; owner: string; noise?: true }) => <TreeItem value={each.value} class={each.noise ? "changes-row changes-noise row-wash" : "changes-row row-wash"} data-row="file" data-key={each.key} data-owner={each.owner} data-path={each.file.path} aria-label={copy.rowLabel(`${fileFolder(each.file.path, sharedFiles()) ?? ""}${fileName(each.file.path)}`, statusText[each.file.status])}
     onDblClick={() => props.onEdit(each.file.path)} onKeyDown={event => { if (event.key === "Enter") props.onEdit(each.file.path); }}>
     <Show when={fileFolder(each.file.path, sharedFiles())}>{folder => <span class="changes-row-folder">{folder()}</span>}</Show>
@@ -204,7 +178,6 @@ export const ChangedTree = (props: { grouped: Grouped; lens: Lens; finding: bool
     if (at) props.onAim?.(at);
   };
 
-  /** U8032a, U8032b: a row unfolded under the open item: its name and its mark, a click or Enter aims the scroll. */
   const Call = (each: { row: Unfold; depth: number; owner: string }) => {
     const value = () => unfoldValue(each.owner, each.row.value);
 

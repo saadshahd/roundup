@@ -5,7 +5,6 @@ import { file, fileRows, moduleRow, open, press, region, setUpView, showing } fr
 
 setUpView();
 
-// U8027: a file row names its file, and its folder only where another shown row shares the name.
 
 const row = (path: string) => [...region().querySelectorAll<HTMLElement>('[data-row="file"]')].find(each => each.dataset.path === path);
 

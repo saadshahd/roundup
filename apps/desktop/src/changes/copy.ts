@@ -1,9 +1,7 @@
 import { clockTime, copy as sharedCopy } from "../sharedCopy";
 
-/** The count noun of a note line (U7676d). */
 const noun = (count: number) => count === 1 ? sharedCopy.note.toLowerCase() : `${sharedCopy.note.toLowerCase()}s`;
 
-/** The count noun of a file count, said once for every line that counts files. */
 const fileNoun = (count: number) => count === 1 ? sharedCopy.fileOne : sharedCopy.fileMany;
 
 const filesOf = (count: number) => `${count} ${fileNoun(count)}`;
@@ -11,22 +9,17 @@ const filesOf = (count: number) => `${count} ${fileNoun(count)}`;
 const newWord = "New";
 
 export const copy = {
-  /** U7952a: a failed open names the file and the checkout; a missing file says it is not there, never the raw `not found: <path>`. */
   openFailure: (name: string, checkout: string, error: string) => /^not found\b/i.test(error) ? `Could not open ${name} in ${checkout}: it is not there.` : `Could not open ${name} in ${checkout}; the reason is ${error}.`,
   checking: sharedCopy.checking,
   sending: sharedCopy.sending,
   saving: sharedCopy.saving,
   changes: "Changes",
   topLevel: "Top level",
-  /** U7679a: the switch at the top of the list, its segments and the first row of every lens (U7679c). */
   lens: "Lens",
   lenses: { modules: "Modules", logic: "Logic", tests: sharedCopy.tests },
-  /** U8009c: a tab's name with the items it lists. */
   tabCount: (lens: string, count: number) => `${lens} ${count}`,
-  /** U8009b: the folder of a module at the repository's top, shown before a name another row shares. */
   rootFolder: "./",
   callStatus: { added: "Added", removed: "Removed", changed: "Changed" },
-  /** U7683f: the trace states of a language. */
   trace: "Trace",
   /** @prose */
   tracing: (language: string) => `Tracing ${language} calls`,
@@ -40,7 +33,6 @@ export const copy = {
   changedSinceTraced: "Changed since traced",
   languageName: (language: string) => language === "typescript" ? sharedCopy.typescript : `${language.slice(0, 1).toUpperCase()}${language.slice(1)}`,
   overview: sharedCopy.overview,
-  /** CVF1b: a file's name line, a button that folds the file; CVF1c: the dot a folded file shows once it changed. */
   fileLine: (path: string) => `File ${path}`,
   /** @prose */
   changedSinceFolded: "Changed since you folded it",
@@ -175,10 +167,8 @@ export const copy = {
   removeNote: (number: number) => `Remove note ${number}`,
   sendNotesTo: (name: string) => `Send notes: ${name}`,
   lineNote: "Line note",
-  /** U7691a: the icon and the form's name by the item's kind, and the meta line's kind with its file count. */
   noteOn: { module: "Note on module", lines: "Note on lines" },
   itemMeta: (kind: "module" | "flow" | "file", count: number) => kind === "file" ? "File" : sharedCopy.dotted(kind === "module" ? "Module" : "Flow", filesOf(count)),
-  /** U7690a: the label's words, by data value; the group, the replacement button and field (U7690b). */
   label: "Label",
   labels: { question: "Question", nit: "Nit", issue: "Issue" },
   suggestChange: "Suggest a change",
@@ -205,21 +195,17 @@ export const copy = {
   undo: sharedCopy.todoUndo,
   dismissLine: sharedCopy.dismissFailure,
   notSent: "Not sent",
-  /** U7677b: the meta line's range: "Line 51", "Lines 51-53", "Old lines 4-6". */
   newLine: (line: number) => `Line ${line}`,
   newLines: (start: number, end: number) => `Lines ${copy.lineSpan(start, end)}`,
   oldLine: (line: number) => `Old line ${line}`,
   oldLines: (start: number, end: number) => `Old lines ${copy.lineSpan(start, end)}`,
   waiting: sharedCopy.waiting,
   sentAt: (at: number | undefined) => `Sent ${clockTime.format(at)}`,
-  /** A line range under a path: "51" or "51–53". */
   lineSpan: (start: number, end: number) => start === end ? `${start}` : `${start}-${end}`,
   outdated: "Outdated",
-  /** U7685a, U7685b, U7685c: the repeat's mark, the other place it names, its row count and its states (U7685e). */
   repeats: "Repeats",
   repeatsAt: (place: string) => `Repeats ${place}`,
   repeatsCount: (count: number) => `${count} ${count === 1 ? "repeat" : "repeats"}`,
-  /** U7704a, U7704c: a tool's spots: its row count, and the group of those no line shows. */
   fromSource: (count: number, source: string) => `${count} from ${source}`,
   otherSpots: "Other spots",
   repeatPlace: (path: string, start: number, end: number) => `${path} ${copy.lineSpan(start, end)}`,
@@ -227,9 +213,7 @@ export const copy = {
   noTextToShow: "No text",
   checkingRepeats: "Checking for repeats",
   repeatsPartial: "Repeats partly checked",
-  /** U7698: the selection bar's name. */
   selectionBar: "Selected lines",
-  /** U7690c: the jump list. */
   jumpToNote: "Jump to note",
   jumpPlaceholder: "Find a note",
   noNotesFound: "No note matches.",

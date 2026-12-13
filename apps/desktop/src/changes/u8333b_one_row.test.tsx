@@ -6,7 +6,6 @@ import { take } from "./noteHarness";
 
 setUpView();
 
-// U8333b: the list starts with its lens tabs; the diff starts with one row.
 
 const FILES = [counted("crates/a/src/x.rs", 3, 1), counted("crates/a/src/y.rs", 2, 0), counted("crates/b/src/z.rs", 4, 2)];
 

@@ -5,7 +5,6 @@ import { copy } from "./copy";
 import type { CallPathsState, Line } from "./callPaths";
 import type { ModuleGroup } from "./modules";
 
-/** U7683f, U7695b: what a language says about its trace: one line, with the icon button it offers (Trace or Retry), if any. */
 export const TraceLine = (props: { line: Line; calls: CallPathsState }) => <p data-state={props.line.state}>
   {props.line.state === "tracing" ? copy.tracing(copy.languageName(props.line.language))
     : props.line.state === "untraced" ? copy.languageNotTraced(copy.languageName(props.line.language), props.line.files)
@@ -16,7 +15,6 @@ export const TraceLine = (props: { line: Line; calls: CallPathsState }) => <p da
   <Show when={props.line.state === "failed"}> <span class="flow-cause">{props.line.cause}</span></Show>
 </p>;
 
-/** U7695b, U8032c: what the open item of Logic says above its function rows: the trace lines of the languages not yet finished, when the item holds a file no finished trace names, and "Changed since traced" over rows a write dimmed. */
 export const SymbolStates = (props: { item: ModuleGroup; calls: CallPathsState }) => {
   const named = createMemo(() => new Set(props.calls.done().flatMap(answer => answer.symbols.map(symbol => symbol.path))));
   const unfinished = createMemo(() => props.item.files.some(file => !named().has(file.path)) ? props.calls.lines().filter(line => line.state !== "noServer" && line.state !== "dim") : []);

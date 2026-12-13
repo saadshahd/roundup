@@ -30,10 +30,8 @@ const open = async (changed: () => { files: ChangedFile[] } = () => FILES) => {
   return mounted;
 };
 
-/** Waits for the scroll to hold `path`. */
 const showing = (path: string) => waitFor(() => expect([...document.querySelectorAll<HTMLElement>(".module-file")].map(each => each.dataset.path)).toContain(path));
 
-/** The query finds nothing. */
 const absent = (query: () => HTMLElement | null) => expect(query()).toBeNull();
 
 // SAFETY: every agent.compareFile call carries a `path`.
