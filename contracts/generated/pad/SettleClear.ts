@@ -2,7 +2,7 @@
 
 import type * as pad$ClearedPad from "./ClearedPad";
 export type SettleClear = {
-	workstream: string,
+	workstream: string | null,
 	at: number,
 	kept: number,
 	project: string,

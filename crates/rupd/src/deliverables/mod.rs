@@ -126,6 +126,9 @@ impl Publications {
 
     pub(crate) fn invalidate_revoked(&self) -> std::result::Result<(), RpcError> {
         let db = self.db.lock();
+        for id in store::left_with_pad_in(&db)? {
+            self.invalidate(&id)?;
+        }
         for record in store::live_in(&db)? {
             if let PublishedTarget::Pad { incarnation, .. } = record.target
                 && matches!(
