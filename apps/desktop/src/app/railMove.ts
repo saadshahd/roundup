@@ -1,7 +1,7 @@
-import type { AppSeam } from "./seam";
+import { RpcError, type AppSeam } from "./seam";
 import type { RailMoved } from "@contracts/agent/RailMoved";
 
-export const moveAcross = async (from: AppSeam, to: AppSeam, id: string): Promise<RailMoved> => {
+export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: { from: string; to: string }): Promise<RailMoved> => {
   const bundle = await from.rpc("rail.moveToProject", { id });
   const sessions = new Set<string>();
 
@@ -19,7 +19,19 @@ export const moveAcross = async (from: AppSeam, to: AppSeam, id: string): Promis
 
   const moved = await to.rpc("rail.moveFromProject", { ...bundle, nodes });
 
-  await from.rpc("rail.remove", { id, operation: "moved" });
+  try {
+    await from.rpc("rail.remove", { id, operation: "moved" });
+  } catch (error) {
+    const root = moved.ids.find(pair => pair.from === id)?.to;
+
+    try {
+      if (root !== undefined) await to.rpc("rail.remove", { id: root });
+    } catch {
+      throw new RpcError(-32602, `It now shows in both Projects, ${names.from} and ${names.to}`);
+    }
+
+    throw error;
+  }
 
   return moved;
 };
