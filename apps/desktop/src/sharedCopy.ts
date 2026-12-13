@@ -36,6 +36,7 @@ export const labels = new Map([
 
 export const copy = {
   allow: "Allow",
+  alertAgentGone: "Agent is gone",
   ageNow: "now",
   justNow: "just now",
   ageSeconds: (value: number) => `${value}s`,
