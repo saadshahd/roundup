@@ -36,8 +36,7 @@ SCREEN_TRIES = 2
 # secret `ANTHROPIC_API_KEY` instead of the Max token. `--max-budget-usd` caps a call in dollars: a build or fix run
 # `BUILD_BUDGET`; a screen (Haiku, three turns, no tools) `SCREEN_BUDGET`; a review and a design critic hold their model,
 # turns, budget and `--effort` in `READ_ONLY` (the critic on Sonnet here, Opus on the Max token). The value of `CLAUDE_API`
-# is the count of build and fix slots, which `slot_count` reads in place of `CODEX_RUNS`; a PR gets `API_ATTEMPTS` fix runs
-# in place of `ATTEMPTS`.
+# is the count of build and fix slots, which `slot_count` reads in place of `CODEX_RUNS`.
 BUILD_BUDGET = 3
 SCREEN_BUDGET = 0.25
 READ_ONLY = {'review': ('claude-sonnet-5-5', 60, 1.5, 'medium'), 'critic': ('claude-sonnet-5-5', 80, 3, 'high')}
@@ -48,7 +47,6 @@ CODEX_BUILD_EFFORT = BUILD_EFFORT
 # L82: a conflict fix run resolves the files git marked and runs only their tests, so it thinks at a lower effort.
 CODEX_CONFLICT_EFFORT = 'low'
 CODEX_READ_ONLY_EFFORT = 'high'
-API_ATTEMPTS = 2
 READ_ONLY_TOOLS = 'Bash,Read,Glob,Grep,Skill'
 SCREEN_SCHEMA = {'type': 'object', 'required': ['verdict', 'reason', 'preview'],
                  'properties': {'verdict': {'enum': list(VERDICTS)}, 'reason': {'type': 'string'}, 'preview': {'type': 'string'}}}
@@ -169,7 +167,7 @@ def left_off(issue):
         return ''
     findings = [c['body'] for marker in ('VERDICT:', 'CRITIC:') for c in orders.marked(pr, marker)[-1:]]
     return '\n\n'.join([
-        f"Continue PR #{pr}, do not start over: it used its {fix_attempts()} fix runs and was closed unmerged ({closed['url']}). "
+        f"Continue PR #{pr}, do not start over: it used its {ATTEMPTS} fix runs and was closed unmerged ({closed['url']}). "
         f"Instead of starting from `origin/main`, create the branch named above from its head: `git fetch origin "
         f"pull/{pr}/head && git switch -c <that branch> FETCH_HEAD && git merge origin/main`, keeping the behaviour of both "
         f"sides. Its last verdicts follow; meet each finding, keep the work that stands, and name PR #{pr} in your PR body.",
@@ -365,11 +363,6 @@ def slot_count():
     if not (given.isdigit() and int(given) > 0):
         raise SystemExit(f'::error::CLAUDE_API must be the positive number of build and fix slots, not {given!r}')
     return int(given)
-
-
-def fix_attempts():
-    """The fix runs a PR gets."""
-    return API_ATTEMPTS if switched() else ATTEMPTS
 
 
 def claude_env():
@@ -1050,7 +1043,7 @@ def revive(current, cause):
     pr, head = current['number'], current['headRefOid']
     if orders.marked(pr, REVIVE) or not cleared(current):
         return False
-    comment(pr, f'{REVIVE}\nHead: {head}\n\nThis PR used its {fix_attempts()} fix runs, but review and the design critic '
+    comment(pr, f'{REVIVE}\nHead: {head}\n\nThis PR used its {ATTEMPTS} fix runs, but review and the design critic '
                 f'approved this head, so it stays open once more: its fix runs count again from here, starting with this '
                 f'run for `{cause}`. A second time out of fix runs closes it.')
     return True
@@ -1094,9 +1087,9 @@ def fix_task(pr, head, cause, run_id=0, output=None):
     if cause == 'critic' and not carry.open_reject(head, criticisms, answered):
         # The head moved, or a fix run answered this reject: its next critic run decides.
         return None
-    if len(attempts) >= fix_attempts() and not plumbing and not revive(current, cause):
+    if len(attempts) >= ATTEMPTS and not plumbing and not revive(current, cause):
         if cleared(current) and len(orders.marked(pr, PARK, restarted(pr))) < PARKS:
-            park(current, f'it used its {fix_attempts()} fix runs, last on `{cause}`, but review and the design critic '
+            park(current, f'it used its {ATTEMPTS} fix runs, last on `{cause}`, but review and the design critic '
                           'approved this head, so it waits for `main` to move instead of closing.')
         else:
             exhaust(current, attempts, verdicts, cause)
@@ -1118,7 +1111,7 @@ def exhaust(current, attempts, verdicts, cause):
     pr, branch = current['number'], current['headRefName']
     match = LINKED.search(current['body'] or '')
     if not match:
-        flag(pr, f'{fix_attempts()} fix runs did not get this PR to merge, and its body names no Issue to record that on.')
+        flag(pr, f'{ATTEMPTS} fix runs did not get this PR to merge, and its body names no Issue to record that on.')
         return
     issue = int(match[1])
     if orders.marked(issue, f'<!-- fix-exhausted #{pr} -->', restarted(pr)):
@@ -1142,12 +1135,12 @@ def exhaust(current, attempts, verdicts, cause):
         subjects = [c['messageHeadline'] for c in commits if since < orders.created(c['committedDate']) <= ended_at]
         lines.append(f"- `{cause_ran}` ({reason(cause_ran, ended_at)}): " + ('; '.join(subjects) or 'no commit'))
         since = ended_at
-    comment(issue, f'<!-- fix-exhausted #{pr} -->\nPR #{pr} ({current["url"]}) used its {fix_attempts()} fix runs and was closed '
+    comment(issue, f'<!-- fix-exhausted #{pr} -->\nPR #{pr} ({current["url"]}) used its {ATTEMPTS} fix runs and was closed '
                    f'unmerged; its diff stays at that link, head `{current["headRefOid"]}`. Each line is a cause a fix '
                    f'run answered, its failing check or review finding, and the commits it pushed; the last is the cause '
                    f'that found no run left.\n\n'
                    + '\n'.join(lines) + f'\n- `{cause}` ({last}): no fix run left\n\nThe next build run continues from that head.')
-    strike(issue, f'PR #{pr} used its {fix_attempts()} fix runs: {current["url"]}; last cause: '
+    strike(issue, f'PR #{pr} used its {ATTEMPTS} fix runs: {current["url"]}; last cause: '
                   + (last.splitlines() or [''])[0][:STRIKE_CAUSE_CAP])
     call('pr', 'close', str(pr), '--delete-branch')
 
