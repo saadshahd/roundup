@@ -449,6 +449,8 @@ impl Daemon {
             }
             After::PadDelete if outcome.is_ok() => {
                 self.publications.invalidate_revoked()?;
+                self.bus
+                    .emit(conn.actor.clone(), contracts::EventData::DeliverableChanged);
             }
             After::TodoNotice if outcome.is_ok() => {
                 self.extensions.tell_notices(self).await;
