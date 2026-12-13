@@ -69,6 +69,18 @@ async fn settle() {
         .unwrap();
 }
 
+/// A queued Workstream's Door starts on a real child: the Queue drains once it stands, however
+/// long that takes, and tells its own change then.
+async fn queue_drained(run: &Run) {
+    for _ in 0..100 {
+        let queue = call(&run.daemon, "workstream.queue", Value::Null).await;
+        if queue["entries"].as_array().is_none_or(Vec::is_empty) {
+            return;
+        }
+        settle().await;
+    }
+}
+
 fn tells(events: &mut rpc::Live) -> usize {
     let mut count = 0;
     while let Ok(event) = events.try_recv() {
@@ -232,6 +244,7 @@ async fn walk(steps: Vec<Step>) -> Told {
                     json!({"id":todo["id"],"name":"Later","start":{"kind":"queued"}}),
                 )
                 .await;
+                queue_drained(&run).await;
             }
             Step::Dequeue => {
                 let queue = call(&run.daemon, "workstream.queue", Value::Null).await;
