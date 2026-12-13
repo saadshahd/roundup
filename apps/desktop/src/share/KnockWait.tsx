@@ -8,7 +8,7 @@ import { copy } from "./copy";
 const ended = (state: OpenKnock["state"]) => state === "denied" || state === "cancelled" || state === "failed";
 
 /** SH24: the Guest's wait on their own Mac; the 4 words are read aloud to the owner, who compares them. */
-export const KnockWait = (props: { knock: OpenKnock; workstream: string; owner: string; onCancel: () => Promise<void> }): JSX.Element => (
+export const KnockWait = (props: { knock: OpenKnock; workstream: string; onCancel: () => Promise<void> }): JSX.Element => (
   <section class="share-knock" aria-label={copy.knockTitle(props.workstream)}>
     <h2 class="share-knock-title">{copy.knockTitle(props.workstream)}</h2>
     <Show when={props.knock.state === "proving" || props.knock.state === "waiting"}>
@@ -17,11 +17,11 @@ export const KnockWait = (props: { knock: OpenKnock; workstream: string; owner: 
     <Show when={props.knock.state === "waiting" && props.knock.words}>
       {(words) => (
         <>
-          <p>{copy.readTo(props.owner)}</p>
+          <p>{copy.readTo}</p>
           <ol class="share-knock-words" aria-label={copy.wordsLabel}>
             <For each={words()}>{(word) => <li>{word}</li>}</For>
           </ol>
-          <p>{copy.waitingFor(props.owner)}</p>
+          <p>{copy.waitingFor}</p>
         </>
       )}
     </Show>

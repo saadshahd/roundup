@@ -77,7 +77,7 @@ export const ShareSheet = (props: { workstream: string; onClose: () => void; fin
     <Dialog.Content ref={el => { content = el; }} class="app-dialog-form knock-sheet">
       <Dialog.Title>{copy.shareTitle}</Dialog.Title>
       <Show when={link()}>{shared => <Show when={!closed()} fallback={<Dialog.Description>{copy.linkClosed}</Dialog.Description>}>
-        <Dialog.Description class="knock-sheet-key"><input class="field-frame knock-sheet-link" readonly aria-label={copy.shareLink} value={shared().address} />{copy.takesKnocksUntil(shared().expires_at)}</Dialog.Description>
+        <Dialog.Description class="knock-sheet-key"><input class="field-frame knock-sheet-link" readonly aria-label={copy.linkLabel} value={shared().address} />{copy.takesKnocksUntil(shared().expires_at)}</Dialog.Description>
         <Show when={people().length > 0}>
           <ul class="knock-sheet-people" aria-label={copy.people}><For each={people()}>{knock => <li>
             <span>{copy.writer(knock.login ?? "")}</span>
