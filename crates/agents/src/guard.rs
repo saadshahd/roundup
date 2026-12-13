@@ -122,18 +122,12 @@ pub fn decide(readings: &[Reading], budget: u64, level: u8) -> Vec<u32> {
     ends
 }
 
-/// The process table as the guard walks it: the processes of one level of a tree at a time, never
-/// the whole list.
 pub trait Table {
     /// The pids whose parent is `pid`.
     fn children(&mut self, pid: u32) -> Vec<u32>;
-    /// The processes of `pids` that are not gone, read together: a table that costs a listing of the
-    /// machine per read pays it once for the level.
     fn procs(&mut self, pids: &[u32]) -> Vec<Proc>;
 }
 
-/// IC8900b, SP8684m: the processes of the trees under `roots`, each read once, a level of each tree
-/// at a time, so a read costs the depth of a tree, not its size. Nothing outside a tree is asked for.
 pub fn trees(table: &mut impl Table, roots: &HashSet<u32>) -> Vec<Proc> {
     let mut seen: HashSet<u32> = HashSet::new();
     let mut level: Vec<u32> = roots.iter().copied().collect();
@@ -217,8 +211,6 @@ impl Live {
             .collect()
     }
 
-    /// SP8684m: the environments of the processes no reading has marked yet, read together, so a
-    /// reading's environments cost one listing of the machine, not one each.
     fn read_environments(&mut self, procs: &[Proc]) {
         let unmarked: Vec<Pid> = procs
             .iter()
@@ -236,7 +228,6 @@ impl Live {
     }
 }
 
-/// The environment of `pid` as the last `read_environments` left it, empty when it is gone or hidden.
 fn environ_of(system: &System, pid: u32) -> Vec<OsString> {
     system
         .process(Pid::from_u32(pid))
@@ -262,8 +253,6 @@ impl Table for Live {
         ids.iter()
             .filter_map(|id| {
                 let p = self.system.process(*id)?;
-                // Linux lists each thread as a process sharing its process's RSS; counting them
-                // would charge one Agent's memory once per thread.
                 if p.thread_kind().is_some() {
                     return None;
                 }
@@ -670,7 +659,6 @@ mod tests {
         }
     }
 
-    /// A table of parents that records each pid asked and each batch read.
     struct Fake {
         parents: Vec<(u32, u32)>,
         asked: Vec<u32>,
@@ -720,28 +708,34 @@ mod tests {
         assert_eq!(found.len(), 5);
     }
 
-    /// SP8684m: twelve Agents of ten processes each, three levels deep, are read in three batches,
-    /// not one read per process.
     #[test]
-    fn sp8684m_a_reading_costs_the_depth_of_the_trees_not_their_size() {
+    fn ms3_a_reading_refreshes_only_tracked_pids() {
         let mut parents = Vec::new();
-        for agent in 0..12u32 {
-            let root = 1000 + agent * 100;
-            for child in 1..=3 {
+        let mut tracked = Vec::new();
+        for agent in 0..10u32 {
+            let root = 1000 + agent * 10;
+            tracked.push(root);
+            for child in 1..=5 {
                 parents.push((root + child, root));
-                for leaf in 1..=2 {
-                    parents.push((root + child * 10 + leaf, root + child));
-                }
+                tracked.push(root + child);
             }
         }
-        let roots: HashSet<u32> = (0..12).map(|agent| 1000 + agent * 100).collect();
+        parents.extend((0..500u32).map(|other| (5000 + other, 1)));
+        let roots: HashSet<u32> = (0..10).map(|agent| 1000 + agent * 10).collect();
         let mut table = Fake {
             parents,
             asked: vec![],
             batches: vec![],
         };
         let found = trees(&mut table, &roots);
-        assert_eq!(found.len(), 12 * 10);
-        assert_eq!(table.batches.len(), 3, "one read per level of the trees");
+        let mut read: Vec<u32> = table.batches.concat();
+        read.sort_unstable();
+        tracked.sort_unstable();
+        assert_eq!(found.len(), 60);
+        assert_eq!(
+            read, tracked,
+            "the table is asked about the 60 tracked pids only"
+        );
+        assert_eq!(table.batches.len(), 2, "one read per level of the trees");
     }
 }

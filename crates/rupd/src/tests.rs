@@ -894,11 +894,8 @@ async fn mc20_a_failed_apply_does_not_advance_the_mark() {
     assert_eq!(mark(&daemon, "nobody"), 0);
 }
 
-/// SP8684l: once an Agent has reported, no later report opens a connection: with the Project
-/// database file unlinked, so that a new connection finds an empty database, its next reports
-/// still apply and the Mark it holds still acks a repeat.
 #[tokio::test]
-async fn sp8684l_a_report_after_the_first_opens_no_connection() {
+async fn ms2_the_mark_is_read_once_per_agent_and_written_on_advance() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = daemon_with_agent(dir.path());
     assert!(report(&daemon, "a1:1").await.get("error").is_none());

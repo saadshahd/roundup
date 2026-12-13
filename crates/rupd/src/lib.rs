@@ -158,7 +158,6 @@ pub struct Daemon {
     handoffs: parking_lot::Mutex<Vec<handoff::Pending>>,
     /// CC1: each Agent's latest context size, and the Agents mid hand-off.
     context: Arc<context_handoff::ContextWatch>,
-    /// MC20, SP8684l: each Agent's Mark, held in memory and written through.
     reports: route::marks::Marks,
     /// A3196: what the Workstream Queue remembers between passes.
     queue: Arc<queue::Memory>,

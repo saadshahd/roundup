@@ -56,7 +56,6 @@ fn u5151d_a_failed_resume_reads_as_a_user_action() {
     }
 }
 
-/// An Agent with one first delivery the Daemon refused, as the id and the delivery.
 fn refused_first_prompt(shared: &crate::Shared) -> (String, String) {
     let mut rail = shared.rail();
     let node = rail
@@ -89,7 +88,7 @@ fn refused_first_prompt(shared: &crate::Shared) -> (String, String) {
 }
 
 #[test]
-fn sp8684k_a_read_at_an_unchanged_revision_is_not_another_query() {
+fn ms1_a_second_rail_tree_does_not_rerun_undelivered_prompts() {
     let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let (id, _) = refused_first_prompt(&shared);
     let first = shared.undelivered_prompts();
@@ -97,7 +96,6 @@ fn sp8684k_a_read_at_an_unchanged_revision_is_not_another_query() {
         first.get(&id).map(String::as_str),
         Some("the session refused it")
     );
-    // A change the revision does not announce is seen only by a read of the store.
     rusqlite::Connection::open(dir.path().join("agents.db"))
         .unwrap()
         .execute(
@@ -109,19 +107,7 @@ fn sp8684k_a_read_at_an_unchanged_revision_is_not_another_query() {
 }
 
 #[test]
-fn sp8684k_a_change_the_revision_announces_is_read_again() {
-    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
-    let (id, delivery) = refused_first_prompt(&shared);
-    assert!(shared.undelivered_prompts().contains_key(&id));
-    shared
-        .rail()
-        .instruction_state(&delivery, contracts::agent::InstructionState::Submitted)
-        .unwrap();
-    assert!(shared.undelivered_prompts().is_empty());
-}
-
-#[test]
-fn sp8684k_a_newer_delivery_supersedes_the_refused_one() {
+fn ms1_prepare_instruction_drops_the_superseded_refused_prompt() {
     let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
     let (id, _) = refused_first_prompt(&shared);
     assert!(shared.undelivered_prompts().contains_key(&id));

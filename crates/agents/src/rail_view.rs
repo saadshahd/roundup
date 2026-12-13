@@ -136,8 +136,6 @@ pub(super) struct State {
     pub(super) compactions_rev: AtomicU64,
     /// RC8901h: bumps when an instruction delivery's state or refusal cause changes.
     pub(super) undelivered_rev: Arc<AtomicU64>,
-    /// SP8684k: `undelivered_prompts` as read at the revision it carries; a read at the same
-    /// revision is this, never another query.
     pub(super) undelivered: Mutex<Option<(u64, HashMap<String, String>)>>,
     /// RC8901h: earliest `quiet_since` across active working runs, or `i64::MAX` when none.
     pub(super) earliest_quiet: AtomicI64,
@@ -205,8 +203,6 @@ impl Shared {
         agent_lock(&self.rail).unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// U7946b, SP8684k: Rail id to the cause its first prompt was not delivered, read from the
-    /// store once per `undelivered_rev` and from memory until it moves.
     pub(super) fn undelivered_prompts(&self) -> HashMap<String, String> {
         let state = &self.rail_view;
         let revision = state.undelivered_rev.load(Ordering::Acquire);

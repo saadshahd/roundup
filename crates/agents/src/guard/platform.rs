@@ -9,7 +9,6 @@ use std::collections::HashSet;
 pub struct Notifier {
     #[cfg(target_vendor = "apple")]
     kq: std::sync::Arc<nix::sys::event::Kqueue>,
-    /// The pids a notice is registered for, shared with the thread that reads the notices.
     #[cfg(target_vendor = "apple")]
     watched: std::sync::Arc<std::sync::Mutex<HashSet<u32>>>,
     #[cfg(target_vendor = "apple")]
@@ -41,8 +40,6 @@ mod kq {
         KEvent::new(ident, filter, flags, fflags, 0, 0)
     }
 
-    /// Whether the notice is in place: a pid that already exited has none, and that exit was
-    /// itself a change.
     fn register(kq: &Kqueue, event: KEvent) -> bool {
         match kq.kevent(&[event], &mut [], None) {
             Ok(_) => true,
@@ -54,9 +51,6 @@ mod kq {
         }
     }
 
-    /// Register a notice for `pid` and for each process below it that has none. A pid already in
-    /// `seen` has one, and so have the processes below it, which notices of their own keep: a pid
-    /// never lists its children twice.
     fn watch_tree(kq: &Kqueue, pid: u32, seen: &mut HashSet<u32>) {
         if !seen.insert(pid) {
             return;
@@ -119,13 +113,10 @@ mod kq {
                             let pid = event.ident() as u32;
                             let mut seen = known.lock().unwrap_or_else(|e| e.into_inner());
                             if event.fflags().contains(FilterFlag::NOTE_EXIT) {
-                                // The notice ends with the process, and its pid may be reused.
                                 seen.remove(&pid);
                             }
                             if event.fflags().contains(FilterFlag::NOTE_FORK) {
                                 // A fork: the new child is in the tree now; NOTE_TRACK does not
-                                // work on macOS, so the parent's children are listed again, and
-                                // only a child without a notice is watched.
                                 for child in crate::guard::children_of(pid) {
                                     watch_tree(&waiting, child, &mut seen);
                                 }

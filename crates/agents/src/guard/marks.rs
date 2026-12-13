@@ -53,7 +53,6 @@ impl Marks {
             .clone()
     }
 
-    /// Whether a reading has marked the process `pid` started at `start`.
     pub(super) fn knows(&self, pid: u32, start: u64) -> bool {
         self.seen.contains_key(&(pid, start))
     }
