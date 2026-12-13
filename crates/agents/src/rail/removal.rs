@@ -484,6 +484,7 @@ impl Rail {
                 .into_iter()
                 .filter(|c| {
                     c != ignored
+                        && !(table == "pads" && c == "used_at")
                         && !(table == "todos"
                             && (c == "updated_at"
                                 || c == "revision"

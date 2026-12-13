@@ -62,6 +62,8 @@ export const copy = {
   leavesWhenSettles: (workstream: string) => `Leaves when ${workstream} settles, unless you keep it.`,
   leavesUnopened: "Leaves after 14 days unopened, unless you keep it.",
   clearedLine: (count: number, workstream: string, kept: number) => `Cleared ${count} ${count === 1 ? sharedCopy.pad : sharedCopy.pads} from ${workstream}, kept ${kept}.`,
+  expiredLead: "Cleared",
+  expiredCount: (count: number) => `${count} old ${count === 1 ? sharedCopy.pad : sharedCopy.pads}`,
   notRestored: (count: number) => `Could not restore ${count}.`,
   undo: sharedCopy.todoUndo,
   undoing: "Undoing…",

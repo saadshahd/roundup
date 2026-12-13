@@ -2,12 +2,14 @@
 
 S12 and U5502 (`scenarios/app.md`, `scenarios/ui-state-alerts.md`) describe these marks.
 
-- `artwork.png`: the Dock icon, 1024 px. The B1 drawing on the orange plate (`#E8572A`),
-  exported from the pen.dev board "Final — roundup icon" at an 824 px body and centred on
-  the macOS icon grid. `just icon` renders `icon.png` from it.
+- `artwork.png`: the Dock icon, 1024 px. Warm-umber ink and gouache 🤌 hand with white oxford
+  cuff and two healed stitch scars on the orange plate (`#E8572A`), at an 824 px body centred
+  on the macOS icon grid. `just icon` renders `icon.png` from it.
+- `dev@2x.png`, `source@2x.png`: violet and blue channel recolours of `artwork.png` matching
+  `crates/desktop/src/fork_app.rs` (`AI7152a`).
 - `social-preview.png`: the same icon beside the wordmark, 1280 by 640 px.
 - `menu-bar-glyph.gray`: the menu-bar mark's 🤌 glyph, 36 by 36 bytes of 8-bit alpha, row
-  by row. It is the E3 glyph from the same board, exported at 2x for the 18 pt menu bar.
+  by row. It is the E3 glyph exported at 2x for the 18 pt menu bar.
   `crates/desktop/src/menu_bar.rs` adds the state dot at the fingertips.
 
 ## Noto Emoji

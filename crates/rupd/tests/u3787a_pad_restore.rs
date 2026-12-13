@@ -965,10 +965,12 @@ async fn u3787a_redo_revokes_current_publications_without_substituting_sources()
         redo_request(&receipt, &pad, "redo-published"),
     )
     .await;
-    assert_eq!(
-        call(&w, "deliverable.resolve", id.clone()).await,
-        json!({"kind":"unavailable","cause":"access-revoked"})
-    );
+    let gone = w
+        .client
+        .request("deliverable.resolve", id.clone())
+        .await
+        .unwrap_err();
+    assert!(gone.to_string().contains("publication is gone"));
     call(&w, "pad.restore", deletion_id(&redo)).await;
     assert_eq!(call(&w, "pad.read", json!({"name":"notes"})).await, pad);
     assert_eq!(
