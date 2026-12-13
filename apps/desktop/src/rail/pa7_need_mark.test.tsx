@@ -63,7 +63,7 @@ it("pa7_clearing_one_need_gives_one", async () => {
 
   const { app } = await mountRail(tree, [], undefined, undefined, {}, [], undefined, fake => {
     fake.handlers["pad.list"] = () => pads;
-    fake.handlers["pad.get"] = ({ name }) => pads.find(pad => pad.name === name) ?? pads[0];
+    fake.handlers["pad.get"] = ({ name }) => pads.find(pad => pad.name === name) ?? padOf(name, AGENT);
   });
 
   await waitFor(() => expect(mark("w")?.textContent).toBe(copy.padNeedMark(2)));
