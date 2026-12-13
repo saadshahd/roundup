@@ -5,7 +5,7 @@ import { dropLine } from "./dropLine";
 import { pointerSensor } from "./pointerSensor";
 import { copy } from "./copy";
 import { fixedSlots } from "./fixedSlots";
-import { depthReading, depthsAt, dropAt, gapAt, isInPlace, legalIndexOf, resolveDrop, withDepth, type DropRules, type SortableDrop, type TreeRow } from "./treeDrop";
+import { depthReading, isInPlace, isLegalIndex, legalGaps, resolveDrop, withDepth, type DropRules, type SortableDrop, type TreeRow } from "./treeDrop";
 import { easingOut, glide, reorderMs, translateOf } from "./reorderMotion";
 import "./sortable.css";
 import { Accessibility, AutoScroller, Cursor, DragDropManager, Feedback, KeyboardSensor, PointerSensor, type DragEndEvent, type DragMoveEvent, type DragStartEvent, type Draggable, type DropAnimationFunction } from "@dnd-kit/dom";
@@ -197,6 +197,15 @@ const spoken = (keys: string) => ({
   },
 });
 
+const legality = (tree: SortableTree | undefined, source: Draggable | null): [(to: number) => boolean, (count: number) => boolean[]] => {
+  if (!tree || !source) return [() => true, (count) => Array.from({ length: count }, () => true)];
+
+  const id = String(source.id);
+  const gaps = tree.takes ? legalGaps(tree.rows, tree, id) : null;
+
+  return [(to) => isLegalIndex(tree, id, to), (count) => Array.from({ length: count }, (_, to) => gaps ? ((gaps[to >>> 5] ?? 0) >>> (to & 31) & 1) === 1 : true)];
+};
+
 const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
   const reduced = useContext(ReducedMotionContext) ?? (() => matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
   const rest = omit(props, "ids", "onOrderChange", "tree", "external", "plain", "horizontal", "ref", "onDrag", "children");
@@ -376,8 +385,6 @@ const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
     props.tree?.onPreview?.(drop);
   };
 
-  const legalIndex = legalIndexOf();
-
   /** The pose callback of a pointer drag of `source`: the other rows follow the pointer, sliding when the far zone flips or, where the owner refuses slots, from slot to slot. */
   const follow = (source: Draggable | null) => {
     let wasFar = false;
@@ -529,7 +536,7 @@ const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
     if (tree && source) tree.onLift?.(String(source.id));
     flush();
 
-    slots.allow(tree && source ? (to) => legalIndex(tree, String(source.id), to) : () => true);
+    slots.allow(...legality(tree, source));
     standing.lift(source?.element);
     picking = false;
     picked = null;
@@ -734,7 +741,11 @@ const Item = (props: ItemProps) => {
       disabled: props.disabled ?? false,
       transition: resolveSortableTransition({ duration: 0 }),
       collisionDetector: detect,
-      accept: (): boolean => detect.takes(sortable.index),
+      accept: (): boolean => {
+        const { source, activatorEvent } = manager.dragOperation;
+
+        return activatorEvent instanceof KeyboardEvent || source?.id === props.id ? detect.takes(sortable.index) : true;
+      },
       register: false,
       // A press on the row and a move of 4 px start its drag; the keyboard moves a row by chords, so no keyboard sensor.
       sensors: [pointerSensor()],
