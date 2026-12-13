@@ -2,19 +2,11 @@
 
 import type * as extension$SettingKind from "./SettingKind";
 import type * as extension$SettingWhen from "./SettingWhen";
-/**
- *  HU9: one entry of a manifest's `settings`: its default is of its `type`, and a `choice` lists
- *  the values it takes.
- */
 export type SettingDecl = {
 	name: string,
 	label: string,
 	type: extension$SettingKind.SettingKind,
 	default: unknown,
 	choices?: string[] | null,
-	/**
-	 *  The row applies only while another setting has this value; its stored value is kept
-	 *  while it does not.
-	 */
 	when?: extension$SettingWhen.SettingWhen | null,
 };

@@ -11,7 +11,6 @@ it.each([false, true])("u3310_pointer_requests_one_change_and_waits_for_the_call
 
   render(() => <Switch checked={checked()} onCheckedChange={change}>Auto</Switch>);
   const control = screen.getByRole("switch", { name: "Auto" });
-  // The role is on a button; the checked state lives on its hidden input.
   const input = control.closest("label")?.querySelector("input");
 
   fireEvent.click(control);

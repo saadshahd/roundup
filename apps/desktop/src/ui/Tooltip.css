@@ -1,17 +1,14 @@
-/* ui-sdk's stylesheet gives the tooltip its own look: this zero-specificity rule hands every property it sets back to the App's controls, and any rule of the App wins over it. */
 :where(.app-tooltip) {
   font-size: var(--text-body);
   line-height: revert;
 }
 
-/* U2749e: a name takes no press; the control beneath gets it. */
 .app-tooltip {
   max-width: var(--measure);
   overflow-wrap: anywhere;
   color: var(--text);
   background-color: var(--sunken);
   border-radius: var(--radius-drawer);
-  /* U6640c: a box shorter than a 32 px Rail row opens right-start from its target without meeting the row below. */
   padding: var(--space-1) var(--space-2);
   pointer-events: none;
 }

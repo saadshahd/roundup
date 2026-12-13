@@ -4,7 +4,6 @@ import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { captureDir } from "../testing/captures";
 import { openLane, type LaneBrowser } from "../todos/laneBrowser";
 
-// Browser inputs wait for the library's acknowledgements and the real renderer.
 vi.setConfig({ testTimeout: 60_000 });
 
 let lane: LaneBrowser;
@@ -30,7 +29,7 @@ const record = async (step: string) => {
 };
 
 it("u3512b_shared_dialog_keeps_focus_and_drafts", async () => {
-  await lane.seedTodos(["Long Unicode 雪 🪁 ".repeat(5), ...Array.from({ length: 9 }, (_, at) => `Todo ${at + 2}`)], false); // taste-skill-ignore: Unicode overflow fixture, not decorative UI.
+  await lane.seedTodos(["Long Unicode 雪 🪁 ".repeat(5), ...Array.from({ length: 9 }, (_, at) => `Todo ${at + 2}`)], false);
   await openForm();
   const field = '.new-workstream textarea';
   await lane.browser("fill", field, "  exact 雪 é  ");

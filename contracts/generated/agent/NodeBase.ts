@@ -2,14 +2,11 @@
 
 import type * as agent$AlertLevel from "./AlertLevel";
 import type * as agent$RailVisibility from "./RailVisibility";
-/**  RO5: the facts of every kind. */
 export type NodeBase = {
 	id: string,
 	name: string,
 	parent: string | null,
-	/**  Position among siblings; lower first. */
 	order: number,
 	visibility?: agent$RailVisibility.RailVisibility,
-	/**  U5501: authoritative per-Agent choice; a Workstream stores its Door choice. */
 	alert_level?: agent$AlertLevel.AlertLevel,
 };

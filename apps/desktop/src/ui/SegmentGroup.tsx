@@ -5,7 +5,6 @@ import type { JSX } from "@solidjs/web";
 
 export type Segment<V extends string> = { value: V; label: string; content?: JSX.Element };
 
-/** A labelled one-of-many control of side-by-side segments over ui-sdk's SegmentedControl; the caller owns the value. */
 export const SegmentGroup = <V extends string>(props: {
   label: string;
   description?: string;
@@ -16,7 +15,6 @@ export const SegmentGroup = <V extends string>(props: {
 }): JSX.Element => {
   const label = createUniqueId();
   const hint = createUniqueId();
-  // The segments' content is JSX: made once here, not again for each pick.
   const segments = createMemo(() => props.segments);
 
   return (

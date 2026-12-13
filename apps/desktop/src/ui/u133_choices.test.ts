@@ -6,7 +6,6 @@ const load = async () => {
   await wait('document.querySelectorAll("input[type=radio]").length === 4');
 };
 
-// The role=radio button is the control; a Radio's is inside its label, a Segment is the button itself.
 const control = (name: string, selector: string, value: "first" | "second") =>
   name === "Radio" ? `${selector}[data-choice=${value}] [role=radio]` : `${selector}[aria-label=${value === "first" ? "First" : "Second"}]`;
 

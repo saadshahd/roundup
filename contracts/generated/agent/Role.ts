@@ -3,16 +3,10 @@
 import type * as agent$AgentNode from "./AgentNode";
 import type * as agent$ExtensionNode from "./ExtensionNode";
 import type * as agent$WorkstreamNode from "./WorkstreamNode";
-/**
- *  RO5: a node's kind and the facts only that kind has. A Terminal is `terminal_id` on an Agent or a
- *  Door, so there is no Terminal variant.
- */
 export type Role = { kind: "group" } | {
 	kind: "workstream",
 } & agent$WorkstreamNode.WorkstreamNode | {
 	kind: "agent",
-} & agent$AgentNode.AgentNode | 
-/**  EP12: an Extension's Mode, whose centre is its panel; it has no Agent and no Terminal. */
-{
+} & agent$AgentNode.AgentNode | {
 	kind: "extension",
 } & agent$ExtensionNode.ExtensionNode;

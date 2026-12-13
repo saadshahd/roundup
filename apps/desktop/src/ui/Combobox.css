@@ -8,7 +8,6 @@
   clip-path: inset(50%);
 }
 
-/* ui-sdk's stylesheet gives its list parts their own look: these zero-specificity rules hand back every property the App's rules below do not set. */
 :where([data-slot="command"]) {
   display: revert;
   flex-direction: revert;
@@ -59,7 +58,6 @@
   background-color: var(--selected);
 }
 
-/* Highlighted choices retain their selection wash under the pointer. */
 .app-combobox-item:hover:not([data-highlighted], [data-row-selected=true]) {
   background-color: var(--transparent);
   color: var(--text);
@@ -87,7 +85,6 @@
   box-sizing: border-box;
 }
 
-/* Content selection shares one ground; the keyboard position changes only its tone. */
 .app-combobox-item[data-collection-value] {
   border-radius: 0;
 }

@@ -2,11 +2,6 @@
 
 import type * as agent$CapturedOrder from "./CapturedOrder";
 import type * as agent$Order from "./Order";
-/**
- *  O4, U2773c: replace the Order of Agent or Door `id`.
- *  With `captured`, compare and replace atomically at execution. A mismatch is CONFLICT; a removed id is NOT_FOUND.
- *  Omit `captured` for an unconditional write.
- */
 export type SetOrderParams = {
 	id: string,
 	order: agent$Order.Order,

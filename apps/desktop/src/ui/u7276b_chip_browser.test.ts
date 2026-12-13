@@ -6,7 +6,6 @@ beforeAll(openBrowser, 90_000);
 
 afterAll(closeBrowser);
 
-/** The Daemon pushes the worktree facts as an event; the chip shows while focus is in its row. */
 const chip = async () => {
   await read("(() => { window.__fake.app.emit({ actor: { kind: 'ext', id: 'wt', parent: null }, name: 'agent.worktreeState', data: { id: 'worktree-agent', state: { ahead: 2, behind: 0, dirty: false, ci: { state: 'passed', stale: false } } } }); return true; })()");
   const rendered = "!!document.querySelector('.rail-row[data-id=\"worktree-agent\"] .worktree-chip')";

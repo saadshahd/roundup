@@ -2,7 +2,6 @@
 
 import type * as agent$InstructionDelivery from "./InstructionDelivery";
 import type * as agent$InstructionRevision from "./InstructionRevision";
-/**  Read-only instruction history. Home follows placement; attribution never follows names. */
 export type Instructions = {
 	project: string,
 	home: string | null,

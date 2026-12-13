@@ -14,7 +14,6 @@ const session = `u484-${process.pid}`;
 
 let server: AppServer;
 
-/** The App server's origin: set by `openBrowser`, read by the tests of the file that called it. */
 export let origin: string;
 
 export const browser = async (...args: string[]) => (await exec(agentBrowserExecutable, ["--session", session, "--json", ...args], { env: { ...process.env, AGENT_BROWSER_DEFAULT_TIMEOUT: "15000" }, maxBuffer: 8 * 1024 * 1024, timeout: 25_000 })).stdout;
@@ -28,7 +27,6 @@ export const read = async <T,>(expression: string): Promise<T> => {
   return reply.data.result;
 };
 
-/** Starts the App server and the browser session; each test file calls it from its own `beforeAll`. */
 export const openBrowser = async () => {
   server = await appServer();
   const [local] = server.resolvedUrls.local;
@@ -39,7 +37,6 @@ export const openBrowser = async () => {
   await browser("set", "media", "dark");
 };
 
-/** Closes the session and the server `openBrowser` started; each test file calls it from its own `afterAll`. */
 export const closeBrowser = async () => {
   try { await browser("close"); } finally { await server?.close(); rmSync(profile, { recursive: true, force: true }); }
 };
