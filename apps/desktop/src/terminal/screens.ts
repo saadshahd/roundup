@@ -73,7 +73,6 @@ type Holder = {
   emulator: Emulator;
   host: HTMLElement | null;
   stopClipboard: (() => void) | null;
-  /** Ends the effect that discards this holder when its Terminal exits or goes; discarding the holder must end it, or it keeps the holder alive. */
   stopWatching: (() => void) | null;
   focused: boolean;
   atBottom: Accessor<boolean>;
