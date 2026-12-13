@@ -12,7 +12,6 @@ import "./centre.css";
 
 const needChip = (need: PadNeed | undefined) => need ? need.kind === "pick" ? copy.needPick : copy.needRead : copy.needDone;
 
-/** PA8: under the title, what the Agent asked; once the need clears the bar stays in its place as `done` until the Pad closes. */
 const NeedBar = (props: { name: string }) => {
   const list = usePadList();
   const need = createMemo(() => list.pads().find(pad => pad.name === props.name)?.need);
@@ -43,7 +42,6 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
     run: () => { captureFocus(true); leave(); },
   }]);
 
-  // The Terminal comes back as it was: it was hidden, never unmounted, so its scroll stays; focus returns to it or to where the Pad opened from.
   onCleanup(() => {
     back(() => { if (!focusCentre() && opener?.isConnected) opener.focus({ preventScroll: true }); });
   });
@@ -66,7 +64,6 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
   );
 };
 
-/** PA8: a Pad fills the centre in place of the Terminal, which is hidden, not unmounted; a different Rail row, `← Door` and Esc give it back. */
 export const PadCentre = () => {
   const connected = useConnectedProject();
   const open = () => connected.padCentre.current();

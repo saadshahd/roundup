@@ -153,7 +153,6 @@ export type ConnectedProject = ProjectView & {
   machines: ReturnType<typeof createMachines>;
   phone: ReturnType<typeof createPhoneView>;
   drawer: DrawerState;
-  /** PA8: the Pad that fills the centre. */
   padCentre: PadCentreState;
   /** U504: the Asks the user sent and where each part went. */
   asks: AsksState;

@@ -1,4 +1,3 @@
-/* PA8: the Pad fills the centre pane as a Todo or Pad did in the main area (U7638a): right of the Rail, above the Rail actions bar, left of a reserved Shelf. */
 .pad-centre {
   position: absolute;
   top: var(--header-height);
@@ -35,7 +34,6 @@
 
 .pad-back:hover { opacity: 1; }
 
-/* One fixed height for both states, so the answer changes no layout. */
 .pad-need {
   display: flex;
   align-items: center;
