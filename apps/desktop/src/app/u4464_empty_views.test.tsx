@@ -29,7 +29,6 @@ it("u4464_cmd_o_opens_the_chooser_on_first_run_only", async () => {
   expect(choose).toHaveBeenCalledOnce();
 });
 
-// U4644's parameterized empty-Rail test covers the retired Agent-button duplicate.
 it("u4464_no_empty_view_before_the_first_answer_rail", async () => {
   const { app } = seedApp("empty-project", 0);
   const answer = Promise.withResolvers<[]>();

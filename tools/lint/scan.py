@@ -288,10 +288,12 @@ def main():
 
     # Likewise a function-size rule the merge base holds no row of: its first PR records it.
     first = {rule for rule in (*FUNCTION_RULES, *HOLDER_RULES) if not any(row.get('rule') == rule for row in old.get('oxlint', []))}
+    import comments as comment_lint
+    first_lines = 'comments' in old and not any(comment_lint.leader(row['path']) for row in old['comments'])
     excused = advisory_excuse(root, base)
     for section in sections:
         if section not in unrecorded:
-            errors.extend(compare([row for row in debt[section] if row.get('rule') not in first], old[section], f'{section} merge-base', subset=True))
+            errors.extend(compare([row for row in debt[section] if row.get('rule') not in first and not (first_lines and section == 'comments' and comment_lint.leader(row['path']))], old[section], f'{section} merge-base', subset=True))
         errors.extend(compare(actual[section], debt[section], section, excused=excused))
         if section == 'comments':
             print(f'baseline debt: comments {len(debt[section])} files, {sum(row["ceiling"] for row in debt[section])} comment lines')
