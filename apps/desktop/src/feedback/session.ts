@@ -16,7 +16,6 @@ import { requested, takeRequest, type Seed } from "../feedbackRequest";
 /** What the dialog reports about this App, read before it opens: the facts and the engines found. */
 type Opened = { facts: FeedbackFacts | null; engines: string[] };
 
-/** One engine's `name version` line, or none when it is not installed or its lookup fails. */
 const engineLine = async (name: string, find: () => Promise<{ version: string } | null>): Promise<string[]> => {
   try {
     const found = await find();

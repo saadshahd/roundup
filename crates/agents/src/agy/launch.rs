@@ -37,7 +37,6 @@ const USER_MANIFESTS: [&str; 5] = [
 /// The events whose hooks move an Agent's Kind (AY3).
 const EVENTS: [&str; 3] = ["SessionStart", "PreInvocation", "Stop"];
 
-/// One launch of an Agent's agy.
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
     /// The Project's data folder (N1), which names the launch folder so Projects' ids never meet.
