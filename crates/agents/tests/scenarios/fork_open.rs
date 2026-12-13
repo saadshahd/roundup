@@ -348,16 +348,16 @@ async fn rrr9952a_a_removed_finished_child_stays_removed() {
                 .unwrap();
             }
         }
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-        assert!(
-            f.tree().await.iter().all(|n| n.id != child),
-            "{path} re-inserted the row"
-        );
-        while let Ok(event) = f.events.try_recv() {
+        let quiet = std::time::Duration::from_millis(300);
+        while let Ok(Ok(event)) = tokio::time::timeout(quiet, f.events.recv()).await {
             if let contracts::EventData::AgentStatus(status) = event.data {
                 assert_ne!(status.id, child, "{path} named the removed row");
             }
         }
+        assert!(
+            f.tree().await.iter().all(|n| n.id != child),
+            "{path} re-inserted the row"
+        );
     }
 }
 
