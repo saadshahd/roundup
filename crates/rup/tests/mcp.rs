@@ -21,6 +21,8 @@ use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::{net::UnixListener, process::Child, sync::mpsc};
 #[path = "mcp/channel_up.rs"]
 mod channel_up;
+#[path = "mcp/old_socket.rs"]
+mod old_socket;
 #[path = "mcp/project_open.rs"]
 mod project_open;
 #[path = "mcp/reconnect.rs"]

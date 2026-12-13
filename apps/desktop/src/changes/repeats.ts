@@ -6,7 +6,7 @@ import type { Events } from "../app/events";
 import { failureOf } from "../app/failureOf";
 import type { AppSeam } from "../app/seam";
 import { createLate } from "./late";
-import type { Grouped, ModuleGroup } from "./modules";
+import type { Grouped } from "./modules";
 import { reachKey, watchTurns, type Reach } from "./owned";
 import { createRetries } from "./retries";
 
@@ -16,12 +16,17 @@ const afterPaint = () => new Promise<void>(resolve => requestAnimationFrame(() =
 
 export type Span = { path: string; start: number; end: number };
 
-const itemHolds = (item: ModuleGroup, span: Span) => item.files.some(file => file.path === span.path);
+export const placeCounts = (grouped: Grouped, spans: readonly Span[]): ReadonlyMap<string, number> => {
+  const spansAt = new Map<string, number>();
 
-export const placeCounts = (grouped: Grouped, spans: readonly Span[]): ReadonlyMap<string, number> =>
-  new Map(grouped.modules.flatMap(item => { const count = spans.filter(span => itemHolds(item, span)).length;
+  for (const span of spans) spansAt.set(span.path, (spansAt.get(span.path) ?? 0) + 1);
 
-    return count > 0 ? [[item.name, count] as const] : []; }));
+  return new Map(grouped.modules.flatMap(item => {
+    const count = [...new Set(item.files.map(file => file.path))].reduce((sum, path) => sum + (spansAt.get(path) ?? 0), 0);
+
+    return count > 0 ? [[item.name, count] as const] : [];
+  }));
+};
 
 export const createRepeatScan = (input: { app: AppSeam; events: Events; id: string; on: () => Reach | null; ready: () => boolean }) => {
   const [answer, setAnswer] = createSignal<ScanSpots>();
