@@ -7,8 +7,8 @@
 
 .share-writer { color: var(--grey); font-size: var(--text-caption); white-space: nowrap; }
 
-.shelf-row .share-writer { display: none; }
-.shelf-row:focus-within .share-writer, .shelf-row[data-selected="true"] .share-writer { display: inline; }
+.shelf-row .share-writer { opacity: 0; }
+.shelf-row:focus-within .share-writer, .shelf-row[data-selected="true"] .share-writer, .shelf-row[data-reveal="shown"] .share-writer { opacity: 1; }
 
 .share-row-name:is(button) { font: inherit; color: inherit; }
 
