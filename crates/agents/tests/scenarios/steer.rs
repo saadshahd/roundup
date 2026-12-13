@@ -48,20 +48,22 @@ pub(crate) fn read(path: &Path) -> String {
 }
 
 pub(crate) async fn until_typed(f: &Fixture, len: usize) -> String {
+    let mut tick = tokio::time::interval(Duration::from_millis(20));
     for _ in 0..500 {
         let text = read(&typed(f));
         if text.len() >= len {
             return text;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tick.tick().await;
     }
     panic!("{len} bytes were never typed: {:?}", read(&typed(f)));
 }
 
 async fn start(f: &Fixture, id: &str) {
     signal(f, id, "SessionStart").await;
+    let mut tick = tokio::time::interval(Duration::from_millis(20));
     while !typed(f).exists() {
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tick.tick().await;
     }
     signal(f, id, "Stop").await;
     f.until(|tree| status_of(tree, id).kind == Kind::Idle).await;

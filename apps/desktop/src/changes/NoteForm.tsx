@@ -13,7 +13,19 @@ type Fields = Pick<NoteFormDraft, "side" | "start" | "end" | "text"> & Extras;
 
 const unedited = (note: LineNote, fields: Fields) => fields.text === note.text && fields.side === note.side && fields.start === String(note.start) && fields.end === String(note.end) && sameExtras(fields, extrasOf(note));
 
-export const NoteForm = (props: { id: string; comparison: FileComparison; notes: Notes; selection: { side: "old" | "new"; start: number; end: number }; editing?: LineNote | undefined; recovered?: NoteFormDraft | undefined; close: () => void; focus?: ((active: boolean) => void) | undefined }) => {
+type Selection = { side: "old" | "new"; start: number; end: number };
+
+const fieldsOfNote = (editing: LineNote | undefined, selection: Selection) => ({ side: editing?.side ?? selection.side, start: String(editing?.start ?? selection.start), end: String(editing?.end ?? selection.end), text: editing?.text ?? "" });
+
+const initialOf = (restored: NoteFormDraft | undefined, editing: LineNote | undefined, selection: Selection): Fields => {
+  const { side, start, end, text } = restored ?? fieldsOfNote(editing, selection);
+
+  return { side, start, end, text, ...extrasOf(restored, editing) };
+};
+
+const statusOf = (comparison: FileComparison, original: FileComparison, noteCount: number) => (comparison.oldPath !== original.oldPath || comparison.newPath !== original.newPath || comparison.base !== original.base || comparison.old.revision !== original.old.revision || comparison.new.revision !== original.new.revision ? copy.originalContextStatus : null) || (noteCount >= 200 ? copy.notesFull : copy.chooseLines) || null;
+
+export const NoteForm = (props: { id: string; comparison: FileComparison; notes: Notes; selection: Selection; editing?: LineNote | undefined; recovered?: NoteFormDraft | undefined; close: () => void; focus?: ((active: boolean) => void) | undefined }) => {
   const restored = untrack(() => props.recovered ?? props.notes.form(props.id, props.comparison, props.editing?.id));
   const comparison = restored?.comparison ?? props.editing?.comparison ?? props.comparison;
   const revision = restored?.revision ?? crypto.randomUUID();
@@ -21,13 +33,7 @@ export const NoteForm = (props: { id: string; comparison: FileComparison; notes:
 
   const { editing, selection } = untrack(() => ({ editing: props.editing, selection: props.selection }));
 
-  const initial: Fields = {
-    side: restored?.side ?? editing?.side ?? selection.side,
-    start: restored?.start ?? String(editing?.start ?? selection.start),
-    end: restored?.end ?? String(editing?.end ?? selection.end),
-    text: restored?.text ?? editing?.text ?? "",
-    ...extrasOf(restored, editing),
-  };
+  const initial = initialOf(restored, editing, selection);
 
   const [fields, setFields] = createSignal(initial);
   let written = initial;
@@ -120,7 +126,7 @@ export const NoteForm = (props: { id: string; comparison: FileComparison; notes:
     }} /></label>
     <LabelRow fields={fields()} comparison={comparison} edit={edit} />
     <ReplacementField value={replacement()} edit={text => edit({ replacement: text })} />
-    <StatusNote text={(comparison.oldPath !== props.comparison.oldPath || comparison.newPath !== props.comparison.newPath || comparison.base !== props.comparison.base || comparison.old.revision !== props.comparison.old.revision || comparison.new.revision !== props.comparison.new.revision ? copy.originalContextStatus : null) || (props.notes.list(props.id).length >= 200 ? copy.notesFull : copy.chooseLines) || null} />
+    <StatusNote text={statusOf(comparison, props.comparison, props.notes.list(props.id).length)} />
     <div class="diff-actions"><p class="note-hint">{copy.saveHint}</p><BusyButton kind="quiet" type="submit" disabled={!valid()} busyLabel={copy.saving} onClick={event => {
       event.preventDefault();
 
