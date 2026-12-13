@@ -11,7 +11,7 @@ type Releasable = {
 };
 
 /** U8892a: a hidden Terminal's emulator is disposed after this long unshown. */
-export const HIDDEN_RELEASE_MS = 30_000;
+export const HIDDEN_RELEASE_MS = 300_000;
 
 /** Keeps a Terminal's screen for its next show, and lets go of its output subscription. */
 export const createRelease = ({ shownTo, exited, disposed, holders, reconcile, forgetView }: { shownTo: Map<string, number>; exited: (id: string) => boolean; disposed: () => boolean; holders: Map<string, Releasable & { releaseTimer: ReturnType<typeof setTimeout> | null; stopClipboard: (() => void) | null; stopWatching: (() => void) | null }>; reconcile: () => void; forgetView?: (id: string) => void }) => {

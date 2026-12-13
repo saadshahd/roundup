@@ -51,7 +51,15 @@ export const atlasTrimmer = (terminal: Pick<Terminal, "element">, current: () =>
 };
 
 /** Which renderer draws one Terminal. `arabic` is the DOM renderer for good: WebGL clips long shaped Arabic runs. */
-export type Renderer = { kind: "dom" } | { kind: "webgl"; addon: RendererAddon } | { kind: "arabic" };
+export type Renderer = { kind: "dom" } | { kind: "webgl"; addon: RendererAddon } | { kind: "arabic" } | { kind: "parked" };
+
+export const leaveWebgl = (terminal: Pick<Terminal, "element">, renderer: Renderer, to: "dom" | "parked"): Renderer => {
+  if (renderer.kind !== "webgl") return renderer;
+
+  releaseWebgl(terminal, renderer.addon);
+
+  return { kind: to };
+};
 
 /** Loads the WebGL renderer, or leaves the DOM renderer and says so once through `warn`. Returns whether WebGL is in use. */
 export const attachRenderer = (
