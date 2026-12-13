@@ -41,7 +41,6 @@ const fitted = (body: string): string => {
   return whole(body, low);
 };
 
-/** The first `length` characters and the marker, never ending mid-pair. */
 const whole = (body: string, length: number): string => {
   const end = /[\uD800-\uDBFF]/.test(body.charAt(length - 1)) ? length - 1 : length;
 
