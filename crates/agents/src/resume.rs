@@ -73,21 +73,57 @@ impl Agents {
                 }
             }
         };
-        self.resume_conversation(
-            ctx,
-            id,
-            Resumption {
-                ack_bound: RESUME_ACK_BOUND,
-                conversation: None,
-                fork: false,
-                prompt: None,
-                publication: RailPublication::Immediate,
-                mode,
-                permission_mode,
-                size: self.default_terminal_size(),
-            },
-        )
-        .await
+        let node = self
+            .resume_conversation(
+                ctx,
+                id,
+                Resumption {
+                    ack_bound: RESUME_ACK_BOUND,
+                    conversation: None,
+                    fork: false,
+                    prompt: None,
+                    publication: RailPublication::Immediate,
+                    mode,
+                    permission_mode,
+                    size: self.default_terminal_size(),
+                },
+            )
+            .await?;
+        self.hand_order_again(id, node.attempt().as_ref());
+        Ok(node)
+    }
+
+    /// SCL9919b: a resumed Job is handed its order again, as a delivery of the new Attempt, so its
+    /// report names a delivery that Attempt holds.
+    fn hand_order_again(&self, id: &str, attempt: Option<&Ordinal>) {
+        let Some(attempt) = attempt else { return };
+        let handed = || -> Result<Option<String>, RpcError> {
+            let mut rail = self.shared.rail();
+            let agent = crate::rail::agent_id(id)?;
+            let Some(revision) = rail.order_revision(agent)? else {
+                return Ok(None);
+            };
+            if rail.role(agent)? != Some(contracts::agent::SpawnRole::Job) {
+                return Ok(None);
+            }
+            let node = rail.node(agent)?;
+            let Some(text) = order::opening(
+                node.work().as_ref(),
+                rail.spawn_prompt(agent)?.as_deref(),
+                rail.pin(agent)?.as_ref(),
+                true,
+            ) else {
+                return Ok(None);
+            };
+            let delivery = rail.prepare_instruction(&revision, attempt, &text, true)?;
+            rail.stamp_instruction(&delivery, (self.shared.clock)())?;
+            Ok(Some(rail.add_report_hint(&delivery)?))
+        };
+        match handed() {
+            Ok(Some(text)) => self.shared.steer_first_prompt(id, attempt, text),
+            Ok(None) => {}
+            Err(err) => log::warn!("agents: {id} was not handed its order again: {err}"),
+        }
     }
 
     /// LC8: give child `id` more extras. A name that does not exist fails the call and the child

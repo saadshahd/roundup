@@ -125,7 +125,13 @@ impl Agents {
         if rail.role(agent_id)? != Some(SpawnRole::Job) {
             return Ok(false);
         }
+        let stopped = rail
+            .run_end(crate::rail::agent_id(id)?)?
+            .is_some_and(|end| end.ended_by == contracts::agent::EndedBy::UserStop);
         drop(rail);
+        if stopped {
+            return Ok(false);
+        }
         Ok(!reported_attempts(id)?
             .iter()
             .any(|reported| reported == attempt))

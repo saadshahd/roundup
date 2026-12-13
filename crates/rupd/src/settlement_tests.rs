@@ -285,6 +285,106 @@ async fn scl9784d_a_reported_job_is_cleared_and_an_unreported_one_is_not_finishe
     );
 }
 
+#[tokio::test]
+async fn scl9919a_a_stopped_job_is_not_in_the_settlement_stop() {
+    let run = Run::start().await;
+    let job = run.job().await;
+    run.stop(&job).await;
+    as_door(&run.daemon, &run.door, "agent.stop", json!({"id": job})).await;
+    run.pass().await;
+    assert!(run.notes("[stopped]").await.is_empty());
+    let result = as_door(
+        &run.daemon,
+        &run.door,
+        "workstream.clear_finished",
+        json!({"id": run.door, "agents": [job]}),
+    )
+    .await;
+    assert_eq!(result["refused"][0]["reason"], "not_finished", "{result}");
+}
+
+async fn attempt_of(run: &Run, id: &str) -> String {
+    let tree = call(&run.daemon, "rail.tree", Value::Null).await;
+    tree.as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["id"] == id)
+        .unwrap()["attempt"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// A Job the Door stopped with `agent_stop` and resumed; returns it with its run, resumed.
+async fn stopped_then_resumed() -> (Run, String) {
+    const CONVERSATION: &str = "00000000-0000-4000-8000-000000009919";
+    let run = Run::start().await;
+    let job = run.job().await;
+    let saved = run.dir.path().join("projects").join(
+        run.dir
+            .path()
+            .to_str()
+            .unwrap()
+            .replace(|c: char| !c.is_ascii_alphanumeric(), "-"),
+    );
+    std::fs::create_dir_all(&saved).unwrap();
+    std::fs::write(saved.join(format!("{CONVERSATION}.jsonl")), "").unwrap();
+    let signal = |source: &'static str| {
+        let (run, job) = (&run, &job);
+        async move {
+            let attempt = attempt_of(run, job).await;
+            let payload =
+                json!({"hook_event_name":"SessionStart","session_id":CONVERSATION,"source":source});
+            call(
+                &run.daemon,
+                "agent.signal",
+                json!({"id":job,"attempt":attempt,"payload":payload}),
+            )
+            .await;
+        }
+    };
+    signal("startup").await;
+    run.stop(&job).await;
+    as_door(&run.daemon, &run.door, "agent.stop", json!({"id": job})).await;
+    run.pass().await;
+    assert!(run.notes("[stopped]").await.is_empty());
+    let resume = as_door(&run.daemon, &run.door, "agent.resume", json!({"id": job}));
+    let first = attempt_of(&run, &job).await;
+    let start = async {
+        while attempt_of(&run, &job).await == first {
+            tokio::task::yield_now().await;
+        }
+        signal("resume").await;
+    };
+    let (_, ()) = tokio::join!(resume, start);
+    (run, job)
+}
+
+#[tokio::test]
+async fn scl9919a_a_resumed_job_is_open_again() {
+    let (run, job) = stopped_then_resumed().await;
+    run.stop(&job).await;
+    run.pass().await;
+    assert_eq!(run.notes("[stopped]").await.len(), 1);
+}
+
+#[tokio::test]
+async fn scl9919b_a_resumed_order_carries_the_key_and_delivery() {
+    let (run, job) = stopped_then_resumed().await;
+    let read = call(
+        &run.daemon,
+        "agent.instructions",
+        json!({"project": run.daemon.project_key, "id": job}),
+    )
+    .await;
+    let delivery = read["deliveries"].as_array().unwrap().last().unwrap();
+    let id = delivery["id"].as_str().unwrap();
+    assert_eq!(delivery["attempt"], attempt_of(&run, &job).await);
+    let text = delivery["text"].as_str().unwrap();
+    assert!(text.contains(&format!("`delivery`: \"{id}\"")), "{text}");
+    assert!(text.contains(&format!("\"report-{id}\"")), "{text}");
+}
+
 /// DTC2: a digest no inbox write carries waits for a Message that is no quiet digest, so the stop
 /// note is not delayed by it and the Door's next turn holds both.
 #[tokio::test]
