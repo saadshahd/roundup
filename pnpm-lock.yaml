@@ -186,11 +186,11 @@ importers:
         specifier: 2.5.0
         version: 2.5.0
       '@ui-sdk/core':
-        specifier: 0.1.0-beta.5
-        version: 0.1.0-beta.5
+        specifier: 0.1.0-beta.20
+        version: 0.1.0-beta.20
       '@ui-sdk/solid':
-        specifier: 0.1.0-beta.5
-        version: 0.1.0-beta.5(@solidjs/web@2.0.0-rc.21(solid-js@2.0.0-rc.21))(@ui-sdk/core@0.1.0-beta.5)(solid-js@2.0.0-rc.21)
+        specifier: 0.1.0-beta.20
+        version: 0.1.0-beta.20(@solidjs/web@2.0.0-rc.21(solid-js@2.0.0-rc.21))(@ui-sdk/core@0.1.0-beta.20)(solid-js@2.0.0-rc.21)
       '@xterm/addon-clipboard':
         specifier: 0.3.0-beta.336
         version: 0.3.0-beta.336(@xterm/xterm@6.1.0-beta.338(patch_hash=53ba437868e94dd378771eeaed2e5eccf60f385bc6f65f6de6b48561ee88cbb6))
@@ -2979,15 +2979,15 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@ui-sdk/core@0.1.0-beta.5':
-    resolution: {integrity: sha512-dmunrxWrZ+vwldKJ6THQNYyyfbLFY6K82hBvIZSnuGwpEQmXKmM0iuANgGXtaqw8unSB2p9E5s3y7zfE9rgP6Q==}
+  '@ui-sdk/core@0.1.0-beta.20':
+    resolution: {integrity: sha512-LuC5Ks+chWV5vEpjZFPWsYVnngIkZQFUC3HHGNVdRQyLVKfSZv/Hd7zotzRa0pnoN2BWcNk33ipe2G7dZYzZxg==}
 
-  '@ui-sdk/solid@0.1.0-beta.5':
-    resolution: {integrity: sha512-mTQWVtcu24Rl4Nka6qyifH8mpswSR7cNl1+ZnbIkbHmhDIS0fYsSF3QJTNd0jfqtBIsemI6sRc2QQ3k2inC2Gg==}
+  '@ui-sdk/solid@0.1.0-beta.20':
+    resolution: {integrity: sha512-HkABmRYA4VG9xx+8c4kE7mH+jyMXe7jFs8VwQAkQZ4AcwhXT1rIrJ6rNwwpcG5+oZGXLjpN4PnabTBF9o4vd7A==}
     peerDependencies:
-      '@solidjs/web': '>=2.0.0-rc.14 <3'
-      '@ui-sdk/core': ^0.1.0-beta.5
-      solid-js: '>=2.0.0-rc.14 <3'
+      '@solidjs/web': ^2.0.0
+      '@ui-sdk/core': ^0.1.0-beta.20
+      solid-js: ^2.0.0
 
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
@@ -9522,12 +9522,12 @@ snapshots:
   '@typescript/typescript-win32-x64@7.0.2':
     optional: true
 
-  '@ui-sdk/core@0.1.0-beta.5': {}
+  '@ui-sdk/core@0.1.0-beta.20': {}
 
-  '@ui-sdk/solid@0.1.0-beta.5(@solidjs/web@2.0.0-rc.21(solid-js@2.0.0-rc.21))(@ui-sdk/core@0.1.0-beta.5)(solid-js@2.0.0-rc.21)':
+  '@ui-sdk/solid@0.1.0-beta.20(@solidjs/web@2.0.0-rc.21(solid-js@2.0.0-rc.21))(@ui-sdk/core@0.1.0-beta.20)(solid-js@2.0.0-rc.21)':
     dependencies:
       '@solidjs/web': 2.0.0-rc.21(solid-js@2.0.0-rc.21)
-      '@ui-sdk/core': 0.1.0-beta.5
+      '@ui-sdk/core': 0.1.0-beta.20
       solid-js: 2.0.0-rc.21
 
   '@ungap/structured-clone@1.4.0': {}

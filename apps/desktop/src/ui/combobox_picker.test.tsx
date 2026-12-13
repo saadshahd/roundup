@@ -81,3 +81,23 @@ it("combobox_a_pick_returns_focus_to_the_input", async () => {
   expect(onSelect.mock.calls).toEqual([["b"]]);
   await waitFor(() => expect(document.activeElement).toBe(input));
 });
+
+it("u9864a_mount_and_unmount_in_one_turn_with_a_highlighted_row_does_not_overflow", () => {
+  const view = render(() => (
+    <Combobox.Root
+      items={choices}
+      highlightedValue="b"
+      onHighlightChange={() => {}}
+      inputValue=""
+      onInput={() => {}}
+      onSelect={() => {}}
+      onDismiss={() => {}}
+      label="Model"
+      placeholder="Model"
+      empty="No match"
+      row={(item) => item.label}
+    />
+  ));
+
+  expect(() => view.unmount()).not.toThrow();
+});
