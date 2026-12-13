@@ -5,16 +5,16 @@
   "type": "module",
   "packageManager": "pnpm@10.14.0",
   "scripts": {
-    "lint": "node tools/oxlint/anti-slop/web-assertions/lint.mjs",
+    "lint": "node packages/lint/anti-slop/web-assertions/lint.mjs",
     "typecheck": "tsc",
     "slop": "fallow dead-code && fallow dupes",
     "postinstall": "node node_modules/@anthropic-ai/claude-code/install.cjs",
     "prepare": "lefthook install --force",
-    "lint:styles": "stylelint \"apps/desktop/src/**/*.css\" --max-warnings 0 && node tools/lint/eager-sheets.mjs . && node tools/lint/row-heights.mjs .",
-    "lint:cycles": "node tools/lint/cycles.mjs ."
+    "lint:styles": "stylelint \"apps/desktop/src/**/*.css\" --max-warnings 0 && node packages/lint/eager-sheets.mjs . && node packages/lint/row-heights.mjs .",
+    "lint:cycles": "node packages/lint/cycles.mjs ."
   },
   "lint-staged": {
-    "*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}": "node tools/oxlint/staged.mjs"
+    "*.{js,jsx,ts,tsx,mjs,mts,cjs,cts}": "node packages/lint/staged.mjs"
   },
   "devDependencies": {
     "@actions/expressions": "^0.3.61",

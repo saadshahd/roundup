@@ -4,7 +4,7 @@ Policy amendment — owner decision of 2026-11-05 (#6244, `scenarios/ui-project-
 
 Policy amendment — owner decision of 2026-11-02 (#5730): U504 defines one list of Project changes since the last visit under Ask. It replaces #4966's four-section accordion and section-unseen rules, and #4901's Earlier disclosure and Ask history presentation. U505 retains Sent-part acknowledgement, delivery, routing and recovery; acknowledged parts leave Overview. Full Made remains on demand through its existing Project menu action. U504's composition also governs U2539b and DV5/DV6 where they previously required Overview sections.
 
-Module: `crates/agents` (the Ask store, placement and delivery; the Placement call under `claude_code/`), `crates/contracts`, `crates/rupd` (registration), `contracts/generated/`, `crates/rup/tests/` (the real-Claude observers) and `apps/desktop` (U504 to U506). Ids: A39, A40, A41, A42, A9543a, A8048, U504, U505, U506, U8046a, U8046b, U8046c, U8046d, U8047a, U8047b, U8047c, U8047d, U8047e, U8047f, U8048a, U8048b, U8048c, U8048d, U8072a, U8072b, U8072c, U8072d, U8072e.
+Module: `crates/agents` (the Ask store, placement and delivery; the Placement call under `claude_code/`), `crates/contracts`, `crates/rupd` (registration), `packages/contracts/generated/`, `crates/rup/tests/` (the real-Claude observers) and `apps/desktop` (U504 to U506). Ids: A39, A40, A41, A42, A9543a, A8048, U504, U505, U506, U8046a, U8046b, U8046c, U8046d, U8047a, U8047b, U8047c, U8047d, U8047e, U8047f, U8048a, U8048b, U8048c, U8048d, U8072a, U8072b, U8072c, U8072d, U8072e.
 
 Source: the user's choices of 2026-10-15, recorded on the work Issues. Terms: Workstream, Door, Agent, Steer, Work order, Order title, Status, Kind, Adapter, Model, Effort, Rail, Reach (`GLOSSARY.md`). New terms, added to `GLOSSARY.md` by the PR that builds A40: **Ask** (one message the user sends from the Ask bar), **Ask part** (the span of an Ask that one Workstream takes), **Placement** (where an Ask part goes: `routed`, `new` or `unclear`) and **Placement call** (the Adapter's one-shot call that returns an Ask's parts and their Placements). Acceptance only; work ownership and dependencies live in GitHub Issues. No implementation is claimed by this specification.
 
@@ -166,7 +166,7 @@ Journey observer: Request → Understand → Intervene (`.agents/data/journey.md
 
 Policy amendment — owner decision of 2026-11-05 (#6271): the Ask bar places an Ask across every open Project, not only the active one. A39's "every Workstream in `rail.tree`" reads as every Workstream of every open Project, A40's `ask.send` and A42's Placement gain a Project, and U504/U505 name it. Delivery (A41), Steer and what the Door receives do not change. The Ask stays the bar `⌘/` opens (#6244).
 
-**U6271a an Ask is placed in any open Project.** Contract change (rule 4, the Contract recipe of `.agents/builder.md`): `Placement` and `Destination` carry the Project; `ask.send` takes an optional per-part Project fixed by the owner; every caller changes in the same PR and `contracts/generated/` is regenerated. Given two or more open Projects, then:
+**U6271a an Ask is placed in any open Project.** Contract change (rule 4, the Contract recipe of `.agents/builder.md`): `Placement` and `Destination` carry the Project; `ask.send` takes an optional per-part Project fixed by the owner; every caller changes in the same PR and `packages/contracts/generated/` is regenerated. Given two or more open Projects, then:
 
 - **One request, every Project.** The Placement request holds every Workstream of every open Project, each with its Project, and the earlier Asks' parts with the Project each went to. A Project that is not open is never in the request and never a choice. Test: `u6271a_a_request_holds_every_open_projects_workstreams`.
 - **Delivery to the chosen Door.** A Destination `routed` to a Workstream of the second Project delivers to that Project's Door, byte for byte as A41 (fake `claude`, no model). Test: `u6271a_a_destination_in_the_second_project_reaches_its_door`.
@@ -181,7 +181,7 @@ Policy amendment — owner decision of 2026-11-05 (#6271): the Ask bar places an
 
 **U6271c a sent row names its Project.** Given a sent row (U505), then it names the Project and the Workstream each part went to, and opening it selects that Project and that Workstream, also when the part went to a Project other than the active one. Test: `u6271c_opening_a_row_of_another_project_selects_it`.
 
-Observer: the real-Claude observer of `crates/rup/tests/` with two fixture Projects open, each holding one named Workstream: an ask naming the second Project's work lands in that Workstream, and the chip showed that Project before send. Regression Checks on main: `crates/agents/tests/asks.rs`, `a41_the_door_gets_the_users_words_byte_for_byte`; `crates/agents/tests/asks/placement.rs`, `a40_naming_a_workstream_makes_no_call`. Scope (policy): `crates/agents`, `crates/contracts`, `contracts/generated/`, `crates/desktop`, `apps/desktop/src/ask/`. No implementation is delivered by this specification.
+Observer: the real-Claude observer of `crates/rup/tests/` with two fixture Projects open, each holding one named Workstream: an ask naming the second Project's work lands in that Workstream, and the chip showed that Project before send. Regression Checks on main: `crates/agents/tests/asks.rs`, `a41_the_door_gets_the_users_words_byte_for_byte`; `crates/agents/tests/asks/placement.rs`, `a40_naming_a_workstream_makes_no_call`. Scope (policy): `crates/agents`, `crates/contracts`, `packages/contracts/generated/`, `apps/desktop/src-tauri`, `apps/desktop/src/ask/`. No implementation is delivered by this specification.
 
 Policy amendment — owner decision of 2026-11-27 (#8046), on the Ask bar: "this view needs proper redesigning spacing alignment and interactions and visibility and behaviour"; on the drafts: "Yes I love that design and you should file the issues and screen to match this promised draft details". The owner picked frames 2, 5 and 8 of the draft:
 
@@ -247,7 +247,7 @@ Enter, otherwise
 
 Amends by name: U504's "Ask timing and resolution" (Enter closes the bar for an `@`-named Ask, and keeps it open with the Placing row otherwise; the optimistic row is the Placing row), U505 (a `placing` part shows in the bar's Placing row and as its row, never twice), U6271c (opening lands on the Project tab and the Workstream's Door, also from the toast), U6175a (Esc on the Ask bar hides it while placing and cancels nothing) and A42 (`ask.pick` drop on a `placing` part).
 
-Scope (policy): `crates/agents` (the Ask module), `crates/contracts`, `contracts/generated/`, `apps/desktop/src/ask/` (`AskBar.tsx`, `AskRows.tsx`, `copy.ts`), `apps/desktop/src/state/asks.ts` and the App's toast (`ui/Toast.tsx`). It builds after #8046.
+Scope (policy): `crates/agents` (the Ask module), `crates/contracts`, `packages/contracts/generated/`, `apps/desktop/src/ask/` (`AskBar.tsx`, `AskRows.tsx`, `copy.ts`), `apps/desktop/src/state/asks.ts` and the App's toast (`ui/Toast.tsx`). It builds after #8046.
 
 Not wanted: a Placing row that stays after the toast; selecting a Door later without a click; a new RPC method; a Vitest test of looks.
 
@@ -266,7 +266,7 @@ Empty:  │ █Review PR 8026's header sketch      [Tab] │  model's guess, gre
 Typing: │ fix the lo█gin bug in the Rail spec       │  earlier Ask, grey
 ```
 
-**A8048 the next-Ask guess.** Contract change (rule 4, the Contract recipe of `.agents/builder.md`): one Daemon method, `ask.guess {}`, returns `{text}` or `{text: null}`; it is the user's, so M5 lists it with a reason (P9) and an Agent's call is `FORBIDDEN` (M2). `GLOSSARY.md` gains **Ask guess** (`ask::guess`) in the same PR, and every caller (the App's `rup` client and the generated `contracts/generated/`) changes with it. Given `ask.guess`, then:
+**A8048 the next-Ask guess.** Contract change (rule 4, the Contract recipe of `.agents/builder.md`): one Daemon method, `ask.guess {}`, returns `{text}` or `{text: null}`; it is the user's, so M5 lists it with a reason (P9) and an Agent's call is `FORBIDDEN` (M2). `GLOSSARY.md` gains **Ask guess** (`ask::guess`) in the same PR, and every caller (the App's `rup` client and the generated `packages/contracts/generated/`) changes with it. Given `ask.guess`, then:
 - **One cheap call.** It runs the Adapter's one-shot program once with the cheapest Model, as A39's Placement call does, over the five newest Asks' texts and every Workstream's name and Status Kind, and returns the one-line text it wrote. Test: `a8048_one_guess_call_per_open`.
 - **At most one in flight.** A second `ask.guess` while one runs shares its answer and starts no second call. Test: `a8048_a_second_request_shares_the_call_in_flight`.
 - **Only an empty field.** The App calls it once for each ⌘/ open with an empty field, never while the field holds text and never for a ⌘/ that restores a U2773 draft. Tests: `u8048b_one_guess_call_per_open_with_an_empty_field` and `u8048b_no_guess_call_while_typing_or_with_a_draft`.
@@ -285,7 +285,7 @@ All use a fake `claude` (`crates/agents/tests/asks.rs`).
 
 **U8048d the rendered bar for the critic.** Given the U26 harness, then at 1512 by 950 and at 388 px, dark and light: the empty bar with a guess and its Tab mark, and the bar with typed text and ghost text match draft frames 1 and 2 with one border, the equal inset of U8046d, the ghost on the field's text baseline, in a Token grey and no sideways scroll; D2, D5, D6 and every Check passing on `main` still pass. Run `just capture U8048d`; evidence under `artifacts/ux/U8048d/`, uncommitted. Policy; the critic judges layout and looks, and no Vitest test checks them (rule 10).
 
-Scope: `apps/desktop/src/ask/` (`AskBar.tsx`, `copy.ts`), `apps/desktop/src/ui/Mentions.tsx`, the Daemon's ask module, `crates/contracts`, `contracts/generated/`, `crates/rupd` (registration) and the Claude Code adapter (`crates/agents/src/claude_code/`). It builds after #8046 (U8046a to U8046d).
+Scope: `apps/desktop/src/ask/` (`AskBar.tsx`, `copy.ts`), `apps/desktop/src/ui/Mentions.tsx`, the Daemon's ask module, `crates/contracts`, `packages/contracts/generated/`, `crates/rupd` (registration) and the Claude Code adapter (`crates/agents/src/claude_code/`). It builds after #8046 (U8046a to U8046d).
 
 Not wanted: a model call per keystroke; ghost text that Enter sends without Tab; a Vitest test of looks; any change to A39's Placement call.
 

@@ -3,7 +3,7 @@ name: pages
 on:
   push:
     branches: [main]
-    paths: [site/**, .github/workflows/pages.yml]
+    paths: [apps/site/**, .github/workflows/pages.yml]
   workflow_dispatch:
 
 permissions:
@@ -33,7 +33,7 @@ jobs:
       - run: pnpm --filter site build
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site/.vitepress/dist
+          path: apps/site/.vitepress/dist
   deploy:
     needs: build
     runs-on: ubuntu-latest

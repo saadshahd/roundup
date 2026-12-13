@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Machine checks for AGENTS.md. Usage: loop/rules.sh vocab | tokens | laws | delta <base-dir> <head-dir> | architect-words | merge-loss [main-ref] | scenario-ids | principle-gates
-# Scans: `vocab` reads public Rust items and fields, TS exports, and non-comment text under contracts/.
+# Scans: `vocab` reads public Rust items and fields, TS exports, and non-comment text under packages/contracts/.
 # It does not read imports, enum variants or UI strings.
 set -euo pipefail
 caller_dir=$PWD

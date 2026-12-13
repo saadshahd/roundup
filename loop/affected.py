@@ -32,8 +32,8 @@ EVERYTHING = ('Cargo.toml', 'Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml
               'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', '.npmrc', 'tsconfig.json', 'justfile',
               '.github/actions/setup/', '.github/workflows/check.yml', 'loop/affected.py', 'loop/keep-going.sh')
 # Crate tests that read a file outside their crate and its dependencies: a change under the path reaches the crate.
-CRATE_READS = {'contracts/': 'contracts', 'spikes/': 'agents', 'apps/desktop/src/app/seam.ts': 'rup',
-               'apps/desktop/vite.config.ts': 'desktop', 'crates/desktop/src/lib.rs': 'rup',
+CRATE_READS = {'packages/contracts/': 'contracts', 'spikes/': 'agents', 'apps/desktop/src/app/seam.ts': 'rup',
+               'apps/desktop/vite.config.ts': 'desktop', 'apps/desktop/src-tauri/src/lib.rs': 'rup',
                'crates/rpc/src/error.rs': 'contracts', 'crates/rup/src/mcp.rs': 'agents',
                'crates/rup/tests/common/': 'desktop', 'crates/rup/tests/e2e/': 'rupd', 'crates/rupd/src/': 'agents'}
 # CI7438a: browser tests serve App files through Vite, outside vitest's module graph, so `vitest related` cannot select
@@ -45,7 +45,8 @@ CRATE_READS = {'contracts/': 'contracts', 'spikes/': 'agents', 'apps/desktop/src
 # does not list. The browser module names are read from `browserTests.ts`, which holds them. The App's other files (its config, its HTML), the contracts the App imports and the documents tests
 # read from disk reach every test.
 APP = 'apps/desktop/'
-WEB_EVERYTHING = ('contracts/', 'docs/wireframes.md', 'docs/design-system.md', 'scenarios/app.md')
+TAURI = APP + 'src-tauri/'
+WEB_EVERYTHING = ('packages/contracts/', 'docs/wireframes.md', 'docs/design-system.md', 'scenarios/app.md')
 # Tests that read the App's source files as text (a directory listing plus a file read) are outside vitest's module graph,
 # so a change to any App source file reaches each; the same holds for a Rust test naming the App's `src` folder.
 WEB_SCAN = re.compile(r'\b(readdirSync|globSync)\(')
@@ -134,14 +135,14 @@ def web(changed):
     """The paths to pass `vitest related` for the web tests the changed paths reach: each changed App source file, each
     test reading a changed folder, and the real-`rupd` fixture when a crate changed; 'all' when one can move any test:
     an App file outside `src/`, a toolchain file, a contract or a document tests read."""
-    app = [path for path in changed if path.startswith(APP) and not path.startswith(APP + 'observers/')]
+    app = [path for path in changed if path.startswith(APP) and not path.startswith(TAURI)]
     if any(under(path, EVERYTHING + WEB_EVERYTHING) for path in changed) or not all(path.startswith(APP + 'src/') for path in app):
         return 'all'
     return sorted(set(app) |
                   {test for prefix, tests in WEB_READS.items() if any(under(path, [prefix]) for path in changed)
                    for test in tests} |
                   set(served_tests(changed)) |
-                  ({DAEMON} if any(path.startswith('crates/') for path in changed) else set()))
+                  ({DAEMON} if any(path.startswith(('crates/', TAURI)) for path in changed) else set()))
 
 
 def first(changed):

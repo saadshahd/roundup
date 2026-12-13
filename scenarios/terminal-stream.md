@@ -1,7 +1,7 @@
 # Terminal output streams
 
 Module: `crates/terminal`; the Terminal event path in `crates/rupd` and
-`crates/desktop`; the Terminal output contract and App output subscription.
+`apps/desktop/src-tauri`; the Terminal output contract and App output subscription.
 
 **X14 output belongs to one Terminal.** Given a Project with several Terminals,
 a client subscribes only to the output of the Terminals it displays. The following
@@ -23,7 +23,7 @@ not tests claimed to exist in this specification PR.
    bytes. No base64 string, JSON byte array or text decoder carries this payload.
    Terminal identity and byte offsets belong to subscription/control metadata;
    each raw payload belongs to exactly one selected Terminal. Tests:
-   `x14_desktop_output_channel_uses_raw_bodies` in `crates/desktop/tests/` probes
+   `x14_desktop_output_channel_uses_raw_bodies` in `apps/desktop/src-tauri/tests/` probes
    the actual Tauri response body; `x14_app_writes_channel_bytes_to_xterm`
    in `apps/desktop/src/terminal/` asserts the exact `Uint8Array` passed to xterm.
 3. **Attach and recovery.** Given output arriving during attach, when the App
@@ -61,7 +61,7 @@ not tests claimed to exist in this specification PR.
    independent review inspects the removal of `output.rs`'s `Escape`, `lines`
    parser and `decode`; multiple instances of the library parser are permitted.
 6. **Caller migration.** Policy: the implementation follows the Contract recipe
-   (rule 4), updates every producer and consumer, regenerates `contracts/generated/`
+   (rule 4), updates every producer and consumer, regenerates `packages/contracts/generated/`
    from `crates/contracts`, records new public names in `GLOSSARY.md`, and probes
    each new type and method. X14 supersedes only X1/X2's global base64-output
    transport and X13's reference to output *events*; their byte content, ordering,

@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
-members = ["crates/*"]
-exclude = ["crates/desktop/vendor/tauri-plugin-single-instance-2.5.4", "crates/desktop/vendor/tauri-plugin-deep-link-2.6.2", "vendor/tauri-plugin-global-shortcut-2.4.1", "crates/desktop/vendor/tauri-plugin-store-2.5.0", "crates/desktop/vendor/tauri-plugin-window-state-2.5.0", "vendor/rusqlite-0.40.2", "vendor/rmcp-3.9.0", "vendor/vt100-0.16.2", "vendor/vte-0.15.0", "vendor/libappindicator-sys-0.9.0"]
+members = ["crates/*", "apps/desktop/src-tauri"]
+exclude = ["vendor/tauri-plugin-single-instance-2.5.4", "vendor/tauri-plugin-deep-link-2.6.2", "vendor/tauri-plugin-global-shortcut-2.4.1", "vendor/tauri-plugin-store-2.5.0", "vendor/tauri-plugin-window-state-2.5.0", "vendor/rusqlite-0.40.2", "vendor/rmcp-3.9.0", "vendor/vt100-0.16.2", "vendor/vte-0.15.0", "vendor/libappindicator-sys-0.9.0"]
 
 [workspace.package]
 edition = "2024"
@@ -97,7 +97,7 @@ opt-level = 3
 opt-level = 3
 
 [patch.crates-io.tauri-plugin-single-instance]
-path = "crates/desktop/vendor/tauri-plugin-single-instance-2.5.4"
+path = "vendor/tauri-plugin-single-instance-2.5.4"
 
 [patch.crates-io.tauri-plugin-deep-link]
-path = "crates/desktop/vendor/tauri-plugin-deep-link-2.6.2"
+path = "vendor/tauri-plugin-deep-link-2.6.2"

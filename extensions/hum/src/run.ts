@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Panel } from "../../../contracts/generated/extension/Panel";
+import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 import shipped from "../defaults/hum.json" with { type: "json" };
 import { type CheckRan, tailOf } from "./checks.ts";
 import { enter } from "./chart.ts";

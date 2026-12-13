@@ -1,4 +1,4 @@
-<img src="crates/desktop/icons/icon.png" width="128" alt="">
+<img src="apps/desktop/src-tauri/icons/icon.png" width="128" alt="">
 
 # A Mac space for the coding agents you already run
 
@@ -36,4 +36,4 @@ Not for you if you want an assistant that writes code itself, or if you are not 
 - Public beta: expect rough edges.
 - License: MIT.
 
-Dev channel and building from source: [site/install.md](site/install.md).
+Dev channel and building from source: [apps/site/install.md](apps/site/install.md).

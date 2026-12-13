@@ -71,7 +71,7 @@ class E14(unittest.TestCase):
 
     def test_e14_web_reporter_keeps_worker_timestamps_on_failure(self):
         root = Path(__file__).resolve().parents[2]
-        with tempfile.TemporaryDirectory(dir=root / "apps/desktop/reporting") as temporary:
+        with tempfile.TemporaryDirectory(dir=root / "apps/desktop/scripts/reporting") as temporary:
             directory = Path(temporary)
             fixture = directory / "e14.test.ts"
             fixture.write_text('beforeAll(() => new Promise(resolve => setTimeout(resolve, 20))); test("e14_pass", () => expect(1).toBe(1)); test("e14_failure", () => expect(1).toBe(2));')

@@ -1,6 +1,6 @@
 # The harness loads the App's stylesheets
 
-Acceptance for #7283, from the owner's report on the Dev App of an empty band under the project tabs: ui-sdk's `web.css` padded the tab panel, and no Check or Capture saw it because the U26 harness never loaded `web.css`. Webview only: no App command, no Daemon method, nothing under `contracts/`, no Token change. Owns `apps/desktop/src/main.tsx`, `apps/desktop/src/testing/harness.tsx`, `apps/desktop/src/testing/checks.ts`, the sheet's overrides under `apps/desktop/src/**/*.css` and `docs/design-system.md`. It does not drop `web.css`: the owner chose it at the entry (ui-sdk setup, #7223).
+Acceptance for #7283, from the owner's report on the Dev App of an empty band under the project tabs: ui-sdk's `web.css` padded the tab panel, and no Check or Capture saw it because the U26 harness never loaded `web.css`. Webview only: no App command, no Daemon method, nothing under `packages/contracts/`, no Token change. Owns `apps/desktop/src/main.tsx`, `apps/desktop/src/testing/harness.tsx`, `apps/desktop/src/testing/checks.ts`, the sheet's overrides under `apps/desktop/src/**/*.css` and `docs/design-system.md`. It does not drop `web.css`: the owner chose it at the entry (ui-sdk setup, #7223).
 
 The journey stage is Understand (`.agents/data/journey.md`): the screen the critic judges is the screen the user gets.
 

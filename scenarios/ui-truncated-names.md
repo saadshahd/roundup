@@ -1,6 +1,6 @@
 # Truncated names can be read in full
 
-Acceptance for #2228, found by break-ui on `tree-40` with a Workstream named `payments workstream` plus a very long tail. Webview only: no App command, no Daemon method, nothing under `contracts/` and no Token changes. Owns `apps/desktop/src/rail/` (the row's name), `apps/desktop/src/header/` (the window bar's title), and for U3296a/b (#3296) `apps/desktop/src/pads/` and `apps/desktop/src/changes/`, and for U3296c `apps/desktop/src/todos/`. Narrows U65 (`scenarios/ui-rail.md`) and U449's overflow clause (`scenarios/ui-window-bar.md`); U29's ellipsis, U46's unmoved rows and U450's title text hold.
+Acceptance for #2228, found by break-ui on `tree-40` with a Workstream named `payments workstream` plus a very long tail. Webview only: no App command, no Daemon method, nothing under `packages/contracts/` and no Token changes. Owns `apps/desktop/src/rail/` (the row's name), `apps/desktop/src/header/` (the window bar's title), and for U3296a/b (#3296) `apps/desktop/src/pads/` and `apps/desktop/src/changes/`, and for U3296c `apps/desktop/src/todos/`. Narrows U65 (`scenarios/ui-rail.md`) and U449's overflow clause (`scenarios/ui-window-bar.md`); U29's ellipsis, U46's unmoved rows and U450's title text hold.
 
 The journey stage is Understand (`.agents/data/journey.md`): the user can tell which Workstream a row or the window names, whatever its length.
 

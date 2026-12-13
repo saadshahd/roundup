@@ -5,9 +5,9 @@ import sys
 
 LIMIT = 1_000_000
 ICONS = {
-    b"crates/desktop/icons/artwork.png",
-    b"crates/desktop/icons/icon.png",
-    b"crates/desktop/icons/social-preview.png",
+    b"apps/desktop/src-tauri/icons/artwork.png",
+    b"apps/desktop/src-tauri/icons/icon.png",
+    b"apps/desktop/src-tauri/icons/social-preview.png",
 }
 
 

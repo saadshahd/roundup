@@ -56,7 +56,7 @@ new_repo; mkdir -p crates/agents/src/claude_code; echo 'pub fn session_id() {}' 
 expect pass "L3 vocab: claude_code adapter is exempt" rules vocab
 new_repo; mkdir -p crates/other/claude_code; echo 'pub fn session_id() {}' >crates/other/claude_code/a.rs; commit x
 expect fail "L3 vocab: another claude_code dir is not exempt" rules vocab
-new_repo; echo 'export type SessionId = string;' >contracts/a.ts; commit x
+new_repo; echo 'export type SessionId = string;' >packages/contracts/a.ts; commit x
 expect fail "L3 vocab: TS export" rules vocab
 new_repo; rm GLOSSARY.md; echo 'pub fn session_id() {}' >crates/b.rs; commit x
 expect fail "L3 vocab: missing GLOSSARY.md fails loudly" rules vocab

@@ -236,7 +236,7 @@ impl Sidecar {
 
     fn node(&self) -> PathBuf {
         #[cfg(any(test, feature = "test-support"))]
-        if self.dir == Path::new(env!("CARGO_MANIFEST_DIR")).join("sidecar") {
+        if self.dir == Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/sidecar") {
             return PathBuf::from("node");
         }
         self.dir.join("node")

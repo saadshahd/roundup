@@ -52,7 +52,7 @@ class Addition(unittest.TestCase):
                 (adapter.parent / "mcp/c4_addition.rs").write_bytes((ROOT / "tools/contracts/fixtures/addition.rs").read_bytes())
                 run("just", "contracts")
                 run("cargo", "test", "-q", "--workspace", "--test", "mcp", "c4_one_declaration_reaches_every_surface")
-                caller = checkout / "contracts/c4-addition.ts"
+                caller = checkout / "packages/contracts/c4-addition.ts"
                 caller.write_text('''import type { RpcMethods } from "./generated/methods";
 import type { TodoId } from "./generated/todo/TodoId";
 type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false;
@@ -73,8 +73,8 @@ export type C4Caller = Assert<Equal<RpcMethods["project.contractProbe"], {params
                     env[mode] = "1"
                     run("cargo", "test", "-q", "--workspace", "--test", "mcp", "c4_one_declaration_reaches_every_surface")
                     del env[mode]
-                self.assertNotIn('"project.contractProbe"', (checkout / "contracts/generated/methods.ts").read_text())
-                self.assertNotIn('"project.contractProbe"', (checkout / "contracts/generated/contract.ts").read_text())
+                self.assertNotIn('"project.contractProbe"', (checkout / "packages/contracts/generated/methods.ts").read_text())
+                self.assertNotIn('"project.contractProbe"', (checkout / "packages/contracts/generated/contract.ts").read_text())
             finally:
                 subprocess.run(["git", "worktree", "remove", "--force", str(checkout)], cwd=ROOT, check=True)
 

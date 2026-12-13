@@ -1,6 +1,6 @@
 # The Rail offers a conversion only the Daemon accepts (A5287, U5287)
 
-Module: `crates/contracts`, `crates/agents`, `apps/desktop/src/rail/` and `contracts/generated/`. Ids: A5287, U5287. Acceptance for #5287. Refines U5214 of `scenarios/agent-conversion.md`, whose "exactly when the Daemon would accept" the UI cannot meet from today's `RailNode` fields.
+Module: `crates/contracts`, `crates/agents`, `apps/desktop/src/rail/` and `packages/contracts/generated/`. Ids: A5287, U5287. Acceptance for #5287. Refines U5214 of `scenarios/agent-conversion.md`, whose "exactly when the Daemon would accept" the UI cannot meet from today's `RailNode` fields.
 
 ## Checks on main
 

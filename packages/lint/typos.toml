@@ -1,0 +1,13 @@
+[files]
+# Tool output contains the exact rejected spellings; scanning it would duplicate each exception.
+# Perf observations embed raw cargo build logs, with crate names typos flags.
+# Patches carry minified vendor bundles, whose identifiers typos flags.
+# The vendored rmcp carries W3C trace-id hex samples, which typos flags.
+# The Phone page serves xterm.js's own build, whose minified names typos flags.
+extend-exclude = ["packages/lint/debt.json", "docs/perf-*.json", "patches/*.patch", "vendor/rmcp-3.9.0", "vendor/pprof-0.15.0", "crates/rupd/page/vendor/*"]
+
+[default.extend-words]
+# C9d inventories the installed Highlights alias for Extensible Data Notation.
+edn = "edn"
+# NA12 quotes a misspelt action name the Daemon must answer with a suggestion.
+nwe = "nwe"

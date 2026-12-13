@@ -57,7 +57,7 @@ export function register(on) {
 
 fn sidecar() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../agents/sidecar")
+        .join("../../packages/sidecar")
         .canonicalize()
         .unwrap()
 }

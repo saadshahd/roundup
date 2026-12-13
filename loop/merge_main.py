@@ -9,8 +9,8 @@ from builder import git
 
 ROOT = Path(__file__).resolve().parent.parent
 # L82: the paths a fix run's script regenerates instead of a model resolving them, and the command that regenerates them
-# (`crates/contracts` writes `contracts/generated/`).
-GENERATED = ('contracts/generated/',)
+# (`crates/contracts` writes `packages/contracts/generated/`).
+GENERATED = ('packages/contracts/generated/',)
 REGENERATE = ('cargo', 'test', '--quiet', '-p', 'contracts')
 
 

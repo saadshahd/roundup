@@ -19,25 +19,25 @@
   },
   {
     "telltale": "system-time",
-    "file": "crates/desktop/src/paste.rs",
+    "file": "apps/desktop/src-tauri/src/paste.rs",
     "symbol": "save_in_cache",
     "reason": "Existing filesystem clock for pasted-image naming and seven-day pruning; Z3799c / #3830 owns the boundary-preserving migration."
   },
   {
     "telltale": "system-time",
-    "file": "crates/desktop/src/paste.rs",
+    "file": "apps/desktop/src-tauri/src/paste.rs",
     "symbol": "tests::u418_refuses_a_type_it_does_not_name",
     "reason": "Test supplies a filesystem timestamp to the type-refusal seam."
   },
   {
     "telltale": "system-time",
-    "file": "crates/desktop/src/paste.rs",
+    "file": "apps/desktop/src-tauri/src/paste.rs",
     "symbol": "tests::u418_refuses_bytes_over_the_limit",
     "reason": "Test supplies filesystem timestamps to both sides of the paste-size boundary."
   },
   {
     "telltale": "system-time",
-    "file": "crates/desktop/src/paste.rs",
+    "file": "apps/desktop/src-tauri/src/paste.rs",
     "symbol": "tests::u418_a_save_prunes_files_older_than_seven_days_and_only_those",
     "reason": "Filesystem pruning test uses a reference clock to set fixture mtimes."
   },

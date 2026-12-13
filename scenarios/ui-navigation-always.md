@@ -24,7 +24,7 @@ Policy — rendered observer: use the isolated headless U26 connected-App harnes
 
 Checks on main (numbered references, not evidence that this specification implements the outcome):
 
-1. `scenarios/ui-window-bar.md`, U449/U450/U451; `apps/desktop/src/header/WindowBar.tsx`, `WindowBar`; `crates/desktop/tauri.conf.json`, `app.windows`: overlay title bar, reserved traffic lights, native title and window gestures.
+1. `scenarios/ui-window-bar.md`, U449/U450/U451; `apps/desktop/src/header/WindowBar.tsx`, `WindowBar`; `apps/desktop/src-tauri/tauri.conf.json`, `app.windows`: overlay title bar, reserved traffic lights, native title and window gestures.
 2. `apps/desktop/src/header/Strip.tsx`, `Strip`; `scenarios/ui-zed-tabs.md`, U2231/U2235: existing flat Project/Terminal tab behavior and accessible overflow.
 3. `scenarios/ui-terminal-tabs.md`, U469; `scenarios/ui-terminal-open-root.md`, U524; `apps/desktop/src/bubbles/Bubbles.tsx`, `Bubbles`: eligibility, one Bubble, opening and owner resolution. U524 already replaces U469's no-selection refusal.
 4. `apps/desktop/src/keys/u2539b_tasks.test.tsx`, `u2539b_landing_mounts_only_ask_and_attention`, `u2539b_landing_opens_requested_surfaces_and_returns` and `u2539b_strip_items_follow_actionable_facts`: contradictory primary-navigation assertions to replace; retain secondary inspection, attention and lifetime behavior.

@@ -77,7 +77,7 @@ def exceptions(root):
         file = Path(entry["file"])
         if (entry["telltale"] not in TELLTALES or file.is_absolute() or ".." in file.parts
                 or any(char in entry["file"] + entry["symbol"] for char in "*?[]")
-                or not (entry["file"].startswith("apps/desktop/src/") or entry["file"].startswith("crates/"))
+                or not entry["file"].startswith(("apps/desktop/src/", "apps/desktop/src-tauri/", "crates/"))
                 or file.suffix not in {".rs", ".ts", ".tsx"}):
             raise ValueError("invalid exception file, symbol or telltale")
         if "helper" in entry and (entry["helper"] is not True or entry["telltale"] != "system-time"):
@@ -108,7 +108,7 @@ def main():
     if not root.is_dir() or not root.stat().st_mode & 0o444:
         raise ValueError("unreadable root")
     allowed = exceptions(root)
-    paths = [path for path in (root / "apps/desktop/src", root / "crates") if path.is_dir()]
+    paths = [path for path in (root / "apps/desktop/src", root / "apps/desktop/src-tauri", root / "crates") if path.is_dir()]
     if not paths:
         raise ValueError("root has no App or crate source")
     # os.walk raises through onerror, including inaccessible subtrees that ast-grep might skip.

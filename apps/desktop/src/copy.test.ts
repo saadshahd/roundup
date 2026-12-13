@@ -255,7 +255,7 @@ it("u471_no_supervisor_in_app_copy", () => {
 
   // The native producers accept catalogue labels unchanged. Inspect only their
   // authored title arguments and (id, title) entries, never ids or supplied names.
-  for (const file of ["crates/desktop/src/menu.rs", "crates/native/src/menu.rs"]) {
+  for (const file of ["apps/desktop/src-tauri/src/menu.rs", "crates/native/src/menu.rs"]) {
     const source = readFileSync(join(ROOT, "../../..", file), "utf8").split("#[cfg(test)]")[0]!;
 
     for (const match of source.matchAll(/(?:MenuItem|Submenu)::with_id\([^,]+,\s*"[^"]*",\s*"([^"]*)"|\("[^"]*",\s*"([^"]*)"\)|itemWithTitle:\s*&\*NSString::from_str\("([^"]*)"\)/g)) read(file, match[1] ?? match[2] ?? match[3]!);
