@@ -350,8 +350,17 @@ async fn rrr9952a_a_removed_finished_child_stays_removed() {
         }
         let quiet = std::time::Duration::from_millis(300);
         while let Ok(Ok(event)) = tokio::time::timeout(quiet, f.events.recv()).await {
-            if let contracts::EventData::AgentStatus(status) = event.data {
-                assert_ne!(status.id, child, "{path} named the removed row");
+            match event.data {
+                contracts::EventData::AgentStatus(status) => {
+                    assert_ne!(status.id, child, "{path} named the removed row");
+                }
+                contracts::EventData::RailNodesChanged(nodes) => {
+                    assert!(
+                        nodes.iter().all(|n| n.id != child),
+                        "{path} sent the removed row in rail.nodesChanged"
+                    );
+                }
+                _ => {}
             }
         }
         assert!(
