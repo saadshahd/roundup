@@ -19,6 +19,10 @@ import time
 
 from osc_replay import replay
 
+if sys.argv[1:2] == ["--version"]:
+    print("2.5.1")
+    sys.exit(0)
+
 if sys.argv[1:2] == ["models"]:
     sys.exit(0)
 

@@ -178,6 +178,8 @@
     Method { name: "machine.remove", params: "machine_RemoveParams", result: "machine_Machine[]" },
     Method { name: "machine.install", params: "machine_InstallParams", result: "machine_Installed" },
     Method { name: "machine.update", params: "machine_UpdateParams", result: "machine_Machine[]" },
+    Method { name: "rail.moveToProject", params: "agent_MoveToProjectParams", result: "agent_RailMove" },
+    Method { name: "rail.moveFromProject", params: "agent_RailMove", result: "agent_RailMoved" },
     Method { name: "rail.deletion", params: "agent_DeletionParams", result: "agent_Removal | null" },
     Method { name: "rail.redo", params: "agent_RedoParams", result: "agent_Removal" },
     Method { name: "rail.restore", params: "agent_DeletionParams", result: "agent_Removal" },

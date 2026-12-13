@@ -19,7 +19,6 @@ async fn ec5637a_owner_flush_reads_only_rail() {
 async fn ec5637a_owner_handoff_reads_only_rail() {
     let (stub, reader) = rig(vec![node("a", "idle", true), node("b", "idle", true)]);
     let mut told = Told::default();
-    // Production record deduplicates repeated idle Events in a batch.
     for id in ["b", "a", "b"] {
         let status = serde_json::from_value(json!({"id":id,"attempt":"1","status_revision":"1","ended":false,"status":{"kind":"idle","label":"","since":0,"finished":"0"}})).unwrap();
         told.record(&Event {

@@ -1,4 +1,3 @@
-//! SH18, SH19 through `share.open`, with fake gh, ssh-add, ssh-keygen and tailcat programs.
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
@@ -29,6 +28,7 @@ echo '{PUSH}'
             "gh",
             r#"if [ "$2" = user ]; then echo alex; else echo 'ssh-ed25519 AAAAkey'; fi"#,
         ),
+        ..Tools::default()
     }
 }
 

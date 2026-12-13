@@ -79,20 +79,18 @@ impl Terminals {
         {
             let _ = output.send(Chunk {
                 offset,
-                bytes: Arc::from(bytes),
+                len: bytes.len() as u32,
             });
         }
         Ok(())
     }
 
     pub(super) fn refuse_read_only(&self, id: &str) -> Result<(), Error> {
-        let number = parse_terminal_number(id)?;
-        let read_only = self
-            .shared
-            .table()?
-            .get(&number)
-            .is_some_and(|entry| entry.read_only);
-        if read_only {
+        self.refuse_read_only_at(id, self.slot(id)?)
+    }
+
+    pub(super) fn refuse_read_only_at(&self, id: &str, slot: slots::Slot) -> Result<(), Error> {
+        if slot.has(slots::Slot::READ_ONLY) {
             return Err(Error::conflict(format!("terminal {id} is read-only")));
         }
         Ok(())
