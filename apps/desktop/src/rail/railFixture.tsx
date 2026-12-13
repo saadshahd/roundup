@@ -22,6 +22,7 @@ import { createDockBadge } from "./DockBadge";
 import { attentionHolders } from "./attention";
 import { ProjectSettingsView } from "./ProjectSettings";
 import { Rail } from "./Rail";
+import type { AskRouting } from "../state/asks";
 
 // Drafts survive unmount; unrelated layout fixtures retain their existing lifecycle.
 afterEach(() => {
@@ -32,7 +33,7 @@ export const exitedTerminal = (id: string, exit_code: number | null): TerminalIn
   info(`t-${id}`, { running: false, exit_code });
 
 /** What else to mount alongside the Rail: a Pane (`true` draws it on fake emulators, as jsdom cannot open xterm; an `EmulatorFactory` gives it a focusable screen) or the DrawerHost. */
-type RailNeighbors = { pane?: true | EmulatorFactory; drawer?: boolean; machines?: Machine[] };
+type RailNeighbors = { routing?: AskRouting; pane?: true | EmulatorFactory; drawer?: boolean; machines?: Machine[] };
 
 /** The Rail on a fake Daemon whose tree is `tree` and whose clock is a signal the test can advance. */
 export const mountRail = async (
@@ -56,7 +57,7 @@ export const mountRail = async (
   const createEmulator = neighbors.pane === true ? fakeEmulators().factory : neighbors.pane;
   const [now, setNow] = createSignal(NOW);
   // oxlint-disable-next-line solid/reactivity -- as before: the Accessors are read inside the connected project
-  const connected = await connectProject(app, project, reducedMotion, now, daemonExit, storage);
+  const connected = await connectProject(app, project, reducedMotion, now, daemonExit, storage, undefined, undefined, undefined, neighbors.routing);
   await connected.rail.settled();
 
   render(() => {

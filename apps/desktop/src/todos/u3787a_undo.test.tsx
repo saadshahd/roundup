@@ -423,11 +423,11 @@ for (const entry of ["selection", "single", "drawer"] as const) {
     else {
       first.focus();
       fireEvent.keyDown(first, { key: "Enter", code: "Enter" });
-      fireEvent.click(await within(screen.getByRole("complementary", { name: "Drawer" })).findByRole("button", { name: "Delete" }));
+      fireEvent.click(await within(await screen.findByRole("region", { name: "first" })).findByRole("button", { name: "Delete" }));
     }
 
     await acknowledged();
-    await waitFor(() => expect([connections.get("/a")!.drawer.content()]).toEqual([null]));
+    await waitFor(() => expect([connections.get("/a")!.padCentre.current()]).toEqual([null]));
     await new Promise<void>(resolve => queueMicrotask(resolve));
     expect(connections.get("/a")!.drafts.undo.available(entry === "drawer" ? "pad:fixture-first" : "shelf")).toBe(true);
     expect(connections.get("/a")!.drafts.undo.available("pads")).toBe(false);
@@ -555,9 +555,9 @@ it("u3787a_pad_deletion_and_undo_preserve_the_exact_unsubmitted_draft", async ()
   const connected = connections.get("/a")!;
   const retained = connected.drafts.list();
   expect(retained.filter(draft => draft.destination.surface === "pads").map(draft => draft.value.source)).toEqual([expect.stringContaining("unfinished")]);
-  fireEvent.click(within(screen.getByLabelText("Drawer")).getByRole("button", { name: "Delete" }));
+  fireEvent.click(within(screen.getByRole("region", { name: "second" })).getByRole("button", { name: "Delete" }));
   await acknowledged();
-  await waitFor(() => { if (connected.drawer.content() !== null) throw new Error("Drawer has not closed"); });
+  await waitFor(() => { if (connected.padCentre.current() !== null) throw new Error("Pad has not closed"); });
   expect(connected.drafts.list()).toEqual(retained);
   pressUndo();
   await waitFor(() => expect(connected.drafts.undo.pending()).toBe(false));

@@ -2,10 +2,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { captureDir } from "../testing/captures";
-import { openPadsSearch } from "../testing/padsSearch";
 import { openLane } from "../todos/laneBrowser";
 import type { LaneBrowser } from "../todos/laneBrowser";
-import { editWalk } from "../pads/editWalkBrowser";
 
 // Solid 2 reads lag writes until the microtask flush: two clicks in one task would each compute the Tree's next fold set from the same stale set, so the second undoes the first.
 const clickEach = (selector: string) => `(async () => { for (const el of document.querySelectorAll('${selector}')) { el.click(); await Promise.resolve(); } })()`;
@@ -27,7 +25,7 @@ const cycle = async (lane: LaneBrowser, covered: boolean, shelf: boolean) => {
     quote("window.__cycle = { nodes: [], regions: [], ends: [] }")
   );
 
-  // Milkdown owns Tab inside its editor. Opposite sweeps meet there without editing the Pad.
+  // Milkdown owns Tab inside its editor. Opposite sweeps meet there without editing the item.
   for (const key of covered ? ["Tab", "Shift+Tab"] : ["Tab"]) {
     await run(`focus '${covered ? ".rail .section-head" : ".rail-actions button:last-of-type"}'`, quote("window.__cycle.start = document.activeElement"));
     let complete = false;
@@ -78,16 +76,12 @@ const cycle = async (lane: LaneBrowser, covered: boolean, shelf: boolean) => {
 // CI5527b: four cases at three slots ran in two waves (50 s, then 39 s); four slots run them in one.
 vi.setConfig({ maxConcurrency: 4 });
 
-// One case per background state, alternating the item kind: the exclusion is the same Drawer-fill state for Todo and Pad, and each case costs ~50 s of per-key browser round trips.
-const cases = [
-  {kind: "pad", background: "save"},
-  {kind: "pad", background: "project-failure"},
-  {kind: "todo", background: "app-settings"},
-] as const;
+// One case per background state; a Pad opens in the centre (PA8), so only a Todo fills the Drawer. Each case costs ~50 s of per-key browser round trips.
+const backgrounds = ["save", "project-failure", "app-settings"] as const;
 
-it.concurrent.each(cases)(
-  "u4911a_covered_centre_controls_leave_and_rejoin_tab_order_$kind / $background", { retry: 0, timeout: 180_000 }, async ({kind, background}) => {
-  const lane = await openLane(1512, "dark", `u4911a-${kind}-${background}`, false, captureDir("U4911a") ? "tree-40" : "selection");
+it.concurrent.each(backgrounds)(
+  "u4911a_covered_centre_controls_leave_and_rejoin_tab_order / %s", { retry: 0, timeout: 180_000 }, async background => {
+  const lane = await openLane(1512, "dark", `u4911a-todo-${background}`, false, captureDir("U4911a") ? "tree-40" : "selection");
   const phase = process.env.ROUNDUP_CAPTURE_PHASE ?? "head";
   const directory = captureDir("U4911a");
   const recording = directory && background === "save";
@@ -95,13 +89,13 @@ it.concurrent.each(cases)(
   if (directory) {
     mkdirSync(join(directory, phase), {recursive:true});
 
-    if (recording) await lane.browser("record", "start", join(directory, phase, `${kind}-${background}.webm`));
+    if (recording) await lane.browser("record", "start", join(directory, phase, `todo-${background}.webm`));
     await lane.browser("set", "media", "dark");
   }
 
   const shot = async (step: string) => {
     if (!directory) return;
-    const name = join(directory, phase, `${kind}-${background}-${step}`);
+    const name = join(directory, phase, `todo-${background}-${step}`);
     await lane.browser("screenshot", name + ".png");
     writeFileSync(name + ".checks.json", JSON.stringify(await lane.evaluate("window.__checks()")));
   };
@@ -154,26 +148,20 @@ it.concurrent.each(cases)(
     })()`);
 
     for (const shelf of [true, false]) {
-      await lane.evaluate(`(() => { const tab = document.querySelector('#shelf-tab-${kind === "pad" ? "pads" : "todos"}'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); })()`);
+      await lane.evaluate(`(() => { const tab = document.querySelector('#shelf-tab-todos'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); })()`);
 
-      if (kind === "pad") {
-        await lane.until("!!document.querySelector('.pads-count-line')");
-        await lane.evaluate(openPadsSearch);
-      } else await lane.evaluate(clickEach(".shelf .shelf-group-control[aria-expanded=false]"));
+      await lane.evaluate(clickEach(".shelf .shelf-group-control[aria-expanded=false]"));
 
-      const row = kind === "pad" ? ".shelf .pad-name" : ".shelf .todo-row-button";
+      const row = ".shelf .todo-row-button";
       await lane.browser("wait", row);
       await shot(`${shelf}-before`);
       await lane.browser("focus", row);
       await lane.browser("press", "Enter");
       await lane.until("!!document.querySelector('.drawer[data-open=true]')");
-      await lane.until(kind === "pad" ? "!!document.querySelector('.drawer .ProseMirror')" : "!!document.querySelector('.drawer .todo-detail-title')");
-
-      // The sweep completes at the Drawer's editable, so a Pad's walk gives way to its editor first.
-      if (kind === "pad") await editWalk(lane.browser);
+      await lane.until("!!document.querySelector('.drawer .todo-detail-title')");
 
       // A title on two lines pushes the editor toolbar down; the Toast stack must still leave Restore and Maximise clear.
-      if (kind === "todo") await lane.evaluate("document.querySelector('.drawer .todo-detail-title p[tabindex]').textContent = 'a very long todo title that goes on and on past the width of the shelf column and wraps onto a second line of the Drawer head'");
+      await lane.evaluate("document.querySelector('.drawer .todo-detail-title p[tabindex]').textContent = 'a very long todo title that goes on and on past the width of the shelf column and wraps onto a second line of the Drawer head'");
 
       await lane.until("!!document.querySelector('.drawer[data-fill=true]')");
 

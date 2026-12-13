@@ -10,6 +10,8 @@ mod export_images;
 mod history;
 #[path = "pads/homes.rs"]
 mod homes;
+#[path = "pads/keep.rs"]
+mod keep;
 #[path = "pads/list_rows.rs"]
 mod list_rows;
 #[path = "pads/need.rs"]

@@ -51,7 +51,7 @@ const blocks = [
 // T21: one shown line, then one closed fold.
 const comment = "Shipped the fix; **one** lane left.\n\n<details><summary>For Agents</summary>\n\n| Lane | Time |\n|---|---|\n| web | 4 min |\n\n```diff\n-old\n+new\n```\n\n</details>";
 
-const charts = ".drawer svg[aria-roledescription=pie], .drawer svg[aria-roledescription=xychart]";
+const charts = ":is(.drawer, .pad-centre) :is(svg[aria-roledescription=pie], svg[aria-roledescription=xychart])";
 
 // Mermaid takes its colours when it draws, so each scheme opens fresh.
 it.each(["dark", "light"])("u7312c_reading_blocks_rendered_%s", { retry: 0, timeout: 180_000 }, async (scheme) => {

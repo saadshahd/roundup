@@ -15,7 +15,7 @@ pub(super) fn cause(actor: &Actor) -> PadDeletion {
     }
 }
 
-fn project(db: &Connection) -> Result<String, Error> {
+pub(crate) fn project(db: &Connection) -> Result<String, Error> {
     db.query_row("SELECT id FROM deliverable_project", [], |r| r.get(0))
         .map_err(Error::internal)
 }
@@ -59,11 +59,11 @@ pub fn retain(db: &Transaction, actor: &Actor, p: &DeleteParams) -> Result<Delet
 }
 
 /// A client's key lives in its own half of the ledger: P9b, so it never meets a cascade key.
-fn client_key(operation: &str) -> String {
+pub(crate) fn client_key(operation: &str) -> String {
     format!("client:{operation}")
 }
 
-fn retain_as(
+pub(crate) fn retain_as(
     db: &Transaction,
     actor: &Actor,
     p: &DeleteParams,
@@ -166,7 +166,7 @@ pub fn restore(
     )
     .map_err(Error::internal)?;
     db.execute(
-        "INSERT INTO pads(key,name,text,updated_at,home,revision,visibility,creator,need) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+        "INSERT INTO pads(key,name,text,updated_at,home,revision,visibility,creator,need,kept) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
         rusqlite::params![
             original_key,
             pad.name,
@@ -180,7 +180,8 @@ pub fn restore(
                 .as_ref()
                 .map(serde_json::to_string)
                 .transpose()
-                .map_err(Error::internal)?
+                .map_err(Error::internal)?,
+            pad.kept
         ],
     )
     .map_err(Error::internal)?;

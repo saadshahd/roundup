@@ -2,7 +2,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { expect, it } from "vitest";
 
-// Disallow even handing the browser clipboard to a helper: only its owner may access it.
 const forbidden = (file: string, source: string) => file !== "app/clipboard.ts" && /navigator\s*(?:\.\s*clipboard|\[\s*["']clipboard["']\s*\])/.test(source);
 
 const sources = (directory: string): string[] => readdirSync(directory, { withFileTypes: true }).flatMap(entry => {

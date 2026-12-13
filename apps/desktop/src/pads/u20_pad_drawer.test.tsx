@@ -448,7 +448,7 @@ it("p2544b_close_retains_the_latest_draft_behind_an_inflight_write", async () =>
   await vi.advanceTimersByTimeAsync(500);
   fireEvent.input(field, { target: { value: "last before close" } });
   flush();
-  connected.drawer.close();
+  connected.padCentre.close();
   flush();
   expect(writes).toBe(1);
   reply.resolve(padOf("notes", USER, "first"));
@@ -584,7 +584,7 @@ it("p2544c_ambiguous_mapping_never_writes_or_acknowledges_the_draft", async () =
   expect(notices("status")).toHaveLength(0);
   expect(notices("alert").length).toBeGreaterThan(0);
   vi.useRealTimers();
-  connected.drawer.close("key");
+  connected.padCentre.close();
   await waitFor(() => expect(screen.queryByRole("textbox", { name: "Pad body" })).toBeNull());
   cleanup();
   const restored = await openShelf([padOf("notes", USER, "[ref]: https://example.com\n")], false, true);
