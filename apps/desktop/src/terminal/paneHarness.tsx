@@ -24,6 +24,7 @@ type FakeEmulator = Emulator & {
   fits: number;
   fontSize: number;
   disposed: boolean;
+  parked: boolean;
   type(bytes: Uint8Array): void;
   selectedText: string;
   select(text: string): void;
@@ -75,6 +76,8 @@ export const fakeEmulators = () => {
       fontSize: 13,
       setFontSize: (size: number) => { emulator.fontSize = size; },
       disposed: false,
+      parked: false,
+      park: () => { emulator.parked = true; },
       selectedText: "",
       select: (text) => { emulator.selectedText = text; },
       clickLink: (printed) => linkListener(printed),
@@ -119,6 +122,7 @@ export const fakeEmulators = () => {
       },
       show: (host, focus = true) => {
         emulator.host = host;
+        emulator.parked = false;
 
         screenEl = document.createElement("div");
 

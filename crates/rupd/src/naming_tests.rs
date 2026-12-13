@@ -1,4 +1,3 @@
-//! A4688a: global preferences are shared without an App connection.
 use super::*;
 use crate::tests::{ask, daemon_in};
 

@@ -1,5 +1,3 @@
-//! OW1: a refused Todo owner names why, over a real `node` child.
-
 use std::time::Duration;
 
 use contracts::extension::{ApproveParams, Capability};
