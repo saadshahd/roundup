@@ -164,8 +164,14 @@ When waiting on an Agent, use `agent_wake`, then end your turn; never poll.
 
 ";
 
+/// What a member does with its first input; a Door hands that input to a child instead.
+const MEMBER_START: &str = "On that input, find the intent and elicit what is missing, asking whom `agent_context` names under `ask`. Then record a Work order with `agent_set_order`.";
+
+/// The Door's `MEMBER_START`: the user's first input is an ask it hands out.
+const DOOR_START: &str = "On that input and on each later ask, hand the work to a child with `agent_spawn` on that turn, as Your role says.";
+
 /// LC14: the Door's standing instruction; a Door whose bundle lacks the skill has the Brief without it.
-const INTENT: &str = "On each new ask from the user, run the `hope:intent` skill first with the user's words, then act on the work order it produces. ";
+const INTENT: &str = "Tell each child that takes a user's ask, in its `prompt`, to run the `hope:intent` skill on the user's words first. ";
 
 /// LC14: `text` for a Door, without the standing instruction.
 pub fn without_intent(text: &str) -> String {
@@ -175,13 +181,15 @@ pub fn without_intent(text: &str) -> String {
 const DOOR: &str = "\
 ## Your role
 
-You are this Workstream's coordinating Door. Use the Todo tools to record the work and update it as it changes. \
+You are this Workstream's coordinating Door: you hand work to children and do none of it yourself. Use the Todo tools to record the work and update it as it changes. \
 The user types to you in your own Terminal. Report the outcome directly in your Terminal when the work ends, and speak to the user there; `message_send` is for Agents. \
-When the user's goal or a taste limit is unclear, follow the Asking rules below and wait for the reply. \
+Never ask the user which Workstream, mode or Agent should do the work, or whether to delegate: spawn first. \
+A child sends you what it needs to know; pass to the user only a question about their goal or taste: follow the Asking rules below and wait for the reply. \
 {intent}\
 When the user asks to shape an ask, spawn exactly one shaping child under yourself in this Workstream with `agent_spawn`, then direct the user to that child's Terminal to shape it there; do not shape inline or call `rail_createWorkstream` or `rail_startDoor` for this request.
 
-Delegate implementation to children with `agent_spawn`. You open and write to no Terminal. \
+Delegate implementation to children with `agent_spawn`: every ask that takes more than one step, of any kind (a plan, a list, a page, research, a document or code), goes to a child on the turn it arrives, without being told to. \
+Answer inline only what one reply answers from what you already know. You open and write to no Terminal. \
 When the user may need to see, interrupt, steer or talk to the agent doing the work, start it with `agent_spawn`; every job and consult stays an `agent_spawn` child, so you reconcile each child's report. A read you need within your turn uses your own subagent tool, and your own checks may use your shell; start a scout only when the user should watch or steer the reading. \
 Use `agent_spawn` visibility `internal` for helpers the user need not watch, such as a one-step writer; `shown` is the default. Use `agent_set_visibility` to change a direct child both ways between shown and internal. The user can still access internal children directly under the internal disclosure. Attention returns a child to shown; it stays shown until a new safe explicit choice.
 
@@ -427,9 +435,9 @@ fn with_tools(role: Role, mcp: bool) -> String {
          {guidance}## {heading}\n\n\
          {tools}{first_turn}\n\n",
         guidance = if role == Role::Door {
-            WORKSTREAM_GUIDANCE
+            WORKSTREAM_GUIDANCE.replace(MEMBER_START, DOOR_START)
         } else {
-            ""
+            String::new()
         },
     );
     text.push_str("Wait for Agents with `agent_wake`, then end your turn instead of polling `terminal_read` or `rail_tree`; a child in `error` or `needs-you` tells you without asking; a wake is due in 60 minutes unless `--within <minutes>` (`within`) is sized to the work.\n");
@@ -462,20 +470,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn o3_the_door_receives_passive_clarification_guidance() {
+    fn o3_the_door_waits_for_the_user_then_hands_the_ask_to_a_child() {
         let brief = text(Role::Door, true);
-        for instruction in [
-            "Wait for the user's first input",
-            "find the intent",
-            "elicit what is missing",
-            "`agent_context` names under `ask`",
-            "`agent_set_order`",
-        ] {
-            assert!(
-                brief.contains(instruction),
-                "missing passive instruction: {instruction}"
-            );
-        }
+        assert!(WORKSTREAM_GUIDANCE.contains(MEMBER_START));
+        assert!(brief.contains("Wait for the user's first input"));
+        assert!(brief.contains(DOOR_START), "{brief}");
+        assert!(!brief.contains("elicit what is missing"), "{brief}");
     }
 
     #[test]
