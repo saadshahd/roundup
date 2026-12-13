@@ -121,6 +121,16 @@ const Root = (props: {
     };
   });
 
+  const unlisten: (() => void)[] = [];
+
+  const listen = <K extends keyof HTMLElementEventMap>(element: HTMLElement, type: K, handler: (event: HTMLElementEventMap[K]) => void, options?: AddEventListenerOptions) => {
+    // listener-owner: a ref callback refuses onCleanup, so the component body removes what refs add.
+    element.addEventListener(type, handler, options);
+    unlisten.push(() => element.removeEventListener(type, handler, options));
+  };
+
+  onCleanup(() => unlisten.forEach(remove => remove()));
+
   makeEventListener(document, "focusin", event => { if (input && !contains(event.target, input)) dismiss?.(); });
 
   // Keep content selection independent of the highlight and the native query.
@@ -160,17 +170,17 @@ const Root = (props: {
     <CommandInput class="app-combobox-input" aria-label={props.label} placeholder={props.placeholder} spellcheck="false" autocorrect="off" autocapitalize="off"
       onKeyDown={event => keys.get(event.key)?.(event)} ref={element => {
         input = element;
-        makeEventListener(element, "input", event => props.inputEvents?.input?.(event));
-        makeEventListener(element, "select", event => props.inputEvents?.select?.(event));
-        makeEventListener(element, "focus", event => props.inputEvents?.focus?.(event));
-        makeEventListener(element, "keydown", event => props.inputEvents?.keydown?.(event));
-        makeEventListener(element, "keyup", event => props.inputEvents?.keyup?.(event));
-        makeEventListener(element, "pointerup", event => props.inputEvents?.pointerup?.(event));
-        makeEventListener(element, "blur", event => props.inputEvents?.blur?.(event));
+        listen(element, "input", event => props.inputEvents?.input?.(event));
+        listen(element, "select", event => props.inputEvents?.select?.(event));
+        listen(element, "focus", event => props.inputEvents?.focus?.(event));
+        listen(element, "keydown", event => props.inputEvents?.keydown?.(event));
+        listen(element, "keyup", event => props.inputEvents?.keyup?.(event));
+        listen(element, "pointerup", event => props.inputEvents?.pointerup?.(event));
+        listen(element, "blur", event => props.inputEvents?.blur?.(event));
         props.inputRef?.(element);
       }} />
     <CommandEmpty class="app-combobox-empty">{props.empty}</CommandEmpty>
-    <CommandList class="app-combobox-list" aria-multiselectable={props.items.some(item => props.contentRow?.(item)) ? "true" : undefined} ref={element => { makeEventListener(element, "click", content.click, { capture: true }); }}>
+    <CommandList class="app-combobox-list" aria-multiselectable={props.items.some(item => props.contentRow?.(item)) ? "true" : undefined} ref={element => { listen(element, "click", content.click, { capture: true }); }}>
       <For each={groups().map(([group]) => group)}>
         {(group) => {
           // Key the owner by its group name: replacing a tuple remounts every option on each edit (Z3788d).
