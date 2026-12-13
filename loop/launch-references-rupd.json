@@ -569,5 +569,10 @@
     "cleanup": "Launches no executable; it drives a fake Tailcat through the rupd library.",
     "data": "Runs a fake Tailcat in process; no Daemon launch and no fallback data resolver.",
     "kind": "reference"
+  },
+  "crates/rupd/src/rail_move.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
   }
 }

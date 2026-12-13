@@ -1,5 +1,7 @@
 use super::*;
-use contracts::agent::{MovedConversation, MovedId, MovedNode, RailMove, RailMoved};
+use contracts::agent::{
+    MovedConversation, MovedId, MovedNode, MovedPadName, MovedTodoId, RailMove, RailMoved,
+};
 use removal::collect_below;
 
 fn plain(why: impl std::fmt::Display) -> RpcError {
@@ -71,6 +73,9 @@ impl Agents {
         Ok(RailMove {
             from_dir: self.project_dir().to_string_lossy().into_owned(),
             nodes,
+            todos: Vec::new(),
+            pads: Vec::new(),
+            stays: Vec::new(),
         })
     }
 
@@ -78,15 +83,22 @@ impl Agents {
         &self,
         actor: Actor,
         moved: RailMove,
+        bring: impl AsyncFnOnce(&[MovedId]) -> Result<(Vec<MovedTodoId>, Vec<MovedPadName>), RpcError>,
     ) -> Result<RailMoved, RpcError> {
         let _lifecycle = self.shared.door_lifecycle.write().await;
         let mut made = Made::default();
-        let result = self.bring_nodes_in(&moved, &mut made).await;
-        let result = match result {
-            Ok(notes) => Ok(RailMoved {
+        let result = match self.bring_nodes_in(&moved, &mut made).await {
+            Ok(notes) => bring(&made.ids).await.map(|(todos, pads)| RailMoved {
                 ids: made.ids.clone(),
+                todos,
+                pads,
                 notes,
+                stays: moved.stays.clone(),
             }),
+            Err(error) => Err(error),
+        };
+        let result = match result {
+            Ok(done) => Ok(done),
             Err(error) => {
                 self.undo_moved_in(made).await;
                 Err(error)
