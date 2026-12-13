@@ -2,11 +2,6 @@
 
 import type * as agent$CompareTarget from "./CompareTarget";
 import type * as agent$OwnedGroupKey from "./OwnedGroupKey";
-/**
- *  Select one relative path in an Agent's Worktree (U2540a) and the `to` it is compared as. With
- *  `group` the path is read in that group's checkout instead, as Changes lists it (U7853a); an
- *  Agent with no Worktree is read only this way, and `to` stays `tree`.
- */
 export type CompareFileParams = {
 	id: string,
 	path: string,

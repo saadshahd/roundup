@@ -1,4 +1,3 @@
-//! B56a: `WakeParams` carries `within`, whole minutes, regenerated into `contracts/generated/`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

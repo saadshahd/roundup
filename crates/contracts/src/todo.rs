@@ -1,14 +1,12 @@
-//! Todos: items with an optional blocker list, owned by the Project.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use crate::common::{Actor, Owner};
 
-/// A Todo's optional urgency; unset is distinct from Low.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(description = "A Todo's optional urgency; unset is distinct from Low.")]
 pub enum Priority {
     Low,
     Medium,
@@ -16,17 +14,19 @@ pub enum Priority {
     Urgent,
 }
 
-/// T9430a: who settles a Todo, set by the Actor that writes it. Risk is low or high; a check or only taste settles it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(
+    description = "T9430a: who settles a Todo, set by the Actor that writes it. Risk is low or high; a check or only taste settles it."
+)]
 pub enum Handling {
-    /// Low risk, a check settles it: runs unattended.
+    #[schemars(description = "Low risk, a check settles it: runs unattended.")]
     Unattended,
-    /// Low risk, only taste settles it: a cheap prototype first.
+    #[schemars(description = "Low risk, only taste settles it: a cheap prototype first.")]
     Prototype,
-    /// High risk, a check settles it: a sandbox check first.
+    #[schemars(description = "High risk, a check settles it: a sandbox check first.")]
     Sandbox,
-    /// High risk, only taste settles it: goes to the user.
+    #[schemars(description = "High risk, only taste settles it: goes to the user.")]
     User,
 }
 
@@ -36,91 +36,129 @@ pub struct Todo {
     pub title: String,
     pub body: String,
     pub done: bool,
-    /// SH2: counts the Todo's Changes, from 1 at creation; a guarded write against another Revision is CONFLICT.
+    #[schemars(
+        description = "SH2: counts the Todo's Changes, from 1 at creation; a guarded write against another Revision is CONFLICT."
+    )]
     #[serde(default)]
     #[specta(type = specta_typescript::Number)]
     pub revision: u64,
     pub blockers: Vec<u32>,
-    /// Derived: at least one blocker is not done. Never stored.
+    #[schemars(description = "Derived: at least one blocker is not done. Never stored.")]
     pub blocked: bool,
     #[specta(type = specta_typescript::Number)]
     pub created_at: i64,
-    /// T30: the time of the Todo's last Change (title, body, done, owner, blockers or priority); `created_at` on creation. A Todo from before this field reads its latest Change time, or `created_at`.
+    #[schemars(
+        description = "T30: the time of the Todo's last Change (title, body, done, owner, blockers or priority); `created_at` on creation. A Todo from before this field reads its latest Change time, or `created_at`."
+    )]
     #[serde(default)]
     #[specta(type = specta_typescript::Number)]
     pub updated_at: i64,
-    /// The Actor whose `todo.create` made this Todo. A Todo from before this field reads as `Actor::user()`.
+    #[schemars(
+        description = "The Actor whose `todo.create` made this Todo. A Todo from before this field reads as `Actor::user()`."
+    )]
     pub creator: Actor,
-    /// The Workstream (a Rail id) this Todo belongs to; `None` is the Project root. A Todo from before this field reads as `None`.
+    #[schemars(
+        description = "The Workstream (a Rail id) this Todo belongs to; `None` is the Project root. A Todo from before this field reads as `None`."
+    )]
     pub home: Option<String>,
-    /// Who does the work (T16): the user, one Agent, an Extension granted `todos.own` (HU3), or `None` for Unassigned. Never `creator`.
+    #[schemars(
+        description = "Who does the work (T16): the user, one Agent, an Extension granted `todos.own` (HU3), or `None` for Unassigned. Never `creator`."
+    )]
     pub owner: Option<Actor>,
-    /// Links to Pads and Pad sections (T27), in the order added. A Todo from before refs reads none.
+    #[schemars(
+        description = "Links to Pads and Pad sections (T27), in the order added. A Todo from before refs reads none."
+    )]
     #[serde(default)]
     pub refs: Vec<String>,
-    /// U4698c: unset is no priority.
+    #[schemars(description = "U4698c: unset is no priority.")]
     #[serde(default)]
     pub priority: Option<Priority>,
-    /// T7708a: the number of the pull request in the Project's repository that completes this Todo when it merges; `None` when unlinked.
+    #[schemars(
+        description = "T7708a: the number of the pull request in the Project's repository that completes this Todo when it merges; `None` when unlinked."
+    )]
     #[serde(default)]
     pub pr: Option<u32>,
-    /// T9432a: one line of at most 200 characters saying how the bet is measured; unset shows nothing.
+    #[schemars(
+        description = "T9432a: one line of at most 200 characters saying how the bet is measured; unset shows nothing."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub metric: Option<String>,
-    /// T9432a: the calendar date `YYYY-MM-DD` on which the owner wakes to keep, change or kill the bet; unset shows nothing.
+    #[schemars(
+        description = "T9432a: the calendar date `YYYY-MM-DD` on which the owner wakes to keep, change or kill the bet; unset shows nothing."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub kill_on: Option<String>,
-    /// T9430a: unset is the Todo as before this field.
+    #[schemars(description = "T9430a: unset is the Todo as before this field.")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<Handling>)]
     pub handling: Option<Handling>,
 }
 
-/// A Todo as `todo.list` replies: every field of [`Todo`] but `body`, so a list's size does not grow with the text (RE8934b). Read the body with `todo.get`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "A Todo as `todo.list` replies: every field of [`Todo`] but `body`, so a list's size does not grow with the text (RE8934b). Read the body with `todo.get`."
+)]
 pub struct TodoRow {
     pub id: u32,
     pub title: String,
     pub done: bool,
-    /// SH2: counts the Todo's Changes, from 1 at creation; a guarded write against another Revision is CONFLICT.
+    #[schemars(
+        description = "SH2: counts the Todo's Changes, from 1 at creation; a guarded write against another Revision is CONFLICT."
+    )]
     #[serde(default)]
     #[specta(type = specta_typescript::Number)]
     pub revision: u64,
     pub blockers: Vec<u32>,
-    /// Derived: at least one blocker is not done. Never stored.
+    #[schemars(description = "Derived: at least one blocker is not done. Never stored.")]
     pub blocked: bool,
     #[specta(type = specta_typescript::Number)]
     pub created_at: i64,
-    /// T30: the time of the Todo's last Change (title, body, done, owner, blockers or priority); `created_at` on creation. A Todo from before this field reads its latest Change time, or `created_at`.
+    #[schemars(
+        description = "T30: the time of the Todo's last Change (title, body, done, owner, blockers or priority); `created_at` on creation. A Todo from before this field reads its latest Change time, or `created_at`."
+    )]
     #[serde(default)]
     #[specta(type = specta_typescript::Number)]
     pub updated_at: i64,
-    /// The Actor whose `todo.create` made this Todo. A Todo from before this field reads as `Actor::user()`.
+    #[schemars(
+        description = "The Actor whose `todo.create` made this Todo. A Todo from before this field reads as `Actor::user()`."
+    )]
     pub creator: Actor,
-    /// The Workstream (a Rail id) this Todo belongs to; `None` is the Project root. A Todo from before this field reads as `None`.
+    #[schemars(
+        description = "The Workstream (a Rail id) this Todo belongs to; `None` is the Project root. A Todo from before this field reads as `None`."
+    )]
     pub home: Option<String>,
-    /// Who does the work (T16): the user, one Agent, an Extension granted `todos.own` (HU3), or `None` for Unassigned. Never `creator`.
+    #[schemars(
+        description = "Who does the work (T16): the user, one Agent, an Extension granted `todos.own` (HU3), or `None` for Unassigned. Never `creator`."
+    )]
     pub owner: Option<Actor>,
-    /// Links to Pads and Pad sections (T27), in the order added. A Todo from before refs reads none.
+    #[schemars(
+        description = "Links to Pads and Pad sections (T27), in the order added. A Todo from before refs reads none."
+    )]
     #[serde(default)]
     pub refs: Vec<String>,
-    /// U4698c: unset is no priority.
+    #[schemars(description = "U4698c: unset is no priority.")]
     #[serde(default)]
     pub priority: Option<Priority>,
-    /// T7708a: the number of the pull request in the Project's repository that completes this Todo when it merges; `None` when unlinked.
+    #[schemars(
+        description = "T7708a: the number of the pull request in the Project's repository that completes this Todo when it merges; `None` when unlinked."
+    )]
     #[serde(default)]
     pub pr: Option<u32>,
-    /// T9432a: one line of at most 200 characters saying how the bet is measured; unset shows nothing.
+    #[schemars(
+        description = "T9432a: one line of at most 200 characters saying how the bet is measured; unset shows nothing."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub metric: Option<String>,
-    /// T9432a: the calendar date `YYYY-MM-DD` on which the owner wakes to keep, change or kill the bet; unset shows nothing.
+    #[schemars(
+        description = "T9432a: the calendar date `YYYY-MM-DD` on which the owner wakes to keep, change or kill the bet; unset shows nothing."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub kill_on: Option<String>,
-    /// T9430a: unset is the Todo as before this field.
+    #[schemars(description = "T9430a: unset is the Todo as before this field.")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<Handling>)]
     pub handling: Option<Handling>,
@@ -170,9 +208,10 @@ impl From<Todo> for TodoRow {
     }
 }
 
-/// One qualifying Hand-off for a Todo's current owner after its last owner change.
-/// Project-scoped, at most one per Todo, ordered by Change.seq; no History Values.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "One qualifying Hand-off for a Todo's current owner after its last owner change.\nProject-scoped, at most one per Todo, ordered by Change.seq; no History Values."
+)]
 pub struct Handed {
     pub todo: u32,
     pub owner: Actor,
@@ -184,34 +223,41 @@ pub struct CreateParams {
     pub title: String,
     pub body: Option<String>,
     pub blockers: Option<Vec<u32>>,
-    /// Omitted or `None` is Unassigned.
+    #[schemars(description = "Omitted or `None` is Unassigned.")]
     #[specta(optional, type = Owner)]
     pub owner: Option<Owner>,
-    /// U4698c: unset is no priority.
+    #[schemars(description = "U4698c: unset is no priority.")]
     #[serde(default)]
     #[specta(optional, type = Option<Priority>)]
     pub priority: Option<Priority>,
-    /// T7708a: a pull request number of the Project's repository, at least 1; omitted or `null` is unlinked.
+    #[schemars(
+        description = "T7708a: a pull request number of the Project's repository, at least 1; omitted or `null` is unlinked."
+    )]
     #[serde(default)]
     #[specta(optional, type = Option<u32>)]
     pub pr: Option<u32>,
-    /// T9432a: one line of at most 200 characters; omitted or `null` is unset.
+    #[schemars(
+        description = "T9432a: one line of at most 200 characters; omitted or `null` is unset."
+    )]
     #[serde(default)]
     #[specta(optional, type = Option<String>)]
     pub metric: Option<String>,
-    /// T9432a: a calendar date `YYYY-MM-DD`; omitted or `null` is unset.
+    #[schemars(description = "T9432a: a calendar date `YYYY-MM-DD`; omitted or `null` is unset.")]
     #[serde(default)]
     #[specta(optional, type = Option<String>)]
     pub kill_on: Option<String>,
-    /// T9430a: who settles the Todo: unattended, prototype, sandbox or user; omitted or `null` is unset.
+    #[schemars(
+        description = "T9430a: who settles the Todo: unattended, prototype, sandbox or user; omitted or `null` is unset."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<Handling>)]
     pub handling: Option<Handling>,
 }
 
-/// Sets the owner, `None` for Unassigned. `expected_change` is the last captured History Change
-/// sequence; mismatch is CONFLICT, and omission is unconditional.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "Sets the owner, `None` for Unassigned. `expected_change` is the last captured History Change\nsequence; mismatch is CONFLICT, and omission is unconditional."
+)]
 pub struct AssignParams {
     pub id: u32,
     pub owner: Option<Owner>,
@@ -219,8 +265,10 @@ pub struct AssignParams {
     pub expected_change: Option<u32>,
 }
 
-/// T25: the Daemon hands `agent` its first open, unblocked Todo not yet handed to it (T26).
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "T25: the Daemon hands `agent` its first open, unblocked Todo not yet handed to it (T26)."
+)]
 pub struct HandParams {
     pub agent: String,
 }
@@ -230,14 +278,17 @@ pub struct TodoId {
     pub id: u32,
 }
 
-/// Changes title, body, priority, handling or the PR link. `expected_change` is the last captured History Change sequence;
-/// mismatch is CONFLICT, a removed Todo is NOT_FOUND, and omission is unconditional.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "Changes title, body, priority, handling or the PR link. `expected_change` is the last captured History Change sequence;\nmismatch is CONFLICT, a removed Todo is NOT_FOUND, and omission is unconditional."
+)]
 pub struct UpdateParams {
     pub id: u32,
     pub title: Option<String>,
     pub body: Option<String>,
-    /// Omitted preserves priority; null clears it; otherwise low, medium, high or urgent.
+    #[schemars(
+        description = "Omitted preserves priority; null clears it; otherwise low, medium, high or urgent."
+    )]
     #[serde(
         default,
         deserialize_with = "present",
@@ -245,7 +296,9 @@ pub struct UpdateParams {
     )]
     #[specta(optional, type = Option<Priority>)]
     pub priority: Option<Option<Priority>>,
-    /// T7708a: omitted preserves the link; null clears it; a number of at least 1 sets it.
+    #[schemars(
+        description = "T7708a: omitted preserves the link; null clears it; a number of at least 1 sets it."
+    )]
     #[serde(
         default,
         deserialize_with = "present",
@@ -253,7 +306,9 @@ pub struct UpdateParams {
     )]
     #[specta(optional, type = Option<u32>)]
     pub pr: Option<Option<u32>>,
-    /// T9432a: omitted preserves the metric; null clears it; a line of at most 200 characters sets it.
+    #[schemars(
+        description = "T9432a: omitted preserves the metric; null clears it; a line of at most 200 characters sets it."
+    )]
     #[serde(
         default,
         deserialize_with = "present",
@@ -261,7 +316,9 @@ pub struct UpdateParams {
     )]
     #[specta(optional, type = Option<String>)]
     pub metric: Option<Option<String>>,
-    /// T9432a: omitted preserves the date; null clears it; `YYYY-MM-DD` sets it.
+    #[schemars(
+        description = "T9432a: omitted preserves the date; null clears it; `YYYY-MM-DD` sets it."
+    )]
     #[serde(
         default,
         deserialize_with = "present",
@@ -269,7 +326,9 @@ pub struct UpdateParams {
     )]
     #[specta(optional, type = Option<String>)]
     pub kill_on: Option<Option<String>>,
-    /// T9430a: omitted preserves handling; null clears it; otherwise unattended, prototype, sandbox or user.
+    #[schemars(
+        description = "T9430a: omitted preserves handling; null clears it; otherwise unattended, prototype, sandbox or user."
+    )]
     #[serde(
         default,
         deserialize_with = "present",
@@ -279,14 +338,18 @@ pub struct UpdateParams {
     pub handling: Option<Option<Handling>>,
     #[specta(optional, type = u32)]
     pub expected_change: Option<u32>,
-    /// SH2: the Todo's Revision the caller read; a different one is CONFLICT naming the current Revision. Omitted writes as before.
+    #[schemars(
+        description = "SH2: the Todo's Revision the caller read; a different one is CONFLICT naming the current Revision. Omitted writes as before."
+    )]
     #[serde(default, rename = "expectedRevision")]
     #[specta(optional, type = Option<specta_typescript::Number>)]
     pub expected_revision: Option<u64>,
 }
 
-/// SH2: marks a Todo done or open again. `expectedRevision` mismatch is CONFLICT naming the current Revision; omitted is unconditional.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "SH2: marks a Todo done or open again. `expectedRevision` mismatch is CONFLICT naming the current Revision; omitted is unconditional."
+)]
 pub struct DoneParams {
     pub id: u32,
     #[serde(default, rename = "expectedRevision")]
@@ -294,17 +357,16 @@ pub struct DoneParams {
     pub expected_revision: Option<u64>,
 }
 
-/// A field that is present, `null` included, is `Some`; an absent one stays `None` by `default`.
 fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<Option<Option<T>>, D::Error> {
     Option::<T>::deserialize(d).map(Some)
 }
 
-/// Replaces the whole blocker list. A list that would make a cycle is an error.
-/// `expected_change` is the last captured History Change sequence; mismatch is CONFLICT,
-/// a removed Todo is NOT_FOUND, and omission is unconditional.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "Replaces the whole blocker list. A list that would make a cycle is an error.\n`expected_change` is the last captured History Change sequence; mismatch is CONFLICT,\na removed Todo is NOT_FOUND, and omission is unconditional."
+)]
 pub struct SetBlockersParams {
     pub id: u32,
     pub blockers: Vec<u32>,
@@ -312,42 +374,48 @@ pub struct SetBlockersParams {
     pub expected_change: Option<u32>,
 }
 
-/// Moves a Todo to a Workstream, or to the Project root when `home` is `None`.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "Moves a Todo to a Workstream, or to the Project root when `home` is `None`."
+)]
 pub struct MoveParams {
     pub id: u32,
     pub home: Option<String>,
 }
 
-/// Puts a Todo before another in the Todo order, or last when `before` is `None`.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "Puts a Todo before another in the Todo order, or last when `before` is `None`."
+)]
 pub struct ReorderParams {
     pub id: u32,
     pub before: Option<u32>,
 }
 
-/// The values a Todo's history follows; list and Rail replies never carry these changes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "The values a Todo's history follows; list and Rail replies never carry these changes."
+)]
 pub struct Values {
     pub title: String,
     pub body: String,
     pub done: bool,
     pub blockers: Vec<u32>,
-    /// A change recorded before owners existed reads `None`.
+    #[schemars(description = "A change recorded before owners existed reads `None`.")]
     #[serde(default)]
     pub owner: Option<Actor>,
-    /// U4698c: unset is no priority.
+    #[schemars(description = "U4698c: unset is no priority.")]
     #[serde(default)]
     pub priority: Option<Priority>,
-    /// T9432a.
+    #[schemars(description = "T9432a.")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub metric: Option<String>,
-    /// T9432a.
+    #[schemars(description = "T9432a.")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub kill_on: Option<String>,
-    /// T9430a: a change recorded before handling reads `None`.
+    #[schemars(description = "T9430a: a change recorded before handling reads `None`.")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<Handling>)]
     pub handling: Option<Handling>,
@@ -356,18 +424,24 @@ pub struct Values {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct Change {
     pub seq: u32,
-    /// Authenticated writer; history recorded before T19 has no known Actor.
+    #[schemars(
+        description = "Authenticated writer; history recorded before T19 has no known Actor."
+    )]
     #[serde(default)]
     pub actor: Option<Actor>,
-    /// Unix milliseconds when the Daemon recorded the Change; history recorded before it has no time.
+    #[schemars(
+        description = "Unix milliseconds when the Daemon recorded the Change; history recorded before it has no time."
+    )]
     #[serde(default)]
     #[specta(type = Option<specta_typescript::Number>)]
     pub changed_at: Option<i64>,
-    /// T26: the Agent this Change handed the Todo to (`before` and `after` are equal); absent on every other Change.
+    #[schemars(
+        description = "T26: the Agent this Change handed the Todo to (`before` and `after` are equal); absent on every other Change."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Actor)]
     pub handed: Option<Actor>,
-    /// None denotes creation or an old Todo's current baseline.
+    #[schemars(description = "None denotes creation or an old Todo's current baseline.")]
     pub before: Option<Values>,
     pub after: Values,
 }
@@ -375,36 +449,44 @@ pub struct Change {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 pub struct History {
     pub changes: Vec<Change>,
-    /// The first change after the calling Actor's last read Touch.
+    #[schemars(description = "The first change after the calling Actor's last read Touch.")]
     pub unread: Option<u32>,
 }
 
-/// Acknowledge only a fetched change, never changes made after the fetch.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "Acknowledge only a fetched change, never changes made after the fetch.")]
 pub struct ReadHistoryParams {
     pub id: u32,
     pub through: u32,
 }
 
-/// A line on a Todo from the user or an Agent (T20). Not a Message and not History.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "A line on a Todo from the user or an Agent (T20). Not a Message and not History."
+)]
 pub struct Comment {
     pub id: u32,
-    /// The authenticated Actor that called `todo.comment`.
+    #[schemars(description = "The authenticated Actor that called `todo.comment`.")]
     pub author: Actor,
     pub body: String,
     #[specta(type = specta_typescript::Number)]
     pub created_at: i64,
-    /// An Agent's comment is unread until the user opens the Todo (T23); the user's own is born read.
+    #[schemars(
+        description = "An Agent's comment is unread until the user opens the Todo (T23); the user's own is born read."
+    )]
     pub read: bool,
-    /// HU5: set on the comment `todo.ask` posted; a comment from before HU5 reads none.
+    #[schemars(
+        description = "HU5: set on the comment `todo.ask` posted; a comment from before HU5 reads none."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub question: Option<Question>,
 }
 
-/// HU5: one fact the App draws under a question, in the `fact-row` shape of an Extension's panel (HU6).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU5: one fact the App draws under a question, in the `fact-row` shape of an Extension's panel (HU6)."
+)]
 pub struct Fact {
     pub icon: crate::extension::Icon,
     #[schemars(length(max = 200))]
@@ -413,34 +495,39 @@ pub struct Fact {
     pub value: String,
 }
 
-/// HU5: the most facts a question holds.
 pub const MAX_FACTS: usize = 4;
 
-/// HU5: what the question comment of a Todo adds to the comment.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "HU5: what the question comment of a Todo adds to the comment.")]
 pub struct Question {
     pub choices: Vec<String>,
     pub facts: Vec<Fact>,
-    /// False once an answer or an owner change closed it (QuestionMeansYou).
+    #[schemars(
+        description = "False once an answer or an owner change closed it (QuestionMeansYou)."
+    )]
     pub open: bool,
 }
 
-/// HU5: the Todo's holder asks the user on the Todo's thread. The user becomes the owner and the lease ends until the user answers.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU5: the Todo's holder asks the user on the Todo's thread. The user becomes the owner and the lease ends until the user answers."
+)]
 pub struct AskParams {
     pub id: u32,
     pub text: String,
     #[serde(default)]
     #[specta(optional, type = Vec<String>)]
     pub choices: Option<Vec<String>>,
-    /// At most four.
+    #[schemars(description = "At most four.")]
     #[serde(default)]
     #[specta(optional, type = Vec<Fact>)]
     pub facts: Option<Vec<Fact>>,
 }
 
-/// HU5: closes the Todo's open question with `text` or with one of its `choice`s, and returns the Todo to the asking Extension.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "HU5: closes the Todo's open question with `text` or with one of its `choice`s, and returns the Todo to the asking Extension."
+)]
 pub struct AnswerParams {
     pub id: u32,
     #[serde(default)]
@@ -451,38 +538,46 @@ pub struct AnswerParams {
     pub choice: Option<String>,
 }
 
-/// Adds a comment to a Todo. The author is the calling Actor, never a param. An Agent's body is one line of at most 280 characters, then at most one closed `For Agents` fold (T21).
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "Adds a comment to a Todo. The author is the calling Actor, never a param. An Agent's body is one line of at most 280 characters, then at most one closed `For Agents` fold (T21)."
+)]
 pub struct CommentParams {
     pub id: u32,
     pub body: String,
 }
 
-/// Adds or removes a link to a Pad or Pad section on a Todo (T27): `roundup://pad/<name>?project=<key>`, ending in `#<heading>` for a section.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "Adds or removes a link to a Pad or Pad section on a Todo (T27): `roundup://pad/<name>?project=<key>`, ending in `#<heading>` for a section."
+)]
 pub struct RefParams {
     pub id: u32,
     pub url: String,
 }
 
-/// Whether the Pad or heading a ref names exists now; computed at read, never stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(
+    description = "Whether the Pad or heading a ref names exists now; computed at read, never stored."
+)]
 pub enum RefState {
     Ok,
     Missing,
 }
 
-/// One ref of a Todo with its state (T27).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "One ref of a Todo with its state (T27).")]
 pub struct Ref {
     pub url: String,
     pub state: RefState,
 }
 
-/// What the Daemon read of a Todo's linked pull request (T7708b). Only `merged` completes the Todo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(
+    description = "What the Daemon read of a Todo's linked pull request (T7708b). Only `merged` completes the Todo."
+)]
 pub enum PrState {
     Merged,
     Open,
@@ -491,8 +586,10 @@ pub enum PrState {
     Unknown,
 }
 
-/// One read of a Todo's linked pull request; `cause` is one line, set only when `state` is `unknown`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "One read of a Todo's linked pull request; `cause` is one line, set only when `state` is `unknown`."
+)]
 pub struct PrCheck {
     pub id: u32,
     pub pr: u32,
@@ -500,8 +597,8 @@ pub struct PrCheck {
     pub cause: Option<String>,
 }
 
-/// An unread Agent comment with the Todo it sits on (T23).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "An unread Agent comment with the Todo it sits on (T23).")]
 pub struct UnreadComment {
     pub todo: u32,
     pub title: String,
@@ -512,7 +609,6 @@ pub struct UnreadComment {
 mod tests {
     use super::*;
 
-    /// MCP clients (M1) read this schema to decide which fields they must send.
     #[test]
     fn m1_create_params_schema_requires_only_the_title() {
         let schema = serde_json::to_value(schemars::schema_for!(CreateParams)).unwrap();
@@ -520,18 +616,21 @@ mod tests {
     }
 }
 
-/// A caller-captured key binds one exact chosen set in its original Project.
-/// Retry only with the same key and ids after an unknown transport outcome.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(
+    description = "A caller-captured key binds one exact chosen set in its original Project.\nRetry only with the same key and ids after an unknown transport outcome."
+)]
 pub struct DeleteParams {
     pub operation: crate::agent::OperationKey,
     pub ids: Vec<u32>,
 }
 
-/// Selects retained Daemon data, never a caller-authored replacement snapshot.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(
+    description = "Selects retained Daemon data, never a caller-authored replacement snapshot."
+)]
 pub struct DeletionParams {
     pub operation: String,
 }
@@ -543,28 +642,28 @@ pub enum DeletionState {
     Restored,
 }
 
-/// Acknowledged successful subset and absent chosen ids. RPC refusal acknowledges no
-/// deletion; a lost reply is unknown until todo.deletion or equal-key replay responds.
-/// A null reconciliation has no retained operation: retry the SAME key, never a new one.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, specta::Type, JsonSchema)]
+#[schemars(
+    description = "Acknowledged successful subset and absent chosen ids. RPC refusal acknowledges no\ndeletion; a lost reply is unknown until todo.deletion or equal-key replay responds.\nA null reconciliation has no retained operation: retry the SAME key, never a new one."
+)]
 pub struct Deletion {
     pub operation: String,
     pub deleted: Vec<u32>,
     pub missing: Vec<u32>,
     pub state: DeletionState,
-    /// Server-created restored identity. Redo must echo this acknowledgement from
-    /// restore or readback; the same operation key in another Project cannot match.
+    #[schemars(
+        description = "Server-created restored identity. Redo must echo this acknowledgement from\nrestore or readback; the same operation key in another Project cannot match."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub restoration: Option<String>,
 }
 
-/// Redo only the successful restored subset of `source` in this Project, for its Actor.
-/// Capture a fresh `operation` before dispatch. Replay that pair or read todo.deletion
-/// with the new key after an unknown reply. Restore the new operation to undo again.
-/// Changed/replaced targets refuse atomically; repair the cause and retry the same pair.
 #[derive(Clone, Debug, Serialize, Deserialize, specta::Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[schemars(
+    description = "Redo only the successful restored subset of `source` in this Project, for its Actor.\nCapture a fresh `operation` before dispatch. Replay that pair or read todo.deletion\nwith the new key after an unknown reply. Restore the new operation to undo again.\nChanged/replaced targets refuse atomically; repair the cause and retry the same pair."
+)]
 pub struct RedoParams {
     pub source: String,
     pub restoration: String,

@@ -1,4 +1,3 @@
-//! R16's allocation prerequisite (#1327), not an RSS observation or baseline.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -16,8 +15,6 @@ use tokio::sync::broadcast;
 #[global_allocator]
 static ALLOCATOR: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
-// Keep the allocation observer alone in its integration-test binary so parallel tests
-// cannot contribute allocations to its measurement.
 #[test]
 fn r16_idle_event_backlogs_fit_the_historical_allocation() {
     assert!(
@@ -29,8 +26,6 @@ fn r16_idle_event_backlogs_fit_the_historical_allocation() {
     let region = Region::new(ALLOCATOR);
     let channels: [_; 10] = std::array::from_fn(|_| broadcast::channel::<EventData>(1024));
     let allocated = region.change().bytes_allocated;
-    // The historical trace has ten 122,880-byte slot buffers. Allow 4 KiB total
-    // for channel metadata, not the current ten 204,800-byte slot buffers.
     assert!(
         allocated <= 10 * 122_880 + 4096,
         "ten idle backlogs allocated {allocated} bytes"
