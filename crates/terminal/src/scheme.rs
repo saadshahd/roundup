@@ -41,6 +41,17 @@ impl Palette {
         }
     }
 
+    /// The display a program runs under. herdr-core answers its OSC 10 and 11 queries from
+    /// `fg` and `bg` and keeps them from the Daemon, so the scheme reaches the program only here.
+    pub fn display(&self) -> serde_json::Value {
+        let mut display = herdr::display();
+        if let Some(fields) = display.as_object_mut() {
+            fields.insert("fg".into(), hash_hex(self.foreground).into());
+            fields.insert("bg".into(), hash_hex(self.background).into());
+        }
+        display
+    }
+
     pub fn notice(&self, out: &mut Keys) {
         let code = match self.scheme {
             Scheme::Dark => 1,
@@ -55,6 +66,10 @@ fn osc_colour(code: u8, [r, g, b]: [u8; 3], out: &mut Keys) {
         out,
         "\x1b]{code};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}\x1b\\"
     );
+}
+
+fn hash_hex([r, g, b]: [u8; 3]) -> String {
+    format!("#{r:02x}{g:02x}{b:02x}")
 }
 
 fn hex(text: &str) -> Result<[u8; 3], Error> {
