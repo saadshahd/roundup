@@ -64,6 +64,7 @@ export function sharingOf(guest: Guest | undefined, app: Sharing["app"], connect
       try {
         if (!open) throw new Error(copy.ownersMac(guest.owner));
 
+        // SAFETY: the caller names T as the result type of the method it passes.
         const result = (await open.app.rpc("share.edit", { link: guest.link, method, params })).result as T;
 
         keep(key, undefined);
