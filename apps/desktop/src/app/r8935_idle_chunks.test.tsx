@@ -33,7 +33,6 @@ const afterFirstPaint = async () => {
   await waitFor(() => expect(imported()).toEqual(Object.fromEntries(SURFACES.map(key => [key, 1]))));
 };
 
-/** Opens the Shelf's Todos and Pads tabs and a Pad's Drawer, then Changes, as a user does after idle; resolves with every Loading frame seen. */
 const openEverything = async () => {
   const seen: string[] = [];
   const watch = new MutationObserver(records => { for (const record of records) for (const node of record.addedNodes) if (/loading/i.test(node.textContent ?? "")) seen.push(node.textContent ?? ""); });
