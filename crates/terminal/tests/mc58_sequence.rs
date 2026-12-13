@@ -1,8 +1,4 @@
 #![allow(clippy::print_stderr)]
-//! MC58: any seeded sequence of Daemon restarts, core restarts and upgrades, a second Daemon,
-//! killed programs and deleted Agents ends, once roundup settles, with one program per Agent. The
-//! same generator runs against the test-support core and, where `MC58_HERDR_CORE` names one, a real
-//! herdr-core under `env -i` in a scratch `HOME` and session.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -28,7 +24,6 @@ const SEQUENCES: u64 = 200;
 const WORKERS: u64 = 16;
 const TIMEOUT: Duration = Duration::from_secs(15);
 
-/// One event of a sequence; a `usize` picks among what is there when the event runs.
 #[derive(Clone, Copy, Debug)]
 enum Event {
     DaemonRestart,
@@ -39,7 +34,6 @@ enum Event {
     DeleteAgent(usize),
 }
 
-/// The generator both cores run: `steps` events drawn from `seed`.
 fn sequence(seed: u64, steps: usize) -> Vec<Event> {
     let mut rng = fastrand::Rng::with_seed(seed);
     (0..steps)
@@ -54,7 +48,6 @@ fn sequence(seed: u64, steps: usize) -> Vec<Event> {
         .collect()
 }
 
-/// Names the seed of a sequence that panics, so `MC58_SEED` reruns it.
 struct Seed(u64);
 
 impl Drop for Seed {
@@ -68,9 +61,6 @@ impl Drop for Seed {
     }
 }
 
-/// Link `dir/core` to the one script named `name` with `body`, written once per run: a host that
-/// checks each new executable before it first runs (as a Mac's malware scanner does) checks it once,
-/// not once per sequence. The script reads its folder from the link's path, `${0%/*}`.
 fn link_core(dir: &Path, name: &str, body: &str) {
     static SCRIPTS: Mutex<Option<tempfile::TempDir>> = Mutex::new(None);
     let mut scripts = SCRIPTS.lock().unwrap();
@@ -99,7 +89,6 @@ fn sh(program: &Path, args: &[&str], env: &[(&str, &Path)], session: Option<&str
     String::from_utf8(out.stdout).unwrap()
 }
 
-/// Every process on the host, as pid to parent pid, read from `ps`.
 fn ps() -> BTreeMap<u32, u32> {
     let out = Command::new("ps")
         .args(["-A", "-o", "pid=,ppid="])
@@ -122,8 +111,6 @@ fn kill(pid: u32) {
     );
 }
 
-/// Check `done` every 10 ms until it holds, and fail naming `what` after `TIMEOUT`: a process
-/// this test did not start, and the core's own files, send no event to wait on.
 async fn until<F: Future<Output = bool>>(what: &str, mut done: impl FnMut() -> F) {
     let mut tick = tokio::time::interval(Duration::from_millis(10));
     tokio::time::timeout(TIMEOUT, async {
@@ -135,12 +122,10 @@ async fn until<F: Future<Output = bool>>(what: &str, mut done: impl FnMut() -> F
     .unwrap_or_else(|_| panic!("never: {what}"));
 }
 
-/// The core a sequence runs against. `wrapper` starts a connection to it the way `Terminals` starts
-/// its core, so every Daemon of the sequence reaches the same one.
 enum Core {
-    /// The test-support core, kept between connections in `dir` (its `herdr-core-persist` mode).
-    Test { dir: tempfile::TempDir },
-    /// herdr-core at `bin` under `env -i`, with `home` as its `HOME` and its own `session`.
+    Test {
+        dir: tempfile::TempDir,
+    },
     Real {
         bin: PathBuf,
         home: tempfile::TempDir,
@@ -163,9 +148,6 @@ impl Core {
         Self::Test { dir }
     }
 
-    /// A real core that can never reach the user's: `env -i` drops the `HC_*` variables an App
-    /// Terminal carries, `HOME` is a fresh folder, and the session is not `roundup`. Its folder sits
-    /// under `/tmp` because the core's socket path must fit the 104 bytes macOS allows.
     fn real(bin: &Path, n: u64) -> Self {
         let home = tempfile::Builder::new()
             .prefix("mc58-")
@@ -203,7 +185,6 @@ impl Core {
         herdr::Conn::spawn(command, TIMEOUT).await.unwrap()
     }
 
-    /// The real core's `server status`, read under `env -i` in its scratch `HOME` and session.
     fn status(bin: &Path, home: &Path, session: &str) -> Value {
         serde_json::from_str(&sh(
             bin,
@@ -214,9 +195,6 @@ impl Core {
         .unwrap()
     }
 
-    /// The pids that run programs (the test core itself, or the real core's holders), and for the
-    /// real core the core's own pid. Each real one is checked to be this test's, by the socket it
-    /// listens on or the socket its command names, before anything is done to it.
     fn processes(&self) -> (Vec<u32>, Option<u32>) {
         match self {
             Self::Test { dir } => {
@@ -260,7 +238,6 @@ impl Core {
         }
     }
 
-    /// The core and every program it runs end; the next connect starts an empty core.
     async fn restart(&self) {
         let (parents, core) = self.processes();
         let gone: Vec<u32> = parents.iter().copied().chain(core).collect();
@@ -285,7 +262,6 @@ impl Core {
         }
     }
 
-    /// Every connection closes and every program keeps running, as an upgrade of the core does.
     async fn upgrade(&self) {
         match self {
             Self::Test { dir } => {
@@ -325,8 +301,6 @@ impl Drop for Core {
     }
 }
 
-/// A Daemon: the `Terminals` it starts Agents' programs with, and the connection MC52's reconcile
-/// reads the core's list by.
 struct Daemon {
     terminals: Terminals,
     conn: herdr::Conn,
@@ -346,10 +320,6 @@ impl Daemon {
         }
     }
 
-    /// What roundup does to settle: read the core's list by MC52 and carry out its ends and
-    /// removals, then start each Agent, which attaches to its one live program. A closed connection
-    /// is replaced (MC53), and a failed start is tried once more as the App's Retry does (MC56).
-    /// Answers every error text a start gave the App.
     async fn settle(&mut self, core: &Core, agents: &[String]) -> Vec<String> {
         let steps = match reconcile(&self.conn, PROJECT, agents).await {
             Ok((_, steps)) => steps,
@@ -361,7 +331,6 @@ impl Daemon {
         };
         for step in &steps {
             if let Err(err) = apply(&self.conn, step).await {
-                // A second Daemon settling at the same time may have removed it first.
                 assert!(
                     matches!(&err, herdr::Error::Rpc(e) if e.kind == "not_found"),
                     "{step:?}: {err}"
@@ -394,7 +363,6 @@ impl Daemon {
     }
 }
 
-/// The core's list of every Terminal, finished ones too.
 async fn listed(core: &Core) -> Value {
     core.connect()
         .await
@@ -412,8 +380,6 @@ fn pid_of(list: &Value, address: &str) -> Option<u32> {
         .and_then(|pid| u32::try_from(pid).ok())
 }
 
-/// Kill the `n`th live program of the Project with a signal, as a crash would, and wait until
-/// the core reports it finished.
 async fn kill_program(core: &Core, n: usize) {
     let list = listed(core).await;
     let live: Vec<_> = parse(PROJECT, &list)
@@ -439,9 +405,6 @@ async fn kill_program(core: &Core, n: usize) {
     .await;
 }
 
-/// Whether the App shows `message` with a herdr-core word in it. The App's `coreFailureText`
-/// (`apps/desktop/src/terminal/coreFailure.ts`) replaces a message whose first or second segment is
-/// a core failure code by its label, and shows any other as it is.
 fn shows_core_word(message: &str) -> bool {
     const CODES: [&str; 7] = [
         "core_missing",
@@ -456,8 +419,6 @@ fn shows_core_word(message: &str) -> bool {
     !coded && message.to_lowercase().contains("herdr")
 }
 
-/// The four invariants after settling, and the `ps` comparison: the program pids the core lists as
-/// live are exactly the running children of what runs programs.
 async fn check(core: &Core, agents: &[String], shown: &[String]) -> Vec<String> {
     let list = listed(core).await;
     let ours = parse(PROJECT, &list);
@@ -509,7 +470,6 @@ async fn check(core: &Core, agents: &[String], shown: &[String]) -> Vec<String> 
     broken
 }
 
-/// Run the sequence of `seed` on `core`, settle, and answer each broken invariant.
 async fn run(core: &Core, seed: u64) -> Vec<String> {
     let _seed = Seed(seed);
     let mut agents: Vec<String> = (1..=3).map(|n| format!("a{n}")).collect();
@@ -541,7 +501,6 @@ async fn run(core: &Core, seed: u64) -> Vec<String> {
             _ => unreachable!(),
         }
     }
-    // Two Daemons at once may each start an Agent's program; the next settle ends the extra.
     shown.extend(daemons[0].settle(core, &agents).await);
     check(core, &agents, &shown)
         .await
@@ -550,7 +509,6 @@ async fn run(core: &Core, seed: u64) -> Vec<String> {
         .collect()
 }
 
-/// The first seed: `MC58_SEED`, or a random one.
 fn first_seed() -> u64 {
     std::env::var("MC58_SEED")
         .ok()
@@ -584,8 +542,6 @@ async fn mc58_random_sequences_keep_four_invariants() {
     );
 }
 
-/// The herdr-core an observer runs against: `MC58_HERDR_CORE=$(command -v herdr-core)`. Without it
-/// the observer named `test` prints why and passes.
 fn real_core(test: &str) -> Option<PathBuf> {
     let bin = std::env::var_os("MC58_HERDR_CORE").map(PathBuf::from);
     if bin.is_none() {
@@ -594,8 +550,6 @@ fn real_core(test: &str) -> Option<PathBuf> {
     bin
 }
 
-/// The observer on a Mac: runs the generator against the real core, pinned at the schema file's
-/// version.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mc58_real_core_sequence_matches_ps() {
     let Some(bin) = real_core("mc58_real_core_sequence_matches_ps") else {
@@ -608,7 +562,6 @@ async fn mc58_real_core_sequence_matches_ps() {
         .unwrap(),
     )
     .unwrap();
-    // `schema` starts a core of its own: it runs in a sequence's scratch core, which the test ends.
     let core = Core::real(&bin, 0);
     let Core::Real { home, session, .. } = &core else {
         unreachable!()
@@ -639,8 +592,6 @@ async fn mc58_real_core_sequence_matches_ps() {
     assert!(broken.is_empty(), "{}", broken.join("\n"));
 }
 
-/// MC71, MC73: the real core, under `env -i` in a scratch `HOME`, takes the params `machine_add` and
-/// `machine_rm` send. It may refuse the machine named, never the params.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn mc58_real_core_accepts_the_machine_params_roundup_sends() {
     let Some(bin) = real_core("mc58_real_core_accepts_the_machine_params_roundup_sends") else {

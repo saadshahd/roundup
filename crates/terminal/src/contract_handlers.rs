@@ -10,7 +10,6 @@ impl Terminals {
         ctx: &Ctx,
         p: SpawnParams,
     ) -> Result<TerminalId, RpcError> {
-        // M14: a Terminal an Agent starts is owned by it; the user's and an Extension's is ownerless (X1).
         let spawned = if ctx.actor.kind == contracts::ActorKind::Agent {
             self.spawn_owned(p, &ctx.actor.id).await?
         } else {

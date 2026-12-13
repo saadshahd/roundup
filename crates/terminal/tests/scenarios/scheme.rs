@@ -1,5 +1,3 @@
-//! X17: a program's colour queries are answered from the App's scheme.
-
 use crate::common::{PATIENCE, drain, open, sh};
 use contracts::terminal::{Scheme, SchemeParams};
 use terminal::{Output, Spawned};
@@ -16,8 +14,6 @@ fn params(scheme: Scheme) -> SchemeParams {
     }
 }
 
-/// Send `first` to the Terminal, then print `ready`, then print as hex every byte the Terminal
-/// types back until it has been quiet for a second.
 fn script(first: &str) -> String {
     format!(
         r"stty raw -echo min 0 time 10; printf '{first}'; echo ready; dd bs=1 count=200 2>/dev/null | od -An -v -tx1"
@@ -39,7 +35,6 @@ async fn until_ready(spawned: &mut Spawned) {
     .expect("the program prints ready");
 }
 
-/// The bytes the Terminal typed back, as hex, from what `drain` collected after `ready`.
 async fn typed_back(spawned: &mut Spawned) -> String {
     let rest = drain(&mut spawned.output).await;
     rest.rsplit("ready")
@@ -68,7 +63,6 @@ async fn x17_a_colour_query_gets_one_reply_in_the_current_scheme() {
             .spawn(sh(dir.path(), &script(OSC_11_QUERY)))
             .await
             .unwrap();
-        // The background, then DA1's answer, each once: nothing else typed the replies.
         let expected = hex(&format!("\x1b]11;rgb:{background}\x1b\\\x1b[?62;22c"));
         assert_eq!(typed_back(&mut spawned).await, expected);
     }
@@ -83,7 +77,6 @@ async fn u5984h_the_terminal_names_ghostty_marked_roundup_once() {
         .spawn(sh(dir.path(), &script(r"\033[>q\033[c")))
         .await
         .unwrap();
-    // herdr-core answers XTVERSION, the Daemon adds none: one reply, then DA1's.
     assert_eq!(
         typed_back(&mut spawned).await,
         hex("\x1bP>|ghostty 1.3.2-dev (roundup)\x1b\\\x1b[?62;22c")
@@ -115,7 +108,6 @@ async fn x17_a_switch_sends_one_notice_to_programs_that_asked_for_them() {
     until_ready(&mut silent).await;
 
     terminals.set_scheme(params(Scheme::Dark)).await.unwrap();
-    // The same scheme again changes nothing, so it sends nothing.
     terminals.set_scheme(params(Scheme::Dark)).await.unwrap();
 
     assert_eq!(typed_back(&mut subscribed).await, "1b5b3f3939373b316e");
@@ -153,7 +145,6 @@ async fn z3799g_scheme_hex_keeps_its_input_language() {
     }
 }
 
-/// Claude Code's second probe batch: DECRQM 2026, a Kitty query, `CSI 16 t`, DECRQM 1016, DA1.
 #[tokio::test]
 async fn u5984a_a_kitty_query_gets_no_reply() {
     let dir = tempfile::tempdir().unwrap();
@@ -165,7 +156,6 @@ async fn u5984a_a_kitty_query_gets_no_reply() {
         .spawn(sh(dir.path(), &script(batch)))
         .await
         .unwrap();
-    // The zero pixel size (U7029), then DA1, each once and in the order written; no `ESC _ G` reply.
     assert_eq!(
         typed_back(&mut spawned).await,
         hex("\x1b[6;0;0t\x1b[?62;22c")
@@ -180,7 +170,6 @@ async fn u7029_the_daemon_sends_no_pixel_size_reply() {
         .spawn(sh(dir.path(), &script(r"\033[14t\033[16t")))
         .await
         .unwrap();
-    // A zero size is "unknown" to Claude Code, which then stays on cell mouse reports.
     assert_eq!(
         typed_back(&mut spawned).await,
         hex("\x1b[4;0;0t\x1b[6;0;0t")
@@ -204,7 +193,6 @@ async fn u7029c_a_reattach_after_a_restart_gives_the_core_a_zero_cell() {
         .lines()
         .filter_map(|line| serde_json::from_str(line).ok())
         .collect();
-    // The XTVERSION probe's attach, then the two reattaches.
     assert_eq!(displays.len(), 3, "{displays:?}");
     for display in displays {
         assert_eq!(display["cell"], serde_json::json!([0, 0]));

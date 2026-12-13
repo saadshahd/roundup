@@ -1,10 +1,3 @@
-//! U5984c: cuts each Kitty graphics APC (`ESC _ G <keys> ; <base64> ESC \`) out of a program's
-//! bytes, writes the picture to a file and puts one short private OSC in its place, so the log,
-//! the recorder and every subscriber carry a path and never picture bytes.
-//!
-//! The OSC is `ESC ] 7503 ; picture ; i=<id> ; p=<placement> ; path=<path> ; <keys> ESC \`, and a
-//! delete is `ESC ] 7503 ; delete ; <keys> ESC \`. The keys kept are those that place a picture.
-
 use crate::error::Locked as _;
 use base64::Engine as _;
 use sha2::{Digest, Sha256};
@@ -14,9 +7,7 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
-/// The most base64 one picture may hold across its chunks: 20 MB of picture.
 const MAX_BASE64: usize = 28 * 1024 * 1024;
-/// The most a picture file may hold: 20 MB.
 const MAX_FILE: u64 = 20 * 1024 * 1024;
 const PLACEMENT_KEYS: &[&str] = &["a", "U", "c", "r", "x", "y", "C", "z"];
 const APC_START: &[u8] = b"\x1b_G";
@@ -29,12 +20,9 @@ struct Assembling {
     spoiled: bool,
 }
 
-/// U5984l: the bytes of the file at a path on the machine the program runs on, or none.
 pub(crate) type Fetch =
     Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<Vec<u8>>> + Send>> + Send + Sync>;
 
-/// U5984l: a Machine's files are read through `cat` run on its core, over the connection the
-/// Terminal's channel now uses.
 pub(crate) fn fetch_on(link: Arc<std::sync::Mutex<crate::remote::Link>>) -> Fetch {
     Arc::new(move |path| {
         let conn = link.lock().ok().map(|link| Arc::clone(&link.conn));
@@ -48,8 +36,6 @@ pub(crate) fn fetch_on(link: Arc<std::sync::Mutex<crate::remote::Link>>) -> Fetc
     })
 }
 
-/// U5984l: the argv that prints the file at `path` on a Machine only when it is a regular file of at
-/// most `MAX_FILE` bytes; a symlink is no regular file, as U5984f has it.
 pub(crate) fn remote_cat(path: &str) -> Vec<String> {
     let script = format!(
         r#"[ -f "$1" ] && [ ! -L "$1" ] && [ "$(wc -c <"$1")" -le {MAX_FILE} ] && cat "$1""#
@@ -61,21 +47,16 @@ pub(crate) fn remote_cat(path: &str) -> Vec<String> {
 
 pub(crate) struct Cutter {
     dir: PathBuf,
-    /// Bytes carried to the next feed: the unfinished APC, or the start of one.
     pending: Vec<u8>,
     assembling: Option<Assembling>,
     paths: HashMap<String, PathBuf>,
-    /// A Machine's `t=f` and `t=t` paths name files there, which only this reads; none: files of this Mac.
     remote: Option<Fetch>,
-    /// U5984m: files written whose OSC the log may not carry yet; the snapshot's sweep keeps them.
     unwritten: Unpublished,
 }
 
-/// Picture files a cutter has written and `publish` may not have logged yet.
 pub(crate) type Unpublished = std::sync::Arc<std::sync::Mutex<Vec<PathBuf>>>;
 
 impl Cutter {
-    /// The cutter of Terminal `number`, sharing its screen's list of unlogged files.
     pub(crate) fn open(
         shared: &crate::Shared,
         number: u64,
@@ -98,14 +79,11 @@ impl Cutter {
         }
     }
 
-    /// `bytes` with each complete picture APC replaced; the tail of a split one waits for the next call.
-    /// The caller has published the last feed's output before it calls again, so its files are logged.
     pub(crate) async fn feed(&mut self, bytes: &[u8]) -> Vec<u8> {
         if let Ok(mut pending) = self.unwritten.lock() {
             pending.clear();
         }
         let mut out = Vec::with_capacity(bytes.len());
-        // Where the pending APC's terminator may begin: its last byte could be the terminator's ESC.
         let resume = self.pending.len().saturating_sub(1);
         let mut work = std::mem::take(&mut self.pending);
         work.extend_from_slice(bytes);
@@ -113,8 +91,6 @@ impl Cutter {
         loop {
             let rest = tail(&work, at);
             let Some(start) = find(rest, APC_START).map(|n| at + n) else {
-                // A bare ESC passes, since holding it would stall a program's own escape; only inside a
-                // chunked picture is the next APC's start expected, so only there is its start pending.
                 let keep = if self.assembling.is_some() {
                     partial_start(rest)
                 } else {
@@ -158,7 +134,6 @@ impl Cutter {
         };
         let more = get("m") == Some("1");
         if let Some(mut open) = self.assembling.take() {
-            // A continuation carries only `m` and `q`.
             if open.base64.len() + payload.len() > MAX_BASE64 {
                 open.spoiled = true;
             } else if !open.spoiled {
@@ -258,8 +233,6 @@ impl Cutter {
     }
 }
 
-/// U5984f: the file a `t=f` or `t=t` transmit names, only when it is a regular file of at most 20 MB.
-/// A symlink is no regular file here, so it is never followed.
 fn read_file(path: &std::path::Path) -> Option<Vec<u8>> {
     if !path.is_absolute() {
         return None;
@@ -299,7 +272,6 @@ fn delete_keys(keys: &[(String, String)]) -> Vec<(String, String)> {
         .collect()
 }
 
-/// `fields` are written as `key=value`, or raw when the key is empty.
 fn osc(verb: &str, fields: &[(impl AsRef<str>, impl AsRef<str>)]) -> Vec<u8> {
     let mut text = format!("\x1b]7503;{verb}");
     for (key, value) in fields {
@@ -341,7 +313,6 @@ fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack.windows(needle.len()).position(|w| w == needle)
 }
 
-/// How many trailing bytes could begin `ESC _ G`.
 fn partial_start(bytes: &[u8]) -> usize {
     (1..APC_START.len())
         .rev()
@@ -353,12 +324,9 @@ fn partial_start(bytes: &[u8]) -> usize {
         .unwrap_or(0)
 }
 
-/// The most picture files one Terminal keeps: 64 MB, oldest first.
 const MAX_STORE: u64 = 64 * 1024 * 1024;
 const OSC_START: &[u8] = b"\x1b]7503;";
 
-/// U5984d: the pictures the retained `log` still references, id to path, in the order the stream put
-/// them: a `delete` of an id (`d=i` or `d=I`) drops it, and one of everything (`d=a` or `d=A`) drops all.
 pub(crate) fn referenced(log: &[u8]) -> std::collections::BTreeMap<String, PathBuf> {
     let mut live = std::collections::BTreeMap::new();
     let mut at = 0;
@@ -399,8 +367,6 @@ pub(crate) fn referenced(log: &[u8]) -> std::collections::BTreeMap<String, PathB
     live
 }
 
-/// Removes the files in `dir` that `keep` does not name, then the oldest of what is left while the
-/// folder holds more than 64 MB.
 pub(crate) fn sweep(dir: &std::path::Path, keep: &[PathBuf]) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -433,7 +399,6 @@ pub(crate) fn sweep(dir: &std::path::Path, keep: &[PathBuf]) {
 mod tests {
     use super::*;
 
-    /// Claude Code 2.1.323's bytes, kept as hex text.
     fn fixture() -> Vec<u8> {
         let text: String = include_str!("../tests/fixtures/claude-code-kitty-u1.hex")
             .split_whitespace()
@@ -447,7 +412,6 @@ mod tests {
     async fn cut_in(dir: &tempfile::TempDir, chunk: usize) -> Vec<u8> {
         let mut cutter = Cutter::new(dir.path().to_path_buf(), None, Default::default());
         let mut out = Vec::new();
-        // An APC's three opening bytes arrive together; everything after them may be cut anywhere.
         let fixture = fixture();
         let first = find(&fixture, APC_START).unwrap() + APC_START.len();
         out.extend(cutter.feed(&fixture[..first]).await);
@@ -557,7 +521,6 @@ mod tests {
         );
     }
 
-    /// A Machine whose files are `files`, and the paths it was asked for.
     fn machine(
         files: Vec<(&'static str, Vec<u8>)>,
     ) -> (Option<Fetch>, std::sync::Arc<std::sync::Mutex<Vec<String>>>) {

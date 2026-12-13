@@ -1,24 +1,14 @@
-//! MC14: a Terminal on a remote Machine outlives its ssh. The core replays no output of the outage
-//! and offers no byte offset to resume from, so a reattach asks for `history:N` and the viewer drops
-//! from the repaint what it already delivered, found by content.
-
-/// Complete lines of the delivered tail that anchor the seam.
 const ANCHOR_LINES: usize = 3;
-/// How much of the delivered output is kept to find the seam in.
 const TAIL: usize = 16 << 10;
-/// The most bytes of a repaint kept back while its seam is looked for.
 const KEEP: usize = 4 << 20;
 
-/// A repaint kept back until the lines last delivered are found in it, and dropped up to them.
 #[derive(Default)]
 pub(super) struct Seam {
     tail: Vec<u8>,
-    /// The repaint so far; `None` outside a reattach.
     pending: Option<Vec<u8>>,
     anchor: Vec<Vec<u8>>,
 }
 
-/// The lines of `bytes` without their line ends, each with the offset just past its newline.
 fn rows(bytes: &[u8]) -> Vec<(usize, &[u8])> {
     let mut end = 0;
     bytes
@@ -33,7 +23,6 @@ fn rows(bytes: &[u8]) -> Vec<(usize, &[u8])> {
 }
 
 impl Seam {
-    /// Note `bytes` as delivered, so the next reattach can find where they end.
     pub(super) fn delivered(&mut self, bytes: &[u8]) {
         self.tail.extend_from_slice(bytes);
         if self.tail.len() > TAIL {
@@ -42,7 +31,6 @@ impl Seam {
         }
     }
 
-    /// A new attach begins: keep its repaint back until the last lines delivered are found in it.
     pub(super) fn reattached(&mut self) {
         let mut anchor: Vec<Vec<u8>> = rows(&self.tail)
             .into_iter()
@@ -55,12 +43,10 @@ impl Seam {
         self.pending = Some(Vec::new());
     }
 
-    /// Whether a repaint is still being kept back.
     pub(super) fn waiting(&self) -> bool {
         self.pending.is_some()
     }
 
-    /// Take `bytes` from the stream: what to deliver now (nothing while a repaint is kept back).
     pub(super) fn feed(&mut self, bytes: Vec<u8>) -> Vec<u8> {
         let Some(pending) = self.pending.as_mut() else {
             return bytes;
@@ -77,7 +63,6 @@ impl Seam {
         }
     }
 
-    /// The stream went quiet: deliver the repaint whole, with a note that a gap may lie in it.
     pub(super) fn give_up(&mut self) -> Vec<u8> {
         let repaint = self.pending.take().unwrap_or_default();
         if self.anchor.is_empty() || repaint.is_empty() {
@@ -88,8 +73,6 @@ impl Seam {
         out
     }
 
-    /// What follows the last place the anchor's lines run in order in the repaint. A line may carry
-    /// the repaint's own escape sequence before its text, so lines match by their end.
     fn after_anchor(&self) -> Option<Vec<u8>> {
         let pending = self.pending.as_ref()?;
         let k = self.anchor.len();
@@ -124,8 +107,6 @@ mod tests {
         let seen = numbered(1..=10);
         seam.delivered(&seen);
         seam.reattached();
-        // The core repaints the screen: lines 8..=10 were seen, 11..=20 came during the outage, and
-        // the repaint ends inside the next tick.
         let mut repaint = b"\x1b[!p".to_vec();
         repaint.extend(numbered(8..=20));
         let (head, tail) = repaint.split_at(repaint.len() / 2);

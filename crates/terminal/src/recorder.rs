@@ -1,4 +1,3 @@
-//! R20's bounded opt-in recorder. Normal Terminals allocate no recording or sample history.
 use super::*;
 use contracts::terminal::KeystrokeSample;
 
@@ -37,7 +36,6 @@ impl Recording {
     pub(super) fn receive(&mut self, bytes: &[u8], received: f64) -> Result<Vec<Sample>, Error> {
         let mut queued = Vec::new();
         for found in self.marker.find_iter(bytes) {
-            // The regexp accepts only ASCII, so every matched marker is UTF-8.
             let Ok(token) = String::from_utf8(found.as_bytes().to_vec()) else {
                 continue;
             };
@@ -45,7 +43,6 @@ impl Recording {
                 sample.locked("sample lock")?.ambiguous = true;
                 continue;
             }
-            // Recorder exhaustion leaves missing evidence, never a refused or reordered user write.
             if self.samples.len() >= 4096 {
                 continue;
             }
@@ -80,7 +77,6 @@ impl Recording {
                 sample.read = Some(at);
             }
         }
-        // The longest accepted marker is shorter than 100 bytes; never retain program output.
         if self.tail.len() > 100 {
             self.tail.drain(..self.tail.len() - 100);
         }

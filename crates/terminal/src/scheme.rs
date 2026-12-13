@@ -1,10 +1,3 @@
-//! X17: what the Daemon answers a program that asks its Terminal for colours.
-//!
-//! The App tells the Daemon its scheme (`terminal.scheme`); from then on the Daemon answers OSC 10
-//! and 11 (foreground and background), DA1 (the end marker programs send after a colour query) and
-//! DSR 996 (the scheme) for every Terminal, shown or not, and tells each program that turned on
-//! mode 2031 whenever the scheme changes. Before the first call it answers nothing.
-
 use crate::Error;
 use contracts::terminal::{Scheme, SchemeParams};
 
@@ -16,11 +9,9 @@ pub(crate) enum Query {
     Scheme,
 }
 
-/// What a program's bytes asked of its Terminal that this module handles.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Request {
     Ask(Query),
-    /// Mode 2031: the program does (true) or does not (false) want a notice on each scheme change.
     Notices(bool),
 }
 
@@ -49,7 +40,6 @@ impl Palette {
         }
     }
 
-    /// DSR 997: 1 for dark, 2 for light. The reply to a query and the notice of a change.
     pub fn notice(&self) -> Vec<u8> {
         let code = match self.scheme {
             Scheme::Dark => 1,
@@ -60,7 +50,6 @@ impl Palette {
 }
 
 fn osc_colour(code: u8, [r, g, b]: [u8; 3]) -> Vec<u8> {
-    // X11 colour syntax with 16 bits a channel; a byte repeated is how xterm widens one.
     format!("\x1b]{code};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}\x1b\\").into_bytes()
 }
 
@@ -80,7 +69,6 @@ fn hex(text: &str) -> Result<[u8; 3], Error> {
     }
 }
 
-/// An OSC the parser did not handle: `10;?` or `11;?`.
 pub(crate) fn from_osc(params: &[&[u8]]) -> Option<Request> {
     match params {
         [b"10", b"?"] => Some(Request::Ask(Query::Foreground)),
@@ -89,7 +77,6 @@ pub(crate) fn from_osc(params: &[&[u8]]) -> Option<Request> {
     }
 }
 
-/// A CSI the parser did not handle: DA1, DSR 996, or mode 2031 set or reset.
 pub(crate) fn from_csi(
     first: Option<u8>,
     second: Option<u8>,

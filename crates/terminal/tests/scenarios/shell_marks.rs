@@ -1,5 +1,3 @@
-//! X15: a shell the user opens prints shell marks and still runs the user's startup files.
-
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -7,7 +5,6 @@ use terminal::OutputStream;
 
 use crate::common::{PATIENCE, open, sh, until_exit};
 
-/// Everything a Terminal printed so far; `until` waits for `needle` past what earlier waits saw.
 struct Output<'a> {
     stream: &'a mut OutputStream,
     printed: String,
@@ -34,7 +31,6 @@ impl Output<'_> {
     }
 }
 
-/// A HOME whose startup files for each shell print `user-<shell>-ran`.
 fn home(root: &Path) -> BTreeMap<String, String> {
     let home = root.join("home");
     std::fs::create_dir_all(home.join(".config/fish")).unwrap();
@@ -176,7 +172,6 @@ async fn x15_other_shells_and_spawned_programs_get_no_injection() {
     assert!(!printed.contains("133;"), "{printed:?}");
     assert!(!dir.path().join("shell-integration").exists());
 
-    // terminal.spawn of a shell: no environment change, no mark.
     let mut params = sh(dir.path(), "echo z=${ZDOTDIR:-none}; echo p=${PS0:-none}");
     params.command = Some(vec![
         "/bin/bash".into(),
@@ -191,8 +186,6 @@ async fn x15_other_shells_and_spawned_programs_get_no_injection() {
     );
 }
 
-/// What `agent.runPrinted` does for one click: claim a free shell of `owner` or open one, then type the line.
-/// Returns the Terminal the line went to and, when it opened one, that shell's output.
 async fn click(
     terminals: &terminal::Terminals,
     dir: &Path,
