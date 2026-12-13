@@ -1,6 +1,6 @@
 import { createSignal, flush } from "solid-js";
 import { cleanup, render, waitFor } from "@solidjs/testing-library";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Kind } from "@contracts/Kind";
 import { ReducedMotionContext } from "../app/reducedMotion";
 import { KindGlyph } from "./KindGlyph";
@@ -96,4 +96,26 @@ it("u3800d_a_redraw_that_keeps_the_kind_starts_no_fade", () => {
   redraw({ kind: "working" });
   flush();
   expect(container.querySelectorAll("svg")).toHaveLength(1);
+});
+
+it("u3010a_the_working_arc_turns_the_glyphs_svg_never_a_node_inside_it", () => {
+  const turned: string[] = [];
+
+  document.documentElement.style.setProperty("--duration-working", "960ms");
+  document.documentElement.style.setProperty("--easing-working", "cubic-bezier(0, 0, 1, 1)");
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  Object.defineProperty(Element.prototype, "animate", {
+    configurable: true,
+    value(this: Element, keyframes: PropertyIndexedKeyframes) {
+      if (keyframes.transform) turned.push(this.tagName);
+
+      return { finished: Promise.resolve(), cancel() {}, finish() {}, addEventListener() {}, removeEventListener() {} };
+    },
+  });
+  render(() => <ReducedMotionContext value={() => false}><KindGlyph kind="working" /></ReducedMotionContext>);
+
+  // An SVG child repaints and relays out its page every frame; the `<svg>` box turns on the compositor.
+  expect(turned).toEqual(["svg"]);
+  Reflect.deleteProperty(Element.prototype, "animate");
+  vi.unstubAllGlobals();
 });
