@@ -14,7 +14,7 @@ export const showEverything = async (connected: ConnectedProject): Promise<void>
 /** Open Unassigned in a rendered App whose Rail selects nothing (U6244b). */
 export const showEverythingInApp = async (_name = /backend/, tab: "Todos" | "Pads" = "Todos"): Promise<void> => {
   const { fireEvent, screen, waitFor } = await import("@solidjs/testing-library");
-  const { showShelfTab } = await import("./shelfTabs");
+  const { showPadsSearch, showShelfTab } = await import("./shelfTabs");
   const { openProjectPage, projectMenu } = await import("./menuProbe");
 
   if (!screen.queryByLabelText("Rail", { selector: '[role="tree"]' })) openProjectPage("view:workstreams", projectMenu.path);
@@ -25,10 +25,12 @@ export const showEverythingInApp = async (_name = /backend/, tab: "Todos" | "Pad
   const panel = await waitFor(() => {
     const panel = document.querySelector(`.shelf .${tab.toLowerCase()}-tab`);
 
-    if (!panel?.querySelector("[data-shelf-group], .shelf-done-line, .empty-state")) throw new Error("Shelf list has not loaded");
+    if (!panel?.querySelector("[data-shelf-group], .shelf-done-line, .empty-state, .pads-count-line")) throw new Error("Shelf list has not loaded");
 
     return panel;
   });
+
+  if (tab === "Pads") await showPadsSearch();
 
   for (const control of panel.querySelectorAll<HTMLElement>('[data-shelf-group] .shelf-group-control')) {
     if (control.closest('[role="treeitem"]')?.getAttribute("aria-expanded") !== "false") continue;

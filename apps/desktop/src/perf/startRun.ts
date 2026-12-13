@@ -58,6 +58,12 @@ const openSurface = async (page: Page, surface: Surface) => {
 
   if (prepare !== "changes") await page.evaluate(tab => document.querySelector<HTMLElement>(`#shelf-tab-${tab}`)?.click(), prepare);
 
+  if (prepare === "pads") {
+    // The merge base lists Pad rows at once; the head lists them once the count line opens the search (PA6).
+    await page.waitForSelector(".pads-count-line, [data-shelf-row][data-pad]", { state: "attached" });
+    await page.evaluate(() => document.querySelector<HTMLElement>(".pads-count-line[aria-expanded=false]")?.click());
+  }
+
   if (prepare === "changes") {
     await page.evaluate(() => {
       window.__fake.app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p", checkout: "/p", branch: "main", base: "main", files: [{ path: "a.ts", status: "modified", line: 1, counts: { added: 3, removed: 1 }, blob: null }] }] });

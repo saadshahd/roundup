@@ -13,7 +13,7 @@ import { fakeEmulators } from "../terminal/paneHarness";
 import { leaderKey } from "../keys/leaderFixture";
 import { captureActions } from "../keys/registry";
 import { openProjectPage } from "./menuProbe";
-import { showShelfTab } from "./shelfTabs";
+import { showPadsSearch, showShelfTab } from "./shelfTabs";
 import { settled } from "../rail/railFixture";
 import { copy } from "./copy";
 
@@ -166,16 +166,18 @@ it.each(inventory)("u3787d_each_field_keeps_literal_input %s", async opening => 
     showShelfTab(opening === "Todo rename" ? "Todos" : "Pads");
     const selector = opening === "Todo rename" ? '.shelf [data-todo="1"] .todo-row-button' : '.shelf [data-pad="Original"] .pad-name';
 
-    const group = await waitFor(() => {
-      const found = document.querySelector<HTMLElement>(`${opening === "Todo rename" ? ".todos-tab" : ".pads-tab"} [data-shelf-group="unassigned"] .shelf-group-control`);
-      expect(found).not.toBeNull();
+    if (opening === "Todo rename") {
+      const group = await waitFor(() => {
+        const found = document.querySelector<HTMLElement>('.todos-tab [data-shelf-group="unassigned"] .shelf-group-control');
+        expect(found).not.toBeNull();
 
-      return found!;
-    });
+        return found!;
+      });
 
-    if (group.getAttribute("aria-expanded") !== "true") fireEvent.click(group);
+      if (group.getAttribute("aria-expanded") !== "true") fireEvent.click(group);
+    }
 
-    const row = await waitFor(() => { const found = document.querySelector<HTMLElement>(selector); expect(found).not.toBeNull();
+    const row = await waitFor(() => { if (opening === "Pad rename") showPadsSearch(); const found = document.querySelector<HTMLElement>(selector); expect(found).not.toBeNull();
       expect(found!.closest("[hidden], [inert]")).toBeNull();
 
  return found!; });

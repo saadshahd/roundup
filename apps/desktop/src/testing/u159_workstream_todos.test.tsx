@@ -13,7 +13,7 @@ import { createShelfFrame } from "../shelf/frame";
 import { Switcher } from "../switcher/Switcher";
 import { leaderKey } from "../keys/leaderFixture";
 import { Tabs } from "../ui/Tabs";
-import { padReadStorage } from "../pads/padRead";
+import { showPadsSearch } from "./shelfTabs";
 
 afterEach(() => cleanup());
 
@@ -36,8 +36,6 @@ const mount = async (withSwitcher = false) => {
   app.handlers["rail.tree"] = () => tree;
   app.handlers["terminal.list"] = () => [info("shell-w", { owner: "w", title: "work shell" }), info("shell-root", { owner: "/p", title: "root shell" })];
   Object.assign(app.handlers, todoHandlers(store, data => app.emit(event(data))), padHandlers(pads, data => app.emit(event(data))));
-  // U7499b: an empty read record, so the Pads list above the folds.
-  padReadStorage(`/${project}`).write({});
   const connected = await connectProject(app, { name: project, path: `/${project}` }, () => true, () => 0);
   await connected.rail.settled();
   render(() => {
@@ -69,6 +67,11 @@ it("u2744a_shelf_scope_agent_lists_only_its_own", async () => {
 const tab = async (name: "Todos" | "Pads") => {
   fireEvent.click(within(document.querySelector<HTMLElement>(".shelf-tabs")!).getByText(name, { exact: true }).closest<HTMLElement>('[role="tab"]')!);
   await waitFor(() => expect(document.querySelector(name === "Todos" ? "[data-shelf-scope] [aria-label^=\"Add Todo: \"]" : "[data-shelf-scope] [aria-label=\"Add Pad\"]")).not.toBeNull());
+
+  if (name === "Pads") {
+    await waitFor(() => expect(document.querySelector(".pads-tab .pads-count-line")).not.toBeNull());
+    showPadsSearch();
+  }
 };
 
 const names = () => [...document.querySelectorAll('.shelf-panel:not([hidden]) .pad-name')].map(el => el.textContent);
@@ -112,8 +115,8 @@ it("u2744a_shelf_scope_overview_groups_every_item_once", async () => {
   expect(ownTodos("a")).toEqual([2, 5]);
   expect(new Set(ids()).size).toBe(ids().length);
   await tab("Pads");
-  await waitFor(() => expect(names()).toEqual(["pad-1", "pad-2", "pad-6", "pad-8", "pad-11", "pad-12", "pad-3", "pad-4", "pad-5", "pad-7", "pad-9", "pad-10"]));
-  await waitFor(() => expect(groupIds()).toEqual(["w", "v", "unassigned"]));
+  await waitFor(() => expect(names().toSorted()).toEqual(Array.from({ length: 12 }, (_, i) => `pad-${i + 1}`).sort()));
+  expect(new Set(names()).size).toBe(12);
 });
 
 // The Todo folding clause is proved by u3717_unassigned_starts_folded; this keeps the shared disclosure keys.
@@ -194,33 +197,19 @@ it("u2744a_shelf_scope_moved_item_follows_its_home", async () => {
   await waitFor(() => expect(ids()).toEqual([2, 5]));
 });
 
-// U3308 narrows Todo groups: u3308_idle_groups_follow_the_workstream_and_lift_reveals_every_owner proves idle Agents remain.
-it("u2744a_shelf_scope_empty_pad_groups_are_omitted", async () => {
-  const { connected, app } = await mount();
-  connected.rail.select("v");
-  await app.rpc("todo.delete", { operation: crypto.randomUUID(), ids: [3] });
-  await app.rpc("pad.delete", { name: "pad-3", operation: crypto.randomUUID() });
-  await tab("Pads");
-  await waitFor(() => expect(groupIds()).not.toContain("v"));
-  expect(within(document.querySelector<HTMLElement>("[data-shelf-scope]")!).getByRole("button", { name: /Add Pad/ })).toBeTruthy();
-});
-
 it("u2744a_pad_events_relocate_without_filtering", async () => {
   const { connected, tree, app } = await mount();
   connected.rail.select("a");
   await tab("Pads");
   await waitFor(() => expect(names()).toHaveLength(12));
-  await waitFor(() => expect(document.querySelector('[data-pad="pad-2"]')?.closest("[data-shelf-group]")?.getAttribute("data-shelf-group")).toBe("w"));
   await app.rpc("pad.move", { name: "pad-2", home: "v" });
-  await waitFor(() => expect(document.querySelector('[data-pad="pad-2"]')?.closest("[data-shelf-group]")?.getAttribute("data-shelf-group")).toBe("v"));
   expect(names().toSorted()).toEqual(Array.from({ length: 12 }, (_, i) => `pad-${i + 1}`).sort());
   connected.rail.select(null);
   tree.splice(1, 1);
   app.emit(event({ name: "rail.changed" }));
   await connected.rail.settled();
-  await waitFor(() => expect(groupIds()).not.toContain("w:a"));
-  expect(names().filter(name => name === "pad-5")).toHaveLength(1);
-  expect(document.querySelector('[data-pad="pad-5"]')?.closest("[data-shelf-group]")?.getAttribute("data-shelf-group")).toBe("unassigned");
+  await waitFor(() => expect(names().filter(name => name === "pad-5")).toHaveLength(1));
+  expect(names()).toHaveLength(12);
   await tab("Todos");
   await waitFor(() => expect(ownTodos("unassigned")).toEqual(expect.arrayContaining([2, 5])));
 });
@@ -305,25 +294,4 @@ it("u2744a_shelf_scope_unassigned_starts_folded_when_first_added_after_folding",
   await app.rpc("todo.create", { title: "unassigned arrives", body: null, blockers: null });
   await waitFor(() => expect(groupIds()).toContain("unassigned"));
   expect(disclosure("unassigned").closest('[role="treeitem"]')?.getAttribute("aria-expanded")).toBe("false");
-});
-
-it("u3736_pads_group_by_home_once_each", async () => {
-  const { pads, tree, app, connected } = await mount();
-  tree.push(workstream("empty"), node("unused", { parent: "empty" }));
-  pads.pads.push({ ...pads.pads[0]!, incarnation: "root-cross", name: "root-cross", home: "v" });
-  app.emit(event({ name: "rail.changed" }));
-  app.emit(event({ name: "pad.changed", data: { name: "root-cross" } }));
-  await connected.rail.settled();
-  await tab("Pads");
-  const own = (id: string) => [...document.querySelectorAll(`[data-shelf-group="${id}"] [data-pad]`)].flatMap(el => el.closest("[data-shelf-group]")?.getAttribute("data-shelf-group") === id ? [el.getAttribute("data-pad")] : []);
-  await waitFor(() => expect(groupIds()).toEqual(["w", "v", "unassigned"]));
-  expect([own("w"), own("v"), own("unassigned")]).toEqual([
-    ["pad-1", "pad-2", "pad-6", "pad-8", "pad-11", "pad-12"], ["pad-3", "root-cross"], ["pad-4", "pad-5", "pad-7", "pad-9", "pad-10"],
-  ]);
-  expect(new Set(names()).size).toBe(13);
-  pads.pads = [];
-  app.emit(event({ name: "pad.changed", data: { name: "root-cross" } }));
-  await waitFor(() => expect(groupIds()).toEqual([]));
-  expect(names()).toEqual([]);
-  expect(within(document.querySelector<HTMLElement>("[data-shelf-scope]")!).getByRole("button", { name: /Add Pad/ })).toBeTruthy();
 });

@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 import { shelfBrowser } from "../shelf/u371Browser";
 
 const { browser, evaluate, settle, openShelf } = shelfBrowser();
@@ -93,8 +94,8 @@ it.each(["dark", "light"])("u7312c_reading_blocks_rendered_%s", { retry: 0, time
   await browser("wait", "--fn", "document.querySelector('.drawer')?.dataset.mounted === 'false'");
 
   await evaluate("(() => { const tab = document.querySelector('#shelf-tab-pads'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); return true; })()");
-  await browser("wait", ".pads-tab [data-shelf-group]");
-  await evaluate("(() => { for (const group of document.querySelectorAll('.pads-tab [data-shelf-group] .shelf-group-control')) if (group.closest('[role=treeitem]')?.getAttribute('aria-expanded') === 'false') group.click(); return true; })()");
+  await browser("wait", ".pads-tab .pads-count-line");
+  await evaluate(openPadsSearch);
   await browser("wait", '.pads-tab [data-pad="Reading blocks"] .pad-name');
   await evaluate("(() => { document.querySelector('.pads-tab [data-pad=\"Reading blocks\"] .pad-name').focus(); return true; })()");
   await browser("press", "Enter");

@@ -1,6 +1,6 @@
 //! CA2, A9254b: what an Agent's Codex is started with: `--cd <cwd>`, `-c` overrides for the Model,
 //! the Effort, the `roundup` MCP server and the hooks, and the opening prompt as the final
-//! positional. The hooks are `UserPromptSubmit` for naming and the pinned moo.md plugins' own. The
+//! positional. The hooks are `UserPromptSubmit` for naming, with its trust, and the pinned moo.md plugins' own. The
 //! user's login stays in the vendor's own home: nothing is set or copied there, and the only read
 //! is whether a moo plugin is installed there.
 
@@ -9,6 +9,7 @@ use crate::launch_files::{discard_dir, is_symlink, path_with, resolve};
 use crate::plugins::materialize_selected;
 use rpc::{RpcError, code};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use shlex::try_quote;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -21,6 +22,10 @@ const HOOKED: [&str; 3] = ["hope", "hunch", "hold"];
 /// The marketplace name moo.md's `.agents/plugins/marketplace.json` gives its plugins.
 const MARKETPLACE: &str = "moo-md";
 const MANIFEST: &str = ".codex-plugin/plugin.json";
+const HOOK_TIMEOUT: u32 = 5;
+/// Where Codex keeps the trust of the one hook a `-c` override defines (its `session_flags` layer,
+/// event `user_prompt_submit`, group 0, handler 0).
+const HOOK_KEY: &str = "/<session-flags>/config.toml:user_prompt_submit:0:0";
 
 /// One launch of an Agent's Codex.
 #[derive(Clone, Copy)]
@@ -52,6 +57,16 @@ pub(super) fn bin(var: impl Fn(&str) -> Option<OsString>) -> OsString {
 /// Where an Agent's moo plugins unpack, and the folder their hooks keep state in.
 fn launch_dir(data: &Path, id: AgentId) -> PathBuf {
     data.join("agents").join(format!("{id}.codex"))
+}
+
+/// The hash Codex gives the hook of `command_json` (the command as a JSON string): the SHA-256 of
+/// its normalized identity as JSON with sorted keys (vendor fact: codex-cli 0.177.3,
+/// `version_for_toml`).
+pub(super) fn hook_hash(command_json: &str) -> String {
+    let identity = format!(
+        "{{\"event_name\":\"user_prompt_submit\",\"hooks\":[{{\"async\":false,\"command\":{command_json},\"timeout\":{HOOK_TIMEOUT},\"type\":\"command\"}}]}}"
+    );
+    format!("sha256:{:x}", Sha256::digest(identity))
 }
 
 /// CA2: the argv and environment of one launch.
@@ -136,13 +151,14 @@ pub(super) fn launch_with(
             ));
         }
     }
-    // A9254b: codex-cli 0.174.0 reads `hooks.json` only from `CODEX_HOME` (which CA2 never sets)
+    // A9254b: codex-cli 0.177.3 reads `hooks.json` only from `CODEX_HOME` (which CA2 never sets)
     // or `<cwd>/.codex/` (which P4 never writes), never `--add-dir`. Passing
     // `hooks.UserPromptSubmit` via `-c` uses Codex's `session_flags` layer, which merges with the
     // user's own `hooks.json` and `config.toml` hooks without touching `~/.codex` or `<cwd>`.
     // Reading `$ROUNDUP_AGENT_ID` and `$ROUNDUP_ATTEMPT` from the environment keeps the hook
     // command identical across Agents and Attempts, and `echo '{}'` keeps a `rup signal` failure
-    // from blocking the user's turn.
+    // from blocking the user's turn. Codex runs only a hook whose hash it finds trusted, and it
+    // asks the user to review one it does not; `hooks.state` trusts this hook for this launch.
     let hook_command = format!("{rup_quoted} signal \"$ROUNDUP_AGENT_ID\"; echo '{{}}'");
     // A `-c` hook list replaces the one beside it, so every hook of an event goes in one value:
     // roundup's first, then each bundled moo plugin's.
@@ -152,7 +168,7 @@ pub(super) fn launch_with(
         .or_default()
         .insert(
             0,
-            serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": 5}]}),
+            serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": HOOK_TIMEOUT}]}),
         );
     for (event, groups) in hooks {
         set(format!(
@@ -160,6 +176,11 @@ pub(super) fn launch_with(
             toml_value(&Value::Array(groups))
         ));
     }
+    set(format!(
+        "hooks.state={{{}={{trusted_hash={}}}}}",
+        text(HOOK_KEY),
+        text(&hook_hash(&text(&hook_command)))
+    ));
     if let Some(prompt) = request.prompt {
         // `--` keeps a prompt that starts with a dash from reading as a flag.
         argv.extend(["--".to_owned(), prompt.to_owned()]);

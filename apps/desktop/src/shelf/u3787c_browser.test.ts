@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { beforeAll, afterAll, expect, it } from "vitest";
 import { openLane, type LaneBrowser } from "../todos/laneBrowser";
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 
 let lane: LaneBrowser;
 
@@ -33,7 +34,7 @@ it.each(["tree-40", "tabs-8", "conflict"])("u3787c_shelf_selection_is_instant_on
         }
 
         const selector = `.shelf ${kind === "todos" ? ".todo-row-button" : ".pad-name"}`;
-        await lane.until(`(() => { document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control[aria-expanded="false"]')?.click(); document.querySelectorAll('.shelf .pad-fold[aria-expanded="false"]').forEach(fold => fold.click()); return document.querySelectorAll('${selector}').length === 6; })()`);
+        await lane.until(`(() => { document.querySelector('.shelf [data-shelf-group="unassigned"] .shelf-group-control[aria-expanded="false"]')?.click(); ${openPadsSearch}; return document.querySelectorAll('${selector}').length === 6; })()`);
         await lane.resetCalls();
         await lane.browser("focus", selector);
         await lane.capture("U3787c", `${seed}-${kind}-before`);

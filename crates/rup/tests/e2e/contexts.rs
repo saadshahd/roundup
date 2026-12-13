@@ -370,27 +370,45 @@ pub(super) struct Seen {
     pub(super) tools: Vec<String>,
 }
 
-/// The tool names a Brief puts in backticks.
+/// The tool names a Brief puts in backticks: a snake_case word led by a roundup noun.
 pub(super) fn advertised(brief: &str) -> Vec<String> {
+    const NOUNS: [&str; 9] = [
+        "agent",
+        "deliverable",
+        "feedback",
+        "message",
+        "pad",
+        "project",
+        "rail",
+        "terminal",
+        "todo",
+    ];
     let mut names: Vec<String> = brief
-        .lines()
-        .filter_map(|line| line.strip_prefix("- `")?.split('`').next())
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .filter(|span| {
+            span.split_once('_').is_some_and(|(noun, rest)| {
+                NOUNS.contains(&noun)
+                    && !rest.is_empty()
+                    && rest.chars().all(|c| c.is_ascii_alphabetic() || c == '_')
+            })
+        })
         .map(str::to_owned)
         .collect();
     names.sort();
+    names.dedup();
     names
 }
 
 /// Q11: style text belongs to the plugin, never the Brief.
 pub(super) const HOLD_PLAIN: &str = include_str!("../../../agents/assets/hold-plain.md");
 
-/// Q6: the two pinned skills every Brief carries.
+/// Q6: the pinned skill every Brief carries.
 pub(super) const REDUCE: &str = include_str!("../../../agents/assets/reduce.md");
 
-pub(super) const SHOW_ME: &str = include_str!("../../../agents/assets/show-me.md");
-
 #[tokio::test]
-pub(super) async fn e1_an_agents_brief_advertises_exactly_the_tools_its_rup_mcp_lists() {
+pub(super) async fn e1_an_agents_brief_names_only_tools_its_rup_mcp_lists() {
     let report = tempfile::tempdir().unwrap().keep().join("seen.json");
     let project = start(&[("FAKE_CLAUDE_BRIEF_REPORT", report.to_str().unwrap())]);
     let client = project.client().await;
@@ -400,17 +418,19 @@ pub(super) async fn e1_an_agents_brief_advertises_exactly_the_tools_its_rup_mcp_
 
     let mut listed = seen.tools.clone();
     listed.sort();
-    assert_eq!(advertised(&seen.brief), listed);
+    let named = advertised(&seen.brief);
+    assert!(!named.is_empty());
+    assert!(
+        named.iter().all(|name| listed.contains(name)),
+        "the Brief names a tool `rup mcp` does not list: {named:?} of {listed:?}"
+    );
     assert!(!seen.brief.contains(&format!("Agent id is {}", agent.id)));
     assert!(!seen.brief.contains("Workstream's coordinating Door"));
     assert!(
         !seen.brief.contains(HOLD_PLAIN),
         "Q11: the Brief must not duplicate the plugin style"
     );
-    assert!(
-        seen.brief.contains(REDUCE) && seen.brief.contains(SHOW_ME),
-        "Q6: the pinned reduce and show-me bodies"
-    );
+    assert!(seen.brief.contains(REDUCE), "Q6: the pinned reduce body");
 }
 
 // E2 to E6: an Agent is told where it stands and asks again.

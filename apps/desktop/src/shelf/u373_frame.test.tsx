@@ -109,11 +109,7 @@ describe("u373 and u370 on one mounted App", () => {
   it("u373_folding_and_closing_keep_the_scope_counts", async () => {
     await shared();
     fireEvent.click(tabNamed("Pads"));
-    await waitFor(() => expect(document.querySelector(".pads-tab [data-shelf-group]")).not.toBeNull());
-    const group = document.querySelector<HTMLElement>('.pads-tab [data-shelf-group="payments"] .shelf-group-control')!;
-
-    fireEvent.click(group);
-    await waitFor(() => expect(group.getAttribute("aria-expanded")).toBe("false"));
+    await waitFor(() => expect(document.querySelector(".pads-tab .pads-count-line")).not.toBeNull());
     await waitFor(() => expect(counts()).toEqual([7, 4]));
     fireEvent.click(tabNamed("Pads"));
     await waitFor(() => expect(shelf().hidden).toBe(true));

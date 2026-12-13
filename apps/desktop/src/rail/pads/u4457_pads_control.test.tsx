@@ -6,7 +6,7 @@ import type { Todo } from "@contracts/todo/Todo";
 import type { Pad } from "@contracts/pad/Pad";
 import { agent, event } from "../../testing/nodes";
 import { padHandlers, todoHandlers } from "../../testing/stores";
-import { showShelfTab } from "../../testing/shelfTabs";
+import { showPadsSearch, showShelfTab } from "../../testing/shelfTabs";
 import { path, renderTabs, tab } from "../../header/stripFixture";
 
 afterEach(cleanup);
@@ -78,14 +78,7 @@ describe("u4457 the Pads control opens the Shelf", () => {
     expect(control("a2")).toBeNull();
     showShelfTab("Pads");
 
-    const root = await waitFor(() => {
-      const el = document.querySelector<HTMLElement>('.pads-tab [data-shelf-group="unassigned"]');
-      expect(el).not.toBeNull();
-
-      return el!;
-    });
-
-    if (expanded(root) === "false") fireEvent.click(root.querySelector(".shelf-group-control")!);
+    await showPadsSearch();
     await screen.findByRole("button", { name: "notes" });
     expect(document.querySelector('.rail-tree')!.querySelectorAll('[role=treeitem][data-pad], [role=treeitem][data-todo]')).toHaveLength(0);
     expect(document.querySelectorAll('.pads-tab [data-pad]')).toHaveLength(2);
@@ -107,28 +100,15 @@ it("u2744a_pads_stay_in_their_project", async () => {
   await waitFor(() => expect(document.querySelector('[role=tree] [data-id="a1"]')).not.toBeNull());
   showShelfTab("Pads");
 
-  const root = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>('.pads-tab [data-shelf-group="unassigned"]');
-    expect(el).not.toBeNull();
-
-    return el!;
-  });
-
-  if (expanded(root) === "false") fireEvent.click(root.querySelector(".shelf-group-control")!);
+  await showPadsSearch();
   await waitFor(() => expect(document.querySelector('.pads-tab [data-pad="p-notes"]')).toBeTruthy());
   fireEvent.click(tab("q"));
   await waitFor(() => expect(document.querySelector('[role=tree] [data-id="q1"]')).not.toBeNull());
   showShelfTab("Pads");
 
-  const otherRoot = await waitFor(() => {
-    const el = document.querySelector<HTMLElement>('.pads-tab [data-shelf-group="unassigned"]');
-    expect(el).not.toBeNull();
-
-    return el!;
-  });
-
-  if (expanded(otherRoot) === "false") fireEvent.click(otherRoot.querySelector(".shelf-group-control")!);
+  await showPadsSearch();
   await waitFor(() => expect([...document.querySelectorAll('.pads-tab [data-pad]')].map(row => row.getAttribute("data-pad"))).toEqual(["q-notes"]));
   fireEvent.click(tab("p"));
+  await showPadsSearch();
   await waitFor(() => expect([...document.querySelectorAll('.pads-tab [data-pad]')].map(row => row.getAttribute("data-pad"))).toEqual(["p-notes"]));
 });

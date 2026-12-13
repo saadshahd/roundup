@@ -254,7 +254,7 @@ it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async 
       await app.closeMenu();
       expect(actionCalls(app)).toEqual([]);
     } },
-    { name: "Todo owner and Pad Home drags: the current destination is never a drop target", run: async () => {
+    { name: "Todo owner drags: the current destination is never a drop target", run: async () => {
       // The pointer-only owner destinations use U3515d's isolated rendered App observer.
       const lane = await openLane(1512, "dark", "u3515-owner-guard");
 
@@ -264,37 +264,30 @@ it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async 
           const app = window.__fake.app;
           const todo = (await app.rpc('todo.list', null))[0];
           await app.rpc('todo.assign', { id: todo.id, owner: { kind: 'user', id: 'you', parent: null } });
-          const pad = (await app.rpc('pad.list', null))[0];
-          const pads = await app.rpc('pad.list', null);
-          app.handlers['pad.list'] = () => pads.filter(item => item.name === pad.name);
           app.handlers['rail.tree'] = () => [];
           app.emit({ actor: { kind: 'user', id: 'you', parent: null }, name: 'rail.changed' });
-          app.emit({ actor: { kind: 'user', id: 'you', parent: null }, name: 'pad.changed', data: { name: pad.name } });
           return true;
         })()`);
 
-        for (const [tab, row] of [["todos", ".todo-row-button"], ["pads", ".pad-name"]]) {
-          await lane.evaluate(`(() => { const tab = document.querySelector('#shelf-tab-${tab}'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); return true; })()`);
-          const group = tab === "pads" ? "unassigned" : "me";
-          await lane.until(`!!document.querySelector('.shelf [data-shelf-group="${group}"] ${row}')`);
-          await lane.evaluate(`(() => { const control = document.querySelector('.shelf [data-shelf-group="${group}"] .shelf-group-control'); if (control.getAttribute('aria-expanded') === 'false') control.click(); return true; })()`);
+        await lane.evaluate(`(() => { const tab = document.querySelector('#shelf-tab-todos'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click(); return true; })()`);
+        await lane.until(`!!document.querySelector('.shelf [data-shelf-group="me"] .todo-row-button')`);
+        await lane.evaluate(`(() => { const control = document.querySelector('.shelf [data-shelf-group="me"] .shelf-group-control'); if (control.getAttribute('aria-expanded') === 'false') control.click(); return true; })()`);
 
-          const points = await lane.evaluate<{ from: { x: number; y: number }; to: { x: number; y: number } }>(`(() => {
-            const point = element => { const box = element.getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; };
-            return { from: point(document.querySelector('.shelf ${row}')), to: point(document.querySelector('.shelf [data-shelf-group="${group}"] .shelf-group-head')) };
-          })()`);
+        const points = await lane.evaluate<{ from: { x: number; y: number }; to: { x: number; y: number } }>(`(() => {
+          const point = element => { const box = element.getBoundingClientRect(); return { x: Math.round(box.left + box.width / 2), y: Math.round(box.top + box.height / 2) }; };
+          return { from: point(document.querySelector('.shelf .todo-row-button')), to: point(document.querySelector('.shelf [data-shelf-group="me"] .shelf-group-head')) };
+        })()`);
 
-          await lane.resetCalls();
-          await lane.browser("mouse", "move", String(points.from.x), String(points.from.y));
-          await lane.browser("mouse", "down");
-          await lane.browser("mouse", "move", String(points.from.x + 6), String(points.from.y - 6));
-          await lane.until("!!document.querySelector('[data-dnd-placeholder]')");
-          await lane.browser("mouse", "move", String(points.to.x), String(points.to.y));
-          expect(await lane.evaluate<boolean>(`!document.querySelector('.shelf [data-shelf-group="${group}"][data-drop-target]')`)).toBe(true);
-          await lane.browser("mouse", "up");
-          await lane.until("!document.querySelector('[data-dnd-placeholder]')");
-          expect((await lane.calls()).filter(call => ["todo.assign", "todo.reorder", "pad.setOwner", "pad.reorder"].includes(call.method))).toEqual([]);
-        }
+        await lane.resetCalls();
+        await lane.browser("mouse", "move", String(points.from.x), String(points.from.y));
+        await lane.browser("mouse", "down");
+        await lane.browser("mouse", "move", String(points.from.x + 6), String(points.from.y - 6));
+        await lane.until("!!document.querySelector('[data-dnd-placeholder]')");
+        await lane.browser("mouse", "move", String(points.to.x), String(points.to.y));
+        expect(await lane.evaluate<boolean>(`!document.querySelector('.shelf [data-shelf-group="me"][data-drop-target]')`)).toBe(true);
+        await lane.browser("mouse", "up");
+        await lane.until("!document.querySelector('[data-dnd-placeholder]')");
+        expect((await lane.calls()).filter(call => ["todo.assign", "todo.reorder"].includes(call.method))).toEqual([]);
       } finally { await lane.close(); }
     } },
     { name: "blocker: only the Todo itself", run: async () => {
