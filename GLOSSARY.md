@@ -103,6 +103,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Job stop (`JobStop`, `Agents::idle_stop`) | none | — |
 | Stalled | stalled | — |
 | Settled note | none | — |
+| Expired (`PadDeletion::Expired`, deletion cause `expired`, `Pads::expire`, `Pads::start_expiry`) | none | — |
 | Digest | same | — |
 | Wake request (`agent.wake`, `WakeParams.within`, `Wake.due_at`: due in 60 minutes unless `within` names 1 to 1440 minutes) | same | — |
 | GitHub tool (`github.prGet`, `github.issueGet`, `github.prSetBody`, `github.prReady`, `github.prAutoMerge`, `github.prCreate`, `github.branchRules`; the Door's tools `github_pr_get`, `github_issue_get`, `github_pr_set_body`, `github_pr_ready`, `github_pr_auto_merge`) | same | — |

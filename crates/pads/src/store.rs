@@ -25,6 +25,7 @@ pub enum PadDeletion {
     User,
     Cleanup,
     Settled,
+    Expired,
 }
 
 /// Authoritative lifecycle fact, independent of any later reuse of the Pad's name.
@@ -74,6 +75,7 @@ pub fn source_state(db: &Connection, incarnation: i64) -> rusqlite::Result<PadSo
 
                 Some("cleanup") => Ok(PadSourceState::Deleted(PadDeletion::Cleanup)),
                 Some("settled") => Ok(PadSourceState::Deleted(PadDeletion::Settled)),
+                Some("expired") => Ok(PadSourceState::Deleted(PadDeletion::Expired)),
                 Some(_) => Err(rusqlite::Error::InvalidQuery),
             }
         },
@@ -299,6 +301,23 @@ impl Store {
         Ok(changed == 1)
     }
 
+    pub fn set_used(&self, name: &str, at: i64) -> rusqlite::Result<()> {
+        self.db.execute(
+            "UPDATE pads SET used_at = ?2 WHERE key = ?1",
+            params![key(name), at],
+        )?;
+        Ok(())
+    }
+
+    pub fn expired(&self, before: i64) -> rusqlite::Result<Vec<Pad>> {
+        let due: Vec<String> = self
+            .db
+            .prepare("SELECT name FROM pads WHERE home IS NULL AND kept = 0 AND need IS NULL AND used_at <= ?1 ORDER BY position")?
+            .query_map([before], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(due.iter().filter_map(|name| self.get(name).transpose()).collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn set_kept(&self, name: &str, kept: bool) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
             "UPDATE pads SET kept = ?2 WHERE key = ?1",
@@ -334,6 +353,7 @@ impl Store {
                     PadDeletion::User => "user",
                     PadDeletion::Cleanup => "cleanup",
                     PadDeletion::Settled => "settled",
+                    PadDeletion::Expired => "expired",
                 }
             ],
         )?;

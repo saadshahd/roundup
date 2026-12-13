@@ -54,7 +54,17 @@ impl Pads {
             store: Mutex::new(Store::open(dir)?),
             files_dir: dir.join("pads"),
             roster: Default::default(),
+            clock: Box::new(now_ms),
         })
+    }
+
+    pub fn with_clock(mut self, clock: impl Fn() -> i64 + Send + Sync + 'static) -> Self {
+        self.clock = Box::new(clock);
+        self
+    }
+
+    pub(crate) fn now(&self) -> i64 {
+        (self.clock)().max(0)
     }
 
     pub(super) async fn create(&self, ctx: &Ctx, p: CreateParams) -> Result<Pad, Error> {
@@ -83,6 +93,7 @@ impl Pads {
             if !store.insert(&pad).map_err(Error::internal)? {
                 return Err(Error::conflict(format!("pad exists: {}", pad.name)));
             }
+            store.set_used(&pad.name, self.now()).map_err(Error::internal)?;
             self.mirror(&store, &pad.name, &pad.text)?;
             get(&store, &pad.name)
         })?;
@@ -121,6 +132,11 @@ impl Pads {
         };
         if p.touch != Some(false) {
             ctx.touch(Verb::Read, &item(&pad.name))?;
+            if ctx.actor.kind == ActorKind::User && p.revision.is_none() {
+                store
+                    .set_used(&pad.name, self.now())
+                    .map_err(Error::internal)?;
+            }
             // PA2: only the user's read answers a `read` need.
             let answered = ctx.actor.kind == ActorKind::User
                 && p.revision.is_none()
@@ -355,6 +371,9 @@ impl Pads {
             return Ok(pad);
         }
         found(store.set_need(&pad.name, need.as_ref()), &pad.name)?;
+        store
+            .set_used(&pad.name, self.now())
+            .map_err(Error::internal)?;
         ctx.emit(EventData::PadChanged(PadName {
             name: pad.name.clone(),
         }));

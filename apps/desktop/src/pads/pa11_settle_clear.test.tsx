@@ -121,3 +121,23 @@ it("pa9_an_unkept_pad_shows_keep_and_its_leave_line", async () => {
   app.emit({ actor: AGENT, name: "pad.changed", data: { name: "in-ws" } });
   await screen.findByRole("button", { name: "Unkeep" });
 });
+
+it("pa12_a_cleared_line_shows_the_count_and_undo_restores_every_pad", async () => {
+  const { app, state } = await openShelf([], false, false, "/p", { search: false });
+  const restored: string[] = [];
+
+  app.handlers["pad.restore"] = ({ operation }) => {
+    restored.push(operation);
+    state.cleared = (state.cleared ?? []).map(entry => ({ ...entry, pads: entry.pads.map(pad => ({ ...pad, restored: true })) }));
+
+    return restoredReceipt;
+  };
+
+  state.cleared = [{ ...clear(0, ["a", "b", "c"]), workstream: null }];
+  await announce(app);
+  await waitFor(() => expect(line()?.textContent).toContain("Cleared 3 old Pads."));
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+
+  await waitFor(() => expect(line()).toBeNull());
+  expect(restored).toEqual(["op-a", "op-b", "op-c"]);
+});
