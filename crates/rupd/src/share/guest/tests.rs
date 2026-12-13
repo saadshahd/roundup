@@ -1,7 +1,8 @@
 //! SH18, SH19 against a fake owner's Mac at the far end of a duplex Link.
+use super::open::Opened;
 use super::*;
 use contracts::Kind;
-use contracts::share::GuestAgent;
+use contracts::share::{GuestAgent, OpenKnock, OpenState};
 use std::sync::atomic::AtomicI64;
 use tokio::io::{DuplexStream, duplex};
 
@@ -256,4 +257,73 @@ async fn sh18_knock_signs_the_challenge_in_the_knock_namespace() {
             .starts_with("-Y sign -n roundup-knock@1 -f")
     );
     assert_eq!(std::fs::read_to_string(signed).unwrap(), "msg-k1");
+}
+
+fn sh34_tools(dir: &Path, gh: &str, tailcat: &str) -> Tools {
+    Tools {
+        tailcat: fake(dir, "tailcat", tailcat),
+        ssh_keygen: fake(dir, "ssh-keygen", "cat >/dev/null; echo SIGNATURE"),
+        ssh_add: fake(dir, "ssh-add", "echo 'ssh-ed25519 AAAAkey me@mac'"),
+        gh: fake(dir, "gh", gh),
+        step: std::time::Duration::from_millis(300),
+        dial: std::time::Duration::from_millis(600),
+    }
+}
+
+const SH34_GH: &str = r#"if [ "$2" = user ]; then echo alex; else echo 'ssh-ed25519 AAAAkey'; fi"#;
+
+async fn sh34_settled(opened: &Opened, dir: &Path, link: &str, ended: bool) -> OpenKnock {
+    let mut ticks = tokio::time::interval(std::time::Duration::from_millis(50));
+    let mut knock = opened.open(dir, link).unwrap();
+    for _ in 0..60 {
+        ticks.tick().await;
+        knock = opened.open(dir, link).unwrap();
+        if knock.state != OpenState::Proving || (!ended && knock.key.is_some()) {
+            break;
+        }
+    }
+    knock
+}
+
+#[tokio::test]
+async fn sh34_a_hung_identity_step_fails_naming_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = sh34_tools(dir.path(), "exec sleep 30", "sleep 30");
+    let opened = Opened::new(tools, || 7);
+    let knock = sh34_settled(&opened, dir.path(), "sam.tail:1/abc", true).await;
+    assert_eq!(knock.state, OpenState::Failed);
+    assert_eq!(knock.key, None);
+    let cause = knock.cause.unwrap();
+    assert!(cause.contains("the gh login"), "{cause}");
+    assert!(cause.contains("seconds"), "{cause}");
+}
+
+#[tokio::test]
+async fn sh34_an_unanswered_dial_fails_naming_the_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = sh34_tools(
+        dir.path(),
+        SH34_GH,
+        r#"if [ "$1" = genkey ]; then touch "$4"; echo nodekey; exit 0; fi
+exec sleep 30"#,
+    );
+    let opened = Opened::new(tools, || 7);
+    let knock = sh34_settled(&opened, dir.path(), "sam.tail:1/abc", true).await;
+    assert_eq!(knock.state, OpenState::Failed);
+    assert!(knock.cause.unwrap().contains("owner's Mac is unreachable"));
+}
+
+#[tokio::test]
+async fn sh34_a_found_key_is_set_before_the_dial() {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = sh34_tools(
+        dir.path(),
+        SH34_GH,
+        r#"if [ "$1" = genkey ]; then touch "$4"; echo nodekey; exit 0; fi
+exec sleep 30"#,
+    );
+    let opened = Opened::new(tools, || 7);
+    let knock = sh34_settled(&opened, dir.path(), "sam.tail:1/abc", false).await;
+    assert_eq!(knock.state, OpenState::Proving);
+    assert_eq!(knock.key.as_deref(), Some("AAAAkey"));
 }
