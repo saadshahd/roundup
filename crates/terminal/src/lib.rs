@@ -69,10 +69,10 @@ pub struct Spawned {
     pub output: OutputStream,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Copy)]
 struct Chunk {
     offset: u64,
-    bytes: Arc<[u8]>,
+    len: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,6 +83,7 @@ pub enum Output {
 
 pub struct OutputStream {
     receiver: broadcast::Receiver<Chunk>,
+    log: Arc<Mutex<output::Log>>,
     next: u64,
     after_gap: Option<Chunk>,
 }
@@ -113,10 +114,29 @@ impl OutputStream {
             self.after_gap = Some(chunk);
             return Some(gap);
         }
-        self.next = chunk.offset + chunk.bytes.len() as u64;
+        let end = chunk.offset + u64::from(chunk.len);
+        let Ok(log) = self.log.locked("terminal log lock") else {
+            return None;
+        };
+        let start = log.start();
+        if start > self.next {
+            let gap = Output::Gap {
+                from: self.next,
+                to: start.min(end),
+            };
+            self.next = start.min(end);
+            self.after_gap = (start < end).then(|| Chunk {
+                offset: start,
+                len: (end - start) as u32,
+            });
+            return Some(gap);
+        }
+        let bytes = log.slice(chunk.offset, end);
+        drop(log);
+        self.next = end;
         Some(Output::Bytes {
             offset: chunk.offset,
-            bytes: chunk.bytes,
+            bytes,
         })
     }
 }
@@ -185,6 +205,22 @@ struct Shared {
     last_size: AtomicU32,
     pictures: std::path::PathBuf,
     ghostty: Mutex<BTreeMap<String, identity::Probe>>,
+}
+
+impl Entry {
+    fn flags(&self) -> u8 {
+        let running = if self.handle.is_some() {
+            slots::Slot::RUNNING
+        } else {
+            0
+        };
+        let read_only = if self.read_only {
+            slots::Slot::READ_ONLY
+        } else {
+            0
+        };
+        running | read_only
+    }
 }
 
 impl Shared {
@@ -563,10 +599,13 @@ impl Terminals {
     }
 
     fn screen(&self, id: &str) -> Result<Arc<Mutex<ScreenState>>, Error> {
-        let number = parse_terminal_number(id)?;
+        self.screen_at(id, self.slot(id)?)
+    }
+
+    fn screen_at(&self, id: &str, slot: slots::Slot) -> Result<Arc<Mutex<ScreenState>>, Error> {
         self.shared
             .table()?
-            .get(&number)
+            .at(slot)
             .map(|entry| Arc::clone(&entry.screen))
             .ok_or_else(|| Error::not_found(format!("terminal {id}")))
     }
@@ -603,11 +642,26 @@ impl Terminals {
         })
     }
 
-    fn running(&self, id: &str) -> Result<Arc<Handle>, Error> {
+    fn slot(&self, id: &str) -> Result<slots::Slot, Error> {
         let number = parse_terminal_number(id)?;
+        let table = self.shared.table()?;
+        table
+            .slot(number)
+            .and_then(|slot| Some(slot.with(table.at(slot)?.flags())))
+            .ok_or_else(|| Error::not_found(format!("terminal {id}")))
+    }
+
+    fn running(&self, id: &str) -> Result<Arc<Handle>, Error> {
+        self.running_at(id, self.slot(id)?)
+    }
+
+    fn running_at(&self, id: &str, slot: slots::Slot) -> Result<Arc<Handle>, Error> {
+        if !slot.has(slots::Slot::RUNNING) {
+            return Err(Error::not_found(format!("running terminal {id}")));
+        }
         self.shared
             .table()?
-            .get(&number)
+            .at(slot)
             .and_then(|entry| entry.handle.clone())
             .ok_or_else(|| Error::not_found(format!("running terminal {id}")))
     }
@@ -632,7 +686,7 @@ impl Terminals {
 
     fn subscribe_output_in(&self, id: &str) -> Result<OutputStream, Error> {
         let number = parse_terminal_number(id)?;
-        let (start, receiver) = {
+        let (start, receiver, log) = {
             let table = self.shared.table()?;
             let entry = table
                 .get(&number)
@@ -643,11 +697,12 @@ impl Terminals {
                 .as_ref()
                 .ok_or_else(|| Error::not_found(format!("terminal {id}")))?;
             let log = Arc::clone(&entry.screen.locked("terminal screen lock")?.log);
-            let log = log.locked("terminal log lock")?;
-            (log.end(), sender.subscribe())
+            let end = log.locked("terminal log lock")?.end();
+            (end, sender.subscribe(), log)
         };
         Ok(OutputStream {
             receiver,
+            log,
             next: start,
             after_gap: None,
         })
@@ -683,16 +738,20 @@ impl Terminals {
         if before.is_some_and(|before| before.scheme == palette.scheme) {
             return Ok(());
         }
-        let running: Vec<(u64, Arc<Mutex<ScreenState>>)> = self
-            .shared
-            .table()?
-            .iter()
-            .filter(|(_, entry)| entry.handle.is_some())
-            .map(|(number, entry)| (*number, Arc::clone(&entry.screen)))
-            .collect();
-        for (number, screen) in running {
+        let running: Vec<(u64, slots::Slot, Arc<Mutex<ScreenState>>)> = {
+            let table = self.shared.table()?;
+            table
+                .iter()
+                .filter(|(_, entry)| entry.handle.is_some())
+                .filter_map(|(number, entry)| {
+                    let slot = table.slot(*number)?.with(entry.flags());
+                    Some((*number, slot, Arc::clone(&entry.screen)))
+                })
+                .collect()
+        };
+        for (number, slot, screen) in running {
             if screen.locked("terminal screen lock")?.scheme_notices {
-                self.shared.type_into(number, palette.notice());
+                self.shared.type_into(slot, number, palette.notice());
             }
         }
         Ok(())
@@ -786,6 +845,8 @@ fn within(bytes: &[u8], range: impl std::slice::SliceIndex<[u8], Output = [u8]>)
 }
 
 fn parse_terminal_number(id: &str) -> Result<u64, Error> {
+    #[cfg(test)]
+    slots::tests::PARSES.with(|parses| parses.set(parses.get() + 1));
     let canonical =
         id.bytes().all(|byte| byte.is_ascii_digit()) && (id == "0" || !id.starts_with('0'));
     id.parse::<u64>()
