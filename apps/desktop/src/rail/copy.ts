@@ -225,7 +225,6 @@ export const copy = {
   removeSelectionQuestion: "Remove selected rows?",
   moveTo: sharedCopy.moveTo,
   moveToProject: "Move to Project",
-  movedTwice: (item: string, from: string, to: string) => `${item} shows in both Projects, ${from} and ${to}.`,
   moveFailed: (name: string) => `Not moved: ${name}`,
 } as const;
 

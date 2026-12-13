@@ -1,7 +1,7 @@
 import { applied } from "./pending";
 import { RpcError, type AppSeam } from "./seam";
 import type { RailMoved } from "@contracts/agent/RailMoved";
-import { copy } from "../rail/copy";
+import { copy } from "./copy";
 
 export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: { item: string; from: string; to: string }): Promise<RailMoved> => {
   const bundle = await from.rpc("rail.moveToProject", { id });
