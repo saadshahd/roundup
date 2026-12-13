@@ -25,7 +25,6 @@ const calls: CallPathsState = Object.assign(Object.create(null), { trace: () => 
 
 const longNote: Note = { id: 1, revision: "r", item: { kind: "module", name: "a.ts", title: "a.ts", blobs: {} }, text: Array.from({ length: 8 }, (_, index) => `line ${index}`).join("\n") };
 
-/** The open file's disk copy changes under it: the view offers Reload. */
 const updatedFile = async () => {
   let blob = "one";
   const { connected } = await open(() => ({ files: [{ ...file("a.ts"), blob }] }), path => multi(path, blob));
@@ -36,7 +35,6 @@ const updatedFile = async () => {
   await screen.findByText(copy.updatedFile("a"));
 };
 
-/** A send the Agent never answers: the note stays unknown, with Check Message history on the bar. */
 const unknownSend = async () => {
   const mounted = await openDiff();
 

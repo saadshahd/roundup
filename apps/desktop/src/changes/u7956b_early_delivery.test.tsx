@@ -11,7 +11,6 @@ afterEach(async () => { cleanup(); vi.restoreAllMocks(); await storageIdle(); lo
 
 const meta = () => document.querySelector(".note-view .note-meta")?.textContent;
 
-/** A send whose reply stays open until `release`, so events can overtake it. */
 const sendPending = async () => {
   const mounted = await openDiff();
   let release: (value: Message) => void = () => {};

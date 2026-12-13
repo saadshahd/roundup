@@ -1,12 +1,10 @@
 import { createEffect, createSignal } from "solid-js";
 import type { Grouped } from "./modules";
 
-/** CF1a: the rows the first task draws, enough to fill the tree's column, and the rows each later task adds, so no task runs over 50 ms. */
 const FIRST = 40;
 
 const STEP = 80;
 
-/** CF1a: how many rows to draw so far, growing a chunk each task until `total`. */
 export const createChunked = (total: () => number) => {
   const [count, setCount] = createSignal(FIRST);
 
@@ -21,10 +19,8 @@ export const createChunked = (total: () => number) => {
   return count;
 };
 
-/** CF1a: the rows a list draws, a module's row and each of its files' rows counting one. */
 export const rowCount = (grouped: Grouped) => grouped.modules.reduce((sum, module) => sum + 1 + module.files.length, 0) + grouped.noise.reduce((sum, noise) => sum + 1 + noise.files.length, 0);
 
-/** CF1a: the first `rows` rows of the list; the open module keeps its row, so focus lands on it. */
 export const firstRows = (grouped: Grouped, rows: number, kept: string | undefined): Grouped => {
   let left = rows;
 

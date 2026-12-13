@@ -13,13 +13,10 @@ import type { Listing } from "./viewHarness";
 
 setUpView();
 
-/** Three changes: line 3 edited (old 3), a line added after line 20 (new 21), line 45 edited (old 45). */
 const CHANGES = [{ side: "old", line: 3 }, { side: "new", line: 21 }, { side: "old", line: 45 }] as const;
 
-/** The open scroll says `words`. */
 const says = (words: string) => waitFor(() => expect(slot()?.textContent).toContain(words));
 
-/** A listing the test releases itself: each read waits for `release`. */
 const pausedListing = () => {
   const waiting: (() => void)[] = [];
 
@@ -29,7 +26,6 @@ const pausedListing = () => {
   };
 };
 
-/** Opens a view over `THREE`, then lets `answer` decide every later listing: the leader opens only a view that has files. */
 const reopened = async (answer: () => Listing) => {
   let later = false;
   const mounted = await open(() => later ? answer() : { files: THREE });
@@ -47,7 +43,6 @@ it("u7675a_opening_names_comparing_only_after_150_ms", async () => {
 
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   connected.showView("changes");
-  // The view mounts a frame and then a task after the click (U8075): the frame runs on the real clock, the task on the fake one, and the 150 ms count from the mount.
   await new Promise(resolve => requestAnimationFrame(resolve));
   await vi.advanceTimersByTimeAsync(0);
   screen.getByRole("region", { name: copy.changes });
@@ -60,7 +55,6 @@ it("u7675a_opening_names_comparing_only_after_150_ms", async () => {
   await treeRow("a.ts");
   absent(() => screen.queryByLabelText(copy.comparing));
 
-  // An answer inside 150 ms never shows the line, even once the 150 ms have passed.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   void connected.owned.refresh("a");
   await vi.advanceTimersByTimeAsync(100);
@@ -112,7 +106,6 @@ it("u7675a_a_missing_folder_says_so_and_retry_checks_again", async () => {
   absent(() => screen.queryByText(copy.folderGone("a")));
 });
 
-/** The view opened over a listing that has not answered. */
 const opening = (listing: ReturnType<typeof pausedListing>) => async () => {
   const mounted = await mountControl(() => listing.read(THREE), fresh());
 
@@ -164,7 +157,6 @@ it("u7675b_loading_names_the_file_only_after_150_ms", async () => {
   await vi.advanceTimersByTimeAsync(1);
   screen.getByLabelText(copy.loadingFile("b/x.ts"));
 
-  // The previous module stays, drawn, until the next one's first screen has painted.
   isOpen("a/x.ts");
   expect(lineKinds().length).toBeGreaterThan(0);
   waiting.splice(0).forEach(each => each());
@@ -172,7 +164,6 @@ it("u7675b_loading_names_the_file_only_after_150_ms", async () => {
   await showing("b/x.ts");
   absent(() => screen.queryByLabelText(copy.loadingFile("b/x.ts")));
 
-  // A read inside 150 ms never shows the line.
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   press("j");
   await vi.advanceTimersByTimeAsync(100);
@@ -266,7 +257,6 @@ it("u7675c_when_the_open_file_leaves_its_pane_says_so", async () => {
 });
 
 it("u7675c_a_changing_list_leaves_the_trees_focus_and_scroll_alone", async () => {
-  // jsdom lays nothing out, so the list's scroll offset is the critic's: `just capture U7675g` draws it before and after (tree-scrolled, tree-list-changed). What stays here is that a row leaves or arrives in place: the focused row keeps its element, its focus and the open module, and the list is never written a scroll offset.
   let list = Array.from({ length: 6 }, (_, index) => file("f" + index + "/x.ts"));
   const { connected } = await open(() => ({ files: list }));
   const row = moduleRow("f3");
@@ -276,7 +266,6 @@ it("u7675c_a_changing_list_leaves_the_trees_focus_and_scroll_alone", async () =>
 
   const counted = (count: number) => waitFor(() => expect(moduleKeys()).toHaveLength(count));
 
-  // A module leaves, then one appears: neither is the focused row, so focus and the open module stay.
   list = list.slice(1);
   await connected.owned.refresh("a");
   await counted(5);
@@ -332,7 +321,6 @@ it("u7678d_each_module_keeps_its_scroll_and_line_across_switches", async () => {
   await marks(at("new", 21));
   expect(written(scroller())[0]).toBe(kept);
 
-  // The next change counts from the restored line.
   press("]");
   await marks(at("old", 45));
   press("j");
@@ -340,7 +328,6 @@ it("u7678d_each_module_keeps_its_scroll_and_line_across_switches", async () => {
   await marks(at("old", 3));
   expect(written(scroller())[0]).toBe(other);
 
-  // A file whose blob changed starts at its top after Reload.
   revision = "two";
   await connected.owned.refresh("a");
   await screen.findByText(copy.updatedFile("a"));
@@ -354,7 +341,6 @@ it("u7675e_left_and_right_fold_a_folder", async () => {
   const folder = moduleRow("x");
   const files = () => region().querySelectorAll('[data-row="file"][data-owner="m:x"]').length;
 
-  // Folded at first; Right unfolds without choosing the module, Left folds it again.
   expect(folder.getAttribute("aria-expanded")).toBe("false");
   press("ArrowRight", folder);
   await waitFor(() => expect(folder.getAttribute("aria-expanded")).toBe("true"));
@@ -377,10 +363,8 @@ it("u7675e_tab_moves_from_the_list_to_the_diff", async () => {
   expect(document.activeElement).toBe(content("a/x.ts"));
   await marks(at("old", 3));
 
-  // Tab inside the diff is the browser's own.
   expect(fireEvent.keyDown(there(content("a/x.ts")), { key: "Tab" })).toBe(true);
 
-  // A module with no focused line lands on its first.
   const next = moduleRow("b");
 
   take(next);
@@ -407,7 +391,6 @@ it("u7678d_bracket_keys_step_changes_across_a_modules_files", async () => {
   expect(tops).toEqual([...new Set(tops)].sort((left, right) => left - right));
   expect(calls(app, "agent.compareFile")).toBe(1);
 
-  // ] at a file's last change crosses into the next file's first, reading that file.
   press("]");
   await marks(at("old", 3), "m/b.ts");
   expect(calls(app, "agent.compareFile")).toBe(2);
@@ -416,14 +399,12 @@ it("u7678d_bracket_keys_step_changes_across_a_modules_files", async () => {
   press("]");
   await marks(at("old", 45), "m/b.ts");
 
-  // ] stops at the module's last change and [ at its first: the other key then steps once.
   press("]");
   press("[");
   await marks(at("new", 21), "m/b.ts");
   press("[");
   await marks(at("old", 3), "m/b.ts");
 
-  // [ crosses back into the previous file's last change.
   press("[");
   await marks(at("old", 45), "m/a.ts");
   press("[");
@@ -444,7 +425,6 @@ it("u7675e_question_mark_lists_the_keys", async () => {
   const keys = await screen.findByRole("region", { name: copy.keys });
   const items = within(keys).getAllByRole("listitem").map(item => item.textContent ?? "");
 
-  // Up and Down, Left and Right, Tab, J and K, L, /, ] and [, X, N, E and Delete, G, H (Overview, U8333a), Enter, Esc and ? are listed, and N on a list row (U7691a), Left and Right for a focused diagram (U7703c), and Space (U8011a).
   expect(items).toHaveLength(17);
   expect(items.filter(item => /^V\b/.test(item))).toHaveLength(0);
   expect(items.filter(item => /^[RWD]\b/.test(item))).toHaveLength(0);
@@ -465,12 +445,10 @@ it("u7675e_keys_do_not_fire_while_typing_in_a_note_field", async () => {
   isOpen("a.ts");
   expect(calls(app, "agent.compareFile")).toBe(1);
 
-  // Escape belongs to the field too: the view stays.
   press("Escape", box);
   region();
 });
 
-/** The paths `agent.compareFile` was asked for, in order. */
 // SAFETY: the fake App logs the params it was given, and agent.compareFile's are { path: string }.
 const readPaths = (app: { calls: { method: string; params: unknown }[] }) => app.calls.filter(call => call.method === "agent.compareFile").map(call => (call.params as { path: string }).path);
 
@@ -480,13 +458,11 @@ it("u7678a_files_show_only_inside_their_module_folded_at_first", async () => {
   const row = moduleRow("a");
 
   expect(fileRows()).toEqual([]);
-  // The row's accessible name says its file count and the sums of its files' counts (U8009a).
   expect([copy.filesCount(2), copy.addedLines(2), copy.removedLines(2)].every(part => row.getAttribute("aria-label")?.includes(part))).toBe(true);
   expect(row.getAttribute("aria-expanded")).toBe("false");
   press("ArrowRight", row);
   await waitFor(() => expect(fileRows()).toEqual(["a/x.ts", "a/y.ts"]));
 
-  // Both belong to their module, each with its own counts; the other module has none.
   expect([...region().querySelectorAll<HTMLElement>('[data-row="file"]')].map(each => each.dataset.owner)).toEqual(["m:a", "m:a"]);
   expect(there(region().querySelector('[data-row="file"]')).textContent).toContain(copy.addedLines(1) + " " + copy.removedLines(1));
   press("ArrowLeft", row);
@@ -504,7 +480,6 @@ it("u7678a_up_and_down_open_the_module_that_takes_focus", async () => {
   await showing("a/x.ts");
   expect(treeFocus()).toBe("m:a");
 
-  // A noise row takes focus and opens nothing: the open scroll stays, and no read names its file.
   press("ArrowDown", moduleRow("a"));
   await showing("b/x.ts");
   press("ArrowDown", moduleRow("b"));
@@ -519,13 +494,11 @@ it("u7678b_noise_folds_to_quiet_rows_whose_files_open_alone", async () => {
 
   await showing("m/x.ts");
 
-  // A row stands only for a kind the change holds; it names its files and shows no counts.
   expect(noiseRows().map(row => row.textContent)).toEqual([copy.noiseRow(copy.lockfiles, 2)]);
   list = [...list, file("api/generated/x.ts")];
   await connected.owned.refresh("a");
   await waitFor(() => expect(noiseRows().map(row => row.textContent)).toEqual([copy.noiseRow(copy.generated, 1), copy.noiseRow(copy.lockfiles, 2)]));
 
-  // Folded at first; a file under it opens alone, and the module's scroll never holds it.
   expect(fileRows()).toEqual([]);
   press("ArrowRight", there(noiseRows()[1]));
   take(await waitFor(() => there(region().querySelector<HTMLElement>('[data-row="file"][data-path="yarn.lock"]'))));
@@ -556,7 +529,6 @@ it("u7678c_one_files_notice_leaves_the_other_sections_alone", async () => {
 
   await drawn("m/a.ts");
 
-  // After a's last change, `]` leaves for b, which reads and fails.
   for (const change of CHANGES) {
     press("]");
     await marks(at(change.side, change.line), "m/a.ts");
@@ -566,7 +538,6 @@ it("u7678c_one_files_notice_leaves_the_other_sections_alone", async () => {
   await waitFor(() => expect(notices("alert")).toHaveLength(1));
   const before = readPaths(app).length;
 
-  // a keeps its drawn lines, and Retry reads b alone.
   await drawn("m/a.ts");
   failing = false;
   fireEvent.click(screen.getByRole("button", { name: copy.retry }));
@@ -575,7 +546,6 @@ it("u7678c_one_files_notice_leaves_the_other_sections_alone", async () => {
   expect(readPaths(app).slice(before)).toEqual(["m/b.ts"]);
 });
 
-/** A note made in a scroll of module `m` keeps its file, side and line, and the Message names that file; `lens` is the one the scroll is read in. */
 const keepsItsNote = async (lens?: string) => {
   const { app } = await open(() => ({ files: [file("m/a.ts"), file("m/b.ts")] }), path => multi(path));
 
@@ -630,7 +600,6 @@ it("u7952a_a_double_click_in_the_diff_opens_nothing", async () => {
   press("]");
   await marks(at("new", 21), "m/a.ts");
 
-  // A double click selects a word and opens nothing (U7952a); Enter opens the focused line.
   fireEvent.dblClick(lineOf("change-addition", 21));
   fireEvent.dblClick(lineOf("change-deletion", 3));
   press("Enter", there(content("m/a.ts")));
@@ -642,7 +611,6 @@ it("u7678c_a_file_row_opens_its_modules_scroll_at_that_files_first_hunk", async 
   const tops = new Map([["m/b.ts", 100], ["m/c.ts", 300]]);
 
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    // A section sits where the scroll has not moved past it, as layout puts it.
     const path = this instanceof HTMLElement ? this.dataset.path : undefined;
     const top = path === undefined ? 0 : (tops.get(path) ?? 0) - (offsets.get(there(scroller())) ?? 0);
 
@@ -653,7 +621,6 @@ it("u7678c_a_file_row_opens_its_modules_scroll_at_that_files_first_hunk", async 
 
   press("ArrowRight", moduleRow("m"));
 
-  // The scroll moves to c's section and reads c; b, above it, stays unread.
   take(row("m/c.ts"));
   await drawn("m/c.ts");
   expect(scrolledTo(scroller())).toBe(300);
@@ -669,7 +636,6 @@ it("u7854d_a_new_file_is_labelled_new", async () => {
 
   await open(() => ({ files: [created("a/x.ts", "untracked"), created("b/x.ts", "added"), file("c/x.ts")] }), path => comparison(path, { status: "untracked", old: { kind: "absent", revision: "absent" }, new: text("n", "one\n") }));
 
-  // A created file's row says New, an untracked one as an added one, and a modified file's says nothing.
   for (const path of ["a/x.ts", "b/x.ts"]) expect((await treeRow(path)).textContent).toContain(copy.statusNew);
   expect((await treeRow("c/x.ts")).textContent).not.toContain(copy.statusNew);
 });
@@ -687,11 +653,9 @@ it("u7854e_a_failed_file_read_shows_in_the_pane_with_retry", async () => {
 
   const pane = there(section("m/a.ts"));
 
-  // Inside that file's pane, under its header: plain words, no raw code and nothing to dismiss.
   expect(pane.contains(failure ?? null)).toBe(true);
   expect(region().querySelector(".module-head")?.contains(failure ?? null)).toBe(false);
   expect(failure?.textContent).toBe(copy.fileReadFailed("m/a.ts"));
   expect(screen.queryByRole("button", { name: copy.dismissFailure })).toBeNull();
-  // What Retry reads and clears is proven by u7678c_one_files_notice_leaves_the_other_sections_alone.
   expect(within(pane).getAllByRole("button", { name: copy.retry })).toHaveLength(1);
 });

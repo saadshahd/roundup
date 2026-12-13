@@ -9,7 +9,6 @@ import { notesFor } from "./notes";
 import { NoteRecovery } from "./NoteBatch";
 import "./styles.css";
 
-/** U2539b, U7671a: the bottom bar's note recovery, and the leader chord that opens the Changes view; no changed-file list of its own. */
 export const WorktreeControl = (props: { compact?: boolean | undefined }) => {
   const { rail, app, project, drafts, owned, hasView, hideView, showView } = useConnectedProject();
   const notes = notesFor(app, project.path, drafts);
@@ -20,7 +19,6 @@ export const WorktreeControl = (props: { compact?: boolean | undefined }) => {
   const recoveryOpen = () => hasView("notes");
   const setRecoveryOpen = (open: boolean) => { if (open) showView("notes"); else hideView("notes"); };
 
-  // Offered only where the Changes view renders and the Rail icon shows: an Agent that owns files.
   registerKeys({ kind: "leader" }, [{ action: LEADER["leader.changes"], capture: () => ({ available: () => {
     const id = rail.selected();
 

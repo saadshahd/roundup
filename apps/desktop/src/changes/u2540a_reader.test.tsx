@@ -15,17 +15,14 @@ import { copy as readerCopy } from "./copy";
 import { notices } from "../testing/notices";
 import { ToastHost } from "../testing/toastHost";
 
-// ESM exports are non-configurable: spy mode records the scenario's library calls while executing the real implementation.
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("@pierre/diffs", { spy: true });
 
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("diff", { spy: true });
 
-// A draw the test ended under cleans its view up one task later (renderedApart); the mocks clear after that, so the next test counts only its own calls.
 afterEach(async () => { cleanup(); await yielded(); vi.clearAllMocks(); vi.restoreAllMocks(); localStorage.clear(); });
 
-/** One file in the list: its module opens on it alone, so the reader's counters below count that file. */
 const openOne = () => openDiff("/p", undefined, () => ({ files: [{ path: "src/a.ts", status: "modified", line: 12, counts: null, blob: null }] }));
 
 const rendered = () => vi.mocked(VirtualizedFileDiff.prototype.render).mock.calls.filter(([input]) => input?.fileDiff);
@@ -35,7 +32,6 @@ it("u5646a_equal_replies_keep_render_and_selection", async () => {
   await waitFor(() => expect(rendered()).toHaveLength(1));
   const drawn = { patches: vi.mocked(createTwoFilesPatch).mock.calls.length, views: vi.mocked(VirtualizedFileDiff).mock.calls.length, files: vi.mocked(processFile).mock.calls.length };
   const click = vi.mocked(VirtualizedFileDiff).mock.calls.at(-1)![0]!.onLineNumberClick!;
-  // Pierre supplies this public callback when the user selects line numbers.
   const line = (lineNumber: number, shiftKey = false) => click({ type: "diff-line", lineType: "change-deletion", lineElement: document.createElement("div"), numberElement: document.createElement("span"), numberColumn: true, lineNumber, annotationSide: "deletions", event: new PointerEvent("click", { shiftKey }) });
   line(1);
   flush();
@@ -52,7 +48,6 @@ it("u5646a_equal_replies_keep_render_and_selection", async () => {
   expect(rendered()).toHaveLength(1);
   expect(document.activeElement).toBe(add);
   startNote();
-  // waitFor saw the view's first render call; its note form draws once the view finishes drawing, a task later.
   expect((await screen.findByRole("tab", { name: "Old" })).getAttribute("aria-selected")).toBe("true");
   expect(screen.getByRole("spinbutton", { name: "Start line" })).toHaveProperty("value", "1");
   expect(screen.getByRole("spinbutton", { name: "End line" })).toHaveProperty("value", "2");
@@ -108,7 +103,6 @@ it.each([{ id: "plain", path: "src/a.ts" }, { id: "a", path: "src/deep/b.ts" }])
   await waitFor(() => expect(rendered()).toHaveLength(2));
   expect(app.calls.filter(call => call.method === "agent.compareFile").at(-1)?.params).toMatchObject(target);
   finish({ ...COMPARISON, new: { kind: "text", revision: "stale", text: "stale\n" } });
-  // reply() unwraps its awaited RPC before DiffReader's .then runs.
   await Promise.resolve();
   await Promise.resolve();
   expect(rendered()).toHaveLength(2);

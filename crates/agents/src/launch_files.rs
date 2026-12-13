@@ -15,7 +15,6 @@ pub(crate) fn replace_file(path: &Path, value: &Value) -> std::io::Result<()> {
     replace_bytes(path, &serde_json::to_vec_pretty(value)?)
 }
 
-/// [`replace_file`] for text.
 pub(crate) fn replace_text(path: &Path, text: &str) -> std::io::Result<()> {
     replace_bytes(path, text.as_bytes())
 }
@@ -81,7 +80,6 @@ pub(crate) fn resolve(
     })
 }
 
-/// A43: `rup`'s folder first, then the `PATH` the Daemon has.
 pub(crate) fn path_with(rup_dir: &Path, current: Option<OsString>) -> String {
     let mut path = rup_dir.as_os_str().to_owned();
     if let Some(next) = current.filter(|next| !next.is_empty()) {

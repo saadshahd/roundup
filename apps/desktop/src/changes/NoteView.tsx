@@ -5,16 +5,12 @@ import { copy } from "./copy";
 import { filesOf, isItem } from "./notes";
 import type { LineNote, Note, Notes } from "./notes";
 
-/** U7677b: a note over this many lines folds behind Show all. */
 const FOLD = 6;
 
-/** What a saved note says of itself beside its range. */
 export type NoteStatus = "unsent" | "sending" | "unknown" | "failed" | "waiting" | "sent" | "outdated";
 
-/** U7956a: an accepted note reads Waiting until its Message lands; a note kept before the Message was recorded reads Sent. */
 export const acceptedAs = (note: Pick<Note, "message" | "landed">): "waiting" | "sent" => note.message !== undefined && note.landed === undefined ? "waiting" : "sent";
 
-/** A note's state: its store state while unsent, else Waiting or Sent, or Outdated once its target moved (U7677e, U7691c, U7956a). */
 export const statusOf = (notes: Notes, id: string, note: Note, outdated: () => boolean): NoteStatus => note.sent === undefined ? notes.noteState(id, note) : outdated() ? "outdated" : acceptedAs(note);
 
 const statusWords: Partial<Record<NoteStatus, string>> = {
@@ -29,10 +25,8 @@ export const words = (status: NoteStatus, note: Pick<Note, "sent" | "landed">) =
 
 export const range = (note: LineNote) => note.start === note.end ? (note.side === "old" ? copy.oldLine(note.start) : copy.newLine(note.start)) : note.side === "old" ? copy.oldLines(note.start, note.end) : copy.newLines(note.start, note.end);
 
-/** What a note's meta line names first: its lines, or for an item note its kind and file count (U7691b). */
 export const where = (note: Note) => isItem(note) ? copy.itemMeta(note.item.kind, filesOf(note.item).length) : range(note);
 
-/** U7677b, U7677c: a saved note: its body, one meta line, and Edit and Remove only on hover or focus. */
 export const NoteView = (props: { note: Note; status: NoteStatus; edit: () => void; remove: () => void }) => {
   const [hovered, setHovered] = createSignal(false);
   const [focused, setFocused] = createSignal(false);

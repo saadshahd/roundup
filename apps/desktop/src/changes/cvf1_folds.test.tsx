@@ -7,7 +7,6 @@ import { counted, landed, moduleKeys, moduleRow, openPaths, press, region, setUp
 
 setUpView();
 
-// CVF1a, CVF1b, CVF1c: no Viewed, a name line on every file, the folds kept, a changed folded file's dot.
 
 const f = (path: string, blob = "one"): ChangedFile => ({ ...counted(path, 2, 1), blob: `${path}@${blob}` });
 

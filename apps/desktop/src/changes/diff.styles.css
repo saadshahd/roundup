@@ -1,4 +1,3 @@
-/* U8035: the diff's colours are Shiki's github-light or github-dark-default, as the App's theme is; only type and spacing come from App Tokens. */
 :host {
   --diffs-font-family: var(--font-mono);
   --diffs-header-font-family: var(--font-ui);
@@ -10,24 +9,18 @@
 }
 .diff-note { margin: 0; padding: var(--space-2); color: var(--text); background: var(--sunken); font: var(--text-small) var(--font-ui); white-space: pre-wrap; overflow-wrap: anywhere; }
 
-/* U7677a: a noted line keeps a 2 px accent bar and a faint tint, drawn from the marker the reader stamps; the focused note's bar turns full accent. No border. */
 [data-line][data-noted] { background-image: var(--note-bar-layer), var(--note-tint-layer); background-size: var(--note-bar-width) 100%, auto; background-position: left top; background-repeat: no-repeat; }
 [data-line][data-noted][data-focused] { background-image: var(--note-bar-focused-layer), var(--note-tint-layer); }
-/* U7685a, U7704a: a spotted line keeps a bar on its right edge in the grey of the counts, drawn from the marker the reader stamps; a noted line keeps its bar on the left too. No border. */
 [data-line][data-spot] { --spot-bar-layer: linear-gradient(var(--grey), var(--grey)); background-image: var(--spot-bar-layer); background-size: var(--note-bar-width) 100%; background-position: right top; background-repeat: no-repeat; }
 [data-line][data-spot][data-noted] { background-image: var(--note-bar-layer), var(--note-tint-layer), var(--spot-bar-layer); background-size: var(--note-bar-width) 100%, auto, var(--note-bar-width) 100%; background-position: left top, left top, right top; }
 [data-line][data-spot][data-noted][data-focused] { background-image: var(--note-bar-focused-layer), var(--note-tint-layer), var(--spot-bar-layer); }
 :focus { outline: none; }
 
-/* U7678c: a hunk's function sits beside its fold's count, in the count's ink, and gives way before the count does. */
 [data-unmodified-lines] { flex: none; }
 [data-hunk-function] { flex: 1 1 0; min-width: 0; margin-inline-start: var(--space-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* The App's chrome is non-selectable; diff text must opt into native selection. */
 [data-line] { user-select: text; }
 
-/* U8035: a plain file drops the sign but keeps its column, so the note button never covers the first character. */
 pre:not([data-indicators]) [data-line] { padding-inline-start: 2ch; }
 
-/* U7676a: the gutter + is Pierre's own button; only its look is ours. */
 [data-utility-button] { color: var(--text); cursor: pointer; }

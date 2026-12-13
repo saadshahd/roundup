@@ -4,7 +4,6 @@ import type { Done } from "./callPaths";
 import { entriesOf } from "./symbols";
 import { counted } from "./viewHarness";
 
-// U7695a: a name read from the server's symbols.
 
 const PATH = "apps/a/src/run.ts";
 
@@ -24,7 +23,6 @@ it("u7695a_a_name_drops_anonymous_segments_and_a_top_level_hunk_has_no_entry", (
     symbol("", "Alias", "enumMember", 30, 31),
   ])], [counted(PATH, 1, 1)]);
 
-  // The callbacks of `run`, whatever their kind, are one entry, spanning all; a name with nothing named in it has none.
   expect(entries.map(({ name, kind, span }) => ({ name, kind, span }))).toEqual([
     { name: "run", kind: "function", span: { start: 3, end: 14 } },
     { name: "Reader.form", kind: "property", span: { start: 12, end: 12 } },

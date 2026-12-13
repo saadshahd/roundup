@@ -8,7 +8,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import { VirtualizedFileDiff } from "@pierre/diffs";
 import { storageIdle } from "../state/storage";
 
-// ESM exports are non-configurable: spy mode records the scenario's library calls while executing the real implementation.
 // eslint-disable-next-line anti-slop/no-module-mocking
 vi.mock("@pierre/diffs", { spy: true });
 
@@ -26,7 +25,6 @@ const diffContent = () => present(document.querySelector(".diff-content"));
 
 const batch = () => present(noteList());
 
-/** The lines Pierre marks as selected, as "<type>:<number>". */
 const selectedLines = () => [...diffContent().querySelector("diffs-container")?.shadowRoot?.querySelectorAll("[data-line][data-selected-line]") ?? []].map(line => `${line.getAttribute("data-line-type")}:${line.getAttribute("data-line")}`);
 
 const firstNote = (app: Parameters<typeof notesFor>[0]) => present(notesFor(app, "/p").list("a")[0]);
@@ -146,7 +144,6 @@ it("u7676c_a_stored_note_leaves_no_text_in_the_next_field", async () => {
   fireEvent.input(field(), { target: { value: "half" } });
   const typing = field();
   fireEvent.click(form().getByRole("button", { name: "Save" }));
-  // A native select event can land between the Save click and the close; it must not write the draft back.
   fireEvent.select(typing);
   await waitFor(() => expect(screen.queryByRole("form", { name: copy.lineNote })).toBeNull());
   await storageIdle();
@@ -293,7 +290,6 @@ it("u7676d_remove_offers_undo_for_five_seconds", async () => {
   fireEvent.click(screen.getByRole("button", { name: copy.removeNote(1) }));
   await vi.advanceTimersByTimeAsync(10);
   expect(notesFor(app, "/p").list("a")).toEqual([]);
-  // The first removal is 3 s old and the second fresh: Undo brings back the latest.
   fireEvent.click(screen.getByRole("button", { name: copy.undo }));
   await vi.advanceTimersByTimeAsync(10);
   expect(notesFor(app, "/p").list("a").map(note => note.text)).toEqual(["two"]);

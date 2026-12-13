@@ -21,7 +21,6 @@ const FILES: ChangedFiles = {
   ],
 };
 
-/** Mounts the bottom bar's Worktree control for selected Agent `a` (with a Worktree) and `plain` (without) over the fake App. */
 export const mountControl = async (changed: () => ChangedFiles | Promise<ChangedFiles> = () => FILES, project = "/p", drafts?: ConnectedProject["drafts"]) => {
   const app = createFakeApp();
 
@@ -35,7 +34,6 @@ export const mountControl = async (changed: () => ChangedFiles | Promise<Changed
   await connected.rail.settled();
 
   connected.rail.select("a");
-  // The rail icon's `watch` starts this read in the App; no icon mounts here.
   void connected.owned.refresh("a");
 
   const view = render(() => {

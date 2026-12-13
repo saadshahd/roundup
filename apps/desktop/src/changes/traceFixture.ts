@@ -8,7 +8,6 @@ import type { LanguageRow } from "@contracts/agent/LanguageRow";
 import type { Done } from "./callPaths";
 import { comparison, counted, text } from "./viewHarness";
 
-// U7683: the flow fixture: two entries of run.ts that both call load, a type no flow holds, a Rust file, a README and a lockfile.
 
 const symbol = (path: string, name: string, start: number, end: number, kind = "function", callable = true): ChangedSymbol => ({ key: `${path}##${name}#${kind}`, name, kind, path, old: { start, end }, new: { start, end }, status: "changed", callable });
 
@@ -36,14 +35,12 @@ const LOG: Call = { key: "apps/a/src/log.ts##log#function", name: "log", kind: "
 
 const done = (symbols: ChangedSymbol[], calls: Done["calls"], flows: FlowNode[]): Done => ({ state: "done", symbols, calls, flows: flows.map(tree => ({ entry: tree.key, tree, capped: false })), capped: false, oldSideResolvedThroughNewDependencies: false });
 
-/** `run` calls `load`, a removed `legacy` and an unchanged `log`; `other` calls `load`, which three functions call. */
 export const TYPESCRIPT = done([RUN, OTHER, LOAD, ALIAS], [
   { key: RUN.key, outgoing: [call(LOAD), LEGACY, LOG], incoming: [], incoming_unchanged: 0 },
   { key: OTHER.key, outgoing: [call(LOAD)], incoming: [], incoming_unchanged: 0 },
   { key: LOAD.key, outgoing: [], incoming: [call(RUN), call(OTHER)], incoming_unchanged: 1 },
 ], [node(RUN, [node(LOAD)]), node(OTHER, [node(LOAD)])]);
 
-/** Only the type changed: no function is an entry point. */
 export const TYPES_ONLY = done([ALIAS], [], []);
 
 export const RUST = done([SHOUT], [{ key: SHOUT.key, outgoing: [], incoming: [], incoming_unchanged: 0 }], [node(SHOUT)]);
@@ -52,10 +49,8 @@ const found = (language: string, files: number): LanguageRow => ({ language, fil
 
 export const LOOKUP: CallPaths = { languages: [found("typescript", 4), found("rust", 1), { language: "python", files: 2, server: { found: false, cause: { kind: "notInstalled", detail: "none" } } }] };
 
-/** The fake Daemon's answers: the lookup, then each language's trace. */
 export const answers = (rust: CallPaths = RUST) => ({ language }: { language?: string | undefined }): CallPaths => language === "typescript" ? TYPESCRIPT : language === "rust" ? rust : LOOKUP;
 
 const numbered = (change: (line: number) => string) => Array.from({ length: 25 }, (_, index) => change(index + 1)).join("\n") + "\n";
 
-/** Line 2 of every file changed, and line 20 of run.ts: `run`'s and `other`'s; `lines` names others. */
 export const flowComparison = (path: string, lines: readonly number[] = path === RUN.path ? [2, 20] : [2]): FileComparison => comparison(path, { old: text("old", numbered(line => `line ${line}`)), new: text("new", numbered(line => lines.includes(line) ? `line ${line} new` : `line ${line}`)) });

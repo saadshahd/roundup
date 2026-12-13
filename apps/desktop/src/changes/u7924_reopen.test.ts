@@ -14,12 +14,10 @@ const file = (path: string): ChangedFile => ({ path, status: "modified", line: 1
 
 const text = (revision: string, body: string) => ({ kind: "text", revision, text: body }) as const;
 
-// Lines 6 and 22 change in every file: the first sits in the first function of a file, the second in the second.
 const body = (tag: string) => Array.from({ length: 30 }, (_, n) => "  const value" + n + " = " + n + (n === 5 || n === 21 ? tag : "") + ";").join("\n") + "\n";
 
 const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", status: "modified", old: text("o", body("")), new: text("n", body(" + 1")) };
 
-// The 14-module fixture of U7679f, and the files the flows below name.
 const FOURTEEN = Array.from({ length: 14 }, (_, n) => file("crates/module-" + String(n + 1).padStart(2, "0") + "/src/lib.rs"));
 
 const FLOW_FILES = ["apps/a/src/run.ts", "apps/a/src/load.ts", "apps/a/src/types.ts", "docs/README.md", "pnpm-lock.yaml"].map(file);
@@ -65,7 +63,6 @@ const OPENS = 10;
 
 const ROUND_TRIP = 2000;
 
-// U7924a: one page, one session; each open's number is in the failure.
 const reopen = async (mode: "done" | "slow") => {
   const server = await appServer();
   const session = "changes-reopen-" + process.pid + "-" + mode;
@@ -142,7 +139,6 @@ const reopen = async (mode: "done" | "slow") => {
   }
 };
 
-// U7924a: the Changes view reopens ten times in one page, with call paths ready and unanswered.
 it("u7924a_the_changes_view_reopens_ten_times_in_one_page_and_the_page_keeps_answering", async () => {
   await reopen("done");
   await reopen("slow");

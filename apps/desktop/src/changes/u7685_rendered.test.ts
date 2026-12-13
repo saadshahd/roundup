@@ -18,24 +18,20 @@ const file = (path: string): ChangedFile => ({ path, status: "modified", line: 1
 
 const text = (revision: string, body: string) => ({ kind: "text", revision, text: body }) as const;
 
-// Lines 6 and 22 change in every file; a repeat covers lines 6 to 8.
 const body = (tag: string) => Array.from({ length: 30 }, (_, n) => "  const value" + n + " = " + n + (n === 5 || n === 21 ? tag : "") + ";").join("\n") + "\n";
 
 const COMPARISON: FileComparison = { base: "base", oldPath: "", newPath: "", status: "modified", old: text("o", body("")), new: text("n", body(" + 1")) };
 
-// The 14-module fixture of U7679f.
 const path = (n: number) => "crates/module-" + String(n).padStart(2, "0") + "/src/lib.rs";
 
 const FILES = Array.from({ length: 14 }, (_, n) => file(path(n + 1)));
 
-// Modules 1 to 3 repeat lines of the module after them, so the open module is marked and three rows count.
 const HITS = [1, 2, 3].map(n => ({ source: { kind: "repeats" }, path: path(n), start: 6, end: 8, other: { path: path(n + 1), start: 12, end: 14 }, stale: false }));
 
 const said = (words: string) => "document.querySelector('.changes-view')?.textContent.includes(" + JSON.stringify(words) + ")";
 
 const MARKED = "!!document.querySelector('diffs-container')?.shadowRoot?.querySelector('[data-line][data-spot]') && !!document.querySelector('.repeat-mark button')";
 
-// U7685h: `just capture U7685h` writes each state at 1512 by 950, dark, over the U26 harness; the design critic judges layout and looks.
 it("u7685h_the_repeats_are_captured_for_the_critic", async () => {
   const directory = captureDir("U7685h");
 
@@ -58,7 +54,6 @@ it("u7685h_the_repeats_are_captured_for_the_critic", async () => {
 
   const until = (expression: string) => browser("wait", "--fn", expression);
 
-  /** The Daemon answers with the listing of the Tree target, each file's comparison and the scan: "done", "slow" (never answers) or "failed". */
   const serve = (mode: "done" | "slow" | "failed") => {
     const groups = [{ repo: "/p/transform-education", checkout: "/p/transform-education", branch: "main", base: "main", files: FILES }];
 
@@ -91,7 +86,6 @@ it("u7685h_the_repeats_are_captured_for_the_critic", async () => {
     shots.push({ name: state, checks });
   };
 
-  /** The Changes view over the Tree target: the Daemon answers first, then the icon opens the view. */
   const opened = async (mode: "done" | "slow" | "failed") => {
     await serve(mode);
     await until("!!document.querySelector('.changes-icon')");
@@ -107,7 +101,6 @@ it("u7685h_the_repeats_are_captured_for_the_critic", async () => {
   ];
 
   try {
-    // Each state is a session of its own: a page that opened the view four times stops answering.
     for (const state of states) {
       session = "changes-repeats-" + process.pid + "-" + state.name;
       await browser("open", new URL("/src/changes/u2540.html", server.resolvedUrls.local[0] ?? "").href);
