@@ -231,7 +231,7 @@ pub(crate) mod tests {
         let mut lookups = 0;
         for _ in 0..1000 {
             let before = GETS.with(Cell::get);
-            terminals.shared.type_into(slot, number, b"R");
+            terminals.shared.type_into(slot, number, b"R".to_vec());
             lookups += GETS.with(Cell::get) - before;
             assert_eq!(typed(&mut queue), b"R", "the reply reaches terminal {id}");
         }
@@ -274,7 +274,7 @@ pub(crate) mod tests {
         assert!(terminals.running_at(&old, stale).is_err());
         terminals
             .shared
-            .type_into(stale, old_number, b"STALE");
+            .type_into(stale, old_number, b"STALE".to_vec());
         assert!(
             typed(&mut new_queue).is_empty(),
             "the stale reply reached the newcomer"
@@ -282,7 +282,7 @@ pub(crate) mod tests {
         assert!(typed(&mut old_queue).is_empty());
         terminals
             .shared
-            .type_into(live_slot, new_number, b"fresh");
+            .type_into(live_slot, new_number, b"fresh".to_vec());
         assert_eq!(typed(&mut new_queue), b"fresh");
         assert!(terminals.screen_at(&new, live_slot).is_ok());
     }
