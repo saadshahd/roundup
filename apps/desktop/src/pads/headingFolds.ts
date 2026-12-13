@@ -40,7 +40,6 @@ const walkFoldMarks = (view: EditorView, event: KeyboardEvent): boolean => {
   return true;
 };
 
-/** U5575a: decorations hide section blocks; native details owns disclosure interaction. */
 type FoldChange = { pos: number; folded: boolean };
 
 const remapFolds = (tr: Transaction, previous: Set<number>): Set<number> | undefined => {
@@ -75,6 +74,7 @@ const applyChange = (folds: Set<number>, change: FoldChange | undefined): Set<nu
   return next;
 };
 
+/** U5575a: decorations hide section blocks; native details owns disclosure interaction. */
 export const headingFolds = () => {
   const key = new PluginKey<Set<number>>("pad-heading-folds");
 
