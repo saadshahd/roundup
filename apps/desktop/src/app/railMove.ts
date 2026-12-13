@@ -30,7 +30,7 @@ export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: 
     try {
       if (root === undefined) throw error;
 
-      await to.rpc("rail.remove", whole ? { id: root, scope: "all" } : { id: root });
+      await applied(() => to.rpc("rail.remove", whole ? { id: root, scope: "all" } : { id: root }));
     } catch {
       throw new RpcError(-32602, copy.movedTwice(names.item, names.from, names.to));
     }
