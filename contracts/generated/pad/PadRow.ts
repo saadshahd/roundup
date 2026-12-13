@@ -13,5 +13,5 @@ export type PadRow = {
 	visibility: agent$RailVisibility.RailVisibility,
 	creator: Actor.Actor,
 	need?: pad$PadNeed.PadNeed,
-	kept: boolean,
+	kept?: boolean,
 };

@@ -41,6 +41,7 @@ import { shelfScope } from "../shelf/scope";
 import { ScopeAction } from "../shelf/ScopeAction";
 import { createDraftField } from "../state/draftField";
 import { usePadList } from "./padList";
+import { createPadCleared } from "./padCleared";
 import { usePadRead } from "./padRead";
 import { createRowReveal } from "../ui/rowReveal";
 
@@ -159,6 +160,7 @@ export const Pads = () => {
   const others = createMemo(() => shown().filter(pad => !pad.need).toSorted((a, b) => b.updated_at - a.updated_at));
   const homeName = (pad: PadRow) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === pad.home)?.name ?? connected.project.name;
   const search = createPadSearch(others, homeName);
+  const cleared = createPadCleared(connected, list);
   const walked = () => search.searching() ? search.found() : [];
 
   const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview", incarnation => document.querySelector<HTMLButtonElement>(`.pads-tab [data-incarnation="${CSS.escape(incarnation)}"] .pad-name`));
@@ -239,6 +241,13 @@ export const Pads = () => {
         <EmptyState art="reading-side" {...{ title: copy.noPadsYet }} line={copy.emptyPadsLine} action={<button type="button" data-button="primary" onClick={() => openField()}>{copy.addPadWord}</button>} />
       </Show>
       <ForYou needing={needing} homeName={homeName} open={pad => openPad(pad, "pointer")} />
+      <For each={cleared.lines()} keyed={clear => `${clear.workstream}:${clear.at}`}>{clear => (
+        <p class="pads-cleared" data-pads-cleared={clear().workstream}>
+          <span>{copy.clearedLine(clear().pads.length, connected.rail.nodes.find(node => node.id === clear().workstream)?.name ?? connected.project.name, clear().kept)}</span>
+          <Show when={cleared.unrestored(clear()) > 0}><span>{copy.notRestored(cleared.unrestored(clear()))}</span></Show>
+          <button type="button" data-button="quiet" onClick={() => void cleared.undo(clear())}>{copy.undo}</button>
+        </p>
+      )}</For>
       <OtherPads
         search={search}
         count={others().length}

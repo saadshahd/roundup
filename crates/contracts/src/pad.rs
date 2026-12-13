@@ -40,6 +40,7 @@ pub struct Pad {
     pub need: Option<PadNeed>,
     /// PA9: the user or an Agent keeps the Pad, so a settled Workstream's clear leaves it.
     #[serde(default)]
+    #[specta(optional, type = bool)]
     pub kept: bool,
 }
 
@@ -92,6 +93,7 @@ pub struct PadRow {
     #[specta(optional, type = PadNeed)]
     pub need: Option<PadNeed>,
     #[serde(default)]
+    #[specta(optional, type = bool)]
     pub kept: bool,
 }
 

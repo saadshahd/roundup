@@ -1,0 +1,33 @@
+import { Show } from "solid-js";
+import { failureOf } from "../app/failureOf";
+import { Icon } from "../ink/Icon";
+import { useConnectedProject } from "../state/connectedProject";
+import { IconButton } from "../ui/IconButton";
+import { copy } from "./copy";
+import { usePadList } from "./padList";
+
+/** PA9: under the Pad's text, whether it stays when its Workstream settles. */
+export const PadKeep = (props: { name: string; home: string | null; kept: boolean; onFailure: (message: string) => void }) => {
+  const connected = useConnectedProject();
+  const list = usePadList();
+  const kept = () => list.pads().find(pad => pad.name === props.name)?.kept ?? props.kept;
+  const workstream = () => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === props.home)?.name ?? connected.project.name;
+
+  const set = async (value: boolean) => {
+    const message = await failureOf(async () => { await connected.app.rpc("pad.keep", { name: props.name, kept: value }); });
+
+    if (message !== null) props.onFailure(copy.failed(value ? copy.keep : copy.unkeep, message));
+  };
+
+  return (
+    <div class="pad-keep">
+      <Show when={kept()} fallback={<>
+        <button type="button" data-button="quiet" onClick={() => void set(true)}>{copy.keep}</button>
+        <span class="pad-keep-line">{props.home === null ? copy.leavesUnopened : copy.leavesWhenSettles(workstream())}</span>
+      </>}>
+        <span class="pad-keep-line">{copy.kept}</span>
+        <IconButton aria-label={copy.unkeep} onClick={() => void set(false)}><Icon name="x" /></IconButton>
+      </Show>
+    </div>
+  );
+};

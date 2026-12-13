@@ -41,6 +41,7 @@ import { wholeWord } from "./nameLine";
 
 import type { PadEditorHandle } from "./PadRichEditor";
 import { PadNotes } from "./PadNotes";
+import { PadKeep } from "./PadKeep";
 import "./styles.css";
 
 const PadRichEditor = lazyOnIdle("pad.editor", () => import("./PadRichEditor").then(module => module.default));
@@ -520,6 +521,7 @@ const PadBody = (props: {
           }}
         />
       </Loading></Show></PadChangesView>
+      <Show when={!deleted()}><PadKeep name={name} home={props.initial.home} kept={props.initial.kept ?? false} onFailure={message => actionFailure.show(message)} /></Show>
       <PadNotes name={name} revision={() => originalRevision} selection={selected} restoreFocus={() => editor?.focus()} />
     </div>
   );
