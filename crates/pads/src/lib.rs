@@ -5,6 +5,7 @@ mod error;
 pub use error::Error;
 mod files;
 pub use deletion::{restore, retain};
+mod moving;
 mod name;
 mod operations;
 pub mod reference;

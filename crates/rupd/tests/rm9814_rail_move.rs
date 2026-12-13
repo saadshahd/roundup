@@ -377,3 +377,241 @@ async fn rm9814e_a_failed_move_leaves_the_source_and_the_target_as_they_were() {
         assert_eq!(worktrees(&b), kept);
     }
 }
+
+async fn call(run: &Run, method: &str, params: Value) -> Value {
+    run.user.request(method, params).await.unwrap()
+}
+
+async fn seed(run: &Run, door: &Value) -> Value {
+    let first = named(&tree(run).await, "first").unwrap()["id"].clone();
+    let key = call(run, "daemon.ping", Value::Null).await["projectKey"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    call(
+        run,
+        "agent.setOrder",
+        json!({"id": door["id"], "order": {"kind":"work","ask":"ship it","limits":[]}}),
+    )
+    .await;
+    let plan = call(
+        run,
+        "pad.create",
+        json!({"name":"plan","text":"# Plan\nship"}),
+    )
+    .await;
+    call(run, "pad.move", json!({"name":"plan","home":door["id"]})).await;
+    let homed = call(run, "todo.create", json!({"title":"homed"})).await;
+    call(
+        run,
+        "todo.move",
+        json!({"id":homed["id"],"home":door["id"]}),
+    )
+    .await;
+    call(
+        run,
+        "todo.comment",
+        json!({"id":homed["id"],"body":"remember"}),
+    )
+    .await;
+    call(
+        run,
+        "todo.addRef",
+        json!({"id":homed["id"],"url":format!("roundup://pad/plan?project={key}#Plan")}),
+    )
+    .await;
+    let owned = call(
+        run,
+        "todo.create",
+        json!({"title":"owned","owner":{"kind":"agent","id":first,"parent":null}}),
+    )
+    .await;
+    call(
+        run,
+        "todo.setBlockers",
+        json!({"id":homed["id"],"blockers":[owned["id"]]}),
+    )
+    .await;
+    json!({"plan": plan, "homed": homed, "owned": owned})
+}
+
+fn steady(mut nodes: Vec<Value>) -> Vec<Value> {
+    for node in &mut nodes {
+        node["inbox"] = Value::Null;
+    }
+    nodes
+}
+
+fn titled<'a>(list: &'a Value, title: &str) -> &'a Value {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .find(|todo| todo["title"] == title)
+        .unwrap_or_else(|| panic!("{title} in {list:#?}"))
+}
+
+#[tokio::test]
+async fn rm9814d_todos_pads_and_order_read_from_the_target_after_a_move() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    seed(&a, &door).await;
+
+    let moved = move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(moved["stays"], json!([]));
+
+    let in_b = tree(&b).await;
+    let team_b = named(&in_b, "team").unwrap();
+    let first_b = named(&in_b, "first").unwrap();
+    assert_eq!(team_b["work"]["ask"], "ship it");
+    let todos = call(&b, "todo.list", json!({})).await;
+    let homed = titled(&todos, "homed");
+    assert_eq!(homed["home"], team_b["id"]);
+    assert_eq!(titled(&todos, "owned")["owner"]["id"], first_b["id"]);
+    let comments = call(&b, "todo.comments", json!({"id": homed["id"]})).await;
+    assert_eq!(comments[0]["body"], "remember");
+    assert_eq!(homed["blockers"], json!([titled(&todos, "owned")["id"]]));
+    let pad = call(&b, "pad.read", json!({"name":"plan"})).await;
+    assert_eq!(pad["home"], team_b["id"]);
+    assert_eq!(pad["text"], "# Plan\nship");
+
+    for id in moved["todos"].as_array().unwrap() {
+        call(
+            &a,
+            "todo.delete",
+            json!({"operation":format!("moved-todo-{}", id["from"]),"ids":[id["from"]]}),
+        )
+        .await;
+    }
+    for pad in moved["pads"].as_array().unwrap() {
+        call(
+            &a,
+            "pad.delete",
+            json!({"name":pad["from"],"operation":format!("moved-pad-{}", pad["from"])}),
+        )
+        .await;
+    }
+    assert_eq!(call(&a, "todo.list", json!({})).await, json!([]));
+    assert_eq!(call(&a, "pad.list", json!({})).await, json!([]));
+}
+
+#[tokio::test]
+async fn rm9814d_a_shared_todo_stays_and_the_move_names_it() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    let other = named(&tree(&a).await, "child").unwrap().clone();
+    let key = call(&a, "daemon.ping", Value::Null).await["projectKey"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let shared = call(
+        &a,
+        "todo.create",
+        json!({"title":"shared","owner":{"kind":"agent","id":other["id"],"parent":null}}),
+    )
+    .await;
+    call(
+        &a,
+        "todo.move",
+        json!({"id":shared["id"],"home":door["id"]}),
+    )
+    .await;
+    call(&a, "pad.create", json!({"name":"kept","text":"x"})).await;
+    call(&a, "pad.move", json!({"name":"kept","home":door["id"]})).await;
+    let stayer = call(&a, "todo.create", json!({"title":"stayer"})).await;
+    call(
+        &a,
+        "todo.addRef",
+        json!({"id":stayer["id"],"url":format!("roundup://pad/kept?project={key}")}),
+    )
+    .await;
+
+    let moved = move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+
+    let stays = moved["stays"].as_array().unwrap();
+    assert_eq!(stays.len(), 2, "{stays:#?}");
+    assert_eq!(stays[0]["title"], "shared");
+    assert_eq!(stays[1]["title"], "kept");
+    assert!(
+        stays
+            .iter()
+            .all(|stay| stay["reason"].as_str().unwrap().ends_with('.'))
+    );
+    assert_eq!(call(&b, "todo.list", json!({})).await, json!([]));
+    assert_eq!(call(&b, "pad.list", json!({})).await, json!([]));
+}
+
+#[tokio::test]
+async fn rm9814d_reissued_ids_keep_every_reference() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    let sown = seed(&a, &door).await;
+    call(&b, "todo.create", json!({"title":"already here"})).await;
+    call(&b, "todo.create", json!({"title":"and here"})).await;
+    call(&b, "pad.create", json!({"name":"plan","text":"b's own"})).await;
+    let key = call(&a, "daemon.ping", Value::Null).await["projectKey"]
+        .as_str()
+        .unwrap()
+        .to_string();
+
+    let moved = move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+
+    let todos = call(&b, "todo.list", json!({})).await;
+    let homed = titled(&todos, "homed");
+    let owned = titled(&todos, "owned");
+    assert_ne!(homed["id"], sown["homed"]["id"]);
+    assert_eq!(homed["blockers"], json!([owned["id"]]));
+    assert_eq!(
+        call(&b, "pad.read", json!({"name":"plan"})).await["text"],
+        "b's own"
+    );
+    let pads = moved["pads"].as_array().unwrap();
+    assert_eq!(pads[0]["from"], "plan");
+    assert_ne!(pads[0]["to"], "plan");
+    let url = homed["refs"][0].as_str().unwrap();
+    assert!(url.contains(pads[0]["to"].as_str().unwrap()), "{url} {key}");
+    assert!(!url.contains(&key), "{url}");
+}
+
+#[tokio::test]
+async fn rm9814e_a_todo_or_pad_that_cannot_be_written_leaves_both_projects_as_they_were() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    seed(&a, &door).await;
+    call(&b, "todo.create", json!({"title":"already here"})).await;
+    let target = steady(tree(&b).await);
+    let todos = call(&b, "todo.list", json!({})).await;
+    let pads = call(&b, "pad.list", json!({})).await;
+    let source = steady(tree(&a).await);
+    let bundle = a
+        .user
+        .request("rail.moveToProject", json!({"id": door["id"]}))
+        .await
+        .unwrap();
+
+    let mut broken_todo = bundle.clone();
+    broken_todo["todos"][1]["todo"]["refs"] = json!(["https://example.com"]);
+    let mut broken_pad = bundle.clone();
+    broken_pad["pads"][0]["name"] = json!("../escape");
+    for broken in [broken_todo, broken_pad] {
+        assert!(
+            b.user
+                .request("rail.moveFromProject", broken)
+                .await
+                .is_err()
+        );
+        assert_eq!(steady(tree(&b).await), target);
+        assert_eq!(call(&b, "todo.list", json!({})).await, todos);
+        assert_eq!(call(&b, "pad.list", json!({})).await, pads);
+        assert_eq!(steady(tree(&a).await), source);
+    }
+}
