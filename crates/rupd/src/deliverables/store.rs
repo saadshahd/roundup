@@ -91,6 +91,13 @@ pub(super) fn removed_with_files_in(db: &Connection) -> Result<Vec<String>> {
         .collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
+pub(super) fn left_with_pad_in(db: &Connection) -> Result<Vec<String>> {
+    let mut stmt = db.prepare("SELECT id FROM deliverables WHERE left_with_pad IS NOT NULL")?;
+    Ok(stmt
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?)
+}
+
 fn decode(record: &str) -> Result<Deliverable> {
     Ok(serde_json::from_str(record)?)
 }

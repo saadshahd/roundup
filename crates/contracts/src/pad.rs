@@ -157,7 +157,7 @@ pub struct ClearedPad {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct SettleClear {
-    pub workstream: String,
+    pub workstream: Option<String>,
     #[specta(type = specta_typescript::Number)]
     pub at: i64,
     pub kept: u32,

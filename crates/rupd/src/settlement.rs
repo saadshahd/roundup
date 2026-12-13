@@ -6,7 +6,7 @@ use parking_lot::Mutex;
 use std::collections::HashSet;
 use std::path::Path;
 
-use contracts::agent::NodeKind;
+use contracts::agent::{EndedBy, NodeKind};
 use contracts::message::Message;
 use contracts::{Actor, Kind};
 use messages::digest::{DigestNode, DigestState};
@@ -136,6 +136,12 @@ pub(crate) async fn settle_all(
     settle_doors(reader, messages, store, state, &doors).await
 }
 
+fn stopped_by_door(agents: &agents::Agents, id: &str) -> Result<bool, rpc::RpcError> {
+    Ok(agents
+        .run_end(id)?
+        .is_some_and(|end| end.ended_by == EndedBy::UserStop))
+}
+
 /// RC8901h: settle only `doors`, checking open Jobs and pending Messages only for a Door whose
 /// children are finished and at rest.
 pub(crate) async fn settle_doors(
@@ -230,7 +236,15 @@ pub(crate) async fn settle_doors(
                     .map(|report| report.attempt)
                     .collect())
             }) {
-                Ok(true) => jobs.push(child.name.clone()),
+                Ok(true) => match stopped_by_door(agents, &child.id) {
+                    Ok(false) => jobs.push(child.name.clone()),
+                    Ok(true) => {}
+                    Err(err) => {
+                        log::warn!("settlement could not read how {} ended: {err}", child.id);
+                        open_err = true;
+                        break;
+                    }
+                },
                 Ok(false) => {}
                 Err(err) => {
                     log::warn!("settlement could not read open Jobs: {err}");

@@ -357,6 +357,7 @@ impl Terminals {
                 },
             )
             .with(slots::Slot::RUNNING);
+        self.shared.mark_stopping(slot, false);
         let input_clock = Arc::clone(&self.shared.clock);
         tokio::spawn(stream::type_queued(number, queued, writer, input_clock));
         let shared = Arc::clone(&self.shared);
@@ -394,7 +395,7 @@ impl Terminals {
             if let Ok(mut ends) = shared.program_ends.locked("terminal program ends lock") {
                 slots::put(&mut ends, number, None);
             }
-            shared.mark_stopping(number, false);
+            shared.mark_stopping(slot, false);
             if let Some(hold) = exit_hold {
                 let _ = tokio::task::spawn_blocking(move || hold()).await;
             }
