@@ -59,7 +59,7 @@ it("sh38_remove_sends_share_remove_for_that_guest", async () => {
   const { app } = await mountSharing("ws4");
 
   await chooseAction(app, "Audit", "Share…");
-  fireEvent.click(await screen.findByRole("button", { name: "Remove" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Remove @alex" }));
   await waitFor(() => expect(railCallsTo(app, "share.remove")).toEqual([{ workstream: "ws4", login: "alex" }]));
 });
 

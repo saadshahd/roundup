@@ -11,8 +11,6 @@ import "./KnockSheet.css";
 
 const started = new Map<string, ShareLink>();
 
-const dateOf = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeStyle: "short" });
-
 export const ShareSheet = (props: { workstream: string; onClose: () => void; finalFocus: () => HTMLElement | null }) => {
   const { app } = useConnectedProject();
   const [open, setOpen] = createSignal(true);
@@ -21,6 +19,10 @@ export const ShareSheet = (props: { workstream: string; onClose: () => void; fin
   const [failure, setFailure] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [closed, setClosed] = createSignal(false);
+
+  let content: HTMLElement | undefined;
+  const [removing, setRemoving] = createSignal<string | null>(null);
+  const focusDone = () => queueMicrotask(() => content?.querySelector<HTMLElement>(".app-dialog-actions button:last-child")?.focus());
 
   const close = () => {
     setOpen(false);
@@ -56,22 +58,30 @@ export const ShareSheet = (props: { workstream: string; onClose: () => void; fin
       setClosed(true);
     });
     setBusy(false);
+    focusDone();
   };
 
-  const remove = (workstream: string, login: string) => guard(async () => {
-    await app.rpc("share.remove", { workstream, login });
-    setPeople(list => list.filter(knock => knock.login !== login));
-  });
+  const remove = async (workstream: string, login: string) => {
+    if (removing() !== null) return;
+
+    setRemoving(login);
+    await guard(async () => {
+      await app.rpc("share.remove", { workstream, login });
+      setPeople(list => list.filter(knock => knock.login !== login));
+    });
+    setRemoving(null);
+    focusDone();
+  };
 
   return <Dialog.Root finalFocusEl={props.finalFocus} open={open()} onOpenChange={({ open }) => { if (!open) close(); }}>
-    <Dialog.Content class="app-dialog-form knock-sheet">
+    <Dialog.Content ref={el => { content = el; }} class="app-dialog-form knock-sheet">
       <Dialog.Title>{copy.shareTitle}</Dialog.Title>
       <Show when={link()}>{shared => <Show when={!closed()} fallback={<Dialog.Description>{copy.linkClosed}</Dialog.Description>}>
-        <Dialog.Description class="knock-sheet-key"><input class="field-frame knock-sheet-link" readonly aria-label={copy.shareLink} value={shared().address} />{copy.takesKnocksUntil(dateOf.format(shared().expires_at))}</Dialog.Description>
+        <Dialog.Description class="knock-sheet-key"><input class="field-frame knock-sheet-link" readonly aria-label={copy.shareLink} value={shared().address} />{copy.takesKnocksUntil(copy.dateOf.format(shared().expires_at))}</Dialog.Description>
         <Show when={people().length > 0}>
           <ul class="knock-sheet-people" aria-label={copy.people}><For each={people()}>{knock => <li>
             <span>{copy.writer(knock.login ?? "")}</span>
-            <BusyButton kind="quiet" type="button" busy={false} busyLabel={copy.remove} onClick={() => void remove(shared().workstream, knock.login ?? "")}>{copy.remove}</BusyButton>
+            <BusyButton kind="quiet" type="button" busy={removing() === knock.login} busyLabel={copy.remove} aria-label={copy.removePerson(knock.login ?? "")} onClick={() => void remove(shared().workstream, knock.login ?? "")}>{copy.remove}</BusyButton>
           </li>}</For></ul>
         </Show>
       </Show>}</Show>
