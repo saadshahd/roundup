@@ -321,10 +321,13 @@ impl Terminals {
             recorder,
         });
         let (sender, events) = broadcast::channel(EVENT_BACKLOG);
-        self.shared
-            .program_ends
-            .locked("terminal program ends lock")?
-            .insert(number, program_ended);
+        {
+            let mut ends = self
+                .shared
+                .program_ends
+                .locked("terminal program ends lock")?;
+            slots::put(&mut ends, number, Some(program_ended));
+        }
         self.shared.table()?.insert(
             number,
             Entry {
@@ -381,7 +384,7 @@ impl Terminals {
             };
             ended.send_replace(true);
             if let Ok(mut ends) = shared.program_ends.locked("terminal program ends lock") {
-                ends.remove(&number);
+                slots::put(&mut ends, number, None);
             }
             shared.mark_stopping(number, false);
             if let Some(hold) = exit_hold {

@@ -28,7 +28,7 @@ pub use status::{BlockedKind, Change, ProgramState, Record};
 
 use screen::{ScreenParser, ScreenState, Seen};
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
@@ -176,8 +176,8 @@ struct Shared {
     clock: Arc<dyn Fn() -> f64 + Send + Sync>,
     bus: Bus,
     table: Mutex<slots::Table<Entry>>,
-    program_ends: Mutex<BTreeMap<u64, watch::Receiver<bool>>>,
-    stopping: Mutex<BTreeSet<u64>>,
+    program_ends: Mutex<Vec<Option<watch::Receiver<bool>>>>,
+    stopping: Mutex<Vec<bool>>,
     clean_env: Vec<String>,
     scheme: Mutex<Option<scheme::Palette>>,
     status: broadcast::Sender<Arc<Change>>,
@@ -193,19 +193,15 @@ impl Shared {
     }
 
     fn mark_stopping(&self, number: u64, stopping: bool) {
-        if let Ok(mut set) = self.stopping.locked("terminal stopping lock") {
-            if stopping {
-                set.insert(number);
-            } else {
-                set.remove(&number);
-            }
+        if let Ok(mut marks) = self.stopping.locked("terminal stopping lock") {
+            slots::put(&mut marks, number, stopping);
         }
     }
 
     fn is_stopping(&self, number: u64) -> bool {
         self.stopping
             .locked("terminal stopping lock")
-            .is_ok_and(|set| set.contains(&number))
+            .is_ok_and(|marks| marks.get(number as usize).copied().unwrap_or(false))
     }
 
     fn publish(&self, number: u64, data: EventData) -> Result<(), Error> {
@@ -280,7 +276,7 @@ impl Terminals {
                 bus,
                 clock: recorder::clock(),
                 table: Mutex::default(),
-                program_ends: Mutex::new(BTreeMap::new()),
+                program_ends: Mutex::default(),
                 stopping: Mutex::default(),
                 clean_env: clean_env
                     .iter()
