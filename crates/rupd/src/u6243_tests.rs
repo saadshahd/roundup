@@ -69,8 +69,6 @@ async fn settle() {
         .unwrap();
 }
 
-/// A queued Workstream's Door starts on a real child: the Queue drains once it stands, however
-/// long that takes, and tells its own change then.
 async fn queue_drained(run: &Run) {
     for _ in 0..100 {
         let queue = call(&run.daemon, "workstream.queue", Value::Null).await;
