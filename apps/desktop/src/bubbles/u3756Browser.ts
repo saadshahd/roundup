@@ -124,9 +124,9 @@ export const richPadInitialization = async (intervene: boolean) => {
 
   if (intervene) await newer("bubble");
   await read(`window.finishPad()`);
-  await wait(`!!document.querySelector('.drawer .ProseMirror[contenteditable=true]')`);
+  await wait(`!!document.querySelector('.pad-centre .ProseMirror[contenteditable=true]')`);
   // Milkdown's onReady follows its create promise; the editor's toolbar is initialized before focus.
-  await wait(`!!document.querySelector('.drawer .milkdown-toolbar') || !!document.querySelector('.drawer [aria-label="Pad body"]')`);
+  await wait(`!!document.querySelector('.pad-centre .milkdown-toolbar') || !!document.querySelector('.pad-centre [aria-label="Pad body"]')`);
 
   if (intervene) expect(await read(`document.activeElement === window.newerFocus`)).toBe(true);
   else expect(await read(`!!document.activeElement?.closest('.ProseMirror')`)).toBe(true);

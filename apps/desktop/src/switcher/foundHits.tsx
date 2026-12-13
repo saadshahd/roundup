@@ -1,4 +1,3 @@
-import { PadHost } from "../pads/PadDrawer";
 import { flush, lazy, Show } from "solid-js";
 import type { SearchHit } from "@contracts/search/SearchHit";
 import { DialogFailure, StatusNote } from "../ink/MountedLine";
@@ -25,15 +24,16 @@ export const untitledHits = (hits: readonly SearchHit[], items: readonly Entry[]
 type Connected = ReturnType<typeof useConnectedProject>;
 
 /** U5240b: the Rail's own row opens a Todo or Pad when the Shelf is mounted; otherwise the Drawer opens alone. */
-export const openItem = ({ drawer, project }: Pick<Connected, "drawer" | "project">, kind: "todo" | "pad", id: string): void => {
+export const openItem = ({ drawer, padCentre, project }: Pick<Connected, "drawer" | "padCentre" | "project">, kind: "todo" | "pad", id: string): void => {
   if (kind === "todo" ? openThroughRow("todo", Number(id)) : openThroughRow("pad", id)) return;
 
-  drawer.open(() => kind === "todo" ? <TodoHost id={Number(id)} /> : <PadHost name={id} />, "key", { kind, project: project.path });
+  if (kind === "pad") padCentre.open(id);
+  else drawer.open(() => <TodoHost id={Number(id)} />, "key", { kind, project: project.path });
 };
 
 /** U7707b: a Pad or Todo opens as its title row does; a Message selects the Rail row of its Agent and focuses its pane, and with no such row opens nothing and says so. */
 export const chooseHit = (hit: SearchHit, on: {
-  connected: Pick<Connected, "drawer" | "project" | "rail">;
+  connected: Pick<Connected, "drawer" | "padCentre" | "project" | "rail">;
   closeWith: (how: { kind: "item" } | { kind: "pane"; terminal: null }) => void;
   onFailure: (message: string | null) => void;
   gone: (value: string) => void;

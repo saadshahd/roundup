@@ -264,7 +264,7 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
             </Loading></DrawerExpandContext>
           </div>
         </div>
-        <Show when={index() > 0}><Arrow at="left" label={copy.walkBack} keyName="←" shown={side() === "left" || focused() === "left"} onFocus={setFocused} onPress={() => go(index() - 1)} /></Show>
+        <Show when={index() > 0}><Arrow at="left" label={copy.back} keyName="←" shown={side() === "left" || focused() === "left"} onFocus={setFocused} onPress={() => go(index() - 1)} /></Show>
         <Show when={!bare() && index() < last}><Arrow at="right" label={copy.walkNext} keyName="→" shown={side() === "right" || focused() === "right"} onFocus={setFocused} onPress={next} /></Show>
       </div>
     </section>

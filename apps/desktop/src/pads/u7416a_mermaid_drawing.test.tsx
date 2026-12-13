@@ -79,7 +79,7 @@ describe("u7416a a Drawing block holding Mermaid shows an auto-laid-out scene", 
     await screen.findByTestId("canvas");
     props?.onChange(props.initialData.elements);
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
     await new Promise((done) => setTimeout(done, 0));
 
     expect(writes(app.calls)).toHaveLength(0);
@@ -98,7 +98,7 @@ describe("u7416a a Drawing block holding Mermaid shows an auto-laid-out scene", 
     if (!first) throw new Error("no elements");
     props.onChange([{ ...first, version: 2 }, ...rest]);
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
 
     await waitFor(() => expect(writes(app.calls)).toHaveLength(1));
     expect(JSON.stringify(writes(app.calls)[0]?.params)).toContain("\\\"type\\\":\\\"excalidraw\\\"");

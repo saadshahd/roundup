@@ -663,6 +663,16 @@ fn pa3_the_brief_tells_an_agent_to_link_a_pad_and_call_pad_need() {
 }
 
 #[test]
+fn pa10_the_brief_tells_an_agent_to_keep_a_pad_it_will_need() {
+    let sentence = "Keep a Pad with `pad_keep` when it is the record of a decision, or when a later round will read it.";
+    for role in [Role::Agent, Role::Door] {
+        let text = brief(&setup(), "7", role);
+        assert!(text.contains(sentence), "{role:?}");
+        assert!(sentence.len() + 1 < 200);
+    }
+}
+
+#[test]
 fn u7889f_every_brief_tells_the_agent_to_label_commands_sh() {
     let s = setup();
     for role in [Role::Agent, Role::Door] {

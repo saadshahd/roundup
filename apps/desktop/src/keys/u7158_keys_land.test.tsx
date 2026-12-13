@@ -88,13 +88,14 @@ describe("u7158 keys land where you think you're typing", () => {
       await waitFor(() => expect(document.querySelector('.drawer[data-open="true"]')).not.toBeNull());
       await userEvent.keyboard("{Escape}");
     }],
-    ["closing a Pad drawer", async () => {
+    ["closing a Pad", async () => {
       await choose("a", "t-a");
       showShelfTab("Pads");
       await showPadsSearch();
       fireEvent.dblClick(await listRow("[data-pad]"));
-      await waitFor(() => expect(document.querySelector('.drawer[data-open="true"]')).not.toBeNull());
-      await waitFor(() => expect(document.activeElement?.closest(".drawer")).not.toBeNull());
+      await waitFor(() => expect(document.querySelector('.pad-centre[data-open="true"]')).not.toBeNull());
+      await waitFor(() => expect(document.activeElement?.closest(".pad-centre")).not.toBeNull());
+      document.querySelector<HTMLElement>(".pad-back")?.focus();
       await userEvent.keyboard("{Escape}");
     }],
     ["closing Settings", async () => {

@@ -42,7 +42,6 @@ const railFolded = () => document.querySelector(".rail")?.getAttribute("data-col
 
 const benchOpen = () => document.querySelector(".shelf")?.getAttribute("data-open") === "true";
 
-/** A browser that slides: every element reports a running animation, so a slide that started shows in `data-slide`, `data-peek` or `data-shelf-animated`. */
 const sliding = () => Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: () => [{ finished: new Promise(() => {}) }] });
 
 const keyOpen = async () => {
