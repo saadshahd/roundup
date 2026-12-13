@@ -447,7 +447,7 @@ impl Pads {
     }
 
     /// Writes the file while file storage is on. Callers do this inside `Store::atomically`, so a failure rolls the database change back.
-    fn mirror(&self, store: &Store, name: &str, text: &str) -> Result<(), Error> {
+    pub(crate) fn mirror(&self, store: &Store, name: &str, text: &str) -> Result<(), Error> {
         if store.files().map_err(Error::internal)? {
             files::write(&self.files_dir, name, text)?;
         }
