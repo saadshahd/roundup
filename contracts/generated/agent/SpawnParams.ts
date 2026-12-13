@@ -8,51 +8,19 @@ import type * as agent$SpawnRole from "./SpawnRole";
 import type * as agent$SpawnWorktree from "./SpawnWorktree";
 import type * as agent$StartAttribution from "./StartAttribution";
 export type SpawnParams = {
-	/**  A5765e: immutable source names and identities, supplied only by the target user connection. */
 	start_attribution?: agent$StartAttribution.StartAttribution,
-	/**  U4590: initial PTY columns; absent keeps the hostless 80-column default. */
 	cols?: number,
-	/**  U4590: initial PTY rows; absent keeps the hostless 24-row default. */
 	rows?: number,
-	/**  U3801: only the user selects permissions for this launch; omission keeps vendor defaults. */
 	permissionMode?: agent$PermissionMode.PermissionMode,
-	/**  U3802: an opaque engine id from `models.list`; omission keeps the current Adapter. */
 	engine?: string,
-	/**  MC13: the Machine the Agent runs on, an ssh name from `machine.list`; absent runs it on this Mac. */
 	machine?: string,
 	cwd: string,
-	/**
-	 *  HU8: start the Agent in a roundup Worktree on this branch, whatever the Project's Worktrees
-	 *  setting; a later spawn naming the same branch starts in the same Worktree.
-	 */
 	worktree?: agent$SpawnWorktree.SpawnWorktree,
 	prompt: string | null,
-	/**
-	 *  DCL9: an Agent's spawn names the Subagent's role, `job`, `consult` or `mode`; without one
-	 *  the call is refused. The user's own spawn has no role. A `mode` (A7494a) takes `name` and
-	 *  the first `prompt`, no `order`.
-	 */
 	role?: agent$SpawnRole.SpawnRole,
-	/**
-	 *  A28: the child's Rail name, at most 42 characters; A9 never renames it. Name the child after
-	 *  its task. Without one, A9 names it from its first prompt.
-	 */
 	name?: string,
-	/**
-	 *  U6414a: the App sends `true` when `name` is one it supplied, not one the user typed; the
-	 *  row is then not marked as named by the user. Only the user's spawn may say so.
-	 */
 	appNamed?: boolean,
-	/**
-	 *  LC4: start a scout, which reads and searches only (`Read`, `Grep`, `Glob`, `Bash`) and has
-	 *  no skills, plugins or user instructions. Absent is false.
-	 */
 	scout?: boolean,
-	/**
-	 *  LC7: names of skills, plugins and MCP servers of the user's setup that this child needs
-	 *  beyond its Role's start. An unknown name fails the call.
-	 */
 	extras?: agent$Extras.Extras,
-	/**  A8645e: what the parent wrote for the child's task, kept on the child's row as given. */
 	pin?: agent$Pin.Pin,
 } & agent$LaunchParams.LaunchParams;
