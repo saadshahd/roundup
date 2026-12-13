@@ -2,7 +2,7 @@ import { plainFailure } from "../app/refusalCopy";
 import { createEffect, createSignal, onCleanup, untrack } from "solid-js";
 import type { Check } from "@contracts/feedback/Check";
 import type { Filed } from "@contracts/feedback/Filed";
-import type { App, AppSeam, FeedbackReport } from "../app/seam";
+import type { App, AppSeam, FeedbackFacts } from "../app/seam";
 import { CHORDS } from "../keys/chords";
 import { registerKeys } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
@@ -13,28 +13,42 @@ import { copy } from "./copy";
 import { browserUrl, versionsText } from "./facts";
 import { requested, takeRequest, type Seed } from "../feedbackRequest";
 
-/** What the shot left: the window as drawn, or why there is none. */
-type Opened = { capture: FeedbackReport | null; cause: string | null };
+/** What the dialog reports about this App, read before it opens: the facts and the engines found. */
+type Opened = { facts: FeedbackFacts | null; engines: string[] };
 
-/** The window as drawn now, or why there is none. */
-const takeShot = async (app: Pick<App, "feedbackCapture">): Promise<Opened> => {
-  let capture: FeedbackReport | null = null;
-  let cause: string | null = null;
-
+/** One engine's `name version` line, or none when it is not installed or its lookup fails. */
+const engineLine = async (name: string, find: () => Promise<{ version: string } | null>): Promise<string[]> => {
   try {
-    if (app.feedbackCapture) capture = await app.feedbackCapture();
-    else cause = copy.noCapture;
+    const found = await find();
+
+    return found ? [`${name} ${found.version}`] : [];
   } catch (error) {
     if (!(error instanceof Error)) throw error;
 
-    cause = plainFailure(error);
+    return [];
   }
+};
 
-  return {
-    capture,
-    cause:
-      cause ?? capture?.shot_error ?? (capture?.shot ? null : copy.noCapture),
-  };
+/** The App's facts, or none when the read fails or the seam has none. */
+const factsOf = async (app: Pick<App, "feedbackFacts">): Promise<FeedbackFacts | null> => {
+  try {
+    return app.feedbackFacts ? await app.feedbackFacts() : null;
+  } catch (error) {
+    if (!(error instanceof Error)) throw error;
+
+    return null;
+  }
+};
+
+/** FB12: the App's facts and the engines' versions; a failed read leaves its part out and the dialog still opens. */
+const readFacts = async (app: Pick<App, "feedbackFacts" | "claudeBinary" | "opencodeBinary">): Promise<Opened> => {
+  const [facts, claude, opencode] = await Promise.all([
+    factsOf(app),
+    engineLine("claude", () => app.claudeBinary()),
+    engineLine("opencode", () => app.opencodeBinary()),
+  ]);
+
+  return { facts, engines: [...claude, ...opencode] };
 };
 
 /** Opens `url`; the line saying why it did not open, or null. */
@@ -52,26 +66,25 @@ const openUrl = async (app: Pick<App, "openTarget">, url: string): Promise<strin
 
 /** The text a seed opens the dialog with, or null when there is nothing to open. */
 const seeded = async (app: Pick<AppSeam, "rpc">, seed: Seed | undefined) => {
-  if (seed?.kind === "error") return { text: seed.text, agent: null, issue: undefined, attach: true };
+  if (seed?.kind === "error") return { text: seed.text, agent: null, issue: undefined };
 
-  if (seed?.kind !== "draft") return { text: "", agent: null, issue: undefined, attach: true };
+  if (seed?.kind !== "draft") return { text: "", agent: null, issue: undefined };
 
   const draft = await app.rpc("feedback.draftGet", { agent: seed.agent });
 
-  return draft && { text: draft.text, agent: seed.agent, issue: draft.issue, attach: false };
+  return draft && { text: draft.text, agent: seed.agent, issue: draft.issue };
 };
 
-/** U7210a to U7210e: a request takes the shot, then opens the dialog; Send files one Issue and closes it, a failure keeps it open with the text. */
+/** U7210a to U7210e: a request reads the facts, then opens the dialog; Send files one Issue and closes it, a failure keeps it open with the text. */
 export const createFeedbackSession = (props: {
   notify: ToastQueue["notify"];
 }) => {
   const { app, project } = useConnectedProject();
   const [opened, setOpened] = createSignal<Opened | null>(null);
-  const [capturing, setCapturing] = createSignal(false);
+  const [reading, setReading] = createSignal(false);
   const [check, setCheck] = createSignal<Check | null>(null);
   const [checkFailure, setCheckFailure] = createSignal<string | null>(null);
   const [text, setText] = createSignal("");
-  const [attach, setAttach] = createSignal(true);
   const [sending, setSending] = createSignal(false);
   const [failure, setFailure] = createSignal<string | null>(null);
   const [unconfirmed, setUnconfirmed] = createSignal<string | null>(null);
@@ -80,7 +93,7 @@ export const createFeedbackSession = (props: {
   const [issue, setIssue] = createSignal<number | undefined>(undefined);
 
   const versions = () =>
-    versionsText(opened()?.capture?.facts ?? null, check()?.herdrCore);
+    versionsText(opened()?.facts ?? null, check()?.herdrCore, opened()?.engines ?? []);
 
   /** The line saying why Send is not offered, once `gh` is known. */
   const blocked = () =>
@@ -90,25 +103,6 @@ export const createFeedbackSession = (props: {
       : check()?.gh === "signed-out"
         ? copy.signedOut
         : null);
-
-  const shot = () => opened()?.capture?.shot ?? null;
-
-  /** The checkbox holds its row while `gh` is asked, so the dialog does not grow under the caret; it shows only where Send is, and only for a `gh` that attaches. */
-  const attached = () =>
-    shot() !== null && blocked() === null && check()?.attach !== false;
-
-  const noShotLine = () => {
-    if (blocked() !== null && opened() !== null) return copy.browserNoShot;
-
-    const cause = opened()?.cause;
-    const known = check();
-
-    if (shot() === null) return cause ? copy.noShot(cause) : null;
-
-    return known !== null && !known.attach && blocked() === null
-      ? copy.oldGh
-      : null;
-  };
 
   const notify = (candidate: {
     name: string;
@@ -134,23 +128,22 @@ export const createFeedbackSession = (props: {
   };
 
   const begin = async (seed?: Seed) => {
-    if (opened() !== null || capturing()) return;
+    if (opened() !== null || reading()) return;
 
-    setCapturing(true);
+    setReading(true);
     setCheck(null);
     setCheckFailure(null);
-    // `gh` is asked while the window is captured, so the dialog opens knowing what it can send.
+    // `gh` is asked while the facts are read, so the dialog opens knowing what it can send.
     void app.rpc("feedback.check", null).then(setCheck, (error: Error) => setCheckFailure(plainFailure(error)));
-    const [taken, start] = await Promise.all([takeShot(app), seeded(app, seed)]);
+    const [taken, start] = await Promise.all([readFacts(app), seeded(app, seed)]);
 
-    setCapturing(false);
+    setReading(false);
 
     if (!start) return;
 
     setText(start.text);
     setAgent(start.agent);
     setIssue(start.issue ?? undefined);
-    setAttach(start.attach);
     setSending(false);
     setFailure(null);
     setUnconfirmed(null);
@@ -161,7 +154,7 @@ export const createFeedbackSession = (props: {
     {
       action: CHORDS["feedback.open"],
       capture: () => ({
-        available: () => opened() === null && !capturing(),
+        available: () => opened() === null && !reading(),
         invoke: () => void begin(),
       }),
     },
@@ -183,7 +176,7 @@ export const createFeedbackSession = (props: {
   const sendInBrowser = async (current: Opened) => {
     setSending(true);
 
-    const line = await openUrl(app, browserUrl(text(), versions(), issue()));
+    const line = await openUrl(app, browserUrl(text(), versions(), check()?.diagnostics ?? "", issue()));
 
     setSending(false);
 
@@ -202,8 +195,7 @@ export const createFeedbackSession = (props: {
     if (blocked() !== null) return sendInBrowser(current);
 
     const number = issue();
-    const picture = attach() && attached() ? shot() : null;
-    const params: Parameters<typeof app.rpc<"feedback.send">>[1] = { text: text(), versions: versions(), ...(number !== undefined && { issue: number }), ...(picture && { shot: picture }) };
+    const params: Parameters<typeof app.rpc<"feedback.send">>[1] = { text: text(), versions: versions(), diagnostics: check()?.diagnostics ?? "", ...(number !== undefined && { issue: number }) };
 
     setSending(true);
     setFailure(null);
@@ -245,8 +237,6 @@ export const createFeedbackSession = (props: {
     },
     text,
     setText,
-    attach,
-    setAttach,
     sending,
     failure,
     unconfirmed,
@@ -256,8 +246,6 @@ export const createFeedbackSession = (props: {
     checkFailure,
     versions,
     blocked,
-    attached,
-    noShotLine,
     canSend,
     send,
   };

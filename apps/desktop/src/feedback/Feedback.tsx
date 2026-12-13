@@ -1,8 +1,6 @@
-import { Show } from "solid-js";
 import { queueFocus } from "../keys/focus";
 import { DialogFailure, StatusNote } from "../ink/MountedLine";
 import type { ToastQueue } from "../toasts/queue";
-import { Checkbox } from "../ui/Checkbox";
 import { Dialog } from "../ui/Dialog";
 import { Field } from "../ui/Field";
 import { Tip } from "../ui/Tip";
@@ -49,18 +47,9 @@ export const Feedback = (props: { notify: ToastQueue["notify"] }) => {
                 onInput={(event) => session.setText(event.currentTarget.value)}
               />
             </Field.Root>
-            <Show when={session.attached()}>
-              <Checkbox
-                checked={session.attach()}
-                onCheckedChange={session.setAttach}
-              >
-                {copy.attach}
-              </Checkbox>
-            </Show>
             <p class="feedback-versions">{session.versions()}</p>
             <DialogFailure report={false} message={session.failure() ?? session.unconfirmed()} notice={!session.failure() && !!session.unconfirmed()} dismiss={() => { session.setFailure(null); session.setUnconfirmed(null); }} />
             <StatusNote text={session.failure() || session.unconfirmed() ? null : session.blocked()} />
-            <StatusNote text={session.failure() || session.unconfirmed() ? null : session.noShotLine()} />
             <div class="app-dialog-actions">
               <Dialog.CloseTrigger type="button" data-button="quiet">
                 {copy.close}
