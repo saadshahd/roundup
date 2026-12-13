@@ -9,8 +9,6 @@ harness = false
 
 [features]
 default = ["app"]
-# The App's windows, menus and WebKit; the Daemon builds `native` without it, so it pulls in no
-# tauri (AMG9: the memory-pressure source).
 app = [
     "dep:tauri",
     "dep:log",
@@ -47,7 +45,6 @@ block2 = "0.6"
 objc2-user-notifications = { version = "0.3", optional = true }
 dispatch2 = { version = "0.3", default-features = false, features = ["std", "block2"] }
 
-# The sole repository-owned native FFI owner. Other crates inherit workspace forbid.
 [lints.rust]
 unsafe_code = "allow"
 unused = { level = "deny", priority = -1 }
