@@ -152,29 +152,38 @@ impl Cli for Binary {
             .args(serve_args(key))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null());
+            .stderr(std::process::Stdio::piped());
         let mut child =
             rpc::busy::counted(&mut command, |c| c.spawn()).map_err(|e| e.to_string())?;
-        let stdout = child.stdout.take().ok_or("no stdout")?;
+        let stderr = child.stderr.take().ok_or("no stderr")?;
         let (tx, rx) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut reader = BufReader::new(stdout);
-            let mut line = String::new();
-            let _ = reader.read_line(&mut line);
-            let _ = tx.send(line.trim().to_owned());
-            // Keep draining so the child never blocks on a full pipe.
-            while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
-                line.clear();
-            }
-        });
+        std::thread::spawn(move || read_address(BufReader::new(stderr), &tx));
         match rx.recv_timeout(ADDRESS_WAIT) {
-            Ok(address) if !address.is_empty() => Ok(Box::new(Process { child, address })),
+            Ok(address) => Ok(Box::new(Process { child, address })),
             _ => {
                 let _ = child.kill();
                 let _ = child.wait();
                 Err("tailcat printed no address".to_owned())
             }
         }
+    }
+}
+
+/// The address of the `Server listening with saved key <key>: <address>` line of `tailcat serve`,
+/// which prints it to stderr among `# …` status lines. Reads on to the end so the child never
+/// blocks on a full pipe; sends nothing when no such line comes.
+fn read_address(mut reader: impl BufRead, tx: &mpsc::Sender<String>) {
+    let mut line = String::new();
+    let mut sent = false;
+    while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
+        if !sent
+            && let Some(rest) = line.trim().strip_prefix("Server listening")
+            && let Some((_, address)) = rest.split_once(": ")
+            && !address.trim().is_empty()
+        {
+            sent = tx.send(address.trim().to_owned()).is_ok();
+        }
+        line.clear();
     }
 }
 
@@ -268,5 +277,33 @@ impl Tailcat {
     /// The Workstreams with a child, running or waiting to restart.
     pub fn serving(&self) -> Vec<String> {
         self.served.lock().keys().cloned().collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const V0_8_0_STDERR: &str = "# tailcat v0.8.0\n# using relay region auto\nServer listening with saved key roundup-1: tailcat://abc.example:1234/xyz\n";
+
+    #[test]
+    fn sh37_the_address_is_read_from_stderr() {
+        let (tx, rx) = mpsc::channel();
+        read_address(V0_8_0_STDERR.as_bytes(), &tx);
+        drop(tx);
+        assert_eq!(rx.recv().unwrap(), "tailcat://abc.example:1234/xyz");
+        assert!(rx.recv().is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sh37_no_address_line_fails_and_leaves_no_child() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("tailcat");
+        std::fs::write(&bin, "#!/bin/sh\necho '# starting' >&2\n").unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let err = Binary::beside(&dir.path().join("rupd")).unwrap().serve("k");
+        assert_eq!(err.err().as_deref(), Some("tailcat printed no address"));
     }
 }
