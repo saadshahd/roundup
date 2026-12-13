@@ -574,4 +574,14 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code colours (`codeColours`, `languages`) | none | — |
 | Pad colour Tokens (`--pad-blue`, `--pad-green`, `--pad-amber`, `--pad-purple`, `--pad-highlight`, `--pad-highlight-ink`) | none | — |
 
+### Board
+
+| Code term | User label | Avoid |
+|---|---|---|
+| Board (`boards::Boards`, `board.read`, `board.edit`, `board.presence`, `board.changed`, `board::Board`, `EditParams.expectedRevision`: one shared canvas per Workstream, keyed by `home`, the Rail id of the owning Workstream; a Board's Revision starts at 1 and rises with each edit that changed it) | same | whiteboard |
+| Board shape (`contracts::board::BoardShape`, `BoardShapeKind`: `stroke`, `rect`, `arrow`, `text` or `dot`, with its `x` and `y`, the App's own `geometry`, its `text` and the `owner` the Daemon stamped) | shape | — |
+| Kept lock (`BoardShape.locked_by`, `locked_at`, the `lock` and `unlock` ops: the lock the holder keeps on a shape; another Actor's move, delete or lock is FORBIDDEN) | Kept lock | — |
+| Working hold (`board.presence` `holding`: a shape an Actor's live gesture holds, said in presence only) | holding | — |
+| Presence (`boards::PresenceEntry`, `boards::presence_of`, `boards::PRESENCE_TTL_MS`: an Actor's 30-second heartbeat for one Board, which shapes it holds and what it is doing, kept in memory and never stored) | same | heartbeat |
+
 **Attested connection.** A connection to the Daemon that sent `app.attest` with the secret the Daemon wrote at its start, which only the App that started it holds (`scenarios/extension-panels.md`, EP1). A method behind `Gate::Attested` is `FORBIDDEN` on any other connection.

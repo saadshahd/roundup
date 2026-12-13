@@ -1,0 +1,144 @@
+use super::*;
+
+async fn call(
+    daemon: &Daemon,
+    actor: Actor,
+    method: &str,
+    params: Value,
+) -> Result<Value, RpcError> {
+    let (events, _) = mpsc::unbounded_channel();
+    let mut conn = Conn {
+        attested: false,
+        settings_granted: false,
+        guest: None,
+        actor,
+        peer: None,
+        peer_key: None,
+        events,
+        output: None,
+    };
+    daemon.route_inner(&mut conn, method, params).await
+}
+
+async fn daemon_with_workstream() -> (Daemon, tempfile::TempDir, String) {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = test_daemon(dir.path()).unwrap();
+    let home = call(
+        &daemon,
+        Actor::user(),
+        "rail.createWorkstream",
+        json!({"name": "Shared"}),
+    )
+    .await
+    .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    (daemon, dir, home)
+}
+
+fn agent(id: &str) -> Actor {
+    Actor {
+        kind: ActorKind::Agent,
+        id: id.into(),
+        parent: None,
+    }
+}
+
+fn test_conn() -> Conn {
+    let (events, _) = mpsc::unbounded_channel();
+    Conn {
+        attested: false,
+        settings_granted: false,
+        guest: None,
+        actor: Actor::user(),
+        peer: None,
+        peer_key: None,
+        events,
+        output: None,
+    }
+}
+
+#[tokio::test]
+async fn bd1_an_agent_reads_and_edits_a_workstreams_board() {
+    let (daemon, _dir, home) = daemon_with_workstream().await;
+    let board = call(&daemon, agent("a1"), "board.read", json!({"home": home}))
+        .await
+        .unwrap();
+    assert_eq!(board["shapes"], json!([]));
+    assert_eq!(board["revision"], 1);
+
+    let edited = call(
+        &daemon,
+        agent("a1"),
+        "board.edit",
+        json!({"home": home, "expectedRevision": 1, "ops": [
+            {"op": "add", "shape": {"id": "s1", "kind": "rect", "owner": agent("a1"), "x": 0.0, "y": 0.0, "geometry": {"w": 2}}}
+        ]}),
+    )
+    .await
+    .unwrap();
+    assert_eq!(edited["revision"], 2);
+
+    let board = call(&daemon, Actor::user(), "board.read", json!({"home": home}))
+        .await
+        .unwrap();
+    let shape = &board["shapes"].as_array().unwrap()[0];
+    assert_eq!(
+        shape["owner"]["id"],
+        json!("a1"),
+        "the Daemon stamps the maker"
+    );
+    assert_eq!(shape["kind"], json!("rect"));
+}
+
+#[tokio::test]
+async fn bd1_a_home_that_is_no_workstream_is_refused() {
+    let (daemon, _dir, home) = daemon_with_workstream().await;
+    let missing = call(
+        &daemon,
+        Actor::user(),
+        "board.read",
+        json!({"home": "r404"}),
+    )
+    .await;
+    assert_eq!(missing.unwrap_err().code, code::NOT_FOUND);
+    let agent_home = call(
+        &daemon,
+        Actor::user(),
+        "board.edit",
+        json!({"home": home, "expectedRevision": 1, "ops": []}),
+    )
+    .await;
+    assert!(agent_home.is_ok());
+}
+
+#[tokio::test]
+async fn bd1_presence_is_refused_for_agents_and_served_for_the_user() {
+    let (daemon, _dir, home) = daemon_with_workstream().await;
+    let refused = call(
+        &daemon,
+        agent("a1"),
+        "board.presence",
+        json!({"home": home, "holding": ["s1"], "acting": "drawing"}),
+    )
+    .await;
+    assert_eq!(refused.unwrap_err().code, code::FORBIDDEN);
+    call(
+        &daemon,
+        Actor::user(),
+        "board.presence",
+        json!({"home": home, "holding": ["s1"], "acting": "drawing"}),
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn bd1_the_board_methods_are_declared() {
+    let (daemon, _dir, _home) = daemon_with_workstream().await;
+    let named = daemon.daemon_methods(&mut test_conn()).await.unwrap();
+    for method in ["board.read", "board.edit", "board.presence"] {
+        assert!(named.contains(&method.to_owned()), "{method}");
+    }
+}
