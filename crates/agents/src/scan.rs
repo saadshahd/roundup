@@ -4,6 +4,8 @@
 
 use std::path::Path;
 
+use fixedbitset::FixedBitSet;
+
 use contracts::agent::Stray;
 
 /// Programs that run the file named after them: their program name is that file's.
@@ -23,7 +25,7 @@ pub(crate) struct Table<'a> {
     rows: Vec<Row<'a>>,
     children: Vec<usize>,
     parents: Vec<(u32, std::ops::Range<usize>)>,
-    seen: Vec<bool>,
+    seen: FixedBitSet,
     pending: Vec<u32>,
     #[cfg(test)]
     edges: usize,
@@ -66,7 +68,7 @@ pub(crate) fn parse(table: &str) -> Table<'_> {
         }
     }
     Table {
-        seen: vec![false; rows.len()],
+        seen: FixedBitSet::with_capacity(rows.len()),
         pending: Vec::with_capacity(rows.len()),
         rows,
         children,
@@ -101,26 +103,25 @@ pub(crate) fn strays(
     terminals: &[u32],
     programs: &[&str],
 ) -> Vec<Stray> {
-    table.seen.fill(false);
+    table.seen.clear();
     table.pending.clear();
     #[cfg(test)]
     {
         table.edges = 0;
     }
-    for (row, seen) in table.rows.iter().zip(table.seen.iter_mut()) {
+    for (index, row) in table.rows.iter().enumerate() {
         if row.args.contains(marker) {
-            *seen = true;
+            table.seen.insert(index);
             table.pending.push(row.pid);
         }
     }
     for &pid in terminals {
         if let Ok(index) = table.rows.binary_search_by_key(&pid, |row| row.pid)
-            && let Some(seen) = table.seen.get_mut(index)
+            && index < table.seen.len()
         {
-            if *seen {
+            if table.seen.put(index) {
                 continue;
             }
-            *seen = true;
         }
         // Missing Terminal roots still own rows whose parent PID names them.
         table.pending.push(pid);
@@ -145,11 +146,10 @@ pub(crate) fn strays(
             {
                 table.edges += 1;
             }
-            let (Some(seen), Some(child)) = (table.seen.get_mut(index), table.rows.get(index))
-            else {
+            let Some(child) = table.rows.get(index) else {
                 continue;
             };
-            if std::mem::replace(seen, true) {
+            if index >= table.seen.len() || table.seen.put(index) {
                 continue;
             }
             table.pending.push(child.pid);
