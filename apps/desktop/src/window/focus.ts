@@ -18,7 +18,7 @@ export const createPageVisible = () => {
 /** The window's focus and visibility, and the element that last took focus (the Project menu reads it). */
 export const createWindowFocus = () => {
   const [focus, setFocus] = createSignal<WindowFocus>(document.hasFocus() ? "focused" : "blurred");
-  const [menuFocus, setMenuFocus] = createSignal<Element | null>(null);
+  const [menuFocus, setMenuFocus] = createSignal<Element | null>(null, { ownedWrite: true });
   const interact = () => { if (document.hasFocus()) setFocus("focused"); };
 
   makeEventListener(window, "focus", () => setFocus(previous => previous === "menu" ? previous : "focused"));
