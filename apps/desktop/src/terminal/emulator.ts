@@ -89,6 +89,7 @@ export type Emulator = {
   paste(text: string): void;
   /** Moves the emulator into `host` and focuses it unless restoring the Rail. Until `ready` resolves, returns the snapshot grid; afterward returns the fitted size. */
   show(host: HTMLElement, focus?: boolean): Size;
+  park?(): void;
   /** Gives the keyboard back to the emulator. */
   focus(): void;
   blur?(): void;
@@ -459,6 +460,7 @@ export const createXtermEmulators = (
     let resized: (size: Size) => void = () => {};
 
     let opened = false;
+    let parked = false;
     let disposed = false;
     let focusOnShow = true;
     let fontsReady = !document.fonts;
@@ -762,6 +764,12 @@ export const createXtermEmulators = (
       host.replaceChildren(element);
       focusOnShow = focus;
       open();
+
+      if (parked) {
+        parked = false;
+        loadRenderer();
+      }
+
       const fitted = size();
 
       if (focusOnShow) terminal.focus();
@@ -834,7 +842,7 @@ export const createXtermEmulators = (
         terminal.resize(cols, rows);
 
         // Recreate after the snapshot resize so the old renderer never reads the reflowing buffer.
-        if (opened && renderer.kind === "dom") loadRenderer();
+        if (opened && !parked && renderer.kind === "dom") loadRenderer();
 
         if (opened) { terminal.refresh(0, terminal.rows - 1); syncViewport(terminal); }
       },
@@ -844,6 +852,13 @@ export const createXtermEmulators = (
         prepareFontChange();
 
         terminal.options.fontSize = size;
+      },
+      park: () => {
+        if (!opened || renderer.kind !== "webgl") return;
+
+        releaseWebgl(terminal, renderer.addon);
+        renderer = { kind: "dom" };
+        parked = true;
       },
       reset: () => terminal.write("\x1bc"),
       setPictures: pictures.setKnown,

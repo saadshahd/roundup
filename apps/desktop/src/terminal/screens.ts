@@ -63,7 +63,7 @@ export type Screens = {
 export { HIDDEN_RELEASE_MS };
 
 /** U8892c: at most this many emulators live at once. */
-export const MAX_LIVE_EMULATORS = 4;
+export const MAX_LIVE_EMULATORS = 10;
 
 type View = { atBottom: Accessor<boolean>; setAtBottom: (value: boolean) => void; rows: Accessor<ViewRows | null>; setRows: (rows: ViewRows | null) => void; scroll: ScrollPlace | null };
 
@@ -123,16 +123,13 @@ const newView = (): View => {
   return { atBottom, setAtBottom, rows, setRows, scroll: null };
 };
 
-const discardWhenGone = (rail: ConnectedProject["rail"], exited: (id: string) => boolean, id: string, holder: { current: () => boolean; shown: () => boolean }, discard: (id: string, forget: boolean) => void): void => {
+const discardWhenGone = (rail: ConnectedProject["rail"], id: string, current: () => boolean, discard: (id: string, forget: boolean) => void): void => {
   let seen = false;
 
-  createEffect(() => ({ here: present(rail, id), gone: exited(id) }), ({ here, gone }) => {
+  createEffect(() => present(rail, id), (here) => {
     if (here) seen = true;
 
-    if (!holder.current()) return;
-
-    if (seen && !here) discard(id, true);
-    else if (gone && !holder.shown()) discard(id, true);
+    if (current() && seen && !here) discard(id, true);
   });
 };
 
@@ -282,7 +279,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     scheduleRelease(id, holder);
 
     if (emulatorOwner) holder.stopWatching = runWithOwner(emulatorOwner, () => createRoot(dispose => {
-      discardWhenGone(rail, exited, id, { current: () => holders.get(id) === holder, shown: () => holder.host !== null }, discard);
+      discardWhenGone(rail, id, () => holders.get(id) === holder, discard);
 
       return dispose;
     })) ?? null;
@@ -344,11 +341,9 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     if (holder) {
       holder.host = null;
 
-      if (exited(id)) discard(id, true);
-      else {
-        void release(id, holder).then(watches.reconcile);
-        scheduleRelease(id, holder);
-      }
+      holder.emulator.park?.();
+      void release(id, holder).then(watches.reconcile);
+      scheduleRelease(id, holder);
     }
   };
 
