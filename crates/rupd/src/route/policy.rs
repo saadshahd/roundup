@@ -322,6 +322,8 @@ static TABLE: &[(&str, Policy)] = &[
     ("rail.deletion", Policy { actor: Actor::Caller, ..PLAIN }),
     ("rail.group", Policy { actor: Actor::Caller, ..PLAIN }),
     ("rail.move", Policy { inputs: Inputs::Move, ..PLAIN }),
+    ("rail.moveFromProject", Policy { actor: Actor::Caller, serial: Serial::Yes, ..PLAIN }),
+    ("rail.moveToProject", Policy { actor: Actor::Caller, serial: Serial::Yes, ..PLAIN }),
     ("rail.redo", Policy { actor: Actor::Caller, serial: Serial::Yes, ..PLAIN }),
     ("rail.remove", Policy { actor: Actor::Caller, gate: Gate::RailRemove, after: After::RailRemove, observes: true, serial: Serial::Operation, inputs: Inputs::Remove, ..PLAIN }),
     ("rail.removeSelection", Policy { actor: Actor::Caller, gate: Gate::RemoveSelection, ..PLAIN }),

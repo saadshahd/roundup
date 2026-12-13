@@ -1,0 +1,379 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::indexing_slicing
+)]
+#[path = "support/child_run.rs"]
+mod child_run;
+#[allow(dead_code)]
+#[path = "support/door_terminals.rs"]
+mod door_terminals;
+#[path = "support/rupd_harness.rs"]
+mod rupd_harness;
+
+use backon::{ConstantBuilder, Retryable};
+use child_run::Run;
+use rpc::{Client, RpcError};
+use serde_json::{Value, json};
+use std::path::Path;
+use std::time::Duration;
+
+fn git(dir: &Path, args: &[&str]) {
+    let ok = std::process::Command::new("git")
+        .current_dir(dir)
+        .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+        .args(args)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "git {args:?}");
+}
+
+fn sidecar(dir: &Path) {
+    let bundled = std::process::Command::new("bash")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/sidecar/bundle.sh"))
+        .arg(dir.join("unused-sidecar"))
+        .arg("--local-node")
+        .status()
+        .unwrap();
+    assert!(bundled.success());
+}
+
+fn repository(dir: &Path) {
+    sidecar(dir);
+    git(dir, &["init", "-q", "-b", "main"]);
+    git(dir, &["add", "-A"]);
+    git(dir, &["commit", "-q", "-m", "seed"]);
+}
+
+fn clone_of(source: &Path) -> impl FnOnce(&Path) + '_ {
+    move |dir| {
+        sidecar(dir);
+        git(dir, &["init", "-q", "-b", "main"]);
+        git(dir, &["fetch", "-q", source.to_str().unwrap(), "main"]);
+        git(dir, &["reset", "-q", "--hard", "FETCH_HEAD"]);
+    }
+}
+
+async fn tree(run: &Run) -> Vec<Value> {
+    run.user
+        .request("rail.tree", json!({}))
+        .await
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .clone()
+}
+
+fn named<'a>(tree: &'a [Value], name: &str) -> Option<&'a Value> {
+    tree.iter().find(|node| node["name"] == name)
+}
+
+async fn team(run: &Run, worktrees: bool) -> Value {
+    run.user
+        .request(
+            "project.setWorktrees",
+            json!({"on": worktrees, "check": null}),
+        )
+        .await
+        .unwrap();
+    let door = run
+        .user
+        .request(
+            "rail.createWorkstream",
+            json!({"name":"team","parent":null}),
+        )
+        .await
+        .unwrap();
+    let caller = Client::connect(&run.daemon.socket).await.unwrap();
+    caller
+        .request(
+            "daemon.identify",
+            json!({"actor":{"kind":"agent","id":door["id"]}}),
+        )
+        .await
+        .unwrap();
+    for name in ["first", "second"] {
+        caller
+            .request(
+                "agent.spawn",
+                json!({"name":name,"cwd":run.dir.path(),"role":"job"}),
+            )
+            .await
+            .unwrap();
+    }
+    transcript(run);
+    let ready = || async {
+        let nodes = tree(run).await;
+        let saved = ["first", "second"]
+            .iter()
+            .all(|name| named(&nodes, name).is_some_and(|n| n["has_conversation"] == json!(true)));
+        if saved { Ok(()) } else { Err("not yet") }
+    };
+    ready
+        .retry(
+            ConstantBuilder::default()
+                .with_delay(Duration::from_millis(25))
+                .with_max_times(600),
+        )
+        .await
+        .expect("the saved conversations");
+    door
+}
+
+const SESSION: &str = "00000000-0000-4000-8000-000000000006";
+
+fn transcript(run: &Run) {
+    let project = run.dir.path().join("config/projects/-fixture");
+    std::fs::create_dir_all(&project).unwrap();
+    let record = |kind: &str, text: &str| {
+        json!({"type": kind, "sessionId": SESSION, "cwd": run.dir.path(),
+            "message": {"role": kind, "content": text}})
+        .to_string()
+    };
+    let body = format!("{}\n{}\n", record("user", "go"), record("assistant", "ok"));
+    std::fs::write(project.join(format!("{SESSION}.jsonl")), body).unwrap();
+}
+
+async fn move_across(from: &Run, to: &Run, id: &str) -> Result<Value, RpcError> {
+    let mut bundle = from
+        .user
+        .request("rail.moveToProject", json!({"id": id}))
+        .await?;
+    let mut seen = Vec::new();
+    for node in bundle["nodes"].as_array_mut().unwrap() {
+        let session = node["conversation"]["session"].clone();
+        if !session.is_null() && seen.contains(&session) {
+            node["conversation"] = Value::Null;
+        }
+        seen.push(session);
+    }
+    to.user.request("rail.moveFromProject", bundle).await
+}
+
+#[tokio::test]
+async fn rm9814a_a_moved_workstream_and_children_leave_a_and_show_in_b() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    let before = tree(&a).await.len();
+
+    let moved = move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(moved["ids"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        tree(&a).await.len(),
+        before,
+        "the source stays until removed"
+    );
+
+    a.user
+        .request(
+            "rail.remove",
+            json!({"id": door["id"], "operation": "moved"}),
+        )
+        .await
+        .unwrap();
+    let in_b = tree(&b).await;
+    let team = named(&in_b, "team").unwrap();
+    let kids: Vec<&str> = in_b
+        .iter()
+        .filter(|node| node["parent"] == team["id"])
+        .map(|node| node["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(kids, ["first", "second"]);
+    let left = tree(&a).await;
+    assert!(named(&left, "team").is_none(), "{left:#?}");
+}
+
+#[tokio::test]
+async fn rm9814b_a_moved_worktree_agent_gets_a_worktree_in_the_target() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(clone_of(a.dir.path())).await;
+    let door = team(&a, true).await;
+    let source = tree(&a).await;
+    let old = named(&source, "first").unwrap()["worktree"]["path"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    std::fs::write(Path::new(&old).join("fresh.txt"), "unsaved").unwrap();
+    b.user
+        .request("project.setWorktrees", json!({"on": true, "check": null}))
+        .await
+        .unwrap();
+
+    let moved = move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(moved["notes"], json!([]));
+    let in_b = tree(&b).await;
+    let new = named(&in_b, "first").unwrap()["worktree"]["path"]
+        .as_str()
+        .unwrap();
+    assert_ne!(new, old);
+    assert_eq!(
+        std::fs::read_to_string(Path::new(new).join("fresh.txt")).unwrap(),
+        "unsaved"
+    );
+}
+
+#[tokio::test]
+async fn rm9814b_a_target_that_cannot_hold_a_worktree_says_why() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, true).await;
+    b.user
+        .request("project.setWorktrees", json!({"on": false, "check": null}))
+        .await
+        .unwrap();
+
+    let moved = move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+
+    let notes = moved["notes"].as_array().unwrap();
+    assert_eq!(notes.len(), 2);
+    assert!(notes[0].as_str().unwrap().contains("this Project"));
+    assert!(named(&tree(&b).await, "first").unwrap()["worktree"].is_null());
+}
+
+#[tokio::test]
+async fn rm9814b_a_moved_running_agent_resumes_in_the_target_folder() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    let old_first = named(&tree(&a).await, "first").unwrap()["id"].clone();
+    let moved = move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+    let first = moved["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|id| id["from"] == old_first)
+        .unwrap()["to"]
+        .clone();
+
+    let resumed = b
+        .user
+        .request("agent.resume", json!({"id": first}))
+        .await
+        .unwrap();
+
+    assert!(resumed["terminal_id"].is_string());
+    let started = std::fs::read_dir(b.dir.path()).unwrap().any(|entry| {
+        entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("launches-")
+    });
+    assert!(started, "the Agent was not launched in the target's folder");
+}
+
+fn worktrees(run: &Run) -> usize {
+    let listed = std::process::Command::new("git")
+        .current_dir(run.dir.path())
+        .args(["worktree", "list", "--porcelain"])
+        .output()
+        .unwrap();
+    String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .filter(|line| line.starts_with("worktree "))
+        .count()
+}
+
+async fn door_in(run: &Run, name: &str) -> Client {
+    let id = named(&tree(run).await, name).unwrap()["id"].clone();
+    let caller = Client::connect(&run.daemon.socket).await.unwrap();
+    caller
+        .request("daemon.identify", json!({"actor":{"kind":"agent","id":id}}))
+        .await
+        .unwrap();
+    caller
+}
+
+#[tokio::test]
+async fn rm9814c_a_moved_door_spawns_in_the_target_project() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+
+    let node = door_in(&b, "team")
+        .await
+        .request(
+            "agent.spawn",
+            json!({"name":"later","cwd":b.dir.path(),"role":"job"}),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(node["name"], "later");
+}
+
+#[tokio::test]
+async fn rm9814c_a_moved_door_cannot_spawn_in_its_old_project() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+    let before = tree(&b).await.len();
+
+    let refused = door_in(&b, "team")
+        .await
+        .request(
+            "agent.spawn",
+            json!({"name":"later","cwd":a.dir.path(),"role":"job"}),
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(refused.code, rpc::code::INVALID_PARAMS);
+    assert!(
+        refused
+            .message
+            .contains(&b.dir.path().display().to_string())
+    );
+    assert_eq!(tree(&b).await.len(), before);
+}
+
+#[tokio::test]
+async fn rm9814e_a_failed_move_leaves_the_source_and_the_target_as_they_were() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(clone_of(a.dir.path())).await;
+    b.user
+        .request("project.setWorktrees", json!({"on": true, "check": null}))
+        .await
+        .unwrap();
+    let door = team(&a, true).await;
+    let id = door["id"].as_str().unwrap();
+    let source = tree(&a).await;
+    let target = tree(&b).await;
+    let kept = worktrees(&b);
+    let bundle = a
+        .user
+        .request("rail.moveToProject", json!({"id": id}))
+        .await
+        .unwrap();
+
+    let mut broken_row = bundle.clone();
+    broken_row["nodes"][1]["node"]["parent"] = json!("999999");
+    let mut broken_conversation = bundle.clone();
+    broken_conversation["nodes"][2]["conversation"] =
+        json!({"session":"not-a-session","records":"{}\n"});
+    for broken in [broken_row, broken_conversation] {
+        let failed = b.user.request("rail.moveFromProject", broken).await;
+        assert!(failed.is_err());
+        assert_eq!(tree(&b).await, target);
+        assert_eq!(tree(&a).await, source);
+        assert_eq!(worktrees(&b), kept);
+    }
+}

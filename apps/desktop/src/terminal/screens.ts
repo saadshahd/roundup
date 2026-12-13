@@ -63,7 +63,7 @@ export type Screens = {
 export { HIDDEN_RELEASE_MS };
 
 /** U8892c: at most this many emulators live at once. */
-export const MAX_LIVE_EMULATORS = 4;
+export const MAX_LIVE_EMULATORS = 10;
 
 type View = { atBottom: Accessor<boolean>; setAtBottom: (value: boolean) => void; rows: Accessor<ViewRows | null>; setRows: (rows: ViewRows | null) => void; scroll: ScrollPlace | null };
 
@@ -73,6 +73,7 @@ type Holder = {
   emulator: Emulator;
   host: HTMLElement | null;
   stopClipboard: (() => void) | null;
+  stopWatching: (() => void) | null;
   focused: boolean;
   atBottom: Accessor<boolean>;
   rows: Accessor<ViewRows | null>;
@@ -262,7 +263,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     const type = createTyping(emulator, (data) => refusedForNoId("terminal.write", id) ? Promise.resolve(false) : attempt(id, app.rpc("terminal.write", { id, data }), true));
 
     const holder: Holder = {
-      host: null, emulator, ready: !emulator.ready, focused: false, incarnation: rail.terminals().find(terminal => terminal.id === id)?.incarnation, stopClipboard: null, atBottom, rows, returnToBottom: () => {}, stream: null, complete: false, shownAt: 0, releaseTimer: null, shownSize: null, resizeSize: null,
+      host: null, emulator, ready: !emulator.ready, focused: false, incarnation: rail.terminals().find(terminal => terminal.id === id)?.incarnation, stopClipboard: null, stopWatching: null, atBottom, rows, returnToBottom: () => {}, stream: null, complete: false, shownAt: 0, releaseTimer: null, shownSize: null, resizeSize: null,
       scrollPlace: () => view.scroll, syncScroll: () => {}, restoringScroll: false, restoreToken: 0,
     };
 
@@ -280,7 +281,11 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     holders.set(id, holder);
     scheduleRelease(id, holder);
 
-    if (emulatorOwner) runWithOwner(emulatorOwner, () => discardWhenGone(rail, exited, id, { current: () => holders.get(id) === holder, shown: () => holder.host !== null }, discard));
+    if (emulatorOwner) holder.stopWatching = runWithOwner(emulatorOwner, () => createRoot(dispose => {
+      discardWhenGone(rail, exited, id, { current: () => holders.get(id) === holder, shown: () => holder.host !== null }, discard);
+
+      return dispose;
+    })) ?? null;
     emulator.onResize?.((size) => {
       if (holder.stream) resize(id, size);
     });
@@ -341,6 +346,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
       if (exited(id)) discard(id, true);
       else {
+        holder.emulator.park?.();
         void release(id, holder).then(watches.reconcile);
         scheduleRelease(id, holder);
       }
