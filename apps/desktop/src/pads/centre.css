@@ -19,6 +19,8 @@
 .window:has(.pad-centre[data-open="true"]) :is(.project-center-area, .bubbles, .resource-strip, .resource-inspection, .settings-view) { content-visibility: hidden; }
 
 .pad-centre .pad-head-row::after { inline-size: 0; }
+.pad-centre .pad-head { block-size: auto; }
+.pad-centre .pad-head-row { block-size: calc(var(--space-6) + var(--space-2)); }
 
 .pad-back {
   align-self: flex-start;
