@@ -102,6 +102,7 @@ const adoptEditor = (
 };
 
 type Surface = { close: (source: ActivationSource) => void; reopen: (name: string) => void };
+
 const PadBody = (props: {
   initialFocus: ReturnType<typeof captureFocus>;
   initial: Pad;
@@ -112,9 +113,8 @@ const PadBody = (props: {
   onFailureCleared?: (() => void) | undefined;
   /** Successful pad.write reply for the captured original incarnation, even after closure; never an event echo or read recovery. */
   onAcknowledged?: ((incarnation: Pad["incarnation"], saved: Pad) => void) | undefined;
-  above?: JSX.Element; below?: JSX.Element;
   /** `reopen`: the Pad took this name from its own title (U7641a); a surface keyed by name reopens on it. */
-  surface: Surface;
+  surface: Surface; above?: JSX.Element; below?: JSX.Element;
 }) => {
   const connected = useConnectedProject();
   const list = usePadList();
