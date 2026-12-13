@@ -1,6 +1,7 @@
 import { webkit, type Browser, type Page } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { appServer, type AppServer } from "./testing/appServer";
+import { openPadsSearch } from "./testing/padsSearch";
 
 /* U7543a explicitly commissions these geometry and scroll-offset guards for every scroll area. */
 /* oxlint-disable anti-slop/no-new-web-assertions */
@@ -145,6 +146,8 @@ const SCENES: { query: string; open?: (page: Page) => Promise<void>; areas: stri
     open: async (page) => {
       await page.evaluate((body) => window.__fake.app.rpc("pad.write", { name: "pad-3", text: body }), longText);
       await page.click("#shelf-tab-pads");
+      await page.waitForSelector(".pads-count-line");
+      await page.evaluate(openPadsSearch);
       await page.focus('.pads-tab [data-pad="pad-3"] .pad-name');
       await page.keyboard.press("Enter");
       await page.waitForSelector(".pad-editor");

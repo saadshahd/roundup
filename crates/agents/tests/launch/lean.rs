@@ -194,7 +194,7 @@ async fn lc2_the_users_output_style_shapes_a_child() {
                 assert!(!has(&argv, flag), "{row:?}: {flag}");
             }
             assert!(!env.contains_key("CLAUDE_CODE_DISABLE_AUTO_MEMORY"));
-            assert_eq!(argv.iter().filter(|arg| *arg == "--plugin-dir").count(), 6);
+            assert_eq!(argv.iter().filter(|arg| *arg == "--plugin-dir").count(), 8);
             let tools = (row == Role::Scout)
                 .then_some("Read,Grep,Glob,Write,Edit,Bash,ToolSearch,AskUserQuestion");
             assert_eq!(Setup::after(&argv, "--tools"), tools);
@@ -247,7 +247,7 @@ async fn lc3_the_door_launches_with_the_users_setup_and_its_brief_omits_the_plai
     assert_eq!(Setup::after(&argv, "--tools"), None);
     assert!(!has(&argv, "--disable-slash-commands"));
     assert!(!has(&argv, "--setting-sources"));
-    assert_eq!(argv.iter().filter(|arg| *arg == "--plugin-dir").count(), 6);
+    assert_eq!(argv.iter().filter(|arg| *arg == "--plugin-dir").count(), 8);
     let text = std::fs::read_to_string(Setup::after(&argv, "--append-system-prompt-file").unwrap())
         .unwrap();
     assert!(!text.contains("USER GLOBAL RULE"));
@@ -312,7 +312,16 @@ async fn lc5_every_child_gets_the_plugins_and_no_instruction_copy() {
             .collect();
         assert_eq!(
             json!(names),
-            json!(["hope", "hunch", "hold", "sound", "structure", "roundup"]),
+            json!([
+                "hope",
+                "hunch",
+                "hold",
+                "sound",
+                "structure",
+                "craft",
+                "design",
+                "roundup"
+            ]),
             "{row:?}"
         );
         let brief =
@@ -366,15 +375,24 @@ async fn lc5_a_users_installed_plugin_replaces_its_bundled_copy() {
     for (enabled, want) in [
         (
             json!({"hope@personal":true,"hunch@personal":true,"hold@personal":true,"sound@personal":true,"structure@personal":true}),
-            json!(["roundup"]),
+            json!(["craft", "design", "roundup"]),
         ),
         (
             json!({"hope@personal":false,"hunch@personal":false,"hold@personal":false,"sound@personal":false,"structure@personal":false}),
-            json!(["hope", "hunch", "hold", "sound", "structure", "roundup"]),
+            json!([
+                "hope",
+                "hunch",
+                "hold",
+                "sound",
+                "structure",
+                "craft",
+                "design",
+                "roundup"
+            ]),
         ),
         (
             json!({"hope@personal":true,"hunch@personal":false,"hold@personal":true,"sound@personal":false,"structure@personal":false}),
-            json!(["hunch", "sound", "structure", "roundup"]),
+            json!(["hunch", "sound", "structure", "craft", "design", "roundup"]),
         ),
     ] {
         for (row, role, pair) in lean_children() {
@@ -476,7 +494,15 @@ async fn lc14_a_door_without_the_intent_skill_starts_and_says_so() {
         .collect();
     assert_eq!(
         json!(names),
-        json!(["hunch", "hold", "sound", "structure", "roundup"])
+        json!([
+            "hunch",
+            "hold",
+            "sound",
+            "structure",
+            "craft",
+            "design",
+            "roundup"
+        ])
     );
     let brief =
         std::fs::read_to_string(Setup::after(&argv, "--append-system-prompt-file").unwrap())
@@ -528,7 +554,7 @@ async fn lc6_a_user_started_agent_keeps_the_users_setup() {
     assert!(has(&argv, "--settings") && has(&argv, "--mcp-config"));
     let settings = read(Path::new(Setup::after(&argv, "--settings").unwrap()));
     assert_eq!(settings["permissions"]["allow"], json!(["mcp__roundup__*"]));
-    assert_eq!(argv.iter().filter(|arg| *arg == "--plugin-dir").count(), 6);
+    assert_eq!(argv.iter().filter(|arg| *arg == "--plugin-dir").count(), 8);
 }
 
 /// A Project skill, a user plugin and a user MCP server, for LC7 and LC8.
@@ -731,9 +757,9 @@ fn a2703a_brief_teaches_rail_names() {
     let s = setup();
     for role in [Role::Door, Role::Agent] {
         let text = brief(&s, "7013", role);
-        assert!(
-            text.contains("Your Rail name and where you stand are in the Context you get at start")
-        );
+        assert!(text.contains(
+            "Your Rail name and where you stand are in your Context, which `agent_context` returns"
+        ));
         assert!(text.contains("Refer to yourself and other Agents by Rail name, never by id"));
         assert!(!text.contains("7013") && !text.contains("the id never changes"));
     }

@@ -3,7 +3,7 @@ import { padHandlers } from "../testing/stores";
 import { padOf, AGENT, openPad, findPadRow } from "../pads/padsFixture";
 import { padReadStorage } from "../pads/padRead";
 import { USER } from "../testing/nodes";
-import { showShelfTab } from "../testing/shelfTabs";
+import { showPadsSearch, showShelfTab } from "../testing/shelfTabs";
 import { RpcError } from "../app/seam";
 import type { DeleteParams } from "@contracts/todo/DeleteParams";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
@@ -389,15 +389,12 @@ for (const entry of ["selection", "single", "clear-done"] as const) {
 const showPads = async (name?: string) => {
   showShelfTab("Pads");
   await waitFor(() => {
-    const groups = document.querySelectorAll('.pads-tab [data-shelf-group]');
+    if (!document.querySelector(".pads-tab .pads-count-line")) throw new Error("Pads search is loading");
 
-    if (!groups.length) throw new Error("Pad groups are loading");
-
-    for (const control of document.querySelectorAll<HTMLElement>('.pads-tab [data-shelf-group] .shelf-group-control')) if (control.getAttribute("aria-expanded") === "false") fireEvent.click(control);
-    flush();
+    showPadsSearch();
   });
 
-  // A Pad read in its Drawer lists in its closed fold once the Drawer leaves it (U7499a).
+  // A Pad read in its Drawer lists once the Drawer leaves it.
   if (name) expect((await findPadRow(name)).closest(".pads-tab")).not.toBeNull();
 };
 

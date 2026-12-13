@@ -1,9 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { agent, door, node, USER, workstream } from "../testing/nodes";
+import { agent, door, node, workstream } from "../testing/nodes";
 import { createFakeApp } from "../testing/fakeApp";
 import { ForkSheet } from "../fork/ForkSheet";
-import { openShelf, padOf } from "../pads/padsFixture";
 import { mountRail } from "../rail/railFixture";
 import { mountTodos, todo } from "../todos/testHarness";
 import { foldMotion } from "./fold";
@@ -57,8 +56,8 @@ it("u6398a_a_pointer_press_on_the_idle_fold_starts_one_projection", async () => 
 });
 
 it("u6398a_a_pointer_press_on_a_shelf_owner_group_starts_one_projection", async () => {
-  await openShelf([{ ...padOf("alpha", USER), home: "w1" }]);
-  const control = await waitFor(() => document.querySelector<HTMLElement>(".pads-tab .shelf-group-control")!);
+  await mountTodos([todo(1), todo(2)]);
+  const control = await waitFor(() => document.querySelector<HTMLElement>(".shelf-group-control")!);
   fireEvent.click(control, { detail: 1 });
   expect(engine.animateLayout).toHaveBeenCalledOnce();
 });

@@ -12,7 +12,6 @@ it("u9630a_a_selected_block_paints_no_fill_and_does_not_move", { retry: 0, timeo
   await read(`window.__fake.app.rpc('pad.write', ${JSON.stringify({ name: "pad-3", text })})`);
 
   if (await read("document.querySelector('#shelf-tab-pads').getAttribute('aria-expanded') !== 'true'")) await browser("click", "#shelf-tab-pads");
-  await wait("!!document.querySelector('.pad-name')");
   await openPad("!!document.querySelector('details[data-pad-agents] summary')");
 
   const reports = await read<{ selector: string; found: boolean; same: boolean; ring: string; plain: string; siblingSame: boolean }[]>(`(() => {

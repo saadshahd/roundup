@@ -57,7 +57,7 @@ const openEverything = async () => {
   };
 
   render(() => <ToastHost><ConnectedProjectContext value={connected}><Frame /><DrawerHost drawer={connected.drawer} reducedMotion={() => true} /></ConnectedProjectContext></ToastHost>);
-  expect(document.querySelector(".shelf-groups, .shelf-done-line")).not.toBeNull();
+  await waitFor(() => expect(document.querySelector("[data-todo]")).not.toBeNull());
 
   setTab("pads");
   flush();

@@ -73,7 +73,7 @@ it("u7693d_the_chip_is_captured_for_the_critic", async () => {
 
       return window.__worktrees.refresh("agent-1").then(() => true);
     })()`);
-    await until("document.querySelector('.rail-row[data-id=\"agent-1\"] .changes-icon .changes-count')?.textContent === '1'");
+    await until("document.querySelector('.rail-row[data-id=\"agent-1\"] .changes-icon ')?.getAttribute('aria-label')?.startsWith('1 changed')");
     await browser("click", ".changes-icon");
     await until("!!document.querySelector('.changes-view .changes-side')");
   };

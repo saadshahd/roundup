@@ -8,6 +8,8 @@ const fileNoun = (count: number) => count === 1 ? sharedCopy.fileOne : sharedCop
 
 const filesOf = (count: number) => `${count} ${fileNoun(count)}`;
 
+const newWord = "New";
+
 export const copy = {
   /** U7952a: a failed open names the file and the checkout; a missing file says it is not there, never the raw `not found: <path>`. */
   openFailure: (name: string, checkout: string, error: string) => /^not found\b/i.test(error) ? `Could not open ${name} in ${checkout}: it is not there.` : `Could not open ${name} in ${checkout}; the reason is ${error}.`,
@@ -183,7 +185,7 @@ export const copy = {
   replacement: "Replacement",
   noteSide: "Side",
   oldSide: "Old",
-  newSide: sharedCopy.newWord,
+  newSide: newWord,
   selectOldLines: "Select old lines",
   selectNewLines: "Select new lines",
   startLine: "Start line",
@@ -251,7 +253,7 @@ export const copy = {
   worktreeCiText: sharedCopy.worktreeCiText,
   worktreePrText: sharedCopy.worktreePrText,
   worktreeReadUnavailable: sharedCopy.worktreeReadUnavailable,
-  statusNew: sharedCopy.newWord,
+  statusNew: newWord,
   statusModified: "Modified",
   statusRenamed: "Renamed",
   statusDeleted: "Deleted",

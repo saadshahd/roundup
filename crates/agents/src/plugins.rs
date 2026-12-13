@@ -11,19 +11,21 @@ use std::path::{Component, Path, PathBuf};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-const PIN: &str = "a20b2fde77f36328772116eeb434b55dbfb7a439";
+const PIN: &str = "b039a00a942f3c88a7d2075d49d463ca1aa7b8da";
 const REPOSITORY: &str = "https://github.com/saadshahd/moo.md";
-const EXPECTED_ASSETS: usize = 539;
+const EXPECTED_ASSETS: usize = 570;
 const PACKED: &[u8] = include_bytes!("../assets/plugins/moo.json.gz");
 const CHECKSUM: &str = include_str!("../assets/plugins/moo.sha256");
 
 /// The pinned moo.md marketplace plugins and versions in this bundle.
-pub const PLUGINS: [(&str, &str); 5] = [
-    ("hope", "15.0.0"),
-    ("hunch", "0.46.1"),
-    ("hold", "5.0.0"),
-    ("sound", "0.13.0"),
-    ("structure", "0.0.2"),
+pub const PLUGINS: [(&str, &str); 7] = [
+    ("hope", "15.2.0"),
+    ("hunch", "0.47.0"),
+    ("hold", "5.1.0"),
+    ("sound", "0.14.0"),
+    ("structure", "0.1.0"),
+    ("craft", "0.5.0"),
+    ("design", "0.2.0"),
 ];
 
 #[derive(Debug)]

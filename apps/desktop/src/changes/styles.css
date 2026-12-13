@@ -142,15 +142,13 @@
 .changes-groups button { max-inline-size: 100%; text-align: start; white-space: normal; overflow-wrap: anywhere; }
 .changes-groups button[aria-pressed="true"], .module-head button[aria-pressed="true"] { color: var(--text); font-weight: 600; }
 
-/* The count is part of the button, so the button is as wide as its mark and count and the revealed icon beside it never covers a digit. */
+/* U7590d: the Rail's Changes button is its icon alone. */
 .changes-icon[data-button="icon"] {
   display: inline-flex;
   flex: none;
   width: auto;
   align-items: center;
-  gap: var(--space-1);
   color: var(--grey);
-  font-size: var(--text-small);
 }
 
 /* U7694b: a changed image's versions, one above the other, each fitting the pane's width. */

@@ -172,6 +172,8 @@ describe("vf2 the full-screen tests do not depend on each other", () => {
     for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click"]) fireEvent(backdrop, new MouseEvent(type, { bubbles: true, button: 0 }));
     fireEvent.click(document.body);
     await waitFor(() => expect(first.layer()).toBeNull());
+    // openShelf waits for exactly its own Pad rows, so the first shelf leaves before the second opens.
+    cleanup();
 
     const { app, control, layer } = await open(kind);
 

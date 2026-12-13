@@ -1,6 +1,6 @@
 use super::*;
 use crate::opencode::launch::{Request, launch_with};
-use crate::{AgentAdapter, Folded, Observation};
+use crate::{AgentAdapter, Folded, Observation, Role, brief};
 use contracts::{Kind, Status};
 use rpc::code;
 use std::ffi::OsString;
@@ -212,6 +212,7 @@ impl Fixture {
             prompt: None,
             model: None,
             mcp: true,
+            role: Role::Agent,
             rup: &self.rup,
             resume: false,
             machine: None,
@@ -247,7 +248,10 @@ fn oa2_a_start_carries_its_inline_config_agent_id_and_path() {
     );
     assert_eq!(
         fx.config(&fx.request())["plugin"],
-        serde_json::json!([fx.data.join("agents/7.opencode").to_string_lossy()])
+        serde_json::json!([
+            fx.data.join("agents/7.opencode").to_string_lossy(),
+            fx.data.join("agents/7.opencode/moo").to_string_lossy()
+        ])
     );
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
     assert_eq!(
@@ -403,6 +407,23 @@ fn oa2_discard_removes_the_config_dir_and_nothing_beside_it() {
 }
 
 #[test]
+fn oa7_a_start_unpacks_moos_plugin_from_the_bundle_and_discard_removes_it() {
+    let fx = fixture();
+    launch_with(fx.var(), &fx.request()).unwrap();
+    let moo = fx.data.join("agents/7.opencode/moo");
+    for file in [
+        "package.json",
+        "opencode/index.ts",
+        "hope/skills/intent/SKILL.md",
+    ] {
+        assert!(moo.join(file).is_file(), "{file}");
+    }
+    launch_with(fx.var(), &fx.request()).unwrap();
+    discard(&fx.data, "7").unwrap();
+    assert!(!moo.exists());
+}
+
+#[test]
 fn oa2_the_bin_comes_from_the_roundup_override() {
     let set = |name: &str| (name == "ROUNDUP_OPENCODE_BIN").then(|| "/opt/oc".into());
     assert_eq!(launch::bin(set), Path::new("/opt/oc"));
@@ -542,4 +563,26 @@ fn a9254c_launch_installs_chat_message_plugin_calling_rup_signal() {
     let err = launch_with(fx.var(), &request).unwrap_err();
     assert_eq!(err.code, code::INVALID_PARAMS);
     assert!(std::fs::read_dir(&elsewhere).unwrap().next().is_none());
+}
+
+#[test]
+fn oa2_the_inline_config_names_the_brief_file_beside_the_users_instructions() {
+    let fx = fixture();
+    for (role, mcp) in [(Role::Agent, false), (Role::Door, true)] {
+        let request = Request {
+            role,
+            mcp,
+            ..fx.request()
+        };
+        let file = fx.data.join("agents/7.opencode/brief.md");
+        assert_eq!(
+            fx.config(&request)["instructions"],
+            serde_json::json!([file.to_string_lossy()])
+        );
+        assert_eq!(
+            std::fs::read_to_string(file).unwrap(),
+            brief::text(role, mcp),
+            "{role:?}"
+        );
+    }
 }

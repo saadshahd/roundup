@@ -407,7 +407,7 @@ fn ay2_mcp_on_adds_the_roundup_server_and_off_adds_none() {
         read(&dir.join(".agents/plugins.json")),
         json!({"entries": [
             {"path": ".agents/plugins"},
-            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound", "structure"]}
+            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound", "structure", "craft", "design"]}
         ]})
     );
     let config = read(&dir.join(".agents/plugins/roundup/mcp_config.json"));
@@ -425,7 +425,7 @@ fn ay2_mcp_on_adds_the_roundup_server_and_off_adds_none() {
     assert_eq!(
         read(&dir.join(".agents/plugins.json")),
         json!({"entries": [
-            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound", "structure"]}
+            {"path": ".agents/moo", "include_only": ["hope", "hunch", "hold", "sound", "structure", "craft", "design"]}
         ]})
     );
     assert!(dir.join(".agents/hooks.json").exists());
@@ -850,7 +850,7 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
         read(&dir.join(".agents/plugins.json")),
         json!({"entries": [
             {"path": ".agents/plugins"},
-            {"path": ".agents/moo", "include_only": ["hunch", "sound", "structure"]}
+            {"path": ".agents/moo", "include_only": ["hunch", "sound", "structure", "craft", "design"]}
         ]})
     );
     assert!(!dir.join(".agents/moo/hope").exists());
@@ -870,7 +870,16 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
     assert_eq!(tree_bytes(&gemini), gemini_before);
     assert_eq!(tree_bytes(&setup.cwd), cwd_before);
 
-    // When all five plugins are user-enabled and MCP is off, no plugins.json is written.
+    // When all seven plugins are user-enabled and MCP is off, no plugins.json is written.
+    for name in ["craft", "design"] {
+        let dir = user_plugins.join(name).join(".antigravity-plugin");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("plugin.json"),
+            json!({"name": name, "version": "99.0.0"}).to_string(),
+        )
+        .unwrap();
+    }
     std::fs::write(
         gemini.join("config/config.json"),
         json!({"plugins": {
@@ -878,7 +887,9 @@ fn ay6_launch_bundles_moo_and_user_install_wins() {
             "hunch": {"enabled": true},
             "hold": {"enabled": true},
             "sound": {"enabled": true},
-            "structure": {"enabled": true}
+            "structure": {"enabled": true},
+            "craft": {"enabled": true},
+            "design": {"enabled": true}
         }})
         .to_string(),
     )
@@ -953,4 +964,28 @@ fn ay6_recorded_session_lists_moo_skills_and_runs_hope_hook() {
                 .as_str()
                 .is_some_and(|text| text.contains("Keep the user's open asks in an Asks list"))
     }));
+}
+
+#[test]
+fn ay2_the_launch_folder_holds_the_brief_as_an_always_on_rule() {
+    let setup = Setup::new();
+    for (role, mcp) in [(Role::Agent, false), (Role::Door, true)] {
+        launch_with(
+            setup.var(),
+            &Request {
+                role,
+                mcp,
+                ..setup.request()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(setup.dir().join(".agents/rules/roundup.md")).unwrap(),
+            format!(
+                "---\ntrigger: always_on\n---\n{}",
+                crate::brief::text(role, mcp)
+            ),
+            "{role:?}"
+        );
+    }
 }

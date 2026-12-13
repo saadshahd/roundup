@@ -1,6 +1,6 @@
 use super::*;
-use crate::codex::launch::{Request, launch_with};
-use crate::{AgentAdapter, Folded, Observation};
+use crate::codex::launch::{Request, hook_hash, launch_with};
+use crate::{AgentAdapter, Folded, Observation, Role, brief};
 use contracts::{Kind, Status};
 use rpc::code;
 use std::ffi::OsString;
@@ -41,6 +41,23 @@ fn ca3_the_program_status_gives_the_kind() {
     };
     assert!(!view.status_source.is_hooked());
     drop(adapter);
+}
+
+#[test]
+fn ca3_a_blocked_report_without_words_is_readable() {
+    let (mut adapter, _) = fold();
+    let folded = adapter.observe(Observation::Program {
+        status: Status {
+            label: String::new(),
+            ..status(Kind::NeedsYou)
+        },
+        blocked: Some(terminal::BlockedKind::Permission),
+    });
+    assert_eq!(kind(&folded), Some(Kind::NeedsYou));
+    assert_eq!(
+        folded.changed.map(|s| s.label),
+        Some("needs permission".into())
+    );
 }
 
 #[test]
@@ -209,6 +226,7 @@ impl Fixture {
             model: None,
             effort: None,
             mcp: false,
+            role: Role::Agent,
             rup: &self.rup,
             resume: false,
             machine: None,
@@ -239,9 +257,12 @@ fn ca2_a_start_carries_its_cwd_agent_id_and_path() {
         ]
     );
     assert_eq!(argv[3], "--no-daemon");
-    assert_eq!(argv.len(), 6);
-    assert_eq!(argv[4], "-c");
-    assert!(argv[5].starts_with("hooks.UserPromptSubmit="));
+    assert_eq!(argv.len(), 10);
+    assert!(argv[5].starts_with("developer_instructions="));
+    assert_eq!(argv[6], "-c");
+    assert!(argv[7].starts_with("hooks.UserPromptSubmit="));
+    assert_eq!(argv[8], "-c");
+    assert!(argv[9].starts_with("hooks.state="));
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
     assert_eq!(env["ROUNDUP_ATTEMPT"], "3");
     assert_eq!(
@@ -439,6 +460,31 @@ fn a9254b_launch_wires_user_prompt_submit_hook_and_attempt() {
     );
     assert_eq!(env["ROUNDUP_ATTEMPT"], "9");
     assert!(!env.contains_key("CODEX_HOME"));
+
+    // Codex runs a hook only when its hash is trusted: the launch trusts exactly this one.
+    let trust = argv
+        .iter()
+        .find(|arg| arg.starts_with("hooks.state="))
+        .expect("hook trust override");
+    assert_eq!(
+        trust,
+        &format!(
+            "hooks.state={{\"/<session-flags>/config.toml:user_prompt_submit:0:0\"={{trusted_hash=\"{}\"}}}}",
+            hook_hash(&expected_value)
+        )
+    );
+}
+
+/// Vendor fact, codex-cli 0.177.3: `hooks/list` gave this `currentHash` to a `-c` hook running
+/// `/opt/roundup/rup signal "$ROUNDUP_AGENT_ID"; echo '{}'` with a 5 s timeout.
+#[test]
+fn a9254b_the_trusted_hash_is_the_one_codex_computes() {
+    let command =
+        serde_json::to_string("/opt/roundup/rup signal \"$ROUNDUP_AGENT_ID\"; echo '{}'").unwrap();
+    assert_eq!(
+        hook_hash(&command),
+        "sha256:c6f0ef996428489ee31065828e259adafe57dfea1c1d5b86b9753cf7cde2b8f6"
+    );
 }
 
 #[test]
@@ -487,5 +533,34 @@ fn a9254b_codex_hook_reads_only_user_prompt_submit_and_cuts_extra_fields() {
             .observe(Observation::Signal(payload))
             .changed
             .is_none()
+    );
+}
+
+#[test]
+fn ca2_the_launch_adds_the_brief_to_codexs_own_instructions() {
+    let fx = fixture();
+    for (role, mcp) in [(Role::Agent, false), (Role::Door, true)] {
+        let request = Request {
+            role,
+            mcp,
+            ..fx.request()
+        };
+        let (argv, _) = launch_with(fx.var(), &request).unwrap();
+        let set = argv.windows(2).find_map(|pair| {
+            (pair[0] == "-c")
+                .then(|| pair[1].strip_prefix("developer_instructions="))
+                .flatten()
+        });
+        assert_eq!(
+            set.map(|text| serde_json::from_str::<String>(text).unwrap()),
+            Some(brief::text(role, mcp)),
+            "{role:?}"
+        );
+    }
+    let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    assert!(
+        !argv
+            .iter()
+            .any(|arg| arg.contains("model_instructions_file"))
     );
 }

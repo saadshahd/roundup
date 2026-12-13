@@ -6,10 +6,6 @@ fn q6_pin() {
         sha256_hex(asset("reduce.md").as_bytes()),
         "c0397f941ee2db71ab1ba870b6f53987e38f0b7b0cbfec23a780f5c393f3703f"
     );
-    assert_eq!(
-        sha256_hex(asset("show-me.md").as_bytes()),
-        "434a2346cc95e313b0d367d477dda2e23ba642dd2181757415a09500664af100"
-    );
 }
 
 #[test]
@@ -18,9 +14,8 @@ fn q6_brief() {
     for role in [Role::Agent, Role::Door] {
         let text = brief(&s, "7", role);
         assert!(text.contains(&asset("reduce.md")), "{role:?}");
-        assert!(text.contains(&asset("show-me.md")), "{role:?}");
         assert!(text.contains(
-            "Run `reduce` on every Work order, Message to `you`, `AskUserQuestion` question, Digest, Pad reply and Todo title"
+            "Run `reduce` on every Work order, Message to `you`, question to the user, Digest, Pad reply and Todo title"
         ));
     }
 }
@@ -29,26 +24,20 @@ fn q6_brief() {
 fn q7_brief_names_each_view_and_its_place() {
     let s = setup();
     let text = brief(&s, "7", Role::Agent);
-    for view in [
-        "a table",
-        "code-shape sketch",
-        "`diff`",
-        "a sketch only in a Pad",
-    ] {
+    for view in ["a table", "code-shape sketch", "`diff`"] {
         assert!(text.contains(view), "{view}");
     }
-    assert!(text.contains("only in a Pad"));
     // #7312: a Todo's body draws every Pad block, so a diagram may live there too.
-    assert!(text.contains("a sketch lives only in a Pad or a Todo's body as depth"));
+    assert!(text.contains("lives only in a Pad or a Todo's body, as depth"));
     assert!(text.contains("a table or code-shape sketch and gives that Pad's or Todo's link"));
-    assert!(!text.contains("send the Pad's name"));
+    assert!(!brief(&s, "7", Role::Scout).contains("lives only in a Pad"));
 }
 
 #[test]
 fn q7_brief_forbids_html() {
     let s = setup();
     let text = brief(&s, "7", Role::Agent);
-    assert!(text.contains("write no HTML file and never `open` one"));
+    assert!(text.contains("Write no HTML file and never `open` one"));
 }
 
 fn fixture(name: &str) -> String {
@@ -143,7 +132,6 @@ fn m9_a_doors_brief_names_the_workstream_and_project_tools() {
         assert!(door.contains(needle), "{needle}");
     }
     assert!(door.contains("never nested"));
-    assert!(agent.contains("`rail_createWorkstream`"));
     assert!(!agent.contains("You are this Workstream's coordinating Door"));
 }
 
@@ -211,10 +199,10 @@ fn a3564c_each_brief_separates_peer_and_user_questions() {
     for role in [Role::Agent, Role::Door, Role::Scout] {
         let text = brief(&s, "7", role);
         for rule in [
-            "Only without a coordinator, ask the user with `AskUserQuestion`",
+            "ask the user with your own question tool",
             "Ask another Agent with `message_send` as a question",
             "names your question in `replyTo`",
-            "Never answer another Agent's `AskUserQuestion` or permission prompt, and never type into its Terminal.",
+            "Never answer another Agent's question or permission prompt, and never type into its Terminal",
         ] {
             assert!(text.contains(rule), "{role:?}: {rule}");
         }
@@ -251,13 +239,13 @@ fn a5482a_each_brief_routes_user_questions_by_coordinator() {
             };
             assert!(
                 text.contains(&format!(
-                    "send every question for the user to that Agent with `{send}` as a question"
+                    "send it every question for the user with `{send}` as a question"
                 )),
                 "{role:?} {mcp}"
             );
             assert!(text.contains("including choices reserved to the user"));
             assert!(text.contains(
-                "never use `AskUserQuestion` or send the user to your Terminal for a choice"
+                "Never use your own question tool or send the user to your Terminal for a choice"
             ));
         }
     }
@@ -266,10 +254,10 @@ fn a5482a_each_brief_routes_user_questions_by_coordinator() {
 #[test]
 fn a5482b_lead_brief_answers_or_asks_in_its_own_terminal() {
     let text = brief(&setup(), "7", Role::Door);
-    assert!(text.contains("Answer a child's question yourself when the order supplies the answer or delegates the choice to you"));
+    assert!(text.contains("when the order supplies the answer or delegates the choice to you"));
     assert!(text.contains("Preserve explicit user limits"));
-    assert!(text.contains("Treat a question in a child's Digest last text the same way"));
-    assert!(text.contains("Before deciding from `[cut]`, obtain the complete final reply"));
+    assert!(text.contains("Treat a question in a child's Digest last text alike"));
+    assert!(text.contains("before deciding from `[cut]`, read the whole final reply"));
 }
 
 #[test]
@@ -304,7 +292,7 @@ fn q5561_pad_guidance_reaches_each_writer() {
                 "verdict first in one line",
                 "a table for five numbers or fewer",
                 "a chart only for a trend or a comparison, its value axis from 0",
-                "is the verdict in its one line",
+                "A comment is the verdict in its one line",
                 "the same closing `For Agents` section",
                 "paths, commands, ids, logs and raw evidence",
                 "one final folded section named `For Agents`",
@@ -353,13 +341,10 @@ fn sks2_the_brief_sends_every_sketch_through_structure_sketch() {
     for role in [Role::Agent, Role::Door] {
         let text = brief(&s, "7", role);
         for clause in [
-            "make every sketch of structure or flow with the `structure:sketch` skill and write the block it returns into the Pad",
-            "keeps each label to four words and puts it beside its part",
-            "renders three layouts and keeps the one a fresh reader can name the point from",
-            "when one sentence makes the point it returns the sentence and no drawing, and you write that sentence as text",
-            "a sketch only in a Pad or a Todo's body, made with the `structure:sketch` skill",
-            "never holds one",
-            "make a sketch through `structure:sketch`",
+            "make every sketch of structure or flow with the `structure:sketch` skill and write the block it returns",
+            "When one sentence makes the point the skill returns the sentence: write it as text",
+            "lives only in a Pad or a Todo's body, as depth",
+            "sketch through `structure:sketch`",
             "the block `structure:sketch` returned",
         ] {
             assert!(text.contains(clause), "{role:?}: {clause}");
@@ -408,10 +393,10 @@ fn ty5_the_toy_rule_reaches_each_writer() {
             "`agent:` with your own name",
             "`@<name> set …` Message",
             "longer than any fence inside it",
-            "`attempts: 3 | 1..8`",
+            "`3 | 1..8`",
             "`motion` takes `duration` and `easing`",
             "never a formula or code",
-            "by changing the setting, or by redrawing the block with new values",
+            "change the setting or redraw the block with new values",
         ] {
             assert!(text.contains(part), "{role:?}: {part}");
         }
@@ -443,7 +428,6 @@ fn q12_door_brief_says_a_message_stands_on_its_own() {
         assert!(!brief(&s, "7", Role::Agent).contains(part), "{part}");
     }
     assert!(door.contains("where the user answers or acts, the message holding the same question"));
-    assert!(door.contains("link a Todo to a Pad"));
 }
 
 #[test]
@@ -453,7 +437,7 @@ fn al7_brief_says_to_copy_pad_and_todo_links() {
         let text = brief(&s, "7", role);
         assert!(
             text.contains(
-                "give its clickable link, copied from the reply's `link` and never made up"
+                "give its clickable link in the same reply, copied from the reply's `link` and never made up"
             ),
             "{role:?}"
         );
@@ -566,14 +550,14 @@ fn pk7_the_brief_teaches_the_pick_block_to_each_pad_writer() {
             "`agent: <your own Rail name>`",
             "`--- <caption>`",
             "`@<name> picked <letter>: <words>`",
-            "redrawing the same block",
-            "stays an `AskUserQuestion`",
+            "redraw the same block",
+            "stays a plain question to the user",
         ] {
             assert!(line.contains(word), "{role:?}: {word}");
         }
-        assert!(text.contains("a `pick` block only in a Pad or a Todo's body"));
+        assert!(text.contains("`pick`, `toy` or `statechart` block lives only in a Pad"));
     }
-    assert!(brief(&s, "7", Role::Door).contains("relay a choice of 2 to 6 options"));
+    assert!(brief(&s, "7", Role::Door).contains("A choice of 2 to 6 options"));
 }
 
 #[test]
@@ -589,12 +573,12 @@ fn u365c_brief_says_how_to_write_links_and_files() {
         let text = brief(&s, "7", role);
         assert!(
             text.contains(
-                "write a `roundup://` link as a Markdown link whose text names its object in words"
+                "a Markdown link whose text names the object in words, its name as the reply gives it"
             ),
             "{role:?}"
         );
         assert!(
-            text.contains("name each file or picture by its absolute path, never by a bare file name or a path relative to the Worktree, and write each space in it as `\\ `"),
+            text.contains("Name each file or picture by its absolute path, never by a bare file name or a path relative to the Worktree, and write each space in it as `\\ `"),
             "{role:?}"
         );
         assert!(text.contains("](roundup://agent/470?project="), "{role:?}");

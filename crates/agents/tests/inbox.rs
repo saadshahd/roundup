@@ -327,7 +327,7 @@ async fn b2706_note_mode_is_the_users_default_mode() {
                     attempt: "1",
                     cwd: &project,
                     resume: None,
-                    role: agents::claude_code::Role::Agent,
+                    role: agents::Role::Agent,
                     facts: &agents::claude_code::LaunchFacts {
                         permission: selected.into(),
                         ..Default::default()

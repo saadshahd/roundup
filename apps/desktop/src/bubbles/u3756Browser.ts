@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { captureDir } from "../testing/captures";
+import { openPadsSearch } from "../testing/padsSearch";
 import { expect } from "vitest";
 import { browser, read, url, wait } from "../ui/tabsBrowser";
 
@@ -113,9 +114,9 @@ export const richPadInitialization = async (intervene: boolean) => {
     app.handlers['pad.read'] = params => new Promise(resolve => { window.finishPad = () => resolve(read(params)); });
     const tab = document.querySelector('#shelf-tab-pads[role=tab]'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click();
   })()`);
-  await wait(`!!document.querySelector('.pad-name')`);
-  await read(`document.querySelector('[data-pad="pad-3"] .pad-name').closest('.shelf-group-body[data-closed]')?.closest('[data-shelf-group]').querySelector('.shelf-group-control').click()`);
-  await wait(`!document.querySelector('[data-pad="pad-3"] .pad-name').closest('.shelf-group-body[data-closed]')`);
+  await wait(`!!document.querySelector('.pads-count-line')`);
+  await read(openPadsSearch);
+  await wait(`!!document.querySelector('[data-pad="pad-3"] .pad-name')`);
   await browser("click", '[data-pad="pad-3"] .pad-name');
   await wait(`document.activeElement === document.querySelector('[data-pad="pad-3"] .pad-name')`);
   await browser("press", "Enter");

@@ -5,7 +5,7 @@ use contracts::{Kind, Status};
 use serde_json::{Map, Value, json};
 
 use crate::id::is_uuid;
-use crate::program_fold::ProgramAction;
+use crate::program_fold::{ProgramAction, blocked_label};
 use crate::{Seen, Source};
 
 /// A launch's own acknowledgement of a resume: agy fires no `SessionStart` for `-r`, so the
@@ -102,19 +102,6 @@ pub(crate) fn moved(current: Option<Kind>, payload: &Value) -> Option<(Kind, Str
 /// AY12: startup credential loading flashes `state=blocked:kind=auth` for ~15–50 ms before
 /// clearing to `idle`. Defer it only before the first turn; if it persists for 1 s, open `needs-you`.
 const STARTUP_AUTH_DEFER_MS: i64 = 1_000;
-
-fn blocked_label(label: String, blocked: Option<terminal::BlockedKind>) -> String {
-    if !label.trim().is_empty() {
-        return label;
-    }
-    match blocked {
-        Some(terminal::BlockedKind::Permission) => "needs permission",
-        Some(terminal::BlockedKind::Question) => "asks a question",
-        Some(terminal::BlockedKind::Auth) => "needs sign-in",
-        None => "needs input",
-    }
-    .to_owned()
-}
 
 /// AY7, AY12: agy 1.5.27 reports permission (command, MCP tool, file edit/create), `ask_question`,
 /// and sign-in prompts via OSC 7501 `state=blocked` and clears them with `state=working`

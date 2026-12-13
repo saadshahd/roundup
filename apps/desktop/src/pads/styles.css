@@ -59,6 +59,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  /* The title starts where the outline's row text starts: a row's check slot (--space-4) and its gap (--space-2). */
+  padding-inline-start: var(--space-5);
 }
 
 /* The Drawer's absolutely placed controls sit past the row's padding: the X (24 px) and, beside a Drawer, Maximise (24 px) with the controls' gap. A spacer of exactly that width keeps one space step between the actions and the first control; a Pad open in the main area has the X alone. */
@@ -635,7 +637,8 @@ li[aria-selected="true"] svg {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  inline-size: 2ch;
+  /* A fixed slot, not 2ch: the active row's bold face would widen a ch slot and push its text right. */
+  inline-size: var(--space-4);
   block-size: 1lh;
 }
 
@@ -716,64 +719,62 @@ li[aria-selected="true"] svg {
   mask-image: linear-gradient(to bottom, var(--ground) calc(100% - var(--space-6)), var(--transparent));
 }
 
-/* U7499a: one dot slot before the age on every row above the folds, so the dots line up down the list. */
-.pad-mark-slot {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--space-1);
-  margin-inline-start: var(--space-2);
+/* PA5: the For you section and its rows. */
+.pads-section-title {
+  margin: 0;
+  padding-block: var(--space-2);
+  padding-inline: calc(var(--row-text-inset) - var(--space-4) - var(--space-2)) var(--space-3);
+  color: var(--grey);
+  font-size: var(--text-caption);
+  font-weight: 500;
 }
 
-.pad-mark[data-mark="changed"] {
+.pads-nothing {
+  margin: 0;
+  padding-block: var(--space-2);
+  padding-inline: calc(var(--row-text-inset) - var(--space-4) - var(--space-2)) var(--space-3);
+  color: var(--grey);
+}
+
+.pads-need-meta {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pads-need-kind {
   color: var(--amber);
 }
 
-/* U7499a: the fold row is a flex row, not `.rail-fold`'s two-column grid: its label starts where the Pad names do (the Pad row's leading padding, then an empty Glyph slot and the row gap) and the chevron trails on the same line. */
-.pad-fold {
-  position: relative;
-  min-height: var(--space-6);
+.pads-need-meta,
+.pads-row-meta {
+  color: var(--grey);
+  font-size: var(--text-caption);
+}
+
+/* PA6: the count line keeps its place whether the search is open or not. */
+.pads-count-line {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+  gap: var(--space-2);
   width: 100%;
   box-sizing: border-box;
-  padding-inline: var(--space-1) var(--rail-edge, var(--space-3));
+  min-height: var(--space-6);
+  padding-inline: calc(var(--row-text-inset) - var(--space-4) - var(--space-2)) var(--space-3);
   color: var(--grey);
   text-align: start;
 }
 
-/* U7637a: the fold row's stem runs the lower half of the row, to meet the first elbow below. */
-.pad-fold .tree-stem {
-  top: var(--tree-mid);
-}
-
-.pad-fold:hover {
+.pads-count-line:hover {
   color: var(--text);
 }
 
-.pad-fold-content {
-  display: flex;
-  flex: 1;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.pad-fold-content::before {
-  content: "";
-  flex: none;
-  width: var(--space-4);
-}
-
-.pad-fold svg {
-  flex: none;
-  transition: transform var(--duration-instant) var(--easing-out);
-}
-
-.pad-fold[aria-expanded="true"] svg {
-  transform: rotate(90deg);
+.pads-search {
+  margin-top: var(--space-2);
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
 }
 
 /* U7706a: the lines changed since the user read the Pad, in place of the editor. */

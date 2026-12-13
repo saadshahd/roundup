@@ -149,43 +149,7 @@ it("u3800a_one_drag_fixture", async () => {
   expect(await commits()).toBe(0);
   expect(await read<number>(`document.querySelectorAll('[data-dragging=true]').length`)).toBe(0);
 
-  // Commissioned Shelf Pad consumer: a pointer drag from the Pad's row uses the real holder and RPC.
-  await browser("open", new URL("harness.html?view=workstreams&items=1&tabs=1&seed=tree-40", origin).href);
-  await browser("wait", "--fn", "!!document.querySelector('#shelf-tab-pads')");
-  await browser("wait", "--fn", "!document.querySelector('.rail-row[data-selected]')");
-  await browser("click", "#shelf-tab-pads");
-  await browser("wait", "--fn", "!!document.querySelector('.pads-tab [data-shelf-group] .shelf-group-control')");
-  await browser("wait", "--fn", "document.querySelectorAll('.pads-tab .pad-name').length >= 2");
-  // U2744a: a Pad list is the one a group's own rows form, so Agent subgroups never mix into the order.
-  const ownList = "[...document.querySelectorAll('.pads-tab .shelf-list')].find(list => list.querySelectorAll('[data-pad]').length >= 2)";
-  const padOrder = `[...${ownList}.querySelectorAll('[data-pad]')].map(row=>row.dataset.pad)`;
-  const names = await read<string[]>(padOrder);
-  const first = names[0]!;
-  const second = names[1]!;
-  const grip = (name: string) => `.pads-tab [data-pad=${JSON.stringify(name)}] .pad-name`;
-  const padCalls = "window.__fake.app.calls.filter(c=>c.method==='pad.reorder')";
-  const start = await read<{x:number;y:number}>(`(() => {const el=document.querySelector(${JSON.stringify(grip(first))});el.scrollIntoView({block:"nearest"});const b=el.getBoundingClientRect();return {x:Math.round(b.x+8),y:Math.round(b.y+b.height/2)}})()`);
-  await browser("batch", "--bail", `mouse move ${start.x} ${start.y}`, "mouse down", `mouse move ${start.x} ${start.y + 12}`);
-  await browser("wait", "--fn", "!!document.querySelector('[data-dnd-placeholder]')");
-  await capture("U3800a", "pad-lift");
-  const end = await read<{x:number;y:number}>(`(() => {const g=document.querySelector(${JSON.stringify(grip(second))});const b=g.getBoundingClientRect();const lift=parseFloat(getComputedStyle(g.closest('[data-pad]')).translate.split(' ')[1])||0;return {x:Math.round(b.x+8),y:Math.round(b.y+b.height/2-lift)}})()`);
-  await browser("mouse", "move", String(end.x), String(end.y));
-  await browser("wait", "--fn", "document.querySelector('.pads-tab .shelf-list[data-sortable-index]')?.dataset.sortableIndex === '1'");
-  await browser("mouse", "up");
-  await browser("wait", "--fn", `${padCalls}.length===1 && ${padOrder}[0]===${JSON.stringify(second)}`);
-  const accepted = await read<string[]>(padOrder);
-  expect(accepted).toEqual([second, first, ...names.slice(2)]);
-  expect(await read<string[]>(`(async()=> (await window.__fake.app.rpc('pad.list',null)).filter(p=>${JSON.stringify(names)}.includes(p.name)).map(p=>p.name))()`)).toEqual(accepted);
-  expect(await read<string>(`${padCalls}[0].params.name`)).toBe(first);
-  expect(await read<unknown[]>("window.__fake.app.calls.filter(c=>['pad.rename','pad.write','pad.setOwner'].includes(c.method))")).toEqual([]);
-  expect(await read<number>("document.querySelectorAll('[role=dialog],.pad-body').length")).toBe(0);
-  await capture("U3800a", "pad-accepted");
-  await browser("focus", grip(first));
-  await browser("press", "Enter");
-  await browser("wait", "--fn", "!!document.querySelector('.pad-body')");
-  expect(await read<number>(`${padCalls}.length`)).toBe(1);
-
-  // The same session exercises native path routing through the real App and fake event seam.
+  // Native path routing runs through the real App and fake event seam.
   await browser("open", new URL("harness.html?view=workstreams&items=1&tabs=1&seed=tree-40", origin).href);
   await browser("wait", "--fn", "!!document.querySelector('.rail-row[data-id=tokens]')");
   // Hover actions cover the name midpoint; select through the fixed state column.

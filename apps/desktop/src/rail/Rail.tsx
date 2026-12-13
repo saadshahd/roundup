@@ -770,7 +770,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                           style={{ "--indent": `calc(${view().depth} * var(--rail-step) + var(--rail-inset))` }}
                           onClick={click => { if (!click.defaultPrevented) setUnfolded(open => toggled(open, view().key.slice(5))); }}
                           render={tabStop(() => false)}>
-                          <Trunks depth={view().depth} trail={[...view().trail, false]} stem={view().open} />
+                          <Trunks depth={view().depth} trail={view().trail} stem={view().open} />
                           <FoldContent label={copy.foldLabel(view())} glyph={<KindGlyph kind={view().status} decorative />} />
                           <TreeItemIndicator><Icon name="right" /></TreeItemIndicator>
                         </TreeItem>

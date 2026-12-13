@@ -11,6 +11,7 @@ import type { SeedName } from "./seeds";
 import type { Event as DaemonEvent } from "@contracts/Event";
 import { doorOf, event } from "./nodes";
 import { showEverythingInApp } from "./showEverything";
+import { showPadsSearch } from "./shelfTabs";
 import { notice } from "./notices";
 
 const NOW = 1_700_000_000_000;
@@ -105,20 +106,15 @@ describe("u26 the harness seeds", () => {
 
     if (tab.getAttribute("aria-expanded") !== "true") fireEvent.click(tab);
 
+    await waitFor(() => expect(document.querySelector(".pads-tab .pads-count-line")).not.toBeNull());
+    showPadsSearch();
+
     const pad = await waitFor(() => {
       const pad = document.querySelector<HTMLButtonElement>('.pads-tab [data-pad="pad-0"] .pad-name');
       expect(pad).not.toBeNull();
 
       return pad!;
     });
-
-    const list = pad.closest<HTMLElement>(".pads-tab")!;
-
-    for (const group of list.querySelectorAll<HTMLElement>("[data-shelf-group]")) {
-      const folded = group.querySelector<HTMLElement>('.shelf-group-control[aria-expanded="false"]');
-
-      if (group.contains(pad) && folded) fireEvent.click(folded);
-    }
 
     await waitFor(() => expect(pad.closest("[hidden]")).toBeNull());
     pad.focus({ preventScroll: true });
