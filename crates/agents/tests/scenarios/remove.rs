@@ -55,11 +55,12 @@ async fn a16_a_descendant_holding_the_pty_open_does_not_hang_remove() {
     let f = Fixture::running("trap '' HUP; sleep 20 & touch marker; wait");
     let agent = f.spawn(None, None).await.unwrap();
     let marker = f.dir.path().join("marker");
+    let mut tick = tokio::time::interval(Duration::from_millis(20));
     for _ in 0..500 {
         if marker.exists() {
             break;
         }
-        tokio::time::sleep(Duration::from_millis(20)).await;
+        tick.tick().await;
     }
     assert!(marker.exists(), "the descendant never started");
     let began = Instant::now();

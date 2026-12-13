@@ -155,11 +155,12 @@ mod prepared {
     }
 
     async fn until_lines(path: &Path, lines: usize) -> String {
+        let mut tick = tokio::time::interval(Duration::from_millis(20));
         for _ in 0..500 {
             if count(path) >= lines {
                 return std::fs::read_to_string(path).unwrap();
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
+            tick.tick().await;
         }
         panic!("{} never reached {lines} lines", path.display());
     }

@@ -3,12 +3,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 #[derive(Default)]
-pub(crate) struct Held {
+pub(crate) struct LiveMark {
     pub(crate) seq: Option<u64>,
     db: Option<rusqlite::Connection>,
 }
 
-impl Held {
+impl LiveMark {
     pub(crate) async fn with_db<T: Send + 'static>(
         &mut self,
         path: PathBuf,
@@ -45,10 +45,10 @@ fn open(path: &PathBuf) -> rusqlite::Result<rusqlite::Connection> {
 }
 
 #[derive(Default)]
-pub(crate) struct Marks(parking_lot::Mutex<HashMap<String, Arc<tokio::sync::Mutex<Held>>>>);
+pub(crate) struct Marks(parking_lot::Mutex<HashMap<String, Arc<tokio::sync::Mutex<LiveMark>>>>);
 
 impl Marks {
-    pub(crate) fn of(&self, agent: &str) -> Arc<tokio::sync::Mutex<Held>> {
+    pub(crate) fn of(&self, agent: &str) -> Arc<tokio::sync::Mutex<LiveMark>> {
         Arc::clone(self.0.lock().entry(agent.to_owned()).or_default())
     }
 }
