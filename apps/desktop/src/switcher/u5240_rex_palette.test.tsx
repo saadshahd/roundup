@@ -114,8 +114,11 @@ it("u5240b_enter_on_a_todo_or_pad_opens_it_as_a_click_does", async () => {
     fireEvent.pointerUp(row, { button: 0, pointerType: "mouse" });
     fireEvent.click(row);
     await waitFor(() => expect(field()).toBeNull());
-    expect(connected.drawer.surface()).toEqual({ kind, project: "/p" });
+
+    if (kind === "pad") expect(connected.padCentre.current()?.name).toBe("new notes");
+    else expect(connected.drawer.surface()).toEqual({ kind, project: "/p" });
     connected.drawer.close();
+    connected.padCentre.close();
   }
 });
 

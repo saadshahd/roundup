@@ -136,11 +136,11 @@ export const createSortedList = (source: {
   };
 
   // U3010c: any change of the list (an insertion, a completion) first reads where each row shows now, before the DOM follows; a measure taken at the last move would be stale.
-  const placement = () => source.ids().map(id => {
-    const todo = source.all().find(todo => todo.id === id);
+  const placement = () => {
+    const owners = new Map(source.all().map(todo => [todo.id, todo.owner] as const));
 
-    return `${id}:${todo?.owner?.kind ?? ""}:${todo?.owner?.id ?? ""}`;
-  }).join();
+    return source.ids().map(id => `${id}:${owners.get(id)?.kind ?? ""}:${owners.get(id)?.id ?? ""}`).join();
+  };
 
   const placed = createMemo(placement);
 
