@@ -115,6 +115,7 @@ pub(super) async fn finished_code(
     exit_code(&got)
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) async fn feed(
     shared: &Shared,
     number: u64,
