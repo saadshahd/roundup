@@ -3,12 +3,6 @@ import type { Terminal } from "@xterm/xterm";
 
 type Size = { cols: number; rows: number };
 
-/**
- * xterm's FitAddon for a Terminal whose program leaves `crop` blank columns and rows at the left and top: the grid it
- * proposes and fits grows by the crop, and `--crop-*` and `--grid-*` on `element` let the stylesheet shift the screen
- * by that many cells. With no crop the addon itself fits, so a fit that changes nothing resizes nothing and truncates
- * no screen a program drew.
- */
 export const createCropFit = (terminal: Terminal, element: HTMLElement) => {
   const addon = new FitAddon();
   let crop: Size = { cols: 0, rows: 0 };
@@ -37,8 +31,7 @@ export const createCropFit = (terminal: Terminal, element: HTMLElement) => {
       if (crop.cols === 0 && crop.rows === 0) addon.fit();
       else if (grid) terminal.resize(grid.cols, grid.rows);
     },
-    /** Sets the crop; the next `fit` applies it. */
-    setCrop: (next: Size): void => {
+        setCrop: (next: Size): void => {
       crop = next;
       place();
     },
