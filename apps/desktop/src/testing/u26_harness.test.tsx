@@ -91,7 +91,7 @@ describe("u26 the harness seeds", () => {
     await waitFor(() => expect(pads.getAllByRole("button", { name: /^(pad-\d|a-pad-with)/ })).toHaveLength(4));
   });
 
-  it("u26_a_pad_the_agent_owns_opens_in_its_drawer", async () => {
+  it("u26_a_pad_the_agent_owns_opens_in_the_centre", async () => {
     const { app } = seedApp("tree-40", Date.now());
     render(() => <App app={app} initialShelfOpen reducedMotion={() => true} clock={Date.now} createEmulator={fakeEmulators().factory} />);
 
@@ -120,7 +120,7 @@ describe("u26 the harness seeds", () => {
     pad.focus({ preventScroll: true });
     fireEvent.keyDown(pad, { key: "Enter", code: "Enter" });
     await waitFor(() => expect(app.calls.filter(call => call.method === "pad.read").map(call => call.params)).toEqual([{ name: "pad-0" }]));
-    expect(document.querySelector('aside[aria-label="Drawer"]')?.hasAttribute("inert")).toBe(false);
+    await waitFor(() => expect(document.querySelector('.pad-centre[data-open="true"]')).not.toBeNull());
   });
 
   it("u26_set_status_moves_the_row_to_the_new_label", async () => {
