@@ -21,6 +21,8 @@ type FakeEmulator = Emulator & {
   host: HTMLElement | null;
   /** What `show` and `fit` answer. */
   size: Size;
+  /** What `setCrop` was last given. */
+  crop: Size;
   fits: number;
   fontSize: number;
   disposed: boolean;
@@ -72,6 +74,8 @@ export const fakeEmulators = () => {
       written: [],
       host: null,
       size: { cols: 100, rows: 30 },
+      crop: { cols: 0, rows: 0 },
+      setCrop: (crop: Size) => { emulator.crop = crop; },
       fits: 0,
       fontSize: 13,
       setFontSize: (size: number) => { emulator.fontSize = size; },

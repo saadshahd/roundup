@@ -103,6 +103,13 @@
   background-color: var(--terminal-background);
 }
 
+/* The blank cells an engine's TUI leaves at the left and top shift out of the host; the grid is that much larger, so the right and bottom stay whole. */
+.pane .xterm-screen {
+  translate:
+    calc(-100% * var(--crop-cols, 0) / var(--grid-cols, 1))
+    calc(-100% * var(--crop-rows, 0) / var(--grid-rows, 1));
+}
+
 .pane-screen[hidden] {
   display: none;
 }

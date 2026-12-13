@@ -95,6 +95,8 @@ export type Emulator = {
   blur?(): void;
   /** The size that fills the current host, or the snapshot grid while `ready` is pending. */
   fit(): Size;
+  /** The blank columns and rows an engine's own TUI leaves at the left and top: the grid grows by them, and the view shifts them out of the host so the content fills it. */
+  setCrop?(crop: Size): void;
   /** IP7168d: draws the screen now, past xterm's pause for a Terminal outside the viewport; a Pane shown again calls it so its first frame holds what arrived while it was hidden, which xterm's observer would draw a task later. */
   redraw?(): void;
   /** Reports a fit caused by loaded faces or xterm's scale/cell-metric redraw, without sending input. */
@@ -453,6 +455,15 @@ export const createXtermEmulators = (
     terminal.loadAddon(new Unicode11Addon());
     terminal.unicode.activeVersion = "11";
     const fitter = new FitAddon();
+    let crop: Size = { cols: 0, rows: 0 };
+
+    /** The grid that fills the host: the fitter's, grown by the crop. */
+    const propose = (): Size | undefined => {
+      const proposed = fitter.proposeDimensions();
+
+      return proposed && { cols: proposed.cols + crop.cols, rows: proposed.rows + crop.rows };
+    };
+
     const element = document.createElement("div");
 
     element.dataset.terminal = id;
@@ -605,11 +616,26 @@ export const createXtermEmulators = (
       fontViewport = null;
     };
 
+    const place = (): void => {
+      element.style.setProperty("--crop-cols", String(crop.cols));
+      element.style.setProperty("--crop-rows", String(crop.rows));
+      element.style.setProperty("--grid-cols", String(terminal.cols));
+      element.style.setProperty("--grid-rows", String(terminal.rows));
+    };
+
+    /** Fits to `grid`, the host's grid grown by the crop; with no crop the fitter itself fits, and a cropped grid resizes once, so a fit that changes nothing never truncates the screen a program drew. */
+    const fitTo = (grid: Size | undefined): void => {
+      if (crop.cols === 0 && crop.rows === 0) fitter.fit();
+      else if (grid) terminal.resize(grid.cols, grid.rows);
+
+      place();
+    };
+
     const size = (): Size => {
       if (!fontsReady || disposed || element.closest("[hidden]")) return { cols: terminal.cols, rows: terminal.rows };
 
       const previous = { cols: terminal.cols, rows: terminal.rows };
-      const proposed = fitter.proposeDimensions();
+      const proposed = propose();
       const changing = proposed && (proposed.cols !== previous.cols || proposed.rows !== previous.rows);
 
       if (changing) prepareFontChange();
@@ -621,13 +647,13 @@ export const createXtermEmulators = (
       if (fontChanged) terminal.options.reflowCursorLine = true;
 
       try {
-        fitter.fit();
+        fitTo(propose());
 
         // xterm's DOM renderer derives its cell size from the column and row counts, so a fit that changed
         // them can propose one cell more; fitting again here keeps one fit to one size.
-        const settled = fitter.proposeDimensions();
+        const settled = propose();
 
-        if (settled && (settled.cols !== terminal.cols || settled.rows !== terminal.rows)) fitter.fit();
+        if (settled && (settled.cols !== terminal.cols || settled.rows !== terminal.rows)) fitTo(settled);
       } finally {
         terminal.options.reflowCursorLine = reflowCursorLine;
         fontChanged = false;
@@ -660,7 +686,7 @@ export const createXtermEmulators = (
     const refit = (): boolean => {
       if (!opened || disposed || !fontsReady || layoutMoving() || !element.parentElement || element.closest("[hidden]")) return false;
 
-      const proposed = fitter.proposeDimensions();
+      const proposed = propose();
 
       if (proposed && (proposed.cols !== terminal.cols || proposed.rows !== terminal.rows)) size();
 
@@ -835,11 +861,18 @@ export const createXtermEmulators = (
         if (opened && (terminal.cols !== cols || terminal.rows !== rows)) renderer = leaveWebgl(terminal, renderer, "dom");
 
         terminal.resize(cols, rows);
+        place();
 
         // Recreate after the snapshot resize so the old renderer never reads the reflowing buffer.
         if (opened && renderer.kind === "dom") loadRenderer();
 
         if (opened) { terminal.refresh(0, terminal.rows - 1); syncViewport(terminal); }
+      },
+      setCrop: next => {
+        if (next.cols === crop.cols && next.rows === crop.rows) return;
+
+        crop = next;
+        place();
       },
       setFontSize: (size) => {
         if (terminal.options.fontSize === size) return;
