@@ -14,10 +14,10 @@ use shlex::try_quote;
 
 use super::super::models::{LaunchFacts, LaunchMode, Lean, Permission, permission_mode};
 use super::super::profiles::profile;
-use super::super::{brief, extras, start_settings};
+use super::super::{extras, start_settings};
 use super::paths::Paths;
 use super::{INTENT_MISSING, Launcher, STATE_EVENTS};
-use brief::Role;
+use crate::brief::{self, Role};
 
 /// The facts of one launch that `write` reads before the plan is made.
 pub(super) struct Facts {

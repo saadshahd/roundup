@@ -1,8 +1,10 @@
 //! CA2, A9254b: what an Agent's Codex is started with: `--cd <cwd>`, `-c` overrides for the Model,
-//! the Effort, the `roundup` MCP server and the `UserPromptSubmit` hook with its trust, and the opening prompt as
+//! the Effort, the Brief, the `roundup` MCP server and the `UserPromptSubmit` hook with its trust, and the opening prompt as
 //! the final positional. The user's login stays in the vendor's own home: nothing is set, copied or
 //! read there.
 
+use crate::Role;
+use crate::brief;
 use crate::id::AgentId;
 use crate::launch_files::{path_with, resolve};
 use rpc::{RpcError, code};
@@ -30,6 +32,7 @@ pub(crate) struct Request<'a> {
     pub effort: Option<&'a str>,
     /// M2219: whether the `roundup` MCP server is configured.
     pub mcp: bool,
+    pub role: Role,
     pub rup: &'a Path,
     /// This launch would continue a saved conversation.
     pub resume: bool,
@@ -135,6 +138,12 @@ pub(super) fn launch_with(
             ));
         }
     }
+    // CA2: `developer_instructions` adds to Codex's own base instructions; `model_instructions_file`
+    // would replace them. The Brief is the same text every Engine gets (E9).
+    set(format!(
+        "developer_instructions={}",
+        text(&brief::text(request.role, request.mcp))
+    ));
     // A9254b: codex-cli 0.177.3 reads `hooks.json` only from `CODEX_HOME` (which CA2 never sets)
     // or `<cwd>/.codex/` (which P4 never writes), never `--add-dir`. Passing
     // `hooks.UserPromptSubmit` via `-c` uses Codex's `session_flags` layer, which merges with the

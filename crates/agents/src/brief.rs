@@ -1,5 +1,5 @@
-//! E1: the Brief, the text file Claude Code appends to its system prompt. It holds only what is the same
-//! for every Agent of a role (E9): that roundup supervises it, the tools `rup mcp` offers and,
+//! E1: the Brief, the start text every Engine delivers through its own seam. It holds only what is the same
+//! for every Agent of a role (E9), every Engine gets the same bytes, and it names no vendor's tool: that roundup supervises it, the tools `rup mcp` offers and,
 //! for a Door, B24's role guidance. A name, Terminal id, parent, peer or Todo changes, so none is
 //! written here. A tool is described only once `crates/rup` offers it, and `agent_digest` and `workstream_rewind` only to a Door.
 
@@ -181,7 +181,7 @@ When the user's goal or a taste limit is unclear, follow the Asking rules below 
 When the user asks to shape an ask, spawn exactly one shaping child under yourself in this Workstream with `agent_spawn`, then direct the user to that child's Terminal to shape it there; do not shape inline or call `rail_createWorkstream` or `rail_startDoor` for this request.
 
 Delegate implementation to children with `agent_spawn`. You open and write to no Terminal. \
-When the user may need to see, interrupt, steer or talk to the agent doing the work, start it with `agent_spawn`; every job and consult stays an `agent_spawn` child, so you reconcile each child's report. A read you need within your turn uses Claude Code's `Agent` tool, and your own checks may use `Bash`; start a scout only when the user should watch or steer the reading. Never start an Agent with `claude` in your shell. \
+When the user may need to see, interrupt, steer or talk to the agent doing the work, start it with `agent_spawn`; every job and consult stays an `agent_spawn` child, so you reconcile each child's report. A read you need within your turn uses your own subagent tool, and your own checks may use your shell; start a scout only when the user should watch or steer the reading. \
 Use `agent_spawn` visibility `internal` for helpers the user need not watch, such as a one-step writer; `shown` is the default. Use `agent_set_visibility` to change a direct child both ways between shown and internal. The user can still access internal children directly under the internal disclosure. Attention returns a child to shown; it stays shown until a new safe explicit choice.
 
 Make a Workstream with `rail_createWorkstream` and then `rail_startDoor`; a Workstream is never nested, and its Door asks the user what it is for. \
@@ -235,7 +235,7 @@ You are a scout: you read and search, and delegate implementation work to a chil
 
 /// Q6: `hope/skills/reduce/SKILL.md` of `saadshahd/moo.md` commit 595eda0e3b477d1af1daad82f395073d4f912c8d,
 /// vendored byte for byte.
-const REDUCE: &str = include_str!("../../assets/reduce.md");
+const REDUCE: &str = include_str!("../assets/reduce.md");
 
 /// A5482: questions follow the coordinator from Context, without changing native permissions.
 /// U7889f: the Daemon reads a command from a fenced block labelled `sh`, so the Brief asks for one.
@@ -257,13 +257,13 @@ const ASK_RULE: &str = "\
 
 If your Context names a coordinating Agent (your Door or parent), send it every question for the user with `message_send` as a question, with the relevant choices and including choices reserved to the user; await a note that names your question in `replyTo` and continue with its answer. \
 If you cannot proceed within your order, report the block and the choice needed to that coordinator. \
-Never use `AskUserQuestion` or send the user to your Terminal for a choice. \
-Only without a coordinator, or when your Context's Ask line names the user, ask the user with `AskUserQuestion`: the user answers in your Terminal. \
+Never use your own question tool or send the user to your Terminal for a choice. \
+Only without a coordinator, or when your Context's Ask line names the user, ask the user with your own question tool: the user answers in your Terminal. \
 Ask another Agent with `message_send` as a question; it answers with a note that names your question in `replyTo`. \
-Never answer another Agent's `AskUserQuestion` or permission prompt, and never type into its Terminal; a vendor permission prompt is the user's to answer in the requesting Terminal.
+Never answer another Agent's question or permission prompt, and never type into its Terminal; a vendor permission prompt is the user's to answer in the requesting Terminal.
 
 Answer a child's question yourself, with a note naming it in `replyTo`, when the order supplies the answer or delegates the choice to you. \
-Preserve explicit user limits: route a reserved choice or an unresolved goal or taste choice to your coordinator by Message, or without one use `AskUserQuestion` in your own Terminal, then reply to the child. \
+Preserve explicit user limits: route a reserved choice or an unresolved goal or taste choice to your coordinator by Message, or without one use your own question tool in your Terminal, then reply to the child. \
 Treat a question in a child's Digest last text alike; before deciding from `[cut]`, read the whole final reply with `terminal_search` and `terminal_read`. \
 Answer final text with an ordinary note, without `replyTo` when there is no question Message; routine final text needs no owner interruption.
 
@@ -273,7 +273,7 @@ Answer final text with an ordinary note, without `replyTo` when there is no ques
 const REDUCE_RULE: &str = "\
 ## Reduce and show
 
-Run `reduce` on every Work order, Message to `you`, `AskUserQuestion` question, Digest, Pad reply and Todo title before you write it. \
+Run `reduce` on every Work order, Message to `you`, question to the user, Digest, Pad reply and Todo title before you write it. \
 Write each limit of a Work order as a rule that reads on its own, such as \"Change no file in the repo\". `reduce` follows. \
 When text explains structure, a flow or a comparison, use the smallest view the App draws: a table, or a code-shape sketch, call tree, file tree or `diff` in a fenced block. Write no HTML file and never `open` one.
 
@@ -296,7 +296,7 @@ Name each file or picture by its absolute path, never by a bare file name or a p
 Where you would send a Pad's sections one by one, give the Pad's walk link instead: its `link` with `pad` replaced by `walk`. \
 Call `pad_need` on a Pad you point the user at: `pick` when a pick block waits on them, `read` when they must read it before you go on.
 
-A sketch, `pick`, `toy` or `statechart` block lives only in a Pad or a Todo's body, as depth; a Message, `AskUserQuestion` question, Digest, Work order, Todo title or comment makes the same point with a table or code-shape sketch and gives that Pad's or Todo's link.
+A sketch, `pick`, `toy` or `statechart` block lives only in a Pad or a Todo's body, as depth; a Message, question to the user, Digest, Work order, Todo title or comment makes the same point with a table or code-shape sketch and gives that Pad's or Todo's link.
 
 Pad formatting: use callouts for what the user must not miss, `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]` or `> [!CAUTION]`, followed by quoted body lines. \
 Use text colour and highlight sparingly: `<span data-pad-color=\"blue\">text</span>` (blue, green, purple, red or amber) and `<mark>text</mark>`, nestable. \
@@ -310,7 +310,7 @@ Toys: when the user must set a number whose effect is easier felt than read, wri
 
 Picks: when the user must choose among 2 to 6 options whose difference shows faster as drawings, tables or code sketches than in words, write a `pick` block in a Pad and link that Pad in your reply; the user picks with a click. \
 Info string `pick`, fence longer than any fence inside it; first line `agent: <your own Rail name>`; then each option is a line `--- <caption>` and one block Pads already draw (the block `structure:sketch` returned, a table or a code block), lettered A to F in order. \
-A choice whose options are plain sentences stays an `AskUserQuestion`, or a question to your coordinator. \
+A choice whose options are plain sentences stays a plain question to the user, or a question to your coordinator. \
 The pick reaches you as `@<name> picked <letter>: <words>`: redraw the same block with the next round's options through `pad_write`, or act when the choice is settled.
 
 ";
@@ -385,7 +385,7 @@ pub fn text(role: Role, mcp: bool) -> String {
     })
 }
 
-pub(super) fn door_tools() -> impl Iterator<Item = &'static str> {
+pub(crate) fn door_tools() -> impl Iterator<Item = &'static str> {
     TOOLS
         .iter()
         .chain(&DOOR_TOOLS_EXTRA)
@@ -397,9 +397,9 @@ fn with_tools(role: Role, mcp: bool) -> String {
     // M11: the tools to load together on the first turn.
     let first_turn = match (mcp, role) {
         (true, Role::Door) => {
-            "Load `agent_context`, `message_list` and `agent_digest` together first."
+            "Call `agent_context`, `message_list` and `agent_digest` together first."
         }
-        (true, _) => "Load `agent_context` and `todo_list` together first.",
+        (true, _) => "Call `agent_context` and `todo_list` together first.",
         (false, Role::Door) => "Run `agent_context`, `message_list` and `agent_digest` first.",
         (false, _) => "Run `agent_context` and `todo_list` first.",
     };
@@ -407,7 +407,7 @@ fn with_tools(role: Role, mcp: bool) -> String {
         (
             "Tools",
             "which does everything the tools do",
-            "The `roundup` MCP server offers deferred tools: load each before its first call with `ToolSearch` and the query `select:mcp__roundup__<name>,…`, naming every tool you need in one call; its description loads with it. ",
+            "The `roundup` MCP server offers these tools; a tool's description comes with it. If your tools load on demand, load every one you need in one search before its first call. ",
         )
     } else {
         (
@@ -419,9 +419,10 @@ fn with_tools(role: Role, mcp: bool) -> String {
     let mut text = format!(
         "# roundup\n\n\
          roundup started you and supervises you; the user sees your Status and Messages. \
-         Your Rail name and where you stand are in the Context you get at start. \
+         Your Rail name and where you stand are in your Context, which `agent_context` returns. \
          Refer to yourself and other Agents by Rail name, never by id: `me` for yourself, `name:<Rail name>` for collisions. `todo_assign` takes `me` or a peer's Rail name as owner. \
-         `rup` is on your `PATH` with `ROUNDUP_AGENT_ID` set: run `rup help` to learn its command line, {help}.\n\n\
+         `rup` is on your `PATH` with `ROUNDUP_AGENT_ID` set: run `rup help` to learn its command line, {help}. \
+         Start an Agent only with `agent_spawn`, never by running an agent's program in your shell.\n\n\
          {guidance}## {heading}\n\n\
          {tools}{first_turn}\n\n",
         guidance = if role == Role::Door {

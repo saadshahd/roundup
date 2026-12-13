@@ -11,3 +11,5 @@ The skills speak in terms of five canonical triage roles. roundup's loop has no 
 | `wontfix`                  | `wontfix`            | Will not be actioned; close the Issue as not planned                                                  |
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table; for _none_, apply no label.
+
+The `bug` label marks an Issue that reports broken existing behaviour. The queue builds every `bug` Issue before any other, whatever its `Priority:` line (`loop/orders.py`); Priority orders Issues within each group. The spec step edits an Issue's body only, so the label survives.

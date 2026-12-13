@@ -11,6 +11,9 @@ from pathlib import Path
 
 NEEDS_USER = 'flag:needs-user'
 NEEDS_MAC = 'flag:needs-mac'
+# An Issue with this label reports broken existing behaviour: the queue builds it before any feature.
+BUG = 'bug'
+
 # L79: each label that holds an Issue out of the queue, and who it waits on.
 WAITS = {NEEDS_USER: 'the user', NEEDS_MAC: "an agent on the user's Mac"}
 BOT = 'github-actions[bot]'
@@ -383,7 +386,9 @@ def classify(issues, dependencies, prs, approved=frozenset()):
     for row in rows:
         if row['state'] not in ('done', 'cancelled') and len(keys.get(row['slug'], [])) > 1:
             row.update(state='blocked', reason='duplicate work Key; engineering must reconcile the Issues')
-    return sorted(rows, key=lambda row: (row['priority'], row['issue']))
+    bugs = {issue['number'] for issue in issues if BUG in {label['name'] for label in issue['labels']}}
+    # A bug Issue builds before every feature, whatever its Priority; Priority orders within each group.
+    return sorted(rows, key=lambda row: (row['issue'] not in bugs, row['priority'], row['issue']))
 
 
 def cool(rows, strikes, now):
