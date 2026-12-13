@@ -1,5 +1,3 @@
-//! NY3: `agent.prompt` answers a stop that asked in text, and still refuses a native dialog.
-
 use std::time::Duration;
 
 use contracts::Kind;

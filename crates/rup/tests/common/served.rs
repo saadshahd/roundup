@@ -1,6 +1,3 @@
-//! A real `rupd` in a child process of its own, as A4's and A15's tests both need: only a process
-//! of its own can be given a fake `claude` and extra environment variables before it starts.
-
 use std::io::{Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
@@ -10,7 +7,6 @@ use std::time::Duration;
 
 pub const SERVE_ENV: &str = "ROUNDUP_TEST_SERVE_DIR";
 
-/// Not a test of its own: with `SERVE_ENV` set this process becomes a Daemon until it is killed.
 #[tokio::test]
 async fn serve_for_the_parent() {
     let Some(dir) = std::env::var_os(SERVE_ENV) else {
@@ -26,8 +22,7 @@ async fn serve_for_the_parent() {
         .unwrap();
 }
 
-/// Serve an authoritative Project store on an isolated test socket.
-#[allow(dead_code)] // Only the MCP integration target uses the in-process server.
+#[allow(dead_code)]
 pub fn serve(dir: &Path, socket: &Path) -> tokio::task::JoinHandle<std::io::Result<()>> {
     let (daemon, watchers) = rupd::Daemon::open(&dir.join(".roundup")).unwrap();
     let daemon = Arc::new(daemon);
@@ -38,17 +33,13 @@ pub fn serve(dir: &Path, socket: &Path) -> tokio::task::JoinHandle<std::io::Resu
     ))
 }
 
-/// A Daemon child process that is killed when this drops.
 pub struct Served {
     pub dir: tempfile::TempDir,
     child: Child,
-    /// Every byte the Daemon wrote to stderr so far; each is passed on to the test's stderr too.
     stderr: Arc<Mutex<Vec<u8>>>,
 }
 
 impl Served {
-    /// `fake_claude` is the script `ROUNDUP_CLAUDE_BIN` points the Daemon at; `extra_env` is set on
-    /// the Daemon's own environment before it starts.
     pub async fn start(fake_claude: &str, extra_env: &[(&str, &str)]) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let fake = dir.path().join("fake-claude");
@@ -59,7 +50,6 @@ impl Served {
         );
         std::fs::write(&fake, fake_claude).unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
-        // `--nocapture`: the Daemon's log lines reach its stderr instead of the test harness's capture.
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "common::serve_for_the_parent", "--nocapture"])
             .env(SERVE_ENV, dir.path())
@@ -87,8 +77,7 @@ impl Served {
         served
     }
 
-    /// Reopen the same Project without starting any Agent.
-    #[allow(dead_code)] // Used by the visibility MCP observer.
+    #[allow(dead_code)]
     pub async fn restart(&mut self, extra_env: &[(&str, &str)]) {
         self.child.kill().unwrap();
         self.child.wait().unwrap();
@@ -122,8 +111,7 @@ impl Served {
         self.dir.path().join("rupd.sock")
     }
 
-    /// What the Daemon has written to stderr so far.
-    #[allow(dead_code)] // signal.rs reads it; the other includers do not
+    #[allow(dead_code)]
     pub fn stderr(&self) -> String {
         String::from_utf8_lossy(&self.stderr.lock().unwrap()).into_owned()
     }
@@ -136,8 +124,7 @@ impl Drop for Served {
     }
 }
 
-/// Populated real-Daemon fixture for the Rail-name result scenarios.
-#[allow(dead_code)] // Each integration target exercises a different surface.
+#[allow(dead_code)]
 pub struct NamedRail {
     pub served: Served,
     pub user: rpc::Client,
@@ -152,7 +139,6 @@ impl NamedRail {
         Self::start_with(&[]).await
     }
 
-    /// `extra_env` is set on the Daemon, after the fixture's own variables.
     pub async fn start_with(extra_env: &[(&str, &str)]) -> Self {
         use serde_json::json;
         let fake = format!(
@@ -246,7 +232,6 @@ impl NamedRail {
         id
     }
 
-    /// A hook only spools its report, so the Agent's conversation is saved once the Daemon drains it.
     async fn saved(&self, id: &str) {
         let mut ticks = tokio::time::interval(Duration::from_millis(20));
         tokio::time::timeout(Duration::from_secs(20), async {
@@ -281,8 +266,7 @@ impl NamedRail {
     }
 }
 
-// Reuse the in-process RPC harness: unlike the release sidecar, this target enables test-support.
-#[allow(dead_code)] // Only the publication target uses the quota fixture.
+#[allow(dead_code)]
 pub struct QuotaProject {
     pub dir: tempfile::TempDir,
     server: tokio::task::JoinHandle<std::io::Result<()>>,

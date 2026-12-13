@@ -1,4 +1,3 @@
-//! A5765e target-side persistence; cross-Project forwarding remains in #5765.
 use crate::common::Fixture;
 use serde_json::json;
 
@@ -17,7 +16,6 @@ async fn a5765e_workstream_and_mode_attribution_survive_stop_and_reopen() {
         let f = Fixture::new();
         let source = attribution("1");
         let created = if let Some(prompt) = prompt {
-            // `agent.restartMode` is the Daemon's; a created Mode already holds its attribution.
             f.call(
                 "agent.createMode",
                 json!({"name":"Target work","prompt":prompt,"start_attribution":source}),

@@ -1,5 +1,3 @@
-//! G3 a Worktree's status, and G7 a Rail move never touches a Worktree (`scenarios/worktrees.md`).
-
 use std::path::Path;
 
 use agents::worktree::Git;
@@ -32,7 +30,6 @@ async fn state(f: &Fixture, id: &str) -> Result<Value, rpc::RpcError> {
     f.call("agent.worktreeState", json!({"id": id})).await
 }
 
-/// The state once the ref watch has told the fold of a commit, or the last read after 5 s.
 async fn folded(f: &Fixture, id: &str, expected: Value) -> Value {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
@@ -45,7 +42,6 @@ async fn folded(f: &Fixture, id: &str, expected: Value) -> Value {
     }
 }
 
-/// Waits until the change stream has told the fold that `id`'s Worktree holds a change.
 async fn until_dirty(events: &mut rpc::Live, id: &str) {
     loop {
         let event = tokio::time::timeout(std::time::Duration::from_secs(5), events.recv())
@@ -81,7 +77,6 @@ async fn g3_counts_commits_both_ways_and_untracked_files() {
         state(&f, &id).await.unwrap(),
         json!({"ahead": 0, "behind": 0, "dirty": false})
     );
-    // WF8928d: a commit reaches the fold through the ref watch, not through the read.
     commit_file(&path, "agent.txt");
     assert_eq!(
         folded(&f, &id, json!({"ahead": 1, "behind": 0, "dirty": false})).await,
@@ -92,7 +87,6 @@ async fn g3_counts_commits_both_ways_and_untracked_files() {
         folded(&f, &id, json!({"ahead": 1, "behind": 1, "dirty": false})).await,
         json!({"ahead": 1, "behind": 1, "dirty": false})
     );
-    // WF8928a: a file write reaches the fold through the change stream, not through the read.
     let mut events = f.bus.subscribe();
     std::fs::write(path.join("loose.txt"), "x").unwrap();
     let status = git(&path, &["status", "--porcelain=v2"]);
@@ -105,8 +99,6 @@ async fn g3_counts_commits_both_ways_and_untracked_files() {
     assert_ne!(git(project, &["rev-parse", "main"]), before);
 }
 
-/// A branch deleted under a detached HEAD is a fact, not a git error: the folder's commits still
-/// count, and removal judges them the same way.
 #[tokio::test]
 async fn g3_a_deleted_branch_counts_what_the_detached_folder_holds() {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
@@ -206,7 +198,6 @@ async fn g7_a_rail_move_changes_only_parent_and_order() {
     assert_eq!(snapshot(&f), before);
 }
 
-// D9: the real Git holder must settle a finite 60-second read before the App's 30-second bound.
 #[tokio::test]
 async fn d9_worktree_state_returns_a_daemon_error_before_the_app_bound() {
     use std::os::unix::fs::PermissionsExt;
@@ -229,14 +220,10 @@ async fn d9_worktree_state_returns_a_daemon_error_before_the_app_bound() {
         std::env::var("PATH").unwrap()
     ));
     let f = Fixture::in_git_project("exec sleep 30", holder);
-    // WF8928: git2 folds a files-backed repository in process with no `git` child; a reftable one,
-    // which libgit2 cannot open, still reads through `git`, and that read keeps the Daemon's bound.
     git(f.dir.path(), &["refs", "migrate", "--ref-format=reftable"]);
     let (id, _) = on(&f).await;
     std::fs::write(enabled, "hold").unwrap();
     let result = tokio::time::timeout(Duration::from_secs(8), state(&f, &id)).await;
-    // Clean up the finite wrapper even on the red implementation; it execs sleep, so this PID
-    // owns the entire delayed command rather than an untracked descendant.
     let pid = std::fs::read_to_string(&marker).expect("the Git wrapper entered");
     let _ = std::process::Command::new("kill")
         .args(["-KILL", pid.trim()])
@@ -249,7 +236,6 @@ async fn d9_worktree_state_returns_a_daemon_error_before_the_app_bound() {
     assert!(err.message.contains("deadline"), "{err:?}");
 }
 
-// A real checkout hook runs after Git has created its registration and directory.
 #[tokio::test]
 async fn d9_provisioning_deadline_recovers_owned_work_and_releases_the_git_lock() {
     use std::os::unix::fs::PermissionsExt;

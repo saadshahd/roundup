@@ -1,5 +1,3 @@
-//! X2 input, X5 resize, X6 kill.
-
 use crate::common::{ctx, open, sh, until_exit, until_printed};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;

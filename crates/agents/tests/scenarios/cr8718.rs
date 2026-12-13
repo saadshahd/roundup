@@ -1,6 +1,3 @@
-//! CR8718a, CR8718b (`scenarios/core-restart.md`): a stream end the core's list contradicts is no
-//! exit, and a restarted core's Agent keeps its Status, takes a Message and offers no Resume.
-
 use contracts::Kind;
 use serde_json::json;
 
@@ -32,7 +29,6 @@ pub(crate) async fn signal(f: &Fixture, id: &str, event: &str) {
     .unwrap();
 }
 
-/// An idle Agent whose program the core keeps across a restart.
 pub(crate) async fn idle_agent() -> (Fixture, String) {
     let f = Fixture::running(&format!("{COUNT_LAUNCH}{GATED}"));
     f.terminals.keep_programs_across_restarts().unwrap();
@@ -55,7 +51,6 @@ pub(crate) async fn terminal_of(f: &Fixture, id: &str) -> Option<String> {
         .and_then(|n| n.terminal_id())
 }
 
-/// The Agent's row once its Terminal is a new one: the reattach after the core's restart.
 async fn until_reattached(f: &Fixture, id: &str, before: &str) {
     f.until(|tree| {
         tree.iter()

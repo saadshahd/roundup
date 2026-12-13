@@ -1,4 +1,3 @@
-//! T27, LK4 (`scenarios/todos.md`, `scenarios/rup-ext.md`): Pad refs of a Todo and section links, on the real Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -42,7 +41,6 @@ async fn lk4_a_pad_section_link_reads_the_heading_and_its_text() {
         "# Top\nintro\n## plan  A\nstep one\n### detail\ndeep\n## Next\nlater\n",
     )
     .await;
-    // The heading ignores case and whitespace runs; the reply gives it as the Pad writes it.
     let read = client
         .request(
             "link.read",
@@ -156,7 +154,6 @@ async fn t27_a_rejected_ref_leaves_no_trace() {
         1,
         "only the creation"
     );
-    // The next event on the stream is the barrier: no refAdded came before it.
     client
         .request("todo.create", json!({"title": "barrier"}))
         .await
@@ -217,13 +214,11 @@ async fn t27_a_removed_pad_or_heading_reads_missing() {
         refs(&client, 1).await,
         json!([{"url": whole, "state": "missing"}, {"url": section, "state": "missing"}])
     );
-    // The state is computed, not stored: the Pad under its name again makes both `ok`.
     pad(&client, "notes", "## Plan\nback\n").await;
     assert_eq!(
         refs(&client, 1).await,
         json!([{"url": whole, "state": "ok"}, {"url": section, "state": "ok"}])
     );
-    // Reading logs no Touch.
     assert_eq!(
         client
             .request("provenance.history", json!({"item": "todo:1"}))

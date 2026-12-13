@@ -1,5 +1,3 @@
-//! X1 output, X3 exit, X7 cwd and env, X10 spawn errors.
-
 use crate::common::{ctx, drain, open, sh, until_exit};
 use contracts::terminal::{SpawnParams, TerminalId, TerminalInfo};
 use rpc::Module;

@@ -1,5 +1,3 @@
-//! MC30, MC31: `herdr::Conn::exec` runs a program where the core is and answers its stdout, stderr
-//! and exit code apart, against the test-support core on a real PTY.
 #![allow(clippy::unwrap_used, clippy::indexing_slicing)]
 use std::time::Duration;
 

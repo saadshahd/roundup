@@ -1,4 +1,3 @@
-//! X9480: a cross-Project Todo call reaches the registered App as a Todo request, never a start.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

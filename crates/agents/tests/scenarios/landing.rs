@@ -1,5 +1,3 @@
-//! G4 landing, G5 removal and discard of an Agent, G6 restart (`scenarios/worktrees.md`).
-
 use std::path::{Path, PathBuf};
 
 use agents::worktree::Git;
@@ -41,7 +39,6 @@ async fn land(f: &Fixture, id: &str) -> Result<Value, rpc::RpcError> {
     f.call("agent.land", json!({"id": id})).await
 }
 
-/// What a failed call must leave alone: both branches, the Worktree's status and the Project's.
 fn snapshot(f: &Fixture, path: &Path, branch: &str) -> [String; 4] {
     [
         git(f.dir.path(), &["rev-parse", "main", branch]),
@@ -96,7 +93,6 @@ async fn g4_refusals_come_in_the_scenarios_order_and_change_nothing() {
     commit_file(&path, "agent.txt", "a");
     std::fs::write(path.join("loose.txt"), "x").unwrap();
     let before = snapshot(&f, &path, &branch);
-    // check_missing wins over worktree_dirty
     assert_refused(
         &land(&f, &id).await.unwrap_err(),
         code::CONFLICT,
@@ -107,7 +103,6 @@ async fn g4_refusals_come_in_the_scenarios_order_and_change_nothing() {
     f.call("project.setWorktrees", json!({"on": true, "check": "true"}))
         .await
         .unwrap();
-    // worktree_dirty wins over base_moved
     git(f.dir.path(), &["checkout", "-q", "-b", "other"]);
     assert_refused(
         &land(&f, &id).await.unwrap_err(),
@@ -124,7 +119,6 @@ async fn g4_refusals_come_in_the_scenarios_order_and_change_nothing() {
     assert_eq!(snapshot(&f, &path, &branch), before);
     git(f.dir.path(), &["checkout", "-q", "main"]);
 
-    // worktree_missing wins over everything after it
     std::fs::remove_dir_all(&path).unwrap();
     assert_refused(
         &land(&f, &id).await.unwrap_err(),
@@ -267,7 +261,6 @@ async fn g5_remove_saves_unlanded_work_and_deletes_the_agents_worktree() {
     }
 }
 
-/// Work the Base already holds, and files only roundup wrote, are not unlanded: removal asks nothing.
 #[tokio::test]
 async fn g5_remove_succeeds_when_the_base_moved_over_the_work_and_roundup_files_do_not_count() {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
@@ -285,8 +278,6 @@ async fn g5_remove_succeeds_when_the_base_moved_over_the_work_and_roundup_files_
 
 #[tokio::test]
 async fn g5_a_write_while_stopping_is_saved_with_the_removed_agent() {
-    // portable-pty allows 200 ms before SIGKILL. A builtin read lets HUP run
-    // the trap immediately instead of spending that grace waiting for a sleep child.
     let f = Fixture::in_git_project(
         "trap 'echo late > late.txt; exit' HUP INT TERM\necho up > up\nwhile :; do read -r line; done",
         Git::from_env(),
@@ -455,7 +446,6 @@ async fn g6_worktrees_are_found_by_stored_path_after_a_restart() {
     assert!(git(f.dir.path(), &["branch", "--list"]).contains(&branch));
     assert!(stranger.exists());
 
-    // a user-made worktree is no node's, so no call reaches it
     assert!(f.tree().await.iter().all(|n| {
         n.worktree()
             .as_ref()
@@ -495,7 +485,6 @@ fn af8717k_a_resume_check_of_a_gone_folder_is_not_found() {
     assert_refused(&err, code::NOT_FOUND, "worktree_gone");
 }
 
-/// `main` tracks a bare `origin`; returns the folder of a second clone of it.
 fn track_origin(f: &Fixture) -> PathBuf {
     let remote = f.dir.path().join("remote.git");
     let second = f.dir.path().join("second");

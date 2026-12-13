@@ -1,17 +1,12 @@
-//! Ordered Terminal input and physical completion.
 use super::*;
 
 impl Terminals {
-    /// A4899a: exercise physical prompt formatting without a program or PTY.
     #[cfg(feature = "test-support")]
     pub fn with_test_input(mut self, writer: impl Write + Send + 'static) -> Self {
         self.test_input = Some(Mutex::new(Box::new(writer)));
         self
     }
 
-    /// Queue `bytes` to be typed into a running Terminal and return without waiting for the program to
-    /// read them. `NOT_FOUND` if it is unknown or has exited; `CONFLICT` if the program has left
-    /// [`WRITE_BACKLOG`] writes unread.
     pub async fn write(&self, id: &str, bytes: &[u8]) -> Result<(), RpcError> {
         Ok(self.write_at(id, bytes, (self.shared.clock)())?)
     }
@@ -26,9 +21,6 @@ impl Terminals {
         handle.enqueue(id, Input::Bytes(Keys::from_slice(bytes), samples))
     }
 
-    /// Await the physical write and flush in input order. Refusal to enqueue has no effect;
-    /// IO failure or a lost input-thread result is UNKNOWN_OUTCOME and must not be retried.
-    /// Success leaves no bytes from this call queued (it does not await the child's read).
     pub async fn write_completed(&self, id: &str, bytes: Vec<u8>) -> Result<(), RpcError> {
         self.write_with(id, move |writer| {
             writer
@@ -44,10 +36,6 @@ impl Terminals {
         .await
     }
 
-    /// Run an effect on the input thread at its place in the Terminal's write order, and
-    /// return its result after it finishes. The effect may refuse before writing; a queued
-    /// effect whose caller disappeared is skipped. B6 uses this to hold the prompt check
-    /// through the physical write, rather than checking before the input queue.
     pub async fn write_with(
         &self,
         id: &str,
@@ -135,7 +123,6 @@ pub(crate) mod tests {
             };
             assert!(crate::stream::type_one(number, next, &mut sink, &clock));
         };
-        // The channel's first blocks are the fixture's: they fill before the counted keys.
         keys[..100].chunks(1).for_each(&mut type_key);
         let region = Region::new(ALLOCATOR);
         keys[100..].chunks(1).for_each(&mut type_key);

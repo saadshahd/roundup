@@ -1,5 +1,3 @@
-//! U7673a, U7673b, U7673c: every changed-file entry carries git's blob id of its To side (`scenarios/ui-changes-blob.md`).
-
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -46,7 +44,6 @@ async fn on(f: &Fixture) -> (String, PathBuf) {
     (node.base.id, path)
 }
 
-/// An added, a modified, a deleted, a binary and two renamed files, committed on the branch.
 async fn seeded(f: &Fixture) -> (String, PathBuf) {
     write(f.dir.path(), "edit.txt", &text(5, "old"));
     write(f.dir.path(), "gone.txt", &text(3, "gone"));
@@ -121,7 +118,6 @@ const ALL: [&str; 7] = [
 async fn u7673a_blob_equals_git_hash_object_for_every_file_state() {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
     let (id, path) = seeded(&f).await;
-    // Untracked files exist only in the working tree.
     write(&path, "loose.txt", b"loose\n");
     write(&path, "loose.bin", b"\0\0");
 
@@ -179,7 +175,6 @@ async fn u7673a_a_rewrite_that_keeps_the_counts_changes_the_blob() {
     let again = blobs(&f, &id, "tree").await;
     assert_eq!(before, again);
 
-    // Same line count, same +/-, one byte different.
     write(&path, "edit.txt", &text(5, "neu"));
     let after = blobs(&f, &id, "tree").await;
 
@@ -301,7 +296,6 @@ async fn u7673c_a_file_gone_before_hashing_has_a_null_blob() {
         .find(|candidate| candidate.is_file())
         .unwrap();
     let wrapper = tools.path().join("git");
-    // The first hashing call finds `vanish.txt` already removed.
     std::fs::write(
         &wrapper,
         format!(

@@ -304,8 +304,6 @@ fn a4_a_leftover_at_the_old_fixed_temp_path_does_not_stop_trust() {
     );
 }
 
-/// Claude Code 2.1.286 saves its config holding the directory `<config>.lock` and re-reads the
-/// config under it; a trust written meanwhile would be lost to that save.
 #[test]
 fn a4_trust_waits_while_claude_holds_its_config_lock() {
     let s = setup();
@@ -320,7 +318,6 @@ fn a4_trust_waits_while_claude_holds_its_config_lock() {
         })
     };
 
-    // An observation window: while the lock is parked, trust must not write.
     std::thread::sleep(Duration::from_millis(300));
     saving["theme"] = "dark".into();
     std::fs::write(&s.claude_json, saving.to_string()).unwrap();

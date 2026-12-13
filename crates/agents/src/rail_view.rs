@@ -136,6 +136,7 @@ pub(super) struct State {
     pub(super) compactions_rev: AtomicU64,
     /// RC8901h: bumps when an instruction delivery's state or refusal cause changes.
     pub(super) undelivered_rev: Arc<AtomicU64>,
+    pub(super) undelivered: Mutex<Option<(u64, HashMap<String, String>)>>,
     /// RC8901h: earliest `quiet_since` across active working runs, or `i64::MAX` when none.
     pub(super) earliest_quiet: AtomicI64,
     pub(super) quiet: Mutex<QuietIndex>,
@@ -158,6 +159,7 @@ impl State {
             moved: AtomicU64::new(0),
             compactions_rev: AtomicU64::new(0),
             undelivered_rev,
+            undelivered: Mutex::new(None),
             earliest_quiet: AtomicI64::new(i64::MAX),
             quiet: Default::default(),
             opened,
@@ -199,6 +201,24 @@ pub(super) fn finished_of(rail: &rail::Rail, wire: &str) -> Result<u64, RpcError
 impl Shared {
     pub(super) fn rail(&self) -> MutexGuard<'_, rail::Rail> {
         agent_lock(&self.rail).unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    pub(super) fn undelivered_prompts(&self) -> HashMap<String, String> {
+        let state = &self.rail_view;
+        let revision = state.undelivered_rev.load(Ordering::Acquire);
+        let mut cached =
+            agent_lock(&state.undelivered).unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((at, prompts)) = cached.as_ref()
+            && *at == revision
+        {
+            return prompts.clone();
+        }
+        let Ok(rows) = self.rail().undelivered_prompts() else {
+            return HashMap::new();
+        };
+        let prompts: HashMap<String, String> = rows.into_iter().collect();
+        *cached = Some((revision, prompts.clone()));
+        prompts
     }
 
     /// A33: replace the blockers Agents wait on. A running Agent whose reading changes gets a
@@ -869,12 +889,7 @@ impl Agents {
 
     /// U7946b: Rail id to the cause its first prompt was not delivered, while it was not.
     pub fn undelivered_prompts(&self) -> HashMap<String, String> {
-        self.shared
-            .rail()
-            .undelivered_prompts()
-            .unwrap_or_default()
-            .into_iter()
-            .collect()
+        self.shared.undelivered_prompts()
     }
 
     /// A5482c: live Rail id to (Attempt/turn identity, turn start/end in Unix milliseconds, final text).

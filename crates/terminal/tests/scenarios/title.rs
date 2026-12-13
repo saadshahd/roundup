@@ -1,5 +1,3 @@
-//! X4 title, X10 titles with separators.
-
 use crate::common::{PATIENCE, open, sh};
 use contracts::EventData;
 use contracts::terminal::SpawnParams;

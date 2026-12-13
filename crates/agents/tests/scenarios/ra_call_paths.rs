@@ -1,7 +1,3 @@
-//! RA1 to RA4: `agent.callPaths` for Rust through a stub `rust-analyzer` that replays the shape
-//! of rust-analyzer's replies (`scenarios/call-paths-rust.md`). No real server runs in CI; RA5
-//! is the record in `docs/perf.md`.
-
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -28,9 +24,6 @@ fn edited() -> String {
 
 const MANIFEST: &str = "[package]\nname = \"p\"\nversion = \"0.0.0\"\nedition = \"2021\"\n";
 
-/// The server loop of every stub: it records what it was started with in `gate/start.json`,
-/// answers symbols and calls in rust-analyzer's shape, and obeys the flag files of `gate`:
-/// `late` (loads for half a second before it says quiescent; calls before that answer empty), `nocall`, `offline`, `silent`, `hold` (waits for `go`), `child` (starts a long `sleep`).
 fn serve(gate: &Path) -> String {
     format!(
         r#"gate = {gate:?}
@@ -94,7 +87,6 @@ while True:
     )
 }
 
-/// A `rust-analyzer` for PATH: `--version` reads `version`, else it runs `serve`.
 fn stub_ra(bin: &Path, version: &str, body: &str) {
     let script = format!(
         "#!/usr/bin/env python3\nimport sys, os, time\nif '--version' in sys.argv:\n    print('rust-analyzer {version} (stub)'); sys.exit(0 if '{version}' else 1)\n{body}\n"
@@ -105,7 +97,6 @@ fn stub_ra(bin: &Path, version: &str, body: &str) {
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-/// A project of one crate with an Agent whose `src/lib.rs` is edited, and a stub server.
 async fn rust(
     tool: Git,
     gate: &Path,
@@ -157,7 +148,6 @@ async fn ra1_a_found_rust_analyzer_is_listed_with_its_version() {
 #[tokio::test]
 async fn ra1_a_project_without_the_component_answers_no_server_with_how_to_get_it() {
     let (bin, gate) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    // The rustup proxy exists; its `--version` fails because the component does not.
     let git = tool(&bin, gate.path(), "");
     let (f, id, _path, _origin) = rust(git, gate.path(), &[]).await;
     let reply = trace(&f, &id, "rust").await;
@@ -256,7 +246,6 @@ async fn ra2_the_agents_target_and_lock_file_are_untouched_and_its_build_runs() 
     );
     let during = async {
         wait_for(&gate.path().join("started")).await;
-        // The trace is open and holds nothing the Agent's cargo needs.
         let dir = path.clone();
         assert!(
             tokio::task::spawn_blocking(move || build(&dir))
@@ -314,7 +303,6 @@ async fn ra3_a_rust_and_a_typescript_request_run_one_after_the_other_and_cancel_
     let (f, id, path, _origin) = rust(git, gate.path(), &["hold", "child"]).await;
     write(&path, "a.ts", "export function a() { return 1; }\n");
     stub_tsc(&path, "7.0.2", &serve(gate.path()));
-    // The Rust request holds the one trace slot; the TypeScript request waits behind it.
     let ts_gate = tempfile::tempdir().unwrap();
     stub_tsc(&path, "7.0.2", &serve(ts_gate.path()));
     let ts_call = async {
@@ -327,7 +315,6 @@ async fn ra3_a_rust_and_a_typescript_request_run_one_after_the_other_and_cancel_
         assert!(pid_file_alive(&gate.path().join("pid")));
         assert!(!ts_gate.path().join("start.json").exists());
     };
-    // Cancelling (the callers gone) kills the server and the child it started, as one group.
     let both = async { tokio::join!(trace(&f, &id, "rust"), ts_call, control) };
     assert!(
         tokio::time::timeout(Duration::from_millis(1500), both)

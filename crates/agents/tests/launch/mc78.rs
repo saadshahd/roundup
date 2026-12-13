@@ -9,7 +9,6 @@ use std::sync::Mutex;
 const CLAUDE: &str = "/home/m/.local/bin/claude";
 pub(super) const PROJECT: &str = "/srv/m/proj";
 
-/// A herdr-core whose Machine `m` has folders, files and a `claude` of its own.
 #[derive(Default)]
 pub(super) struct Core {
     folders: Vec<String>,
@@ -117,12 +116,10 @@ impl Machines for Core {
 fn mc78_a_remote_cwd_is_checked_on_its_machine() {
     let s = setup();
     let core = Core::on_m(&["/srv/m/proj/work"]);
-    // It exists on this Mac, not on `m`.
     let err = core.launch(&core, &s, &s.cwd).unwrap_err();
     assert_eq!(err.code, code::INVALID_PARAMS);
     assert!(err.message.contains("Machine m"), "{}", err.message);
     assert!(err.message.contains(&s.cwd.to_string_lossy().into_owned()));
-    // It exists on `m`, not on this Mac.
     assert!(
         core.launch(&core, &s, Path::new("/srv/m/proj/work"))
             .is_ok()
@@ -172,7 +169,6 @@ fn mc78_remote_launch_files_are_written_by_file_methods() {
 fn mc78_remote_user_settings_come_from_the_machine() {
     let s = setup();
     let core = Core::on_m(&["/srv/m/proj/work"]);
-    // The Mac sets an output style; `m` sets none, so roundup holds its own.
     std::fs::write(
         s.root.path().join("settings.json"),
         r#"{"outputStyle":"Mac"}"#,
@@ -387,7 +383,6 @@ fn mc81_a_remote_users_hope_without_the_skill_is_marked_missing() {
 fn mc81_the_remote_intent_check_reads_no_file_of_this_mac() {
     let s = setup();
     let core = Core::on_m(&[WORK]);
-    // The Mac's own install holds the skill; `m`'s does not.
     remote_hope(&core, false);
     let mac = s.root.path().join("hope");
     std::fs::create_dir_all(mac.join("skills/intent")).unwrap();

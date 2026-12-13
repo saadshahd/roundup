@@ -1,4 +1,3 @@
-//! ST1, ST5: the settings a starter sends ride the `--settings` file and the argv.
 use super::*;
 use agents::claude_code::{LaunchFacts, Permission, Request, start_settings};
 use contracts::agent::PermissionMode;

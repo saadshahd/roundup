@@ -10,6 +10,8 @@ pub struct Notifier {
     #[cfg(target_vendor = "apple")]
     kq: std::sync::Arc<nix::sys::event::Kqueue>,
     #[cfg(target_vendor = "apple")]
+    watched: std::sync::Arc<std::sync::Mutex<HashSet<u32>>>,
+    #[cfg(target_vendor = "apple")]
     _pressure: native::Pressure,
 }
 
@@ -38,11 +40,14 @@ mod kq {
         KEvent::new(ident, filter, flags, fflags, 0, 0)
     }
 
-    fn register(kq: &Kqueue, event: KEvent) {
-        // A pid that already exited fails with ESRCH; that exit was itself a change.
+    fn register(kq: &Kqueue, event: KEvent) -> bool {
         match kq.kevent(&[event], &mut [], None) {
-            Ok(_) | Err(Errno::ESRCH) => {}
-            Err(err) => log::warn!("memory guard: a process notice was not registered: {err}"),
+            Ok(_) => true,
+            Err(Errno::ESRCH) => false,
+            Err(err) => {
+                log::warn!("memory guard: a process notice was not registered: {err}");
+                true
+            }
         }
     }
 
@@ -50,7 +55,7 @@ mod kq {
         if !seen.insert(pid) {
             return;
         }
-        register(
+        let placed = register(
             kq,
             change(
                 pid as usize,
@@ -59,6 +64,10 @@ mod kq {
                 FilterFlag::NOTE_FORK | FilterFlag::NOTE_EXEC | FilterFlag::NOTE_EXIT,
             ),
         );
+        if !placed {
+            seen.remove(&pid);
+            return;
+        }
         for child in crate::guard::children_of(pid) {
             watch_tree(kq, child, seen);
         }
@@ -82,6 +91,8 @@ mod kq {
             None,
         )?;
         let waiting = Arc::clone(&kq);
+        let watched: Arc<std::sync::Mutex<HashSet<u32>>> = Arc::default();
+        let known = Arc::clone(&watched);
         std::thread::Builder::new()
             .name("guard-notices".into())
             .spawn(move || {
@@ -99,11 +110,18 @@ mod kq {
                             if event.filter() == Ok(EventFilter::EVFILT_USER) {
                                 break;
                             }
+                            let pid = event.ident() as u32;
+                            let mut seen = known.lock().unwrap_or_else(|e| e.into_inner());
+                            if event.fflags().contains(FilterFlag::NOTE_EXIT) {
+                                seen.remove(&pid);
+                            }
                             if event.fflags().contains(FilterFlag::NOTE_FORK) {
                                 // A fork: the new child is in the tree now; NOTE_TRACK does not
-                                // work on macOS, so the parent's children are listed again.
-                                watch_tree(&waiting, event.ident() as u32, &mut HashSet::new());
+                                for child in crate::guard::children_of(pid) {
+                                    watch_tree(&waiting, child, &mut seen);
+                                }
                             }
+                            drop(seen);
                             notify();
                         }
                         Err(err) => {
@@ -115,6 +133,7 @@ mod kq {
             })?;
         Ok(Notifier {
             kq,
+            watched,
             _pressure: pressure,
         })
     }
@@ -122,7 +141,7 @@ mod kq {
     impl Notifier {
         /// Watch each process in the trees under `roots`; a pid already watched is kept.
         pub fn track(&self, roots: &HashSet<u32>) {
-            let mut seen = HashSet::new();
+            let mut seen = self.watched.lock().unwrap_or_else(|e| e.into_inner());
             for &pid in roots {
                 watch_tree(&self.kq, pid, &mut seen);
             }
@@ -131,7 +150,7 @@ mod kq {
 
     impl Drop for Notifier {
         fn drop(&mut self) {
-            register(
+            let _ = register(
                 &self.kq,
                 change(
                     STOP,

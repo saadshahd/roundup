@@ -1,5 +1,3 @@
-//! HU34: roundup knows the commands and skills of the Claude Code session an answer goes to.
-
 use serde_json::{Value, json};
 
 use crate::common::Fixture;
@@ -51,7 +49,6 @@ async fn hu34_agent_commands_reads_the_list() {
     assert_eq!(read["commands"][0]["argumentHint"], "<x>");
 }
 
-/// P4: the list is an Observation; the trait the Adapter implements keeps its one method.
 #[test]
 fn hu34_the_adapter_gains_no_fourth_seam() {
     let source = include_str!("../../src/lib.rs");

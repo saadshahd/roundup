@@ -1,6 +1,5 @@
 use super::*;
 
-/// A stand-in Daemon that answers `null` to everything on `socket`; aborting it frees the socket.
 fn answering_daemon(socket: &Path) -> tokio::task::JoinHandle<()> {
     let _ = std::fs::remove_file(socket);
     let listener = UnixListener::bind(socket).unwrap();
@@ -93,7 +92,6 @@ async fn m5179_no_error_asks_for_an_mcp_reconnect() {
     );
 }
 
-/// A Daemon that answers the start handshake, then closes the connection on `todo.list` unanswered.
 fn dropping_daemon(socket: &Path) {
     let listener = UnixListener::bind(socket).unwrap();
     tokio::spawn(async move {

@@ -1,6 +1,3 @@
-//! U8545c: times `changed_files` and `compare_file` on a real Worktree of 200 changed files.
-//! Run by hand: `cargo nextest run -p agents --run-ignored only u8545c`, and record the printed
-//! times on Issue #8545.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::path::Path;

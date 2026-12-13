@@ -1,6 +1,3 @@
-//! U7960a, U7960b: the comparison base is kept until HEAD or remote main moves, and the change is
-//! read in one diff (`scenarios/perf.md`).
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -22,7 +19,6 @@ fn write(dir: &Path, name: &str, text: &str) {
     std::fs::write(dir.join(name), text).unwrap();
 }
 
-/// A `git` on `PATH` that logs each command line to `log` and runs the real one.
 fn counting(wrappers: &Path, log: &Path) -> Git {
     let real = String::from_utf8(
         std::process::Command::new("sh")
@@ -58,7 +54,6 @@ fn runs(log: &Path, word: &str) -> usize {
         .count()
 }
 
-/// A clone of a bare origin whose main holds `a`, with `origin/HEAD` set.
 fn clone_of_origin(root: &Path) -> std::path::PathBuf {
     let (origin, work) = (root.join("origin.git"), root.join("work"));
     git(root, &["init", "-q", "--bare", "-b", "main", "origin.git"]);
@@ -87,7 +82,6 @@ fn u7960a_base_is_reused_until_head_or_remote_main_moves() {
         assert_eq!(base, git(&work, &["merge-base", "origin/main", "HEAD"]));
         runs(&log, "merge-base")
     };
-    // The hand-run merge-base above is not logged: the wrapper sees only the Daemon's own.
     assert_eq!(read(&g), 1);
     assert_eq!(read(&g), 1);
     write(&work, "b", "2\n");
@@ -185,7 +179,6 @@ fn u7960b_changed_files_same_answer_in_fewer_runs() {
     assert_eq!(runs(&log, "diff"), 1);
 }
 
-/// Not run: the reading U7960c records in `docs/perf.md`.
 #[test]
 #[ignore = "measurement, not a check"]
 fn u7960c_measure_open() {

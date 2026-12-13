@@ -1,5 +1,3 @@
-//! TS13: a started Claude Code Agent at its prompt takes its first prompt at once.
-
 use contracts::{Kind, Status};
 
 use crate::common::{Fixture, status_of, until_holds};

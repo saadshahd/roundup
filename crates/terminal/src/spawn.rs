@@ -1,18 +1,15 @@
 use super::*;
 use crate::reconcile::{Listed, Step, apply, reconcile};
 
-/// What a reattached Terminal's record needs that the core does not hold.
 pub struct Adopted {
     pub cwd: String,
     pub cols: u16,
     pub rows: u16,
     pub program: String,
-    /// The Machine the Terminal runs on; `None` is this Mac.
     pub machine: Option<String>,
 }
 
 impl Terminals {
-    /// Forget `owner`'s oldest exited Terminal when it holds [`OWNED_CAP`]; true when one went.
     pub(super) fn evict_for_cap(&self, owner: &str) -> Result<bool, Error> {
         let mut table = self.shared.table()?;
         let parked: Vec<(u64, bool)> = table
@@ -39,16 +36,12 @@ impl Terminals {
         }
     }
 
-    /// MC12: every Terminal starts through the core: `terminal.run`, then an attach whose stream
-    /// feeds the output, screen and status records on a thread of its own.
     pub(super) async fn start(
         &self,
         params: SpawnParams,
         owner: Option<String>,
         labels: Option<Value>,
     ) -> Result<Spawned, Error> {
-        // U7191e: a closed core connection is reopened and the start tried once more; the retry
-        // attaches a program the first try already started (MC52), never a second one.
         reopen_once(
             || self.start_once(params.clone(), owner.clone(), labels.clone()),
             || async { self.core.lock().await.take() },
@@ -65,7 +58,6 @@ impl Terminals {
         check_program(&params)?;
         window(params.cols, params.rows)?;
         let (conn, host) = match &params.machine {
-            // The core of a Machine checks the cwd itself and answers `spawn_failed`.
             Some(machine) => {
                 remote::check_machine(machine)?;
                 let (conn, host) = self.remote_with_host(machine).await?;
@@ -79,8 +71,6 @@ impl Terminals {
             }
         };
         let number = self.next.fetch_add(1, Ordering::Relaxed);
-        // MC52: the core's list is read first; an Agent's one live program is attached, never
-        // started a second time.
         if let Some(Listed { address, .. }) = self.labelled_program(&conn, labels.as_ref()).await {
             let pid = conn
                 .call("terminal.get", serde_json::json!({"terminal": address}))
@@ -127,9 +117,6 @@ impl Terminals {
         .await
     }
 
-    /// LP8753a: the live program the core holds for Agent `agent` of `project` on `machine`
-    /// (`None` is this Mac), after ending its idle extras (MC52); `None` for no program, or a core
-    /// or list that cannot be reached.
     pub async fn live_program(
         &self,
         machine: Option<&str>,
@@ -146,8 +133,6 @@ impl Terminals {
             .flatten()
     }
 
-    /// The live program the core already holds for the Agent `labels` name, after ending its idle
-    /// extras; `None` for no labels, no program, or a list that cannot be read (the start goes on).
     async fn labelled_program(&self, conn: &herdr::Conn, labels: Option<&Value>) -> Option<Listed> {
         let label = |key: &str| labels?.get(key)?.as_str();
         let (project, agent) = (
@@ -160,11 +145,6 @@ impl Terminals {
             .flatten()
     }
 
-    /// MC52 when the Daemon opens: read the core's live list for `project`, end the idle extras and
-    /// the Terminals of an Agent not in `agents`, and keep each finished Terminal (adopt it, so its
-    /// screen and exit code stay in the table) before `terminal.rm` removes it. Starting stays with
-    /// each Agent's start. Answers the steps it carried out and the one live program it left for
-    /// each Agent to attach (LP8753b). A Terminal without the Project label is no step (MC54).
     pub async fn reconcile_open(
         &self,
         project: &str,
@@ -191,9 +171,6 @@ impl Terminals {
         Ok((done, live))
     }
 
-    /// `reconcile_open` for the Daemon's own open. A test-support core is one per process (its
-    /// session carries the pid), so a Daemon that has not started one has no list to reconcile and
-    /// starts none: its scratch home would outlive a Daemon that is killed.
     pub async fn reconcile_at_open(
         &self,
         project: &str,
@@ -206,8 +183,6 @@ impl Terminals {
         self.reconcile_open(project, agents).await
     }
 
-    /// Adopt the finished Terminal `address` and wait for its replayed screen and exit code to land
-    /// in the table, so removing it from the core loses neither.
     async fn keep_finished(&self, conn: &Arc<herdr::Conn>, address: &str) -> Result<(), Error> {
         let got = conn
             .call("terminal.get", serde_json::json!({"terminal": address}))
@@ -232,7 +207,6 @@ impl Terminals {
                 number,
             )
             .await?;
-        // The exit event is published after the replayed screen and the code are in the table.
         let exited = async {
             while let Ok(event) = spawned.events.recv().await {
                 if matches!(event.as_ref(), EventData::TerminalExited(_)) {
@@ -244,8 +218,6 @@ impl Terminals {
         Ok(())
     }
 
-    /// A12a: the core's id for Terminal `id` and what a reattach needs, or `None` for a Terminal
-    /// that has ended.
     pub fn core_record(&self, id: &str) -> Result<Option<(String, Adopted)>, Error> {
         let Ok(number) = id.parse::<u64>() else {
             return Ok(None);
@@ -270,9 +242,6 @@ impl Terminals {
         )))
     }
 
-    /// Reattach Terminal `core_id`, which the core kept across the Daemon: attach it again, with
-    /// no launch and no input. A terminal the core no longer holds, or whose program has ended,
-    /// is the caller's error, and its Agent stays `done` (A8).
     pub async fn reattach(
         &self,
         core_id: &str,
@@ -304,7 +273,6 @@ impl Terminals {
             .await
     }
 
-    /// Attach `core_id` and publish its stream as Terminal `number`.
     #[allow(clippy::too_many_arguments)]
     async fn adopt(
         &self,
@@ -385,7 +353,6 @@ impl Terminals {
         tokio::spawn(stream::type_queued(number, queued, writer, input_clock));
         let shared = Arc::clone(&self.shared);
         let exit_hold = self.exit_hold.clone();
-        // MC14: a Machine's Terminal finds its channel again when the ssh to it is lost.
         let relink = machine.zip(host).map(|(machine, host)| {
             remote::relink(
                 Arc::clone(&self.remotes),
@@ -435,7 +402,6 @@ impl Terminals {
     }
 }
 
-/// What the OS would refuse at exec time, caught here so it is the caller's error with a short message.
 pub(super) fn check_program(params: &SpawnParams) -> Result<(), Error> {
     let argv = params.command.as_deref().unwrap_or_default();
     if params.command.is_some() && argv.first().is_none_or(String::is_empty) {
@@ -455,7 +421,6 @@ pub(super) fn check_program(params: &SpawnParams) -> Result<(), Error> {
     Ok(())
 }
 
-/// The basename of the program's argv0, else of `$SHELL`, else `terminal`.
 fn program_name(command: Option<&[String]>) -> String {
     let shell = std::env::var("SHELL").ok();
     basename(
@@ -466,7 +431,6 @@ fn program_name(command: Option<&[String]>) -> String {
     )
 }
 
-/// The basename of `path`, else `terminal`.
 pub(crate) fn basename(path: Option<&str>) -> String {
     path.and_then(|path| Path::new(path).file_name())
         .and_then(|name| name.to_str())
@@ -475,7 +439,6 @@ pub(crate) fn basename(path: Option<&str>) -> String {
         .to_string()
 }
 
-/// U6144b: variables other terminals set that a program reads as that terminal's features.
 pub(super) const OTHER_TERMINALS: &[&str] = &[
     "CLAUDE_CODE_FORCE_TERMINAL_IMAGES",
     "TERM_PROGRAM",
@@ -512,14 +475,11 @@ pub(super) const OTHER_TERMINALS: &[&str] = &[
     "STY",
 ];
 
-/// U7191e: whether `error` is a core connection that closed, went silent or is missing.
 fn is_core_loss(error: &Error) -> bool {
     matches!(error, Error::Internal(text)
         if ["core_closed", "core_silent", "core_missing"].iter().any(|code| text.starts_with(code)))
 }
 
-/// U7191e: run `op`; after a core-loss failure `reopen` the connection and run it once more. A
-/// second failure is returned as it is.
 async fn reopen_once<T, Op, Fut, Re, ReFut, Dropped>(mut op: Op, reopen: Re) -> Result<T, Error>
 where
     Op: FnMut() -> Fut,

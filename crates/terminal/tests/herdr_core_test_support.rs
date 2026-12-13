@@ -1,5 +1,3 @@
-//! MC12: the test-support herdr-core (`tests/support/herdr_core.rs`) answers a `herdr::Conn` as
-//! the real core does, so tests that spawn a real program can run against a core.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

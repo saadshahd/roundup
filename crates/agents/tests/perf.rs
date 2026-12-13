@@ -1,4 +1,3 @@
-//! R3696c: allocation work of the ordinary forty-Workstream Rail reply, without a clock.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -48,7 +47,6 @@ async fn r3696c_forty_workstreams_avoid_temporary_node_copies() {
             .await
             .unwrap();
     }
-    // Warm only SQLite's prepared statements; no cached Rail result is permitted.
     agents
         .call_reply(&ctx, "rail.tree", Value::Null)
         .await
@@ -68,8 +66,6 @@ async fn r3696c_forty_workstreams_avoid_temporary_node_copies() {
         "forty Workstreams: {} allocations",
         stats.allocations
     );
-    // U3802: the Engine field rides every node's reply; the budget grows with the wire, the
-    // no-copies property does not.
     assert!(
         stats.bytes_allocated <= 89_000,
         "forty Workstreams: {} allocated bytes",

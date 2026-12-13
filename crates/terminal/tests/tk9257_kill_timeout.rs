@@ -1,4 +1,3 @@
-//! TK9257: a kill that times out frees the Terminal's feed.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![cfg(target_os = "linux")]
 

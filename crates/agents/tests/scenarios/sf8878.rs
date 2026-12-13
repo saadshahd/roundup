@@ -1,6 +1,3 @@
-//! SF8878a, SF8878c (`scenarios/shared-folder.md`): an Agent's exit by signal costs the second
-//! Agent recording its folder nothing.
-
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -30,7 +27,6 @@ fn folder_of(node: &RailNode) -> PathBuf {
     node.worktree().unwrap().path.clone().into()
 }
 
-/// Agents `a` and `b`, both live, `b` recording `a`'s folder, which holds an untracked file.
 async fn sharing() -> (Fixture, RailNode, RailNode, PathBuf) {
     let f = Fixture::in_git_project(CLAUDE, Git::from_env());
     f.call("project.setWorktrees", json!({"on": true, "check": null}))

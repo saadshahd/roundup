@@ -1,6 +1,3 @@
-//! A2: the terminal title closes the gaps no hook covers. Titles come from `screen*.jsonl`, hooks
-//! from the `log*.jsonl` of the same run, interleaved by timestamp and replayed on a clock that
-//! follows those timestamps.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -48,7 +45,6 @@ const RUN7: Run = (
     include_str!("../../../spikes/hooks-state/screen.run7.jsonl"),
 );
 
-/// An adapter on a clock the test sets, in milliseconds.
 struct Clocked {
     adapter: ClaudeCode,
     now: Arc<AtomicI64>,
@@ -89,7 +85,6 @@ fn lines(jsonl: &str) -> Vec<Value> {
         .collect()
 }
 
-/// The time of the mark `name` in a screen fixture.
 fn mark(screen: &str, name: &str) -> f64 {
     let line = lines(screen).into_iter().find(|line| line["mark"] == name);
     line.unwrap_or_else(|| panic!("no mark {name}"))["ts"]
@@ -97,9 +92,7 @@ fn mark(screen: &str, name: &str) -> f64 {
         .unwrap()
 }
 
-/// Every hook and every title of one run, in the order they happened.
 fn timeline((log, screen): Run) -> Vec<(f64, Observation)> {
-    // The spike's driver also logged its own marks beside the hooks.
     let hooks = lines(log)
         .into_iter()
         .filter(|line| line["payload"]["hook_event_name"] != "MARK")
@@ -123,7 +116,6 @@ fn timeline((log, screen): Run) -> Vec<(f64, Observation)> {
     all
 }
 
-/// One observation of a replay and what the Agent read as afterwards.
 struct Step {
     ts: f64,
     event: String,
@@ -134,7 +126,6 @@ fn millis(seconds: f64) -> i64 {
     (seconds * 1000.0).round() as i64
 }
 
-/// The steps of a replay so far, and the clock-driven adapter they came from.
 struct Replay {
     clocked: Clocked,
     steps: Vec<Step>,
@@ -162,8 +153,6 @@ impl Replay {
     }
 }
 
-/// Replay a run. The code driving the adapter must deliver a Tick at `tick_at()`, so whenever one
-/// falls before the next observation (or after the last) it is delivered first.
 fn replay(run: Run) -> Vec<Step> {
     let mut replay = Replay {
         clocked: Clocked::new(),
@@ -183,7 +172,6 @@ fn replay(run: Run) -> Vec<Step> {
     replay.steps
 }
 
-/// The Kinds the Agent changed to, in order, between `from` and `to` (seconds).
 fn changes(steps: &[Step], from: f64, to: f64) -> Vec<Kind> {
     let mut before = steps
         .iter()
