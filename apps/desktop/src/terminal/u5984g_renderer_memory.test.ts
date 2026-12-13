@@ -1,3 +1,5 @@
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
 import { atlasTrimmer, releaseWebgl, type Renderer, type RendererAddon } from "./renderer";
 
@@ -53,4 +55,19 @@ it("u5984g_a_replay_that_grew_the_atlas_clears_it_once_writes_stop", () => {
   trim.wrote();
   vi.advanceTimersByTime(2000);
   expect(clearTextureAtlas).toHaveBeenCalledOnce();
+});
+
+it("u5984g_a_trimmer_lets_a_released_renderer_be_collected", async () => {
+  setFlagsFromString("--expose-gc");
+  const gc: () => void = runInNewContext("gc");
+  let renderer: Renderer = { kind: "webgl", addon: addon().fake };
+  const released = new WeakRef(renderer.addon);
+  const trim = atlasTrimmer({ element: undefined }, () => renderer, 1000);
+
+  trim.wrote();
+  renderer = { kind: "parked" };
+  await new Promise(resolve => setTimeout(resolve));
+  gc();
+
+  expect(released.deref()).toBeUndefined();
 });

@@ -10,19 +10,19 @@ export const releaseWebgl = (terminal: Pick<Terminal, "element">, addon: Rendere
   addon.dispose();
 };
 
-/** Clears the texture atlas once writes stop for `idleMs`, when it grew meanwhile: a replay fills it with glyphs of lines long scrolled out, and a cleared atlas refills with the viewport's alone. */
+/** Clears the texture atlas once writes stop for `idleMs`, when it grew meanwhile: a replay fills it with glyphs of lines long scrolled out, and a cleared atlas refills with the viewport's alone. It holds the addon it watches weakly: a released addon keeps its canvases and WebGL buffers while anything reaches it. */
 export const atlasTrimmer = (terminal: Pick<Terminal, "element">, current: () => Renderer, idleMs: number) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let grown = false;
-  let watched: RendererAddon | undefined;
+  let watched: WeakRef<RendererAddon> | undefined;
   let subscription: { dispose(): void } | undefined;
 
   const wrote = () => {
     const drawing = current();
 
-    if (drawing.kind === "webgl" && drawing.addon !== watched) {
+    if (drawing.kind === "webgl" && drawing.addon !== watched?.deref()) {
       subscription?.dispose();
-      watched = drawing.addon;
+      watched = new WeakRef(drawing.addon);
       subscription = drawing.addon.onAddTextureAtlasCanvas?.(() => { grown = true; });
     }
 
