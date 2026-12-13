@@ -9,11 +9,15 @@ const ATTEMPT: &str = "roundup.attempt";
 const SOCKET: &str = "roundup.socket";
 
 pub fn labels(project: &str, agent: &str, attempt: &str, socket: Option<&Path>) -> Value {
-    let mut labels = json!({PROJECT: project, AGENT: agent, ATTEMPT: attempt});
+    let mut labels = serde_json::Map::from_iter([
+        (PROJECT.to_owned(), json!(project)),
+        (AGENT.to_owned(), json!(agent)),
+        (ATTEMPT.to_owned(), json!(attempt)),
+    ]);
     if let Some(socket) = socket {
-        labels[SOCKET] = json!(socket.to_string_lossy());
+        labels.insert(SOCKET.to_owned(), json!(socket.to_string_lossy()));
     }
-    labels
+    Value::Object(labels)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
