@@ -12,7 +12,6 @@ import { ariaChord, CHORDS } from "../keys/chords";
 import { activationSource, captureActions } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
-import { copy as shareCopy } from "../share/copy";
 import { plainFailure } from "../app/refusalCopy";
 import { Menu } from "../ui/Menu";
 import Check from "@lucide/solid/icons/check";
@@ -144,7 +143,7 @@ export const RailFooter = (props: {
                 return <Menu.Item value={choice.kind} disabled={!canSpawn()} aria-keyshortcuts={ariaChord(chord())}><Icon name={KIND_ICON[choice.kind]} />{choice.label}<KeyChip keys={chord().keys} /></Menu.Item>;
               }}</For>
               <Menu.Item value={adoptValue} disabled={!canSpawn()}><Icon name={KIND_ICON.agent} />{copy.adoptWord}</Menu.Item>
-              <Menu.Item value={shareLinkValue} disabled={!canSpawn()}><Icon name={KIND_ICON.agent} />{shareCopy.openLinkMenu}</Menu.Item>
+              <Menu.Item value={shareLinkValue} disabled={!canSpawn()}><Icon name={KIND_ICON.agent} />{copy.openShareLink}</Menu.Item>
               <Show when={offers().length >= 2}>
                 <Menu.Separator />
                 <Menu.RadioGroup name="engine" aria-label={copy.engine} value={engine()} onValueChange={setEngine}>
