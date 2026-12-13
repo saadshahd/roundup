@@ -141,10 +141,10 @@ describe("u143 a selected Workstream whose Door is not running", () => {
   });
 
   it.each([
-    ["stopped by you", "you stopped it"],
-    ["ended by the memory guard", "the memory guard ended it, this Mac was low on memory"],
-    ["ended by idleness", "it sat idle for ten minutes"],
-    ["not sent by roundup", "something outside roundup ended it"],
+    ["stopped by you", "You stopped it."],
+    ["ended by the memory guard", "The memory guard ended it: this Mac was low on memory."],
+    ["ended by idleness", "It sat idle for ten minutes."],
+    ["not sent by roundup", "Something outside roundup ended it."],
   ])("u143b_a_stopped_door_names_who_ended_it %s", async (by, reason) => {
     const { app, connected } = await mountRailAndPane([door("r", "error", `exited by signal: ${by}`)]);
     connected.rail.select("r");

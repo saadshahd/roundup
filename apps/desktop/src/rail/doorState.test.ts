@@ -28,6 +28,6 @@ describe("u143 Door state", () => {
   it("u143b_a_stopped_door_carries_its_reason_and_whether_it_resumes", () => {
     const saved = door("r", "error", "exited by signal: stopped by you", { has_conversation: true });
 
-    expect(doorStateOf(saved, { kind: "signal" }, false, false)).toMatchObject({ kind: "stopped", reason: "you stopped it", resumes: true });
+    expect(doorStateOf(saved, { kind: "signal" }, false, false)).toMatchObject({ kind: "stopped", reason: "You stopped it.", resumes: true });
   });
 });
