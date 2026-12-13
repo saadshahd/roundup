@@ -317,8 +317,6 @@ async fn n16_all_stores_share_one_project_database() {
     expected.remove("iterations");
     let mut actual: std::collections::BTreeMap<_, _> =
         standalone::schema(&db).into_iter().collect();
-    // The Project-only publication trigger is proved through the Daemon's U3787a RPC test.
-    actual.remove("pad_publications_revoked");
     // DCL6: the Daemon's settlement markers have no standalone store; they are proved through its RPC.
     actual.remove("door_settlement");
     // EP8: the panel render counter is the Daemon's own; the EP8 tests prove it through the Daemon.
@@ -329,7 +327,6 @@ async fn n16_all_stores_share_one_project_database() {
     // HU13: the CI runs and the sends the Daemon owes are the Daemon's own; the HU13 tests prove them through its RPC.
     actual.retain(|name, _| !name.starts_with("ci_run") && name != "ci_owed");
     actual.remove("todo_lease");
-    actual.remove("pad_settle_clears");
     // HU5: the Todo question is the Daemon's own; the HU5 tests prove it through the Todos store.
     actual.remove("todo_question");
     actual.remove("todo_question_todo");
