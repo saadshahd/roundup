@@ -1,10 +1,59 @@
 //! Wait for run-owned executables before removing their data, including an App's Daemon.
 use std::io;
+use std::path::Path;
 use std::time::{Duration, Instant};
 use sysinfo::{
     Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, Signal, System, UpdateKind,
 };
-use tokio::process::Child;
+use tokio::process::{Child, Command};
+
+#[path = "../../rupd/tests/support/isolate.rs"]
+mod isolate;
+
+/// A Daemon's scratch `HOME` in `/tmp`, where the core's socket path stays under the 104-byte
+/// limit. Dropping it ends the core its session started there, then removes the folder.
+pub(crate) struct Scratch {
+    home: tempfile::TempDir,
+    session: std::ffi::OsString,
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::process::Command::new("herdr-core")
+            .env_clear()
+            .env("HOME", self.home.path())
+            .env("HC_SESSION", &self.session)
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .args(["server", "stop"])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+    }
+}
+
+/// `rupd <project>` with a scratch `HOME`, its own herdr-core session and none of the live roundup
+/// variables, so a measured Daemon never starts Terminals in the user's holder. Hold the `Scratch`
+/// until the Daemon has exited.
+pub(crate) fn daemon(rupd: &Path, project: &Path) -> io::Result<(Command, Scratch)> {
+    let home = tempfile::Builder::new()
+        .prefix("perf-home")
+        .tempdir_in("/tmp")?;
+    let mut command = Command::new(rupd);
+    isolate::isolate(
+        command.as_std_mut(),
+        project,
+        home.path(),
+        std::env::vars_os().map(|(name, _)| name),
+    );
+    let session = command
+        .as_std()
+        .get_envs()
+        .find_map(|(name, value)| (name == "RUPD_CORE_SESSION").then_some(value).flatten())
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| io::Error::other("isolate names no core session"))?;
+    command.arg(project);
+    Ok((command, Scratch { home, session }))
+}
 
 pub(crate) async fn finish<T>(
     dir: tempfile::TempDir,
@@ -117,5 +166,35 @@ async fn stop(child: &mut Child, app: bool, dir: &std::path::Path) -> io::Result
             return Err(io::Error::other("the App's Daemon did not exit"));
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn mc59a_a_measured_daemon_gets_no_live_core_and_its_own_session() {
+        let (command, home) = daemon(Path::new("rupd"), Path::new("/p")).unwrap();
+        let set: std::collections::HashMap<_, _> = command.as_std().get_envs().collect();
+        let session = set[OsStr::new("RUPD_CORE_SESSION")]
+            .unwrap()
+            .to_string_lossy();
+        assert!(!session.starts_with("roundup"), "{session}");
+        assert_eq!(set[OsStr::new("HOME")], Some(home.home.path().as_os_str()));
+        for (name, _) in std::env::vars_os() {
+            let text = name.to_string_lossy();
+            let live = ["HC_", "ROUNDUP_", "RUPD_"]
+                .iter()
+                .any(|p| text.starts_with(p));
+            if live && text != "RUPD_CORE_SESSION" {
+                assert_eq!(
+                    set.get(name.as_os_str()),
+                    Some(&None),
+                    "{text} reaches the Daemon"
+                );
+            }
+        }
     }
 }

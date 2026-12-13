@@ -250,8 +250,8 @@ async fn one_mode(
     .await?;
     let data = std::path::absolute(dir.path().join("data"))?;
     let socket = dir.path().join("rupd.sock");
-    let mut child = Command::new(rupd)
-        .arg(&project)
+    let (mut command, _home) = crate::launch::daemon(rupd, &project)?;
+    let mut child = command
         .env("RUPD_SOCKET", &socket)
         .env("ROUNDUP_DATA_DIR", &data)
         .env("ROUNDUP_RUP_BIN", rup)
