@@ -36,7 +36,7 @@ pub(super) fn agent_check_report() -> Offered {
     Offered {
         tool: Tool::new(
             "agent_check_report",
-            "Call once on each report from a child that has a pin: one verdict per pin fact (its 1-based number), `held`, `drifted` or `clashed`, with a note of one or two lines for `drifted` and `clashed`. A `drifted` verdict sends the child a note to fix it; a later `held` marks the drift fixed.",
+            "Call once on each report from a child that has a pin: one verdict per pin fact (its 1-based number), `held`, `drifted` or `clashed`, with a note of one or two lines for `drifted` and `clashed`. A `drifted` verdict sends the child a note to fix it; a later `held` marks the drift fixed. When a pin fact and a check (a test, a review or a design rule) cannot both hold, record `clashed` and ask once, whom `agent_context` names under `ask`, one question holding in order: the title `Pin fact <n> and <the check> cannot both hold`; the user's pick word for word with its date; the conflict in one line; the draft's link from the pin; and two choices, keep the pick or take the check. The draft is a link the user opens, never an image, since Terminals show no pictures.",
             schema_of::<agent::CheckReportParams>(),
         ),
         ..offered::<agent::CheckReportParams>("agent.checkReport", "")

@@ -125,7 +125,7 @@ const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[]
         // `⇧⌘M` opens the Mode dialog, a modal layer that would take every later probe.
         if (press.defaultPrevented && code === "KeyM" && mods.metaKey && mods.shiftKey) {
           // No spawn capacity (an earlier probe's create in flight) binds the key and opens nothing.
-          await waitFor(() => expect(document.querySelector(".mode-prompt-dialog")).not.toBeNull(), { timeout: 300 }).then(async () => {
+          await waitFor(() => expect(document.querySelector(".mode-prompt-dialog")).not.toBeNull(), { timeout: 5000 }).then(async () => {
             document.querySelector(".mode-prompt-dialog")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
             await waitFor(() => expect(document.querySelector(".mode-prompt-dialog")).toBeNull());
           }, () => undefined);

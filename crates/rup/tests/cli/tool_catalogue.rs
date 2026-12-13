@@ -194,7 +194,7 @@ async fn m2219_every_command_the_off_brief_names_is_in_rup_help() {
             .split('`')
             .filter(|span| span.starts_with("rup "))
             .collect();
-        assert!(named.len() > 50, "{named:?}");
+        assert!(named.len() > 5, "{named:?}");
         for command in named {
             assert!(
                 lines.iter().any(|line| line

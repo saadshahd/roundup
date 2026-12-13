@@ -20,7 +20,22 @@ describe("u357 fold line", () => {
     const fold = rows.find((row) => row.kind === "fold");
     const x = rows.find((row) => row.kind === "node" && row.node.id === "x");
 
-    expect(fold).toMatchObject({ depth: 2, trail: [true] });
+    expect(fold).toMatchObject({ depth: 2, trail: [true, false] });
     expect(x).toMatchObject({ trail: [true, true] });
+  });
+
+  it("u357_an_internal_fold_keeps_the_connector_running_to_the_idle_fold_below_it", () => {
+    const nodes = [
+      workstream("g", { order: 0 }),
+      agent("hid", "idle", "i", { parent: "g", order: 0, visibility: "internal" }),
+      agent("old", "done", "finished", { parent: "g", order: 1, status: done, final_text: { attempt: "1", turn: "1", finished: "0", kind: "empty" } }),
+    ];
+
+    const rows = layoutRail(nodes, { collapsed: new Set(), unfolded: new Set(["internal:g"]), now: NOW });
+    const folds = rows.filter((row) => row.kind === "fold");
+    const hidden = rows.find((row) => row.kind === "node" && row.node.id === "hid");
+
+    expect(folds.map((fold) => fold.trail.at(-1))).toEqual([true, false]);
+    expect(hidden).toMatchObject({ trail: [true, false] });
   });
 });

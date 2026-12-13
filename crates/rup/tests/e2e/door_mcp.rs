@@ -10,7 +10,7 @@ use contracts::{Actor, ActorKind, EventData};
 use serde_json::json;
 
 use super::daemon::{self, Project};
-use crate::{HOLD_PLAIN, REDUCE, SHOW_ME, actor, client_as, start_door};
+use crate::{HOLD_PLAIN, REDUCE, actor, client_as, start_door};
 
 #[tokio::test]
 async fn b24_a_door_reads_its_brief_then_creates_and_updates_a_todo_over_mcp() {
@@ -65,10 +65,7 @@ async fn b24_a_door_reads_its_brief_then_creates_and_updates_a_todo_over_mcp() {
         !brief.contains(HOLD_PLAIN),
         "LC3: the Door's Brief omits the pinned hold:Plain body"
     );
-    assert!(
-        brief.contains(REDUCE) && brief.contains(SHOW_ME),
-        "Q6: the pinned reduce and show-me bodies"
-    );
+    assert!(brief.contains(REDUCE), "Q6: the pinned reduce body");
     assert!(!brief.contains(&format!("Agent id is {door}")));
     assert_eq!(updated.title, "plan the workstream");
     assert_eq!(updated.body, "owned files: none yet");

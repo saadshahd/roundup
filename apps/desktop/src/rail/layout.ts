@@ -74,7 +74,7 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
       const open = view.unfolded.has(id);
       const continues = position < groups.length - 1;
 
-      return [{ kind: "fold", key: `fold:${id}`, depth, parent: parentId, group, status: group === "idle" ? "idle" : byUrgency(members.flatMap(at => statusOf(tree.nodes[at]!) ? [statusOf(tree.nodes[at]!)!.kind] : []))[0] ?? "idle", count: members.length, open, trail },
+      return [{ kind: "fold", key: `fold:${id}`, depth, parent: parentId, group, status: group === "idle" ? "idle" : byUrgency(members.flatMap(at => statusOf(tree.nodes[at]!) ? [statusOf(tree.nodes[at]!)!.kind] : []))[0] ?? "idle", count: members.length, open, trail: [...trail, continues] },
         ...(open ? members.flatMap((at, child) =>
           rowsOfNode(at, depth + 1, [...trail, continues, child < members.length - 1])) : [])];
     });
