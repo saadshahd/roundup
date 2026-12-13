@@ -155,12 +155,10 @@ export const Pads = () => {
     });
 
   createEventListener(nameField, "keydown", (event) => {
-    if (event.key === "Enter" && name().trim()) { event.preventDefault(); void create(); }
-    else if (event.key === "Escape" || (event.key === "Enter" && !name().trim())) {
-      event.preventDefault();
-      setNaming(false);
-      plusButton?.focus();
-    }
+    if (event.key !== "Enter" && event.key !== "Escape") return;
+    event.preventDefault();
+    if (event.key === "Enter" && name().trim()) void create();
+    else { setNaming(false); plusButton?.focus(); }
   });
 
   const shown = shownPads(connected, list);
