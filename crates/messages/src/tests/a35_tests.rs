@@ -1,7 +1,6 @@
 use super::*;
 use super::{FakeInbox, GatedInbox, attach_inbox, fake_inbox};
 
-/// The bodies written to the inbox, in order.
 fn texts(inbox: &FakeInbox) -> Vec<String> {
     inbox.typed().into_iter().map(|t| t.1).collect()
 }
@@ -27,7 +26,6 @@ async fn a35_reserved_messages_wait_for_the_next_attempt_release() {
     .unwrap();
     m.reserve_restart("door", "rewind-c", None).await.unwrap();
     *rail.0.lock().unwrap() = vec![agent_node("door", Kind::Done)];
-    // A failed release leaves the reservation and queue intact.
     assert!(m.release_restart("door", "rewind-c", "2").await.is_err());
     let next = at(agent_node("door", Kind::Idle), "2", "2");
     *rail.0.lock().unwrap() = vec![next];
@@ -119,9 +117,7 @@ impl RestartHarness {
     }
 
     async fn status(&self, attempt: &str, revision: &str, kind: Kind) {
-        // Reopened harnesses have no runtime at open; start their listener before emitting.
         start_listener(&self.messages.inner);
-        // on_status completion includes reconciliation and settling, without a synthetic receiver.
         let mut completed = self.messages.inner.completed.subscribe();
         self.ctx.bus.emit(
             Actor::daemon(),
@@ -243,7 +239,6 @@ async fn a35_first_prompt_recording_retries_without_a_second_note_or_steer() {
     assert!(h.inbox.written().is_empty());
 }
 
-// Event ordering is the subject; SQLite work after overflow must not consume the hang guard.
 #[tokio::test(start_paused = true)]
 async fn a35_lag_resync_preserves_reserved_messages() {
     let dir = tempfile::tempdir().unwrap();
@@ -251,8 +246,6 @@ async fn a35_lag_resync_preserves_reserved_messages() {
     h.send(Actor::user(), "door", "queued").await;
     h.messages.reserve_restart("door", "c", None).await.unwrap();
     h.rail.0.lock().unwrap()[0] = agent_node("door", Kind::Done);
-    // No await lets the listener consume events before overflow on this current-thread
-    // runtime. Ignored events isolate the lag resync from RailChanged resyncs.
     for _ in 0..=h.ctx.bus.capacity() {
         h.ctx.bus.emit(Actor::daemon(), EventData::TerminalChanged);
     }
@@ -296,7 +289,7 @@ fn a35_daemon_death_replays_queued_messages_and_the_acknowledged_note() {
                 .is_err()
         );
     });
-    drop(first); // Ends this Daemon's listeners, not just its Messages handle.
+    drop(first);
     let before = h.messages.thread("door").unwrap();
     let touches = h.ctx.touches.clone();
     drop(h);
@@ -510,7 +503,6 @@ async fn reservation_waits_for_prompt(retiring: bool) {
         bus: bus.clone(),
         touches: Arc::new(Touches::in_memory().unwrap()),
     };
-    // The send's own inbox check passes through the gate; the `idle` delivery's check waits.
     finish.notify_one();
     messages
         .call(
@@ -548,7 +540,6 @@ async fn reservation_waits_for_prompt(retiring: bool) {
         }
     };
     tokio::pin!(reservation);
-    // Observe that reserve cannot acknowledge while the accepted prompt is still in flight.
     assert!(
         tokio::time::timeout(std::time::Duration::from_millis(20), &mut reservation)
             .await
@@ -604,8 +595,6 @@ async fn a35_acknowledged_first_prompt_can_be_recorded_after_its_attempt_stopped
 
 mod retirement;
 
-/// DCL8: a stopped or crashed Door's Attempt ends, not its logical receiver; a Daemon reopen
-/// changes nothing, and the next Attempt receives the original ids in order.
 #[tokio::test]
 async fn dcl8_stopped_and_crashed_door_keep_backlog_across_restart() {
     let dir = tempfile::tempdir().unwrap();
@@ -629,21 +618,18 @@ async fn dcl8_stopped_and_crashed_door_keep_backlog_across_restart() {
         (first.id, MessageStatus::Pending),
         (second.id, MessageStatus::Pending),
     ];
-    // Stop, then crash.
     for kind in [Kind::Done, Kind::Error] {
         h.rail.0.lock().unwrap()[0] = stopped(kind);
         h.status("1", "2", kind).await;
         assert_eq!(pending(&h), backlog, "{kind:?}");
     }
     drop(h);
-    // Daemon reopen on the same store, the Door still stopped.
     let h = RestartHarness::new(dir.path());
     h.rail.0.lock().unwrap()[0] = stopped(Kind::Done);
     h.ctx.bus.emit(Actor::daemon(), EventData::RailChanged);
     h.status("1", "3", Kind::Done).await;
     assert_eq!(pending(&h), backlog);
     assert!(h.inbox.written().is_empty());
-    // The next Attempt gets the same ids, in order, as one batch.
     h.rail.0.lock().unwrap()[0] = at(workstream(agent_node("door", Kind::Idle)), "2", "2");
     h.status("2", "2", Kind::Idle).await;
     assert_eq!(texts(&h.inbox), ["one", "two"]);

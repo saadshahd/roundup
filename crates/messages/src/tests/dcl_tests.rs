@@ -1,5 +1,3 @@
-//! DCL1: delivery failures are exposed, keep the original pending batch and recover unprompted.
-
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use agents::claude_code::inbox::Entry;
@@ -9,7 +7,6 @@ use super::*;
 use crate::failure;
 use crate::inbox::tests::{BatchInbox, BatchRail, live, pending};
 
-/// An inbox whose previous-entry read and write fail on demand.
 #[derive(Default)]
 struct Flaky {
     inner: BatchInbox,
@@ -110,7 +107,6 @@ async fn dcl1_previous_read_and_write_errors_keep_original_pending_batch() {
     assert_eq!(messages.delivery_failure("m"), Some(failure::WRITE_FAILED));
     inbox.inner.fail.store(false, Ordering::SeqCst);
     crate::delivery::deliver_pending(&messages.inner, "m").await;
-    // The same ids, in order, in one batch; the failure stays until their receipts.
     assert_eq!(written(&inbox), vec![vec![a.id, b.id]]);
     assert_eq!(messages.delivery_failure("m"), Some(failure::WRITE_FAILED));
     messages.confirm_inbox("m", &[a.id, b.id]);
@@ -128,7 +124,6 @@ async fn dcl1_eligible_pending_deadline_recovers_without_a_new_event() {
     now.fetch_add(29_000, Ordering::SeqCst);
     failure::sweep(inner).await;
     assert_eq!(messages.delivery_failure("m"), None);
-    // Time spent busy does not count toward the bound.
     let idle = lock(&rail.nodes)[0].clone();
     let mut busy = idle.clone();
     busy.door_mut().unwrap().status.as_mut().unwrap().kind = Kind::Working;
@@ -145,7 +140,6 @@ async fn dcl1_eligible_pending_deadline_recovers_without_a_new_event() {
     now.fetch_add(1_000, Ordering::SeqCst);
     failure::sweep(inner).await;
     assert_eq!(messages.delivery_failure("m"), Some(failure::UNREADABLE));
-    // Repair the fault: the next pass writes the original batch, receipt clears the failure.
     inbox.unreadable.store(false, Ordering::SeqCst);
     now.fetch_add(30_000, Ordering::SeqCst);
     failure::sweep(inner).await;
@@ -154,7 +148,6 @@ async fn dcl1_eligible_pending_deadline_recovers_without_a_new_event() {
     assert_eq!(messages.delivery_failure("m"), None);
 }
 
-/// An inbox that admits automatic notes only once its gate is opened (A5556a).
 #[derive(Default)]
 struct Gated {
     inner: BatchInbox,
@@ -278,8 +271,6 @@ async fn u6404a_a_stopped_receiver_gets_its_message_under_a_hold_and_a_running_o
     assert_eq!(written(&inbox), vec![vec![note.id]]);
 }
 
-/// TS10: an Agent shown working with nothing running (a lost title, an Esc the vendor left
-/// unreported) takes its Messages typed as input, and the Status change alone delivers them.
 #[tokio::test]
 async fn ts10_a_stalled_receiver_gets_its_message() {
     let dir = tempfile::tempdir().unwrap();

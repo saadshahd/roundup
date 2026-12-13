@@ -1,7 +1,3 @@
-//! Messages between Actors, and the Routes that decide how they are delivered. Owner: messages
-//! Builder. Stores Messages and Routes, answers the user's and an Actor's calls, and on an `idle`
-//! writes it to the receiving Agent's Claude inbox.
-
 mod clock;
 pub mod continuation;
 mod delivery;
@@ -62,20 +58,14 @@ use step::Event;
 use store::Store;
 use tokio::sync::broadcast::error::RecvError;
 
-/// The Daemon's clock in milliseconds; a test passes a fake (B14).
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
 
-/// What the Daemon lends this module besides its Bus: the log where the Touches of Messages it
-/// makes itself (B17) go, and its clock.
 pub struct Env {
     pub touches: Arc<provenance::Touches>,
     pub clock: Clock,
-    /// Called with an operation's name while it holds the store lock; an `Err` fails that
-    /// operation with its text as the cause (B28's injection point).
     pub fault: Fault,
 }
 
-/// See `Env::fault`.
 pub type Fault = Arc<dyn Fn(&str) -> Result<(), Error> + Send + Sync>;
 
 pub struct Messages {

@@ -1,5 +1,3 @@
-//! IP7168a, IP7168b: the push clock sleeps while nothing is pending, and a pending Message wakes it.
-
 use std::time::Duration;
 
 use rusqlite::Connection;
@@ -8,17 +6,14 @@ use tokio::sync::broadcast::{Receiver, error::TryRecvError};
 use super::*;
 use crate::inbox::tests::{pending, setup};
 
-/// One tick of the push clock.
 const TICK: Duration = Duration::from_millis(500);
 
-/// Another connection's commits to the Project database since this one last asked.
 fn data_version(reader: &Connection) -> i64 {
     reader
         .pragma_query_value(None, "data_version", |row| row.get(0))
         .unwrap()
 }
 
-/// Passes of the push clock since the last call.
 fn passes(completed: &mut Receiver<&'static str>) -> usize {
     let mut seen = 0;
     loop {

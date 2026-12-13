@@ -1,14 +1,6 @@
-//! A35: durable protection for later Agents leaving the Rail, separate from restart.
 use super::*;
 
 impl Messages {
-    /// Reserve before stopping/removing a selected later Agent. Waits for in-flight delivery,
-    /// then durably preserves its existing records and refuses further sends/delivery.
-    /// The coordinator owns Proof and selection; this changes neither.
-    /// Same-key retries are no-ops even after removal/reopen/completion. Another reservation,
-    /// an empty key, missing receiver or stale Attempt is refused. An already stopped Agent
-    /// reconciles its ordinary B9 ending first; no final record revives. No rollback releases
-    /// this protection: a failed removal must resume with the same key.
     pub async fn reserve_retirement(&self, agent: &str, key: &str) -> Result<(), Error> {
         if key.is_empty() {
             return Err(Error::invalid_params("empty retirement key"));
@@ -32,10 +24,6 @@ impl Messages {
         store.atomically(|s| s.reserve_retirement(agent, key))
     }
 
-    /// Complete after Agents::retire removes the Agent from the Rail; no SessionStart is needed.
-    /// Refuses a missing/different key or an Agent still on the Rail. Failure retains protection;
-    /// retry/reopen uses the same key. Repeated completed calls succeed without lifecycle work,
-    /// and completed protection never expires or makes preserved pending records deliverable.
     pub async fn complete_retirement(&self, agent: &str, key: &str) -> Result<(), Error> {
         let _delivery = self.inner.delivery.write().await;
         let (previous, completed) = self

@@ -1,9 +1,7 @@
-//! How the store's pending Messages map onto `step`, and the id lists `step` answers with.
 use crate::step::{Effect, Event, State, step};
 use contracts::ActorKind;
 use contracts::message::{Delivery, Message, MessageStatus};
 
-/// The `State` of one receiver as the store holds it: `pending` Messages in delivery order.
 pub(crate) fn view(pending: &[Message]) -> State {
     State {
         queue: pending.iter().map(|m| m.id).collect(),
@@ -16,7 +14,6 @@ pub(crate) fn view(pending: &[Message]) -> State {
     }
 }
 
-/// B2, B4: where `step` puts a new Message from `from_user` over `route`.
 pub(crate) fn send_status(from_user: bool, route: Delivery) -> MessageStatus {
     let (after, _) = step(&State::default(), Event::Send { from_user, route });
     if after.dropped.contains(&1) {
@@ -26,18 +23,15 @@ pub(crate) fn send_status(from_user: bool, route: Delivery) -> MessageStatus {
     }
 }
 
-/// B9: the ids `step` drops when the receiver is gone.
 pub(crate) fn gone_drops(open: &[Message]) -> Vec<u32> {
     step(&view(open), Event::ReceiverExit).0.dropped
 }
 
-/// B30, B7: the ids `step` delivers at an `idle`, in order, from these `pending` Messages.
 pub(crate) fn idle_batch(pending: &[Message]) -> Vec<u32> {
     let (_, effects) = step(&view(pending), Event::Idle);
     effects.iter().map(|Effect::Type(id)| *id).collect()
 }
 
-/// U3782: whether `step` takes `id` out of the queue when the user drops it.
 pub(crate) fn user_drop_moves(pending: &[Message], id: u32) -> bool {
     step(&view(pending), Event::UserDrop(id))
         .0
@@ -45,9 +39,6 @@ pub(crate) fn user_drop_moves(pending: &[Message], id: u32) -> bool {
         .contains(&id)
 }
 
-/// B5168f: whether every pending Message is a Quiet Digest. `given` is delivered history in
-/// Message-id order. A new alarming Kind, changed `last` or fewer open Todos makes news;
-/// B5640b resolves requested names in one newest-first history pass for the entire batch.
 pub(crate) fn are_quiet_digests(
     (given, history): (&[Message], &crate::pushes::Payloads),
     (pending, payloads): (&[Message], &crate::pushes::Payloads),
@@ -66,7 +57,6 @@ pub(crate) fn are_quiet_digests(
         }
         entries.extend(parsed);
     }
-    // B5640b: resolve overlapping pending names once, without retaining parsed history.
     let mut before: HashMap<&str, Option<&contracts::agent::DigestEntry>> =
         entries.iter().map(|e| (e.name.as_str(), None)).collect();
     let mut unresolved = before.len();
@@ -120,7 +110,6 @@ mod tests {
 
     use crate::pushes::{Payload, Payloads};
 
-    /// `messages` with the payloads they were written with: each a Digest of its one entry.
     fn typed(messages: &[(Message, Vec<DigestEntry>)]) -> (Vec<Message>, Payloads) {
         let payloads = messages
             .iter()
@@ -159,7 +148,6 @@ mod tests {
         let current = entry(Kind::Working, "current", 2);
         let mut other = entry(Kind::Error, "second", 3);
         other.name = "other".into();
-        // The first duplicate in the newest Message wins, including inside a merge.
         let (given, history) = typed(&[
             (digest(1, MessageStatus::Delivered, &old), vec![old.clone()]),
             (
@@ -174,7 +162,6 @@ mod tests {
         ]);
         let mut absent = entry(Kind::Idle, "", 7);
         absent.name = "absent".into();
-        // Missing names force the complete pass; repeated names must still read each Message once.
         for (extra, quiet) in [
             (absent.clone(), true),
             (other.clone(), true),
