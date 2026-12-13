@@ -78,7 +78,11 @@ impl Terminals {
     #[cfg(feature = "test-support")]
     pub fn is_stopping_for_test(&self, id: &str) -> bool {
         parse_terminal_number(id).is_ok_and(|number| {
-            let slot = self.shared.table().ok().and_then(|table| table.slot(number));
+            let slot = self
+                .shared
+                .table()
+                .ok()
+                .and_then(|table| table.slot(number));
             slot.is_some_and(|slot| self.shared.is_stopping(slot))
         })
     }
