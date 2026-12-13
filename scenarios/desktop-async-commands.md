@@ -6,7 +6,7 @@ Module: `crates/desktop/src/` (`commands.rs`, `feedback.rs`, `projects.rs`) and 
 
 | Command | Work that left the main thread |
 |---|---|
-| `feedback_capture` | spawns `screencapture` and `sw_vers`, reads and deletes the PNG. Only the window number is read on the main thread, before the capture starts. |
+| `feedback_facts` | spawns `sw_vers`. |
 | `close_project` | `save_open()` writes the open-Projects file. |
 | `recent_projects`, `projects` | read the Project store. |
 | `canonical_project_path` | `canonicalize` on a possibly slow or network disk. |

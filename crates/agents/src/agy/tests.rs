@@ -965,3 +965,27 @@ fn ay6_recorded_session_lists_moo_skills_and_runs_hope_hook() {
                 .is_some_and(|text| text.contains("Keep the user's open asks in an Asks list"))
     }));
 }
+
+#[test]
+fn ay2_the_launch_folder_holds_the_brief_as_an_always_on_rule() {
+    let setup = Setup::new();
+    for (role, mcp) in [(Role::Agent, false), (Role::Door, true)] {
+        launch_with(
+            setup.var(),
+            &Request {
+                role,
+                mcp,
+                ..setup.request()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            std::fs::read_to_string(setup.dir().join(".agents/rules/roundup.md")).unwrap(),
+            format!(
+                "---\ntrigger: always_on\n---\n{}",
+                crate::brief::text(role, mcp)
+            ),
+            "{role:?}"
+        );
+    }
+}

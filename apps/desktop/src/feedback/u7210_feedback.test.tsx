@@ -9,7 +9,7 @@ import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import type { Check } from "@contracts/feedback/Check";
 import type { Filed } from "@contracts/feedback/Filed";
-import { RpcError, type FeedbackReport } from "../app/seam";
+import { RpcError, type FeedbackFacts } from "../app/seam";
 import {
   ConnectedProjectContext,
   connectProject,
@@ -33,16 +33,13 @@ const ISSUE = "https://github.com/saadshahd/roundup/issues/7300";
 
 const VERSIONS = "roundup 1.2.3 (abc) · herdr-core 0.1.20 · macOS 15.1";
 
-const report = (
-  shot: string | null = "iVBOR",
-  shot_error: string | null = null,
-): FeedbackReport => ({
-  shot,
-  shot_error,
-  facts: { version: "1.2.3", commit: "abc", macos: "15.1" },
-});
+const facts: FeedbackFacts = { version: "1.2.3", commit: "abc", macos: "15.1" };
 
-const ready: Check = { gh: "ready", attach: true, herdrCore: "0.1.20" };
+const DIAGNOSTICS = "- Agents running: 2\n\nRecent daemon log:\n```text\nt INFO a one\n```\n";
+
+const ready: Check = { gh: "ready", diagnostics: DIAGNOSTICS, herdrCore: "0.1.20" };
+
+const closed = (gh: Check["gh"]): Check => ({ gh, diagnostics: DIAGNOSTICS });
 
 afterEach(() => {
   cleanup();
@@ -51,7 +48,8 @@ afterEach(() => {
 
 const mount = async (
   check: Check | Promise<Check> = ready,
-  capture: () => Promise<FeedbackReport> = async () => report(),
+  read: () => Promise<FeedbackFacts> = async () => facts,
+  claude: string | null = null,
 ) => {
   const app = createFakeApp();
   const sends: unknown[] = [];
@@ -66,7 +64,9 @@ const mount = async (
     return filed();
   };
 
-  app.feedbackCapture = vi.fn(capture);
+  app.feedbackFacts = vi.fn(read);
+  app.claudeBinary = async () => (claude === null ? null : { path: "/bin/claude", version: claude });
+  app.opencodeBinary = async () => null;
 
   const connected = await connectProject(
     app,
@@ -155,9 +155,9 @@ const press = async (text = "the Rail jumps") => {
 
 it("u7210a_the_command_list_offers_send_feedback", async () => {
   const { app, connected } = await mountSwitcher();
-  const capture = vi.fn(async () => report());
+  const read = vi.fn(async () => facts);
 
-  connected.app.feedbackCapture = capture;
+  connected.app.feedbackFacts = read;
   app.handlers["feedback.check"] = () => ready;
   render(() => (
     <ConnectedProjectContext value={connected}>
@@ -175,7 +175,7 @@ it("u7210a_the_command_list_offers_send_feedback", async () => {
   await screen.findByRole("option", { name: /Send feedback/ });
   switcherKey("Enter", {}, search);
   await waitFor(() => expect(form()).not.toBeNull());
-  expect(capture).toHaveBeenCalledTimes(1);
+  expect(read).toHaveBeenCalledTimes(1);
 });
 
 it("u7210a_the_menu_event_opens_the_dialog", async () => {
@@ -204,7 +204,7 @@ it("u7210a_the_chord_opens_the_dialog_and_a_terminal_does_not_receive_it", async
 });
 
 it("u7210a_a_second_request_opens_nothing_more", async () => {
-  let resolve!: (value: FeedbackReport) => void;
+  let resolve!: (value: FeedbackFacts) => void;
 
   const { app } = await mount(
     ready,
@@ -216,36 +216,25 @@ it("u7210a_a_second_request_opens_nothing_more", async () => {
 
   chord();
   window.dispatchEvent(new Event("open-feedback"));
-  resolve(report());
+  resolve(facts);
   await waitFor(() => expect(form()).not.toBeNull());
   chord(field());
   window.dispatchEvent(new Event("open-feedback"));
-  expect(app.feedbackCapture).toHaveBeenCalledTimes(1);
+  expect(app.feedbackFacts).toHaveBeenCalledTimes(1);
   expect(document.querySelectorAll(".feedback-form")).toHaveLength(1);
 });
 
-it("u7210b_the_dialog_shows_the_field_the_checkbox_the_versions_and_two_buttons", async () => {
+it("u7210b_the_dialog_shows_the_field_the_versions_and_two_buttons", async () => {
   await mount();
   await open();
   expect(screen.getByRole("textbox", { name: copy.line })).toBe(field());
-  expect(
-    screen
-      .getByRole("checkbox", { name: copy.attach })
-      .getAttribute("aria-checked"),
-  ).toBe("true");
+  expect(screen.queryByRole("checkbox")).toBeNull();
   await waitFor(() =>
-    expect(versions()).toBe(versionsText(report().facts, ready.herdrCore)),
+    expect(versions()).toBe(versionsText(facts, ready.herdrCore)),
   );
   expect(
     screen.getAllByRole("button").map((button) => button.textContent),
   ).toEqual([copy.close, copy.send]);
-});
-
-it("u7210b_the_checkbox_keeps_its_row_while_gh_is_checked", async () => {
-  await mount(new Promise<Check>(() => {}));
-  await open();
-  expect(screen.getByRole("checkbox", { name: copy.attach })).toBeTruthy();
-  expect(refused()).toBe(true);
 });
 
 it("u7210b_send_waits_for_text", async () => {
@@ -291,7 +280,7 @@ it("u7210c_send_closes_the_dialog_and_the_notification_opens_the_issue", async (
   await press();
   await waitFor(() => expect(form()).toBeNull());
   expect(sends).toEqual([
-    { text: "the Rail jumps", versions: VERSIONS, shot: "iVBOR" },
+    { text: "the Rail jumps", versions: VERSIONS, diagnostics: DIAGNOSTICS },
   ]);
   expect(toasts).toHaveLength(1);
   expect(toasts[0]?.name).toContain("#7300");
@@ -307,15 +296,11 @@ it("u7210c_a_failed_send_keeps_the_dialog_with_the_error_and_the_text", async ()
     throw failure;
   });
   await open();
-  fireEvent.click(screen.getByRole("checkbox", { name: copy.attach }));
   await press();
   await waitFor(() =>
     expect(notice("alert").textContent).toBe(failure.message),
   );
   expect(field().value).toBe("the Rail jumps");
-  expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe(
-    "false",
-  );
   expect(refused()).toBe(false);
   expect(toasts).toHaveLength(0);
   expect(sends).toHaveLength(1);
@@ -341,64 +326,14 @@ it("u7210c_the_app_stays_usable_while_it_files", async () => {
   await waitFor(() => expect(toasts).toHaveLength(1));
 });
 
-it("u7210d_the_shot_is_requested_before_the_dialog_mounts", async () => {
-  let resolve!: (value: FeedbackReport) => void;
-
-  const { app } = await mount(
-    ready,
-    () =>
-      new Promise((done) => {
-        resolve = done;
-      }),
-  );
-
-  chord();
-  expect(app.feedbackCapture).toHaveBeenCalledTimes(1);
-  expect(form()).toBeNull();
-  resolve(report());
-  await waitFor(() => expect(form()).not.toBeNull());
-});
-
-it("u7210d_a_failed_capture_opens_the_dialog_without_a_shot", async () => {
-  const { sends } = await mount(ready, async () => report(null, "refused"));
-
-  await open();
-  expect(screen.queryByRole("checkbox")).toBeNull();
-  expect(note()).toBe(copy.noShot("refused"));
-  await press();
-  await waitFor(() => expect(sends).toHaveLength(1));
-  expect(sends[0]).not.toHaveProperty("shot");
-});
-
-it("u7210d_the_checkbox_off_sends_no_shot", async () => {
-  const { sends } = await mount();
-
-  await open();
-  fireEvent.click(screen.getByRole("checkbox", { name: copy.attach }));
-  await press();
-  await waitFor(() => expect(sends).toHaveLength(1));
-  expect(sends[0]).not.toHaveProperty("shot");
-});
-
-it("u7210d_an_older_gh_says_so_and_sends_no_shot", async () => {
-  const { sends } = await mount({ gh: "ready", attach: false });
-
-  await open();
-  await waitFor(() => expect(note()).toBe(copy.oldGh));
-  expect(screen.queryByRole("checkbox")).toBeNull();
-  await press();
-  await waitFor(() => expect(sends).toHaveLength(1));
-  expect(sends[0]).not.toHaveProperty("shot");
-});
-
 const sentTo = (app: { openedTargets: unknown[] }) =>
   // SAFETY: the seam records only `{ kind: "url", url }` targets in these tests.
   app.openedTargets.map((target) => (target as { url: string }).url);
 
-const BODY = "the Rail jumps\n\nroundup 1.2.3 (abc) · macOS 15.1\n";
+const BODY = `## What happened\nthe Rail jumps\n\n## Done when\nThe behaviour above no longer happens; a scenario and a test name it.\n\n## Diagnostics\n- roundup 1.2.3 (abc) · macOS 15.1\n${DIAGNOSTICS.trimEnd()}\n`;
 
 it("af6_without_gh_send_opens_the_new_issue_page_with_the_text", async () => {
-  const { app, sends } = await mount({ gh: "missing", attach: false });
+  const { app, sends } = await mount(closed("missing"));
 
   await open();
   await waitFor(() => expect(note()).toBe(copy.noGh));
@@ -417,7 +352,7 @@ it("af6_without_gh_send_opens_the_new_issue_page_with_the_text", async () => {
 });
 
 it("af6_a_long_body_is_cut_with_the_marker", async () => {
-  const { app } = await mount({ gh: "signed-out", attach: true });
+  const { app } = await mount(closed("signed-out"));
 
   await open();
   await waitFor(() => expect(note()).toBe(copy.signedOut));
@@ -431,16 +366,8 @@ it("af6_a_long_body_is_cut_with_the_marker", async () => {
   expect(encodeURIComponent(body).length).toBeLessThanOrEqual(6000);
 });
 
-it("af6_without_gh_the_dialog_says_the_screenshot_is_not_sent", async () => {
-  await mount({ gh: "missing", attach: true });
-
-  await open();
-  await waitFor(() => expect(notices("status").map((each) => each.textContent)).toEqual([copy.noGh, copy.browserNoShot]));
-  expect(screen.queryByRole("checkbox")).toBeNull();
-});
-
 it("af6_a_draft_with_an_issue_opens_that_issue_page", async () => {
-  const { app } = await mount({ gh: "missing", attach: false });
+  const { app } = await mount(closed("missing"));
 
   app.handlers["feedback.draftGet"] = () => ({ text: "boom", issue: 12 });
   app.handlers["feedback.draftDiscard"] = () => null;
@@ -456,7 +383,7 @@ it("af6_a_draft_with_an_issue_opens_that_issue_page", async () => {
   );
 });
 
-it("af2_the_draft_opens_with_its_text_and_the_screenshot_off_and_close_discards_it", async () => {
+it("af2_the_draft_opens_with_its_text_and_close_discards_it", async () => {
   const { app } = await mount();
   const discarded: unknown[] = [];
 
@@ -469,13 +396,6 @@ it("af2_the_draft_opens_with_its_text_and_the_screenshot_off_and_close_discards_
 
   requestFeedback({ kind: "draft", agent: "a1" });
   await waitFor(() => expect(field().value).toBe("boom"));
-  await waitFor(() =>
-    expect(
-      screen
-        .getByRole("checkbox", { name: copy.attach })
-        .getAttribute("aria-checked"),
-    ).toBe("false"),
-  );
   expect(discarded).toEqual([]);
   fireEvent.keyDown(field(), { key: "Escape" });
   await waitFor(() => expect(discarded).toEqual([{ agent: "a1" }]));
@@ -514,9 +434,65 @@ it("af5_report_opens_the_dialog_with_the_error_text", async () => {
   render(() => <DialogFailure message="Could not open the Terminal" dismiss={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Report…" }));
   await waitFor(() => expect(field().value).toBe("Could not open the Terminal"));
-  expect(
-    screen
-      .getByRole("checkbox", { name: copy.attach })
-      .getAttribute("aria-checked"),
-  ).toBe("true");
+});
+
+it("fb12_the_dialog_reads_facts_before_it_mounts_and_asks_for_no_screen", async () => {
+  let resolve!: (value: FeedbackFacts) => void;
+
+  const { app } = await mount(
+    ready,
+    () =>
+      new Promise((done) => {
+        resolve = done;
+      }),
+  );
+
+  chord();
+  expect(app.feedbackFacts).toHaveBeenCalledTimes(1);
+  expect(form()).toBeNull();
+  resolve(facts);
+  await waitFor(() => expect(form()).not.toBeNull());
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(document.body.textContent).not.toMatch(/screenshot|Screen Recording/i);
+});
+
+it("fb12_the_versions_line_shows_the_release_version_and_the_engines", async () => {
+  await mount(ready, async () => facts, "2.1.0");
+  await open();
+  await waitFor(() =>
+    expect(versions()).toBe(versionsText(facts, ready.herdrCore, ["claude 2.1.0"])),
+  );
+});
+
+it("fb12_a_failed_facts_read_still_opens_the_dialog", async () => {
+  await mount(ready, async () => {
+    throw new Error("no facts");
+  });
+  await open();
+  expect(versions()).toBe(`roundup · herdr-core 0.1.20 · macOS ${copy.unknown}`);
+});
+
+it("fb11_gh_files_the_diagnostics_the_check_answered", async () => {
+  const { sends } = await mount();
+
+  await open();
+  await press();
+  await waitFor(() => expect(sends).toHaveLength(1));
+  expect(sends[0]).toMatchObject({ diagnostics: DIAGNOSTICS });
+  expect(sends[0]).not.toHaveProperty("shot");
+});
+
+it("fb11_a_long_log_is_cut_before_the_outcome_and_the_version", async () => {
+  const { app } = await mount({ gh: "missing", diagnostics: `- Agents running: 1\n\n\`\`\`text\n${"line é\n".repeat(2000)}\`\`\`\n` });
+
+  await open();
+  await press();
+  await waitFor(() => expect(app.openedTargets).toHaveLength(1));
+
+  const body = new URL(sentTo(app)[0] ?? "").searchParams.get("body") ?? "";
+
+  expect(body.endsWith("[…cut]")).toBe(true);
+  expect(encodeURIComponent(body).length).toBeLessThanOrEqual(6000);
+  expect(body).toContain("## Done when");
+  expect(body).toContain("- roundup 1.2.3 (abc)");
 });

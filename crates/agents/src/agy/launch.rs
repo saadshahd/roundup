@@ -1,12 +1,16 @@
 //! AY2: what an Agent's agy is started with. agy reads hooks and MCP servers only from a
 //! customization root (a project's `.agents/`, the user's `~/.gemini/config/`) and takes no
-//! launch flag for either, so a launch carries them in a workspace of roundup's own, added with
-//! `--add-dir`; the Agent's project and the user's agy setup are never written.
+//! launch flag for either, nor for standing instructions (its `rules/`), so a launch carries them
+//! in a workspace of roundup's own, added with `--add-dir`; the Agent's project and the user's agy
+//! setup are never written.
 
 use crate::Role;
+use crate::brief;
 use crate::claude_code::Permission;
 use crate::id::{AgentId, is_uuid};
-use crate::launch_files::{is_symlink, path_with, replace_file, resolve};
+use crate::launch_files::{
+    discard_dir, is_symlink, path_with, replace_file, replace_text, resolve,
+};
 use crate::plugins::{PLUGINS, materialize_selected};
 use contracts::agent::PermissionMode;
 use rpc::{RpcError, code};
@@ -197,7 +201,7 @@ pub(super) fn launch_with(
     Ok((argv, env))
 }
 
-/// The hooks that report to `rup signal`, the pinned moo.md plugins that the user has not
+/// The Brief as an always-on rule, the hooks that report to `rup signal`, the pinned moo.md plugins that the user has not
 /// installed and enabled in agy (Q11, AY6, LC5), and when the Project's MCP is on the plugin that
 /// starts `rup mcp`, all in `dir`'s `.agents/` (agy's own customization root).
 fn write_launch_files(
@@ -257,6 +261,16 @@ fn write_launch_files(
     let root = dir.join(".agents");
     replace_file(&root.join("hooks.json"), &json!({ "roundup": hooks }))
         .map_err(RpcError::internal)?;
+    // AY2: an `always_on` rule is agy's seam for standing instructions; this folder is roundup's
+    // own, so the user's project and `~/.gemini` hold none of it.
+    replace_text(
+        &root.join("rules").join("roundup.md"),
+        &format!(
+            "---\ntrigger: always_on\n---\n{}",
+            brief::text(request.role, request.mcp)
+        ),
+    )
+    .map_err(RpcError::internal)?;
     let mut entries: Vec<Value> = Vec::new();
     if request.mcp {
         let plugin = root.join("plugins").join("roundup");
@@ -370,9 +384,5 @@ pub(super) fn discard_with(
     let Some(id) = AgentId::parse(id) else {
         return Ok(());
     };
-    let dir = launch_dir(&var, data, id);
-    if is_symlink(&dir) {
-        return std::fs::remove_file(&dir);
-    }
-    remove(&dir)
+    discard_dir(&launch_dir(&var, data, id))
 }

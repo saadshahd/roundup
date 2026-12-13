@@ -13,7 +13,7 @@ Policy: #8702 removed the App's callers of `agent.readback`, `agent.readbackStar
 Checks on main:
 
 1. `crates/agents/src/readback.rs`, `explain.rs`, `findings.rs`: the modules removed.
-2. `crates/agents/src/claude_code/brief.rs`, `Role`: `Role::ALL`.
+2. `crates/agents/src/brief.rs`, `Role`: `Role::ALL`.
 3. `crates/contracts/src/agent.rs`: the contract types the PR removes.
 4. `scenarios/readback.md`, RB1; `scenarios/models.md`, A7686: the clauses retired.
 5. `apps/desktop/src/changes/`: Logic's symbol list and Trace keep reading `agent.callPaths`; Repeats keeps `agent.repeatScan`.

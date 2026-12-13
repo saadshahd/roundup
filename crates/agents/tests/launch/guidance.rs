@@ -15,7 +15,7 @@ fn q6_brief() {
         let text = brief(&s, "7", role);
         assert!(text.contains(&asset("reduce.md")), "{role:?}");
         assert!(text.contains(
-            "Run `reduce` on every Work order, Message to `you`, `AskUserQuestion` question, Digest, Pad reply and Todo title"
+            "Run `reduce` on every Work order, Message to `you`, question to the user, Digest, Pad reply and Todo title"
         ));
     }
 }
@@ -199,10 +199,10 @@ fn a3564c_each_brief_separates_peer_and_user_questions() {
     for role in [Role::Agent, Role::Door, Role::Scout] {
         let text = brief(&s, "7", role);
         for rule in [
-            "ask the user with `AskUserQuestion`",
+            "ask the user with your own question tool",
             "Ask another Agent with `message_send` as a question",
             "names your question in `replyTo`",
-            "Never answer another Agent's `AskUserQuestion` or permission prompt, and never type into its Terminal",
+            "Never answer another Agent's question or permission prompt, and never type into its Terminal",
         ] {
             assert!(text.contains(rule), "{role:?}: {rule}");
         }
@@ -245,7 +245,7 @@ fn a5482a_each_brief_routes_user_questions_by_coordinator() {
             );
             assert!(text.contains("including choices reserved to the user"));
             assert!(text.contains(
-                "Never use `AskUserQuestion` or send the user to your Terminal for a choice"
+                "Never use your own question tool or send the user to your Terminal for a choice"
             ));
         }
     }
@@ -551,7 +551,7 @@ fn pk7_the_brief_teaches_the_pick_block_to_each_pad_writer() {
             "`--- <caption>`",
             "`@<name> picked <letter>: <words>`",
             "redraw the same block",
-            "stays an `AskUserQuestion`",
+            "stays a plain question to the user",
         ] {
             assert!(line.contains(word), "{role:?}: {word}");
         }

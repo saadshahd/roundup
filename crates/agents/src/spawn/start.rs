@@ -161,6 +161,7 @@ impl Agents {
             }
             if adapter == models::Adapter::Codex {
                 return codex::launch(&codex::Request {
+                    data: &data,
                     id: &id_text,
                     attempt: &attempt_text,
                     cwd: &cwd_path,
@@ -168,6 +169,7 @@ impl Agents {
                     model: model.as_deref(),
                     effort: effort.as_deref(),
                     mcp,
+                    role,
                     rup: &rup,
                     resume,
                     machine: machine.as_deref(),
@@ -181,6 +183,7 @@ impl Agents {
                 prompt: prompt.as_deref(),
                 model: model.as_deref(),
                 mcp,
+                role,
                 rup: &rup,
                 resume,
                 machine: machine.as_deref(),

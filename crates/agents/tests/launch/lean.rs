@@ -757,9 +757,9 @@ fn a2703a_brief_teaches_rail_names() {
     let s = setup();
     for role in [Role::Door, Role::Agent] {
         let text = brief(&s, "7013", role);
-        assert!(
-            text.contains("Your Rail name and where you stand are in the Context you get at start")
-        );
+        assert!(text.contains(
+            "Your Rail name and where you stand are in your Context, which `agent_context` returns"
+        ));
         assert!(text.contains("Refer to yourself and other Agents by Rail name, never by id"));
         assert!(!text.contains("7013") && !text.contains("the id never changes"));
     }

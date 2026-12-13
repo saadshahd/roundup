@@ -17,8 +17,8 @@ pub const NO_TOOL: &[&str] = &[
     "update_core",
     "check_updates",
     "look_for_updates",
-    // U7210d: the user's own window shot and App versions for their report; an Agent has no window to shoot.
-    "feedback_capture",
+    // FB12: the App versions for the user's report; an Agent has no dialog to fill.
+    "feedback_facts",
     // FS5979: only the user forks their data; the Fork sheet is the one caller.
     "fork_branch",
     "fork_colour",

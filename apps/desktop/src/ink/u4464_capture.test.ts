@@ -271,7 +271,7 @@ it.skipIf(!captureDir("U401"))("u401_capture_shared_glyphs_for_the_critic", asyn
         }
         await document.fonts.ready;
         await new Promise(requestAnimationFrame);
-        [...sheet.querySelectorAll('.working-arc')].forEach((arc, i) => {
+        [...sheet.querySelectorAll('.glyph[data-drawing="quarter"] > .kind-mark')].forEach((arc, i) => {
           for (const animation of arc.getAnimations()) {
             animation.pause();
             animation.currentTime = Number(animation.effect.getTiming().duration) * i / 3;
