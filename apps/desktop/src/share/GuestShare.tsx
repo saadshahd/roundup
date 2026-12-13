@@ -57,7 +57,7 @@ export const GuestShare = (props: { app: Pick<ProjectCalls, "rpc">; guest: Guest
 
   return <>
     <Show when={knock()}>{open => <Show when={open().state !== "accepted"}>
-      <KnockWait knock={open()} workstream={props.guest.workstream} owner={props.guest.owner} onCancel={cancel} />
+      <KnockWait knock={open()} workstream={props.guest.workstream} onCancel={cancel} />
     </Show>}</Show>
     <Show when={shared()}>{copied => <SharedRows shared={copied()} login={props.guest.login} now={now()} onOpen={open} />}</Show>
   </>;
