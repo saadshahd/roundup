@@ -30,20 +30,20 @@ export type DependencyGroupRetention = {
   visibility: boolean[];
   before: { key: string; done: Map<number, boolean>; blocked: Map<number, boolean> } | null;
   accepted: Accepted;
-  choices: Map<string, Map<number, boolean>>;
+  choices: ReadonlyMap<string, boolean>;
   pending: { close: number[]; open: number[]; blocked: ReadonlyMap<number, boolean> };
   bars: ReadonlySet<number>;
   strikes: ReadonlySet<number>;
 };
 
-const choices = new WeakMap<object, Map<string, Map<number, boolean>>>();
+const choices = new WeakMap<object, Map<string, boolean>>();
+
+const slot = (key: string, id: number) => `${key}\u0000${id}`;
 
 /** U3809/U3811: disclosure belongs to this Project/scope; accepted descendant facts choose automatic folds, CSS completion releases them. */
 export const createDependencyGroups = (input: {
   project: object;
   key: Accessor<string>;
-  keys: Accessor<ReadonlySet<string>>;
-  ids: Accessor<ReadonlySet<number>>;
   loaded: Accessor<boolean>;
   rows: Accessor<readonly NestedRow[]>;
   playing: Accessor<boolean>;
@@ -53,23 +53,13 @@ export const createDependencyGroups = (input: {
   focusAfterClose: (ids: ReadonlySet<number>) => void;
   observe?: (retained: DependencyGroupRetention) => void;
 }) => {
-  const cache = choices.get(input.project) ?? new Map<string, Map<number, boolean>>();
-  choices.set(input.project, cache);
+  const disclosed = choices.get(input.project) ?? new Map<string, boolean>();
+  choices.set(input.project, disclosed);
   const [revision, setRevision] = createSignal(0);
   const [strikes, setStrikes] = createSignal<ReadonlySet<number>>(new Set());
   const [bars, setBars] = createSignal<ReadonlySet<number>>(new Set());
   const [moving, setMoving] = createSignal(false);
   const [pending, setPending] = createSignal<{ close: number[]; open: number[]; blocked: ReadonlyMap<number, boolean> }>({ close: [], open: [], blocked: new Map<number, boolean>() });
-
-  createEffect(() => input.loaded() ? [input.keys(), input.ids()] as const : null, known => {
-    if (!known) return;
-    const [keys, ids] = known;
-
-    for (const [key, scope] of cache) {
-      if (!keys.has(key)) cache.delete(key);
-      else for (const id of scope.keys()) if (!ids.has(id)) scope.delete(id);
-    }
-  });
 
   const topology = createMemo(() => rowTopology(input.rows()));
   const groups = createMemo(() => groupFacts(topology()));
@@ -84,14 +74,12 @@ export const createDependencyGroups = (input: {
   const expanded = (id: number): boolean => {
     revision();
 
-    return cache.get(input.key())?.get(id) ?? !complete(id);
+    return disclosed.get(slot(input.key(), id)) ?? !complete(id);
   };
 
   const setExpanded = (id: number, value: boolean) => {
     setMoving(true);
-    const scope = cache.get(input.key()) ?? new Map<number, boolean>();
-    scope.set(id, value);
-    cache.set(input.key(), scope);
+    disclosed.set(slot(input.key(), id), value);
     setRevision(value => value + 1);
   };
 
@@ -129,16 +117,13 @@ export const createDependencyGroups = (input: {
     const was = before;
     before = loaded ? { key, done, blocked } : null;
 
-    const scope = cache.get(key) ?? new Map<number, boolean>();
-
-    for (const id of groups().keys()) if (!scope.has(id)) scope.set(id, !complete(id));
-    cache.set(key, scope);
+    for (const id of groups().keys()) if (!disclosed.has(slot(key, id))) disclosed.set(slot(key, id), !complete(id));
 
     if (!loaded || !was || key !== was.key) {
       if (was) for (const id of pending().close) {
         const members = listedGroups().get(id);
 
-        if (members && members.done === members.total) cache.get(was.key)?.set(id, false);
+        if (members && members.done === members.total) disclosed.set(slot(was.key, id), false);
       }
 
       setStrikes(new Set<number>());
@@ -258,7 +243,7 @@ export const createDependencyGroups = (input: {
   const { observe } = input;
 
   if (observe) createEffect(() => ({ topology: topology(), groups: groups(), listed: listedGroups(), visibility: visibility(),
-    accepted: accepted(), choices: cache, pending: pending(), bars: bars(), strikes: strikes() }), retained => { observe({ ...retained, before }); });
+    accepted: accepted(), choices: disclosed, pending: pending(), bars: bars(), strikes: strikes() }), retained => { observe({ ...retained, before }); });
 
   return { groups: listedGroups, complete, expanded, visible, setExpanded, moving,
     bar: (id: number) => bars().has(id),
