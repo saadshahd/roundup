@@ -67,10 +67,12 @@ class FileSize(unittest.TestCase):
         self.assertIn("large\tname", result.stdout)
 
     def test_r4132b_existing_large_files_do_not_fail(self):
-        for name in ("unchanged", "same", "shrink", "delete"):
+        for name in ("unchanged", "same", "shrink", "delete", "move"):
             self.write(name, 1_000_002)
         self.commit()
         base = self.git("rev-parse", "HEAD").strip()
+        (self.root / "moved").mkdir()
+        self.git("mv", "move", "moved/move")
         self.write("same", 1_000_002, b"y")
         self.write("shrink", 1_000_001)
         (self.root / "delete").unlink()

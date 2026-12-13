@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
 function run(recovered) {
-  const result = spawnSync("pnpm", ["exec", "vitest", "run", "--config", "reporting/vitest.config.ts"], {
+  const result = spawnSync("pnpm", ["exec", "vitest", "run", "--config", "scripts/reporting/vitest.config.ts"], {
     cwd: new URL("../../", import.meta.url),
     env: { ...process.env, ROUNDUP_REPORTING_RECOVERED: recovered ? "1" : "0", NO_COLOR: "1" },
     encoding: "utf8",

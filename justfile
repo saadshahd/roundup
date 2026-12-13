@@ -36,7 +36,7 @@ lint-rust base="": lint-repo
     python3 tools/path-case/guard.test.py
     cargo fmt --check
     just clippy {{quote(base)}}
-    cargo machete crates
+    cargo machete crates apps/desktop/src-tauri
     python3 packages/lint/setup.py rust
     python3 packages/lint/scan.py rust
     python3 loop/lint-repo.test.py

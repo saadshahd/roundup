@@ -25,9 +25,9 @@ def sizes(commit):
         if not entry:
             continue
         header, path = entry.split(b"\t", 1)
-        _, kind, _, size = header.split()
+        _, kind, oid, size = header.split()
         if kind == b"blob":
-            result[path] = int(size)
+            result[path] = (int(size), oid)
     return result
 
 
@@ -48,11 +48,18 @@ def main():
         print(f"file-size: cannot read local Git input ({base or 'HEAD / origin/main'}): {detail}", file=sys.stderr)
         return 2
 
+    # A blob whose base path is gone moved; it grew nothing. Each move exempts one path.
+    moved = [oid for path, (_, oid) in before.items() if path not in after]
     failed = False
-    for path, size in after.items():
-        if path not in ICONS and size > LIMIT and size > before.get(path, 0):
-            print(f"file-size: {os.fsdecode(path)}: {size} bytes (base {before.get(path, 0)}; limit {LIMIT})")
-            failed = True
+    for path, (size, oid) in after.items():
+        was = before.get(path, (0, None))[0]
+        if path in ICONS or size <= LIMIT or size <= was:
+            continue
+        if oid in moved:
+            moved.remove(oid)
+            continue
+        print(f"file-size: {os.fsdecode(path)}: {size} bytes (base {was}; limit {LIMIT})")
+        failed = True
     return int(failed)
 
 
