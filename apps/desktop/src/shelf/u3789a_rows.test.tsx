@@ -46,7 +46,8 @@ it.each(cases)("u3789a_return_activates_once_%s", async kind => {
     const method = kind.startsWith("pad") ? "pad.read" : "todo.getHistory";
     const identity = kind.startsWith("todo") ? { id: 1 } : { name: kind === "pad-shelf" ? "a-pad-with-a-very-long-name-here" : "pad-0" };
     await waitFor(() => expect(rpcCalls(app, method)).toEqual([identity]));
-    expect(document.querySelector('.drawer[data-open="true"]')).not.toBeNull();
+    const layer = kind.startsWith("pad") ? ".pad-centre" : ".drawer";
+    expect(document.querySelector(`${layer}[data-open="true"]`)).not.toBeNull();
   }
 
   expect(rpcCalls(app, "agent.spawn")).toEqual([]);
