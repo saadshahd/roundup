@@ -544,7 +544,7 @@
 /* U7590a: an Agent row's Todos slot holds its room when empty, so the ring's x and the Changes mark's never depend on the Todos; a drafted report takes that room, and a Workstream row, which has no Todos slot, holds none. */
 .rail-row .action-slot[data-slot="todos"] { inline-size: var(--rail-slot); min-inline-size: var(--rail-slot); }
 .rail-row .action-slot[data-slot="report"]:empty,
-.rail-row .action-slot[data-slot="report"]:not(:empty) + .action-slot[data-slot="todos"]:empty { display: none; }
+[data-slot="report"]:not(:empty) + [data-slot="todos"]:empty { display: none; }
 .rail-row .rail-pads-control { min-inline-size: 0; inline-size: var(--rail-slot); justify-content: center; }
 .rail-row .action-slot[data-slot="changes"] { inline-size: var(--rail-changes-room); min-inline-size: var(--rail-changes-room); }
 .rail-row .row-icons { display: inline-flex; flex: none; align-items: center; } /* U7590b: the actions hold their slots at rest (hidden, not removed), so revealing them moves no mark. */
