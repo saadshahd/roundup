@@ -79,6 +79,11 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
       : item(content, fail);
   };
 
+  const openItem = (open: ConnectedProject, target: { path: string; focus: object }, content: Exclude<LinkContent, { kind: "agent" | "workstream" | "terminal" | "deliverable" }>) => {
+    if (content.kind === "pad" && !isWalk(target)) open.padCentre.open(content.id, { heading: content.section?.heading, onLateFailure: fail });
+    else open.drawer.open(() => bodyOf(target, content), "key", { kind: content.kind, project: target.path });
+  };
+
   const [linked, setLinked] = createSignal<{ path: string; content: LinkContent; focus: ReturnType<typeof captureFocus> } | null>(null);
   createEffect(() => {
     const target = linked();
@@ -110,9 +115,8 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
       open.rail.select(owner === target.path ? null : owner ?? null);
       // The active Project mounts its existing Bubble listener after selection.
       queueMicrotask(() => window.dispatchEvent(new CustomEvent(REVEAL_BUBBLE, { detail: content.id })));
-    } else if (content.kind === "pad" && !isWalk(target)) open.padCentre.open(content.id, { heading: content.section?.heading, onLateFailure: fail });
-    else {
-      open.drawer.open(() => bodyOf(target, content), "key", { kind: content.kind, project: target.path });
+    } else {
+      openItem(open, target, content);
     }
 
     setLinked(null);
