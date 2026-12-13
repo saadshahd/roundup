@@ -1,5 +1,3 @@
-//! The real `rupd` and `rup` on a temp Project, with the fake `claude` as every Agent's program.
-
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -17,35 +15,26 @@ pub(crate) mod rupd_harness;
 #[path = "../../../rupd/tests/support/store_migrations.rs"]
 pub mod storage;
 
-/// How long the Daemon, its Agents' hooks and their tools have to answer.
 const BOUND: Duration = Duration::from_secs(30);
 
-/// A Project from `start_real` (it holds a model) waits `REAL_BOUND`, one from `start` waits `BOUND`.
 pub fn bound_for(real: bool) -> Duration {
     if real { aimock::REAL_BOUND } else { BOUND }
 }
 
-/// How long ten Agents' `SessionStart` hooks have to reach the Daemon (D4's bound), counted from
-/// the first `agent.spawn`. Kept apart from `BOUND`, which `Drop` also uses, so this cannot drift.
 pub const TEN_IDLE_BOUND: Duration = Duration::from_secs(30);
 
-#[allow(dead_code)] // Each integration target uses a different part of the shared harness.
+#[allow(dead_code)]
 #[path = "aimock.rs"]
 pub mod aimock;
 
 pub struct Project {
-    /// Its stdin is held open: `--attached` makes the Daemon exit, and stop its Agents, when it closes.
     daemon: rupd_harness::Rupd,
     pub model: Option<aimock::Model>,
     pub dir: tempfile::TempDir,
-    /// The App's data folder (`ROUNDUP_DATA_DIR`, N1), kept outside the Project folder.
     pub data: tempfile::TempDir,
-    /// The attest secret of a Daemon `start_for_app` started, as the App holds it (EP1).
     secret: Option<String>,
 }
 
-/// Start `rupd --attached` and return once it is serving. `fake` is the environment the fake
-/// `claude` reads.
 pub fn start(fake: &[(&str, &str)]) -> Project {
     start_in(
         tempfile::tempdir().unwrap(),
@@ -54,12 +43,9 @@ pub fn start(fake: &[(&str, &str)]) -> Project {
     )
 }
 
-/// The `fake` key a test passes for a core that outlives its Daemon.
 pub const CORE_PERSIST: &str = "ROUNDUP_TEST_CORE_PERSIST";
 
-/// G2d: the Project keeps no Spare Worktree, so a spawn adds its own Worktree; written before the
-/// Daemon opens the Project, which would otherwise make the one Spare a Project keeps by default.
-#[allow(dead_code)] // m12.rs includes this file and uses it
+#[allow(dead_code)]
 pub fn keep_no_spares(data: &Path, project: &Path) {
     let folder = rupd::data::project_data(data, project).unwrap();
     std::fs::create_dir_all(&folder).unwrap();
@@ -70,7 +56,6 @@ pub fn start_in(dir: tempfile::TempDir, data: tempfile::TempDir, fake: &[(&str, 
     launch(dir, data, fake, false)
 }
 
-/// A Daemon started as the App starts one (`--notify-bound`), so `Project::app` can attest to it.
 pub fn start_for_app(fake: &[(&str, &str)]) -> Project {
     launch(
         tempfile::tempdir().unwrap(),
@@ -98,8 +83,6 @@ fn launch(
         rupd.display()
     );
     let sidecar = data.path().join("sidecar");
-    // `CORE_PERSIST` keeps the core alive past a killed Daemon, as the product's core is: it runs
-    // while the `herdr-core-persist` file stays (herdr_core.rs).
     let core_tmp = data.path().join("core-tmp");
     let persist = fake.iter().any(|(key, _)| *key == CORE_PERSIST);
     if persist {
@@ -115,7 +98,6 @@ fn launch(
             .unwrap();
         assert!(bundled.success(), "fixture sidecar is complete");
     }
-    // Borrow both folders: a startup panic reaps the harness Daemon before these owners drop.
     let mut daemon = rupd_harness::start(&rupd, dir.path(), true, |command| {
         if packaged.is_some() {
             command
@@ -146,8 +128,6 @@ fn launch(
                 Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/e2e/fake_agy.py"),
             )
             .env_remove("CODEX_HOME")
-            // A fake `claude` starts no `rup mcp`, so no first prompt may wait for its Channel (A26b);
-            // `start_real` turns the wait back on.
             .env("ROUNDUP_CHANNEL_WAIT", "off")
             .envs(fake.iter().copied())
             .env("ROUNDUP_DATA_DIR", data.path());
@@ -178,7 +158,6 @@ fn launch(
             .to_owned()
     });
     let mut stderr = daemon.stderr.take().unwrap();
-    // Left unread, the pipe would fill and block the Daemon's logging.
     std::thread::spawn(move || std::io::copy(&mut stderr, &mut std::io::stderr()));
     Project {
         daemon,
@@ -190,12 +169,10 @@ fn launch(
 }
 
 impl Project {
-    /// A hook only spools its report: wait until the Daemon has applied every line.
     pub async fn spool_drained(&self) {
         rupd_harness::spool_drained(self.dir.path()).await;
     }
 
-    /// A connection that has attested as the App (EP1); only a Daemon from `start_for_app` has a secret.
     pub async fn app(&self) -> Client {
         let client = self.client().await;
         client
@@ -208,7 +185,6 @@ impl Project {
         client
     }
 
-    /// D1/D5: close the App's lifetime pipe and require a clean, bounded shutdown.
     pub async fn close(&mut self) {
         drop(self.daemon.stdin.take());
         tokio::time::timeout(Duration::from_secs(15), async {
@@ -243,32 +219,28 @@ impl Project {
         *self = restarted;
     }
 
-    #[allow(dead_code)] // m12.rs includes this file and uses it
+    #[allow(dead_code)]
     pub fn keep_no_spares(&self) {
         keep_no_spares(self.data.path(), self.dir.path());
     }
 
-    /// N1: where the Daemon keeps this Project's databases, launch files and Pad files.
     pub fn data_dir(&self) -> PathBuf {
         rupd::data::project_data(self.data.path(), self.dir.path()).unwrap()
     }
 
-    #[allow(dead_code)] // m12.rs includes this file and uses it
+    #[allow(dead_code)]
     pub fn socket(&self) -> &Path {
         &self.daemon.socket
     }
 
-    /// How long a wait on this Project's Daemon, probes or model lasts.
     pub fn bound(&self) -> Duration {
         bound_for(self.model.is_some())
     }
 
-    /// `next`, bounded by this Project's `bound`.
     pub async fn next<T>(&self, client: &mut Client, pick: impl Fn(EventData) -> Option<T>) -> T {
         next_within("an event", self.bound(), client, pick).await
     }
 
-    /// `next`, whose timeout panic names the event `what` it waited for.
     pub async fn next_named<T>(
         &self,
         what: &str,
@@ -278,12 +250,10 @@ impl Project {
         next_within(what, self.bound(), client, pick).await
     }
 
-    /// `rail_tree`, bounded by this Project's `bound`.
     pub async fn rail_tree(&self, client: &Client) -> Vec<RailNode> {
         rail_tree_within(self.bound(), client).await
     }
 
-    /// `needs_you`, bounded by this Project's `bound`.
     pub async fn needs_you(&self, client: &Client, agent: &str) {
         needs_you_within(self.bound(), client, agent).await
     }
@@ -296,7 +266,6 @@ impl Project {
         Client::connect(&self.daemon.socket).await.unwrap()
     }
 
-    /// A client that receives every event from now on.
     pub async fn subscribed(&self) -> Client {
         let client = self.client().await;
         client
@@ -306,9 +275,6 @@ impl Project {
         client
     }
 
-    /// Spawns an Agent of `engine` whose fake replays a recorded run (`osc_replay.py`), presses
-    /// Enter to start it and again when the Agent says it needs the user, and returns every
-    /// Status the Daemon announced for it until it settles in `last` after that prompt.
     pub async fn answer_replayed_prompt(&self, engine: &str, last: Kind) -> Vec<(Kind, String)> {
         use base64::Engine;
         let client = self.client().await;
@@ -393,7 +359,6 @@ impl Drop for Project {
     }
 }
 
-/// The next event the Daemon pushes that satisfies `pick`.
 pub async fn next<T>(client: &mut Client, pick: impl Fn(EventData) -> Option<T>) -> T {
     next_within("an event", BOUND, client, pick).await
 }
@@ -421,7 +386,6 @@ async fn next_within<T>(
         panic!("the connection closed before the event");
     })
     .await;
-    // Which Message events arrived tells a missing send from a reshaped body or a missing receipt.
     found.unwrap_or_else(|_| {
         panic!("{what} did not arrive within {bound:?}; Message events seen meanwhile: {seen:#?}")
     })
@@ -439,8 +403,6 @@ pub async fn next_kind(client: &mut Client) -> Kind {
     next_status(client).await.status.kind
 }
 
-/// Hand Agent `id` a Signal directly over RPC, the way `rup signal` does, bypassing the fake
-/// `claude` process so a test can drive one Agent's Status without the others.
 pub async fn signal(client: &Client, id: &str, payload: Value) {
     signal_within(BOUND, client, id, payload).await
 }
@@ -482,12 +444,6 @@ pub async fn rail_tree_within(bound: Duration, client: &Client) -> Vec<RailNode>
     serde_json::from_value(tree).unwrap()
 }
 
-/// Wait, from one shared `deadline`, for every one of `ids` to reach `Kind::Idle` on the event
-/// stream. A miss names, for each Agent not yet Idle, the status last seen on the event stream
-/// (`None` if none arrived) and the Daemon's own `rail.tree` view of it: if the tree already shows
-/// Idle, the event did not reach this client even though the Daemon already saw it. A connection
-/// that closes before the deadline is reported directly, instead of blaming the deadline and
-/// then failing to read `rail.tree` on a dead connection.
 pub async fn wait_until_idle(
     client: &mut Client,
     ids: &[String],
@@ -546,7 +502,6 @@ pub async fn wait_until_idle(
     Err(report)
 }
 
-/// Start the actual pinned vendor against this test's model fixture.
 pub fn start_real(fixture: &str, env: &[(&str, &str)]) -> Project {
     let model = aimock::Model::start(fixture);
     let dir = tempfile::tempdir().unwrap();
@@ -567,7 +522,6 @@ pub fn start_real(fixture: &str, env: &[(&str, &str)]) -> Project {
     project
 }
 
-/// Put Agent `agent` in needs-you, the way Claude's `PermissionRequest` hook does.
 pub async fn needs_you(client: &Client, agent: &str) {
     needs_you_within(BOUND, client, agent).await
 }
@@ -596,9 +550,6 @@ pub async fn poll_until<T>(what: &str, mut found: impl AsyncFnMut() -> Option<T>
     .unwrap_or_else(|_| panic!("timed out waiting for {what}"))
 }
 
-/// Allow the permission prompt on `agent`'s Terminal: type the number of its first choice, "Yes", until
-/// Claude's dialog goes. The Agent turns needs-you (`PermissionRequest`) before the dialog is drawn, and
-/// Claude drops a key typed while it draws or just after, so one keystroke on needs-you is not enough.
 pub async fn allow_prompt(client: &Client, agent: &str) {
     use base64::Engine as _;
     let terminal = rail_tree(client)
@@ -659,7 +610,6 @@ pub async fn start_door(client: &rpc::Client) -> String {
     id
 }
 
-/// B33: the entry that the text of a plain push spells, as the JSON of B19's entry.
 pub fn entry_of(text: &str) -> Value {
     let mut lines = text.lines();
     let head = lines.next().unwrap();
@@ -681,8 +631,6 @@ pub fn entry_of(text: &str) -> Value {
     json!({"name": name, "kind": kind, "link": link, "last": last, "todos": todos, "pads": pads})
 }
 
-/// DTC2: the entry texts of a `[digest]` body; a rollup states its count first, then one entry per
-/// unindented line group.
 pub fn rollup_entries(body: &str) -> Vec<String> {
     let body = body
         .strip_prefix("[digest] ")

@@ -1,4 +1,3 @@
-//! I2706a: CLI user labels and machine identities.
 use super::*;
 
 #[tokio::test]
@@ -127,7 +126,6 @@ async fn i2706a_json_keeps_machine_results() {
             assert_eq!(code(&actual), 0, "{}", err(&actual));
             let mut expected = fx.user.request(method, params).await.unwrap();
             let mut actual = serde_json::from_str::<Value>(&out(&actual)).unwrap();
-            // These are separate live reads: hooks may publish Status between them.
             strip_status(&mut expected);
             strip_status(&mut actual);
             assert_eq!(actual, expected);

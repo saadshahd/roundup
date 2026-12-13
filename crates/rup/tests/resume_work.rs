@@ -1,4 +1,3 @@
-//! U3078d-h, j: explicit Resume of unfinished work through the real Daemon and public callers.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -41,7 +40,6 @@ async fn u3078d_explicit_resume_continues_only_eligible_unfinished_work() {
         .as_str()
         .unwrap()
         .to_string();
-    // The repair is ordered once; the accepted and verified V1 is context, not work to redo.
     assert_eq!(body.matches("Repair login").count(), 1, "{body}");
     assert!(
         body.contains("do not redo") && body.contains("accepted by the user"),
@@ -49,7 +47,6 @@ async fn u3078d_explicit_resume_continues_only_eligible_unfinished_work() {
     );
     assert!(body.contains("never issue these again"), "{body}");
 
-    // Repeat, a fresh client request after an unknown reply, and replay after reopen: one decision.
     assert_eq!(e.resume("r1").await.unwrap()["decision"], first["decision"]);
     assert_eq!(e.resume("r2").await.unwrap()["decision"], first["decision"]);
     e.reopen();
@@ -74,7 +71,6 @@ async fn u3078d_an_older_version_never_verifies_the_replacement() {
         .collect();
     assert_eq!(older.len(), 1);
     assert_eq!(older[0]["current"], false);
-    // Only current reports owe checks, so V1's acceptance leaves the replacement's check pending.
     assert!(
         plan["pending_checks"]
             .as_array()
@@ -160,7 +156,6 @@ async fn u3078e_concurrent_and_conflicting_requests_keep_one_identity() {
         1
     );
     let count = sent.len();
-    // The same request id naming another resume is refused without changing anything.
     let mut q = e.query();
     q["request"] = json!("one");
     q["action"] = json!("not-the-same");
@@ -174,7 +169,6 @@ async fn u3078e_concurrent_and_conflicting_requests_keep_one_identity() {
 async fn u3078f_reopen_reconciles_unknown_acceptance() {
     let mut e = Evidence::start().await;
     let before = e.messages().await;
-    // A write failure exposes its cause and the retry, and claims nothing.
     let db = rusqlite::Connection::open(e.project.data_dir().join("project.db")).unwrap();
     db.execute_batch(
         "CREATE TRIGGER no_decisions BEFORE INSERT ON continuation_decisions
@@ -190,7 +184,6 @@ async fn u3078f_reopen_reconciles_unknown_acceptance() {
     assert_eq!(e.messages().await, before);
     assert!(e.reconcile().await["actions"][0]["decision"].is_null());
     db.execute_batch("DROP TRIGGER no_decisions").unwrap();
-    // The reply is lost: the client drops it, the Daemon restarts, and a fresh request reconciles.
     let lost = e.resume("keep").await.unwrap();
     drop(db);
     e.reopen();
@@ -206,7 +199,6 @@ async fn u3078f_reopen_reconciles_unknown_acceptance() {
 
 #[tokio::test]
 async fn u3078g_resume_preserves_stop_holds_authority_and_attempts() {
-    // A stopped Agent stays stopped: no program starts, and the cause names the separate action.
     let other = Evidence::start().await;
     let (launches, before) = (other.log("launches"), other.messages().await);
     other
@@ -214,7 +206,6 @@ async fn u3078g_resume_preserves_stop_holds_authority_and_attempts() {
         .request("agent.stop", json!({"id": other.report["author"]["id"]}))
         .await
         .unwrap();
-    // AP2: the stopped Agent is done, so the successor Message waits pending for its next turn.
     let waiting = other.resume("stopped").await.unwrap();
     assert!(waiting["decision"]["message"].is_number(), "{waiting}");
     assert_eq!(other.messages().await.len(), before.len() + 1);
@@ -229,7 +220,6 @@ async fn u3078g_removed_targets_are_never_substituted() {
         .request("rail.remove", json!({"id": e.report["author"]["id"]}))
         .await
         .unwrap();
-    // Another Agent with the same name cannot stand in for the removed one.
     e.client
         .request("agent.spawn", json!({"cwd": e.project.dir.path(), "parent": e.home, "name": "Login", "order": e.report["instruction"]["order"]}))
         .await
@@ -253,7 +243,6 @@ async fn u3078h_unknown_external_effects_require_authoritative_resolution_to_con
         e.log("prompts"),
         e.messages().await,
     );
-    // Unresolved effects are not work: resume sends nothing and orders nothing again.
     assert!(e.resume("unknown").await.unwrap()["decision"].is_null());
     assert_eq!(e.messages().await, before);
     let outcomes = [
@@ -286,7 +275,6 @@ async fn u3078h_unknown_external_effects_require_authoritative_resolution_to_con
     );
     assert_eq!(body.matches("payment@v1 (output").count(), 1, "{body}");
     assert!(!body.contains("deployment@v1 (output"), "{body}");
-    // A repeat is the same decision; no fake external call and no extra prompt happened.
     assert_eq!(
         e.resume("again").await.unwrap()["decision"],
         decision["decision"]
@@ -319,8 +307,6 @@ async fn u3078j_passive_recovery_and_owned_handoff_do_not_duplicate_usage() {
             .filter(|m| m["body"].as_str().unwrap().starts_with("Next:"))
             .count()
     };
-    // Whatever the existing hand-off did before recovery, passive recovery adds nothing to it.
-    // The existing hand-off lands on its own clock: snapshot once Messages and History stop moving.
     let (mut settled, mut history) = (e.messages().await, history_of(&e, &todo).await);
     let mut quiet = 0;
     for _ in 0..400 {
@@ -344,8 +330,6 @@ async fn u3078j_passive_recovery_and_owned_handoff_do_not_duplicate_usage() {
     assert_eq!(e.messages().await, settled);
     assert_eq!(e.log("launches"), launches);
     assert_eq!(e.log("prompts"), prompts);
-    // The owned hand-off made the old report history, so explicit resume has nothing to continue:
-    // it adds no Message, hands off no other Todo and repeats no accepted hand-off.
     let decision = e.resume("j").await.unwrap();
     let after = e.messages().await;
     assert!(decision["decision"].is_null(), "{decision}");
@@ -358,7 +342,6 @@ async fn u3078j_passive_recovery_and_owned_handoff_do_not_duplicate_usage() {
             .unwrap(),
         history
     );
-    // Reopening replays nothing: no launch, prompt or Message beyond the one decision.
     e.reopen();
     e.client = e.project.client().await;
     e.reconcile().await;

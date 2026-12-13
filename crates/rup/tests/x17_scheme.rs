@@ -1,4 +1,3 @@
-//! X17: real Claude takes the App's colour scheme.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -14,7 +13,6 @@ use contracts::{EventData, Kind};
 use serde_json::{Value, json};
 use std::time::Duration;
 
-/// Wait for a snapshot that draws `shown` and not `hidden`.
 async fn palette_is(
     bound: Duration,
     client: &rpc::Client,
@@ -60,17 +58,13 @@ async fn set_scheme(client: &rpc::Client, scheme: &str, background: &str, foregr
         .unwrap();
 }
 
-/// The default text colour real Claude draws, as the SGR it puts in the Terminal's snapshot:
-/// black in its light palette, white in its dark one.
 const LIGHT_TEXT: &str = "38;2;0;0;0m";
 const DARK_TEXT: &str = "38;2;255;255;255m";
 
 #[tokio::test]
 async fn x17_real_claude_takes_the_apps_scheme_at_start_and_on_a_switch() {
-    // Light first, then a live switch to dark; the reverse order runs the same code, so it is not run again.
     let (first, then) = ("light", "dark");
     let project = daemon::start_real("d2_the_first_prompt_names_the_agent", &[]);
-    // Claude asks the terminal for its colours only under the `auto` theme.
     let config = project.dir.path().join("claude-config/.claude.json");
     let mut state: Value =
         serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
@@ -99,7 +93,6 @@ async fn x17_real_claude_takes_the_apps_scheme_at_start_and_on_a_switch() {
     let (background, foreground, shown, hidden) = colours(then);
     set_scheme(&client, then, background, foreground).await;
     palette_is(project.bound(), &client, &terminal, shown, hidden).await;
-    // The aimock fixture insists that Claude reached the model before the Daemon stops.
     for kind in [Kind::Working, Kind::Idle] {
         project
             .next(&mut client, |event| match event {
