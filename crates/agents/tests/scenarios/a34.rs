@@ -1,5 +1,3 @@
-//! A34 `rail.remove` of a Workstream removes its finished work and keeps the rest.
-
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -21,7 +19,6 @@ fn git(path: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
 
-/// `git branch` and `git worktree list`, to compare what a removal left.
 fn git_state(project: &Path) -> (String, String) {
     (
         git(project, &["branch", "--list"]),
@@ -42,7 +39,6 @@ async fn remove(f: &Fixture, id: &str) -> Removal {
     serde_json::from_value(value).unwrap()
 }
 
-/// An Agent under `parent` that ran and then stopped, so its Status is `done`.
 async fn finished(f: &Fixture, parent: Option<&str>) -> RailNode {
     let node = f.spawn(parent, None).await.unwrap();
     f.call("agent.stop", json!({"id": node.id})).await.unwrap();
@@ -53,7 +49,6 @@ async fn finished(f: &Fixture, parent: Option<&str>) -> RailNode {
         .unwrap()
 }
 
-/// A Subagent of Agent `parent`, started by it and then stopped.
 async fn nested(f: &Fixture, parent: &str) -> RailNode {
     let node = f.spawn_as(parent, Some(parent)).await.unwrap();
     f.call("agent.stop", json!({"id": node.id})).await.unwrap();
@@ -178,8 +173,6 @@ async fn a34_an_agent_that_writes_while_stopping_is_kept() {
             .stdout,
     )
     .unwrap();
-    // The first `status` in an Agent's Worktree after `armed` exists sees it clean; the file
-    // lands right after, as an Agent's last write while it stops would.
     std::fs::write(
         &wrapper,
         format!(

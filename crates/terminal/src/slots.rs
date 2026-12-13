@@ -1,10 +1,3 @@
-//! TL8932d: the live Terminals in a flat array, addressed by a slot handle.
-//!
-//! A task that outlives its lookups holds the [`Slot`] it was given when its Terminal opened, and
-//! indexes the array with it. A slot freed by `remove` is reused by a later Terminal under a new
-//! generation, so the old handle is refused instead of reaching the newcomer.
-
-/// Where a Terminal sits in a [`Table`], and which occupant of that place it names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Slot {
     index: u32,
@@ -50,7 +43,6 @@ impl<T> Table<T> {
         }
     }
 
-    /// The slot of Terminal `number`, for the one lookup an RPC's string id needs.
     pub(crate) fn slot(&self, number: u64) -> Option<Slot> {
         self.cells.iter().enumerate().find_map(|(index, cell)| {
             let (live, _) = cell.live.as_ref()?;
@@ -93,7 +85,6 @@ impl<T> Table<T> {
             .map(|(_, value)| value)
     }
 
-    /// The Terminals in number order; the cold paths (listing, claiming) read them so.
     pub(crate) fn iter(&self) -> std::vec::IntoIter<(&u64, &T)> {
         let mut live: Vec<_> = self
             .cells

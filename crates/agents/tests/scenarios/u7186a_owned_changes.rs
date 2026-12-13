@@ -1,5 +1,3 @@
-//! U7186a: what an Agent's recorded file writes leave changed (`scenarios/ui-agent-changes.md`).
-
 use std::path::{Path, PathBuf};
 
 use agents::claude_code::toolcall::written_path;
@@ -44,7 +42,6 @@ fn commit_all(dir: &Path, message: &str) {
     );
 }
 
-/// A repository on `main` with one seed commit; canonical so macOS `/tmp` links match.
 fn repo(default: &str) -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let dir = std::fs::canonicalize(tmp.path()).unwrap();
@@ -54,7 +51,6 @@ fn repo(default: &str) -> (tempfile::TempDir, PathBuf) {
     (tmp, dir)
 }
 
-/// A git worktree of `dir` on the new branch `branch`, in a temporary directory of its own.
 fn linked(dir: &Path, branch: &str) -> (tempfile::TempDir, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let tree = std::fs::canonicalize(tmp.path()).unwrap().join("wt");
@@ -230,7 +226,6 @@ fn u7186a_changes_nothing_and_skips_a_missing_repo() {
     );
 }
 
-/// Gives `dir` an origin holding its `main`, with `origin/HEAD` set.
 fn with_origin(dir: &Path) -> tempfile::TempDir {
     let origin = tempfile::tempdir().unwrap();
     git(origin.path(), &["init", "-q", "--bare", "-b", "main"]);
@@ -256,7 +251,6 @@ fn u7672b_a_later_remote_commit_never_shows_as_a_change() {
     let (_trees, tree) = linked(&dir, "own/x");
     let mine = write(&tree, "mine.txt", "m\n");
     commit_all(&tree, "mine");
-    // The remote's main moves on after the branch point.
     let (_other, other) = linked(&dir, "other");
     write(&other, "landed.txt", "l\n");
     commit_all(&other, "landed");

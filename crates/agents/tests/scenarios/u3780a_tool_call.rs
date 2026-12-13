@@ -1,5 +1,3 @@
-//! U3780a an Agent's tool call reaches the wire and stays with the Agent whose Signal carried it.
-
 use contracts::agent::{ToolCallEvent, ToolCallState};
 use contracts::{Event, EventData};
 use serde_json::json;

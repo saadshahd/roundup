@@ -1,4 +1,3 @@
-//! Child coordination and visibility through the real Daemon.
 use super::*;
 
 struct B53 {
@@ -109,7 +108,6 @@ async fn b53_a_show_request_opens_the_terminal_and_reads_nothing() {
     .await
     .expect("terminal.shown arrived");
     assert_eq!(seen, fx.terminal);
-    // Nothing else came of it: no Message, and no byte written to the Terminal.
     assert_eq!(
         before,
         fx.user.request("message.list", json!({})).await.unwrap()
@@ -152,7 +150,6 @@ async fn b53_show_of_an_unknown_id_is_not_found_and_absent_for_an_agent() {
         call.is_err() || call.unwrap().is_error == Some(true),
         "an Agent's terminal_show must fail"
     );
-    // A Daemon-side event for any of the three would have been emitted by now.
     let late = tokio::time::timeout(Duration::from_millis(500), async {
         while let Some(event) = events.next_event().await {
             if matches!(event.data, contracts::EventData::TerminalShown(_)) {
@@ -170,7 +167,6 @@ async fn b53_show_of_an_unknown_id_is_not_found_and_absent_for_an_agent() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn u5531a_door_tool_round_trip_and_reopen() {
-    // A core that outlives the Daemon runs while the `herdr-core-persist` file stays.
     let core_tmp = tempfile::tempdir().unwrap();
     std::fs::write(core_tmp.path().join("herdr-core-persist"), "").unwrap();
     let env = [("TMPDIR", core_tmp.path().to_str().unwrap())];
@@ -284,7 +280,6 @@ async fn u5531a_door_tool_round_trip_and_reopen() {
         .expect("the same child still has its verified Terminal");
     assert!(original_terminal["incarnation"].is_string());
     assert!(original_terminal["program_pid"].is_number());
-    // The reopened Daemon mirrors the core's Terminal anew, so a catch-up starts over.
     assert_ne!(terminal["incarnation"], original_terminal["incarnation"]);
     assert_eq!(terminal["program_pid"], original_terminal["program_pid"]);
     assert_eq!(terminal["running"], true);
@@ -566,7 +561,6 @@ async fn u5531c_promotion_stays_shown_until_a_new_safe_door_choice() {
             if promoted { "shown" } else { "internal" }
         );
     }
-    // U5940a: a question Message or a Clarification order never keeps a child shown.
     let shown = |tree: &Value| {
         tree.as_array()
             .unwrap()

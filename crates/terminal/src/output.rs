@@ -1,21 +1,3 @@
-//! X13/X14: the output log of a Terminal and the plain text read from it.
-//!
-//! The text comes from the same `vt100` parser the screen uses, never from a second one here. The
-//! log keeps the last [`LOG_BYTES`] raw bytes plus a checkpoint parser that has already consumed
-//! every byte evicted from them, so a read clones the checkpoint and replays the retained bytes
-//! into the clone, holding no lock. Control sequences, UTF-8 and screen state that straddle the
-//! eviction point or a chunk boundary are therefore the parser's own.
-//!
-//! Lines. The replay screen is a fixed [`ROWS`] x [`COLS`] grid with [`ROWS`] rows of history. A
-//! line is a screen row, joined to the rows it wrapped onto. A row keeps its identity (and its
-//! start offset, the offset after the line feed that opened it) while `vt100` moves it, and is
-//! read out when it scrolls into history or, for the rows still shown, at the end of the replay.
-//! So a line rewritten by cursor movement or erase is read as it ends up, in the place where it
-//! began; text erased from the screen before it scrolled away is gone, as on a terminal. Starts
-//! never decrease and a line ends where the next begins, so `next` never splits or repeats.
-//! Each cell carries the offset after the byte that wrote it last; a read from `after` keeps only
-//! cells written after it. Text drawn on the alternate screen is not read once that screen is left.
-
 use std::collections::VecDeque;
 use std::ops::ControlFlow;
 
@@ -25,27 +7,20 @@ use regex::RegexBuilder;
 use crate::Error;
 use vt100::Callbacks;
 
-/// How many output bytes a Terminal keeps.
 pub(crate) const LOG_BYTES: usize = 1_048_576;
-/// The most text any reply holds.
 pub(crate) const REPLY_BYTES: usize = 16_384;
-/// X16: the most lines a read holds.
 pub(crate) const REPLY_LINES: usize = 200;
 const MATCH_CHARS: usize = 400;
 const MATCHES: usize = 50;
-/// What a match costs in the reply beyond its text: its offset and the JSON around it.
 const MATCH_OVERHEAD: usize = 32;
 const PATTERN_BYTES: usize = 64 * 1024;
-/// The replay screen's size; a longer line wraps onto further rows and is joined again.
 const ROWS: u16 = 32;
 const COLS: u16 = 200;
 
-/// The last [`LOG_BYTES`] of a Terminal's output; `end` is the running byte count, as `terminal.output`'s offsets.
 #[derive(Default)]
 pub(crate) struct Log {
     bytes: VecDeque<u8>,
     end: u64,
-    /// The parser as of the first retained byte; none while nothing was evicted.
     checkpoint: Option<Box<Replay>>,
 }
 
@@ -68,7 +43,6 @@ impl Log {
             self.bytes.drain(..extra);
             checkpoint.absorb(crate::within(chunk, ..discard), offset);
         }
-        // Evict before extending: 129 × 8192 bytes otherwise leaves a 2 MiB allocation (#5639).
         let needed = self.bytes.len() + keep;
         if needed > self.bytes.capacity() {
             self.bytes
@@ -86,7 +60,6 @@ impl Log {
         self.end - self.bytes.len() as u64
     }
 
-    /// Exact retained bytes, without cloning the plain-text checkpoint parser.
     pub(crate) fn raw(&self, after: u64) -> Result<Vec<u8>, Error> {
         if after > self.end {
             return Err(Error::InvalidParams(
@@ -104,7 +77,6 @@ impl Log {
             .collect())
     }
 
-    /// A copy of the log from `after` (or the log's start when that is older), so the caller can work on it holding no lock.
     pub(crate) fn from(&self, after: u64) -> Result<Window, Error> {
         if after > self.end {
             return Err(Error::InvalidParams(format!(
@@ -129,7 +101,6 @@ impl Log {
 
 pub(crate) struct Window {
     from: u64,
-    /// The offset of `bytes[0]` and of the checkpoint.
     start: u64,
     end: u64,
     bytes: Vec<u8>,
@@ -137,7 +108,6 @@ pub(crate) struct Window {
 }
 
 impl Window {
-    /// Replay the retained bytes and hand each line that holds a byte at or after `from` to `sink`, until it breaks.
     fn each_line(&self, sink: &mut dyn FnMut(Line) -> ControlFlow<()>) {
         if self.from >= self.end {
             return;
@@ -147,7 +117,6 @@ impl Window {
         let mut rows = Rows::new(self.from, self.end, sink);
         for (index, byte) in self.bytes.iter().enumerate() {
             let at = self.start + index as u64 + 1;
-            // Rows that left the screen before `from` hold no byte at or after it.
             replay.feed(*byte, at, (at > self.from).then_some(&mut rows));
             if rows.stopped {
                 return;
@@ -157,7 +126,6 @@ impl Window {
     }
 }
 
-/// A reply's cap: the request's `max` may only lower it.
 pub(crate) fn cap(max: Option<u32>) -> Result<usize, Error> {
     match max {
         None => Ok(REPLY_BYTES),
@@ -168,11 +136,8 @@ pub(crate) fn cap(max: Option<u32>) -> Result<usize, Error> {
     }
 }
 
-/// One line of output as it ends up on a screen: each character with the offset just after the
-/// byte that wrote it last.
 struct Line {
     start: u64,
-    /// Where the next line starts, or the window's end for the last one.
     end: u64,
     cells: Vec<(char, u64)>,
     newline: bool,
@@ -184,21 +149,15 @@ impl Line {
     }
 }
 
-/// A row's tag, kept in its `vt100` row source: the start offset, whether a line feed or text
-/// reached it, and a serial that tells the rows on screen and in history apart.
 const START_SHIFT: u32 = 17;
 const VISITED: u64 = 1 << 16;
 const SERIAL: u64 = 0xffff;
 
-/// Tags rows and cells with offsets as the parser reports each byte; one byte per `process`.
 #[derive(Clone, Default)]
 struct Marks {
-    /// The offset after the byte being processed.
     at: u64,
-    /// The offset after the last line feed.
     line_start: u64,
     serial: u64,
-    /// Set while the checkpoint takes in evicted bytes: their cells are never read, so only line feeds are tagged.
     absorbing: bool,
 }
 
@@ -208,7 +167,6 @@ impl Marks {
         start << START_SHIFT | if visited { VISITED } else { 0 } | self.serial
     }
 
-    /// The row under the cursor starts at the last line feed unless a line feed or text reached it before.
     fn visit(&mut self, screen: &mut vt100::Screen) {
         let (row, _) = screen.cursor_position();
         let tag = match screen.row_source(row) {
@@ -226,7 +184,6 @@ impl Callbacks for Marks {
             return;
         }
         self.visit(screen);
-        // The cell written ends just before the cursor; a wide character's second half is a continuation.
         let (row, col) = screen.cursor_position();
         let Some(mut col) = col.checked_sub(1) else {
             return;
@@ -249,11 +206,9 @@ impl Callbacks for Marks {
     }
 }
 
-/// A `vt100` parser fed the output byte by byte, with the rows that scrolled away.
 #[derive(Clone)]
 struct Replay {
     parser: vt100::Parser<Marks>,
-    /// Row 0's tag after the previous byte: when it changes, rows may have scrolled into history.
     top: Option<u64>,
     alt: bool,
 }
@@ -278,10 +233,6 @@ impl Default for Replay {
 }
 
 impl Replay {
-    /// Take in bytes that left the log, whose rows nobody reads: a line at a time, so that each
-    /// line feed is exact, and without watching for scrolled rows. `resync` catches up at a read.
-    /// The cells written here ended before the log's first byte, so a read never keeps them and
-    /// their offsets need only be no later than the segment's end.
     fn absorb(&mut self, bytes: &[u8], first: u64) {
         let mut done = 0;
         self.parser.callbacks_mut().absorbing = true;
@@ -297,13 +248,11 @@ impl Replay {
         self.parser.callbacks_mut().absorbing = false;
     }
 
-    /// Catch the row and screen tracking up with what `absorb` did.
     fn resync(&mut self) {
         self.alt = self.parser.screen().alternate_screen();
         self.tag_rows();
     }
 
-    /// Feed the byte that ends at offset `at`; rows it scrolled into history go to `rows`.
     fn feed(&mut self, byte: u8, at: u64, rows: Option<&mut Rows>) {
         self.parser.callbacks_mut().at = at;
         self.parser.process(&[byte]);
@@ -319,7 +268,6 @@ impl Replay {
         self.tag_rows();
     }
 
-    /// The rows above `old`, the tag row 0 had, are the ones that just scrolled away.
     fn read_history(&mut self, old: u64, rows: &mut Rows) {
         let depth = (1..=usize::from(ROWS)).find(|&back| {
             self.parser.screen_mut().set_scrollback(back);
@@ -332,7 +280,6 @@ impl Replay {
         self.parser.screen_mut().set_scrollback(0);
     }
 
-    /// Give rows `vt100` made or cleared a tag, so a row leaving the top is always recognised.
     fn tag_rows(&mut self) {
         for row in 0..ROWS {
             if self.parser.screen().row_source(row).is_none() {
@@ -343,7 +290,6 @@ impl Replay {
         self.top = self.parser.screen().row_source(0);
     }
 
-    /// The end of the replay: the rows still shown, down to the last with text or the cursor.
     fn finish(&self, rows: &mut Rows) {
         let screen = self.parser.screen();
         let (cursor, _) = screen.cursor_position();
@@ -360,22 +306,17 @@ impl Replay {
 
 #[derive(Clone, Copy)]
 enum Slot {
-    /// A cell nothing in the window wrote.
     Gap,
     Char(char, u64),
 }
 
-/// Joins wrapped rows into lines and hands them, with their ends, to the sink.
 struct Rows<'a> {
     from: u64,
     end: u64,
     sink: &'a mut dyn FnMut(Line) -> ControlFlow<()>,
     open: Vec<Slot>,
     open_start: Option<u64>,
-    /// The line before, parked until the start of the next gives its end; true when nothing in the
-    /// window wrote it.
     parked: Option<(Line, bool)>,
-    /// No line starts before this: the last start, or the last byte a line holds.
     floor: u64,
     stopped: bool,
 }
@@ -394,7 +335,6 @@ impl<'a> Rows<'a> {
         }
     }
 
-    /// Row `row` of `screen` as shown now; `last` marks the final row of the replay.
     fn push(&mut self, screen: &vt100::Screen, row: u16, last: bool) {
         if self.stopped {
             return;
@@ -430,12 +370,8 @@ impl<'a> Rows<'a> {
         let slots = std::mem::take(&mut self.open);
         let before = raw < self.from;
         let written = slots.iter().any(|slot| matches!(slot, Slot::Char(..)));
-        // The last row adds nothing when the window did not write it: the fresh row after the final
-        // line feed, or a row from before the window.
         let nothing = last && !written && (before || raw >= self.end);
         let start = raw.max(self.floor);
-        // The line before ends where this one starts. If nothing in the window wrote it, it is
-        // still a line when its own line feed came after `from`, and not otherwise.
         if let Some((mut parked, ghost)) = self.parked.take()
             && !(ghost && raw <= self.from)
         {
@@ -483,7 +419,6 @@ impl<'a> Rows<'a> {
     }
 }
 
-/// `terminal.read`: whole lines while they fit `cap` and [`REPLY_LINES`]; a first line longer than `cap` is cut on a character boundary.
 pub(crate) fn read(window: &Window, cap: usize) -> Read {
     let mut text = String::new();
     let mut next = window.from;
@@ -526,7 +461,6 @@ pub(crate) fn read(window: &Window, cap: usize) -> Read {
     }
 }
 
-/// `terminal.search`.
 pub(crate) fn search(window: &Window, pattern: &str, cap: usize) -> Result<Search, Error> {
     let regex = RegexBuilder::new(pattern)
         .size_limit(PATTERN_BYTES)
@@ -563,7 +497,6 @@ pub(crate) fn search(window: &Window, pattern: &str, cap: usize) -> Result<Searc
     })
 }
 
-/// `terminal.screen`: `rows` trimmed, kept while they fit `cap`.
 pub(crate) fn screen(cols: u16, rows: u16, offset: u64, shown: Vec<String>, cap: usize) -> Screen {
     let mut lines: Vec<String> = shown
         .into_iter()
@@ -679,7 +612,6 @@ mod tests {
         for (cut, first) in [(2, "redé!"), (10, "é!"), (16, "é!")] {
             let mut log = Log::default();
             let mut input = Vec::new();
-            // Force both deque slices to participate in the next eviction.
             for _ in 0..129 {
                 log.push(&[0; 8192]);
                 input.extend([0; 8192]);
@@ -732,7 +664,6 @@ mod tests {
                 (log.end(), log.end(), String::new(), false)
             );
             assert!(log.from(log.end() + 1).is_err());
-            // End with a partial CSI, then complete it after checkpoint replay.
             log.push(b"\x1b[");
             input.extend(b"\x1b[");
             let window = log.from(0).unwrap();
@@ -754,8 +685,6 @@ mod tests {
         }
     }
 
-    /// A log of lines `z` whose first `FILLER + cut` bytes are evicted, with `scene` starting
-    /// `cut` bytes before the first retained byte; pushed in chunks that do not line up with it.
     fn evicted_log(scene: &[u8], cut: usize) -> (Log, u64) {
         const FILLER: usize = 7;
         let evicted = FILLER + cut;
@@ -777,9 +706,6 @@ mod tests {
 
     #[test]
     fn x14_a_prefix_evicted_inside_an_escape_or_character_is_replayed_by_the_parser() {
-        // CSI is bytes 0-4, "red" 5-7, an OSC 8-14, "é" 15-16, "!" 17, CRLF 18-19. A character
-        // is read while the window holds its last byte, so an OSC cut open shows nothing and
-        // "é" cut between its bytes is still whole.
         let scene = "\x1b[31mred\x1b]0;ti\x07é!\r\n".as_bytes();
         for (cut, shown) in [
             (0, "red\u{e9}!"),
@@ -796,7 +722,6 @@ mod tests {
             assert!(got.truncated, "{cut}");
             let head = format!("{shown}\nz\nz\n");
             assert!(got.text.starts_with(&head), "{cut}: {:?}", &got.text[..16]);
-            // The first line ends at its LF, 20 - `cut` bytes in, and `next` is the end of the last whole line.
             let found = search(&log.from(0).unwrap(), "^z$", REPLY_BYTES).unwrap();
             assert_eq!(found.matches[0].offset, evicted + 20 - cut as u64, "{cut}");
         }

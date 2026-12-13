@@ -122,27 +122,22 @@ pub fn decide(readings: &[Reading], budget: u64, level: u8) -> Vec<u32> {
     ends
 }
 
-/// The process table as the guard walks it: one pid at a time, never the whole list.
 pub trait Table {
     /// The pids whose parent is `pid`.
     fn children(&mut self, pid: u32) -> Vec<u32>;
-    /// The process `pid`, `None` when it is gone.
-    fn proc(&mut self, pid: u32) -> Option<Proc>;
+    fn procs(&mut self, pids: &[u32]) -> Vec<Proc>;
 }
 
-/// IC8900b: the processes of the trees under `roots`, each read once. Nothing outside a tree is
-/// asked for.
 pub fn trees(table: &mut impl Table, roots: &HashSet<u32>) -> Vec<Proc> {
     let mut seen: HashSet<u32> = HashSet::new();
-    let mut todo: Vec<u32> = roots.iter().copied().collect();
-    todo.sort_unstable();
+    let mut level: Vec<u32> = roots.iter().copied().collect();
+    level.sort_unstable();
     let mut found = Vec::new();
-    while let Some(pid) = todo.pop() {
-        if !seen.insert(pid) {
-            continue;
-        }
-        todo.extend(table.children(pid));
-        found.extend(table.proc(pid));
+    while !level.is_empty() {
+        level.retain(|pid| seen.insert(*pid));
+        let next = level.iter().flat_map(|pid| table.children(*pid)).collect();
+        found.extend(table.procs(&level));
+        level = next;
     }
     found
 }
@@ -195,34 +190,47 @@ impl Live {
 
     /// AMG10: the init process's children marked as one of this Daemon's Agents.
     fn left_at_init(&mut self, own: u32) -> Vec<u32> {
-        let mut left = Vec::new();
-        for pid in self.children(1) {
-            let Some(p) = self.proc(pid).filter(|p| p.pid != own) else {
-                continue;
-            };
-            let system = &mut self.system;
-            if matches!(
-                self.marks
-                    .mark(p.pid, p.start, || environ_of(system, p.pid)),
-                Mark::Agent(_)
-            ) {
-                left.push(pid);
-            }
+        let children = self.children(1);
+        let procs: Vec<Proc> = self
+            .procs(&children)
+            .into_iter()
+            .filter(|p| p.pid != own)
+            .collect();
+        self.read_environments(&procs);
+        procs
+            .iter()
+            .filter(|p| {
+                let system = &self.system;
+                matches!(
+                    self.marks
+                        .mark(p.pid, p.start, || environ_of(system, p.pid)),
+                    Mark::Agent(_)
+                )
+            })
+            .map(|p| p.pid)
+            .collect()
+    }
+
+    fn read_environments(&mut self, procs: &[Proc]) {
+        let unmarked: Vec<Pid> = procs
+            .iter()
+            .filter(|p| !self.marks.knows(p.pid, p.start))
+            .map(|p| Pid::from_u32(p.pid))
+            .collect();
+        if unmarked.is_empty() {
+            return;
         }
-        left
+        self.system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&unmarked),
+            false,
+            ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
+        );
     }
 }
 
-/// The environment of `pid`, empty when it is gone or hidden.
-fn environ_of(system: &mut System, pid: u32) -> Vec<OsString> {
-    let pid = Pid::from_u32(pid);
-    system.refresh_processes_specifics(
-        ProcessesToUpdate::Some(&[pid]),
-        false,
-        ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
-    );
+fn environ_of(system: &System, pid: u32) -> Vec<OsString> {
     system
-        .process(pid)
+        .process(Pid::from_u32(pid))
         .map(|p| p.environ().to_vec())
         .unwrap_or_default()
 }
@@ -232,37 +240,39 @@ impl Table for Live {
         children_of(pid)
     }
 
-    fn proc(&mut self, pid: u32) -> Option<Proc> {
-        let id = Pid::from_u32(pid);
+    fn procs(&mut self, pids: &[u32]) -> Vec<Proc> {
+        let ids: Vec<Pid> = pids.iter().map(|pid| Pid::from_u32(*pid)).collect();
         self.system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&[id]),
+            ProcessesToUpdate::Some(&ids),
             true,
             ProcessRefreshKind::nothing()
                 .with_memory()
                 .with_exe(UpdateKind::OnlyIfNotSet)
                 .with_cmd(UpdateKind::OnlyIfNotSet),
         );
-        let p = self.system.process(id)?;
-        // Linux lists each thread as a process sharing its process's RSS; counting them
-        // would charge one Agent's memory once per thread.
-        if p.thread_kind().is_some() {
-            return None;
-        }
-        Some(Proc {
-            pid,
-            parent: p.parent().map(Pid::as_u32),
-            start: p.start_time(),
-            name: p.name().to_string_lossy().into_owned(),
-            memory: p.memory(),
-            exe: p.exe().map(Path::to_path_buf),
-            args: p
-                .cmd()
-                .iter()
-                .skip(1)
-                .map(|a| a.to_string_lossy().into_owned())
-                .collect(),
-            age: p.run_time(),
-        })
+        ids.iter()
+            .filter_map(|id| {
+                let p = self.system.process(*id)?;
+                if p.thread_kind().is_some() {
+                    return None;
+                }
+                Some(Proc {
+                    pid: id.as_u32(),
+                    parent: p.parent().map(Pid::as_u32),
+                    start: p.start_time(),
+                    name: p.name().to_string_lossy().into_owned(),
+                    memory: p.memory(),
+                    exe: p.exe().map(Path::to_path_buf),
+                    args: p
+                        .cmd()
+                        .iter()
+                        .skip(1)
+                        .map(|a| a.to_string_lossy().into_owned())
+                        .collect(),
+                    age: p.run_time(),
+                })
+            })
+            .collect()
     }
 }
 
@@ -295,12 +305,12 @@ impl Source for Live {
         }
         let found = trees(self, &roots);
         let live: HashSet<(u32, u64)> = found.iter().map(|p| (p.pid, p.start)).collect();
+        self.read_environments(&found);
         let marks = &mut self.marks;
-        let system = &mut self.system;
-        let mut environ = |p: &Proc| environ_of(system, p.pid);
+        let system = &self.system;
         let (mut readings, helpers) =
             read_and_helpers(&found, own, &claudes, self.claude_exe.as_deref(), |p| {
-                marks.mark(p.pid, p.start, || environ(p))
+                marks.mark(p.pid, p.start, || environ_of(system, p.pid))
             });
         for r in &mut readings {
             if let Some(f) = footprint(r.pid) {
@@ -649,11 +659,10 @@ mod tests {
         }
     }
 
-    /// A table of parents that records each pid asked.
     struct Fake {
         parents: Vec<(u32, u32)>,
         asked: Vec<u32>,
-        read: Vec<u32>,
+        batches: Vec<Vec<u32>>,
     }
 
     impl Table for Fake {
@@ -665,18 +674,20 @@ mod tests {
                 .map(|(c, _)| *c)
                 .collect()
         }
-        fn proc(&mut self, pid: u32) -> Option<Proc> {
-            self.read.push(pid);
-            Some(Proc {
-                pid,
-                parent: None,
-                start: 1,
-                name: "p".into(),
-                memory: 1,
-                exe: None,
-                args: vec![],
-                age: 0,
-            })
+        fn procs(&mut self, pids: &[u32]) -> Vec<Proc> {
+            self.batches.push(pids.to_vec());
+            pids.iter()
+                .map(|pid| Proc {
+                    pid: *pid,
+                    parent: None,
+                    start: 1,
+                    name: "p".into(),
+                    memory: 1,
+                    exe: None,
+                    args: vec![],
+                    age: 0,
+                })
+                .collect()
         }
     }
 
@@ -685,15 +696,46 @@ mod tests {
         let mut table = Fake {
             parents: vec![(11, 10), (12, 11), (21, 20), (31, 30), (99, 1)],
             asked: vec![],
-            read: vec![],
+            batches: vec![],
         };
         let found = trees(&mut table, &HashSet::from([10, 20]));
-        let mut read = table.read.clone();
+        let mut read: Vec<u32> = table.batches.concat();
         read.sort_unstable();
         assert_eq!(read, vec![10, 11, 12, 20, 21], "each tree process once");
         let mut asked = table.asked.clone();
         asked.sort_unstable();
         assert_eq!(asked, read, "children asked only of tree pids");
         assert_eq!(found.len(), 5);
+    }
+
+    #[test]
+    fn ms3_a_reading_refreshes_only_tracked_pids() {
+        let mut parents = Vec::new();
+        let mut tracked = Vec::new();
+        for agent in 0..10u32 {
+            let root = 1000 + agent * 10;
+            tracked.push(root);
+            for child in 1..=5 {
+                parents.push((root + child, root));
+                tracked.push(root + child);
+            }
+        }
+        parents.extend((0..500u32).map(|other| (5000 + other, 1)));
+        let roots: HashSet<u32> = (0..10).map(|agent| 1000 + agent * 10).collect();
+        let mut table = Fake {
+            parents,
+            asked: vec![],
+            batches: vec![],
+        };
+        let found = trees(&mut table, &roots);
+        let mut read: Vec<u32> = table.batches.concat();
+        read.sort_unstable();
+        tracked.sort_unstable();
+        assert_eq!(found.len(), 60);
+        assert_eq!(
+            read, tracked,
+            "the table is asked about the 60 tracked pids only"
+        );
+        assert_eq!(table.batches.len(), 2, "one read per level of the trees");
     }
 }

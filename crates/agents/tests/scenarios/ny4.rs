@@ -1,11 +1,3 @@
-//! NY4: every path that sets `needs-you` holds a question the user can read, else the Status stays.
-//!
-//! Paths and where each is held: the native `AskUserQuestion` and `PermissionRequest`, and the
-//! `Elicitation` hook, by rows here; the stop judge's rules, card and model answers by
-//! `ny1`/`ny2` in `stop_judge.rs`; a REPL question by RQ2's tests; a background-held stop that
-//! ends by A7180d's. Every one settles through `settle_counting`, which refuses an unreadable
-//! label. Plan approval and the codex and opencode adapters set no `needs-you`.
-
 use contracts::Kind;
 use serde_json::json;
 

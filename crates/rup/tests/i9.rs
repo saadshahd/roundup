@@ -1,4 +1,3 @@
-//! I9: `rup events` follows the Event log, exactly once. The built `rup` against an in-process Daemon on a temp socket.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -35,7 +34,6 @@ impl Daemon {
         daemon
     }
 
-    /// Stop the Daemon, if it runs, and open the same Project again.
     fn restart(&mut self) {
         self.stop();
         let _ = std::fs::remove_file(&self.socket);
@@ -57,7 +55,6 @@ impl Daemon {
         rpc::Client::connect(&self.socket).await.unwrap()
     }
 
-    /// One saved Event each: a Todo is created.
     async fn save(&self, count: usize) {
         let client = self.client().await;
         for n in 0..count {
@@ -79,7 +76,6 @@ impl Daemon {
         command
     }
 
-    /// Run `rup` to its end: (exit code, stdout, stderr).
     async fn run(&self, args: &[&str]) -> (i32, String, String) {
         let output = tokio::time::timeout(BOUND, self.rup(args).output())
             .await
@@ -92,7 +88,6 @@ impl Daemon {
         )
     }
 
-    /// Every kept Event number, from a run of `rup events --kept`.
     async fn seqs(&self) -> Vec<u64> {
         let (code, out, _) = self.run(&["events", "--kept"]).await;
         assert_eq!(code, 0);
@@ -211,7 +206,6 @@ async fn i9_no_after_starts_at_the_end() {
 
     let before = daemon.seqs().await;
     let mut follow = Follow::start(&daemon, &["events", "--follow"]);
-    // The Daemon accepts the subscription before this save, or the save is in the replayed past.
     tokio::time::sleep(Duration::from_millis(300)).await;
     daemon.save(1).await;
     let first = follow.next().await;
@@ -332,11 +326,9 @@ async fn i9_each_line_is_flushed_and_terminal_output_is_absent() {
         .await
         .unwrap();
     daemon.save(1).await;
-    // Every line that arrives is a saved Event; Terminal output has no number, so `next` would fail on one.
     let first = follow.next().await;
     assert!(first > 0);
 
-    // A reader that closed the pipe ends it with exit 0.
     let Follow { mut child, lines } = follow;
     drop(lines);
     tokio::time::sleep(Duration::from_millis(100)).await;

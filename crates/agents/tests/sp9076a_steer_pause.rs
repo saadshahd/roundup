@@ -1,4 +1,3 @@
-//! SP9076: a Steer's pause holds no runtime thread.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeMap;

@@ -1,5 +1,3 @@
-//! FPC1, FPC2: the startup Context never refuses a first prompt.
-
 use std::time::Duration;
 
 use crate::common::{Fixture, GATED, until_file};

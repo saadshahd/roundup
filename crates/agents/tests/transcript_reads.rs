@@ -1,4 +1,3 @@
-//! TR8929: a transcript is read once, from where it stopped, when its file changes.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -79,7 +78,6 @@ impl Fixture {
         file.write_all(text.as_bytes()).unwrap();
     }
 
-    /// The overview without its read time, which two readers never share.
     fn overview(&self, n: usize) -> serde_json::Value {
         let mut overview =
             serde_json::to_value(self.launcher.read_overview(&self.cwd, &id(n)).unwrap()).unwrap();
@@ -88,7 +86,6 @@ impl Fixture {
     }
 }
 
-/// Keep `n`'s overview current and wait until the first read is announced or settled.
 async fn kept(f: &Fixture, n: usize) -> Arc<Notify> {
     let moved = Arc::new(Notify::new());
     let announce = Arc::clone(&moved);
@@ -226,7 +223,6 @@ fn tr8929d_a_thousand_appended_lines_equal_a_fresh_full_read() {
     }
 }
 
-/// A second Launcher over the same transcripts: it has read none of them.
 fn fixture_over(f: &Fixture) -> Fixture {
     let launcher = Launcher::new("unused", f.cwd.join("claude.json"), f.cwd.join("rup"), None);
     Fixture {

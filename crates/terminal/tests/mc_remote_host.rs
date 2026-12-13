@@ -1,6 +1,3 @@
-//! MC13, MC14: a Terminal on a real core over a real `ssh`. They need an ssh name with `herdr-core`
-//! on its non-interactive PATH (`ROUNDUP_MC_HOST`, for example `localhost`) and run with
-//! `cargo nextest run -p terminal --run-ignored only mc13 mc14`.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -48,8 +45,6 @@ async fn until(stream: &mut Stream, text: &str) -> String {
     seen
 }
 
-/// The text of `raw` without CSI and OSC escape sequences, so a cursor move such as `ESC[30;1H`
-/// holds no number. A screen replay would hide a repeated line, which MC14 looks for.
 fn strip_escapes(raw: &str) -> String {
     let mut out = String::new();
     let mut chars = raw.chars().peekable();
@@ -139,7 +134,6 @@ async fn mc14_reattach_keeps_program() {
     let mut stream = conn.attach(&id, 100, 30, 0).await.unwrap();
     until(&mut stream, "tick 3").await;
 
-    // The ssh is lost; a new connection finds the same program and the gap in `history`.
     drop(stream);
     drop(conn);
     tokio::time::sleep(Duration::from_secs(3)).await;

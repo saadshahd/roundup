@@ -4,7 +4,6 @@ use sha2::{Digest, Sha256};
 
 use crate::common::{open, sh, until_exit};
 
-/// Real bytes from Claude Code 2.1.323 with hold's view mod: 3 APCs, 300 placeholder cells.
 fn fixture() -> Vec<u8> {
     let text: String = include_str!("../fixtures/claude-code-kitty-u1.hex")
         .split_whitespace()
@@ -15,7 +14,6 @@ fn fixture() -> Vec<u8> {
         .collect()
 }
 
-/// A Terminal whose program prints the fixture, and what its subscribers received.
 async fn played(dir: &tempfile::TempDir) -> (terminal::Terminals, String, String) {
     played_bytes(dir, &fixture()).await
 }
@@ -100,7 +98,6 @@ fn path_of(picture: &str) -> std::path::PathBuf {
         .into()
 }
 
-/// A real Codex 0.175.0 `/pets` run: three frames of `a=T … C=1` at a saved cursor, each after a delete.
 #[tokio::test]
 async fn u5984e_a_codex_pet_frame_replaces_the_last() {
     let dir = tempfile::tempdir().unwrap();

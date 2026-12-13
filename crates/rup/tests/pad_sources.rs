@@ -1,4 +1,3 @@
-//! DV2/DV3 source-lifecycle prerequisite; publication observers remain owned by #2796.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -69,7 +68,6 @@ async fn dv2_source_incarnation_survives_edits_home_and_restart() {
         .unwrap();
     let mut db = Connection::open(project.data_dir().join("project.db")).unwrap();
     let first = source(&db, "notes").unwrap().unwrap();
-    // The publication writer's transaction pins identity, Revision and text together.
     let snapshot = db.transaction().unwrap();
     assert_eq!(source(&snapshot, "notes").unwrap(), Some(first.clone()));
     client
@@ -192,7 +190,6 @@ async fn u2773c_pads_external_change_keeps_original() {
             .request("pad.setStorage", json!({"files":true}))
             .await
             .unwrap();
-        // This is the recovery read: deletion/recreation happens after it and before save.
         let original = client
             .request("pad.read", json!({"name":"NOTES"}))
             .await
@@ -260,7 +257,6 @@ async fn u2773c_pads_external_change_keeps_original() {
                 .unwrap(),
             touches
         );
-        // An accepted marker bounds the Event stream without a quiet-time sleep.
         client
             .request("pad.create", json!({"name":"marker"}))
             .await
@@ -290,7 +286,6 @@ async fn u2773a_pads_incarnation_is_scoped_to_original_project() {
         .request("pad.create", json!({"name":"notes", "text":"two"}))
         .await
         .unwrap();
-    // Each Project owns its own incarnation namespace, so the Project must be retained too.
     a.request("pad.write", json!({"name":"notes", "text":"one changed", "expectedIncarnation":first["incarnation"], "expectedRevision":first["revision"]})).await.unwrap();
     assert_eq!(
         b.request("pad.read", json!({"name":"notes"}))

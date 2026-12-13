@@ -1,5 +1,3 @@
-//! DCL9: every Agent's spawn names Job or Consult, which the Rail keeps across a reopen.
-
 use contracts::{Actor, ActorKind};
 use rpc::{Ctx, Module, RpcError, code};
 use serde_json::{Value, json};
@@ -62,7 +60,6 @@ async fn dcl9_spawn_requires_and_persists_job_or_consult() {
     assert_eq!(role_of(&f, &job).await, json!("job"));
     assert_eq!(role_of(&f, &consult).await, json!("consult"));
 
-    // The user's own Agent has no role, and may not name one.
     let own = f.spawn(None, None).await.unwrap().base.id;
     assert_eq!(role_of(&f, &own).await, Value::Null);
     let err = f
@@ -75,7 +72,6 @@ async fn dcl9_spawn_requires_and_persists_job_or_consult() {
     assert_eq!(err.code, code::INVALID_PARAMS);
 }
 
-/// The Attempts of the reports each Agent has retained, as the Messages store reads them.
 fn reports(of: &[(&str, Vec<&str>)]) -> impl Fn(&str) -> Result<Vec<String>, RpcError> + use<> {
     let of: Vec<(String, Vec<String>)> = of
         .iter()
@@ -111,7 +107,6 @@ async fn dcl9_idle_job_without_report_is_actionable_consult_idle_is_rest() {
         .id;
     let attempt = f.attempt(&job).await;
 
-    // A question alone is no report: the Job's idle is one stop fact, the same on every pass.
     let none = reports(&[]);
     let stop = f
         .agents
@@ -124,11 +119,9 @@ async fn dcl9_idle_job_without_report_is_actionable_consult_idle_is_rest() {
     );
     assert_eq!(f.agents.idle_stop(&job, &none).unwrap(), Some(stop));
 
-    // A Consult's idle, and the Door's own, are rest.
     assert_eq!(f.agents.idle_stop(&consult, &none).unwrap(), None);
     assert_eq!(f.agents.idle_stop(&door, &none).unwrap(), None);
 
-    // An earlier Attempt's report does not complete this one; the current Attempt's does.
     let earlier = reports(&[(job.as_str(), vec!["0"])]);
     assert!(f.agents.idle_stop(&job, &earlier).unwrap().is_some());
     let current = reports(&[(job.as_str(), vec![attempt.as_str()])]);
@@ -176,7 +169,6 @@ async fn dcl9_restart_preserves_roles_without_launching_agents() {
         "the unreported Job is open; a reported Job and a Consult are not"
     );
     assert_eq!(role_of(&f, &consult).await, json!("consult"));
-    // DCL8: only the Door's batch carries the snapshot; a Job's or Consult's never does.
     assert!(f.agents.is_door(&workstream));
     assert!(!f.agents.is_door(&job) && !f.agents.is_door(&consult));
     assert_eq!(

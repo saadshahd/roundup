@@ -1,4 +1,3 @@
-//! User settings, native permissions, gateway and renderer preservation across profiles.
 use super::*;
 
 #[test]
@@ -70,8 +69,6 @@ fn a3507b_settings_extend_the_user_setup() {
                     .map(|arg| arg.to_str().unwrap().to_owned())
                     .collect();
                 let env: std::collections::BTreeMap<_, _> = command.get_envs().collect();
-                // A user default is Claude Code's to load: neither the process environment nor
-                // the settings file names it.
                 for key in [
                     "CLAUDE_CODE_ENABLE_FUNCTION_HOOKS",
                     "CLAUDE_CODE_PLUGIN_DIR_WATCH",
@@ -117,8 +114,6 @@ fn a3507b_settings_extend_the_user_setup() {
     }
 }
 
-// A3564b: a native question or permission prompt is the vendor's; no role's launch intercepts,
-// answers or auto-allows it, and the user's own rules and hook survive.
 #[test]
 fn a3564b_native_questions_preserve_each_roles_setup() {
     let s = setup();
@@ -157,7 +152,6 @@ fn a3564b_native_questions_preserve_each_roles_setup() {
                     assert!(!has(&argv, flag), "{label}: {flag}");
                 }
                 let settings = read(Path::new(Setup::after(&argv, "--settings").unwrap()));
-                // Claude Code loads the user's rules and hook itself; the file adds none.
                 let rules = &settings["permissions"];
                 for key in ["defaultMode", "ask", "deny"] {
                     assert!(rules.get(key).is_none(), "{label}: {key} copied");
@@ -166,7 +160,6 @@ fn a3564b_native_questions_preserve_each_roles_setup() {
                     let rule = rule.as_str().unwrap();
                     assert!(rule.starts_with("mcp__roundup__"), "{label}: added {rule}");
                 }
-                // Routine state hooks observe the request and no roundup command answers.
                 let groups = settings["hooks"]["PermissionRequest"].as_array().unwrap();
                 for group in groups {
                     let command = group["hooks"][0]["command"].as_str().unwrap();
@@ -221,8 +214,6 @@ fn a3507a_every_launch_keeps_the_users_gateway() {
         } else {
             read(Path::new(selected))
         };
-        // An Agent's Claude Code loads the gateway from the user's file; only the placement
-        // call, which reads no user file, carries it in its settings.
         let carried = argv.contains(&"--no-session-persistence");
         if carried {
             assert_eq!(settings["apiKeyHelper"], "fixture-helper", "{argv:?}");
@@ -237,7 +228,6 @@ fn a3507a_every_launch_keeps_the_users_gateway() {
                 assert!(settings["env"].get(key).is_none(), "{argv:?}");
             }
         }
-        // Apply the actual command's additions/removals to the inherited shell fixture.
         let mut effective: std::collections::BTreeMap<_, _> =
             inherited.clone().into_iter().collect();
         for (key, value) in command.get_envs() {
@@ -305,13 +295,11 @@ fn a3516c_all_profiles_keep_the_renderer_choice() {
     let config = s.root.path().join("chosen-config");
     std::fs::create_dir_all(&config).unwrap();
     let config_text = config.to_str().unwrap();
-    // A3516f: each way a user chooses the classic renderer, from settings or from the shell.
     type Variable = Option<(&'static str, &'static str)>;
     let (flicker, alternate) = (
         Some(("CLAUDE_CODE_NO_FLICKER", "0")),
         Some(("CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN", "1")),
     );
-    // (settings `env`, shell)
     let classic: [(Variable, Variable); 5] = [
         (None, None),
         (flicker, None),
@@ -360,7 +348,6 @@ fn a3516c_all_profiles_keep_the_renderer_choice() {
                         .collect();
                     let settings = read(Path::new(Setup::after(&argv, "--settings").unwrap()));
                     assert!(settings.get("tui").is_none());
-                    // A3516f: only a user who did not pick another renderer and has no own value gets `1`.
                     let supplied = matches!(tui, Some("fullscreen") | None) && !overrides;
                     let flicker = command
                         .get_envs()
@@ -380,7 +367,6 @@ fn a3516c_all_profiles_keep_the_renderer_choice() {
                             name == "CLAUDE_CODE_NO_FLICKER" && supplied
                                 || settings["env"].get(name).is_none()
                         );
-                        // Neither a shell override nor its inherited configuration directory is removed or overwritten.
                         assert!(
                             !command
                                 .get_envs()

@@ -1,5 +1,3 @@
-//! U3566c: the Agent's finish count counts each direct `working` to `idle` or `done` turn end.
-
 use contracts::agent::StatusEvent;
 use contracts::{EventData, Kind};
 use serde_json::json;
@@ -43,7 +41,6 @@ async fn u3566c_finish_count_survives_attempts_and_reopen() {
     assert_eq!(first.last().unwrap().status.finished, "1");
     assert_eq!(f.finished(&id).await, "1");
 
-    // A repeat, a label-only change and a non-finish transition add nothing.
     f.hook(&id, "Stop").await;
     f.hook(&id, "PermissionRequest").await;
     assert_eq!(f.finished(&id).await, "1");

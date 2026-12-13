@@ -1,4 +1,3 @@
-//! T15/U2773c: Todo history and captured-Change saves through the real Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -88,7 +87,6 @@ async fn t15_list_and_rail_do_not_load_history() {
     }
     let second = client.request("todo.get", json!({"id": 2})).await.unwrap();
     assert_eq!(second["body"], "999");
-    // A broken history table makes any query to it fail; both list paths must still answer.
     let db = rusqlite::Connection::open(project.data_dir().join("project.db")).unwrap();
     db.execute_batch("ALTER TABLE changes RENAME TO unavailable_changes")
         .unwrap();
@@ -186,7 +184,6 @@ async fn u2773c_todo_stale_base_is_refused() {
         client.request("todo.get", json!({"id":1})).await.unwrap(),
         committed
     );
-    // A subsequent write is an event-stream barrier, so absence needs no timing guess.
     let marker = client
         .request("todo.create", json!({"title":"barrier"}))
         .await
@@ -328,7 +325,6 @@ async fn u2773c_matching_change_commits_once_in_its_original_project() {
                     .clone(),
             );
         }
-        // Equal ids and equal base sequences belong to separate Projects.
         for (index, client) in [&a, &b].into_iter().enumerate() {
             let mut params = fields.clone();
             params["id"] = json!(1);
@@ -341,9 +337,7 @@ async fn u2773c_matching_change_commits_once_in_its_original_project() {
             if method == "todo.setBlockers" {
                 expected["blocked"] = json!(true);
             }
-            // SH2: each committed Change moves the Revision.
             expected["revision"] = json!(2);
-            // T30: a committed Change moves `updated_at`.
             assert!(committed["updated_at"].as_i64() >= expected["updated_at"].as_i64());
             expected["updated_at"] = committed["updated_at"].clone();
             assert_eq!(committed, expected);

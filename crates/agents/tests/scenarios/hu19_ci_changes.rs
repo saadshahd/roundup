@@ -1,5 +1,3 @@
-//! HU19: a CI Agent's pushed branch shows in Changes (`scenarios/hum.md`).
-
 use std::path::Path;
 
 use agents::CiAgent;
@@ -47,7 +45,6 @@ async fn hu19_changes_diffs_a_ci_agents_branch_without_a_worktree() {
     git(project, &["fetch", "-q", "origin"]);
     git(project, &["remote", "set-head", "origin", "main"]);
 
-    // The runner's branch, pushed from a clone the Project never sees.
     let runner = tempfile::tempdir().unwrap();
     let url = origin.path().display().to_string();
     git(runner.path(), &["clone", "-q", &url, "."]);
@@ -69,7 +66,6 @@ async fn hu19_changes_diffs_a_ci_agents_branch_without_a_worktree() {
         ],
     );
     git(runner.path(), &["push", "-q", "origin", "hum/t1"]);
-    // Main moves on, so the merge base is not main's tip.
     std::fs::write(project.join("later.txt"), "l\n").unwrap();
     git(project, &["add", "-A"]);
     git(project, &["commit", "-q", "-m", "later"]);

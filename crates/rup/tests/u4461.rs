@@ -1,4 +1,3 @@
-//! U4461: explicit Remove all through the real Daemon.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -110,7 +109,6 @@ async fn u4461_remove_all_leaves_other_workstreams_untouched() {
         .cloned()
         .collect();
     let after = client.request("rail.tree", Value::Null).await.unwrap();
-    // Removing a sibling compacts order; identity, ownership and live processes stay.
     for original in expected {
         let found = after
             .as_array()

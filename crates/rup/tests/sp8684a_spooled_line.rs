@@ -1,4 +1,3 @@
-//! SP8684a: a spooled line holds the preview, never the response.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::indexing_slicing)]
 
 use std::io::Write;

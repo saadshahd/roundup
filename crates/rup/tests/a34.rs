@@ -1,4 +1,3 @@
-//! A34: coordinated Workstream removal against real rupd.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
 #![allow(dead_code)]
@@ -237,8 +236,6 @@ async fn a34_a_failed_pad_removal_changes_nothing_and_retries() {
     assert!(pads(&client).await.is_empty());
 }
 
-/// A34's storage failure observer uses real SQLite failure triggers and the public RPC lists.
-/// The trigger is repaired before retry, so no fault-injection switch enters the product.
 async fn failed_storage_removal(database: &str, trigger: &str) {
     use std::time::Duration;
     let project = start(&[]);
@@ -266,7 +263,6 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
         .await
         .unwrap();
     let files = project.data_dir().join("pads");
-    // Preserve the actual file, even when it differs from the mirrored database text.
     std::fs::write(files.join("a-earlier.md"), "external edit\n").unwrap();
     let listed = client.request("pad.list", Value::Null).await.unwrap();
     let file_before: Vec<_> = listed
@@ -336,7 +332,6 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
             .unwrap(),
         user_touches
     );
-    // A negative observation has no completion event to await: bound the no-event window.
     assert!(
         tokio::time::timeout(Duration::from_millis(100), client.next_event())
             .await
@@ -526,8 +521,6 @@ async fn failed_worktree_removal(failure: &str) {
         }
     }
     let condition = match failure {
-        // Inject before the first retention move so the early tree recheck restores
-        // ignored and external files together, rather than encountering a new path.
         "tree" => format!(
             "[ \"$1\" = worktree ] && [ \"$2\" = list ] && [ ! -e '{}' ]",
             changed.display()
@@ -884,10 +877,6 @@ async fn t15_workstream_removal_records_deleted_blockers() {
     assert_eq!(changes[2]["after"]["blockers"], json!([]));
 }
 
-// Rule 10: retired duplicate wrappers and their remaining proofs:
-// g9_removal_failure_renames_back_ignored_files → a34_a_branch_failure_after_directory_removal_restores_all_worktrees_and_retries.
-// g9_storage_failure_restores_all_moves → a34_a_last_step_failure_restores_worktrees_and_storage_and_retries.
-// g9_judgement_failure_preserves_original_files → a34_a_judgement_failure_leaves_every_store_and_worktree_untouched.
 #[tokio::test]
 async fn g9_workstream_removal_with_one_gb_ignored_file_finishes_under_one_second() {
     use std::io::Write;

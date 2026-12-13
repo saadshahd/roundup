@@ -1,4 +1,3 @@
-//! Starts, finds and reads the Doors and Workstreams a real Claude runs under.
 use crate::daemon::{self, aimock, rail_tree};
 
 use serde_json::{Value, json};
@@ -44,7 +43,6 @@ pub async fn workstream(client: &rpc::Client, name: &str) -> String {
         .to_owned()
 }
 
-/// The model requests with a user message holding `needle`.
 pub fn requests_holding(model: &aimock::Model, needle: &str) -> usize {
     model
         .journal()
@@ -53,7 +51,6 @@ pub fn requests_holding(model: &aimock::Model, needle: &str) -> usize {
         .count()
 }
 
-/// The text of each user message a model request carries, whole or in content blocks.
 pub fn user_texts(entry: &Value) -> Vec<String> {
     entry["body"]["messages"]
         .as_array()

@@ -1,4 +1,3 @@
-//! U3789a's bounded rename prerequisite, through the real Daemon, CLI and MCP.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

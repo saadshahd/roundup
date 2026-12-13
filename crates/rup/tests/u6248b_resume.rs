@@ -1,4 +1,3 @@
-//! U6248b: a scripted server error reaches a real Claude, and roundup resumes it.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -28,7 +27,6 @@ async fn u6248b_real_claude_resumes_after_a_server_error() {
         .as_str()
         .unwrap()
         .to_owned();
-    // The scripted 500 shows as a waiting state with its cause, never `error`.
     let waiting = project
         .next_named("the waiting status", &mut events, |data| match data {
             EventData::AgentStatus(s)
@@ -40,7 +38,6 @@ async fn u6248b_real_claude_resumes_after_a_server_error() {
         })
         .await;
     assert_eq!(waiting.status.kind, Kind::Blocked);
-    // The Daemon sends the resume Message, and the next turn clears the waiting state.
     project
         .next_named("the resume Message", &mut events, |data| match data {
             EventData::MessageSent(m) if m.to == id && m.body == agents::RESUME_BODY => Some(()),

@@ -53,6 +53,10 @@ impl Marks {
             .clone()
     }
 
+    pub(super) fn knows(&self, pid: u32, start: u64) -> bool {
+        self.seen.contains_key(&(pid, start))
+    }
+
     /// Forget processes that no longer run.
     pub(super) fn keep(&mut self, live: &HashSet<(u32, u64)>) {
         self.seen.retain(|key, _| live.contains(key));

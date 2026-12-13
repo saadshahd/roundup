@@ -18,7 +18,6 @@ fn overview_transcript(f: &Fixture, text: &str) -> std::path::PathBuf {
     path
 }
 
-/// RO2: the overview of a closed node arrives with `rail.changed`, not with the first tree.
 async fn with_overview(f: &Fixture, id: &str) -> RailNode {
     f.until(|tree| tree.iter().any(|n| n.id == id && n.overview().is_some()))
         .await

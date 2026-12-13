@@ -1,5 +1,3 @@
-//! HU17: a CI Agent's Terminal has no PTY and takes no input; the bytes appended to it reach
-//! readers as they came. No process runs.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use base64::Engine;

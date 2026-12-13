@@ -185,10 +185,6 @@ pub(crate) fn write_relay(db: &rusqlite::Connection, relay: &str) -> rusqlite::R
     Ok(())
 }
 
-#[cfg(test)]
-pub(crate) static OPENS: parking_lot::Mutex<std::collections::BTreeMap<PathBuf, usize>> =
-    parking_lot::Mutex::new(std::collections::BTreeMap::new());
-
 /// Run `work` on the blocking pool with its own connection to `path`, so a database that is busy
 /// stalls neither the async runtime nor a report of another Agent.
 pub(crate) async fn blocking<T: Send + 'static>(
@@ -196,10 +192,6 @@ pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce(&rusqlite::Connection) -> rusqlite::Result<T> + Send + 'static,
 ) -> rusqlite::Result<T> {
     tokio::task::spawn_blocking(move || {
-        #[cfg(test)]
-        {
-            *OPENS.lock().entry(path.clone()).or_default() += 1;
-        }
         let db = rusqlite::Connection::open(path)?;
         db.busy_timeout(std::time::Duration::from_secs(5))?;
         work(&db)

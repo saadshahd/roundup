@@ -9,7 +9,6 @@ use std::sync::Mutex;
 
 const SESSIONS: &str = "/home/m/.claude/sessions";
 
-/// Machine `m`: `Core`'s files and execs, a live Claude session, and a `socat` that may be away.
 struct Machine {
     core: Arc<Core>,
     away: Mutex<bool>,

@@ -1,6 +1,3 @@
-//! U7693a, U7693b: `agent.remoteMain` and `agent.fetchRemoteMain`
-//! (`scenarios/ui-changes-remote-moved.md`), against temporary repositories with an origin.
-
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -40,7 +37,6 @@ fn commit(dir: &Path, name: &str) {
     git(dir, &["commit", "-q", "-m", name]);
 }
 
-/// A bare origin and a repository that pushed `main` to it and fetched.
 struct Pair {
     root: tempfile::TempDir,
     origin: PathBuf,
@@ -57,7 +53,6 @@ impl Pair {
         Self::around(root, work)
     }
 
-    /// Give `work`, which holds a commit on `main`, a bare origin that has it.
     fn around(root: tempfile::TempDir, work: PathBuf) -> Self {
         let origin = root.path().join("origin");
         std::fs::create_dir_all(&origin).unwrap();
@@ -72,7 +67,6 @@ impl Pair {
         Self { root, origin, work }
     }
 
-    /// A commit pushed to the origin by someone else, after the clone.
     fn push_elsewhere(&self, name: &str) {
         let other = self.root.path().join(format!("other-{name}"));
         git(
@@ -88,7 +82,6 @@ impl Pair {
         git(&other, &["push", "-q", "origin", "main"]);
     }
 
-    /// Refs, index and config as a call leaves them.
     fn state(&self) -> String {
         [
             git(&self.work, &["for-each-ref"]),
@@ -143,8 +136,6 @@ fn u7693a_no_origin_or_no_origin_head_answers_none_and_runs_no_network_call() {
     );
 }
 
-/// A `git` first on `PATH` that records `GIT_TERMINAL_PROMPT`, `GIT_SSH_COMMAND` and its
-/// arguments, and sleeps on `ls-remote` and `fetch`.
 struct Wrapper {
     dir: tempfile::TempDir,
 }
@@ -185,10 +176,8 @@ impl Wrapper {
     }
 }
 
-/// A project with an origin on `main` and one Agent in its own Worktree.
 async fn agent_fixture(runner: Git) -> (Fixture, String, PathBuf, Pair) {
     let f = Fixture::in_git_project("sleep 30", runner);
-    // The Fixture's project is the pair's working repository.
     let project = f.dir.path().to_path_buf();
     git(&project, &["config", "user.name", "t"]);
     git(&project, &["config", "user.email", "t@t"]);
@@ -199,7 +188,6 @@ async fn agent_fixture(runner: Git) -> (Fixture, String, PathBuf, Pair) {
         .unwrap();
     let node = f.spawn(None, None).await.unwrap();
     let path = node.worktree().expect("a Worktree").path.into();
-    // The spawn's exec starts one remote refresh (G2d); let it end before a test moves the remote.
     tokio::time::sleep(Duration::from_millis(500)).await;
     (f, node.base.id, path, pair)
 }
@@ -312,7 +300,6 @@ fn paths(files: &Value) -> Vec<&str> {
 async fn u7693b_after_a_fetch_the_comparison_stops_listing_others_commits() {
     let (f, id, path, pair) = agent_fixture(Git::from_env()).await;
     pair.push_elsewhere("late.txt");
-    // The Agent's branch took the newer main by URL, so `origin/main` stayed behind.
     git(
         &path,
         &["fetch", "-q", &pair.origin.display().to_string(), "main"],
@@ -356,7 +343,6 @@ fn u7693b_both_calls_fail_with_their_cause_and_a_failed_fetch_changes_nothing() 
         );
     }
     assert_eq!(pair.state(), before);
-    // A remote that stays silent ends at the limit.
     git(
         &pair.work,
         &[
