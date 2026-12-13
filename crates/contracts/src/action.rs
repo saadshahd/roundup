@@ -1,5 +1,3 @@
-//! Named actions: the App's list of what a key can do, and a run of one by name (NA5–NA9).
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -13,8 +11,10 @@ pub enum ArgType {
     Choice,
 }
 
-/// One `key=value` argument of an action. `min` and `max` hold for an integer, `options` for a choice.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "One `key=value` argument of an action. `min` and `max` hold for an integer, `options` for a choice."
+)]
 pub struct ActionArg {
     pub key: String,
     #[serde(rename = "type")]
@@ -32,8 +32,10 @@ pub struct ActionArg {
     pub options: Option<Vec<String>>,
 }
 
-/// NA5: one row of `action.list`. `cause` says why an unavailable action cannot run now.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "NA5: one row of `action.list`. `cause` says why an unavailable action cannot run now."
+)]
 pub struct ActionRow {
     pub name: String,
     pub label: String,
@@ -43,32 +45,38 @@ pub struct ActionRow {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub cause: Option<String>,
-    /// UA1: `user` for an action an Extension declared; absent on the App's own rows.
+    #[schemars(
+        description = "UA1: `user` for an action an Extension declared; absent on the App's own rows."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub source: Option<String>,
-    /// HU61: the one-line summary of an Extension's `rup` command; absent on every other row.
+    #[schemars(
+        description = "HU61: the one-line summary of an Extension's `rup` command; absent on every other row."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub summary: Option<String>,
 }
 
-/// UA2, UA6: an Extension that failed to load or run; `cause` names the file, action or rule.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "UA2, UA6: an Extension that failed to load or run; `cause` names the file, action or rule."
+)]
 pub struct ExtensionProblem {
     pub extension: String,
     pub cause: String,
 }
 
-/// One `key=value` pair, in the order the caller gave it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "One `key=value` pair, in the order the caller gave it.")]
 pub struct ActionPair {
     pub key: String,
     pub value: String,
 }
 
-/// `action.run`: run the action `name` once with `args`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "`action.run`: run the action `name` once with `args`.")]
 pub struct RunParams {
     pub name: String,
     #[serde(default)]
@@ -82,8 +90,10 @@ pub enum RunStatus {
     Awaiting,
 }
 
-/// NA3: `done`, or `awaiting` when the action opened a confirm or a prompt for the user to finish.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "NA3: `done`, or `awaiting` when the action opened a confirm or a prompt for the user to finish."
+)]
 pub struct RunResult {
     pub status: RunStatus,
 }

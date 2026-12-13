@@ -12,10 +12,8 @@ export type Layout = {
   labels: Record<string, Point>;
 };
 
-/** What a graph asks of the layout beyond the Pad statechart's defaults: elk's own `layoutOptions`, laid over them; a move without a label size carries no label. */
 export type LayoutOptions = { elk?: Record<string, string> };
 
-/** Places each box (`[id, size]`), routes each move (under the default SPLINES a cubic spline's points, start then two controls per segment, then the end; under ORTHOGONAL a polyline's corners) and centres its label where it is clear of boxes and other lines; `moves` are `[key, from, to, label size]`. */
 export type LayoutGraph = (
   boxes: [string, Size][],
   moves: [string, string, string, Size?][],
@@ -23,7 +21,6 @@ export type LayoutGraph = (
   options?: LayoutOptions,
 ) => Promise<Layout>;
 
-/** The one layered layout the App draws graphs with (a Pad's statechart, the Changes readback's diagram): `elkjs`, requested when the first graph draws and never before. */
 export const loadLayout = async (load: () => Promise<{ default: typeof ELKClass }> = () => import("elkjs/lib/elk.bundled.js")): Promise<LayoutGraph> => {
   const { default: ELK } = await load();
   const elk = new ELK();

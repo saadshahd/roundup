@@ -20,16 +20,12 @@ const fail = (message: string): never => { throw new Error(message); };
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
-/** One rename surface with its rename open: the field, the name it shows, and what the surface has sent. */
 type Opened = {
   field: Field;
   current: string;
   sends: () => number;
-  /** The next send is refused. Absent where the surface sends nothing that can be refused. */
   refuse?: () => void;
-  /** Whether a click away cancels (the rest save, as today). */
   awayCancels: boolean;
-  /** Whether an emptied name commits as a send (a Project tab returns to its folder name). */
   emptySends: boolean;
 };
 
@@ -190,7 +186,6 @@ it.each(CASES(["acknowledged", "refused", "cancelled"]))("u8132b_only_an_acknowl
 
   if (how === "acknowledged") {
     await waitFor(() => expect(marked()).not.toBeNull());
-    // The highlight plays once: a remount of the same surface after it carries none.
     await new Promise(resolve => setTimeout(resolve, 30));
     cleanup();
     await open();
@@ -245,7 +240,6 @@ it("u8132c_a_closed_frame_fades_out_where_the_field_was", async () => {
 
 it("u8132d_a_renamed_pad_starts_one_layout_projection", async () => {
   const shelf = await openShelf([padOf("alpha", AGENT), padOf("notes", AGENT), padOf("omega", AGENT)]);
-  // The Daemon lists unpositioned Pads by name.
   shelf.app.handlers["pad.list"] = () => [...shelf.state.pads].sort((a, b) => a.name.localeCompare(b.name)).map(pad => ({ ...pad }));
   const projected: string[] = [];
 
@@ -267,11 +261,9 @@ it("u8132d_a_renamed_pad_starts_one_layout_projection", async () => {
     await new Promise(resolve => setTimeout(resolve, 30));
   };
 
-  // Its place stays: no projection.
   await rename("notes", "nova");
   expect(projected).toEqual([]);
 
-  // Its place changes: every row is projected once.
   await rename("nova", "zulu");
   expect(new Set(projected).size).toBe(3);
   expect(projected).toHaveLength(3);
@@ -309,7 +301,6 @@ it("u8132f_two_renames_within_560ms_each_run_their_own_highlight", async () => {
     flush();
     expect(document.querySelectorAll("[data-renamed]")).toHaveLength(2);
 
-    // A second acknowledged rename of the same object restarts its one layer; a remount inside the window carries none.
     vi.advanceTimersByTime(300);
     const layer = document.querySelector("[data-renamed]");
     markRenamed("one");

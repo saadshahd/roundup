@@ -10,7 +10,6 @@ type Mention = { value: string; label: string };
 
 const Suggestions = createContext<{ field: () => HTMLElement | undefined; setField: (element: HTMLElement) => void; highlighted: () => string | null; select: (value: string) => void }>();
 
-/** A textarea suggestion list: ui-sdk's Command owns keyboard navigation, activation and the input's active descendant. */
 const Root = (props: {
   items: readonly Mention[];
   highlightedValue: string | null;
@@ -24,10 +23,8 @@ const Root = (props: {
   const [field, setField] = createSignal<HTMLElement>();
   const control = createFloatingControl({ get open() { return props.items.length > 0; }, onOpenChange: details => { if (!details.open) props.onDismiss(); } }, element);
 
-  // A press or focus landing on the textarea itself is editing, not leaving the list.
   const withinField = (event: Event | undefined) => event?.target instanceof Node && field()?.contains(event.target) === true;
 
-  // Pointer movement keeps the controlled keyboard choice; clicks still activate through onAction.
   return <Command ref={setElement} value={props.highlightedValue} query={props.inputValue} filter={false} loop onAction={props.onSelect}
     onValueChange={(value, details) => { if (details.reason === "item-hover") details.cancel(); else props.onHighlightChange(value); }}>
     <Popover open={control.open()} onOpenChange={(open, details) => { if (open || !(details.reason === "outside-press" || details.reason === "focus-out") || !withinField(details.event)) control.change({ open }); }}>
@@ -40,7 +37,6 @@ const Field = (props: Omit<JSX.TextareaHTMLAttributes<HTMLTextAreaElement>, "onK
   const mentions = useContext(Suggestions);
   const rest = omit(props, "open", "onKey", "class", "ref");
 
-  // ui-sdk's input is single-line; mentions keep the textarea's multiline textbox role, which supports active-descendant list navigation.
   return <CommandInput render={attributes => {
     const input = omit(attributes, "type", "role", "aria-expanded", "aria-controls", "onKeyDown", "ref");
 
@@ -56,14 +52,12 @@ const Field = (props: Omit<JSX.TextareaHTMLAttributes<HTMLTextAreaElement>, "onK
         return;
       }
 
-      // The list handles its keys; the Ask bar handles submission and the second Escape.
       if (!props.open || event.key === "Escape") props.onKey(event);
       else attributes.onKeyDown?.(event);
     }} />;
   }} />;
 };
 
-/** `wide` sets the list as wide as its field, for rows that carry a description. */
 const List = (props: { label: string; items: readonly Mention[]; row: (item: Mention) => JSX.Element; wide?: boolean; side?: "top" | "bottom" }) => {
   const mentions = useContext(Suggestions);
 

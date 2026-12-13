@@ -2,11 +2,9 @@
 
 import type * as Actor from "../Actor";
 import type * as pad$PadNeedKind from "./PadNeedKind";
-/**  PA1: why an Agent points the user at a Pad. */
 export type PadNeed = {
 	kind: pad$PadNeedKind.PadNeedKind,
 	why: string,
 	by: Actor.Actor,
-	/**  Wall clock of the call, in milliseconds. */
 	at: number,
 };

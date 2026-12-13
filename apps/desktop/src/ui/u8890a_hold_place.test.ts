@@ -7,7 +7,6 @@ const ROW = 20;
 
 const tick = () => new Promise(resolve => setTimeout(resolve));
 
-/** Rows stack from the list's top at their `data-h` pixels each, shifted by `scrollTop`; the list's own box starts at 0 and is 100 tall. */
 const mount = (count: number, scrollTop: number) => {
   const list = document.createElement("div");
   const rows = () => [...list.querySelectorAll<HTMLElement>(":scope > div")];
@@ -42,7 +41,6 @@ const mount = (count: number, scrollTop: number) => {
 };
 
 it("u8890a_hold_place_keeps_first_visible_row_offset", async () => {
-  // At scrollTop 50 the first visible row is the third, 10 px above the list's top.
   const inserted = mount(5, 50);
   const read = inserted.at(2);
 

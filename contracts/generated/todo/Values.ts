@@ -3,20 +3,14 @@
 import type * as Actor from "../Actor";
 import type * as todo$Handling from "./Handling";
 import type * as todo$Priority from "./Priority";
-/**  The values a Todo's history follows; list and Rail replies never carry these changes. */
 export type Values = {
 	title: string,
 	body: string,
 	done: boolean,
 	blockers: number[],
-	/**  A change recorded before owners existed reads `None`. */
 	owner: Actor.Actor | null,
-	/**  U4698c: unset is no priority. */
 	priority: todo$Priority.Priority | null,
-	/**  T9432a. */
 	metric?: string,
-	/**  T9432a. */
 	kill_on?: string,
-	/**  T9430a: a change recorded before handling reads `None`. */
 	handling?: todo$Handling.Handling | null,
 };

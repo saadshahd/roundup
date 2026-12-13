@@ -7,23 +7,19 @@ import { u492Fixture } from "./u492Fixture";
 
 const duration = 5000;
 
-// A leaving card keeps one fallback timer until its exit settles.
 const exitWindow = 1000;
 
 const toastSelector = '[data-slot="toast"]';
 
 const announcer = '[data-ui-sdk-announcer=""]';
 
-// The region is a manual popover jsdom never opens, so role queries skip it.
 const region = () => document.querySelector<HTMLElement>('[data-slot="toast-region"]')!;
 
-// The library clears a card's first-frame style a timer after the next animation frame.
 const frame = async () => {
   await vi.advanceTimersToNextFrame();
   await vi.advanceTimersByTimeAsync(1);
 };
 
-// jsdom lacks the animation and top-layer APIs the library calls; a leaving card runs one transition that never ends by itself.
 beforeAll(() => {
   const exit = { finished: new Promise(() => undefined) };
 
@@ -48,7 +44,6 @@ describe.each([["Solid", sourceToast], ["JS", compiledToast]] as const)("u492_%s
   function mount() {
     vi.useFakeTimers();
     const dismissed = vi.fn();
-    // Call through to the real observer; detect installation after disposal.
     const observe = vi.spyOn(MutationObserver.prototype, "observe");
     const disconnect = vi.spyOn(MutationObserver.prototype, "disconnect");
     const toaster = library.createToaster<string>({ duration });
@@ -66,7 +61,6 @@ describe.each([["Solid", sourceToast], ["JS", compiledToast]] as const)("u492_%s
     await vi.advanceTimersByTimeAsync(exitWindow);
     expect(document.querySelector(toastSelector)).toBeNull();
     expect(vi.getTimerCount()).toBe(0);
-    // Observation window: disposed/empty actors must never publish or observe later.
     await vi.advanceTimersByTimeAsync(duration * 2);
     expect(probe.dismissed).toHaveBeenCalledTimes(calls);
     expect(probe.observe).toHaveBeenCalledTimes(observations);
@@ -128,7 +122,6 @@ describe.each([["Solid", sourceToast], ["JS", compiledToast]] as const)("u492_%s
     await vi.advanceTimersByTimeAsync(duration - 1);
     expect(card.hasAttribute("data-ending-style")).toBe(false);
     expect(probe.dismissed).not.toHaveBeenCalled();
-    // Expiry must dispatch at the deadline, before the next animation frame.
     await vi.advanceTimersByTimeAsync(1);
     expect(probe.dismissed).toHaveBeenLastCalledWith("timeout");
     expect(probe.toaster.toasts()).toHaveLength(0);
@@ -145,7 +138,6 @@ describe.each([["Solid", sourceToast], ["JS", compiledToast]] as const)("u492_%s
     await vi.advanceTimersByTimeAsync(duration * 2);
     expect(probe.toaster.toasts()).toHaveLength(1);
     expect(probe.dismissed).not.toHaveBeenCalled();
-    // Restart policy belongs to #2003. The existing API can reset the full duration.
     probe.toaster.update(id, { duration });
     await vi.advanceTimersByTimeAsync(0);
     await vi.advanceTimersByTimeAsync(duration - 1);
@@ -167,7 +159,6 @@ describe.each([["Solid", sourceToast], ["JS", compiledToast]] as const)("u492_%s
       const card = document.querySelector<HTMLElement>(toastSelector)!;
       expect(region().contains(card)).toBe(true);
       expect(document.getElementById(card.getAttribute("aria-labelledby")!)?.textContent).toBe(title);
-      // The shared live region speaks each card once, without making the visible stack live.
       await vi.advanceTimersByTimeAsync(duration);
       expect(region().getAttribute("aria-live")).toBeNull();
       expect(document.querySelector(announcer)?.textContent).toContain(title);

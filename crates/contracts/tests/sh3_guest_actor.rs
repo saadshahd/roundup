@@ -1,4 +1,3 @@
-//! SH3: a Guest Actor round-trips every Pad, Todo and Message record.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use contracts::message::{Message, MessageKind, MessageStatus};

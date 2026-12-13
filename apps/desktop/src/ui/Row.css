@@ -1,4 +1,3 @@
-/* The paint layer preserves the row's hit area, columns and tree connections. */
 .row-wash {
   position: relative;
   isolation: isolate;
@@ -34,7 +33,6 @@
 
 .row-wash[data-todo-drop] { --row-wash: var(--hover); }
 
-/* U6399a: a row that only opens and closes (a fold, a group head) is never selected or active. Hover and keyboard focus (`:focus-visible`, never a click's `:focus`) show the hover tint; the app draws no control ring (U4382a). A requested group (U4457) keeps its state. */
 .row-wash-inert:focus:not([data-requested="true"]) {
   --row-wash: var(--transparent);
 }
@@ -43,7 +41,6 @@
   --row-wash: var(--hover);
 }
 
-/* U5147d: the Drawer's rows sit 16 px inside the panel, so their wash fills the row box. */
 .shelf-row.row-wash:not([data-dnd-dragging])::after,
 .shelf-group-control.row-wash:not([data-dnd-dragging])::after {
   inset: 0;

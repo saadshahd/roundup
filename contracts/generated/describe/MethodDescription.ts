@@ -5,7 +5,6 @@ export type MethodDescription = {
 	name: string,
 	summary: string,
 	description: string,
-	/**  JSON Schema documents. */
 	params: unknown,
 	result: unknown,
 	example: describe$MethodExample.MethodExample,

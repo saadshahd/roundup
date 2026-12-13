@@ -5,11 +5,8 @@ import type * as project$ProjectModels from "./ProjectModels";
 import type * as project$Worktrees from "./Worktrees";
 export type ProjectSettings = {
 	worktrees: project$Worktrees.Worktrees,
-	/**  A36: the Model and Effort the user set per Role, and the Models a Door may start a child on. */
 	models: project$ProjectModels.ProjectModels,
 	mcp: project$Mcp.Mcp,
-	/**  A3195: the most Workstreams that run at once; `None` is no cap. */
 	workstreamCap: number | null,
-	/**  MC30: the Machine the folder is on; `None` is this Mac. */
 	machine: string | null,
 };

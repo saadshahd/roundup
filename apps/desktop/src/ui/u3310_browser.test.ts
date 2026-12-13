@@ -8,7 +8,6 @@ const action = async (...args: string[]) => {
   const commit = await read<number>(`Number(document.querySelector('[data-fixture=switch]').dataset.commit)`);
 
   await browser(...args);
-  // u3310Fixture acknowledges document input after the library handles it.
   await wait(`Number(document.querySelector('[data-fixture=switch]').dataset.commit) > ${commit}`);
 };
 

@@ -5,7 +5,6 @@ import type * as agent$ContextParent from "./ContextParent";
 import type * as agent$ContextPeer from "./ContextPeer";
 import type * as agent$ContextSelf from "./ContextSelf";
 import type * as agent$ContextTodo from "./ContextTodo";
-/**  What `agent.context` returns (E2). */
 export type Context = {
 	self: agent$ContextSelf.ContextSelf,
 	parent: agent$ContextParent.ContextParent | null,

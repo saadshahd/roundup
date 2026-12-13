@@ -4,10 +4,6 @@ import type * as Actor from "../Actor";
 import type * as message$MessageKind from "./MessageKind";
 import type * as message$MessageStatus from "./MessageStatus";
 import type * as message$Reason from "./Reason";
-/**
- *  A typed envelope between Actors. `reply_to` names the Message this answers, if any; `reason`
- *  names a drop cause or explicit repeat delivery outcome.
- */
 export type Message = {
 	id: number,
 	from: Actor.Actor,
@@ -17,7 +13,6 @@ export type Message = {
 	replyTo: number | null,
 	status: message$MessageStatus.MessageStatus,
 	reason: message$Reason.Reason | null,
-	/**  U6260a: why a `pending` Message waits for its receiver's inbox; a waiting state, never a failure. */
 	waiting?: string | null,
 	at: number,
 };

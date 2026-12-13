@@ -10,11 +10,9 @@ import "./Splitter.css";
 
 const group = withOptions(resizable);
 
-/** The group ends a drag it still holds when its handle is torn down or disabled, with no pointer event: nobody released that drag, so nothing reaches the side. */
 const unreleased = (details: { reason: string; event?: unknown }) =>
   details.reason === "drag" && !details.event;
 
-/** The width a key jumps `side` to, or undefined for a key that does not jump. */
 const edgeJump = (side: Side, key: string, maximum: number): number | undefined => {
   switch (key) {
     case "Enter": return side.fallback;
@@ -24,12 +22,10 @@ const edgeJump = (side: Side, key: string, maximum: number): number | undefined 
   }
 };
 
-/** Z3742b: an arrow moves the edge 16 px, with Shift 64 px. */
 const STEP = 16;
 
 const LARGE_STEP = 64;
 
-/** U6228: only a jump, a double-click or a drag collapses an open side, so an arrow that would end under the minimum stops at it. */
 const stopAtMinimum = (side: Side, event: KeyboardEvent, now: number): number | undefined => {
   const shrinking = side.direction === 1 ? "ArrowLeft" : "ArrowRight";
 
@@ -38,7 +34,6 @@ const stopAtMinimum = (side: Side, event: KeyboardEvent, now: number): number | 
   return Math.max(side.min, now - (event.shiftKey ? LARGE_STEP : STEP));
 };
 
-/** U6228: a side that collapses reads any width under its minimum as its collapsed width. */
 const boundsOf = (side: Side, maximum: number, percent: (px: number) => number) => {
   const minSize = percent(side.min);
   const maxSize = percent(maximum);
@@ -47,7 +42,6 @@ const boundsOf = (side: Side, maximum: number, percent: (px: number) => number) 
   return collapsedAt === undefined ? { minSize, maxSize } : { minSize, maxSize, collapsible: true, collapsedSize: percent(collapsedAt) };
 };
 
-/** Reports the layout root's width and the width of the panel the edge does not belong to, now and whenever either resizes. Returns what stops it. */
 const observeLayout = (root: HTMLElement, opposite: () => "shelf" | "rail", onMeasure: (width: number, opposite: number) => void) => {
   const measure = () => {
     const panel = root.querySelector<HTMLElement>(`[data-layout-panel="${opposite()}"]`);
@@ -65,7 +59,6 @@ const observeLayout = (root: HTMLElement, opposite: () => "shelf" | "rail", onMe
   return () => observer.disconnect();
 };
 
-/** Until the press ends: `end` on release, `cancel` on a cancelled pointer, a blurred window or Escape. Returns what removes every listener. */
 const listenToPress = (end: () => void, cancel: () => void) => {
   const removers = [
     makeEventListener(window, "pointerup", end, true),
@@ -85,7 +78,6 @@ const listenToPress = (end: () => void, cancel: () => void) => {
   };
 };
 
-/** Z3742b: a pixel and grid adapter over ui-sdk's resizable. The group sees two hidden panels that stand for the region and the rest of the window, with the edge between them as its handle; the group owns drags, arrow steps and bounds, in percent of the window's width. This adapter owns the pixel units, the host measurement, reset, Home and End, and cancellation. */
 export function Splitter(props: {
   side: Side;
   class?: string;
@@ -122,7 +114,6 @@ export function Splitter(props: {
     largeStep: percent(LARGE_STEP),
     disabled: props.disabled === true || props.hidden === true || aborting(),
     onLayoutChange: (next, details) => {
-      // The group refits its bounds when the window's width changes; the owner's width already follows it.
       if (details.reason === "resize") {
         details.cancel();
 
@@ -148,7 +139,6 @@ export function Splitter(props: {
     primitive.api.resize(`${id}-side`, percent(px));
   };
 
-  // The group's own Home and End move the panel before the handle and Enter and a double-click collapse it; the edge's jump is the side's own width.
   const keyDown = (event: KeyboardEvent) => {
     const jump = edgeJump(props.side, event.key, maximum()) ?? stopAtMinimum(props.side, event, pixels());
 
@@ -163,7 +153,6 @@ export function Splitter(props: {
     resize(props.side.fallback);
   };
 
-  // The group ends a drag on pointercancel by committing it and has no way to abandon one: the width goes back first, so ending commits nothing, and a disabled group ends its drag.
   const abandon = (origin: number, pointerId: number) => {
     setPixels(origin);
     props.side.preview(origin);
@@ -176,11 +165,9 @@ export function Splitter(props: {
       edge.releasePointerCapture(pointerId);
   };
 
-  // The Terminal refits once the hold ends, so the hold is the pointer's, not the group's moment-to-moment state.
   const press = (event: PointerEvent) => {
     if (event.button !== 0 || props.disabled || props.hidden) return;
 
-    // A press takes the edge's focus, as a press on any focusable control does: Escape then reaches the edge's cancel before an App key bound to wherever focus was.
     edge.focus({ preventScroll: true });
     endHold?.();
 
@@ -216,7 +203,6 @@ export function Splitter(props: {
       },
     );
 
-    // Capture on the edge itself, so the hold is in place before the group's own press handling at the document.
     // listener-owner: onSettled refuses onCleanup, so the cleanup it returns removes this.
     edge.addEventListener("pointerdown", press, true);
 
@@ -227,7 +213,6 @@ export function Splitter(props: {
     };
   });
 
-  // The group takes the panels' combined width as the span the edge moves across, so each is half the window wide.
   const panel = (name: "side" | "rest") =>
     usePart(
       primitive,

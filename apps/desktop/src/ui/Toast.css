@@ -1,4 +1,3 @@
-/* U3792: Notification Stack's folded pile, after AffectUI's MIT CSS (https://www.affectui.com/components/notification-stack). The library sets --toast-index, --toast-offset, --toast-height and the region's --toast-front-height: folded, each card behind the newest is smaller and one gap lower (U7192: the stack hangs from the top edge); fanned out, each rests at its own offset. The region's height covers the gaps, so the pointer stays in the stack between cards. */
 .app-toasts {
   position: fixed;
   inset: calc(var(--header-height) + var(--toast-top, var(--length-zero)) + var(--space-3)) var(--space-3) auto auto;
@@ -7,7 +6,6 @@
   height: var(--toast-front-height);
   margin: 0;
   color: var(--text);
-  /* The Overlay takes no pointer itself and the stack inherits that; the region owns its pointer, so the hover between cards fans the stack out. */
   pointer-events: auto;
 }
 
@@ -22,7 +20,6 @@
   inset: 0 0 auto;
   z-index: 0;
   display: block;
-  /* The library gives its card a gap; the card is one block, so the gap would be space no Token names (D2). */
   gap: 0;
   height: var(--toast-height);
   padding: 0;
@@ -39,7 +36,6 @@
   transition: translate var(--duration-toast-in) var(--easing-out), scale var(--duration-toast-in) var(--easing-out), opacity var(--duration-toast-in) var(--easing-out);
 }
 
-/* The newest card sits over the folded ones behind it. */
 .app-toast[data-front] {
   z-index: 1;
 }
@@ -49,7 +45,6 @@
   --scale: 1;
 }
 
-/* Folded, every card is clipped to the newest one's height. */
 .app-toast:not([data-front], [data-expanded]) {
   height: var(--toast-front-height);
 }
@@ -58,7 +53,6 @@
   transition: none;
 }
 
-/* The card itself is not clipped; its content and bar clip inside this inner box. */
 .app-toast-clip {
   position: relative;
   overflow: hidden;
@@ -68,19 +62,16 @@
   border-radius: var(--radius-control);
 }
 
-/* AF5: Report… sits on the heading row at the trailing edge, inside the card's inset. */
 .app-toast-report {
   flex-shrink: 0;
   margin-inline-end: var(--space-3);
   font-size: var(--text-small);
 }
 
-/* Folded cards show only their opaque edges, so deeper content cannot paint over a nearer edge. */
 .app-toast:not([data-front], [data-expanded]) * {
   visibility: hidden;
 }
 
-/* U3793, U7192: a card enters from, and a leaving card fades and moves to, one gap toward the top edge. */
 .app-toast[data-starting-style],
 .app-toast[data-ending-style] {
   translate: var(--toast-swipe-x, var(--length-zero)) calc(var(--y) - var(--space-2));
@@ -122,7 +113,6 @@
   border-radius: var(--radius-control);
 }
 
-/* A card holding its own body (a failure) sits in the notice card's inset and height, with the bar along an empty bottom edge. */
 .app-toast-body {
   flex: 1;
   min-width: 0;
@@ -186,14 +176,12 @@
   background-color: var(--selected);
 }
 
-/* U3793: the cards switch at once; the bar keeps draining, the only sight of the time left. */
 @media (prefers-reduced-motion: reduce) {
  .app-toast[data-slot="toast"] {
     transition: none;
   }
 }
 
-/* An error names its cause and its fix: both wrap rather than cut. */
 .app-toast[data-type="error"] [data-slot="toast-title"],
 .app-toast[data-type="error"] [data-slot="toast-description"] {
   overflow: visible;
@@ -202,7 +190,6 @@
   overflow-wrap: anywhere;
 }
 
-/* U7283c: ui-sdk spaces the stack's list by two of its own steps; the App's gap is one Token step. */
 :where([data-slot="toast-list"]) {
   gap: var(--space-2);
 }

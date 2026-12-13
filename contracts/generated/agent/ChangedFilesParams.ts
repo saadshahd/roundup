@@ -2,10 +2,8 @@
 
 import type * as agent$CompareTarget from "./CompareTarget";
 import type * as agent$OwnedGroupKey from "./OwnedGroupKey";
-/**  The Agent's changed-file list: the remote's main against its Worktree's `to` (U7672a). */
 export type ChangedFilesParams = {
 	id: string,
 	to?: agent$CompareTarget.CompareTarget,
-	/**  U7955a: read the checkout of this owned group instead of the Worktree (see `CompareFileParams`). */
 	group?: agent$OwnedGroupKey.OwnedGroupKey,
 };

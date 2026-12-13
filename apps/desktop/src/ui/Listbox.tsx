@@ -1,7 +1,6 @@
 import { Listbox as UiListbox, ListboxItem as UiListboxItem } from "@ui-sdk/solid/listbox";
 import type { JSX } from "@solidjs/web";
 
-/** An always-visible one-of-many list over ui-sdk's Listbox; the caller owns the value. */
 export const Listbox = (props: {
   class?: string;
   label: string;

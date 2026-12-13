@@ -3,9 +3,6 @@ import { durationMs, easingOutCurve } from "./reorderMotion";
 
 const tag = "data-layout";
 
-/**
- * A row whose place changes slides there (U8132d): the final order is committed once by `update`, and Motion projects the rows from where they were drawn over `--duration-layout` (M5). Reduced motion lands at once, fading the moved row over `--duration-reduced` (M10). The row's own children, its highlight among them, ride with it.
- */
 export const slideRow = async (options: { scope: Element; rows: string; moved: () => Element | null | undefined; update: () => Promise<void>; reduced: boolean; engine?: FoldEngine }) => {
   const { scope, rows, update, reduced, engine = motion } = options;
   const root = scope.ownerDocument.documentElement;
