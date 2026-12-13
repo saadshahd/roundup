@@ -3,6 +3,15 @@ use super::*;
 impl Rail {
     /// U7946b: Rail id to the cause of its first prompt's delivery, for each one that did not land.
     pub(crate) fn undelivered_prompts(&self) -> Result<Vec<(String, String)>, StoreError> {
+        let rev = self.undelivered_rev.load(Ordering::Acquire);
+        if let Some((at, rows)) = &*self.undelivered_cache.borrow()
+            && *at == rev
+        {
+            return Ok(rows.clone());
+        }
+        #[cfg(test)]
+        self.undelivered_queries
+            .set(self.undelivered_queries.get() + 1);
         let mut query = self.db.prepare(
             "SELECT r.agent,d.cause FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
              WHERE d.state IN ('refused','uncertain') AND d.cause IS NOT NULL
@@ -14,6 +23,7 @@ impl Rail {
                 Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             })?
             .collect::<Result<Vec<_>, _>>()?;
+        *self.undelivered_cache.borrow_mut() = Some((rev, rows.clone()));
         Ok(rows)
     }
 

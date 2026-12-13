@@ -410,3 +410,67 @@ fn oc8734a_a_write_moves_the_revision_and_a_read_does_not() {
     rail.tree().unwrap();
     assert_eq!(rail.revision().unwrap(), written);
 }
+
+fn agent_with_order(rail: &mut Rail, name: &str) -> (crate::AgentId, String) {
+    use contracts::agent::{Order, RailVisibility, SpawnRole};
+    let node = rail
+        .insert_agent(super::NewAgent {
+            name,
+            parent: None,
+            work: Some(&Order::work("go")),
+            start_attribution: None,
+            visibility: RailVisibility::Shown,
+            spawn_prompt: None,
+            spawner: None,
+            role: Some(SpawnRole::Job),
+            engine: Some("agy"),
+            model: None,
+            effort: None,
+            mode_prompt: None,
+            pin: None,
+            machine: None,
+        })
+        .unwrap();
+    let agent = super::agent_id(&node.base.id).unwrap();
+    let revision = rail.order_revision(agent).unwrap().unwrap();
+    (agent, revision)
+}
+
+#[test]
+fn ms1_a_second_rail_tree_does_not_rerun_undelivered_prompts() {
+    let (_dir, mut rail) = rail();
+    let (agent, revision) = agent_with_order(&mut rail, "refused");
+    let attempt = rail.allocate_attempt(agent).unwrap();
+    for n in 0..5000 {
+        let delivery = rail
+            .prepare_instruction(&revision, &attempt, &format!("p{n}"), false)
+            .unwrap();
+        rail.instruction_state(&delivery, contracts::agent::InstructionState::Submitted)
+            .unwrap();
+    }
+    let delivery = rail
+        .prepare_instruction(&revision, &attempt, "last", false)
+        .unwrap();
+    rail.refuse_instruction(&delivery, "no inbox").unwrap();
+    let first = rail.undelivered_prompts().unwrap();
+    let second = rail.undelivered_prompts().unwrap();
+    assert_eq!(first, vec![(agent.to_string(), "no inbox".to_owned())]);
+    assert_eq!(first, second);
+    assert_eq!(rail.undelivered_queries.get(), 1);
+}
+
+#[test]
+fn ms1_prepare_instruction_drops_the_superseded_refused_prompt() {
+    let (_dir, mut rail) = rail();
+    let (agent, revision) = agent_with_order(&mut rail, "superseded");
+    let attempt = rail.allocate_attempt(agent).unwrap();
+    let delivery = rail
+        .prepare_instruction(&revision, &attempt, "first", true)
+        .unwrap();
+    rail.refuse_instruction(&delivery, "no inbox").unwrap();
+    assert_eq!(rail.undelivered_prompts().unwrap().len(), 1);
+    rail.prepare_instruction(&revision, &attempt, "second", false)
+        .unwrap();
+    assert!(rail.undelivered_prompts().unwrap().is_empty());
+    assert_eq!(rail.undelivered_queries.get(), 2);
+}

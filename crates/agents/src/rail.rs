@@ -45,6 +45,10 @@ pub struct Rail {
     db: Connection,
     tree_capacity: std::cell::Cell<usize>,
     undelivered_rev: Arc<AtomicU64>,
+    /// MS1: `undelivered_prompts` as last read, with the `undelivered_rev` it was read at.
+    undelivered_cache: std::cell::RefCell<Option<(u64, Vec<(String, String)>)>>,
+    #[cfg(test)]
+    undelivered_queries: std::cell::Cell<usize>,
     /// A8666b: whether each number a Card ask names has finished, as last read; empty until the first read.
     reads: std::collections::BTreeMap<u32, bool>,
     /// A8666b: woken when a row's Card ask list changes, for the Daemon's one timer to read at once.
@@ -80,6 +84,9 @@ impl Rail {
             db,
             tree_capacity: Default::default(),
             undelivered_rev: Arc::new(AtomicU64::new(0)),
+            undelivered_cache: Default::default(),
+            #[cfg(test)]
+            undelivered_queries: Default::default(),
             reads: Default::default(),
             card_changed: Default::default(),
         })
@@ -347,6 +354,8 @@ impl Rail {
             "INSERT INTO instruction_deliveries(revision,attempt,text,state,first) VALUES(?,?,?,'prepared',?)",
             params![revision, attempt, text, first],
         )?;
+        // A newer delivery supersedes the Agent's older refused rows in `undelivered_prompts`.
+        self.undelivered_rev.fetch_add(1, Ordering::Release);
         Ok(self.db.last_insert_rowid().to_string())
     }
 
