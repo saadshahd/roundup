@@ -172,8 +172,9 @@ async fn x14_lag_recovers_only_the_affected_terminal() {
     terminals.write(&other.id, b"\n").await.unwrap();
     let (printed, _) = until_exit(&mut other).await;
     assert!(printed.contains("b050"), "{printed:?}");
+    let mut tick = tokio::time::interval(std::time::Duration::from_millis(10));
     while terminals.list().await.iter().any(|t| t.running) {
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        tick.tick().await;
     }
 
     let Some(Output::Gap { from, to }) = slow.output.next().await else {
