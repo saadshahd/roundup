@@ -1,9 +1,9 @@
 import { applied } from "./pending";
 import { RpcError, type AppSeam } from "./seam";
 import type { RailMoved } from "@contracts/agent/RailMoved";
-import { copy } from "./copy";
+import { copy } from "../rail/copy";
 
-export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: { from: string; to: string }): Promise<RailMoved> => {
+export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: { item: string; from: string; to: string }): Promise<RailMoved> => {
   const bundle = await from.rpc("rail.moveToProject", { id });
   const sessions = new Set<string>();
 
@@ -32,7 +32,7 @@ export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: 
 
       await to.rpc("rail.remove", whole ? { id: root, scope: "all" } : { id: root });
     } catch {
-      throw new RpcError(-32602, copy.movedTwice(names.from, names.to));
+      throw new RpcError(-32602, copy.movedTwice(names.item, names.from, names.to));
     }
 
     throw error;
