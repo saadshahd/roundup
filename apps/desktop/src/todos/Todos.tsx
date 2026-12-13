@@ -134,8 +134,6 @@ export const Todos = () => {
 
   const dependency = createDependencyGroups({
     project: connected, key: () => connected.rail.selected() ?? "overview",
-    keys: () => new Set(["overview", ...connected.rail.nodes.map(node => node.id)]),
-    ids: () => new Set(todos.all().map(todo => todo.id)),
     loaded: () => todos.isLoaded() && active(),
     rows: dependencyRows,
     reduced: connected.reducedMotion,

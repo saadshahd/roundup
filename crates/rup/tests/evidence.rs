@@ -443,6 +443,85 @@ call(3,'message.send',{'to':'you','kind':'note','body':'old-attempt-refused'})
 }
 
 #[tokio::test]
+async fn scl9919b_a_resumed_job_files_its_report() {
+    let mut e = Evidence::start().await;
+    let agent = e.report["author"]["id"].clone();
+    let script = r#"
+import json,os,socket,sys,time
+s=socket.socket(socket.AF_UNIX);s.settimeout(10);s.connect(os.environ['RUPD_SOCKET']);f=s.makefile('rb')
+def call(id,method,p):
+ s.sendall((json.dumps({'jsonrpc':'2.0','id':id,'method':method,'params':p})+'\n').encode());return json.loads(f.readline())
+agent=os.environ['ROUNDUP_AGENT']
+call(1,'daemon.identify',{'actor':{'kind':'agent','id':agent,'parent':None}})
+project=sys.argv[1]
+latest=None
+for n in range(400):
+ r=call(2,'agent.instructions',{'project':project,'id':agent})
+ ds=[d for d in r.get('result',{}).get('deliveries',[]) if d['attempt']!='1']
+ if ds and ds[-1]['state']=='submitted':
+  latest=ds[-1];break
+ last=r
+ time.sleep(0.05)
+if latest is None:
+ open(sys.argv[2],'w').write(json.dumps(last))
+else:
+ req={'project':project,'id':agent,'key':'report-'+latest['id'],'delivery':latest['id'],'result':'done','next':'','state':'reported','target':{'id':'t','revision':'1'},'check':{'kind':'unsupported','source':'resumed'}}
+ r=call(3,'message.report',req)
+ open(sys.argv[2],'w').write(json.dumps(r))
+call(4,'message.send',{'to':'you','kind':'note','body':'resumed-report-filed'})
+"#;
+    let child = json!([
+        "python3",
+        "-c",
+        script,
+        e.project.dir.path(),
+        e.logs.path().join("resumed-report")
+    ])
+    .to_string();
+    e.client
+        .request("agent.stop", json!({"id": agent}))
+        .await
+        .unwrap();
+    e.project.restart(&[
+        ("FAKE_CLAUDE_NO_TRANSCRIPT", "1"),
+        ("FAKE_CLAUDE_CHILD_PROCESS", &child),
+        (
+            "FAKE_CLAUDE_LAUNCH_LOG",
+            e.logs.path().join("launches").to_str().unwrap(),
+        ),
+        (
+            "FAKE_CLAUDE_PROMPT_LOG",
+            e.logs.path().join("prompts").to_str().unwrap(),
+        ),
+    ]);
+    e.client = e.project.subscribed().await;
+    let resumed = e
+        .client
+        .request("agent.resume", json!({"id": agent}))
+        .await
+        .unwrap();
+    assert_ne!(resumed["attempt"], e.report["attempt"]);
+    let order = json!({"kind":"work","ask":"Fix login again","done":"Login passes","limits":[]});
+    e.client
+        .request("agent.setOrder", json!({"id": agent, "order": order}))
+        .await
+        .unwrap();
+    daemon::next(&mut e.client, |event| match event {
+        contracts::EventData::MessageDelivered(m) if m.body == "resumed-report-filed" => Some(()),
+        _ => None,
+    })
+    .await;
+    let reply: Value =
+        serde_json::from_slice(&std::fs::read(e.logs.path().join("resumed-report")).unwrap())
+            .unwrap();
+    assert!(reply.get("error").is_none(), "{reply}");
+    assert_eq!(reply["result"]["attempt"], resumed["attempt"], "{reply}");
+    let results = e.progress().await["results"].clone();
+    let last = results.as_array().unwrap().last().unwrap();
+    assert_eq!(last["report"]["attempt"], resumed["attempt"], "{last}");
+}
+
+#[tokio::test]
 async fn u3078c_a_late_report_cannot_borrow_the_current_instruction_revision() {
     let e = Evidence::with("late-report").await;
     let progress = e.progress().await;

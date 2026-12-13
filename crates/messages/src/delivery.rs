@@ -278,17 +278,12 @@ async fn on_idle(
         }
         let upto = (at.0, at.1.saturating_add(i64::from(pick == Pick::Fresh)));
         let typing = lock(&inner.typing);
-        let pending = store
-            .pending_queue(agent, upto)?
-            .into_iter()
-            .filter(|m| !typing.contains(&m.id))
-            .collect::<Vec<_>>();
+        let mut pending = store.pending_queue(agent, upto)?;
+        pending.retain(|m| !typing.contains(&m.id));
         drop(typing);
         let ids = idle_batch(&pending);
+        pending.retain(|m| ids.contains(&m.id));
         pending
-            .into_iter()
-            .filter(|m| ids.contains(&m.id))
-            .collect::<Vec<_>>()
     };
     if !found.is_empty() {
         inbox::send(inner, agent, at, pick, found, state).await?;
@@ -323,14 +318,12 @@ async fn try_deliver_pending(inner: &Arc<Inner>, agent: &str) -> Result<(), Erro
         .iter()
         .find(|node| node.id == agent && !ended(node) && node.status_revision().is_some())
     {
-        let ids: Vec<u32> = lock(&inner.store)
-            .list_pending_to(&node.id)?
-            .iter()
-            .map(|m| m.id)
-            .collect();
+        let pending = lock(&inner.store).list_pending_to(&node.id)?;
         let fresh: Vec<u32> = {
             let waiting = lock(&inner.waiting);
-            ids.into_iter()
+            pending
+                .iter()
+                .map(|m| m.id)
                 .filter(|id| !waiting.contains_key(id))
                 .collect()
         };

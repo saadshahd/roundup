@@ -208,6 +208,9 @@ export const copy = {
   doorNotStarted: "Not started",
   doorStopped: (name: string) => `${name} stopped`,
   doorStoppedWithExit: (name: string, value1: CopyValue) => `${name} stopped, ${value1}`,
+  doorStoppedBecause: (name: string, reason: string) => `${name} stopped. ${reason}`,
+  doorStartResumes: "Start picks up the same conversation.",
+  doorStartFresh: "Start begins a new conversation.",
   worktreeCiText: (state: WorktreeCiState, stale: boolean, label = false) => {
     const values = { passed: "Passed", failed, running, "no-ci": noCi, conflicts: "Conflicts", error: word.error, unknown: "Unknown" };
     const labels = { passed: "CI passed", failed: "CI failed", running: "CI running", "no-ci": noCi, conflicts: "CI conflicts", error: "CI error", unknown: "CI unknown" };
