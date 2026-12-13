@@ -5,7 +5,7 @@ Module: workspace and desktop dependency configuration. Ids: Z2, Z4280a, Z5211a.
 **Z2 ts-rs emits no serde-attribute warnings.** Given the workspace uses ts-rs 12 and Rust contract types retain `#[serde(deny_unknown_fields)]`, when the Rust targets used by `just app` and CI are compiled from a fresh Cargo target directory, then:
 
 - **Quiet builds (policy).** The workspace `ts-rs` dependency enables `no-serde-warnings`, retaining its default features and version requirement. Successful build output contains neither `warning: failed to parse serde attribute` nor `ts-rs failed to parse this attribute`. Observe with `cargo build -p rupd -p rup -p desktop` and `cargo clippy --all-targets -- -D warnings`, each using a fresh `CARGO_TARGET_DIR` and capturing stdout and stderr. Both commands exit 0 and both logs contain zero occurrences of either diagnostic. The Linux observer covers the shared dependency feature; no native window observation is required.
-- **Identical generated types (policy).** After `cargo test -p contracts`, every tracked file under `contracts/generated/` is byte-for-byte equal to `origin/main`, with no added or removed files. Observe with Check 3 and `git diff --exit-code origin/main -- contracts/generated`; both exit 0. Regenerate from Rust; never edit generated files.
+- **Identical generated types (policy).** After `cargo test -p contracts`, every tracked file under `packages/contracts/generated/` is byte-for-byte equal to `origin/main`, with no added or removed files. Observe with Check 3 and `git diff --exit-code origin/main -- packages/contracts/generated`; both exit 0. Regenerate from Rust; never edit generated files.
 - **Deserialisation stays strict (policy).** No Rust serde attribute, contract type, caller, RPC method or generated TypeScript changes. The implementation diff changes only the workspace dependency's feature configuration; removing or changing `deny_unknown_fields`, disabling serde compatibility, changing versions or suppressing unrelated compiler warnings does not satisfy this scenario. Observe the diff against `origin/main`.
 
 Checks already on main:
@@ -24,7 +24,7 @@ The upstream feature forwards to `ts-rs-macros/no-serde-warnings`: [ts-rs 12 fea
 
 Checks already on main for Z4280a:
 
-4. `crates/desktop/tests/capture_panel/mod.rs`, `u3787f_panel_does_not_activate_main_window`, asserts native shortcut registration, refusal, replacement and release. `crates/desktop/tests/s2297a.rs`, `main`, registers it in the main-thread harness; `.config/nextest.toml`, `profile.mac`, selects that binary for macOS CI.
+4. `apps/desktop/src-tauri/tests/capture_panel/mod.rs`, `u3787f_panel_does_not_activate_main_window`, asserts native shortcut registration, refusal, replacement and release. `apps/desktop/src-tauri/tests/s2297a.rs`, `main`, registers it in the main-thread harness; `.config/nextest.toml`, `profile.mac`, selects that binary for macOS CI.
 5. `apps/desktop/src/keys/u3713_capture.test.tsx`, `u3787f_global_capture_uses_the_existing_owner_once_per_press` and `u3787f_global_capture_registers_and_releases_through_the_shell_event_adapter`, assert capture dispatch and shell-event listener lifetime.
 6. `apps/desktop/src/settings/u3806_preferences.test.tsx`, `u3804_a_clashing_chord_is_refused_naming_the_holder` and `u3804_reset_restores_the_default`, assert shortcut-setting refusal and default restoration.
 

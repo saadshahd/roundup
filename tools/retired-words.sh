@@ -5,7 +5,7 @@ set -euo pipefail
 root=${1:-.}
 cd "$root"
 roots=()
-for dir in apps/desktop/src crates/*/src crates/contracts; do
+for dir in apps/desktop/src apps/desktop/src-tauri/src crates/*/src crates/contracts; do
     [ -d "$dir" ] && roots+=("$dir")
 done
 [ ${#roots[@]} -gt 0 ] || exit 0

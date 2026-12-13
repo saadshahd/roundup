@@ -84,7 +84,7 @@ it.skipIf(!captureDir("U427") && !captureDir("U428")).each(["agents-10", "tree-4
   const root = resolve("../..");
   const checkout = mkdtempSync(join(tmpdir(), "rail-actions-base-"));
   const revision = execFileSync("git", ["rev-parse", "origin/main"], { encoding: "utf8" }).trim();
-  execFileSync("tar", ["-x", "-C", checkout], { input: execFileSync("git", ["-C", root, "archive", revision, "apps/desktop", "contracts/generated", "tsconfig.json"], { maxBuffer: 64 * 1024 * 1024 }) });
+  execFileSync("tar", ["-x", "-C", checkout], { input: execFileSync("git", ["-C", root, "archive", revision, "apps/desktop", "packages/contracts/generated", "tsconfig.json"], { maxBuffer: 64 * 1024 * 1024 }) });
   symlinkSync(join(root, "node_modules"), join(checkout, "node_modules"));
   symlinkSync(join(root, "apps/desktop/node_modules"), join(checkout, "apps/desktop/node_modules"));
   const selection = process.env.ROUNDUP_CAPTURES;

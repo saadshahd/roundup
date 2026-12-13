@@ -2,7 +2,7 @@
 
 Module: `apps/desktop` (the webview: `apps/desktop/src/App.tsx`, `terminal/`, `state/connectedProject.ts`). Ids: U7155a to U7155d.
 
-Webview only: no App command, no Daemon method, no `contracts/` file, no Token. Owner report #7155 (2026-11-15): clicking another Project tab shows an empty Terminal with only the cursor in its top-left corner for a frame or more, then the Agent's output. "All the app should be very smooth with 0 flicker." Narrows U6371a (arrival focus) only by timing: focus behaviour is unchanged.
+Webview only: no App command, no Daemon method, no `packages/contracts/` file, no Token. Owner report #7155 (2026-11-15): clicking another Project tab shows an empty Terminal with only the cursor in its top-left corner for a frame or more, then the Agent's output. "All the app should be very smooth with 0 flicker." Narrows U6371a (arrival focus) only by timing: focus behaviour is unchanged.
 
 Seen on `main`: `InProject` in `apps/desktop/src/App.tsx` is a keyed `Show`, so each Project switch disposes the Pane and creates its Terminals' emulators afresh, which then replay output. This names the suspected cause; the audit (U7155d) confirms it or finds the real one.
 

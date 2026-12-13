@@ -1,6 +1,6 @@
 # UI: row keys work after a click leaves focus on the page body
 
-Acceptance for #6829, Journey Review. Extends U3723 (`scenarios/ui-shelf-keys.md`, heading U3723) and U460 (`scenarios/ui-shelf-delete.md`, heading U460), which fixed only Backspace for this case. Webview only: no App command, no Daemon method, nothing under `contracts/`. These are implementation obligations, not claims about main.
+Acceptance for #6829, Journey Review. Extends U3723 (`scenarios/ui-shelf-keys.md`, heading U3723) and U460 (`scenarios/ui-shelf-delete.md`, heading U460), which fixed only Backspace for this case. Webview only: no App command, no Daemon method, nothing under `packages/contracts/`. These are implementation obligations, not claims about main.
 
 Policy: a click on a button row in the Webview may leave focus on `document.body`. A key a surface binds to a focused row of that surface then acts on the row the click chose, never on nothing. The fix reuses the stranded-focus test already in `apps/desktop/src/shelf/BulkDelete.tsx` (`strandedFocus`) by moving it to one shared helper under `apps/desktop/src/keys/`; add no second focus tracker, global focus owner or state machine. Modifier, repeat, text-field, Drawer, dialog and menu exclusions of the bound key stay exactly as U3723 and U2241 state them.
 

@@ -32,7 +32,7 @@ draft-object draft-status project-attention pane-shortcuts capture-native-failur
 todo-history-head todo-blockers todo-now todo-tooltip item-description
 ```
 
-Policy: remove only the dead name from a shared selector list, retaining each live selector and its declarations. Keep `folded-agents` and `todo-move`: observers still name them: `apps/desktop/observers/journey/J14/observer.ts.txt` queries `folded-agents`, and `apps/desktop/observers/U157/observe-real.sh` focuses `todo-move`. Keep selectors added by Milkdown, Crepe and OverlayScrollbars, including `ProseMirror-*`, `crepe-*`, `os-scrollbar-*` and `theme--dark`; absence from TSX is not evidence that a library selector is unused. Add no new look values.
+Policy: remove only the dead name from a shared selector list, retaining each live selector and its declarations. Keep `folded-agents` and `todo-move`: observers still name them: the retired J14 observer queries `folded-agents`, and the retired U157 observer focuses `todo-move`. Keep selectors added by Milkdown, Crepe and OverlayScrollbars, including `ProseMirror-*`, `crepe-*`, `os-scrollbar-*` and `theme--dark`; absence from TSX is not evidence that a library selector is unused. Add no new look values.
 
 **U5463c removal preserves behavior and inventories.** Given the cleaned desktop, when running its typecheck and dead-code observer on the implementation PR head, then typecheck passes and fallow reports none of U5463a's removed files, unused exports or probe-only dependencies (policy: retain command output and exit codes). Other findings are not permission to broaden this cleanup. A retained item with a verified live caller is not an unused item; record its caller on the Issue.
 

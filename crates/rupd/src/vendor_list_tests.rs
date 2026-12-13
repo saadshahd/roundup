@@ -46,7 +46,7 @@ pub(super) fn package(root: &Path, runtime: &str) -> (PathBuf, PathBuf) {
     let dir = root.join("sidecar");
     std::fs::create_dir_all(&dir).unwrap();
     let journal = root.join("children");
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../agents/sidecar/list.mjs");
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/sidecar/list.mjs");
     std::os::unix::fs::symlink(source.canonicalize().unwrap(), dir.join("list.mjs")).unwrap();
     executable(
         &dir.join("node"),

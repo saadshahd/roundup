@@ -12,7 +12,7 @@ must not claim that every lowered file took at most 45 s without evidence for ev
 file (policy).
 
 Policy observer: independent review of the README and a committed evidence table
-under `tools/oxlint/anti-slop/web-timeout/`. The table accounts for every affected
+under `packages/lint/anti-slop/web-timeout/`. The table accounts for every affected
 file, recording repository-relative identity, CI run URL and head SHA, measured
 file seconds, and the decision to retain the 60,000 ms cap or use T4451b. A file
 absent from the timing output is unmeasured, never zero or evidence of a pass.
@@ -52,7 +52,7 @@ maximum (policy, independently reviewed against T3779a). A file-wide exception,
 missing measurement or merely starting a Daemon is insufficient (policy).
 
 Observer: the existing `t3779a_timeout_boundary` fixtures in
-`tools/oxlint/anti-slop/web-timeout/timeout.test.mjs` assert that the exact named
+`packages/lint/anti-slop/web-timeout/timeout.test.mjs` assert that the exact named
 exception passes within its maximum, another test fails with exit 1, and the named
 test above its maximum fails with exit 1. Reuse these fixtures; add no test that
 only rereads documentation or copies the evidence table. Run the affected tests
@@ -71,10 +71,10 @@ fixtures and independent review. Progress and engineering questions stay on #445
    exceptions and the 60,000 ms boundary remain in force.
 2. `loop/web-durations.py`, module docstring and stdin processing: reporter file
    seconds include hooks; JSON fallback durations omit them.
-3. `tools/oxlint/anti-slop/web-timeout/timeout.test.mjs`,
+3. `packages/lint/anti-slop/web-timeout/timeout.test.mjs`,
    `t3779a_timeout_boundary`: actual lint exit and diagnostic fixtures enforce
    exception identity, metadata and finite maxima.
 4. `apps/desktop/vite.config.ts`, default `test.testTimeout`: the inherited
    15,000 ms default remains unchanged.
-5. `tools/oxlint/anti-slop/web-timeout/README.md`, **Timeout boundary rollout
+5. `packages/lint/anti-slop/web-timeout/README.md`, **Timeout boundary rollout
    (T3779a)**: source inventory is neither an allowlist nor a timing measurement.

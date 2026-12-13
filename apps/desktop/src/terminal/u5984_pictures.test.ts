@@ -324,7 +324,7 @@ it("u5984s_closing_a_terminal_cancels_only_its_own_pending_redraw", async () => 
   expect(cancelled).not.toHaveBeenCalledWith(7);
 });
 
-const [tauriConf = "{}"] = Object.values(import.meta.glob<string>("../../../../crates/desktop/tauri.conf.json", { query: "?raw", import: "default", eager: true }));
+const [tauriConf = "{}"] = Object.values(import.meta.glob<string>("../../../../apps/desktop/src-tauri/tauri.conf.json", { query: "?raw", import: "default", eager: true }));
 
 it("u5984q_the_picture_url_is_one_the_csp_allows", () => {
   const conf = v.parse(v.object({ app: v.object({ security: v.object({ csp: v.optional(v.nullable(v.string())) }) }) }), JSON.parse(tauriConf));

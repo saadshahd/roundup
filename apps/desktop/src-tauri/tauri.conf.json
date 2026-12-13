@@ -1,0 +1,16 @@
+{
+  "plugins": { "deep-link": { "desktop": { "schemes": ["roundup-source"] } } },
+  "productName": "Roundup Source",
+  "identifier": "dev.roundup.app.source",
+  "build": {
+    "devUrl": "http://localhost:5173",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "macOSPrivateApi": true,
+    "windows": [{ "title": "roundup", "width": 1280, "minWidth": 1280, "visible": false, "titleBarStyle": "Overlay", "hiddenTitle": true, "transparent": true }],
+    "security": {
+      "assetProtocol": { "enable": true, "scope": ["$APPDATA/projects/*/pictures/**"] }
+    }
+  }
+}

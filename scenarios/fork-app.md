@@ -1,14 +1,14 @@
 # The Fork's own App
 
-Module: `crates/desktop` (a new `fork_app` module beside `fork.rs`, `menu_bar.rs`, `window.rs`, `crates/desktop/icons/`). Terms: Fork, App, Daemon, Project (`GLOSSARY.md`). Principles served: P5 (`PRINCIPLES.md`). Work order: [#5980](https://github.com/saadshahd/roundup/issues/5980). Needs `scenarios/data-fork.md` (FK5977d, `fork.json`, `ForkColour`) and `scenarios/ui-fork-sheet.md` (FS5979d, which opens the Fork's App). Tests render files and images in a temporary folder; no Dock, menu bar, display, `claude` or network. Adds no RPC and no public type. Ids: FA5980a–FA5980e.
+Module: `apps/desktop/src-tauri` (a new `fork_app` module beside `fork.rs`, `menu_bar.rs`, `window.rs`, `apps/desktop/src-tauri/icons/`). Terms: Fork, App, Daemon, Project (`GLOSSARY.md`). Principles served: P5 (`PRINCIPLES.md`). Work order: [#5980](https://github.com/saadshahd/roundup/issues/5980). Needs `scenarios/data-fork.md` (FK5977d, `fork.json`, `ForkColour`) and `scenarios/ui-fork-sheet.md` (FS5979d, which opens the Fork's App). Tests render files and images in a temporary folder; no Dock, menu bar, display, `claude` or network. Adds no RPC and no public type. Ids: FA5980a–FA5980e.
 
 ## Checks on main
 
 1. `scenarios/data-fork.md`, FK5977d: `<path>/fork.json` holds `name` and `colour`, one of the eight `ForkColour` words.
-2. `crates/desktop/icons/artwork.png`: the live Dock icon, 1024 px, plate `#e8572a` (S12, `scenarios/app.md`).
+2. `apps/desktop/src-tauri/icons/artwork.png`: the live Dock icon, 1024 px, plate `#e8572a` (S12, `scenarios/app.md`).
 3. `docs/design-system.md`, "Fork colour accents": the Hue column of each `ForkColour`.
-4. `crates/desktop/src/menu_bar.rs`: the live menu-bar mark, a template image (U5502).
-5. `crates/desktop/src/window.rs`, `set_window_title`: the one window-title writer.
+4. `apps/desktop/src-tauri/src/menu_bar.rs`: the live menu-bar mark, a template image (U5502).
+5. `apps/desktop/src-tauri/src/window.rs`, `set_window_title`: the one window-title writer.
 
 **FA5980a the icon recolours only the plate.** Given `artwork.png` and a `ForkColour`, when the Fork icon is rendered, then every pixel of the plate (the pixels within a fixed tolerance of `#e8572a`, the shading of its edge included) takes a tone of the Fork colour's hue, within 6° of the Hue column of `docs/design-system.md`, with the saturation and lightness of the plate's own tone; every other pixel (the hand, cuff, outline, scars and transparent corners) is byte-equal to `artwork.png`, so the hand stays a cutout over the plate. The output is 1024 px square, and `orange` renders the plate within a visible-colour tolerance of the source. Tests (`fa5980a_`): for each of the eight colours, the plate's mean hue, the count of changed pixels outside the plate mask (zero) and the alpha channel (equal); `fa5980a_the_live_icon_is_not_touched` reads `icon.png` and `artwork.png` before and after.
 

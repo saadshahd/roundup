@@ -18,7 +18,7 @@ it("u2749c_lint_rejects_tooltip_bypasses", () => {
       const folder = join(temporary, "apps/desktop/src", directory);
       mkdirSync(folder, { recursive: true });
       const path = join(folder, `${fixture}.tsx`);
-      writeFileSync(path, readFileSync(join(root, "tools/oxlint/tooltip-fixtures", `${fixture}.tsx.txt`)));
+      writeFileSync(path, readFileSync(join(root, "packages/lint/tooltip-fixtures", `${fixture}.tsx.txt`)));
       const result = spawnSync(join(root, "node_modules/.bin/oxlint"), ["--config", join(root, ".oxlintrc.json"), path], { cwd: root, encoding: "utf8" });
       console.log(`${fixture}: exit ${result.status}`);
       expect(result.status, result.stdout + result.stderr).toBe(expected);
@@ -107,7 +107,7 @@ it("u6545c_lint_rejects_a_text_field_without_the_frame", () => {
       const folder = join(temporary, "apps/desktop/src/rail");
       mkdirSync(folder, { recursive: true });
       const path = join(folder, `${fixture}.tsx`);
-      writeFileSync(path, readFileSync(join(root, "tools/oxlint/field-fixtures", `${fixture}.tsx.txt`)));
+      writeFileSync(path, readFileSync(join(root, "packages/lint/field-fixtures", `${fixture}.tsx.txt`)));
       const result = spawnSync(join(root, "node_modules/.bin/oxlint"), ["--config", join(root, ".oxlintrc.json"), path], { cwd: root, encoding: "utf8" });
       const output = result.stdout + result.stderr;
 

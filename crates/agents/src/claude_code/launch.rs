@@ -261,7 +261,7 @@ impl Launcher {
             sidecar: None,
             #[cfg(any(test, feature = "test-support"))]
             sidecar: Some(Sidecar {
-                dir: Path::new(env!("CARGO_MANIFEST_DIR")).join("sidecar"),
+                dir: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/sidecar"),
             }),
             listings: Arc::new(tokio::sync::watch::channel(0).0),
             #[cfg(any(test, feature = "test-support"))]

@@ -1,0 +1,6 @@
+{
+  "name": "contracts",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript types and JSON schemas generated from crates/contracts; never hand-edit generated/."
+}

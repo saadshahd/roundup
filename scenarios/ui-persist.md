@@ -2,7 +2,7 @@
 
 Module: `apps/desktop` (the webview). Ids: U100.
 
-Webview only. No App command, no Daemon method and nothing under `contracts/` changes: the webview keeps this state in its own storage: the selected row and collapsed Groups per Project path, the viewer state once for the App (table below). `docs/motion.md` has no row for it, because nothing animates.
+Webview only. No App command, no Daemon method and nothing under `packages/contracts/` changes: the webview keeps this state in its own storage: the selected row and collapsed Groups per Project path, the viewer state once for the App (table below). `docs/motion.md` has no row for it, because nothing animates.
 
 **U100 the Rail's layout survives a restart.** Given an open Project whose Rail has a selected row and one or more collapsed Groups (U3, U8), when the webview is closed and opened again on the same Project path, or reopens it after `daemon-exited` (S5, U37), then after the first `rail.tree` the same row is selected, its Terminal shows as a click on it would (U6), and the same Groups are collapsed (U8) and the same head-groups (U172: the Rail's `workstreams`, `modes` and `agents`; kept once for the App, so every Project shows the same ones), all in the frame that first shows the tree: no expand, collapse or scroll animation runs for it, and no row shows expanded and then collapses. Before that tree arrives nothing is selected and nothing is drawn from the saved state. A Door selection also survives; Door folding is a separate U41 follow-up because the current Rail has no collapse control for one.
 

@@ -54,7 +54,7 @@ Regression observers, unchanged and passing: `u3787b_menu_covers_bound_commands`
 
 ## Daemon (#5237)
 
-Module: `crates/rupd`, with `crates/rpc` and `crates/contracts`; the Contract recipe applies, so the methods below, the App's answering handler and the new names in `GLOSSARY.md` change with every caller in one PR, and `contracts/generated/` is regenerated. Observer for NA6–NA9: `crates/rupd` tests over a real socket with a fake App connection that answers as the real handler's contract says; NA10 runs the App's handler in Vitest. No `claude`, no display.
+Module: `crates/rupd`, with `crates/rpc` and `crates/contracts`; the Contract recipe applies, so the methods below, the App's answering handler and the new names in `GLOSSARY.md` change with every caller in one PR, and `packages/contracts/generated/` is regenerated. Observer for NA6–NA9: `crates/rupd` tests over a real socket with a fake App connection that answers as the real handler's contract says; NA10 runs the App's handler in Vitest. No `claude`, no display.
 
 Policy: the Daemon holds no action list. The App registers itself as the one answerer (`action.serve`); `action.list` and `action.run` relay to it live and return its answer, so the list is always the App's own (NA5). A second registration replaces the first; a request pending at the replaced one ends as NA9 says. Closing the App's connection ends its registration.
 

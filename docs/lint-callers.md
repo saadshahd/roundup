@@ -2,7 +2,7 @@
 
 Repo-wide size, ast-grep, typos and Ruff scans run once in `pre.yml`'s always-reached `lint` job: `lint-rust → lint-repo → scan.py web`. The selected `lint-web` job runs no repo-wide scan. Cargo dependency scanning stays in `lint-rust`; styling, token enforcement, type checking, dead code and cycles stay in `lint-web`. No scanned path or debt ratchet changes.
 
-C4's addition/exposure/removal and mutated-generation freshness observers run through `just contracts-test` in the Linux `contracts` job of `check.yml`, outside `pre`. `contracts-fresh` still regenerates before comparing in `test-rust`. The existing planner selects Rust for contract declarations/generator, `contracts/`, `justfile` and `check.yml`; `check.yml` also selects Rust for `tools/contracts/` changes, including fixtures.
+C4's addition/exposure/removal and mutated-generation freshness observers run through `just contracts-test` in the Linux `contracts` job of `check.yml`, outside `pre`. `contracts-fresh` still regenerates before comparing in `test-rust`. The existing planner selects Rust for contract declarations/generator, `packages/contracts/`, `justfile` and `check.yml`; `check.yml` also selects Rust for `tools/contracts/` changes, including fixtures.
 
 ## Retained just recipes
 
@@ -85,7 +85,7 @@ Caches remained installed across the pair. Concurrent C4 compilation and Cargo l
 | After: `just lint-web` (in `ready`) | 0 | 323.10 | Final executable tree |
 | `just ready` | 0 | 398.25 | Both lints, migrations and N7 |
 | `just contracts-test` | 0 | 485.50 | Both named C4 observers; separate target directories |
-| Spelling probe: `python3 tools/lint/scan.py web` | 1 | 44.45 | Expected spelling rejection at `README.md:13:4` |
+| Spelling probe: `python3 packages/lint/scan.py web` | 1 | 44.45 | Expected spelling rejection at `README.md:13:4` |
 | Spelling probe: `just lint-rust origin/main` | 1 | 46.56 | Expected spelling rejection through `lint-repo` |
 | Spelling probe: `just lint-web` | 0 | 423.04 | No repo-wide scan or spelling diagnostic |
 | Initial `just lint-rust origin/main` | 0 | 237.39 | Setup run; proof tools installed; excluded from comparison |

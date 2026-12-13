@@ -1,6 +1,6 @@
 # UI: icons on a Rail row (U426 to U429, U7488a to U7488d, U7559)
 
-Module: `apps/desktop/src/rail/` (the webview) and `crates/desktop` (U429's one App seam command). Ids: U426, U427, U428, U429. Found by the user's report #1098 (Solo's Project list shows a folder and a `</>` icon on a hovered row: "tasteful and meaningful and needed"). The owner’s 2026-11-02 decision supersedes the original folder/editor icons: Workstream and Agent rows offer those actions only in their right-click menus, leaving more width for names. Other quick actions retain their existing applicability and behavior. Project tabs gain no icons. U429 still governs opening an editor through the existing App command; no contract changes. U416 governs the controls’ sentence case.
+Module: `apps/desktop/src/rail/` (the webview) and `apps/desktop/src-tauri` (U429's one App seam command). Ids: U426, U427, U428, U429. Found by the user's report #1098 (Solo's Project list shows a folder and a `</>` icon on a hovered row: "tasteful and meaningful and needed"). The owner’s 2026-11-02 decision supersedes the original folder/editor icons: Workstream and Agent rows offer those actions only in their right-click menus, leaving more width for names. Other quick actions retain their existing applicability and behavior. Project tabs gain no icons. U429 still governs opening an editor through the existing App command; no contract changes. U416 governs the controls’ sentence case.
 
 **U426 a hovered or focused Rail row shows its icons without moving.** _Action visibility amended by U4896 (`ui-rail.md`); otherwise amended only as listed by U3789e (`ui-shelf.md`); U3789a–d govern those replacement clauses._ Narrows U46, U392 and U404; changes no Daemon method and no Token. Given the Rail on `agents-10` and `tree-40` (U26), then:
 
@@ -52,7 +52,7 @@ Only existing Tokens and menu/App seams are used. This specification changes acc
 - **Refusals.** A relative path is `CONFLICT`, a path that does not exist is `NOT_FOUND`, a file is `CONFLICT` (a directory only), as `open_target`'s checks (U365) refuse. Nothing is launched. Asserted in `u429_a_relative_path_is_conflict`, `u429_a_missing_path_is_not_found`, `u429_a_file_is_conflict`.
 - **Seam.** The command is in the webview's `seam.ts` list and the fake App, and `scenarios/app.md`'s table has its row. Asserted in `u429_the_command_is_in_the_seam_list`.
 
-Tests (`u429_`, Rust in `crates/desktop/src/`, with the launcher behind a function the test replaces; Vitest for the Rail's message). Observer: the Rust tests run on Linux with a fake `open`; the real launch is read from the user's Mac report (the _Done_ rule of `.agents/builder.md`). Owns `crates/desktop/**`, `scenarios/app.md` and `GLOSSARY.md`.
+Tests (`u429_`, Rust in `apps/desktop/src-tauri/src/`, with the launcher behind a function the test replaces; Vitest for the Rail's message). Observer: the Rust tests run on Linux with a fake `open`; the real launch is read from the user's Mac report (the _Done_ rule of `.agents/builder.md`). Owns `apps/desktop/src-tauri/**`, `scenarios/app.md` and `GLOSSARY.md`.
 
 ## Row action slots and the Todos ring (U7488a to U7488d)
 

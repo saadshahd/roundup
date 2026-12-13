@@ -6,4 +6,4 @@ Module: `crates/agents` (`src/worktree/`), `crates/rupd`. Id: RB8811. Work order
 
 ## Gates and observers
 
-Policy: P11 holds because resume writes no git state; the record follows the folder. The App seam gains no command and `contracts/` no type.
+Policy: P11 holds because resume writes no git state; the record follows the folder. The App seam gains no command and `packages/contracts/` no type.

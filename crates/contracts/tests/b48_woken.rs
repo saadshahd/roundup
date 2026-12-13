@@ -9,7 +9,7 @@ use contracts::agent::Woken;
 
 #[test]
 fn b48_the_contract_is_regenerated() {
-    let generated = include_str!("../../../contracts/generated/agent/Woken.ts");
+    let generated = include_str!("../../../packages/contracts/generated/agent/Woken.ts");
     assert!(generated.contains("why?: string"), "{generated}");
     let waiting = Woken {
         id: 1,

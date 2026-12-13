@@ -22,10 +22,10 @@ class Freshness(unittest.TestCase):
 
                 def reset():
                     subprocess.run(["git", "reset", "--hard", "HEAD"], cwd=checkout, check=True, capture_output=True)
-                    subprocess.run(["git", "clean", "-fdx", "--", "contracts/generated"], cwd=checkout, check=True, capture_output=True)
+                    subprocess.run(["git", "clean", "-fdx", "--", "packages/contracts/generated"], cwd=checkout, check=True, capture_output=True)
 
                 def tree():
-                    return {p.relative_to(checkout).as_posix(): p.read_bytes() for p in (checkout / "contracts/generated").rglob("*") if p.is_file()}
+                    return {p.relative_to(checkout).as_posix(): p.read_bytes() for p in (checkout / "packages/contracts/generated").rglob("*") if p.is_file()}
 
                 code, output = run()
                 self.assertEqual(code, 0, output)
@@ -33,7 +33,7 @@ class Freshness(unittest.TestCase):
                 code, output = run()
                 self.assertEqual(code, 0, output)
                 self.assertEqual(tree(), before, "second generation must be byte-identical")
-                path = checkout / "contracts/generated/Actor.ts"
+                path = checkout / "packages/contracts/generated/Actor.ts"
                 declaration = checkout / "crates/contracts/src/declarations.rs"
                 generator = checkout / "crates/contracts/src/bin/contracts.rs"
                 for case in ("hand-edited", "missing", "missing-rust", "extra", "stale-declaration", "generator-failure"):
@@ -60,9 +60,9 @@ class Freshness(unittest.TestCase):
                         self.assertEqual(code, 1, output)
                         self.assertIn(named, output)
                         if case == "missing-rust":
-                            self.assertEqual((path.parent / "methodTypes.rs").read_bytes(), before["contracts/generated/methodTypes.rs"])
+                            self.assertEqual((path.parent / "methodTypes.rs").read_bytes(), before["packages/contracts/generated/methodTypes.rs"])
                         if case in ("missing", "hand-edited"):
-                            self.assertEqual(path.read_bytes(), before["contracts/generated/Actor.ts"], "generation must repair before reporting drift")
+                            self.assertEqual(path.read_bytes(), before["packages/contracts/generated/Actor.ts"], "generation must repair before reporting drift")
             finally:
                 subprocess.run(["git", "worktree", "remove", "--force", str(checkout)], cwd=ROOT, check=True)
 

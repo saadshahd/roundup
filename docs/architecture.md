@@ -8,7 +8,7 @@ rup CLI ────────────────────┼── JS
 Claude Code / extensions ── MCP (stdio, rup mcp) ───────────┘
 ```
 
-The Daemon owns Project state and typed RPC methods and events. Clients use the contracts in `crates/contracts` and their TypeScript exports in `contracts/generated/`. The App also owns native window, dialog and file operations; its webview-facing seam is specified in `scenarios/app.md`.
+The Daemon owns Project state and typed RPC methods and events. Clients use the contracts in `crates/contracts` and their TypeScript exports in `packages/contracts/generated/`. The App also owns native window, dialog and file operations; its webview-facing seam is specified in `scenarios/app.md`.
 
 ## Layout
 
@@ -29,12 +29,12 @@ The Rust workspace's `crates/*` members are:
 | `crates/rup` | `rup` CLI and MCP server (`src/mcp.rs`) |
 | `crates/native` | Safe macOS integration for the App: WebKit preferences, menus, alerts and capture panel |
 | `crates/perf` | Daemon and native App performance observers |
-| `crates/desktop` | Tauri shell, Project Daemon lifecycle, native operations and webview calls/events |
+| `apps/desktop/src-tauri` | Tauri shell, Project Daemon lifecycle, native operations and webview calls/events |
 
 | Path | Non-Rust sources |
 |---|---|
 | `apps/desktop` | Solid webview and xterm.js Terminal rendering |
-| `contracts/generated` | Generated TypeScript contracts; regenerate from `crates/contracts` |
+| `packages/contracts/generated` | Generated TypeScript contracts; regenerate from `crates/contracts` |
 | `site` | Published VitePress documentation and search index; `docs/` is unpublished |
 
 ## Agent adapter contract

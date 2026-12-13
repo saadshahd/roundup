@@ -18,4 +18,4 @@ pre-push:
   commands:
     lint-and-typecheck-the-push:
       use_stdin: true
-      run: node tools/oxlint/pre-push.mjs
+      run: node packages/lint/pre-push.mjs

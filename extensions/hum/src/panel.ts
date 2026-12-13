@@ -1,5 +1,5 @@
-import type { Element } from "../../../contracts/generated/extension/Element";
-import type { Panel } from "../../../contracts/generated/extension/Panel";
+import type { Element } from "../../../packages/contracts/generated/extension/Element";
+import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
 
 /** An open question of hum on a Todo, and for a run-cap question the runs it counts. */
 export type Wait = {

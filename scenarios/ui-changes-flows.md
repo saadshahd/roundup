@@ -90,4 +90,4 @@ Checks on main (numbered references, not claims that this specification implemen
 7. `apps/desktop/src/changes/ChangesView.tsx`, `ChangedTree.tsx` and `ModuleScroll.tsx`: the keys, the list and the scroll.
 8. `apps/desktop/src/ui/TreeView.tsx`: `AppTree`, the tree over `@ui-sdk/solid/tree`.
 9. `apps/desktop/src/changes/owned.ts`: the events that end a turn.
-10. `contracts/generated/agent/CallPathsAnswer.ts`: the answer's shape.
+10. `packages/contracts/generated/agent/CallPathsAnswer.ts`: the answer's shape.
