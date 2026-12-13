@@ -143,6 +143,31 @@ impl Git {
         Ok(true)
     }
 
+    pub fn carry_saved(
+        &self,
+        project: &Path,
+        from: &Path,
+        old_key: &str,
+        new_key: &str,
+    ) -> Result<bool, RpcError> {
+        if self.reference(from, &saved_ref(old_key))?.is_none() {
+            return Ok(false);
+        }
+        let source = from.to_string_lossy();
+        let mut pairs = vec![format!("{}:{}", saved_ref(old_key), saved_ref(new_key))];
+        if self.reference(from, &staged_ref(old_key))?.is_some() {
+            pairs.push(format!("+{}:{}", staged_ref(old_key), staged_ref(new_key)));
+        }
+        let mut args = vec!["fetch", "--no-tags", source.as_ref()];
+        args.extend(pairs.iter().map(String::as_str));
+        self.run(project, &args).map_err(failed)?;
+        Ok(true)
+    }
+
+    pub fn drop_saved(&self, project: &Path, key: &str) -> Result<(), RpcError> {
+        self.delete_saved_refs(project, key)
+    }
+
     /// AF8798: a save the folder was made from, or one the Base has caught up with, holds nothing.
     fn delete_saved_refs(&self, project: &Path, id: &str) -> Result<(), RpcError> {
         for reference in [saved_ref(id), staged_ref(id)] {

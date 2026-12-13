@@ -1,6 +1,6 @@
 import { createRoot } from "solid-js";
 import { afterEach, expect, it } from "vitest";
-import { registerKeys, type KeyScope } from "./registry";
+import { modalOutsideTracked, registerKeys, type KeyScope } from "./registry";
 
 const disposals: (() => void)[] = [];
 
@@ -146,4 +146,19 @@ it("u479_remount_has_one_dispatch", () => {
   attach();
   press(target);
   expect(count).toBe(1);
+});
+
+it("dc9841g_the_top_modal_is_read_without_a_memo", () => {
+  const inside = element();
+  const outside = element();
+  const layer = element();
+  layer.append(inside);
+  let result: boolean[] = [];
+
+  mount(() => {
+    registerKeys({ kind: "layer", modal: true, element: () => layer, active: () => true }, []);
+    result = [modalOutsideTracked(inside), modalOutsideTracked(outside)];
+  });
+
+  expect(result).toEqual([false, true]);
 });

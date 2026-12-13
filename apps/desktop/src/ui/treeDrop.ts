@@ -80,17 +80,17 @@ export const legalSlot = (rows: readonly DepthRow[], tree: DropRules, dragged: s
   return gaps.find((gap) => legalDepths(rows, tree, dragged, gap).length > 0) ?? 0;
 };
 
-/** Whether each drop index of `dragged` in `tree` has a gap the tree's owner takes. */
-export const legalGaps = (tree: readonly TreeRow[], rules: DropRules, dragged: string): boolean[] => {
+/** One bit per drop index of `dragged` in `tree`: set where a gap the tree's owner takes exists. */
+export const legalGaps = (tree: readonly TreeRow[], rules: DropRules, dragged: string): Uint32Array => {
   const rows = withDepth(tree);
   const remaining = remainingRows(rows, dragged);
   const kept = new Set(remaining.map((row) => row.id));
   const others = rows.filter((row) => row.id !== dragged);
-  const ok: boolean[] = [];
+  const ok = new Uint32Array((others.length + 32) >>> 5);
   let gap = 0;
 
   for (let at = 0; at <= others.length; at++) {
-    ok.push(legalDepths(remaining, rules, dragged, gap).length > 0);
+    if (legalDepths(remaining, rules, dragged, gap).length > 0) ok[at >>> 5] = (ok[at >>> 5] ?? 0) | (1 << (at & 31));
 
     if (others[at] && kept.has(others[at]!.id)) gap++;
   }
@@ -220,17 +220,15 @@ export const depthReading = (tree: DropRules & { rows: readonly TreeRow[]; inden
   box: tree.bounds?.() ?? { left: 0, right: windowWidth },
 });
 
-/** A cache of whether each drop index of the dragged row has a gap the owner takes, rebuilt when the rows or the dragged row change. */
-export const legalIndexOf = () => {
-  let cached: { rows: readonly TreeRow[]; dragged: string; ok: boolean[] } | null = null;
+/** Whether the gap before index `index` of the dragged row has a depth the owner takes, read from the pointer's index alone. */
+export const isLegalIndex = (tree: DropRules & { rows: readonly TreeRow[] }, dragged: string, index: number): boolean => {
+  if (!tree.takes) return true;
 
-  return (tree: DropRules & { rows: readonly TreeRow[] }, dragged: string, index: number): boolean => {
-    if (!tree.takes) return true;
+  if (index < 0 || index > tree.rows.length - 1) return false;
 
-    if (cached?.rows !== tree.rows || cached.dragged !== dragged) cached = { rows: tree.rows, dragged, ok: legalGaps(tree.rows, tree, dragged) };
+  const { remaining, slot } = gapAt(tree.rows, dragged, index);
 
-    return cached.ok[index] ?? false;
-  };
+  return legalDepths(remaining, tree, dragged, slot).length > 0;
 };
 
 /** The drop for the gap before index `index` of the dragged row, `level` levels from the row's own depth. A gap the owner refuses snaps to the nearest one it takes. */

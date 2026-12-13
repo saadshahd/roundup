@@ -175,10 +175,11 @@ pub(super) fn launch_with(
     let mut argv = vec![
         program.to_string_lossy().into_owned(),
         cwd.to_string_lossy().into_owned(),
-        // OpenCode 2.x otherwise talks to a shared background service that never sees this launch's
-        // `OPENCODE_CONFIG_CONTENT`, so the MCP server and the plugin would not load.
-        "--standalone".to_owned(),
     ];
+    // 2.x otherwise uses a shared service that never sees `OPENCODE_CONFIG_CONTENT`; 1.x rejects the flag.
+    if major_version(&program).is_some_and(|major| major >= 2) {
+        argv.push("--standalone".to_owned());
+    }
     if let Some(prompt) = request.prompt {
         argv.extend(["--prompt".to_owned(), prompt.to_owned()]);
     }
@@ -201,6 +202,34 @@ pub(super) fn launch_with(
         );
     }
     Ok((argv, env))
+}
+
+fn major_version(program: &Path) -> Option<u32> {
+    use wait_timeout::ChildExt;
+    let mut child = rpc::busy::command(program)
+        .arg("--version")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    if child
+        .wait_timeout(std::time::Duration::from_secs(5))
+        .ok()?
+        .is_none()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return None;
+    }
+    let mut text = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
+    text.trim()
+        .trim_start_matches('v')
+        .split('.')
+        .next()?
+        .parse()
+        .ok()
 }
 
 /// A9254c: zero-dependency OpenCode plugin that pipes each first user prompt to `rup signal` so

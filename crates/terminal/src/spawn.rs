@@ -307,6 +307,7 @@ impl Terminals {
             None => writer,
         };
         let screen = Arc::new(Mutex::new(ScreenState::new(params.cols, params.rows)));
+        let log = Arc::clone(&screen.locked("terminal screen lock")?.log);
         let (ended, program_ended) = watch::channel(false);
         let (output, output_receiver) = broadcast::channel(OUTPUT_BACKLOG);
         let (input, queued) = tokio::sync::mpsc::channel(WRITE_BACKLOG);
@@ -325,30 +326,34 @@ impl Terminals {
             .program_ends
             .locked("terminal program ends lock")?
             .insert(number, program_ended);
-        self.shared.table()?.insert(
-            number,
-            Entry {
-                pid,
-                info: TerminalInfo {
-                    program_pid: pid,
-                    id: number.to_string(),
-                    incarnation,
-                    cwd: params.cwd,
-                    title: None,
-                    program: params.program,
-                    running: true,
-                    exit_code: None,
-                    owner,
-                    status: None,
+        let slot = self
+            .shared
+            .table()?
+            .insert(
+                number,
+                Entry {
+                    pid,
+                    info: TerminalInfo {
+                        program_pid: pid,
+                        id: number.to_string(),
+                        incarnation,
+                        cwd: params.cwd,
+                        title: None,
+                        program: params.program,
+                        running: true,
+                        exit_code: None,
+                        owner,
+                        status: None,
+                    },
+                    events: sender,
+                    output: Some(output.clone()),
+                    handle: Some(Arc::clone(&handle)),
+                    read_only: false,
+                    screen: Arc::clone(&screen),
+                    last_user_input: None,
                 },
-                events: sender,
-                output: Some(output.clone()),
-                handle: Some(Arc::clone(&handle)),
-                read_only: false,
-                screen: Arc::clone(&screen),
-                last_user_input: None,
-            },
-        );
+            )
+            .with(slots::Slot::RUNNING);
         let input_clock = Arc::clone(&self.shared.clock);
         tokio::spawn(stream::type_queued(number, queued, writer, input_clock));
         let shared = Arc::clone(&self.shared);
@@ -367,7 +372,10 @@ impl Terminals {
             .is_some()
             .then(|| pictures::fetch_on(Arc::clone(&link)));
         tokio::spawn(async move {
-            let closed = host::feed(&shared, number, stream, relink, files, &screen, &output).await;
+            let closed = host::feed(
+                &shared, number, slot, stream, relink, files, &screen, &output,
+            )
+            .await;
             let code = match closed {
                 Ok(Some(code)) => Some(code),
                 Ok(None) => {
@@ -395,6 +403,7 @@ impl Terminals {
             events,
             output: OutputStream {
                 receiver: output_receiver,
+                log: Arc::clone(&log),
                 next: 0,
                 after_gap: None,
             },

@@ -29,6 +29,8 @@ mod digest;
 pub use digest::{Digest, DigestEntry, DigestItem};
 mod ordinal;
 pub use ordinal::Ordinal;
+mod rail_move;
+pub use rail_move::*;
 mod rail_node;
 pub use rail_node::{
     AgentNode, DoorFacts, ExtensionNode, ExtensionState, NodeBase, Place, RailNode, Role,
