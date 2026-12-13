@@ -157,6 +157,7 @@ export const Pads = () => {
   createEventListener(nameField, "keydown", (event) => {
     if (event.key !== "Enter" && event.key !== "Escape") return;
     event.preventDefault();
+
     if (event.key === "Enter" && name().trim()) void create();
     else { setNaming(false); plusButton?.focus(); }
   });
