@@ -164,10 +164,8 @@ When waiting on an Agent, use `agent_wake`, then end your turn; never poll.
 
 ";
 
-/// What a member does with its first input; a Door hands that input to a child instead.
 const MEMBER_START: &str = "On that input, find the intent and elicit what is missing, asking whom `agent_context` names under `ask`. Then record a Work order with `agent_set_order`.";
 
-/// The Door's `MEMBER_START`: the user's first input is an ask it hands out.
 const DOOR_START: &str = "On that input and on each later ask, hand the work to a child with `agent_spawn` on that turn, as Your role says.";
 
 /// LC14: the Door's standing instruction; a Door whose bundle lacks the skill has the Brief without it.
