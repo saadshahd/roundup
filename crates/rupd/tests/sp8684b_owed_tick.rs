@@ -72,7 +72,7 @@ async fn sp8684b_a_tick_reads_none_of_another_projects_items() {
     assert_eq!(rupd::drain::drain_once(&root, &socket).await, 2);
     assert!(rpc::spool::pending(&queue).unwrap().is_empty());
     // An empty own queue: a tick lists no item and starts no worker.
-    let (mut workers, mut retry) = (HashMap::new(), HashMap::new());
+    let (mut workers, mut retry) = (HashMap::new(), rupd::drain::Backoff::default());
     rupd::drain::tick(&queue, &socket, &mut workers, &mut retry).await;
     assert!(workers.is_empty());
 }
@@ -85,11 +85,11 @@ async fn sp8684b_a_tick_allocates_under_1mb() {
     let queue = mine(&root, &socket);
     daemon(&socket);
 
-    let (mut workers, mut retry) = (HashMap::new(), HashMap::new());
+    let (mut workers, mut retry) = (HashMap::new(), rupd::drain::Backoff::default());
     let region = Region::new(ALLOCATOR);
     rupd::drain::tick(&queue, &socket, &mut workers, &mut retry).await;
     for (_, worker) in workers.drain() {
-        assert!(worker.await.unwrap());
+        assert!(worker.await.unwrap().1);
     }
     let stats = region.change();
     assert!(
