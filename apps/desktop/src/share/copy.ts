@@ -1,18 +1,21 @@
 import { copy as sharedCopy } from "../sharedCopy";
 
 export const copy = {
+  removePerson: (login: string) => `Remove @${login}`,
   signing: "Signing with your GitHub key",
   /** @prose */
   signedWith: (key: string) => `You signed with your GitHub key ${key}.`,
   /** @prose */
-  readTo: (owner: string) => `Read these to @${owner}.`,
-  waitingFor: (owner: string) => `Waiting for @${owner}…`,
+  readTo: "Read these to the owner.",
+  waitingFor: "Waiting for approval…",
   knockTitle: (workstream: string) => `Knock on ${workstream}`,
   cancel: sharedCopy.cancel,
   cancelling: "Cancelling…",
+  alertAgentGone: sharedCopy.alertAgentGone,
   sharedBy: (owner: string) => `shared by @${owner}`,
   updated: (age: string) => `updated ${age} ago`,
   joined: sharedCopy.dotted,
+  ownersMac: (owner: string) => `${owner}'s Mac`,
   macChip: (mac: string) => mac,
   openTerminal: (name: string) => `${name} Terminal`,
   writer: (login: string) => `@${login}`,
@@ -30,5 +33,23 @@ export const copy = {
   accept: "Accept",
   accepting: "Accepting…",
   deny: "Deny",
+  openLinkMenu: sharedCopy.openShareLink,
+  linkLabel: "Share link",
+  openLink: sharedCopy.openDraft,
+  opening: sharedCopy.opening,
+  closeDialog: sharedCopy.close,
+  noShareLink: "Paste a Share link.",
+  notShareLink: "That is not a Share link.",
+  aSharedWorkstream: "a shared Workstream",
   denying: "Denying…",
+  shareTitle: "Share",
+  /** @prose */
+  takesKnocksUntil: (at: number) => `Takes knocks until ${new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`,
+  people: "People",
+  remove: sharedCopy.remove,
+  revokeLink: "Revoke link",
+  revoking: "Revoking…",
+  /** @prose */
+  linkClosed: "The link is closed.",
+  done: sharedCopy.done,
 } as const;
