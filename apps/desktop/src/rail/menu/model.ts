@@ -53,6 +53,7 @@ type RailMenuDeps = {
   extra: (node: RailNode) => MenuEntry[];
   feedback: (id: string) => ReturnType<typeof createCopyFeedback> | undefined;
   known: () => Known | null;
+  projects?: () => readonly { path: string; name: string; move: (node: RailNode) => void }[];
 };
 
 /** The `rail.remove` call a confirmed removal makes: "all" is a Workstream's U4461 scope; no call carries a choice about a folder (AF8717a). */
@@ -112,7 +113,13 @@ const isAgentRow = (node: RailNode) => node.kind === "agent" && node.status !== 
 const lossesOf = (rail: RailMenuDeps["rail"], chosen: readonly RailNode[]) => chosen.filter(node => !isAgentRow(node)).flatMap(node =>
   (isDoor(node) && node.terminal_id !== null && rail.exitOf(node) === null) || rail.terminals().some(t => t.running && t.owner === node.id) ? [copy.removeProcessLoss(node.name)] : []);
 
-export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, feedback, known }: RailMenuDeps) => {
+const projectEntry = (node: RailNode, projects: RailMenuDeps["projects"]): Candidate => {
+  const others = node.kind === "extension" || node.kind === "group" || isMode(node) ? [] : projects?.() ?? [];
+
+  return { when: others.length > 0, id: "move-to-project", label: copy.moveToProject, children: others.map(project => ({ id: `move-to-project:${project.path}`, label: project.name, run: () => project.move(node) })) };
+};
+
+export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, feedback, known, projects }: RailMenuDeps) => {
   const [state, setState] = createSignal<Confirming | null>(null);
   let removingSelection = false;
   const { restart } = createAgentRestart(app, rail, onFailure);
@@ -358,11 +365,11 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     const remove: MenuEntry = { id: "remove", label: copy.remove, shortcut: "⇧⌘⌫", run: () => requestRemove(node, exit, removed) };
     const queued = node.kind === "workstream" ? queue.entryOf(node.id) : null;
 
-    if (queued || (node.kind === "workstream" && node.attempt === null)) return offered([...(queued ? queuedEntries(node, queued) : []), ...(node.kind === "workstream" ? dayEntries({ app, rail, onFailure, acknowledge }, node) : []), ...phoneEntries(phone, node), ...extra(node), alertsEntry(node), remove]);
+    if (queued || (node.kind === "workstream" && node.attempt === null)) return offered([...(queued ? queuedEntries(node, queued) : []), ...(node.kind === "workstream" ? dayEntries({ app, rail, onFailure, acknowledge }, node) : []), projectEntry(node, projects), ...phoneEntries(phone, node), ...extra(node), alertsEntry(node), remove]);
 
     return offered([
       ...lifecycleEntries(node, exit),
-      alertsEntry(node),
+      alertsEntry(node), projectEntry(node, projects),
       ...phoneEntries(phone, node),
       ...extra(node),
       ...linkEntries(app, { kind: node.kind, id: node.id }, rail.nodes, (candidate) => isRunning(candidate, rail.exitOf(candidate)), (message) => onFailure(message, node.id), () => acknowledge(node.id), feedback(node.id)),
