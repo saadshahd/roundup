@@ -178,6 +178,8 @@ describe("u3789a connected browser rows", () => {
       await evaluate("(() => {const tab = document.querySelector('#shelf-tab-todos'); if (tab.getAttribute('aria-expanded') !== 'true') tab.click();})()");
 
       for (const kind of ["todo", "pad"]) {
+        const surface = kind === "pad" ? ".pad-centre" : ".drawer";
+
         if (kind === "pad") {
           await evaluate("(() => {window.__rowCalls = []; const fetch = window.fetch; window.fetch = (...args) => { if (String(args[0]).endsWith('/__daemon/rpc')) window.__rowCalls.push(JSON.parse(args[1].body)); return fetch(...args); };})()");
           await browser("click", "#shelf-tab-pads");
@@ -193,9 +195,9 @@ describe("u3789a connected browser rows", () => {
         expect(await evaluate("window.__rowCalls.filter(call => ['todo.get','todo.readHistory','todo.getHistory','pad.read','agent.spawn','agent.resume','rail.startDoor'].includes(call.method))")).toEqual([]);
 
         await browser("press", "Enter");
-        await until("document.querySelector('.drawer[data-open=true]')");
-        await browser("click", ".drawer .close");
-        await until("!document.querySelector('.drawer[data-open=true]')");
+        await until(`document.querySelector('${surface}[data-open=true]')`);
+        await browser("click", kind === "pad" ? ".pad-back" : ".drawer .close");
+        await until(`!document.querySelector('${surface}[data-open=true]')`);
         await browser("focus", row);
 
         expect(await evaluate(`window.__rowCalls.filter(call => call.method === '${kind === "todo" ? "todo.getHistory" : "pad.read"}').length`)).toBe(1);
@@ -208,9 +210,9 @@ describe("u3789a connected browser rows", () => {
         const renamedRow = kind === "todo" ? row : `[data-incarnation="${pad.incarnation}"] .pad-name`;
         await browser("focus", renamedRow);
         await browser("press", "Enter");
-        await until("document.querySelector('.drawer[data-open=true]')");
-        await browser("click", ".drawer .close");
-        await until("!document.querySelector('.drawer[data-open=true]')");
+        await until(`document.querySelector('${surface}[data-open=true]')`);
+        await browser("click", kind === "pad" ? ".pad-back" : ".drawer .close");
+        await until(`!document.querySelector('${surface}[data-open=true]')`);
         await browser("reload");
         await until("document.querySelector('.shelf-tabs')");
       }

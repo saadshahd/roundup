@@ -48,7 +48,7 @@ it.each(["Narrow", "Wide", "Full"].flatMap(choice => ["close", "switch"].map(pat
   await selected(local);
 
   if (path !== "switch") {
-    connected.drawer.close();
+    connected.padCentre.close();
     await waitFor(() => expect(editor.isConnected).toBe(false));
   }
 

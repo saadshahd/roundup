@@ -1,6 +1,12 @@
 import { copy as sharedCopy, type CopyValue } from "../sharedCopy";
 
 export const copy = {
+  back: "Back",
+  backTo: (door: string) => `← ${door}`,
+  needPick: "pick",
+  needRead: "read",
+  needDone: "done",
+  needAnswered: "Answered. The Door is told, and the Pad leaves “For you”.",
   resuming: sharedCopy.resuming,
   discarding: sharedCopy.discarding,
   padWidth: "Width",
@@ -173,7 +179,6 @@ export const copy = {
   moveItem: (name: string) => `Move ${name}`,
   blocks: sharedCopy.blocks,
   resume: sharedCopy.resume,
-  walkBack: "Back",
   edit: sharedCopy.editAction,
   saving: sharedCopy.saving,
   done: sharedCopy.done,

@@ -253,7 +253,7 @@ describe("sc statechart block", () => {
     fireEvent.click(labelled(copy.statechartForward));
     expect(lit()).toBe("c");
     expect(inert(labelled(copy.statechartForward))).toBe(true);
-    fireEvent.click(labelled(copy.walkBack));
+    fireEvent.click(labelled(copy.back));
     expect(lit()).toBe("b");
 
     const frame = must(document.querySelector<HTMLElement>(".statechart-chart"));

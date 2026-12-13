@@ -629,7 +629,7 @@ it("u2773a_pads_restores_exact_work", async () => {
   flush();
   const record = connected.drafts.list().find(draft => draft.destination.surface === "pads" && draft.destination.object === "fixture-retained");
   expect(record?.value).toMatchObject({ originalName: "retained", source: "  unfinished 🌱 é\nsecond\n\n", base: "  original\n\n" });
-  connected.drawer.close("key");
+  connected.padCentre.close();
   await waitFor(() => expect(field.isConnected).toBe(false));
   await waitFor(() => expect(app.calls.filter(call => call.method === "pad.write")).toHaveLength(1));
   const before = app.calls.filter(call => call.method === "pad.write").length;
@@ -650,7 +650,7 @@ it("u7978b_typed_text_returns_in_its_own_field_pad", async () => {
   flush();
   field.setSelectionRange(3, 8, "forward");
   flush();
-  connected.drawer.close("key");
+  connected.padCentre.close();
   await waitFor(() => expect(field.isConnected).toBe(false));
   const writes = () => app.calls.filter(call => call.method === "pad.write").length;
   await waitFor(() => expect(writes()).toBe(1));
@@ -790,7 +790,7 @@ it("u2773b_pads_matching_source_does_not_acknowledge_an_unknown_write", async ()
   fireEvent.focusOut(field);
   await waitFor(() => expect(connected.drafts.list()[0]?.status).toBe("unknown"));
   const snapshot = connected.drafts.list()[0]!;
-  connected.drawer.close("key");
+  connected.padCentre.close();
   await waitFor(() => expect(screen.queryByRole("textbox", { name: "Pad body" })).toBeNull());
   await openPad("unknown");
   fireEvent.click(screen.getByRole("button", { name: "Resume" }));

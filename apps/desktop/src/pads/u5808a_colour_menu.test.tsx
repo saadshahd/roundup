@@ -35,7 +35,7 @@ it("u5808a_keyboard_open_and_escape_keep_the_colour_trigger", { retry: 0 }, asyn
   }
 
   fireEvent.focusOut(field);
-  connected.drawer.close();
+  connected.padCentre.close();
   await openPad("note");
   expect(state.pads[0]?.text).toBe(source);
   expect(app.calls.filter(call => call.method === "pad.write")).toHaveLength(0);

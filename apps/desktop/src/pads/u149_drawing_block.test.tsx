@@ -75,7 +75,7 @@ describe("u149 a Drawing renders and edits in the Pad", () => {
     // The canvas reports the scene it loaded, as Excalidraw does on mount.
     current().onChange(current().initialData.elements);
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
 
     await new Promise((done) => setTimeout(done, 0));
     expect(writes(app.calls)).toHaveLength(0);
@@ -94,7 +94,7 @@ describe("u149 a Drawing renders and edits in the Pad", () => {
     current().onChange([{ ...first!, version: 2 }, ...rest]);
     fireEvent.pointerUp(window);
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
 
     await waitFor(() => expect(writes(app.calls)).toHaveLength(1));
     const text = String(Object.entries(writes(app.calls)[0]?.params ?? {}).find(([key]) => key === "text")?.[1]);
@@ -115,7 +115,7 @@ describe("u149 a Drawing renders and edits in the Pad", () => {
     expect(field.textContent).toContain("after");
 
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
     await new Promise((done) => setTimeout(done, 0));
     expect(writes(app.calls)).toHaveLength(0);
   });
@@ -173,7 +173,7 @@ describe("u149 a Drawing renders and edits in the Pad", () => {
     current().onChange([...current().initialData.elements, { id: "new", version: 1 }]);
     fireEvent.pointerUp(window);
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
 
     await waitFor(() => expect(writes(app.calls)).toHaveLength(1));
     const text = String(Object.entries(writes(app.calls)[0]?.params ?? {}).find(([key]) => key === "text")?.[1]);
@@ -195,7 +195,7 @@ describe("u149 a Drawing renders and edits in the Pad", () => {
     fireEvent.pointerDown(host);
     fireEvent.pointerUp(window);
     fireEvent.focusOut(field);
-    connected.drawer.close();
+    connected.padCentre.close();
 
     await new Promise((done) => setTimeout(done, 0));
     expect(writes(app.calls)).toHaveLength(0);
@@ -258,7 +258,7 @@ it("u2773a_pads_drawing_restores_exact_work_without_resuming_autosave", async ()
   state.pads = [{ ...state.pads[0]!, text: "external", revision: 2 }];
   app.emit({ actor: AGENT, name: "pad.changed", data: { name: "drawing-draft" } });
   await screen.findByText(/Changed by/);
-  connected.drawer.close("key");
+  connected.padCentre.close();
   await waitFor(() => expect(screen.queryByTestId("canvas")).toBeNull());
   const revisions = structuredClone(connected.drafts.list());
   await openPad("drawing-draft");
