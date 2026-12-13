@@ -257,6 +257,82 @@ const createLanding = <R extends { notes: Note[] }>(recipients: () => ReadonlyMa
   return { follow, landedAt };
 };
 
+type Delivery = {
+  app: () => AppSeam;
+  recipient: (id: string) => Recipient;
+  list: (id: string) => readonly Note[];
+  state: (id: string) => Send;
+  unkeep: (id: string) => void;
+  retain: (id: string, value: Recipient) => Promise<void>;
+  putState: (id: string, value: Send) => void;
+  landedAt: (message: Message) => number | null;
+};
+
+const createDelivery = ({ app, recipient, list, state, unkeep, retain, putState, landedAt }: Delivery) => {
+  const accepted = async (id: string, submission: Submission, message: Message) => {
+    const current = recipient(id);
+
+    await retain(id, { ...current, notes: current.notes.map(note => submission.notes.some(sent => sent.revision === note.revision) ? stamped(note, message, landedAt(message)) : note), submissions: current.submissions.filter(value => value.revision !== submission.revision) });
+    putState(id, { kind: "idle", text: "", sent: submission.notes.length });
+  };
+
+  const settle = async (id: string, submission: Submission, status: "failed" | "unknown", text: string, item = true) => {
+    const current = recipient(id);
+
+    await retain(id, { ...current, submissions: current.submissions.map(value => value.revision === submission.revision ? { ...submission, status, text } : value) });
+
+    if (status === "failed") putState(id, { kind: "failed", text, submission: submission.revision, notes: item ? submission.notes.map(note => note.id) : null });
+  };
+
+  const history = (connection: AppSeam, id: string) => reply(() => connection.rpc("message.list", { to: id, status: null }));
+
+  return {
+  send: async (id: string) => {
+    if (list(id).length === 0 || (state(id).kind === "pending" || state(id).kind === "unknown")) return;
+    unkeep(id);
+    const connection = app();
+    const notes = [...list(id)];
+    const submission: Submission = { revision: crypto.randomUUID(), notes, body: bodyOf(notes), previous: null, status: "pending", text: "" };
+    await retain(id, { ...recipient(id), submissions: [...recipient(id).submissions, submission] });
+    const prior = await history(connection, id);
+
+    if (prior.kind !== "ok") {
+      await settle(id, submission, "failed", prior.text, false);
+
+      return;
+    }
+
+    submission.previous = prior.value.map(message => message.id);
+    await retain(id, { ...recipient(id), submissions: recipient(id).submissions.map(value => value.revision === submission.revision ? { ...submission } : value) });
+    const result = await reply(() => connection.rpc("message.send", { to: id, kind: "note", body: submission.body, replyTo: null }));
+
+    if (result.kind === "ok") await accepted(id, submission, result.value);
+    else await settle(id, submission, result.kind, result.kind === "unknown" ? copy.notesUnknown(result.text) : result.text);
+  },
+  reconcile: async (id: string) => {
+    const current = state(id);
+
+    if (current.kind !== "unknown") return;
+    const submission = current.submission;
+    const result = await history(app(), id);
+
+    if (result.kind !== "ok") return;
+
+    if (submission.previous === null) {
+      await settle(id, submission, "unknown", copy.notesNoBaseline);
+
+      return;
+    }
+
+    const previous = submission.previous;
+    const found = result.value.find(message => !previous.includes(message.id) && message.from.kind === "user" && message.from.id === "you" && message.to === id && message.kind === "note" && message.body === submission.body);
+
+    if (found) await accepted(id, submission, found);
+    else await settle(id, submission, "unknown", copy.notesNotFound);
+  },
+  };
+};
+
 const createNotes = (firstApp: AppSeam, project: string, storage: ReturnType<typeof draftStorage>) => {
   let app = firstApp;
   const records = () => storage.list().filter(draft => draft.destination.surface === "changes" && draft.policy === "ordinary");
@@ -328,24 +404,10 @@ const createNotes = (firstApp: AppSeam, project: string, storage: ReturnType<typ
 
   const landing = createLanding(recipients, retain);
 
-  const accepted = async (id: string, submission: Submission, message: Message) => {
-    const current = recipient(id);
-
-    await retain(id, { ...current, notes: current.notes.map(note => submission.notes.some(sent => sent.revision === note.revision) ? stamped(note, message, landing.landedAt(message)) : note), submissions: current.submissions.filter(value => value.revision !== submission.revision) });
-    putState(id, { kind: "idle", text: "", sent: submission.notes.length });
-  };
-
-  const settle = async (id: string, submission: Submission, status: "failed" | "unknown", text: string, item = true) => {
-    const current = recipient(id);
-
-    await retain(id, { ...current, submissions: current.submissions.map(value => value.revision === submission.revision ? { ...submission, status, text } : value) });
-
-    if (status === "failed") putState(id, { kind: "failed", text, submission: submission.revision, notes: item ? submission.notes.map(note => note.id) : null });
-  };
-
-  const history = (connection: AppSeam, id: string) => reply(() => connection.rpc("message.list", { to: id, status: null }));
+  const delivery = createDelivery({ app: () => app, recipient, list, state, unkeep, retain, putState, landedAt: landing.landedAt });
 
   const notes = {
+    ...delivery,
     list, state, all: (id: string): readonly Note[] => recipient(id).notes,
     failure: (id: string) => {
       const value = sent().get(id);
@@ -461,49 +523,6 @@ const createNotes = (firstApp: AppSeam, project: string, storage: ReturnType<typ
       if (removed && !notes.problem()) removedNote(id, removed);
 
       if (!notes.problem()) clearItem(id, note);
-    },
-    send: async (id: string) => {
-      if (list(id).length === 0 || (state(id).kind === "pending" || state(id).kind === "unknown")) return;
-      unkeep(id);
-      const connection = app;
-      const notes = [...list(id)];
-      const submission: Submission = { revision: crypto.randomUUID(), notes, body: bodyOf(notes), previous: null, status: "pending", text: "" };
-      await retain(id, { ...recipient(id), submissions: [...recipient(id).submissions, submission] });
-      const prior = await history(connection, id);
-
-      if (prior.kind !== "ok") {
-        await settle(id, submission, "failed", prior.text, false);
-
-        return;
-      }
-
-      submission.previous = prior.value.map(message => message.id);
-      await retain(id, { ...recipient(id), submissions: recipient(id).submissions.map(value => value.revision === submission.revision ? { ...submission } : value) });
-      const result = await reply(() => connection.rpc("message.send", { to: id, kind: "note", body: submission.body, replyTo: null }));
-
-      if (result.kind === "ok") await accepted(id, submission, result.value);
-      else await settle(id, submission, result.kind, result.kind === "unknown" ? copy.notesUnknown(result.text) : result.text);
-    },
-    reconcile: async (id: string) => {
-      const current = state(id);
-
-      if (current.kind !== "unknown") return;
-      const submission = current.submission;
-      const result = await history(app, id);
-
-      if (result.kind !== "ok") return;
-
-      if (submission.previous === null) {
-        await settle(id, submission, "unknown", copy.notesNoBaseline);
-
-        return;
-      }
-
-      const previous = submission.previous;
-      const found = result.value.find(message => !previous.includes(message.id) && message.from.kind === "user" && message.from.id === "you" && message.to === id && message.kind === "note" && message.body === submission.body);
-
-      if (found) await accepted(id, submission, found);
-      else await settle(id, submission, "unknown", copy.notesNotFound);
     },
   };
 

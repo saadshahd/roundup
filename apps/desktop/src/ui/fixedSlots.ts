@@ -23,6 +23,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   let far = false;
   let pointer: { x: number; y: number } | null = null;
   let allowed = (_to: number): boolean => true;
+  let allowedAll = (count: number): boolean[] => Array.from({ length: count }, () => true);
   let level = 0;
   let grabX = 0;
   let reading: DepthReading | undefined;
@@ -71,10 +72,11 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   const repick = (): number => {
     const middle = liftedMiddle();
     const distance = (index: number) => Math.abs(startOf(dragged!.from, index) + lift!.sizes[dragged!.from]! / 2 - middle);
-    const open = lift!.starts.map((_, index) => index).filter(allowed);
+    const ok = allowedAll(lift!.starts.length);
+    const open = lift!.starts.map((_, index) => index).filter(index => ok[index]);
     const nearest = open.reduce((best, index) => distance(index) < distance(best) ? index : best, open[0] ?? -1);
 
-    return nearest >= 0 && nearest !== slot && (!allowed(slot) || distance(slot) - distance(nearest) > STICKY_ROW_SHARE * lift!.size) ? nearest : slot;
+    return nearest >= 0 && nearest !== slot && (!ok[slot] || distance(slot) - distance(nearest) > STICKY_ROW_SHARE * lift!.size) ? nearest : slot;
   };
 
   const update = () => {
@@ -113,7 +115,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
     return startOf(from, to) - offset(lift.scroller);
   };
 
-  const snapped = () => !!lift && lift.starts.some((_, index) => !allowed(index));
+  const snapped = () => !!lift && allowedAll(lift.starts.length).includes(false);
 
   const pose = (): number[] | null => {
     if (!lift || !dragged || !pointer) return null;
@@ -167,7 +169,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   return {
     detect,
     moved,
-    allow: (ok: (to: number) => boolean) => { allowed = ok; },
+    allow: (ok: (to: number) => boolean, all: (count: number) => boolean[]) => { allowed = ok; allowedAll = all; },
     isFar: () => far,
     slot: () => slot,
     snappedTop: (): number | null => dragged && snapped() ? startAt(dragged.from, slot) : null,

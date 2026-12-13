@@ -1,5 +1,6 @@
 use std::collections::VecDeque;
 use std::ops::ControlFlow;
+use std::sync::Arc;
 
 use contracts::terminal::{Match, Read, Screen, Search};
 use regex::RegexBuilder;
@@ -58,6 +59,12 @@ impl Log {
 
     pub(crate) fn start(&self) -> u64 {
         self.end - self.bytes.len() as u64
+    }
+
+    pub(crate) fn slice(&self, from: u64, to: u64) -> Arc<[u8]> {
+        let skip = from.saturating_sub(self.start()) as usize;
+        let take = to.saturating_sub(from) as usize;
+        self.bytes.iter().skip(skip).take(take).copied().collect()
     }
 
     pub(crate) fn raw(&self, after: u64) -> Result<Vec<u8>, Error> {

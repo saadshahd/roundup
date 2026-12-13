@@ -44,7 +44,6 @@ async fn ep1_an_attested_connection_reaches_an_attested_method() {
 async fn ep1_no_secret_a_wrong_one_or_an_old_one_is_forbidden() {
     let (_dir, daemon) = started("n3w");
     let mut conn = conn();
-    // "0ld" is what the previous start wrote.
     for secret in ["", "wrong", "0ld"] {
         let refused = attest(&daemon, &mut conn, secret).await.unwrap_err();
         assert_eq!(refused.code, rpc::code::FORBIDDEN, "{secret:?}");

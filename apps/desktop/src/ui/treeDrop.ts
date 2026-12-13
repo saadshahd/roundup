@@ -70,16 +70,16 @@ export const legalSlot = (rows: readonly DepthRow[], tree: DropRules, dragged: s
   return gaps.find((gap) => legalDepths(rows, tree, dragged, gap).length > 0) ?? 0;
 };
 
-export const legalGaps = (tree: readonly TreeRow[], rules: DropRules, dragged: string): boolean[] => {
+export const legalGaps = (tree: readonly TreeRow[], rules: DropRules, dragged: string): Uint32Array => {
   const rows = withDepth(tree);
   const remaining = remainingRows(rows, dragged);
   const kept = new Set(remaining.map((row) => row.id));
   const others = rows.filter((row) => row.id !== dragged);
-  const ok: boolean[] = [];
+  const ok = new Uint32Array((others.length + 32) >>> 5);
   let gap = 0;
 
   for (let at = 0; at <= others.length; at++) {
-    ok.push(legalDepths(remaining, rules, dragged, gap).length > 0);
+    if (legalDepths(remaining, rules, dragged, gap).length > 0) ok[at >>> 5] = (ok[at >>> 5] ?? 0) | (1 << (at & 31));
 
     if (others[at] && kept.has(others[at]!.id)) gap++;
   }
@@ -189,16 +189,14 @@ export const depthReading = (tree: DropRules & { rows: readonly TreeRow[]; inden
   box: tree.bounds?.() ?? { left: 0, right: windowWidth },
 });
 
-export const legalIndexOf = () => {
-  let cached: { rows: readonly TreeRow[]; dragged: string; ok: boolean[] } | null = null;
+export const isLegalIndex = (tree: DropRules & { rows: readonly TreeRow[] }, dragged: string, index: number): boolean => {
+  if (!tree.takes) return true;
 
-  return (tree: DropRules & { rows: readonly TreeRow[] }, dragged: string, index: number): boolean => {
-    if (!tree.takes) return true;
+  if (index < 0 || index > tree.rows.length - 1) return false;
 
-    if (cached?.rows !== tree.rows || cached.dragged !== dragged) cached = { rows: tree.rows, dragged, ok: legalGaps(tree.rows, tree, dragged) };
+  const { remaining, slot } = gapAt(tree.rows, dragged, index);
 
-    return cached.ok[index] ?? false;
-  };
+  return legalDepths(remaining, tree, dragged, slot).length > 0;
 };
 
 export const resolveDrop = (tree: DropRules & { rows: readonly TreeRow[] }, dragged: string, index: number, level: number) => {

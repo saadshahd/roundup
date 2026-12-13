@@ -68,7 +68,6 @@ async fn dv2_metadata_only() {
         record
     );
     assert_eq!(denied.load(std::sync::atomic::Ordering::SeqCst), 0);
-    // Confirm the instrument actually catches a payload read at the same public seam.
     assert!(
         daemon
             .route(&mut conn, "deliverable.resolve", id)

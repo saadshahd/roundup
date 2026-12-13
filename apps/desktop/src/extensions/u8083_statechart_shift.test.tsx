@@ -60,7 +60,7 @@ it("u8083_another_todo_never_shows_the_last_chart", async () => {
   expect(await drawn("filing")).toBeDefined();
 });
 
-it("u8083_the_layout_is_cached_by_its_inputs", async () => {
+it("dc9841i_a_chart_renders_without_a_layout_cache", async () => {
   render(() => drawStatechart("/hum/one", chartOf("drafting", "sending"), () => undefined, load));
   await finish();
   await drawn("sending");
@@ -69,10 +69,5 @@ it("u8083_the_layout_is_cached_by_its_inputs", async () => {
   const calls = graph.mock.calls.length;
 
   render(() => drawStatechart("/hum/two", chartOf("drafting", "sending"), () => undefined, load));
-  await drawn("sending");
-
-  expect(graph.mock.calls.length).toBe(calls);
-
-  render(() => drawStatechart("/hum/three", chartOf("drafting", "sending", "sent"), () => undefined, load));
   await waitFor(() => expect(graph.mock.calls.length).toBe(calls + 1));
 });
