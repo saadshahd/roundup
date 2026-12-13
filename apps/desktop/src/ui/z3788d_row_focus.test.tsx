@@ -32,7 +32,6 @@ it("z3788d_End_completes_focus_once_when_the_requested_row_mounts", async () => 
   list.setRows(list.all.slice(3));
   flush();
   const focus = vi.spyOn(list.row("row-4"), "focus");
-  // RowCollection completes registration after Solid has attached ref-created rows.
   await Promise.resolve();
   expect(document.activeElement).toBe(list.row("row-4"));
   expect(focus).toHaveBeenCalledOnce();
@@ -53,7 +52,6 @@ it("z3788d_filtering_away_an_identity_cancels_its_pending_focus", async () => {
   const list = mount();
   fireEvent.keyDown(list.row("row-0"), { key: "End" });
   list.setItems(list.all.slice(0, 2));
-  // Solid 2 batches writes: the filter must land before the identity returns, or it never left.
   flush();
   list.setItems(list.all);
   list.setRows(list.all);
@@ -73,8 +71,6 @@ it("z3788d_holder_cleanup_cancels_queued_registration_focus", async () => {
   });
 
   const [rows, setRows] = createSignal(items.slice(0, 1));
-  // Registration belongs to the renderer; disposing the holder must cancel even
-  // while its renderer's DOM and registration owners remain alive.
   const view = render(() => <For each={rows()}>{item => <button ref={row => holder.register(row, item.value)} onKeyDown={rowKey}>{item.label}</button>}</For>);
   const first = view.getByText("First");
   first.focus();
@@ -104,7 +100,6 @@ it("z3788d_synchronous_mount_keeps_immediate_focus_and_activation", async () => 
   const list = mount(value => list.setRows(list.all.filter(item => item.value === value)));
   fireEvent.keyDown(list.row("row-0"), { key: "End" });
   flush();
-  // The row mounts at the flush; its registration completes the focus one microtask later.
   await Promise.resolve();
   expect(document.activeElement).toBe(list.row("row-4"));
   fireEvent.keyDown(list.row("row-4"), { key: "Enter" });

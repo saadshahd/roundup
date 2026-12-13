@@ -4,7 +4,6 @@ import type { JSX } from "@solidjs/web";
 
 export type ToggleChoice = { value: string; label: string; class?: string; content: JSX.Element };
 
-/** A labelled row of pressable choices over ui-sdk's ToggleGroup: one stays pressed, arrows move focus, pressing the pressed one again reports `null`; the caller owns the value. */
 export const ToggleChoices = (props: {
   class?: string;
   label: string;

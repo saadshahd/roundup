@@ -3,7 +3,6 @@ import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { expect, it } from "vitest";
 
-// U3512e names the CLI exit contract, so this observer runs the real CLI with stdin fixtures.
 it("u3512e_shadow_lint_rejects_outside_tokens", () => {
   const cli = resolve(dirname(createRequire(import.meta.url).resolve("stylelint")), "../bin/stylelint.mjs");
 

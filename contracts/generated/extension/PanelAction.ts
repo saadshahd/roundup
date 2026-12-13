@@ -3,14 +3,10 @@
 import type * as extension$AnswerAction from "./AnswerAction";
 import type * as extension$AskAction from "./AskAction";
 import type * as extension$OpenAction from "./OpenAction";
-/**  What a button does when the user presses it: the Extension's action `name` with `args`. */
 export type PanelAction = {
 	name: string,
 	args: { [key in string]: unknown },
-	/**  EP20: the press opens the Ask bar on the item and sends nothing; `name` is then `ask`. */
 	ask?: extension$AskAction.AskAction | null,
-	/**  HU7: the press answers the open question of `todo` with `choice` through the App's `todo.answer` and sends nothing; `name` is then `answer`. */
 	answer?: extension$AnswerAction.AnswerAction | null,
-	/**  HU105: the press opens the Agent's view through the App and sends nothing; `name` is then `open`. */
 	open?: extension$OpenAction.OpenAction | null,
 };

@@ -2,11 +2,6 @@
 
 import type * as agent$ChangedStatus from "./ChangedStatus";
 import type * as agent$FileContent from "./FileContent";
-/**
- *  Merge-base versus current disk content, never the index (U2540a).
- *  Each side is capped at 4 MiB; oversized or special files fail explicitly.
- *  Status is null when no change remains against the merge base.
- */
 export type FileComparison = {
 	base: string,
 	oldPath: string,

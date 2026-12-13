@@ -4,7 +4,6 @@ import "../tokens.css";
 import "../styles.css";
 import "../buttons.css";
 
-/** An IconButton whose tooltip, opening to its right (U6640c), sits over a second button beneath it. */
 export const u2749eFixture = () => {
   const [presses, setPresses] = createSignal(0);
 

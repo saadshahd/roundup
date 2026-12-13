@@ -28,7 +28,6 @@
   position: absolute;
   inset: 0;
 }
-/* The thumb sits one hairline inside the border; a translate, so the track holds no off-scale padding (D2). */
 .app-switch-thumb {
   width: var(--space-3);
   height: var(--space-3);
@@ -60,7 +59,6 @@
 .app-switch:hover:not([data-disabled]) .app-switch-label {
   color: var(--text);
 }
-/* A described switch is one row: label and hint on the left, the switch at the trailing edge. */
 .app-switch:has(.app-switch-description:not([hidden])) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

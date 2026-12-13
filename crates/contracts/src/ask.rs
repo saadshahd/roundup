@@ -1,4 +1,3 @@
-//! The user's Ask, its verbatim parts, and their durable delivery state (A40–A42).
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -32,7 +31,9 @@ pub struct AskPart {
 pub enum Placement {
     Routed {
         workstream: String,
-        /// U6271a: the open Project the Workstream belongs to, when the Placement call named it.
+        #[schemars(
+            description = "U6271a: the open Project the Workstream belongs to, when the Placement call named it."
+        )]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         project: Option<String>,
@@ -42,7 +43,7 @@ pub enum Placement {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         workstream: Option<String>,
-        /// U6271a: the open Project the new Workstream starts in.
+        #[schemars(description = "U6271a: the open Project the new Workstream starts in.")]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional, type = String)]
         project: Option<String>,
@@ -51,7 +52,9 @@ pub enum Placement {
         question: String,
         candidates: Vec<String>,
     },
-    /// EP19: delivered to the Extension's Mode `extension` (its Rail node id), not placed by a model.
+    #[schemars(
+        description = "EP19: delivered to the Extension's Mode `extension` (its Rail node id), not placed by a model."
+    )]
     Extension {
         extension: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -74,42 +77,41 @@ pub enum State {
 #[derive(Deserialize, Type, JsonSchema)]
 pub struct SendParams {
     pub text: String,
-    // A caller-captured revision identity. Equal replay returns its original Ask.
     #[specta(optional, type = String)]
     pub submission: Option<String>,
-    // Captured destination; never resolve the text's leading name when supplied.
     #[specta(optional, type = String)]
     pub workstream: Option<String>,
-    // U6271a: the Project the owner fixed; the Placement call then makes no Project choice.
     #[serde(default)]
     #[specta(optional, type = String)]
     pub project: Option<String>,
-    // U6271a: parts `ask.place` already placed; stored as given, with no second Placement call.
     #[serde(default)]
     #[specta(optional)]
     pub parts: Option<Vec<PlacedPart>>,
-    // U8045c: the open Projects and their trees, so `#Project` and `@Workstream` tokens in the text are read against them.
     #[serde(default)]
     #[specta(optional)]
     pub projects: Option<Vec<ProjectTree>>,
 }
 
-/// U6271a: one checked span of an Ask with the Placement it received.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "U6271a: one checked span of an Ask with the Placement it received.")]
 pub struct PlacedPart {
     pub text: String,
     pub placement: Placement,
 }
 
-/// U6271a: an open Project's name and its complete `rail.tree`, supplied by the App.
 #[derive(Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "U6271a: an open Project's name and its complete `rail.tree`, supplied by the App."
+)]
 pub struct ProjectTree {
     pub name: String,
     pub tree: Vec<RailNode>,
 }
 
-/// A8048: the model's guess at the owner's next Ask; `None` when the call failed or wrote nothing.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "A8048: the model's guess at the owner's next Ask; `None` when the call failed or wrote nothing."
+)]
 pub struct Guess {
     pub text: Option<String>,
 }

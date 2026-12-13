@@ -2,7 +2,6 @@
 
 import type * as workstream$QueueFailure from "./QueueFailure";
 import type * as workstream$StartChoice from "./StartChoice";
-/**  A3195: a Workstream in the Queue, with the failure of its last start when that failed. */
 export type QueueEntry = {
 	workstream: string,
 	start: workstream$StartChoice.StartChoice,

@@ -2,10 +2,8 @@
 
 import type * as data$ForkRefused from "./ForkRefused";
 import type * as data$Forked from "./Forked";
-/**  FK5977a: the Fork's data path and each Project it holds. */
 export type ForkResult = {
 	path: string,
 	projects: data$Forked.Forked[],
-	/**  FK7159a: each Project this build refuses to open, left out of the Fork, in key order. */
 	refused: data$ForkRefused.ForkRefused[],
 };

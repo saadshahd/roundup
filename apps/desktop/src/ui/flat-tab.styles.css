@@ -1,9 +1,7 @@
-/* U2232: no radius anywhere on the bar or tabs (a custom property keeps the stylesheet scanner, which reads `0` as `0px`, to Token reads). */
 :root {
   --flat-radius: 0;
 }
 
-/* U2231 to U2233: the one tab look of the Project strip and the Terminal tabs (Zed). A flat bar on --sunken; the selected tab takes --ground and a hairline on its left and right only; an inactive tab is a --grey label that takes --text on hover. No other stylesheet sets a tab's border, ground, radius or inactive colour. */
 
 [data-flat-bar] {
   background-color: var(--sunken);
@@ -11,7 +9,6 @@
   position: relative;
 }
 
-/* The bar's one bottom rule, under every tab and the +; the selected tab stands above it, so the rule breaks there. */
 [data-flat-bar]::after {
   content: "";
   position: absolute;
@@ -22,7 +19,6 @@
   z-index: 0;
 }
 
-/* Terminal tabs open upward into the pane; their rule aligns with the Rail footer. */
 .terminal-tabs-host[data-flat-bar]::after {
   inset: 0 0 auto;
 }
@@ -57,7 +53,6 @@
   color: var(--text);
 }
 
-/* An inactive tab has no border; two spacers keep the footprint of the selected tab's two borders, so selecting moves no tab. */
 [data-flat-tab]:not([data-selected="true"])::before,
 [data-flat-tab]:not([data-selected="true"])::after {
   content: "";
@@ -65,25 +60,21 @@
   width: var(--flat-tab-edge);
 }
 
-/* The controls inside a tab take the tab's ink and paint no ground at rest, hover or press (the button hooks of buttons.css, U170); a press dims the ink (U510). */
 [data-flat-tab],
 [data-flat-add] {
   --button-surface: var(--transparent);
   --button-radius: 0;
 }
 
-/* A library trigger inside a tab (the Project tab name) never paints its own selected or hover ground; only the tab ground marks selection. */
 [data-flat-tab] .app-tabs-trigger[data-selected],
 [data-flat-tab] .app-tabs-trigger[data-selected]:hover {
   --button-surface: var(--transparent);
 }
 
-/* A tab under a dragged item takes the --text ink, as hover does; a tab never paints a hover ground (#2173). */
 [data-flat-tab][data-drop="hover"] {
   color: var(--text);
 }
 
-/* The pane supplies the first tab's hairline; a spacer preserves selection's footprint. */
 .terminal-tab-pair:first-child[data-selected="true"] {
   border-left-width: 0;
 }

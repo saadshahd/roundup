@@ -1,4 +1,3 @@
-//! MC70: `machine.add` is a method the App calls and a Door's tool; `machine.remove` is the App's alone.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use contracts::methods::{McpChoice, metadata, owner_namespace};

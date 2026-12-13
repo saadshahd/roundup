@@ -1,4 +1,3 @@
-/* Dialog content is a popover: its UA box (centred, canvas-coloured, sized to fit) gives way to the surface's own rules. */
 :where([data-slot="dialog-content"]) {
   inset: auto;
   width: auto;
@@ -7,7 +6,6 @@
   color: inherit;
 }
 
-/* The one place a modal is positioned: the top layer centres it in the window on both axes, by alignment so its margins stay 0. */
 .app-dialog {
   position: fixed;
   inset: 0;
@@ -27,7 +25,6 @@
   font: inherit;
 }
 
-/* A titled form dialog: the title leads, fields stack on space Tokens, the actions sit right-aligned. */
 .app-dialog-form {
   display: flex;
   flex-direction: column;
@@ -47,7 +44,6 @@
   gap: var(--space-2);
 }
 
-/* Dialog composition owns sizing; Field.css owns the shared form frame. */
 .app-dialog-form textarea {
   box-sizing: border-box;
   min-height: var(--space-5);

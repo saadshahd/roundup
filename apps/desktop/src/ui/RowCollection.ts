@@ -15,17 +15,13 @@ export type RowSelection = {
 
 const keys = new WeakMap<Element, (event: KeyboardEvent) => boolean>();
 
-/** Dispatch the focused collection's keys before a modal suppresses unbound input. */
 export const rowKey = (event: KeyboardEvent) => event.target instanceof Element
   && keys.get(event.target)?.(event) === true;
 
-/** A modal passes these keys to the focused element's own handler (a tree row) instead of swallowing them. */
 export const claimKeys = (element: Element, claims: (event: KeyboardEvent) => boolean) => { keys.set(element, claims); };
 
-// U7158: type-to-find lives only in an open menu or dialog; every other list leaves a letter to its shortcut or to the centre.
 const FINDING = "[role=menu], [role=dialog], [role=alertdialog]";
 
-// Shortcut guards and the row handler consult the same search for one press.
 const searches = new WeakMap<Element, (event: KeyboardEvent) => string | null>();
 
 export const rowTypeahead = (event: KeyboardEvent) => event.target instanceof Element
@@ -72,11 +68,9 @@ const createRowSelection = (): RowSelection => {
   };
 };
 
-/** Selection, ranges, arrow and Home/End navigation and the buffered name search of existing row buttons. */
 export const createRowCollection = (items: () => Row[], interaction?: { onFocus?: (value: string) => void; onActivate: (value: string) => void }, retained?: RowSelection) => {
   const [mounted, setMounted] = createSignal(false);
   onSettled(() => { setMounted(true); });
-  // Native hidden/inert changes need a fresh eligibility read at each selection gesture.
   const collection = () => rowList(mounted() ? items() : []);
   const selection = retained ?? createRowSelection();
   const typeahead = createTypeahead(350);
@@ -98,7 +92,6 @@ export const createRowCollection = (items: () => Row[], interaction?: { onFocus?
     return value;
   };
 
-  // Refs register without an owner, so nothing releases a removed row: hold it weakly.
   const rows = new Map<string, WeakRef<HTMLElement>>();
 
   let anchor: string | undefined;
@@ -107,7 +100,6 @@ export const createRowCollection = (items: () => Row[], interaction?: { onFocus?
   createEffect(collection, visible => {
     if (pending && !visible.has(pending.value)) pending = null;
 
-    // A row leaves the map when its item leaves the list, unless it is registered ahead of its first read or still attached.
     if (untrack(mounted)) for (const [value, row] of rows) if (!visible.has(value) && !row.deref()?.isConnected) rows.delete(value);
   });
 
@@ -205,7 +197,6 @@ export const createRowCollection = (items: () => Row[], interaction?: { onFocus?
         const request = pending;
 
         if (request?.value === value) {
-          // Solid refs register before insertion; focus only after the row is attached.
           queueMicrotask(() => complete(request));
         }
       }

@@ -2,7 +2,6 @@
   cursor: ew-resize;
 }
 
-/* The resizable group measures these two panels and draws neither. */
 .app-splitter-shim {
   position: absolute;
   block-size: 0;

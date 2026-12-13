@@ -2,8 +2,4 @@
 
 import type * as agent$NodeBase from "./NodeBase";
 import type * as agent$Role from "./Role";
-/**
- *  RO5: one node of the Rail. The `kind` tag and the fields that kind has are in `role`; a field a
- *  kind lacks is absent from its JSON.
- */
 export type RailNode = agent$NodeBase.NodeBase & agent$Role.Role;

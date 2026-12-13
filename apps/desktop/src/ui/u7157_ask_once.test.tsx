@@ -6,7 +6,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useBrowserStorage } from "../state/storage";
 import { askOnce, isSuppressed } from "../settings/warnings";
 
-// Reopening the storage is the restart: the saved record is read again.
 const restart = () => {
   useBrowserStorage(window.localStorage);
   flush();
@@ -66,7 +65,6 @@ it("u7157c_the_choice_survives_a_restart_and_an_unreadable_record_asks", async (
 
 
 it.each(questionKeys)("u7157b_each_question_carries_an_unticked_dont_ask_again_choice_%s", async (key: QuestionKey) => {
-  // A native question the system cannot show falls back into the App, where the choice is a checkbox.
   const ask = vi.fn(async () => { throw new Error("no native alert"); });
   const onConfirm = vi.fn();
   const onCancel = vi.fn();
