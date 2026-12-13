@@ -3,6 +3,8 @@ use serde::{Deserialize, Serialize};
 use specta::Type;
 
 use super::RailNode;
+use crate::pad::Pad;
+use crate::todo::{Comment, Todo};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct MoveToProjectParams {
@@ -33,6 +35,36 @@ pub struct MovedNode {
 pub struct RailMove {
     pub from_dir: String,
     pub nodes: Vec<MovedNode>,
+    #[serde(default)]
+    pub todos: Vec<MovedTodo>,
+    #[serde(default)]
+    pub pads: Vec<Pad>,
+    #[serde(default)]
+    pub stays: Vec<Stays>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct MovedTodo {
+    pub todo: Todo,
+    pub comments: Vec<Comment>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct Stays {
+    pub title: String,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct MovedTodoId {
+    pub from: u32,
+    pub to: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct MovedPadName {
+    pub from: String,
+    pub to: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -44,5 +76,8 @@ pub struct MovedId {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct RailMoved {
     pub ids: Vec<MovedId>,
+    pub todos: Vec<MovedTodoId>,
+    pub pads: Vec<MovedPadName>,
     pub notes: Vec<String>,
+    pub stays: Vec<Stays>,
 }
