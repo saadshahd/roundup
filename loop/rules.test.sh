@@ -12,7 +12,7 @@ new_repo() {
   git init -q -b main
   git config user.email t@t
   git config user.name t
-  mkdir loop crates contracts
+  mkdir -p loop crates packages/contracts
   cp "$script" loop/rules.sh
   printf '| Code term | User label | Avoid |\n|---|---|---|\n| Agent | Agent | session, bot, process |\n| Lead | Lead | parent agent |\n| Run | Run | — |\n' >GLOSSARY.md
   echo 'pub fn ok() {}' >crates/a.rs
