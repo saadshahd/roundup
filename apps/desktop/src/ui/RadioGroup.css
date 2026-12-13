@@ -43,7 +43,6 @@
   background: var(--accent);
 }
 
-/* Hover darkens the mark's ring, as a checkbox's hover darkens its box. */
 .app-radio:hover:not([data-disabled]) .app-radio-mark {
   border-color: var(--accent);
 }

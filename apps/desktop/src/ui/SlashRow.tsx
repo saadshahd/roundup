@@ -1,7 +1,6 @@
 import type { SlashRow } from "../state/sessionCommands";
 import "./SlashRow.css";
 
-/** HU36: a `/` row: "/" and the name with its argument hint, then the description and the source. `word` is the typed run, underlined in the name. */
 export const SlashRowView = (props: { row: SlashRow; word: string }) => {
   const start = () => props.row.label.toLowerCase().indexOf(props.word.toLowerCase());
   const end = () => start() + props.word.length;

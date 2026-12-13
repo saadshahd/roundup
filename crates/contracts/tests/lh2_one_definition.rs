@@ -1,4 +1,3 @@
-//! LH2: the call's structured-output schema and the App's catalogue come from one Rust type.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -12,8 +11,6 @@ fn lh2_the_schema_and_the_catalogue_come_from_one_definition() {
     let schema: Value = serde_json::from_str(&contracts::links::schema()).unwrap();
     let defs = &schema["$defs"];
     let entry = &defs["LinkEntry"]["properties"];
-    // The generated type of `LinkEntry` names the same fields and kinds as the schema built from
-    // it, so neither can drift from the other.
     let generated = std::fs::read_to_string(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../contracts/generated/links/LinkEntry.ts"),

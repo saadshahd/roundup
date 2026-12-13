@@ -3,7 +3,6 @@
 import type * as message$MessageStatus from "./MessageStatus";
 export type ListParams = {
 	to: string | null,
-	/**  Every Message sent to or by this Door, in order. */
 	id?: string,
 	status: message$MessageStatus.MessageStatus | null,
 };

@@ -1,26 +1,21 @@
-/* The dragged row follows the pointer; its gap in the list is the hidden placeholder, shifted right by the depth the drop would have. */
 [data-dnd-placeholder] {
   margin-inline-start: var(--sortable-shift, 0);
 }
 
-/* Nothing in the gap paints: opacity on the placeholder hides its whole subtree whatever its descendants set, and the gap keeps its size. */
 [data-dnd-placeholder] {
   opacity: 0;
 }
 
-/* The dragged row floats in the top layer, outside its list, and the library unsets a popover's background: without its own it shows the rows under it through its text. `[popover]` lifts this above a row's own transparent ground (a tab's `[data-flat-tab]`) whatever the stylesheet order. */
 [data-dnd-dragging][popover] {
   z-index: 1;
   background-color: var(--ground);
 }
 
-/* The Rail and the Shelf sit on their own ground; a dragged tab keeps the strip's. */
 .rail [data-dnd-dragging][popover],
 .shelf [data-dnd-dragging][popover] {
   background-color: var(--rail-ground);
 }
 
-/* A pointer drag in a tree marks the drop's depth with one line along the dragged row's top edge, in the top layer over the row: the box spans the row's width at lift and cuts the line off at its right edge. */
 .sortable-line {
   position: fixed;
   inset: 0 auto auto;
@@ -39,5 +34,4 @@
   background-color: var(--accent);
 }
 
-/* The cursor is the arrow at rest; only a row a drag holds shows the grabbing hand, and a control inside it keeps its own cursor (D6). */
 [data-dnd-dragging] { cursor: grabbing; }

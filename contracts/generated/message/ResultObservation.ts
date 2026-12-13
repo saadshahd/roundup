@@ -2,7 +2,4 @@
 
 import type * as Actor from "../Actor";
 import type * as message$ResultResolution from "./ResultResolution";
-/**  A Daemon observation of the report's declared source, never caller-supplied authority. */
-export type ResultObservation = { verdict: "passed"; revision: string } | { verdict: "unknown"; cause: string; action: string } | 
-/**  Fresh exact-version external evidence from a source explicitly authorized by the user. */
-{ verdict: "resolved"; source: string; authorizer: Actor.Actor; evidence: message$ResultResolution.ResultResolution };
+export type ResultObservation = { verdict: "passed"; revision: string } | { verdict: "unknown"; cause: string; action: string } | { verdict: "resolved"; source: string; authorizer: Actor.Actor; evidence: message$ResultResolution.ResultResolution };

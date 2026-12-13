@@ -4,10 +4,6 @@ import type * as deliverable$Resolution from "../deliverable/Resolution";
 import type * as message$ResultAcceptance from "./ResultAcceptance";
 import type * as message$ResultObservation from "./ResultObservation";
 import type * as message$ResultReport from "./ResultReport";
-/**
- *  Unresolved external effects remain current despite later claims or changed instructions.
- *  Other current results require the same instruction and latest reported target version.
- */
 export type ResultProgress = {
 	report: message$ResultReport.ResultReport,
 	current: boolean,

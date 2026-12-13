@@ -2,14 +2,9 @@
 
 import type * as message$ResultOutcome from "./ResultOutcome";
 import type * as message$ResultTarget from "./ResultTarget";
-/**
- *  Response of a user-selected authoritative receipt endpoint. The Daemon reads these bytes;
- *  an Agent's report, publication or supplied RPC verdict cannot stand in for them.
- */
 export type ResultResolution = {
 	target: message$ResultTarget.ResultTarget,
 	revision: string,
-	/**  Source observation time, Unix seconds; accepted only within the preceding 60 seconds. */
 	observed_at: number,
 	outcome: message$ResultOutcome.ResultOutcome,
 };

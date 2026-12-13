@@ -3,6 +3,5 @@
 import type * as todo$Change from "./Change";
 export type History = {
 	changes: todo$Change.Change[],
-	/**  The first change after the calling Actor's last read Touch. */
 	unread: number | null,
 };

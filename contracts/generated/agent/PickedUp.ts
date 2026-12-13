@@ -2,7 +2,6 @@
 
 import type * as agent$PickUpFailure from "./PickUpFailure";
 import type * as agent$RailNode from "./RailNode";
-/**  PU4: what one pickup of a scope started and what failed. */
 export type PickedUp = {
 	started: agent$RailNode.RailNode[],
 	failed: agent$PickUpFailure.PickUpFailure[],

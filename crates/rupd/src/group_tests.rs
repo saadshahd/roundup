@@ -1,4 +1,3 @@
-//! U5690c: persisted grouping through the real Daemon contract.
 use super::*;
 use crate::tests::{ask, daemon_in};
 
@@ -63,7 +62,6 @@ async fn u5690c_group_preserves_selected_identities_and_reopens() {
     ] {
         let dir = tempfile::tempdir().unwrap();
         let daemon = daemon_in(dir.path());
-        // Setup is stored data; every effect and observation crosses public Rail RPC.
         let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
         db.execute_batch(
             "INSERT INTO nodes(id,kind,name,parent,ord,conversation_id,conversation_cwd) VALUES

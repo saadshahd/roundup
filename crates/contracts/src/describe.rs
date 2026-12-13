@@ -1,10 +1,8 @@
-//! I10: what the Daemon says about its own methods, from the declaration table and the types.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use specta::Type;
 
-/// One declared method as the declaration table holds it.
 pub(crate) struct Declared {
     pub name: &'static str,
     pub description: &'static str,
@@ -32,8 +30,10 @@ pub struct DescribeParams {
     pub method: String,
 }
 
-/// A call that validates against the method's `params` schema and the reply that validates against its `result`.
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "A call that validates against the method's `params` schema and the reply that validates against its `result`."
+)]
 pub struct MethodExample {
     #[specta(type = specta_typescript::Unknown)]
     pub params: Value,
@@ -46,7 +46,7 @@ pub struct MethodDescription {
     pub name: String,
     pub summary: String,
     pub description: String,
-    /// JSON Schema documents.
+    #[schemars(description = "JSON Schema documents.")]
     #[specta(type = specta_typescript::Unknown)]
     pub params: Value,
     #[specta(type = specta_typescript::Unknown)]
@@ -54,7 +54,6 @@ pub struct MethodDescription {
     pub example: MethodExample,
 }
 
-/// The first sentence of a description.
 fn first_sentence(text: &str) -> &str {
     match text.find(". ") {
         Some(end) => &text[..=end],
@@ -68,7 +67,6 @@ fn declared_methods() -> Vec<Declared> {
     all
 }
 
-/// One entry per method the Daemon serves, sorted by name.
 pub fn list() -> MethodList {
     let methods = declared_methods()
         .iter()
@@ -80,7 +78,6 @@ pub fn list() -> MethodList {
     MethodList { methods }
 }
 
-/// `Err` holds the names of the listed methods closest to `method`, best first.
 pub fn describe(method: &str) -> Result<MethodDescription, Option<String>> {
     let all = declared_methods();
     let Some(d) = all.iter().find(|d| d.name == method) else {
@@ -107,7 +104,6 @@ pub fn describe(method: &str) -> Result<MethodDescription, Option<String>> {
     })
 }
 
-/// The smallest value a schema document accepts: required fields only, the first choice of each union.
 pub fn example_of(schema: &Value) -> Value {
     sample(schema, schema, 0)
 }

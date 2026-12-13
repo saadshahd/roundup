@@ -4,6 +4,5 @@ export type Snapshot = {
 	rows: number,
 	after: number,
 	data: string,
-	/**  U5984d: the pictures the Terminal's log still references, picture id to the file's absolute path. */
 	pictures?: { [key in string]: string } | null,
 };

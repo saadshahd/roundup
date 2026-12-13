@@ -2,21 +2,13 @@
 
 import type * as agent$ContextPart from "./ContextPart";
 import type * as agent$ConversationCard from "./ConversationCard";
-/**  A2681a: display data from a closed Agent's saved conversation, never authority. */
 export type ConversationOverview = {
 	program: string,
 	id: string,
 	name?: string,
-	/**  Input tokens occupying the last reply's context window; excludes generated output. */
 	used?: number,
-	/**  Model context capacity in tokens; absent for an unrecognized model id. */
 	limit?: number,
-	/**
-	 *  A2681d: what Claude Code itself measured fills `used`, in display order; absent when it
-	 *  wrote no usable split.
-	 */
 	context_parts?: agent$ContextPart.ContextPart[],
 	card?: agent$ConversationCard.ConversationCard,
-	/**  TR8929e: when, in seconds since the Unix epoch, the Daemon read the transcript this copy comes from. */
 	read_at?: number,
 };

@@ -2,15 +2,11 @@
 
 import type * as Actor from "../Actor";
 import type * as todo$Question from "./Question";
-/**  A line on a Todo from the user or an Agent (T20). Not a Message and not History. */
 export type Comment = {
 	id: number,
-	/**  The authenticated Actor that called `todo.comment`. */
 	author: Actor.Actor,
 	body: string,
 	created_at: number,
-	/**  An Agent's comment is unread until the user opens the Todo (T23); the user's own is born read. */
 	read: boolean,
-	/**  HU5: set on the comment `todo.ask` posted; a comment from before HU5 reads none. */
 	question?: todo$Question.Question | null,
 };

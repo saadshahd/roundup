@@ -1,4 +1,3 @@
-//! G8, G10: `Worktree.adopted` is required, and no Agent tool reaches adoption.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use contracts::agent::Worktree;

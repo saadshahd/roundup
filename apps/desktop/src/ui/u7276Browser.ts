@@ -1,13 +1,10 @@
 import { expect } from "vitest";
 import { browser, origin, read } from "./u484Browser";
 
-// U7276a–b run in the App harness, whose lists hold real rows, controls and RPC calls.
 export const REORDERS = "window.__fake.app.calls.filter(c => ['rail.move', 'todo.reorder', 'todo.setBlockers', 'todo.move', 'pad.reorder', 'pad.setOwner'].includes(c.method)).length";
 
-/** Opens the harness on `seed` and starts counting: `__dragged` turns true once any row is lifted, `__hits` counts unswallowed clicks on `target`. */
 export const harness = async (seed: string, open: (() => Promise<void>) | null, target: string) => {
   const href = new URL(`harness.html?view=workstreams&items=1&tabs=1&seed=${seed}`, origin).href;
-  // A case that folds a row or opens a tab stores it; the next case starts from the seed's own layout.
   await browser("open", href);
   await browser("eval", "localStorage.clear()");
   await browser("open", href);
@@ -30,7 +27,6 @@ export const todos = async () => {
   await browser("wait", "--fn", 'document.querySelectorAll(".todos-tab .todo-row-button").length > 1');
 };
 
-/** A point `inset` px into `selector`'s box from its start, or its centre when `inset` is null. */
 export const pointIn = (selector: string, inset: number | null) => read<{ x: number; y: number }>(`(() => {
   const el = document.querySelector(${JSON.stringify(selector)});
   el.scrollIntoView({ block: 'nearest' });
@@ -38,14 +34,12 @@ export const pointIn = (selector: string, inset: number | null) => read<{ x: num
   return { x: Math.round(${inset === null ? "b.left + b.width / 2" : `b.left + ${inset}`}), y: Math.round(b.top + b.height / 2) };
 })()`);
 
-/** Whether the lifted row is the one `selector` names. */
 const holds = (selector: string) => read<boolean>(`(() => {
   const lifted = document.querySelector('[data-dnd-dragging]');
   const pressed = document.querySelector(${JSON.stringify(selector)});
   return !!lifted && !!pressed && (lifted.contains(pressed) || pressed.contains(lifted));
 })()`);
 
-/** Presses at `at`, moves `by` px down in steps and waits for the lifted row; Escape and the release then cancel it. */
 export const liftAndEscape = async (selector: string, at: { x: number; y: number }, by: number) => {
   await browser("mouse", "move", String(at.x), String(at.y));
   await browser("mouse", "down");
@@ -59,11 +53,9 @@ export const liftAndEscape = async (selector: string, at: { x: number; y: number
   expect(await read<number>(REORDERS)).toBe(0);
 };
 
-/** U7276b: the press moves 20 px away and back before the release, so the release lands on the control and its own click can act. */
 export const expectControlPressNeverDrags = async ({ seed, open, target }: { seed: string; open: (() => Promise<void>) | null; target: string }) => {
   await harness(seed, open, target);
 
-  // U7488b: a row's actions reveal on hover, so the pointer rests on the row before the control is measured.
   const row = await read<{ x: number; y: number } | null>(`(() => {
     const b = document.querySelector(${JSON.stringify(target)}).closest('.rail-row')?.getBoundingClientRect();
     return b ? { x: Math.round(b.left + b.width / 2), y: Math.round(b.top + b.height / 2) } : null;

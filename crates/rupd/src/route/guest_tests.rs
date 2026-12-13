@@ -1,4 +1,3 @@
-//! SH14 to SH17: the Guest table, the member check, the Home scope and the stamped Actor.
 use super::guest::cut_signal;
 use super::*;
 use crate::auto_tests::call as owner_call;

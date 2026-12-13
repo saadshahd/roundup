@@ -2,9 +2,7 @@
 
 import type * as agent$PermissionMode from "./PermissionMode";
 import type * as agent$ResumeMode from "./ResumeMode";
-/**  Omission retains exited-Agent-only resume; an explicit mode also restarts a running target. */
 export type ResumeParams = {
-	/**  U3801: only the user selects permissions for this launch; omission keeps vendor defaults. */
 	permissionMode?: agent$PermissionMode.PermissionMode,
 	id: string,
 	mode?: agent$ResumeMode.ResumeMode,

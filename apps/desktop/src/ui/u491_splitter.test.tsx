@@ -11,7 +11,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-// One frame: the group lays out on a microtask and applies a pointer move on the next animation frame.
 const settle = () => vi.advanceTimersByTimeAsync(16);
 
 it.each(["hidden", "disabled"] as const)(
@@ -137,7 +136,6 @@ const EDGES = {
   shelf: { label: "Shelf width", direction: -1, min: 240, fallback: 320, room: 560 },
 } as const;
 
-/** A window with the Rail at 288 px; the Shelf's room is what the Rail leaves, up to its own limit. */
 function mountEdge(name: keyof typeof EDGES) {
   const { label, room, ...limits } = EDGES[name];
 
@@ -179,7 +177,6 @@ function mountEdge(name: keyof typeof EDGES) {
 
 type Mounted = ReturnType<typeof mountEdge>;
 
-// An arrow key commits when it comes up; Home, End and Enter are one action each.
 async function press({ edge, commit }: Mounted, key: string, shiftKey = false) {
   commit.mockClear();
   fireEvent.keyDown(edge, { key, shiftKey });
@@ -187,7 +184,6 @@ async function press({ edge, commit }: Mounted, key: string, shiftKey = false) {
   await settle();
 }
 
-/** The group's own Home, End and Enter act on the panel before the handle and a double-click collapses it, so only the edge's own jump reaches the side's width. */
 async function jumpsToOwnWidth(
   mounted: Mounted,
   rows: ReadonlyArray<readonly [string, number]>,
@@ -236,7 +232,6 @@ it("u491_keys_limits_and_reset_commit_the_final_pixels_once", async () => {
   );
 });
 
-// The Shelf's handle has the rest of the window before it, so the group's own keys would resize that instead.
 it("u491_shelf_home_end_and_reset_set_the_shelf_width_once", async () => {
   const mounted = mountEdge("shelf");
 

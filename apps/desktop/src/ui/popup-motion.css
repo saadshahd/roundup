@@ -1,4 +1,3 @@
-/* U3010b, M4: a pointer-opened popup scales from its trigger corner and fades; a key-opened or key-closed one is instant (M1). */
 :is(.app-menu, .app-popover, .app-select-list, .app-combobox-list) {
   transform-origin: var(--transform-origin);
 }

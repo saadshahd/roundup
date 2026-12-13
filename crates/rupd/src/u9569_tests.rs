@@ -1,5 +1,3 @@
-//! U9569: a report names what each field takes.
-
 use super::*;
 use crate::auto_tests::call;
 use crate::tests::{ask, daemon_in};

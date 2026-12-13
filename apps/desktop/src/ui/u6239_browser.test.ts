@@ -15,10 +15,8 @@ beforeAll(async () => {
 
 afterAll(async () => { await page?.close(); }, 60_000);
 
-// The strip fades its first tab under a cut, so the drags below start at the first fully visible tab.
 const tabs = ".app-tabs-list .project-tab";
 
-/** The strip scrolls to the selected tab, so the nth tab counted is the nth one fully on screen. */
 const centre = (n: number) => page.call<{ x: number; y: number }>(`(tabs, n) => {
   const b = [...document.querySelectorAll(tabs)].map(t => t.getBoundingClientRect()).filter(b => b.left >= 100)[n];
   return {x: b.left + b.width / 2, y: b.top + b.height / 2};
@@ -28,7 +26,6 @@ const order = () => page.call<string[]>(`tabs => [...document.querySelectorAll(t
 
 const onScreen = (n: number) => page.call<string>(`(tabs, n) => [...document.querySelectorAll(tabs)].filter(t => t.getBoundingClientRect().left >= 100)[n].dataset.path`, tabs, n);
 
-/** Whether the lifted tab's box holds the pointer, and how many slots the strip holds. dnd-kit gives the lifted element `pointer-events: none`, so `elementFromPoint` never names it. */
 const hit = (x: number, y: number, lifted: string) => page.call<{ lifted: boolean; slots: number }>(`(x, y, lifted) => {
   const b = [...document.querySelectorAll('.app-tabs-list .project-tab')].find(t => t.dataset.path === lifted).getBoundingClientRect();
   return { lifted: x >= b.left && x <= b.right && y >= b.top && y <= b.bottom, slots: document.querySelectorAll('.app-tabs-list .sortable-slot').length };
@@ -39,7 +36,6 @@ run("u6239 Project tab drag", () => {
     await page.scheme("dark");
     await page.load("/harness.html?seed=tabs-8", 1512, 950);
     await page.until(`() => document.querySelectorAll('.app-tabs-list .project-tab').length >= 6`);
-    // The strip scrolls the selected tab into view before the drag measures it.
     await new Promise(resolve => setTimeout(resolve, 1000));
 
     const from = await centre(0);
@@ -54,7 +50,6 @@ run("u6239 Project tab drag", () => {
 
       await page.pointer("move", x, from.y);
       await page.call(`() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-      // U6239a explicitly commissions this one pointer-hit guard (#6239).
       // oxlint-disable-next-line anti-slop/no-new-web-assertions
       expect(await hit(x, from.y, lifted)).toEqual({ lifted: true, slots: 0 });
     }
@@ -65,7 +60,6 @@ run("u6239 Project tab drag", () => {
   it("u6239b_holding_still_moves_nothing", async () => {
     await page.load("/harness.html?seed=tabs-8", 1512, 950);
     await page.until(`() => document.querySelectorAll('.app-tabs-list .project-tab').length >= 6`);
-    // The strip scrolls the selected tab into view before the drag measures it.
     await new Promise(resolve => setTimeout(resolve, 1000));
 
     const from = await centre(0);
@@ -76,7 +70,6 @@ run("u6239 Project tab drag", () => {
     await page.pointer("down", from.x, from.y);
     await page.pointer("move", from.x + 6, from.y);
 
-    // Past the neighbour's middle, so the library has swapped them once.
     const x = next.x + 12;
 
     for (let step = 1; step <= 8; step++) await page.pointer("move", from.x + ((x - from.x) * step) / 8, from.y);
@@ -90,12 +83,10 @@ run("u6239 Project tab drag", () => {
     await page.pointer("up", x, from.y);
   }, 60_000);
   it("u6239d_a_clipped_tab_follows_and_reorders", async () => {
-    // Narrow enough that the strip overflows whatever else the window bar holds.
     await page.load("/harness.html?seed=tabs-8", 1000, 950);
     await page.until(`() => document.querySelectorAll('.app-tabs-list .project-tab').length >= 6`);
     await new Promise(resolve => setTimeout(resolve, 1000));
 
-    // Scroll the strip so the furthest tab the overflow can reach is cut by the start edge, and grab it by the part still showing.
     const index = await page.call<number>(`() => {
       const list = document.querySelector('.app-tabs-list');
       const offsets = [...list.querySelectorAll('.project-tab')].map(tab => tab.getBoundingClientRect().left - list.getBoundingClientRect().left + list.scrollLeft);
@@ -131,7 +122,6 @@ run("u6239 Project tab drag", () => {
 
       await page.pointer("move", x, grabbed.y);
       await page.call(`() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))`);
-      // U6239d extends U6239a's pointer-hit guard to a clipped tab.
       // oxlint-disable-next-line anti-slop/no-new-web-assertions
       expect(await hit(x, grabbed.y, grabbed.path)).toEqual({ lifted: true, slots: 0 });
     }
@@ -144,7 +134,6 @@ run("u6239 Project tab drag", () => {
     expect(await saved()).not.toEqual(savedBefore);
   }, 60_000);
 
-  /** A point near the start of the first row surface `selector` names that a press there would hit, or null while none shows. */
   const grip = (selector: string) => `() => {
     for (const surface of document.querySelectorAll(${JSON.stringify(selector)})) {
       const b = surface.getBoundingClientRect();
@@ -154,7 +143,6 @@ run("u6239 Project tab drag", () => {
     return null;
   }`;
 
-  /** Press that row's surface (U7276a), move it over the next row and read what paints the held element: its ground's alpha and whether it sits in the top layer, above every row. */
   const held = async (selector: string, onRail = false) => {
     const from = await page.call<{ x: number; y: number }>(grip(selector));
 
@@ -192,7 +180,6 @@ run("u6239 Project tab drag", () => {
     await page.pointer("move", from.x + 6, from.y);
     await page.pointer("move", (from.x + next.x) / 2 + 6, from.y);
     await page.until(`() => Boolean(document.querySelector('.project-tab[data-dnd-dragging]'))`);
-    // U6554a explicitly commissions this one painting guard (#6554).
     // oxlint-disable-next-line anti-slop/no-new-web-assertions
     expect(await page.call(`() => {
       const el = document.querySelector('.project-tab[data-dnd-dragging]');
@@ -202,7 +189,6 @@ run("u6239 Project tab drag", () => {
     await page.pointer("up", (from.x + next.x) / 2 + 6, from.y);
   }, 60_000);
 
-  /** Opens the Shelf tab `tab` names. */
   const shelfTab = async (tab: string) => {
     await page.until(`() => Boolean(document.querySelector('#shelf-tab-${tab}'))`);
     await page.call(`() => {
@@ -212,7 +198,6 @@ run("u6239 Project tab drag", () => {
     }`);
   };
 
-  /** Opens the Todos tab and unfolds its closed groups, so its rows show. */
   const todos = async () => {
     await shelfTab("todos");
     await page.until(`() => Boolean(document.querySelector('.shelf .shelf-group-control'))`);
@@ -222,7 +207,6 @@ run("u6239 Project tab drag", () => {
     }`);
   };
 
-  // The Rail and the Shelf sit on `--rail-ground`; a Todo is the Shelf's row (a Pad row no longer lifts, PA6), and the shelf case holds the Shelf's own rule.
   const shelfUrl = "/harness.html?view=workstreams&items=1&tabs=1&seed=tree-40";
 
   for (const [surface, url, open, selector, rail] of [
@@ -235,7 +219,6 @@ run("u6239 Project tab drag", () => {
       await page.load(url, 1512, 950);
       await open();
       await page.until(grip(selector));
-      // U6554b explicitly commissions this one painting guard (#6554).
       // oxlint-disable-next-line anti-slop/no-new-web-assertions
       expect(await held(selector, rail)).toEqual({ opaque: true, top: true, rail: true });
     }, 60_000);
