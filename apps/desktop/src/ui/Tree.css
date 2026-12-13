@@ -7,7 +7,6 @@
   color: var(--text);
 }
 
-/* A leaf is told from a branch inside :where(), so the Rail's own display and columns (.rail-tree .rail-row) still win. */
 .app-tree [data-slot="tree-label"],
 .app-tree [data-slot="tree-item"]:where(:not(:has([data-slot="tree-label"], [data-slot="tree-group"]))) {
   display: flex;
@@ -23,12 +22,10 @@
   cursor: pointer;
 }
 
-/* A row takes its tree's font unless its own class sets one, as the Rail's section heads do. */
 :where([data-slot="tree-label"], [data-slot="tree-item"]) {
   font: inherit;
 }
 
-/* D6: a row declares its hover state; text colour is the one it already has. */
 .app-tree [data-slot="tree-label"]:hover,
 .app-tree [data-slot="tree-item"]:where(:not(:has([data-slot="tree-label"], [data-slot="tree-group"]))):hover {
   color: var(--text);
@@ -45,10 +42,8 @@
   color: inherit;
 }
 
-/* The library rings the label of a focused item; the App draws no control ring (U4382a). */
 .app-tree [data-slot="tree-label"] { outline: none; }
 
-/* U4335a: both trees anchor connections to the same glyph box and Token step. */
 :root {
   --tree-step: var(--space-5);
   --tree-origin: calc(var(--row-text-inset) - var(--space-6));

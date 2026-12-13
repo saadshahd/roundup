@@ -49,8 +49,6 @@ type Owner = {
 
 const Ownership = createContext<Owner | null>(null);
 
-/** Modal dismissal uses the Solid owner, so portalled choice lists still belong to their Dialog.
- * Suppression stays latched until an explicit opening; removing a modal never reopens a background control. */
 export const createFloatingControl = (
   props: {
     open?: boolean | undefined;
@@ -69,7 +67,6 @@ export const createFloatingControl = (
       ? owner.element() !== undefined && excluded(owner.element())
       : excluded(element());
 
-  // Every Tooltip reads `blocked`, so it shares the registry's memo; a click reads the layers as they stand.
   const blocked = () => outside(modalOutsideTracked);
 
   const change = (details: { open: boolean }) => {
@@ -91,7 +88,6 @@ export const createFloatingControl = (
     },
   );
 
-  // A memo: Popover, Tooltip and Menu apply on each recompute, so an unchanged opening must not re-run them.
   const open = createMemo(() => requested() && !blocked() && !dismissed());
 
   return { open, blocked, change };
@@ -124,7 +120,6 @@ const createOwnership = (props: RootProps) => {
       ? createReducedMotion((query) => window.matchMedia(query))
       : () => true);
 
-  // U3512d: a key-open or key-close is instant, so the last input modality decides whether a modal fades.
   const animated = createMemo(() => {
     requested();
 
@@ -137,7 +132,6 @@ const createOwnership = (props: RootProps) => {
     element,
     setElement,
     initialFocus: () => props.initialFocusEl ?? "auto",
-    // ui-sdk reads this as it closes, before any effect of ours could run: the permission is taken here, so a focus move that came earlier in the turn still wins.
     finalFocus: () => captureFocus().target(() => untrack(() => props.finalFocusEl?.())),
   };
 
@@ -163,7 +157,6 @@ const content =
 
     if (!owner) throw new Error("A Dialog's content renders inside its Root.");
 
-    // U3767: the registry's modal layer is what `modalOpen` reads, so what floats under a Dialog can close.
     registerKeys(
       {
         kind: "layer",

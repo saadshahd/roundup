@@ -1,8 +1,5 @@
-//! The one failure type of the contracts library: what an order, an owner, a text, an ordinal or a method declaration refuses.
-
 use crate::agent::{ASK_CAP, TITLE_CAP};
 
-/// Every message reads as it did when these were strings; `From<Error> for String` keeps callers' own string plumbing unchanged.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum Error {
     #[error("order ask must not be empty")]

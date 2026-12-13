@@ -4,24 +4,16 @@ import type * as Actor from "../Actor";
 import type * as agent$RailVisibility from "../agent/RailVisibility";
 import type * as pad$PadNeed from "./PadNeed";
 export type Pad = {
-	/**  Opaque never-reused creation identity within this Project; retain the Project too. */
 	incarnation: string,
 	name: string,
 	text: string,
 	updated_at: number,
-	/**  1 at creation, plus one with each change to `text` (P15). */
 	revision: number,
-	/**  The Rail id of the Workstream the Pad belongs to, or `None` for the Project root (P12). */
 	home: string | null,
-	/**  `internal` Pads fold on the Pads tab (P7499a); nothing else treats them differently. */
 	visibility: agent$RailVisibility.RailVisibility,
-	/**  LH19: who made the Pad. A Pad from before the Daemon kept it reads as the user's. */
 	creator: Actor.Actor,
-	/**  P18: on `pad.read {revision}` only, the Actor of the call that produced that Revision's text. */
 	writtenBy?: Actor.Actor,
-	/**  P18: on `pad.read {revision}` only, whether that Revision is the live one. */
 	current?: boolean,
-	/**  PA1: what the Agent wants of the user on this Pad; `None` when nothing is waiting. */
 	need?: pad$PadNeed.PadNeed,
 	kept?: boolean,
 };

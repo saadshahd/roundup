@@ -14,17 +14,14 @@ import { IconButton } from "./IconButton";
 import { durationMs } from "./reorderMotion";
 import "./RenameShell.css";
 
-// The tokens of the pulses in flight, one per object: new for each acknowledged rename, and gone once its tick has passed.
 let issued = 0;
 
 const [playing, setPlaying] = createSignal<ReadonlyMap<string, number>>(new Map());
 
-/** How many pulses are in flight. */
 export const playingCount = () => playing().size;
 
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-/** An acknowledged rename the user made (U8132b): each `RenameMark` of `object` that exists in this tick plays its highlight once, and none after it, so a remount, a Project switch or a reload never replays it. The pulse is the object's own: another object's rename never cuts it, and a second one restarts it (U8132f). */
 export const markRenamed = (object: string) => {
   clearTimeout(timers.get(object));
   issued += 1;
@@ -35,7 +32,6 @@ export const markRenamed = (object: string) => {
   }));
 };
 
-/** The highlight of a renamed row, tab or title (U8132b): a layer of `--accent` whose opacity falls from `--highlight-peak` to 0 and is gone when it ends. Reduced motion draws none (M10). Put it in the element that carries the name. */
 export const RenameMark = (props: { object: string }) => {
   const reduced = useContext(ReducedMotionContext);
   const [shown, setShown] = createSignal(false);
@@ -47,7 +43,6 @@ export const RenameMark = (props: { object: string }) => {
       if (!hit || reduced?.()) return;
 
       if (layer) {
-        // A second rename of the same object restarts the one layer.
         layer.style.animation = "none";
 
         void layer.offsetWidth;
@@ -73,7 +68,6 @@ export const RenameMark = (props: { object: string }) => {
   );
 };
 
-/** The check, shown or not: the live one is pressed, the leaving one is only drawn. */
 const Check = (props: { shown: boolean; save?: () => void }) => (
   <IconButton
     bare
@@ -94,9 +88,7 @@ const Check = (props: { shown: boolean; save?: () => void }) => (
   </IconButton>
 );
 
-/** The frame fades out and the check scales out where the field was, drawn fixed from the field's last box; the field is gone and takes no key. */
 const leave = (box: DOMRect, shown: boolean, doc: Document) => {
-  // `render` empties its container, so the ghost gets one of its own.
   const host = doc.createElement("div");
   host.style.display = "contents";
   doc.body.append(host);
@@ -132,13 +124,9 @@ const leave = (box: DOMRect, shown: boolean, doc: Document) => {
   );
 };
 
-/**
- * One shell frames every rename (U8132): put it beside the field in the element that holds it. It draws the frame around the field, shows the check exactly when `changed` says Enter would send, and leaves the frame and the check fading where the field was. The caller owns the field, its commit and its keys; `save` does what Enter does.
- */
 export const RenameShell = (props: { changed: boolean; save: () => void }) => {
   const reduced = useContext(ReducedMotionContext);
   let shell: HTMLSpanElement | undefined;
-  // The cleanup cannot read `changed`, and the shell may already be detached from the page when it runs: both, and the shell's last box, are kept as they were.
   let shown = false;
   let box: DOMRect | undefined;
 
@@ -153,7 +141,6 @@ export const RenameShell = (props: { changed: boolean; save: () => void }) => {
     },
   );
 
-  // Any key, press or focus move may be what removes the field, and it runs before the removal.
   for (const type of ["keydown", "pointerdown", "focusout"])
     makeEventListener(document, type, remember, { capture: true });
 

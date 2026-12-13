@@ -8,30 +8,18 @@ export type Todo = {
 	title: string,
 	body: string,
 	done: boolean,
-	/**  SH2: counts the Todo's Changes, from 1 at creation; a guarded write against another Revision is CONFLICT. */
 	revision: number,
 	blockers: number[],
-	/**  Derived: at least one blocker is not done. Never stored. */
 	blocked: boolean,
 	created_at: number,
-	/**  T30: the time of the Todo's last Change (title, body, done, owner, blockers or priority); `created_at` on creation. A Todo from before this field reads its latest Change time, or `created_at`. */
 	updated_at: number,
-	/**  The Actor whose `todo.create` made this Todo. A Todo from before this field reads as `Actor::user()`. */
 	creator: Actor.Actor,
-	/**  The Workstream (a Rail id) this Todo belongs to; `None` is the Project root. A Todo from before this field reads as `None`. */
 	home: string | null,
-	/**  Who does the work (T16): the user, one Agent, an Extension granted `todos.own` (HU3), or `None` for Unassigned. Never `creator`. */
 	owner: Actor.Actor | null,
-	/**  Links to Pads and Pad sections (T27), in the order added. A Todo from before refs reads none. */
 	refs: string[],
-	/**  U4698c: unset is no priority. */
 	priority: todo$Priority.Priority | null,
-	/**  T7708a: the number of the pull request in the Project's repository that completes this Todo when it merges; `None` when unlinked. */
 	pr: number | null,
-	/**  T9432a: one line of at most 200 characters saying how the bet is measured; unset shows nothing. */
 	metric?: string,
-	/**  T9432a: the calendar date `YYYY-MM-DD` on which the owner wakes to keep, change or kill the bet; unset shows nothing. */
 	kill_on?: string,
-	/**  T9430a: unset is the Todo as before this field. */
 	handling?: todo$Handling.Handling | null,
 };

@@ -10,27 +10,4 @@ import type * as extension$Refused from "./Refused";
 import type * as extension$StopReason from "./StopReason";
 import type * as extension$TodoEvent from "./TodoEvent";
 import type * as extension$Via from "./Via";
-/**  A frame roundup writes to an Extension. An Extension ignores a `t` it does not know. */
-export type ToExtension = 
-/**  What roundup offers, what this Extension is granted and the component kinds it draws. */
-{ t: "hello"; offers: extension$Capability.Capability[]; granted: extension$Capability.Capability[]; components: string[] } | 
-/**  Run the action `name`. */
-{ t: "run"; id: number; name: string; args: { [key in string]: unknown } } | 
-/**  The answer of a `call`: `result`, or `error`. */
-{ t: "callResult"; id: number; result?: unknown; error?: extension$CallError.CallError | null } | 
-/**  The answer of a `show`: `render`, or `refused`. */
-{ t: "shown"; ask: number; render?: string | null; refused?: extension$Refused.Refused | null } | 
-/**  The user pressed a button of render `render`. */
-{ t: "click"; id: string; render: string; element: string; action: string; args: { [key in string]: unknown }; inputs: { [key in string]: unknown }; by: extension$By.By; via: extension$Via.Via } | 
-/**  EP19: the owner's Ask to the Extension's Mode, sent only from the attested App. */
-{ t: "ask"; id: string; text: string; item?: string | null; by: extension$By.By; via: extension$Via.Via } | 
-/**  HU4: a Todo changed hands for an Extension granted `todos.own`. `hold` is the hold's id. */
-{ t: "todo"; id: number; hold: number; event: extension$TodoEvent.TodoEvent; 
-/**  HU5: the user's text or choice, on `answered` only. */
-answer?: string | null; 
-/**  HU27: the change to open a pull request for, on `ready` only. */
-ready?: extension$ReadyChange.ReadyChange | null } | 
-/**  HU4b: an Agent an Extension granted `todos.own` started ended. */
-{ t: "agent"; event: extension$AgentEvent.AgentEvent; agent: string; result: extension$AgentResult.AgentResult } | 
-/**  The Extension ends. */
-{ t: "stop"; reason: extension$StopReason.StopReason };
+export type ToExtension = { t: "hello"; offers: extension$Capability.Capability[]; granted: extension$Capability.Capability[]; components: string[] } | { t: "run"; id: number; name: string; args: { [key in string]: unknown } } | { t: "callResult"; id: number; result?: unknown; error?: extension$CallError.CallError | null } | { t: "shown"; ask: number; render?: string | null; refused?: extension$Refused.Refused | null } | { t: "click"; id: string; render: string; element: string; action: string; args: { [key in string]: unknown }; inputs: { [key in string]: unknown }; by: extension$By.By; via: extension$Via.Via } | { t: "ask"; id: string; text: string; item?: string | null; by: extension$By.By; via: extension$Via.Via } | { t: "todo"; id: number; hold: number; event: extension$TodoEvent.TodoEvent; answer?: string | null; ready?: extension$ReadyChange.ReadyChange | null } | { t: "agent"; event: extension$AgentEvent.AgentEvent; agent: string; result: extension$AgentResult.AgentResult } | { t: "stop"; reason: extension$StopReason.StopReason };

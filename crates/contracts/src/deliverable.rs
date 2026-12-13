@@ -1,23 +1,27 @@
-//! Deliberately published Project results; local targets name retained immutable revisions.
 use crate::Actor;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
 
-/// A Pad target binds the source incarnation returned by pad.read and its expected Revision.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+#[schemars(
+    description = "A Pad target binds the source incarnation returned by pad.read and its expected Revision."
+)]
 pub enum PublicationTarget {
     Pad {
         name: String,
-        // A recreated name is not the selected Pad.
         incarnation: String,
         #[specta(type = specta_typescript::Number)]
         revision: u64,
     },
-    /// Relative to the maker's authorized root, never an arbitrary absolute file.
+    #[schemars(
+        description = "Relative to the maker's authorized root, never an arbitrary absolute file."
+    )]
     File { path: String },
-    /// A mutable current target; no remote contents or availability are claimed.
+    #[schemars(
+        description = "A mutable current target; no remote contents or availability are claimed."
+    )]
     External { url: String },
 }
 

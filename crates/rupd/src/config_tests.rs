@@ -211,8 +211,6 @@ fn mc46_a_request_for_a_second_surface_or_interrupt_is_refused() {
     }
 }
 
-/// Starts the Daemon on a Config folder that cannot be made yet (its parent is a file), then
-/// makes it and saves `text` as `look.json`.
 async fn late_look(text: &str) -> (Arc<Daemon>, rpc::Live) {
     let root = tempfile::tempdir().unwrap();
     let parent = root.path().join("late");

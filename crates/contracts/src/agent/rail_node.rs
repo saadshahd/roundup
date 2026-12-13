@@ -1,5 +1,3 @@
-//! `RailNode` (RO5): a node's base facts and the facts only its kind has.
-
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;
@@ -7,9 +5,10 @@ use specta::Type;
 use super::*;
 use crate::common::Status;
 
-/// RO5: one node of the Rail. The `kind` tag and the fields that kind has are in `role`; a field a
-/// kind lacks is absent from its JSON.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "RO5: one node of the Rail. The `kind` tag and the fields that kind has are in `role`; a field a\nkind lacks is absent from its JSON."
+)]
 pub struct RailNode {
     #[serde(flatten)]
     pub base: NodeBase,
@@ -40,7 +39,6 @@ impl RailNode {
         }
     }
 
-    /// The Door facts of an Agent or a Workstream; a Group has none.
     pub fn door(&self) -> Option<&DoorFacts> {
         self.role.door()
     }
@@ -81,7 +79,6 @@ impl RailNode {
         self.door()?.effort.clone()
     }
 
-    /// U3802: the Engine the Agent or Door runs on; `None` keeps the current Adapter.
     pub fn engine(&self) -> Option<String> {
         self.door()?.engine.clone()
     }
@@ -150,7 +147,6 @@ impl RailNode {
         self.agent().is_some_and(|agent| agent.can_save_as_mode)
     }
 
-    /// The Workstream-only facts; `None` for a Group and an Agent.
     pub fn workstream(&self) -> Option<&WorkstreamNode> {
         match &self.role {
             Role::Workstream(w) => Some(w),
@@ -165,12 +161,10 @@ impl RailNode {
         }
     }
 
-    /// The Workstream's Auto choice; `false` on every other kind.
     pub fn auto(&self) -> bool {
         self.workstream().is_some_and(|w| w.auto)
     }
 
-    /// The Agent-only facts; `None` for a Group and a Workstream.
     pub fn agent(&self) -> Option<&AgentNode> {
         match &self.role {
             Role::Agent(a) => Some(a),
@@ -201,39 +195,45 @@ impl Role {
     }
 }
 
-/// RO5: the facts of every kind.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "RO5: the facts of every kind.")]
 pub struct NodeBase {
     pub id: String,
     pub name: String,
     pub parent: Option<String>,
-    /// Position among siblings; lower first.
+    #[schemars(description = "Position among siblings; lower first.")]
     pub order: u32,
     #[serde(default)]
     #[specta(optional)]
     pub visibility: RailVisibility,
-    /// U5501: authoritative per-Agent choice; a Workstream stores its Door choice.
+    #[schemars(
+        description = "U5501: authoritative per-Agent choice; a Workstream stores its Door choice."
+    )]
     #[serde(default)]
     #[specta(optional)]
     pub alert_level: AlertLevel,
 }
 
-/// RO5: a node's kind and the facts only that kind has. A Terminal is `terminal_id` on an Agent or a
-/// Door, so there is no Terminal variant.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
+#[schemars(
+    description = "RO5: a node's kind and the facts only that kind has. A Terminal is `terminal_id` on an Agent or a\nDoor, so there is no Terminal variant."
+)]
 pub enum Role {
     Group,
     Workstream(WorkstreamNode),
     Agent(AgentNode),
-    /// EP12: an Extension's Mode, whose centre is its panel; it has no Agent and no Terminal.
+    #[schemars(
+        description = "EP12: an Extension's Mode, whose centre is its panel; it has no Agent and no Terminal."
+    )]
     Extension(ExtensionNode),
 }
 
-/// EP12, EP14: whether an Extension's process runs; the other states are a supervised
-/// `service`'s: its start is under way, its wait before a restart, or a start that was refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
+#[schemars(
+    description = "EP12, EP14: whether an Extension's process runs; the other states are a supervised\n`service`'s: its start is under way, its wait before a restart, or a start that was refused."
+)]
 pub enum ExtensionState {
     Running,
     Stopped,
@@ -242,126 +242,169 @@ pub enum ExtensionState {
     Refused,
 }
 
-/// EP12: the facts only an Extension's Mode has. They change what the node shows and raise no
-/// alert, Toast, badge, count or Inbox row.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "EP12: the facts only an Extension's Mode has. They change what the node shows and raise no\nalert, Toast, badge, count or Inbox row."
+)]
 pub struct ExtensionNode {
     pub state: ExtensionState,
-    /// EP14: what supervision reads of a `service`: `Running`, `Restarting in N s, exited (code)`,
-    /// `Stopped by you` or `Refused: cause`.
+    #[schemars(
+        description = "EP14: what supervision reads of a `service`: `Running`, `Restarting in N s, exited (code)`,\n`Stopped by you` or `Refused: cause`."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub supervision: Option<String>,
-    /// Its latest `health` note.
+    #[schemars(description = "Its latest `health` note.")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub health: Option<String>,
-    /// Whether it shows a panel now.
+    #[schemars(description = "Whether it shows a panel now.")]
     pub panel: bool,
 }
 
-/// RO5: what an Agent and a Workstream's Door share.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "RO5: what an Agent and a Workstream's Door share.")]
 pub struct DoorFacts {
-    /// `None` for Terminals.
+    #[schemars(description = "`None` for Terminals.")]
     pub status: Option<Status>,
-    /// Last allocated program attempt; present even after stop or reopen.
+    #[schemars(description = "Last allocated program attempt; present even after stop or reopen.")]
     #[specta(type = Option<String>)]
     pub attempt: Option<Ordinal>,
-    /// Status transition within the current Attempt; absent after reopen.
+    #[schemars(description = "Status transition within the current Attempt; absent after reopen.")]
     #[specta(type = Option<String>)]
     pub status_revision: Option<Ordinal>,
-    /// U5483c: only authoritative known-empty final text can permit folding.
+    #[schemars(
+        description = "U5483c: only authoritative known-empty final text can permit folding."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = FinalText)]
     pub final_text: Option<FinalText>,
-    /// The Terminal behind an Agent or Terminal node.
+    #[schemars(description = "The Terminal behind an Agent or Terminal node.")]
     pub terminal_id: Option<String>,
-    /// `None` for a Terminal, or when the Project's `worktrees` setting was off.
+    #[schemars(
+        description = "`None` for a Terminal, or when the Project's `worktrees` setting was off."
+    )]
     pub worktree: Option<Worktree>,
-    /// A22: true only for an exited Agent or Door with saved conversation data (A21) and no
-    /// start in flight. `false` for a Terminal.
+    #[schemars(
+        description = "A22: true only for an exited Agent or Door with saved conversation data (A21) and no\nstart in flight. `false` for a Terminal."
+    )]
     pub can_resume: bool,
-    /// U7191b: the Daemon holds a saved conversation (A21) for this Agent or Door, running or exited; Restart resumes it. `false` for a Terminal.
+    #[schemars(
+        description = "U7191b: the Daemon holds a saved conversation (A21) for this Agent or Door, running or exited; Restart resumes it. `false` for a Terminal."
+    )]
     #[serde(default)]
     pub has_conversation: bool,
-    /// AF1: the Agent holds a draft report the user may send; the Rail row shows its mark.
+    #[schemars(
+        description = "AF1: the Agent holds a draft report the user may send; the Rail row shows its mark."
+    )]
     #[serde(default)]
     pub feedback_draft: bool,
-    /// Permission prompts are off for the last acknowledged Attempt; cleared on reopen.
+    #[schemars(
+        description = "Permission prompts are off for the last acknowledged Attempt; cleared on reopen."
+    )]
     #[serde(default)]
     pub yolo: bool,
-    /// E6: whether the Agent's `rup mcp` has reported to the Daemon. `None` for a Workstream that is no Door, a Terminal, and an Agent with no live Terminal.
+    #[schemars(
+        description = "E6: whether the Agent's `rup mcp` has reported to the Daemon. `None` for a Workstream that is no Door, a Terminal, and an Agent with no live Terminal."
+    )]
     pub channel: Option<Channel>,
-    /// O1: the order of an Agent or a Workstream's Door; `None` for a Terminal. Named `work` because `order` is the position among siblings.
+    #[schemars(
+        description = "O1: the order of an Agent or a Workstream's Door; `None` for a Terminal. Named `work` because `order` is the position among siblings."
+    )]
     pub work: Option<Order>,
-    /// F5: processes in a Door's Terminal tree that carry a vendor program's name and that the Daemon did not register. Empty for every other node, and for a Door with none.
+    #[schemars(
+        description = "F5: processes in a Door's Terminal tree that carry a vendor program's name and that the Daemon did not register. Empty for every other node, and for a Door with none."
+    )]
     pub stray: Vec<Stray>,
-    /// A36: the Model the Agent runs on; `None` passes none. `None` for a Terminal.
+    #[schemars(
+        description = "A36: the Model the Agent runs on; `None` passes none. `None` for a Terminal."
+    )]
     pub model: Option<String>,
-    /// A36: the Effort the Agent runs on; `None` passes none. `None` for a Terminal.
+    #[schemars(
+        description = "A36: the Effort the Agent runs on; `None` passes none. `None` for a Terminal."
+    )]
     pub effort: Option<String>,
-    /// U3802: the Engine the Agent or Door runs on; `None` keeps the current Adapter. `None`
-    /// for a Terminal.
+    #[schemars(
+        description = "U3802: the Engine the Agent or Door runs on; `None` keeps the current Adapter. `None`\nfor a Terminal."
+    )]
     pub engine: Option<String>,
-    /// B51: whether the Claude inbox a `note` is written to is usable, from the Agent's latest check; absent before the first check and on a Terminal.
+    #[schemars(
+        description = "B51: whether the Claude inbox a `note` is written to is usable, from the Agent's latest check; absent before the first check and on a Terminal."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Inbox)]
     pub inbox: Option<Inbox>,
-    /// U3780a: the Agent's current or last tool call; absent until its first.
+    #[schemars(
+        description = "U3780a: the Agent's current or last tool call; absent until its first."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = ToolCall)]
     pub tool_call: Option<ToolCall>,
-    /// DCL1: why Messages to this Agent, or to a Workstream's Door, have not reached it (`inbox write failed`); absent when none is failing.
+    #[schemars(
+        description = "DCL1: why Messages to this Agent, or to a Workstream's Door, have not reached it (`inbox write failed`); absent when none is failing."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub unreachable: Option<String>,
-    /// R8883b: why the Agent's order or last instruction was never written to its session, once its tries are spent; absent when none is undelivered.
+    #[schemars(
+        description = "R8883b: why the Agent's order or last instruction was never written to its session, once its tries are spent; absent when none is undelivered."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub undelivered: Option<String>,
-    /// U6248b: the Agent's turn ended on a Claude service error and roundup resumes it; absent when none does.
+    #[schemars(
+        description = "U6248b: the Agent's turn ended on a Claude service error and roundup resumes it; absent when none does."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = ResumeWait)]
     pub resume: Option<ResumeWait>,
-    /// A2681a: available conversation parts, only after the Agent's program exits.
+    #[schemars(
+        description = "A2681a: available conversation parts, only after the Agent's program exits."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = ConversationOverview)]
     pub overview: Option<ConversationOverview>,
-    /// A5765e: captured foreign source identity, descriptive only; absent for ordinary Add.
+    #[schemars(
+        description = "A5765e: captured foreign source identity, descriptive only; absent for ordinary Add."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = StartAttribution)]
     pub start_attribution: Option<StartAttribution>,
-    /// U8825a: who ended the Attempt that has ended; absent while it runs or when no end was recorded.
+    #[schemars(
+        description = "U8825a: who ended the Attempt that has ended; absent while it runs or when no end was recorded."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = EndedBy)]
     pub ended_by: Option<EndedBy>,
 }
 
-/// RO5: a Workstream; its Door's facts stay on it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "RO5: a Workstream; its Door's facts stay on it.")]
 pub struct WorkstreamNode {
     #[serde(flatten)]
     pub door: DoorFacts,
-    /// DCL2: on a Workstream, the most urgent state among its Door and all its descendant Agents;
-    /// apart from the Door's own `status`. Absent on every other node.
+    #[schemars(
+        description = "DCL2: on a Workstream, the most urgent state among its Door and all its descendant Agents;\napart from the Door's own `status`. Absent on every other node."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = WorkstreamState)]
     pub workstream_state: Option<WorkstreamState>,
-    /// A3308: the Workstream's Auto choice.
+    #[schemars(description = "A3308: the Workstream's Auto choice.")]
     #[serde(default)]
     pub auto: bool,
-    /// DCL10: on a Workstream, the changes its Door has not received (stored backlog); absent when none.
+    #[schemars(
+        description = "DCL10: on a Workstream, the changes its Door has not received (stored backlog); absent when none."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = u32)]
     pub waiting: Option<u32>,
 }
 
-/// HU14: a place an Agent runs that is neither this Mac nor a Machine.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(tag = "type", rename_all = "kebab-case")]
+#[schemars(description = "HU14: a place an Agent runs that is neither this Mac nor a Machine.")]
 pub enum Place {
-    /// A GitHub CI run of `repo`, on `branch`.
+    #[schemars(description = "A GitHub CI run of `repo`, on `branch`.")]
     GithubCi {
         repo: String,
         run: String,
@@ -369,40 +412,51 @@ pub enum Place {
     },
 }
 
-/// RO5: an Agent.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "RO5: an Agent.")]
 pub struct AgentNode {
     #[serde(flatten)]
     pub door: DoorFacts,
-    /// A4452c: the Mode Agent's saved prompt; absent on other nodes and when none is set.
+    #[schemars(
+        description = "A4452c: the Mode Agent's saved prompt; absent on other nodes and when none is set."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub mode_prompt: Option<String>,
-    /// MC13: the Machine the Agent runs on; absent on this Mac and on every other node.
+    #[schemars(
+        description = "MC13: the Machine the Agent runs on; absent on this Mac and on every other node."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = String)]
     pub machine: Option<String>,
-    /// HU14: where a CI Agent runs; absent is this Mac or a Machine.
+    #[schemars(description = "HU14: where a CI Agent runs; absent is this Mac or a Machine.")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Place)]
     pub place: Option<Place>,
-    /// HU32: on a CI Agent, whether it takes a note while it runs; absent on every other Agent.
+    #[schemars(
+        description = "HU32: on a CI Agent, whether it takes a note while it runs; absent on every other Agent."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = bool)]
     pub takes_notes: Option<bool>,
-    /// A5287: true exactly when `agent.makeWorkstream` would not refuse the node: an Agent with a
-    /// saved conversation that is no child of a Workstream, running or exited.
+    #[schemars(
+        description = "A5287: true exactly when `agent.makeWorkstream` would not refuse the node: an Agent with a\nsaved conversation that is no child of a Workstream, running or exited."
+    )]
     #[serde(default)]
     pub can_make_workstream: bool,
-    /// A5287: true exactly when `agent.saveAsMode` would not refuse the node: an Agent roundup started.
+    #[schemars(
+        description = "A5287: true exactly when `agent.saveAsMode` would not refuse the node: an Agent roundup started."
+    )]
     #[serde(default)]
     pub can_save_as_mode: bool,
-    /// HU33: true exactly when `agent.continueHere` would not refuse the node: a CI Agent of an
-    /// Extension whose "continue a CI Agent on this Mac" switch is on in this Project.
+    #[schemars(
+        description = "HU33: true exactly when `agent.continueHere` would not refuse the node: a CI Agent of an\nExtension whose \"continue a CI Agent on this Mac\" switch is on in this Project."
+    )]
     #[serde(default)]
     pub can_continue_here: bool,
-    /// A8666a: the asks of the last moo card that listed any, in the card's order; absent on an
-    /// Agent whose replies carried no such card.
+    #[schemars(
+        description = "A8666a: the asks of the last moo card that listed any, in the card's order; absent on an\nAgent whose replies carried no such card."
+    )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Vec<CardAsk>)]
     pub card_asks: Option<Vec<CardAsk>>,

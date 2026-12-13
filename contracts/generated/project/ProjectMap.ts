@@ -2,7 +2,6 @@
 
 import type * as project$MapDirectory from "./MapDirectory";
 import type * as project$MapFile from "./MapFile";
-/**  `project.map`: the Project's tracked files and what each directory holds. */
 export type ProjectMap = {
 	files: project$MapFile.MapFile[],
 	directories: project$MapDirectory.MapDirectory[],

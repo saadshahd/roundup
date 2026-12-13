@@ -4,7 +4,6 @@ import type * as message$ContinuationAction from "./ContinuationAction";
 import type * as message$ContinuationBlock from "./ContinuationBlock";
 import type * as message$ContinuationContext from "./ContinuationContext";
 import type * as message$ResultTarget from "./ResultTarget";
-/**  The Daemon's read of one Agent's retained evidence, changing nothing. */
 export type Reconciliation = {
 	agent: string,
 	actions: message$ContinuationAction.ContinuationAction[],

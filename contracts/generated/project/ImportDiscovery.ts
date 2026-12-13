@@ -2,7 +2,6 @@
 
 import type * as project$ImportCandidate from "./ImportCandidate";
 import type * as project$ImportExclusion from "./ImportExclusion";
-/**  Newest first; equal times by source identity. */
 export type ImportDiscovery = {
 	candidates: project$ImportCandidate.ImportCandidate[],
 	excluded: project$ImportExclusion.ImportExclusion[],

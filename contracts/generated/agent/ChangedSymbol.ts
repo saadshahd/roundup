@@ -2,7 +2,6 @@
 
 import type * as agent$CallStatus from "./CallStatus";
 import type * as agent$LineSpan from "./LineSpan";
-/**  A changed symbol (CP2). `key` is `path#containers#name#kind`, never a line. */
 export type ChangedSymbol = {
 	key: string,
 	name: string,

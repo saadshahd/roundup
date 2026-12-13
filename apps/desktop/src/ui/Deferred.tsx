@@ -6,7 +6,6 @@ import { BlockedFailure } from "../ink/MountedLine";
 import { StateMark } from "../ink/StateMark";
 import { SettingsGroup, SettingsShell } from "../settings/SettingsShell";
 
-/** Solid owns pending/error state; Vite owns the dynamic import and its CSS. A retry keeps the failure line until the load settles, so the line says it is loading meanwhile. */
 export const Deferred = <T,>(props: { load: () => Promise<T>; label: string; onClose?: () => void; children: (value: T) => JSX.Element }) => {
   const loaded = createMemo(() => props.load());
 

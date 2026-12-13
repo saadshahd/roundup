@@ -1,4 +1,3 @@
-// U2749e commissions these hit-target assertions (#6340); they pin which element takes a press, not looks.
 // oxlint-disable anti-slop/no-new-web-assertions
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { chromePath, openPage } from "../testing/chromePage";
@@ -29,7 +28,6 @@ run("u2749e a tooltip takes no press", () => {
     await page.hover(owner.x, owner.y);
     await page.until(`() => document.querySelector('[data-slot="tooltip-content"][data-open]')`);
 
-    // The press point is inside both the tooltip's box and the beneath button's box.
     const press = await page.call<{ x: number; y: number } | null>(`() => {
       const t = document.querySelector('[data-slot="tooltip-content"][data-open]').getBoundingClientRect();
       const b = document.getElementById("beneath").getBoundingClientRect();

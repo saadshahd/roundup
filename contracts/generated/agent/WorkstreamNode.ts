@@ -2,15 +2,8 @@
 
 import type * as agent$DoorFacts from "./DoorFacts";
 import type * as agent$WorkstreamState from "./WorkstreamState";
-/**  RO5: a Workstream; its Door's facts stay on it. */
 export type WorkstreamNode = {
-	/**
-	 *  DCL2: on a Workstream, the most urgent state among its Door and all its descendant Agents;
-	 *  apart from the Door's own `status`. Absent on every other node.
-	 */
 	workstream_state?: agent$WorkstreamState.WorkstreamState,
-	/**  A3308: the Workstream's Auto choice. */
 	auto: boolean,
-	/**  DCL10: on a Workstream, the changes its Door has not received (stored backlog); absent when none. */
 	waiting?: number,
 } & agent$DoorFacts.DoorFacts;

@@ -2,33 +2,12 @@
 
 import type * as agent$Order from "./Order";
 import type * as agent$RailVisibility from "./RailVisibility";
-/**  G10: the launch fields `agent.spawn` and `agent.adopt` share, so a field one gains reaches both. */
 export type LaunchParams = {
 	visibility?: agent$RailVisibility.RailVisibility,
 	parent: string | null,
-	/**
-	 *  O2: replaces `prompt` for a user's spawn; an Agent's spawn gives both, and `prompt` alone is
-	 *  `INVALID_PARAMS` (O8).
-	 */
 	order?: agent$Order.Order,
-	/**
-	 *  A36, M12: the child's Model, an id; without one the Project's for the Role applies. Any id
-	 *  `models.list` offers is accepted.
-	 */
 	model?: string | null,
-	/**  A36: the child's Effort, an id from `models.list`. Only the user sets it. */
 	effort?: string | null,
-	/**
-	 *  ST1: the Claude Code settings, a JSON object of at most 64 KiB that roundup merges with its
-	 *  own keys into the Agent's `--settings` file and keeps for every resume. Only the user and
-	 *  the Project's program send it; any other caller's is `FORBIDDEN` (ST4). `rup` reads
-	 *  `--settings @file` from a file.
-	 */
 	settings?: { [key in string]: unknown },
-	/**
-	 *  SD1: absolute folders the child may use besides its own, each under the system temporary
-	 *  folder or the caller's worktree. They ride the vendor's `--add-dir` (SD2) and are kept for
-	 *  every resume. `rup agent spawn --dir <path>` repeats it.
-	 */
 	extraDirs?: string[],
 };

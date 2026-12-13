@@ -8,7 +8,6 @@ import { durationMs } from "./reorderMotion";
 import { BusyButton } from "./BusyButton";
 import { Icon } from "../ink/Icon";
 
-/** Clipboard feedback belongs to one mounted control and the latest acknowledged attempt. */
 export const createCopyFeedback = () => {
   const [status, setStatus] = createSignal<"copied" | "failed" | null>(null);
   let revision = 0;
@@ -54,16 +53,13 @@ export const createCopyFeedback = () => {
   };
 };
 
-/** Native menu feedback is retained by item identity, using Solid's keyed owner cleanup. */
 export const createCopyLabels = <T extends string | number>(ids: () => readonly T[]) => {
   const entries = mapArray(ids, id => [id, createCopyFeedback()] as const);
 
   return createMemo(() => new Map(entries()));
 };
 
-/** The existing native button owns activation; the App seam owns the clipboard write. */
 export const CopyButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "type" | "disabled"> & {
-  /** The button kind; quiet unless named, `null` for a surface that styles it. */
   "data-button"?: "primary" | "quiet" | "icon" | null;
   app: Pick<App, "writeClipboardText">;
   text: string;
@@ -74,7 +70,6 @@ export const CopyButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElemen
 }) => {
   const rest = omit(props, "app", "text", "identity", "children", "onSuccess", "onFailure", "failureLabel", "data-button");
   const feedback = createCopyFeedback();
-  // A memo: a parent recomputing the same text must not clear the copy feedback early.
   const copying = createMemo(() => [props.text, props.identity, props.app] as const, { equals: (before, after) => before.every((part, index) => part === after[index]) });
 
   createEffect(copying, feedback.reset);
@@ -88,7 +83,6 @@ export const CopyButton = (props: Omit<JSX.ButtonHTMLAttributes<HTMLButtonElemen
     return feedback.run(() => writeText(app, text), () => success?.(), failure);
   };
 
-  // U7310e: an icon button shows a check, and is named Copied, once its write lands.
   const copiedIcon = () => props["data-button"] === "icon" && feedback.copied();
 
   return <BusyButton {...rest} aria-label={copiedIcon() ? copy.copied : props["aria-label"]} icon={props["data-button"] === "icon" ? "copy" : undefined} kind={props["data-button"] === undefined ? "quiet" : props["data-button"]} busyLabel={copy.copying} onClick={write}>{copiedIcon() ? <Icon name="check" /> : feedback.copied() ? copy.copied : feedback.failed() && props.failureLabel ? props.failureLabel : props.children}</BusyButton>;

@@ -8,9 +8,7 @@ export type Pr = {
 	body: string,
 	state: github$State.State,
 	draft: boolean,
-	/**  Auto-merge is enabled. */
 	autoMerge: boolean,
-	/**  The head commit. */
 	head: string,
 	mergedAt: string | null,
 };
