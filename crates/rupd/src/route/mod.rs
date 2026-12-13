@@ -184,8 +184,8 @@ impl Daemon {
                     "report must be <agent>:<seq>, seq from 1",
                 )
             })?;
-        let held = self.reports.of(agent);
-        let mut mark = held.lock().await;
+        let live = self.reports.of(agent);
+        let mut mark = live.lock().await;
         let path = self.data_dir.join("project.db");
         let read = match mark.seq {
             Some(read) => read,
