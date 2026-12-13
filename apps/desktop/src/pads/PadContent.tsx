@@ -386,8 +386,7 @@ const PadBody = (props: {
     save, saved: () => cycle.save().kind === "clean" && actionFailure.message() === null, release: () => { editor = undefined; },
   }, () => connected.drawer.close("key"));
 
-  const exportToFile = () => act(() => exportPad(connected.app, name));
-  const holdBody = holdingPlace(host => host.querySelector(".pad-editor"));
+  const exportToFile = () => act(() => exportPad(connected.app, name)); const holdBody = holdingPlace(host => host.querySelector(".pad-editor"));
 
   const remove = (source: ActivationSource) =>
     act(async () => {

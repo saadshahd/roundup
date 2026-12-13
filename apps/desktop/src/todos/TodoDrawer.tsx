@@ -146,8 +146,7 @@ const TodoDrawerBody = (props: DrawerProps & { navigation: string | null }) => {
     if (gone) drawer.close("key");
   });
 
-  let detail: HTMLDivElement | undefined;
-  const holdDetail = holdingPlace();
+  let detail: HTMLDivElement | undefined; const holdDetail = holdingPlace();
   let titleRow: HTMLDivElement | undefined;
 
   const toggle = () => attempt(async () => {

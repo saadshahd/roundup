@@ -62,7 +62,6 @@ export const holdPlace = (host: Element, scroller: () => Element | null = () => 
   return () => { watch.disconnect(); host.removeEventListener("scroll", record, { capture: true }); recorded?.removeEventListener("scroll", record); };
 };
 
-/** `holdPlace` for an element a component draws: call it in the component body and pass the result as the element's `ref`; it stops with the component. `scroller` names the scrolling element from the host, resolved at each change. */
 export const holdingPlace = (scroller?: (host: HTMLElement) => Element | null) => {
   let host: HTMLElement | undefined;
 

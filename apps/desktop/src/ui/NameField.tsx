@@ -84,7 +84,6 @@ export const NameField = (props: {
 
   const [typing, setTyping] = createSignal<HTMLInputElement>();
 
-  // A native listener: the stop must also reach document-level key handlers, which a delegated one cannot.
   createEventListener(typing, "keydown", event => {
     event.stopPropagation();
 
@@ -99,7 +98,6 @@ export const NameField = (props: {
     if (event.key === "Escape") { event.preventDefault(); props.close(); }
   });
 
-  // This editor restores its own selection; the editable's deferred select-all would overwrite it.
   return <Editable.Root edit selectOnFocus={false} value={text()} submitMode="none" class="row-name-editor">
     <Editable.Input spellcheck="false" autocorrect="off" autocapitalize="off" type="text" placeholder={current} class={`${props.plain ? "" : "shelf-title "}field-inline rename-field`} aria-label={copy.name} aria-invalid={conflict() || draft.draft()?.status === "failed" ? "true" : undefined} aria-busy={!ready() ? "true" : "false"} ref={field => {
       input = field;
