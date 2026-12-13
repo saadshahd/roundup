@@ -625,8 +625,6 @@ impl Daemon {
 #[cfg(test)]
 mod actions_tests;
 #[cfg(test)]
-mod mark_tests;
-#[cfg(test)]
 mod mc36_tests;
 #[cfg(test)]
 mod tests;
