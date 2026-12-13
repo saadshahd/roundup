@@ -12,9 +12,7 @@ export type DoorState =
   | { kind: "never-started" }
   | { kind: "stopped"; exit: ExitState; reason: string | null; resumes: boolean };
 
-const SIGNAL_PREFIX = "exited by signal: ";
-
-const stopReason = (label: string | undefined): string | null => label?.startsWith(SIGNAL_PREFIX) ? copy.doorStopReason(label.slice(SIGNAL_PREFIX.length)) : null;
+const stopReason = (label: string | undefined): string | null => label === undefined ? null : copy.doorStopReason(label);
 
 /** `null` while the Door's program runs; `exit` is `rail.exitOf` for the Workstream, `pending` and `failed` are the Rail's record of a `rail.startDoor` call. */
 export const doorStateOf = (workstream: RailNode, exit: ExitState | null, pending: boolean, failed: boolean, unconfirmed = false): DoorState | null => {

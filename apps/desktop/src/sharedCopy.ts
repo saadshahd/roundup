@@ -20,14 +20,6 @@ export const staleSuffix = ", stale";
 
 const noCi = "No CI";
 
-const doorStopReasons = new Map(Object.entries({
-  "stopped by you": "You stopped it.",
-  "ended by the memory guard": "The memory guard ended it: this Mac was low on memory.",
-  "ended by roundup": "Roundup ended it.",
-  "ended by idleness": "It sat idle for ten minutes.",
-  "not sent by roundup": "Something outside roundup ended it.",
-}));
-
 export const draftSurfaceLabels = new Map(Object.entries({ "mode-create": word.newMode, "opening-prompt": word.firstPrompt, "row-name": word.name, rail: "Project item", agent: word.agent, workstream: word.workstream, terminal: word.terminal, orders: "Order", pads: word.pad, todos: word.todo, thread: "Thread", brief: "Brief", notes: "Notes", steer: "Steer", ask: word.ask, header: "Project name", bubbles: "Terminal name", changes: "Agent notes", terminal_selection: "Terminal selection", queries: "Search" }));
 
 export const draftProblem = (cause: string) => `${cause === "write" ? "Storage could not save typed text for reload." : cause === "capacity" ? "Storage for typed text is full." : cause === "changed" ? "Another window has changed stored typed text." : cause === "unreadable" ? "Could not read stored typed text." : "Could not restore stored typed text."} Stored data has been preserved.`;
@@ -217,7 +209,6 @@ export const copy = {
   doorStopped: (name: string) => `${name} stopped`,
   doorStoppedWithExit: (name: string, value1: CopyValue) => `${name} stopped, ${value1}`,
   doorStoppedBecause: (name: string, reason: string) => `${name} stopped. ${reason}`,
-  doorStopReason: (by: string): string | null => doorStopReasons.get(by) ?? null,
   doorStartResumes: "Start picks up the same conversation.",
   doorStartFresh: "Start begins a new conversation.",
   worktreeCiText: (state: WorktreeCiState, stale: boolean, label = false) => {
