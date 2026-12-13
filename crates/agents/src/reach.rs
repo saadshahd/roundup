@@ -175,10 +175,10 @@ impl crate::Agents {
         &self,
         actor: &Actor,
         terminal: &str,
-        bytes: &[u8],
+        bytes: Vec<u8>,
     ) -> Result<(), RpcError> {
         if actor.kind != contracts::ActorKind::Agent {
-            return self.shared.terminals.write(terminal, bytes).await;
+            return self.shared.terminals.write(terminal, &bytes).await;
         }
         self.shared.guard_not_waiting_terminal(terminal)?;
         self.shared.terminals.write_completed(terminal, bytes).await

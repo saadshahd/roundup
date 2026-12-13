@@ -36,7 +36,7 @@ pub(crate) async fn q3(scratch: &Path) -> Result<()> {
         .await?;
     let id = spawned.id.clone();
     tokio::time::sleep(Duration::from_millis(500)).await;
-    terminals.write_completed(&id, b"g").await?; // open the gate
+    terminals.write_completed(&id, b"g".to_vec()).await?; // open the gate
     let wait_for = |pattern: &'static str| {
         let terminals = &terminals;
         let id = id.clone();
@@ -88,7 +88,7 @@ pub(crate) async fn q3(scratch: &Path) -> Result<()> {
     }
     let n = 5000;
     terminals
-        .write_completed(&id, format!("flood {n}\r").as_bytes())
+        .write_completed(&id, format!("flood {n}\r").into_bytes())
         .await?;
     proof!(
         "q3",
@@ -193,7 +193,7 @@ pub(crate) async fn q3(scratch: &Path) -> Result<()> {
             tapped.len()
         );
     }
-    terminals.write_completed(&id, b"exit 3\r").await?;
+    terminals.write_completed(&id, b"exit 3\r".to_vec()).await?;
     terminals.wait_program_ended(&id).await;
     let info = terminals
         .list()
