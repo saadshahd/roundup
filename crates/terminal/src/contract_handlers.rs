@@ -25,7 +25,7 @@ impl Terminals {
             .decode(data)
             .map_err(|err| invalid(format!("data is not base64: {err}")))?;
         if ctx.actor.kind == contracts::ActorKind::Agent {
-            self.write_completed(&id, bytes).await
+            self.write_completed(&id, Keys::from_vec(bytes)).await
         } else {
             if ctx.actor.kind == contracts::ActorKind::User {
                 self.note_user_input(&id);

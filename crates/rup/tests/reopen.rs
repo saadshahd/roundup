@@ -366,3 +366,174 @@ fn alive(pid: u32) -> bool {
         .unwrap()
         .success()
 }
+
+fn restart_on_new_sockets<'a>(
+    project: &mut daemon::Project,
+    fake: &[(&'a str, &'a str)],
+    sockets: &'a [std::path::PathBuf],
+) {
+    for socket in sockets {
+        let mut reopened = fake.to_vec();
+        reopened.push(("RUPD_SOCKET", socket.to_str().unwrap()));
+        project.restart(&reopened);
+        assert_eq!(project.socket(), socket);
+    }
+}
+
+#[tokio::test]
+async fn m9949_a_restart_on_a_new_socket_keeps_the_agents_live() {
+    let logs = tempfile::tempdir().unwrap();
+    let launches = logs.path().join("launches");
+    let fake = [
+        (daemon::CORE_PERSIST, ""),
+        ("FAKE_CLAUDE_LAUNCH_LOG", launches.to_str().unwrap()),
+    ];
+    let mut project = daemon::start(&fake);
+    let c = project.client().await;
+    let mut events = project.subscribed().await;
+    let agent = project.spawn_agent(&c).await;
+    wait_until_idle(
+        &mut events,
+        std::slice::from_ref(&agent.id),
+        std::time::Instant::now() + Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
+    drop(c);
+
+    let sockets = [
+        logs.path().join("second.sock"),
+        logs.path().join("third.sock"),
+    ];
+    restart_on_new_sockets(&mut project, &fake, &sockets);
+
+    let c = project.client().await;
+    let node = rail_tree(&c)
+        .await
+        .into_iter()
+        .find(|n| n.id == agent.id)
+        .unwrap();
+    assert_ne!(node.status().map(|s| s.kind), Some(Kind::Done));
+    let listed: Vec<contracts::terminal::TerminalInfo> =
+        serde_json::from_value(c.request("terminal.list", Value::Null).await.unwrap()).unwrap();
+    assert_eq!(listed.iter().filter(|t| t.running).count(), 1);
+    assert!(node.terminal_id().is_some());
+    assert!(
+        c.request("agent.resume", json!({"id": agent.id}))
+            .await
+            .is_err(),
+        "a live Agent is not resumed"
+    );
+    assert_eq!(
+        std::fs::read_to_string(launches).unwrap().lines().count(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn m9949_a_gone_owner_still_closes_its_agent() {
+    let fake = [(daemon::CORE_PERSIST, "")];
+    let mut project = daemon::start(&fake);
+    let c = project.client().await;
+    let agent = project.spawn_agent(&c).await;
+    let listed: Vec<contracts::terminal::TerminalInfo> =
+        serde_json::from_value(c.request("terminal.list", Value::Null).await.unwrap()).unwrap();
+    let pid = listed[0].program_pid.unwrap();
+    drop(c);
+    project.crash();
+    assert!(
+        std::process::Command::new("kill")
+            .args(["-9", &pid.to_string()])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let moved = tempfile::tempdir().unwrap();
+    let socket = moved.path().join("second.sock");
+    restart_on_new_sockets(&mut project, &fake, std::slice::from_ref(&socket));
+
+    let c = project.client().await;
+    let node = rail_tree(&c)
+        .await
+        .into_iter()
+        .find(|n| n.id == agent.id)
+        .unwrap();
+    assert_eq!(node.status().map(|s| s.kind), Some(Kind::Done));
+    assert!(node.terminal_id().is_none());
+}
+
+#[tokio::test]
+async fn m9949_a_report_over_the_old_socket_reaches_the_door() {
+    let logs = tempfile::tempdir().unwrap();
+    let launches = logs.path().join("launches");
+    let fake = [
+        (daemon::CORE_PERSIST, ""),
+        ("FAKE_CLAUDE_LAUNCH_LOG", launches.to_str().unwrap()),
+    ];
+    let mut project = daemon::start(&fake);
+    let c = project.client().await;
+    let mut events = project.subscribed().await;
+    let agent = project.spawn_agent(&c).await;
+    wait_until_idle(
+        &mut events,
+        std::slice::from_ref(&agent.id),
+        std::time::Instant::now() + Duration::from_secs(30),
+    )
+    .await
+    .unwrap();
+    let (settings, _) = daemon::launched_files(&launches).remove(0);
+    let first = project.socket().to_owned();
+    drop(c);
+    let sockets = [
+        logs.path().join("second.sock"),
+        logs.path().join("third.sock"),
+    ];
+    restart_on_new_sockets(&mut project, &fake, &sockets);
+
+    let mut events = project.subscribed().await;
+    let mut hook = tokio::process::Command::new("sh")
+        .args([
+            "-c",
+            settings["hooks"]["PermissionRequest"][0]["hooks"][0]["command"]
+                .as_str()
+                .unwrap(),
+        ])
+        .env("RUPD_SOCKET", &first)
+        .env("RUPQ_DIR", project.dir.path().join("rupq"))
+        .envs(
+            settings["env"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(key, value)| (key, value.as_str().unwrap())),
+        )
+        .stdin(std::process::Stdio::piped())
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    hook.stdin
+        .take()
+        .unwrap()
+        .write_all(
+            br#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"}}"#,
+        )
+        .await
+        .unwrap();
+    assert!(
+        tokio::time::timeout(Duration::from_secs(30), hook.wait())
+            .await
+            .unwrap()
+            .unwrap()
+            .success()
+    );
+    project
+        .next_named("the hook's needs-you", &mut events, |data| match data {
+            EventData::AgentStatus(status)
+                if status.id == agent.id && status.status.kind == Kind::NeedsYou =>
+            {
+                Some(())
+            }
+            _ => None,
+        })
+        .await;
+}

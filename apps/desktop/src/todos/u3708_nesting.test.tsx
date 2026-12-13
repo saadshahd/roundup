@@ -366,7 +366,7 @@ it("u5644a_chain_retains_linear_topology_and_group_facts", () => {
     const [list, setList] = createSignal(all);
     const rows = createMemo(() => observed(treeRows(list()).map(observed)));
 
-    const groups = createDependencyGroups({ project: {}, key: () => "one", keys: () => new Set(["one"]), ids: () => new Set(list().map(item => item.id)),
+    const groups = createDependencyGroups({ project: {}, key: () => "one",
       loaded: () => true, rows, playing: () => false, reduced: () => true, shown: () => true, group: () => "one", focusAfterClose: () => {}, observe: value => { retained = value; } });
 
     return { setList, list, rows, groups, dispose };
@@ -440,7 +440,7 @@ it.each([
   const { setAll, groups, dispose } = createRoot(dispose => {
     const [all, setAll] = createSignal(list);
 
-    const groups = createDependencyGroups({ project: {}, key: () => "one", keys: () => new Set(["one"]), ids: () => new Set(all().map(item => item.id)),
+    const groups = createDependencyGroups({ project: {}, key: () => "one",
       loaded: () => true, rows: createMemo(() => treeRows(all())), playing: () => false, reduced: () => true, shown: () => true, group: () => "one", focusAfterClose: () => {} });
 
     return { setAll, groups, dispose };
@@ -483,4 +483,22 @@ it("u5644b_refetch_and_disclosure_keep_the_todo_draft", async () => {
   expect(field.value).toBe("  exact é 🧪 日本語  ");
   expect(mounted.connected.drafts.list().map(draft => [draft.destination.surface, draft.value.title])).toContainEqual(["todos", "  exact é 🧪 日本語  "]);
   expect(mounted.app.calls.filter(call => ["todo.create", "todo.update", "todo.setBlockers", "todo.complete"].includes(call.method))).toEqual([]);
+});
+
+it("dc9841d_a_row_reads_its_choice_from_the_index", () => {
+  const rows = [todo(1, { done: false }), todo(2, { blockers: [1], done: false })];
+  let retained: DependencyGroupRetention | null = null;
+  const project = {};
+  const mount = (observe: (value: DependencyGroupRetention) => void = () => {}) => createRoot(dispose => ({ dispose, groups: createDependencyGroups({ project, key: () => "one", loaded: () => true, rows: () => treeRows(rows), playing: () => false, reduced: () => true, shown: () => true, group: () => "one", focusAfterClose: () => {}, observe }) }));
+  const first = mount(value => { retained = value; });
+  flush();
+  first.groups.setExpanded(1, false);
+  flush();
+  expect(first.groups.expanded(1)).toBe(false);
+  expect([...retained!.choices.keys()]).toEqual(["one\u00001"]);
+  first.dispose();
+  const again = mount();
+  flush();
+  expect(again.groups.expanded(1)).toBe(false);
+  again.dispose();
 });

@@ -62,6 +62,13 @@ impl Agents {
             (status, channel, background)
         };
         let file = self.shared.owner_file(id);
+        let socket = match std::fs::read(&file)
+            .ok()
+            .and_then(|body| serde_json::from_slice::<Stored>(&body).ok())
+        {
+            Some(kept) if kept.core_id == core_id => kept.socket,
+            _ => rpc::socket_path().ok(),
+        };
         let body = serde_json::to_vec(&Stored {
             attempt,
             core_id,
@@ -72,7 +79,7 @@ impl Agents {
             // A resume continues its conversation, so the input it already received stays.
             input_started: self.input_started(id),
             inbox: Some(self.launcher.socket_path(id).map_err(RpcError::internal)?),
-            socket: rpc::socket_path().ok(),
+            socket,
             background,
             status,
             channel,
