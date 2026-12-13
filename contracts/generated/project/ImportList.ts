@@ -2,10 +2,6 @@
 
 import type * as project$ImportExclusion from "./ImportExclusion";
 import type * as project$ImportListed from "./ImportListed";
-/**
- *  U3523a, U3523f: read-only; newest first, equal times by source identity. `notices` are what the
- *  SDK sidecar printed; `sdk` is its pinned version.
- */
 export type ImportList = {
 	candidates: project$ImportListed.ImportListed[],
 	excluded: project$ImportExclusion.ImportExclusion[],

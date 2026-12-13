@@ -2,5 +2,4 @@
 
 import type * as agent$PickedUp from "./PickedUp";
 import type * as agent$RailNode from "./RailNode";
-/**  PU2 answers with the one Agent started, PU4 with the scope's outcome. */
 export type PickUpResult = agent$RailNode.RailNode | agent$PickedUp.PickedUp;

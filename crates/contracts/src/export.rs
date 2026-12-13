@@ -1,7 +1,5 @@
 use specta::datatype::{DataType, Fields};
 
-// Serde defaults and catch-all variants widen accepted inputs; TS retains output shapes.
-// The pinned specta-serde format has no switch to retain explicit optionality.
 pub(crate) fn defaults(ty: &mut DataType) {
     match ty {
         DataType::Struct(s) => {
@@ -47,7 +45,6 @@ fn fields(fields: &mut Fields) {
     }
 }
 
-/// The stable per-type paths consumed by the App and CLI.
 pub fn types() -> specta::Types {
     crate::declarations::types()
         .register::<crate::event::EventData>()
@@ -408,7 +405,6 @@ pub fn types() -> specta::Types {
         })
 }
 
-/// Export all contracts without relying on side effects in a test binary.
 pub fn generate(root: &std::path::Path) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     specta_typescript::Typescript::default()
         .layout(specta_typescript::Layout::Files)
@@ -453,7 +449,6 @@ pub fn generate(root: &std::path::Path) -> Result<(), Box<dyn std::error::Error 
     Ok(())
 }
 
-/// Retain the tagged union's existing textual declaration as well as its type shape (C4 Check 2).
 pub fn event_data_declaration() -> Result<(String, String), Box<dyn std::error::Error + Send + Sync>>
 {
     use specta::Format;
@@ -470,7 +465,6 @@ pub fn event_data_declaration() -> Result<(String, String), Box<dyn std::error::
             "",
         )
     });
-    // This is punctuation formatting only; Specta still renders every variant and payload type.
     let declaration = declaration?
         .replace("{ name: ", "{ \"name\": ")
         .replace("; data: ", ", \"data\": ");
