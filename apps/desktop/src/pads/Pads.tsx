@@ -52,7 +52,7 @@ const NameRecovery = (props: { app: Pick<App, "writeClipboardText">; text: strin
 
 /** The failure of one action on one Pad. It shows while that Pad is listed: a late reply for a deleted source never brings its error back. */
 const createPadFailure = (pads: () => readonly PadRow[]) => {
-  const [itemFailure, setItemFailure] = createSignal<{ incarnation: string; message: string; action: string } | null>(null);
+  const [itemFailure, setItemFailure] = createSignal<{ incarnation: string; message: string; action: string } | null>(null, { ownedWrite: true });
 
   const reportItemFailure = (pad: PadRow, message: string | null, action: string) => {
     if (message !== null) {

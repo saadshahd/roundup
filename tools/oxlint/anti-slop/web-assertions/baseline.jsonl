@@ -223,7 +223,6 @@
 {"file":"apps/desktop/src/ui/u3767_browser.test.ts","test":"u3295a_a_menu_or_select_in_a_dialog_shows_above_it","identity":"d0a69f5643a9ce739e456e258e8dfdf8694da0bcc479145ee05cec0e6af9231c"}
 {"file":"apps/desktop/src/ui/u474_browser.test.ts","test":"u474_dialog_focus_returns","identity":"77c4e95bdb1b15a2e10bec3bbeb5cf3a235f7216b7652c6c23b980a6c07d266c"}
 {"file":"apps/desktop/src/ui/u474_browser.test.ts","test":"u474_dialog_focus_returns","identity":"9595be6e048e356edeb71a2df4a1afd8090d3c7ba012197a2e686db3d12ccc22"}
-{"file":"apps/desktop/src/ui/u492_library_teardown.test.tsx","test":"u492_%s_published_entry > u492_%s_disposal_cancels_library_work","identity":"30b2682d1c411c47210cffe34745ce36e05e2baebc95041bd5f9047dc784da52"}
 {"file":"apps/desktop/src/ui/u492_provider.test.tsx","test":"u492_hover_focus_resume_from_time_left","identity":"d5bfcbad4c54cd3b687f33adb7b68a646c3ad77e1887cede6088d6c0d1035bae"}
 {"file":"apps/desktop/src/ui/u492_provider.test.tsx","test":"u492_hover_focus_resume_from_time_left","identity":"58ac3ac5703317c9c07933554c0f603bac54258f118ccf15935e3ddd81a77fd8"}
 {"file":"apps/desktop/src/ui/u492_provider.test.tsx","test":"u492_hover_focus_resume_from_time_left","identity":"e150abb7056c4b7c79ee3aa49513a9bfc8284d338d0121ded2a20e6be12c27d7"}

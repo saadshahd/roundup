@@ -92,7 +92,7 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
 
   createEffect(() => props.drawer, drawer => drawer.bindSize(size));
 
-  const [expandHost, setExpandHost] = createSignal<HTMLElement>();
+  const [expandHost, setExpandHost] = createSignal<HTMLElement | undefined>(undefined, { ownedWrite: true });
 
   const expand = () => (
     <Show when={!mainArea()}><IconButton action="shelf.maximise" aria-label={frame.maximised() ? copy.restore : copy.maximise} onClick={event => toggleMaximise(activationSource(event))}>

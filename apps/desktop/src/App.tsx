@@ -315,10 +315,10 @@ export const App = (props: {
   const activeConnection = createMemo(() => connectionOf(projects.active() ?? ""));
   const activeFailure = createMemo(() => failedOf(connections().get(projects.active() ?? "")));
   const activeBusy = () => projects.tabs().length > 0 && activeConnection() === undefined && activeFailure() === undefined;
-  const [captureConnection, setCaptureConnection] = createSignal<ConnectedProject>();
+  const [captureConnection, setCaptureConnection] = createSignal<ConnectedProject | undefined>(undefined, { ownedWrite: true });
   const captureOwner = () => captureConnection() ?? activeConnection();
 
-  const [captureOpen, setCaptureOpen] = createSignal(false);
+  const [captureOpen, setCaptureOpen] = createSignal(false, { ownedWrite: true });
   const [captureChoosing, setCaptureChoosing] = createSignal(false);
 
   const openCapture = async () => {

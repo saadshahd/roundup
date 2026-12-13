@@ -447,8 +447,8 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     const tree = await app.rpc("rail.tree", null);
     const before = model.tree.map(({ id, kind, parent }) => ({ id, kind, parent }));
 
-    reconcileAsked(tree);
-    // The asked changes as reconcileAsked left them.
+    // The asked changes as reconcileAsked left them: a store write reaches reads after its flush.
+    flush(() => reconcileAsked(tree));
     setModel(draft => { reconcile(withAsked(tree, snapshot(unconfirmed)), "id")(draft.tree); });
     const resumptionChanged = syncResumptions(tree);
 

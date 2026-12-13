@@ -27,6 +27,7 @@ import {
   openSwitcher,
   field as switcherField,
   switcherKey,
+  typeQuery,
 } from "../switcher/switcherFixture";
 import { copy } from "./copy";
 import { chooseFooter, rowOf, settled } from "./railFixture";
@@ -284,13 +285,7 @@ const aPaths = {
     creates: "rail.createWorkstream",
     run: async () => {
       openSwitcher();
-      await waitFor(() => expect(switcherField()).not.toBeNull());
-      fireEvent.input(required(switcherField()), {
-        target: { value: "zzz plan" },
-      });
-      await waitFor(() =>
-        expect(required(switcherField()).value).toBe("zzz plan"),
-      );
+      await typeQuery("zzz plan");
       switcherKey("Enter");
       await waitFor(() => expect(switcherField()).toBeNull());
     },

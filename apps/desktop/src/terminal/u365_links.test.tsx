@@ -194,8 +194,9 @@ describe("u365 opening", () => {
     app.openFailure = new RpcError(-32001, "not found: /w/a/gone.ts");
     emulators.get("t-a")!.clickLink({ kind: "path", path: "gone.ts", line: null });
 
-    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
-    expect(warn.mock.calls[0]?.[0]).toContain("gone.ts");
+    // Solid's dev diagnostics also warn; only the missing path's line counts.
+    const logged = () => warn.mock.calls.filter(([line]) => String(line).includes("gone.ts"));
+    await vi.waitFor(() => expect(logged()).toHaveLength(1));
     expect(container.querySelector("[role=alert]")).toBeNull();
     expect(app.openedTargets).toEqual([]);
     warn.mockRestore();

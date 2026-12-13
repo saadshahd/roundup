@@ -1,4 +1,4 @@
-import { Show, createContext, createEffect, createMemo, createUniqueId, mapArray, untrack, useContext } from "solid-js";
+import { Show, createContext, createEffect, createMemo, createRoot, createUniqueId, mapArray, onCleanup, runWithOwner, untrack, useContext } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { ErrorLine } from "./ErrorLine";
 import type { ActivationSource } from "../keys/registry";
@@ -79,6 +79,24 @@ export const createMessageToast = (line: FailureLine & Started, queue: MessageQu
     const card: MessageCard = { id, body: () => body, closed: () => line.dismiss(), started: line.started };
 
     return queue.message(card);
+  });
+};
+
+/** A message toast that outlives the view that made it while it shows: the view's end ends it only when it shows nothing, else it ends once it does. */
+export const createLastingMessageToast = (line: FailureLine & Started, queue: MessageQueue | null = useContext(ToastQueueContext)): void => {
+  let viewEnded = false;
+
+  const end = runWithOwner(null, () => createRoot(dispose => {
+    createMessageToast(line, queue);
+    createEffect(() => line.message, shown => { if (!shown && viewEnded) dispose(); });
+
+    return dispose;
+  }));
+
+  onCleanup(() => {
+    viewEnded = true;
+
+    if (!untrack(() => line.message)) end();
   });
 };
 

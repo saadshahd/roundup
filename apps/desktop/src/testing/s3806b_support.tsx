@@ -22,7 +22,7 @@ import type { ConnectedProject } from "../state/connectedProject";
 import { useBrowserStorage } from "../state/storage";
 import { agent, event, info, workstream } from "./nodes";
 import { ToastHost } from "./toastHost";
-import { field, mountSwitcher, openSwitcher, switcherKey } from "../switcher/switcherFixture";
+import { field, mountSwitcher, openSwitcher, switcherKey, typeQuery } from "../switcher/switcherFixture";
 
 /** Each test file registers this as its afterEach hook: Vitest hooks are per file. */
 export const tearDownActionTest = (): void => { Object.defineProperty(questionProbe, "shown", { configurable: true, writable: true, value: null }); cleanup(); vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); };
@@ -238,9 +238,7 @@ export const actionSurvivesSurfaceClose = async ({ row, how, outcome }: (typeof 
   const origin = document.querySelector<HTMLElement>(row.origin)!;
   origin.focus();
   openSwitcher();
-  await waitFor(() => expect(field()).not.toBeNull());
-  fireEvent.input(field()!, { target: { value: row.label } });
-  await waitFor(() => expect(field()!.value).toBe(row.label));
+  await typeQuery(row.label);
   const query = row.label;
   const option = options().find((candidate) => candidate.querySelector(".switcher-name")?.textContent === row.label)!;
   expect(option).toBeDefined();
@@ -631,9 +629,8 @@ export const reviewChangesSurviveSurfaceClose = async ({ how, outcome }: (typeof
   rowOf("reviewed").focus();
   const captures = vi.spyOn(registry, "captureActions");
   openSwitcher();
-  await waitFor(() => expect(field()).not.toBeNull());
   const query = "Review changes";
-  fireEvent.input(field()!, { target: { value: query } });
+  await typeQuery(query);
 
   const option = await waitFor(() => {
     const option = options().find(row => row.textContent?.includes(query));
