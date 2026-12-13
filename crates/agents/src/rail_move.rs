@@ -109,7 +109,7 @@ impl Agents {
                         parent: parent.as_deref(),
                         work: node.work().as_ref(),
                         start_attribution: attribution.as_ref(),
-                        visibility: node.visibility.clone(),
+                        visibility: node.visibility,
                         spawn_prompt: None,
                         spawner: None,
                         role: None,
@@ -259,10 +259,10 @@ impl Agents {
         .await;
         let mut rail = self.shared.rail();
         for id in made.ids.iter().rev() {
-            if let Ok(id) = rail::agent_id(&id.to) {
-                if let Err(error) = rail.remove(id) {
-                    log::warn!("agents: could not undo a moved Rail row: {error}");
-                }
+            if let Ok(id) = rail::agent_id(&id.to)
+                && let Err(error) = rail.remove(id)
+            {
+                log::warn!("agents: could not undo a moved Rail row: {error}");
             }
         }
     }
