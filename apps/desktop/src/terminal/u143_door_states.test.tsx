@@ -140,6 +140,31 @@ describe("u143 a selected Workstream whose Door is not running", () => {
     await waitFor(() => expect(calls(app, "rail.startDoor")).toMatchObject([{ id: "r" }]));
   });
 
+  it.each([
+    ["stopped by you", "you stopped it"],
+    ["ended by the memory guard", "the memory guard ended it, this Mac was low on memory"],
+    ["ended by idleness", "it sat idle for ten minutes"],
+    ["not sent by roundup", "something outside roundup ended it"],
+  ])("u143b_a_stopped_door_names_who_ended_it %s", async (by, reason) => {
+    const { app, connected } = await mountRailAndPane([door("r", "error", `exited by signal: ${by}`)]);
+    connected.rail.select("r");
+    app.emit(event({ name: "terminal.exited", data: { id: "t-r", code: null } }));
+
+    await screen.findByText(copy.doorStoppedBecause("r", reason));
+    expect(screen.queryByText(/exited by signal/)).toBeNull();
+  });
+
+  it("u143b_the_start_line_says_whether_the_conversation_resumes", async () => {
+    const { app, connected } = await mountRailAndPane([door("r", "error", "exited by signal: stopped by you", { has_conversation: true }), door("f", "error", "exited by signal: stopped by you")]);
+    app.emit(event({ name: "terminal.exited", data: { id: "t-r", code: null } }));
+    app.emit(event({ name: "terminal.exited", data: { id: "t-f", code: null } }));
+    connected.rail.select("r");
+    await screen.findByText(copy.doorStartResumes);
+    connected.rail.select("f");
+
+    await screen.findByText(copy.doorStartFresh);
+  });
+
   it("u143_a_failed_first_launch_reloads_as_stopped", async () => {
     const { app, connected } = await mountRailAndPane([door("r", "error", "launch failed", { terminal_id: null })]);
     connected.rail.select("r");

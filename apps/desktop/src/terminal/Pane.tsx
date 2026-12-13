@@ -20,7 +20,7 @@ import { createMessageToast } from "../ink/messageToast";
 import type { Recovery } from "../ink/recovery";
 import { Icon } from "../ink/Icon";
 import { ReadOnlyMark } from "./ReadOnlyMark";
-import { doorStateOf, doorStateText } from "../rail/doorState";
+import { doorStateLine, doorStateOf, doorStateText } from "../rail/doorState";
 import { useConnectedProject } from "../state/connectedProject";
 import type { ConnectedProject } from "../state/connectedProject";
 import { registerKeys } from "../keys/registry";
@@ -329,7 +329,7 @@ export const Pane = (props: { notice?: string | null; retryNotice?: (() => void)
         </Show>
         <Show when={doorState()}>
           {(state) => (
-            <div class="pane-door"><EmptyState art="meditating" {...{ title: doorStateText(state(), selected()!.name) }} line={copy.emptyOutputLine} action={<BusyButton kind="primary" class="word pane-action" busy={rail.launching(selected()!.id)} disabled={connected.daemonExit() !== null} busyLabel={copy.starting} onClick={() => rail.startDoor(selected()!.id)}>
+            <div class="pane-door"><EmptyState art="meditating" {...{ title: doorStateText(state(), selected()!.name) }} line={doorStateLine(state(), copy.emptyOutputLine)} action={<BusyButton kind="primary" class="word pane-action" busy={rail.launching(selected()!.id)} disabled={connected.daemonExit() !== null} busyLabel={copy.starting} onClick={() => rail.startDoor(selected()!.id)}>
                 <Icon name="play" />
                 {rail.doorRetryable(selected()!.id) ? copy.retry : copy.start}
               </BusyButton>} />
