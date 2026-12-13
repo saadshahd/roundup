@@ -90,7 +90,7 @@ it("u7707b_choosing_a_pad_a_todo_or_a_message_opens_it_once", async () => {
   const { app, connected } = await mount(() => found(hit("pad", "stored pad"), hit("todo", "5"), hit("message", "9", "x", [], "a1")), {});
 
   for (const [value, check] of [
-    ["found:pad:stored pad", () => expect(connected.padCentre.current()).toMatchObject({ name: "stored pad" })],
+    ["found:pad:stored pad", () => expect(connected.padCentre.current()?.name).toBe("stored pad")],
     ["found:todo:5", () => expect(connected.drawer.surface()).toEqual({ kind: "todo", project: "/p" })],
     ["found:message:9", () => expect(connected.rail.selected()).toBe("a1")],
   ] as const) {

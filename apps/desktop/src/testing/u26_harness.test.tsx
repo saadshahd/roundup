@@ -120,7 +120,7 @@ describe("u26 the harness seeds", () => {
     pad.focus({ preventScroll: true });
     fireEvent.keyDown(pad, { key: "Enter", code: "Enter" });
     await waitFor(() => expect(app.calls.filter(call => call.method === "pad.read").map(call => call.params)).toEqual([{ name: "pad-0" }]));
-    await waitFor(() => expect(document.querySelector('.pad-centre[data-open="true"]')).not.toBeNull());
+    expect(document.querySelector('.pad-centre[data-open="true"]')).not.toBeNull();
   });
 
   it("u26_set_status_moves_the_row_to_the_new_label", async () => {
