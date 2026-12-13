@@ -18,7 +18,6 @@ async fn a26c_channel_up_follows_the_first_tools_list() {
         ],
     );
     let shim = spawn_shim(&socket, "a1").await;
-    // The wait of A26b ends at `channelUp`: nothing has gone out before the list is asked for.
     let mut seen = Vec::new();
     while let Ok(Some(request)) =
         tokio::time::timeout(Duration::from_millis(300), requests.recv()).await

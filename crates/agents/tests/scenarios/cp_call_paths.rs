@@ -1,6 +1,3 @@
-//! CP1 to CP7: `agent.callPaths` reads which calls an Agent added, removed or changed through
-//! the project's real `tsc --lsp` (`scenarios/call-paths.md`).
-
 use std::path::{Path, PathBuf};
 
 use agents::worktree::Git;
@@ -58,8 +55,6 @@ fn repo_node_modules() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../node_modules")
 }
 
-/// A project with an origin on `main`, TypeScript `files` committed, one Agent in its own
-/// Worktree with the repository's `node_modules` (and so its real `tsc`) linked in.
 pub(crate) async fn fixture(
     git_tool: Git,
     files: &[(&str, &str)],
@@ -152,7 +147,6 @@ async fn cp1_a_language_with_no_server_row_is_reported_as_that() {
     );
 }
 
-/// A `git`-only PATH, so no `tsc` outside the project is found.
 pub(crate) fn git_only() -> (tempfile::TempDir, Git) {
     let bin = tempfile::tempdir().unwrap();
     let real = String::from_utf8(
@@ -168,7 +162,6 @@ pub(crate) fn git_only() -> (tempfile::TempDir, Git) {
     (bin, git)
 }
 
-/// A project-local `tsc` that reads `Version` and, for `--lsp`, runs `serve` (python).
 pub(crate) fn stub_tsc(worktree: &Path, version: &str, serve: &str) {
     let dir = worktree.join("node_modules/.bin");
     let _ = std::fs::remove_file(worktree.join("node_modules"));
@@ -203,7 +196,6 @@ async fn cp1_a_project_without_a_typescript_7_server_answers_no_server_with_its_
     );
 }
 
-/// A server that completes `initialize` and then stays silent, writing its pid to `pid`.
 pub(crate) fn silent_server(pid: &Path) -> String {
     format!(
         "open({:?}, 'w').write(str(os.getpid()))
@@ -413,7 +405,6 @@ async fn cp6_a_fifth_merge_base_evicts_the_oldest() {
     for n in 0..5 {
         write(&path, "a.ts", &format!("{SEED}// {n}\n"));
         trace(&f, &id, "typescript").await;
-        // A new merge base: a new commit on main, which the Agent's branch contains.
         write(f.dir.path(), "m.txt", &n.to_string());
         commit_all(f.dir.path(), "main moves");
         git(f.dir.path(), &["push", "-q", "origin", "main"]);
@@ -465,7 +456,6 @@ async fn cp5_closing_the_connection_kills_the_server() {
         json!({"id": id, "language": "typescript"}),
     );
     let _ = tokio::time::timeout(std::time::Duration::from_millis(1500), call).await;
-    // The caller is gone: the server is killed, and the next request is free to start.
     let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
     for _ in 0..40 {
         tick.tick().await;
@@ -658,8 +648,6 @@ async fn cp4_a_tree_stops_at_the_depth_cap_and_says_so() {
     assert_eq!(reply["capped"], true);
 }
 
-/// A project-local `tsc` that logs the pid of each `--lsp` start and whether another logged
-/// server was still alive, then runs the repository's real `tsc`.
 fn logging_tsc(worktree: &Path, log: &Path) {
     let dir = worktree.join("node_modules/.bin");
     let _ = std::fs::remove_file(worktree.join("node_modules"));

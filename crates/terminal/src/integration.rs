@@ -1,7 +1,3 @@
-//! X15: the environment that makes a shell the user opens print shell marks (OSC 133 and OSC 7).
-//! Nothing of the user's is edited: zsh, bash and fish are pointed at Daemon-written files that
-//! read the user's own startup files first.
-
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -13,14 +9,11 @@ const ZSHRC: &str = include_str!("integration/zshrc");
 const BASHRC: &str = include_str!("integration/bashrc");
 const FISH: &str = include_str!("integration/roundup.fish");
 
-/// How a shell starts: its arguments and the environment it gains.
 pub struct Start {
     pub args: Vec<String>,
     pub env: BTreeMap<String, String>,
 }
 
-/// The start for `shell` (a path), writing the files it needs under `root` (mode `0700`,
-/// rewritten each time). A shell that is not zsh, bash or fish starts as `-l` with no change.
 pub fn start(root: &Path, shell: &str, user: &BTreeMap<String, String>) -> io::Result<Start> {
     let var = |name: &str| {
         user.get(name)
@@ -49,8 +42,6 @@ pub fn start(root: &Path, shell: &str, user: &BTreeMap<String, String>) -> io::R
             let dir = private(root, "bash")?;
             let rc = dir.join("bashrc");
             fs::write(&rc, BASHRC)?;
-            // `--rcfile` is read by an interactive shell that is not a login one; the file reads
-            // the login files itself.
             vec!["--rcfile".to_owned(), rc.to_string_lossy().into_owned()]
         }
         Some("fish") => {

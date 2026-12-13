@@ -1,5 +1,3 @@
-//! MC59, MC60, MC61: a test core never runs in the owner's HOME or session, a holder's environment
-//! never decides a program's, and a run leaves the real herdr-core state untouched.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
@@ -10,8 +8,6 @@ use contracts::terminal::SpawnParams;
 use rpc::Bus;
 use terminal::Terminals;
 
-/// A core that records its `HOME` and argv, then runs the test core with `exports` set as a holder
-/// started by another run would have them.
 fn core(dir: &Path, exports: &str) -> std::path::PathBuf {
     let wrapper = dir.join("core");
     std::fs::write(
@@ -27,7 +23,6 @@ fn core(dir: &Path, exports: &str) -> std::path::PathBuf {
     wrapper
 }
 
-/// Prints the config dir, then every `ROUNDUP_*` and `FAKE_CLAUDE_*` name, then `END`.
 const LIST: [&str; 3] = [
     "sh",
     "-c",
@@ -49,10 +44,8 @@ fn params(dir: &Path, command: &[&str], env: &[(&str, &str)]) -> SpawnParams {
     }
 }
 
-/// The screen's text once `needle` shows, or what it held at the bound.
 async fn screen_with(terminals: &Terminals, id: &str, needle: &str) -> String {
     let screen = || terminals.read_screen(id, None).unwrap().lines.join("\n");
-    // Subscribe first, then read: output before the subscription is on the screen already.
     let Ok(mut output) = terminals.subscribe_output(id) else {
         return screen();
     };
@@ -183,7 +176,6 @@ async fn mc61_test_core_run_leaves_real_state_untouched() {
 #[tokio::test]
 async fn ch7077c_a_named_core_session_reaches_the_core() {
     let dir = tempfile::tempdir().unwrap();
-    // Records its argv and starts no core, so the spawn fails after the session is named.
     let wrapper = dir.path().join("core");
     std::fs::write(
         &wrapper,
@@ -194,7 +186,6 @@ async fn ch7077c_a_named_core_session_reaches_the_core() {
     )
     .unwrap();
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-    // "roundup" is the owner's own session: a test never reaches it either.
     for name in ["roundup-dev", "roundup"] {
         let terminals = Terminals::open(dir.path(), Bus::new())
             .unwrap()

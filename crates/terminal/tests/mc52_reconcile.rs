@@ -1,5 +1,3 @@
-//! MC52, MC54 against the test-support core: labelled Terminals are read back by their labels and
-//! the user's own Terminals are never named in a call.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::time::Duration;
@@ -53,7 +51,6 @@ async fn mc52_mc54_the_list_is_read_by_labels_and_extras_end() {
         listed.iter().map(|t| &t.address).collect::<Vec<_>>(),
         [&second]
     );
-    // The user's Terminal is still in the core.
     conn.call("terminal.get", json!({"terminal": own}))
         .await
         .unwrap();
@@ -111,7 +108,6 @@ async fn mc52_daemon_open_reconciles_the_list_without_an_agent_start() {
     start("true", "a", "p").await.unwrap();
     start("cat", "gone", "p").await.unwrap();
     start("cat", "a", "other").await.unwrap();
-    // Let the finished program's Terminal show as finished in the core.
     tokio::time::sleep(Duration::from_millis(500)).await;
     let (first, _) = terminals
         .reconcile_open("p", &["a".to_owned()])
@@ -123,7 +119,6 @@ async fn mc52_daemon_open_reconciles_the_list_without_an_agent_start() {
         first.iter().any(|s| matches!(s, Step::Remove(_))),
         "{first:?}"
     );
-    // The finished program's exit code is kept here before the core drops it.
     let kept = terminals.list().await;
     assert!(
         kept.iter().any(|t| !t.running && t.exit_code == Some(0)),
@@ -134,7 +129,6 @@ async fn mc52_daemon_open_reconciles_the_list_without_an_agent_start() {
         .await
         .unwrap();
     assert!(again.is_empty(), "the list still differs: {again:?}");
-    // Another Project's labelled Terminal is left alone.
     let (other, _) = terminals
         .reconcile_open("other", &["a".to_owned()])
         .await

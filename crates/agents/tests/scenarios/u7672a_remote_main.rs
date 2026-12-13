@@ -1,6 +1,3 @@
-//! U7672a `agent.changedFiles` and `agent.compareFile` compare the remote's main with a Compare
-//! target (`scenarios/ui-changes-remote-main.md`).
-
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -37,7 +34,6 @@ fn commit_all(dir: &Path, message: &str) {
     git(dir, &["commit", "-q", "-m", message]);
 }
 
-/// A project with an origin on `main`, one Agent in its own Worktree.
 async fn origin_fixture() -> (Fixture, String, PathBuf, tempfile::TempDir) {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
     write(f.dir.path(), "seed.txt", "a\nb\n");
@@ -71,7 +67,6 @@ fn names(files: &Value) -> Vec<&str> {
         .collect()
 }
 
-/// The branch grows a commit, a staged, an unstaged and an untracked file.
 fn dirty(path: &Path) {
     write(path, "committed.txt", "x\n");
     commit_all(path, "committed");
@@ -101,7 +96,6 @@ async fn u7672a_branch_lists_only_what_its_commits_changed() {
     dirty(&path);
     let files = changed(&f, &id, Some("branch")).await.unwrap();
     assert_eq!(names(&files), ["committed.txt"]);
-    // The new side is HEAD's commit, never the disk.
     write(&path, "committed.txt", "edited on disk\n");
     let read = f
         .call(

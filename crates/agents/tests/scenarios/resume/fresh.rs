@@ -1,9 +1,6 @@
-//! U8825b: a resume of an Agent whose conversation Claude Code never saved starts it fresh.
-
 use super::*;
 
 impl Fixture {
-    /// U8825b: a `SessionStart` before the first prompt, so Claude Code saves no transcript.
     pub(crate) async fn unprompted_session_start(
         &self,
         id: &str,

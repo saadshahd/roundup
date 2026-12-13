@@ -1,4 +1,3 @@
-//! I12: `rup project set-worktrees --check` alone leaves Worktrees as it is. The built `rup` against an in-process Daemon on a temp socket.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

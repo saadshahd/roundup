@@ -1,4 +1,3 @@
-//! A4: what an Agent's Claude Code is started with: a per-Agent settings file and a trusted cwd.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -31,14 +30,12 @@ fn read(path: &Path) -> Value {
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
-/// `path` with `suffix` appended to its last component.
 fn beside(path: &Path, suffix: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(suffix);
     name.into()
 }
 
-/// A Project folder `<root>/proj` with its `.roundup` directory, and a `rup` to point hooks at.
 struct Setup {
     root: tempfile::TempDir,
     dir: PathBuf,
@@ -67,7 +64,6 @@ fn setup() -> Setup {
     }
 }
 
-/// The Project folder is the data folder's parent, as it was when `.roundup/` parked both.
 fn folders(dir: &Path) -> agents::claude_code::Folders<'_> {
     agents::claude_code::Folders {
         project: dir.parent().unwrap_or(dir),
@@ -193,7 +189,6 @@ fn a4452a_launch_argv_has_settings_and_no_prompt_argument() {
     for file in [&argv[2], &argv[4]] {
         assert!(Path::new(file).starts_with(s.dir.canonicalize().unwrap()));
     }
-    // B50: the socket a note arrives on is per Agent, and the mode is the one a note names.
     assert_eq!(argv[5], "--messaging-socket-path");
     assert!(argv[6].ends_with("/7.sock"), "{}", argv[6]);
     assert!(!argv.contains(&"--permission-mode".to_owned()));
@@ -294,7 +289,6 @@ fn a4_the_settings_hold_one_command_per_state_event_and_two_at_start() {
     let command = ["ROUNDUP_ATTEMPT=1", s.rup.to_str().unwrap(), "signal", "7"];
     let signal = json!({"type": "command", "command": command, "timeout": 5});
     let entry = json!([{"hooks": [signal]}]);
-    // E3: `SessionStart` has a second command, `rup context`, beside the Signal.
     let context = json!([
         format!(
             "ROUNDUP_BRIEF_FILE={}",
@@ -322,7 +316,6 @@ fn a4_the_settings_hold_one_command_per_state_event_and_two_at_start() {
                 .map(|event| (event.to_owned(), entry.clone())),
         )
         .collect();
-    // The late Notification is not among the events; DCL3's background pair and DCL5's PostCompact join them.
     assert_eq!(
         settings["hooks"].as_object().unwrap().len(),
         EVENTS.len() + 3
@@ -355,7 +348,6 @@ fn f2_no_shim_directory_exists_for_any_agent() {
     s.prepare("8").unwrap();
     s.prepare_as("7", Role::Door).unwrap();
 
-    // F4 is retired: no launch writes a shim folder.
     assert!(!s.dir.join("agents/8.bin").exists());
     assert!(!s.dir.join("agents/7.bin").exists());
 }
@@ -561,7 +553,6 @@ fn a43_the_brief_names_the_id_variable_and_rup_help() {
 }
 
 impl Setup {
-    /// M2219: prepare Agent `id` with the roundup MCP server off.
     fn prepare_off(&self, id: &str, role: Role) -> Vec<String> {
         let pair = agents::claude_code::LaunchFacts {
             mcp_off: true,
@@ -597,7 +588,6 @@ fn m2219_off_launches_without_a_roundup_server_or_allow_rule() {
         assert!(settings.get("permissions").is_none(), "{settings}");
         assert!(!settings.to_string().contains("mcp__roundup__"));
     }
-    // A config left by an earlier launch with MCP on is gone.
     s.prepare("8").unwrap();
     assert!(s.dir.join("agents/8.mcp.json").exists());
     s.prepare_off("8", Role::Agent);
@@ -697,7 +687,6 @@ fn b53_the_door_brief_says_to_show_not_read() {
     for word in ["`terminal_show`", "read nothing"] {
         assert!(rule.contains(word), "{rule}");
     }
-    // E9: a role's bytes do not depend on the id.
     assert_eq!(text, brief(&s, "8", Role::Door));
     assert!(!brief(&s, "7", Role::Agent).contains("terminal_show"));
     assert!(off_brief(&s, "7", Role::Door).contains("`rup terminal show`"));
@@ -743,7 +732,6 @@ fn b56a_the_brief_names_the_default_and_within() {
     }
 }
 
-/// `rup help`, from the `rup` that `cargo build -p rup` left beside the test binaries.
 fn rup_help() -> String {
     let rup = std::env::current_exe()
         .unwrap()
@@ -782,8 +770,6 @@ fn b45_every_command_the_brief_names_is_in_rup_help() {
         }
     }
 }
-
-// LC1–LC10: the lean child start.
 
 #[path = "launch/quoting.rs"]
 mod quoting;

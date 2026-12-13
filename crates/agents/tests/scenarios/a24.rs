@@ -1,5 +1,3 @@
-//! A24: starting a closed Workstream's Door returns or fails, never hangs.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -40,7 +38,6 @@ async fn start(f: &Fixture, id: &str) -> Result<serde_json::Value, rpc::RpcError
     f.call("rail.startDoor", json!({"id": id})).await
 }
 
-/// While `starting` is pending: `rail.tree` and `agent.stop` for another id are answered.
 async fn others_are_answered(f: &Fixture) {
     let other = f.spawn(None, None).await.unwrap();
     tokio::time::timeout(Duration::from_secs(5), async {
@@ -145,7 +142,6 @@ async fn a24_a_failed_start_leaves_no_slot() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn f8_the_door_keeps_f2_on_start_and_resume() {
-    // These entry points all reach Agents::start, but must preserve the Door role en route.
     let script = "d=\"$(dirname \"$0\")\"; printf '%s\\n' \"$@\" > \"$d/argv.tmp\" && mv \"$d/argv.tmp\" \"$d/argv.txt\"; sleep 30";
     let f = Fixture::running(script);
     let id = f.workstream("Door", None).await;
@@ -154,7 +150,6 @@ async fn f8_the_door_keeps_f2_on_start_and_resume() {
     acknowledge_f8_start(&f, &id, "startup").await;
     f.call("agent.stop", json!({"id": id})).await.unwrap();
 
-    // agent.resume accepts ordinary Agents only; Doors resume through rail.startDoor.
     let err = f.call("agent.resume", json!({"id": id})).await.unwrap_err();
     assert_eq!(err.code, code::CONFLICT);
     let mut f = Arc::new(f);

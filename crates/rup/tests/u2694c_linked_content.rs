@@ -1,4 +1,3 @@
-//! U2694c: real Claude quotes the linked content.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -94,8 +93,6 @@ async fn u2694c_real_claude_quotes_the_linked_content() {
     let fixture = project.dir.path().join("linked-content.json");
     std::fs::write(&fixture, json!({"fixtures":fixtures}).to_string()).unwrap();
     let model = aimock::Model::start_at(&fixture);
-    // The Daemon has not spawned Claude yet. Bind its isolated route after the Project supplies
-    // the link identities; the wrapper still runs only the pinned, unmodified vendor binary.
     let wrapper = std::fs::read_to_string(&claude).unwrap();
     std::fs::write(&claude, wrapper.replace("$AIMOCK_URL", &model.url)).unwrap();
     project.model = Some(model);

@@ -1,5 +1,3 @@
-//! ATE1, ATE2 (`scenarios/ack-timeout-evidence.md`): a start-ack timeout names what the new run did.
-
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -8,13 +6,10 @@ use serde_json::{Value, json};
 use crate::common::Fixture;
 use crate::resume::{CONVERSATION, exited_with_conversation};
 
-/// `resume`'s script for a fake Claude: `resumed` for the resumed run, a quiet sleep otherwise.
 fn resumed_script(resumed: &str) -> String {
     format!("case \"$*\" in *--resume*) {resumed};; *) sleep 30;; esac")
 }
 
-/// A resume of `id` that waits out the ack bound, after `during` ran with the new Attempt: its
-/// error and the label of its end record.
 async fn resume_to_the_bound<F, Fut>(
     f: Fixture,
     conversation: &str,
@@ -68,13 +63,10 @@ async fn ate1_a_timeout_with_no_holder_does_not_blame_one() {
     let f = Fixture::running(&resumed_script("echo boom; sleep 1; exit 1"));
 
     let (message, _) = resume_to_the_bound(f, CONVERSATION, |f, _, _| async move {
-        // The fake run is a real process: wait in real time for its exit, since the paused
-        // clock would fire the bound while it is still alive on a slow runner.
         for _ in 0..500 {
             if !f.terminals.list().await.iter().any(|t| t.running) {
                 return;
             }
-            // A blocking wait keeps the paused clock from advancing past the bound.
             tokio::task::spawn_blocking(|| std::thread::park_timeout(Duration::from_millis(20)))
                 .await
                 .unwrap();
@@ -89,7 +81,6 @@ async fn ate1_a_timeout_with_no_holder_does_not_blame_one() {
     assert!(!message.contains("may hold it"), "{message}");
 }
 
-/// A Spool item for `id` reporting `payload` for `attempt`; removed when dropped.
 struct Spooled(std::path::PathBuf, String);
 
 impl Spooled {
@@ -109,7 +100,6 @@ impl Drop for Spooled {
     }
 }
 
-/// Named by no other test, so a Spool item shared across test processes acks only its own resume.
 const SPOOLED_CONVERSATION: &str = "33333333-3333-3333-3333-333333333333";
 
 const OTHER_SPOOLED_CONVERSATION: &str = "44444444-4444-4444-4444-444444444444";

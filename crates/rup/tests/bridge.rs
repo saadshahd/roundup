@@ -1,7 +1,3 @@
-//! MC24: no report is lost or doubled across an absence. The real `rup signal` spools, the real
-//! `rup relay` replays, and the real bridge of `rupd` relays over a link this test kills, pauses and
-//! loses every 7th ack on, together with its link (so each run also loses acks). The Daemon's side is a fake that keeps a Mark per Agent, as MC20
-//! does, and logs each report it applied: that log is read.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -27,11 +23,9 @@ use tokio::time::interval;
 
 const REPORTS: usize = 100;
 
-/// What the test does to the link, and what the Daemon applied.
 struct Net {
     down: AtomicBool,
     paused: watch::Sender<bool>,
-    /// Bumped to end every open link at once.
     epoch: watch::Sender<usize>,
     acks: AtomicUsize,
     applied: Mutex<Vec<String>>,
@@ -87,8 +81,6 @@ fn fake_rupd(socket: &Path, net: Arc<Net>, marks: bool) {
     });
 }
 
-/// The ssh stand-in: a proxy to the machine's relay socket the test can cut, pause and make lose
-/// every 7th ack on its way back to the machine.
 fn dial(relay: std::path::PathBuf, net: Arc<Net>) -> Bridges {
     Bridges::with_dial(move |_| {
         let (relay, net) = (relay.clone(), Arc::clone(&net));
@@ -115,7 +107,6 @@ fn dial(relay: std::path::PathBuf, net: Arc<Net>) -> Bridges {
                     }
                     let ack = line.contains("\"ack\"");
                     if ack && up_net.acks.fetch_add(1, Ordering::SeqCst) % 7 == 6 {
-                        // ssh is reliable: an ack is lost only with its link, which ends here.
                         up_net.cut_links();
                         return;
                     }
@@ -152,7 +143,6 @@ fn dial(relay: std::path::PathBuf, net: Arc<Net>) -> Bridges {
     })
 }
 
-/// Runs `task` until the link it belongs to is cut; ending it drops its halves, as ssh dying does.
 fn spawn_until_cut(net: Arc<Net>, born: usize, task: impl Future<Output = ()> + Send + 'static) {
     tokio::spawn(async move {
         let cut = async {
@@ -194,8 +184,6 @@ fn report(dir: &Path) -> Child {
     child
 }
 
-/// `REPORTS` numbered reports 10 ms apart; `fault` runs once a third of them are in.
-/// Returns what the Daemon applied.
 async fn run(marks: bool, fault: impl AsyncFnOnce(&Net)) -> Vec<String> {
     let mut fault = Some(fault);
     let dir = tempfile::tempdir().unwrap();
@@ -229,7 +217,6 @@ async fn run(marks: bool, fault: impl AsyncFnOnce(&Net)) -> Vec<String> {
     {
         poll.tick().await;
     }
-    // Long enough for a double to show.
     tokio::time::sleep(Duration::from_secs(1)).await;
     relay.kill().unwrap();
     relay.wait().unwrap();

@@ -1,10 +1,3 @@
-//! G2542e: the warm-launch observer. Real Node, Rust and Python dependency roots of at least
-//! 10,000 ignored files in each of two enrolled directories; twenty sequential assignments to
-//! one target commit, each timed from the start request to the launched process's first
-//! successful smoke test. Installer shims and (on Linux) inotify watches on every dependency
-//! root observe the process and filesystem boundaries. The report goes to `G2542E_REPORT_DIR`
-//! (default: a temporary directory) and to stderr. See `docs/prepared-observer.md`.
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -47,7 +40,6 @@ fn files_under(root: &Path) -> Vec<PathBuf> {
     found
 }
 
-/// Nearest-rank percentile of `sorted`: the ceil(p * n)th value, counting from one.
 fn nearest_rank(sorted: &[u128], percent: usize) -> u128 {
     sorted[(percent * sorted.len()).div_ceil(100) - 1]
 }
@@ -60,8 +52,6 @@ mod watch {
 
     use rustix::fs::inotify::{self, CreateFlags, WatchFlags};
 
-    /// Kernel notifications of any create, write, rename, unlink or attribute change under the
-    /// given roots (their directories and files).
     pub struct Watcher(OwnedFd);
 
     impl Watcher {
@@ -93,7 +83,6 @@ mod watch {
             Self(fd)
         }
 
-        /// The events since the last call.
         pub fn drain(&self) -> Vec<String> {
             let mut buffer = [MaybeUninit::<u8>::uninit(); 8192];
             let mut reader = inotify::Reader::new(&self.0, &mut buffer);
@@ -156,7 +145,6 @@ async fn g2542e_warm_launch_observer() {
         watch::Watcher::new(&paths)
     };
 
-    // The watcher sees what it is there to see: a write, a create and an unlink in a watched root.
     #[cfg(target_os = "linux")]
     {
         let probe = tempfile::tempdir().unwrap();
@@ -174,7 +162,6 @@ async fn g2542e_warm_launch_observer() {
     let mut timings = Vec::new();
     let mut used = [0usize; 2];
     for round in 0..ASSIGNMENTS {
-        // Outside the timing: alternate which prepared directory is first in line.
         let order = if round % 2 == 0 { [0, 1] } else { [1, 0] };
         enroll(&f, &[&dirs[order[0]], &dirs[order[1]]], &readiness, 30_000)
             .await

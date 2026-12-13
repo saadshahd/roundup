@@ -1,4 +1,3 @@
-//! X14 library capability only; production Output projection belongs to #1930.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -33,8 +32,6 @@ fn x14_library_observes_screen_edits_for_source_offsets() {
     assert_eq!(parser.screen().cell(0, 1).unwrap().source(), Some(3));
     assert_eq!(parser.screen().cell(0, 2).unwrap().source(), None);
     assert_eq!(parser.screen().cell(0, 0), parser.screen().cell(0, 1));
-    // The same equal rows must move under cursor-relative edits and both
-    // default and restricted margins. Literal tags identify original rows.
     for (edit, expected) in [
         (b"\x1b[S".as_slice(), [Some(10), Some(20), Some(30), None]),
         (b"\x1b[T", [None, Some(0), Some(10), Some(20)]),
@@ -102,7 +99,6 @@ fn x14_library_observes_screen_edits_for_source_offsets() {
             "{edit:?}"
         );
     }
-    // Scrollback retains the actual removed row, even when every row is blank.
     let mut history = vt100::Parser::new(2, 4, 2);
     assert!(history.screen_mut().set_row_source(0, Some(0)));
     assert!(history.screen_mut().set_row_source(1, Some(2)));
@@ -123,7 +119,6 @@ fn x14_library_observes_screen_edits_for_source_offsets() {
     assert_eq!(history.screen().row_source(0), None);
     assert_eq!(history.screen().cell(0, 0).unwrap().source(), None);
 
-    // Appending a combining codepoint retains the base glyph's origin.
     let mut combining = vt100::Parser::new(1, 4, 0);
     combining.process(b"a");
     assert!(combining.screen_mut().set_cell_source(0, 0, Some(1)));
@@ -134,8 +129,6 @@ fn x14_library_observes_screen_edits_for_source_offsets() {
         "a\u{301}"
     );
 
-    // Invalid coordinates cannot mutate the grid; annotation does not alter
-    // visual equality and may be explicitly cleared by its owner.
     assert!(!parser.screen_mut().set_cell_source(9, 0, Some(8)));
     assert!(!parser.screen_mut().set_row_source(9, Some(8)));
     let before = parser.screen().cell(0, 0).unwrap().clone();
@@ -159,8 +152,6 @@ struct Sources {
 impl vt100::Callbacks for Sources {
     fn text(&mut self, screen: &mut vt100::Screen, _: char) {
         self.writes += 1;
-        // No recognition or grid editing: tag newly written cells exposed by
-        // the library. Equal surviving cells already carry their own offsets.
         let (rows, cols) = screen.size();
         for row in 0..rows {
             for col in 0..cols {
@@ -273,8 +264,6 @@ fn x14_library_screen_edit_observation_survives_checkpoint_replay() {
             let annotations = sources(original.screen());
             let callbacks = original.callbacks().clone();
             {
-                // One restore proves replay and leaves the source unchanged; repeating
-                // the same restore from the same source adds no failure detection.
                 let mut replay = original.clone();
                 feed(&mut replay, &input[cut..], cut);
                 assert_eq!(
@@ -287,7 +276,6 @@ fn x14_library_screen_edit_observation_survives_checkpoint_replay() {
                     uninterrupted.screen().state_formatted()
                 );
                 assert_eq!(replay.callbacks(), uninterrupted.callbacks());
-                // History annotations are part of the checkpoint as well.
                 replay.screen_mut().set_scrollback(4);
                 let mut expected = uninterrupted.clone();
                 expected.screen_mut().set_scrollback(4);

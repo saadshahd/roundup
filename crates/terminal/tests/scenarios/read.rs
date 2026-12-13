@@ -25,8 +25,6 @@ fn read_as(id: &str, reader: &str) -> ReadParams {
     }
 }
 
-/// The read from `after` once the output ends a line: a line's end can arrive in a later chunk
-/// than its text, as on Linux.
 async fn read_to_a_line_end(
     terminals: &Terminals,
     events: &mut OutputStream,
@@ -327,7 +325,6 @@ async fn x13_reading_writes_nothing_and_changes_no_screen_state_or_event() {
     assert_eq!(terminals.list().await[0].running, info[0].running);
     let late = seen.try_recv();
     assert!(late.is_err(), "a read emitted an event: {late:?}");
-    // Nothing was typed: the program still waits and prints only what is typed next.
     terminals.write(&spawned.id, b"typed\n").await.unwrap();
     let (printed, code) = tokio::time::timeout(PATIENCE, until_exit(&mut spawned))
         .await
@@ -366,13 +363,11 @@ async fn x13_searching_a_full_log_does_not_block_output_or_kill() {
         ))
         .await
         .unwrap();
-    // A lagging receiver skips chunks; the next one still says where the output ends.
     tokio::time::timeout(PATIENCE, async {
         let mut end = 0;
         while end < 2_000_000 {
             match spawned.output.next().await {
                 Some(Output::Bytes { offset, bytes }) => end = offset + bytes.len() as u64,
-                // A lagging subscriber skips chunks; the next one still says where the output ends.
                 Some(Output::Gap { to, .. }) => end = to,
                 None => panic!("the Terminal's output ended"),
             }
@@ -394,7 +389,6 @@ async fn x13_searching_a_full_log_does_not_block_output_or_kill() {
         .unwrap();
 }
 
-/// A finished Terminal that printed `script`'s output, so every read sees all of it.
 async fn finished(dir: &tempfile::TempDir, terminals: &Terminals, script: &str) -> String {
     let mut spawned = terminals.spawn(sh(dir.path(), script)).await.unwrap();
     until_exit(&mut spawned).await;

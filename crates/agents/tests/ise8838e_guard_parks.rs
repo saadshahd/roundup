@@ -1,4 +1,3 @@
-//! ISE8838e: the guard's sampler parks while no Agent has a program and wakes on a start.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::sync::atomic::{AtomicBool, Ordering};

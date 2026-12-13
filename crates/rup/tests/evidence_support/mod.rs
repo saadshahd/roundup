@@ -1,13 +1,9 @@
-//! Shared fixture for the retained-evidence and resume tests: a real Daemon, a real vendor child
-//! that reports through the public CLI, and a loopback receipt source.
 #[path = "../e2e/daemon.rs"]
 #[allow(dead_code)]
 pub mod daemon;
 #[allow(unused_imports)]
 use serde_json::{Value, json};
 
-// The real vendor child uses the public CLI to report; wire calls set up its publications and
-// inspect refusal payloads. The delivered note is the bounded completion observer for this script.
 pub const REPORTER: &str = include_str!("reporter.py");
 
 pub struct Evidence {
@@ -57,7 +53,6 @@ impl Evidence {
             _ => None,
         })
         .await;
-        // An event after each list wakes the loop, so a delivery between the two is not missed.
         while client
             .request("message.list", json!({}))
             .await

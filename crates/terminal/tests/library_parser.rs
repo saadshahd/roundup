@@ -1,4 +1,3 @@
-//! Library-only prerequisites for X14; these do not exercise selected output streams.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -63,8 +62,6 @@ fn x14_library_parser_bounds_pending_osc() {
         parser.process(&chunk);
     }
     let sixty_four_mib = rss_kib();
-    // A checkpoint made after more than the Output-log cap retains the pending
-    // over-cap OSC; replay consumes its suffix without changing the live parser.
     let mut replay = parser.clone();
     replay.process(b"hidden\x1b\\visible");
     assert_eq!(replay.screen().contents(), "visible");
@@ -73,11 +70,9 @@ fn x14_library_parser_bounds_pending_osc() {
     parser.process(b"hidden\x07visible");
     let completed = rss_kib();
     println!("1MiB={one_mib}KiB 64MiB={sixty_four_mib}KiB terminated={completed}KiB");
-    // Isolated process; 1 MiB allowance covers RSS page/accounting noise, not payload.
     assert!(sixty_four_mib <= one_mib + 1024);
     assert!(completed <= one_mib + 1024);
     assert_eq!(parser.screen().contents(), "visible");
-    // The 1024-byte fixed buffer includes the one-byte OSC command ("2").
     assert_eq!(parser.callbacks().0, [vec![b'x'; 1023]]);
     parser.process(b"\x1b]2;short\x1b\\later");
     assert_eq!(parser.screen().contents(), "visiblelater");
@@ -86,7 +81,6 @@ fn x14_library_parser_bounds_pending_osc() {
 
 #[test]
 fn x14_library_replay_preserves_pending_state() {
-    // Every byte cut includes partial parameters, the ESC in ST, and each UTF-8 byte.
     for (input, expected) in [
         (b"abc\x1b[2D@".as_slice(), "a@c"),
         (b"\x1b]2;privatehidden\x07visible".as_slice(), "visible"),
@@ -102,7 +96,7 @@ fn x14_library_replay_preserves_pending_state() {
             let raw_prefix = input[..cut].to_vec();
             live.process(&raw_prefix);
             let checkpoint = live.clone();
-            drop(raw_prefix); // The eviction cut retains library state, not raw history.
+            drop(raw_prefix);
             let before = live.screen().state_formatted();
             for _ in 0..3 {
                 let mut replay = checkpoint.clone();
@@ -205,7 +199,6 @@ fn x14_library_write_observation_survives_checkpoint_replay() {
             .collect::<Vec<_>>()
     );
     assert_eq!(batched.callbacks().titles, continuous.callbacks().titles);
-    // Every cut includes pending UTF-8, CSI parameters, OSC payload and ST.
     for cut in 0..=input.len() {
         let mut live = vt100::Parser::new_with_callbacks(3, 80, 0, Writes::default());
         observe(&mut live, &input[..cut]);
@@ -383,7 +376,7 @@ fn x14_library_reports_executed_controls_at_raw_offsets() {
     let mut osc = ground.clone();
     observe_controls(&mut osc, b"\x1b]2;pending");
     let before = history(ground.screen());
-    assert_eq!(before.len(), 3); // Two retained rows plus the live view.
+    assert_eq!(before.len(), 3);
     assert_eq!(before, history(osc.screen()));
     observe_controls(&mut ground, b"\n");
     observe_controls(&mut osc, b"\n");
@@ -396,7 +389,6 @@ fn x14_library_reports_executed_controls_at_raw_offsets() {
     assert!(ground.callbacks().writes.text.is_empty());
     assert!(osc.callbacks().writes.text.is_empty());
 
-    // Identical bytes execute only outside OSC, including non-LF line controls.
     observe_controls(&mut ground, b"\r\t\x08\x0b\x0cC\x1b[C");
     observe_controls(&mut osc, b"\r\t\x08\x0b\x0cC");
     assert_eq!(
@@ -441,7 +433,6 @@ fn x14_library_control_observation_survives_checkpoint_replay() {
         ]
     );
     assert_eq!(continuous.callbacks().writes.titles, [b"hide".to_vec()]);
-    // Every cut includes CSI/OSC/UTF-8 pending state and the CRLF boundary.
     for cut in 0..=input.len() {
         let mut live = vt100::Parser::new_with_callbacks(3, 16, 2, Controls::default());
         observe_controls(&mut live, &input[..cut]);
@@ -466,7 +457,6 @@ fn x14_library_control_observation_survives_checkpoint_replay() {
         assert_eq!(live.callbacks(), continuous.callbacks(), "live cut={cut}");
     }
 
-    // Batch delivery uses the same execution path; offsets are caller bookkeeping.
     let mut batched = vt100::Parser::new_with_callbacks(3, 16, 2, Controls::default());
     batched.process(input);
     assert_eq!(

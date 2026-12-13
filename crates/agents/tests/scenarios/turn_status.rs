@@ -1,7 +1,3 @@
-//! TS1 to TS4: an Agent stays working for the whole turn. The production Adapter on an injected
-//! clock replays the Signals and titles the vendor gives; `messages::wake::finished` is the
-//! predicate the Daemon's wake path reads from each Status.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
@@ -14,7 +10,6 @@ use serde_json::json;
 struct Turn {
     now: Arc<AtomicI64>,
     adapter: ClaudeCode,
-    /// The Kinds the Adapter announced, as the wake path would read them.
     announced: Vec<Kind>,
     kind: Option<Kind>,
     label: String,
@@ -61,7 +56,6 @@ impl Turn {
         self.at(ms, Observation::Tick)
     }
 
-    /// An idle Agent that has finished a turn.
     fn idle() -> Self {
         let mut turn = Self::new();
         turn.event(0, "SessionStart");
@@ -83,13 +77,10 @@ impl Turn {
 fn ts1_a_turn_stays_working_from_prompt_to_its_stop() {
     let mut turn = Turn::idle();
     assert_eq!(turn.at(1_000, Observation::Delivered), Kind::Working);
-    // Silence past SPINNER_HOLD with a spinner title and a tick.
     assert_eq!(turn.title(1_100, "◐ Claude Code"), Kind::Working);
     assert_eq!(turn.tick(9_000), Kind::Working);
-    // A star with no PreToolUse before it.
     assert_eq!(turn.title(9_100, "✳ Claude Code"), Kind::Working);
     assert_eq!(turn.tick(20_000), Kind::Working);
-    // A compaction with a star between its notices.
     assert_eq!(turn.event(21_000, "PreCompact"), Kind::Working);
     assert_eq!(turn.title(22_000, "✳ Claude Code"), Kind::Working);
     assert_eq!(turn.event(60_000, "PostCompact"), Kind::Working);
@@ -117,11 +108,8 @@ fn ts2_only_the_current_turns_stop_ends_it() {
     assert_eq!(turn.woke(), 2);
 }
 
-/// The vendor spins ◐/◑ about once a second while it works and sends no hook for an Esc: it shows
-/// one ✳ within a second of the last spinner (`spikes/hooks-state/REPORT.md`).
 #[test]
 fn ts5_an_esc_in_the_terminal_ends_a_message_started_turn() {
-    // Thinking: no tool call, so the star is read as idle at once.
     let mut turn = Turn::idle();
     turn.at(1_000, Observation::Delivered);
     turn.title(1_100, "✳ Claude Code");
@@ -130,7 +118,6 @@ fn ts5_an_esc_in_the_terminal_ends_a_message_started_turn() {
     assert_eq!(turn.title(3_030, "✳ Claude Code"), Kind::Idle);
     assert_eq!(turn.woke(), 1, "one finish, one wake");
 
-    // A tool call is running, so the star waits `STAR_HOLD` for a dialog before it reads as idle.
     let mut turn = Turn::idle();
     turn.at(1_000, Observation::Delivered);
     turn.title(1_100, "◐ Claude Code");
@@ -169,8 +156,6 @@ fn ts6_an_unacknowledged_interrupt_does_not_skip_the_star_hold() {
     assert_eq!(turn.tick(4_000 + STAR_HOLD), Kind::Idle);
 }
 
-/// TS9: the vendor redraws its spinner about once a second and every hook and title is activity, so
-/// a turn silent for `STALL_MS` with no tool call or background work running is not running.
 #[test]
 fn ts9_a_turn_quiet_for_the_stall_limit_is_stalled_until_the_next_activity() {
     let mut turn = Turn::idle();
@@ -190,7 +175,6 @@ fn ts9_a_turn_quiet_for_the_stall_limit_is_stalled_until_the_next_activity() {
         None,
         "a told stall asks for no second tick"
     );
-    // A hook is activity: the turn runs again, and is stalled again after another quiet stretch.
     turn.event(2 * STALL_MS, "PostToolUse");
     assert_eq!(
         (turn.kind, turn.label.as_str()),
@@ -198,11 +182,9 @@ fn ts9_a_turn_quiet_for_the_stall_limit_is_stalled_until_the_next_activity() {
     );
     assert_eq!(turn.tick(3 * STALL_MS), Kind::Working);
     assert_eq!(turn.label, STALLED);
-    // Its Stop ends the turn as any other.
     assert_eq!(turn.event(3 * STALL_MS + 1, "Stop"), Kind::Idle);
     assert_eq!(turn.woke(), 1);
 
-    // A tool call that runs is not a stall.
     let mut turn = Turn::idle();
     turn.event(1_000, "UserPromptSubmit");
     turn.event(1_100, "PreToolUse");
@@ -240,7 +222,6 @@ fn ts12_a_running_first_turn_is_not_done_for_digest_or_prompt() {
     turn.title(20, "◐ Incubating");
     assert_eq!(turn.kind, Some(Kind::Working));
 
-    // The vendor's SessionEnd carries no user action; the program still runs.
     turn.signal(
         30,
         json!({ "hook_event_name": "SessionEnd", "reason": "other" }),

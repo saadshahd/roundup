@@ -1,4 +1,3 @@
-//! I1/M2219: CLI commands and MCP tools share one catalogue and authority.
 use super::*;
 
 #[tokio::test]
@@ -14,7 +13,6 @@ async fn i1_every_mcp_tool_is_a_command_and_no_command_is_extra() {
             .iter()
             .map(|(name, _)| tool_key(name))
             .collect();
-        // M16: a Door's `rup mcp` omits the three tools that start a Terminal; the command stays.
         let cli: BTreeSet<String> = commands
             .iter()
             .filter(|(_, door_only)| door || !door_only)
@@ -144,11 +142,9 @@ async fn m2219_a_rup_command_is_judged_and_touched_like_the_tool() {
         .as_str()
         .unwrap()
         .to_owned();
-    // AP4: any Agent changes a node, as over MCP.
     assert_eq!(code(&maker.rup(&["rail", "rename", &id, "w2"]).await), 0);
     let other = on(&project.socket).acting_as(Some("a8"));
     assert_eq!(code(&other.rup(&["rail", "rename", &id, "w3"]).await), 0);
-    // The Touch names the calling Agent.
     let touched = out(&maker.rup(&["provenance", "touched", "a7", "--json"]).await);
     assert!(touched.contains(&format!("rail:{id}")), "{touched}");
 }

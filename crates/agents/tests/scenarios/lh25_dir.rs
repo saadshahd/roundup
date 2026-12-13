@@ -1,5 +1,3 @@
-//! LH25: the Daemon names a node's folder, and `terminal.open` starts the shell there.
-
 use std::path::{Path, PathBuf};
 
 use agents::worktree::Git;
@@ -17,7 +15,6 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(output.status.success(), "git {args:?}");
 }
 
-/// A project with one commit and a linked git worktree beside it; no Worktree setting.
 fn project() -> (Fixture, PathBuf, PathBuf, tempfile::TempDir) {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
     let project = std::fs::canonicalize(f.dir.path()).unwrap();

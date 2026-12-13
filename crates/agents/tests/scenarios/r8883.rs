@@ -1,6 +1,3 @@
-//! R8883c: a typed write refused before it reached the session is written again until it takes,
-//! and reported once the tries are spent; a write that may have landed is never written again.
-
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -11,8 +8,6 @@ use serde_json::{Value, json};
 use crate::common::{Fixture, GATED, star, until_file};
 use crate::steer::{read, signal, typed, until_typed};
 
-/// A spawned Agent whose first prompt the Daemon types, whose Terminal write answers `outcome` for each
-/// try: the number of tries `writes` fail first.
 async fn mode_with_failing_writes(
     writes: u32,
     error: impl Fn() -> RpcError + Send + Sync + 'static,

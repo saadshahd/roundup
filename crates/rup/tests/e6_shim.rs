@@ -1,4 +1,3 @@
-//! E6: the shim goes pending, up or missing as real Claude starts.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -57,8 +56,6 @@ async fn e6_a_shim_started_at_once_goes_pending_to_up_and_never_missing() {
         }
     }
     assert_eq!(channels, [Channel::Pending, Channel::Up]);
-    // Observe events across the Daemon's full default deadline: a final tree read
-    // alone would miss a transient Missing followed by Up.
     assert!(
         tokio::time::timeout(agents::CHANNEL_DEADLINE, async {
             loop {

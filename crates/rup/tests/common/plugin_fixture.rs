@@ -1,4 +1,3 @@
-//! Q11: a Workstream with a Door and children for plugin launch/resume probes.
 use crate::daemon::{self};
 
 use contracts::{EventData, Kind};
@@ -68,7 +67,6 @@ pub async fn plugin_fixture(
     let second = model.tool_result("toolu_a32_grandchild").await;
     let b: contracts::agent::RailNode =
         serde_json::from_str(second["content"].as_str().unwrap()).unwrap();
-    // Wait through all three real turns so late unmatched requests cannot escape the observer.
     let mut working = std::collections::BTreeSet::new();
     let mut idle = std::collections::BTreeSet::new();
     while idle.len() < 3 {

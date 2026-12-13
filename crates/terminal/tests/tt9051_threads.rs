@@ -1,4 +1,3 @@
-//! TT9051: a Terminal owns no OS thread.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
 use std::collections::BTreeMap;

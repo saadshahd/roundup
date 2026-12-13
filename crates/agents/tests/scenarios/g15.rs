@@ -1,5 +1,3 @@
-//! G15 a row's `changed` is the files `git diff --stat` reports (`scenarios/worktrees.md`).
-
 use std::path::{Path, PathBuf};
 
 use agents::worktree::Git;
@@ -18,7 +16,6 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-/// A worktree on `branch` inside `trees`.
 fn tree_in(f: &Fixture, trees: &Path, branch: &str) -> PathBuf {
     std::fs::create_dir_all(trees).unwrap();
     let path = trees.join(branch);
