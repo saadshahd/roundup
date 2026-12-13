@@ -59,8 +59,10 @@ impl Daemon {
     }
 
     pub fn start_pad_expiry(self: &Arc<Self>) {
-        self.pads
-            .start_expiry(self.ctx(contracts::Actor::user()), Duration::from_secs(3600));
+        self.pads.start_expiry(
+            self.ctx(contracts::Actor::user()),
+            Duration::from_secs(3600),
+        );
     }
 
     /// Run a pass every `PASS_EVERY` until the Daemon ends.

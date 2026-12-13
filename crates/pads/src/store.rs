@@ -315,7 +315,9 @@ impl Store {
             .prepare("SELECT name FROM pads WHERE home IS NULL AND kept = 0 AND need IS NULL AND used_at <= ?1 ORDER BY position")?
             .query_map([before], |row| row.get(0))?
             .collect::<rusqlite::Result<_>>()?;
-        Ok(due.iter().filter_map(|name| self.get(name).transpose()).collect::<rusqlite::Result<_>>()?)
+        due.iter()
+            .filter_map(|name| self.get(name).transpose())
+            .collect()
     }
 
     pub fn set_kept(&self, name: &str, kept: bool) -> rusqlite::Result<bool> {

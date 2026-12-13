@@ -45,14 +45,23 @@ fn world() -> World {
 }
 
 impl World {
-    async fn call(&self, actor: Actor, method: &str, params: Value) -> Result<Value, rpc::RpcError> {
+    async fn call(
+        &self,
+        actor: Actor,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, rpc::RpcError> {
         self.pads.call(&ctx(actor), method, params).await
     }
 
     async fn make(&self, name: &str) {
-        self.call(Actor::user(), "pad.create", json!({"name": name, "text": "x"}))
-            .await
-            .unwrap();
+        self.call(
+            Actor::user(),
+            "pad.create",
+            json!({"name": name, "text": "x"}),
+        )
+        .await
+        .unwrap();
     }
 
     fn pass(&self, days: i64) {
@@ -64,9 +73,13 @@ impl World {
     }
 
     async fn exists(&self, name: &str) -> bool {
-        self.call(Actor::user(), "pad.read", json!({"name": name, "touch": false}))
-            .await
-            .is_ok()
+        self.call(
+            Actor::user(),
+            "pad.read",
+            json!({"name": name, "touch": false}),
+        )
+        .await
+        .is_ok()
     }
 
     async fn gone(&self, name: &str) {
@@ -74,13 +87,16 @@ impl World {
             if !self.exists(name).await {
                 return;
             }
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            tokio::task::yield_now().await;
         }
-        panic!("{name} stayed");
+        assert!(!self.exists(name).await, "{name} stayed");
     }
 
     async fn clears(&self) -> Vec<SettleClear> {
-        let value = self.call(Actor::user(), "pad.cleared", Value::Null).await.unwrap();
+        let value = self
+            .call(Actor::user(), "pad.cleared", Value::Null)
+            .await
+            .unwrap();
         serde_json::from_value(value).unwrap()
     }
 }
@@ -90,7 +106,11 @@ async fn pa12_a_root_pad_with_no_need_keep_or_user_read_for_14_days_leaves_with_
     let w = world();
     w.make("old").await;
     let incarnation: i64 = w
-        .call(Actor::user(), "pad.read", json!({"name": "old", "touch": false}))
+        .call(
+            Actor::user(),
+            "pad.read",
+            json!({"name": "old", "touch": false}),
+        )
         .await
         .unwrap()["incarnation"]
         .as_str()
@@ -119,7 +139,9 @@ async fn pa12_one_user_read_on_day_13_keeps_it() {
     w.make("read").await;
     w.make("unread").await;
     w.pass(13);
-    w.call(Actor::user(), "pad.read", json!({"name": "read"})).await.unwrap();
+    w.call(Actor::user(), "pad.read", json!({"name": "read"}))
+        .await
+        .unwrap();
     w.pass(1);
 
     assert_eq!(w.sweep(), ["unread"]);
@@ -133,16 +155,35 @@ async fn pa12_an_agent_read_a_touch_false_read_a_need_a_keep_or_a_home_keeps_it(
     for name in ["agent-read", "no-touch", "needed", "kept", "homed", "plain"] {
         w.make(name).await;
     }
-    w.call(Actor::user(), "pad.keep", json!({"name": "kept", "kept": true})).await.unwrap();
-    w.call(Actor::user(), "pad.need", json!({"name": "needed", "kind": "read", "why": "look"}))
+    w.call(
+        Actor::user(),
+        "pad.keep",
+        json!({"name": "kept", "kept": true}),
+    )
+    .await
+    .unwrap();
+    w.call(
+        Actor::user(),
+        "pad.need",
+        json!({"name": "needed", "kind": "read", "why": "look"}),
+    )
+    .await
+    .unwrap();
+    w.pads
+        .set_home(&ctx(Actor::user()), "homed", Some("1".into()))
         .await
         .unwrap();
-    w.pads.set_home(&ctx(Actor::user()), "homed", Some("1".into())).await.unwrap();
     w.pass(10);
-    w.call(agent(), "pad.read", json!({"name": "agent-read"})).await.unwrap();
-    w.call(Actor::user(), "pad.read", json!({"name": "no-touch", "touch": false}))
+    w.call(agent(), "pad.read", json!({"name": "agent-read"}))
         .await
         .unwrap();
+    w.call(
+        Actor::user(),
+        "pad.read",
+        json!({"name": "no-touch", "touch": false}),
+    )
+    .await
+    .unwrap();
     w.pass(4);
 
     assert_eq!(w.sweep(), ["agent-read", "no-touch", "plain"]);
@@ -175,14 +216,17 @@ async fn pa12_every_pad_due_in_one_check_leaves_in_one_operation() {
     assert!(w.exists("a").await && w.exists("b").await && w.exists("c").await);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn pa12_the_sweep_runs_at_start_and_every_hour() {
     let w = world();
     w.make("first").await;
     w.pass(14);
-    w.pads.start_expiry(ctx(Actor::user()), std::time::Duration::from_millis(40));
+    w.pads
+        .start_expiry(ctx(Actor::user()), std::time::Duration::from_secs(3600));
+    w.gone("first").await;
 
     w.make("second").await;
     w.pass(14);
+    tokio::time::advance(std::time::Duration::from_secs(3600)).await;
     w.gone("second").await;
 }

@@ -135,9 +135,7 @@ impl Pads {
         let store = self.store()?;
         let mut files = RemovalFiles::default();
         let cleared = store.atomically(|tx| {
-            let due = store
-                .expired(at - EXPIRES_AFTER)
-                .map_err(Error::internal)?;
+            let due = store.expired(at - EXPIRES_AFTER).map_err(Error::internal)?;
             let record = self.clear_each(
                 tx,
                 &store,

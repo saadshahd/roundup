@@ -64,7 +64,11 @@ impl World {
 
     async fn pad_made(&self, db: &Connection, name: &str) -> String {
         let pad = self
-            .call(Actor::user(), "pad.create", json!({"name": name, "text": "x"}))
+            .call(
+                Actor::user(),
+                "pad.create",
+                json!({"name": name, "text": "x"}),
+            )
             .await;
         let incarnation = pad["incarnation"].as_str().unwrap().to_owned();
         made(db, &format!("made-{name}"), pad_target(&incarnation));
@@ -80,17 +84,34 @@ async fn pa14_a_pad_deletion_of_any_cause_removes_its_made_records_in_one_transa
         w.pad_made(&db, name).await;
     }
     w.pad_made(&db, "stays").await;
-    w.call(Actor::user(), "pad.keep", json!({"name": "stays", "kept": true})).await;
+    w.call(
+        Actor::user(),
+        "pad.keep",
+        json!({"name": "stays", "kept": true}),
+    )
+    .await;
     w.pads
         .set_home(&ctx(Actor::user()), "settled", Some("ws".into()))
         .await
         .unwrap();
 
-    w.call(Actor::user(), "pad.delete", json!({"name": "user", "operation": "o1"})).await;
+    w.call(
+        Actor::user(),
+        "pad.delete",
+        json!({"name": "user", "operation": "o1"}),
+    )
+    .await;
     assert!(!live(&db).contains(&"made-user".to_owned()));
-    w.call(Actor::daemon(), "pad.delete", json!({"name": "daemon", "operation": "o2"})).await;
+    w.call(
+        Actor::daemon(),
+        "pad.delete",
+        json!({"name": "daemon", "operation": "o2"}),
+    )
+    .await;
     assert!(!live(&db).contains(&"made-daemon".to_owned()));
-    w.pads.settle(&ctx(Actor::user()), "ws", w.now.load(Ordering::SeqCst)).unwrap();
+    w.pads
+        .settle(&ctx(Actor::user()), "ws", w.now.load(Ordering::SeqCst))
+        .unwrap();
     assert!(!live(&db).contains(&"made-settled".to_owned()));
     w.now.fetch_add(14 * DAY, Ordering::SeqCst);
     w.pads.expire(&ctx(Actor::user())).unwrap();
@@ -105,7 +126,11 @@ async fn pa14_pad_restore_brings_the_pad_and_its_made_records_back() {
     w.pad_made(&db, "notes").await;
     w.pad_made(&db, "other").await;
     let deleted = w
-        .call(Actor::user(), "pad.delete", json!({"name": "notes", "operation": "o1"}))
+        .call(
+            Actor::user(),
+            "pad.delete",
+            json!({"name": "notes", "operation": "o1"}),
+        )
         .await;
     assert_eq!(live(&db), ["made-other"]);
 
@@ -123,11 +148,24 @@ async fn pa14_pad_restore_brings_the_pad_and_its_made_records_back() {
 async fn pa14_a_file_or_url_made_record_stays_when_a_pad_leaves() {
     let w = world();
     let db = storage::connect(w.dir.path()).unwrap();
-    made(&db, "file", json!({"kind": "file", "path": "a.txt", "length": 1, "sha256": "s"}));
-    made(&db, "url", json!({"kind": "external", "url": "https://example.com", "availability": "not-checked"}));
+    made(
+        &db,
+        "file",
+        json!({"kind": "file", "path": "a.txt", "length": 1, "sha256": "s"}),
+    );
+    made(
+        &db,
+        "url",
+        json!({"kind": "external", "url": "https://example.com", "availability": "not-checked"}),
+    );
     w.pad_made(&db, "notes").await;
 
-    w.call(Actor::user(), "pad.delete", json!({"name": "notes", "operation": "o1"})).await;
+    w.call(
+        Actor::user(),
+        "pad.delete",
+        json!({"name": "notes", "operation": "o1"}),
+    )
+    .await;
 
     assert_eq!(live(&db), ["file", "url"]);
 }
@@ -148,7 +186,8 @@ async fn pa14_the_first_start_removes_made_records_of_gone_pads_only_and_runs_on
         )
         .unwrap();
     }
-    old.execute("DELETE FROM pads WHERE key='gone'", []).unwrap();
+    old.execute("DELETE FROM pads WHERE key='gone'", [])
+        .unwrap();
     let incarnation = |name: &str| -> String {
         old.query_row(
             "SELECT incarnation FROM pad_sources WHERE pad_key=?1 OR (pad_key IS NULL AND incarnation=1)",
@@ -162,7 +201,11 @@ async fn pa14_the_first_start_removes_made_records_of_gone_pads_only_and_runs_on
     assert_ne!(gone, here);
     made(&old, "of-gone", pad_target(&gone));
     made(&old, "of-here", pad_target(&here));
-    made(&old, "file", json!({"kind": "file", "path": "a.txt", "length": 1, "sha256": "s"}));
+    made(
+        &old,
+        "file",
+        json!({"kind": "file", "path": "a.txt", "length": 1, "sha256": "s"}),
+    );
     drop(old);
 
     let db = storage::connect(dir.path()).unwrap();

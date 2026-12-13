@@ -93,7 +93,9 @@ impl Pads {
             if !store.insert(&pad).map_err(Error::internal)? {
                 return Err(Error::conflict(format!("pad exists: {}", pad.name)));
             }
-            store.set_used(&pad.name, self.now()).map_err(Error::internal)?;
+            store
+                .set_used(&pad.name, self.now())
+                .map_err(Error::internal)?;
             self.mirror(&store, &pad.name, &pad.text)?;
             get(&store, &pad.name)
         })?;
