@@ -509,3 +509,101 @@ async fn b48a_a_needs_you_agent_without_a_pending_message_still_fires_a_wake() {
         .unwrap();
     assert!(asked.fired);
 }
+
+async fn b9990a_leave_pending_while_needs_you(deliver: bool) {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = tokio::time::Instant::now();
+    let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
+    let (daemon, _watchers, state, messages) =
+        crate::test_support::reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+    {
+        let mut nodes = state.nodes.lock();
+        nodes.clear();
+        nodes.push(working_node("1", "waiter", 1_000_000));
+        nodes.push(working_node("2", "alpha", 1_000_000));
+    }
+    let waker = waker_of(&daemon, &messages);
+    let task = tokio::spawn(waker.clone().run(daemon.bus.subscribe()));
+    settle().await;
+    let waiter = Actor {
+        kind: ActorKind::Agent,
+        id: "1".into(),
+        parent: None,
+    };
+    let sent: contracts::message::Message = daemon
+        .reader()
+        .call(
+            "message",
+            "message.send",
+            serde_json::json!({"to": "2", "kind": "question", "body": "ready?"}),
+            waiter.clone(),
+        )
+        .await
+        .unwrap();
+    set_kind(&state, "2", Kind::NeedsYou);
+    let asked = waker
+        .ask(
+            &waiter,
+            WakeParams {
+                ids: vec!["2".into()],
+                any: None,
+                within: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!asked.fired);
+    assert_eq!(messages.wakes().unwrap().len(), 1);
+
+    let db = rusqlite::Connection::open(daemon.project.join("project.db")).unwrap();
+    let changed = db
+        .execute(
+            "UPDATE messages SET status = ?2 WHERE id = ?1 AND status = 'pending'",
+            rusqlite::params![sent.id, if deliver { "delivered" } else { "dropped" }],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
+    settle().await;
+    daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
+    settle().await;
+
+    let stored: contracts::message::Message = daemon
+        .reader()
+        .call(
+            "message",
+            "message.get",
+            serde_json::json!({"id": sent.id}),
+            waiter.clone(),
+        )
+        .await
+        .unwrap();
+    assert_ne!(stored.status, contracts::message::MessageStatus::Pending);
+    assert!(messages.wakes().unwrap().is_empty());
+    let notes: Vec<contracts::message::Message> = daemon
+        .reader()
+        .call(
+            "message",
+            "message.list",
+            serde_json::json!({"to": "1"}),
+            Actor::daemon(),
+        )
+        .await
+        .unwrap();
+    let wakes = notes
+        .iter()
+        .filter(|n| n.body.starts_with("[wake]\n"))
+        .count();
+    assert_eq!(wakes, 1, "{notes:?}");
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn b9990a_the_wake_fires_once_when_the_message_is_delivered_while_needs_you() {
+    b9990a_leave_pending_while_needs_you(true).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn b9990a_the_wake_fires_once_when_the_message_is_dropped_while_needs_you() {
+    b9990a_leave_pending_while_needs_you(false).await;
+}
