@@ -12,7 +12,7 @@ import { showEverything, withScopeRow } from "../testing/showEverything";
 import { BoardCentre } from "./BoardCentre";
 import { pullBoard } from "./open";
 import { boardSession } from "./session";
-import { resetBoardCanvas, useBoardCanvas, type BoardCanvasProps } from "./surface";
+import { resetBoardCanvas, useBoardCanvas, type BoardCanvasProps, type CanvasGesture } from "./surface";
 import type { BoardElement } from "./excalidraw";
 
 export const HOME = "home";
@@ -35,13 +35,14 @@ export type FakeBoard = {
 
 export type FakeExcalidraw = {
   elements(): readonly BoardElement[];
-  emitChange(elements: readonly BoardElement[]): void;
+  props(): BoardCanvasProps | undefined;
+  emitChange(elements: readonly BoardElement[], appState?: CanvasGesture): void;
   emitPointer(button: "down" | "up"): void;
   sceneUpdates: number;
 };
 
 export const fakeBoard = (initial: BoardItem[] = []): FakeBoard => ({
-  items: initial.map(item => ({ ...item, geometry: { ...item.geometry } })),
+  items: initial.map(item => structuredClone(item)),
   revision: 1,
   reads: 0,
   edits: [],
@@ -50,16 +51,13 @@ export const fakeBoard = (initial: BoardItem[] = []): FakeBoard => ({
 
 const applyFakeOp = (board: FakeBoard, op: BoardOp) => {
   if (op.op === "add") {
-    board.items.push({ ...op.item, owner: op.item.owner ?? USER_ACTOR, geometry: { ...op.item.geometry } });
+    board.items.push(structuredClone({ ...op.item, owner: op.item.owner ?? USER_ACTOR }));
 
     return;
   }
 
-  if (op.op === "move") {
-    for (const item of board.items) if (item.id === op.id) {
-      item.x = op.x;
-      item.y = op.y;
-    }
+  if (op.op === "update") {
+    for (const item of board.items) if (item.id === op.id) item.element = structuredClone(op.element);
 
     return;
   }
@@ -89,7 +87,7 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
   "board.read": (_params: { home: string }) => {
     board.reads += 1;
 
-    return { items: board.items.map(item => ({ ...item, geometry: { ...item.geometry } })), revision: board.revision };
+    return { items: structuredClone(board.items), revision: board.revision };
   },
   "board.edit": (params: { home: string; expectedRevision: number; ops: BoardOp[] }) => {
     board.edits.push(params);
@@ -116,9 +114,10 @@ export const installFakeExcalidraw = (): FakeExcalidraw => {
 
   const fake: FakeExcalidraw = {
     elements: () => latest,
-    emitChange: elements => {
+    props: () => current,
+    emitChange: (elements, appState) => {
       latest = elements;
-      current?.onChange(elements);
+      current?.onChange(elements, appState);
     },
     emitPointer: button => {
       current?.onPointerUpdate?.({ button });
@@ -150,20 +149,7 @@ export const installFakeExcalidraw = (): FakeExcalidraw => {
         },
       };
     },
-    convertToExcalidrawElements: skeletons => skeletons.map(skeleton => ({
-      id: skeleton.id,
-      type: skeleton.type,
-      version: 1,
-      x: skeleton.x,
-      y: skeleton.y,
-      width: skeleton.width,
-      height: skeleton.height,
-      points: skeleton.points,
-      text: skeleton.text,
-      strokeColor: skeleton.strokeColor,
-      locked: skeleton.locked,
-      customData: skeleton.customData,
-    })),
+    restoreElements: elements => elements.map(element => ({ version: 1, x: 0, y: 0, type: "rectangle", ...structuredClone(element) })),
   }));
 
   return fake;
