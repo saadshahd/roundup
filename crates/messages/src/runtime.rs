@@ -4,6 +4,48 @@ use provenance::now_ms;
 #[derive(Clone, Default)]
 pub(crate) struct IdSet(fixedbitset::FixedBitSet);
 
+#[derive(Default)]
+pub(crate) struct IdLabels(Vec<Option<&'static str>>);
+
+impl IdLabels {
+    pub(crate) fn get(&self, id: &u32) -> Option<&'static str> {
+        self.0.get(*id as usize).copied().flatten()
+    }
+
+    pub(crate) fn contains_key(&self, id: &u32) -> bool {
+        self.get(id).is_some()
+    }
+
+    pub(crate) fn insert(&mut self, id: u32, label: &'static str) {
+        let at = id as usize;
+        if self.0.len() <= at {
+            self.0.resize(at + 1, None);
+        }
+        if let Some(cell) = self.0.get_mut(at) {
+            *cell = Some(label);
+        }
+    }
+
+    pub(crate) fn remove(&mut self, id: &u32) {
+        if let Some(cell) = self.0.get_mut(*id as usize) {
+            *cell = None;
+        }
+    }
+
+    pub(crate) fn retain(&mut self, keep: impl Fn(u32) -> bool) {
+        for (at, cell) in self.0.iter_mut().enumerate() {
+            if cell.is_some() && !keep(at as u32) {
+                *cell = None;
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.iter().all(Option::is_none)
+    }
+}
+
 impl IdSet {
     pub(crate) fn contains(&self, id: &u32) -> bool {
         self.0.contains(*id as usize)
@@ -61,7 +103,7 @@ pub(super) struct Inner {
     pub(super) failures: Mutex<failure::Failures>,
     pub(super) rail_changes: std::sync::atomic::AtomicU64,
     pub(super) sweep_quiet: Mutex<Option<(u64, (i64, i64))>>,
-    pub(super) waiting: Mutex<std::collections::HashMap<u32, &'static str>>,
+    pub(super) waiting: Mutex<IdLabels>,
     pub(super) inbox: std::sync::OnceLock<Arc<dyn NoteInbox>>,
 }
 

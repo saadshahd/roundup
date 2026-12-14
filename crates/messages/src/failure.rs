@@ -42,15 +42,13 @@ pub(crate) fn hold(inner: &Inner, ids: &[u32], reason: Option<&'static str>) {
 pub(crate) fn forget_settled(inner: &Inner) -> Result<(), Error> {
     let mut pending = runtime::IdSet::default();
     pending.extend(lock(&inner.store).pending_all()?.into_iter().map(|m| m.id));
-    lock(&inner.waiting).retain(|id, _| pending.contains(id));
+    lock(&inner.waiting).retain(|id| pending.contains(&id));
     Ok(())
 }
 
 pub(crate) fn with_waiting(inner: &Inner, mut message: Message) -> Message {
     if message.status == MessageStatus::Pending {
-        message.waiting = lock(&inner.waiting)
-            .get(&message.id)
-            .map(|r| (*r).to_owned());
+        message.waiting = lock(&inner.waiting).get(&message.id).map(str::to_owned);
     }
     message
 }

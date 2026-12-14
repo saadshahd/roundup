@@ -1,4 +1,5 @@
 use bytes::BytesMut;
+use smallvec::SmallVec;
 use tokio::io::{AsyncRead, AsyncReadExt};
 
 use crate::error::{Error, Result};
@@ -11,8 +12,10 @@ pub(crate) const RESIZE: u8 = 3;
 /// The longest frame payload read; a longer header is a corrupt or hostile stream.
 pub(crate) const MAX_FRAME: usize = 16 << 20;
 
-pub(crate) fn frame(channel: u32, kind: u8, payload: &[u8]) -> Vec<u8> {
-    let mut v = Vec::with_capacity(9 + payload.len());
+pub(crate) type Frame = SmallVec<[u8; 64]>;
+
+pub(crate) fn frame(channel: u32, kind: u8, payload: &[u8]) -> Frame {
+    let mut v = Frame::with_capacity(9 + payload.len());
     v.extend_from_slice(&channel.to_le_bytes());
     v.push(kind);
     v.extend_from_slice(&(payload.len() as u32).to_le_bytes());

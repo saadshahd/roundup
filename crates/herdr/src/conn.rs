@@ -13,7 +13,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::error::{Error, Result, RpcError};
 use crate::stream::{CHANNEL_QUEUE, Stream, Streams, deliver, streams};
 use crate::types::{Ev, Event, Hello, Machine};
-use crate::wire::{CLOSE, CREDIT_FRAME, DATA, RESIZE, frame, read_frame};
+use crate::wire::{CLOSE, CREDIT_FRAME, DATA, Frame, RESIZE, frame, read_frame};
 
 /// The protocol generation roundup speaks and pins.
 pub const GENERATION: u64 = 1;
@@ -105,7 +105,7 @@ fn request(id: u64, method: &str, params: Value) -> Result<Value> {
 
 /// One framed connection to a herdr-core. Requests match by id; events go to [`Conn::events`].
 pub struct Conn {
-    out: mpsc::UnboundedSender<Vec<u8>>,
+    out: mpsc::UnboundedSender<Frame>,
     credit: mpsc::UnboundedSender<[u8; CREDIT_FRAME]>,
     pending: Pending,
     next: AtomicU64,
@@ -230,7 +230,7 @@ impl Conn {
             return Err(Error::TooOld(hello.version));
         }
 
-        let (out, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+        let (out, mut out_rx) = mpsc::unbounded_channel::<Frame>();
         let (credit, mut credit_rx) = mpsc::unbounded_channel::<[u8; CREDIT_FRAME]>();
         let (events_tx, events) = mpsc::unbounded_channel();
         let pending: Pending = Default::default();
