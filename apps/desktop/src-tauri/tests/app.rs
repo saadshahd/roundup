@@ -407,6 +407,8 @@ fn s13_vite_takes_its_port_from_the_environment_and_stays_strict() {
 
 #[path = "support/app_recipe.rs"]
 mod app_recipe;
+#[path = "support/isolated_rupd.rs"]
+mod isolated_rupd;
 
 #[test]
 fn s4_the_built_app_embeds_the_directory_vite_builds_into() {
@@ -431,11 +433,15 @@ fn worktree_git_fixture(command: &str) -> Fixture {
         daemon.is_file(),
         "build rupd before running the App observer"
     );
-    let fx = Fixture::new(&format!(
-        "echo $$ > '{0}/daemon-pid'\nexport PATH='{0}/git-bin':\"$PATH\"\nexport CLAUDE_CONFIG_DIR='{0}/claude-config'\nexport ROUNDUP_CLAUDE_BIN='{0}/fake-claude'\nexec '{1}' \"$@\"",
-        "{dir}",
-        daemon.display()
-    ));
+    let fx = Fixture::new(
+        "echo $$ > '{dir}/daemon-pid'\nexport PATH='{dir}/git-bin':\"$PATH\"\nexport CLAUDE_CONFIG_DIR='{dir}/claude-config'\nexport ROUNDUP_CLAUDE_BIN='{dir}/fake-claude'\nexec '{dir}/rupd-isolated' \"$@\"",
+    );
+    isolated_rupd::isolated_rupd(
+        fx.dir.path(),
+        &daemon,
+        &fx.dir.path().join("home"),
+        std::env::vars_os(),
+    );
     let git_bin = fx.dir.path().join("git-bin");
     std::fs::create_dir(&git_bin).unwrap();
     let real_git = Command::new("sh")
