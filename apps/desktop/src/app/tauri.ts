@@ -286,6 +286,7 @@ export const createTauriApp = (): App => {
 
           return {
             offset,
+            consumed: (consumed) => { if (selections.get(key) === token) void command("terminal_output_consumed", { path, id, offset: consumed }); },
             release: async () => {
               if (selections.get(key) !== token) return;
 

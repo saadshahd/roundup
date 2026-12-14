@@ -29,6 +29,12 @@ const MIN_CHUNK_BYTES = 512;
 
 const MAX_CHUNK_BYTES = 8192;
 
+/**
+ * X14 clause 10: parsed bytes are reported consumed once this many have gathered, or when the backlog runs dry, as xterm's
+ * flow-control guide reports its write callbacks in batches; the App's relay holds back each Terminal's output past a window.
+ */
+const CONSUMED_STEP = 65_536;
+
 /** Where the subscription stands; it changes only at subscribe and release, never per chunk. */
 type Phase =
   | { kind: "subscribing"; /** Messages that arrived before the subscription's first offset was known. */ early: OutputMessage[] }
@@ -49,6 +55,8 @@ export type Stream = Backlog & {
   /** Bytes the next chunk may hold, from how fast the last one parsed. */
   chunk: number;
   lost: boolean;
+  /** The offset last reported consumed to the subscription. */
+  reported: number;
 };
 
 /** What the pump reads and writes of a displayed Terminal. */
@@ -80,10 +88,20 @@ export type PumpDeps<H extends PumpHolder> = {
 
 export const createStream = (): Stream => ({
   phase: { kind: "subscribing", early: [] }, position: 0,
-  ...createBacklog(), after: null, restoring: false, parsing: false, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false,
+  ...createBacklog(), after: null, restoring: false, parsing: false, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false, reported: 0,
 });
 
 const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
+
+/** X14 clause 10: the emulator holds everything below `after`, so the stream may send past it; `idle` reports a short batch too. */
+const reportConsumed = (stream: Stream, idle: boolean): void => {
+  if (stream.phase.kind !== "placed" || stream.after === null || stream.after <= stream.reported) return;
+
+  if (!idle && stream.after - stream.reported < CONSUMED_STEP) return;
+
+  stream.reported = stream.after;
+  stream.phase.subscription.consumed(stream.after);
+};
 
 /** Bytes get the offsets the stream's contiguous positions give them; a gap drops what was queued and asks for a fresh snapshot. */
 export const place = (stream: Stream, message: OutputMessage): void => {
@@ -173,6 +191,8 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
           const took = performance.now() - started;
 
           if (took > 0) stream.chunk = Math.round(Math.min(MAX_CHUNK_BYTES, Math.max(MIN_CHUNK_BYTES, bytes.length * TARGET_PARSE_MS / took)));
+
+          reportConsumed(stream, stream.after >= stream.position);
 
           stream.spent += took;
 
@@ -269,6 +289,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       if (!(await load(id, holder, stream))) return;
 
       holder.complete = true;
+      reportConsumed(stream, true);
       failures.set(id, "snapshot", null);
       acknowledgeSelected(id);
     } catch (thrown) {
@@ -338,6 +359,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
         stream.phase = { kind: "placed", subscription, start: subscription.offset };
         stream.position = subscription.offset;
+        stream.reported = subscription.offset;
 
         for (const message of early) place(stream, message);
       }

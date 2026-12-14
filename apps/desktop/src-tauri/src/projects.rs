@@ -19,8 +19,9 @@ use tokio::time::{Duration, timeout};
 
 use crate::config::Config;
 use crate::daemon;
+use crate::output_window::Window;
 use crate::project_task::{
-    Access, Attachment, Command, Commands, OpenCause, Pump, Reply, Shared, Supervisor,
+    Access, Attachment, Command, Commands, OpenCause, Output, Pump, Reply, Shared, Supervisor,
     UPDATE_BOUND, supervise,
 };
 
@@ -128,6 +129,8 @@ impl Projects {
 /// `Store` keeps.
 pub struct AppState {
     shared: Arc<Shared>,
+    /// X14 clause 10: the output every selected Terminal may have unconsumed in the webview.
+    output_window: Arc<tokio::sync::Semaphore>,
     closed: AtomicBool,
     projects: Projects,
 }
@@ -136,6 +139,7 @@ impl AppState {
     pub fn new(config: Config) -> Self {
         Self {
             shared: Arc::new(Shared::new(config)),
+            output_window: crate::output_window::app_window(),
             closed: AtomicBool::new(false),
             projects: Projects::default(),
         }
@@ -419,7 +423,7 @@ impl AppState {
     ) -> Result<u64, RpcError> {
         let Access { socket, secret, .. } = self.access(path).await?;
         let mut client = secret.connect(&socket).await?;
-        let mut frames = client
+        let frames = client
             .take_binary_output()
             .ok_or_else(|| RpcError::internal("the output intake was already taken"))?;
         let started = self
@@ -437,18 +441,28 @@ impl AppState {
             .and_then(Value::as_u64)
             .and_then(|handle| u32::try_from(handle).ok())
             .ok_or_else(|| RpcError::internal("terminal.output answered no handle"))?;
+        let window = Arc::new(Window::new(Arc::clone(&self.output_window)));
+        let relayed = Arc::clone(&window);
         let pump = Pump(tauri::async_runtime::spawn(async move {
             // Dropping the client at the end closes the socket, which releases the selection.
             let _client = client;
-            let mut next = first;
-            while let Some(frame) = frames.recv().await {
-                if !hand_on(&mut next, handle, frame, |body| channel.send(body).is_ok()) {
-                    return;
-                }
-            }
+            relay(frames, handle, first, &relayed, |body| {
+                channel.send(body).is_ok()
+            })
+            .await;
         }));
         if self
-            .attach(path, None, Attachment::Output(id.to_owned(), pump))
+            .attach(
+                path,
+                None,
+                Attachment::Output(
+                    id.to_owned(),
+                    Output {
+                        window,
+                        _relay: pump,
+                    },
+                ),
+            )
             .await
         {
             Ok(first)
@@ -509,6 +523,20 @@ impl AppState {
             .ok_or_else(|| RpcError::internal("no action answerer is registered"))?
             .reply(&line)
             .await
+    }
+
+    /// X14 clause 10: the webview let go of every byte of Terminal `id` below `offset`.
+    pub fn terminal_output_consumed(&self, path: &str, id: &str, offset: u64) {
+        // A closed Project took its relays with it; the report frees nothing there.
+        self.projects
+            .send(
+                path,
+                Command::OutputConsumed {
+                    id: id.to_owned(),
+                    offset,
+                },
+            )
+            .ok();
     }
 
     /// X14: releases the App's selection of one Terminal; the other Terminals' streams go on.
@@ -640,6 +668,27 @@ impl AppState {
 /// channel body as they are. A gap, whether the Daemon reported it or the offset jumped, goes first
 /// as the JSON body `{"gap":{"from","to"}}`. `send` answers `false` once the App's channel is gone,
 /// and so does a frame of another Terminal's handle: neither goes on.
+/// X14 clause 10: hands each frame of one Terminal's selection to `send`, a byte run only once
+/// `window` admits it, until the selection or the webview ends.
+async fn relay(
+    mut frames: mpsc::Receiver<BinaryFrame>,
+    handle: u32,
+    first: u64,
+    window: &Window,
+    mut send: impl FnMut(InvokeResponseBody) -> bool,
+) {
+    let mut next = first;
+    while let Some(frame) = frames.recv().await {
+        if let BinaryFrame::Bytes(chunk) = &frame {
+            let len = chunk.bytes.len();
+            window.admit(chunk.offset + len as u64, len).await;
+        }
+        if !hand_on(&mut next, handle, frame, &mut send) {
+            return;
+        }
+    }
+}
+
 fn hand_on(
     next: &mut u64,
     handle: u32,
@@ -787,5 +836,75 @@ mod tests {
             matches!(&sent[0], InvokeResponseBody::Json(gap) if gap == r#"{"gap":{"from":10,"to":25}}"#)
         );
         assert!(matches!(&sent[1], InvokeResponseBody::Raw(raw) if raw == b"ab"));
+    }
+
+    /// Starts a relay of `frames` 64 KiB runs that counts what it hands the webview.
+    fn flood(
+        app: &Arc<tokio::sync::Semaphore>,
+        frames: u64,
+    ) -> (Arc<Window>, Arc<Mutex<usize>>, tokio::task::JoinHandle<()>) {
+        const RUN: usize = 64 * 1024;
+        let (tx, rx) = mpsc::channel(frames as usize);
+        for n in 0..frames {
+            let chunk = rpc::output_frame::Chunk {
+                handle: 1,
+                offset: n * RUN as u64,
+                bytes: vec![b'y'; RUN],
+            };
+            let _ = tx.try_send(BinaryFrame::Bytes(chunk));
+        }
+        let window = Arc::new(Window::new(Arc::clone(app)));
+        let sent = Arc::new(Mutex::new(0));
+        let (relayed, counted) = (Arc::clone(&window), Arc::clone(&sent));
+        let task = tokio::spawn(async move {
+            let _open = tx;
+            relay(rx, 1, 0, &relayed, |body| {
+                if let InvokeResponseBody::Raw(raw) = body {
+                    *counted.lock().unpoisoned() += raw.len();
+                }
+                true
+            })
+            .await;
+        });
+        (window, sent, task)
+    }
+
+    async fn settled() {
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+    }
+
+    #[tokio::test]
+    async fn x14_app_relay_holds_at_most_a_window_unconsumed() {
+        use crate::output_window::{APP_BYTES, TERMINAL_BYTES, app_window};
+        const RUN: usize = 64 * 1024;
+        let app = app_window();
+        // One Terminal whose webview never consumes gets at most its window across.
+        let (first, first_sent, first_task) = flood(&app, 100);
+        settled().await;
+        assert_eq!(*first_sent.lock().unpoisoned(), TERMINAL_BYTES);
+        // Consuming four runs lets exactly four more across.
+        first.consumed(4 * RUN as u64);
+        settled().await;
+        assert_eq!(*first_sent.lock().unpoisoned(), TERMINAL_BYTES + 4 * RUN);
+        // All Terminals together stop at the App's window: the ninth waits.
+        let others: Vec<_> = (0..7).map(|_| flood(&app, 100)).collect();
+        settled().await;
+        let (_ninth, ninth_sent, _ninth_task) = flood(&app, 100);
+        settled().await;
+        let total = *first_sent.lock().unpoisoned()
+            + others
+                .iter()
+                .map(|(_, sent, _)| *sent.lock().unpoisoned())
+                .sum::<usize>();
+        // Sent but unconsumed: everything less the four runs the first Terminal's webview took.
+        assert_eq!(total - 4 * RUN, APP_BYTES);
+        assert_eq!(*ninth_sent.lock().unpoisoned(), 0);
+        // A released selection hands its credit back, and the waiting Terminal goes on.
+        first_task.abort();
+        drop(first);
+        settled().await;
+        assert_eq!(*ninth_sent.lock().unpoisoned(), TERMINAL_BYTES);
     }
 }

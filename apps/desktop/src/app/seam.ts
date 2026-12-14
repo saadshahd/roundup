@@ -82,8 +82,13 @@ export type PastedImage = { type: (typeof PASTED_IMAGE_TYPES)[number]; bytes: Ui
 /** One message of a Terminal's output stream: the next bytes exactly as the program wrote them, or the range `from..to` that was not delivered (the stream resumes at `to`). */
 export type OutputMessage = Uint8Array | { gap: { from: number; to: number } };
 
-/** `offset` is the position of the first byte the stream delivers. `release` ends only this subscription; after it the listener is never called. */
-export type OutputSubscription = { offset: number; release(): Promise<void> };
+/**
+ * `offset` is the position of the first byte the stream delivers. `release` ends only this subscription; after it the listener is never called.
+ * `consumed` says the listener holds nothing below `offset` any more: the stream sends a bounded window past what was consumed, so a
+ * listener that falls behind is told of a gap instead of being flooded (X14 clause 10). A report for a closed
+ * Project frees nothing and is dropped.
+ */
+export type OutputSubscription = { offset: number; release(): Promise<void>; consumed(offset: number): void };
 
 /** NA6: a request line the Daemon relays to the App, and the line the App answers it with. */
 export const actionRequestSchema = v.variant("method", [
@@ -160,6 +165,7 @@ export const SEAM_COMMANDS = [
   "action_serve",
   "action_answer",
   "terminal_output",
+  "terminal_output_consumed",
   "terminal_output_stop",
   "open_target",
   "open_in_editor",

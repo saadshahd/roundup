@@ -109,6 +109,35 @@ describe("x14 the App's output subscription", () => {
     expect(app.calls.filter((call) => call.method === "terminal.snapshot")).toHaveLength(2);
   });
 
+  it("x14_app_reports_output_consumed_only_after_xterm_parsed_it", async () => {
+    const { app, connected, emulators } = await mountPane([node("a")], [info("t-a")]);
+
+    app.handlers["terminal.snapshot"] = () => snapshotOf("", 0);
+    connected.rail.select("a");
+    await subscribed(app, "t-a");
+    const emulator = emulators.get("t-a");
+    const subscription = app.outputSubscriptions[0];
+
+    if (!emulator || !subscription) throw new Error("the Pane selected t-a's output");
+
+    app.emitOutput("t-a", "ab");
+    await vi.waitFor(() => expect(emulator.written.length).toBeGreaterThan(0));
+    let parsed = 2;
+
+    // xterm parses after `write` returns; every offset reported consumed must already be parsed.
+    emulator.write = (bytes, done) => {
+      setTimeout(() => {
+        expect(Math.max(0, ...subscription.consumed)).toBeLessThanOrEqual(parsed);
+        parsed += bytes.length;
+        done?.();
+      }, 1);
+    };
+
+    app.emitBytes("t-a", new Uint8Array(20_000));
+    await vi.waitFor(() => expect(subscription.consumed.at(-1)).toBe(20_002));
+    expect(parsed).toBe(20_002);
+  });
+
   it("x14_app_disposal_releases_only_its_output_subscription", async () => {
     const { app, connected } = await connectFakeProject([node("a"), node("b")], [info("t-a"), info("t-b")]);
     const { factory, made } = fakeEmulators();

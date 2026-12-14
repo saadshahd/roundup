@@ -46,6 +46,7 @@ pub const NO_TOOL: &[&str] = &[
     "action_serve",
     "action_answer",
     "terminal_output",
+    "terminal_output_consumed",
     "terminal_output_stop",
 ];
 

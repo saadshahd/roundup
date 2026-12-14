@@ -11,7 +11,7 @@ Module: `apps/desktop/src-tauri/src/` (`commands.rs`, `feedback.rs`, `projects.r
 | `recent_projects`, `projects` | read the Project store. |
 | `canonical_project_path` | `canonicalize` on a possibly slow or network disk. |
 
-Policy: the sync commands `rename_project`, `fork_colour`, `terminal_output_stop`, `save_pasted_image` and `save_dropped_image` are judged by the same rule: one that does file or process work becomes `async`; one that only reads memory may stay on the allow-list of U8894b with that reason.
+Policy: the sync commands `rename_project`, `fork_colour`, `terminal_output_stop`, `terminal_output_consumed`, `save_pasted_image` and `save_dropped_image` are judged by the same rule: one that does file or process work becomes `async`; one that only reads memory may stay on the allow-list of U8894b with that reason.
 
 **U8894b a source scan names every command left on the main thread.** Given the `.rs` files under `apps/desktop/src-tauri/src/`, when the scan test lists each `#[tauri::command]` function that is neither `async fn` nor `#[tauri::command(async)]`, then it fails for any listed name that is not on a named allow-list in the test, and each allow-list entry carries its reason (test: `u8894b_sync_commands_are_allow_listed`). The allow-list holds only commands that need the main thread or touch memory alone: `native_material`, `set_window_title`, `drag_window`, `zoom_window` and `set_menu_bar` for AppKit window and menu calls, plus any command U8894a's policy keeps with its reason. A new sync command with no entry fails the scan.
 

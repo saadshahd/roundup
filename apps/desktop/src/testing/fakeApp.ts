@@ -82,7 +82,7 @@ const emptyReads: Handlers = {
 };
 
 /** One `selectOutput` call: the listener stays here after `release`, so a test can call it late. */
-export type FakeOutputSubscription = { id: string; offset: number; listener: (message: OutputMessage) => void; released: boolean };
+export type FakeOutputSubscription = { id: string; offset: number; listener: (message: OutputMessage) => void; released: boolean; consumed: number[] };
 
 /** One `open_in_editor` call: the path, its `line` and the code editor chosen, when given. */
 type EditorCall = { path: string; line?: number; editor?: string };
@@ -536,13 +536,14 @@ export const createFakeApp = (): FakeApp => {
     selectOutput: async (id, listener) => {
       if (app.outputFailure) throw app.outputFailure;
 
-      const subscription: FakeOutputSubscription = { id, offset: app.outputPositions.get(id) ?? 0, listener, released: false };
+      const subscription: FakeOutputSubscription = { id, offset: app.outputPositions.get(id) ?? 0, listener, released: false, consumed: [] };
 
       app.outputSubscriptions.push(subscription);
       live.set(id, subscription);
 
       return {
         offset: subscription.offset,
+        consumed: (offset) => { subscription.consumed.push(offset); },
         release: async () => {
           subscription.released = true;
 

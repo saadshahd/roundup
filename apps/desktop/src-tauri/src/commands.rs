@@ -48,6 +48,7 @@ pub(crate) fn invoke_handler<R: Runtime>()
         action_serve,
         action_answer,
         terminal_output,
+        terminal_output_consumed,
         terminal_output_stop,
         open_target,
         open_in_editor,
@@ -352,6 +353,12 @@ async fn terminal_output(
     channel: Channel<InvokeResponseBody>,
 ) -> Result<u64, RpcError> {
     state.terminal_output(&path, &id, channel).await
+}
+
+/// X14 clause 10: the webview let go of Terminal `id`'s bytes below `offset`; the relay may send more.
+#[tauri::command]
+fn terminal_output_consumed(state: State<'_, AppState>, path: String, id: String, offset: u64) {
+    state.terminal_output_consumed(&path, &id, offset);
 }
 
 #[tauri::command]

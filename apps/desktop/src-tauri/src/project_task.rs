@@ -19,6 +19,7 @@ use tokio::time::{Duration, Instant, sleep_until, timeout, timeout_at};
 
 use crate::config::Config;
 use crate::daemon::{self, OwnedSocket, Started};
+use crate::output_window::Window;
 use crate::projects::{Project, named_after};
 use crate::reopen::GIVE_UP;
 use crate::store::Store;
@@ -57,11 +58,18 @@ impl Drop for Pump {
     }
 }
 
+/// X14: one selected Terminal's relay and the output it has sent the webview, unconsumed.
+pub(crate) struct Output {
+    pub window: Arc<Window>,
+    /// Kept only so that dropping the Output ends its relay.
+    pub _relay: Pump,
+}
+
 pub(crate) enum Attachment {
     /// One at a time: a reloaded webview subscribes again and must not receive every Event twice.
     Subscription(Pump),
     /// X14: one connection and pump per selected Terminal; dropping one releases that selection.
-    Output(String, Pump),
+    Output(String, Output),
     /// NA6: the connection the Daemon relays the App's `action.list` and `action.run` to, and its pump.
     Actions(Arc<Client>, Pump, String),
 }
@@ -82,6 +90,11 @@ pub(crate) enum Command {
     },
     StopOutput {
         id: String,
+    },
+    /// X14 clause 10: the webview let go of Terminal `id`'s bytes below `offset`.
+    OutputConsumed {
+        id: String,
+        offset: u64,
     },
     Answerer {
         registration: String,
@@ -185,7 +198,7 @@ struct Open {
     /// Which start made this Daemon, so an earlier Daemon's exit never marks a later one exited.
     run: u64,
     subscription: Option<Pump>,
-    outputs: HashMap<String, Pump>,
+    outputs: HashMap<String, Output>,
     actions: Option<(Arc<Client>, Pump, String)>,
     connected: Option<oneshot::Sender<Result<(), RpcError>>>,
 }
@@ -279,6 +292,13 @@ impl<R: Runtime> Supervisor<R> {
             Command::StopOutput { id } => {
                 if let Phase::Open(open) = &mut self.phase {
                     open.outputs.remove(&id);
+                }
+            }
+            Command::OutputConsumed { id, offset } => {
+                if let Phase::Open(open) = &self.phase
+                    && let Some(output) = open.outputs.get(&id)
+                {
+                    output.window.consumed(offset);
                 }
             }
             Command::Answerer {
@@ -494,8 +514,8 @@ impl Open {
     fn attach(&mut self, what: Attachment) {
         match what {
             Attachment::Subscription(pump) => self.subscription = Some(pump),
-            Attachment::Output(id, pump) => {
-                self.outputs.insert(id, pump);
+            Attachment::Output(id, output) => {
+                self.outputs.insert(id, output);
             }
             Attachment::Actions(client, pump, registration) => {
                 self.actions = Some((client, pump, registration));
