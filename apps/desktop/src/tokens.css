@@ -577,7 +577,8 @@ button, diffs-container {
 }
 /* ui-sdk's toast card and resize handle carry their own shadow; the stack and the edge are flat. */
 .app-toast[data-slot="toast"],
-.resize-edge {
+.resize-edge,
+.board-body :is(.Island, .zoom-actions, .undo-redo-buttons, .main-menu-trigger, button) {
   box-shadow: none
 }
 

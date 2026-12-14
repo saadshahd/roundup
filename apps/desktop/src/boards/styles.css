@@ -74,27 +74,11 @@
   width: var(--space-1);
   height: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--fork-accent);
+  background: var(--accent);
 }
 
 .board-actor[data-actor="you"] .board-dot {
   background: var(--text);
-}
-
-.board-actor[data-fork="1"] .board-dot {
-  background: var(--fork-blue);
-}
-
-.board-actor[data-fork="2"] .board-dot {
-  background: var(--fork-green);
-}
-
-.board-actor[data-fork="3"] .board-dot {
-  background: var(--fork-amber);
-}
-
-.board-actor[data-fork="4"] .board-dot {
-  background: var(--fork-violet);
 }
 
 .board-status {
@@ -152,10 +136,14 @@
   --scrollbar-thumb-hover: var(--text);
   --shadow-island: none;
   --button-box-shadow: none;
+  --border-radius-lg: var(--radius-control);
+  --border-radius-md: var(--radius-control);
+  --lg-font-size: var(--text-row);
+  --sm-font-size: var(--text-small);
   --font-family: var(--font-ui);
 }
 
-.board-body .Island {
+.board-body :is(.Island, .zoom-actions, .undo-redo-buttons, .main-menu-trigger) {
   border: var(--hairline-width) solid var(--hairline);
   border-radius: var(--radius-control);
   background-color: var(--surface);

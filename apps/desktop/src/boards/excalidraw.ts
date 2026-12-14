@@ -33,7 +33,7 @@ export type ElementSkeleton = {
   customData: { owner: string; lockedBy: string | null };
 };
 
-const FORK_TOKENS = ["--fork-accent", "--fork-blue", "--fork-green", "--fork-amber", "--fork-violet"] as const;
+const FORK_TOKENS = ["--fork-orange", "--fork-blue", "--fork-green", "--fork-amber", "--fork-violet"] as const;
 
 const numberSchema = v.number();
 
