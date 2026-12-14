@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use bytes::BytesMut;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
@@ -12,7 +13,7 @@ use tokio::sync::{mpsc, oneshot};
 use crate::error::{Error, Result, RpcError};
 use crate::stream::{CHANNEL_QUEUE, Stream, Streams, deliver, streams};
 use crate::types::{Ev, Event, Hello, Machine};
-use crate::wire::{CLOSE, DATA, RESIZE, frame, read_frame};
+use crate::wire::{CLOSE, CREDIT_FRAME, DATA, RESIZE, frame, read_frame};
 
 /// The protocol generation roundup speaks and pins.
 pub const GENERATION: u64 = 1;
@@ -73,7 +74,7 @@ fn request(id: u64, method: &str, params: Value) -> Result<Value> {
 /// One framed connection to a herdr-core. Requests match by id; events go to [`Conn::events`].
 pub struct Conn {
     out: mpsc::UnboundedSender<Vec<u8>>,
-    credit: mpsc::UnboundedSender<Vec<u8>>,
+    credit: mpsc::UnboundedSender<[u8; CREDIT_FRAME]>,
     pending: Pending,
     next: AtomicU64,
     timeout: Duration,
@@ -198,19 +199,19 @@ impl Conn {
         }
 
         let (out, mut out_rx) = mpsc::unbounded_channel::<Vec<u8>>();
-        let (credit, mut credit_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+        let (credit, mut credit_rx) = mpsc::unbounded_channel::<[u8; CREDIT_FRAME]>();
         let (events_tx, events) = mpsc::unbounded_channel();
         let pending: Pending = Default::default();
         tokio::spawn(async move {
             loop {
                 // Typed input, resizes and calls go ahead of the credit a flood's frames return.
-                let bytes = tokio::select! {
+                let written = tokio::select! {
                     biased;
-                    Some(bytes) = out_rx.recv() => bytes,
-                    Some(bytes) = credit_rx.recv() => bytes,
+                    Some(bytes) = out_rx.recv() => writer.write_all(&bytes).await,
+                    Some(bytes) = credit_rx.recv() => writer.write_all(&bytes).await,
                     else => break,
                 };
-                if writer.write_all(&bytes).await.is_err() || writer.flush().await.is_err() {
+                if written.is_err() || writer.flush().await.is_err() {
                     break;
                 }
             }
@@ -220,13 +221,18 @@ impl Conn {
         let routed = channels.clone();
         let credit_back = credit.clone();
         tokio::spawn(async move {
-            let mut payload = Vec::new();
+            let mut payload = BytesMut::new();
             while let Ok((channel, kind)) = read_frame(&mut reader, &mut payload).await {
                 if channel != 0 {
                     match kind {
                         DATA => {
                             // The credit goes back when the viewer takes the frame (TF8931c).
-                            deliver(&routed, channel, Ev::Data(payload.to_vec()), &credit_back);
+                            deliver(
+                                &routed,
+                                channel,
+                                Ev::Data(payload.split().freeze()),
+                                &credit_back,
+                            );
                         }
                         RESIZE => {
                             if let [c0, c1, r0, r1] = payload[..] {

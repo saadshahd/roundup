@@ -2143,6 +2143,7 @@ version = "0.0.0"
 dependencies = [
  "allocation-counter",
  "base64 0.23.1",
+ "bytes",
  "herdr",
  "semver",
  "serde",
