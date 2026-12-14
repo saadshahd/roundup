@@ -180,7 +180,9 @@ pub fn check_listed(
     ] {
         if let Some(id) = id
             && !listed.iter().any(|choice| choice.id == *id)
-            && !(what == "model" && offer.id == agy::engine().0 && agy::is_tier(id))
+            && !(what == "model"
+                && offer.id == agy::engine().0
+                && (agy::is_tier(id) || agy::is_family_level(id)))
         {
             let offered: Vec<&str> = listed.iter().map(|choice| choice.id.as_str()).collect();
             return Err(invalid(format!(
@@ -331,6 +333,31 @@ mod tests {
         let err = check_listed(Some("agy"), Some("gpt-9"), None).unwrap_err();
         assert_eq!(err.code, code::INVALID_PARAMS);
         assert!(check_listed(Some("codex"), Some("sonnet"), None).is_err());
+    }
+
+    #[test]
+    fn ay15_a_family_level_id_is_accepted_while_the_offer_lists_only_the_built_in() {
+        for id in [
+            "gemini-4-neon-high",
+            "gemini-4-neon-xhigh",
+            "gemini-4-hydrogen-low",
+            "gemini-3.8-flash-medium",
+        ] {
+            assert!(check_listed(Some("agy"), Some(id), None).is_ok(), "{id}");
+        }
+    }
+
+    #[test]
+    fn ay15_an_unknown_family_a_missing_level_and_a_suffixed_id_are_refused() {
+        for id in [
+            "gemini-5-neon-high",
+            "gemini-4-hydrogen-xhigh",
+            "gemini-4-neon-high-preview",
+            "gemini-4-neon",
+        ] {
+            let err = check_listed(Some("agy"), Some(id), None).unwrap_err();
+            assert_eq!(err.code, code::INVALID_PARAMS, "{id}");
+        }
     }
 
     fn project() -> ProjectModels {

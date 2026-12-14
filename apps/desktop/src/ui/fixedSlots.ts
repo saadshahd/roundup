@@ -210,11 +210,15 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
 
   type Input = { droppable: Droppable; dragOperation: { source: Draggable | null; target: Droppable | null; activatorEvent: Event | null } };
 
+  const hits = new Map<UniqueIdentifier, { id: UniqueIdentifier; value: number; type: CollisionType; priority: CollisionPriority }>();
+
   const choose = ({ droppable, dragOperation }: Input) => {
     const { source, target } = dragOperation;
 
     if (!isSortable(droppable) || !isSortable(source)) return null;
-    const hit = { id: droppable.id, value: 1, type: CollisionType.Collision, priority: CollisionPriority.Normal };
+    const hit = hits.get(droppable.id) ?? { id: droppable.id, value: 1, type: CollisionType.Collision, priority: CollisionPriority.Normal };
+
+    hits.set(droppable.id, hit);
 
     return (dragOperation.activatorEvent instanceof KeyboardEvent ? target?.id : source.id) === droppable.id ? hit : null;
   };
@@ -251,6 +255,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
     shifts,
     rowsAtLift: (): readonly Element[] => lift?.elements ?? [],
     begin: (source: Draggable | null, grab: { x: number; y: number }, current: { x: number; y: number }, onPose: (pose: number[]) => void, depth?: DepthReading) => {
+      hits.clear();
       lift = null; far = false; pointer = null; dragged = null; slot = -1; posed = onPose; level = 0; grabX = grab.x; reading = depth; steps = null;
 
       if (!isSortable(source) || !source.manager) return () => undefined;
