@@ -320,6 +320,36 @@ const drawNow = (terminal: Terminal, resume = false): void => {
   service?.refreshRows(0, terminal.rows - 1, true);
 };
 
+const hasContent = (terminal: Terminal): boolean => {
+  for (let row = 0; row < terminal.rows; row++) if (terminal.buffer.active.getLine(row)?.translateToString(true)) return true;
+
+  return false;
+};
+
+type FitOptions = Terminal["options"];
+
+type Fit = { dpr: number; size: FitOptions["fontSize"]; family: FitOptions["fontFamily"]; weight: FitOptions["fontWeight"]; line: FitOptions["lineHeight"]; spacing: FitOptions["letterSpacing"]; webgl: boolean; set: boolean };
+
+const createFitMemo = () => {
+  const kept: Fit = { dpr: 0, size: undefined, family: undefined, weight: undefined, line: undefined, spacing: undefined, webgl: false, set: false };
+  const next: Fit = { ...kept };
+
+  return {
+    stale: (options: Terminal["options"], dpr: number, webgl: boolean): boolean => {
+      next.dpr = dpr;
+      next.size = options.fontSize;
+      next.family = options.fontFamily;
+      next.weight = options.fontWeight;
+      next.line = options.lineHeight;
+      next.spacing = options.letterSpacing;
+      next.webgl = webgl;
+
+      return !kept.set || kept.dpr !== dpr || kept.size !== next.size || kept.family !== next.family || kept.weight !== next.weight || kept.line !== next.line || kept.spacing !== next.spacing || kept.webgl !== webgl;
+    },
+    keep: (): void => void Object.assign(kept, next, { set: true }),
+  };
+};
+
 /** U7211a: calls `listener` after each drawn frame that changed the view's row grid. */
 const reportRows = (terminal: Terminal, listener: (rows: ViewRows) => void): void => {
   let lastHeight = 0;
@@ -513,20 +543,7 @@ export const createXtermEmulators = (
     };
 
     // U6283a: only a size, font, pixel-ratio or renderer change moves the fit; a scroll or a redraw of the same cells cannot.
-    let fitDpr = 0;
-    let fitSize: unknown;
-    let fitFamily: unknown;
-    let fitWeight: unknown;
-    let fitLineHeight: unknown;
-    let fitSpacing: unknown;
-    let fitWebgl = false;
-    let fitted = false;
-
-    const hasContent = () => {
-      for (let row = 0; row < terminal.rows; row++) if (terminal.buffer.active.getLine(row)?.translateToString(true)) return true;
-
-      return false;
-    };
+    const fit = createFitMemo();
 
     terminal.onRender(() => {
       syncViewport(terminal);
@@ -535,25 +552,10 @@ export const createXtermEmulators = (
 
       flag("data-scrollback", scrollback);
       // With scrollback the Terminal has content; the row scan runs only while the buffer is one screen.
-      flag("data-terminal-content", scrollback || hasContent());
+      flag("data-terminal-content", scrollback || hasContent(terminal));
       probe?.rendered(id);
 
-      const { fontSize, fontFamily, fontWeight, lineHeight, letterSpacing } = terminal.options;
-      const dpr = window.devicePixelRatio;
-      const webgl = renderer.kind === "webgl";
-
-      if (fitted && dpr === fitDpr && fontSize === fitSize && fontFamily === fitFamily && fontWeight === fitWeight && lineHeight === fitLineHeight && letterSpacing === fitSpacing && webgl === fitWebgl) return;
-
-      if (refit()) {
-        fitted = true;
-        fitDpr = dpr;
-        fitSize = fontSize;
-        fitFamily = fontFamily;
-        fitWeight = fontWeight;
-        fitLineHeight = lineHeight;
-        fitSpacing = letterSpacing;
-        fitWebgl = webgl;
-      }
+      if (fit.stale(terminal.options, window.devicePixelRatio, renderer.kind === "webgl") && refit()) fit.keep();
     });
     terminal.onScroll(() => {
       flag("data-scrollback", terminal.buffer.active.baseY > 0);
