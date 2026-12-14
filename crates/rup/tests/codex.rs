@@ -62,6 +62,48 @@ async fn ca2_a_codex_agent_starts_through_the_daemon_on_its_own_launch() {
 }
 
 #[tokio::test]
+async fn ca7_a_spawn_naming_the_configured_model_is_accepted() {
+    let scratch = tempfile::tempdir().unwrap();
+    let log = scratch.path().join("launches");
+    std::fs::write(
+        scratch.path().join("config.toml"),
+        "model = \"gpt-6-astra\"\n",
+    )
+    .unwrap();
+    let project = start(&[
+        ("FAKE_CODEX_LAUNCH_LOG", log.to_str().unwrap()),
+        ("CODEX_HOME", scratch.path().to_str().unwrap()),
+    ]);
+    let client = project.client().await;
+    let listed = client.request("models.list", Value::Null).await.unwrap();
+    assert_eq!(
+        listed["engines"][2]["models"][0],
+        json!({"id": "gpt-6-astra", "label": "gpt-6-astra"})
+    );
+
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    client
+        .request(
+            "agent.spawn",
+            json!({"cwd": cwd, "engine": "codex", "model": "gpt-6-astra"}),
+        )
+        .await
+        .unwrap();
+
+    let launch: Value = daemon::poll_until("a recorded launch", async || {
+        let text = std::fs::read_to_string(&log).unwrap_or_default();
+        Some(serde_json::from_str(text.lines().next()?).unwrap())
+    })
+    .await;
+    assert!(
+        launch["argv"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("model=gpt-6-astra"))
+    );
+}
+
+#[tokio::test]
 async fn ca3_a_permission_ask_marks_the_row_needs_you_and_the_answer_clears_it() {
     let fixture = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../agents/src/codex/recorded/permission_prompt.json");

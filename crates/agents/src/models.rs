@@ -137,7 +137,7 @@ pub fn list() -> ModelList {
     let codex = EngineOffer {
         id: id.to_owned(),
         label: label.to_owned(),
-        models: choices(codex::models().iter().copied()),
+        models: choices(codex::models()),
         efforts: choices(codex::efforts().iter().copied()),
     };
     let (id, label) = agy::engine();

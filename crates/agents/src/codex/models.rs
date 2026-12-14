@@ -1,11 +1,15 @@
-//! CA1: the Models and Efforts this Adapter offers: a built-in list, read from no process.
+//! CA1, CA7: the Models and Efforts this Adapter offers: `config.toml`'s Model, then a built-in list.
+
+use super::launch::codex_home;
+use std::ffi::OsString;
+use std::path::Path;
 
 /// `(id, label)`: the Engine's own identity.
 pub(crate) fn engine() -> (&'static str, &'static str) {
     ("codex", "Codex")
 }
 
-const MODELS: [(&str, &str); 2] = [("gpt-5-codex", "GPT-5 Codex"), ("gpt-5", "GPT-5")];
+const BUILTIN: [(&str, &str); 2] = [("gpt-5-codex", "GPT-5 Codex"), ("gpt-5", "GPT-5")];
 
 /// The values of Codex's `model_reasoning_effort` setting.
 const EFFORTS: [(&str, &str); 4] = [
@@ -15,8 +19,29 @@ const EFFORTS: [(&str, &str); 4] = [
     ("high", "High"),
 ];
 
-pub(crate) fn models() -> &'static [(&'static str, &'static str)] {
-    &MODELS
+pub(crate) fn models() -> Vec<(String, String)> {
+    models_with(|name| std::env::var_os(name))
+}
+
+pub(super) fn models_with(var: impl Fn(&str) -> Option<OsString>) -> Vec<(String, String)> {
+    let configured = codex_home(&var).and_then(|home| configured(&home.join("config.toml")));
+    let builtin = BUILTIN
+        .iter()
+        .filter(|(id, _)| configured.as_deref() != Some(*id))
+        .map(|&(id, label)| (id.to_owned(), label.to_owned()));
+    let first = configured.as_ref().map(|id| (id.clone(), id.clone()));
+    first.into_iter().chain(builtin).collect()
+}
+
+#[derive(serde::Deserialize)]
+struct Config {
+    model: Option<String>,
+}
+
+fn configured(file: &Path) -> Option<String> {
+    let text = std::fs::read_to_string(file).ok()?;
+    let config: Config = toml::from_str(&text).ok()?;
+    config.model.filter(|id| !id.trim().is_empty())
 }
 
 pub(crate) fn efforts() -> &'static [(&'static str, &'static str)] {

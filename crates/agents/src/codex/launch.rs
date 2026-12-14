@@ -1,8 +1,9 @@
 //! CA2, A9254b: what an Agent's Codex is started with: `--cd <cwd>`, `-c` overrides for the Model,
 //! the Effort, the Brief, the `roundup` MCP server and the hooks, and the opening prompt as the
 //! final positional. The hooks are `UserPromptSubmit` for naming, with its trust, and the pinned
-//! moo.md plugins' own. The user's login stays in the vendor's own home: nothing is set or copied there, and the only read
-//! is whether a moo plugin is installed there.
+//! moo.md plugins' own. CA6: no other flag, since a Codex release may lack it. The user's login
+//! stays in the vendor's own home: nothing is set or copied there, and the only reads there are
+//! whether a moo plugin is installed and the configured Model (CA7).
 
 use crate::Role;
 use crate::brief;
@@ -130,10 +131,6 @@ pub(super) fn launch_with(
         program.to_string_lossy().into_owned(),
         "--cd".to_owned(),
         cwd.to_string_lossy().into_owned(),
-        // The `-c` overrides below need embedded mode (the hook reads this Agent's own env, which a
-        // shared server would not carry). `--no-daemon` states it, so Codex stops warning that it
-        // fell back.
-        "--no-daemon".to_owned(),
     ];
     let socket = rpc::socket_path().ok();
     let mut set = |setting: String| argv.extend(["-c".to_owned(), setting]);
@@ -296,7 +293,7 @@ fn moo_hooks(
 }
 
 /// The home Codex reads its config and installed plugins from: `CODEX_HOME`, else `~/.codex`.
-fn codex_home(var: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+pub(super) fn codex_home(var: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     var("CODEX_HOME")
         .filter(|home| !home.is_empty())
         .map(PathBuf::from)
