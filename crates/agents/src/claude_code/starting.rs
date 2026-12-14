@@ -5,18 +5,18 @@ use super::{ClaudeCode, Ending, Kind};
 use crate::{AgentAdapter, View};
 use contracts::Status;
 
-const QUESTIONS: [&str; 2] = [
-    "New MCP server found in this project",
-    "external CLAUDE.md file imports",
-];
+fn is_question(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    text.contains("New MCP server found in this project")
+        || ["allow", "external", "claude.md", "import"]
+            .iter()
+            .all(|word| lower.contains(word))
+}
 
 pub(crate) fn pre_session_question(lines: &[String]) -> Option<String> {
     lines.iter().find_map(|line| {
         let text = line.trim_matches(['│', ' ']);
-        QUESTIONS
-            .iter()
-            .any(|question| text.contains(question))
-            .then(|| text.to_owned())
+        is_question(text).then(|| text.to_owned())
     })
 }
 
