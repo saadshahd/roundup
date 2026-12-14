@@ -11,6 +11,29 @@ const FAR_IN_PX = 40;
 
 const STICKY_ROW_SHARE = 0.25;
 
+const sourceAt = (at: number, from: number, to: number) => at === to ? from : at < to ? at < from ? at : at + 1 : at <= from ? at - 1 : at;
+
+const fillShifts = (out: number[], { starts, sizes }: { starts: number[]; sizes: number[] }, from: number, to: number): number[] => {
+  let cursor = starts[0]!;
+
+  for (let at = 0; at < starts.length; at += 1) {
+    const index = sourceAt(at, from, to);
+
+    out[index] = cursor - starts[index]!;
+    cursor += sizes[index]! + (starts[at + 1] === undefined ? 0 : starts[at + 1]! - starts[at]! - sizes[at]!);
+  }
+
+  return out;
+};
+
+const blend = (out: number[], lower: number[], upper: number[], from: number, share: number): number[] => {
+  out.length = lower.length;
+
+  for (let index = 0; index < lower.length; index += 1) out[index] = index === from ? 0 : lower[index]! + (upper[index]! - lower[index]!) * share;
+
+  return out;
+};
+
 export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined, depth: boolean) => {
   type Lift = { starts: number[]; sizes: number[]; size: number; box: DOMRect; ids: Set<UniqueIdentifier>; elements: Element[]; scroller: Element | null; offset: number };
 
@@ -29,15 +52,11 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   let reading: DepthReading | undefined;
   let steps: { slot: number; lo: number; steps: DepthStep[] } | null = null;
 
-  const rowsOf = (): Row[] => [...dragged?.manager.registry.droppables ?? []].filter((row): row is Droppable & Row => isSortable(row)).filter(row => row.element && list()?.contains(row.element));
-
   const listed = (row: Droppable): row is Droppable & Row => isSortable(row) && !!row.element && !!list()?.contains(row.element);
 
-  const unmeasured = (): boolean => {
-    for (const row of dragged?.manager.registry.droppables ?? []) if (listed(row) && !lift!.ids.has(row.id)) return true;
+  const rowsOf = (): Row[] => [...dragged?.manager.registry.droppables ?? []].filter(listed);
 
-    return false;
-  };
+  const unmeasured = (): boolean => [...dragged?.manager.registry.droppables ?? []].some(row => listed(row) && !lift!.ids.has(row.id));
 
   let legal: boolean[] | null = null;
   let pinned = false;
@@ -74,21 +93,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   const shifts = (from: number, to: number): number[] | null => {
     if (!lift || from < 0 || to < 0 || to >= lift.starts.length || from >= lift.starts.length) return null;
 
-    return fill([], from, to);
-  };
-
-  const fill = (out: number[], from: number, to: number): number[] => {
-    const { starts, sizes } = lift!;
-    let cursor = starts[0]!;
-
-    for (let at = 0; at < starts.length; at += 1) {
-      const index = at === to ? from : at < to ? at < from ? at : at + 1 : at <= from ? at - 1 : at;
-
-      out[index] = cursor - starts[index]!;
-      cursor += sizes[index]! + (starts[at + 1] === undefined ? 0 : starts[at + 1]! - starts[at]! - sizes[at]!);
-    }
-
-    return out;
+    return fillShifts([], lift, from, to);
   };
 
   const liftedMiddle = () => startOf(dragged!.from, dragged!.from) + lift!.sizes[dragged!.from]! / 2 + (axis === "x" ? pointer!.x : pointer!.y) - dragged!.at + offset(lift!.scroller) - lift!.offset;
@@ -170,13 +175,8 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
     const next = Math.min(k + 1, count - 1);
 
     if (from < 0 || from >= count) return null;
-    fill(lower, from, k);
-    fill(upper, from, next);
 
-    for (let index = 0; index < count; index += 1) posture[index] = index === from ? 0 : lower[index]! + (upper[index]! - lower[index]!) * share;
-    posture.length = count;
-
-    return posture;
+    return blend(posture, fillShifts(lower, lift, from, k), fillShifts(upper, lift, from, next), from, share);
   };
 
   type Input = { droppable: Droppable; dragOperation: { source: Draggable | null; target: Droppable | null; activatorEvent: Event | null } };
@@ -195,19 +195,16 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
 
   let posed: ((pose: number[]) => void) | undefined;
 
-  const at = (x: number, y: number) => {
-    pointer = { x, y };
+  const scrolled = () => {
     update();
     const now = pose();
 
     if (now) posed?.(now);
   };
 
-  const scrolled = () => {
-    update();
-    const now = pose();
-
-    if (now) posed?.(now);
+  const at = (x: number, y: number) => {
+    pointer = { x, y };
+    scrolled();
   };
 
   const moved = (x: number, y: number) => { if (dragged) at(x, y); };

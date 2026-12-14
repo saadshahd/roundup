@@ -46,38 +46,28 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
 
   const rows: RailRow[] = [];
 
-  /** The trail records which ancestor connectors continue below this row. Its output
-   * may be quadratic on a chain; ancestry searches and sibling sorting are not repeated. */
-  const rowsOf = (parent: number, depth: number, trail: number): void => {
-    const first = tree.starts[parent + 1]!;
-    const last = tree.starts[parent + 2]!;
-
-    if (first === last) return;
-    const parentId = tree.nodes[parent]?.id ?? null;
+  const split = (parent: number, parentId: string | null) => {
     const canFold = parent !== -1 && isWorkstream(tree.nodes[parent]!);
     const folded: number[] = [];
     const internal: number[] = [];
     const shown: number[] = [];
 
-    for (let child = first; child < last; child += 1) {
+    for (let child = tree.starts[parent + 1]!; child < tree.starts[parent + 2]!; child += 1) {
       const at = tree.children[child]!;
 
       if (parent === -1 && section !== undefined && tree.section[at] !== section) continue;
       const node = tree.nodes[at]!;
-
       const foldId = canFold ? foldIdOf(node, parentId, view) : null;
       const lifted = node.id === view.selected && !view.unfolded.has(foldId);
-      const destination = foldId === null || lifted ? shown : node.visibility === "internal" ? internal : folded;
 
-      destination.push(at);
+      (foldId === null || lifted ? shown : node.visibility === "internal" ? internal : folded).push(at);
     }
 
+    return { shown, internal, folded };
+  };
+
+  const foldRows = (parentId: string, depth: number, trail: number, internal: number[], folded: number[]) => {
     const groups = (internal.length > 0 ? 1 : 0) + (folded.length > 0 ? 1 : 0);
-
-    for (let position = 0; position < shown.length; position += 1)
-      rowOfNode(shown[position]!, depth, depth === 0 ? 0 : trailWith(trail, depth - 1, position < shown.length - 1 || groups > 0));
-
-    if (parentId === null) return;
     let position = 0;
 
     for (const [group, members, id] of [["internal", internal, `internal:${parentId}`], ["idle", folded, parentId]] as const) {
@@ -91,6 +81,20 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
       if (open) for (let child = 0; child < members.length; child += 1)
         rowOfNode(members[child]!, depth + 1, trailWith(trailWith(trail, depth - 1, continues), depth, child < members.length - 1));
     }
+  };
+
+  /** The trail records which ancestor connectors continue below this row. Its output
+   * may be quadratic on a chain; ancestry searches and sibling sorting are not repeated. */
+  const rowsOf = (parent: number, depth: number, trail: number): void => {
+    if (tree.starts[parent + 1] === tree.starts[parent + 2]) return;
+    const parentId = tree.nodes[parent]?.id ?? null;
+    const { shown, internal, folded } = split(parent, parentId);
+    const more = internal.length > 0 || folded.length > 0;
+
+    for (let position = 0; position < shown.length; position += 1)
+      rowOfNode(shown[position]!, depth, depth === 0 ? 0 : trailWith(trail, depth - 1, position < shown.length - 1 || more));
+
+    if (parentId !== null) foldRows(parentId, depth, trail, internal, folded);
   };
 
   /** U5940a: a collapsed row counts only the children in progress, as its expanded Workstream shows them. */
