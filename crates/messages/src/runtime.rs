@@ -21,7 +21,9 @@ impl IdLabels {
         if self.0.len() <= at {
             self.0.resize(at + 1, None);
         }
-        self.0[at] = Some(label);
+        if let Some(cell) = self.0.get_mut(at) {
+            *cell = Some(label);
+        }
     }
 
     pub(crate) fn remove(&mut self, id: &u32) {
