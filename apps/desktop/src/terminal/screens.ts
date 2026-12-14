@@ -11,6 +11,8 @@ import { indentOf } from "./engineIndent";
 import { createWatches } from "./watch";
 import { createOpener } from "./open";
 import { createTyping } from "./typing";
+import { createRailFlags, createRailHandles } from "./railFlags";
+import { IndexMap, PRESENT, VIEWED } from "./handles";
 import { createPump, createStream } from "./stream";
 import type { Stream } from "./stream";
 import type { Emulator, EmulatorFactory, ScrollPlace, Size, TerminalPreparation, ViewRows } from "./emulator";
@@ -114,9 +116,6 @@ const trackFocus = (holder: { focused: boolean }, host: HTMLElement, id: string,
  * `openObject` is the App's one route for a `roundup://` link (AL3); without it the link goes to the OS like any other address.
  * An emulator is made when a Terminal shows, from an effect's apply, which has no owner of its own: it belongs to whoever created the screens.
  */
-const present = (rail: ConnectedProject["rail"], id: string): boolean =>
-  rail.nodes.some(node => isDoor(node) && node.terminal_id === id) || rail.terminals().some(terminal => terminal.id === id);
-
 const newView = (): View => {
   const [atBottom, setAtBottom] = createSignal(true, { ownedWrite: true });
   const [rows, setRows] = createSignal<ViewRows | null>(null, { ownedWrite: true });
@@ -124,10 +123,10 @@ const newView = (): View => {
   return { atBottom, setAtBottom, rows, setRows, scroll: null };
 };
 
-const discardWhenGone = (rail: ConnectedProject["rail"], exited: (id: string) => boolean, id: string, holder: { current: () => boolean; shown: () => boolean }, discard: (id: string, forget: boolean) => void): void => {
+const discardWhenGone = (present: (id: string) => boolean, exited: (id: string) => boolean, id: string, holder: { current: () => boolean; shown: () => boolean }, discard: (id: string, forget: boolean) => void): void => {
   let seen = false;
 
-  createEffect(() => ({ here: present(rail, id), gone: exited(id) }), ({ here, gone }) => {
+  createEffect(() => ({ here: present(id), gone: exited(id) }), ({ here, gone }) => {
     if (here) seen = true;
 
     if (!holder.current()) return;
@@ -137,7 +136,7 @@ const discardWhenGone = (rail: ConnectedProject["rail"], exited: (id: string) =>
   });
 };
 
-const oldestHidden = (holders: Map<string, Holder>, except: string): string | null => {
+const oldestHidden = (holders: IndexMap<Holder>, except: string): string | null => {
   let oldest: [string, Holder] | null = null;
 
   for (const entry of holders) if (!entry[1].host && entry[0] !== except && (!oldest || entry[1].shownAt < oldest[1].shownAt)) oldest = entry;
@@ -153,7 +152,7 @@ const focusedIn = (host: HTMLElement | null | undefined, id: string): boolean =>
     && !active.closest("[hidden], [inert]") && getComputedStyle(active).visibility !== "hidden";
 };
 
-const viewFor = (views: Map<string, View>, id: string): View => {
+const viewFor = (views: IndexMap<View>, id: string): View => {
   const view = views.get(id) ?? newView();
 
   views.set(id, view);
@@ -196,24 +195,21 @@ const bindScroll = (holder: Holder, view: View): void => {
 export const createScreens = (connected: ConnectedProject, createEmulator: EmulatorFactory, openObject?: (url: string, surface: string) => void): Screens => {
   const { app, rail, daemonExit } = connected;
   const emulatorOwner = getOwner(), writing = emulatorOwner ? useContext(WritingContext) : null;
-  const holders = new Map<string, Holder>();
+
+  const railHandles = createRailHandles(rail), { handles } = railHandles;
+
+  const holders = new IndexMap<Holder>(handles);
   /** The offset up to which a Terminal's output was shown, kept when its stream is released. */
-  const shownTo = new Map<string, number>();
-  const viewed = new Set<string>();
+  const shownTo = new IndexMap<number>(handles);
   /** Scroll state outlives an emulator, so reading it never makes one. */
-  const views = new Map<string, View>();
-  let shows = 0;
-  let fontSize: number | null = null;
+  const views = new IndexMap<View>(handles);
+  let shows = 0, fontSize: number | null = null;
   const failures = createFailures();
   const attempt = failures.attempt;
   const open = createOpener(connected, failures, openObject);
   let disposed = false;
 
-  const exited = (id: string): boolean => {
-    const node = rail.nodes.find((candidate) => isDoor(candidate) && candidate.terminal_id === id);
-
-    return node === undefined ? rail.terminalExit(id) !== null : rail.exitOf(node) !== null;
-  };
+  const { exited, present } = createRailFlags(rail, railHandles, holders);
 
   // The watches plan from their first run, so `exited` stands before them.
   const watches = createWatches({ connected, exited, streaming: (id) => !!holders.get(id)?.stream, shownTo, disposed: () => disposed });
@@ -243,9 +239,15 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     resize(id, holder.emulator.fit());
   };
 
-  const pump = createPump({ connected, failures, watches, viewed, shownTo, exited, acknowledge: (agentId) => connected.held.acknowledge(agentId), reflow });
+  const pump = createPump({ connected, failures, watches, handles, shownTo, exited, acknowledge: (agentId) => connected.held.acknowledge(agentId), reflow });
 
-  const { release, discard, scheduleRelease } = createRelease({ shownTo, exited, disposed: () => disposed, holders, reconcile: () => watches.reconcile(), forgetView: (id) => resetView(views.get(id)) });
+  const { release, discard: discardHolder, scheduleRelease } = createRelease({ shownTo, exited, disposed: () => disposed, holders, reconcile: () => watches.reconcile(), forgetView: (id) => resetView(views.get(id)) });
+
+  const discard = (id: string, forget: boolean): void => {
+    discardHolder(id, forget);
+
+    if (forget && !handles.flag(id, PRESENT)) handles.drop(id);
+  };
 
   const isFocused = (id: string): boolean => !disposed && focusedIn(holders.get(id)?.host, id);
 
@@ -283,7 +285,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     scheduleRelease(id, holder);
 
     if (emulatorOwner) holder.stopWatching = runWithOwner(emulatorOwner, () => createRoot(dispose => {
-      discardWhenGone(rail, exited, id, { current: () => holders.get(id) === holder, shown: () => holder.host !== null }, discard);
+      discardWhenGone(present, exited, id, { current: () => holders.get(id) === holder, shown: () => holder.host !== null }, discard);
 
       return dispose;
     })) ?? null;
@@ -377,10 +379,10 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
       watches.setBubbled(id, on);
 
       if (on) {
-        viewed.add(id);
+        handles.set(id, VIEWED, true);
         watches.markUnseen(id, false);
       } else {
-        viewed.delete(id);
+        handles.set(id, VIEWED, false);
         holders.get(id)?.emulator.blur?.();
       }
     },

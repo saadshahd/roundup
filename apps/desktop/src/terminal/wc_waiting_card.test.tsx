@@ -81,6 +81,14 @@ describe("wc the waiting card", () => {
     expect(card.contains(document.activeElement)).toBe(false);
   });
 
+  it("wc5_keys_typed_while_the_card_shows_reach_the_terminal", async () => {
+    const mounted = await mount([waiting("asks: Run it?")]);
+
+    await screen.findByRole("region", { name: "a is waiting" });
+    mounted.emulators.get("t-a")?.type(new TextEncoder().encode("y"));
+    await waitFor(() => { expect(callsTo(mounted.app, "terminal.write")).toHaveLength(1); });
+  });
+
   it("wc5_showing_the_card_makes_no_rpc_call", async () => {
     const mounted = await mount([waiting("asks: Run it?")]);
 

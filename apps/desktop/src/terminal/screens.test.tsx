@@ -2,16 +2,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRoot } from "solid-js";
 import { createScreens, HIDDEN_RELEASE_MS, MAX_LIVE_EMULATORS } from "./screens";
 import { connectFakeProject, fakeEmulators, subscribed } from "./paneHarness";
-import { info } from "../testing/nodes";
+import { door, info, node } from "../testing/nodes";
+import { createRailHandles } from "./railFlags";
+import type { RailNode } from "@contracts/agent/RailNode";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 
 beforeEach(() => { vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"] }); localStorage.clear(); });
 
 afterEach(() => { vi.useRealTimers(); });
 
-const mount = async (ids: string[]) => {
+const mount = async (ids: string[], tree: RailNode[] = []) => {
   let terminals: TerminalInfo[] = ids.map(id => info(id));
-  const { app, connected } = await connectFakeProject([], terminals);
+  const { app, connected } = await connectFakeProject(tree, terminals);
 
   app.handlers["terminal.list"] = () => terminals;
   await connected.rail.refresh({ terminals: true });
@@ -127,5 +129,67 @@ describe("U8892 terminal emulators are released", () => {
     for (const id of ids.slice(1)) await release(id);
 
     expect(await readsOfOneRefresh()).toBe(afterOne);
+  });
+});
+
+describe("U9840 terminal flags read from the node index", () => {
+  it("u9840a_terminal_flags_read_from_the_node_index", async () => {
+    const ids = Array.from({ length: 40 }, (_, at) => `t${at}`);
+    const tree: RailNode[] = [...Array.from({ length: 163 }, (_, at) => node(`n${at}`)), ...ids.slice(3).map((id, at) => door(`d${at}`, "working", id, { terminal_id: id }))];
+    const { app, connected, screens, set } = await mount(ids, tree);
+    const nodes = vi.spyOn(connected.rail, "nodes", "get");
+    const { handles } = createRoot(() => createRailHandles(connected.rail));
+
+    screens.show("t0", document.createElement("div"));
+    await subscribed(app, "t0");
+    screens.viewing("t0", true);
+    screens.show("t1", document.createElement("div"));
+    await subscribed(app, "t1");
+    screens.viewing("t1", false);
+    screens.show("t2", document.createElement("div"));
+    await subscribed(app, "t2");
+    screens.viewing("t2", false);
+
+    await vi.waitFor(() => expect(app.calls.filter(call => call.method === "terminal.snapshot")).toHaveLength(3));
+    screens.hide("t2");
+    await set(ids.map(id => id === "t2" ? info(id, { running: false, exit_code: 0 }) : info(id)));
+    expect(screens.exited("t2")).toBe(true);
+    app.emitOutput("t0", "a");
+    app.emitOutput("t1", "b");
+    app.emitOutput("t2", "c");
+    await vi.waitFor(() => expect(screens.unseen("t1")).toBe(true));
+    expect(screens.unseen("t0")).toBe(false);
+    expect(screens.unseen("t2")).toBe(false);
+
+    const topology = connected.rail.topology();
+
+    for (const [id, doorId] of [["t3", "d0"], ["t39", "d36"]] as const) expect(handles.claim(id)).toBe(topology.index.get(doorId));
+
+    expect(tree).toHaveLength(200);
+    expect(handles.claim("t1")).toBeGreaterThanOrEqual(topology.nodes.length);
+
+    nodes.mockClear();
+
+    for (const id of ids) screens.exited(id);
+
+    expect(nodes).not.toHaveBeenCalled();
+    expect(ids.filter(id => screens.exited(id))).toEqual(["t2"]);
+  });
+
+  it("u9840b_a_closed_index_is_not_reused_for_a_live_terminal", async () => {
+    const { app, screens, set } = await mount(["t1"]);
+
+    screens.show("t1", document.createElement("div"));
+    await subscribed(app, "t1");
+    await set([info("t2")]);
+    screens.show("t2", document.createElement("div"));
+    await subscribed(app, "t2");
+    screens.viewing("t2", false);
+
+    const subscriptions = app.outputSubscriptions.length;
+
+    app.emitOutput("t1", "late");
+    expect(screens.unseen("t2")).toBe(false);
+    expect(app.outputSubscriptions).toHaveLength(subscriptions);
   });
 });

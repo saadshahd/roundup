@@ -193,6 +193,8 @@ const runFirst = (registration: Registration, event: KeyboardEvent): boolean => 
 
 const runIn = (match: (scope: KeyScope) => boolean, event: KeyboardEvent): boolean => registrations.some((registration) => match(registration.scope) && runFirst(registration, event));
 
+const runChosen = (chosen: Registration | undefined, event: KeyboardEvent): boolean => !!chosen && runIn((scope) => scope === chosen.scope, event);
+
 const dispatch = (event: KeyboardEvent): void => {
   if (!(event instanceof KeyboardEvent)) return;
 
@@ -217,7 +219,7 @@ const dispatch = (event: KeyboardEvent): void => {
   const modal = registrations.some(({ scope }) => scope.kind === "layer" && scope.modal && scope.active());
   const region = modal ? undefined : bestOf("region", focus);
 
-  if ([layer?.scope, region?.scope].some((chosen) => chosen && runIn((scope) => scope === chosen, event))) return;
+  if (runChosen(layer, event) || runChosen(region, event)) return;
 
   if (!modal && runIn((scope) => scope.kind === "app", event)) return;
 
