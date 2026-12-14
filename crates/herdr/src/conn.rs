@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -6,6 +5,7 @@ use std::time::Duration;
 
 use bytes::BytesMut;
 use serde_json::{Value, json};
+use slab::Slab;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, oneshot};
@@ -24,13 +24,45 @@ const REMOTE_CONNECT: &str = "env -i PATH=\"$PATH\" HOME=\"$HOME\" USER=\"$USER\
 /// Exit status of a shell that finds no `herdr-core` on its PATH.
 const NOT_FOUND_EXIT: i32 = 127;
 
-/// Waiting calls by id; `closed` is set, under the same lock, once the reader has cleared them.
+const SLOT_BITS: u32 = 20;
+const SLOT_MASK: u64 = (1 << SLOT_BITS) - 1;
+
+struct Call {
+    id: u64,
+    reply: oneshot::Sender<Value>,
+    claim: Option<mpsc::Sender<Ev>>,
+}
+
 #[derive(Default)]
 struct Waiting {
     closed: bool,
-    calls: HashMap<u64, oneshot::Sender<Value>>,
-    /// Attach calls: the reader opens the reply's channel for the sender before any later frame.
-    claims: HashMap<u64, mpsc::Sender<Ev>>,
+    slots: Slab<Call>,
+}
+
+impl Waiting {
+    fn enlist(
+        &mut self,
+        counter: u64,
+        reply: oneshot::Sender<Value>,
+        claim: Option<mpsc::Sender<Ev>>,
+    ) -> u64 {
+        let entry = self.slots.vacant_entry();
+        let id = (counter << SLOT_BITS) | entry.key() as u64;
+        entry.insert(Call { id, reply, claim });
+        id
+    }
+
+    fn take(&mut self, id: u64) -> Option<Call> {
+        let at = (id & SLOT_MASK) as usize;
+        if self.slots.get(at)?.id != id {
+            return None;
+        }
+        self.slots.try_remove(at)
+    }
+
+    fn clear(&mut self) {
+        self.slots.clear();
+    }
 }
 
 type Pending = Arc<Mutex<Waiting>>;
@@ -262,9 +294,9 @@ impl Conn {
                     continue;
                 };
                 if let Some(id) = msg.get("id").and_then(Value::as_u64) {
-                    let (call, claim) = {
-                        let mut w = locked(&waiting);
-                        (w.calls.remove(&id), w.claims.remove(&id))
+                    let (call, claim) = match locked(&waiting).take(id) {
+                        Some(Call { reply, claim, .. }) => (Some(reply), claim),
+                        None => (None, None),
                     };
                     if let Some(tx) = claim {
                         let channel = msg
@@ -289,8 +321,7 @@ impl Conn {
             // Pipe gone: dropping the senders fails every waiter with `Closed`.
             let mut w = locked(&waiting);
             w.closed = true;
-            w.calls.clear();
-            w.claims.clear();
+            w.clear();
             drop(w);
             let gone = serde_json::json!({"reason":"connection_lost"});
             let mut state = streams(&routed);
@@ -319,15 +350,19 @@ impl Conn {
         self.events.take()
     }
 
-    /// Wait for the answer to `id`; `Closed` once the reader has cleared `pending`.
-    pub(crate) fn register(&self, id: u64) -> Result<oneshot::Receiver<Value>> {
-        let (tx, rx) = oneshot::channel();
+    #[cfg(test)]
+    pub(crate) fn register(&self) -> Result<oneshot::Receiver<Value>> {
+        self.enlist(None).map(|(_, rx)| rx)
+    }
+
+    fn enlist(&self, claim: Option<mpsc::Sender<Ev>>) -> Result<(u64, oneshot::Receiver<Value>)> {
+        let (reply, rx) = oneshot::channel();
         let mut w = locked(&self.pending);
         if w.closed {
             return Err(Error::Closed);
         }
-        w.calls.insert(id, tx);
-        Ok(rx)
+        let id = w.enlist(self.next.fetch_add(1, Ordering::SeqCst), reply, claim);
+        Ok((id, rx))
     }
 
     /// Send a request and return its `result`; the core's error object becomes [`Error::Rpc`].
@@ -342,24 +377,23 @@ impl Conn {
         params: Value,
         claim: Option<mpsc::Sender<Ev>>,
     ) -> Result<Value> {
-        let id = self.next.fetch_add(1, Ordering::SeqCst);
-        let body = serde_json::to_vec(&request(id, method, params)?)
-            .map_err(|e| Error::Protocol(e.to_string()))?;
-        let rx = self.register(id)?;
-        if let Some(tx) = claim {
-            locked(&self.pending).claims.insert(id, tx);
-        }
+        let (id, rx) = self.enlist(claim)?;
+        let sent = request(id, method, params)
+            .and_then(|r| serde_json::to_vec(&r).map_err(|e| Error::Protocol(e.to_string())));
+        let body = match sent {
+            Ok(body) => body,
+            Err(e) => {
+                locked(&self.pending).take(id);
+                return Err(e);
+            }
+        };
         if self.out.send(frame(0, DATA, &body)).is_err() {
-            let mut w = locked(&self.pending);
-            w.calls.remove(&id);
-            w.claims.remove(&id);
+            locked(&self.pending).take(id);
             return Err(Error::Closed);
         }
         let msg = match tokio::time::timeout(self.timeout, rx).await {
             Err(_) => {
-                let mut w = locked(&self.pending);
-                w.calls.remove(&id);
-                w.claims.remove(&id);
+                locked(&self.pending).take(id);
                 return Err(Error::TimedOut);
             }
             Ok(Err(_)) => return Err(Error::Closed),

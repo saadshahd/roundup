@@ -142,7 +142,7 @@ async fn closed_conn() -> Conn {
         .unwrap();
     core.await.unwrap();
     // A waiter fails once the reader has cleared `pending`, so `closed` is set after it.
-    if let Ok(rx) = conn.register(0) {
+    if let Ok(rx) = conn.register() {
         assert!(rx.await.is_err());
     }
     conn
@@ -162,7 +162,7 @@ async fn mc48_a_call_after_the_pipe_closed_is_closed_not_timed_out() {
 #[tokio::test]
 async fn mc48_a_call_registered_after_the_clear_is_closed() {
     let conn = closed_conn().await;
-    assert!(matches!(conn.register(99), Err(Error::Closed)));
+    assert!(matches!(conn.register(), Err(Error::Closed)));
 }
 
 /// A conn over a fake core that answers hello, then runs `script` on its write side.
