@@ -11,6 +11,7 @@ mod a34;
 mod a8473e;
 mod a8473g;
 mod ate;
+mod ay15_restart;
 mod c7684_repeat_scan;
 mod c7704_spots;
 mod card_asks;
