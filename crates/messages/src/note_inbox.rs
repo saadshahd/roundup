@@ -184,7 +184,7 @@ async fn render_typed_batch(
     };
     let mut empty_ids = Vec::new();
     let mut typed_ids = Vec::new();
-    let mut parts = Vec::new();
+    let mut text_out = String::new();
     for (note, text) in notes.iter().zip(pushes::bodies_of(notes, &payloads)) {
         if text.is_empty() {
             empty_ids.push(note.id);
@@ -205,10 +205,15 @@ async fn render_typed_batch(
         } else {
             format!("[from {from}]")
         };
-        parts.push(format!("{header}\n{text}"));
+        if !text_out.is_empty() {
+            text_out.push_str("\n\n");
+        }
+        text_out.push_str(&header);
+        text_out.push('\n');
+        text_out.push_str(&text);
         typed_ids.push(note.id);
     }
-    Ok(Some((empty_ids, typed_ids, parts.join("\n\n"))))
+    Ok(Some((empty_ids, typed_ids, text_out)))
 }
 
 pub(crate) async fn deliver_typed(
