@@ -179,7 +179,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* B9999: the inbox-full mark gives way before the name does (U403) and never counts as a queue badge. */
 .rail-row .inbox-full-mark {
   flex: 0 1000 auto;
   min-width: 0;
