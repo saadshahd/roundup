@@ -52,7 +52,10 @@ impl Daemon {
         let asked: Vec<String> = rail
             .iter()
             .filter(|n| {
-                n.kind() == NodeKind::Agent && under(&n.id) && self.agents.live_agent(&n.id)
+                n.kind() == NodeKind::Agent
+                    && under(&n.id)
+                    && self.agents.live_agent(&n.id)
+                    && n.status().map(|s| s.kind) != Some(contracts::Kind::NeedsYou)
             })
             .map(|n| n.id.clone())
             .collect();
