@@ -97,7 +97,7 @@ export const copy = {
   /** @prose */
   updatedFile: (agent: string) => `${agent} updated this file`,
   /** @prose */
-  updatedFiles: (agent: string, count: number) => `${agent} updated ${count} files`,
+  updatedFiles: (agent: string, count: number) => `${agent} has updated ${count} files`,
   reload: "Reload",
   /** @prose */
   fileGone: (path: string, from: string) => `${path} no longer differs from ${from}`,
