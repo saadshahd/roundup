@@ -16,9 +16,7 @@ const exitOf = (rail: Rail, at: number | undefined, id: string): boolean => {
 export const createRailHandles = (rail: Rail) => {
   const layout = createMemo((): Layout => {
     const { nodes } = rail.topology();
-    const anchors = new Map<string, number>();
-
-    nodes.forEach((node, at) => { if (isDoor(node) && node.terminal_id !== null) anchors.set(node.terminal_id, at); });
+    const anchors = new Map(nodes.flatMap((node, at): [string, number][] => isDoor(node) && node.terminal_id !== null ? [[node.terminal_id, at]] : []));
 
     return { anchors, base: nodes.length };
   });

@@ -64,11 +64,18 @@ export const createHandles = (layout: () => Layout, seed: (id: string) => void =
     free = [];
     top = spill;
 
-    for (const [id, at] of next) { names[at] = id; cells[at] = at | ((flags[ids.get(id)!] ?? 0) & ~INDEX_MASK); }
+    for (const [id, at] of next) {
+      names[at] = id;
+      cells[at] = at | ((flags[ids.get(id) ?? -1] ?? 0) & ~INDEX_MASK);
+    }
 
     ids = next;
 
-    for (const remap of moved) remap(old => { const id = was[old]; return id === undefined ? undefined : next.get(id); });
+    for (const remap of moved) remap(old => {
+      const id = was[old];
+
+      return id === undefined ? undefined : next.get(id);
+    });
   };
 
   return {
@@ -106,7 +113,11 @@ export class IndexMap<V> {
     handles.onMove(to => {
       const next: (V | undefined)[] = [];
 
-      this.cells.forEach((value, at) => { const target = to(at); if (value !== undefined && target !== undefined) next[target] = value; });
+      this.cells.forEach((value, at) => {
+        const target = to(at);
+
+        if (value !== undefined && target !== undefined) next[target] = value;
+      });
       this.cells = next;
       this.size = next.filter(value => value !== undefined).length;
     });

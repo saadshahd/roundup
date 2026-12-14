@@ -163,7 +163,7 @@ describe("U9840 terminal flags read from the node index", () => {
 
     const topology = connected.rail.topology();
 
-    for (const id of ["t3", "t39"]) expect(handles.claim(id)).toBe(topology.index.get(tree.find(each => "terminal_id" in each && each.terminal_id === id)!.id));
+    for (const [id, doorId] of [["t3", "d0"], ["t39", "d36"]] as const) expect(handles.claim(id)).toBe(topology.index.get(doorId));
 
     expect(tree).toHaveLength(200);
     expect(handles.claim("t1")).toBeGreaterThanOrEqual(topology.nodes.length);
