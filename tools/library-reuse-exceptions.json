@@ -55,12 +55,6 @@
   },
   {
     "telltale": "polling-wait",
-    "file": "crates/rup/tests/e2e/aimock.rs",
-    "symbol": "Model::start_at",
-    "reason": "Real model-fixture startup waits for HTTP health while detecting early child exit, bounded at ten seconds."
-  },
-  {
-    "telltale": "polling-wait",
     "file": "crates/rup/tests/e2e/daemon.rs",
     "symbol": "Project::drop",
     "reason": "Real-Daemon fixture shutdown waits within BOUND before killing and reaping its owned process."
