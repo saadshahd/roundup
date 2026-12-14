@@ -930,3 +930,69 @@ mod tool_catalogue;
 mod kill_fields;
 #[path = "cli/pads.rs"]
 mod pads;
+
+#[tokio::test]
+async fn i13_root_help_shows_agent_context_and_todo_list() {
+    let dir = tempfile::tempdir().unwrap();
+    let help = out(&on(&dir.path().join("none")).rup(&["help"]).await);
+    let examples = &help[help.find("Examples:").unwrap()..help.find("Commands:").unwrap()];
+    let listed = listed_commands(&help);
+    for form in ["rup agent context", "rup todo list"] {
+        assert!(examples.lines().any(|line| line.trim() == form), "{form}");
+        let words: Vec<&str> = form.split_whitespace().collect();
+        assert!(
+            listed.iter().any(|(usage, _)| {
+                let parts: Vec<&str> = usage.split_whitespace().collect();
+                parts.get(..3) == Some(&words[..])
+            }),
+            "{form}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn i13_agent_spawn_help_example_is_a_minimal_accepted_work_order() {
+    let rail = common::NamedRail::start().await;
+    let run = on(&rail.served.socket()).acting_as(Some(&rail.door));
+    let long = out(&run.rup(&["help", "agent", "spawn"]).await);
+    assert_eq!(long, out(&run.rup(&["agent", "spawn", "--help"]).await));
+    for word in ["kind", "`work`", "`clarification`"] {
+        assert!(long.contains(word), "{word}");
+    }
+    let example = long
+        .lines()
+        .find(|line| line.trim_start().starts_with("rup agent spawn /"))
+        .unwrap();
+    let order = example.split('\'').nth(1).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(order).unwrap(),
+        json!({"kind": "work", "ask": "<text>", "limits": []})
+    );
+    let cwd = rail.served.dir.path().to_str().unwrap();
+    let output = run
+        .rup(&["agent", "spawn", cwd, "--role", "job", "--order", order])
+        .await;
+    assert_eq!(code(&output), 0, "{}", err(&output));
+}
+
+#[tokio::test]
+async fn i13_an_order_without_kind_names_the_kinds() {
+    let project = start_daemon().await;
+    let cwd = tempfile::tempdir().unwrap();
+    let output = on(&project.socket)
+        .rup(&[
+            "agent",
+            "spawn",
+            cwd.path().to_str().unwrap(),
+            "--order",
+            r#"{"ask":"x","limits":[]}"#,
+        ])
+        .await;
+    assert_eq!(code(&output), 1);
+    let text = err(&output);
+    let next = text.lines().nth(1).unwrap_or_default();
+    assert!(
+        next.contains("kind") && next.contains("work") && next.contains("clarification"),
+        "{text}"
+    );
+}
