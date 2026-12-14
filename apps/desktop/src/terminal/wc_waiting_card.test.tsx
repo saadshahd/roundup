@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it } from "vitest";
+import type { WaitingRecord } from "@contracts/WaitingRecord";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { agent, event, info } from "../testing/nodes";
 import { callsTo, mountPane, subscribed } from "./paneHarness";
@@ -26,7 +27,28 @@ const change = (mounted: Awaited<ReturnType<typeof mount>>, next: RailNode) => {
   mounted.app.emit(event({ name: "rail.changed" }));
 };
 
+const recorded = (record: WaitingRecord, label = "asks: label"): RailNode => agent("a", "needs-you", label, { terminal_id: "t-a", status: { kind: "needs-you", label, since: 1, finished: "0", waiting: record } });
+
 describe("wc the waiting card", () => {
+  it("wc1_a_waiting_agent_s_terminal_shows_one_card_in_reading_order", async () => {
+    await mount([recorded({ weight: "quick", ask: "Run rm -rf?", keys: ["y", "n"], was_doing: "cleaning" })]);
+
+    const card = await screen.findByRole("region", { name: "a is waiting" });
+    const text = card.textContent ?? "";
+
+    expect(text.indexOf("Quick")).toBeLessThan(text.indexOf("Run rm -rf?"));
+    expect(text.indexOf("Run rm -rf?")).toBeLessThan(text.indexOf("y / n"));
+    expect(text.indexOf("y / n")).toBeLessThan(text.indexOf("Was: cleaning"));
+  });
+
+  it("wc1_a_missing_field_leaves_no_line", async () => {
+    await mount([recorded({ weight: "deep" }, "")]);
+
+    const card = await screen.findByRole("region", { name: "a is waiting" });
+
+    expect(within(card).queryAllByRole("paragraph")).toEqual([]);
+  });
+
   it("wc3_the_card_collapses_to_a_pill_showing_the_ask_and_restores", async () => {
     await mount([waiting("asks: Run it?")]);
 

@@ -142,9 +142,13 @@ impl Messages {
                     {
                         Some(id) => replaced = store.get(id)?,
                         None => {
+                            let name = receiver_status.as_ref().map_or(p.to.as_str(), |n| &n.name);
+                            let status = receiver_status
+                                .as_ref()
+                                .and_then(|n| n.status())
+                                .map_or(String::new(), |s| format!(" (Status: {})", s.label));
                             return Err(Error::conflict(format!(
-                                "{to} inbox full: {OPEN_BOUND} of {OPEN_BOUND} pending Messages; {to} must read its inbox first",
-                                to = p.to
+                                "{name} already has {OPEN_BOUND} pending Messages and is not reading them{status}",
                             )));
                         }
                     }

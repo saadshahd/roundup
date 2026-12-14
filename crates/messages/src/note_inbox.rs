@@ -230,12 +230,11 @@ pub(crate) async fn deliver_typed(
     let Some((empty_ids, typed_ids, text)) = render_typed_batch(inner, &notes).await? else {
         return Ok(());
     };
-    let ids: Vec<u32> = notes.iter().map(|m| m.id).collect();
     let _typing = {
         let mut store = lock(&inner.store);
         let mut stale = store.require_generation(agent, at).is_err();
-        for id in &ids {
-            let bound = store.bound(*id)?;
+        for note in &notes {
+            let bound = store.bound(note.id)?;
             stale |= crate::plan::is_stale(at, pick, true, &[bound]);
         }
         if stale {
@@ -243,14 +242,14 @@ pub(crate) async fn deliver_typed(
         }
         {
             let mut typing = lock(&inner.typing);
-            if ids.iter().any(|id| typing.contains(id)) {
+            if notes.iter().any(|m| typing.contains(&m.id)) {
                 return Ok(());
             }
-            typing.extend(ids.iter().copied());
+            typing.extend(notes.iter().map(|m| m.id));
         }
         let guard = TypedGuard {
             set: &inner.typing,
-            ids,
+            ids: notes.iter().map(|m| m.id).collect(),
         };
         if store.record_flight_all(&guard.ids)?.is_none() {
             return Ok(());

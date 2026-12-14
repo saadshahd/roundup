@@ -20,6 +20,15 @@ export const waitingAsk = (agent: Extract<RailNode, { kind: "agent" }>, terminal
   const program = clean(terminals.find(terminal => terminal.id === agent.terminal_id)?.status?.label);
   const need = clean(pads.flatMap(pad => pad.need?.by.id === agent.id ? [pad.need] : []).sort((a, b) => b.at - a.at)[0]?.why);
   const label = clean(agent.status?.label).replace(ASKS, "");
+  const record = clean(agent.status?.waiting?.ask);
 
-  return cut(program || need || label);
+  return cut(record || program || need || label);
+};
+
+export const waitingRecord = (agent: Extract<RailNode, { kind: "agent" }>) => {
+  const record = agent.status?.waiting;
+  const was = clean(record?.was_doing);
+  const keys = (record?.keys ?? []).map(clean).filter(Boolean).join(" / ");
+
+  return { weight: record?.weight ?? "deep", was, keys };
 };
