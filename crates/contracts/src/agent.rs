@@ -855,6 +855,10 @@ pub enum EndedBy {
     AgentExit,
     Guard,
     HostDied,
+    #[schemars(description = "SAC1: the App quit or updated, and the Daemon stopped the program.")]
+    AppQuit,
+    #[schemars(description = "SAC1: the Daemon restarted and stopped the program.")]
+    DaemonRestart,
     #[schemars(
         description = "ISE8838a: the Daemon ended a reported Job's session after ten idle minutes."
     )]
