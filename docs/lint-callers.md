@@ -40,7 +40,7 @@ Each executable edge below reaches CI or the human instructions below; none depe
 | `perf-keystroke` | `docs/perf-keystroke.md`, Native keystroke performance | `ROUNDUP_ALLOW_WINDOW=1 just perf-keystroke --out target/perf-keystroke-before.json` |
 | `perf-frames` | `docs/motion-native-runbook.md`, Run | `ROUNDUP_ALLOW_WINDOW=1 just perf-frames <layers\|todos\|glyphs>` |
 | `proofs-setup` | `justfile`, dependency of `proofs`; `check.yml`, Pinned Bend | `just proofs-setup` |
-| `proof-lines` | `justfile`, `lint-rust` | `just proof-lines <base>` |
+| `proof-lines` | `justfile`, `lint-rust`; runs `proofs`, then `proofs-test`, since both set up Lean and build the Bend kernel in one HOME | `just proof-lines <base>` |
 | `proofs` | `justfile`, `proof-lines` | `just proofs` |
 | `proofs-test` | `justfile`, `proof-lines` | `just proofs-test` |
 | `capture` | `.agents/builder.md`, Code | `just capture <ids>` |

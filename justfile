@@ -487,9 +487,6 @@ proofs: proofs-setup
 proofs-test: proofs-setup
     proofs/proofs.test.sh
 
-# `proofs` and `proofs-test` share one HOME: both set up Bend and Lean there, and the first `--verdict` of each builds
-# the Lean kernel in place under ~/.bend/bendtt/. Side by side they raced on those files and clang crashed building the
-# kernel (main lint, 2026-12-14), so they run in turn: the second finds the tools and the built kernel ready.
 [private]
 [script('loop/keep-going.sh')]
 proof-lines base="":
