@@ -222,9 +222,7 @@ impl Inner {
         table.active = wanted;
     }
 
-    /// Runs the planned backend calls in plan order, never under `table`. A backend call can
-    /// take seconds (a recursive watch walks its tree), so an async worker hands its other tasks
-    /// to another thread first, and the Daemon keeps answering requests meanwhile.
+    /// Runs the planned backend calls in plan order, never under `table`; a slow watch (R5220) leaves an async worker's tasks to another thread.
     fn apply(&self) {
         let on_worker = tokio::runtime::Handle::try_current().is_ok_and(|handle| {
             handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread
@@ -540,7 +538,6 @@ mod tests {
         watched: Mutex<Vec<PathBuf>>,
         /// A folder the OS makes while it arms the next watch, as a writer does in that gap.
         makes: Mutex<Option<PathBuf>>,
-        /// A slow watch: it returns once this receives, or after five seconds.
         slow: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
     }
 
