@@ -82,6 +82,7 @@ pub struct Git {
     deadline: Option<Instant>,
     bound: Duration,
     forked: Arc<std::sync::atomic::AtomicBool>,
+    brought: Arc<RwLock<(Vec<String>, Vec<PathBuf>)>>,
     /// MC30: the Machine the Project's folder is on; `None` is this Mac.
     machine: Arc<RwLock<Option<String>>>,
     host: Arc<RwLock<Option<Arc<dyn Machines>>>>,
@@ -129,6 +130,7 @@ impl Git {
             deadline: None,
             bound: BOUND,
             forked: Arc::default(),
+            brought: Arc::default(),
             machine: Arc::default(),
             host: Arc::default(),
             scan_reads: Arc::default(),
@@ -304,7 +306,7 @@ impl Git {
         plan: &Provision,
         spare: Option<&Path>,
     ) -> Result<Worktree, RpcError> {
-        self.refuse_in_fork()?;
+        self.refuse_in_fork(&plan.worktree)?;
         let create_branch = if plan.keeps_branch() {
             format!(
                 "verify refs/heads/{} {}\n",
@@ -398,7 +400,7 @@ impl Git {
     }
 
     pub fn finish(&self, project: &Path, plan: &Provision) -> Result<(), RpcError> {
-        self.refuse_in_fork()?;
+        self.refuse_in_fork(&plan.worktree)?;
         if let Some(owner) = self.reference(project, &plan.owner)? {
             if owner != plan.commit {
                 return Err(failed("provisioning ownership changed"));
@@ -410,7 +412,7 @@ impl Git {
     }
 
     pub fn recover(&self, project: &Path, plan: &Provision) -> Result<(), RpcError> {
-        self.refuse_in_fork()?;
+        self.refuse_in_fork(&plan.worktree)?;
         if self.is_enrolled(&plan.worktree.path) {
             return self.recover_prepared(project, plan);
         }
@@ -540,7 +542,7 @@ impl Git {
     /// written into the folder, then repaired to the folder. HEAD is the recorded branch, else the
     /// branch roundup made, else the Base; the index is read from HEAD. No working file changes.
     fn repair_registration(&self, project: &Path, worktree: &Worktree) -> Result<(), RpcError> {
-        self.refuse_in_fork()?;
+        self.refuse_in_fork(worktree)?;
         let recorded = format!("refs/heads/{}", worktree.branch);
         let own = self.made_branch(project, worktree)?;
         let checked_out: Vec<String> = self

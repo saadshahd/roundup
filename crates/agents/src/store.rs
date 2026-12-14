@@ -49,10 +49,7 @@ impl Agents {
             .parent()
             .and_then(Path::parent)
             .is_some_and(|root| root.join("fork.json").is_file());
-        let mut launcher = launcher;
         if forked {
-            git.set_forked();
-            launcher.fork_session = true;
             let marker = dir.join("owners-cleared");
             if !marker.exists() {
                 match std::fs::remove_dir_all(dir.join("owners")) {
@@ -75,8 +72,15 @@ impl Agents {
         git.set_host(Arc::clone(&terminals) as Arc<dyn worktree::Machines>);
         git.set_machine(rail.get_machine()?);
         if forked {
-            // FOP5978b: every Auto reads off until the owner turns it on.
-            rail.clear_all_auto()?;
+            let brought = crate::brought::brought_agents(dir, &mut rail)?;
+            let worktrees = brought
+                .iter()
+                .filter_map(|id| rail.node(rail::agent_id(id).ok()?).ok()?.worktree())
+                .map(|worktree| worktree::Worktree::from(&worktree).path)
+                .collect();
+            rail.clear_auto_of(&brought)?;
+            git.set_forked(brought, worktrees);
+            terminals.launch_own_programs();
         }
         let recovery = git.bounded();
         // FOP5978d: a Fork's recovery would change Worktrees of the live Project folder.

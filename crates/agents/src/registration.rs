@@ -116,7 +116,7 @@ impl Shared {
         else {
             return Err(RpcError::internal(format!("{id} is not Resuming")));
         };
-        let ack = is_resume_ack(&payload, &conversation_id, fork || self.git.is_forked());
+        let ack = is_resume_ack(&payload, &conversation_id, fork || self.git.is_brought(id));
         let (terminal_id, rail) = match (terminal_id, rail) {
             (Some(terminal_id), Some(rail)) if ack => (terminal_id, rail),
             (terminal_id, rail) => {
@@ -174,7 +174,7 @@ impl Shared {
         let by_launch = self.acks_resume_at_launch(id);
         let mut rail = self.rail();
         let mut runs = self.runs();
-        let git_forked = self.git.is_forked();
+        let git_forked = self.git.is_brought(id);
         let ack = match runs.slot_mut(id) {
             Some(Slot::Resuming {
                 conversation_id,
