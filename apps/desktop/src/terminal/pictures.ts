@@ -286,6 +286,10 @@ const streamScheduler = (reconcile: (streaming: boolean) => void) => {
   };
 };
 
+const runSlice = (run: Run, path: string, spill: number, whole: { cols: number; rows: number }): Slice => ({ element: `${run.id}:${run.row}:${run.col}:${run.width}:${path}`, key: `${run.line}:${run.x}:${run.width}:${run.id}:${run.row}:${run.col}:${spill}`, line: run.line, x: run.x, width: run.width, height: 1, path, spill, part: { col: run.col, row: run.row, ...whole } });
+
+const directSlice = (direct: Direct): Slice => ({ element: `direct:${direct.seq}`, key: `direct:${direct.seq}`, line: direct.marker.line, x: direct.x, width: direct.width, height: direct.height, path: direct.path, part: { col: 0, row: 0, cols: direct.width, rows: direct.height } });
+
 /**
  * U5984b–e: draws the pictures the Daemon's `OSC 7503` names over the cells the program reserved: each run of U+10EEEE placeholder cells, and a direct placement's `c`×`r` cells at the cursor.
  * An element exists only for a picture in a visible row; a picture whose file fails to load leaves the cells as the program drew them.
@@ -302,8 +306,7 @@ export const attachPictures = (terminal: Terminal) => {
   const slices: Slice[] = [];
 
   const wanted = (): Slice[] => {
-    const buffer = terminal.buffer.active;
-    const top = buffer.viewportY;
+    const top = terminal.buffer.active.viewportY;
 
     slices.length = 0;
 
@@ -314,21 +317,13 @@ export const attachPictures = (terminal: Terminal) => {
         const entry = known.get(run.id);
         const whole = entry?.cols !== undefined && entry.rows !== undefined ? { cols: entry.cols, rows: entry.rows } : null;
 
-        if (entry && whole) {
-          const spill = spillCells(terminal, run);
-
-          slices.push({ element: `${run.id}:${run.row}:${run.col}:${run.width}:${entry.path}`, key: `${run.line}:${run.x}:${run.width}:${run.id}:${run.row}:${run.col}:${spill}`, line: run.line, x: run.x, width: run.width, height: 1, path: entry.path, spill, part: { col: run.col, row: run.row, ...whole } });
-        }
+        if (entry && whole) slices.push(runSlice(run, entry.path, spillCells(terminal, run), whole));
       }
     }
 
     directs = directs.filter(direct => !direct.marker.isDisposed);
 
-    for (const direct of directs) {
-      if (direct.marker.line + direct.height > top && direct.marker.line < top + terminal.rows) {
-        slices.push({ element: `direct:${direct.seq}`, key: `direct:${direct.seq}`, line: direct.marker.line, x: direct.x, width: direct.width, height: direct.height, path: direct.path, part: { col: 0, row: 0, cols: direct.width, rows: direct.height } });
-      }
-    }
+    for (const direct of directs) if (direct.marker.line + direct.height > top && direct.marker.line < top + terminal.rows) slices.push(directSlice(direct));
 
     return slices;
   };

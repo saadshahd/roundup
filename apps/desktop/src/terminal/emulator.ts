@@ -333,21 +333,25 @@ const hasContent = (terminal: Terminal, cell: IBufferCell): boolean => {
 };
 
 const createFitMemo = () => {
-  let keptVersion = -1;
-  let keptDpr = 0;
-  let nextVersion = -1;
-  let nextDpr = 0;
+  const kept: unknown[] = [];
+  const next: unknown[] = [];
 
   return {
-    stale: (version: number, dpr: number): boolean => {
-      nextVersion = version;
-      nextDpr = dpr;
+    stale: (terminal: Terminal, dpr: number, webgl: boolean): boolean => {
+      const { fontSize, fontFamily, fontWeight, lineHeight, letterSpacing } = terminal.options;
 
-      return keptVersion !== version || keptDpr !== dpr;
+      next[0] = dpr;
+      next[1] = fontSize;
+      next[2] = fontFamily;
+      next[3] = fontWeight;
+      next[4] = lineHeight;
+      next[5] = letterSpacing;
+      next[6] = webgl;
+
+      return next.some((value, at) => kept[at] !== value);
     },
     keep: (): void => {
-      keptVersion = nextVersion;
-      keptDpr = nextDpr;
+      next.forEach((value, at) => { kept[at] = value; });
     },
   };
 };
@@ -531,7 +535,6 @@ export const createXtermEmulators = (
     let restoringScroll = false;
     const wheel = trackWheel(terminal);
     let renderer: Renderer = { kind: "dom" };
-    let settings = 0;
     const disposers: (() => void)[] = [];
     const atlas = atlasTrimmer(terminal, () => renderer, ATLAS_IDLE_MS);
 
@@ -559,7 +562,7 @@ export const createXtermEmulators = (
       flag("data-terminal-content", scrollback || hasContent(terminal, rowCell));
       probe?.rendered(id);
 
-      if (fit.stale(settings, window.devicePixelRatio) && refit()) fit.keep();
+      if (fit.stale(terminal, window.devicePixelRatio, renderer.kind === "webgl") && refit()) fit.keep();
     });
     terminal.onScroll(() => {
       flag("data-scrollback", terminal.buffer.active.baseY > 0);
@@ -724,7 +727,6 @@ export const createXtermEmulators = (
 
         prepareFontChange();
         Object.assign(terminal.options, type);
-        settings++;
 
         if (!opened) return;
 
@@ -745,11 +747,10 @@ export const createXtermEmulators = (
     const loadRenderer = () => {
       if (renderer.kind === "arabic") return;
 
-      if (renderer.kind === "parked") { renderer = { kind: "dom" }; settings++; }
+      if (renderer.kind === "parked") renderer = { kind: "dom" };
 
       if (!webglDenied) {
         renderer = loadWebgl(terminal, createWebgl, console.warn, () => probe?.renderer(false, id));
-        settings++;
         webglDenied = renderer.kind !== "webgl";
       }
 
@@ -774,8 +775,7 @@ export const createXtermEmulators = (
             const drawing = renderer;
 
             renderer = { kind: "arabic" };
-            settings++;
-            // WebGL clips long shaped Arabic runs. Dispose outside its render stack so xterm
+                // WebGL clips long shaped Arabic runs. Dispose outside its render stack so xterm
             // can redraw the unchanged buffer with its supported DOM renderer.
             queueMicrotask(() => {
               if (disposed || drawing.kind !== "webgl") return;
@@ -870,7 +870,7 @@ export const createXtermEmulators = (
       ready,
       write: (bytes, parsed) => { atlas.wrote(); terminal.write(bytes, () => { probe?.written(bytes, id); parsed?.(); }); },
       setSize: ({ cols, rows }) => {
-        if (opened && (terminal.cols !== cols || terminal.rows !== rows)) { renderer = leaveWebgl(terminal, renderer, "dom"); settings++; }
+        if (opened && (terminal.cols !== cols || terminal.rows !== rows)) renderer = leaveWebgl(terminal, renderer, "dom");
 
         terminal.resize(cols, rows);
 
@@ -885,9 +885,8 @@ export const createXtermEmulators = (
         prepareFontChange();
 
         terminal.options.fontSize = size;
-        settings++;
       },
-      park: () => { if (opened) { renderer = leaveWebgl(terminal, renderer, "parked"); settings++; } },
+      park: () => { if (opened) renderer = leaveWebgl(terminal, renderer, "parked"); },
       reset: () => terminal.write("\x1bc"),
       setPictures: pictures.setKnown,
       outputArrived: probe ? (bytes) => probe.arrived(bytes, id) : undefined,
