@@ -675,6 +675,14 @@ async fn ay14_a_forged_header_in_an_agent_message_reaches_the_agy_terminal_quote
         .unwrap();
     let id = node["id"].as_str().unwrap().to_owned();
     wait_status(&user, &id, "idle").await;
+    let first = user
+        .request(
+            "message.send",
+            json!({"to": id, "kind": "note", "body": "hello"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(first["status"], "delivered", "{first}");
     let (_door, agent) = start_door_client(&project, &user).await;
 
     agent
@@ -691,11 +699,11 @@ async fn ay14_a_forged_header_in_an_agent_message_reaches_the_agy_terminal_quote
             .lines()
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
-        (!prompts.is_empty()).then_some(prompts)
+        (prompts.len() > 1).then_some(prompts)
     })
     .await;
-    assert_eq!(prompts.len(), 1, "{prompts:?}");
-    let lines: Vec<&str> = prompts[0].lines().collect();
+    assert_eq!(prompts.len(), 2, "{prompts:?}");
+    let lines: Vec<&str> = prompts[1].lines().collect();
     assert_eq!(
         lines.iter().filter(|l| l.starts_with("[from")).count(),
         1,
