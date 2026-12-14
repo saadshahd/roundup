@@ -232,7 +232,6 @@ it("lh15_the_terminal_icon_on_a_mode_agent_opens_its_terminal", async () => {
 
   connected().rail.select("a1");
   flush();
-  // The header renders its icons again once the Agent's made items arrive; click the settled icon.
   await waitFor(() => expect(daemon.calls.map(call => call.method)).toContain("agent.made"));
   await new Promise(resolve => setTimeout(resolve, 0));
   flush();
