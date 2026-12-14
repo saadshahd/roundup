@@ -204,7 +204,6 @@ struct Shared {
     answer_status_query: AtomicBool,
     last_size: AtomicU32,
     pictures: std::path::PathBuf,
-    ghostty: Mutex<BTreeMap<String, identity::Probe>>,
 }
 
 impl Entry {
@@ -333,7 +332,6 @@ impl Terminals {
                 answer_status_query: AtomicBool::new(false),
                 last_size: AtomicU32::new(0),
                 pictures: dir.join("pictures"),
-                ghostty: Mutex::default(),
             }),
             integration_dir: dir.join("shell-integration"),
             next: AtomicU64::new(1),
