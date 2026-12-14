@@ -373,4 +373,24 @@ mod tests {
         assert!(fold.holds(&nodes).is_empty());
         assert!(!fold.engaged());
     }
+
+    #[test]
+    fn oap3_the_forwarded_answer_clears_the_door_and_starts_the_child() {
+        let waiting = [
+            door(false, Kind::NeedsYou),
+            agent("c", Some("door"), Kind::NeedsYou, Some(Weight::Deep)),
+        ];
+        let mut fold = Fold::default();
+        fold.apply(&EventData::MessageSent(Box::new(question(1, "c", "door"))));
+        let before = fold.holds(&waiting);
+        assert_eq!(before.get("door"), Some(&Hold::NeedsYou(String::new())));
+        let mut forward = question(2, "door", "c");
+        forward.kind = MessageKind::Note;
+        fold.apply(&EventData::MessageSent(Box::new(forward)));
+        let answered = [
+            door(false, Kind::Working),
+            agent("c", Some("door"), Kind::Working, None),
+        ];
+        assert!(fold.holds(&answered).is_empty());
+    }
 }
