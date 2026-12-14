@@ -320,9 +320,31 @@ const drawNow = (terminal: Terminal, resume = false): void => {
   service?.refreshRows(0, terminal.rows - 1, true);
 };
 
+type FitSettings = { ratio: number; webgl: boolean; fontSize: unknown; fontFamily: unknown; fontWeight: unknown; lineHeight: unknown; letterSpacing: unknown };
+
+const fitSettings = (): FitSettings => ({ ratio: 0, webgl: false, fontSize: 0, fontFamily: "", fontWeight: 0, lineHeight: 0, letterSpacing: 0 });
+
+const readFit = (into: FitSettings, terminal: Terminal, webgl: boolean): void => {
+  const { fontSize, fontFamily, fontWeight, lineHeight, letterSpacing } = terminal.options;
+
+  Object.assign(into, { ratio: window.devicePixelRatio, webgl, fontSize, fontFamily, fontWeight, lineHeight, letterSpacing });
+};
+
+const sameFit = (a: FitSettings, b: FitSettings): boolean => a.ratio === b.ratio && a.webgl === b.webgl && a.fontSize === b.fontSize && a.fontFamily === b.fontFamily && a.fontWeight === b.fontWeight && a.lineHeight === b.lineHeight && a.letterSpacing === b.letterSpacing;
+
+const hasContent = (terminal: Terminal): boolean => {
+  const buffer = terminal.buffer.active;
+
+  for (let row = 0; row < terminal.rows; row++) if (buffer.getLine(row)?.translateToString(true)) return true;
+
+  return false;
+};
+
 /** U7211a: calls `listener` after each drawn frame that changed the view's row grid. */
 const reportRows = (terminal: Terminal, listener: (rows: ViewRows) => void): void => {
-  let last = "";
+  let lastHeight = -1;
+  let lastCount = -1;
+  let lastCursor: number | null = -1;
 
   terminal.onRender(() => {
     const buffer = terminal.buffer.active;
@@ -330,11 +352,12 @@ const reportRows = (terminal: Terminal, listener: (rows: ViewRows) => void): voi
     const height = (terminal as RenderRows)._core._renderService?.dimensions.css.cell.height ?? 0;
     const cursor = buffer.baseY + buffer.cursorY - buffer.viewportY;
     const rows: ViewRows = { height, count: terminal.rows, cursor: cursor >= 0 && cursor < terminal.rows ? cursor : null };
-    const key = [rows.height, rows.count, rows.cursor].join("|");
 
-    if (height === 0 || key === last) return;
+    if (height === 0 || (height === lastHeight && rows.count === lastCount && rows.cursor === lastCursor)) return;
 
-    last = key;
+    lastHeight = height;
+    lastCount = rows.count;
+    lastCursor = rows.cursor;
     listener(rows);
   });
 };
@@ -510,7 +533,8 @@ export const createXtermEmulators = (
     };
 
     // U6283a: only a size, font, pixel-ratio or renderer change moves the fit; a scroll or a redraw of the same cells cannot.
-    let fitKey = "";
+    const fitKey = fitSettings();
+    const fitNow = fitSettings();
     terminal.onRender(() => {
       syncViewport(terminal);
       const buffer = terminal.buffer.active;
@@ -518,13 +542,12 @@ export const createXtermEmulators = (
 
       flag("data-scrollback", scrollback);
       // With scrollback the Terminal has content; the row scan runs only while the buffer is one screen.
-      flag("data-terminal-content", scrollback || Array.from({ length: terminal.rows }, (_, row) => buffer.getLine(row)?.translateToString(true)).some(Boolean));
+      flag("data-terminal-content", scrollback || hasContent(terminal));
       probe?.rendered(id);
 
-      const { fontSize, fontFamily, fontWeight, lineHeight, letterSpacing } = terminal.options;
-      const key = [window.devicePixelRatio, fontSize, fontFamily, fontWeight, lineHeight, letterSpacing, renderer.kind === "webgl"].join("|");
+      readFit(fitNow, terminal, renderer.kind === "webgl");
 
-      if (key !== fitKey && refit()) fitKey = key;
+      if (!sameFit(fitNow, fitKey) && refit()) Object.assign(fitKey, fitNow);
     });
     terminal.onScroll(() => {
       flag("data-scrollback", terminal.buffer.active.baseY > 0);
