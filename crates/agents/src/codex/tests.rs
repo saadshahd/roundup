@@ -268,14 +268,6 @@ fn ca2_a_start_carries_its_cwd_agent_id_and_path() {
             fx.cwd.to_string_lossy()
         ]
     );
-    assert_eq!(argv[3], "--no-daemon");
-    assert_eq!(argv.len(), 14);
-    assert!(argv[5].starts_with("developer_instructions="));
-    assert_eq!(argv[6], "-c");
-    assert!(argv[7].starts_with("hooks.PostToolUse="));
-    assert!(argv[9].starts_with("hooks.PreToolUse="));
-    assert!(argv[11].starts_with("hooks.UserPromptSubmit="));
-    assert!(argv[13].starts_with("hooks.state="));
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
     assert_eq!(env["ROUNDUP_ATTEMPT"], "3");
     assert_eq!(
@@ -296,6 +288,29 @@ fn amg7_a_codex_launch_marks_the_agent_with_the_daemons_socket() {
 }
 
 #[test]
+fn ca2_the_launch_adds_no_flag_but_cd_and_overrides() {
+    let fx = fixture();
+    let request = Request {
+        prompt: Some("fix it"),
+        model: Some("gpt-5"),
+        effort: Some("high"),
+        mcp: true,
+        ..fx.request()
+    };
+    let (argv, _) = launch_with(fx.var(), &request).unwrap();
+    assert_eq!(
+        argv[1..3],
+        ["--cd".to_owned(), fx.cwd.to_string_lossy().into_owned()]
+    );
+    let (overrides, prompt) = argv[3..].split_at(argv.len() - 5);
+    assert_eq!(prompt, ["--", "fix it"]);
+    for pair in overrides.chunks(2) {
+        assert_eq!(pair[0], "-c", "{pair:?}");
+        assert!(!pair[1].starts_with('-'), "{pair:?}");
+    }
+}
+
+#[test]
 fn ca2_the_model_and_effort_ride_the_argv() {
     let fx = fixture();
     let request = Request {
@@ -305,7 +320,7 @@ fn ca2_the_model_and_effort_ride_the_argv() {
     };
     let (argv, _) = launch_with(fx.var(), &request).unwrap();
     assert_eq!(
-        argv[4..8],
+        argv[3..7],
         ["-c", "model=gpt-5", "-c", "model_reasoning_effort=high"]
     );
     let (bare, _) = launch_with(fx.var(), &fx.request()).unwrap();
@@ -337,7 +352,7 @@ fn ca2_mcp_on_adds_the_roundup_overrides_and_off_adds_none() {
     };
     let (argv, _) = launch_with(fx.var(), &on).unwrap();
     assert_eq!(
-        argv[4..10],
+        argv[3..9],
         [
             "-c".to_owned(),
             format!("mcp_servers.roundup.command={:?}", fx.rup.to_string_lossy()),
@@ -705,4 +720,50 @@ fn scw3_the_codex_tool_hooks_name_the_files_a_call_wrote_and_the_ends_of_a_shell
     let mut before = recorded[0].clone();
     before["hook_event_name"] = "PreToolUse".into();
     assert_eq!(writes(&before), Default::default());
+}
+
+fn offered(config: Option<&str>) -> Vec<(String, String)> {
+    let home = tempfile::tempdir().unwrap();
+    if let Some(text) = config {
+        std::fs::write(home.path().join("config.toml"), text).unwrap();
+    }
+    let dir = home.path().to_owned();
+    super::models::models_with(move |name| (name == "CODEX_HOME").then(|| dir.clone().into()))
+}
+
+fn ids(models: &[(String, String)]) -> Vec<&str> {
+    models.iter().map(|(id, _)| id.as_str()).collect()
+}
+
+#[test]
+fn ca7_the_configured_model_is_offered_first() {
+    let models = offered(Some(
+        "model = \"gpt-6-astra\"\n[profiles.x]\nmodel = \"other\"\n",
+    ));
+    assert_eq!(ids(&models), ["gpt-6-astra", "gpt-5-codex", "gpt-5"]);
+    assert_eq!(models[0].1, "gpt-6-astra");
+}
+
+#[test]
+fn ca7_a_missing_or_malformed_config_leaves_the_builtin_list() {
+    for config in [
+        None,
+        Some("model = "),
+        Some("model = 5\n"),
+        Some("approval_policy = \"never\"\n"),
+    ] {
+        assert_eq!(
+            ids(&offered(config)),
+            ["gpt-5-codex", "gpt-5"],
+            "{config:?}"
+        );
+    }
+}
+
+#[test]
+fn ca7_a_configured_builtin_id_is_listed_once() {
+    assert_eq!(
+        ids(&offered(Some("model = \"gpt-5\"\n"))),
+        ["gpt-5", "gpt-5-codex"]
+    );
 }
