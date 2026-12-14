@@ -7,12 +7,10 @@
 
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use agents::claude_code::Launcher;
 use serde_json::json;
-use tokio::sync::Notify;
 
 struct Fixture {
     _dir: tempfile::TempDir,
@@ -84,69 +82,6 @@ impl Fixture {
         overview.as_object_mut().unwrap().remove("read_at");
         overview
     }
-}
-
-async fn kept(f: &Fixture, n: usize) -> Arc<Notify> {
-    let moved = Arc::new(Notify::new());
-    let announce = Arc::clone(&moved);
-    f.launcher
-        .keep_overview(&f.cwd, &id(n), move || announce.notify_one());
-    tokio::time::timeout(Duration::from_secs(5), moved.notified())
-        .await
-        .expect("the first read is announced");
-    moved
-}
-
-async fn announced(moved: &Notify) {
-    tokio::time::timeout(Duration::from_secs(5), moved.notified())
-        .await
-        .expect("the change is announced");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn tr8929a_a_signal_reads_only_bytes_after_the_stored_offset() {
-    let f = fixture();
-    f.write(1, &reply(10, "one"));
-    let moved = kept(&f, 1).await;
-    let before = f.launcher.overview_bytes_parsed();
-    let next = reply(2000, "two");
-    f.append(1, &next);
-    announced(&moved).await;
-    assert_eq!(
-        f.launcher.overview_bytes_parsed() - before,
-        next.len() as u64
-    );
-    assert_eq!(f.launcher.cached_overview(&id(1)).unwrap().used, Some(2000));
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn tr8929a_a_replaced_transcript_is_read_whole_once() {
-    let f = fixture();
-    f.write(1, &format!("{}{}", reply(10, "one"), reply(20, "two")));
-    let moved = kept(&f, 1).await;
-    let before = f.launcher.overview_bytes_parsed();
-    let replacement = reply(5, "new");
-    f.write(1, &replacement);
-    announced(&moved).await;
-    assert_eq!(
-        f.launcher.overview_bytes_parsed() - before,
-        replacement.len() as u64
-    );
-}
-
-#[tokio::test(flavor = "current_thread")]
-async fn tr8929b_ten_idle_agents_read_zero_bytes_in_ten_minutes() {
-    let f = fixture();
-    for n in 0..10 {
-        f.write(n, &reply(10, "idle"));
-    }
-    for n in 0..10 {
-        kept(&f, n).await;
-    }
-    let before = f.launcher.overview_bytes_parsed();
-    tokio::time::pause();
-    tokio::time::sleep(Duration::from_secs(600)).await;
-    assert_eq!(f.launcher.overview_bytes_parsed(), before);
 }
 
 #[test]
@@ -236,13 +171,19 @@ fn fixture_over(f: &Fixture) -> Fixture {
 fn tr8929e_a_copy_carries_the_time_of_its_read() {
     let f = fixture();
     f.write(1, &reply(10, "```sh\nls\n```"));
-    assert_eq!(f.launcher.overview_read_at(&id(1)), None);
     let started = SystemTime::now();
     f.overview(1);
     f.launcher.printed_commands_at(&f.path(1)).unwrap();
-    let overview = f.launcher.overview_read_at(&id(1)).unwrap();
+    let overview = SystemTime::UNIX_EPOCH
+        + Duration::from_secs(
+            f.launcher
+                .read_overview(&f.cwd, &id(1))
+                .unwrap()
+                .read_at
+                .unwrap(),
+        );
     let printed = f.launcher.printed_read_at(&f.path(1)).unwrap();
-    assert!(overview >= started && printed >= started);
+    assert!(overview + Duration::from_secs(1) >= started && printed >= started);
 
     let secs = |at: SystemTime| at.duration_since(SystemTime::UNIX_EPOCH).unwrap().as_secs();
     let sent = f.launcher.read_overview(&f.cwd, &id(1)).unwrap();
@@ -255,21 +196,8 @@ fn tr8929e_a_copy_carries_the_time_of_its_read() {
     assert_eq!(told, Some(secs(printed)));
 }
 
-#[tokio::test(flavor = "current_thread")]
-async fn tr8929b_no_transcript_timer_is_armed_when_idle() {
-    let f = fixture();
-    for n in 0..10 {
-        f.write(n, &reply(10, "idle"));
-    }
-    for n in 0..10 {
-        kept(&f, n).await;
-    }
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(601)).await;
-    assert_eq!(
-        tokio::runtime::Handle::current()
-            .metrics()
-            .num_alive_tasks(),
-        0
-    );
+#[test]
+fn dc9841a_overview_cache_is_deleted() {
+    let source = include_str!("../src/claude_code/overview_cache.rs");
+    assert!(!source.contains("cached_overview") && !source.contains("Arc<Mutex<Entry>>"));
 }

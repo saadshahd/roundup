@@ -98,7 +98,7 @@ pub struct Launcher {
     /// B2706: the permission mode each Agent's latest normal Attempt runs in, for its notes.
     pub(super) modes: Arc<Mutex<std::collections::HashMap<String, super::models::LaunchMode>>>,
     /// RO1: what each saved conversation's overview was read to, shared by every clone.
-    pub(super) overviews: Arc<super::overview_cache::OverviewCache>,
+    pub(super) overviews: Arc<super::overview_cache::Reads>,
     /// RWM1c: what each conversation record's last printed-commands read found.
     pub(super) printed: Arc<super::printed::PrintedCache>,
     /// HU72: where the Daemon binds the skills of the Extensions that are on, shared by every clone.
