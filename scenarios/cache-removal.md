@@ -21,7 +21,7 @@ A cache hides a slow read or a rebuild. Each row names why the uncached path is 
 
 **DC9841a no overview cache.** Given a Door's transcript, when the file watcher reports it changed, then the Door's own row takes the new parse state from the appended bytes alone, and the Rail view and the conversation read that row's field; `cached_overview` and its string-keyed `Arc<Mutex<Entry>>` map are gone (`dc9841a_a_changed_transcript_updates_the_door_row_and_the_rail_reads_it`, `dc9841a_overview_cache_is_deleted` asserting the symbol is absent).
 
-**DC9841b no identity probe map.** Given a Terminal spawn, then the Ghostty version comes from the spawn handshake, `terminal.run` sends no separate probe, and `Shared` holds no version map (`dc9841b_terminal_run_learns_the_version_from_the_spawn_handshake`).
+**DC9841b no identity probe map.** Given a Terminal spawn, then `terminal.run` sends no separate probe, carries `TERM_PROGRAM=ghostty` and the marker `(roundup)` in `TERM_PROGRAM_VERSION`, and `Shared` holds no version map; herdr-core's `hello` and `terminal.run` reply name no Ghostty version, so the version is the core's own (`dc9841b_terminal_run_names_ghostty_marked_roundup_with_no_probe`).
 
 **DC9841c no lens memo map.** Given a changed file list, when `files()` changes, then each lens's grouping is derived from the change itself, not looked up in a rebuilt per-lens map (`dc9841c_a_files_change_regroups_without_a_lens_memo_map`).
 

@@ -79,7 +79,7 @@ async fn u5984h_the_terminal_names_ghostty_marked_roundup_once() {
         .unwrap();
     assert_eq!(
         typed_back(&mut spawned).await,
-        hex("\x1bP>|ghostty 1.3.2-dev (roundup)\x1b\\\x1b[?62;22c")
+        hex("\x1bP>|ghostty (roundup)\x1b\\\x1b[?62;22c")
     );
 }
 
@@ -193,7 +193,7 @@ async fn u7029c_a_reattach_after_a_restart_gives_the_core_a_zero_cell() {
         .lines()
         .filter_map(|line| serde_json::from_str(line).ok())
         .collect();
-    assert_eq!(displays.len(), 3, "{displays:?}");
+    assert_eq!(displays.len(), 2, "{displays:?}");
     for display in displays {
         assert_eq!(display["cell"], serde_json::json!([0, 0]));
     }
@@ -218,7 +218,7 @@ async fn u6144b_a_terminal_claims_only_this_emulator() {
     let printed = drain(&mut spawned.output).await;
     assert!(
         printed.contains(
-            "term=xterm-256color program=ghostty version=1.3.2-dev (roundup) kitty=none images=none"
+            "term=xterm-256color program=ghostty version=(roundup) kitty=none images=none"
         ),
         "{printed:?}"
     );

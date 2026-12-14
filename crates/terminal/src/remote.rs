@@ -285,7 +285,6 @@ mod tests {
     async fn mc14_gap_filled_from_history_without_duplicate_lines() {
         let dir = tempfile::tempdir().unwrap();
         let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        crate::identity::skip_probe(&terminals.shared, "box");
         terminals.remotes = Arc::new(Remotes::with(fake_ssh(vec![
             Script {
                 frames: vec![ticks(1..=10)],
@@ -319,7 +318,6 @@ mod tests {
     async fn mc33_load_counts_live_terminals_and_marks_the_silent_machine() {
         let dir = tempfile::tempdir().unwrap();
         let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        crate::identity::skip_probe(&terminals.shared, "up");
         let up = fake_ssh(vec![
             Script {
                 frames: vec![],
@@ -456,7 +454,6 @@ mod tests {
     async fn mc35_machine_loss_raises_no_alert() {
         let dir = tempfile::tempdir().unwrap();
         let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        crate::identity::skip_probe(&terminals.shared, "box");
         terminals.remotes = Arc::new(Remotes::with(fake_ssh(vec![Script {
             frames: vec![ticks(1..=3)],
             close: None,
