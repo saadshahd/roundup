@@ -75,6 +75,7 @@ pub(crate) fn fold(records: &[Arc<Record>], previous: Option<&Status>, now: i64)
         label: label(winner),
         since,
         finished: "0".to_owned(),
+        waiting: None,
     })
 }
 

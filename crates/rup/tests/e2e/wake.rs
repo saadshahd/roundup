@@ -535,6 +535,7 @@ pub(super) fn finished_event(id: &str, kind: contracts::Kind) -> String {
                 label: "finished".into(),
                 since: 0,
                 finished: "0".into(),
+                waiting: None,
             },
         })),
     })

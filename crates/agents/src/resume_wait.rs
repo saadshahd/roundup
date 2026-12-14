@@ -194,6 +194,7 @@ pub(super) fn resuming(status: &Status, resume: Option<&Resume>) -> Status {
             label: (*cause).to_owned(),
             since: status.since,
             finished: status.finished.clone(),
+            waiting: None,
         },
         _ => status.clone(),
     }
@@ -228,6 +229,7 @@ mod tests {
             label: label.into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }
     }
 

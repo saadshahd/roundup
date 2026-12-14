@@ -841,6 +841,7 @@ mod tests {
                     label: String::new(),
                     since: 0,
                     finished: "0".into(),
+                    waiting: None,
                 });
                 nodes.push(node);
             }

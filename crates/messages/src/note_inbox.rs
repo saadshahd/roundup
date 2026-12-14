@@ -371,6 +371,7 @@ mod ay9_tests {
             label: "idle".into(),
             since: 100_000,
             finished: "1".into(),
+            waiting: None,
         });
         lock(&rail.nodes)[0].door_mut().unwrap().status_revision =
             Some(contracts::agent::Ordinal::parse("2").unwrap());
@@ -391,6 +392,7 @@ mod ay9_tests {
             label: "stopped".into(),
             since: 100_001,
             finished: "1".into(),
+            waiting: None,
         });
         let err = messages
             .send(

@@ -866,6 +866,7 @@ mod b56_tests {
             label: "idle".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }
     }
 

@@ -113,6 +113,7 @@ async fn b1_a_door_can_receive() {
             label: "status".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }),
     );
     let h = Harness::new(dir.path(), vec![meta]);

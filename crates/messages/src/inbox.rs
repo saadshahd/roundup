@@ -457,6 +457,7 @@ pub(crate) mod tests {
                 label: String::new(),
                 since: 0,
                 finished: "0".into(),
+                waiting: None,
             }),
         );
         if let Some(door) = node.door_mut() {

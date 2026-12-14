@@ -16,6 +16,7 @@ fn status(kind: Kind) -> Status {
         label: format!("{kind:?}"),
         since: 0,
         finished: "0".into(),
+        waiting: None,
     }
 }
 

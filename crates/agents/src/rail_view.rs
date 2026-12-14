@@ -15,6 +15,7 @@ pub(super) fn waiting_on(status: &Status, wait: Option<u32>) -> Status {
             label: format!("waits on #{blocker}"),
             since: status.since,
             finished: status.finished.clone(),
+            waiting: None,
         },
         _ => status.clone(),
     }
@@ -368,6 +369,7 @@ impl Shared {
                 label: "starting".into(),
                 since: *since,
                 finished: finished.to_string(),
+                waiting: None,
             }),
             Some(Slot::ResumeCleanup {
                 terminal_id,
@@ -380,6 +382,7 @@ impl Shared {
                     label: resume_cleanup_label(*pending).into(),
                     since: self.rail_view.opened,
                     finished: finished.to_string(),
+                    waiting: None,
                 })
             }
             None | Some(Slot::Closing | Slot::Gone) => None,
@@ -389,6 +392,7 @@ impl Shared {
             label: TERMINAL_GONE.into(),
             since: self.rail_view.opened,
             finished: finished.to_string(),
+            waiting: None,
         }));
         if let Some(status) = self
             .rail_view
