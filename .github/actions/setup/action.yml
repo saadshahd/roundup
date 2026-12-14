@@ -188,9 +188,10 @@ runs:
           packages/lint/node_modules
           apps/*/node_modules
           apps/site/node_modules
+          extensions/*/node_modules
           packages/sidecar/node_modules
           loop/agent-runners/node_modules
-        key: node-modules-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'package.json', 'packages/lint/package.json', 'apps/*/package.json', 'apps/site/package.json', 'packages/sidecar/package.json', 'loop/agent-runners/package.json', '.npmrc') }}
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'package.json', 'packages/lint/package.json', 'apps/*/package.json', 'apps/site/package.json', 'extensions/*/package.json', 'packages/sidecar/package.json', 'loop/agent-runners/package.json', '.npmrc') }}
     - if: runner.environment != 'self-hosted' && inputs.node != 'false' && steps.node-modules.outputs.cache-hit == 'true'
       uses: actions/setup-node@v5
       with:
@@ -284,6 +285,7 @@ runs:
           packages/lint/node_modules
           apps/*/node_modules
           apps/site/node_modules
+          extensions/*/node_modules
           packages/sidecar/node_modules
           loop/agent-runners/node_modules
         key: ${{ steps.node-modules.outputs.cache-primary-key }}
