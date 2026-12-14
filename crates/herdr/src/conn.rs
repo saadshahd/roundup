@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use slab::Slab;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use tokio::process::{Child, Command};
 use tokio::sync::{mpsc, oneshot};
@@ -28,51 +29,38 @@ const SLOT_MASK: u64 = (1 << SLOT_BITS) - 1;
 struct Call {
     id: u64,
     reply: oneshot::Sender<Value>,
-    /// Attach calls: the reader opens the reply's channel for the sender before any later frame.
     claim: Option<mpsc::Sender<Ev>>,
 }
 
-/// Waiting calls by slot; the id's low bits are its slot. `closed` is set once the reader has cleared them.
 #[derive(Default)]
 struct Waiting {
     closed: bool,
-    slots: Vec<Option<Call>>,
-    free: Vec<usize>,
+    slots: Slab<Call>,
 }
 
 impl Waiting {
-    fn vacant(&mut self) -> usize {
-        while let Some(at) = self.free.pop() {
-            if self.slots.get(at).is_some_and(Option::is_none) {
-                return at;
-            }
-        }
-        self.slots.len()
-    }
-
-    fn put(&mut self, id: u64, call: Call) {
-        let at = (id & SLOT_MASK) as usize;
-        if self.slots.len() <= at {
-            self.slots.resize_with(at + 1, || None);
-        }
-        if let Some(cell) = self.slots.get_mut(at) {
-            *cell = Some(call);
-        }
+    fn enlist(
+        &mut self,
+        counter: u64,
+        reply: oneshot::Sender<Value>,
+        claim: Option<mpsc::Sender<Ev>>,
+    ) -> u64 {
+        let entry = self.slots.vacant_entry();
+        let id = (counter << SLOT_BITS) | entry.key() as u64;
+        entry.insert(Call { id, reply, claim });
+        id
     }
 
     fn take(&mut self, id: u64) -> Option<Call> {
         let at = (id & SLOT_MASK) as usize;
-        let cell = self.slots.get_mut(at)?;
-        if cell.as_ref()?.id != id {
+        if self.slots.get(at)?.id != id {
             return None;
         }
-        self.free.push(at);
-        cell.take()
+        self.slots.try_remove(at)
     }
 
     fn clear(&mut self) {
         self.slots.clear();
-        self.free.clear();
     }
 }
 
@@ -356,23 +344,9 @@ impl Conn {
         self.events.take()
     }
 
-    /// Wait for the answer to `id`; `Closed` once the reader has cleared `pending`.
     #[cfg(test)]
-    pub(crate) fn register(&self, id: u64) -> Result<oneshot::Receiver<Value>> {
-        let (reply, rx) = oneshot::channel();
-        let mut w = locked(&self.pending);
-        if w.closed {
-            return Err(Error::Closed);
-        }
-        w.put(
-            id,
-            Call {
-                id,
-                reply,
-                claim: None,
-            },
-        );
-        Ok(rx)
+    pub(crate) fn register(&self) -> Result<oneshot::Receiver<Value>> {
+        self.enlist(None).map(|(_, rx)| rx)
     }
 
     fn enlist(&self, claim: Option<mpsc::Sender<Ev>>) -> Result<(u64, oneshot::Receiver<Value>)> {
@@ -381,8 +355,7 @@ impl Conn {
         if w.closed {
             return Err(Error::Closed);
         }
-        let id = (self.next.fetch_add(1, Ordering::SeqCst) << SLOT_BITS) | w.vacant() as u64;
-        w.put(id, Call { id, reply, claim });
+        let id = w.enlist(self.next.fetch_add(1, Ordering::SeqCst), reply, claim);
         Ok((id, rx))
     }
 

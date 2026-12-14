@@ -2147,6 +2147,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "slab",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
