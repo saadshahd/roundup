@@ -40,9 +40,9 @@ export const WaitingCard = (props: { selected: RailNode | null }) => {
               <span class="waiting-card-age">{age(card().since, now())}</span>
               <IconButton class="waiting-card-collapse" aria-label={copy.collapseCard} onClick={() => setFolded(card().wait)}><Icon name="minus" /></IconButton>
             </header>
-            <Show when={card().ask}><p class="waiting-card-ask">{card().ask}</p></Show>
-            <Show when={card().keys}><p class="waiting-card-keys">{card().keys}</p></Show>
-            <Show when={card().was}><p class="waiting-card-was">{copy.was(card().was)}</p></Show>
+            <Show when={card().ask}><p class="waiting-card-ask" dir="auto">{card().ask}</p></Show>
+            <Show when={card().keys}><p class="waiting-card-keys" dir="auto">{card().keys}</p></Show>
+            <Show when={card().was}><p class="waiting-card-was" dir="auto">{copy.was(card().was)}</p></Show>
           </section>
         </Show>
       )}

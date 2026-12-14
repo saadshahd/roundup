@@ -5,6 +5,7 @@
   inset-inline-end: var(--space-2);
   z-index: var(--layer-popover);
   max-inline-size: min(24rem, 60%);
+  box-sizing: border-box;
   max-block-size: 25%;
   overflow: hidden;
   background: var(--surface);
@@ -12,7 +13,8 @@
 }
 
 .waiting-card {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--space-1);
   padding: var(--space-2);
 }
@@ -54,6 +56,11 @@
 
 .waiting-card-was {
   color: var(--grey);
+  min-block-size: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.waiting-card-keys {
+  color: var(--grey);
 }
