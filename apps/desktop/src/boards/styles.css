@@ -1,0 +1,109 @@
+.board-centre {
+  position: absolute;
+  inset: 0 var(--fill-reserve) var(--rail-actions-height) var(--fill-rail);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  background-color: var(--ground);
+  color: var(--text);
+  font-family: var(--font-ui);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-base) var(--easing-out);
+}
+
+.board-centre[data-open="true"] {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.board-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.board-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--space-7);
+  padding-inline: var(--space-4);
+  border-bottom: var(--hairline-width) solid var(--hairline);
+}
+
+.board-name {
+  font-size: var(--text-row);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.board-workstream {
+  font-size: var(--text-small);
+  color: var(--grey);
+}
+
+.board-actors {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.board-actor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-small);
+  color: var(--grey);
+}
+
+.board-dot {
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.board-actor[data-actor="you"] .board-dot {
+  background: var(--text);
+}
+
+.board-status {
+  margin-inline-start: auto;
+  font-size: var(--text-small);
+  color: var(--grey);
+  white-space: nowrap;
+}
+
+.board-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.board-body .excalidraw,
+.board-body .excalidraw.theme--dark {
+  --color-surface-lowest: var(--ground);
+  --color-surface-low: var(--sunken);
+  --color-primary: var(--accent);
+  --island-bg-color: var(--ground);
+  --default-border-color: var(--hairline);
+  --color-on-surface: var(--text);
+  --font-family: var(--font-ui);
+}
+
+.board-body .excalidraw.theme--dark {
+  --color-surface-mid: var(--ground);
+  --color-surface-high: var(--surface);
+  --overlay-bg-color: var(--scrim);
+  --scrollbar-thumb: var(--grey);
+  --scrollbar-thumb-hover: var(--text);
+}
