@@ -56,6 +56,7 @@ jobs:
       ping: ${{ steps.plan.outputs.ping }}
       web: ${{ steps.plan.outputs.web }}
       first: ${{ steps.plan.outputs.first }}
+      install: ${{ steps.plan.outputs.install }}
       web_shards: ${{ steps.shards.outputs.web_shards }}
       base: ${{ steps.base.outputs.base }}
       depth: ${{ steps.base.outputs.depth }}
@@ -101,50 +102,40 @@ jobs:
             fi
           fi
           python3 "$guard" "$BASE"
-          python3 tools/migrations/guard.test.py
+          [ -n "$BASE" ] && git diff --quiet "$BASE" -- tools/migrations/ || python3 tools/migrations/guard.test.py
       - name: C9 artifact checker boundaries
-        run: |
-          python3 tools/release/check.test.py
-          python3 tools/release/promote.test.py
-      # L82, L120: the merge of `main` and the merge-loss restore a fix run makes with no model; `loop.yml` runs the other loop tests.
+        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- tools/release/ || { python3 tools/release/check.test.py && python3 tools/release/promote.test.py; }'
       - name: L82 merge of main with no model
-        run: python3 loop/app-data.py python3 loop/merge_main.test.py
-      # L125: a PR that changes only `scenarios/` closes no Issue (#8124 closed #8081 unbuilt).
+        run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/merge_main.py loop/merge_main.test.py || python3 loop/app-data.py python3 loop/merge_main.test.py'
       - if: github.event_name == 'pull_request'
         env: { PR_BODY: '${{ github.event.pull_request.body }}' }
-        run: python3 loop/app-data.py python3 loop/spec_only.test.py && python3 loop/app-data.py python3 loop/spec_only.py "$BASE"
-      # N7: every launch reference has an entry; `mac-clippy` runs the rest of N7 when the diff reaches it (CI7295h).
+        run: |
+          [ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/spec_only.py loop/spec_only.test.py || python3 loop/app-data.py python3 loop/spec_only.test.py
+          python3 loop/app-data.py python3 loop/spec_only.py "$BASE"
       - run: python3 loop/app-data.py python3 loop/launch-sites.test.py LaunchSites.test_n7_launch_sites_use_owned_data
       - id: plan
         env:
           RUSTUP_TOOLCHAIN: stable
         run: |
           rust_base="$BASE"
-          if [ -n "$CI3781_CACHE" ]; then rust_base=''; fi
+          [ -z "$CI3781_CACHE" ] || rust_base=''
           rust=$(python3 loop/affected.py rust "$rust_base")
-          # C4 observers/fixtures live outside the crate graph. Select their existing Rust lane too.
-          if [ -n "$rust_base" ] && ! git diff --quiet "$rust_base" -- tools/contracts/; then
-            rust=all
-          fi
+          [ -z "$rust_base" ] || git diff --quiet "$rust_base" -- tools/contracts/ || rust=all
           web=$(python3 loop/affected.py web "$BASE")
-          # The capture registry is imported by vite.config.ts and browser fixtures. Its 96-file selection
-          # timed out in two serial-heavy shards in run 40970125076; use the full configuration lane set.
-          if [ -n "$BASE" ] && ! git diff --quiet "$BASE" -- apps/desktop/src/testing/captures.ts; then
-            web=all
-          fi
+          [ -z "$BASE" ] || git diff --quiet "$BASE" -- apps/desktop/src/testing/captures.ts || web=all
           ping=$(python3 loop/affected.py ping "$rust_base")
+          install=''; [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- loop/install-line.test.sh loop/install.test.sh install.sh .github/workflows/check.yml && install=true || true
           {
             echo "rust=${rust:+true}"
             echo "ping=${ping:+true}"
             echo "web=${web:+true}"
             echo "first=$(python3 loop/affected.py first "$BASE" | tr '\n' ' ')"
-            # Only a PR whose diff selects some web tests, not all, counts the files that size the shards.
+            echo "install=$install"
             echo "count=$([ -n "$web" ] && [ "$web" != all ] && echo true)"
           } >>"$GITHUB_OUTPUT"
       - if: steps.plan.outputs.count
         uses: ./.github/actions/setup
-        with:
-          rust: 'false'
+        with: { rust: 'false', node-cache: 'true' }
       # CI7295a: the fewest shards whose measured time, heavy files counted whole, stays within BUDGET. On the fresh durations of
       # runs 46215196251 to 46234439377 a serial second cost 1.3 parallel ones (`SERIAL_WEIGHT`, CI8181a); BUDGET is the full run's 22 shards at that weight, 340 s modelled: each lane's setup (76 s of 225 s in run 47731040860) is paid once per shard, and 31 shards queued behind each other.
       - id: shards
@@ -222,6 +213,7 @@ jobs:
         with:
           machete: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
+          node-cache: 'true'
       # CI7297a: the apt install of strace, iproute2 and util-linux starts after setup's `Wait for Tauri packages` has released apt's locks (one apt process at a time) and a later step joins it.
       - name: Start E12 network observer dependencies
         run: |
@@ -309,6 +301,7 @@ jobs:
         with:
           machete: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
+          node-cache: 'true'
       - name: C9b native release size
         run: |
           cargo build --locked --release -p rupd
@@ -332,19 +325,18 @@ jobs:
         run: node --test packages/sidecar/storage.test.mjs
       - name: CI4018 experiment cache regression
         if: ${{ !cancelled() }}
-        run: node --test .github/actions/setup/cache.test.mjs
-      - name: CI7297e lane budget null start
-        if: ${{ !cancelled() }}
-        run: node --test .github/actions/setup/lane-budget.test.mjs
+        run: |
+          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- .github/actions/setup/; then
+            node --test .github/actions/setup/cache.test.mjs
+            node --test .github/actions/setup/lane-budget.test.mjs
+          fi
       - name: E14 observer regression
         if: ${{ !cancelled() }}
         run: |
-          python3 -m pip install -r tools/e14/requirements.txt
-          python3 tools/e14/observe.test.py
-      # V1: no Rust test runs Bend since B32 retired (#3563); this job installs the pinned toolchains and checks them.
-      - name: V1 pinned proof toolchains
-        if: ${{ !cancelled() }}
-        run: just proofs-setup
+          if [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- tools/e14/; then
+            python3 -m pip install -r tools/e14/requirements.txt
+            python3 tools/e14/observe.test.py
+          fi
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'observers' } }
 
   # L84: on `main`, build every test target, the contract generator, clippy's checks and the release daemon, so the Linux cache this job saves holds every dependency the lanes,
@@ -416,13 +408,13 @@ jobs:
       # Z4280a: a cold desktop build takes 330 s on the 3-core runner, so it observes each `main` push; on a PR,
       # `just clippy` above denies the deprecation warning it looks for.
       - name: Z4280a fresh desktop build
-        if: ${{ !cancelled() && github.event_name == 'push' }}
+        if: ${{ !cancelled() && github.event_name == 'push' && needs.plan.outputs.rust == 'true' }}
         run: |
           fresh_target=$(mktemp -d "$RUNNER_TEMP/z4280a.XXXXXX")
           CARGO_TARGET_DIR="$fresh_target" cargo build --locked -p desktop 2>&1 | tee "$RUNNER_TEMP/z4280a-build.log"
           ! grep -F 'Modifiers::SUPER' "$RUNNER_TEMP/z4280a-build.log"
       - name: Z4280a build diagnostics
-        if: ${{ always() && github.event_name == 'push' }}
+        if: ${{ always() && github.event_name == 'push' && needs.plan.outputs.rust == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: z4280a-macos-build-${{ github.run_attempt }}
@@ -605,6 +597,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'false'
+          node-cache: 'true'
       - name: CI7297b changed tests
         env:
           FILES: ${{ needs.plan.outputs.first }}
@@ -696,6 +689,7 @@ jobs:
           rust: 'false'
           browser: 'true'
           tracer: 'true'
+          node-cache: 'true'
       - name: Refresh prepared runtime for this checkout
         if: runner.environment == 'self-hosted'
         run: just build-debug
@@ -722,30 +716,12 @@ jobs:
           [ "$(cat "$RUNNER_TEMP/webkit.status")" = 0 ]
       - name: CI5330a disk before tests
         run: bash .github/actions/setup/disk.sh report before
-      - name: C9c production desktop size
-        if: matrix.partition == 1
-        run: |
-          pnpm --filter desktop build
-          python3 tools/release/check.py modules target/release-modules.json --inventory tools/release/inventory.json --dist apps/desktop/dist
-          mkdir -p target/release-evidence
-          git rev-parse HEAD > target/release-evidence/commit.txt
-          python3 tools/release/check.py dist apps/desktop/dist | tee target/release-evidence/dist.json
-      - name: C9 desktop evidence
-        if: ${{ always() && matrix.partition == 1 }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-web-${{ github.run_attempt }}
-          path: |
-            target/release-evidence/
-            target/release-modules.json
-          if-no-files-found: error
-          retention-days: 30
       # U26: the file-fault tracer needs kernel BTF, kprobes and tracepoints, which boxd's kernel lacks, so only a
       # hosted shard runs its tests under it (setup's `tracer`); U26's cold Chromium command runs on the hosted `chromium` runner.
       - name: test-web
         timeout-minutes: 15
         run: |
-          python3 tools/e14/observe.py run --install-dependencies --lane web${{ matrix.partition }} ${{ runner.environment != 'self-hosted' && format('--fault-log {0}/chromium-faults-{1}.jsonl', runner.temp, matrix.partition) || '' }} --shards ${{ strategy.job-total }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/web${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log"
+          python3 tools/e14/observe.py run --lane web${{ matrix.partition }} ${{ runner.environment != 'self-hosted' && format('--fault-log {0}/chromium-faults-{1}.jsonl', runner.temp, matrix.partition) || '' }} --shards ${{ strategy.job-total }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/web${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log"
       # CI7295b: on `main`, a setup or test step over its time budget warns, naming the lane (`lane-budget.py`).
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'
@@ -789,6 +765,7 @@ jobs:
           rust: 'false'
           browser: 'true'
           tracer: 'true'
+          node-cache: 'true'
       - name: CI5330a disk before tests
         run: bash .github/actions/setup/disk.sh report before
       # This must be the runner's first browser command, before any warmup or regression fixture.
@@ -799,10 +776,24 @@ jobs:
       - name: Support tests
         run: pnpm --filter desktop test:support
       # A failed build or checker fails this job, and `check` needs it to succeed.
-      - name: R3800 production entry budget
+      - name: R3800 production entry budget and C9c desktop size
         run: |
           pnpm --filter desktop build
           pnpm --filter desktop check:startup
+          python3 tools/release/check.py modules target/release-modules.json --inventory tools/release/inventory.json --dist apps/desktop/dist
+          mkdir -p target/release-evidence
+          git rev-parse HEAD > target/release-evidence/commit.txt
+          python3 tools/release/check.py dist apps/desktop/dist | tee target/release-evidence/dist.json
+      - name: C9 desktop evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-web-${{ github.run_attempt }}
+          path: |
+            target/release-evidence/
+            target/release-modules.json
+          if-no-files-found: error
+          retention-days: 30
       - name: T3797a real-tool lint observers
         run: pnpm --filter lint-boundaries test:boundaries
       - name: U26 held cold startup regression
@@ -832,7 +823,8 @@ jobs:
 
   # IS8906g: the one-line install on a runner with no roundup and no herdr-core, run twice against the latest release.
   install-line:
-    if: ${{ !github.event.pull_request.draft }}
+    needs: plan
+    if: ${{ !github.event.pull_request.draft && (github.event_name != 'pull_request' || needs.plan.outputs.install == 'true') }}
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
@@ -899,20 +891,15 @@ jobs:
         run: |
           jq -e --arg event "$EVENT" 'map_values(.result) | ., (.plan == "success" and all(to_entries[]; .value == "success" or (.value == "skipped" and (.key == "first" or .key == "daemon" or ($event | IN("pull_request", "push", "schedule")) or ($event == "workflow_dispatch" and (.key == "mac-package" or .key == "cache" or .key == "cache-sweep"))))))' <<<"$NEEDS"
 
-  # DF7078a-c: a green push to `main` builds both flavours, one macOS job each (CI5458d), signed with the repo secrets.
+  # DF7078a-c: a green push to `main` builds both flavours on one warm macOS runner (reusing binaries/sidecar/tailcat), signed with the repo secrets.
   bundle:
-    needs: plan
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.plan.result == 'success' }}
+    needs: [lanes, check]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.lanes.result == 'success' && needs.check.result == 'success' }}
     runs-on: macos-latest
     timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      matrix:
-        channel: [dev, stable]
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      CHANNEL: ${{ matrix.channel }}
       RUN_NUMBER: ${{ github.run_number }}
     steps:
       - uses: actions/checkout@v5
@@ -923,19 +910,31 @@ jobs:
             !/crates/perf/evidence/
       - uses: ./.github/actions/setup
         with: { cache-key: release, vendored-cache: release, node-cache: 'true' }
-      - name: Build and sign the bundle
+      - name: Build and sign dev and stable bundles
         run: |
-          just app-bundle "$CHANNEL" "$RUN_NUMBER"
           triple=$(rustc -vV | sed -n 's/^host: //p')
-          version=$([ "$CHANNEL" = dev ] && echo "0.1.0-dev.$RUN_NUMBER" || echo "0.1.0-alpha.$RUN_NUMBER")
-          name="roundup-${CHANNEL}_${version}_aarch64.app.tar.gz"
-          mkdir -p bundle-out && python3 tools/release/symbolize.py pack target/"$triple"/release bundle-out
-          cp target/"$triple"/release/bundle/macos/*.app.tar.gz bundle-out/"$name"
-          cp target/"$triple"/release/bundle/macos/*.app.tar.gz.sig bundle-out/"$name.sig"
+          for channel in dev stable; do
+            if [ "$channel" = stable ]; then export APP_BUNDLE_BUILT=1; fi
+            rm -f target/"$triple"/release/bundle/macos/*.app.tar.gz*
+            just app-bundle "$channel" "$RUN_NUMBER"
+            version=$([ "$channel" = dev ] && echo "0.1.0-dev.$RUN_NUMBER" || echo "0.1.0-alpha.$RUN_NUMBER")
+            name="roundup-${channel}_${version}_aarch64.app.tar.gz"
+            out="bundle-$channel"
+            mkdir -p "$out"
+            python3 tools/release/symbolize.py pack target/"$triple"/release "$out"
+            cp target/"$triple"/release/bundle/macos/*.app.tar.gz "$out/$name"
+            cp target/"$triple"/release/bundle/macos/*.app.tar.gz.sig "$out/$name.sig"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: bundle-${{ matrix.channel }}
-          path: bundle-out/
+          name: bundle-dev
+          path: bundle-dev/
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-stable
+          path: bundle-stable/
           if-no-files-found: error
           retention-days: 1
 

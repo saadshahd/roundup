@@ -6,7 +6,7 @@ run-name: Watch the loop
 # A red `pre` waits while `fix.yml`'s lint-fix PR for `main` (L82) is under two hours old, and closes it after.
 on:
   schedule:
-    - cron: '7,22,37,52 * * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -34,6 +34,8 @@ jobs:
       # A GITHUB_TOKEN workflow_dispatch starts a workflow, as build-issue.yml's `after` relies on.
       - name: Kick a build after 70 quiet minutes
         run: |
+          open=$(gh issue list --state open --label loop:work --limit 1 --json number --jq length)
+          [ "$open" -gt 0 ] || exit 0
           last=$(gh run list --workflow build.yml --limit 1 --json createdAt --jq '.[0].createdAt // empty')
           if [ -z "$last" ] || [ $(( $(date -u +%s) - $(date -u -d "$last" +%s) )) -gt 4200 ]; then
             gh workflow run build.yml --ref main

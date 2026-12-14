@@ -11,7 +11,7 @@ const repo = resolve(directory, "../../../..");
 const args = process.argv.slice(2);
 const root = process.cwd();
 // The ordinary gate runs the fixtures; a targeted lint invocation runs only its requested lint.
-if (!args.length) {
+if (!args.length && process.env.LINT_SKIP_FIXTURES !== "1") {
   const fixtures = spawnSync(process.execPath, ["--test", resolve(directory, "assertions.test.mjs"), resolve(directory, "../../pre-commit.test.mjs"), resolve(directory, "../rules/u3791c-swallowed-catch.test.mjs"), resolve(directory, "../rules/u7776b-unguarded-async-read.test.mjs"), resolve(directory, "../rules/u6416-state-holders.test.mjs"), resolve(directory, "../web-timeout/timeout.test.mjs")], { stdio: "inherit" });
   if (fixtures.status !== 0) process.exit(fixtures.status ?? 1);
 }

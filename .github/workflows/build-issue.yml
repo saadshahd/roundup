@@ -56,12 +56,6 @@ jobs:
           persist-credentials: false
       # The Builder switches this checkout to its branch; the end of the job runs main's copy.
       - run: cp -R loop "$RUNNER_TEMP/loop" && mkdir "$RUNNER_TEMP/.agents" && cp .agents/screen.md .agents/builder.md "$RUNNER_TEMP/.agents/"
-      - uses: ./.github/actions/setup
-        with:
-          browser: 'true'
-          builder: 'true'
-      - name: Stamp Builder commits
-        run: bash loop/author.sh "builder-$GITHUB_RUN_ID"
       # L34: the hour's closed-Issue cache `build.yml` saves, so this job's queue read fetches what changed, not every page.
       - uses: actions/cache/restore@v4
         with:
@@ -87,6 +81,15 @@ jobs:
           # The prompt goes to a file, not a step output: an env var holds under 128 KiB and a work Issue's body may not.
           GITHUB_OUTPUT="$RUNNER_TEMP/prompt.out" python3 loop/builder.py prompt <"$RUNNER_TEMP/task.md"
           echo 'due=true' >>"$GITHUB_OUTPUT"
+      - if: steps.task.outputs.due == 'true'
+        uses: ./.github/actions/setup
+        with:
+          browser: 'true'
+          builder: 'true'
+          node-cache: 'true'
+      - name: Stamp Builder commits
+        if: steps.task.outputs.due == 'true'
+        run: bash loop/author.sh "builder-$GITHUB_RUN_ID"
       # L23: Codex first, Claude Code when it did no work (Claude Code alone with `CLAUDE_API` set); `after` puts a non-empty `ask` to the user (`.agents/builder.md`, L79).
       - id: engine
         name: Run Claude Code, then Codex

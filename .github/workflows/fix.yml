@@ -233,14 +233,26 @@ jobs:
             .github/actions/setup
             loop
           persist-credentials: false
-      - uses: ./.loop-main/.github/actions/setup
-        with:
-          browser: 'true'
-          builder: 'true'
       - name: Stamp Builder commits
         run: |
           bash .loop-main/loop/author.sh "builder-$GITHUB_RUN_ID"
-          mv .loop-main "$RUNNER_TEMP/main"
+          cp -R .loop-main "$RUNNER_TEMP/main"
+      # L120: a `rules` failure only on `rules.sh merge-loss` is repaired by a script, which restores main's version of each
+      # file it lists, commits it and reruns `merge-loss`, which `keep` below pushes; the model never starts, no comment is
+      # posted and no attempt counts. A rerun that still fails restores the branch and the engine runs as for any rules failure.
+      - id: restore
+        if: needs.task.outputs.merge_loss == 'true'
+        run: |
+          restored=false
+          if python3 "$RUNNER_TEMP/main/loop/merge_main.py" restore; then restored=true; fi
+          echo "restored=$restored" >>"$GITHUB_OUTPUT"
+      - if: steps.restore.outputs.restored != 'true'
+        uses: ./.loop-main/.github/actions/setup
+        with:
+          browser: 'true'
+          builder: 'true'
+          node-cache: 'true'
+      - run: rm -rf .loop-main
       # L82: a merge git makes with no conflict, or whose every conflict is in generated files (`GENERATED` in
       # `loop/merge_main.py`), is committed by a script after `merge-loss` passes, which `keep` below pushes; the model never
       # starts. Any other conflict, a failed regenerate or a merge that keeps losing work leaves the branch as it was and the
@@ -252,15 +264,6 @@ jobs:
           resolved=false
           if python3 "$RUNNER_TEMP/main/loop/merge_main.py" merge; then resolved=true; fi
           echo "resolved=$resolved" >>"$GITHUB_OUTPUT"
-      # L120: a `rules` failure only on `rules.sh merge-loss` is repaired by a script, which restores main's version of each
-      # file it lists, commits it and reruns `merge-loss`, which `keep` below pushes; the model never starts, no comment is
-      # posted and no attempt counts. A rerun that still fails restores the branch and the engine runs as for any rules failure.
-      - id: restore
-        if: needs.task.outputs.merge_loss == 'true'
-        run: |
-          restored=false
-          if python3 "$RUNNER_TEMP/main/loop/merge_main.py" restore; then restored=true; fi
-          echo "restored=$restored" >>"$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v6
         with:
           name: prompt

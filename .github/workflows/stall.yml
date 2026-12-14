@@ -4,7 +4,7 @@ run-name: Look for a loop stall
 # L94: hourly, on its own, with no model. A stall opens or updates one work Issue; a merge closes it.
 on:
   schedule:
-    - cron: '41 * * * *'
+    - cron: '41 */3 * * *'
   workflow_dispatch:
 
 permissions:
