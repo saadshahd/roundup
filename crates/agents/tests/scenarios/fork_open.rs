@@ -115,6 +115,55 @@ async fn fop5978b_fork_turns_auto_off() {
     assert!(f.tree().await.iter().find(|n| n.id == ws).unwrap().auto());
 }
 
+fn copied_owner(folder: &Folder, name: &str) -> PathBuf {
+    let owners = folder.data.join("owners");
+    std::fs::create_dir_all(&owners).unwrap();
+    let record = owners.join(format!("{name}.json"));
+    std::fs::write(
+        &record,
+        json!({"socket": format!("/tmp/{name}.sock")}).to_string(),
+    )
+    .unwrap();
+    record
+}
+
+#[tokio::test]
+async fn fop10003g_first_open_clears_copied_owner_records() {
+    let folder = Folder::new();
+    let record = copied_owner(&folder, "live");
+    folder.mark_fork();
+
+    let f = folder.open();
+
+    assert!(!record.exists());
+    assert!(f.agents.retained_sockets().is_empty());
+}
+
+#[tokio::test]
+async fn fop10003g_later_opens_keep_the_forks_own_records() {
+    let folder = Folder::new();
+    copied_owner(&folder, "live");
+    folder.mark_fork();
+    drop(folder.open());
+    let own = copied_owner(&folder, "own");
+
+    let f = folder.open();
+
+    assert!(own.exists());
+    assert_eq!(f.agents.retained_sockets().len(), 1);
+}
+
+#[tokio::test]
+async fn fop10003g_live_folder_keeps_its_owner_records() {
+    let folder = Folder::new();
+    let record = copied_owner(&folder, "live");
+
+    let f = folder.open();
+
+    assert!(record.exists());
+    assert_eq!(f.agents.retained_sockets().len(), 1);
+}
+
 async fn resumed_argv(folder: &Folder) -> String {
     let f = std::sync::Arc::new(folder.open());
     let tree = f.tree().await;
