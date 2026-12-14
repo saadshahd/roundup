@@ -1,6 +1,17 @@
 use super::*;
 
 #[test]
+fn bd1_the_shim_offers_the_board_tools_and_no_presence() {
+    let names: Vec<String> = tools(false)
+        .into_iter()
+        .map(|offered| offered.tool.name.to_string())
+        .collect();
+    assert!(names.iter().any(|name| name == "board_read"), "{names:?}");
+    assert!(names.iter().any(|name| name == "board_edit"), "{names:?}");
+    assert!(!names.iter().any(|name| name.contains("presence")));
+}
+
+#[test]
 fn o9_the_brief_and_the_tool_description_name_order_and_prompt() {
     let description = agent_spawn()
         .tool

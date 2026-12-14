@@ -175,8 +175,7 @@ async fn pa14_the_first_start_removes_made_records_of_gone_pads_only_and_runs_on
     let dir = tempfile::tempdir().unwrap();
     let before = storage::migrations();
     let mut old = Connection::open(dir.path().join("project.db")).unwrap();
-    let last = before.len() - 1;
-    rusqlite_migration::Migrations::from_slice(&before[..last])
+    rusqlite_migration::Migrations::from_slice(&before[..108])
         .to_latest(&mut old)
         .unwrap();
     for name in ["gone", "here"] {

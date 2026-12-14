@@ -118,6 +118,11 @@ impl Daemon {
                 let rows = self.route(conn, method, params).await?;
                 return Ok(rpc::Reply::Value(in_home(rows, home)));
             }
+            Rule::Board => {
+                if params.field("home").as_str() != Some(home) {
+                    return Err(RpcError::not_found("the Workstream's Board"));
+                }
+            }
             Rule::Pad { revision } => {
                 let name = params.field("name").as_str().unwrap_or_default();
                 let pad = self
@@ -215,6 +220,7 @@ impl Daemon {
             | EventData::TodoRefRemoved(todo) => todo_in(todo.id),
             EventData::PadChanged(pad) | EventData::PadDeleted(pad) => pad_in(&pad.name),
             EventData::PadRenamed { name, .. } => pad_in(name),
+            EventData::BoardChanged { home: changed } => *changed == shared,
             EventData::RailChanged => true,
             _ => false,
         }
@@ -263,6 +269,7 @@ enum Rule {
     Todo { revision: bool },
     TodoCreate,
     Door,
+    Board,
 }
 
 const READ_PAD: Rule = Rule::Pad {
@@ -276,6 +283,8 @@ const WRITE_TODO: Rule = Rule::Todo { revision: true };
 
 static RULES: &[(&str, Rule)] = &[
     ("events.subscribe", Rule::Open),
+    ("board.edit", Rule::Board),
+    ("board.read", Rule::Board),
     ("message.send", Rule::Door),
     (
         "pad.append",

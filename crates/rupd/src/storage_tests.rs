@@ -320,6 +320,16 @@ async fn n16_all_stores_share_one_project_database() {
             .into_iter()
             .filter(|(name, _)| name != "settings"),
     );
+    resize_schema
+        .execute_batch(include_str!(
+            "../../storage/migrations/project/0096-board.sql"
+        ))
+        .unwrap();
+    expected.extend(
+        standalone::schema(&resize_schema)
+            .into_iter()
+            .filter(|(name, _)| name.starts_with("board_")),
+    );
     for name in [
         "deliverable_file_exclusive",
         "deliverable_blob_exclusive",
