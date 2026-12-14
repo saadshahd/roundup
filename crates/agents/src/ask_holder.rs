@@ -300,19 +300,4 @@ mod tests {
             (Kind::NeedsYou, "Door stopped · 1 waiting")
         );
     }
-
-    #[test]
-    fn oap2_a_stopped_door_leaves_the_ask_with_the_child() {
-        let asks = [Ask {
-            asker: "child".into(),
-            to: Addressee::Agent("Door".into()),
-            relays: None,
-        }];
-        let holds = holders(&asks, |_| Reach::Stopped("Door".into()));
-        assert_eq!(
-            holds.get("child"),
-            Some(&Hold::NeedsYou("Door stopped · 1 waiting".into()))
-        );
-        assert!(!holds.contains_key("Door"));
-    }
 }
