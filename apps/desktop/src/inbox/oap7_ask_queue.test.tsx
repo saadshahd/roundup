@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { agent, NOW, MINUTE } from "../testing/nodes";
 import { mountNavigation } from "../testing/navigationFixture";
 import { AskQueue } from "./AskQueue";
-import type { QueueProject } from "./askQueue";
+import type { QueueProject } from "./waitingAsks";
 
 afterEach(cleanup);
 

@@ -2,14 +2,14 @@ import { createSignal, For, Show } from "solid-js";
 import { Popover } from "../ui/Popover";
 import { KindGlyph } from "../ink/KindGlyph";
 import { copy } from "./copy";
-import { queueOf, waited, type QueueEntry, type QueueProject } from "./askQueue";
+import { queueOf, waited, type QueueEntry, type QueueProject } from "./waitingAsks";
 
 export const AskQueue = (props: { projects: readonly QueueProject[]; now: () => number; onOpen: (entry: QueueEntry) => void }) => {
   const entries = () => queueOf(props.projects);
   const [open, setOpen] = createSignal(false);
 
   return <Show when={entries().length > 0}>
-    <Popover.Root open={open()} onOpenChange={details => setOpen(details.open)} positioning={{ placement: "bottom-end" }}>
+    <Popover.Root open={open()} onOpenChange={details => setOpen(details.open)}>
       <Popover.Trigger data-button="quiet" class="ask-queue-count">{copy.askQueueCount(entries().length)}</Popover.Trigger>
       <Popover.Content aria-label={copy.askQueue} class="ask-queue">
         <ul class="inbox-list">
