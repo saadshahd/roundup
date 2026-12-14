@@ -80,7 +80,6 @@ pub fn marker(environ: &[OsString], sockets: &[OsString]) -> Mark {
     }
 }
 
-/// The `RUPD_SOCKET` in an environment of `KEY=value` entries.
 pub fn socket(environ: &[OsString]) -> Option<PathBuf> {
     value_of(environ, SOCKET).map(PathBuf::from)
 }

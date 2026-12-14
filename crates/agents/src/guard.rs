@@ -228,7 +228,6 @@ impl Live {
     }
 }
 
-/// M9949b: the `RUPD_SOCKET` process `pid` inherited, read from its own environment.
 pub fn inherited_socket(pid: u32) -> Option<PathBuf> {
     let pid = Pid::from_u32(pid);
     let mut system = System::new();

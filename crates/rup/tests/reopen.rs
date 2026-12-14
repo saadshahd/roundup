@@ -464,21 +464,32 @@ async fn m9949_a_gone_owner_still_closes_its_agent() {
 
 #[tokio::test]
 async fn m9949_a_report_over_the_old_socket_reaches_the_door() {
-    a_hook_over_the_first_socket_moves_the_rail(tempfile::tempdir().unwrap(), PERMISSION, false)
-        .await;
+    a_hook_over_the_first_socket_moves_the_rail(
+        tempfile::tempdir().unwrap(),
+        PERMISSION,
+        OwnerRecord::KeepsSocket,
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn m9949_a_forked_restart_keeps_a_live_child_hook_moving_its_state() {
-    a_hook_over_the_first_socket_moves_the_rail(forked(), PERMISSION, false).await;
+    a_hook_over_the_first_socket_moves_the_rail(forked(), PERMISSION, OwnerRecord::KeepsSocket)
+        .await;
 }
 
 #[tokio::test]
 async fn m9949_b_a_typed_prompt_over_an_unrecorded_socket_reaches_the_new_daemon() {
-    a_hook_over_the_first_socket_moves_the_rail(forked(), TYPED_PROMPT, true).await;
+    a_hook_over_the_first_socket_moves_the_rail(forked(), TYPED_PROMPT, OwnerRecord::NamesNoSocket)
+        .await;
 }
 
-/// A hook event, its payload and the Status it moves the Agent to.
+#[derive(PartialEq)]
+enum OwnerRecord {
+    KeepsSocket,
+    NamesNoSocket,
+}
+
 struct Hook {
     event: &'static str,
     payload: &'static [u8],
@@ -503,11 +514,10 @@ fn forked() -> tempfile::TempDir {
     data
 }
 
-/// `unrecorded`: the owner record keeps no socket, as one an owner clear left (M9949b).
 async fn a_hook_over_the_first_socket_moves_the_rail(
     data: tempfile::TempDir,
     hook: Hook,
-    unrecorded: bool,
+    record: OwnerRecord,
 ) {
     let logs = tempfile::tempdir().unwrap();
     let launches = logs.path().join("launches");
@@ -529,7 +539,7 @@ async fn a_hook_over_the_first_socket_moves_the_rail(
     let (settings, _) = daemon::launched_files(&launches).remove(0);
     let first = project.socket().to_owned();
     drop(c);
-    if unrecorded {
+    if record == OwnerRecord::NamesNoSocket {
         project.crash();
         let file = project
             .data_dir()

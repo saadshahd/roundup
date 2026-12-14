@@ -261,8 +261,7 @@ impl Agents {
     }
 
     /// Attach the program `stored` names as Agent `id`'s run when `id` has no live run; the
-    /// node's Attempt becomes the record's. Nothing launches and no input is typed. M9949b: a
-    /// record that names no socket takes the one the local program inherited.
+    /// node's Attempt becomes the record's. Nothing launches and no input is typed.
     async fn reattach(&self, id: &str, stored: Stored) -> bool {
         let unrecorded = stored.socket.is_none();
         let (node, conversation) = {
