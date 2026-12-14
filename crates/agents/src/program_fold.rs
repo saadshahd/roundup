@@ -127,6 +127,7 @@ impl ProgramFold {
             label,
             since,
             finished: finished.to_string(),
+            waiting: None,
         };
         if self.status.as_ref() == Some(&next) {
             return None;

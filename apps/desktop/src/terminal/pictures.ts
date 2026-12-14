@@ -157,10 +157,29 @@ const spillCells = (terminal: Terminal, run: Run): number => {
 };
 
 const markOf = (cell: IBufferCell, chars: string): Mark => {
-  const marks = Array.from(chars).slice(1).map(char => DIACRITICS.get(char.codePointAt(0) ?? 0));
   const colour = cell.isFgRGB() || cell.isFgPalette() ? cell.getFgColor() : 0;
+  let row: number | undefined;
+  let col: number | undefined;
+  let high = 0;
+  let at = 0;
 
-  return { id: String(((marks[2] ?? 0) * 2 ** 24 + colour) >>> 0), row: marks[0], col: marks[1] };
+  for (let i = 0; i < chars.length; i += 1) {
+    const point = chars.codePointAt(i) ?? 0;
+
+    if (point > 0xffff) i += 1;
+
+    if (i === 0 || (point > 0xffff && i === 1)) continue;
+
+    const mark = DIACRITICS.get(point);
+
+    if (at === 0) row = mark;
+    else if (at === 1) col = mark;
+    else if (at === 2) high = mark ?? 0;
+
+    at += 1;
+  }
+
+  return { id: String((high * 2 ** 24 + colour) >>> 0), row, col };
 };
 
 type Next = { row: number; col: number; joins: boolean };

@@ -3,14 +3,27 @@
 //! session. A Codex Signal carries the first prompt for naming only; CA3's fold leaves Status and
 //! Kind untouched.
 
-use serde_json::{Map, Value};
+use std::path::Path;
+
+use serde_json::{Map, Value, json};
 
 use crate::Seen;
+use crate::hooks::{Shell, Writes};
 
 /// An event word or turn id.
 const SHORT: usize = 64;
 /// The head of the user's text; `name::from_prompt` reads its first words.
 const PROMPT: usize = 1024;
+const PATH: usize = 1024;
+const PATCH: usize = 64 * 1024;
+const APPLY_PATCH: &str = "apply_patch";
+const SHELL: &str = "Bash";
+const PATCH_HEADS: [&str; 4] = [
+    "*** Add File: ",
+    "*** Update File: ",
+    "*** Delete File: ",
+    "*** Move to: ",
+];
 
 fn text<'a>(payload: &'a Value, field: &str) -> Option<&'a str> {
     payload.get(field).and_then(Value::as_str)
@@ -48,6 +61,7 @@ pub(crate) fn cut(payload: &Value) -> Value {
         ("hook_event_name", SHORT),
         ("turn_id", SHORT),
         ("prompt", PROMPT),
+        ("tool_name", SHORT),
     ] {
         if let Some(value) = text(payload, field) {
             kept.insert(
@@ -56,5 +70,63 @@ pub(crate) fn cut(payload: &Value) -> Value {
             );
         }
     }
+    if let Some(cwd) = text(payload, "cwd")
+        .filter(|cwd| cwd.len() <= PATH)
+        .filter(|_| text(payload, "tool_name").is_some())
+    {
+        kept.insert("cwd".to_owned(), Value::from(cwd));
+    }
+    if text(payload, "tool_name") == Some(APPLY_PATCH)
+        && let Some(command) = patch_command(payload)
+    {
+        let heads: Vec<&str> = command
+            .lines()
+            .filter(|line| PATCH_HEADS.iter().any(|head| line.starts_with(head)))
+            .collect();
+        let heads: String = heads.join("\n").chars().take(PATCH).collect();
+        kept.insert("tool_input".to_owned(), json!({ "command": heads }));
+    }
     Value::Object(kept)
+}
+
+fn patch_command(payload: &Value) -> Option<&str> {
+    payload.get("tool_input")?.get("command")?.as_str()
+}
+
+pub(crate) fn writes(payload: &Value) -> Writes {
+    let event = text(payload, "hook_event_name");
+    match text(payload, "tool_name") {
+        Some(SHELL) => Writes {
+            paths: Vec::new(),
+            shell: match event {
+                Some("PreToolUse") => Some(Shell::Started),
+                Some("PostToolUse") => Some(Shell::Ended),
+                _ => None,
+            },
+        },
+        Some(APPLY_PATCH) if event == Some("PostToolUse") => {
+            let cwd = text(payload, "cwd").map(Path::new);
+            let mut paths: Vec<String> = patch_command(payload)
+                .unwrap_or_default()
+                .lines()
+                .filter_map(|line| {
+                    let named = PATCH_HEADS
+                        .iter()
+                        .find_map(|head| line.strip_prefix(head))?
+                        .trim();
+                    let path = Path::new(named);
+                    let absolute = if path.is_absolute() {
+                        path.to_path_buf()
+                    } else {
+                        cwd.filter(|dir| dir.is_absolute())?.join(path)
+                    };
+                    Some(absolute.to_string_lossy().into_owned())
+                })
+                .collect();
+            paths.sort();
+            paths.dedup();
+            Writes { paths, shell: None }
+        }
+        _ => Writes::default(),
+    }
 }

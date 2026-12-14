@@ -16,6 +16,7 @@ fn status(kind: Kind) -> Status {
         label: format!("{kind:?}"),
         since: 0,
         finished: "0".into(),
+        waiting: None,
     }
 }
 
@@ -268,12 +269,13 @@ fn ca2_a_start_carries_its_cwd_agent_id_and_path() {
         ]
     );
     assert_eq!(argv[3], "--no-daemon");
-    assert_eq!(argv.len(), 10);
+    assert_eq!(argv.len(), 14);
     assert!(argv[5].starts_with("developer_instructions="));
     assert_eq!(argv[6], "-c");
-    assert!(argv[7].starts_with("hooks.UserPromptSubmit="));
-    assert_eq!(argv[8], "-c");
-    assert!(argv[9].starts_with("hooks.state="));
+    assert!(argv[7].starts_with("hooks.PostToolUse="));
+    assert!(argv[9].starts_with("hooks.PreToolUse="));
+    assert!(argv[11].starts_with("hooks.UserPromptSubmit="));
+    assert!(argv[13].starts_with("hooks.state="));
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
     assert_eq!(env["ROUNDUP_ATTEMPT"], "3");
     assert_eq!(
@@ -476,13 +478,10 @@ fn a9254b_launch_wires_user_prompt_submit_hook_and_attempt() {
         .iter()
         .find(|arg| arg.starts_with("hooks.state="))
         .expect("hook trust override");
-    assert_eq!(
-        trust,
-        &format!(
-            "hooks.state={{\"/<session-flags>/config.toml:user_prompt_submit:0:0\"={{trusted_hash=\"{}\"}}}}",
-            hook_hash(&expected_value)
-        )
-    );
+    assert!(trust.contains(&format!(
+        "\"/<session-flags>/config.toml:user_prompt_submit:0:0\"={{trusted_hash=\"{}\"}}",
+        hook_hash("user_prompt_submit", &expected_value)
+    )));
 }
 
 /// Vendor fact, codex-cli 0.177.3: `hooks/list` gave this `currentHash` to a `-c` hook running
@@ -492,7 +491,7 @@ fn a9254b_the_trusted_hash_is_the_one_codex_computes() {
     let command =
         serde_json::to_string("/opt/roundup/rup signal \"$ROUNDUP_AGENT_ID\"; echo '{}'").unwrap();
     assert_eq!(
-        hook_hash(&command),
+        hook_hash("user_prompt_submit", &command),
         "sha256:c6f0ef996428489ee31065828e259adafe57dfea1c1d5b86b9753cf7cde2b8f6"
     );
 }
@@ -574,7 +573,13 @@ fn ca2_a_start_without_moo_installed_carries_moos_hooks_once_and_discard_removes
     let hooks = hook_settings(&argv);
     assert_eq!(
         hooks.keys().copied().collect::<Vec<_>>(),
-        ["SessionStart", "Stop", "UserPromptSubmit"]
+        [
+            "PostToolUse",
+            "PreToolUse",
+            "SessionStart",
+            "Stop",
+            "UserPromptSubmit"
+        ]
     );
     // roundup's naming hook first, then the moo plugins' own: one `-c` per event.
     let prompt = hooks["UserPromptSubmit"];
@@ -601,7 +606,7 @@ fn ca2_a_moo_plugin_installed_in_codex_gets_no_hook_from_roundup() {
     let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
     assert_eq!(
         hook_settings(&argv).keys().copied().collect::<Vec<_>>(),
-        ["UserPromptSubmit"]
+        ["PostToolUse", "PreToolUse", "UserPromptSubmit"]
     );
     assert!(!fx.data.join("agents/7.codex").exists());
     std::fs::remove_dir_all(fx.home.join("plugins/cache/moo-md/hold")).unwrap();
@@ -638,4 +643,66 @@ fn ca2_the_launch_adds_the_brief_to_codexs_own_instructions() {
             .iter()
             .any(|arg| arg.contains("model_instructions_file"))
     );
+}
+
+#[test]
+fn scw3_the_launch_hooks_pre_and_post_tool_use_and_trusts_them() {
+    let fx = fixture();
+    let (argv, _) = launch_with(fx.var(), &fx.request()).unwrap();
+    let trust = argv
+        .iter()
+        .find(|arg| arg.starts_with("hooks.state="))
+        .expect("hook trust override");
+    let user_prompt = argv
+        .iter()
+        .find(|arg| arg.starts_with("hooks.UserPromptSubmit="))
+        .unwrap();
+    let command = user_prompt
+        .split("command=")
+        .nth(1)
+        .and_then(|rest| rest.split(",timeout").next())
+        .unwrap();
+    for (event, name) in [
+        ("PreToolUse", "pre_tool_use"),
+        ("PostToolUse", "post_tool_use"),
+    ] {
+        let hook = argv
+            .iter()
+            .find(|arg| arg.starts_with(&format!("hooks.{event}=")))
+            .unwrap_or_else(|| panic!("{event} hook override"));
+        assert!(hook.contains(&format!("command={command}")));
+        assert!(trust.contains(&format!(
+            "\"/<session-flags>/config.toml:{name}:0:0\"={{trusted_hash=\"{}\"}}",
+            hook_hash(name, command)
+        )));
+    }
+}
+
+#[test]
+fn scw3_the_codex_tool_hooks_name_the_files_a_call_wrote_and_the_ends_of_a_shell_call() {
+    use crate::hooks::{Shell, writes};
+    let recorded: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("recorded/tool_hooks.json")).unwrap();
+    let cut: Vec<_> = recorded.iter().map(crate::codex::cut).collect();
+    let [patch, start, end] = &cut[..] else {
+        panic!("three recordings")
+    };
+    let read = writes(patch);
+    assert_eq!(
+        read.paths,
+        [
+            "/private/tmp/roundup-codex/repo/a.txt",
+            "/private/tmp/roundup-codex/repo/gone.txt",
+            "/private/tmp/roundup-codex/repo/moved.txt",
+            "/private/tmp/roundup-codex/repo/moved/here.txt",
+            "/private/tmp/roundup-codex/repo/notes/new.md",
+        ]
+    );
+    assert_eq!(read.shell, None);
+    assert_eq!(writes(start).shell, Some(Shell::Started));
+    assert_eq!(writes(end).shell, Some(Shell::Ended));
+    assert!(writes(end).paths.is_empty());
+    let mut before = recorded[0].clone();
+    before["hook_event_name"] = "PreToolUse".into();
+    assert_eq!(writes(&before), Default::default());
 }

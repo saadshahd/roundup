@@ -857,3 +857,40 @@ async fn o9_a_steer_without_a_prompt_is_o2s() {
     let text = "port the parser\n\nDone when: the parser tests pass\n\nLimits:\n- touch no CI file\n- do not push";
     assert!(f.until_inbox(1).await[0].1.contains(text));
 }
+
+#[tokio::test]
+async fn ww3_a_set_order_title_reaches_the_waiting_record_of_a_running_agent() {
+    let f = recording();
+    let agent = spawn(&f, json!({})).await.unwrap().base.id;
+    until_file(&f.dir.path().join("ready")).await;
+    star(f.dir.path());
+    signal(&f, &agent, "SessionStart").await;
+    let order = Order::Work {
+        title: Some("Fix the rail".into()),
+        ask: "fix it".into(),
+        done: None,
+        limits: Vec::new(),
+    };
+    f.call("agent.setOrder", json!({"id": agent, "order": order}))
+        .await
+        .unwrap();
+    let attempt = f.attempt(&agent).await;
+    f.call(
+        "agent.signal",
+        json!({"id": agent, "attempt": attempt, "payload": {
+            "hook_event_name": "PermissionRequest", "tool_name": "Bash",
+            "tool_input": {"command": "ls"}}}),
+    )
+    .await
+    .unwrap();
+    let tree = f.tree().await;
+    let status = tree
+        .iter()
+        .find(|n| n.id == agent)
+        .and_then(|n| n.status())
+        .unwrap();
+    assert_eq!(
+        status.waiting.as_ref().and_then(|w| w.was_doing.as_deref()),
+        Some("Fix the rail")
+    );
+}

@@ -26,8 +26,10 @@ pub(crate) enum Shell {
 }
 
 pub(crate) fn writes(payload: &Value) -> Writes {
-    if agy::owns(payload) || codex::owns(payload) {
-        Writes::default()
+    if agy::owns(payload) {
+        agy::writes(payload)
+    } else if codex::owns(payload) {
+        codex::writes(payload)
     } else if opencode::owns(payload) {
         opencode::writes(payload)
     } else {

@@ -1,0 +1,47 @@
+[
+  {
+    "hookEventName": "PostToolUse",
+    "cwd": "/tmp/roundup-agy/repo",
+    "toolCall": {
+      "name": "write_file",
+      "args": {
+        "Path": "/tmp/roundup-agy/repo/notes/new.md",
+        "CodeContent": "hello"
+      },
+      "id": "call_1"
+    }
+  },
+  {
+    "hookEventName": "PostToolUse",
+    "cwd": "/tmp/roundup-agy/repo",
+    "toolCall": {
+      "name": "edit_file",
+      "args": {
+        "Path": "/tmp/roundup-agy/repo/a.txt"
+      },
+      "id": "call_2"
+    }
+  },
+  {
+    "hookEventName": "PreToolUse",
+    "cwd": "/tmp/roundup-agy/repo",
+    "toolCall": {
+      "name": "run_command",
+      "args": {
+        "CommandLine": "echo x > shell.txt"
+      },
+      "id": "call_3"
+    }
+  },
+  {
+    "hookEventName": "PostToolUse",
+    "cwd": "/tmp/roundup-agy/repo",
+    "toolCall": {
+      "name": "run_command",
+      "args": {
+        "CommandLine": "echo x > shell.txt"
+      },
+      "id": "call_3"
+    }
+  }
+]

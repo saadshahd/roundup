@@ -83,6 +83,30 @@ pub struct Status {
         description = "U3566c: a canonical nonnegative decimal counting the Agent's published finishes (direct\n`working` to `idle` or `done` transitions); `\"0\"` for a Workstream aggregate."
     )]
     pub finished: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "WW1: why a `needs-you` Status waits; absent on every other Kind and on a Message ask."
+    )]
+    pub waiting: Option<Box<WaitingRecord>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+pub enum Weight {
+    Quick,
+    Deep,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "WW1: the ask, what the Agent was doing, the answer keys and the Weight.")]
+pub struct WaitingRecord {
+    pub weight: Weight,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ask: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keys: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub was_doing: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

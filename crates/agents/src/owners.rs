@@ -450,6 +450,7 @@ impl Shared {
                 label: "idle".into(),
                 since: (shared.clock)(),
                 finished: run.view().finished.to_string(),
+                waiting: None,
             };
             run.observe(Observation::Restored(idle.clone()));
             if let Err(error) =

@@ -278,6 +278,7 @@ impl Daemon {
                 label: "fixture".into(),
                 since: 0,
                 finished: "0".into(),
+                waiting: None,
             },
         );
     }

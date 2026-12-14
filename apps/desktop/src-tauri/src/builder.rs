@@ -153,15 +153,6 @@ pub(crate) fn build_with_feedback<R: Runtime>(
 fn show_fork<R: Runtime>(app: &mut tauri::App<R>, data_dir: Option<&Path>, channel: Channel) {
     let identity = app.state::<fork_app::Identity>();
     let fork = identity.0.clone();
-    // AI7152a: Dev and Source set their own plate; a Fork App sets its Fork's.
-    #[cfg(target_vendor = "apple")]
-    if let Some(png) = channel
-        .dock_colour()
-        .and_then(fork_app::channel_icon)
-        .and_then(|image| fork_app::png(&image))
-    {
-        native::set_application_icon(&png);
-    }
     if let Some(window) = app.get_webview_window("main") {
         let title = match &fork {
             Some(fork) => fork_app::window_title(Some(&fork.name), channel.identity().app),
@@ -169,17 +160,30 @@ fn show_fork<R: Runtime>(app: &mut tauri::App<R>, data_dir: Option<&Path>, chann
         };
         let _ = window.set_title(&title);
     }
-    if fork.is_none() {
-        return;
-    }
     #[cfg(not(target_vendor = "apple"))]
     let _ = data_dir;
     #[cfg(target_vendor = "apple")]
-    if channel.dock_colour().is_none()
-        && let Some(png) = data_dir
-            .and_then(fork_app::fork_icon)
-            .and_then(|image| fork_app::png(&image))
-    {
-        native::set_application_icon(&png);
-    }
+    show_dock_icon(
+        app.handle(),
+        data_dir.filter(|_| fork.is_some()).map(Path::to_path_buf),
+        channel,
+    );
+}
+
+/// AI7152a: the Dev/Source plate, else the Fork's icon; rendered off the main thread so Ready never waits.
+#[cfg(target_vendor = "apple")]
+fn show_dock_icon<R: Runtime>(app: &AppHandle<R>, fork_folder: Option<PathBuf>, channel: Channel) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let image = match channel.dock_colour() {
+            Some(colour) => fork_app::channel_icon(colour),
+            None => fork_folder.as_deref().and_then(fork_app::fork_icon),
+        };
+        let Some(png) = image.and_then(|image| fork_app::png(&image)) else {
+            return;
+        };
+        if let Err(error) = app.run_on_main_thread(move || native::set_application_icon(&png)) {
+            diagnostics::failure("set Dock icon", &error);
+        }
+    });
 }
