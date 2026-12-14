@@ -238,10 +238,14 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Call path (`CallPaths`, `agent.callPaths`) | Flow | — |
 | Language server | — | — |
 | Mark done (`markDone`) | — | — |
+| Waiting record (`WaitingRecord`) | why waiting | — |
+| Weight (`Weight`: `quick`, `deep`) | Quick, Deep | — |
 
 **Mark done.** The owner clears a `needs-you` Status from the attention lists by choice (`scenarios/mark-done.md`): the same dismissal as U5151c, keyed by Agent id, Attempt and Status revision, so the Agent's next `needs-you` shows again. It sends nothing to the Agent.
 
 **Program status.** What a program in a Terminal reports about itself with OSC 7501 (`scenarios/terminal-program-status.md`): records of a state, a message and a title that the Daemon folds into the Terminal's Status. `blocked` in a report is Kind `needs-you`; Kind `blocked` stays the Daemon's.
+
+**Waiting record.** What roundup stores per `needs-you` Status of an Agent: the ask, what the Agent was doing, the answer keys and the Weight (`scenarios/why-waiting-record.md`). **Weight** is `quick` for a native permission request and `deep` otherwise, unless the Agent declares it.
 
 **Call path.** The changed functions of an Agent's Worktree and the calls each one added, removed or changed against the remote's main, resolved to real symbols by the project's language server and never by name (`scenarios/call-paths.md`). Its user label is Flow.
 
