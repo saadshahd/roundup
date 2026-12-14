@@ -324,7 +324,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Lens (`changes/lens.ts`, `Lens`: what the Changes list shows: the flows, every module, the modules' logic only or their tests only) | Flows, Modules, Logic, Tests | — |
 | Changes overview (`changes/Overview.tsx`, `OVERVIEW`: the first row and pane of every lens, the lens's modules with their counts; not the Rail's `ConversationOverview`) | Overview | — |
 | Fold (`changes/folds.ts`: a file the user folded on its name line, kept by the App under the Agent, the file's path and its `blob` when folded, in the App family `roundup:changes-folds`; the Viewed mark it replaces is retired by CVF1a) | Fold, "Changed since you folded it" | — |
-| Reason (`InboxRepeat`: equal to the last entry in the receiving inbox session) | same | — |
+| Reason (`InboxRepeat`: equal to the last entry in the receiving inbox session; `Replaced`: a sender's oldest pending Message, dropped by its newer one at a full inbox, B9999) | same | — |
 | Card | same | popup |
 | Markdown | same | — |
 | Owner selector (`Owner`) | owner | — |

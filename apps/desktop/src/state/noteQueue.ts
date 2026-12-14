@@ -13,6 +13,7 @@ export type NoteQueue = {
   rows(agent: string): readonly Message[];
   /** Loads the Messages to `agent` once; the Events keep them. */
   load(agent: string): void;
+  full(agent: string): boolean;
   /** The cause of the last refused call about `agent`, or `null`. */
   failure(agent: string): string | null;
   /** The failure `failure(agent)` shows, with its identity, or `null`. */
@@ -24,6 +25,10 @@ export type NoteQueue = {
 
 /** B1, B3563b: whether `message` waits in the queue: any Message to the Agent that is still pending. */
 const waiting = (message: Message): boolean => message.status === "pending";
+
+const INBOX_BOUND = 32;
+
+const outsideBound = (message: Message): boolean => message.body.startsWith("[digest]") || message.body.startsWith("[wake]");
 
 export const createNoteQueue = (app: AppSeam, events: Events, daemonExit: Accessor<DaemonExit | null>): NoteQueue => {
   const pending = new Map<string, Message[]>();
@@ -102,6 +107,11 @@ export const createNoteQueue = (app: AppSeam, events: Events, daemonExit: Access
       revision();
 
       return [...pending.get(agent) ?? []];
+    },
+    full: (agent) => {
+      revision();
+
+      return (pending.get(agent) ?? []).filter(message => !outsideBound(message)).length >= INBOX_BOUND;
     },
     load: (agent) => {
       if (loaded.has(agent) || daemonExit() !== null) return;

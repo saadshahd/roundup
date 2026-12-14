@@ -282,7 +282,7 @@ async fn b22_pushes_never_get_conflict_and_do_not_fill_the_bound_of_32() {
     let h = Pushes::new(dir.path());
     for n in 0..32 {
         h.call_as(
-            agent("c"),
+            agent(&format!("c{n}")),
             "message.send",
             json!({"to": "top", "kind": "note", "body": format!("hi {n}")}),
         )
@@ -291,7 +291,7 @@ async fn b22_pushes_never_get_conflict_and_do_not_fill_the_bound_of_32() {
     }
     let refused = h
         .call_as(
-            agent("c"),
+            agent("z"),
             "message.send",
             json!({"to": "top", "kind": "note", "body": "one more"}),
         )

@@ -10,7 +10,7 @@ import { copy } from "./copy";
 import { logFailureAs } from "../app/log";
 import { requestFeedback } from "../feedbackRequest";
 import { BusyButton } from "../ui/BusyButton";
-import { Show, createMemo, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { IconButton } from "../ui/IconButton";
 import { TreeItem } from "@ui-sdk/solid/tree";
@@ -202,6 +202,7 @@ export const RailRowView = (props: {
 
   const waiting = () => props.row.node.kind === "workstream" ? props.row.node.waiting : undefined;
   const door = () => isDoor(props.row.node) ? props.row.node : undefined;
+  createEffect(() => door()?.id, id => { if (id !== undefined) connected.notes.load(id); });
   const doorStatus = () => door()?.status;
   const worktree = () => door()?.worktree;
 
@@ -348,6 +349,7 @@ export const RailRowView = (props: {
       <Show when={level() !== "default" && level()}>{level => <span class="alert-level" data-state="alert-level">{level()}</span>}</Show>
       <FoldedCount folded={props.folded} topology={props.topology} id={props.row.node.id} hidden={props.row.collapsed?.agents.length} />
       <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show>
+      <Show when={door() && connected.notes.full(props.row.node.id)}><span class="light queue-badge row-secondary" data-inbox-full="true">{copy.inboxFull}</span></Show>
       <Show when={queuedBadge()}>{badge => <span class="light queue-badge row-secondary">{badge()}</span>}</Show>
       <Show when={!isGroup()}><MachineIcon node={props.row.node} /></Show>
       <Show when={props.row.node.kind === "agent"}><PhoneMark id={props.row.node.id} /></Show>

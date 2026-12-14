@@ -114,6 +114,7 @@ impl Messages {
                 accept_receiver(&self.inner, &mut store, node)?;
             }
             store.atomically(|store| {
+                let mut replaced = None;
                 if let Some(reply_to) = p.reply_to
                     && store.get(reply_to)?.is_none()
                 {
@@ -134,10 +135,19 @@ impl Messages {
                     && continuation.is_none()
                     && store.count_open(&p.to)? >= OPEN_BOUND
                 {
-                    return Err(Error::conflict(format!(
-                        "{} already has {OPEN_BOUND} pending Messages",
-                        p.to
-                    )));
+                    match (ctx.actor.kind == ActorKind::Agent)
+                        .then(|| store.drop_replaced_by(&ctx.actor, &p.to))
+                        .transpose()?
+                        .flatten()
+                    {
+                        Some(id) => replaced = store.get(id)?,
+                        None => {
+                            return Err(Error::conflict(format!(
+                                "{to} inbox full: {OPEN_BOUND} of {OPEN_BOUND} pending Messages; {to} must read its inbox first",
+                                to = p.to
+                            )));
+                        }
+                    }
                 }
                 let (status, reason) = if p.to == Actor::user().id {
                     (MessageStatus::Delivered, None)
@@ -204,6 +214,7 @@ impl Messages {
                         merged.extend(store.get(id)?);
                     }
                 }
+                merged.extend(replaced);
                 Ok((message, merged))
             })?
         };
