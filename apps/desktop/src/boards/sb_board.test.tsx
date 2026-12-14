@@ -245,7 +245,6 @@ it("sb8_a_resize_after_add_persists", async () => {
   expect(drawn(fixture, "box")).toEqual(rectElement("box", 50, 60, { version: 3, width: 300, height: 90, strokeColor: "#2f9e44" }));
 });
 
-/** Every tool on Excalidraw's toolbar that draws an element, with an element it draws. */
 const TOOL_ELEMENTS = {
   rectangle: rectElement("t-rect", 0, 0, { fillStyle: "hachure", backgroundColor: "#ffc9c9", strokeStyle: "dashed", roundness: { type: 3 } }),
   diamond: { id: "t-diamond", type: "diamond", version: 3, x: 10, y: 10, width: 120, height: 70, strokeColor: "#1971c2", backgroundColor: "transparent" },

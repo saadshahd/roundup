@@ -2,7 +2,6 @@ import * as v from "valibot";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import type { BoardOp } from "@contracts/board/BoardOp";
 
-/** An Excalidraw element as the canvas hands it over: the fields the Board reads, and every other field kept as it is. */
 const elementSchema = v.looseObject({
   id: v.string(),
   type: v.string(),
@@ -16,7 +15,6 @@ const elementSchema = v.looseObject({
 
 export type BoardElement = v.InferOutput<typeof elementSchema>;
 
-/** Stored element JSON: an Agent may leave out any field, which Excalidraw's restore fills. */
 const storedSchema = v.looseObject({});
 
 const FORK_TOKENS = [
@@ -54,7 +52,6 @@ export const actorColours = (
   return map;
 };
 
-/** The element a Board item draws: its stored element, locked as its kept lock says, in its owner's colour when it names none. */
 export const itemToElement = (item: BoardItem, colour: string) => {
   const parsed = v.safeParse(storedSchema, item.element);
   const stored = parsed.success ? parsed.output : {};
@@ -64,14 +61,12 @@ export const itemToElement = (item: BoardItem, colour: string) => {
 
 export type ShownElement = ReturnType<typeof itemToElement>;
 
-/** The element as the Board stores it: the kept lock lives in `locked_by`, never in the element. */
 const storedElement = (element: BoardElement) => {
   const { locked: _locked, ...rest } = element;
 
   return rest;
 };
 
-/** Excalidraw bumps `version` and `versionNonce` with each change to an element. */
 export const versionOf = (element: BoardElement): string =>
   `${element.version}:${String(element.versionNonce ?? "")}`;
 
@@ -127,7 +122,6 @@ const diffOne = (
   return { ops, refusedBy: null };
 };
 
-/** The ops for the elements the user changed; a Board item absent from `changed` stays as it is. */
 export const diffElements = (
   items: readonly BoardItem[],
   changed: readonly BoardElement[],

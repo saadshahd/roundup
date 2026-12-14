@@ -7,7 +7,6 @@ type ExcalidrawHandle = {
   updateScene(scene: { elements?: readonly BoardElement[] }): void;
 };
 
-/** The part of Excalidraw's AppState that says a gesture is still drawing, typing or dragging. */
 export type CanvasGesture = {
   newElement?: unknown;
   multiElement?: unknown;
@@ -85,7 +84,6 @@ export type SurfaceOptions = {
   onError(): void;
 };
 
-/** Image elements need their files, which the Board does not store, so the Board offers no image tool. */
 const UI_OPTIONS = {
   canvasActions: {
     loadScene: false,
