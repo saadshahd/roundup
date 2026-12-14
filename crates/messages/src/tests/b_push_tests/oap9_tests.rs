@@ -70,6 +70,7 @@ async fn oap9_inbox_order_follows_ids_when_digests_follow_a_question() {
     let h = Pushes::new(dir.path());
     h.push(&entry("e0", 0)).await;
     let ask = h.ask("d", "question").await;
+    let mut after_ask = Vec::new();
     for n in 0..30_u32 {
         h.at(i64::from(n / 8) * 60_000).await;
         h.push(&entry(&format!("f{}", n % 2 + 10 * (n / 2)), n))
@@ -79,13 +80,37 @@ async fn oap9_inbox_order_follows_ids_when_digests_follow_a_question() {
         sorted.sort_unstable();
         assert_eq!(queue, sorted, "after push {n}");
         assert!(queue.contains(&ask.id), "after push {n}");
+        let all = h.all().await;
+        let own = all.iter().find(|m| m.id == ask.id).unwrap();
+        assert_eq!(own.status, MessageStatus::Pending, "after push {n}");
+        after_ask = all
+            .into_iter()
+            .filter(|m| {
+                m.id > ask.id && m.status == MessageStatus::Pending && m.from == Actor::daemon()
+            })
+            .map(|m| m.id)
+            .collect();
     }
-    let state = h.all().await;
-    let digests_after = state
-        .iter()
-        .filter(|m| {
-            m.id > ask.id && m.status == MessageStatus::Pending && m.from == Actor::daemon()
-        })
-        .count();
-    assert!(digests_after > 0);
+    assert!(!after_ask.is_empty());
+}
+
+#[tokio::test]
+async fn oap9_one_kind_change_after_a_question_is_one_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Pushes::new(dir.path());
+    h.push(&entry("e0", 0)).await;
+    let ask = h.ask("d", "question").await;
+    let mut changed = entry("f0", 1);
+    changed.kind = Kind::NeedsYou;
+    h.push(&changed).await;
+    let after: Vec<_> = h
+        .standing()
+        .await
+        .into_iter()
+        .filter(|m| m.id > ask.id)
+        .collect();
+    assert_eq!(after.len(), 1, "one note after the ask, not two");
+    let all = h.all().await;
+    let own = all.iter().find(|m| m.id == ask.id).unwrap();
+    assert_eq!(own.status, MessageStatus::Pending);
 }
