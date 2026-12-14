@@ -70,7 +70,7 @@ export const NamingSettings = (props: { app: App }) => {
         onCheckedChange={checked => void save(checked, value().namingGuide)}>{copy.automaticRenaming}</Switch>
       <Field.Root class="settings-field settings-naming">
         <Field.Label>{copy.namingGuide}</Field.Label>
-        <Field.Textarea rows={4} spellcheck="false" autocorrect="off" autocapitalize="off" value={text()} onInput={event => {
+        <Field.Textarea rows={4} spellcheck="false" autocorrect="off" autocapitalize="off" defaultValue={text()} onInput={event => {
           const input = event.currentTarget;
           drafts.edit(destination, { text: input.value }, { start: input.selectionStart, end: input.selectionEnd, direction: input.selectionDirection }, "ordinary");
         }} />

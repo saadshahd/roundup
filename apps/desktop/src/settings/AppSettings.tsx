@@ -250,7 +250,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
   const numericControl = (name: Numeric, label: string, hint: string) => <>
         <Field.Root class="settings-field" disabled={setByFile(name)} invalid={!!numericFailure()[name]}>
           <Field.Label>{label}</Field.Label>
-          <Field.Input type="number" aria-label={label} {...terminalRanges[name]} value={field(name)}
+          <Field.Input type="number" aria-label={label} {...terminalRanges[name]} defaultValue={field(name)}
             onInput={event => edit(name, event.currentTarget)} onBlur={() => commitNumber(name, label)}
             onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); commitNumber(name, label); } }} />
           <Show when={setByFile(name) ? copy.setByFile("look.json") : hint}>{text => <Field.HelperText>{text()}</Field.HelperText>}</Show>
@@ -292,7 +292,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         <Select label={copy.fontFamily} description={setByFile("fontFamily") ? copy.setByFile("look.json") : copy.fontFamilyHint} disabled={setByFile("fontFamily")} value={appSettings().fontFamily}
           choices={[{ value: "", label: copy.settingsDefault }, ...[...new Set(["Fira Code", "Menlo", "Monaco", "monospace", appSettings().fontFamily].filter(Boolean))].map(value => ({ value, label: value }))]}
           onValueChange={value => chooseType({ fontFamily: value })} />
-        <Show when={current("fontFamily")}>{draft => <Field.Root class="settings-field"><Field.Label>{copy.fontFamily}</Field.Label><Field.Input aria-label={copy.fontFamily} value={String(draft().value.text)} spellcheck="false" autocorrect="off" autocapitalize="off"
+        <Show when={current("fontFamily")}>{draft => <Field.Root class="settings-field"><Field.Label>{copy.fontFamily}</Field.Label><Field.Input aria-label={copy.fontFamily} defaultValue={String(draft().value.text)} spellcheck="false" autocorrect="off" autocapitalize="off"
           onInput={event => edit("fontFamily", event.currentTarget)}
           onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) void commit("fontFamily", field("fontFamily")); }} /></Field.Root>}</Show>
     </>,
