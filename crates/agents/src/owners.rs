@@ -185,6 +185,13 @@ impl Agents {
             .live_program(machine.as_deref(), &project, id)
             .await
         {
+            Some(listed) if self.forked => {
+                let own = std::fs::read(self.shared.owner_file(id))
+                    .ok()
+                    .and_then(|body| serde_json::from_slice::<Stored>(&body).ok())
+                    .is_some_and(|stored| stored.core_id == listed.address);
+                own && self.attach_listed(listed).await
+            }
             Some(listed) => self.attach_listed(listed).await,
             None => false,
         }

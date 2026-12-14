@@ -22,7 +22,7 @@ impl Agents {
             Origin::Resume(conversation) => (Some(conversation), false),
             Origin::Offshoot(conversation) => (Some(conversation), true),
         };
-        let launcher = if forking {
+        let launcher = if forking || (resume.is_some() && self.shared.git.is_brought(id)) {
             self.launcher.forking()
         } else {
             self.launcher.clone()

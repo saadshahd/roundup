@@ -114,7 +114,7 @@ impl Git {
             }
             return Ok(None);
         }
-        self.refuse_in_fork()?;
+        self.refuse_in_fork(worktree)?;
         // The tip is read before the save: a branch that moves after it fails the delete below.
         let tip = self.made_tip(project, worktree)?;
         if !discard {

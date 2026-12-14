@@ -119,12 +119,14 @@ impl Rail {
             .map(|changed| changed != 0)?)
     }
 
-    /// FOP5978b: turn every Auto off.
-    pub(crate) fn clear_all_auto(&mut self) -> Result<(), StoreError> {
-        Ok(self
-            .db
-            .execute("UPDATE nodes SET auto=0 WHERE auto!=0", [])
-            .map(|_| ())?)
+    pub(crate) fn clear_auto_of(&mut self, ids: &[String]) -> Result<(), StoreError> {
+        for id in ids {
+            self.db.execute(
+                "UPDATE nodes SET auto=0 WHERE auto!=0 AND id=?1",
+                params![id],
+            )?;
+        }
+        Ok(())
     }
 
     pub(crate) fn set_auto(&mut self, id: AgentId, auto: bool) -> Result<bool, StoreError> {
