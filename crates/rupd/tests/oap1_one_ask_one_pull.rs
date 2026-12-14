@@ -185,11 +185,40 @@ impl Team {
             }
         })
         .await;
-        assert!(reached.is_ok(), "{what}; last seen {seen:?}");
+        assert!(
+            reached.is_ok(),
+            "{what}; last seen {seen:?}; Messages {}",
+            self.messages().await
+        );
+    }
+
+    async fn messages(&self) -> String {
+        let list = self
+            .run
+            .user
+            .request("message.list", json!({}))
+            .await
+            .unwrap();
+        list.as_array()
+            .unwrap()
+            .iter()
+            .map(|m| {
+                format!(
+                    "#{} {}>{} {} {} {:?}",
+                    m["id"],
+                    m["from"]["id"],
+                    m["to"],
+                    m["kind"],
+                    m["status"],
+                    m["body"].as_str().unwrap_or_default().lines().next()
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
     }
 
     async fn until<T>(&self, what: &str, mut ready: impl AsyncFnMut() -> Option<T>) -> T {
-        tokio::time::timeout(BOUND, async {
+        let reached = tokio::time::timeout(BOUND, async {
             loop {
                 if let Some(value) = ready().await {
                     return value;
@@ -197,8 +226,11 @@ impl Team {
                 tokio::task::yield_now().await;
             }
         })
-        .await
-        .unwrap_or_else(|_| panic!("{what}"))
+        .await;
+        match reached {
+            Ok(value) => value,
+            Err(_) => panic!("{what}; Messages {}", self.messages().await),
+        }
     }
 }
 
