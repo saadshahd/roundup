@@ -125,10 +125,19 @@ impl Git {
         let (entry, made) = self.listing(project, worktree)?;
         let aside = set_aside(&worktree.path)?;
         let tip = self.deletable_tip(project, made.as_deref(), tip)?;
-        let pruned = self
-            .drop_worktree(project, &worktree.path, entry.as_ref())
-            .and_then(|()| self.delete_made(project, made.as_deref(), tip.as_deref()));
+        let dropped = self.drop_worktree(project, &worktree.path, entry.as_ref());
+        let drop_failed = dropped.is_err();
+        let pruned =
+            dropped.and_then(|()| self.delete_made(project, made.as_deref(), tip.as_deref()));
         if let Err(err) = pruned {
+            if let (true, Some(entry), Some(_)) = (drop_failed, &entry, &aside)
+                && self
+                    .listed(project)
+                    .is_ok_and(|listed| listed.iter().all(|other| other.path != entry.path))
+            {
+                let _ = self.delete_made(project, made.as_deref(), tip.as_deref());
+                return Ok(aside);
+            }
             if let Some(aside) = &aside {
                 let _ = rename_directory(aside, &worktree.path);
             }

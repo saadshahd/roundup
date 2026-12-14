@@ -38,6 +38,7 @@ use tokio::sync::oneshot;
 use tokio::time::{Instant, sleep_until};
 
 mod agent;
+pub mod ask_holder;
 mod asks;
 mod auto;
 mod ci_agent;
@@ -162,6 +163,7 @@ pub enum Observation {
     /// Message `Delivered` to an idle prompt), so a Status `starting` or Message-started settles to
     /// `idle`.
     Silent,
+    Screen(Vec<String>),
     /// TS1: roundup wrote an Interrupt, so the next idle title ends the turn that has no Stop.
     Interrupted,
     Order(Option<String>),
