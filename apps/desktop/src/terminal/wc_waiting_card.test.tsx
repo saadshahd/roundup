@@ -118,4 +118,17 @@ describe("wc the waiting card", () => {
     expect(callsTo(mounted.app, "terminal.write")).toEqual([]);
     expect(mounted.app.calls.filter(call => /write|permission|answer|send|command/.test(call.method))).toEqual([]);
   });
+
+  it("wc6_collapse_and_restore_keep_focus_in_the_pane", async () => {
+    await mount([waiting("asks")]);
+
+    const collapse = await screen.findByRole("button", { name: "Collapse" });
+
+    collapse.focus();
+    fireEvent.click(collapse);
+    expect(document.activeElement).toBe(document.querySelector('[data-waiting="pill"]'));
+
+    if (document.activeElement instanceof HTMLElement) document.activeElement.click();
+    expect(document.activeElement).toBe(await screen.findByRole("button", { name: "Collapse" }));
+  });
 });
