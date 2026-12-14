@@ -65,7 +65,7 @@ async fn bd1_an_agent_reads_and_edits_a_workstreams_board() {
     let board = call(&daemon, agent("a1"), "board.read", json!({"home": home}))
         .await
         .unwrap();
-    assert_eq!(board["shapes"], json!([]));
+    assert_eq!(board["items"], json!([]));
     assert_eq!(board["revision"], 1);
 
     let edited = call(
@@ -73,7 +73,7 @@ async fn bd1_an_agent_reads_and_edits_a_workstreams_board() {
         agent("a1"),
         "board.edit",
         json!({"home": home, "expectedRevision": 1, "ops": [
-            {"op": "add", "shape": {"id": "s1", "kind": "rect", "owner": agent("a1"), "x": 0.0, "y": 0.0, "geometry": {"w": 2}}}
+            {"op": "add", "item": {"id": "s1", "kind": "rect", "owner": agent("a1"), "x": 0.0, "y": 0.0, "geometry": {"w": 2}}}
         ]}),
     )
     .await
@@ -83,13 +83,13 @@ async fn bd1_an_agent_reads_and_edits_a_workstreams_board() {
     let board = call(&daemon, Actor::user(), "board.read", json!({"home": home}))
         .await
         .unwrap();
-    let shape = &board["shapes"].as_array().unwrap()[0];
+    let item = &board["items"].as_array().unwrap()[0];
     assert_eq!(
-        shape["owner"]["id"],
+        item["owner"]["id"],
         json!("a1"),
         "the Daemon stamps the maker"
     );
-    assert_eq!(shape["kind"], json!("rect"));
+    assert_eq!(item["kind"], json!("rect"));
 }
 
 #[tokio::test]

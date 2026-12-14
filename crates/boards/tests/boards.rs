@@ -18,14 +18,14 @@ fn agent(id: &str) -> Actor {
     }
 }
 
-fn shape(id: &str, x: f64, y: f64) -> Value {
+fn item(id: &str, x: f64, y: f64) -> Value {
     json!({
         "id": id,
         "kind": "dot",
         "owner": {"kind": "agent", "id": "forged", "parent": null},
         "x": x,
         "y": y,
-        "geometry": {"r": 4},
+        "geometry": {"r": 4.0},
         "text": "note",
         "created_at": 0,
     })
@@ -79,12 +79,12 @@ impl Rig {
         self.call(actor, method, params).await.unwrap_err()
     }
 
-    async fn add(&self, actor: &Actor, shape: Value) -> Value {
+    async fn add(&self, actor: &Actor, item: Value) -> Value {
         let revision = self.read(actor, "r1").await["revision"].as_u64().unwrap();
         self.ok(
             actor,
             "board.edit",
-            json!({"home": "r1", "expectedRevision": revision, "ops": [{"op": "add", "shape": shape}]}),
+            json!({"home": "r1", "expectedRevision": revision, "ops": [{"op": "add", "item": item}]}),
         )
         .await
     }
@@ -93,13 +93,13 @@ impl Rig {
         self.ok(actor, "board.read", json!({"home": home})).await
     }
 
-    async fn shape_of(&self, actor: &Actor, home: &str, id: &str) -> Value {
+    async fn item_of(&self, actor: &Actor, home: &str, id: &str) -> Value {
         let board = self.read(actor, home).await;
-        board["shapes"]
+        board["items"]
             .as_array()
             .unwrap()
             .iter()
-            .find(|shape| shape["id"] == id)
+            .find(|item| item["id"] == id)
             .unwrap()
             .clone()
     }
@@ -122,17 +122,17 @@ async fn revision(rig: &Rig, actor: &Actor) -> u64 {
 async fn bd1_a_fresh_board_reads_empty_at_revision_one() {
     let rig = Rig::new();
     let board = rig.read(&Actor::user(), "r1").await;
-    assert_eq!(board["shapes"], json!([]));
+    assert_eq!(board["items"], json!([]));
     assert_eq!(board["revision"], 1);
 }
 
 #[tokio::test]
-async fn bd1_add_stamps_the_maker_and_keeps_the_shape() {
+async fn bd1_add_stamps_the_maker_and_keeps_the_item() {
     let rig = Rig::new();
     let maker = agent("a");
     let mut events = rig.bus.subscribe();
 
-    let edited = rig.add(&maker, shape("s1", 10.0, 20.0)).await;
+    let edited = rig.add(&maker, item("s1", 10.0, 20.0)).await;
     assert_eq!(edited["revision"], 2);
 
     let EventData::BoardChanged { home } = events.try_recv().unwrap().data else {
@@ -141,18 +141,18 @@ async fn bd1_add_stamps_the_maker_and_keeps_the_shape() {
     assert_eq!(home, "r1");
     assert!(events.try_recv().is_err());
 
-    let shape = rig.shape_of(&maker, "r1", "s1").await;
-    assert_eq!(shape["kind"], "dot");
+    let item = rig.item_of(&maker, "r1", "s1").await;
+    assert_eq!(item["kind"], "dot");
     assert_eq!(
-        shape["owner"],
+        item["owner"],
         json!({"kind": "agent", "id": "a", "parent": null})
     );
-    assert_eq!(shape["x"], 10.0);
-    assert_eq!(shape["y"], 20.0);
-    assert_eq!(shape["geometry"], json!({"r": 4}));
-    assert_eq!(shape["text"], "note");
-    assert_eq!(shape["created_at"], json!(1_000));
-    assert_eq!(shape["locked_by"], Value::Null);
+    assert_eq!(item["x"], 10.0);
+    assert_eq!(item["y"], 20.0);
+    assert_eq!(item["geometry"], json!({"r": 4.0}));
+    assert_eq!(item["text"], "note");
+    assert_eq!(item["created_at"], json!(1_000));
+    assert_eq!(item["locked_by"], Value::Null);
     assert_eq!(
         rig.touches.history("board:r1").unwrap().len(),
         1,
@@ -161,9 +161,9 @@ async fn bd1_add_stamps_the_maker_and_keeps_the_shape() {
 }
 
 #[tokio::test]
-async fn bd1_a_duplicate_shape_id_conflicts_and_leaves_no_trace() {
+async fn bd1_a_duplicate_item_id_conflicts_and_leaves_no_trace() {
     let rig = Rig::new();
-    rig.add(&agent("a"), shape("s1", 10.0, 20.0)).await;
+    rig.add(&agent("a"), item("s1", 10.0, 20.0)).await;
     let board = rig.read(&Actor::user(), "r1").await;
     let touches = rig.touches.history("board:r1").unwrap().len();
     let mut events = rig.bus.subscribe();
@@ -172,7 +172,7 @@ async fn bd1_a_duplicate_shape_id_conflicts_and_leaves_no_trace() {
         .fail(
             &agent("b"),
             "board.edit",
-            json!({"home": "r1", "expectedRevision": board["revision"], "ops": [{"op": "add", "shape": shape("s1", 99.0, 99.0)}]}),
+            json!({"home": "r1", "expectedRevision": board["revision"], "ops": [{"op": "add", "item": item("s1", 99.0, 99.0)}]}),
         )
         .await;
     assert_eq!(refused.code, code::CONFLICT);
@@ -183,9 +183,9 @@ async fn bd1_a_duplicate_shape_id_conflicts_and_leaves_no_trace() {
 }
 
 #[tokio::test]
-async fn bd1_move_changes_the_position_and_delete_removes_the_shape() {
+async fn bd1_move_changes_the_position_and_delete_removes_the_item() {
     let rig = Rig::new();
-    rig.add(&agent("a"), shape("s1", 10.0, 20.0)).await;
+    rig.add(&agent("a"), item("s1", 10.0, 20.0)).await;
     let revision = rig.read(&agent("a"), "r1").await["revision"]
         .as_u64()
         .unwrap();
@@ -198,7 +198,7 @@ async fn bd1_move_changes_the_position_and_delete_removes_the_shape() {
         )
         .await;
     assert_eq!(edited["revision"], revision + 1);
-    let moved = rig.shape_of(&agent("a"), "r1", "s1").await;
+    let moved = rig.item_of(&agent("a"), "r1", "s1").await;
     assert_eq!(moved["x"], 30.0);
     assert_eq!(moved["y"], 40.0);
 
@@ -209,7 +209,7 @@ async fn bd1_move_changes_the_position_and_delete_removes_the_shape() {
         json!({"home": "r1", "expectedRevision": revision, "ops": [{"op": "delete", "id": "s1"}]}),
     )
     .await;
-    assert_eq!(rig.read(&agent("a"), "r1").await["shapes"], json!([]));
+    assert_eq!(rig.read(&agent("a"), "r1").await["items"], json!([]));
 
     for op in [
         json!({"op": "move", "id": "ghost", "x": 1.0, "y": 1.0}),
@@ -234,7 +234,7 @@ async fn bd1_move_changes_the_position_and_delete_removes_the_shape() {
 #[tokio::test]
 async fn bd1_an_edit_that_changes_nothing_leaves_the_revision() {
     let rig = Rig::new();
-    rig.add(&agent("a"), shape("s1", 10.0, 20.0)).await;
+    rig.add(&agent("a"), item("s1", 10.0, 20.0)).await;
     let board = rig.read(&agent("a"), "r1").await;
     let touches = rig.touches.history("board:r1").unwrap().len();
     let mut events = rig.bus.subscribe();
@@ -258,7 +258,7 @@ async fn bd1_an_edit_that_changes_nothing_leaves_the_revision() {
 #[tokio::test]
 async fn bd1_lock_and_unlock_keep_the_persisted_lock() {
     let rig = Rig::new();
-    rig.add(&agent("a"), shape("s1", 10.0, 20.0)).await;
+    rig.add(&agent("a"), item("s1", 10.0, 20.0)).await;
     let a = agent("a");
     let b = agent("b");
 
@@ -269,7 +269,7 @@ async fn bd1_lock_and_unlock_keep_the_persisted_lock() {
         json!({"home": "r1", "expectedRevision": stamped, "ops": [{"op": "lock", "id": "s1"}]}),
     )
     .await;
-    let locked = rig.shape_of(&a, "r1", "s1").await;
+    let locked = rig.item_of(&a, "r1", "s1").await;
     assert_eq!(
         locked["locked_by"],
         json!({"kind": "agent", "id": "a", "parent": null})
@@ -294,7 +294,7 @@ async fn bd1_lock_and_unlock_keep_the_persisted_lock() {
         .await;
     assert_eq!(refused.code, code::FORBIDDEN);
     assert_eq!(
-        rig.shape_of(&a, "r1", "s1").await["locked_by"]["id"],
+        rig.item_of(&a, "r1", "s1").await["locked_by"]["id"],
         json!("a"),
         "a refused op keeps the lock"
     );
@@ -306,7 +306,7 @@ async fn bd1_lock_and_unlock_keep_the_persisted_lock() {
         json!({"home": "r1", "expectedRevision": stamped, "ops": [{"op": "unlock", "id": "s1"}]}),
     )
     .await;
-    let unlocked = rig.shape_of(&a, "r1", "s1").await;
+    let unlocked = rig.item_of(&a, "r1", "s1").await;
     assert_eq!(unlocked["locked_by"], Value::Null);
     assert_eq!(unlocked["locked_at"], Value::Null);
 }
@@ -314,7 +314,7 @@ async fn bd1_lock_and_unlock_keep_the_persisted_lock() {
 #[tokio::test]
 async fn bd1_another_actors_kept_lock_refuses_move_and_delete() {
     let rig = Rig::new();
-    rig.add(&agent("a"), shape("s1", 10.0, 20.0)).await;
+    rig.add(&agent("a"), item("s1", 10.0, 20.0)).await;
     let a = agent("a");
     let b = agent("b");
     let revision = rig.read(&a, "r1").await["revision"].as_u64().unwrap();
@@ -338,8 +338,8 @@ async fn bd1_another_actors_kept_lock_refuses_move_and_delete() {
             )
             .await;
         assert_eq!(refused.code, code::FORBIDDEN, "{op}");
-        let shape = rig.shape_of(&a, "r1", "s1").await;
-        assert_eq!(shape["x"], 10.0, "{op}");
+        let item = rig.item_of(&a, "r1", "s1").await;
+        assert_eq!(item["x"], 10.0, "{op}");
     }
 
     let revision = rig.read(&a, "r1").await["revision"].as_u64().unwrap();
@@ -349,7 +349,7 @@ async fn bd1_another_actors_kept_lock_refuses_move_and_delete() {
         json!({"home": "r1", "expectedRevision": revision, "ops": [{"op": "move", "id": "s1", "x": 50.0, "y": 50.0}]}),
     )
     .await;
-    assert_eq!(rig.shape_of(&a, "r1", "s1").await["x"], 50.0);
+    assert_eq!(rig.item_of(&a, "r1", "s1").await["x"], 50.0);
 }
 
 #[tokio::test]
@@ -360,7 +360,7 @@ async fn bd1_a_stale_expected_revision_conflicts_and_two_writers_have_one_winner
         .fail(
             &agent("a"),
             "board.edit",
-            json!({"home": "r1", "expectedRevision": 7, "ops": [{"op": "add", "shape": shape("s1", 0.0, 0.0)}]}),
+            json!({"home": "r1", "expectedRevision": 7, "ops": [{"op": "add", "item": item("s1", 0.0, 0.0)}]}),
         )
         .await;
     assert_eq!(stale.code, code::CONFLICT);
@@ -374,26 +374,26 @@ async fn bd1_a_stale_expected_revision_conflicts_and_two_writers_have_one_winner
         .call(
             &agent("a"),
             "board.edit",
-            json!({"home": "r1", "expectedRevision": board["revision"], "ops": [{"op": "add", "shape": shape("s1", 0.0, 0.0)}]}),
+            json!({"home": "r1", "expectedRevision": board["revision"], "ops": [{"op": "add", "item": item("s1", 0.0, 0.0)}]}),
         )
         .await;
     let second = rig
         .call(
             &agent("b"),
             "board.edit",
-            json!({"home": "r1", "expectedRevision": board["revision"], "ops": [{"op": "add", "shape": shape("s2", 1.0, 1.0)}]}),
+            json!({"home": "r1", "expectedRevision": board["revision"], "ops": [{"op": "add", "item": item("s2", 1.0, 1.0)}]}),
         )
         .await;
     assert!(first.is_ok(), "{first:?}");
     assert_eq!(second.unwrap_err().code, code::CONFLICT);
     let board = rig.read(&agent("a"), "r1").await;
-    assert_eq!(board["shapes"].as_array().unwrap().len(), 1);
+    assert_eq!(board["items"].as_array().unwrap().len(), 1);
 }
 
 #[tokio::test]
-async fn bd1_shapes_survive_reopen() {
+async fn bd1_items_survive_reopen() {
     let rig = Rig::new();
-    rig.add(&agent("a"), shape("s1", 10.0, 20.0)).await;
+    rig.add(&agent("a"), item("s1", 10.0, 20.0)).await;
     let revision = rig.read(&agent("a"), "r1").await["revision"]
         .as_u64()
         .unwrap();
@@ -420,10 +420,10 @@ async fn bd1_shapes_survive_reopen() {
         .await
         .unwrap();
     assert_eq!(board["revision"], 3);
-    let shape = &board["shapes"].as_array().unwrap()[0];
-    assert_eq!(shape["id"], "s1");
-    assert_eq!(shape["locked_by"]["id"], json!("a"));
-    assert_eq!(shape["kind"], "dot");
+    let item = &board["items"].as_array().unwrap()[0];
+    assert_eq!(item["id"], "s1");
+    assert_eq!(item["locked_by"]["id"], json!("a"));
+    assert_eq!(item["kind"], "dot");
 }
 
 #[tokio::test]
@@ -444,7 +444,7 @@ async fn oc8734a_a_write_moves_the_revision_and_a_read_does_not() {
         .call(
             &ctx,
             "board.edit",
-            json!({"home": "r1", "expectedRevision": 1, "ops": [{"op": "add", "shape": shape("s1", 0.0, 0.0)}]}),
+            json!({"home": "r1", "expectedRevision": 1, "ops": [{"op": "add", "item": item("s1", 0.0, 0.0)}]}),
         )
         .await
         .unwrap();

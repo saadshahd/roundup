@@ -65,9 +65,9 @@ impl Boards {
 
     async fn read(&self, _ctx: &Ctx, p: ReadParams) -> Result<Board, RpcError> {
         let store = self.store()?;
-        let shapes = store.shapes(&p.home).map_err(RpcError::internal)?;
+        let items = store.items(&p.home).map_err(RpcError::internal)?;
         let revision = store.revision(&p.home).map_err(RpcError::internal)?;
-        Ok(Board { shapes, revision })
+        Ok(Board { items, revision })
     }
 
     async fn edit(&self, ctx: &Ctx, p: EditParams) -> Result<EditResult, RpcError> {
@@ -127,20 +127,20 @@ fn item(home: &str) -> String {
 
 fn apply(store: &Store, home: &str, actor: &Actor, op: &BoardOp, at: i64) -> Result<u32, RpcError> {
     match op {
-        BoardOp::Add { shape } => {
-            let mut shape = (**shape).clone();
-            shape.owner = actor.clone();
-            shape.created_at = at;
-            let fresh = store.insert(home, &shape).map_err(RpcError::internal)?;
+        BoardOp::Add { item } => {
+            let mut item = (**item).clone();
+            item.owner = actor.clone();
+            item.created_at = at;
+            let fresh = store.insert(home, &item).map_err(RpcError::internal)?;
             if !fresh {
-                return Err(RpcError::conflict(format!("shape exists: {}", shape.id)));
+                return Err(RpcError::conflict(format!("item exists: {}", item.id)));
             }
             Ok(1)
         }
         BoardOp::Move { id, x, y } => {
-            let shape = stored_shape(store, home, id)?;
-            refuse_foreign_lock(actor, &shape)?;
-            if (shape.x, shape.y) == (*x, *y) {
+            let item = stored_item(store, home, id)?;
+            refuse_foreign_lock(actor, &item)?;
+            if (item.x, item.y) == (*x, *y) {
                 return Ok(0);
             }
             store
@@ -149,25 +149,25 @@ fn apply(store: &Store, home: &str, actor: &Actor, op: &BoardOp, at: i64) -> Res
                 .map(u32::from)
         }
         BoardOp::Delete { id } => {
-            let shape = stored_shape(store, home, id)?;
-            refuse_foreign_lock(actor, &shape)?;
+            let item = stored_item(store, home, id)?;
+            refuse_foreign_lock(actor, &item)?;
             store
                 .delete(home, id)
                 .map_err(RpcError::internal)
                 .map(u32::from)
         }
         BoardOp::Lock { id } => {
-            let shape = stored_shape(store, home, id)?;
-            refuse_foreign_lock(actor, &shape)?;
+            let item = stored_item(store, home, id)?;
+            refuse_foreign_lock(actor, &item)?;
             store
                 .set_lock(home, id, Some(actor), Some(at))
                 .map_err(RpcError::internal)
                 .map(u32::from)
         }
         BoardOp::Unlock { id } => {
-            let shape = stored_shape(store, home, id)?;
-            refuse_foreign_lock(actor, &shape)?;
-            if shape.locked_by.is_none() {
+            let item = stored_item(store, home, id)?;
+            refuse_foreign_lock(actor, &item)?;
+            if item.locked_by.is_none() {
                 return Ok(0);
             }
             store
@@ -178,25 +178,22 @@ fn apply(store: &Store, home: &str, actor: &Actor, op: &BoardOp, at: i64) -> Res
     }
 }
 
-fn stored_shape(
+fn stored_item(
     store: &Store,
     home: &str,
     id: &str,
-) -> Result<contracts::board::BoardShape, RpcError> {
+) -> Result<contracts::board::BoardItem, RpcError> {
     store
-        .shape(home, id)
+        .item(home, id)
         .map_err(RpcError::internal)?
-        .ok_or_else(|| RpcError::not_found(format!("shape {id}")))
+        .ok_or_else(|| RpcError::not_found(format!("item {id}")))
 }
 
-fn refuse_foreign_lock(
-    actor: &Actor,
-    shape: &contracts::board::BoardShape,
-) -> Result<(), RpcError> {
-    match &shape.locked_by {
+fn refuse_foreign_lock(actor: &Actor, item: &contracts::board::BoardItem) -> Result<(), RpcError> {
+    match &item.locked_by {
         Some(holder) if holder != actor => Err(RpcError::forbidden(format!(
-            "shape {} is kept-locked by {}",
-            shape.id, holder.id
+            "item {} is kept-locked by {}",
+            item.id, holder.id
         ))),
         _ => Ok(()),
     }

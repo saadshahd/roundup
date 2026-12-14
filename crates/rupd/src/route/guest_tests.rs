@@ -359,7 +359,7 @@ async fn bd3_a_guest_reads_and_edits_only_the_shared_boards() {
             &mut guest,
             "board.edit",
             json!({"home": room.shared, "expectedRevision": 1, "ops": [
-                {"op": "add", "shape": {"id": "s1", "kind": "dot", "x": 1.0, "y": 2.0, "geometry": {"r": 3}}}
+                {"op": "add", "item": {"id": "s1", "kind": "dot", "x": 1.0, "y": 2.0, "geometry": {"r": 3.0}}}
             ]}),
         )
         .await
@@ -369,7 +369,7 @@ async fn bd3_a_guest_reads_and_edits_only_the_shared_boards() {
         .as_guest(&mut guest, "board.read", json!({"home": room.shared}))
         .await
         .unwrap();
-    let shape = &board["shapes"].as_array().unwrap()[0];
+    let shape = &board["items"].as_array().unwrap()[0];
     assert_eq!(shape["id"], json!("s1"));
     assert_eq!(
         shape["owner"]["kind"],

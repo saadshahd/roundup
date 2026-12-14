@@ -97,6 +97,15 @@ type After = {
   "ask/SendParams": import("./generated/ask/SendParams").SendParams;
   "ask/State": import("./generated/ask/State").State;
   "ask/Target": import("./generated/ask/Target").Target;
+  "board/Board": import("./generated/board/Board").Board;
+  "board/BoardOp": import("./generated/board/BoardOp").BoardOp;
+  "board/BoardItem": import("./generated/board/BoardItem").BoardItem;
+  "board/BoardItemKind": import("./generated/board/BoardItemKind").BoardItemKind;
+  "board/EditParams": import("./generated/board/EditParams").EditParams;
+  "board/EditResult": import("./generated/board/EditResult").EditResult;
+  "board/GeometryValue": import("./generated/board/GeometryValue").GeometryValue;
+  "board/PresenceParams": import("./generated/board/PresenceParams").PresenceParams;
+  "board/ReadParams": import("./generated/board/ReadParams").ReadParams;
   "deliverable/Deliverable": import("./generated/deliverable/Deliverable").Deliverable;
   "deliverable/DeliverableId": import("./generated/deliverable/DeliverableId").DeliverableId;
   "deliverable/ExternalAvailability": import("./generated/deliverable/ExternalAvailability").ExternalAvailability;
@@ -276,7 +285,8 @@ type AutomaticChanges = { name: "deliverable.changed" }
   // RT8881b adds the rows-moved event.
   | { name: "rail.nodesChanged"; data: import("./generated/agent/RailNode").RailNode[] }
   // AF1 adds the draft-saved-or-gone event.
-  | { name: "feedback.drafted"; data: { agent: string; draft?: import("./generated/feedback/Draft").Draft | null } };
+  | { name: "feedback.drafted"; data: { agent: string; draft?: import("./generated/feedback/Draft").Draft | null } }
+  | { name: "board.changed"; data: { home: string } };
 
 // A5765b removes only open Events and replaces open's null result with completion.
 type RenameRequest = Extract<Before["project/Requested"], { kind: "rename" }>;

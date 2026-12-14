@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use contracts::Actor;
-use contracts::board::BoardShape;
-use contracts::board::BoardShapeKind;
+use contracts::board::BoardItem;
+use contracts::board::BoardItemKind;
 use rpc::OpenError;
 use rpc::RpcError;
 use rusqlite::Connection;
@@ -54,43 +54,43 @@ impl Store {
         Ok(())
     }
 
-    pub fn shapes(&self, home: &str) -> rusqlite::Result<Vec<BoardShape>> {
+    pub fn items(&self, home: &str) -> rusqlite::Result<Vec<BoardItem>> {
         let mut statement = self.db.prepare(
             "SELECT id, kind, owner, x, y, geometry, text, created_at, locked_by, locked_at
-             FROM board_shapes WHERE home = ?1 ORDER BY created_at, id",
+             FROM board_items WHERE home = ?1 ORDER BY created_at, id",
         )?;
-        let shapes = statement
-            .query_map([home], row_to_shape)?
+        let items = statement
+            .query_map([home], row_to_item)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(shapes)
+        Ok(items)
     }
 
-    pub fn shape(&self, home: &str, id: &str) -> rusqlite::Result<Option<BoardShape>> {
+    pub fn item(&self, home: &str, id: &str) -> rusqlite::Result<Option<BoardItem>> {
         self.db
             .query_row(
                 "SELECT id, kind, owner, x, y, geometry, text, created_at, locked_by, locked_at
-                 FROM board_shapes WHERE home = ?1 AND id = ?2",
+                 FROM board_items WHERE home = ?1 AND id = ?2",
                 params![home, id],
-                row_to_shape,
+                row_to_item,
             )
             .optional()
     }
 
-    pub fn insert(&self, home: &str, shape: &BoardShape) -> rusqlite::Result<bool> {
+    pub fn insert(&self, home: &str, item: &BoardItem) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
-            "INSERT OR IGNORE INTO board_shapes
+            "INSERT OR IGNORE INTO board_items
                 (home, id, kind, owner, x, y, geometry, text, created_at, locked_by, locked_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, NULL)",
             params![
                 home,
-                shape.id.as_str(),
-                kind_text(shape.kind),
-                actor_json(&shape.owner)?,
-                shape.x,
-                shape.y,
-                serde_json::to_string(&shape.geometry).map_err(actor_json_error)?,
-                shape.text.as_ref().map(|text| text.as_str()),
-                shape.created_at,
+                item.id.as_str(),
+                kind_text(item.kind),
+                actor_json(&item.owner)?,
+                item.x,
+                item.y,
+                serde_json::to_string(&item.geometry).map_err(actor_json_error)?,
+                item.text.as_ref().map(|text| text.as_str()),
+                item.created_at,
             ],
         )?;
         Ok(changed == 1)
@@ -98,7 +98,7 @@ impl Store {
 
     pub fn set_position(&self, home: &str, id: &str, x: f64, y: f64) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
-            "UPDATE board_shapes SET x = ?3, y = ?4 WHERE home = ?1 AND id = ?2",
+            "UPDATE board_items SET x = ?3, y = ?4 WHERE home = ?1 AND id = ?2",
             params![home, id, x, y],
         )?;
         Ok(changed == 1)
@@ -113,7 +113,7 @@ impl Store {
     ) -> rusqlite::Result<bool> {
         let holder = locked_by.map(actor_json).transpose()?;
         let changed = self.db.execute(
-            "UPDATE board_shapes SET locked_by = ?3, locked_at = ?4 WHERE home = ?1 AND id = ?2",
+            "UPDATE board_items SET locked_by = ?3, locked_at = ?4 WHERE home = ?1 AND id = ?2",
             params![home, id, holder, locked_at],
         )?;
         Ok(changed == 1)
@@ -121,7 +121,7 @@ impl Store {
 
     pub fn delete(&self, home: &str, id: &str) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
-            "DELETE FROM board_shapes WHERE home = ?1 AND id = ?2",
+            "DELETE FROM board_items WHERE home = ?1 AND id = ?2",
             params![home, id],
         )?;
         Ok(changed == 1)
@@ -136,26 +136,26 @@ fn actor_json_error(err: serde_json::Error) -> rusqlite::Error {
     rusqlite::Error::ToSqlConversionFailure(Box::new(err))
 }
 
-fn kind_text(kind: BoardShapeKind) -> &'static str {
+fn kind_text(kind: BoardItemKind) -> &'static str {
     match kind {
-        BoardShapeKind::Stroke => "stroke",
-        BoardShapeKind::Rect => "rect",
-        BoardShapeKind::Arrow => "arrow",
-        BoardShapeKind::Text => "text",
-        BoardShapeKind::Dot => "dot",
+        BoardItemKind::Stroke => "stroke",
+        BoardItemKind::Rect => "rect",
+        BoardItemKind::Arrow => "arrow",
+        BoardItemKind::Text => "text",
+        BoardItemKind::Dot => "dot",
     }
 }
 
-fn row_to_shape(row: &rusqlite::Row<'_>) -> rusqlite::Result<BoardShape> {
+fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<BoardItem> {
     let geometry: String = row.get(5)?;
-    Ok(BoardShape {
+    Ok(BoardItem {
         id: row.get::<_, String>(0)?.try_into().unwrap_or_default(),
         kind: match row.get::<_, String>(1)?.as_str() {
-            "rect" => BoardShapeKind::Rect,
-            "arrow" => BoardShapeKind::Arrow,
-            "text" => BoardShapeKind::Text,
-            "dot" => BoardShapeKind::Dot,
-            _ => BoardShapeKind::Stroke,
+            "rect" => BoardItemKind::Rect,
+            "arrow" => BoardItemKind::Arrow,
+            "text" => BoardItemKind::Text,
+            "dot" => BoardItemKind::Dot,
+            _ => BoardItemKind::Stroke,
         },
         owner: row
             .get::<_, Option<String>>(2)?

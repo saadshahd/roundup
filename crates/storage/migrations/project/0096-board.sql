@@ -1,6 +1,6 @@
 -- BD1: one Board per Workstream, keyed by the Workstream's Rail id. Shape ids are caller-chosen
 -- and unique per Board; a duplicate `add` is CONFLICT, never a silent overwrite.
-CREATE TABLE board_shapes (
+CREATE TABLE board_items (
     home TEXT NOT NULL,
     id TEXT NOT NULL,
     kind TEXT NOT NULL,
