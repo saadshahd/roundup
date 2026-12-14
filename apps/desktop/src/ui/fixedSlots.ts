@@ -34,6 +34,12 @@ const blend = (out: number[], lower: number[], upper: number[], from: number, sh
   return out;
 };
 
+const anyUnmeasured = (droppables: Iterable<Droppable>, listed: (row: Droppable) => boolean, ids: Set<UniqueIdentifier>): boolean => {
+  for (const row of droppables) if (listed(row) && !ids.has(row.id)) return true;
+
+  return false;
+};
+
 export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined, depth: boolean) => {
   type Lift = { starts: number[]; sizes: number[]; size: number; box: DOMRect; ids: Set<UniqueIdentifier>; elements: Element[]; scroller: Element | null; offset: number };
 
@@ -44,7 +50,6 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   let dragged: { id: UniqueIdentifier; from: number; at: number; manager: DragDropManager } | null = null;
   let slot = -1;
   let far = false;
-  const pointed = { x: 0, y: 0 };
   let pointer: { x: number; y: number } | null = null;
   let allowed = (_to: number): boolean => true;
   let allowedAll = (count: number): boolean[] => Array.from({ length: count }, () => true);
@@ -57,11 +62,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
 
   const rowsOf = (): Row[] => [...dragged?.manager.registry.droppables ?? []].filter(listed);
 
-  const unmeasured = (): boolean => {
-    for (const row of dragged?.manager.registry.droppables ?? []) if (listed(row) && !lift!.ids.has(row.id)) return true;
-
-    return false;
-  };
+  const unmeasured = (): boolean => anyUnmeasured(dragged?.manager.registry.droppables ?? [], listed, lift!.ids);
 
   let legal: boolean[] | null = null;
   let pinned = false;
@@ -208,9 +209,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   };
 
   const at = (x: number, y: number) => {
-    pointed.x = x;
-    pointed.y = y;
-    pointer = pointed;
+    pointer = Object.assign(pointer ?? { x, y }, { x, y });
     scrolled();
   };
 
