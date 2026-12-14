@@ -1,3 +1,5 @@
+import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { gate } from "../testing/appFixture";
@@ -70,4 +72,11 @@ it("u3512d_reopen_owns_exit_completion", async () => {
   expect(reopened).toHaveProperty("inert", false);
   expect(within(reopened).getByRole<HTMLTextAreaElement>("textbox", { name: "Workstream name" }).value).toBe("latest 雪 é");
   expect(app.calls.filter(call => call.method === "todo.startWorkstream")).toEqual([]);
+});
+
+it("ud10013a_a_form_in_a_dialog_keeps_the_dialog_gap", () => {
+  const css = readFileSync(join(process.cwd(), "src/ui/Dialog.css"), "utf8");
+  const rule = /\.app-dialog-form form\s*\{([^}]*)\}/.exec(css);
+
+  expect(rule?.[1]).toMatch(/display:\s*contents/);
 });

@@ -601,12 +601,15 @@
 .held-row { display: flex; align-items: baseline; gap: var(--space-2); width: 100%; text-align: left; }
 .held-content { display: flex; flex: 1; min-width: 0; flex-direction: column; }
 .held-content span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adopt-dialog { min-height: 0; }
+.adopt-scroll { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.adopt-scroll .app-combobox-list { max-height: none; overflow: visible; }
 .adopt-row { display: flex; min-width: 0; flex-direction: column; padding-block: var(--space-1); }
 .adopt-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .adopt-row span:not(:first-child) { color: var(--grey); font-size: var(--text-caption); }
 .adopt-refused { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; list-style: none; color: var(--grey); font-size: var(--text-caption); }
-.adopt-refused li { display: flex; flex-direction: column; min-width: 0; }
-.adopt-refused span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adopt-refused li { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adopt-refused-group { display: flex; flex-direction: column; gap: var(--space-2); }
 .held-row time { color: var(--grey); font-size: var(--text-caption); }
 
 .rail-footer [data-slot="collapsible-panel"] { max-height: calc(var(--space-6) * 6); overflow-y: auto; overscroll-behavior: contain; }

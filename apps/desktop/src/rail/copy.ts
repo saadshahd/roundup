@@ -11,13 +11,19 @@ const dash = "—";
 
 const removalPlurals = new Intl.PluralRules("en");
 
-const adoptRefusals = new Map([
-  ["owned_branch", "Roundup owns this branch. Open it from its own Agent."],
-  ["detached_head", "No branch is checked out here. Check one out first."],
-  ["worktree_missing", "This path is gone."],
-  ["operation_in_progress", "A merge or rebase is in progress here. Finish it first."],
-  ["worktree_in_use", "Another Agent is working here."],
+const adoptRefusedCounts = new Map([
+  ["owned_branch", { one: "has a branch Roundup owns.", many: "have a branch Roundup owns." }],
+  ["detached_head", { one: "has no branch checked out.", many: "have no branch checked out." }],
+  ["worktree_missing", { one: "is gone.", many: "are gone." }],
+  ["operation_in_progress", { one: "has a merge or rebase in progress.", many: "have a merge or rebase in progress." }],
+  ["worktree_in_use", { one: "has another Agent working in it.", many: "have another Agent working in them." }],
 ]);
+
+export const adoptRefusedSaid = (count: number, code: string) => {
+  const said = adoptRefusedCounts.get(code);
+
+  return said === undefined ? "cannot be adopted." : removalPlurals.select(count) === "one" ? said.one : said.many;
+};
 
 const prKind = (draft: boolean) => draft ? "draft" : "open";
 
@@ -206,11 +212,11 @@ export const copy = {
   adoptNone: "This Project has no other Worktrees.",
   adoptDetached: "Detached HEAD",
   adoptDirty: "Uncommitted changes",
-  adoptAhead: (count: number) => `${count} ahead`,
+  adoptAhead: (count: number) => `${count} past Base`,
   adoptFilterLabel: "Filter Worktrees",
   adoptFilterPlaceholder: "Branch or path",
   adoptRefusedLabel: "Refused Worktrees",
-  adoptRefusal: (name: string) => adoptRefusals.get(name) ?? "This Worktree cannot be adopted.",
+  adoptRefusedCount: (count: number, said: string) => `${count} ${removalPlurals.select(count) === "one" ? "Worktree" : "Worktrees"} ${said}`,
   adoptRefusedRow: sharedCopy.dotted,
   adoptFailed: "The Worktree could not be adopted.",
   modePrompt: sharedCopy.modePrompt,
