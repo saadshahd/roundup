@@ -58,11 +58,11 @@ const containsScope = (outer: KeyScope, inner: KeyScope): boolean => {
 const rank = (scope: KeyScope) => scope.kind === "layer" ? 2 : scope.kind === "region" ? 1 : 0;
 
 /** A press with no ctrl, meta or alt inside a text field of a modal layer is the layer's own typing (a switcher's filter); it passes to the field. */
-const typesInto = (event: KeyboardEvent, eligible: readonly Registration[]): boolean => {
+const typesInto = (event: KeyboardEvent): boolean => {
   const target = event.target;
 
   return !event.ctrlKey && !event.metaKey && !event.altKey && target instanceof Element && target.matches(TEXT_FIELDS)
-    && eligible.some(({ scope }) => scope.kind === "layer" && scope.modal && scope.element()?.contains(target) === true);
+    && registrations.some(({ scope }) => scope.kind === "layer" && scope.modal && scope.active() && scope.element()?.contains(target) === true);
 };
 
 const [armed, setArmed] = createSignal(false, { ownedWrite: true });
@@ -121,8 +121,15 @@ export const modalOutsideTracked = (owner: HTMLElement | undefined): boolean => 
 const takeLeaderKey = (event: KeyboardEvent): void => {
   if (MODIFIER_KEYS.has(event.key)) return;
 
-  const hit = registrations.flatMap(({ scope, bindings }) => (scope.kind === "leader" ? bindings : []))
-    .find((binding) => binding.matches.some((chord) => matchKeybindingPress(event, chord)) && binding.when?.(event) !== false);
+  let hit: Registration["bindings"][number] | undefined;
+
+  for (const { scope, bindings } of registrations) {
+    if (scope.kind !== "leader") continue;
+
+    hit = bindings.find((binding) => binding.matches.some((chord) => matchKeybindingPress(event, chord)) && binding.when?.(event) !== false);
+
+    if (hit) break;
+  }
 
   event.preventDefault();
   event.stopImmediatePropagation();
@@ -131,28 +138,58 @@ const takeLeaderKey = (event: KeyboardEvent): void => {
   hit?.run(event);
 };
 
-const eligibleAt = (focus: Element | null): Registration[] => registrations.filter(({ scope }) => {
-    if (scope.kind === "leader") return false;
+const isEligible = ({ scope }: Registration, focus: Element | null): boolean => {
+  if (scope.kind === "leader") return false;
 
-    if (scope.kind === "app") return true;
+  if (scope.kind === "app") return true;
 
-    if (scope.kind === "layer") return scope.active();
+  if (scope.kind === "layer") return scope.active();
 
-    return !!focus && !!scope.element()?.contains(focus);
-  }).sort((a, b) => {
-    if (a.scope.kind === "layer" && b.scope.kind === "layer") {
-      if (containsScope(a.scope, b.scope)) return 1;
+  return !!focus && !!scope.element()?.contains(focus);
+};
 
-      if (containsScope(b.scope, a.scope)) return -1;
+const order = (focus: Element | null) => (a: Registration, b: Registration): number => {
+  if (a.scope.kind === "layer" && b.scope.kind === "layer") {
+    if (containsScope(a.scope, b.scope)) return 1;
 
-      const focused = (scope: KeyScope) => !!focus && !!rootOf(scope)?.contains(focus);
-      const ownership = Number(focused(b.scope)) - Number(focused(a.scope));
+    if (containsScope(b.scope, a.scope)) return -1;
 
-      if (ownership) return ownership;
-    }
+    const focused = (scope: KeyScope) => !!focus && !!rootOf(scope)?.contains(focus);
+    const ownership = Number(focused(b.scope)) - Number(focused(a.scope));
 
-    return rank(b.scope) - rank(a.scope) || depth(b.scope) - depth(a.scope);
-  });
+    if (ownership) return ownership;
+  }
+
+  return rank(b.scope) - rank(a.scope) || depth(b.scope) - depth(a.scope);
+};
+
+const eligibleAt = (focus: Element | null): Registration[] => registrations.filter((registration) => isEligible(registration, focus)).sort(order(focus));
+
+const bestOf = (kind: "layer" | "region", focus: Element | null): Registration | undefined => {
+  const before = order(focus);
+  let best: Registration | undefined;
+
+  for (const registration of registrations) {
+    if (registration.scope.kind !== kind || !isEligible(registration, focus)) continue;
+
+    if (!best || before(registration, best) < 0) best = registration;
+  }
+
+  return best;
+};
+
+const runFirst = (registration: Registration, event: KeyboardEvent): boolean => {
+  for (const binding of registration.bindings) {
+    if (!binding.matches.some((chord) => matchKeybindingPress(event, chord)) || binding.when?.(event) === false) continue;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    binding.run(event);
+
+    return true;
+  }
+
+  return false;
+};
 
 const dispatch = (event: KeyboardEvent): void => {
   if (!(event instanceof KeyboardEvent)) return;
@@ -174,28 +211,21 @@ const dispatch = (event: KeyboardEvent): void => {
 
   const focus = document.activeElement;
 
-  const eligible = eligibleAt(focus);
+  const layer = bestOf("layer", focus);
+  const modal = registrations.some(({ scope }) => scope.kind === "layer" && scope.modal && scope.active());
+  const region = modal ? undefined : bestOf("region", focus);
 
-  const layer = eligible.find(({ scope }) => scope.kind === "layer");
-  const modal = eligible.some(({ scope }) => scope.kind === "layer" && scope.modal);
-  const region = eligible.find(({ scope }) => scope.kind === "region");
+  for (const chosen of [layer?.scope, region?.scope]) {
+    if (!chosen) continue;
 
-  for (const registration of eligible) {
-    const { scope } = registration;
+    for (const registration of registrations) {
+      if (registration.scope === chosen && runFirst(registration, event)) return;
+    }
+  }
 
-    if (scope.kind === "layer" && scope !== layer?.scope) continue;
-
-    if (scope.kind === "region" && scope !== region?.scope) continue;
-
-    if (modal && scope.kind !== "layer") continue;
-
-    for (const binding of registration.bindings) {
-      if (!binding.matches.some((chord) => matchKeybindingPress(event, chord)) || binding.when?.(event) === false) continue;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      binding.run(event);
-
-      return;
+  if (!modal) {
+    for (const registration of registrations) {
+      if (registration.scope.kind === "app" && runFirst(registration, event)) return;
     }
   }
 
@@ -203,7 +233,7 @@ const dispatch = (event: KeyboardEvent): void => {
 
   strayKey(event, modal);
 
-  if (modal && event.key !== "Escape" && event.key !== "Tab" && !typesInto(event, eligible)) event.stopImmediatePropagation();
+  if (modal && event.key !== "Escape" && event.key !== "Tab" && !typesInto(event)) event.stopImmediatePropagation();
 };
 
 /** Register within a Solid owner. Matching is tinykeys' job; guards and repeats belong to each caller.
@@ -241,12 +271,14 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
 
   // listener-owner: one capture listener for all registrations, removed when the last leaves
   if (registrations.length === 0) window.addEventListener("keydown", dispatch, true);
-  registrations.push(registration);
+  const at = registrations.findIndex((other) => rank(other.scope) < rank(scope));
+
+  registrations.splice(at < 0 ? registrations.length : at, 0, registration);
   setLayers((now) => now + 1);
   onCleanup(() => {
-    const at = registrations.indexOf(registration);
+    const index = registrations.indexOf(registration);
 
-    if (at >= 0) registrations.splice(at, 1);
+    if (index >= 0) registrations.splice(index, 1);
     setLayers((now) => now + 1);
 
     // listener-owner: pairs the add above
