@@ -267,7 +267,7 @@ mod tests {
     }
 
     #[test]
-    fn oap1_a_held_ask_changes_only_the_asks_the_holder_function_names() {
+    fn oap1_an_ask_changes_only_the_asks_the_holder_function_names() {
         use contracts::{Kind, Weight};
         let judged = status(Kind::NeedsYou, Weight::Deep);
         let blocked = shown(&judged, Some(&Hold::Blocked("waits on Door".into())));

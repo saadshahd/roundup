@@ -257,9 +257,12 @@ mod tests {
             door(false, Kind::NeedsYou),
             agent("c", Some("door"), Kind::NeedsYou, Some(Weight::Deep)),
         ];
-        let held = holds(&nodes, &[question(1, "c", "door")]);
-        assert_eq!(held.get("c"), Some(&Hold::Blocked("waits on door".into())));
-        assert_eq!(held.get("door"), Some(&Hold::NeedsYou(String::new())));
+        let placed = holds(&nodes, &[question(1, "c", "door")]);
+        assert_eq!(
+            placed.get("c"),
+            Some(&Hold::Blocked("waits on door".into()))
+        );
+        assert_eq!(placed.get("door"), Some(&Hold::NeedsYou(String::new())));
     }
 
     #[test]
@@ -268,9 +271,9 @@ mod tests {
             door(false, Kind::NeedsYou),
             agent("c", Some("door"), Kind::NeedsYou, Some(Weight::Deep)),
         ];
-        let held = holds(&nodes, &[]);
-        assert_eq!(held.get("c"), Some(&Hold::NeedsYou(String::new())));
-        assert_eq!(held.get("door"), Some(&Hold::Relays));
+        let placed = holds(&nodes, &[]);
+        assert_eq!(placed.get("c"), Some(&Hold::NeedsYou(String::new())));
+        assert_eq!(placed.get("door"), Some(&Hold::Relays));
     }
 
     #[test]
@@ -279,9 +282,9 @@ mod tests {
             door(false, Kind::NeedsYou),
             agent("c", Some("door"), Kind::NeedsYou, Some(Weight::Quick)),
         ];
-        let held = holds(&nodes, &[]);
-        assert_eq!(held.get("c"), Some(&Hold::NeedsYou(String::new())));
-        assert_eq!(held.get("door"), Some(&Hold::Relays));
+        let placed = holds(&nodes, &[]);
+        assert_eq!(placed.get("c"), Some(&Hold::NeedsYou(String::new())));
+        assert_eq!(placed.get("door"), Some(&Hold::Relays));
     }
 
     #[test]
@@ -291,13 +294,19 @@ mod tests {
             agent("a", Some("door"), Kind::Idle, None),
             agent("b", Some("door"), Kind::Idle, None),
         ];
-        let held = holds(
+        let placed = holds(
             &nodes,
             &[question(1, "a", "door"), question(2, "b", "door")],
         );
-        assert_eq!(held.get("a"), Some(&Hold::Blocked("waits on door".into())));
-        assert_eq!(held.get("b"), Some(&Hold::Blocked("waits on door".into())));
-        assert_eq!(held.get("door"), Some(&Hold::NeedsYou(String::new())));
+        assert_eq!(
+            placed.get("a"),
+            Some(&Hold::Blocked("waits on door".into()))
+        );
+        assert_eq!(
+            placed.get("b"),
+            Some(&Hold::Blocked("waits on door".into()))
+        );
+        assert_eq!(placed.get("door"), Some(&Hold::NeedsYou(String::new())));
     }
 
     #[test]
@@ -307,31 +316,31 @@ mod tests {
             agent("sub", Some("door"), Kind::Idle, None),
             agent("g", Some("sub"), Kind::Idle, None),
         ];
-        let held = holds(
+        let placed = holds(
             &nodes,
             &[question(1, "g", "sub"), question(2, "sub", "door")],
         );
-        assert_eq!(held.get("g"), Some(&Hold::Blocked("waits on sub".into())));
+        assert_eq!(placed.get("g"), Some(&Hold::Blocked("waits on sub".into())));
         assert_eq!(
-            held.get("sub"),
+            placed.get("sub"),
             Some(&Hold::Blocked("waits on door".into()))
         );
-        assert_eq!(held.get("door"), Some(&Hold::NeedsYou(String::new())));
+        assert_eq!(placed.get("door"), Some(&Hold::NeedsYou(String::new())));
     }
 
     #[test]
     fn oap2_a_stopped_door_leaves_the_ask_with_the_child() {
         let child = agent("c", Some("door"), Kind::Idle, None);
         let asks = [question(1, "c", "door")];
-        let held = holds(&[door(true, Kind::Idle), child.clone()], &asks);
+        let placed = holds(&[door(true, Kind::Idle), child.clone()], &asks);
         assert_eq!(
-            held.get("c"),
+            placed.get("c"),
             Some(&Hold::NeedsYou("Door stopped · 1 waiting".into()))
         );
-        assert_eq!(held.get("door"), None);
-        let held = holds(&[child], &asks);
+        assert_eq!(placed.get("door"), None);
+        let placed = holds(&[child], &asks);
         assert_eq!(
-            held.get("c"),
+            placed.get("c"),
             Some(&Hold::NeedsYou("can't reach door: gone".into()))
         );
     }
