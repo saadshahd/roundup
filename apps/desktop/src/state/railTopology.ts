@@ -4,7 +4,11 @@ import type { RailSection } from "./railStorage";
 const parentsOf = (nodes: readonly RailNode[], index: ReadonlyMap<string, number>): number[] => {
   const parent = Array.from<number>({ length: nodes.length });
 
-  for (let at = 0; at < nodes.length; at += 1) parent[at] = nodes[at]!.parent === null ? -1 : index.get(nodes[at]!.parent!) ?? -1;
+  for (let at = 0; at < nodes.length; at += 1) {
+    const id = nodes[at]!.parent;
+
+    parent[at] = id === null ? -1 : index.get(id) ?? -1;
+  }
 
   return parent;
 };
