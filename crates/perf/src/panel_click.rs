@@ -61,27 +61,35 @@ async fn render_after(client: &Client, after: Option<&str>) -> io::Result<String
     .await
 }
 
-/// Milliseconds of each click after the first `discarded`, over `clicks` clicks.
-pub async fn click_latencies(rupd: &Path, clicks: usize, discarded: usize) -> io::Result<Vec<f64>> {
-    let dir = tempfile::tempdir()?;
-    let base = dir.path().canonicalize()?;
-    let project = base.join("project");
-    let extension = base.join("home/.roundup/extensions").join(DIR);
-    std::fs::create_dir_all(&project)?;
+fn daemon_command(
+    rupd: &Path,
+    base: &Path,
+) -> io::Result<(tokio::process::Command, crate::launch::Scratch)> {
+    let (mut command, scratch) = crate::launch::daemon(rupd, &base.join("project"))?;
+    let extension = scratch.home().join(".roundup/extensions").join(DIR);
     std::fs::create_dir_all(&extension)?;
     let fixture = fixture()?;
     for name in ["index.mjs", "rup-extension.json"] {
         std::fs::copy(fixture.join(name), extension.join(name))?;
     }
+    command
+        .args(["--attached", "--notify-bound"])
+        .env("RUPD_SOCKET", base.join("rupd.sock"))
+        .env("ROUNDUP_DATA_DIR", base.join("data"))
+        .env("CLAUDE_CONFIG_DIR", base.join("config"));
+    Ok((command, scratch))
+}
+
+/// Milliseconds of each click after the first `discarded`, over `clicks` clicks.
+pub async fn click_latencies(rupd: &Path, clicks: usize, discarded: usize) -> io::Result<Vec<f64>> {
+    let dir = tempfile::tempdir()?;
+    let base = dir.path().canonicalize()?;
+    let project = base.join("project");
+    std::fs::create_dir_all(&project)?;
     let socket = base.join("rupd.sock");
 
-    let (mut command, _home) = crate::launch::daemon(rupd, &project)?;
+    let (mut command, _home) = daemon_command(rupd, &base)?;
     let mut child = command
-        .args(["--attached", "--notify-bound"])
-        .env("RUPD_SOCKET", &socket)
-        .env("HOME", base.join("home"))
-        .env("ROUNDUP_DATA_DIR", base.join("data"))
-        .env("CLAUDE_CONFIG_DIR", base.join("config"))
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -170,4 +178,26 @@ pub async fn click_latencies(rupd: &Path, clicks: usize, discarded: usize) -> io
     }
     .await;
     finish(dir, &mut child, false, result).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::ffi::OsStr;
+
+    #[test]
+    fn mc59d_the_panel_click_daemon_is_stopped_in_its_own_home() {
+        let base = tempfile::tempdir().unwrap();
+        let (command, scratch) = daemon_command(Path::new("rupd"), base.path()).unwrap();
+        let set: std::collections::HashMap<_, _> = command.as_std().get_envs().collect();
+        assert_eq!(set[OsStr::new("HOME")], Some(scratch.home().as_os_str()));
+        assert!(
+            scratch
+                .home()
+                .join(".roundup/extensions")
+                .join(DIR)
+                .join("index.mjs")
+                .exists()
+        );
+    }
 }

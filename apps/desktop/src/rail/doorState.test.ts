@@ -22,7 +22,7 @@ describe("u143 Door state", () => {
   });
 
   it("u143_a_Workstream_launched_before_is_stopped_with_how_it_ended", () => {
-    expect(doorStateOf(door("r", "error", "e"), { kind: "code", code: 137 }, false, false)).toEqual({ kind: "stopped", exit: { kind: "code", code: 137 }, reason: null, resumes: false });
+    expect(doorStateOf(door("r", "error", "e"), { kind: "code", code: 137 }, false, false)).toEqual({ kind: "stopped", exit: { kind: "code", code: 137 }, reason: "It crashed.", resumes: false });
   });
 
   it("u143b_a_stopped_door_carries_its_reason_and_whether_it_resumes", () => {

@@ -32,7 +32,7 @@ impl Daemon {
             self.agents.claude_program(),
             move || {
                 agents
-                    .running_programs()
+                    .guardable_programs()
                     .into_iter()
                     .map(|(_, pid)| pid)
                     .collect::<HashSet<u32>>()

@@ -4,6 +4,9 @@
 use contracts::{Kind, Status};
 use serde_json::{Map, Value, json};
 
+use std::path::Path;
+
+use crate::hooks::{Shell, Writes};
 use crate::id::is_uuid;
 use crate::program_fold::{ProgramAction, blocked_label};
 use crate::{Seen, Source};
@@ -17,6 +20,9 @@ const SHORT: usize = 64;
 const LABEL: usize = 256;
 /// The head of the user's text; `name::from_prompt` reads its first words.
 const PROMPT: usize = 1024;
+const PATH: usize = 1024;
+const WRITERS: [&str; 2] = ["write_file", "edit_file"];
+const SHELL: &str = "run_command";
 
 /// Whether `payload` is one agy's hook sent: it names its event as `hookEventName`.
 pub(crate) fn owns(payload: &Value) -> bool {
@@ -57,6 +63,47 @@ pub(crate) fn launch_ack(conversation: &str) -> Value {
     })
 }
 
+fn tool_name(payload: &Value) -> Option<&str> {
+    payload.get("toolCall").and_then(|call| text(call, "name"))
+}
+
+pub(crate) fn writes(payload: &Value) -> Writes {
+    let event = text(payload, "hookEventName");
+    match tool_name(payload) {
+        Some(SHELL) => Writes {
+            paths: Vec::new(),
+            shell: match event {
+                Some("PreToolUse") => Some(Shell::Started),
+                Some("PostToolUse") => Some(Shell::Ended),
+                _ => None,
+            },
+        },
+        Some(name) if WRITERS.contains(&name) && event == Some("PostToolUse") => {
+            let named = payload
+                .get("toolCall")
+                .and_then(|call| call.get("args"))
+                .and_then(|args| text(args, "Path"))
+                .map(Path::new);
+            let path = named.and_then(|path| {
+                if path.is_absolute() {
+                    Some(path.to_path_buf())
+                } else {
+                    let cwd = text(payload, "cwd").map(Path::new)?;
+                    cwd.is_absolute().then(|| cwd.join(path))
+                }
+            });
+            Writes {
+                paths: path
+                    .map(|path| path.to_string_lossy().into_owned())
+                    .into_iter()
+                    .collect(),
+                shell: None,
+            }
+        }
+        _ => Writes::default(),
+    }
+}
+
 /// `payload` with only the fields the Daemon reads, each cut where its reader cuts it.
 pub(crate) fn cut(payload: &Value) -> Value {
     let mut kept = Map::new();
@@ -74,6 +121,28 @@ pub(crate) fn cut(payload: &Value) -> Value {
         if let Some(value) = head(field, max) {
             kept.insert(field.to_owned(), value);
         }
+    }
+    if let Some(cwd) = text(payload, "cwd")
+        .filter(|cwd| cwd.len() <= PATH)
+        .filter(|_| tool_name(payload).is_some())
+    {
+        kept.insert("cwd".to_owned(), Value::from(cwd));
+    }
+    if let Some(name) = tool_name(payload) {
+        let mut call = Map::new();
+        call.insert(
+            "name".to_owned(),
+            Value::from(name.chars().take(SHORT).collect::<String>()),
+        );
+        let path = payload
+            .get("toolCall")
+            .and_then(|call| call.get("args"))
+            .and_then(|args| text(args, "Path"))
+            .filter(|path| path.len() <= PATH);
+        if let Some(path) = path {
+            call.insert("args".to_owned(), json!({ "Path": path }));
+        }
+        kept.insert("toolCall".to_owned(), Value::Object(call));
     }
     if let Some(idle) = payload.get("fullyIdle").filter(|idle| idle.is_boolean()) {
         kept.insert("fullyIdle".to_owned(), idle.clone());

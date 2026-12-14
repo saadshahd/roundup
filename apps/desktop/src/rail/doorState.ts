@@ -24,7 +24,7 @@ export const doorStateOf = (workstream: RailNode, exit: ExitState | null, pendin
 
   if (failed) return { kind: "failed" };
 
-  return !isDoor(workstream) || workstream.attempt === null ? { kind: "never-started" } : { kind: "stopped", exit, reason: stopReason(doorStatus(workstream)?.label), resumes: hasConversation(workstream) };
+  return !isDoor(workstream) || workstream.attempt === null ? { kind: "never-started" } : { kind: "stopped", exit, reason: stopReason(doorStatus(workstream)?.label) ?? (exit.kind === "code" && exit.code !== 0 ? copy.doorCrashed : null), resumes: hasConversation(workstream) };
 };
 
 export const doorStateText = (state: DoorState, name: string): string => {

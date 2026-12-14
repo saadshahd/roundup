@@ -361,3 +361,151 @@ async fn t9432c_one_timer_serves_wake_requests_and_kill_dates() {
 
     task.abort();
 }
+
+fn set_kind(state: &crate::test_support::ReplyState, id: &str, kind: Kind) {
+    let mut nodes = state.nodes.lock();
+    let node = nodes.iter_mut().find(|node| node.id == id).unwrap();
+    node.door_mut().unwrap().status.as_mut().unwrap().kind = kind;
+}
+
+#[tokio::test(start_paused = true)]
+async fn b48a_a_wake_on_a_needs_you_agent_waits_while_the_callers_message_is_pending() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = tokio::time::Instant::now();
+    let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
+    let (daemon, _watchers, state, messages) =
+        crate::test_support::reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+    {
+        let mut nodes = state.nodes.lock();
+        nodes.clear();
+        nodes.push(working_node("1", "waiter", 1_000_000));
+        nodes.push(working_node("2", "alpha", 1_000_000));
+    }
+    let waker = waker_of(&daemon, &messages);
+    let task = tokio::spawn(waker.clone().run(daemon.bus.subscribe()));
+    settle().await;
+    let waiter = Actor {
+        kind: ActorKind::Agent,
+        id: "1".into(),
+        parent: None,
+    };
+    let sent: contracts::message::Message = daemon
+        .reader()
+        .call(
+            "message",
+            "message.send",
+            serde_json::json!({"to": "2", "kind": "question", "body": "ready?"}),
+            waiter.clone(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sent.status, contracts::message::MessageStatus::Pending);
+    set_kind(&state, "2", Kind::NeedsYou);
+    let params = || WakeParams {
+        ids: vec!["2".into()],
+        any: None,
+        within: None,
+    };
+    let asked = waker.ask(&waiter, params()).await.unwrap();
+    assert!(!asked.fired);
+    assert_eq!(messages.wakes().unwrap().len(), 1);
+
+    let other = Actor {
+        kind: ActorKind::Agent,
+        id: "3".into(),
+        parent: None,
+    };
+    state
+        .nodes
+        .lock()
+        .push(working_node("3", "stranger", 1_000_000));
+    assert!(waker.ask(&other, params()).await.unwrap().fired);
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn b48a_the_wake_fires_once_the_message_is_delivered_or_c_leaves_needs_you() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = tokio::time::Instant::now();
+    let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
+    let (daemon, _watchers, state, messages) =
+        crate::test_support::reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+    {
+        let mut nodes = state.nodes.lock();
+        nodes.clear();
+        nodes.push(working_node("1", "waiter", 1_000_000));
+        nodes.push(working_node("2", "alpha", 1_000_000));
+    }
+    let waker = waker_of(&daemon, &messages);
+    let task = tokio::spawn(waker.clone().run(daemon.bus.subscribe()));
+    settle().await;
+    let waiter = Actor {
+        kind: ActorKind::Agent,
+        id: "1".into(),
+        parent: None,
+    };
+    let _: contracts::message::Message = daemon
+        .reader()
+        .call(
+            "message",
+            "message.send",
+            serde_json::json!({"to": "2", "kind": "question", "body": "ready?"}),
+            waiter.clone(),
+        )
+        .await
+        .unwrap();
+    set_kind(&state, "2", Kind::NeedsYou);
+    let asked = waker
+        .ask(
+            &waiter,
+            WakeParams {
+                ids: vec!["2".into()],
+                any: None,
+                within: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!asked.fired);
+    assert_eq!(messages.wakes().unwrap().len(), 1);
+
+    set_kind(&state, "2", Kind::Idle);
+    daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
+    settle().await;
+    assert!(messages.wakes().unwrap().is_empty());
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn b48a_a_needs_you_agent_without_a_pending_message_still_fires_a_wake() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = tokio::time::Instant::now();
+    let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
+    let (daemon, _watchers, state, messages) =
+        crate::test_support::reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+    {
+        let mut nodes = state.nodes.lock();
+        nodes.clear();
+        nodes.push(working_node("1", "waiter", 1_000_000));
+        nodes.push(working_node("2", "alpha", 1_000_000));
+    }
+    set_kind(&state, "2", Kind::NeedsYou);
+    let waker = waker_of(&daemon, &messages);
+    let waiter = Actor {
+        kind: ActorKind::Agent,
+        id: "1".into(),
+        parent: None,
+    };
+    let asked = waker
+        .ask(
+            &waiter,
+            WakeParams {
+                ids: vec!["2".into()],
+                any: None,
+                within: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(asked.fired);
+}
