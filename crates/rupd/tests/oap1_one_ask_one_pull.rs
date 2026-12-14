@@ -14,10 +14,11 @@ use contracts::{EventData, Kind};
 use rpc::Client;
 use serde_json::{Value, json};
 
-/// As b21: a Daemon under parallel load can take some seconds to apply a hook.
 const BOUND: std::time::Duration = std::time::Duration::from_secs(30);
 
 const ASKS: &str = "Which branch should I use?";
+const START_HOOKS: u64 = 2;
+const TURN_HOOKS: u64 = 2;
 
 struct Agent {
     id: String,
@@ -26,7 +27,6 @@ struct Agent {
     client: Client,
 }
 
-/// A started Door named `door` with real Agents below it, each on the fake `claude`.
 struct Team {
     run: Run,
     door: Agent,
@@ -52,7 +52,6 @@ impl Team {
         Self { run, door }
     }
 
-    /// A child of `parent`: the user starts one under the Door; an Agent starts its own Subagent.
     async fn spawn(&self, name: &str, parent: &Agent) -> Agent {
         let mut params = json!({"name": name, "parent": parent.id, "cwd": self.run.dir.path()});
         let starter = if parent.id == self.door.id {
@@ -77,7 +76,6 @@ impl Team {
             .unwrap();
     }
 
-    /// A turn of `agent` that ends on `text`; a question asks the user (A7180).
     async fn turn(&self, agent: &Agent, text: &str) {
         self.signal(
             agent,
@@ -91,10 +89,8 @@ impl Team {
         .await;
     }
 
-    /// Waits until `parent` has taken up, each in a turn of its own, every Message sent to it, and
-    /// among them the digest or note (B21, B43) of the Kind each of `children` shows now. A later
-    /// turn of `parent`'s fake `claude` would end its own ask.
     async fn told(&self, parent: &Agent, children: &[&Agent]) {
+        let mut nudged = None;
         let taken = self
             .until("the parent told of each child", async || {
                 let mut lines = Vec::new();
@@ -118,11 +114,14 @@ impl Team {
                     to.iter()
                         .any(|message| message["body"].as_str().unwrap().contains(line))
                 });
+                if delivered && !told && nudged != Some(to.len()) {
+                    nudged = Some(to.len());
+                    self.turn(parent, "Noted.").await;
+                }
                 (delivered && told).then_some(to.len() as u64)
             })
             .await;
-        // Two hooks at its start, then a PostToolUse and a Stop for each Message taken up.
-        drained(&self.run, &parent.id, 2 + 2 * taken).await;
+        drained(&self.run, &parent.id, START_HOOKS + TURN_HOOKS * taken).await;
     }
 
     async fn dialog(&self, agent: &Agent) {
@@ -134,8 +133,6 @@ impl Team {
         .await;
     }
 
-    /// `from` sends `to` a Message (B1) through `message.send`, and the fake `claude` of `to`
-    /// takes it up in a turn of its own.
     async fn send(&self, from: &Agent, to: &Agent, kind: &str) {
         let hooks = spooled(&self.run, &to.id);
         let sent = from
@@ -147,7 +144,7 @@ impl Team {
             .await
             .unwrap()["id"]
             .clone();
-        drained(&self.run, &to.id, hooks + 2).await;
+        drained(&self.run, &to.id, hooks + TURN_HOOKS).await;
         self.until("the Message delivered", async || {
             let message = self
                 .run
@@ -175,7 +172,6 @@ impl Team {
         )
     }
 
-    /// Waits until `agent` shows `kind`, and `label` when given.
     async fn shows(&self, agent: &Agent, kind: &str, label: Option<&str>) {
         let what = format!("{} shows {kind} {label:?}", agent.id);
         let mut seen = (String::new(), String::new());
@@ -206,7 +202,6 @@ impl Team {
     }
 }
 
-/// How many hooks `agent`'s fake `claude` has spooled.
 fn spooled(run: &Run, agent: &str) -> u64 {
     std::fs::read_to_string(run.dir.path().join("rupq/seq").join(agent))
         .ok()
@@ -214,8 +209,6 @@ fn spooled(run: &Run, agent: &str) -> u64 {
         .unwrap_or(0)
 }
 
-/// Waits until `agent`'s fake `claude` has spooled `hooks` hooks, and applies them without
-/// waiting on the Daemon's retry.
 async fn drained(run: &Run, agent: &str, hooks: u64) {
     let (root, socket) = (run.dir.path().join("rupq"), run.daemon.socket.clone());
     let queue = rpc::spool::queue(&root, &socket);
@@ -227,15 +220,13 @@ async fn drained(run: &Run, agent: &str, hooks: u64) {
                 .any(|entry| entry.agent() == agent)
         {
             rupd::drain::drain_once(&root, &socket).await;
-            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            tokio::task::yield_now().await;
         }
     })
     .await
     .expect("the hooks of the fake claude applied");
 }
 
-/// Waits until the fake `claude` of a just-started Agent is ready, gives the Agent its first
-/// input, which Messages to it wait for, and connects as it.
 async fn ready(run: &Run, node: Value, parent: Option<&str>) -> Agent {
     let id = node["id"].as_str().unwrap().to_owned();
     tokio::time::timeout(BOUND, async {
@@ -256,7 +247,7 @@ async fn ready(run: &Run, node: Value, parent: Option<&str>) -> Agent {
     })
     .await
     .expect("the fake claude is ready");
-    drained(run, &id, 2).await;
+    drained(run, &id, START_HOOKS).await;
     for event in ["UserPromptSubmit", "Stop"] {
         run.user
             .request(
@@ -287,7 +278,6 @@ async fn ready(run: &Run, node: Value, parent: Option<&str>) -> Agent {
     }
 }
 
-/// The Kinds `ids` showed in AgentStatus events until the Daemon falls quiet.
 async fn kinds(events: &mut Client, ids: &[&str]) -> Vec<(String, Kind)> {
     let mut seen = Vec::new();
     while let Ok(Some(event)) =
