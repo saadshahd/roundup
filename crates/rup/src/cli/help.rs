@@ -52,9 +52,33 @@ fn usage(spec: &Spec) -> String {
     line
 }
 
+pub(super) const ORDER_EXAMPLE: &str = r#"{"kind":"work","ask":"<text>","limits":[]}"#;
+
+const ORDER_KINDS: &str =
+    "The order's `kind` is `work` (with `ask` and `limits`) or `clarification` (with `question`).";
+
+pub(super) fn describe(spec: &Spec, description: &mut String) {
+    if spec.is_door_only() {
+        description.push_str(" Only a Door has this command.");
+    }
+    if spec.offered.method == "agent.spawn" {
+        description.push(' ');
+        description.push_str(ORDER_KINDS);
+    }
+}
+
+pub(super) fn next_step(spec: &Spec, message: &str) -> Option<String> {
+    (spec.offered.method == "agent.spawn" && message.contains("missing field `kind`")).then(|| {
+        "name the order's `kind`: `work` or `clarification`; see `rup help agent spawn`".to_owned()
+    })
+}
+
 pub(super) fn example(spec: &Spec) -> String {
     if spec.offered.method == "pad.appendSection" {
         return "rup pad append-section notes Plan Added --expected-revision 1".into();
+    }
+    if spec.offered.method == "agent.spawn" {
+        return format!("rup agent spawn /path/to/folder --role job --order '{ORDER_EXAMPLE}'");
     }
     if spec.is_stream() {
         return format!("{} --after 12 --follow --json", invocation(spec));
@@ -77,6 +101,8 @@ pub(super) fn example(spec: &Spec) -> String {
 
 const EXAMPLES: &str = "  rup pad read notes
   rup terminal read 3 --after 120
+  rup agent context
+  rup todo list
   rup todo create \"Fix login\"
   rup pad write notes - < notes.md";
 
