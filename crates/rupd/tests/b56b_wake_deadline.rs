@@ -442,14 +442,12 @@ async fn b56b_the_deadline_note_is_outside_b22_and_b1s_32() {
         .await
         .unwrap();
     }
-    let blocked = as_a
-        .request(
-            "message.send",
-            json!({ "to": s.w, "kind": "note", "body": "thirty-third" }),
-        )
-        .await
-        .unwrap_err();
-    assert_eq!(blocked.code, code::CONFLICT);
+    as_a.request(
+        "message.send",
+        json!({ "to": s.w, "kind": "note", "body": "thirty-third" }),
+    )
+    .await
+    .unwrap();
 
     let mut now = 10_000;
     for wave in 0..2 {

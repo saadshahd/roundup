@@ -189,7 +189,7 @@ it("u100_first_tree_is_restored_without_flash_scroll_focus_or_extra_rpc", async 
   await waitFor(() => expect(app.calls.some((call) => call.method === "terminal.snapshot")).toBe(true));
   await waitFor(() => expect(app.calls.some((call) => call.method === "deliverable.list")).toBe(true));
   // U7211a: the stopped Doors' unfinished-work reads (message.reconcileWork) follow the first tree; they change none of it; U7186c's rail rows read their owned changes the same way; U7889a's printed-command read of an Agent's Terminal likewise; U7205h's worktree-state read for the one Worktree Agent too.  HU10: the Settings page lists the Extensions a second time, for the ones that declare settings.
-  expect(app.calls.map((call) => call.method).filter((method) => method !== "message.reconcileWork" && method !== "agent.ownedChanges" && method !== "agent.printedCommands" && method !== "agent.worktreeState" && method !== "agent.linksHeader").sort()).toEqual([
+  expect(app.calls.map((call) => call.method).filter((method) => method !== "message.reconcileWork" && method !== "agent.ownedChanges" && method !== "agent.printedCommands" && method !== "agent.worktreeState" && method !== "agent.linksHeader" && method !== "message.list").sort()).toEqual([
     "action.userList", "agent.links", "agent.made", "ask.list", "config.read", "daemon.ping", "deliverable.list", "extension.capabilities", "extension.capabilities", "machine.list", "pad.list", "phone.hidden", "phone.looking", "rail.tree", "terminal.list", "terminal.resize", "terminal.scheme", "terminal.snapshot", "todo.list", "todo.listHanded", "workstream.queue",
   ]);
   field.remove();

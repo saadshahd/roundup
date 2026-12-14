@@ -10,7 +10,7 @@ import { copy } from "./copy";
 import { logFailureAs } from "../app/log";
 import { requestFeedback } from "../feedbackRequest";
 import { BusyButton } from "../ui/BusyButton";
-import { Show, createMemo, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, onCleanup } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { IconButton } from "../ui/IconButton";
 import { TreeItem } from "@ui-sdk/solid/tree";
@@ -166,6 +166,13 @@ const createRemovalToast = (id: () => string, onRetry: () => void) => {
 
 // ISE8838c: the Status label the Daemon gives a Job it ended after ten idle minutes (`IDLE_END_LABEL`).
 const idleEnd = (status: { label: string } | null | undefined) => status?.label === "exited by signal: ended by idleness" ? copy.endedByIdleness : "";
+
+const InboxFullBadge = (props: { id: string }) => {
+  const connected = useConnectedProject();
+  createEffect(() => props.id, id => { connected.notes.load(id); });
+
+  return <Show when={connected.notes.full(props.id)}><span class="inbox-full-mark row-secondary" data-inbox-full="true">{copy.inboxFull}</span></Show>;
+};
 
 export const RailRowView = (props: {
   actions: RowActions; doorAction?: JSX.Element; onRetryRemoval: () => void;
@@ -347,7 +354,7 @@ export const RailRowView = (props: {
       <AsksHand node={props.row.node} topology={props.topology} />
       <Show when={level() !== "default" && level()}>{level => <span class="alert-level" data-state="alert-level">{level()}</span>}</Show>
       <FoldedCount folded={props.folded} topology={props.topology} id={props.row.node.id} hidden={props.row.collapsed?.agents.length} />
-      <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show>
+      <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show><Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
       <Show when={queuedBadge()}>{badge => <span class="light queue-badge row-secondary">{badge()}</span>}</Show>
       <Show when={!isGroup()}><MachineIcon node={props.row.node} /></Show>
       <Show when={props.row.node.kind === "agent"}><PhoneMark id={props.row.node.id} /></Show>

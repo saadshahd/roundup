@@ -278,7 +278,7 @@ async fn b1_a_receiver_at_the_bound_of_32_is_conflict() {
     let h = Harness::new(dir.path(), vec![agent_node("b", Kind::Working)]);
     for n in 0..32 {
         h.call_as(
-            agent("a"),
+            agent(&format!("s{n}")),
             "message.send",
             json!({"to": "b", "kind": "note", "body": format!("hi {n}")}),
         )
@@ -296,7 +296,10 @@ async fn b1_a_receiver_at_the_bound_of_32_is_conflict() {
         .unwrap_err();
 
     assert_eq!(err.code, code::CONFLICT);
-    assert!(err.message.contains("32"), "{}", err.message);
+    assert_eq!(
+        err.message,
+        "b inbox full: 32 of 32 pending Messages; b must read its inbox first"
+    );
 }
 
 #[tokio::test]
@@ -325,7 +328,7 @@ async fn b1_the_bound_of_32_is_per_receiver_not_shared() {
     );
     for n in 0..32 {
         h.call_as(
-            agent("a"),
+            agent(&format!("s{n}")),
             "message.send",
             json!({"to": "b", "kind": "note", "body": format!("hi {n}")}),
         )
@@ -351,7 +354,7 @@ async fn b1_a_rejected_call_at_the_bound_changes_nothing() {
     let mut h = Harness::new(dir.path(), vec![agent_node("b", Kind::Working)]);
     for n in 0..32 {
         h.call_as(
-            agent("a"),
+            agent(&format!("s{n}")),
             "message.send",
             json!({"to": "b", "kind": "note", "body": format!("hi {n}")}),
         )
@@ -494,7 +497,7 @@ async fn b1_concurrent_sends_at_the_bound_never_both_succeed() {
         for n in 0..31 {
             messages
                 .call(
-                    &make_ctx(agent("a")),
+                    &make_ctx(agent(&format!("s{n}"))),
                     "message.send",
                     json!({"to": "b", "kind": "note", "body": format!("hi {n}")}),
                 )
@@ -503,9 +506,9 @@ async fn b1_concurrent_sends_at_the_bound_never_both_succeed() {
         }
 
         let m1 = Arc::clone(&messages);
-        let c1 = make_ctx(agent("a"));
+        let c1 = make_ctx(agent("x"));
         let m2 = Arc::clone(&messages);
-        let c2 = make_ctx(agent("a"));
+        let c2 = make_ctx(agent("y"));
         let (r1, r2) = tokio::join!(
             tokio::spawn(async move {
                 m1.call(

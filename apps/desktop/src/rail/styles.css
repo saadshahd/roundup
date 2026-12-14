@@ -179,6 +179,17 @@
   font-variant-numeric: tabular-nums;
 }
 
+.rail-row .inbox-full-mark {
+  flex: 0 1000 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 1;
+  color: var(--amber);
+  font-size: var(--text-caption);
+}
+
 /* The name fills remaining space so a queue badge cannot pull trailing actions inward. */
 .line:has(.queue-badge) .name {
   flex: 1;

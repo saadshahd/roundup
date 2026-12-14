@@ -132,7 +132,7 @@ check the lifecycle projection against those seams.
 | `crates/rup` | MCP tools `message_send`, `message_get`, `message_list` (B12) |
 | `crates/provenance` | none: `item` is a free string, `message:<id>` joins `todo:` and `pad:` (B11) |
 
-Bounds, from the codes `rpc::code` already has: 32 `pending` Messages per receiver (pushed digests have their own bound of 20, B22) and 8192 bytes of body (`CONFLICT` and `INVALID_PARAMS`). No new error code.
+Bounds, from the codes `rpc::code` already has: 32 `pending` Messages per receiver (pushed digests have their own bound of 20, B22) and 8192 bytes of body (`CONFLICT` and `INVALID_PARAMS`). No new error code. A sender at the bound of 32 with a `pending` Message to the receiver replaces its oldest (a note before a question) as `dropped` with reason `replaced`; any other sender gets `CONFLICT` "<to> inbox full: 32 of 32 pending Messages; <to> must read its inbox first" (B9999).
 
 ## The gates
 

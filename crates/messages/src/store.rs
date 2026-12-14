@@ -702,6 +702,30 @@ impl Store {
             .map_err(Error::internal)
     }
 
+    pub(crate) fn drop_replaced_by(&self, from: &Actor, to: &str) -> Result<Option<u32>, Error> {
+        let id: Option<u32> = self
+            .db
+            .query_row(
+                "SELECT id FROM messages
+                 WHERE to_id = ?1 AND from_actor = ?2 AND status = 'pending'
+                   AND json_extract(payload, '$.Digest') IS NULL
+                   AND json_extract(payload, '$.Wake') IS NULL
+                 ORDER BY kind = 'question', id LIMIT 1",
+                params![to, actor_json(from)?],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(Error::internal)?;
+        let Some(id) = id else { return Ok(None) };
+        self.db
+            .execute(
+                "UPDATE messages SET status = 'dropped', reason = ?2 WHERE id = ?1 AND status = 'pending'",
+                params![id, text_of(Reason::Replaced)],
+            )
+            .map_err(Error::internal)?;
+        Ok(Some(id))
+    }
+
     fn last_inbox_message(
         &self,
         to: &str,

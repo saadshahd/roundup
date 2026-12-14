@@ -114,6 +114,7 @@ impl Messages {
                 accept_receiver(&self.inner, &mut store, node)?;
             }
             store.atomically(|store| {
+                let mut replaced = None;
                 if let Some(reply_to) = p.reply_to
                     && store.get(reply_to)?.is_none()
                 {
@@ -134,14 +135,19 @@ impl Messages {
                     && continuation.is_none()
                     && store.count_open(&p.to)? >= OPEN_BOUND
                 {
-                    let name = receiver_status.as_ref().map_or(p.to.as_str(), |n| &n.name);
-                    let status = receiver_status
-                        .as_ref()
-                        .and_then(|n| n.status())
-                        .map_or(String::new(), |s| format!(" (Status: {})", s.label));
-                    return Err(Error::conflict(format!(
-                        "{name} already has {OPEN_BOUND} pending Messages and is not reading them{status}",
-                    )));
+                    match (ctx.actor.kind == ActorKind::Agent)
+                        .then(|| store.drop_replaced_by(&ctx.actor, &p.to))
+                        .transpose()?
+                        .flatten()
+                    {
+                        Some(id) => replaced = store.get(id)?,
+                        None => {
+                            let name = receiver_status.as_ref().map_or(p.to.as_str(), |n| &n.name);
+                            return Err(Error::conflict(format!(
+                                "{name} inbox full: {OPEN_BOUND} of {OPEN_BOUND} pending Messages; {name} must read its inbox first",
+                            )));
+                        }
+                    }
                 }
                 let (status, reason) = if p.to == Actor::user().id {
                     (MessageStatus::Delivered, None)
@@ -208,6 +214,7 @@ impl Messages {
                         merged.extend(store.get(id)?);
                     }
                 }
+                merged.extend(replaced);
                 Ok((message, merged))
             })?
         };
