@@ -15,3 +15,6 @@ proofs/.tools/
 apps/desktop/src/.u3791c-*/
 apps/site/.vitepress/cache
 .codegraph/
+
+# Hill-Climb state (R28): each run restarts from the branch, the log never lands.
+.hill-climb/
