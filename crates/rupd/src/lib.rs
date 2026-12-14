@@ -776,6 +776,7 @@ pub mod test_support {
                 label: String::new(),
                 since: 0,
                 finished: "0".into(),
+                waiting: None,
             });
             let revision = node.status_revision().unwrap().next();
             if let Some(door) = node.door_mut() {

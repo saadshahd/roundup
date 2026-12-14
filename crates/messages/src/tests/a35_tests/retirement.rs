@@ -258,6 +258,7 @@ async fn a35_a_stopped_later_agent_retires_without_reviving_final_messages() {
             label: "stopped".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         });
         door.status_revision = None;
         door.terminal_id = None;

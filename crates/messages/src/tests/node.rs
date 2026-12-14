@@ -62,24 +62,28 @@ fn ro5_ended_matches_the_old_four_option_test() {
             label: "w".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }),
         Some(Status {
             kind: Kind::Idle,
             label: "i".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }),
         Some(Status {
             kind: Kind::Done,
             label: "d".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }),
         Some(Status {
             kind: Kind::Error,
             label: "e".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }),
     ];
     for kind in [NodeKind::Group, NodeKind::Workstream, NodeKind::Agent] {

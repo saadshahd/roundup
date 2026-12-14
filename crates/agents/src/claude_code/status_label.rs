@@ -123,7 +123,7 @@ pub fn transient_cause(label: &str) -> Option<&'static str> {
 }
 
 /// The question being asked; else the tool name, with its command when it has one.
-fn permission_label(payload: &Value) -> String {
+pub(super) fn permission_label(payload: &Value) -> String {
     let text = |pointer: &str| payload.pointer(pointer).and_then(Value::as_str);
     let tool = text("/tool_name").unwrap_or("tool");
     let question = text("/tool_input/questions/0/question");

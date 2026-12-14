@@ -61,6 +61,7 @@ fn agent_node(id: &str, kind: Kind) -> RailNode {
             label: "status".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }),
     )
 }
@@ -610,6 +611,7 @@ fn door(id: &str, parent: Option<&str>) -> RailNode {
             label: "status".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }),
     );
     door.parent = parent.map(Into::into);

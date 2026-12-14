@@ -68,6 +68,7 @@ fn ay12_blocked_with_unknown_or_omitted_kind_marks_needs_you() {
             label: "Confirm external action".into(),
             since: 1,
             finished: "0".into(),
+            waiting: None,
         },
         blocked: None,
     };
@@ -98,6 +99,7 @@ fn ay12_blocked_with_empty_msg_uses_readable_fallback_label() {
                     label: empty.into(),
                     since: 1,
                     finished: "0".into(),
+                    waiting: None,
                 },
                 blocked,
             });

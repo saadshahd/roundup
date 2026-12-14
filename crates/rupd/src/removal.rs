@@ -649,6 +649,7 @@ mod tests {
                 label: String::new(),
                 since: 0,
                 finished: "0".into(),
+                waiting: None,
             },
         );
         for (name, home) in [("c", &r1), ("a", &r1), ("b", &r1), ("other", &r2)] {

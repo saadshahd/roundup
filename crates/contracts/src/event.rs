@@ -18,7 +18,7 @@ pub enum EventData {
     #[serde(rename = "terminal.title")]
     TerminalTitle(terminal::TitleEvent),
     #[serde(rename = "terminal.status")]
-    TerminalStatus(terminal::TerminalStatusEvent),
+    TerminalStatus(Box<terminal::TerminalStatusEvent>),
     #[serde(rename = "terminal.exited")]
     TerminalExited(terminal::ExitedEvent),
     #[schemars(

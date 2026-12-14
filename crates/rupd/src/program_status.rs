@@ -75,6 +75,7 @@ pub(crate) fn fold(records: &[Arc<Record>], previous: Option<&Status>, now: i64)
         label: label(winner),
         since,
         finished: "0".to_owned(),
+        waiting: None,
     })
 }
 
@@ -162,10 +163,10 @@ impl Statuses {
         }
         slot.sent = slot.status.clone();
         slot.sent_at = Some(now);
-        Some(EventData::TerminalStatus(TerminalStatusEvent {
+        Some(EventData::TerminalStatus(Box::new(TerminalStatusEvent {
             id: terminal.to_owned(),
             status: slot.status.clone(),
-        }))
+        })))
     }
 }
 

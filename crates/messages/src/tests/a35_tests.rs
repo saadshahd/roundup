@@ -132,6 +132,7 @@ impl RestartHarness {
                     label: "test".into(),
                     since: 0,
                     finished: "0".into(),
+                    waiting: None,
                 },
             })),
         );
@@ -526,6 +527,7 @@ async fn reservation_waits_for_prompt(retiring: bool) {
                 label: "idle".into(),
                 since: 0,
                 finished: "0".into(),
+                waiting: None,
             },
         })),
     );

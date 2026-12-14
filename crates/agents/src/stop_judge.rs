@@ -38,6 +38,10 @@ pub(crate) fn readable(question: &str) -> Option<String> {
     Some(cut(&line))
 }
 
+pub(crate) fn question(label: &str) -> &str {
+    label.strip_prefix(ASKS_LABEL).unwrap_or(label)
+}
+
 /// Whether a `needs-you` label is readable by the user: a Stop's `asks: ` label by its question.
 pub(crate) fn readable_label(label: &str) -> bool {
     readable(label.strip_prefix(ASKS_LABEL).unwrap_or(label)).is_some()
