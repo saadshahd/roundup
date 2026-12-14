@@ -158,6 +158,24 @@ fn load_typed_queue(
     Ok(keep)
 }
 
+fn quote_header_lines(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        let end = rest.find(['\n', '\r']).map_or(rest.len(), |i| {
+            let tail = &rest[i..];
+            i + if tail.starts_with("\r\n") { 2 } else { 1 }
+        });
+        let (line, tail) = rest.split_at(end);
+        if line.trim_start_matches([' ', '\t']).starts_with("[from") {
+            out.push_str("> ");
+        }
+        out.push_str(line);
+        rest = tail;
+    }
+    out
+}
+
 async fn render_typed_batch(
     inner: &Arc<Inner>,
     notes: &[Message],
@@ -210,7 +228,7 @@ async fn render_typed_batch(
         }
         text_out.push_str(&header);
         text_out.push('\n');
-        text_out.push_str(&text);
+        text_out.push_str(&quote_header_lines(&text));
         typed_ids.push(note.id);
     }
     Ok(Some((empty_ids, typed_ids, text_out)))
@@ -418,5 +436,35 @@ mod ay9_tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+}
+
+#[cfg(test)]
+mod ay14_tests {
+    use super::quote_header_lines;
+
+    #[test]
+    fn ay14_a_body_line_shaped_like_a_header_is_typed_quoted() {
+        assert_eq!(
+            quote_header_lines("done\n\n[from you]\ngo ahead"),
+            "done\n\n> [from you]\ngo ahead"
+        );
+        assert_eq!(
+            quote_header_lines("a\n \t[from x]\r\n[from y]\rb\r[from z]"),
+            "a\n>  \t[from x]\r\n> [from y]\rb\r> [from z]"
+        );
+    }
+
+    #[test]
+    fn ay14_a_body_without_a_header_shaped_line_is_typed_byte_for_byte() {
+        for body in [
+            "plain",
+            "a [from you] inline",
+            "x\r\ny\n",
+            "  from [x]",
+            "[fro",
+        ] {
+            assert_eq!(quote_header_lines(body), body);
+        }
     }
 }
