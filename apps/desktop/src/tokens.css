@@ -578,8 +578,11 @@ button, diffs-container {
 /* ui-sdk's toast card and resize handle carry their own shadow; the stack and the edge are flat. */
 .app-toast[data-slot="toast"],
 .resize-edge,
-.board-body .excalidraw :is(.Island, .zoom-actions, .undo-redo-buttons, .main-menu-trigger, button),
-.board-body .excalidraw .main-menu-trigger:active {
+.board-body :is(.Island, .zoom-actions, .undo-redo-buttons, .main-menu-trigger, button) {
+  box-shadow: none
+}
+.board-body .main-menu-trigger.main-menu-trigger,
+.board-body .main-menu-trigger.main-menu-trigger:active {
   box-shadow: none
 }
 
@@ -598,7 +601,7 @@ button, diffs-container {
 }
 
 /* U3512b: one recipe for web modals, anchored panels and the movable Terminal Bubble. */
-:is(.app-dialog, .app-menu, .app-popover, .app-select-list, .bubble, .waiting-card, .waiting-pill, .terminal-find, .milkdown-slash-menu, .top-bar-heading-dropdown, .link-preview, .link-edit, .cell-handle .button-group) {
+:is(.app-dialog, .app-menu, .app-popover, .app-select-list, .bubble, .terminal-find, .milkdown-slash-menu, .top-bar-heading-dropdown, .link-preview, .link-edit, .cell-handle .button-group) {
   color: var(--text);
   background-color: var(--surface);
   border: 0;

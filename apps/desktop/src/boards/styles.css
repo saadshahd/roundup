@@ -143,10 +143,14 @@
   --font-family: var(--font-ui);
 }
 
-.board-body .excalidraw :is(.Island, .zoom-actions, .undo-redo-buttons, .main-menu-trigger) {
+.board-body :is(.Island, .zoom-actions, .undo-redo-buttons, .main-menu-trigger) {
   border: var(--hairline-width) solid var(--hairline);
   border-radius: var(--radius-control);
   background-color: var(--surface);
+}
+
+.board-body .main-menu-trigger.main-menu-trigger {
+  border: var(--hairline-width) solid var(--hairline);
 }
 
 .board-body .App-toolbar-container {
