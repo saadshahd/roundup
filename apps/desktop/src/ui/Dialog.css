@@ -32,6 +32,10 @@
   min-width: min(var(--dialog-min-width), calc(100vw - var(--space-6)));
 }
 
+.app-dialog-form form {
+  display: contents;
+}
+
 .app-dialog-form [data-slot$="dialog-title"] {
   font-size: var(--text-title);
   font-weight: 600;
