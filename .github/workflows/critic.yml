@@ -111,7 +111,6 @@ jobs:
         with:
           rust: 'false'
           browser: 'true'
-          node-cache: 'true'
           builder: ${{ vars.CODEX_ONLY != '' }}
       - name: Guard test commands from the model
         id: app-data

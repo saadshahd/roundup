@@ -86,7 +86,6 @@ jobs:
         with:
           browser: 'true'
           builder: 'true'
-          node-cache: 'true'
       - name: Stamp Builder commits
         if: steps.task.outputs.due == 'true'
         run: bash loop/author.sh "builder-$GITHUB_RUN_ID"

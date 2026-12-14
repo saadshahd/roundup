@@ -66,7 +66,6 @@ jobs:
           rust: ${{ (github.event_name != 'pull_request' || needs.plan.outputs.rust == 'true') && 'true' || 'false' }}
           machete: ${{ (github.event_name != 'pull_request' || needs.plan.outputs.rust == 'true') && 'true' || 'false' }}
           nextest: 'false'
-          node-cache: 'true'
       - run: python3 loop/app-data.py just lint-rust "$BASE"
 
   # L89: the web checks that run no test.
@@ -85,7 +84,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'false'
-          node-cache: 'true'
       - run: python3 loop/app-data.py just lint-web "$BASE"
 
   # L24: GitHub may build a draft's `synchronize` run from a payload older than the PR's `ready_for_review`: the ready run

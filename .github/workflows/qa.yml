@@ -114,7 +114,6 @@ jobs:
         with:
           rust: 'false'
           browser: 'true'
-          node-cache: 'true'
       - if: steps.gate.outputs.run == 'true'
         run: loop/qa-sweep.sh
       - name: a complete sweep record

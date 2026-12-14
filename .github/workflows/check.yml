@@ -135,7 +135,7 @@ jobs:
           } >>"$GITHUB_OUTPUT"
       - if: steps.plan.outputs.count
         uses: ./.github/actions/setup
-        with: { rust: 'false', node-cache: 'true' }
+        with: { rust: 'false' }
       # CI7295a: the fewest shards whose measured time, heavy files counted whole, stays within BUDGET. On the fresh durations of
       # runs 46215196251 to 46234439377 a serial second cost 1.3 parallel ones (`SERIAL_WEIGHT`, CI8181a); BUDGET is the full run's 22 shards at that weight, 340 s modelled: each lane's setup (76 s of 225 s in run 47731040860) is paid once per shard, and 31 shards queued behind each other.
       - id: shards
@@ -213,7 +213,6 @@ jobs:
         with:
           machete: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
-          node-cache: 'true'
       # CI7297a: the apt install of strace, iproute2 and util-linux starts after setup's `Wait for Tauri packages` has released apt's locks (one apt process at a time) and a later step joins it.
       - name: Start E12 network observer dependencies
         run: |
@@ -301,7 +300,6 @@ jobs:
         with:
           machete: 'false'
           experiment-cache: ${{ env.CI3781_CACHE }}
-          node-cache: 'true'
       - name: C9b native release size
         run: |
           cargo build --locked --release -p rupd
@@ -597,7 +595,6 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'false'
-          node-cache: 'true'
       - name: CI7297b changed tests
         env:
           FILES: ${{ needs.plan.outputs.first }}
@@ -689,7 +686,6 @@ jobs:
           rust: 'false'
           browser: 'true'
           tracer: 'true'
-          node-cache: 'true'
       - name: Refresh prepared runtime for this checkout
         if: runner.environment == 'self-hosted'
         run: just build-debug
@@ -765,7 +761,6 @@ jobs:
           rust: 'false'
           browser: 'true'
           tracer: 'true'
-          node-cache: 'true'
       - name: CI5330a disk before tests
         run: bash .github/actions/setup/disk.sh report before
       # This must be the runner's first browser command, before any warmup or regression fixture.

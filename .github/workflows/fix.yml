@@ -251,7 +251,6 @@ jobs:
         with:
           browser: 'true'
           builder: 'true'
-          node-cache: 'true'
       - run: rm -rf .loop-main
       # L82: a merge git makes with no conflict, or whose every conflict is in generated files (`GENERATED` in
       # `loop/merge_main.py`), is committed by a script after `merge-loss` passes, which `keep` below pushes; the model never
