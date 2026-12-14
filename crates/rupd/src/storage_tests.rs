@@ -320,11 +320,12 @@ async fn n16_all_stores_share_one_project_database() {
             .into_iter()
             .filter(|(name, _)| name != "settings"),
     );
-    resize_schema
-        .execute_batch(include_str!(
-            "../../storage/migrations/project/0096-board.sql"
-        ))
-        .unwrap();
+    for sql in [
+        include_str!("../../storage/migrations/project/0096-board.sql"),
+        include_str!("../../storage/migrations/project/0097-board-elements.sql"),
+    ] {
+        resize_schema.execute_batch(sql).unwrap();
+    }
     expected.extend(
         standalone::schema(&resize_schema)
             .into_iter()
