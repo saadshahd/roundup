@@ -34,6 +34,8 @@ pub(super) struct Holds {
     /// Worktrees the worker has taken from `dirty` and has not yet folded: between the two a change
     /// shows in neither set.
     folding: Mutex<HashSet<String>>,
+    /// Folders below `refs/remotes` the stream reported, read for a pushed branch once changes stop.
+    remote_folders: Mutex<Vec<PathBuf>>,
     /// The worker's wake, kept once it runs.
     wake: Arc<Notify>,
     started: std::sync::OnceLock<()>,
@@ -84,12 +86,46 @@ impl Holds {
         self.wake.notify_one();
     }
 
+    /// WF8928g: asks for each kept Worktree whose branch a reported remote folder now holds. The
+    /// stream reports a new folder before it watches it, so its ref may be written after the report:
+    /// the folder is read when changes have stopped, not when it is reported.
+    fn ask_pushed_folders(&self) {
+        let folders = std::mem::take(
+            &mut *self
+                .remote_folders
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()),
+        );
+        let pushed: Vec<String> = self
+            .kept
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|(_, kept)| {
+                folders
+                    .iter()
+                    .any(|folder| holds_remote_ref(folder, &kept.record.branch))
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in pushed {
+            self.ask(&id);
+        }
+    }
+
     /// WF8928b: marks the refs of each kept Worktree whose branch or Base the ref at `path` is,
     /// or of every one for a remote ref or `packed-refs`. WF8928g: a pushed branch, a remote ref of
     /// the same name, is asked of GitHub once.
     fn mark_ref(&self, path: &Path, packed: bool) {
         let text = path.to_string_lossy();
         let remote = path.ancestors().any(|dir| dir.ends_with("refs/remotes"));
+        let folder = remote && path.is_dir();
+        if folder {
+            self.remote_folders
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(path.to_owned());
+        }
         let touched: Vec<(String, bool)> = self
             .kept
             .lock()
@@ -102,7 +138,7 @@ impl Holds {
                     || text.ends_with(&format!("refs/heads/{}", kept.record.base))
             })
             .map(|(id, kept)| {
-                let pushed = remote && holds_remote_ref(path, &kept.record.branch);
+                let pushed = remote && !folder && holds_remote_ref(path, &kept.record.branch);
                 (id.clone(), pushed)
             })
             .collect();
@@ -471,6 +507,7 @@ async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
                 .unwrap_or_else(|e| e.into_inner())
                 .remove(&id);
         }
+        holds.ask_pushed_folders();
         shared.start_asks();
         if shared.pending_github().is_empty() {
             due = None;
