@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
 use crate::types::Ev;
-use crate::wire::{CLOSE, CREDIT_FRAME, DATA, RESIZE, credit_frame, frame};
+use crate::wire::{CLOSE, CREDIT_FRAME, DATA, Frame, RESIZE, credit_frame, frame};
 
 /// Live channels by number. The first paint follows an attach reply at once, so frames for a
 /// channel nobody has opened yet wait in `orphans`, in order.
@@ -109,7 +109,7 @@ fn refund(credit: &mpsc::UnboundedSender<[u8; CREDIT_FRAME]>, channel: u32, len:
 pub struct Stream {
     pub(crate) channel: u32,
     pub(crate) rx: mpsc::Receiver<Ev>,
-    pub(crate) out: mpsc::UnboundedSender<Vec<u8>>,
+    pub(crate) out: mpsc::UnboundedSender<Frame>,
     pub(crate) credit: mpsc::UnboundedSender<[u8; CREDIT_FRAME]>,
 }
 
@@ -117,7 +117,7 @@ pub struct Stream {
 #[derive(Clone)]
 pub struct Sender {
     channel: u32,
-    out: mpsc::UnboundedSender<Vec<u8>>,
+    out: mpsc::UnboundedSender<Frame>,
 }
 
 impl Sender {
