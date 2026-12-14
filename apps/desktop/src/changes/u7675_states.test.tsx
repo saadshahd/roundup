@@ -659,3 +659,21 @@ it("u7854e_a_failed_file_read_shows_in_the_pane_with_retry", async () => {
   expect(screen.queryByRole("button", { name: copy.dismissFailure })).toBeNull();
   expect(within(pane).getAllByRole("button", { name: copy.retry })).toHaveLength(1);
 });
+
+it("u7675a_two_files_changed_on_disk_offer_one_reload_that_rereads_both", async () => {
+  let blob = "one";
+  const { app, connected } = await open(() => ({ files: ["m/a.ts", "m/b.ts"].map(path => ({ ...file(path), blob })) }), path => multi(path, blob));
+
+  await drawn("m/a.ts");
+
+  for (let step = 0; step < 4; step++) press("]");
+  await drawn("m/b.ts");
+  const before = calls(app, "agent.compareFile");
+  blob = "two";
+  await connected.owned.refresh("a");
+  await screen.findByText(copy.updatedFiles("a", 2));
+  expect(screen.getAllByRole("button", { name: copy.reload })).toHaveLength(1);
+  fireEvent.click(screen.getByRole("button", { name: copy.reload }));
+  await waitFor(() => expect(calls(app, "agent.compareFile")).toBe(before + 2));
+  absent(() => screen.queryByText(copy.updatedFiles("a", 2)));
+});

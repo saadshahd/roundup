@@ -25,7 +25,7 @@ export type Candidate = {
 };
 
 /** U7310d: a message card has no time; `closed` answers the user closing the card. */
-export type MessageCard = { id: string; body: () => JSX.Element; closed: () => void; started: boolean; /** U9657a: the card leaves after the Toast's own time, with its bar. */ timed?: boolean };
+export type MessageCard = { id: string; body: () => JSX.Element; closed: () => void; started: boolean; /** U9657a: the card leaves after the Toast's own time, with its bar. */ timed?: boolean; /** The card's whole text: a card whose text equals one showing replaces it. */ text?: string };
 
 /** U8004d: whether the user started the work that failed (a key, click, drag or paste they made, a Retry they pressed included); a message of work they did not start goes to the App log and shows nothing. */
 export type Started = { started: boolean };
@@ -76,7 +76,7 @@ export const createMessageToast = (line: FailureLine & Started, queue: MessageQu
   createEffect(text, shown => {
     if (!shown) return undefined;
 
-    const card: MessageCard = { id, body: () => body, closed: () => line.dismiss(), started: line.started };
+    const card: MessageCard = { id, body: () => body, closed: () => line.dismiss(), started: line.started, text: full() ?? "" };
 
     return queue.message(card);
   });

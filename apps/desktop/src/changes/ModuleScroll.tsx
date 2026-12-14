@@ -4,6 +4,7 @@ import type { ChangedFile } from "@contracts/agent/ChangedFile";
 import type { CompareTarget } from "@contracts/agent/CompareTarget";
 import type { OwnedGroupKey } from "@contracts/agent/OwnedGroupKey";
 import { DiffReader } from "./DiffReader";
+import { createUpdateOffer } from "./updateOffer";
 import type { DiffKeys } from "./DiffReader";
 import type { Shared } from "./diffDraw";
 import type { Places } from "./lines";
@@ -155,6 +156,7 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
   const startPath = () => props.start ?? paths()[0];
 
   const shared: Shared = { scroller: undefined };
+  const updates = createUpdateOffer(() => props.name);
   const hold = createHold(() => scroller, sections);
   let resizing: ResizeObserver | undefined;
 
@@ -287,7 +289,7 @@ export const ModuleScroll = (props: { corner: JSX.Element; id: string; name: str
       return <section class="module-file" data-path={path} data-folded={folded() ? "true" : undefined} style={folded() ? undefined : { "min-block-size": `calc(var(--space-5) * ${lines(path)})` }} ref={element => { section = element; sections.set(path, element); observer?.observe(element); resizing?.observe(element); }}>
         <Show when={props.files.length > 1 ? fileOf(path) : undefined}>{file => <FileLine file={file()} text={relativeTo(path, props.item?.name)} counts={file().counts} folded={folded()} changed={props.folds.changed(file())} toggle={() => props.folds.toggle(file())} />}</Show>
         <Show when={!folded()}>
-          <DiffReader waiting={!wanted().has(path)} shared={shared} batch={false} id={props.id} name={props.name} path={path} blob={fileOf(path)?.blob} spots={spots()} openAt={props.open} places={props.places} to={props.to} group={props.group} notes={props.notes} editing={editing()?.comparison.newPath === path ? editing() : undefined} onEdited={() => setEditing(undefined)} onFocus={() => { current = path; }} target={props.target?.path === path ? props.target : undefined} arrived={props.arrived} onDrawn={() => { props.onReady(); resume(); }} keys={api => { readers.set(path, api); resume(); }} recover={props.recover} />
+          <DiffReader waiting={!wanted().has(path)} shared={shared} updates={updates} batch={false} id={props.id} name={props.name} path={path} blob={fileOf(path)?.blob} spots={spots()} openAt={props.open} places={props.places} to={props.to} group={props.group} notes={props.notes} editing={editing()?.comparison.newPath === path ? editing() : undefined} onEdited={() => setEditing(undefined)} onFocus={() => { current = path; }} target={props.target?.path === path ? props.target : undefined} arrived={props.arrived} onDrawn={() => { props.onReady(); resume(); }} keys={api => { readers.set(path, api); resume(); }} recover={props.recover} />
         </Show>
       </section>;
     }}</For>
