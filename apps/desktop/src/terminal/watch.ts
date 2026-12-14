@@ -28,7 +28,7 @@ type Deps = {
   exited: (id: string) => boolean;
   streaming: (id: string) => boolean;
   /** The offset up to which a Terminal's output was shown, kept when its stream is released. */
-  shownTo: ReadonlyMap<string, number>;
+  shownTo: { get(id: string): number | undefined };
   disposed: () => boolean;
 };
 

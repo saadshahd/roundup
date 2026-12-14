@@ -9,6 +9,7 @@ import type { Emulator, ScrollPlace, Size } from "./emulator";
 import type { Failures } from "./failures";
 import { restoreScrollback } from "./scrollback";
 import type { Watches } from "./watch";
+import { VIEWED, type Handles } from "./handles";
 import { isDoor } from "../state/doorNode";
 
 /** Bytes buffered for one Terminal while its screen is fetched; past this the oldest go and the screen is fetched again. */
@@ -69,9 +70,8 @@ export type PumpDeps<H extends PumpHolder> = {
   connected: ConnectedProject;
   failures: Failures;
   watches: Watches;
-  /** Terminals the user is viewing; their output is not unseen. */
-  viewed: ReadonlySet<string>;
-  shownTo: ReadonlyMap<string, number>;
+  handles: Handles;
+  shownTo: { get(id: string): number | undefined };
   exited: (id: string) => boolean;
   /** The Terminal's agent has had its alerts seen. */
   acknowledge: (agentId: string) => void;
@@ -140,7 +140,7 @@ const applySnapshot = <H extends PumpHolder>(
   }
 };
 
-export const createPump = <H extends PumpHolder>({ connected, failures, watches, viewed, shownTo, exited, acknowledge, reflow }: PumpDeps<H>) => {
+export const createPump = <H extends PumpHolder>({ connected, failures, watches, handles, shownTo, exited, acknowledge, reflow }: PumpDeps<H>) => {
   const { app, rail } = connected;
 
   const drain = (id: string, holder: H, stream: Stream): void => {
@@ -312,7 +312,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       return;
     }
 
-    if (!viewed.has(id)) watches.markUnseen(id, true);
+    if (!handles.flag(id, VIEWED)) watches.markUnseen(id, true);
 
     place(stream, message);
     settle(id, holder, stream);
