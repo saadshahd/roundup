@@ -62,8 +62,8 @@ it.each(["resources"])("u2539b_landing_opens_requested_surfaces_and_returns: %s"
   await waitFor(() => expect(connected().view()).toBeNull());
 });
 
-it.each(["ask", "agent", "terminal", "todo", "attention", "items", "inbox", "assign", "project", "changes"].flatMap(task =>
-  (task === "assign" ? ["keyboard"] : ["agent", "terminal", "todo", "attention", "project", "changes"].includes(task) ? ["keyboard", "native-menu", "terminal"] : ["keyboard", "terminal"]).map(source => ({ task, source, scenario: source === "native-menu" ? "u4278b_native_accelerator_runs_the_action_once" : "u2539b_top_ten_tasks_complete_within_three_presses" }))))("$scenario: $task from $source", async ({ task, source }) => {
+it.each(["ask", "agent", "terminal", "todo", "items", "inbox", "assign", "project", "changes"].flatMap(task =>
+  (task === "assign" ? ["keyboard"] : ["agent", "terminal", "todo", "project", "changes"].includes(task) ? ["keyboard", "native-menu", "terminal"] : ["keyboard", "terminal"]).map(source => ({ task, source, scenario: source === "native-menu" ? "u4278b_native_accelerator_runs_the_action_once" : "u2539b_top_ten_tasks_complete_within_three_presses" }))))("$scenario: $task from $source", async ({ task, source }) => {
   const { daemon, connected, store, nodes, shells, emulators } = await mount(false, task === "project" ? 7 : 0, task === "assign" ? 12 : 3);
   let presses = 0;
   const press = (code: string, options: KeyboardEventInit = {}) => { presses++; key(code, options); };
@@ -115,11 +115,6 @@ it.each(["ask", "agent", "terminal", "todo", "attention", "items", "inbox", "ass
     flush();
     press("Enter");
     await waitFor(() => expect(store.todos.some(row => row.title === "Capture me")).toBe(true));
-  } else if (task === "attention") {
-    if (source === "native-menu") command("action:chord:⌃⌘J", "KeyJ", { ctrlKey: true, metaKey: true });
-    else runLeader("KeyJ");
-    await waitFor(() => expect(connected().rail.selected()).toBe("a0"));
-    await waitFor(() => expect(document.activeElement?.getAttribute("data-terminal")).toBe("t-a0"));
   } else if (task === "items") {
     runLeader("KeyB");
     await screen.findByRole("region", { name: "Todos" });
@@ -165,18 +160,13 @@ it.each(["ask", "agent", "terminal", "todo", "attention", "items", "inbox", "ass
 });
 
 it("u5919b_menu_tracks_configured_capture_shortcut", async () => {
-  const { daemon, connected } = await mount();
+  const { daemon } = await mount();
   await saveAppSettings({ quickAdd: "ctrl+shift+KeyY" });
   await waitFor(() => expect(projectMenu.items.filter(item => item.group === "create" && item.label === "Capture a Todo").map(item => [item.id, item.shortcut])).toEqual([["action:chord:⌃⇧Y", "⌃⇧Y"]]));
   expect(key("KeyT", { metaKey: true, altKey: true })).toBe(false);
   openProjectPage("action:chord:⌃⇧Y", "/p");
   await screen.findByRole("textbox", { name: "Capture a Todo" });
   key("Escape");
-  openProjectPage("action:leader:J", "/wrong-project");
-  flush();
-  expect(connected().rail.selected()).toBeNull();
-  openProjectPage("action:chord:⌃⌘J", "/p");
-  await waitFor(() => expect(connected().rail.selected()).toBe("a0"));
   expect(daemon.calls.filter(call => call.method === "terminal.write")).toHaveLength(0);
 });
 
@@ -239,7 +229,6 @@ it.each(["working", "idle", "blocked", "needs-you", "error", "done"] as const)("
   const { connected, daemon, nodes } = await mount();
   const target = nodes.find(node => node.id === "a0")!;
   daemon.emit({ actor: { kind: "user", id: "you", parent: null }, name: "agent.status", data: { id: target.id, attempt: "1", status_revision: "2", status: { kind, label: "current fact", since: 1, finished: "0" } } });
-  const attention = kind === "needs-you" || kind === "error";
 
   const places = () => {
     const found: string[] = [];

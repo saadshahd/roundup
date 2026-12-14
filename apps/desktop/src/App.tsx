@@ -43,12 +43,12 @@ import { PadCentre } from "./pads/PadCentre";
 import { BoardCentre } from "./boards/BoardCentre";
 import { InboxKey } from "./inbox/Inbox";
 import { WindowBar } from "./header/WindowBar";
+import { NextQueue } from "./header/NextQueue";
 import { Strip } from "./header/Strip";
 import type { StripTab } from "./header/tab";
 import { dismissable } from "./ink/recovery";
 import { FloatingLine } from "./ink/FloatingLine";
 import { exitText } from "./ink/exitText";
-import { AttentionKey } from "./rail/AttentionKey";
 import { attentionCounts, attentionHolders, attentionOrder } from "./rail/attention";
 import { causesOf } from "./header/tab";
 import { nameOf, revealTerminal } from "./bubbles/places";
@@ -432,8 +432,6 @@ export const App = (props: {
     if (rail && first?.kind === "terminal") revealCause(rail, path, first.id);
   };
 
-
-
   // U5232e: a click on a State alert opens that Agent in its Project, as a click on its Rail row does.
   onCleanup(untrack(() => props.app.onStateAlertClicked(agent => {
     const path = [...connections().keys()].find(each => railOf(each)?.nodes.some(node => node.id === agent));
@@ -492,6 +490,7 @@ export const App = (props: {
             onFailure={setWindowFailure}
             project={renamingProjects().get(projects.active() ?? "")?.name ?? activeTab()?.project.name}
             rail={railOf(projects.active() ?? "")}
+            next={<NextQueue projects={projects} railOf={railOf} leaveSettings={() => settingsView.close(false)} />}
           >
             <Show when={projects.tabs().length > 0}><Strip
               tabs={stripTabs()}
@@ -516,7 +515,6 @@ export const App = (props: {
               <InProject open={activeConnection()} failure={activeFailure()}>
                 {() => (
                   <>
-                    <AttentionKey />
                     <Rail {...(railToggle() ? { toggle: railToggle()! } : {})} />
                   </>
                 )}

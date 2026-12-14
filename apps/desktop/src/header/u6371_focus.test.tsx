@@ -41,7 +41,7 @@ const ways: [string, () => void | Promise<void>][] = [
   ["Enter on a focused tab", async () => { tab("api").focus(); await userEvent.keyboard("{Enter}"); }],
   ["Space on a focused tab", async () => { tab("api").focus(); await userEvent.keyboard(" "); }],
   ["a click on a Tab mark", () => userEvent.click(tab("api").querySelector(".tab-mark")!)],
-  ["the leader jump", () => { leaderKey("KeyJ", { shiftKey: true }); }],
+  ["the other-Project chord", () => { fireEvent.keyDown(document.activeElement ?? document.body, { code: "KeyJ", key: "J", metaKey: true, shiftKey: true }); }],
   ["the Project picker", async () => {
     leaderKey("KeyP");
     fireEvent.click(await screen.findByRole("option", { name: /api/ }));

@@ -157,14 +157,28 @@
 .window-bar {
   /* D8: the one border width, named once for the tab boxes and the edges; the bar's own rule sits at its bottom edge (flat-tab.styles.css). */
   --rule: var(--hairline-width);
+  --bar-edge: calc(var(--space-5) * 12);
   display: grid;
-  grid-template-columns: calc(var(--space-5) * 5) minmax(0, 1fr) auto calc(var(--space-5) * 5);
+  grid-template-columns: var(--bar-edge) minmax(0, 1fr) auto var(--bar-edge);
   align-items: center;
   height: 100%;
   padding-inline: var(--space-2);
   box-sizing: border-box;
   user-select: none;
 }
+
+.next-slot {
+  grid-column: 4;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: clip;
+  white-space: nowrap;
+}
+
+.next-slot .next-button { min-width: 0; overflow: clip; text-overflow: ellipsis; }
 
 .traffic-lights { grid-column: 1; grid-row: 1; height: 100%; }
 

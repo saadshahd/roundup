@@ -184,7 +184,7 @@ export const copy = {
   edit: sharedCopy.editAction,
   saving: sharedCopy.saving,
   done: sharedCopy.done,
-  walkNext: "Next",
+  walkNext: sharedCopy.next,
   walkFinish: "Finish",
   walkOverview: sharedCopy.overview,
   walkOutline: "Steps",

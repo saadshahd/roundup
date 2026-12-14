@@ -1,7 +1,6 @@
 import { notices } from "../../testing/notices";
 import { copy as sharedCopy } from "../../sharedCopy";
 import { copy as appCopy } from "../../app/copy";
-import { leaderKey } from "../../keys/leaderFixture";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { RequestedApp as App } from "../../testing/requestedApp";
@@ -211,17 +210,13 @@ it("u100_reopening_after_daemon_exit_restores_the_last_layout", async () => {
 
 it("u100_later_selection_reveals_ancestors_and_saves_each_change", async () => {
   saved("agent-2", ["backend"]);
-  const { app } = mount();
+  mount();
   await loaded();
   await collapse("backend");
   await click("tokens");
   expect(read()).toEqual({ selected: "tokens", collapsed: [] });
   await collapse("auth");
   expect(read()).toEqual({ selected: "tokens", collapsed: ["auth"] });
-  app.emit(event({ name: "agent.status", data: { status_revision: "2", attempt: "1", id: "logins", status: { kind: "error", label: "failed", since: 0, finished: "0" } } }));
-  leaderKey("KeyJ");
-  expect(row("logins")?.getAttribute("aria-selected")).toBe("true");
-  await waitFor(() => expect(read()).toEqual({ selected: "logins", collapsed: [] }));
 });
 
 it("u100_done_lines_are_not_restored", async () => {

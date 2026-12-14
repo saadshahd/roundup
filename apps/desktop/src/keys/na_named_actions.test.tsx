@@ -11,11 +11,11 @@ const disposals: (() => void)[] = [];
 
 afterEach(() => { disposals.splice(0).forEach(dispose => dispose()); cleanup(); localStorage.clear(); });
 
-const PINNED = `agent.new agent.new-with-prompt workstream.new mode.new terminal.new tab.reopen leader.open switcher.open feedback.open attention.jump attention.other-project todo.capture terminal.switch rail.collapse-expand rail.move rail.rename help.open
+const PINNED = `agent.new agent.new-with-prompt workstream.new mode.new terminal.new tab.reopen leader.open switcher.open feedback.open attention.other-project todo.capture terminal.switch rail.collapse-expand rail.move rail.rename help.open
 agent.restart-mode rail.remove ask.open todo.assign-slot todo.open-draft todo.add todo.assign shelf.maximise todo.delete todo.export shelf.close rail.close-peek terminal.text-larger terminal.text-smaller
 terminal.text-reset editor.quote editor.bullet-list editor.numbered-list editor.code-block editor.italic editor.inline-code terminal.find terminal.play-marks edit.undo edit.redo settings.open settings.forward
 todo.triage-enter todo.triage-move todo.triage-assign todo.triage-workstream todo.triage-nest todo.triage-unnest todo.triage-done todo.triage-comment todo.triage-leave map.open board.pull project.choose-folder
-leader.assign leader.project leader.changes leader.attention leader.attention-other-project leader.row leader.bubble-minimise leader.bubble-close leader.shelf leader.rail leader.capture leader.inbox leader.resume
+leader.assign leader.project leader.changes leader.row leader.bubble-minimise leader.bubble-close leader.shelf leader.rail leader.capture leader.inbox leader.resume
 row.move-up row.move-down row.nest row.unnest`.split(/\s+/);
 
 const probe = (element: Element, name = "terminal.find") => {
@@ -44,7 +44,7 @@ const mountTerminal = async () => {
 
 it("na1_every_entry_has_a_unique_stable_name", () => {
   const names = ACTION_ROWS.map(row => row.name);
-  expect(names).toHaveLength(CHORD_ROWS.length + 13);
+  expect(names).toHaveLength(CHORD_ROWS.length + 11);
   expect(new Set(names).size).toBe(names.length);
   expect(names.every(name => /^[a-z]+(-[a-z]+)*\.[a-z]+(-[a-z]+)*$/.test(name))).toBe(true);
   expect(ACTION_ROWS.flatMap(row => row.args ?? []).every(arg => ["string", "integer", "boolean", "choice"].includes(arg.type))).toBe(true);
@@ -112,7 +112,6 @@ it("na5_list_rows_carry_name_label_keys_arguments_and_availability", async () =>
   const rows = listActions();
   expect(rows.map(row => row.name)).toEqual(ACTION_ROWS.map(row => row.name));
   expect(new Set(rows.map(row => row.name)).size).toBe(rows.length);
-  expect(rows.find(row => row.name === "leader.attention")).toMatchObject({ keys: "⌘K J", label: expect.any(String), args: [] });
   expect(rows.find(row => row.name === "todo.assign-slot")?.args).toMatchObject([{ key: "slot", type: "integer", min: 1, max: 9, required: true }]);
   expect(rows.find(row => row.name === "todo.capture")?.keys).toBe(CHORDS["todo.capture"].keys);
   expect(rows.every(row => row.available || row.cause !== undefined)).toBe(true);

@@ -37,16 +37,31 @@ export const attentionList = (nodes: readonly RailNode[], terminals: readonly Te
   ];
 };
 
-/** U7189: the entries of `attentionList`, most urgent first: Kind `error` before `needs-you`, then the oldest Status. */
+type Ranked = { status: Status };
+
+const weightOf = (status: Status) => status.waiting?.weight ?? "deep";
+
+const byUrgency = (a: Ranked, b: Ranked) =>
+  Number(a.status.kind !== "error") - Number(b.status.kind !== "error")
+  || Number(weightOf(a.status) !== "quick") - Number(weightOf(b.status) !== "quick")
+  || a.status.since - b.status.since;
+
 export const attentionOrder = (nodes: readonly RailNode[], terminals: readonly TerminalInfo[], dismissed: Dismissed = none): AttentionEntry[] =>
-  attentionList(nodes, terminals, dismissed).sort((a, b) => Number(a.status.kind !== "error") - Number(b.status.kind !== "error") || a.status.since - b.status.since);
+  attentionList(nodes, terminals, dismissed).sort(byUrgency);
 
-/** The first Agent of `attentionOrder` when `selected` is not in it; otherwise the next, wrapping after the last. `null` when no Agent needs you; a Terminal opens from its row (U7189b). */
-export const nextAttention = (nodes: readonly RailNode[], selected: string | null, dismissed: Dismissed = none): RailNode | null => {
-  const order = attentionOrder(nodes, [], dismissed).flatMap((entry) => entry.kind === "agent" ? [entry.node] : []);
-  const at = order.findIndex((node) => node.id === selected);
+export type QueueSource = { path: string; name: string; nodes: readonly RailNode[]; dismissed: Dismissed };
 
-  return order[(at + 1) % order.length] ?? null;
+export type QueueItem = { path: string; project: string; node: DoorNode; status: Status; weight: "quick" | "deep" };
+
+export const queueOrder = (sources: readonly QueueSource[]): QueueItem[] =>
+  sources
+    .flatMap(({ path, name, nodes, dismissed }) => attentionList(nodes, [], dismissed).flatMap((entry): QueueItem[] => entry.kind === "agent" ? [{ path, project: name, node: entry.node, status: entry.status, weight: weightOf(entry.status) }] : []))
+    .sort(byUrgency);
+
+export const nextInQueue = (queue: readonly QueueItem[], selected: { path: string | null; id: string | null }): QueueItem | null => {
+  const at = queue.findIndex((item) => item.path === selected.path && item.node.id === selected.id);
+
+  return queue[(at + 1) % queue.length] ?? null;
 };
 
 /** PS12, U7189: what counts toward attention in one Project: the nodes that may raise attention and their Terminals that need you, so the count, the Dock badge and Needs you agree. */

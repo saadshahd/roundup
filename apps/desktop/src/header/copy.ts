@@ -41,6 +41,13 @@ export const copy = {
   previousProjectsMark: "◂ ",
   nextProjectsMark: " ▸",
   roundup: sharedCopy.roundup,
+  next: (name: string, weight: string) => `◉ Next: ${name} ${weight}`,
+  nextName: sharedCopy.next,
+  queueCount: (count: number) => `${count} waiting`,
+  queueName: "Waiting agents",
+  queueRow: (project: string, name: string, weight: string) => `${project} · ${name} · ${weight}`,
+  quick: sharedCopy.quick,
+  deep: sharedCopy.deep,
   left: "left",
   right: "right",
 } as const;
