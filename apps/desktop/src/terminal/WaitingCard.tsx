@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Show } from "solid-js";
+import { createMemo, createSignal, flush, Show } from "solid-js";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { Icon } from "../ink/Icon";
 import { IconButton } from "../ui/IconButton";
@@ -25,20 +25,22 @@ export const WaitingCard = (props: { selected: RailNode | null }) => {
 
   const now = useDisplayNow(() => false);
   const [folded, setFolded] = createSignal<string | null>(null);
+  let pill: HTMLButtonElement | undefined;
+  let collapse: HTMLButtonElement | undefined;
 
   return (
     <Show when={view()}>
       {card => (
         <Show
           when={folded() !== card().wait}
-          fallback={<button type="button" data-button="quiet" class="word waiting-pill" data-waiting="pill" onClick={() => setFolded(null)}>{card().ask || copy.pillFallback(card().name)}</button>}
+          fallback={<button type="button" data-button="quiet" class="word waiting-pill" data-waiting="pill" ref={pill} onClick={() => { setFolded(null); flush(); collapse?.focus(); }}>{card().ask || copy.pillFallback(card().name)}</button>}
         >
           <section class="waiting-card" data-waiting="card" aria-label={copy.waitingCard(card().name)}>
             <header class="waiting-card-head">
               <span class="waiting-card-tag">{card().weight === "quick" ? copy.quick : copy.deep}</span>
               <span class="waiting-card-name">{card().name}</span>
               <span class="waiting-card-age">{age(card().since, now())}</span>
-              <IconButton class="waiting-card-collapse" aria-label={copy.collapseCard} onClick={() => setFolded(card().wait)}><Icon name="minus" /></IconButton>
+              <IconButton class="waiting-card-collapse" aria-label={copy.collapseCard} ref={collapse} onClick={() => { setFolded(card().wait); flush(); pill?.focus(); }}><Icon name="minus" /></IconButton>
             </header>
             <Show when={card().ask}><p class="waiting-card-ask" dir="auto">{card().ask}</p></Show>
             <Show when={card().keys}><p class="waiting-card-keys" dir="auto">{card().keys}</p></Show>
