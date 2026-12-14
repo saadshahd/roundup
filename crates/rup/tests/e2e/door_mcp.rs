@@ -236,7 +236,7 @@ async fn dcl7_restart_resumes_only_jobs_selected_by_door() {
     deliver_stop_note(&project.client().await, &door).await;
     model_saw(&project, "[stopped]").await;
     begin_second_turn(&project, &job).await;
-    quit_and_relaunch(&mut project).await;
+    let requests = quit_and_relaunch(&mut project).await;
     let user = project.client().await;
     let tree = project.rail_tree(&user).await;
     let node = |tree: &[RailNode], id: &str| tree.iter().find(|n| n.id == id).cloned().unwrap();
@@ -246,6 +246,7 @@ async fn dcl7_restart_resumes_only_jobs_selected_by_door() {
             .into_iter()
             .all(|id| node(&tree, id).terminal_id().is_none())
     );
+    assert_eq!(project.model.as_ref().unwrap().journal().len(), requests);
 
     start_door_again(&user, &door).await;
     model_saw(&project, "[open jobs]").await;
@@ -401,17 +402,44 @@ async fn begin_second_turn(project: &Project, job: &str) {
     .await;
 }
 
-async fn quit_and_relaunch(project: &mut Project) {
+async fn quit_and_relaunch(project: &mut Project) -> usize {
+    let programs: Vec<u64> = project
+        .client()
+        .await
+        .request("terminal.list", json!(null))
+        .await
+        .unwrap()
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|terminal| terminal["program_pid"].as_u64())
+        .collect();
+    assert!(!programs.is_empty(), "the Agents' programs report a pid");
     let claude = daemon::aimock::routed_claude(project.dir.path());
     let home = project.dir.path().join("home");
     let url = project.model.as_ref().unwrap().url.clone();
     project.close().await;
+    daemon::poll_until("every Agent program to exit", async || {
+        let mut alive = false;
+        for pid in &programs {
+            alive |= std::process::Command::new("kill")
+                .args(["-0", &pid.to_string()])
+                .stderr(std::process::Stdio::null())
+                .status()
+                .unwrap()
+                .success();
+        }
+        (!alive).then_some(())
+    })
+    .await;
+    let requests = project.model.as_ref().unwrap().journal().len();
     project.restart(&[
         ("ROUNDUP_CLAUDE_BIN", claude.to_str().unwrap()),
         ("HOME", home.to_str().unwrap()),
         ("CLAUDE_CODE_OAUTH_TOKEN", ""),
         ("AIMOCK_URL", &url),
     ]);
+    requests
 }
 
 async fn start_door_again(user: &::rpc::Client, door: &str) {
