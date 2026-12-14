@@ -212,7 +212,7 @@ export const copy = {
   adoptNone: "This Project has no other Worktrees.",
   adoptDetached: "Detached HEAD",
   adoptDirty: "Uncommitted changes",
-  adoptAhead: (count: number) => `${count} ${count === 1 ? "commit" : "commits"} not on Base`,
+  adoptAhead: (count: number) => `${count} ahead`,
   adoptFilterLabel: "Filter Worktrees",
   adoptFilterPlaceholder: "Branch or path",
   adoptRefusedLabel: "Refused Worktrees",
