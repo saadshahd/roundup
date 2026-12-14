@@ -530,6 +530,7 @@ mod rail_view;
 mod registration;
 mod removal;
 mod resume_wait;
+mod run_view_reads;
 pub use resume_wait::RESUME_BODY;
 mod branch_worktree;
 mod context_fit;

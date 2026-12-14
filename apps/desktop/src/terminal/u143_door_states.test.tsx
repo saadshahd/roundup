@@ -125,7 +125,7 @@ describe("u143 a selected Workstream whose Door is not running", () => {
 
     connected.rail.select("r");
     app.emit(event({ name: "terminal.exited", data: { id: "t-r", code: 137 } }));
-    await screen.findByText(copy.doorStoppedWithExit("r", "exited 137"));
+    await screen.findByText("r stopped. It crashed.");
     fireEvent.click(paneStart());
 
     await waitFor(() => expect(calls(app, "rail.startDoor")).toMatchObject([{ id: "r" }]));
@@ -144,7 +144,7 @@ describe("u143 a selected Workstream whose Door is not running", () => {
     ["stopped by you", "You stopped it."],
     ["ended by the memory guard", "The memory guard ended it: this Mac was low on memory."],
     ["ended by idleness", "It sat idle for ten minutes."],
-    ["not sent by roundup", "Something outside roundup ended it."],
+    ["not sent by roundup", "It crashed."],
   ])("u143b_a_stopped_door_names_who_ended_it %s", async (by, reason) => {
     const { app, connected } = await mountRailAndPane([door("r", "error", `exited by signal: ${by}`)]);
     connected.rail.select("r");
