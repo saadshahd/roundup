@@ -67,7 +67,7 @@ export const AdoptWorktree = (props: { onClose: () => void; onAdopted: (id: stri
               if (row) void choose(row);
             }}
             label={copy.adoptFilterLabel} placeholder={copy.adoptFilterPlaceholder} empty={copy.noMatch}
-            row={item => <span class="adopt-row"><span>{item.label}</span><span>{item.value}</span><Show when={facts(byPath().get(item.value))}><span>{facts(byPath().get(item.value))}</span></Show></span>} />
+            row={item => <span class="adopt-row"><span>{item.label}</span><span class="adopt-detail"><span class="adopt-path">{item.value}</span><Show when={facts(byPath().get(item.value))}><span class="adopt-facts">{facts(byPath().get(item.value))}</span></Show></span></span>} />
           <For each={refusedGroups()}>{([code, group]) =>
             <Disclosure class="adopt-refused-group" label={copy.adoptRefusedCount(group.length, adoptRefusedSaid(group.length, code))}>
               <ul class="adopt-refused" aria-label={copy.adoptRefusedLabel}>
