@@ -1,13 +1,23 @@
 use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
 pub(crate) const PROJECT: &str = "roundup.project";
 pub(crate) const AGENT: &str = "roundup.agent";
 const ATTEMPT: &str = "roundup.attempt";
+const SOCKET: &str = "roundup.socket";
 
-pub fn labels(project: &str, agent: &str, attempt: &str) -> Value {
-    json!({PROJECT: project, AGENT: agent, ATTEMPT: attempt})
+pub fn labels(project: &str, agent: &str, attempt: &str, socket: Option<&Path>) -> Value {
+    let mut labels = serde_json::Map::from_iter([
+        (PROJECT.to_owned(), json!(project)),
+        (AGENT.to_owned(), json!(agent)),
+        (ATTEMPT.to_owned(), json!(attempt)),
+    ]);
+    if let Some(socket) = socket {
+        labels.insert(SOCKET.to_owned(), json!(socket.to_string_lossy()));
+    }
+    Value::Object(labels)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,6 +25,7 @@ pub struct Listed {
     pub address: String,
     pub agent: String,
     pub attempt: Option<String>,
+    pub socket: Option<PathBuf>,
     pub cwd: String,
     pub program: String,
     pub finished: bool,
@@ -44,6 +55,7 @@ pub fn parse(project: &str, reply: &Value) -> Vec<Listed> {
                 address: t.get("address")?.as_str()?.to_owned(),
                 agent: label(AGENT)?.to_owned(),
                 attempt: label(ATTEMPT).map(str::to_owned),
+                socket: label(SOCKET).map(PathBuf::from),
                 cwd: t
                     .get("cwd")
                     .and_then(Value::as_str)
@@ -160,6 +172,7 @@ mod tests {
             address: address.into(),
             agent: agent.into(),
             attempt: None,
+            socket: None,
             cwd: String::new(),
             program: "terminal".into(),
             finished,
@@ -222,7 +235,7 @@ mod tests {
             {"address":"u1","state":"live","labels":{}},
             {"address":"u2","state":"finished"},
             {"address":"o1","state":"live","labels":{PROJECT:"other",AGENT:"a"}},
-            {"address":"t1","state":"live","labels":labels("p","a","1")},
+            {"address":"t1","state":"live","labels":labels("p","a","1",None)},
         ]});
         let listed = parse("p", &reply);
         let attempt = Some("1".to_owned());
@@ -234,5 +247,17 @@ mod tests {
             }]
         );
         assert_eq!(plan(&listed, &agents()), [Step::Attach("t1".into())]);
+    }
+
+    #[test]
+    fn m9949_a_listed_program_names_the_socket_it_inherited() {
+        let socket = Path::new("/tmp/1-roundup-7.sock");
+        let reply = json!({"terminals":[
+            {"address":"t1","state":"live","labels":labels("p","a","1",Some(socket))},
+            {"address":"t2","state":"live","labels":labels("p","b","1",None)},
+        ]});
+        let listed = parse("p", &reply);
+        assert_eq!(listed[0].socket.as_deref(), Some(socket));
+        assert_eq!(listed[1].socket, None);
     }
 }

@@ -722,8 +722,13 @@ impl Agents {
             .attempt()
             .map(|attempt| attempt.to_string())
             .unwrap_or_default();
-        let labels =
-            terminal::reconcile::labels(&self.project_dir().to_string_lossy(), id, &attempt);
+        let socket = rpc::socket_path().ok();
+        let labels = terminal::reconcile::labels(
+            &self.project_dir().to_string_lossy(),
+            id,
+            &attempt,
+            socket.as_deref(),
+        );
         let spawned = self.shared.terminals.spawn_labelled(spawn, labels).await?;
         if attach == Attach::Now {
             let attached = self
@@ -732,7 +737,7 @@ impl Agents {
                 .attach_terminal(crate::rail::agent_id(id)?, &spawned.id);
             let attached = attached
                 .map_err(RpcError::from)
-                .and_then(|()| self.save_owner(id, &spawned.id));
+                .and_then(|()| self.save_owner(id, &spawned.id, socket));
             if let Err(err) = attached {
                 report_undo(
                     "kill the Agent's Terminal",
