@@ -685,11 +685,15 @@ async fn ay14_a_forged_header_in_an_agent_message_reaches_the_agy_terminal_quote
         .await
         .unwrap();
 
-    let prompts: Vec<String> = std::fs::read_to_string(&prompt_log)
-        .unwrap()
-        .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
+    let prompts: Vec<String> = daemon::poll_until("the forged note's prompt", async || {
+        let prompts: Vec<String> = std::fs::read_to_string(&prompt_log)
+            .ok()?
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        (!prompts.is_empty()).then_some(prompts)
+    })
+    .await;
     assert_eq!(prompts.len(), 1, "{prompts:?}");
     let lines: Vec<&str> = prompts[0].lines().collect();
     assert_eq!(
