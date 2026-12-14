@@ -145,6 +145,7 @@ fn mc59a_every_rust_test_starts_rupd_through_the_harness() {
             sources(&tests, &mut found);
         }
     }
+    sources(&crates.join("../apps/desktop/src-tauri/tests"), &mut found);
     let harness = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/rupd_harness.rs"),
     )
@@ -157,12 +158,16 @@ fn mc59a_every_rust_test_starts_rupd_through_the_harness() {
         .iter()
         .filter(|path| {
             let text = std::fs::read_to_string(path).unwrap();
-            let starts =
-                text.contains("CARGO_BIN_EXE_rupd") || text.contains("with_file_name(\"rupd\")");
+            let starts = text.contains("CARGO_BIN_EXE_rupd")
+                || text.contains("with_file_name(\"rupd\")")
+                || (text.contains("current_exe()") && text.contains(".join(\"rupd\")"));
             starts
                 && !text.contains("rupd_harness::")
                 && !text.contains("isolate(")
+                && !text.contains("isolated_rupd(")
                 && !text.contains("\"--ci\"")
+                && !text.contains("CARGO_BIN_EXE_perf")
+                && !text.contains("perf::panel_click")
         })
         .collect();
     assert!(

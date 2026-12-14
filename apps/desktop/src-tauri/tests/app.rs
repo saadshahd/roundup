@@ -407,6 +407,8 @@ fn s13_vite_takes_its_port_from_the_environment_and_stays_strict() {
 
 #[path = "support/app_recipe.rs"]
 mod app_recipe;
+#[path = "support/isolated_rupd.rs"]
+mod isolated_rupd;
 
 #[test]
 fn s4_the_built_app_embeds_the_directory_vite_builds_into() {
@@ -415,6 +417,55 @@ fn s4_the_built_app_embeds_the_directory_vite_builds_into() {
 
 fn project_json(path: &Path, name: &str, running: bool) -> Value {
     json!({ "name": name, "path": path.display().to_string(), "running": running })
+}
+
+#[test]
+fn mc59a_the_rupd_an_app_test_starts_gets_none_of_the_live_env_and_its_own_session() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let live = [
+        ("RUPD_CORE_SESSION", "roundup-dev"),
+        ("RUPD_SOCKET", "/live/rupd.sock"),
+        ("ROUNDUP_DATA_DIR", "/live/data"),
+        ("HC_SESSION", "roundup-dev"),
+        ("HOME", "/live/home"),
+    ];
+    let script = isolated_rupd::isolated_rupd(
+        dir.path(),
+        Path::new("/usr/bin/env"),
+        &home,
+        live.iter().map(|(name, value)| (name.into(), value.into())),
+    );
+
+    let out = Command::new(script)
+        .env_clear()
+        .envs(live)
+        .env("RUPD_SOCKET", "/app/rupd.sock")
+        .output()
+        .unwrap();
+
+    let env = String::from_utf8(out.stdout).unwrap();
+    let session = env
+        .lines()
+        .find_map(|line| line.strip_prefix("RUPD_CORE_SESSION="))
+        .unwrap();
+    assert!(
+        session.starts_with('t') && !session.starts_with("roundup"),
+        "{env}"
+    );
+    assert!(
+        env.lines()
+            .any(|line| line == format!("HOME={}", home.display())),
+        "{env}"
+    );
+    assert!(
+        env.lines().any(|line| line == "RUPD_SOCKET=/app/rupd.sock"),
+        "{env}"
+    );
+    assert!(
+        !env.contains("/live") && !env.contains("HC_SESSION"),
+        "{env}"
+    );
 }
 
 /// D9 uses the built Daemon under the App's production RPC path. Only this child's PATH and
@@ -431,11 +482,15 @@ fn worktree_git_fixture(command: &str) -> Fixture {
         daemon.is_file(),
         "build rupd before running the App observer"
     );
-    let fx = Fixture::new(&format!(
-        "echo $$ > '{0}/daemon-pid'\nexport PATH='{0}/git-bin':\"$PATH\"\nexport CLAUDE_CONFIG_DIR='{0}/claude-config'\nexport ROUNDUP_CLAUDE_BIN='{0}/fake-claude'\nexec '{1}' \"$@\"",
-        "{dir}",
-        daemon.display()
-    ));
+    let fx = Fixture::new(
+        "echo $$ > '{dir}/daemon-pid'\nexport PATH='{dir}/git-bin':\"$PATH\"\nexport CLAUDE_CONFIG_DIR='{dir}/claude-config'\nexport ROUNDUP_CLAUDE_BIN='{dir}/fake-claude'\nexec '{dir}/rupd-isolated' \"$@\"",
+    );
+    isolated_rupd::isolated_rupd(
+        fx.dir.path(),
+        &daemon,
+        &fx.dir.path().join("home"),
+        std::env::vars_os(),
+    );
     let git_bin = fx.dir.path().join("git-bin");
     std::fs::create_dir(&git_bin).unwrap();
     let real_git = Command::new("sh")
