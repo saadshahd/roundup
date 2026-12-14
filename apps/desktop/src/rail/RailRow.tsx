@@ -354,8 +354,7 @@ export const RailRowView = (props: {
       <AsksHand node={props.row.node} topology={props.topology} />
       <Show when={level() !== "default" && level()}>{level => <span class="alert-level" data-state="alert-level">{level()}</span>}</Show>
       <FoldedCount folded={props.folded} topology={props.topology} id={props.row.node.id} hidden={props.row.collapsed?.agents.length} />
-      <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show>
-      <Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
+      <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show><Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
       <Show when={queuedBadge()}>{badge => <span class="light queue-badge row-secondary">{badge()}</span>}</Show>
       <Show when={!isGroup()}><MachineIcon node={props.row.node} /></Show>
       <Show when={props.row.node.kind === "agent"}><PhoneMark id={props.row.node.id} /></Show>
