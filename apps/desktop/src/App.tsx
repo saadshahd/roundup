@@ -43,6 +43,7 @@ import { PadCentre } from "./pads/PadCentre";
 import { BoardCentre } from "./boards/BoardCentre";
 import { InboxKey } from "./inbox/Inbox";
 import { AskQueue } from "./inbox/AskQueue";
+import { askProjects } from "./inbox/waitingAsks";
 import { WindowBar } from "./header/WindowBar";
 import { Strip } from "./header/Strip";
 import type { StripTab } from "./header/tab";
@@ -505,12 +506,7 @@ export const App = (props: {
               alerts={projectAlerts}
               onChoose={() => void projects.choose()} onDay={(path, call) => void dayCall(connectionOf(path), call)}
               app={props.app}
-            /></Show>
-            <AskQueue
-              projects={connectedEntries(connections()).map(([path, connection]) => ({ path, name: projects.tabs().find(tab => tab.project.path === path)?.project.name ?? path, nodes: connection.rail.nodes, terminals: connection.rail.terminals(), dismissed: connection.rail.dismissed }))}
-              now={Date.now}
-              onOpen={entry => { if (entry.id !== null) railOf(entry.path)?.select(entry.id, "open"); projects.select(entry.path); }}
-            />
+            /></Show><AskQueue projects={askProjects(connectedEntries(connections()), projects.tabs())} now={Date.now} onOpen={entry => { if (entry.id !== null) railOf(entry.path)?.select(entry.id, "open"); projects.select(entry.path); }} />
           </WindowBar>
         }
         railToggle={railToggle()}

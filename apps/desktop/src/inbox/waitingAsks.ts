@@ -6,6 +6,11 @@ import { elapsed } from "../state/clock";
 
 export type QueueProject = { path: string; name: string; nodes: readonly RailNode[]; terminals?: readonly TerminalInfo[]; dismissed?: Dismissed };
 
+export const askProjects = (
+  entries: readonly (readonly [string, { rail: { nodes: readonly RailNode[]; terminals: () => readonly TerminalInfo[]; dismissed: Dismissed } }])[],
+  tabs: readonly { project: { path: string; name: string } }[],
+): QueueProject[] => entries.map(([path, connection]) => ({ path, name: tabs.find(tab => tab.project.path === path)?.project.name ?? path, nodes: connection.rail.nodes, terminals: connection.rail.terminals(), dismissed: connection.rail.dismissed }));
+
 export type QueueEntry = { key: string; ask: string; agent: string; project: string; path: string; status: Status; id: string | null };
 
 export const queueOf = (projects: readonly QueueProject[]): QueueEntry[] => projects

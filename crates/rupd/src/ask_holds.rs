@@ -396,8 +396,10 @@ mod tests {
 
     #[test]
     fn oap4_replayed_door_and_child_histories_give_one_entry_per_ask() {
-        let histories: BTreeMap<String, Vec<String>> =
-            serde_json::from_str(include_str!("../tests/fixtures/oap4_door_and_child_histories.json")).unwrap();
+        let histories: BTreeMap<String, Vec<String>> = serde_json::from_str(include_str!(
+            "../tests/fixtures/oap4_door_and_child_histories.json"
+        ))
+        .unwrap();
         assert!(!histories.is_empty());
         for (name, steps) in histories {
             let mut fold = Fold::default();
@@ -425,9 +427,19 @@ mod tests {
                     (true, true) => (Kind::Idle, Kind::Idle, None),
                     (false, _) => (Kind::Idle, Kind::Idle, None),
                 };
-                let placed = fold.holds(&[door(stopped, door_kind), agent("c", Some("door"), child_kind, weight)]);
-                let holders = placed.values().filter(|hold| matches!(hold, Hold::NeedsYou(_))).count();
-                assert_eq!(holders, usize::from(open), "{name} after {step}: {placed:?}");
+                let placed = fold.holds(&[
+                    door(stopped, door_kind),
+                    agent("c", Some("door"), child_kind, weight),
+                ]);
+                let holders = placed
+                    .values()
+                    .filter(|hold| matches!(hold, Hold::NeedsYou(_)))
+                    .count();
+                assert_eq!(
+                    holders,
+                    usize::from(open),
+                    "{name} after {step}: {placed:?}"
+                );
             }
         }
     }
