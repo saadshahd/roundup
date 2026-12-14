@@ -3,16 +3,7 @@ use contracts::terminal::{Scheme, SchemeParams};
 use std::io::Write as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Query {
-    Foreground,
-    Background,
-    DeviceAttributes,
-    Scheme,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Request {
-    Ask(Query),
     Notices(bool),
 }
 
@@ -32,15 +23,6 @@ impl Palette {
         })
     }
 
-    pub fn answer(&self, query: Query, out: &mut Keys) {
-        match query {
-            Query::Foreground => osc_colour(10, self.foreground, out),
-            Query::Background => osc_colour(11, self.background, out),
-            Query::DeviceAttributes => out.extend_from_slice(b"\x1b[?62;22c"),
-            Query::Scheme => self.notice(out),
-        }
-    }
-
     pub fn display(&self) -> serde_json::Value {
         let mut display = herdr::display();
         if let Some(fields) = display.as_object_mut() {
@@ -57,13 +39,6 @@ impl Palette {
         };
         let _ = write!(out, "\x1b[?997;{code}n");
     }
-}
-
-fn osc_colour(code: u8, [r, g, b]: [u8; 3], out: &mut Keys) {
-    let _ = write!(
-        out,
-        "\x1b]{code};rgb:{r:02x}{r:02x}/{g:02x}{g:02x}/{b:02x}{b:02x}\x1b\\"
-    );
 }
 
 fn hash_hex([r, g, b]: [u8; 3]) -> String {
@@ -86,14 +61,6 @@ fn hex(text: &str) -> Result<[u8; 3], Error> {
     }
 }
 
-pub(crate) fn from_osc(params: &[&[u8]]) -> Option<Request> {
-    match params {
-        [b"10", b"?"] => Some(Request::Ask(Query::Foreground)),
-        [b"11", b"?"] => Some(Request::Ask(Query::Background)),
-        _ => None,
-    }
-}
-
 pub(crate) fn from_csi(
     first: Option<u8>,
     second: Option<u8>,
@@ -101,10 +68,6 @@ pub(crate) fn from_csi(
     last: char,
 ) -> Option<Request> {
     match (first, second, last) {
-        (None, None, 'c') if matches!(params, [] | [[] | [0]]) => {
-            Some(Request::Ask(Query::DeviceAttributes))
-        }
-        (Some(b'?'), None, 'n') if params == [&[996u16][..]] => Some(Request::Ask(Query::Scheme)),
         (Some(b'?'), None, 'h' | 'l') if params.contains(&&[2031u16][..]) => {
             Some(Request::Notices(last == 'h'))
         }

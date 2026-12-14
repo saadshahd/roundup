@@ -530,6 +530,9 @@ fn answer_pixel_queries(t: &Terminal, chunk: &[u8]) {
         };
         let _ = lock(&t.input).send(reply.into_bytes());
     }
+    for _ in text.matches("\x1b[c") {
+        let _ = lock(&t.input).send(b"\x1b[?62;22c".to_vec());
+    }
 }
 
 fn resize(t: &Terminal, cols: u64, rows: u64) {
