@@ -3,28 +3,26 @@ import type { WebglAddon } from "@xterm/addon-webgl";
 
 export type RendererAddon = ITerminalAddon & Pick<WebglAddon, "onContextLoss"> & Partial<Pick<WebglAddon, "clearTextureAtlas" | "onAddTextureAtlasCanvas">>;
 
-/** Disposes the WebGL renderer and sizes its own canvases to 0×0: WebKit keeps a canvas's backing store while anything references the element. The atlas page is shared by every Terminal with the same font and colours, so xterm frees it when the last owner leaves. */
+/** Sizes the renderer's own canvases to 0×0, then disposes it. WebKit keeps a WebGL context's drawing buffers until its canvas is collected, and ignores a resize once the context is lost, so the canvases shrink while the context is alive, before xterm's dispose loses it. The atlas page is shared by every Terminal with the same font and colours, so xterm frees it when the last owner leaves. */
 export const releaseWebgl = (terminal: Pick<Terminal, "element">, addon: RendererAddon): void => {
-  const canvases = [...(terminal.element?.querySelectorAll("canvas") ?? [])];
+  for (const canvas of terminal.element?.querySelectorAll("canvas") ?? []) { canvas.width = 0; canvas.height = 0; }
 
   addon.dispose();
-
-  for (const canvas of canvases) { canvas.width = 0; canvas.height = 0; }
 };
 
-/** Clears the texture atlas once writes stop for `idleMs`, when it grew meanwhile: a replay fills it with glyphs of lines long scrolled out, and a cleared atlas refills with the viewport's alone. */
+/** Clears the texture atlas once writes stop for `idleMs`, when it grew meanwhile: a replay fills it with glyphs of lines long scrolled out, and a cleared atlas refills with the viewport's alone. It holds the addon it watches weakly: a released addon keeps its canvases and WebGL buffers while anything reaches it. */
 export const atlasTrimmer = (terminal: Pick<Terminal, "element">, current: () => Renderer, idleMs: number) => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let grown = false;
-  let watched: RendererAddon | undefined;
+  let watched: WeakRef<RendererAddon> | undefined;
   let subscription: { dispose(): void } | undefined;
 
   const wrote = () => {
     const drawing = current();
 
-    if (drawing.kind === "webgl" && drawing.addon !== watched) {
+    if (drawing.kind === "webgl" && drawing.addon !== watched?.deref()) {
       subscription?.dispose();
-      watched = drawing.addon;
+      watched = new WeakRef(drawing.addon);
       subscription = drawing.addon.onAddTextureAtlasCanvas?.(() => { grown = true; });
     }
 
