@@ -154,10 +154,12 @@ test('test_ci7615a_tracer_packages_retry_a_failed_apt_call', async () => {
     execFileSync('mkdir', [bin]);
     writeFileSync(join(bin, 'sudo'), '#!/bin/bash\nexec "$@"\n', { mode: 0o755 });
     writeFileSync(join(bin, 'setsid'), '#!/bin/bash\nexec "$@"\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'dpkg'), '#!/bin/bash\n[ "$*" = "--configure -a" ] && rm -f "$RUNNER_TEMP/interrupted"\nexit 0\n', { mode: 0o755 });
     writeFileSync(join(bin, 'apt-get'), `#!/bin/bash
 [ "$1" = update ] && exit 0
 n=$(cat "$RUNNER_TEMP/calls" 2>/dev/null || echo 0); echo $((n+1)) >"$RUNNER_TEMP/calls"
-[ "$n" -lt ${failures} ] && { echo "E: 503 Service Unavailable" >&2; exit 100; }
+[ -f "$RUNNER_TEMP/interrupted" ] && { echo "E: dpkg was interrupted" >&2; exit 100; }
+[ "$n" -lt ${failures} ] && { touch "$RUNNER_TEMP/interrupted"; echo "E: 503 Service Unavailable" >&2; exit 100; }
 exit 0
 `, { mode: 0o755 });
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, HOME: dir, RUNNER_TEMP: dir };
@@ -191,6 +193,7 @@ test('test_ci7615b_apt_steps_read_no_microsoft_source', async () => {
     execFileSync('mkdir', ['-p', bin, join(apt, 'sources.list.d')]);
     writeFileSync(join(bin, 'sudo'), '#!/bin/bash\nexec "$@"\n', { mode: 0o755 });
     writeFileSync(join(bin, 'setsid'), '#!/bin/bash\nexec "$@"\n', { mode: 0o755 });
+    writeFileSync(join(bin, 'dpkg'), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
     writeFileSync(join(bin, 'apt-get'), `#!/bin/bash
 if [ "$1" = update ]; then cat "$APT_ETC"/sources.list "$APT_ETC"/sources.list.d/* >"$RUNNER_TEMP/seen"; fi
 exit 0
