@@ -307,10 +307,10 @@ app-bundle channel="source" n="":
     mkdir -p target/app-bundle-inputs/extensions/hum
     cp -R extensions/hum/dist extensions/hum/defaults extensions/hum/rup-extension.json extensions/hum/package.json target/app-bundle-inputs/extensions/hum/
     cd apps/desktop/src-tauri
-    npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol --bundles app --no-sign --runner ../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
+    npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol --bundles app --no-sign --runner ../../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
     # `--no-sign` skips the update archive's signature too, so the archive is signed on its own.
     if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-        for archive in ../../target/"$triple"/release/bundle/macos/*.app.tar.gz; do
+        for archive in ../../../target/"$triple"/release/bundle/macos/*.app.tar.gz; do
             npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri signer sign "$archive"
         done
     fi
