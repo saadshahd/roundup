@@ -38,6 +38,7 @@ use tokio::sync::oneshot;
 use tokio::time::{Instant, sleep_until};
 
 mod agent;
+pub mod ask_holder;
 mod asks;
 mod auto;
 mod ci_agent;
