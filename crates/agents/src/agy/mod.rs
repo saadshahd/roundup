@@ -9,7 +9,7 @@ mod launch;
 mod models;
 
 pub use approval::decision;
-pub(crate) use hook::{cut, launch_ack, owns, see};
+pub(crate) use hook::{cut, launch_ack, owns, see, writes};
 pub(crate) use launch::{Request, discard, launch};
 pub(crate) use models::{engine, is_tier, models};
 
@@ -38,3 +38,5 @@ mod blocked_tests;
 mod receipt_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tool_hooks_tests;

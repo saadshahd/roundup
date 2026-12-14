@@ -8,7 +8,7 @@ mod launch;
 mod models;
 
 pub(crate) use crate::program_fold::starting;
-pub(crate) use hook::{cut, owns, see};
+pub(crate) use hook::{cut, owns, see, writes};
 pub(crate) use launch::{Request, discard, launch};
 pub(crate) use models::{efforts, engine, models};
 
