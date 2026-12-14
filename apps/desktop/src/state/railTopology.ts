@@ -101,7 +101,12 @@ export const descendantsOf = (source: RailSource, id: string): RailNode[] => {
   const result: RailNode[] = [];
 
   const visit = (at: number) => {
-    for (const child of childrenOf(tree, at)) { result.push(tree.nodes[child]!); visit(child); }
+    for (let child = tree.starts[at + 1]!; child < tree.starts[at + 2]!; child += 1) {
+      const node = tree.children[child]!;
+
+      result.push(tree.nodes[node]!);
+      visit(node);
+    }
   };
 
   const at = tree.index.get(id);

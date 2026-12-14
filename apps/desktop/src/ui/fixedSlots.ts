@@ -44,6 +44,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   let dragged: { id: UniqueIdentifier; from: number; at: number; manager: DragDropManager } | null = null;
   let slot = -1;
   let far = false;
+  const pointed = { x: 0, y: 0 };
   let pointer: { x: number; y: number } | null = null;
   let allowed = (_to: number): boolean => true;
   let allowedAll = (count: number): boolean[] => Array.from({ length: count }, () => true);
@@ -56,7 +57,11 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
 
   const rowsOf = (): Row[] => [...dragged?.manager.registry.droppables ?? []].filter(listed);
 
-  const unmeasured = (): boolean => [...dragged?.manager.registry.droppables ?? []].some(row => listed(row) && !lift!.ids.has(row.id));
+  const unmeasured = (): boolean => {
+    for (const row of dragged?.manager.registry.droppables ?? []) if (listed(row) && !lift!.ids.has(row.id)) return true;
+
+    return false;
+  };
 
   let legal: boolean[] | null = null;
   let pinned = false;
@@ -90,10 +95,10 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
 
   const startOf = (from: number, to: number) => to <= from ? lift!.starts[to]! : lift!.starts[to]! + lift!.sizes[to]! - lift!.sizes[from]!;
 
-  const shifts = (from: number, to: number): number[] | null => {
+  const shifts = (from: number, to: number, out: number[] = []): number[] | null => {
     if (!lift || from < 0 || to < 0 || to >= lift.starts.length || from >= lift.starts.length) return null;
 
-    return fillShifts([], lift, from, to);
+    return fillShifts(out, lift, from, to);
   };
 
   const liftedMiddle = () => startOf(dragged!.from, dragged!.from) + lift!.sizes[dragged!.from]! / 2 + (axis === "x" ? pointer!.x : pointer!.y) - dragged!.at + offset(lift!.scroller) - lift!.offset;
@@ -161,7 +166,7 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
       return posture.fill(0);
     }
 
-    if (snapped()) return shifts(from, slot);
+    if (snapped()) return posture.length = lift.starts.length, shifts(from, slot, posture);
     const centre = liftedMiddle();
     const count = lift.starts.length;
     const half = lift.sizes[from]! / 2;
@@ -203,7 +208,9 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
   };
 
   const at = (x: number, y: number) => {
-    pointer = { x, y };
+    pointed.x = x;
+    pointed.y = y;
+    pointer = pointed;
     scrolled();
   };
 
