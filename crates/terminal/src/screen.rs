@@ -93,6 +93,7 @@ impl vt100::Callbacks for Seen {
             self.titles
                 .push(String::from_utf8_lossy(&pieces.join(&b';')).into_owned());
         }
+        self.requests.extend(scheme::from_osc(params));
     }
 }
 

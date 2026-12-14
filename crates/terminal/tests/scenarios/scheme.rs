@@ -44,8 +44,28 @@ async fn typed_back(spawned: &mut Spawned) -> String {
         .collect()
 }
 
+const OSC_11_QUERY: &str = r"\033]11;?\033\\\033[c";
+
 fn hex(bytes: &str) -> String {
     bytes.bytes().map(|byte| format!("{byte:02x}")).collect()
+}
+
+#[tokio::test]
+async fn x17_a_colour_query_gets_one_reply_in_the_current_scheme() {
+    let dir = tempfile::tempdir().unwrap();
+    let (terminals, _) = open(&dir);
+    for (scheme, background) in [
+        (Scheme::Light, "ffff/ffff/ffff"),
+        (Scheme::Dark, "1c1c/1c1c/1e1e"),
+    ] {
+        terminals.set_scheme(params(scheme)).await.unwrap();
+        let mut spawned = terminals
+            .spawn(sh(dir.path(), &script(OSC_11_QUERY)))
+            .await
+            .unwrap();
+        let expected = hex(&format!("\x1b]11;rgb:{background}\x1b\\\x1b[?62;22c"));
+        assert_eq!(typed_back(&mut spawned).await, expected);
+    }
 }
 
 #[tokio::test]
@@ -61,6 +81,17 @@ async fn u5984h_the_terminal_names_ghostty_marked_roundup_once() {
         typed_back(&mut spawned).await,
         hex("\x1bP>|ghostty 1.3.2-dev (roundup)\x1b\\\x1b[?62;22c")
     );
+}
+
+#[tokio::test]
+async fn x17_no_scheme_set_means_no_reply() {
+    let dir = tempfile::tempdir().unwrap();
+    let (terminals, _) = open(&dir);
+    let mut spawned = terminals
+        .spawn(sh(dir.path(), &script(OSC_11_QUERY)))
+        .await
+        .unwrap();
+    assert_eq!(typed_back(&mut spawned).await, "");
 }
 
 #[tokio::test]

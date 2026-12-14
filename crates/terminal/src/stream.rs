@@ -139,8 +139,9 @@ pub(super) fn publish(
             let seen = match parsed {
                 Some(Ok(seen)) => {
                     for request in &seen.requests {
-                        let scheme::Request::Notices(on) = request;
-                        state.scheme_notices = *on;
+                        if let scheme::Request::Notices(on) = request {
+                            state.scheme_notices = *on;
+                        }
                     }
                     seen
                 }
@@ -169,6 +170,7 @@ pub(super) fn publish(
         for records in reported.changes {
             shared.changed(number, records);
         }
+        shared.answer(slot, number, &seen.requests);
         seen.titles
             .into_iter()
             .try_for_each(|title| shared.retitle(number, title))?;
@@ -194,6 +196,25 @@ impl Shared {
                 .try_send(Input::Bytes(Keys::from_slice(bytes), Vec::new()))
         {
             log::warn!("terminal {number}: scheme reply dropped: {err}");
+        }
+    }
+
+    pub(super) fn answer(&self, slot: slots::Slot, number: u64, requests: &[scheme::Request]) {
+        let palette = match self.scheme.locked("terminal scheme lock") {
+            Ok(palette) => *palette,
+            Err(err) => {
+                log::warn!("terminal {number}: replies dropped: {err}");
+                return;
+            }
+        };
+        let mut replies = Keys::new();
+        for request in requests {
+            if let (scheme::Request::Ask(query), Some(palette)) = (request, palette) {
+                palette.answer(*query, &mut replies);
+            }
+        }
+        if !replies.is_empty() {
+            self.type_into(slot, number, &replies);
         }
     }
 }
