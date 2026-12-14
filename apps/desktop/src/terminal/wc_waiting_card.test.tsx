@@ -1,0 +1,91 @@
+import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
+import { flush } from "solid-js";
+import { afterEach, describe, expect, it } from "vitest";
+import type { RailNode } from "@contracts/agent/RailNode";
+import { agent, event, info } from "../testing/nodes";
+import { callsTo, mountPane, subscribed } from "./paneHarness";
+
+afterEach(cleanup);
+
+const waiting = (label: string, since = 1): RailNode => agent("a", "needs-you", label, { terminal_id: "t-a", status: { kind: "needs-you", label, since, finished: "0" } });
+
+const mount = async (tree: RailNode[], terminals = [info("t-a")]) => {
+  const mounted = await mountPane(tree, terminals);
+
+  mounted.connected.rail.select("a");
+  flush();
+  await subscribed(mounted.app, "t-a");
+
+  return { ...mounted, tree };
+};
+
+const shown = (kind: "card" | "pill") => document.querySelector(`[data-waiting="${kind}"]`) !== null;
+
+const change = (mounted: Awaited<ReturnType<typeof mount>>, next: RailNode) => {
+  mounted.tree[0] = next;
+  mounted.app.emit(event({ name: "rail.changed" }));
+};
+
+describe("wc the waiting card", () => {
+  it("wc3_the_card_collapses_to_a_pill_showing_the_ask_and_restores", async () => {
+    await mount([waiting("asks: Run it?")]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Collapse" }));
+    expect(shown("card")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Run it?" }));
+    expect(shown("card")).toBe(true);
+  });
+
+  it("wc3_the_card_clears_when_the_agent_leaves_needs_you", async () => {
+    const mounted = await mount([waiting("asks: Run it?")]);
+
+    await screen.findByRole("region", { name: "a is waiting" });
+    change(mounted, agent("a", "working", "busy", { terminal_id: "t-a" }));
+    await waitFor(() => { expect(shown("card")).toBe(false); });
+  });
+
+  it("wc3_a_revision_replaces_the_text_in_the_same_frame", async () => {
+    const mounted = await mount([waiting("asks: first?")]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Collapse" }));
+    change(mounted, waiting("asks: second?", 1));
+    await waitFor(() => { expect(shown("pill")).toBe(true); });
+  });
+
+  it("wc3_the_fold_does_not_carry_to_a_later_wait", async () => {
+    const mounted = await mount([waiting("asks: Run it?", 1)]);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Collapse" }));
+    change(mounted, waiting("asks: Again?", 2));
+    await waitFor(() => { expect(shown("card")).toBe(true); });
+  });
+
+  it("wc4_showing_collapsing_and_clearing_the_card_sends_no_terminal_resize", async () => {
+    const mounted = await mount([waiting("asks: Run it?")]);
+    const before = callsTo(mounted.app, "terminal.resize").length;
+
+    fireEvent.click(await screen.findByRole("button", { name: "Collapse" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run it?" }));
+    change(mounted, agent("a", "idle", "done", { terminal_id: "t-a" }));
+    flush();
+
+    expect(callsTo(mounted.app, "terminal.resize")).toHaveLength(before);
+  });
+
+  it("wc5_arrival_leaves_focus_in_the_terminal", async () => {
+    await mount([waiting("asks: Run it?")]);
+
+    const card = await screen.findByRole("region", { name: "a is waiting" });
+
+    expect(card.contains(document.activeElement)).toBe(false);
+  });
+
+  it("wc5_showing_the_card_makes_no_rpc_call", async () => {
+    const mounted = await mount([waiting("asks: Run it?")]);
+
+    await screen.findByRole("region", { name: "a is waiting" });
+    expect(callsTo(mounted.app, "terminal.write")).toEqual([]);
+    expect(mounted.app.calls.filter(call => /write|permission|answer|send|command/.test(call.method))).toEqual([]);
+  });
+});

@@ -45,7 +45,7 @@ pub struct Hello {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Ev {
     /// Terminal bytes, cut wherever the core framed them, which may be inside a UTF-8 character.
-    Data(Vec<u8>),
+    Data(bytes::Bytes),
     /// The size another viewer set.
     Resize(u16, u16),
     /// The stream ended, with the core's reason object (`exit_code` when the program exited).

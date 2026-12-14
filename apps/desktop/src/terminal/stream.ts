@@ -2,7 +2,7 @@ import type { OutputMessage, OutputSubscription } from "../app/seam";
 import { refusedForNoId } from "./callId";
 import type { ConnectedProject } from "../state/connectedProject";
 import { fromBase64 } from "./base64";
-import { nextChunk, takeFirst } from "./chunks";
+import { clearBacklog, createBacklog, firstEnd, firstOffset, nextChunk, pushChunk, takeFirst, waiting } from "./chunks";
 import type { Backlog } from "./chunks";
 import { copy as appCopy } from "./copy";
 import type { Emulator, ScrollPlace, Size } from "./emulator";
@@ -80,7 +80,7 @@ export type PumpDeps<H extends PumpHolder> = {
 
 export const createStream = (): Stream => ({
   phase: { kind: "subscribing", early: [] }, position: 0,
-  queue: [], queued: 0, after: null, restoring: false, parsing: false, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false,
+  ...createBacklog(), after: null, restoring: false, parsing: false, spent: 0, chunk: MAX_CHUNK_BYTES, lost: false,
 });
 
 const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
@@ -88,17 +88,15 @@ const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
 /** Bytes get the offsets the stream's contiguous positions give them; a gap drops what was queued and asks for a fresh snapshot. */
 export const place = (stream: Stream, message: OutputMessage): void => {
   if ("gap" in message) {
-    stream.queue = [];
-    stream.queued = 0;
+    clearBacklog(stream);
     stream.position = message.gap.to;
     stream.lost = true;
 
     return;
   }
 
-  stream.queue.push({ offset: stream.position, bytes: message });
+  pushChunk(stream, stream.position, message);
   stream.position += message.length;
-  stream.queued += message.length;
 
   while (stream.queued > MAX_BUFFERED_BYTES) {
     takeFirst(stream);
@@ -148,20 +146,14 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
   const drain = (id: string, holder: H, stream: Stream): void => {
     if (stream.restoring || stream.parsing || stream.after === null || !isOpen(stream)) return;
 
-    while (stream.queue.length > 0) {
-      const chunk = stream.queue[0];
-
-      if (!chunk) return;
-
-      const end = chunk.offset + chunk.bytes.length;
-
-      if (end <= stream.after) {
+    while (waiting(stream) > 0) {
+      if (firstEnd(stream) <= stream.after) {
         takeFirst(stream);
 
         continue;
       }
 
-      if (chunk.offset > stream.after) {
+      if ((firstOffset(stream) ?? 0) > stream.after) {
         void restore(id, holder, stream, false);
 
         return;
@@ -170,6 +162,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       const bytes = nextChunk(stream, stream.after, stream.chunk);
 
       stream.after += bytes.length;
+
       stream.parsing = true;
 
       const started = performance.now();
@@ -187,7 +180,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
           // Once the frame's parse budget is spent, yield to rendering: timer-only rests
           // can start several parses before a frame. xterm schedules the next write's
           // parse in a task, after this frame's render callbacks have run.
-          if (stream.queue.length > 0 && stream.spent >= FRAME_PARSE_MS) {
+          if (waiting(stream) > 0 && stream.spent >= FRAME_PARSE_MS) {
             stream.spent = 0;
             requestAnimationFrame(() => {
               stream.parsing = false;
@@ -198,13 +191,13 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
             return;
           }
 
-          if (stream.queue.length === 0) stream.spent = 0;
+          if (waiting(stream) === 0) stream.spent = 0;
 
           stream.parsing = false;
 
           // A gap delivered during the parse found `settle` returning early; nothing else will start its restore.
           // Backlog left in this frame's budget goes on at once, unless the drain loop is still running to take it.
-          if ((stream.lost || (stream.queue.length > 0 && !inline)) && isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
+          if ((stream.lost || (waiting(stream) > 0 && !inline)) && isOpen(stream) && holder.stream === stream) settle(id, holder, stream);
         });
         inline = false;
       } catch (thrown) {
@@ -260,7 +253,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       },
     });
 
-    if (!holder.complete) stream.after = stream.queue[0]?.offset ?? (stream.phase.kind === "placed" ? stream.phase.start : 0);
+    if (!holder.complete) stream.after = firstOffset(stream) ?? (stream.phase.kind === "placed" ? stream.phase.start : 0);
 
     stream.restoring = false;
 
@@ -307,17 +300,19 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
     }
   };
 
-  const receive = (id: string, ticket: number, holder: H, stream: Stream, message: OutputMessage): void => {
+  const receive = (id: string, holder: H, stream: Stream, message: OutputMessage): void => {
     // A callback that outlives its subscription (released, replaced or disposed) reaches nothing.
-    if (!isOpen(stream) || holder.stream !== stream || !handles.live(ticket)) return;
+    if (!isOpen(stream) || holder.stream !== stream) return;
 
     if (!("gap" in message)) holder.emulator.outputArrived?.(message);
 
     if (stream.phase.kind === "subscribing") {
-      return void stream.phase.early.push(message);
+      stream.phase.early.push(message);
+
+      return;
     }
 
-    if (!handles.flagOf(ticket, VIEWED)) watches.markUnseen(id, true);
+    if (!handles.flag(id, VIEWED)) watches.markUnseen(id, true);
 
     place(stream, message);
     settle(id, holder, stream);
@@ -326,14 +321,12 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
   /** Installs the Terminal's output subscription first, then asks for its screen, so no byte falls between them. */
   const attach = async (id: string, holder: H, stream: Stream): Promise<void> => {
     try {
-      const ticket = handles.ticket(id);
-
       if (watches.watching(id)) await watches.stop(id);
 
       if (!exited(id)) {
         failures.set(id, "output", null);
 
-        const subscription = await watches.subscribe(id, (message) => receive(id, ticket, holder, stream, message), () => isOpen(stream));
+        const subscription = await watches.subscribe(id, (message) => receive(id, holder, stream, message), () => isOpen(stream));
 
         if (!isOpen(stream) || subscription === null) {
           await subscription?.release();

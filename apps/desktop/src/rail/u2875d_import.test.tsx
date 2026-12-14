@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/te
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ImportDiscovery } from "@contracts/project/ImportDiscovery";
 import type { ImportResult } from "@contracts/project/ImportResult";
-import { draftStorage } from "../state/storage";
+import { draftStorage, storageIdle } from "../state/storage";
 import { RequestedApp as App } from "../testing/requestedApp";
 import { fakeEmulators } from "../terminal/paneHarness";
 import { RpcError } from "../app/seam";
@@ -17,7 +17,7 @@ import { exitedTerminal, mountRail, rowOf } from "./railFixture";
 import { isChecked } from "../testing/checked";
 import { notices } from "../testing/notices";
 
-afterEach(() => { cleanup(); localStorage.clear(); });
+afterEach(async () => { cleanup(); await storageIdle(); localStorage.clear(); });
 
 // Resolve the current panel after navigation or remount; role queries stay inside its content.
 const panel = () => within(screen.getByLabelText(copy.importTitle, { selector: "section" }));
@@ -502,7 +502,7 @@ it.each([false, true])("u3049b_initial_restore_retry_keeps_versions_separate_rec
     await connected.importing.choose("s3", titles[2]!, "preview-3", true);
     expect(read.call(localStorage, importKey())).toBe(externalChoices);
     unreadable = false;
-    fireEvent.click(toasts().getByRole("button", { name: copy.retryStorage }));
+    fireEvent.click(await toasts().findByRole("button", { name: copy.retryStorage }));
     await conflictToast();
     expect(connected.importing.choices().sort((a, b) => a.period.localeCompare(b.period)).map(entry => [entry.period, entry.sources, entry.revisions, entry.titles])).toEqual([
       ["month", ["s2"], ["preview-2"], [titles[1]]], ["week", ["s1", "s3"], ["preview-1", "preview-3"], [titles[0], titles[2]]],

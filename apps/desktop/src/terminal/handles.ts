@@ -2,22 +2,21 @@ export const INDEX_BITS = 24;
 
 const INDEX_MASK = (1 << INDEX_BITS) - 1;
 
-const GENERATION_STEP = 2 ** INDEX_BITS;
-
 export const VIEWED = 1 << INDEX_BITS;
 
 export const EXITED = 1 << (INDEX_BITS + 1);
 
 export const PRESENT = 1 << (INDEX_BITS + 2);
 
-export const createHandles = (seed: (id: string) => void = () => {}) => {
-  const ids = new Map<string, number>();
-  const names: (string | undefined)[] = [];
-  const cells: number[] = [];
-  const generations: number[] = [];
-  const cell = (at: number): number => cells[at] ?? 0;
-  const generation = (at: number): number => generations[at] ?? 0;
-  const free: number[] = [];
+export type Layout = { anchors: ReadonlyMap<string, number>; base: number };
+
+export const createHandles = (layout: () => Layout, seed: (id: string) => void = () => {}) => {
+  let ids = new Map<string, number>();
+  let names: (string | undefined)[] = [];
+  let cells: number[] = [];
+  let free: number[] = [];
+  let top = 0;
+  const moved: ((to: (at: number) => number | undefined) => void)[] = [];
   const dropped: ((at: number) => void)[] = [];
 
   const claim = (id: string): number => {
@@ -25,12 +24,13 @@ export const createHandles = (seed: (id: string) => void = () => {}) => {
 
     if (known !== undefined) return known;
 
-    const at = free.pop() ?? names.length;
+    const { anchors, base } = layout();
+    const at = anchors.get(id) ?? free.pop() ?? Math.max(top, base);
 
+    top = Math.max(top, at + 1);
     ids.set(id, at);
     names[at] = id;
     cells[at] = at;
-    generations[at] = generation(at);
     seed(id);
 
     return at;
@@ -44,49 +44,72 @@ export const createHandles = (seed: (id: string) => void = () => {}) => {
     ids.delete(id);
     names[at] = undefined;
     cells[at] = at;
-    generations[at] = generation(at) + 1;
-    free.push(at);
+
+    if (at >= layout().base) free.push(at);
 
     for (const forget of dropped) forget(at);
+  };
+
+  const rebase = (): void => {
+    const { anchors, base } = layout();
+    const next = new Map<string, number>();
+    let spill = base;
+
+    for (const id of ids.keys()) next.set(id, anchors.get(id) ?? spill++);
+
+    const was = names, flags = cells;
+
+    names = [];
+    cells = [];
+    free = [];
+    top = spill;
+
+    for (const [id, at] of next) { names[at] = id; cells[at] = at | ((flags[ids.get(id)!] ?? 0) & ~INDEX_MASK); }
+
+    ids = next;
+
+    for (const remap of moved) remap(old => { const id = was[old]; return id === undefined ? undefined : next.get(id); });
   };
 
   return {
     at: (id: string): number => ids.get(id) ?? -1,
     claim,
     drop,
+    rebase,
     name: (at: number): string | undefined => names[at],
     onDrop: (forget: (at: number) => void): void => { dropped.push(forget); },
+    onMove: (remap: (to: (at: number) => number | undefined) => void): void => { moved.push(remap); },
     flag: (id: string, bit: number): boolean => {
       const at = ids.get(id);
 
-      return at !== undefined && (cell(at) & bit) !== 0;
+      return at !== undefined && ((cells[at] ?? 0) & bit) !== 0;
     },
     set: (id: string, bit: number, on: boolean): boolean => {
-      const at = claim(id), before = cell(at);
+      const at = claim(id), before = cells[at] ?? at;
 
       cells[at] = on ? before | bit : before & ~bit;
 
       return cells[at] !== before;
     },
     ids: (): string[] => [...ids.keys()],
-    ticket: (id: string): number => {
-      const at = claim(id);
-
-      return at + generation(at) * GENERATION_STEP;
-    },
-    live: (ticket: number): boolean => generation(ticket & INDEX_MASK) === Math.floor(ticket / GENERATION_STEP) && names[ticket & INDEX_MASK] !== undefined,
-    flagOf: (ticket: number, bit: number): boolean => (cell(ticket & INDEX_MASK) & bit) !== 0,
   };
 };
 
 export type Handles = ReturnType<typeof createHandles>;
 
 export class IndexMap<V> {
-  private readonly cells: (V | undefined)[] = [];
+  private cells: (V | undefined)[] = [];
   size = 0;
 
   constructor(private readonly handles: Handles) {
     handles.onDrop(at => { if (this.cells[at] !== undefined) { this.cells[at] = undefined; this.size -= 1; } });
+    handles.onMove(to => {
+      const next: (V | undefined)[] = [];
+
+      this.cells.forEach((value, at) => { const target = to(at); if (value !== undefined && target !== undefined) next[target] = value; });
+      this.cells = next;
+      this.size = next.filter(value => value !== undefined).length;
+    });
   }
 
   get(id: string): V | undefined { return this.cells[this.handles.at(id)]; }

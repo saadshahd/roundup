@@ -50,10 +50,10 @@ impl StreamReader {
                     self.delivered(repaint)
                 }
                 Some(Some(herdr::Ev::Data(bytes))) if self.relink.is_some() => {
-                    let out = self.seam.feed(bytes);
+                    let out = self.seam.feed(bytes.into());
                     self.delivered(out)
                 }
-                Some(Some(herdr::Ev::Data(bytes))) => bytes,
+                Some(Some(herdr::Ev::Data(bytes))) => bytes.into(),
                 Some(Some(herdr::Ev::Resize(..))) => continue,
                 Some(Some(herdr::Ev::Close(reason))) => {
                     if connection_lost(&reason) && self.relinked().await {

@@ -138,11 +138,8 @@ fn load_typed_queue(
     }
     let upto = (at.0, at.1.saturating_add(i64::from(pick == Pick::Fresh)));
     let typing = lock(&inner.typing);
-    let pending: Vec<Message> = store
-        .pending_queue(agent, upto)?
-        .into_iter()
-        .filter(|m| !typing.contains(&m.id))
-        .collect();
+    let mut pending = store.pending_queue(agent, upto)?;
+    pending.retain(|m| !typing.contains(&m.id));
     drop(typing);
     let batch_ids = idle_batch(&pending);
     let mut keep = Vec::new();
