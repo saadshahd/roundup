@@ -169,7 +169,10 @@ fn quote_header_lines(text: &str) -> String {
             i + if tail.starts_with("\r\n") { 2 } else { 1 }
         });
         let (line, tail) = rest.split_at(end);
-        if line.trim_start_matches([' ', '\t']).starts_with(HEADER_OPEN) {
+        if line
+            .trim_start_matches([' ', '\t'])
+            .starts_with(HEADER_OPEN)
+        {
             out.push_str("> ");
         }
         out.push_str(line);
