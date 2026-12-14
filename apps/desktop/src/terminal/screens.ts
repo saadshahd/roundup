@@ -1,7 +1,7 @@
 import { copy as appCopy } from "./copy";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createRelease, HIDDEN_RELEASE_MS } from "./release";
-import { createEffect, createMemo, createRoot, createSignal, getOwner, runWithOwner, useContext, type Accessor, type Owner } from "solid-js";
+import { createEffect, createRoot, createSignal, getOwner, runWithOwner, useContext, type Accessor, type Owner } from "solid-js";
 import { WritingContext } from "../state/writing";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createClipboard } from "./clipboard";
@@ -11,7 +11,8 @@ import { indentOf } from "./engineIndent";
 import { createWatches } from "./watch";
 import { createOpener } from "./open";
 import { createTyping } from "./typing";
-import { createHandles, EXITED, IndexMap, PRESENT, VIEWED } from "./handles";
+import { createRailFlags, createRailHandles } from "./railFlags";
+import { IndexMap, PRESENT, VIEWED } from "./handles";
 import { createPump, createStream } from "./stream";
 import type { Stream } from "./stream";
 import type { Emulator, EmulatorFactory, ScrollPlace, Size, TerminalPreparation, ViewRows } from "./emulator";
@@ -195,64 +196,20 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
   const { app, rail, daemonExit } = connected;
   const emulatorOwner = getOwner(), writing = emulatorOwner ? useContext(WritingContext) : null;
 
-  const handles = createHandles((id) => {
-    const node = rail.nodes.find((candidate) => isDoor(candidate) && candidate.terminal_id === id);
-    const exit = node === undefined ? rail.terminalExit(id) : rail.exitOf(node);
-
-    handles.set(id, PRESENT, node !== undefined || rail.terminals().some((terminal) => terminal.id === id));
-    handles.set(id, EXITED, exit !== null);
-  });
+  const handles = createRailHandles(rail);
 
   const holders = new IndexMap<Holder>(handles);
   /** The offset up to which a Terminal's output was shown, kept when its stream is released. */
   const shownTo = new IndexMap<number>(handles);
   /** Scroll state outlives an emulator, so reading it never makes one. */
   const views = new IndexMap<View>(handles);
-  let shows = 0;
-  let fontSize: number | null = null;
+  let shows = 0, fontSize: number | null = null;
   const failures = createFailures();
   const attempt = failures.attempt;
   const open = createOpener(connected, failures, openObject);
   let disposed = false;
 
-  let epoch = 0;
-
-  const railFlags = createMemo(() => {
-    const doors = new Map<string, (typeof rail.nodes)[number]>();
-
-    for (const node of rail.nodes) if (isDoor(node) && node.terminal_id !== null) doors.set(node.terminal_id, node);
-
-    const listed = new Set(rail.terminals().map((terminal) => terminal.id));
-
-    for (const id of handles.ids()) {
-      const node = doors.get(id);
-      const here = node !== undefined || listed.has(id);
-      const exit = node === undefined ? rail.terminalExit(id) : rail.exitOf(node);
-      const wasHere = handles.flag(id, PRESENT);
-
-      if (wasHere && !here && !holders.has(id)) { handles.drop(id); epoch += 1; continue; }
-
-      if (handles.set(id, PRESENT, here)) epoch += 1;
-
-      if (handles.set(id, EXITED, exit !== null)) epoch += 1;
-    }
-
-    return epoch;
-  });
-
-  const exited = (id: string): boolean => {
-    railFlags();
-    handles.claim(id);
-
-    return handles.flag(id, EXITED) || rail.terminalExit(id) !== null;
-  };
-
-  const present = (id: string): boolean => {
-    railFlags();
-    handles.claim(id);
-
-    return handles.flag(id, PRESENT);
-  };
+  const { exited, present } = createRailFlags(rail, handles, holders);
 
   // The watches plan from their first run, so `exited` stands before them.
   const watches = createWatches({ connected, exited, streaming: (id) => !!holders.get(id)?.stream, shownTo, disposed: () => disposed });

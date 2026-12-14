@@ -69,9 +69,11 @@ export const createHandles = (seed: (id: string) => void = () => {}) => {
       return cells[at] !== before;
     },
     ids: (): string[] => [...ids.keys()],
-    ticket: (id: string): number => { const at = claim(id);
+    ticket: (id: string): number => {
+      const at = claim(id);
 
- return at + generation(at) * GENERATION_STEP; },
+      return at + generation(at) * GENERATION_STEP;
+    },
     live: (ticket: number): boolean => generation(ticket & INDEX_MASK) === Math.floor(ticket / GENERATION_STEP) && names[ticket & INDEX_MASK] !== undefined,
     flagOf: (ticket: number, bit: number): boolean => (cell(ticket & INDEX_MASK) & bit) !== 0,
   };

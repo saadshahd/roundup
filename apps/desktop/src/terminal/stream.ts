@@ -170,7 +170,6 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       const bytes = nextChunk(stream, stream.after, stream.chunk);
 
       stream.after += bytes.length;
-
       stream.parsing = true;
 
       const started = performance.now();
@@ -315,9 +314,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
     if (!("gap" in message)) holder.emulator.outputArrived?.(message);
 
     if (stream.phase.kind === "subscribing") {
-      stream.phase.early.push(message);
-
-      return;
+      return void stream.phase.early.push(message);
     }
 
     if (!handles.flagOf(ticket, VIEWED)) watches.markUnseen(id, true);
