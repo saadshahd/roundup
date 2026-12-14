@@ -284,7 +284,7 @@ fn late_claude(project: &Path) {
         ),
         (
             "threading.Thread(target=watch, daemon=True).start()\n",
-            "loaded = threading.Event()\ndef load():\n    for n in range(200):\n        if loaded.is_set(): break\n        print('\\033]0;✳ Loading %d\\007' % n, flush=True)\n        time.sleep(0.05)\nthreading.Thread(target=load, daemon=True).start()\nthreading.Thread(target=watch, daemon=True).start()\n",
+            "loaded = threading.Event()\ndef load():\n    n = 0\n    while not loaded.is_set():\n        n += 1\n        print('\\033]0;✳ Loading %d\\007' % n, flush=True)\n        time.sleep(0.05)\nthreading.Thread(target=load, daemon=True).start()\nthreading.Thread(target=watch, daemon=True).start()\n",
         ),
     ] {
         assert_eq!(fake.matches(from).count(), 1, "the fake changed: {from:?}");
