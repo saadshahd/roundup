@@ -196,7 +196,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
   const { app, rail, daemonExit } = connected;
   const emulatorOwner = getOwner(), writing = emulatorOwner ? useContext(WritingContext) : null;
 
-  const handles = createRailHandles(rail);
+  const railHandles = createRailHandles(rail), { handles } = railHandles;
 
   const holders = new IndexMap<Holder>(handles);
   /** The offset up to which a Terminal's output was shown, kept when its stream is released. */
@@ -209,7 +209,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
   const open = createOpener(connected, failures, openObject);
   let disposed = false;
 
-  const { exited, present } = createRailFlags(rail, handles, holders);
+  const { exited, present } = createRailFlags(rail, railHandles, holders);
 
   // The watches plan from their first run, so `exited` stands before them.
   const watches = createWatches({ connected, exited, streaming: (id) => !!holders.get(id)?.stream, shownTo, disposed: () => disposed });

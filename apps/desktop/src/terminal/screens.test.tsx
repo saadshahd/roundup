@@ -133,7 +133,8 @@ describe("U8892 terminal emulators are released", () => {
 describe("U9840 terminal flags read from the node index", () => {
   it("u9840a_terminal_flags_read_from_the_node_index", async () => {
     const ids = Array.from({ length: 40 }, (_, at) => `t${at}`);
-    const { app, screens, set } = await mount(ids);
+    const { app, connected, screens, set } = await mount(ids);
+    const nodes = vi.spyOn(connected.rail, "nodes", "get");
 
     screens.show("t0", document.createElement("div"));
     await subscribed(app, "t0");
@@ -153,6 +154,14 @@ describe("U9840 terminal flags read from the node index", () => {
     expect(screens.exited("t2")).toBe(true);
     expect(screens.exited("t3")).toBe(false);
     expect(screens.unseen("t2")).toBe(false);
+
+    await set(ids.map(id => id === "t2" || id === "t4" ? info(id, { running: false, exit_code: 0 }) : info(id)));
+    nodes.mockClear();
+
+    for (const id of ids) screens.exited(id);
+
+    expect(nodes).not.toHaveBeenCalled();
+    expect(ids.filter(id => screens.exited(id))).toEqual(["t2", "t4"]);
   });
 
   it("u9840b_a_closed_index_is_not_reused_for_a_live_terminal", async () => {
