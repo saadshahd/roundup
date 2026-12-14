@@ -92,8 +92,8 @@ const BoardBody = (props: { entry: BoardOpen }) => {
             {copy.you}
           </li>
           <For each={agents()}>
-            {agent => (
-              <li class="board-actor" data-actor={agent.id}>
+            {(agent, index) => (
+              <li class="board-actor" data-actor={agent.id} data-fork={String(index() % 5)}>
                 <span class="board-dot" aria-hidden="true" />
                 {agent.name}
               </li>

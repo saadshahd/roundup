@@ -10,7 +10,13 @@
   font-family: var(--font-ui);
   opacity: 0;
   pointer-events: none;
-  transition: opacity var(--duration-base) var(--easing-out);
+  transition: opacity var(--duration-key) var(--easing-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .board-centre {
+    transition: opacity var(--duration-reduced) linear;
+  }
 }
 
 .board-centre[data-open="true"] {
@@ -31,8 +37,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  height: var(--space-7);
-  padding-inline: var(--space-4);
+  min-height: var(--space-6);
+  padding: var(--space-2) var(--space-4);
   border-bottom: var(--hairline-width) solid var(--hairline);
 }
 
@@ -68,11 +74,27 @@
   width: var(--space-1);
   height: var(--space-1);
   border-radius: var(--radius-pill);
-  background: var(--accent);
+  background: var(--fork-accent);
 }
 
 .board-actor[data-actor="you"] .board-dot {
   background: var(--text);
+}
+
+.board-actor[data-fork="1"] .board-dot {
+  background: var(--fork-blue);
+}
+
+.board-actor[data-fork="2"] .board-dot {
+  background: var(--fork-green);
+}
+
+.board-actor[data-fork="3"] .board-dot {
+  background: var(--fork-amber);
+}
+
+.board-actor[data-fork="4"] .board-dot {
+  background: var(--fork-violet);
 }
 
 .board-status {
@@ -93,17 +115,82 @@
 .board-body .excalidraw.theme--dark {
   --color-surface-lowest: var(--ground);
   --color-surface-low: var(--sunken);
-  --color-primary: var(--accent);
-  --island-bg-color: var(--ground);
-  --default-border-color: var(--hairline);
-  --color-on-surface: var(--text);
-  --font-family: var(--font-ui);
-}
-
-.board-body .excalidraw.theme--dark {
   --color-surface-mid: var(--ground);
   --color-surface-high: var(--surface);
+  --color-surface-primary-container: var(--selected);
+  --color-on-surface: var(--text);
+  --color-on-primary-container: var(--text);
+  --color-primary: var(--accent);
+  --color-primary-darker: var(--accent);
+  --color-primary-darkest: var(--accent);
+  --color-primary-light: var(--selected);
+  --color-primary-light-darker: var(--selected-hover);
+  --color-brand-hover: var(--selected-hover);
+  --color-brand-active: var(--selected);
+  --color-selection: var(--accent);
+  --color-icon-white: var(--text);
+  --color-muted: var(--grey);
+  --color-muted-darker: var(--grey);
+  --color-muted-darkest: var(--text);
+  --color-border-outline: var(--hairline);
+  --color-border-outline-variant: var(--hairline);
+  --default-bg-color: var(--ground);
+  --default-border-color: var(--hairline);
+  --dialog-border-color: var(--hairline);
+  --island-bg-color: var(--surface);
+  --popup-bg-color: var(--surface);
+  --button-hover-bg: var(--hover);
+  --button-active-bg: var(--selected);
+  --button-active-border: var(--hairline);
+  --button-gray-1: var(--surface);
+  --button-gray-2: var(--hover);
+  --button-gray-3: var(--selected);
+  --icon-fill-color: var(--text);
+  --text-primary-color: var(--text);
   --overlay-bg-color: var(--scrim);
   --scrollbar-thumb: var(--grey);
   --scrollbar-thumb-hover: var(--text);
+  --shadow-island: none;
+  --button-box-shadow: none;
+  --font-family: var(--font-ui);
+}
+
+.board-body .Island {
+  border: var(--hairline-width) solid var(--hairline);
+  border-radius: var(--radius-control);
+  background-color: var(--surface);
+}
+
+.board-body .App-toolbar-container {
+  margin-left: 0;
+}
+
+.board-body .ToolIcon__keybinding {
+  display: none;
+}
+
+.board-body .HintViewer {
+  color: var(--text);
+  font-size: var(--text-small);
+}
+
+.board-body :is(button, [role="button"], .ToolIcon__icon) {
+  font-size: var(--text-small);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.board-body :is(button, [role="button"]) {
+  min-width: var(--space-5);
+  min-height: var(--space-5);
+}
+
+.board-body :is(button, [role="button"]):hover {
+  background-color: var(--hover);
+  color: var(--text);
+}
+
+.board-body :is(button, input:is([type="radio"], [type="checkbox"]), [role="button"])[data-pressed="true"] {
+  opacity: var(--press-opacity);
+  transition: none;
 }
