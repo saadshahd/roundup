@@ -70,3 +70,59 @@ fn rm9142d_a_daemon_start_deletes_what_a_stopped_delete_left() {
     assert!(!left.exists());
     assert!(kept.exists());
 }
+
+#[test]
+fn rb10138a_a_moved_branch_tip_restores_the_folder() {
+    let tools = tempfile::tempdir().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let real = String::from_utf8(
+        rpc::busy::command("which")
+            .arg("git")
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .unwrap();
+    let real = real.trim();
+    let wrapper = tools.path().join("git");
+    std::fs::write(
+        &wrapper,
+        format!(
+            "#!/bin/sh\n\
+             if [ \"$1 $2\" = \"worktree remove\" ]; then\n\
+             r={real}; p={project}\n\
+             b=$($r -C \"$p\" for-each-ref --format='%(refname)' 'refs/heads/roundup/*' | head -n 1)\n\
+             c=$($r -C \"$p\" commit-tree -m moved -p \"$b\" \"$b^{{tree}}\")\n\
+             $r -C \"$p\" update-ref \"$b\" \"$c\"\n\
+             fi\n\
+             exec {real} \"$@\"\n",
+            project = dir.path().display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut path = std::ffi::OsString::from(tools.path());
+    path.push(":");
+    path.push(std::env::var_os("PATH").unwrap());
+    let git = Git::with_path(path);
+    for args in [
+        vec!["init", "-q", "-b", "main"],
+        vec!["config", "user.email", "rb@example.com"],
+        vec!["config", "user.name", "RB"],
+        vec!["commit", "-q", "--allow-empty", "-m", "RB"],
+    ] {
+        git.run(dir.path(), &args).unwrap();
+    }
+    let plan = git.plan(dir.path(), "moved").unwrap();
+    let worktree = git.provision(dir.path(), &plan).unwrap();
+    std::fs::write(worktree.path.join("late"), "late\n").unwrap();
+
+    let result = git.remove_aside(dir.path(), &worktree, false);
+
+    assert!(result.is_err());
+    assert!(worktree.path.join("late").exists());
+    let branches = git
+        .run(dir.path(), &["branch", "--list", "roundup/*"])
+        .unwrap();
+    assert!(branches.contains("roundup/"));
+}
