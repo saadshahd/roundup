@@ -42,3 +42,16 @@ impl StopModel for Call {
         Ok((!answer.question.trim().is_empty()).then_some(answer.question))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::SYSTEM;
+
+    #[test]
+    fn oap5_the_judge_prompt_asks_only_whether_the_text_asks_the_user() {
+        assert!(SYSTEM.contains("asks the user"));
+        for routing in ["Door", "parent", "child", "Message", "another agent"] {
+            assert!(!SYSTEM.contains(routing), "{routing}");
+        }
+    }
+}

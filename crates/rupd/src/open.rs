@@ -221,6 +221,7 @@ impl Daemon {
         Ok(Watchers {
             programs: self.terminals.subscribe_status(),
             waits: self.bus.subscribe(),
+            asks: self.bus.subscribe(),
             pushes: self.bus.subscribe(),
             owners: self.bus.subscribe_after(Default::default())?,
             wakes: self.bus.subscribe(),
@@ -324,6 +325,7 @@ pub struct Watchers {
     resumes: rpc::Live,
     auto: rpc::Live,
     queue: rpc::Live,
+    asks: rpc::Live,
     rail: rpc::Live,
     made: rpc::Live,
     pr_watch: rpc::Live,
@@ -350,6 +352,11 @@ impl Watchers {
             daemon.bus.clone(),
             Arc::clone(&daemon.terminals),
             Arc::clone(&daemon.agents),
+        ));
+        set.spawn(ask_holds::keep(
+            self.asks,
+            Arc::clone(&daemon.agents),
+            daemon.reader(),
         ));
         set.spawn(daemon.auto.watch(self.auto, daemon.reader()));
         set.spawn(daemon.queuer().watch(self.queue));

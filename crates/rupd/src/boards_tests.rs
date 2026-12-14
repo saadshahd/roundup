@@ -73,7 +73,7 @@ async fn bd1_an_agent_reads_and_edits_a_workstreams_board() {
         agent("a1"),
         "board.edit",
         json!({"home": home, "expectedRevision": 1, "ops": [
-            {"op": "add", "item": {"id": "s1", "kind": "rect", "owner": agent("a1"), "x": 0.0, "y": 0.0, "geometry": {"w": 2}}}
+            {"op": "add", "item": {"id": "s1", "owner": agent("a1"), "element": {"type": "rectangle", "x": 0.0, "y": 0.0, "width": 2.0, "height": 2.0}}}
         ]}),
     )
     .await
@@ -89,7 +89,7 @@ async fn bd1_an_agent_reads_and_edits_a_workstreams_board() {
         json!("a1"),
         "the Daemon stamps the maker"
     );
-    assert_eq!(item["kind"], json!("rect"));
+    assert_eq!(item["element"]["type"], json!("rectangle"));
 }
 
 #[tokio::test]

@@ -263,6 +263,7 @@ impl Agents {
     /// Attach the program `stored` names as Agent `id`'s run when `id` has no live run; the
     /// node's Attempt becomes the record's. Nothing launches and no input is typed.
     async fn reattach(&self, id: &str, stored: Stored) -> bool {
+        let unrecorded = stored.socket.is_none();
         let (node, conversation) = {
             let rail = self.shared.rail();
             match (
@@ -351,6 +352,16 @@ impl Agents {
         if !saved_status {
             self.shared
                 .settle_quiet_reattach(id, stored.attempt.as_str());
+        }
+        if unrecorded && node.machine().is_none() {
+            let inherited = self
+                .shared
+                .terminals
+                .program_pid(&spawned.id)
+                .and_then(crate::guard::inherited_socket);
+            if inherited.is_some() {
+                self.save_current_owner(id, inherited);
+            }
         }
         tokio::spawn(watch(
             Arc::clone(&self.shared),

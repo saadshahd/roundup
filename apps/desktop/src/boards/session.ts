@@ -15,7 +15,7 @@ export type BoardSession = {
   notice: Accessor<string>;
   say(text: string): void;
   load(onItems?: (items: readonly BoardItem[]) => void): Promise<void>;
-  applyElements(elements: readonly BoardElement[], user: string, nameOf: (id: string) => string, resync: (items: readonly BoardItem[]) => void): Promise<void>;
+  applyElements(changed: readonly BoardElement[], user: string, nameOf: (id: string) => string, resync: () => void): Promise<void>;
   heartbeat(acting: boolean): void;
 };
 
@@ -43,9 +43,8 @@ const applyLocally = (items: readonly BoardItem[], ops: readonly BoardOp[], user
 
     if (!found) continue;
 
-    if (op.op === "move") {
-      found.x = op.x;
-      found.y = op.y;
+    if (op.op === "update") {
+      found.element = op.element;
     } else if (op.op === "lock") {
       found.locked_by = { kind: "user", id: user, parent: null };
     } else if (op.op === "unlock") {
@@ -108,16 +107,16 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
   };
 
   const applyElements = async (
-    elements: readonly BoardElement[],
+    changed: readonly BoardElement[],
     user: string,
     nameOf: (id: string) => string,
-    resync: (loaded: readonly BoardItem[]) => void,
+    resync: () => void,
   ) => {
-    const { ops, refusedBy } = diffElements(items, elements, user);
+    const { ops, refusedBy } = diffElements(items, changed, user);
 
     if (refusedBy !== null) {
       say(copy.refusedLocked(nameOf(refusedBy)));
-      resync(items);
+      resync();
 
       return;
     }

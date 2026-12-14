@@ -586,7 +586,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code term | User label | Avoid |
 |---|---|---|
 | Board (`boards::Boards`, `board.read`, `board.edit`, `board.presence`, `board.changed`, `board::Board`, `EditParams.expectedRevision`: one shared canvas per Workstream, keyed by `home`, the Rail id of the owning Workstream; a Board's Revision starts at 1 and rises with each edit that changed it) | same | whiteboard |
-| Board item (`contracts::board::BoardItem`, `BoardItemKind`: `stroke`, `rect`, `arrow`, `text` or `dot`, with its `x` and `y`, the App's own `geometry` of measures, flags, labels and point lists, its `text` and the `owner` the Daemon stamped) | item | — |
+| Board item (`contracts::board::BoardItem`: its Excalidraw `element` as JSON, which the Daemon stores unchanged and never reads, and the `owner` the Daemon stamped; the `update` op replaces the element) | item | — |
 | Kept lock (`BoardItem.locked_by`, `locked_at`, the `lock` and `unlock` ops: the lock the holder keeps on an item; another Actor's move, delete or lock is FORBIDDEN) | Kept lock | — |
 | Working hold (`board.presence` `holding`: a Board item an Actor's live gesture holds, said in presence only) | holding | — |
 | Presence (`boards::PresenceEntry`, `boards::presence_of`, `boards::PRESENCE_TTL_MS`: an Actor's 30-second heartbeat for one Board, which shapes it holds and what it is doing, kept in memory and never stored) | same | heartbeat |

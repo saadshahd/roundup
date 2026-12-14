@@ -137,14 +137,14 @@ fn apply(store: &Store, home: &str, actor: &Actor, op: &BoardOp, at: i64) -> Res
             }
             Ok(1)
         }
-        BoardOp::Move { id, x, y } => {
+        BoardOp::Update { id, element } => {
             let item = stored_item(store, home, id)?;
             refuse_foreign_lock(actor, &item)?;
-            if (item.x, item.y) == (*x, *y) {
+            if item.element == *element {
                 return Ok(0);
             }
             store
-                .set_position(home, id, *x, *y)
+                .set_element(home, id, element)
                 .map_err(RpcError::internal)
                 .map(u32::from)
         }

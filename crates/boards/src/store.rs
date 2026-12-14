@@ -2,7 +2,6 @@ use std::path::Path;
 
 use contracts::Actor;
 use contracts::board::BoardItem;
-use contracts::board::BoardItemKind;
 use rpc::OpenError;
 use rpc::RpcError;
 use rusqlite::Connection;
@@ -10,6 +9,7 @@ use rusqlite::OptionalExtension;
 use rusqlite::Transaction;
 use rusqlite::TransactionBehavior;
 use rusqlite::params;
+use serde_json::Value;
 
 pub struct Store {
     pub(crate) db: Connection,
@@ -56,8 +56,8 @@ impl Store {
 
     pub fn items(&self, home: &str) -> rusqlite::Result<Vec<BoardItem>> {
         let mut statement = self.db.prepare(
-            "SELECT id, kind, owner, x, y, geometry, text, created_at, locked_by, locked_at
-             FROM board_items WHERE home = ?1 ORDER BY created_at, id",
+            "SELECT id, owner, element, created_at, locked_by, locked_at
+             FROM board_elements WHERE home = ?1 ORDER BY created_at, id",
         )?;
         let items = statement
             .query_map([home], row_to_item)?
@@ -68,8 +68,8 @@ impl Store {
     pub fn item(&self, home: &str, id: &str) -> rusqlite::Result<Option<BoardItem>> {
         self.db
             .query_row(
-                "SELECT id, kind, owner, x, y, geometry, text, created_at, locked_by, locked_at
-                 FROM board_items WHERE home = ?1 AND id = ?2",
+                "SELECT id, owner, element, created_at, locked_by, locked_at
+                 FROM board_elements WHERE home = ?1 AND id = ?2",
                 params![home, id],
                 row_to_item,
             )
@@ -78,28 +78,24 @@ impl Store {
 
     pub fn insert(&self, home: &str, item: &BoardItem) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
-            "INSERT OR IGNORE INTO board_items
-                (home, id, kind, owner, x, y, geometry, text, created_at, locked_by, locked_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, NULL, NULL)",
+            "INSERT OR IGNORE INTO board_elements
+                (home, id, owner, element, created_at, locked_by, locked_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, NULL, NULL)",
             params![
                 home,
                 item.id.as_str(),
-                kind_text(item.kind),
                 actor_json(&item.owner)?,
-                item.x,
-                item.y,
-                serde_json::to_string(&item.geometry).map_err(actor_json_error)?,
-                item.text.as_ref().map(|text| text.as_str()),
+                item.element.to_string(),
                 item.created_at,
             ],
         )?;
         Ok(changed == 1)
     }
 
-    pub fn set_position(&self, home: &str, id: &str, x: f64, y: f64) -> rusqlite::Result<bool> {
+    pub fn set_element(&self, home: &str, id: &str, element: &Value) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
-            "UPDATE board_items SET x = ?3, y = ?4 WHERE home = ?1 AND id = ?2",
-            params![home, id, x, y],
+            "UPDATE board_elements SET element = ?3 WHERE home = ?1 AND id = ?2",
+            params![home, id, element.to_string()],
         )?;
         Ok(changed == 1)
     }
@@ -113,7 +109,7 @@ impl Store {
     ) -> rusqlite::Result<bool> {
         let holder = locked_by.map(actor_json).transpose()?;
         let changed = self.db.execute(
-            "UPDATE board_items SET locked_by = ?3, locked_at = ?4 WHERE home = ?1 AND id = ?2",
+            "UPDATE board_elements SET locked_by = ?3, locked_at = ?4 WHERE home = ?1 AND id = ?2",
             params![home, id, holder, locked_at],
         )?;
         Ok(changed == 1)
@@ -121,7 +117,7 @@ impl Store {
 
     pub fn delete(&self, home: &str, id: &str) -> rusqlite::Result<bool> {
         let changed = self.db.execute(
-            "DELETE FROM board_items WHERE home = ?1 AND id = ?2",
+            "DELETE FROM board_elements WHERE home = ?1 AND id = ?2",
             params![home, id],
         )?;
         Ok(changed == 1)
@@ -136,41 +132,18 @@ fn actor_json_error(err: serde_json::Error) -> rusqlite::Error {
     rusqlite::Error::ToSqlConversionFailure(Box::new(err))
 }
 
-fn kind_text(kind: BoardItemKind) -> &'static str {
-    match kind {
-        BoardItemKind::Stroke => "stroke",
-        BoardItemKind::Rect => "rect",
-        BoardItemKind::Arrow => "arrow",
-        BoardItemKind::Text => "text",
-        BoardItemKind::Dot => "dot",
-    }
-}
-
 fn row_to_item(row: &rusqlite::Row<'_>) -> rusqlite::Result<BoardItem> {
-    let geometry: String = row.get(5)?;
     Ok(BoardItem {
         id: row.get::<_, String>(0)?.try_into().unwrap_or_default(),
-        kind: match row.get::<_, String>(1)?.as_str() {
-            "rect" => BoardItemKind::Rect,
-            "arrow" => BoardItemKind::Arrow,
-            "text" => BoardItemKind::Text,
-            "dot" => BoardItemKind::Dot,
-            _ => BoardItemKind::Stroke,
-        },
         owner: row
-            .get::<_, Option<String>>(2)?
+            .get::<_, Option<String>>(1)?
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_else(Actor::user),
-        x: row.get(3)?,
-        y: row.get(4)?,
-        geometry: serde_json::from_str(&geometry).unwrap_or_default(),
-        text: row
-            .get::<_, Option<String>>(6)?
-            .and_then(|text| contracts::text::Text::new(text).ok()),
-        created_at: row.get(7)?,
+        element: serde_json::from_str(&row.get::<_, String>(2)?).unwrap_or_default(),
+        created_at: row.get(3)?,
         locked_by: row
-            .get::<_, Option<String>>(8)?
+            .get::<_, Option<String>>(4)?
             .and_then(|text| serde_json::from_str(&text).ok()),
-        locked_at: row.get(9)?,
+        locked_at: row.get(5)?,
     })
 }

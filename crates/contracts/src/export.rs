@@ -318,7 +318,6 @@ pub fn types() -> specta::Types {
         .register::<crate::workstream::RewindAgent>()
         .register::<crate::workstream::Rewind>()
         .register::<crate::pad::Pad>()
-        .register::<crate::board::BoardItemKind>()
         .register::<crate::board::BoardItem>()
         .register::<crate::board::BoardOp>()
         .register::<crate::board::ReadParams>()
