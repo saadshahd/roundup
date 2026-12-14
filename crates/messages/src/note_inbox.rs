@@ -227,16 +227,12 @@ pub(crate) async fn deliver_typed(
     let ids: Vec<u32> = notes.iter().map(|m| m.id).collect();
     let _typing = {
         let mut store = lock(&inner.store);
-        let bounds = ids
-            .iter()
-            .map(|id| store.bound(*id))
-            .collect::<Result<Vec<_>, _>>()?;
-        if crate::plan::is_stale(
-            at,
-            pick,
-            store.require_generation(agent, at).is_ok(),
-            &bounds,
-        ) {
+        let mut stale = store.require_generation(agent, at).is_err();
+        for id in &ids {
+            let bound = store.bound(*id)?;
+            stale |= crate::plan::is_stale(at, pick, true, &[bound]);
+        }
+        if stale {
             return Ok(());
         }
         {
