@@ -1,5 +1,4 @@
-//! CA1, CA7: the Models and Efforts this Adapter offers: the Model the user's `config.toml` names,
-//! then a built-in list; read from no process.
+//! CA1, CA7: the Models and Efforts this Adapter offers: `config.toml`'s Model, then a built-in list.
 
 use super::launch::codex_home;
 use std::ffi::OsString;
@@ -24,7 +23,6 @@ pub(crate) fn models() -> Vec<(String, String)> {
     models_with(|name| std::env::var_os(name))
 }
 
-/// CA7: the configured Model first, labelled by its id, then the built-in list without it.
 pub(super) fn models_with(var: impl Fn(&str) -> Option<OsString>) -> Vec<(String, String)> {
     let configured = codex_home(&var).and_then(|home| configured(&home.join("config.toml")));
     let builtin = BUILTIN
@@ -35,14 +33,11 @@ pub(super) fn models_with(var: impl Fn(&str) -> Option<OsString>) -> Vec<(String
     first.into_iter().chain(builtin).collect()
 }
 
-/// The only key of `config.toml` this Adapter reads.
 #[derive(serde::Deserialize)]
 struct Config {
     model: Option<String>,
 }
 
-/// The top-level `model` of `config.toml`; `None` when the file is missing, unreadable,
-/// malformed or names none, so the offer never fails for it (P9).
 fn configured(file: &Path) -> Option<String> {
     let text = std::fs::read_to_string(file).ok()?;
     let config: Config = toml::from_str(&text).ok()?;
