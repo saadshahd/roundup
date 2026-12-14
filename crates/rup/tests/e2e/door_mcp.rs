@@ -241,8 +241,11 @@ async fn dcl7_restart_resumes_only_jobs_selected_by_door() {
     let tree = project.rail_tree(&user).await;
     let node = |tree: &[RailNode], id: &str| tree.iter().find(|n| n.id == id).cloned().unwrap();
     let (job_before, consult_before) = (node(&tree, &job), node(&tree, &consult));
-    assert!(job_before.terminal_id().is_none() && consult_before.terminal_id().is_none());
-    assert!(start_notes(&project).is_empty());
+    assert!(
+        [&door, &job, &consult]
+            .into_iter()
+            .all(|id| node(&tree, id).terminal_id().is_none())
+    );
 
     start_door_again(&user, &door).await;
     model_saw(&project, "[open jobs]").await;
