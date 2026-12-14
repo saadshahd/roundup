@@ -124,7 +124,7 @@ jobs:
           web=$(python3 loop/affected.py web "$BASE")
           [ -z "$BASE" ] || git diff --quiet "$BASE" -- apps/desktop/src/testing/captures.ts || web=all
           ping=$(python3 loop/affected.py ping "$rust_base")
-          install=''; [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- loop/install-line.test.sh loop/install.test.sh install.sh .github/workflows/check.yml && install=true || true
+          install=''; [ -z "$BASE" ] || ! git diff --quiet "$BASE" -- 'loop/install*' install.sh .github/workflows/check.yml && install=true || true
           {
             echo "rust=${rust:+true}"
             echo "ping=${ping:+true}"
