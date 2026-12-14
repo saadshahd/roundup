@@ -10,6 +10,20 @@ use agents::{AgentAdapter, Observation};
 use contracts::{Kind, Status, WaitingRecord, Weight};
 use serde_json::{Value, json};
 
+static LOGGED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+struct Capture;
+
+impl log::Log for Capture {
+    fn enabled(&self, _: &log::Metadata) -> bool {
+        true
+    }
+    fn log(&self, record: &log::Record) {
+        LOGGED.lock().unwrap().push(record.args().to_string());
+    }
+    fn flush(&self) {}
+}
+
 fn adapter() -> ClaudeCode {
     ClaudeCode::new(|| 1000)
 }
@@ -171,10 +185,21 @@ fn ww6_the_record_follows_its_status_revision() {
 
 #[test]
 fn ww6_a_bad_hook_payload_passes_on_and_logs_once() {
+    if log::set_logger(&Capture).is_ok() {
+        log::set_max_level(log::LevelFilter::Warn);
+    }
     let mut agent = adapter();
     let bad = json!({"hook_event_name": "PermissionRequest", "tool_input": 7});
     let first = signal(&mut agent, bad.clone()).unwrap();
     assert_eq!(first.kind, Kind::NeedsYou);
     assert_eq!(first.waiting, None);
     assert_eq!(signal(&mut agent, bad), None);
+    let mut other = adapter();
+    signal(
+        &mut other,
+        json!({"hook_event_name": "PermissionRequest", "tool_input": 7}),
+    );
+    let lines = LOGGED.lock().unwrap();
+    let ours = lines.iter().filter(|l| l.contains("names no tool")).count();
+    assert_eq!(ours, 2, "{lines:?}: once per adapter, not per event");
 }

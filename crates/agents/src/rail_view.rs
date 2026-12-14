@@ -769,6 +769,18 @@ impl Agents {
                 .set_order(crate::rail::agent_id(&id)?, &order, captured.as_ref())?;
         ctx.touch(contracts::Verb::Wrote, &format!("agent:{id}"))?;
         ctx.emit(EventData::RailChanged);
+        if let Some(attempt) = node.attempt() {
+            let title = match &order {
+                Order::Work { title, .. } => title.clone(),
+                Order::Clarification { .. } => None,
+            };
+            let _ = self.shared.observe(
+                Actor::daemon(),
+                &id,
+                attempt.as_str(),
+                crate::Observation::Order(title),
+            );
+        }
         if ctx.actor.id != id {
             // A4452d: a changed Order reaches the target's inbox, never its Terminal.
             let shared = Arc::clone(&self.shared);
