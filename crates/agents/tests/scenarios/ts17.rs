@@ -46,7 +46,15 @@ async fn ts17_a_pre_session_question_is_needs_you_until_answered() {
     let tree = f.until(|t| status_of(t, &id).kind == Kind::NeedsYou).await;
     let status = status_of(&tree, &id);
     assert_eq!(status.label, QUESTION);
-    assert!(status.waiting.is_some());
+    assert_eq!(
+        status.waiting.as_ref().and_then(|w| w.ask.as_deref()),
+        Some(QUESTION)
+    );
+    let asking = tree
+        .iter()
+        .filter(|n| n.status().is_some_and(|s| s.kind == Kind::NeedsYou))
+        .count();
+    assert_eq!(asking, 1);
     f.agents
         .observe_program_status(&terminal, idle_report(), None);
     assert_eq!(status_of(&f.tree().await, &id).kind, Kind::NeedsYou);
