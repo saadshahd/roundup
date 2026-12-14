@@ -143,7 +143,7 @@
   --font-family: var(--font-ui);
 }
 
-.board-body :is(.Island, .zoom-actions, .undo-redo-buttons, .main-menu-trigger) {
+.board-body .excalidraw :is(.Island, .zoom-actions, .undo-redo-buttons, .main-menu-trigger) {
   border: var(--hairline-width) solid var(--hairline);
   border-radius: var(--radius-control);
   background-color: var(--surface);
