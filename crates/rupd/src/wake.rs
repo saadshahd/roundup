@@ -97,11 +97,11 @@ fn finished_of(
     nodes: &[RailNode],
     id: &str,
     owing: &HashSet<String>,
-    held: &HashSet<String>,
+    pending_to: &HashSet<String>,
 ) -> bool {
     match kind_of(nodes, id) {
         Some(Kind::Idle) => !owing.contains(id),
-        Some(Kind::NeedsYou) => !held.contains(id),
+        Some(Kind::NeedsYou) => !pending_to.contains(id),
         Some(kind) => messages::wake::finished(kind),
         None => false,
     }
@@ -164,10 +164,10 @@ impl Waker {
             return Err(RpcError::not_found("an Agent that is gone"));
         }
         let owing = self.agents.owing_first_turn()?;
-        let held = self.messages.receivers_holding(&caller.id)?;
+        let pending_to = self.messages.receivers_holding(&caller.id)?;
         let present: Vec<String> = ids
             .iter()
-            .filter(|id| finished_of(&nodes, id, &owing, &held))
+            .filter(|id| finished_of(&nodes, id, &owing, &pending_to))
             .cloned()
             .collect();
         let wake = self.messages.save_wake(
@@ -216,7 +216,7 @@ impl Waker {
     ) -> Option<Fired> {
         let before = (wake.finished.clone(), wake.seen);
         let owing = self.agents.owing_first_turn().unwrap_or_default();
-        let held = self
+        let pending_to = self
             .messages
             .receivers_holding(&wake.waiter)
             .unwrap_or_default();
@@ -228,7 +228,7 @@ impl Waker {
                 && wake.ids.contains(&status.id)
                 && messages::wake::finished(status.status.kind)
                 && !(status.status.kind == Kind::Idle && owing.contains(&status.id))
-                && !(status.status.kind == Kind::NeedsYou && held.contains(&status.id))
+                && !(status.status.kind == Kind::NeedsYou && pending_to.contains(&status.id))
                 && !wake.finished.contains(&status.id)
             {
                 wake.finished.push(status.id.clone());
@@ -236,7 +236,8 @@ impl Waker {
         }
         for id in wake.ids.clone() {
             // B41(c): an Agent that is gone counts as finished, with Kind `done`.
-            let finished = kind_of(nodes, &id).is_none() || finished_of(nodes, &id, &owing, &held);
+            let finished =
+                kind_of(nodes, &id).is_none() || finished_of(nodes, &id, &owing, &pending_to);
             if finished && !wake.finished.contains(&id) {
                 wake.finished.push(id);
             }

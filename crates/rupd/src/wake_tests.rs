@@ -369,7 +369,7 @@ fn set_kind(state: &crate::test_support::ReplyState, id: &str, kind: Kind) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn b48a_a_wake_on_a_needs_you_agent_waits_while_the_callers_message_is_pending() {
+async fn b9990_a_wake_does_not_fire_on_needs_you_while_the_waiters_message_is_pending() {
     let dir = tempfile::tempdir().unwrap();
     let origin = tokio::time::Instant::now();
     let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
@@ -420,6 +420,59 @@ async fn b48a_a_wake_on_a_needs_you_agent_waits_while_the_callers_message_is_pen
         .lock()
         .push(working_node("3", "stranger", 1_000_000));
     assert!(waker.ask(&other, params()).await.unwrap().fired);
+    task.abort();
+}
+
+#[tokio::test(start_paused = true)]
+async fn b9990_the_wake_fires_once_the_message_is_delivered_or_c_leaves_needs_you() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = tokio::time::Instant::now();
+    let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
+    let (daemon, _watchers, state, messages) =
+        crate::test_support::reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+    {
+        let mut nodes = state.nodes.lock();
+        nodes.clear();
+        nodes.push(working_node("1", "waiter", 1_000_000));
+        nodes.push(working_node("2", "alpha", 1_000_000));
+    }
+    let waker = waker_of(&daemon, &messages);
+    let task = tokio::spawn(waker.clone().run(daemon.bus.subscribe()));
+    settle().await;
+    let waiter = Actor {
+        kind: ActorKind::Agent,
+        id: "1".into(),
+        parent: None,
+    };
+    let _: contracts::message::Message = daemon
+        .reader()
+        .call(
+            "message",
+            "message.send",
+            serde_json::json!({"to": "2", "kind": "question", "body": "ready?"}),
+            waiter.clone(),
+        )
+        .await
+        .unwrap();
+    set_kind(&state, "2", Kind::NeedsYou);
+    let asked = waker
+        .ask(
+            &waiter,
+            WakeParams {
+                ids: vec!["2".into()],
+                any: None,
+                within: None,
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!asked.fired);
+    assert_eq!(messages.wakes().unwrap().len(), 1);
+
+    set_kind(&state, "2", Kind::Idle);
+    daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
+    settle().await;
+    assert!(messages.wakes().unwrap().is_empty());
     task.abort();
 }
 
