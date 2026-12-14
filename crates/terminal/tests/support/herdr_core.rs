@@ -57,6 +57,7 @@ struct Terminal {
     labels: Value,
     live: Mutex<Live>,
     cell: (u64, u64),
+    colours: [Option<String>; 2],
     ghostty: String,
     master: Mutex<Box<dyn MasterPty + Send>>,
     input: Mutex<std::sync::mpsc::Sender<Vec<u8>>>,
@@ -240,6 +241,12 @@ impl Core {
             labels: params.get("labels").cloned().unwrap_or_else(|| json!({})),
             live: Mutex::default(),
             cell: cell_of(params),
+            colours: ["bg", "fg"].map(|key| {
+                params
+                    .pointer(&format!("/display/{key}"))
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+            }),
             ghostty: params
                 .pointer("/env/TERM_PROGRAM_VERSION")
                 .and_then(Value::as_str)
@@ -529,6 +536,21 @@ fn answer_pixel_queries(t: &Terminal, chunk: &[u8]) {
             _ => format!("\x1b[6;{h};{w}t"),
         };
         let _ = lock(&t.input).send(reply.into_bytes());
+    }
+    for (code, colour) in [(11, &t.colours[0]), (10, &t.colours[1])] {
+        let Some(hex) = colour.as_deref().and_then(|c| c.strip_prefix('#')) else {
+            continue;
+        };
+        if text.contains(&format!("\x1b]{code};?")) && hex.len() == 6 {
+            let rgb = |i: usize| &hex[i..i + 2];
+            let reply = format!(
+                "\x1b]{code};rgb:{0}{0}/{1}{1}/{2}{2}\x1b\\",
+                rgb(0),
+                rgb(2),
+                rgb(4)
+            );
+            let _ = lock(&t.input).send(reply.into_bytes());
+        }
     }
     for _ in text.matches("\x1b[c") {
         let _ = lock(&t.input).send(b"\x1b[?62;22c".to_vec());
