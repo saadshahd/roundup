@@ -74,8 +74,9 @@ opt-level = 3
 [profile.dev.package.vte]
 opt-level = 3
 
-# U3082b: scanning 400 MB with IgnoredAny took 2.29–2.57 s in the test profile; keep JSON scanning
-# optimised, as with the Terminal parsers above, within the two-second preview budget.
+# U3082b: scanning 400 MB with IgnoredAny took 2.29–2.57 s in the test profile.
+# Keep JSON scanning optimised, as with the Terminal parsers above, within
+# the two-second preview budget.
 [profile.dev.package.serde_json]
 opt-level = 3
 
@@ -93,25 +94,6 @@ opt-level = 3
 # With SHA-256 optimised, DV2 still took 5.25 s; SQLite's WAL checksum
 # consumed 27.8% of sampled user CPU. Keep the real quota commits within 5 s.
 [profile.dev.package.libsqlite3-sys]
-opt-level = 3
-
-# U3787e: unoptimised PNG encoding of the Source/Dev Dock icon took 1.0 s of setup's 1.4 s before Ready.
-[profile.dev.package.png]
-opt-level = 3
-
-[profile.dev.package.fdeflate]
-opt-level = 3
-
-[profile.dev.package.flate2]
-opt-level = 3
-
-[profile.dev.package.miniz_oxide]
-opt-level = 3
-
-[profile.dev.package.crc32fast]
-opt-level = 3
-
-[profile.dev.package.adler2]
 opt-level = 3
 
 [patch.crates-io.tauri-plugin-single-instance]
