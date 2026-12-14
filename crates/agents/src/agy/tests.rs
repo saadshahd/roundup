@@ -386,7 +386,13 @@ fn ay2_the_hooks_run_rup_signal_with_the_attempt_and_answer_json() {
     let events = hooks["roundup"].as_object().unwrap();
     assert_eq!(
         events.keys().collect::<Vec<_>>(),
-        ["SessionStart", "PreInvocation", "Stop", "PreToolUse"]
+        [
+            "SessionStart",
+            "PreInvocation",
+            "Stop",
+            "PreToolUse",
+            "PostToolUse"
+        ]
     );
     let command = events["Stop"][0]["command"].as_str().unwrap();
     assert_eq!(

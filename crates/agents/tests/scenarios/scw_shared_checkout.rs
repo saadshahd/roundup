@@ -113,3 +113,82 @@ async fn scw2_a_shell_call_alone_owns_every_file_it_changed() {
 
     assert_eq!(owned(&f, &claude).await, names);
 }
+
+fn codex_patch(work: &Path, name: &str) -> Value {
+    json!({
+        "hook_event_name": "PostToolUse",
+        "turn_id": "t1",
+        "cwd": work,
+        "tool_name": "apply_patch",
+        "tool_input": { "command": format!("*** Begin Patch\n*** Add File: {name}\n+x\n*** End Patch") },
+    })
+}
+
+fn codex_bash(work: &Path, event: &str) -> Value {
+    json!({
+        "hook_event_name": event,
+        "turn_id": "t1",
+        "cwd": work,
+        "tool_name": "Bash",
+        "tool_input": { "command": "echo x > shell.txt" },
+    })
+}
+
+fn agy_call(work: &Path, event: &str, name: &str, path: Option<&Path>) -> Value {
+    json!({
+        "hookEventName": event,
+        "cwd": work,
+        "toolCall": { "name": name, "args": { "Path": path }, "id": "call_1" },
+    })
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn scw3_a_codex_agent_lists_only_its_own_writes() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    let work = std::fs::canonicalize(f.dir.path()).unwrap();
+    let codex = f.spawn(None, None).await.unwrap().base.id;
+    let claude = f.spawn(None, None).await.unwrap().base.id;
+
+    put(&work, "hand.txt", "the user's own edit\n");
+    put(&work, "claude.txt", "c\n");
+    signal(&f, &claude, claude_write(&work.join("claude.txt"))).await;
+    put(&work, "notes/new.md", "n\n");
+    signal(&f, &codex, codex_patch(&work, "notes/new.md")).await;
+    signal(&f, &codex, codex_bash(&work, "PreToolUse")).await;
+    put(&work, "shell.txt", "x\n");
+    signal(&f, &codex, codex_bash(&work, "PostToolUse")).await;
+
+    assert_eq!(owned(&f, &codex).await, ["notes/new.md", "shell.txt"]);
+    assert_eq!(owned(&f, &claude).await, ["claude.txt"]);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn scw4_an_agy_agent_lists_only_its_own_writes() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    let work = std::fs::canonicalize(f.dir.path()).unwrap();
+    let agy = f.spawn(None, None).await.unwrap().base.id;
+    let claude = f.spawn(None, None).await.unwrap().base.id;
+
+    put(&work, "hand.txt", "the user's own edit\n");
+    put(&work, "claude.txt", "c\n");
+    signal(&f, &claude, claude_write(&work.join("claude.txt"))).await;
+    put(&work, "notes/new.md", "n\n");
+    let path = work.join("notes/new.md");
+    signal(
+        &f,
+        &agy,
+        agy_call(&work, "PostToolUse", "write_file", Some(&path)),
+    )
+    .await;
+    signal(&f, &agy, agy_call(&work, "PreToolUse", "run_command", None)).await;
+    put(&work, "shell.txt", "x\n");
+    signal(
+        &f,
+        &agy,
+        agy_call(&work, "PostToolUse", "run_command", None),
+    )
+    .await;
+
+    assert_eq!(owned(&f, &agy).await, ["notes/new.md", "shell.txt"]);
+    assert_eq!(owned(&f, &claude).await, ["claude.txt"]);
+}
