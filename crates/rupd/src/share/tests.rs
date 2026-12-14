@@ -439,9 +439,9 @@ mod sh12 {
         assert_eq!(t.start("ws-1", "").unwrap(), first);
         assert_eq!(log.serves.lock().len(), 1);
         assert_eq!(t.serving(), vec!["ws-1".to_owned()]);
-        let args = tailcat::serve_args("roundup-ws-1");
+        let args = tailcat::serve_args("roundup-ws-1", std::path::Path::new("/app/rup"));
         assert!(args.contains(&"--full-address".to_owned()));
-        assert_eq!(args[args.len() - 3..], ["--", "rup", "share-pipe"]);
+        assert_eq!(args[args.len() - 3..], ["--", "/app/rup", "share-pipe"]);
         assert_eq!(tailcat::genkey_args("k", "")[2], "--region=auto");
         assert_eq!(
             tailcat::genkey_args("k", "https://derp.example.com:443/")[2],
