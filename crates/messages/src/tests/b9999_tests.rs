@@ -72,7 +72,7 @@ async fn b9999_a_sender_with_no_pending_message_gets_the_inbox_full_error() {
     assert_eq!(err.code, code::CONFLICT);
     assert_eq!(
         err.message,
-        "d already has 32 pending Messages and is not reading them (Status: status)"
+        "d inbox full: 32 of 32 pending Messages; d must read its inbox first"
     );
     assert_eq!(h.events(), Vec::<String>::new());
     let own = send(&h, "o", "note", "again").await.unwrap();

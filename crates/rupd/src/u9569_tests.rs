@@ -202,7 +202,7 @@ async fn rs9995a_a_report_is_accepted_while_the_door_has_32_pending() {
         json!({"to":"1","kind":"note","body":"33"}),
     )
     .await;
-    assert!(full.contains("32 pending Messages"), "{full}");
+    assert!(full.contains("32 of 32 pending Messages"), "{full}");
     let params = serde_json::to_value(report_of(&daemon.project_key, "Plan")).unwrap();
     let said = refusal(&daemon, "message.report", params).await;
     assert!(!said.contains("pending Messages"), "{said}");

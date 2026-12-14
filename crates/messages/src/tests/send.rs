@@ -298,7 +298,7 @@ async fn b1_a_receiver_at_the_bound_of_32_is_conflict() {
     assert_eq!(err.code, code::CONFLICT);
     assert_eq!(
         err.message,
-        "b already has 32 pending Messages and is not reading them (Status: status)"
+        "b inbox full: 32 of 32 pending Messages; b must read its inbox first"
     );
 }
 

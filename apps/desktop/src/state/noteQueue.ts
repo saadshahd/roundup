@@ -28,7 +28,7 @@ const waiting = (message: Message): boolean => message.status === "pending";
 
 const INBOX_BOUND = 32;
 
-const outsideBound = (message: Message): boolean => message.body.startsWith("[digest]") || message.body.startsWith("[wake]");
+const outsideBound = (message: Message): boolean => message.from.kind === "ext" && message.from.id === "rupd" && (message.body.startsWith("[digest]") || message.body.startsWith("[wake]"));
 
 export const createNoteQueue = (app: AppSeam, events: Events, daemonExit: Accessor<DaemonExit | null>): NoteQueue => {
   const pending = new Map<string, Message[]>();
