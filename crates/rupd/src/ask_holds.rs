@@ -393,4 +393,42 @@ mod tests {
         ];
         assert!(fold.holds(&answered).is_empty());
     }
+
+    #[test]
+    fn oap4_replayed_door_and_child_histories_give_one_entry_per_ask() {
+        let histories: BTreeMap<String, Vec<String>> =
+            serde_json::from_str(include_str!("../tests/fixtures/oap4_door_and_child_histories.json")).unwrap();
+        assert!(!histories.is_empty());
+        for (name, steps) in histories {
+            let mut fold = Fold::default();
+            let (mut stopped, mut open, mut id) = (false, false, 0);
+            for step in &steps {
+                match step.as_str() {
+                    "door stopped" => stopped = true,
+                    "door running" => stopped = false,
+                    "ask c>door" => {
+                        id += 1;
+                        open = true;
+                        fold.apply(&EventData::MessageSent(Box::new(question(id, "c", "door"))));
+                    }
+                    "note door>c" => {
+                        id += 1;
+                        open = false;
+                        let mut note = question(id, "door", "c");
+                        note.kind = MessageKind::Note;
+                        fold.apply(&EventData::MessageSent(Box::new(note)));
+                    }
+                    other => panic!("{name}: unknown step {other}"),
+                }
+                let (door_kind, child_kind, weight) = match (open, stopped) {
+                    (true, false) => (Kind::NeedsYou, Kind::NeedsYou, Some(Weight::Deep)),
+                    (true, true) => (Kind::Idle, Kind::Idle, None),
+                    (false, _) => (Kind::Idle, Kind::Idle, None),
+                };
+                let placed = fold.holds(&[door(stopped, door_kind), agent("c", Some("door"), child_kind, weight)]);
+                let holders = placed.values().filter(|hold| matches!(hold, Hold::NeedsYou(_))).count();
+                assert_eq!(holders, usize::from(open), "{name} after {step}: {placed:?}");
+            }
+        }
+    }
 }

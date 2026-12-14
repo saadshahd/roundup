@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { agent, NOW, MINUTE } from "../testing/nodes";
-import { mountNavigation } from "../testing/navigationFixture";
+import { openTabs } from "../header/stripFixture";
 import { AskQueue } from "./AskQueue";
 import type { QueueProject } from "./waitingAsks";
 
@@ -66,13 +66,11 @@ it("oap7_a_blocked_agent_has_no_row", async () => {
 });
 
 it("oap8_opening_and_closing_the_queue_sends_no_terminal_resize", async () => {
-  const m = await mountNavigation();
-  const resizes = () => m.app.of("/p").calls.filter(call => call.method === "terminal.resize").length;
+  const { app } = await openTabs({ api: [at(NOW, "needs-you", "Which branch?", "Door")], web: [] });
+  const resizes = () => app.calls.filter(call => call.method === "terminal.resize").length;
   const before = resizes();
-  const rail = [at(NOW, "needs-you", "Which branch?", "Door")];
+  const count = await screen.findByRole("button", { name: "1 waiting" });
 
-  render(() => <AskQueue projects={[{ path: "/p", name: "p", nodes: rail }]} now={() => NOW} onOpen={() => {}} />);
-  const count = screen.getByRole("button", { name: "1 waiting" });
   fireEvent.click(count);
   await waitFor(() => expect(count.getAttribute("aria-expanded")).toBe("true"));
   fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
