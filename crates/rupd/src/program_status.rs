@@ -163,10 +163,10 @@ impl Statuses {
         }
         slot.sent = slot.status.clone();
         slot.sent_at = Some(now);
-        Some(EventData::TerminalStatus(TerminalStatusEvent {
+        Some(EventData::TerminalStatus(Box::new(TerminalStatusEvent {
             id: terminal.to_owned(),
             status: slot.status.clone(),
-        }))
+        })))
     }
 }
 
