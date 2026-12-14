@@ -1,6 +1,7 @@
 import { Icon } from "../ink/Icon";
 import { IconButton } from "../ui/IconButton";
 import { copy } from "./copy";
+import { createUpdateOffer, type UpdateOffer } from "./updateOffer";
 import { createEffect, createMemo, createSignal, For, getOwner, onCleanup, runWithOwner, Show, untrack } from "solid-js";
 import { render } from "@solidjs/web";
 import type { VirtualizedFileDiff } from "@pierre/diffs";
@@ -13,7 +14,6 @@ import { appIsDark } from "../settings/preferences";
 import { useConnectedProject } from "../state/connectedProject";
 import { BlockedFailure } from "../ink/MountedLine";
 import { StateMark } from "../ink/StateMark";
-import { createMessageToast } from "../ink/messageToast";
 import { failureOf } from "../app/failureOf";
 import { reply } from "./notes";
 import { changeAt, changeStarts, placeOf, revealerOf, sideName } from "./lines";
@@ -174,7 +174,7 @@ const createComparisonRead = (props: ReadProps) => {
   return { read, failure, setFailure, loading, slow, updated, retry: () => load(params()), reread: () => { redraw = true; load(params()); } };
 };
 
-export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
+export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shared | undefined; updates?: UpdateOffer | undefined; batch?: boolean | undefined; onFocus?: (() => void) | undefined; onDrawn?: (() => void) | undefined; id: string; name: string; path: string; blob?: string | null | undefined; places?: Places | undefined; keys?: ((keys: DiffKeys) => void) | undefined; target?: DiffTarget | undefined; arrived?: (() => void) | undefined; spots?: readonly Spot[] | undefined; openAt?: ((path: string, at: { side: "new"; line: number }) => void) | undefined; to?: CompareTarget | undefined; group?: OwnedGroupKey | undefined; notes: Notes; editing?: LineNote | undefined; onEdited: () => void; recover: () => void }) => {
   const [selection, setSelection] = createSignal<LineSelection>({ side: "new", start: 1, end: 1 });
   const [focused, setFocused] = createSignal(false, { ownedWrite: true });
   const owner = getOwner();
@@ -368,9 +368,9 @@ export const DiffReader = (props: { waiting?: boolean | undefined; shared?: Shar
 
   const reload = () => { setShown(undefined); reread(); };
 
-  const [updateDismissed, setUpdateDismissed] = createSignal<string | null>(null);
+  const updateKey = () => `${props.path}:${props.blob}`;
 
-  createMessageToast({ started: true, notice: true, get message() { return updated() && updateDismissed() !== `${props.path}:${props.blob}` ? copy.updatedFile(props.name) : null; }, dismiss: () => setUpdateDismissed(`${props.path}:${props.blob}`), recover: { run: reload, label: copy.reload } });
+  (untrack(() => props.updates) ?? createUpdateOffer(() => props.name)).add({ key: updateKey, active: updated, reload });
 
   return <section class="diff-reader" aria-label={props.waiting ? undefined : copy.diff} data-waiting={props.waiting || undefined} onKeyDown={event => { if (event.key === "Escape" && bar.shown()) { bar.hide(); event.preventDefault(); } }}>
     <BlockedFailure message={failure() && `${copy.fileReadFailed(props.path)}: ${failure()}`} content={copy.fileReadFailed(props.path)} recover={loading() ? undefined : { run: retry }} />

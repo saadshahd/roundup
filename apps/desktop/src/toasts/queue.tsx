@@ -78,14 +78,26 @@ const failureCard = (toast: ReturnType<typeof createToast>, entry: Entry, messag
 };
 
 /** U7310d: a message card has no time; the returned call takes it down and forgets its close handler. */
-const showMessage = (toast: ReturnType<typeof createToast>, messages: Map<string, () => void>, { id, body, closed, started, timed }: MessageCard) => {
+const showMessage = (toast: ReturnType<typeof createToast>, messages: Map<string, () => void>, texts: Map<string, string>, { id, body, closed, started, timed, text }: MessageCard) => {
   if (!started) return unstarted(id);
 
   toast.remove(id);
+
+  const same = text === undefined ? undefined : texts.get(text);
+
+  if (same !== undefined && same !== id) {
+    messages.delete(same);
+    toast.remove(same);
+  }
+
+  if (text !== undefined) texts.set(text, id);
+
   messages.set(id, closed);
   toast.show({ id, name: "", content: "", body, extra: true, duration: timed ? undefined : NO_TIME });
 
   return () => {
+    if (text !== undefined && texts.get(text) === id) texts.delete(text);
+
     messages.delete(id);
     toast.remove(id);
   };
@@ -144,6 +156,7 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
   const [failure, setFailure] = createSignal<string | null>(null);
   const failures = new Map<string, { item: string; message: string }>();
   const messages = new Map<string, () => void>();
+  const texts = new Map<string, string>();
   const kept = new Map<string, Candidate>();
   // Entries whose card is closing stay findable until the next push, for the activation that closed them.
   const known = new Map<string, Entry>();
@@ -308,7 +321,7 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
       sync();
     },
     notify: (candidate) => show(candidate),
-    message: (card) => showMessage(toast, messages, card),
+    message: (card) => showMessage(toast, messages, texts, card),
     push: (candidate) => {
       if (inFront()) {
         if (candidate.selected) return;

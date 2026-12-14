@@ -96,6 +96,8 @@ export const copy = {
   withSizes: (text: string, sizes: string) => sharedCopy.dotted(text, sizes),
   /** @prose */
   updatedFile: (agent: string) => `${agent} updated this file`,
+  /** @prose */
+  updatedFiles: (agent: string, count: number) => `${agent} has updated ${count} files`,
   reload: "Reload",
   /** @prose */
   fileGone: (path: string, from: string) => `${path} no longer differs from ${from}`,
