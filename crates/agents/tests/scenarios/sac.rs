@@ -82,3 +82,29 @@ async fn sac2_a_restart_keeps_a_waiting_agent_resumable() {
         None
     );
 }
+
+#[tokio::test]
+async fn sac2_the_guard_and_call_it_a_day_skip_a_needs_you_agent() {
+    let dir = tempfile::tempdir().unwrap();
+    let pid_path = dir.path().join("pid");
+    let f = Fixture::running(&format!("echo $$ > {}; sleep 30", pid_path.display()));
+    let (id, _) = program_of(&f, &pid_path).await;
+    let guardable = || {
+        f.agents
+            .guardable_programs()
+            .into_iter()
+            .map(|(agent, _)| agent)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(guardable(), vec![id.clone()]);
+
+    let payload = json!({"hook_event_name": "PermissionRequest"});
+    f.call(
+        "agent.signal",
+        json!({"id": id, "attempt": f.attempt(&id).await, "payload": payload}),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(guardable(), Vec::<String>::new());
+}

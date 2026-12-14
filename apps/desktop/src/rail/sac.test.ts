@@ -18,7 +18,7 @@ describe("SAC the stopped Door", () => {
       ["exited by signal: stopped by you", "r stopped. You stopped it."],
       ["exited by signal: ended by the memory guard", "r stopped. The memory guard ended it: this Mac was low on memory."],
       ["exited by signal: ended by an App quit", "r stopped. The App quit and ended it."],
-      ["exited by signal: ended by a Daemon restart", "r stopped. Roundup restarted and ended it."],
+      ["exited by signal: ended by a Daemon restart", "r stopped. The Daemon restarted and ended it."],
       ["exited by signal: not sent by roundup", "r stopped. It crashed."],
     ];
 

@@ -29,7 +29,7 @@ const doorStopReasons = new Map(Object.entries({
   "exited by signal: ended by roundup": "Roundup ended it.",
   "exited by signal: ended by idleness": "It sat idle for ten minutes.",
   "exited by signal: ended by an App quit": "The App quit and ended it.",
-  "exited by signal: ended by a Daemon restart": "Roundup restarted and ended it.",
+  "exited by signal: ended by a Daemon restart": "The Daemon restarted and ended it.",
   "exited by signal: not sent by roundup": doorCrashed,
 }));
 
