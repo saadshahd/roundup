@@ -27,6 +27,7 @@ pub(crate) struct Facts {
     /// A33: the lowest open blocker of the Todos the Agent created that wait; an idle Agent in it
     /// reads `blocked`.
     pub(crate) wait: Option<u32>,
+    pub(crate) ask: Option<crate::ask_holder::Hold>,
     /// U6248b: the turn Claude Code gave up on and whose resume waits.
     pub(crate) resume: Option<Resume>,
     /// F5: the Door's strays as last announced.

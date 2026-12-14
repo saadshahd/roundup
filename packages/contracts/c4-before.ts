@@ -750,13 +750,10 @@ export type workstream_StartWorkstreamParams = { id: number, name: string, start
 
 export type board_Board = { items: Array<board_BoardItem>, revision: number, };
 
-export type board_BoardOp = { op: "add"; item: board_BoardItem } | { op: "move"; id: string; x: number | null; y: number | null } | { op: "delete"; id: string } | { op: "lock"; id: string } | { op: "unlock"; id: string };
+// SB8 (#10159) stores each Board item as its Excalidraw element, and `update` replaces `move`.
+export type board_BoardOp = { op: "add"; item: board_BoardItem } | { op: "update"; id: string; element: unknown } | { op: "delete"; id: string } | { op: "lock"; id: string } | { op: "unlock"; id: string };
 
-export type board_BoardItem = { id: string, kind: board_BoardItemKind, owner?: Actor, x: number | null, y: number | null, geometry: { [key in string]: board_GeometryValue }, text?: string | null, created_at?: number, locked_by?: Actor, locked_at?: number | null, };
-
-export type board_GeometryValue = number | null | boolean | string | (number | null)[];
-
-export type board_BoardItemKind = "stroke" | "rect" | "arrow" | "text" | "dot";
+export type board_BoardItem = { id: string, owner?: Actor, element: unknown, created_at?: number, locked_by?: Actor, locked_at?: number | null, };
 
 export type board_EditParams = { home: string, expectedRevision: number, ops: Array<board_BoardOp>, };
 
@@ -877,10 +874,8 @@ export type Before = {
   "board/Board": board_Board;
   "board/BoardOp": board_BoardOp;
   "board/BoardItem": board_BoardItem;
-  "board/BoardItemKind": board_BoardItemKind;
   "board/EditParams": board_EditParams;
   "board/EditResult": board_EditResult;
-  "board/GeometryValue": board_GeometryValue;
   "board/PresenceParams": board_PresenceParams;
   "board/ReadParams": board_ReadParams;
   "deliverable/Deliverable": deliverable_Deliverable;

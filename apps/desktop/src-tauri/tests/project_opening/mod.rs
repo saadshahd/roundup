@@ -35,7 +35,7 @@ fn s6123b_refused_project_first_line_holds_the_refusal() {
     // A `.roundup/agents` folder is data this rupd refuses (S5810a).
     std::fs::create_dir_all(project.join(".roundup/agents")).unwrap();
     let mut config = desktop::Config::locate(
-        Some(real_rupd().into_os_string()),
+        Some(real_rupd(dir.path()).into_os_string()),
         Path::new("/unused/roundup"),
         dir.path(),
         std::process::id(),
@@ -59,11 +59,11 @@ fn s6123b_refused_project_first_line_holds_the_refusal() {
     );
 }
 
-fn real_rupd() -> PathBuf {
+fn real_rupd(dir: &Path) -> PathBuf {
     let exe = std::env::current_exe().unwrap();
     let rupd = exe.parent().unwrap().parent().unwrap().join("rupd");
     assert!(rupd.is_file(), "build rupd before this observer");
-    rupd
+    isolated_rupd::isolated_rupd(dir, &rupd, &dir.join("home"), std::env::vars_os())
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn s9313b_readonly_project_first_line_names_the_permission_fault() {
     let project = dir.path().join("project");
     std::fs::create_dir_all(&project).unwrap();
     let mut config = desktop::Config::locate(
-        Some(real_rupd().into_os_string()),
+        Some(real_rupd(dir.path()).into_os_string()),
         Path::new("/unused/roundup"),
         dir.path(),
         std::process::id(),

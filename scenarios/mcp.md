@@ -1,6 +1,6 @@
 # Todos and Pads over MCP
 
-Module: `crates/rup` (the `rup mcp` subcommand), with `crates/rupd` (Reach, M7; `project.open`, M8) and `crates/contracts`. Ids: M1–M11, M13–M15, M17, M2219, M5159a–M5159c, M5179, M9949.
+Module: `crates/rup` (the `rup mcp` subcommand), with `crates/rupd` (Reach, M7; `project.open`, M8) and `crates/contracts`. Ids: M1–M11, M13–M15, M17, M2219, M5159a–M5159c, M5179, M9949, M9949b.
 
 ADR 0007: the Daemon serves MCP to Agents through a stdio shim, so every call is a Touch by the calling Agent. The shim is `rup mcp <agent-id>` in `crates/rup`. Build it on the official Rust MCP SDK (`rmcp`), not a hand-rolled protocol. Tests start the built `rup` (`CARGO_BIN_EXE_rup`) against an in-process Daemon on a temp socket, as `crates/rup/tests/ping.rs` does, and speak MCP to it over stdio. No `claude` is involved.
 
@@ -208,6 +208,7 @@ Given a Project with a Door and two child Agents whose Terminals run under survi
 - **Reports land.** A hook or MCP call of a live child over the old socket after the restart records its Touch with that child as actor, and the Door's `agent_digest` shows it (`m9949_a_report_over_the_old_socket_reaches_the_door`, same file).
 - **A Fork restarts alike.** In a Fork's data folder (FOP5978), a child launched by the Fork's own Daemon, after two restarts on new socket paths, has a hook run with its first `RUPD_SOCKET` move its Rail Status to needs-you (`m9949_a_forked_restart_keeps_a_live_child_hook_moving_its_state`, same file).
 - **The record keeps the inherited socket.** An owner record names the socket its program was given at launch, read from the launch or from the core's `roundup.socket` label (MC52); a later save, reattach or restart never replaces it by the socket of the Daemon now running, and a program with neither keeps no socket rather than a wrong one (`m9949_a_listed_program_names_the_socket_it_inherited` in `crates/terminal/src/reconcile.rs`).
+- **M9949b an unrecorded socket comes from the program.** Found by a Door that went deaf (#9949 follow-up): an owner clear (FOP10003g) dropped its record, and its program predated the `roundup.socket` label, so the reattached record named no socket, the new Daemon served none for it, and every hook it ran, its typed prompts too, queued unread. When a local reattached program's record names no socket, the Daemon reads `RUPD_SOCKET` from that program's own environment, records it and serves it as an old socket; a Fork child whose record lost its socket, after two restarts on new socket paths, has a `UserPromptSubmit` hook run with its first `RUPD_SOCKET` move its Rail Status to working (`m9949_b_a_typed_prompt_over_an_unrecorded_socket_reaches_the_new_daemon` in `crates/rup/tests/reopen.rs`).
 
 **Checks on main.** 1. `scenarios/agents.md`, heading A12a holds owner reattachment and the old-socket service. 2. `crates/agents/src/owners.rs`, `retained_sockets` lists the recorded sockets. 3. `scenarios/mcp.md`, heading M5179 holds the shim's fresh connection per call. 4. `crates/rup/tests/mcp.rs`, `m5179_the_next_call_reaches_the_reopened_daemon` retains the same-path case.
 

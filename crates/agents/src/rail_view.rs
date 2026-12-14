@@ -21,6 +21,14 @@ pub(super) fn waiting_on(status: &Status, wait: Option<u32>) -> Status {
     }
 }
 
+pub(super) fn shown_status(
+    status: &Status,
+    wait: Option<u32>,
+    ask: Option<&crate::ask_holder::Hold>,
+) -> Status {
+    crate::ask_holder::shown(&waiting_on(status, wait), ask)
+}
+
 /// A guarded effect keeps Agent locks until its IO finishes. A contending async
 /// worker yields its reactor duties before waiting, so Signals and effect completion
 /// remain schedulable. The uncontended path and non-reactor callers need no handoff.
@@ -255,16 +263,40 @@ impl Shared {
         }
     }
 
+    pub(super) fn set_ask_hold(&self, wire: &str, hold: Option<crate::ask_holder::Hold>) {
+        let Some(id) = AgentId::parse(wire) else {
+            return;
+        };
+        let mut runs = self.runs();
+        let Some(agent) = runs.get_mut(&id) else {
+            return;
+        };
+        let wait = agent.facts.wait;
+        let before = std::mem::replace(&mut agent.facts.ask, hold);
+        self.republish(wire, agent, (wait, before), (wait, agent.facts.ask.clone()));
+    }
+
     fn apply_wait_to(&self, wire: &str, agent: &mut Agent, wait: Option<u32>) {
         let before = std::mem::replace(&mut agent.facts.wait, wait);
+        let ask = agent.facts.ask.clone();
+        self.republish(wire, agent, (before, ask.clone()), (wait, ask));
+    }
+
+    fn republish(
+        &self,
+        wire: &str,
+        agent: &mut Agent,
+        before: (Option<u32>, Option<crate::ask_holder::Hold>),
+        after: (Option<u32>, Option<crate::ask_holder::Hold>),
+    ) {
         let Slot::Running(run) = &mut agent.slot else {
             return;
         };
         let Some(status) = run.view().status.as_ref() else {
             return;
         };
-        let before = waiting_on(status, before);
-        let after = waiting_on(status, wait);
+        let before = shown_status(status, before.0, before.1.as_ref());
+        let after = shown_status(status, after.0, after.1.as_ref());
         if run.ended() || (before.kind, &before.label) == (after.kind, &after.label) {
             return;
         }
@@ -461,11 +493,13 @@ impl Shared {
             _ => None,
         };
         let live = match slot {
-            Some(Slot::Running(run)) => run
-                .view()
-                .status
-                .as_ref()
-                .map(|status| waiting_on(status, entry.and_then(|agent| agent.facts.wait))),
+            Some(Slot::Running(run)) => run.view().status.as_ref().map(|status| {
+                shown_status(
+                    status,
+                    entry.and_then(|agent| agent.facts.wait),
+                    entry.and_then(|agent| agent.facts.ask.as_ref()),
+                )
+            }),
             Some(Slot::Starting { since, .. } | Slot::Resuming { since, .. }) => Some(Status {
                 kind: Kind::Working,
                 label: "starting".into(),
@@ -726,6 +760,10 @@ impl Agents {
     /// A33: `waits` maps each Agent to the lowest open blocker of its blocked Todos.
     pub fn set_waits(&self, waits: HashMap<String, u32>) {
         self.shared.set_waits(waits);
+    }
+
+    pub fn set_ask_hold(&self, wire: &str, hold: Option<crate::ask_holder::Hold>) {
+        self.shared.set_ask_hold(wire, hold);
     }
 
     /// RC8901h: update one Agent's open blocker without touching unrelated Agents.

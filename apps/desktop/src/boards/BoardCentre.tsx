@@ -45,8 +45,9 @@ const BoardBody = (props: { entry: BoardOpen }) => {
         host: canvasHost,
         user: "you",
         agentIds: () => agents().map(node => node.id),
-        onElements: elements => {
-          void active.applyElements(elements, "you", nameOf, items => surface?.sync(items));
+        items: () => active.items(),
+        onElements: changed => {
+          void active.applyElements(changed, "you", nameOf, () => surface?.sync());
         },
         onGesture: down => {
           acting = down;
@@ -54,14 +55,14 @@ const BoardBody = (props: { entry: BoardOpen }) => {
         },
         onError: () => active.say(copy.loadFailed),
       });
-      surface.sync(active.items());
+      surface.sync();
     }
 
-    void active.load(items => surface?.sync(items));
+    void active.load(() => surface?.sync());
     active.heartbeat(false);
 
     const stopEvents = active.client.changed(home => {
-      if (home === active.home) void active.load(items => surface?.sync(items));
+      if (home === active.home) void active.load(() => surface?.sync());
     });
 
     const beat = setInterval(() => active.heartbeat(acting), HEARTBEAT_MS);
