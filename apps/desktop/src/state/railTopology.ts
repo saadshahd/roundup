@@ -2,7 +2,7 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import type { RailSection } from "./railStorage";
 
 const parentsOf = (nodes: readonly RailNode[], index: ReadonlyMap<string, number>): number[] => {
-  const parent = Array.from<number>({ length: nodes.length });
+  const parent = Array<number>(nodes.length);
 
   for (let at = 0; at < nodes.length; at += 1) {
     const id = nodes[at]!.parent;
@@ -20,7 +20,7 @@ export const railTopology = (source: readonly RailNode[]) => {
   const nodes = [...source];
   const index = new Map(nodes.map((node, at) => [node.id, at]));
   const parent = parentsOf(nodes, index);
-  const children = nodes.map((_, at) => at).sort((a, b) => parent[a]! - parent[b]! || nodes[a]!.order - nodes[b]!.order);
+  const children = Array.from(nodes, (_, at) => at).sort((a, b) => parent[a]! - parent[b]! || nodes[a]!.order - nodes[b]!.order);
   const starts = Array<number>(nodes.length + 2).fill(0);
 
   for (const at of children) starts[parent[at]! + 2]! += 1;
