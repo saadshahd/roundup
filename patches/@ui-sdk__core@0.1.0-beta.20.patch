@@ -1,3 +1,21 @@
+diff --git a/dist/components/tooltip/tooltip.js b/dist/components/tooltip/tooltip.js
+index 3ba69edee5ca91c4218375c2c0be762009156bf0..a712d84aaed7204e211114624dd35213ee767500 100644
+--- a/dist/components/tooltip/tooltip.js
++++ b/dist/components/tooltip/tooltip.js
+@@ -62,8 +62,11 @@ function labelContent(el) {
+     if (current !== null && current !== written) {
+       return;
+     }
+-    const spoken = spokenText(el);
+-    const label = spoken === collapse(readText(el, false)) ? null : spoken;
++    // With no hidden part the spoken text is the whole text, so no label is
++    // needed; skipping the walk keeps getComputedStyle from forcing a style
++    // recalc in this observer's microtask after every DOM change.
++    const spoken = el.querySelector("[hidden], [aria-hidden='true']") ? spokenText(el) : null;
++    const label = spoken === null || spoken === collapse(readText(el, false)) ? null : spoken;
+     if (label === written) {
+       return;
+     }
 diff --git a/dist/foundation/popups/popup.js b/dist/foundation/popups/popup.js
 index f431650ed3cb19db2ad0347895327a51d1499f52..0d12396ecb90b2263cd63fc81ef59b99bba0148e 100644
 --- a/dist/foundation/popups/popup.js
