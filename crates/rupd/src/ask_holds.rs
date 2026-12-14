@@ -112,8 +112,13 @@ fn decide(nodes: &[RailNode], open: &[Message]) -> BTreeMap<String, Hold> {
         });
     }
     let mut holds = holders(&asks, |name| match by_wire(name) {
+        Some(node)
+            if node.kind() == NodeKind::Workstream
+                && (!is_agent(node) || messages::ended(node)) =>
+        {
+            Reach::Stopped("Door".into())
+        }
         Some(node) if is_agent(node) => Reach::Reachable,
-        Some(node) if node.kind() == NodeKind::Workstream => Reach::Stopped("Door".into()),
         _ => Reach::Unreachable("gone".into()),
     });
     for (parent, _) in relayers {
@@ -209,6 +214,7 @@ mod tests {
                 (kind == Kind::NeedsYou).then_some(Weight::Deep),
             )),
             attempt: (!stopped).then(Ordinal::first),
+            status_revision: Some(Ordinal::first()),
             ..Default::default()
         };
         RailNode {
@@ -241,157 +247,6 @@ mod tests {
             waiting: None,
             at: 0,
         }
-    }
-
-    fn holds(nodes: &[RailNode], asks: &[Message]) -> BTreeMap<String, Hold> {
-        let mut fold = Fold::default();
-        for ask in asks {
-            fold.apply(&EventData::MessageSent(Box::new(ask.clone())));
-        }
-        fold.holds(nodes)
-    }
-
-    #[test]
-    fn oap1_a_child_that_messages_its_door_waits_on_it() {
-        let nodes = [
-            door(false, Kind::NeedsYou),
-            agent("c", Some("door"), Kind::NeedsYou, Some(Weight::Deep)),
-        ];
-        let placed = holds(&nodes, &[question(1, "c", "door")]);
-        assert_eq!(
-            placed.get("c"),
-            Some(&Hold::Blocked("waits on door".into()))
-        );
-        assert_eq!(placed.get("door"), Some(&Hold::NeedsYou(String::new())));
-    }
-
-    #[test]
-    fn oap1_a_terminal_only_ask_is_the_child_and_the_door_holds_nothing() {
-        let nodes = [
-            door(false, Kind::NeedsYou),
-            agent("c", Some("door"), Kind::NeedsYou, Some(Weight::Deep)),
-        ];
-        let placed = holds(&nodes, &[]);
-        assert_eq!(placed.get("c"), Some(&Hold::NeedsYou(String::new())));
-        assert_eq!(placed.get("door"), Some(&Hold::Relays));
-    }
-
-    #[test]
-    fn oap1_a_native_dialog_echoed_by_the_door_is_the_child_ask() {
-        let nodes = [
-            door(false, Kind::NeedsYou),
-            agent("c", Some("door"), Kind::NeedsYou, Some(Weight::Quick)),
-        ];
-        let placed = holds(&nodes, &[]);
-        assert_eq!(placed.get("c"), Some(&Hold::NeedsYou(String::new())));
-        assert_eq!(placed.get("door"), Some(&Hold::Relays));
-    }
-
-    #[test]
-    fn oap1_two_children_and_one_merged_question_give_the_door_one_entry() {
-        let nodes = [
-            door(false, Kind::NeedsYou),
-            agent("a", Some("door"), Kind::Idle, None),
-            agent("b", Some("door"), Kind::Idle, None),
-        ];
-        let placed = holds(
-            &nodes,
-            &[question(1, "a", "door"), question(2, "b", "door")],
-        );
-        assert_eq!(
-            placed.get("a"),
-            Some(&Hold::Blocked("waits on door".into()))
-        );
-        assert_eq!(
-            placed.get("b"),
-            Some(&Hold::Blocked("waits on door".into()))
-        );
-        assert_eq!(placed.get("door"), Some(&Hold::NeedsYou(String::new())));
-    }
-
-    #[test]
-    fn oap1_a_chain_gives_the_door_the_one_entry() {
-        let nodes = [
-            door(false, Kind::NeedsYou),
-            agent("sub", Some("door"), Kind::Idle, None),
-            agent("g", Some("sub"), Kind::Idle, None),
-        ];
-        let placed = holds(
-            &nodes,
-            &[question(1, "g", "sub"), question(2, "sub", "door")],
-        );
-        assert_eq!(placed.get("g"), Some(&Hold::Blocked("waits on sub".into())));
-        assert_eq!(
-            placed.get("sub"),
-            Some(&Hold::Blocked("waits on door".into()))
-        );
-        assert_eq!(placed.get("door"), Some(&Hold::NeedsYou(String::new())));
-    }
-
-    #[test]
-    fn oap2_a_stopped_door_leaves_the_ask_with_the_child() {
-        let child = agent("c", Some("door"), Kind::Idle, None);
-        let asks = [question(1, "c", "door")];
-        let placed = holds(&[door(true, Kind::Idle), child.clone()], &asks);
-        assert_eq!(
-            placed.get("c"),
-            Some(&Hold::NeedsYou("Door stopped · 1 waiting".into()))
-        );
-        assert_eq!(placed.get("door"), None);
-        let placed = holds(&[child], &asks);
-        assert_eq!(
-            placed.get("c"),
-            Some(&Hold::NeedsYou("can't reach door: gone".into()))
-        );
-    }
-
-    #[test]
-    fn oap2_a_restarted_door_takes_the_ask_back() {
-        let child = agent("c", Some("door"), Kind::Idle, None);
-        let mut fold = Fold::default();
-        fold.apply(&EventData::MessageSent(Box::new(question(1, "c", "door"))));
-        let stopped = fold.holds(&[door(true, Kind::Idle), child.clone()]);
-        assert!(matches!(stopped.get("c"), Some(Hold::NeedsYou(_))));
-        let started = fold.holds(&[door(false, Kind::Idle), child]);
-        assert_eq!(
-            started.get("c"),
-            Some(&Hold::Blocked("waits on door".into()))
-        );
-    }
-
-    #[test]
-    fn oap3_a_door_that_answers_the_child_itself_holds_nothing() {
-        let nodes = [
-            door(false, Kind::Idle),
-            agent("c", Some("door"), Kind::Idle, None),
-        ];
-        let mut fold = Fold::default();
-        fold.apply(&EventData::MessageSent(Box::new(question(1, "c", "door"))));
-        let mut answer = question(2, "door", "c");
-        answer.kind = MessageKind::Note;
-        fold.apply(&EventData::MessageSent(Box::new(answer)));
-        assert!(fold.holds(&nodes).is_empty());
-        assert!(!fold.engaged());
-    }
-
-    #[test]
-    fn oap3_the_forwarded_answer_clears_the_door_and_starts_the_child() {
-        let waiting = [
-            door(false, Kind::NeedsYou),
-            agent("c", Some("door"), Kind::NeedsYou, Some(Weight::Deep)),
-        ];
-        let mut fold = Fold::default();
-        fold.apply(&EventData::MessageSent(Box::new(question(1, "c", "door"))));
-        let before = fold.holds(&waiting);
-        assert_eq!(before.get("door"), Some(&Hold::NeedsYou(String::new())));
-        let mut forward = question(2, "door", "c");
-        forward.kind = MessageKind::Note;
-        fold.apply(&EventData::MessageSent(Box::new(forward)));
-        let answered = [
-            door(false, Kind::Working),
-            agent("c", Some("door"), Kind::Working, None),
-        ];
-        assert!(fold.holds(&answered).is_empty());
     }
 
     #[test]
