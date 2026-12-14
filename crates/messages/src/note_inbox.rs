@@ -131,8 +131,9 @@ fn load_typed_queue(
     ) || store.require_generation(agent, at).is_err()
     {
         if reserved {
-            let ids: Vec<u32> = store.list_pending_to(agent)?.iter().map(|m| m.id).collect();
-            failure::hold(inner, &ids, Some(failure::RESTART_RESERVED));
+            for m in store.list_pending_to(agent)? {
+                failure::hold(inner, &[m.id], Some(failure::RESTART_RESERVED));
+            }
         }
         return Ok(Vec::new());
     }
@@ -244,9 +245,9 @@ pub(crate) async fn deliver_typed(
         }
         let guard = TypedGuard {
             set: &inner.typing,
-            ids: ids.clone(),
+            ids,
         };
-        if store.record_flight_all(&ids)?.is_none() {
+        if store.record_flight_all(&guard.ids)?.is_none() {
             return Ok(());
         }
         guard
