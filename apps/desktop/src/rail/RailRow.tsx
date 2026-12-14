@@ -174,6 +174,13 @@ const InboxFullBadge = (props: { id: string }) => {
   return <Show when={connected.notes.full(props.id)}><span class="inbox-full-mark row-secondary" data-inbox-full="true">{copy.inboxFull}</span></Show>;
 };
 
+const PrNeed = (props: { node: RailNode }) => {
+  const need = () => (props.node.kind === "agent" ? props.node.pr_need : undefined);
+  const number = () => (props.node.kind === "agent" ? props.node.pr_number : undefined);
+
+  return <Show when={need()}>{value => <Tip kind="changing" text={copy.worktreePrState(number() ?? 0, false)} disabled={!number()}>{trigger => <span {...trigger()} class="pr-need" data-need={value()}>{copy.prNeed[value()]}</span>}</Tip>}</Show>;
+};
+
 export const RailRowView = (props: {
   actions: RowActions; doorAction?: JSX.Element; onRetryRemoval: () => void;
   topology: RailTopology; todos: { done: number; total: number }; selected: boolean;
@@ -345,18 +352,13 @@ export const RailRowView = (props: {
 
   const label = () => [props.row.node.name, ...(isMode(props.row.node) ? [copy.modeWord] : []), ...(!workstream() && doorStatus() ? [statusLabel()] : [])].join(copy.comma);
 
-  const prNeed = () => { const node = props.row.node;
-
- return node.kind === "agent" && node.pr_need ? { need: node.pr_need, number: node.pr_number } : undefined; };
-
   return <TreeItem value={props.row.node.id} aria-label={label()} {...rowProps()} onClick={choose} ref={el => { element = el; props.sortRef(el); }} render={tabStop(tabbable)}>
     <Trunks depth={props.row.depth} trail={props.row.trail} stem={props.row.children} />
     <p class="line">
       <Show when={folds()}><FoldControl class="rail-chevron row-control" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       <StateDot kind={kind() ?? "idle"} text={glyphText()} markable={markable()} onMark={markDone} onFocusHandlers={focus => { glyphFocus = focus; }} />
       <span class="name-group">{name()}<Show when={!workstream() && worktree()}><WorktreeChips id={props.row.node.id} /></Show></span>
-      <AsksHand node={props.row.node} topology={props.topology} />
-      <Show when={prNeed()}>{need => <Tip kind="changing" text={copy.prNeedTip(need().number ?? 0)} disabled={!need().number}>{trigger => <span {...trigger()} class="pr-need" data-need={need().need}>{copy.prNeed[need().need]}</span>}</Tip>}</Show>
+      <AsksHand node={props.row.node} topology={props.topology} /><PrNeed node={props.row.node} />
       <Show when={level() !== "default" && level()}>{level => <span class="alert-level" data-state="alert-level">{level()}</span>}</Show>
       <FoldedCount folded={props.folded} topology={props.topology} id={props.row.node.id} hidden={props.row.collapsed?.agents.length} />
       <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show><Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
