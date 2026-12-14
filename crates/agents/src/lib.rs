@@ -629,6 +629,18 @@ impl Agents {
         }
     }
 
+    pub fn keep_pr_needs(
+        &self,
+        needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
+    ) {
+        if self.shared.rail().keep_pr_needs(needs) {
+            self.shared.bus.emit(
+                contracts::Actor::daemon(),
+                contracts::EventData::RailChanged,
+            );
+        }
+    }
+
     /// HU20a: Agent `id`'s saved conversation: its session id and the complete records of the file
     /// the Adapter resumes from; `None` before the Agent's session started.
     pub fn saved_conversation(&self, id: &str) -> Result<Option<(String, Vec<u8>)>, RpcError> {

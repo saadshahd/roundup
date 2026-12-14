@@ -3,6 +3,7 @@
 import type * as agent$CardAsk from "./CardAsk";
 import type * as agent$DoorFacts from "./DoorFacts";
 import type * as agent$Place from "./Place";
+import type * as agent$PrNeed from "./PrNeed";
 export type AgentNode = {
 	mode_prompt?: string,
 	machine?: string,
@@ -12,4 +13,6 @@ export type AgentNode = {
 	can_save_as_mode: boolean,
 	can_continue_here: boolean,
 	card_asks?: agent$CardAsk.CardAsk[],
+	pr_need?: agent$PrNeed.PrNeed,
+	pr_number?: number,
 } & agent$DoorFacts.DoorFacts;
