@@ -1889,7 +1889,7 @@
     {"path": "crates/agents/src/rail/settings.rs", "ceiling": 17, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/rail/tests.rs", "ceiling": 9, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/rail/view.rs", "ceiling": 23, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "crates/agents/src/rail_view.rs", "ceiling": 79, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "crates/agents/src/rail_view.rs", "ceiling": 67, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/reach.rs", "ceiling": 25, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/registration.rs", "ceiling": 56, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/remote_wiring.rs", "ceiling": 3, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},

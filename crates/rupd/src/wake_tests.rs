@@ -369,7 +369,7 @@ fn set_kind(state: &crate::test_support::ReplyState, id: &str, kind: Kind) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn b9990_a_wake_does_not_fire_on_needs_you_while_the_waiters_message_is_pending() {
+async fn b48a_a_wake_on_a_needs_you_agent_waits_while_the_callers_message_is_pending() {
     let dir = tempfile::tempdir().unwrap();
     let origin = tokio::time::Instant::now();
     let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
@@ -424,7 +424,7 @@ async fn b9990_a_wake_does_not_fire_on_needs_you_while_the_waiters_message_is_pe
 }
 
 #[tokio::test(start_paused = true)]
-async fn b9990_the_wake_fires_once_the_message_is_delivered_or_c_leaves_needs_you() {
+async fn b48a_the_wake_fires_once_the_message_is_delivered_or_c_leaves_needs_you() {
     let dir = tempfile::tempdir().unwrap();
     let origin = tokio::time::Instant::now();
     let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
@@ -477,7 +477,7 @@ async fn b9990_the_wake_fires_once_the_message_is_delivered_or_c_leaves_needs_yo
 }
 
 #[tokio::test(start_paused = true)]
-async fn b9990_a_needs_you_agent_without_a_pending_message_still_fires_a_wake() {
+async fn b48a_a_needs_you_agent_without_a_pending_message_still_fires_a_wake() {
     let dir = tempfile::tempdir().unwrap();
     let origin = tokio::time::Instant::now();
     let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
