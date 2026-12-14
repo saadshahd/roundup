@@ -6,7 +6,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 #[allow(clippy::disallowed_methods)]
-fn failing_remove(project: &Path, delete: bool) {
+fn failing_remove(project: &Path, undo: &str) {
     repository(project);
     let real = std::env::var("PATH")
         .unwrap()
@@ -16,17 +16,13 @@ fn failing_remove(project: &Path, delete: bool) {
         .unwrap();
     let bin = project.join("bin");
     std::fs::create_dir_all(&bin).unwrap();
-    let deleting = if delete {
-        r#"rm -rf "$target" "$(dirname "$target")"/.roundup-removing-*"#
-    } else {
-        ""
-    };
     let shim = bin.join("git");
     std::fs::write(
         &shim,
         format!(
-            "#!/bin/sh\nif [ \"$1\" = worktree ] && [ \"$2\" = remove ]; then\n  eval target=\\${{$#}}\n  {deleting}\n  echo \"fatal: '$target' is not a working tree\" >&2\n  exit 128\nfi\nexec {} \"$@\"\n",
-            real.display()
+            "#!/bin/sh\nif [ \"$1\" = worktree ] && [ \"$2\" = remove ]; then\n  eval target=\\${{$#}}\n  {undo}\n  echo \"fatal: '$target' is not a working tree\" >&2\n  exit 128\nfi\nexec {} \"$@\"\n",
+            real.display(),
+            undo = undo,
         ),
     )
     .unwrap();
@@ -59,7 +55,13 @@ async fn settle(run: &Run, id: &str, present: bool) {
 
 #[tokio::test]
 async fn af8717m_a_delete_that_fails_after_the_folder_went_is_not_a_failure() {
-    let run = Run::start_with(|dir| failing_remove(dir, true)).await;
+    let run = Run::start_with(|dir| {
+        failing_remove(
+            dir,
+            r#"rm -rf "$target" "$(dirname "$target")"/.roundup-removing-*"#,
+        )
+    })
+    .await;
     let node = agents(&run, 1).await.remove(0);
     let id = node["id"].as_str().unwrap();
     let folder = Path::new(node["worktree"]["path"].as_str().unwrap()).to_owned();
@@ -84,7 +86,7 @@ async fn af8717m_a_delete_that_fails_after_the_folder_went_is_not_a_failure() {
 
 #[tokio::test]
 async fn af8717m_a_delete_that_fails_before_the_folder_went_returns_the_row() {
-    let run = Run::start_with(|dir| failing_remove(dir, false)).await;
+    let run = Run::start_with(|dir| failing_remove(dir, "")).await;
     let node = agents(&run, 1).await.remove(0);
     let id = node["id"].as_str().unwrap();
     let folder = Path::new(node["worktree"]["path"].as_str().unwrap()).to_owned();
@@ -100,6 +102,29 @@ async fn af8717m_a_delete_that_fails_before_the_folder_went_returns_the_row() {
     settle(&run, id, true).await;
 
     assert_eq!(picture(&folder), before);
+    assert_eq!(
+        saved_tree_files(run.dir.path()),
+        ("unstaged edit".into(), "new file".into())
+    );
+}
+
+#[tokio::test]
+async fn af8717m_a_registration_pruned_meanwhile_does_not_bring_the_row_back() {
+    let run = Run::start_with(|dir| failing_remove(dir, "git worktree prune")).await;
+    let node = agents(&run, 1).await.remove(0);
+    let id = node["id"].as_str().unwrap();
+    let folder = Path::new(node["worktree"]["path"].as_str().unwrap()).to_owned();
+    wait_launched(&folder).await;
+    unsaved_work(&folder);
+
+    run.user
+        .request("rail.remove", json!({"id": id, "operation": "chosen"}))
+        .await
+        .unwrap();
+    wait_gone(std::slice::from_ref(&folder), Duration::from_secs(10)).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    assert!(!rail_ids(&run).await.contains(&id.to_owned()));
     assert_eq!(
         saved_tree_files(run.dir.path()),
         ("unstaged edit".into(), "new file".into())
