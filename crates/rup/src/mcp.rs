@@ -694,7 +694,7 @@ impl Shim {
                 } else {
                     "socket file missing"
                 };
-                Gone::Unreachable(format!("no Daemon at {socket}: {err}\n{cause}"))
+                Gone::Unreachable(format!("no Daemon at {socket}: {err}"), Some(cause))
             })?;
             crate::machine::identify(&client, &self.actor)
                 .await

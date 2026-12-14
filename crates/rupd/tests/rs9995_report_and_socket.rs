@@ -28,15 +28,16 @@ async fn rs9995b_a_deleted_socket_file_is_rebound_at_the_same_path() {
         .await
         .unwrap();
     std::fs::remove_file(&path).unwrap();
+    let mut tick = tokio::time::interval(Duration::from_millis(20));
     tokio::time::timeout(Duration::from_secs(5), async {
         loop {
+            tick.tick().await;
             if let Ok(client) = Client::connect(&path).await
                 && let Ok(tree) = client.request("rail.tree", json!({})).await
             {
                 assert!(tree.to_string().contains("team"));
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(20)).await;
         }
     })
     .await
