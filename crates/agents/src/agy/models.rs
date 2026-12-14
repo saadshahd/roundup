@@ -58,7 +58,6 @@ pub(crate) fn is_tier(model: &str) -> bool {
     family(model).is_some()
 }
 
-/// AY15: whether `model` is `<family>-<level>` of a family AY5 names, with a level the family has.
 pub(crate) fn is_family_level(model: &str) -> bool {
     ["gemini-4-hydrogen", "gemini-4-neon", "gemini-3.8-flash"]
         .iter()
