@@ -18,10 +18,7 @@ const parentsOf = (nodes: readonly RailNode[], index: ReadonlyMap<string, number
  * Source records stay intact; only structural fields are read while building this index. */
 export const railTopology = (source: readonly RailNode[]) => {
   const nodes = [...source];
-  const index = new Map<string, number>();
-
-  for (let at = 0; at < nodes.length; at += 1) index.set(nodes[at]!.id, at);
-
+  const index = new Map(nodes.map((node, at) => [node.id, at]));
   const parent = parentsOf(nodes, index);
   const children = Array.from(nodes, (_, at) => at).sort((a, b) => parent[a]! - parent[b]! || nodes[a]!.order - nodes[b]!.order);
   const starts = Array<number>(nodes.length + 2).fill(0);

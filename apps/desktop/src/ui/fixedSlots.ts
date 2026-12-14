@@ -40,6 +40,39 @@ const anyUnmeasured = (droppables: Iterable<Droppable>, listed: (row: Droppable)
   return false;
 };
 
+const measureRows = (shown: readonly { id: UniqueIdentifier; element: Element }[], axis: "x" | "y", offsetOf: (scroller: Element | null) => number) => {
+  const scroller = scrollerOf(shown[0]!.element);
+  const view = scroller?.getBoundingClientRect();
+  const shift = offsetOf(scroller);
+  const start = axis === "x" ? "left" : "top";
+  const length = axis === "x" ? "width" : "height";
+  const starts: number[] = [];
+  const sizes: number[] = [];
+  const ids = new Set<UniqueIdentifier>();
+  const elements: Element[] = [];
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+
+  for (const row of shown) {
+    const rect = row.element.getBoundingClientRect();
+
+    left = Math.min(left, rect.left);
+    top = Math.min(top, rect.top);
+    right = Math.max(right, rect.right);
+    bottom = Math.max(bottom, rect.bottom);
+    starts.push(rect[start] + shift);
+    sizes.push(rect[length]);
+    ids.add(row.id);
+    elements.push(row.element);
+  }
+
+  left = Math.max(left, view?.left ?? -Infinity);
+  top = Math.max(top, view?.top ?? -Infinity);
+  right = Math.min(right, view?.right ?? Infinity);
+  bottom = Math.min(bottom, view?.bottom ?? Infinity);
+
+  return { starts, sizes, size: sizes[0]!, box: new DOMRect(left, top, right - left, bottom - top), ids, elements, scroller, offset: shift };
+};
+
 export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined, depth: boolean) => {
   type Lift = { starts: number[]; sizes: number[]; size: number; box: DOMRect; ids: Set<UniqueIdentifier>; elements: Element[]; scroller: Element | null; offset: number };
 
@@ -80,36 +113,8 @@ export const fixedSlots = (axis: "x" | "y", list: () => HTMLElement | undefined,
     const shown = rows.filter((row): row is Row & { element: Element } => !!row.element).sort((a, b) => a.index - b.index);
 
     if (!shown.length) return null;
-    const scroller = scrollerOf(shown[0]!.element);
-    const view = scroller?.getBoundingClientRect();
-    const shift = offset(scroller);
-    const start = axis === "x" ? "left" : "top";
-    const length = axis === "x" ? "width" : "height";
-    const starts: number[] = [];
-    const sizes: number[] = [];
-    const ids = new Set<UniqueIdentifier>();
-    const elements: Element[] = [];
-    let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
 
-    for (const row of shown) {
-      const rect = row.element.getBoundingClientRect();
-
-      left = Math.min(left, rect.left);
-      top = Math.min(top, rect.top);
-      right = Math.max(right, rect.right);
-      bottom = Math.max(bottom, rect.bottom);
-      starts.push(rect[start] + shift);
-      sizes.push(rect[length]);
-      ids.add(row.id);
-      elements.push(row.element);
-    }
-
-    left = Math.max(left, view?.left ?? -Infinity);
-    top = Math.max(top, view?.top ?? -Infinity);
-    right = Math.min(right, view?.right ?? Infinity);
-    bottom = Math.min(bottom, view?.bottom ?? Infinity);
-
-    return { starts, sizes, size: sizes[0]!, box: new DOMRect(left, top, right - left, bottom - top), ids, elements, scroller, offset: shift };
+    return measureRows(shown, axis, offset);
   };
 
   const startOf = (from: number, to: number) => to <= from ? lift!.starts[to]! : lift!.starts[to]! + lift!.sizes[to]! - lift!.sizes[from]!;
