@@ -192,7 +192,7 @@ declarations! { $;
     }
     boards_methods["board"] {
         "board.read": contracts::board::ReadParams => contracts::board::Board, read, all(schema(contracts::board::ReadParams,"Read a Workstream's Board: every shape with its kept lock, and the Revision to guard an edit with.")), off_path("Board reads are per-change refetches, outside the Terminal echo and Rail-read workload."), tool;
-        "board.edit": contracts::board::EditParams => contracts::board::EditResult, edit, all(schema(contracts::board::EditParams,"Apply ops (add, move, delete, lock, unlock) to a Workstream's Board in one transaction. Pass the expectedRevision from your last board read; a mismatch is CONFLICT naming the current Revision.")), off_path("Board editing and storage are outside the Terminal echo and Rail-read workload."), tool;
+        "board.edit": contracts::board::EditParams => contracts::board::EditResult, edit, all(schema(contracts::board::EditParams,"Apply ops (add, update, delete, lock, unlock) to a Workstream's Board in one transaction. Pass the expectedRevision from your last board read; a mismatch is CONFLICT naming the current Revision.")), off_path("Board editing and storage are outside the Terminal echo and Rail-read workload."), tool;
         "board.presence": contracts::board::PresenceParams => (), presence, none("Presence is the App's own heartbeat for its live gestures; an Agent's edit carries no gesture, so no Agent tool offers it."), off_path("A per-gesture heartbeat, outside the Terminal echo and Rail-read workload."), text("Send the App's heartbeat for one Workstream's Board: which shapes your live gesture holds and what it is doing. Presence is kept in memory for 30 seconds and never stored.");
     }
     messages_methods["message"] {

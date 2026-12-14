@@ -359,7 +359,7 @@ async fn bd3_a_guest_reads_and_edits_only_the_shared_boards() {
             &mut guest,
             "board.edit",
             json!({"home": room.shared, "expectedRevision": 1, "ops": [
-                {"op": "add", "item": {"id": "s1", "kind": "dot", "x": 1.0, "y": 2.0, "geometry": {"r": 3.0}}}
+                {"op": "add", "item": {"id": "s1", "element": {"type": "ellipse", "x": 1.0, "y": 2.0, "width": 6.0, "height": 6.0}}}
             ]}),
         )
         .await

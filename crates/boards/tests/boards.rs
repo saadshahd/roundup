@@ -18,17 +18,21 @@ fn agent(id: &str) -> Actor {
     }
 }
 
+fn element(id: &str, x: f64, y: f64) -> Value {
+    json!({"id": id, "type": "ellipse", "x": x, "y": y, "width": 8.0, "height": 8.0, "strokeColor": "#fc6a3e"})
+}
+
 fn item(id: &str, x: f64, y: f64) -> Value {
     json!({
         "id": id,
-        "kind": "dot",
         "owner": {"kind": "agent", "id": "forged", "parent": null},
-        "x": x,
-        "y": y,
-        "geometry": {"r": 4.0},
-        "text": "note",
+        "element": element(id, x, y),
         "created_at": 0,
     })
+}
+
+fn update(id: &str, x: f64, y: f64) -> Value {
+    json!({"op": "update", "id": id, "element": element(id, x, y)})
 }
 
 struct Rig {
@@ -142,15 +146,11 @@ async fn bd1_add_stamps_the_maker_and_keeps_the_item() {
     assert!(events.try_recv().is_err());
 
     let item = rig.item_of(&maker, "r1", "s1").await;
-    assert_eq!(item["kind"], "dot");
     assert_eq!(
         item["owner"],
         json!({"kind": "agent", "id": "a", "parent": null})
     );
-    assert_eq!(item["x"], 10.0);
-    assert_eq!(item["y"], 20.0);
-    assert_eq!(item["geometry"], json!({"r": 4.0}));
-    assert_eq!(item["text"], "note");
+    assert_eq!(item["element"], element("s1", 10.0, 20.0));
     assert_eq!(item["created_at"], json!(1_000));
     assert_eq!(item["locked_by"], Value::Null);
     assert_eq!(
@@ -183,7 +183,7 @@ async fn bd1_a_duplicate_item_id_conflicts_and_leaves_no_trace() {
 }
 
 #[tokio::test]
-async fn bd1_move_changes_the_position_and_delete_removes_the_item() {
+async fn bd1_update_replaces_the_element_and_delete_removes_the_item() {
     let rig = Rig::new();
     rig.add(&agent("a"), item("s1", 10.0, 20.0)).await;
     let revision = rig.read(&agent("a"), "r1").await["revision"]
@@ -194,13 +194,12 @@ async fn bd1_move_changes_the_position_and_delete_removes_the_item() {
         .ok(
             &Actor::user(),
             "board.edit",
-            json!({"home": "r1", "expectedRevision": revision, "ops": [{"op": "move", "id": "s1", "x": 30.0, "y": 40.0}]}),
+            json!({"home": "r1", "expectedRevision": revision, "ops": [update("s1", 30.0, 40.0)]}),
         )
         .await;
     assert_eq!(edited["revision"], revision + 1);
     let moved = rig.item_of(&agent("a"), "r1", "s1").await;
-    assert_eq!(moved["x"], 30.0);
-    assert_eq!(moved["y"], 40.0);
+    assert_eq!(moved["element"], element("s1", 30.0, 40.0));
 
     let revision = edited["revision"].as_u64().unwrap();
     rig.ok(
@@ -212,7 +211,7 @@ async fn bd1_move_changes_the_position_and_delete_removes_the_item() {
     assert_eq!(rig.read(&agent("a"), "r1").await["items"], json!([]));
 
     for op in [
-        json!({"op": "move", "id": "ghost", "x": 1.0, "y": 1.0}),
+        update("ghost", 1.0, 1.0),
         json!({"op": "delete", "id": "ghost"}),
         json!({"op": "lock", "id": "ghost"}),
         json!({"op": "unlock", "id": "ghost"}),
@@ -244,7 +243,7 @@ async fn bd1_an_edit_that_changes_nothing_leaves_the_revision() {
             &agent("a"),
             "board.edit",
             json!({"home": "r1", "expectedRevision": board["revision"], "ops": [
-                {"op": "move", "id": "s1", "x": 10.0, "y": 20.0},
+                update("s1", 10.0, 20.0),
                 {"op": "unlock", "id": "s1"},
             ]}),
         )
@@ -326,7 +325,7 @@ async fn bd1_another_actors_kept_lock_refuses_move_and_delete() {
     .await;
 
     for op in [
-        json!({"op": "move", "id": "s1", "x": 99.0, "y": 99.0}),
+        update("s1", 99.0, 99.0),
         json!({"op": "delete", "id": "s1"}),
     ] {
         let revision = rig.read(&a, "r1").await["revision"].as_u64().unwrap();
@@ -339,17 +338,17 @@ async fn bd1_another_actors_kept_lock_refuses_move_and_delete() {
             .await;
         assert_eq!(refused.code, code::FORBIDDEN, "{op}");
         let item = rig.item_of(&a, "r1", "s1").await;
-        assert_eq!(item["x"], 10.0, "{op}");
+        assert_eq!(item["element"]["x"], 10.0, "{op}");
     }
 
     let revision = rig.read(&a, "r1").await["revision"].as_u64().unwrap();
     rig.ok(
         &a,
         "board.edit",
-        json!({"home": "r1", "expectedRevision": revision, "ops": [{"op": "move", "id": "s1", "x": 50.0, "y": 50.0}]}),
+        json!({"home": "r1", "expectedRevision": revision, "ops": [update("s1", 50.0, 50.0)]}),
     )
     .await;
-    assert_eq!(rig.item_of(&a, "r1", "s1").await["x"], 50.0);
+    assert_eq!(rig.item_of(&a, "r1", "s1").await["element"]["x"], 50.0);
 }
 
 #[tokio::test]
@@ -423,7 +422,7 @@ async fn bd1_items_survive_reopen() {
     let item = &board["items"].as_array().unwrap()[0];
     assert_eq!(item["id"], "s1");
     assert_eq!(item["locked_by"]["id"], json!("a"));
-    assert_eq!(item["kind"], "dot");
+    assert_eq!(item["element"], element("s1", 10.0, 20.0));
 }
 
 #[tokio::test]
