@@ -42,8 +42,3 @@
 .inbox-head:focus-within .inbox-actions,
 .inbox-item:has([data-selected="true"]) .inbox-actions,
 .inbox-item:has([aria-expanded="true"]) .inbox-actions { opacity: 1; }
-.ask-queue { min-width: 24rem; max-width: 36rem; }
-.ask-queue-ask { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
-.ask-queue-meta { display: flex; gap: var(--space-2); min-width: 0; max-width: 14rem; }
-.ask-queue-agent, .ask-queue-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ask-queue-wait { flex-shrink: 0; font-variant-numeric: tabular-nums; }
