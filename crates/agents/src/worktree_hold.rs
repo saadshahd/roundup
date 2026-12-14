@@ -34,7 +34,6 @@ pub(super) struct Holds {
     /// Worktrees the worker has taken from `dirty` and has not yet folded: between the two a change
     /// shows in neither set.
     folding: Mutex<HashSet<String>>,
-    /// Folders below `refs/remotes` the stream reported, read for a pushed branch once changes stop.
     remote_folders: Mutex<Vec<PathBuf>>,
     /// The worker's wake, kept once it runs.
     wake: Arc<Notify>,
@@ -86,9 +85,7 @@ impl Holds {
         self.wake.notify_one();
     }
 
-    /// WF8928g: asks for each kept Worktree whose branch a reported remote folder now holds. The
-    /// stream reports a new folder before it watches it, so its ref may be written after the report:
-    /// the folder is read when changes have stopped, not when it is reported.
+    /// WF8928g: asks for each kept Worktree whose branch a reported remote folder now holds.
     fn ask_pushed_folders(&self) {
         let folders = std::mem::take(
             &mut *self
@@ -193,8 +190,8 @@ fn counts(root: &Path, path: &Path) -> bool {
 }
 
 /// Whether `path`, below a `refs/remotes` folder, is `branch`'s remote ref or a folder holding one.
-/// A recursive watch on Linux arms a new folder's watch only after the folder is made, so a push
-/// that makes `refs/remotes/<remote>/` may raise an event for the folder alone, never for its ref.
+/// A recursive watch on Linux arms a new folder only after it is made, so a push may report the
+/// folder alone, before its ref is written: the folder is read once changes stop, not on report.
 fn holds_remote_ref(path: &Path, branch: &str) -> bool {
     if !path.is_dir() {
         return path.to_string_lossy().ends_with(&format!("/{branch}"));
