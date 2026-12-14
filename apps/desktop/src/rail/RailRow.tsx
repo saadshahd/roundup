@@ -178,7 +178,7 @@ const PrNeed = (props: { node: RailNode }) => {
   const need = () => (props.node.kind === "agent" ? props.node.pr_need : undefined);
   const number = () => (props.node.kind === "agent" ? props.node.pr_number : undefined);
 
-  return <Show when={need()}>{value => <Tip kind="changing" text={copy.worktreePrState(number() ?? 0, false)} disabled={!number()}>{trigger => <span {...trigger()} class="pr-need" tabIndex={0} data-need={value()}>{copy.prNeed[value()]}</span>}</Tip>}</Show>;
+  return <Show when={need()}>{value => <Tip kind="changing" text={copy.worktreePrState(number() ?? 0, false)} disabled={!number()}>{trigger => <span {...trigger()} class="pr-need" tabindex="0" data-need={value()}>{copy.prNeed[value()]}</span>}</Tip>}</Show>;
 };
 
 export const RailRowView = (props: {
