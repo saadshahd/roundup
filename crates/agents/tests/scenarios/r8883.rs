@@ -5,7 +5,7 @@ use std::time::Duration;
 use rpc::RpcError;
 use serde_json::{Value, json};
 
-use crate::common::{Fixture, GATED, star, until_file};
+use crate::common::{Fixture, GATED, star, until_file, until_holds};
 use crate::steer::{read, signal, typed, until_typed};
 
 async fn mode_with_failing_writes(
@@ -38,6 +38,7 @@ async fn mode_with_failing_writes(
     let id = mode["id"].as_str().unwrap().to_owned();
     until_file(&f.dir.path().join("ready")).await;
     star(f.dir.path());
+    until_holds("the gate opened", || typed(&f).exists()).await;
     signal(&f, &id, "SessionStart").await;
     signal(&f, &id, "Stop").await;
     (f, id, tries)

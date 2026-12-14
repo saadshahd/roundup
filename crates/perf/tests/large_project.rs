@@ -100,16 +100,19 @@ fn rupd() -> PathBuf {
 fn start(project: &Path, data: &Path, config: &Path) -> rupd_harness::Rupd {
     let data = data.to_owned();
     let config = config.to_owned();
-    rupd_harness::start(&rupd(), project, false, move |command| {
+    let mut daemon = rupd_harness::start(&rupd(), project, false, move |command| {
         command
             .env("ROUNDUP_DATA_DIR", data)
             .env("CLAUDE_CONFIG_DIR", config)
             .env(
                 "ROUNDUP_SIDECAR_DIR",
                 concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/sidecar"),
-            )
-            .stderr(std::process::Stdio::null());
-    })
+            );
+    });
+    if let Some(mut pipe) = daemon.stderr.take() {
+        std::thread::spawn(move || std::io::copy(&mut pipe, &mut std::io::sink()));
+    }
+    daemon
 }
 
 /// A transcript of about `size` bytes: valid records, the last one carrying usage so the overview has a context figure.
