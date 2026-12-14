@@ -38,7 +38,9 @@ pub enum Reason {
     Removed,
     #[schemars(description = "B22: two pushed digests folded into one Message.")]
     Merged,
-    #[schemars(description = "B9999: a sender's oldest `pending` Message to a Door whose inbox was full, replaced by its newer one.")]
+    #[schemars(
+        description = "B9999: a sender's oldest `pending` Message to a Door whose inbox was full, replaced by its newer one."
+    )]
     Replaced,
 }
 

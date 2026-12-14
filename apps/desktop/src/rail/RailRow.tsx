@@ -167,6 +167,13 @@ const createRemovalToast = (id: () => string, onRetry: () => void) => {
 // ISE8838c: the Status label the Daemon gives a Job it ended after ten idle minutes (`IDLE_END_LABEL`).
 const idleEnd = (status: { label: string } | null | undefined) => status?.label === "exited by signal: ended by idleness" ? copy.endedByIdleness : "";
 
+const InboxFullBadge = (props: { id: string }) => {
+  const connected = useConnectedProject();
+  createEffect(() => props.id, id => { connected.notes.load(id); });
+
+  return <Show when={connected.notes.full(props.id)}><span class="light queue-badge row-secondary" data-inbox-full="true">{copy.inboxFull}</span></Show>;
+};
+
 export const RailRowView = (props: {
   actions: RowActions; doorAction?: JSX.Element; onRetryRemoval: () => void;
   topology: RailTopology; todos: { done: number; total: number }; selected: boolean;
@@ -202,7 +209,6 @@ export const RailRowView = (props: {
 
   const waiting = () => props.row.node.kind === "workstream" ? props.row.node.waiting : undefined;
   const door = () => isDoor(props.row.node) ? props.row.node : undefined;
-  createEffect(() => door()?.id, id => { if (id !== undefined) connected.notes.load(id); });
   const doorStatus = () => door()?.status;
   const worktree = () => door()?.worktree;
 
@@ -348,8 +354,7 @@ export const RailRowView = (props: {
       <AsksHand node={props.row.node} topology={props.topology} />
       <Show when={level() !== "default" && level()}>{level => <span class="alert-level" data-state="alert-level">{level()}</span>}</Show>
       <FoldedCount folded={props.folded} topology={props.topology} id={props.row.node.id} hidden={props.row.collapsed?.agents.length} />
-      <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show>
-      <Show when={door() && connected.notes.full(props.row.node.id)}><span class="light queue-badge row-secondary" data-inbox-full="true">{copy.inboxFull}</span></Show>
+      <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show><Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>
       <Show when={queuedBadge()}>{badge => <span class="light queue-badge row-secondary">{badge()}</span>}</Show>
       <Show when={!isGroup()}><MachineIcon node={props.row.node} /></Show>
       <Show when={props.row.node.kind === "agent"}><PhoneMark id={props.row.node.id} /></Show>
