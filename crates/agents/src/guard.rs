@@ -228,6 +228,17 @@ impl Live {
     }
 }
 
+pub fn inherited_socket(pid: u32) -> Option<PathBuf> {
+    let pid = Pid::from_u32(pid);
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        false,
+        ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
+    );
+    marks::socket(system.process(pid)?.environ())
+}
+
 fn environ_of(system: &System, pid: u32) -> Vec<OsString> {
     system
         .process(Pid::from_u32(pid))

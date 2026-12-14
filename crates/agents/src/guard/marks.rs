@@ -70,11 +70,7 @@ pub fn marker(environ: &[OsString], sockets: &[OsString]) -> Mark {
     if environ.is_empty() {
         return Mark::Hidden;
     }
-    let value = |key: &str| {
-        environ
-            .iter()
-            .find_map(|entry| entry.to_str()?.strip_prefix(key))
-    };
+    let value = |key: &str| value_of(environ, key);
     match (value(MARK), value(SOCKET)) {
         (Some(agent), Some(socket)) if sockets.iter().any(|own| own == OsStr::new(socket)) => {
             Mark::Agent(agent.to_owned())
@@ -82,6 +78,16 @@ pub fn marker(environ: &[OsString], sockets: &[OsString]) -> Mark {
         (Some(_), Some(_)) => Mark::Other,
         _ => Mark::Nobody,
     }
+}
+
+pub fn socket(environ: &[OsString]) -> Option<PathBuf> {
+    value_of(environ, SOCKET).map(PathBuf::from)
+}
+
+fn value_of<'a>(environ: &'a [OsString], key: &str) -> Option<&'a str> {
+    environ
+        .iter()
+        .find_map(|entry| entry.to_str()?.strip_prefix(key))
 }
 
 /// One process of the machine's list, before any marker is read.
