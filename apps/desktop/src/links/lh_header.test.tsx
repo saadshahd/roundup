@@ -232,7 +232,11 @@ it("lh15_the_terminal_icon_on_a_mode_agent_opens_its_terminal", async () => {
 
   connected().rail.select("a1");
   flush();
-  fireEvent.click(await screen.findByRole("button", { name: copy.terminal }));
+  // The header renders its icons again once the Agent's made items arrive; click the settled icon.
+  await waitFor(() => expect(daemon.calls.map(call => call.method)).toContain("agent.made"));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  flush();
+  fireEvent.click(screen.getByRole("button", { name: copy.terminal }));
   await waitFor(() => expect(document.activeElement?.getAttribute("data-terminal")).toBe("shell"));
   expect(daemon.calls.filter(call => call.method === "terminal.open").map(call => z.object({ workstream: z.string() }).parse(call.params).workstream)).toEqual(["a1"]);
   expect(screen.queryByText(/is not/)).toBeNull();

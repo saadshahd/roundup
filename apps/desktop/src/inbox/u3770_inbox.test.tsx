@@ -48,6 +48,7 @@ const NODES: DoorNode[] = [
   agent("d", "done", "finished", { name: "delta", order: 3, status: { kind: "done", label: "finished", since: NOW - 10, finished: "0" } }),
   agent("e", "done", "finished", { name: "epsilon", order: 4, status: { kind: "done", label: "finished", since: NOW, finished: "0" } }),
   agent("f", "needs-you", "asks", { name: "zeta", order: 5, status: { kind: "needs-you", label: "asks", since: NOW + 1, finished: "0" } }),
+  agent("g", "blocked", "waits on alpha", { name: "eta", order: 6, status: { kind: "blocked", label: "waits on alpha", since: NOW + 2, finished: "0" } }),
 ];
 
 const mountInbox = async (nodes: RailNode[] = NODES, reducedMotion = true) => {
