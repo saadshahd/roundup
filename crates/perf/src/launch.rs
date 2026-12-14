@@ -15,6 +15,12 @@ pub(crate) struct Scratch {
     session: std::ffi::OsString,
 }
 
+impl Scratch {
+    pub(crate) fn home(&self) -> &Path {
+        self.home.path()
+    }
+}
+
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::process::Command::new("herdr-core")
