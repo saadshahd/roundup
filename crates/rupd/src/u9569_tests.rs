@@ -183,3 +183,27 @@ async fn scl9784b_a_report_naming_a_pad_is_still_refused() {
         .unwrap_err();
     assert_eq!(said.code, rpc::code::INVALID_PARAMS);
 }
+
+#[tokio::test]
+async fn rs9995a_a_report_is_accepted_while_the_door_has_32_pending() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = fixture(dir.path());
+    for n in 0..32 {
+        call(
+            &daemon,
+            "message.send",
+            json!({"to":"1","kind":"note","body":format!("pending {n}")}),
+        )
+        .await;
+    }
+    let full = refusal(
+        &daemon,
+        "message.send",
+        json!({"to":"1","kind":"note","body":"33"}),
+    )
+    .await;
+    assert!(full.contains("32 pending Messages"), "{full}");
+    let params = serde_json::to_value(report_of(&daemon.project_key, "Plan")).unwrap();
+    let said = refusal(&daemon, "message.report", params).await;
+    assert!(!said.contains("pending Messages"), "{said}");
+}
