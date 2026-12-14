@@ -92,10 +92,16 @@ fn kind_of(nodes: &[RailNode], id: &str) -> Option<Kind> {
 }
 
 /// TS16: finished by Kind, except an `idle` that is only the start-up prompt of a first prompt
-/// still owed.
-fn finished_of(nodes: &[RailNode], id: &str, owing: &HashSet<String>) -> bool {
+/// still owed. B48a, B9990: a `needs-you` Agent still holding the waiter's Message is not finished.
+fn finished_of(
+    nodes: &[RailNode],
+    id: &str,
+    owing: &HashSet<String>,
+    held: &HashSet<String>,
+) -> bool {
     match kind_of(nodes, id) {
         Some(Kind::Idle) => !owing.contains(id),
+        Some(Kind::NeedsYou) => !held.contains(id),
         Some(kind) => messages::wake::finished(kind),
         None => false,
     }
@@ -158,9 +164,10 @@ impl Waker {
             return Err(RpcError::not_found("an Agent that is gone"));
         }
         let owing = self.agents.owing_first_turn()?;
+        let held = self.messages.receivers_holding(&caller.id)?;
         let present: Vec<String> = ids
             .iter()
-            .filter(|id| finished_of(&nodes, id, &owing))
+            .filter(|id| finished_of(&nodes, id, &owing, &held))
             .cloned()
             .collect();
         let wake = self.messages.save_wake(
@@ -209,6 +216,10 @@ impl Waker {
     ) -> Option<Fired> {
         let before = (wake.finished.clone(), wake.seen);
         let owing = self.agents.owing_first_turn().unwrap_or_default();
+        let held = self
+            .messages
+            .receivers_holding(&wake.waiter)
+            .unwrap_or_default();
         for event in events {
             if let Some(seq) = event.seq {
                 wake.seen = wake.seen.max(seq);
@@ -217,6 +228,7 @@ impl Waker {
                 && wake.ids.contains(&status.id)
                 && messages::wake::finished(status.status.kind)
                 && !(status.status.kind == Kind::Idle && owing.contains(&status.id))
+                && !(status.status.kind == Kind::NeedsYou && held.contains(&status.id))
                 && !wake.finished.contains(&status.id)
             {
                 wake.finished.push(status.id.clone());
@@ -224,7 +236,7 @@ impl Waker {
         }
         for id in wake.ids.clone() {
             // B41(c): an Agent that is gone counts as finished, with Kind `done`.
-            let finished = kind_of(nodes, &id).is_none() || finished_of(nodes, &id, &owing);
+            let finished = kind_of(nodes, &id).is_none() || finished_of(nodes, &id, &owing, &held);
             if finished && !wake.finished.contains(&id) {
                 wake.finished.push(id);
             }
@@ -514,7 +526,10 @@ impl Waker {
     async fn live(&self, event: Event) {
         let status = match &event.data {
             EventData::AgentStatus(status) => Some(status),
-            EventData::RailChanged | EventData::RailNodesChanged(_) => None,
+            EventData::RailChanged
+            | EventData::RailNodesChanged(_)
+            | EventData::MessageDelivered(_)
+            | EventData::MessageDropped(_) => None,
             _ => return,
         };
         let mut gate = self.gate.lock().await;
