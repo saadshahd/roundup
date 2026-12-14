@@ -1,4 +1,3 @@
-import { createElement } from "react";
 import { fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { expect } from "vitest";
 import type { Actor } from "@contracts/Actor";
@@ -127,22 +126,30 @@ export const installFakeExcalidraw = (): FakeExcalidraw => {
     sceneUpdates: 0,
   };
 
-  const renderStub = (config: BoardCanvasProps) => {
-    current = config;
-    latest = config.initialData.elements;
-    config.excalidrawAPI({
-      updateScene: scene => {
-        fake.sceneUpdates += 1;
-
-        if (scene.elements) latest = scene.elements;
-      },
-    });
-
-    return createElement("div", { "data-excalidraw-canvas": "true" });
-  };
-
   useBoardCanvas(async () => ({
-    Excalidraw: renderStub,
+    mount: host => {
+      const node = document.createElement("div");
+
+      node.setAttribute("data-excalidraw-canvas", "true");
+      host.append(node);
+
+      return {
+        render: config => {
+          current = config;
+          latest = config.initialData.elements;
+          config.excalidrawAPI({
+            updateScene: scene => {
+              fake.sceneUpdates += 1;
+
+              if (scene.elements) latest = scene.elements;
+            },
+          });
+        },
+        unmount: () => {
+          node.remove();
+        },
+      };
+    },
     convertToExcalidrawElements: skeletons => skeletons.map(skeleton => ({
       id: skeleton.id,
       type: skeleton.type,

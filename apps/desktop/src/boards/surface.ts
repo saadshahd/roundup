@@ -1,6 +1,3 @@
-import { createElement } from "react";
-import type { ComponentType } from "react";
-import { createRoot } from "react-dom/client";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import { appDark, followAppAppearance } from "../settings/preferences";
 import { actorColours, itemToSkeleton } from "./excalidraw";
@@ -19,20 +16,34 @@ export type BoardCanvasProps = {
   excalidrawAPI(api: ExcalidrawHandle): void;
 };
 
+type MountedRoot = {
+  render(props: BoardCanvasProps): void;
+  unmount(): void;
+};
+
 type BoardCanvasApi = {
-  Excalidraw: ComponentType<BoardCanvasProps>;
+  mount(host: HTMLElement): MountedRoot;
   convertToExcalidrawElements(skeletons: ElementSkeleton[], options: { regenerateIds: false }): BoardElement[];
 };
 
 const bundledCanvas = async (): Promise<BoardCanvasApi> => {
-  const [module] = await Promise.all([
+  const [{ createElement }, { createRoot }, module] = await Promise.all([
+    import("react"),
+    import("react-dom/client"),
     import("@excalidraw/excalidraw"),
     import("@excalidraw/excalidraw/index.css"),
   ]);
 
   return {
-    // SAFETY: BoardCanvasProps is a strict subset of Excalidraw's props and callback signatures.
-    Excalidraw: props => createElement(module.Excalidraw, props as never),
+    mount: host => {
+      const root = createRoot(host);
+
+      return {
+        // SAFETY: BoardCanvasProps is a strict subset of Excalidraw's props and callback signatures.
+        render: props => root.render(createElement(module.Excalidraw, props as never)),
+        unmount: () => root.unmount(),
+      };
+    },
     // SAFETY: ElementSkeleton matches Excalidraw's skeleton input and returns BoardElement records with ids and versions.
     convertToExcalidrawElements: (skeletons, options) => module.convertToExcalidrawElements(skeletons as never, options) as never,
   };
@@ -74,7 +85,7 @@ const UI_OPTIONS = {
 
 export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
   let disposed = false;
-  let root: ReturnType<typeof createRoot> | undefined;
+  let root: MountedRoot | undefined;
   let stopAppearance: (() => void) | undefined;
   let apiHandle: ExcalidrawHandle | undefined;
   let canvasApi: BoardCanvasApi | undefined;
@@ -109,7 +120,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
     const initial = toElements(api, latestItems);
 
     currentElements = initial;
-    root.render(createElement(api.Excalidraw, {
+    root.render({
       initialData: { elements: initial, scrollToContent: false },
       theme: appDark() ? "dark" : "light",
       UIOptions: UI_OPTIONS,
@@ -134,7 +145,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
         currentElements = elements;
         options.onElements(elements);
       },
-    }));
+    });
   };
 
   void loadCanvas()
@@ -142,7 +153,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
       if (disposed) return;
 
       canvasApi = api;
-      root = createRoot(options.host);
+      root = api.mount(options.host);
       renderCanvas(api);
       stopAppearance = followAppAppearance(() => {
         if (canvasApi && !disposed) {
