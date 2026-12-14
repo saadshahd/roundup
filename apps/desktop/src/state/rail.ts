@@ -85,6 +85,7 @@ export type RailState = {
   terminals(): readonly TerminalInfo[];
   /** How Terminal `id` ended, or `null` while it runs or when it is unknown. */
   terminalExit(id: string): ExitState | null;
+  exitedIds(): ReadonlySet<string>;
   /** U6000a: show row `id` as `starting` until the returned call lifts the pending change. */
   launch(id: string): () => void;
   /** U6000a: true while a launch holds row `id` at `starting`; a pending `rail.startDoor` is one. */
@@ -351,6 +352,8 @@ const deliveryActions = (app: AppSeam) => ({
   continueHere: (id: string) => failureOf(app.rpc("agent.continueHere", { id })),
   retryDelivery: (id: string) => failureOf(app.rpc("message.retryDelivery", { id })),
 });
+
+const exitState = (code: number | null): ExitState => code === null ? { kind: "signal" } : { kind: "code", code };
 
 export const createRailState = (app: AppSeam, events: Events, storage?: RailStorage, dismissals?: DismissalStorage, resumptions?: ResumptionStorage): RailState => {
   const [model, setModel] = createStore<{ tree: RailNode[]; exited: Record<string, number | null> }>({ tree: [], exited: {} });
@@ -688,13 +691,8 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     resumedAt: id => resumed[id]?.since,
     commandFailure,
     terminals,
-    terminalExit: (id) => {
-      if (!(id in model.exited)) return null;
-
-      const code = model.exited[id] ?? null;
-
-      return code === null ? { kind: "signal" } : { kind: "code", code };
-    },
+    exitedIds: () => new Set(Object.keys(model.exited)),
+    terminalExit: (id) => id in model.exited ? exitState(model.exited[id] ?? null) : null,
     launch: id => show({ kind: "launch", id }),
     launching: id => pending().some(each => each.kind === "launch" && each.id === id),
     doorPending: (id) => doors[id]?.pending ?? false,
@@ -759,11 +757,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
 
       if (!isDoor(node) || node.terminal_id === null) return { kind: "unknown" };
 
-      if (!(node.terminal_id in model.exited)) return null;
-
-      const code = model.exited[node.terminal_id] ?? null;
-
-      return code === null ? { kind: "signal" } : { kind: "code", code };
+      return node.terminal_id in model.exited ? exitState(model.exited[node.terminal_id] ?? null) : null;
     },
     pendingOf: (id) => unconfirmed[id] ?? null,
     placeOf: (id) => placeOf(model.tree, id),

@@ -136,6 +136,7 @@ export const copy = {
   openAFolder: "Open Project",
   error: word.error,
   needsYou: "Needs you",
+  collapse: "Collapse",
   needYou: (count: number) => `${count} ${count === 1 ? "needs" : "need"} you`,
   needsYouGlyph: "Needs-you",
   blocked: "Blocked",

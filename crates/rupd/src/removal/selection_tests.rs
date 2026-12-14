@@ -139,6 +139,7 @@ async fn u5690d_overlapping_selection_removes_each_identity_once() {
             label: String::new(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         },
     );
     let result = call(
@@ -242,6 +243,7 @@ async fn u5690d_selection_removal_preserves_unselected_work() {
             label: String::new(),
             since: 0,
             finished: "1".into(),
+            waiting: None,
         },
     );
     daemon.agents.set_status_for_test(
@@ -251,6 +253,7 @@ async fn u5690d_selection_removal_preserves_unselected_work() {
             label: String::new(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         },
     );
     let mut terminals = Vec::new();

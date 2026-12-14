@@ -1,6 +1,8 @@
 import { copy as appCopy } from "./copy";
 import type { Emulator } from "./emulator";
+import { clearBacklog } from "./chunks";
 import type { Stream } from "./stream";
+import type { IndexMap } from "./handles";
 
 type Releasable = {
   incarnation: string | undefined;
@@ -14,7 +16,7 @@ type Releasable = {
 export const HIDDEN_RELEASE_MS = 300_000;
 
 /** Keeps a Terminal's screen for its next show, and lets go of its output subscription. */
-export const createRelease = ({ shownTo, exited, disposed, holders, reconcile, forgetView }: { shownTo: Map<string, number>; exited: (id: string) => boolean; disposed: () => boolean; holders: Map<string, Releasable & { releaseTimer: ReturnType<typeof setTimeout> | null; stopClipboard: (() => void) | null; stopWatching: (() => void) | null }>; reconcile: () => void; forgetView?: (id: string) => void }) => {
+export const createRelease = ({ shownTo, exited, disposed, holders, reconcile, forgetView }: { shownTo: IndexMap<number>; exited: (id: string) => boolean; disposed: () => boolean; holders: IndexMap<Releasable & { releaseTimer: ReturnType<typeof setTimeout> | null; stopClipboard: (() => void) | null; stopWatching: (() => void) | null }>; reconcile: () => void; forgetView?: (id: string) => void }) => {
   const release = async (id: string, holder: Releasable): Promise<void> => {
     const stream = holder.stream;
 
@@ -27,7 +29,7 @@ export const createRelease = ({ shownTo, exited, disposed, holders, reconcile, f
     const phase = stream.phase;
 
     stream.phase = { kind: "released" };
-    stream.queue = [];
+    clearBacklog(stream);
     holder.stream = null;
 
     try {

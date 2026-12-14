@@ -93,6 +93,7 @@ fn ay3_the_terminal_program_status_never_moves_a_hooked_agent() {
         label: "idle".into(),
         since: 0,
         finished: "0".into(),
+        waiting: None,
     };
     assert!(
         adapter
@@ -386,7 +387,13 @@ fn ay2_the_hooks_run_rup_signal_with_the_attempt_and_answer_json() {
     let events = hooks["roundup"].as_object().unwrap();
     assert_eq!(
         events.keys().collect::<Vec<_>>(),
-        ["SessionStart", "PreInvocation", "Stop", "PreToolUse"]
+        [
+            "SessionStart",
+            "PreInvocation",
+            "Stop",
+            "PreToolUse",
+            "PostToolUse"
+        ]
     );
     let command = events["Stop"][0]["command"].as_str().unwrap();
     assert_eq!(
@@ -612,6 +619,7 @@ pub(super) fn osc_observation(raw: &str) -> Observation {
             label,
             since: 1,
             finished: "0".into(),
+            waiting: None,
         },
         blocked,
     }
@@ -727,6 +735,7 @@ fn ay7_routine_work_startup_auth_flash_and_unreadable_labels_never_raise_needs_y
             label: bad.into(),
             since: 1,
             finished: "0".into(),
+            waiting: None,
         };
         assert!(
             adapter

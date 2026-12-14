@@ -294,11 +294,16 @@ pub struct Terminals {
     shared: Arc<Shared>,
     integration_dir: std::path::PathBuf,
     next: AtomicU64,
+    shares_core: std::sync::atomic::AtomicBool,
     input_writer: Option<Arc<InputWriter>>,
     exit_hold: Option<Arc<ExitHold>>,
 }
 
 impl Terminals {
+    pub fn launch_own_programs(&self) {
+        self.shares_core.store(true, Ordering::Relaxed);
+    }
+
     pub fn open(dir: &Path, bus: Bus) -> Result<Self, OpenError> {
         Self::open_with(dir, bus, &[])
     }
@@ -332,6 +337,7 @@ impl Terminals {
             }),
             integration_dir: dir.join("shell-integration"),
             next: AtomicU64::new(1),
+            shares_core: std::sync::atomic::AtomicBool::new(false),
             input_writer: None,
             exit_hold: None,
         })

@@ -432,6 +432,7 @@ fn rc8901h_an_event_costs_the_same_at_100x_the_store() {
                     label: "working".into(),
                     since: 2,
                     finished: "0".into(),
+                    waiting: None,
                 },
             })),
         ),

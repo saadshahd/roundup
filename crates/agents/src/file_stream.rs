@@ -222,8 +222,19 @@ impl Inner {
         table.active = wanted;
     }
 
-    /// Runs the planned backend calls in plan order, never under `table`.
+    /// Runs the planned backend calls in plan order, never under `table`; a slow watch (R5220) leaves an async worker's tasks to another thread.
     fn apply(&self) {
+        let on_worker = tokio::runtime::Handle::try_current().is_ok_and(|handle| {
+            handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread
+        });
+        if on_worker {
+            tokio::task::block_in_place(|| self.apply_planned());
+        } else {
+            self.apply_planned();
+        }
+    }
+
+    fn apply_planned(&self) {
         let _turn = self.applying.lock().unwrap_or_else(|e| e.into_inner());
         loop {
             let ops =
@@ -527,6 +538,7 @@ mod tests {
         watched: Mutex<Vec<PathBuf>>,
         /// A folder the OS makes while it arms the next watch, as a writer does in that gap.
         makes: Mutex<Option<PathBuf>>,
+        slow: Mutex<Option<std::sync::mpsc::Receiver<()>>>,
     }
 
     struct Seam(Arc<Fake>);
@@ -542,6 +554,9 @@ mod tests {
             self.0.watched.lock().unwrap().push(path.to_owned());
             if let Some(folder) = self.0.makes.lock().unwrap().take() {
                 std::fs::create_dir_all(folder).unwrap();
+            }
+            if let Some(slow) = self.0.slow.lock().unwrap().take() {
+                let _ = slow.recv_timeout(std::time::Duration::from_secs(5));
             }
             Ok(())
         }
@@ -581,6 +596,36 @@ mod tests {
                 .push((change.path.clone(), change.rescan));
         });
         (handle, seen)
+    }
+
+    #[test]
+    fn r5220_a_slow_watch_leaves_the_async_workers_running_other_tasks() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let (fake, stream) = stream(false, None);
+        let (release, slow) = std::sync::mpsc::channel();
+        *fake.slow.lock().unwrap() = Some(slow);
+        let stream = Arc::new(stream);
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let started = std::time::Instant::now();
+        runtime.block_on(async move {
+            let watching = tokio::spawn(async move {
+                let _handle = stream.register(&root, Scope::Tree, |_| {});
+            });
+            tokio::task::yield_now().await;
+            let other = tokio::spawn(async move { release.send(()).unwrap() });
+            other.await.unwrap();
+            watching.await.unwrap();
+        });
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(4),
+            "another task waited {:?} on the watch",
+            started.elapsed()
+        );
     }
 
     #[test]

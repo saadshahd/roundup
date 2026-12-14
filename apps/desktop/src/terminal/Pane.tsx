@@ -38,6 +38,7 @@ import "./styles.css";
 import { doorTerminalId } from "../state/doorNode";
 import { centreState } from "./centreState";
 import { StoppedBar } from "./StoppedBar";
+import { WaitingCard } from "./WaitingCard";
 
 type PaneNotice = { kind: "notice" | "command" | "terminal"; message: string; notice?: boolean; recovery: Recovery };
 
@@ -314,7 +315,7 @@ export const Pane = (props: { notice?: string | null; retryNotice?: (() => void)
         }}
       >
         <div class="pane-screen" {...centreState(connected, selected())} ref={element => { setScreen(element); resizeObserver?.observe(element); }} />
-        <div class="pane-over">{props.over}</div><ReadOnlyMark selected={selected()} terminal={terminalId()} />{props.header}<PlayMarksHost connected={connected} selected={selected} screens={screens} screen={screen} /><StoppedBar selected={selected} />
+        <div class="pane-over">{props.over}</div><ReadOnlyMark selected={selected()} terminal={terminalId()} />{props.header}<PlayMarksHost connected={connected} selected={selected} screens={screens} screen={screen} /><StoppedBar selected={selected} /><WaitingCard selected={selected()} />
         <Show when={selected()?.kind === "agent" && !hidesEmptyOutput(selected()!, preparing()) && terminalId() === null && (notice() === null || notice()?.kind === "command")}>
           <EmptyState {...emptyOutput(selected()!)} />
         </Show>

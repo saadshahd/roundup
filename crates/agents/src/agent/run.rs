@@ -591,6 +591,8 @@ impl Run {
                 EndedBy::Guard if end.cause.is_none() => "ended by the memory guard",
                 EndedBy::Guard => "ended by roundup",
                 EndedBy::Idle => "ended by idleness",
+                EndedBy::AppQuit => "ended by an App quit",
+                EndedBy::DaemonRestart => "ended by a Daemon restart",
                 EndedBy::AgentExit | EndedBy::HostDied => "not sent by roundup",
             };
             let label = format!("exited by signal: {by}");
@@ -866,6 +868,7 @@ mod b56_tests {
             label: "idle".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }
     }
 

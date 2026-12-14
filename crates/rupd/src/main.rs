@@ -171,6 +171,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     if !attached {
         return rupd::serve(listener, daemon, watchers).await;
     }
+    let mut by = contracts::agent::EndedBy::AppQuit;
     let ended = async {
         if notify_bound {
             // STARTUP.md: a bounded nonblocking write, never a log or proof of readiness.
@@ -189,14 +190,17 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         let stdin_closed =
             tokio::task::spawn_blocking(|| io::copy(&mut io::stdin().lock(), &mut io::sink()));
         tokio::select! {
-            served = rupd::serve(listener, Arc::clone(&daemon), watchers) => served,
+            served = rupd::serve(listener, Arc::clone(&daemon), watchers) => {
+                by = contracts::agent::EndedBy::DaemonRestart;
+                served
+            }
             closed = stdin_closed => closed.map_err(io::Error::other)?.map(drop),
         }
     }
     .await;
     // An App that crashed has closed stderr too; a failed log write must not skip the stop.
     let _ = writeln!(io::stderr(), "rupd: stopping");
-    let stopped = daemon.stop_terminals().await.map_err(io::Error::other);
+    let stopped = daemon.stop_terminals_by(by).await.map_err(io::Error::other);
     ended.and(stopped)
 }
 

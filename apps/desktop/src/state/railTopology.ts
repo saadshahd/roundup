@@ -1,16 +1,34 @@
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { RailSection } from "./railStorage";
 
+const parentsOf = (nodes: readonly RailNode[], index: ReadonlyMap<string, number>): number[] => {
+  const parent = Array<number>(nodes.length);
+
+  for (let at = 0; at < nodes.length; at += 1) {
+    const id = nodes[at]!.parent;
+
+    parent[at] = id === null ? -1 : index.get(id) ?? -1;
+  }
+
+  return parent;
+};
+
 /** U5645: one revision's dense indices. Slot 0 holds roots; slot i + 1 holds node i's children.
  * The old 400-node layout read parent 160,400 times before section ancestry searches.
  * Source records stay intact; only structural fields are read while building this index. */
 export const railTopology = (source: readonly RailNode[]) => {
   const nodes = [...source];
-  const index = new Map(nodes.map((node, at) => [node.id, at]));
-  const parents = nodes.map(node => node.parent);
-  const parent = parents.map(id => id === null ? -1 : index.get(id) ?? -1);
-  const order = nodes.map(node => node.order);
-  const children = nodes.map((_, at) => at).sort((a, b) => parent[a]! - parent[b]! || order[a]! - order[b]!);
+  const index = new Map<string, number>();
+
+  for (let at = 0; at < nodes.length; at += 1) index.set(nodes[at]!.id, at);
+
+  const parent = parentsOf(nodes, index);
+  const children = Array<number>(nodes.length);
+
+  for (let at = 0; at < nodes.length; at += 1) children[at] = at;
+
+  children.sort((a, b) => parent[a]! - parent[b]! || nodes[a]!.order - nodes[b]!.order);
+
   const starts = Array<number>(nodes.length + 2).fill(0);
 
   for (const at of children) starts[parent[at]! + 2]! += 1;
@@ -91,7 +109,12 @@ export const descendantsOf = (source: RailSource, id: string): RailNode[] => {
   const result: RailNode[] = [];
 
   const visit = (at: number) => {
-    for (const child of childrenOf(tree, at)) { result.push(tree.nodes[child]!); visit(child); }
+    for (let child = tree.starts[at + 1]!; child < tree.starts[at + 2]!; child += 1) {
+      const node = tree.children[child]!;
+
+      result.push(tree.nodes[node]!);
+      visit(node);
+    }
   };
 
   const at = tree.index.get(id);

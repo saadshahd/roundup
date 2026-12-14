@@ -62,6 +62,11 @@ pub async fn serve(
     {
         // MC26: the Machines' bridges relay into the socket this Daemon serves.
         daemon.start_bridges(socket);
+        tokio::spawn(keep_bound(
+            socket.to_path_buf(),
+            Arc::clone(&daemon),
+            SOCKET_CHECK,
+        ));
     }
     tokio::select! {
         accepted = accept(listener, daemon) => accepted,
@@ -69,6 +74,28 @@ pub async fn serve(
             Ok(()) => "a watcher ended while the Daemon served".to_owned(),
             Err(err) => format!("a watcher failed: {err}"),
         })),
+    }
+}
+
+pub const SOCKET_CHECK: std::time::Duration = std::time::Duration::from_secs(5);
+
+pub async fn keep_bound(path: std::path::PathBuf, daemon: Arc<Daemon>, every: std::time::Duration) {
+    let mut tick = tokio::time::interval(every);
+    loop {
+        tick.tick().await;
+        if path.exists() {
+            continue;
+        }
+        match UnixListener::bind(&path) {
+            Ok(listener) => {
+                log::warn!(
+                    "rupd: socket file {} was removed; bound again",
+                    path.display()
+                );
+                tokio::spawn(accept(listener, Arc::clone(&daemon)));
+            }
+            Err(err) => log::warn!("rupd: cannot bind {} again: {err}", path.display()),
+        }
     }
 }
 

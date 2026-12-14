@@ -2143,10 +2143,13 @@ version = "0.0.0"
 dependencies = [
  "allocation-counter",
  "base64 0.23.1",
+ "bytes",
  "herdr",
  "semver",
  "serde",
  "serde_json",
+ "slab",
+ "smallvec",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

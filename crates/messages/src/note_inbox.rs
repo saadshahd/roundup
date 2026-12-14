@@ -131,18 +131,16 @@ fn load_typed_queue(
     ) || store.require_generation(agent, at).is_err()
     {
         if reserved {
-            let ids: Vec<u32> = store.list_pending_to(agent)?.iter().map(|m| m.id).collect();
-            failure::hold(inner, &ids, Some(failure::RESTART_RESERVED));
+            for m in store.list_pending_to(agent)? {
+                failure::hold(inner, &[m.id], Some(failure::RESTART_RESERVED));
+            }
         }
         return Ok(Vec::new());
     }
     let upto = (at.0, at.1.saturating_add(i64::from(pick == Pick::Fresh)));
     let typing = lock(&inner.typing);
-    let pending: Vec<Message> = store
-        .pending_queue(agent, upto)?
-        .into_iter()
-        .filter(|m| !typing.contains(&m.id))
-        .collect();
+    let mut pending = store.pending_queue(agent, upto)?;
+    pending.retain(|m| !typing.contains(&m.id));
     drop(typing);
     let batch_ids = idle_batch(&pending);
     let mut keep = Vec::new();
@@ -186,7 +184,7 @@ async fn render_typed_batch(
     };
     let mut empty_ids = Vec::new();
     let mut typed_ids = Vec::new();
-    let mut parts = Vec::new();
+    let mut text_out = String::new();
     for (note, text) in notes.iter().zip(pushes::bodies_of(notes, &payloads)) {
         if text.is_empty() {
             empty_ids.push(note.id);
@@ -207,10 +205,15 @@ async fn render_typed_batch(
         } else {
             format!("[from {from}]")
         };
-        parts.push(format!("{header}\n{text}"));
+        if !text_out.is_empty() {
+            text_out.push_str("\n\n");
+        }
+        text_out.push_str(&header);
+        text_out.push('\n');
+        text_out.push_str(&text);
         typed_ids.push(note.id);
     }
-    Ok(Some((empty_ids, typed_ids, parts.join("\n\n"))))
+    Ok(Some((empty_ids, typed_ids, text_out)))
 }
 
 pub(crate) async fn deliver_typed(
@@ -227,33 +230,28 @@ pub(crate) async fn deliver_typed(
     let Some((empty_ids, typed_ids, text)) = render_typed_batch(inner, &notes).await? else {
         return Ok(());
     };
-    let ids: Vec<u32> = notes.iter().map(|m| m.id).collect();
     let _typing = {
         let mut store = lock(&inner.store);
-        let bounds = ids
-            .iter()
-            .map(|id| store.bound(*id))
-            .collect::<Result<Vec<_>, _>>()?;
-        if crate::plan::is_stale(
-            at,
-            pick,
-            store.require_generation(agent, at).is_ok(),
-            &bounds,
-        ) {
+        let mut stale = store.require_generation(agent, at).is_err();
+        for note in &notes {
+            let bound = store.bound(note.id)?;
+            stale |= crate::plan::is_stale(at, pick, true, &[bound]);
+        }
+        if stale {
             return Ok(());
         }
         {
             let mut typing = lock(&inner.typing);
-            if ids.iter().any(|id| typing.contains(id)) {
+            if notes.iter().any(|m| typing.contains(&m.id)) {
                 return Ok(());
             }
-            typing.extend(ids.iter().copied());
+            typing.extend(notes.iter().map(|m| m.id));
         }
         let guard = TypedGuard {
             set: &inner.typing,
-            ids: ids.clone(),
+            ids: notes.iter().map(|m| m.id).collect(),
         };
-        if store.record_flight_all(&ids)?.is_none() {
+        if store.record_flight_all(&guard.ids)?.is_none() {
             return Ok(());
         }
         guard
@@ -378,6 +376,7 @@ mod ay9_tests {
             label: "idle".into(),
             since: 100_000,
             finished: "1".into(),
+            waiting: None,
         });
         lock(&rail.nodes)[0].door_mut().unwrap().status_revision =
             Some(contracts::agent::Ordinal::parse("2").unwrap());
@@ -398,6 +397,7 @@ mod ay9_tests {
             label: "stopped".into(),
             since: 100_001,
             finished: "1".into(),
+            waiting: None,
         });
         let err = messages
             .send(

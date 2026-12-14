@@ -5,6 +5,7 @@
 static ALLOCATOR: &stats_alloc::StatsAlloc<std::alloc::System> = &stats_alloc::INSTRUMENTED_SYSTEM;
 
 mod brief;
+mod brought;
 mod error;
 #[doc(hidden)]
 pub mod schema;
@@ -135,7 +136,9 @@ pub enum Observation {
     /// Roundup stopped the Agent's program on purpose.
     Stopped,
     /// The Agent's program ended. `None` when it was killed by a signal.
-    Exit { code: Option<i32> },
+    Exit {
+        code: Option<i32>,
+    },
     /// PS9.2, AY7: the Status its Terminal's program reports (PS7) and the winning record's
     /// `BlockedKind` when `state=blocked`.
     Program {
@@ -161,6 +164,8 @@ pub enum Observation {
     Silent,
     /// TS1: roundup wrote an Interrupt, so the next idle title ends the turn that has no Stop.
     Interrupted,
+    Order(Option<String>),
+    Declared(contracts::Weight),
     /// A7180b: the model read the Stop of `turn` that began at `started` and found it asks
     /// `question`.
     Judged {
@@ -526,6 +531,7 @@ mod rail_view;
 mod registration;
 mod removal;
 mod resume_wait;
+mod run_view_reads;
 pub use resume_wait::RESUME_BODY;
 mod branch_worktree;
 mod context_fit;

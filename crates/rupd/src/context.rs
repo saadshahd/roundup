@@ -253,6 +253,7 @@ mod tests {
             label: "x".into(),
             since: 1,
             finished: "0".into(),
+            waiting: None,
         })
     }
 

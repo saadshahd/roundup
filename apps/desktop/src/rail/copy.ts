@@ -21,12 +21,16 @@ const adoptRefusals = new Map([
 
 const prKind = (draft: boolean) => draft ? "draft" : "open";
 
+const doorCrashed = "It crashed.";
+
 const doorStopReasons = new Map(Object.entries({
   "exited by signal: stopped by you": "You stopped it.",
   "exited by signal: ended by the memory guard": "The memory guard ended it: this Mac was low on memory.",
   "exited by signal: ended by roundup": "Roundup ended it.",
   "exited by signal: ended by idleness": "It sat idle for ten minutes.",
-  "exited by signal: not sent by roundup": "Something outside roundup ended it.",
+  "exited by signal: ended by an App quit": "The App quit and ended it.",
+  "exited by signal: ended by a Daemon restart": "The Daemon restarted and ended it.",
+  "exited by signal: not sent by roundup": doorCrashed,
 }));
 
 export const copy = {
@@ -123,7 +127,7 @@ export const copy = {
   askingTheDoor: "Asking…",
   addWorkstreamWord: sharedCopy.addWorkstreamWord,
   name: sharedCopy.name,
-  collapse: "Collapse",
+  collapse: sharedCopy.collapse,
   railStrip: sharedCopy.workstreams,
   /** U6228: a strip mark's name: the Workstream, its state, and what needs the user. */
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [sharedCopy.unreadResult] : [])].join(", "),
@@ -144,6 +148,7 @@ export const copy = {
   doorStopped: sharedCopy.doorStopped,
   doorStoppedWithExit: sharedCopy.doorStoppedWithExit,
   doorStoppedBecause: sharedCopy.doorStoppedBecause,
+  doorCrashed,
   doorStopReason: (by: string): string | null => doorStopReasons.get(by) ?? null,
   doorStartResumes: sharedCopy.doorStartResumes,
   doorStartFresh: sharedCopy.doorStartFresh,

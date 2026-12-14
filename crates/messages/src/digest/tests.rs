@@ -7,6 +7,7 @@ pub(super) fn status(kind: Kind, label: &str) -> Status {
         label: label.into(),
         since: 0,
         finished: "0".into(),
+        waiting: None,
     }
 }
 

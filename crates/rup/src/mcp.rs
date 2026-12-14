@@ -106,8 +106,8 @@ impl Offered {
 /// The Daemon cannot be spoken to; the call fails with a tool error and the next call connects afresh (M5179).
 #[derive(Debug)]
 enum Gone {
-    /// Nothing was sent.
-    Unreachable(String),
+    /// Nothing was sent; the second field is the next step's line, when the cause is known.
+    Unreachable(String, Option<&'static str>),
     /// MC22: on a machine with no bridge up.
     Away,
 }
@@ -115,7 +115,7 @@ enum Gone {
 impl std::fmt::Display for Gone {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Gone::Unreachable(why) => f.write_str(why),
+            Gone::Unreachable(why, _) => f.write_str(why),
             Gone::Away => f.write_str(machine::AWAY),
         }
     }
@@ -688,23 +688,34 @@ impl Shim {
         }
         let socket = self.socket.display();
         let handshake = async {
-            let client = rpc::Client::connect(&self.socket)
-                .await
-                .map_err(|err| Gone::Unreachable(format!("no Daemon at {socket}: {err}")))?;
+            let client = rpc::Client::connect(&self.socket).await.map_err(|err| {
+                let cause = if self.socket.exists() {
+                    "Daemon not answering"
+                } else {
+                    "socket file missing"
+                };
+                Gone::Unreachable(format!("no Daemon at {socket}: {err}"), Some(cause))
+            })?;
             crate::machine::identify(&client, &self.actor)
                 .await
                 .map_err(|err| {
-                    Gone::Unreachable(format!("the Daemon at {socket} refused identify: {err}"))
+                    Gone::Unreachable(
+                        format!("the Daemon at {socket} refused identify: {err}"),
+                        None,
+                    )
                 })?;
             Ok(client)
         };
         tokio::time::timeout(CALL_TIMEOUT, handshake)
             .await
             .map_err(|_| {
-                Gone::Unreachable(format!(
-                    "no answer from the Daemon at {socket} within {}s",
-                    CALL_TIMEOUT.as_secs()
-                ))
+                Gone::Unreachable(
+                    format!(
+                        "no answer from the Daemon at {socket} within {}s",
+                        CALL_TIMEOUT.as_secs()
+                    ),
+                    None,
+                )
             })?
     }
 
@@ -852,8 +863,9 @@ impl ServerHandler for Shim {
             Err(gone) => {
                 // MC22: the away answer is exactly `{"error":"away"}`.
                 let body = match gone {
-                    Gone::Unreachable(_) => {
-                        format!("{}: {gone}; the call was not sent", request.name)
+                    Gone::Unreachable(_, cause) => {
+                        let line = cause.map_or(String::new(), |cause| format!("\n{cause}"));
+                        format!("{}: {gone}; the call was not sent{line}", request.name)
                     }
                     Gone::Away => gone.to_string(),
                 };

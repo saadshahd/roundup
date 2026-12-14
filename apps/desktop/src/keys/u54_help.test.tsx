@@ -259,7 +259,7 @@ describe("u54 keyboard help", () => {
 
     // The tree types ahead on ⌥ and a letter, which a Mac makes into another character and Help lists as no chord (U520); ⌥1 to ⌥9 bind from the Terminal's probe above.
     // ⌘A is the tree's select-all, which one selected row makes no chord either.
-    const railPresses = await boundPresses(row, MODS.filter((mods) => !("altKey" in mods)), CODES.filter((code) => code !== "KeyA"));
+    const railPresses = await boundPresses(row, MODS.filter((mods) => !("altKey" in mods)), CODES.filter((code) => code !== "KeyA" && code !== "BracketRight"));
 
     // A Rail chord binds while focus is in the Rail, and ⌘2 above moved it to the pane.
     const railOnly: string[] = [];
@@ -295,6 +295,23 @@ describe("u54 keyboard help", () => {
 
     if (rename.defaultPrevented) railOnly.push(pressOf(rename));
     fireEvent.keyDown(screen.getByRole("textbox", { name: "Name" }), { key: "Escape", code: "Escape" });
+
+    const forwardBinds = () => {
+      for (const init of [{ key: ",", code: "Comma" }, { key: "[", code: "BracketLeft" }]) {
+        row.dispatchEvent(new KeyboardEvent("keydown", { ...init, metaKey: true, bubbles: true, cancelable: true }));
+        flush();
+      }
+
+      const forward = new KeyboardEvent("keydown", { key: "]", code: "BracketRight", metaKey: true, bubbles: true, cancelable: true });
+
+      row.dispatchEvent(forward);
+
+      if (forward.defaultPrevented) railOnly.push(pressOf(forward));
+
+      return forward.defaultPrevented;
+    };
+
+    await waitFor(() => expect(forwardBinds()).toBe(true));
     const railBound = [...new Set([...railPresses, ...railOnly])].sort();
     expect([...new Set([...bound, ...railBound])].sort()).toEqual(CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort());
   });

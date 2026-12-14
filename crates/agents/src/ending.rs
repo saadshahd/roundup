@@ -11,13 +11,39 @@ pub(super) struct State {
 static FOLDER_TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 impl Agents {
+    pub fn note_shutdown(
+        &self,
+        by: contracts::agent::EndedBy,
+    ) -> std::collections::HashSet<String> {
+        let mut waiting = std::collections::HashSet::new();
+        for agent in self.shared.runs().values_mut() {
+            let Slot::Running(run) = &mut agent.slot else {
+                continue;
+            };
+            let kind = run.view().status.as_ref().map(|s| s.kind);
+            if matches!(kind, Some(Kind::NeedsYou | Kind::Idle)) {
+                waiting.insert(run.terminal_id().to_owned());
+            } else {
+                run.note_end(by, None);
+            }
+        }
+        waiting
+    }
+
     /// Daemon shutdown: end every running Agent's Claude Code through its own exit, concurrently,
     /// and return once each has exited or `CLEAN_EXIT_BOUND` has passed. What is left running is
     /// the caller's to kill.
-    pub async fn exit_running(&self) -> Result<(), RpcError> {
+    pub async fn exit_running(
+        &self,
+        spare: &std::collections::HashSet<String>,
+    ) -> Result<(), RpcError> {
         let nodes = self.shared.rail().tree()?;
         let mut exits = tokio::task::JoinSet::new();
-        for terminal_id in nodes.into_iter().filter_map(|node| node.terminal_id()) {
+        for terminal_id in nodes
+            .into_iter()
+            .filter_map(|node| node.terminal_id())
+            .filter(|id| !spare.contains(id))
+        {
             let terminals = Arc::clone(&self.shared.terminals);
             exits.spawn(async move {
                 if let Ok(mut exit) = terminals.subscribe(&terminal_id) {

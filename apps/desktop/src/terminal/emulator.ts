@@ -28,7 +28,7 @@ import { ClipboardAddon } from "@xterm/addon-clipboard";
 import { LigaturesAddon } from "@xterm/addon-ligatures";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import type { IMarker, ITerminalOptions } from "@xterm/xterm";
+import type { IBufferCell, IMarker, ITerminalOptions } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 
 export type Size = { cols: number; rows: number };
@@ -320,9 +320,47 @@ const drawNow = (terminal: Terminal, resume = false): void => {
   service?.refreshRows(0, terminal.rows - 1, true);
 };
 
+const hasContent = (terminal: Terminal, cell: IBufferCell): boolean => {
+  const buffer = terminal.buffer.active;
+
+  for (let row = 0; row < terminal.rows; row++) {
+    const line = buffer.getLine(row);
+
+    if (line) for (let column = 0; column < line.length; column++) if (line.getCell(column, cell)?.getChars()) return true;
+  }
+
+  return false;
+};
+
+const createFitMemo = () => {
+  const kept: unknown[] = [];
+  const next: unknown[] = [];
+
+  return {
+    stale: (terminal: Terminal, dpr: number, webgl: boolean): boolean => {
+      const { fontSize, fontFamily, fontWeight, lineHeight, letterSpacing } = terminal.options;
+
+      next[0] = dpr;
+      next[1] = fontSize;
+      next[2] = fontFamily;
+      next[3] = fontWeight;
+      next[4] = lineHeight;
+      next[5] = letterSpacing;
+      next[6] = webgl;
+
+      return next.some((value, at) => kept[at] !== value);
+    },
+    keep: (): void => {
+      next.forEach((value, at) => { kept[at] = value; });
+    },
+  };
+};
+
 /** U7211a: calls `listener` after each drawn frame that changed the view's row grid. */
 const reportRows = (terminal: Terminal, listener: (rows: ViewRows) => void): void => {
-  let last = "";
+  let lastHeight = 0;
+  let lastCount = -1;
+  let lastCursor: number | null = null;
 
   terminal.onRender(() => {
     const buffer = terminal.buffer.active;
@@ -330,11 +368,12 @@ const reportRows = (terminal: Terminal, listener: (rows: ViewRows) => void): voi
     const height = (terminal as RenderRows)._core._renderService?.dimensions.css.cell.height ?? 0;
     const cursor = buffer.baseY + buffer.cursorY - buffer.viewportY;
     const rows: ViewRows = { height, count: terminal.rows, cursor: cursor >= 0 && cursor < terminal.rows ? cursor : null };
-    const key = [rows.height, rows.count, rows.cursor].join("|");
 
-    if (height === 0 || key === last) return;
+    if (height === 0 || (height === lastHeight && rows.count === lastCount && rows.cursor === lastCursor)) return;
 
-    last = key;
+    lastHeight = height;
+    lastCount = rows.count;
+    lastCursor = rows.cursor;
     listener(rows);
   });
 };
@@ -510,7 +549,9 @@ export const createXtermEmulators = (
     };
 
     // U6283a: only a size, font, pixel-ratio or renderer change moves the fit; a scroll or a redraw of the same cells cannot.
-    let fitKey = "";
+    const fit = createFitMemo();
+    const rowCell = terminal.buffer.active.getNullCell();
+
     terminal.onRender(() => {
       syncViewport(terminal);
       const buffer = terminal.buffer.active;
@@ -518,13 +559,10 @@ export const createXtermEmulators = (
 
       flag("data-scrollback", scrollback);
       // With scrollback the Terminal has content; the row scan runs only while the buffer is one screen.
-      flag("data-terminal-content", scrollback || Array.from({ length: terminal.rows }, (_, row) => buffer.getLine(row)?.translateToString(true)).some(Boolean));
+      flag("data-terminal-content", scrollback || hasContent(terminal, rowCell));
       probe?.rendered(id);
 
-      const { fontSize, fontFamily, fontWeight, lineHeight, letterSpacing } = terminal.options;
-      const key = [window.devicePixelRatio, fontSize, fontFamily, fontWeight, lineHeight, letterSpacing, renderer.kind === "webgl"].join("|");
-
-      if (key !== fitKey && refit()) fitKey = key;
+      if (fit.stale(terminal, window.devicePixelRatio, renderer.kind === "webgl") && refit()) fit.keep();
     });
     terminal.onScroll(() => {
       flag("data-scrollback", terminal.buffer.active.baseY > 0);
@@ -737,7 +775,7 @@ export const createXtermEmulators = (
             const drawing = renderer;
 
             renderer = { kind: "arabic" };
-            // WebGL clips long shaped Arabic runs. Dispose outside its render stack so xterm
+                // WebGL clips long shaped Arabic runs. Dispose outside its render stack so xterm
             // can redraw the unchanged buffer with its supported DOM renderer.
             queueMicrotask(() => {
               if (disposed || drawing.kind !== "webgl") return;

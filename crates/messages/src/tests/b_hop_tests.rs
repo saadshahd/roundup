@@ -27,6 +27,7 @@ fn door(id: &str, parent: Option<&str>) -> RailNode {
             label: "x".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         }),
     );
     workstream.parent = parent.map(str::to_owned);
@@ -135,6 +136,7 @@ impl Hops {
             label: "x".into(),
             since: 0,
             finished: "0".into(),
+            waiting: None,
         };
         let mut revision = 1;
         for node in self
@@ -179,6 +181,7 @@ fn idle(h: &Hops, ids: &[&str]) {
                 label: "x".into(),
                 since: 0,
                 finished: "0".into(),
+                waiting: None,
             });
         }
     }

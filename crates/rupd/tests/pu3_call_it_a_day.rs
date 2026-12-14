@@ -201,3 +201,16 @@ fn pu5_the_ask_names_the_two_marks() {
         assert!(ask.contains(word), "{word} is missing: {ask}");
     }
 }
+
+#[tokio::test]
+async fn sac2_call_it_a_day_skips_a_needs_you_agent() {
+    let run = Run::start().await;
+    rupd_harness::spool_drained(run.dir.path()).await;
+    signal(&run, &run.child, "PermissionRequest").await;
+    let out = run
+        .user
+        .request("agent.callItADay", json!({"scope": "project"}))
+        .await
+        .unwrap();
+    assert_eq!(out["asked"], json!([]), "{out}");
+}

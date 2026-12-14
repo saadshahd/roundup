@@ -162,6 +162,8 @@ fn clone_observation(observation: &Observation) -> Observation {
         | Observation::Silent
         | Observation::Interrupted
         | Observation::Commands(_)
+        | Observation::Order(_)
+        | Observation::Declared(_)
         | Observation::Judged { .. } => {
             unreachable!("a timeline never carries a Tick, Stopped or Exit")
         }

@@ -71,7 +71,11 @@ impl Terminals {
             }
         };
         let number = self.next.fetch_add(1, Ordering::Relaxed);
-        if let Some(Listed { address, .. }) = self.labelled_program(&conn, labels.as_ref()).await {
+        let shared = self.shares_core.load(Ordering::Relaxed);
+        if !shared
+            && let Some(Listed { address, .. }) =
+                self.labelled_program(&conn, labels.as_ref()).await
+        {
             let pid = conn
                 .call("terminal.get", serde_json::json!({"terminal": address}))
                 .await

@@ -472,6 +472,18 @@ pub(super) async fn typed(log: &std::path::Path, least: usize) -> Vec<Value> {
     .await
 }
 
+pub(super) const NO_CHANNEL: (&str, &str) = ("ROUNDUP_CHANNEL_DEADLINE_MS", "100");
+
+pub(super) async fn taken(log: &std::path::Path, id: u64) -> Value {
+    poll_until("the wake inbox entry", async || {
+        typed(log, 1)
+            .await
+            .into_iter()
+            .find(|entry| entry["inbox"] == format!("rup-{id}"))
+    })
+    .await
+}
+
 pub(super) async fn status_of(user: &rpc::Client, id: u64) -> String {
     let message = user
         .request("message.get", json!({ "id": id }))
@@ -523,6 +535,7 @@ pub(super) fn finished_event(id: &str, kind: contracts::Kind) -> String {
                 label: "finished".into(),
                 since: 0,
                 finished: "0".into(),
+                waiting: None,
             },
         })),
     })
@@ -624,11 +637,10 @@ async fn b44_a_note_in_flight_at_the_kill_is_written_again_not_made_again() {
     let hold = logs.path().join("signal");
     let prompts = logs.path().join("prompts.jsonl");
     let log = prompts.to_str().unwrap();
-    let no_channel = ("ROUNDUP_CHANNEL_DEADLINE_MS", "100");
     let mut project = start(&[
         ("FAKE_CLAUDE_PROMPT_LOG", log),
         ("FAKE_CLAUDE_HOLD_PROMPT", hold.to_str().unwrap()),
-        no_channel,
+        NO_CHANNEL,
     ]);
     let user0 = project.client().await;
     let door = start_door(&user0).await;
@@ -640,17 +652,10 @@ async fn b44_a_note_in_flight_at_the_kill_is_written_again_not_made_again() {
     let id = notes(&user0, &door, "[wake]", 1).await[0]["id"]
         .as_u64()
         .unwrap();
-    let first = poll_until("the wake inbox entry", async || {
-        let entries = typed(&prompts, 1).await;
-        entries
-            .into_iter()
-            .find(|entry| entry["inbox"] == format!("rup-{id}"))
-            .map(|entry| vec![entry])
-    })
-    .await;
+    let first = taken(&prompts, id).await;
     assert_eq!(status_of(&user0, id).await, "pending");
 
-    project.restart(&[("FAKE_CLAUDE_PROMPT_LOG", log), no_channel]);
+    project.restart(&[("FAKE_CLAUDE_PROMPT_LOG", log), NO_CHANNEL]);
     let user = project.client().await;
     let m = user
         .request("message.get", json!({ "id": id }))
@@ -671,7 +676,7 @@ async fn b44_a_note_in_flight_at_the_kill_is_written_again_not_made_again() {
         (entries.len() == 2).then_some(entries)
     })
     .await;
-    assert_eq!(again[1]["prompt"], first[0]["prompt"]);
+    assert_eq!(again[1]["prompt"], first["prompt"]);
     still(&user, &door, "[wake]", 1).await;
 }
 
@@ -713,7 +718,7 @@ async fn b56_a_wake_set_right_after_a_spawn_fires_only_after_the_first_turn() {
     let project = start(&[
         ("FAKE_CLAUDE_PROMPT_LOG", log.to_str().unwrap()),
         ("FAKE_CLAUDE_HOLD_FIRST_TURN", release.to_str().unwrap()),
-        ("ROUNDUP_CHANNEL_DEADLINE_MS", "100"),
+        NO_CHANNEL,
     ]);
     let user = project.client().await;
     let door = start_door(&user).await;
@@ -736,7 +741,7 @@ async fn b56_the_pre_prompt_idle_makes_no_digest_push_and_no_idle_kind() {
     let project = start(&[
         ("FAKE_CLAUDE_PROMPT_LOG", log.to_str().unwrap()),
         ("FAKE_CLAUDE_HOLD_FIRST_TURN", release.to_str().unwrap()),
-        ("ROUNDUP_CHANNEL_DEADLINE_MS", "100"),
+        NO_CHANNEL,
     ]);
     let user = project.client().await;
     let door = start_door(&user).await;

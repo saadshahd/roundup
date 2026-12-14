@@ -636,8 +636,7 @@ async fn hu20a_a_resume_ends_at_once_on_a_stop_ref() {
     assert!(!run.path("launches").exists());
 }
 
-const RESUME_HELD: &str =
-    "{CONV}export FAKE_CLAUDE_SESSION_HOLD={HOLD}\nprintf 'AGENT-SCREEN-8830 '\nexec {FAKE} \"$@\"";
+const RESUME_HELD: &str = "{CONV}export FAKE_CLAUDE_SESSION_HOLD={HOLD}\nunset FAKE_CLAUDE_PROMPT_LOG\nprintf 'AGENT-SCREEN-8830 '\nexec {FAKE} \"$@\"";
 
 #[tokio::test]
 async fn hu20a_the_resume_runs_agent_resume_from_the_saved_conversation() {

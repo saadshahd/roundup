@@ -7,8 +7,8 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 
 use super::daemon::{Project, needs_you, poll_until, start};
 use super::wake::{
-    FAIL, STOP, WORK, ask, drive, messages, named, notes, scene, start_again, status_of, still,
-    typed,
+    FAIL, NO_CHANNEL, STOP, WORK, ask, drive, messages, named, notes, scene, start_again,
+    status_of, still, taken, typed,
 };
 use super::{Shim, actor, client_as, rail, socket};
 
@@ -134,6 +134,7 @@ async fn b46_a_restart_with_a_note_in_flight_delivers_it_once() {
     let mut project = start(&[
         ("FAKE_CLAUDE_PROMPT_LOG", prompts.to_str().unwrap()),
         ("FAKE_CLAUDE_HOLD_PROMPT", hold.to_str().unwrap()),
+        NO_CHANNEL,
     ]);
     let user0 = project.client().await;
     let door = super::start_door(&user0).await;
@@ -145,11 +146,14 @@ async fn b46_a_restart_with_a_note_in_flight_delivers_it_once() {
     let id = notes(&user0, &door, "[wake]", 1).await[0]["id"]
         .as_u64()
         .unwrap();
-    typed(&prompts, 1).await;
+    taken(&prompts, id).await;
     assert_eq!(status_of(&user0, id).await, "pending");
     let before = inbox_takes_of(&prompts, id);
 
-    project.restart(&env(&prompts));
+    project.restart(&[
+        ("FAKE_CLAUDE_PROMPT_LOG", prompts.to_str().unwrap()),
+        NO_CHANNEL,
+    ]);
     let user = project.client().await;
     let mut events = project.subscribed().await;
     start_again(&user, &door).await;
