@@ -1,0 +1,48 @@
+.waiting-card,
+.waiting-pill {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+  z-index: 1;
+  max-inline-size: min(24rem, 60%);
+  max-block-size: 25%;
+  overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-row);
+  border: var(--tick-border-width) solid var(--form-border);
+}
+
+.waiting-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+.waiting-pill {
+  padding: var(--space-1) var(--space-2);
+  font-size: var(--text-small);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.waiting-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-caption);
+}
+
+.waiting-card-name {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.waiting-card-ask {
+  margin: 0;
+  font-size: var(--text-title);
+  overflow-wrap: anywhere;
+}
