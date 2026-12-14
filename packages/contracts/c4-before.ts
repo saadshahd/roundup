@@ -748,6 +748,24 @@ export type workstream_StartChoice = { "kind": "now" } | { "kind": "queued" } | 
 
 export type workstream_StartWorkstreamParams = { id: number, name: string, start: workstream_StartChoice, };
 
+export type board_Board = { items: Array<board_BoardItem>, revision: number, };
+
+export type board_BoardOp = { op: "add"; item: board_BoardItem } | { op: "move"; id: string; x: number | null; y: number | null } | { op: "delete"; id: string } | { op: "lock"; id: string } | { op: "unlock"; id: string };
+
+export type board_BoardItem = { id: string, kind: board_BoardItemKind, owner?: Actor, x: number | null, y: number | null, geometry: { [key in string]: board_GeometryValue }, text?: string | null, created_at?: number, locked_by?: Actor, locked_at?: number | null, };
+
+export type board_GeometryValue = number | null | boolean | string | (number | null)[];
+
+export type board_BoardItemKind = "stroke" | "rect" | "arrow" | "text" | "dot";
+
+export type board_EditParams = { home: string, expectedRevision: number, ops: Array<board_BoardOp>, };
+
+export type board_EditResult = { revision: number, };
+
+export type board_PresenceParams = { home: string, holding: Array<string>, acting?: string | null, };
+
+export type board_ReadParams = { home: string, };
+
 
 
 // Frozen from main c8c12a4a3, independently of the Specta outputs.
@@ -856,6 +874,15 @@ export type Before = {
   "ask/SendParams": ask_SendParams;
   "ask/State": ask_State;
   "ask/Target": ask_Target;
+  "board/Board": board_Board;
+  "board/BoardOp": board_BoardOp;
+  "board/BoardItem": board_BoardItem;
+  "board/BoardItemKind": board_BoardItemKind;
+  "board/EditParams": board_EditParams;
+  "board/EditResult": board_EditResult;
+  "board/GeometryValue": board_GeometryValue;
+  "board/PresenceParams": board_PresenceParams;
+  "board/ReadParams": board_ReadParams;
   "deliverable/Deliverable": deliverable_Deliverable;
   "deliverable/DeliverableId": deliverable_DeliverableId;
   "deliverable/ExternalAvailability": deliverable_ExternalAvailability;
@@ -1014,6 +1041,9 @@ export type BeforeRpcMethods = {
   "ask.list": { params: null; result: ask_Ask[] };
   "ask.pick": { params: ask_PickParams; result: ask_Ask };
   "daemon.ping": { params: null; result: { pong: true, pid: number, project: string, projectKey: string, contract: { fingerprint: string } } };
+  "board.read": { params: board_ReadParams; result: board_Board };
+  "board.edit": { params: board_EditParams; result: board_EditResult };
+  "board.presence": { params: board_PresenceParams; result: null };
   "daemon.methods": { params: null; result: string[] };
   "link.read": { params: link_LinkUrl; result: link_LinkContent };
   "daemon.identify": { params: IdentifyParams; result: null };

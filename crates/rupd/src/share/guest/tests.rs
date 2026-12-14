@@ -327,3 +327,25 @@ exec sleep 30"#,
     assert_eq!(knock.state, OpenState::Proving);
     assert_eq!(knock.key.as_deref(), Some("AAAAkey"));
 }
+
+#[tokio::test]
+async fn sh18_the_board_edits_join_the_allowlist() {
+    let opened = Opened::default();
+    let presence = opened
+        .edit("no-such-link", "board.presence", json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(presence.code, rpc::code::METHOD_NOT_FOUND);
+    let spawn = opened
+        .edit("no-such-link", "agent.spawn", json!({}))
+        .await
+        .unwrap_err();
+    assert_eq!(spawn.code, rpc::code::METHOD_NOT_FOUND);
+    for method in ["board.read", "board.edit", "pad.read"] {
+        let unknown = opened
+            .edit("no-such-link", method, json!({}))
+            .await
+            .unwrap_err();
+        assert_eq!(unknown.code, rpc::code::NOT_FOUND, "{method}");
+    }
+}

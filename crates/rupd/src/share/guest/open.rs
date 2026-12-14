@@ -221,7 +221,9 @@ impl Opened {
     }
 }
 
-const EDITS: [&str; 13] = [
+const EDITS: [&str; 15] = [
+    "board.read",
+    "board.edit",
     "message.send",
     "pad.append",
     "pad.appendSection",

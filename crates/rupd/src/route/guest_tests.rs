@@ -351,6 +351,90 @@ async fn sh17_a_guest_note_lands_as_a_message_from_alex() {
 }
 
 #[tokio::test]
+async fn bd3_a_guest_reads_and_edits_only_the_shared_boards() {
+    let room = room().await;
+    let (mut guest, _rx) = room.guest();
+    let shared = room
+        .as_guest(
+            &mut guest,
+            "board.edit",
+            json!({"home": room.shared, "expectedRevision": 1, "ops": [
+                {"op": "add", "item": {"id": "s1", "kind": "dot", "x": 1.0, "y": 2.0, "geometry": {"r": 3.0}}}
+            ]}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(shared["revision"], 2);
+    let board = room
+        .as_guest(&mut guest, "board.read", json!({"home": room.shared}))
+        .await
+        .unwrap();
+    let shape = &board["items"].as_array().unwrap()[0];
+    assert_eq!(shape["id"], json!("s1"));
+    assert_eq!(
+        shape["owner"]["kind"],
+        json!("guest"),
+        "the Daemon stamps the Guest"
+    );
+    assert_eq!(shape["owner"]["id"], json!("alex"));
+
+    for (method, params) in [
+        ("board.read", json!({"home": room.other})),
+        (
+            "board.edit",
+            json!({"home": room.other, "expectedRevision": 1, "ops": []}),
+        ),
+    ] {
+        let got = room.as_guest(&mut guest, method, params).await;
+        assert_eq!(code_of(got), code::NOT_FOUND, "{method}");
+    }
+    let presence = room
+        .as_guest(
+            &mut guest,
+            "board.presence",
+            json!({"home": room.shared, "holding": [], "acting": null}),
+        )
+        .await;
+    assert_eq!(code_of(presence), code::METHOD_NOT_FOUND);
+}
+
+#[tokio::test]
+async fn bd3_a_guest_write_carries_expected_revision() {
+    let room = room().await;
+    let (mut guest, _rx) = room.guest();
+    let missing = room
+        .as_guest(
+            &mut guest,
+            "board.edit",
+            json!({"home": room.shared, "ops": []}),
+        )
+        .await;
+    assert_eq!(code_of(missing), code::INVALID_PARAMS);
+    let stale = room
+        .as_guest(
+            &mut guest,
+            "board.edit",
+            json!({"home": room.shared, "expectedRevision": 9, "ops": []}),
+        )
+        .await;
+    assert_eq!(code_of(stale), code::CONFLICT);
+}
+
+#[tokio::test]
+async fn bd3_a_guest_hears_only_its_boards_changes() {
+    let room = room().await;
+    let (_guest, _rx) = room.guest();
+    let sees = room.daemon.guest_sees(&room.shared);
+    let changed = |home: &str| Event {
+        seq: None,
+        actor: Actor::user(),
+        data: EventData::BoardChanged { home: home.into() },
+    };
+    assert!(sees(&changed(&room.shared)));
+    assert!(!sees(&changed(&room.other)));
+}
+
+#[tokio::test]
 async fn sh17_the_actor_comes_from_the_connection() {
     let room = room().await;
     let (mut guest, _rx) = room.guest();
