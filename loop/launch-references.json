@@ -485,5 +485,10 @@
     "cleanup": "Its Scratch guard stops the herdr-core the Daemon started and removes the scratch HOME; finish stops the Daemon and removes its data dir.",
     "data": "Starts each measured Daemon with a scratch HOME in /tmp, its own core session and no live HC_*, ROUNDUP_* or RUPD_* variables.",
     "kind": "reference"
+  },
+  "apps/desktop/src-tauri/tests/support/isolated_rupd.rs": {
+    "cleanup": "Writes only a wrapper script into the caller's temp dir; the caller's launch site owns cleanup.",
+    "data": "Wraps the built rupd so the App tests' Daemon runs with a scratch HOME, its own core session and no live HC_*, ROUNDUP_* or RUPD_* variables.",
+    "kind": "reference"
   }
 }
