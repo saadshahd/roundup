@@ -355,7 +355,6 @@ async fn terminal_output(
     state.terminal_output(&path, &id, channel).await
 }
 
-/// X14 clause 10: the webview let go of Terminal `id`'s bytes below `offset`; the relay may send more.
 #[tauri::command]
 fn terminal_output_consumed(state: State<'_, AppState>, path: String, id: String, offset: u64) {
     state.terminal_output_consumed(&path, &id, offset);

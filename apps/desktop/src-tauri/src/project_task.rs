@@ -58,10 +58,8 @@ impl Drop for Pump {
     }
 }
 
-/// X14: one selected Terminal's relay and the output it has sent the webview, unconsumed.
 pub(crate) struct Output {
     pub window: Arc<Window>,
-    /// Kept only so that dropping the Output ends its relay.
     pub _relay: Pump,
 }
 
@@ -91,7 +89,6 @@ pub(crate) enum Command {
     StopOutput {
         id: String,
     },
-    /// X14 clause 10: the webview let go of Terminal `id`'s bytes below `offset`.
     OutputConsumed {
         id: String,
         offset: u64,

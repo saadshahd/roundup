@@ -129,7 +129,6 @@ impl Projects {
 /// `Store` keeps.
 pub struct AppState {
     shared: Arc<Shared>,
-    /// X14 clause 10: the output every selected Terminal may have unconsumed in the webview.
     output_window: Arc<tokio::sync::Semaphore>,
     closed: AtomicBool,
     projects: Projects,
@@ -525,9 +524,7 @@ impl AppState {
             .await
     }
 
-    /// X14 clause 10: the webview let go of every byte of Terminal `id` below `offset`.
     pub fn terminal_output_consumed(&self, path: &str, id: &str, offset: u64) {
-        // A closed Project took its relays with it; the report frees nothing there.
         self.projects
             .send(
                 path,
@@ -668,8 +665,6 @@ impl AppState {
 /// channel body as they are. A gap, whether the Daemon reported it or the offset jumped, goes first
 /// as the JSON body `{"gap":{"from","to"}}`. `send` answers `false` once the App's channel is gone,
 /// and so does a frame of another Terminal's handle: neither goes on.
-/// X14 clause 10: hands each frame of one Terminal's selection to `send`, a byte run only once
-/// `window` admits it, until the selection or the webview ends.
 async fn relay(
     mut frames: mpsc::Receiver<BinaryFrame>,
     handle: u32,
@@ -838,7 +833,6 @@ mod tests {
         assert!(matches!(&sent[1], InvokeResponseBody::Raw(raw) if raw == b"ab"));
     }
 
-    /// Starts a relay of `frames` 64 KiB runs that counts what it hands the webview.
     fn flood(
         app: &Arc<tokio::sync::Semaphore>,
         frames: u64,
@@ -880,15 +874,12 @@ mod tests {
         use crate::output_window::{APP_BYTES, TERMINAL_BYTES, app_window};
         const RUN: usize = 64 * 1024;
         let app = app_window();
-        // One Terminal whose webview never consumes gets at most its window across.
         let (first, first_sent, first_task) = flood(&app, 100);
         settled().await;
         assert_eq!(*first_sent.lock().unpoisoned(), TERMINAL_BYTES);
-        // Consuming four runs lets exactly four more across.
         first.consumed(4 * RUN as u64);
         settled().await;
         assert_eq!(*first_sent.lock().unpoisoned(), TERMINAL_BYTES + 4 * RUN);
-        // All Terminals together stop at the App's window: the ninth waits.
         let others: Vec<_> = (0..7).map(|_| flood(&app, 100)).collect();
         settled().await;
         let (_ninth, ninth_sent, _ninth_task) = flood(&app, 100);
@@ -898,10 +889,8 @@ mod tests {
                 .iter()
                 .map(|(_, sent, _)| *sent.lock().unpoisoned())
                 .sum::<usize>();
-        // Sent but unconsumed: everything less the four runs the first Terminal's webview took.
         assert_eq!(total - 4 * RUN, APP_BYTES);
         assert_eq!(*ninth_sent.lock().unpoisoned(), 0);
-        // A released selection hands its credit back, and the waiting Terminal goes on.
         first_task.abort();
         drop(first);
         settled().await;

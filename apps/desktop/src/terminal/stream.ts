@@ -29,10 +29,6 @@ const MIN_CHUNK_BYTES = 512;
 
 const MAX_CHUNK_BYTES = 8192;
 
-/**
- * X14 clause 10: parsed bytes are reported consumed once this many have gathered, or when the backlog runs dry, as xterm's
- * flow-control guide reports its write callbacks in batches; the App's relay holds back each Terminal's output past a window.
- */
 const CONSUMED_STEP = 65_536;
 
 /** Where the subscription stands; it changes only at subscribe and release, never per chunk. */
@@ -55,7 +51,6 @@ export type Stream = Backlog & {
   /** Bytes the next chunk may hold, from how fast the last one parsed. */
   chunk: number;
   lost: boolean;
-  /** The offset last reported consumed to the subscription. */
   reported: number;
 };
 
@@ -93,7 +88,6 @@ export const createStream = (): Stream => ({
 
 const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
 
-/** X14 clause 10: the emulator holds everything below `after`, so the stream may send past it; a short batch waits unless `now` or nothing is left to write. */
 const reportConsumed = (stream: Stream, now: boolean): void => {
   if (stream.phase.kind !== "placed" || stream.after === null || stream.after <= stream.reported) return;
 

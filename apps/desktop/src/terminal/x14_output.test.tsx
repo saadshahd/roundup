@@ -124,7 +124,6 @@ describe("x14 the App's output subscription", () => {
     await vi.waitFor(() => expect(emulator.written.length).toBeGreaterThan(0));
     let parsed = 2;
 
-    // xterm parses after `write` returns; every offset reported consumed must already be parsed.
     emulator.write = (bytes, done) => {
       setTimeout(() => {
         expect(Math.max(0, ...subscription.consumed)).toBeLessThanOrEqual(parsed);
