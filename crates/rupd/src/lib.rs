@@ -560,6 +560,12 @@ impl Daemon {
     /// Terminal spawned while this runs is caught by the next round, up to [`STOP_ROUNDS`]; past
     /// that the caller gets an error rather than a loop that never ends.
     pub async fn stop_terminals(&self) -> Result<(), RpcError> {
+        self.stop_terminals_by(contracts::agent::EndedBy::AppQuit)
+            .await
+    }
+
+    pub async fn stop_terminals_by(&self, by: contracts::agent::EndedBy) -> Result<(), RpcError> {
+        let spare = self.agents.note_shutdown(by);
         // DCR1: record the Jobs this quit cuts off before any program ends.
         if let Some(messages) = self.sender.get() {
             let marked = self.agents.mark_cut_off(|id| {
@@ -573,14 +579,14 @@ impl Daemon {
                 log::warn!("rupd: could not record cut-off Jobs: {}", err.message);
             }
         }
-        if let Err(err) = self.agents.exit_running().await {
+        if let Err(err) = self.agents.exit_running(&spare).await {
             log::warn!(
                 "rupd: could not end Agents through their own exit: {}",
                 err.message
             );
         }
         for _ in 0..STOP_ROUNDS {
-            if self.stop_running_terminals().await? == 0 {
+            if self.stop_running_terminals(&spare).await? == 0 {
                 return Ok(());
             }
         }
@@ -590,7 +596,10 @@ impl Daemon {
     }
 
     /// One round: kill every Terminal listed as running, concurrently. Returns how many kills stopped a program; one that had already ended does not count.
-    async fn stop_running_terminals(&self) -> Result<usize, RpcError> {
+    async fn stop_running_terminals(
+        &self,
+        spare: &std::collections::HashSet<String>,
+    ) -> Result<usize, RpcError> {
         let terminals = self
             .modules
             .get("terminal")
@@ -601,7 +610,10 @@ impl Daemon {
         let infos: Vec<TerminalInfo> =
             serde_json::from_value(listed).map_err(RpcError::internal)?;
         let mut set = tokio::task::JoinSet::new();
-        for info in infos.into_iter().filter(|info| info.running) {
+        for info in infos
+            .into_iter()
+            .filter(|info| info.running && !spare.contains(&info.id))
+        {
             let terminals = Arc::clone(terminals);
             let ctx = self.ctx(Actor::daemon());
             set.spawn(async move {

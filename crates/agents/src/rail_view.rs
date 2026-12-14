@@ -577,6 +577,24 @@ impl Agents {
             .collect()
     }
 
+    pub fn guardable_programs(&self) -> Vec<(String, u32)> {
+        let waiting: std::collections::HashSet<String> = self
+            .shared
+            .runs()
+            .iter()
+            .filter_map(|(id, agent)| match &agent.slot {
+                Slot::Running(run) => (run.view().status.as_ref().map(|s| s.kind)
+                    == Some(contracts::Kind::NeedsYou))
+                .then(|| id.to_string()),
+                _ => None,
+            })
+            .collect();
+        self.running_programs()
+            .into_iter()
+            .filter(|(id, _)| !waiting.contains(id))
+            .collect()
+    }
+
     /// AMG10: each Agent whose run is starting, resuming or running with no stop begun. A failed
     /// resume still holds its Terminal, so it counts.
     pub fn live_agents(&self) -> std::collections::HashSet<String> {
