@@ -28,7 +28,7 @@ import { ClipboardAddon } from "@xterm/addon-clipboard";
 import { LigaturesAddon } from "@xterm/addon-ligatures";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { Terminal } from "@xterm/xterm";
-import type { IMarker, ITerminalOptions } from "@xterm/xterm";
+import type { IBufferCell, IMarker, ITerminalOptions } from "@xterm/xterm";
 import "@xterm/xterm/css/xterm.css";
 
 export type Size = { cols: number; rows: number };
@@ -320,33 +320,35 @@ const drawNow = (terminal: Terminal, resume = false): void => {
   service?.refreshRows(0, terminal.rows - 1, true);
 };
 
-const hasContent = (terminal: Terminal): boolean => {
-  for (let row = 0; row < terminal.rows; row++) if (terminal.buffer.active.getLine(row)?.translateToString(true)) return true;
+const hasContent = (terminal: Terminal, cell: IBufferCell): boolean => {
+  const buffer = terminal.buffer.active;
+
+  for (let row = 0; row < terminal.rows; row++) {
+    const line = buffer.getLine(row);
+
+    if (line) for (let column = 0; column < line.length; column++) if (line.getCell(column, cell)?.getChars()) return true;
+  }
 
   return false;
 };
 
-type FitOptions = Terminal["options"];
-
-type Fit = { dpr: number; size: FitOptions["fontSize"]; family: FitOptions["fontFamily"]; weight: FitOptions["fontWeight"]; line: FitOptions["lineHeight"]; spacing: FitOptions["letterSpacing"]; webgl: boolean; set: boolean };
-
 const createFitMemo = () => {
-  const kept: Fit = { dpr: 0, size: undefined, family: undefined, weight: undefined, line: undefined, spacing: undefined, webgl: false, set: false };
-  const next: Fit = { ...kept };
+  let keptVersion = -1;
+  let keptDpr = 0;
+  let nextVersion = -1;
+  let nextDpr = 0;
 
   return {
-    stale: (options: Terminal["options"], dpr: number, webgl: boolean): boolean => {
-      next.dpr = dpr;
-      next.size = options.fontSize;
-      next.family = options.fontFamily;
-      next.weight = options.fontWeight;
-      next.line = options.lineHeight;
-      next.spacing = options.letterSpacing;
-      next.webgl = webgl;
+    stale: (version: number, dpr: number): boolean => {
+      nextVersion = version;
+      nextDpr = dpr;
 
-      return !kept.set || kept.dpr !== dpr || kept.size !== next.size || kept.family !== next.family || kept.weight !== next.weight || kept.line !== next.line || kept.spacing !== next.spacing || kept.webgl !== webgl;
+      return keptVersion !== version || keptDpr !== dpr;
     },
-    keep: (): void => void Object.assign(kept, next, { set: true }),
+    keep: (): void => {
+      keptVersion = nextVersion;
+      keptDpr = nextDpr;
+    },
   };
 };
 
@@ -529,6 +531,7 @@ export const createXtermEmulators = (
     let restoringScroll = false;
     const wheel = trackWheel(terminal);
     let renderer: Renderer = { kind: "dom" };
+    let settings = 0;
     const disposers: (() => void)[] = [];
     const atlas = atlasTrimmer(terminal, () => renderer, ATLAS_IDLE_MS);
 
@@ -544,6 +547,7 @@ export const createXtermEmulators = (
 
     // U6283a: only a size, font, pixel-ratio or renderer change moves the fit; a scroll or a redraw of the same cells cannot.
     const fit = createFitMemo();
+    const rowCell = terminal.buffer.active.getNullCell();
 
     terminal.onRender(() => {
       syncViewport(terminal);
@@ -552,10 +556,10 @@ export const createXtermEmulators = (
 
       flag("data-scrollback", scrollback);
       // With scrollback the Terminal has content; the row scan runs only while the buffer is one screen.
-      flag("data-terminal-content", scrollback || hasContent(terminal));
+      flag("data-terminal-content", scrollback || hasContent(terminal, rowCell));
       probe?.rendered(id);
 
-      if (fit.stale(terminal.options, window.devicePixelRatio, renderer.kind === "webgl") && refit()) fit.keep();
+      if (fit.stale(settings, window.devicePixelRatio) && refit()) fit.keep();
     });
     terminal.onScroll(() => {
       flag("data-scrollback", terminal.buffer.active.baseY > 0);
@@ -720,6 +724,7 @@ export const createXtermEmulators = (
 
         prepareFontChange();
         Object.assign(terminal.options, type);
+        settings++;
 
         if (!opened) return;
 
@@ -740,10 +745,11 @@ export const createXtermEmulators = (
     const loadRenderer = () => {
       if (renderer.kind === "arabic") return;
 
-      if (renderer.kind === "parked") renderer = { kind: "dom" };
+      if (renderer.kind === "parked") { renderer = { kind: "dom" }; settings++; }
 
       if (!webglDenied) {
         renderer = loadWebgl(terminal, createWebgl, console.warn, () => probe?.renderer(false, id));
+        settings++;
         webglDenied = renderer.kind !== "webgl";
       }
 
@@ -768,6 +774,7 @@ export const createXtermEmulators = (
             const drawing = renderer;
 
             renderer = { kind: "arabic" };
+            settings++;
             // WebGL clips long shaped Arabic runs. Dispose outside its render stack so xterm
             // can redraw the unchanged buffer with its supported DOM renderer.
             queueMicrotask(() => {
@@ -863,7 +870,7 @@ export const createXtermEmulators = (
       ready,
       write: (bytes, parsed) => { atlas.wrote(); terminal.write(bytes, () => { probe?.written(bytes, id); parsed?.(); }); },
       setSize: ({ cols, rows }) => {
-        if (opened && (terminal.cols !== cols || terminal.rows !== rows)) renderer = leaveWebgl(terminal, renderer, "dom");
+        if (opened && (terminal.cols !== cols || terminal.rows !== rows)) { renderer = leaveWebgl(terminal, renderer, "dom"); settings++; }
 
         terminal.resize(cols, rows);
 
@@ -878,8 +885,9 @@ export const createXtermEmulators = (
         prepareFontChange();
 
         terminal.options.fontSize = size;
+        settings++;
       },
-      park: () => { if (opened) renderer = leaveWebgl(terminal, renderer, "parked"); },
+      park: () => { if (opened) { renderer = leaveWebgl(terminal, renderer, "parked"); settings++; } },
       reset: () => terminal.write("\x1bc"),
       setPictures: pictures.setKnown,
       outputArrived: probe ? (bytes) => probe.arrived(bytes, id) : undefined,

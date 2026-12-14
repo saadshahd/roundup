@@ -1,5 +1,6 @@
 import { copy as appCopy } from "./copy";
 import type { Emulator } from "./emulator";
+import { clearBacklog } from "./chunks";
 import type { Stream } from "./stream";
 
 type Releasable = {
@@ -27,7 +28,7 @@ export const createRelease = ({ shownTo, exited, disposed, holders, reconcile, f
     const phase = stream.phase;
 
     stream.phase = { kind: "released" };
-    stream.queue = [];
+    clearBacklog(stream);
     holder.stream = null;
 
     try {

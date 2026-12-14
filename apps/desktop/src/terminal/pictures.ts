@@ -73,7 +73,7 @@ const blobStore = (): Blobs => {
       return entry.url;
     },
     release,
-    retain: (live) => { for (const owner of [...pathOf.keys()]) if (!live.has(owner)) release(owner); },
+    retain: (live) => { for (const owner of pathOf.keys()) if (!live.has(owner)) release(owner); },
   };
 };
 
@@ -299,10 +299,13 @@ export const attachPictures = (terminal: Terminal) => {
   const cellSize = cellSizer(terminal);
   const shown = new Map<string, { decoration: IDecoration; marker: IMarker; cover: IDecoration | undefined }>();
 
+  const slices: Slice[] = [];
+
   const wanted = (): Slice[] => {
     const buffer = terminal.buffer.active;
     const top = buffer.viewportY;
-    const slices: Slice[] = [];
+
+    slices.length = 0;
 
     if (known.size > 0) {
       reach.grow(known);
@@ -373,18 +376,30 @@ export const attachPictures = (terminal: Terminal) => {
   };
 
   let inView = new Set<string>();
+  let seen = new Set<string>();
+  const current = new Set<string>();
+  const liveElements = new Set<string>();
 
   const reconcile = (streaming: boolean) => {
-    const slices = new Map(wanted().map(slice => [slice.key, slice]));
-    const seen = inView;
+    const wantedNow = wanted();
 
-    inView = streaming ? new Set(slices.keys()) : new Set();
+    [seen, inView] = [inView, seen];
+    inView.clear();
+    current.clear();
+    liveElements.clear();
 
-    for (const key of [...shown.keys()]) if (!slices.has(key)) release(key);
+    for (const slice of wantedNow) {
+      current.add(slice.key);
+      liveElements.add(slice.element);
 
-    for (const [key, slice] of slices) if (!shown.has(key) && (!streaming || seen.has(key))) draw(slice);
+      if (streaming) inView.add(slice.key);
+    }
 
-    blobs.retain(new Set(Array.from(slices.values(), slice => slice.element)));
+    for (const key of shown.keys()) if (!current.has(key)) release(key);
+
+    for (const slice of wantedNow) if (!shown.has(slice.key) && (!streaming || seen.has(slice.key))) draw(slice);
+
+    blobs.retain(liveElements);
   };
 
   const scheduler = streamScheduler(reconcile);
@@ -484,7 +499,7 @@ export const attachPictures = (terminal: Terminal) => {
       listeners.forEach(listener => listener.dispose());
       forget(() => false);
 
-      for (const key of [...shown.keys()]) release(key);
+      for (const key of shown.keys()) release(key);
 
       blobs.retain(new Set());
       reach.restart();
