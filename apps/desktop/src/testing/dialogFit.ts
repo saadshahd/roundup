@@ -1,4 +1,3 @@
-/** The page script that lists how the open dialog `selector` fails to fit the window: its Close outside the viewport, the dialog taller than the window, or other than one scroll container. */
 export const dialogFit = (selector: string): string => `(() => {
     const dialog = document.querySelector(${JSON.stringify(selector)});
     const close = [...dialog.querySelectorAll('button')].find(button => /close/i.test(button.getAttribute('aria-label') ?? button.textContent));
