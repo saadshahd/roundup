@@ -18,6 +18,7 @@ mod menu;
 mod menu_bar;
 mod navigation;
 mod open;
+mod output_window;
 mod paste;
 mod project_task;
 mod projects;

@@ -67,6 +67,10 @@ const ALLOWED: &[(&str, &str)] = &[
         "terminal_output_stop",
         "sends one message to a running task",
     ),
+    (
+        "terminal_output_consumed",
+        "sends one message to a running task",
+    ),
 ];
 
 #[test]

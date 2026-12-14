@@ -113,8 +113,21 @@ not tests claimed to exist in this specification PR.
    backlog bound). Policy: the buffer that holds output without credit is found by the
    implementation (the stream queue is bounded at 64 frames in `crates/herdr/src/stream.rs`);
    the 1 s Mac figure is observed once by the user's Mac and CI asserts the `KILL_WAIT` bound.
+10. **One Terminal's output never floods the App's shared threads.** Every Terminal, Bubble and
+   Project shares the App's main thread and the webview's one script thread. Given a selected
+   Terminal whose program writes faster than xterm parses (a Codex view that resends a picture on
+   each mouse move), when its output reaches the App, then the App sends that Terminal at most
+   `TERMINAL_BYTES` past the offset xterm reported parsed, and all Terminals together at most
+   `APP_BYTES`. A Terminal past its window waits; the Daemon gaps only that Terminal's stream, and
+   the App restores its screen once it catches up. The webview reports an offset only after xterm's
+   write callback for it ran. A released selection returns its share at once. Tests:
+   `x14_app_relay_holds_at_most_a_window_unconsumed` in `apps/desktop/src-tauri/src/projects.rs`
+   and `x14_app_reports_output_consumed_only_after_xterm_parsed_it` in
+   `apps/desktop/src/terminal/x14_output.test.tsx`.
 
 **Output stream** (`Output`, `OutputStream`, `Terminals::subscribe_output`, `terminal.output`, `terminal.outputStop`, `OutputStarted`, `OutputEvent`, `OutputGap`, `terminal.gap`): One Terminal's bytes with their offsets, delivered only to a connection that selected that Terminal (`scenarios/terminal-stream.md` X14). `terminal.output` selects it and answers the offset of the first byte; the Daemon then pushes `terminal.output` notifications with the bytes and, when the connection fell behind, a `terminal.gap` naming the offsets it dropped, so the App recovers with `terminal.snapshot`. `terminal.outputStop` or closing the connection releases it. Output never enters the Bus.
+
+**Output window** (`output_window::Window`, `TERMINAL_BYTES`, `APP_BYTES`, `terminal_output_consumed`, `OutputSubscription.consumed`): The selected output the App sent the webview that xterm has not yet parsed (X14 clause 10). The webview reports the offset xterm parsed with `terminal_output_consumed`; the App's relay sends a Terminal's next bytes only while that Terminal holds under `TERMINAL_BYTES` and all Terminals together under `APP_BYTES`.
 
 **RPC output intake** (`Client::take_output`, `OutputFrame`): The Client's optional bounded receiver of the Output streams its connection selected, taken before selecting. It reports lag separately from replies and control events; retained frames keep their Terminal ids and byte offsets for Snapshot recovery.
 

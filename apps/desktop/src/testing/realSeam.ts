@@ -125,7 +125,7 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
 
           if (position !== undefined) listener({ gap: { from: position, to: offset } });
           position = offset;
-          ready({ offset, release });
+          ready({ offset, release, consumed: () => {} });
           const reader = response.body.getReader();
 
           for (;;) {
