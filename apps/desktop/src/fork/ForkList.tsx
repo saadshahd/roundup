@@ -59,7 +59,7 @@ const ForkRow = (props: { app: App; fork: ForkListed; colours: readonly ForkColo
       <Field.Root class="fork-edit" invalid={refusal() !== null}>
         <Field.Label>{forkCopy.renameField(props.fork.name)}</Field.Label>
         <span class="fork-edit-host">
-          <Field.Input class="rename-field" type="text" placeholder={props.fork.name} value={props.fork.name} ref={element => { input = element; queueMicrotask(() => { element.focus(); element.select(); }); }} onInput={event => setTyped(event.currentTarget.value)} onBlur={event => {
+          <Field.Input class="rename-field" type="text" placeholder={props.fork.name} value={typed() ?? props.fork.name} ref={element => { input = element; queueMicrotask(() => { element.focus(); element.select(); }); }} onValueChange={setTyped} onBlur={event => {
             if (!(event.relatedTarget instanceof Element && event.relatedTarget.closest(".fork-actions"))) setEditing(null);
           }} onKeyDown={event => {
             event.stopPropagation();
