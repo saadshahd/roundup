@@ -1,3 +1,25 @@
+diff --git a/dist/foundation/popups/popup.js b/dist/foundation/popups/popup.js
+index f431650ed3cb19db2ad0347895327a51d1499f52..0d12396ecb90b2263cd63fc81ef59b99bba0148e 100644
+--- a/dist/foundation/popups/popup.js
++++ b/dist/foundation/popups/popup.js
+@@ -289,6 +289,9 @@ function createPopupLayer(options) {
+     if (open) {
+       observer?.(true);
+       options.onOpenChange?.(true);
++      // Only a popup still exiting shows again: one its bind already showed,
++      // whose open prop reached the store late, is left as it is.
++      const exiting2 = !!stopExit;
+       stopExit?.();
+       stopExit = void 0;
+       if (shown) {
+@@ -309,7 +312,6 @@ function createPopupLayer(options) {
+       );
+       const trigger2 = returnTrigger();
+       openedWithoutTrigger = opener === "imperative" || openedByKey && !!before && !findLayer(before) && !lastClosed() && !(trigger2 && composedContains(trigger2, before));
+-      const exiting2 = !!shown;
+       store.set({ mounted: true });
+       if (bound) {
+         if (exiting2) {
 diff --git a/dist/web.css b/dist/web.css
 index 94080853f2c35b969ffeb9065caced160c7752b1..5223a108e84ee0b3a343fb41142abe908464a501 100644
 --- a/dist/web.css
