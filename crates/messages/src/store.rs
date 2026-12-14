@@ -61,6 +61,7 @@ pub(crate) struct Restart {
 pub(crate) struct Store {
     pub(crate) db: Connection,
     pub(crate) work: Arc<Notify>,
+    depth: u32,
 }
 
 impl Store {
@@ -68,6 +69,7 @@ impl Store {
         Ok(Self {
             db: storage::connect(dir)?,
             work: Arc::new(Notify::new()),
+            depth: 0,
         })
     }
 
@@ -280,24 +282,33 @@ impl Store {
         &mut self,
         f: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        self.db
-            .execute_batch("BEGIN IMMEDIATE")
-            .map_err(Error::internal)?;
+        let (begin, commit, rollback) = if self.depth == 0 {
+            ("BEGIN IMMEDIATE", "COMMIT", "ROLLBACK")
+        } else {
+            (
+                "SAVEPOINT atomically",
+                "RELEASE atomically",
+                "ROLLBACK TO atomically; RELEASE atomically",
+            )
+        };
+        self.db.execute_batch(begin).map_err(Error::internal)?;
+        self.depth += 1;
         let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self)));
+        self.depth -= 1;
         let ran = ran.unwrap_or_else(|panic| {
-            let _ = self.db.execute_batch("ROLLBACK");
+            let _ = self.db.execute_batch(rollback);
             std::panic::resume_unwind(panic)
         });
         match ran {
             Ok(value) => {
-                if let Err(err) = self.db.execute_batch("COMMIT") {
-                    let _ = self.db.execute_batch("ROLLBACK");
+                if let Err(err) = self.db.execute_batch(commit) {
+                    let _ = self.db.execute_batch(rollback);
                     return Err(Error::internal(err));
                 }
                 Ok(value)
             }
             Err(err) => {
-                let _ = self.db.execute_batch("ROLLBACK");
+                let _ = self.db.execute_batch(rollback);
                 Err(err)
             }
         }

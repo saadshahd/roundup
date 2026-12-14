@@ -372,3 +372,32 @@ fn es8859a_pending_reads_skip_the_delivered_history() {
         "the four reads ran thousands of SQLite steps over 20,001 delivered Messages"
     );
 }
+
+#[test]
+fn r5220_an_inner_atomically_rolls_back_alone_and_commits_with_the_outer() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut store = open(dir.path());
+    let state = |attempt| ReceiverState {
+        attempt,
+        revision: 1,
+        closed_revision: -1,
+        closed: false,
+    };
+    store
+        .atomically(|store| {
+            store.set_generation("kept", state(1))?;
+            store.atomically(|store| store.set_generation("inner", state(3)))?;
+            let failed: Result<(), Error> = store.atomically(|store| {
+                store.set_generation("undone", state(2))?;
+                Err(Error::internal("inner fails"))
+            });
+            assert!(failed.is_err());
+            Ok(())
+        })
+        .unwrap();
+
+    let store = open(dir.path());
+    assert_eq!(store.generation("kept").unwrap(), Some(state(1)));
+    assert_eq!(store.generation("inner").unwrap(), Some(state(3)));
+    assert_eq!(store.generation("undone").unwrap(), None);
+}

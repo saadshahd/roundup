@@ -187,28 +187,32 @@ async fn try_resync(inner: &Arc<Inner>) -> Result<bool, Error> {
     let Ok(nodes) = observe_rail_nodes(inner).await else {
         return Ok(false);
     };
-    let mut store = lock(&inner.store);
-    for (id, generation) in known {
-        if !nodes.iter().any(|node| node.id == id) && store.generation(&id)? == generation {
-            store.end_restart(&id)?;
-            store.clear_flights_to(&id)?;
-            let attempt = generation.map_or(0, |state| state.attempt);
-            reconcile(
-                inner,
-                &mut store,
-                &id,
-                (attempt, i64::MAX),
-                Ending {
-                    end: End::Gone,
-                    receiver: Receiver::Agent,
-                    restart: false,
-                },
-            )?;
+    let mut events = Vec::new();
+    lock(&inner.store).atomically(|store| {
+        for (id, generation) in known {
+            if !nodes.iter().any(|node| node.id == id) && store.generation(&id)? == generation {
+                store.end_restart(&id)?;
+                store.clear_flights_to(&id)?;
+                let attempt = generation.map_or(0, |state| state.attempt);
+                reconcile_into(
+                    store,
+                    &id,
+                    (attempt, i64::MAX),
+                    Ending {
+                        end: End::Gone,
+                        receiver: Receiver::Agent,
+                        restart: false,
+                    },
+                    &mut events,
+                )?;
+            }
         }
-    }
-    for node in nodes {
-        reconcile_node(inner, &mut store, &node, true)?;
-    }
+        for node in &nodes {
+            reconcile_node_into(store, node, true, &mut events)?;
+        }
+        Ok(())
+    })?;
+    emit_all(inner, events);
     Ok(true)
 }
 
@@ -390,6 +394,18 @@ fn reconcile_node(
     node: &RailNode,
     restart: bool,
 ) -> Result<(), Error> {
+    let mut events = Vec::new();
+    let result = reconcile_node_into(store, node, restart, &mut events);
+    emit_all(inner, events);
+    result
+}
+
+fn reconcile_node_into(
+    store: &mut Store,
+    node: &RailNode,
+    restart: bool,
+    events: &mut Vec<EventData>,
+) -> Result<(), Error> {
     let at = binding(node);
     let poisoned = store.generation(&node.id)?.is_some_and(|state| {
         state.attempt == at.0
@@ -422,8 +438,7 @@ fn reconcile_node(
             Ok(())
         })?;
     }
-    reconcile(
-        inner,
+    reconcile_into(
         store,
         &node.id,
         at,
@@ -438,6 +453,7 @@ fn reconcile_node(
             receiver: receiver_of(node.kind() == contracts::agent::NodeKind::Workstream),
             restart,
         },
+        events,
     )
 }
 
@@ -510,10 +526,14 @@ pub(super) fn reconcile(
 ) -> Result<(), Error> {
     let mut events = Vec::new();
     let result = reconcile_into(store, agent, at, end, &mut events);
+    emit_all(inner, events);
+    result
+}
+
+fn emit_all(inner: &Inner, events: Vec<EventData>) {
     for event in events {
         inner.bus.emit(Actor::daemon(), event);
     }
-    result
 }
 
 fn reconcile_into(
