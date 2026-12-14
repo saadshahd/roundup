@@ -573,7 +573,6 @@ impl Agents {
             .collect()
     }
 
-    /// SAC2: the running programs the memory guard may end; an Agent whose Status is `needs-you` is not one.
     pub fn guardable_programs(&self) -> Vec<(String, u32)> {
         let waiting: std::collections::HashSet<String> = self
             .shared
