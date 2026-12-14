@@ -6,11 +6,23 @@ import type { RailSection } from "./railStorage";
  * Source records stay intact; only structural fields are read while building this index. */
 export const railTopology = (source: readonly RailNode[]) => {
   const nodes = [...source];
-  const index = new Map(nodes.map((node, at) => [node.id, at]));
-  const parents = nodes.map(node => node.parent);
-  const parent = parents.map(id => id === null ? -1 : index.get(id) ?? -1);
-  const order = nodes.map(node => node.order);
-  const children = nodes.map((_, at) => at).sort((a, b) => parent[a]! - parent[b]! || order[a]! - order[b]!);
+  const count = nodes.length;
+  const index = new Map<string, number>();
+  const parent = Array.from<number>({ length: count });
+  const children = Array.from<number>({ length: count });
+
+  for (let at = 0; at < count; at += 1) {
+    index.set(nodes[at]!.id, at);
+    children[at] = at;
+  }
+
+  for (let at = 0; at < count; at += 1) {
+    const id = nodes[at]!.parent;
+
+    parent[at] = id === null ? -1 : index.get(id) ?? -1;
+  }
+
+  children.sort((a, b) => parent[a]! - parent[b]! || nodes[a]!.order - nodes[b]!.order);
   const starts = Array<number>(nodes.length + 2).fill(0);
 
   for (const at of children) starts[parent[at]! + 2]! += 1;

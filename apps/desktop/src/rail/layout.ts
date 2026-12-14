@@ -1,7 +1,7 @@
 import type { Kind } from "@contracts/Kind";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { RailSection } from "../state/railStorage";
-import { childrenOf, descendantsOf, indexed, isFoldable, isMode, isWorkstream, type RailSource } from "../state/railTopology";
+import { descendantsOf, indexed, isFoldable, isMode, isWorkstream, type RailSource } from "../state/railTopology";
 import { statusOf } from "./attention";
 import { byUrgency } from "../ink/glyph";
 import { trailWith } from "../ui/TreeView";
@@ -44,17 +44,25 @@ export const foldIdOf = (node: RailNode, parentId: string | null, view: RailView
 export const layoutRail = (source: RailSource, view: RailView, section?: RailSection): RailRow[] => {
   const tree = indexed(source);
 
+  const rows: RailRow[] = [];
+
   /** The trail records which ancestor connectors continue below this row. Its output
    * may be quadratic on a chain; ancestry searches and sibling sorting are not repeated. */
-  const rowsOf = (parent: number, depth: number, trail: number): RailRow[] => {
-    const siblings = childrenOf(tree, parent).filter(at => parent !== -1 || section === undefined || tree.section[at] === section);
+  const rowsOf = (parent: number, depth: number, trail: number): void => {
+    const first = tree.starts[parent + 1]!;
+    const last = tree.starts[parent + 2]!;
+
+    if (first === last) return;
     const parentId = tree.nodes[parent]?.id ?? null;
     const canFold = parent !== -1 && isWorkstream(tree.nodes[parent]!);
     const folded: number[] = [];
     const internal: number[] = [];
     const shown: number[] = [];
 
-    for (const at of siblings) {
+    for (let child = first; child < last; child += 1) {
+      const at = tree.children[child]!;
+
+      if (parent === -1 && section !== undefined && tree.section[at] !== section) continue;
       const node = tree.nodes[at]!;
 
       const foldId = canFold ? foldIdOf(node, parentId, view) : null;
@@ -64,23 +72,25 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
       destination.push(at);
     }
 
-    const groups = [{ group: "internal" as const, members: internal, id: `internal:${parentId}` },
-      { group: "idle" as const, members: folded, id: parentId }].filter(group => group.members.length > 0);
+    const groups = (internal.length > 0 ? 1 : 0) + (folded.length > 0 ? 1 : 0);
 
-    const nodeRows = shown.flatMap((at, position): RailRow[] =>
-      rowsOfNode(at, depth, depth === 0 ? 0 : trailWith(trail, depth - 1, position < shown.length - 1 || groups.length > 0)));
+    for (let position = 0; position < shown.length; position += 1)
+      rowOfNode(shown[position]!, depth, depth === 0 ? 0 : trailWith(trail, depth - 1, position < shown.length - 1 || groups > 0));
 
-    const foldRows = groups.flatMap(({ group, members, id }, position): RailRow[] => {
-      if (parentId === null) return [];
+    if (parentId === null) return;
+    let position = 0;
+
+    for (const [group, members, id] of [["internal", internal, `internal:${parentId}`], ["idle", folded, parentId]] as const) {
+      if (members.length === 0) continue;
       const open = view.unfolded.has(id);
-      const continues = position < groups.length - 1;
+      const continues = position < groups - 1;
 
-      return [{ kind: "fold", key: `fold:${id}`, depth, parent: parentId, group, status: group === "idle" ? "idle" : byUrgency(members.flatMap(at => statusOf(tree.nodes[at]!) ? [statusOf(tree.nodes[at]!)!.kind] : []))[0] ?? "idle", count: members.length, open, trail: trailWith(trail, depth - 1, continues) },
-        ...(open ? members.flatMap((at, child) =>
-          rowsOfNode(at, depth + 1, trailWith(trailWith(trail, depth - 1, continues), depth, child < members.length - 1))) : [])];
-    });
+      position += 1;
+      rows.push({ kind: "fold", key: `fold:${id}`, depth, parent: parentId, group, status: group === "idle" ? "idle" : byUrgency(members.flatMap(at => statusOf(tree.nodes[at]!) ? [statusOf(tree.nodes[at]!)!.kind] : []))[0] ?? "idle", count: members.length, open, trail: trailWith(trail, depth - 1, continues) });
 
-    return [...nodeRows, ...foldRows];
+      if (open) for (let child = 0; child < members.length; child += 1)
+        rowOfNode(members[child]!, depth + 1, trailWith(trailWith(trail, depth - 1, continues), depth, child < members.length - 1));
+    }
   };
 
   /** U5940a: a collapsed row counts only the children in progress, as its expanded Workstream shows them. */
@@ -90,19 +100,26 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
     return parent !== undefined && isWorkstream(parent) && node.visibility !== "internal" && isFoldedAgent(node, view);
   };
 
-  const rowsOfNode = (at: number, depth: number, trail: number): RailRow[] => {
+  const rowOfNode = (at: number, depth: number, trail: number): void => {
     const node = tree.nodes[at]!;
     const collapsed = isFoldable(node) && view.collapsed.has(node.id);
-    const below = collapsed ? [] : rowsOf(at, depth + 1, trail);
 
     const row: RailRow = {
       kind: "node", key: `node:${node.id}`, depth, node, trail,
-      children: below.length > 0,
+      children: false,
       collapsed: collapsed ? { agents: agentKindsBelow(tree, node.id, undefined, settledChild) } : null,
     };
 
-    return [row, ...below];
+    rows.push(row);
+
+    if (collapsed) return;
+    const below = rows.length;
+
+    rowsOf(at, depth + 1, trail);
+    row.children = rows.length > below;
   };
 
-  return rowsOf(-1, 0, 0);
+  rowsOf(-1, 0, 0);
+
+  return rows;
 };

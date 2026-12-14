@@ -331,12 +331,21 @@ const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
   const follow = (source: Draggable | null) => {
     let wasFar = false;
     let lastSlot = source && isSortable(source) ? source.initialIndex : -1;
+    let lifted: readonly Element[] | undefined;
+    let rows: { element: HTMLElement; index: number; shift: number }[] = [];
 
     return (pose: number[]) => {
       const far = slots.isFar();
       const settled = slots.snappedTop() !== null ? slots.slot() : lastSlot;
+      const at = slots.rowsAtLift();
 
-      place(others(source).map(({ element, index }) => ({ element, shift: pose[index] ?? 0 })), far !== wasFar || settled !== lastSlot);
+      if (at !== lifted) {
+        lifted = at;
+        rows = others(source).map(({ element, index }) => ({ element, index, shift: 0 }));
+      }
+
+      for (const row of rows) row.shift = pose[row.index] ?? 0;
+      place(rows, far !== wasFar || settled !== lastSlot);
       lastSlot = settled;
       wasFar = far;
       const top = slots.snappedTop();
