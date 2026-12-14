@@ -58,6 +58,21 @@ pub(crate) fn is_tier(model: &str) -> bool {
     family(model).is_some()
 }
 
+/// AY15: whether `model` is `<family>-<level>` of a family AY5 names, with a level the family has.
+pub(crate) fn is_family_level(model: &str) -> bool {
+    ["gemini-4-hydrogen", "gemini-4-neon", "gemini-3.8-flash"]
+        .iter()
+        .any(|family| {
+            let has_xhigh = *family == "gemini-4-neon";
+            model
+                .strip_prefix(family)
+                .and_then(|rest| rest.strip_prefix('-'))
+                .is_some_and(|level| {
+                    matches!(level, "low" | "medium" | "high") || (has_xhigh && level == "xhigh")
+                })
+        })
+}
+
 /// AY5: the id `--model` carries: a tier name becomes its Gemini id with the level of `effort`
 /// (the nearest lower one the family lists, `medium` when none was resolved); any other id
 /// passes through as given.
