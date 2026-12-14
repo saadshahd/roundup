@@ -158,6 +158,8 @@ fn load_typed_queue(
     Ok(keep)
 }
 
+const HEADER_OPEN: &str = "[from";
+
 fn quote_header_lines(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -167,7 +169,7 @@ fn quote_header_lines(text: &str) -> String {
             i + if tail.starts_with("\r\n") { 2 } else { 1 }
         });
         let (line, tail) = rest.split_at(end);
-        if line.trim_start_matches([' ', '\t']).starts_with("[from") {
+        if line.trim_start_matches([' ', '\t']).starts_with(HEADER_OPEN) {
             out.push_str("> ");
         }
         out.push_str(line);
