@@ -811,15 +811,18 @@ impl Run {
     /// reports its idle prompt with no Signal yet; the `idle` a lapsed bound settles to (U9571b) is
     /// no such report.
     pub(crate) fn release_prompt(&mut self) -> Option<String> {
-        let ready = self.session_started.is_some()
-            || (!self.ended()
-                && !self.first.lapsed
-                && self
-                    .view()
-                    .status
-                    .as_ref()
-                    .is_some_and(|status| status.kind == Kind::Idle));
+        let ready = self.session_started.is_some() || self.shows_idle_prompt();
         self.first.prompt.take_if(|_| ready)
+    }
+
+    pub(crate) fn shows_idle_prompt(&self) -> bool {
+        !self.ended()
+            && !self.first.lapsed
+            && self
+                .view()
+                .status
+                .as_ref()
+                .is_some_and(|status| status.kind == Kind::Idle)
     }
 
     /// Announce `status` as this Run's next Status revision. The caller holds `runs`, so
