@@ -27,9 +27,9 @@ async fn mc52_mc54_the_list_is_read_by_labels_and_extras_end() {
         .await
         .unwrap();
     let own = run(&conn, json!({})).await;
-    let first = run(&conn, labels("p", "a", "1")).await;
-    let second = run(&conn, labels("p", "a", "1")).await;
-    let gone = run(&conn, labels("p", "deleted", "1")).await;
+    let first = run(&conn, labels("p", "a", "1", None)).await;
+    let second = run(&conn, labels("p", "a", "1", None)).await;
+    let gone = run(&conn, labels("p", "deleted", "1", None)).await;
 
     let agents = vec!["a".to_owned(), "b".to_owned()];
     let (listed, steps) = reconcile(&conn, "p", &agents).await.unwrap();
@@ -72,7 +72,7 @@ async fn mc52_agent_start_reads_the_list_first() {
                 rows: 24,
                 machine: None,
             },
-            labels(&dir.path().to_string_lossy(), "a", "1"),
+            labels(&dir.path().to_string_lossy(), "a", "1", None),
         )
     };
     start().await.unwrap();
@@ -102,7 +102,7 @@ async fn mc52_daemon_open_reconciles_the_list_without_an_agent_start() {
                 rows: 24,
                 machine: None,
             },
-            labels(project, agent, "1"),
+            labels(project, agent, "1", None),
         )
     };
     start("true", "a", "p").await.unwrap();

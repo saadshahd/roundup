@@ -882,7 +882,7 @@ pub(crate) mod tests {
     fn mc52_spawn_labelled_names_its_agent_in_the_core_list() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open_with(dir.path(), Bus::new(), &["CLAUDECODE"]).unwrap();
-        let labels = crate::reconcile::labels("p", "a", "1");
+        let labels = crate::reconcile::labels("p", "a", "1", None);
         let p = run_params(&terminals.shared, &launch(), 4, Some(&labels));
         assert_eq!(p["labels"], labels);
         assert!(

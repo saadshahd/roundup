@@ -183,6 +183,20 @@ async fn fk5977a_the_full_copy_reads_back_through_a_second_daemon() {
 }
 
 #[tokio::test]
+async fn fop5978b_the_copy_carries_no_owner_record() {
+    let live = live();
+    let owners = live.project(&live.keys[0]).join("owners");
+    std::fs::create_dir_all(&owners).unwrap();
+    std::fs::write(owners.join("1.json"), "{}").unwrap();
+    let folder = live.fork_dir("owners");
+    let reply = fork(&live, &folder, json!({})).await;
+    assert!(reply.get("error").is_none(), "{reply}");
+    let copy = folder.join("projects").join(&live.keys[0]);
+    assert!(copy.join("project.db").is_file());
+    assert!(!copy.join("owners").exists(), "an owner record was copied");
+}
+
+#[tokio::test]
 async fn fk5977a_a_folder_inside_around_or_filled_is_refused_and_writes_nothing() {
     let live = live();
     for folder in [
