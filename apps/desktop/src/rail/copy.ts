@@ -123,7 +123,7 @@ export const copy = {
   askingTheDoor: "Asking…",
   addWorkstreamWord: sharedCopy.addWorkstreamWord,
   name: sharedCopy.name,
-  collapse: "Collapse",
+  collapse: sharedCopy.collapse,
   railStrip: sharedCopy.workstreams,
   /** U6228: a strip mark's name: the Workstream, its state, and what needs the user. */
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [sharedCopy.unreadResult] : [])].join(", "),
