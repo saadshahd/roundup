@@ -599,11 +599,11 @@ async fn b9990a_leave_pending_while_needs_you(deliver: bool) {
 }
 
 #[tokio::test(start_paused = true)]
-async fn b9990a_the_wake_fires_once_when_the_held_message_is_delivered_while_needs_you() {
+async fn b9990a_the_wake_fires_once_when_the_message_is_delivered_while_needs_you() {
     b9990a_leave_pending_while_needs_you(true).await;
 }
 
 #[tokio::test(start_paused = true)]
-async fn b9990a_the_wake_fires_once_when_the_held_message_is_dropped_while_needs_you() {
+async fn b9990a_the_wake_fires_once_when_the_message_is_dropped_while_needs_you() {
     b9990a_leave_pending_while_needs_you(false).await;
 }
