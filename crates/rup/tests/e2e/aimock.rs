@@ -1,7 +1,8 @@
 use serde_json::Value;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 pub const REAL_BOUND: Duration = Duration::from_secs(120);
 
@@ -30,15 +31,10 @@ impl Model {
     }
 
     pub fn start_at(fixture: &Path) -> Self {
-        let port = std::net::TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
         let mut command = Command::new(package_bin("llmock"));
         command
             .env("AIMOCK_API_KEYS", KEY)
-            .args(["--port", &port.to_string(), "--host", "127.0.0.1"])
+            .args(["--port", "0", "--host", "127.0.0.1"])
             .args([
                 "--strict",
                 "--validate-on-load",
@@ -46,7 +42,7 @@ impl Model {
                 "--journal-max",
                 "0",
                 "--log-level",
-                "warn",
+                "info",
             ]);
         command.arg("--fixtures").arg(fixture);
         for shared in SHARED {
@@ -56,26 +52,23 @@ impl Model {
                     .join(format!("{shared}.json")),
             );
         }
-        let child = command
-            .stdout(Stdio::null())
+        let mut child = command
+            .stdout(Stdio::piped())
             .spawn()
             .expect("pinned aimock starts after pnpm install");
-        let mut model = Self {
-            child,
-            url: format!("http://127.0.0.1:{port}"),
-        };
-        let deadline = Instant::now() + Duration::from_secs(10);
-        loop {
-            assert!(
-                model.child.try_wait().unwrap().is_none(),
-                "aimock exited during startup"
-            );
-            if model.get("health").is_some() {
-                return model;
+        let lines = BufReader::new(child.stdout.take().unwrap());
+        let (listening, url) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in lines.lines().map_while(Result::ok) {
+                if let Some((_, url)) = line.split_once("listening on ") {
+                    let _ = listening.send(url.to_owned());
+                }
             }
-            assert!(Instant::now() < deadline, "aimock health deadline");
-            std::thread::sleep(Duration::from_millis(25));
-        }
+        });
+        let url = url
+            .recv_timeout(Duration::from_secs(10))
+            .expect("aimock listens within its startup deadline");
+        Self { child, url }
     }
 
     fn get(&self, resource: &str) -> Option<Value> {

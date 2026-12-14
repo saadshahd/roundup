@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
 use crate::types::Ev;
-use crate::wire::{CLOSE, CREDIT, DATA, RESIZE, frame};
+use crate::wire::{CLOSE, CREDIT_FRAME, DATA, Frame, RESIZE, credit_frame, frame};
 
 /// Live channels by number. The first paint follows an attach reply at once, so frames for a
 /// channel nobody has opened yet wait in `orphans`, in order.
@@ -34,7 +34,7 @@ impl Channels {
         &mut self,
         channel: u32,
         tx: mpsc::Sender<Ev>,
-        credit: mpsc::UnboundedSender<Vec<u8>>,
+        credit: mpsc::UnboundedSender<[u8; CREDIT_FRAME]>,
     ) {
         let (pump, mut queued) = mpsc::unbounded_channel();
         for ev in self.orphans.remove(&channel).unwrap_or_default() {
@@ -73,7 +73,7 @@ pub(crate) fn deliver(
     channels: &Streams,
     channel: u32,
     ev: Ev,
-    credit: &mpsc::UnboundedSender<Vec<u8>>,
+    credit: &mpsc::UnboundedSender<[u8; CREDIT_FRAME]>,
 ) {
     let mut state = streams(channels);
     match state.live.get(&channel) {
@@ -101,23 +101,23 @@ pub(crate) fn deliver(
     }
 }
 
-fn refund(credit: &mpsc::UnboundedSender<Vec<u8>>, channel: u32, len: usize) {
-    let _ = credit.send(frame(channel, CREDIT, &(len as u32).to_le_bytes()));
+fn refund(credit: &mpsc::UnboundedSender<[u8; CREDIT_FRAME]>, channel: u32, len: usize) {
+    let _ = credit.send(credit_frame(channel, len as u32));
 }
 
 /// One attached terminal channel: its bytes in, and the viewer's input and size out.
 pub struct Stream {
     pub(crate) channel: u32,
     pub(crate) rx: mpsc::Receiver<Ev>,
-    pub(crate) out: mpsc::UnboundedSender<Vec<u8>>,
-    pub(crate) credit: mpsc::UnboundedSender<Vec<u8>>,
+    pub(crate) out: mpsc::UnboundedSender<Frame>,
+    pub(crate) credit: mpsc::UnboundedSender<[u8; CREDIT_FRAME]>,
 }
 
 /// The sending half of a [`Stream`], for the thread that types while another reads.
 #[derive(Clone)]
 pub struct Sender {
     channel: u32,
-    out: mpsc::UnboundedSender<Vec<u8>>,
+    out: mpsc::UnboundedSender<Frame>,
 }
 
 impl Sender {

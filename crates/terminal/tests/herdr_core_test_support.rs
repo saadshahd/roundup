@@ -46,7 +46,7 @@ async fn mc12_core_replays_five_thousand_lines_and_the_exit_code() {
             .unwrap()
             .unwrap()
         {
-            Ev::Data(bytes) => printed.extend(bytes),
+            Ev::Data(bytes) => printed.extend_from_slice(&bytes),
             Ev::Close(reason) => break reason,
             Ev::Resize(..) => {}
         }
