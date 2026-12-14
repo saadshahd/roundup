@@ -93,11 +93,11 @@ export const createStream = (): Stream => ({
 
 const isOpen = (stream: Stream): boolean => stream.phase.kind !== "released";
 
-/** X14 clause 10: the emulator holds everything below `after`, so the stream may send past it; `idle` reports a short batch too. */
-const reportConsumed = (stream: Stream, idle: boolean): void => {
+/** X14 clause 10: the emulator holds everything below `after`, so the stream may send past it; a short batch waits unless `now` or nothing is left to write. */
+const reportConsumed = (stream: Stream, now: boolean): void => {
   if (stream.phase.kind !== "placed" || stream.after === null || stream.after <= stream.reported) return;
 
-  if (!idle && stream.after - stream.reported < CONSUMED_STEP) return;
+  if (!now && stream.after < stream.position && stream.after - stream.reported < CONSUMED_STEP) return;
 
   stream.reported = stream.after;
   stream.phase.subscription.consumed(stream.after);
@@ -192,7 +192,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
           if (took > 0) stream.chunk = Math.round(Math.min(MAX_CHUNK_BYTES, Math.max(MIN_CHUNK_BYTES, bytes.length * TARGET_PARSE_MS / took)));
 
-          reportConsumed(stream, stream.after >= stream.position);
+          reportConsumed(stream, false);
 
           stream.spent += took;
 
