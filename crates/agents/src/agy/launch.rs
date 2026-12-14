@@ -241,22 +241,24 @@ fn write_launch_files(
         .iter()
         .map(|event| ((*event).to_owned(), handler.clone()))
         .collect();
+    let mut pre: Vec<Value> = Vec::new();
     if request.mcp {
         let door = if request.role == Role::Door {
             " --door"
         } else {
             ""
         };
-        hooks.insert(
-            "PreToolUse".to_owned(),
-            json!([{
-                "type": "command",
-                "matcher": super::approval::MATCHER,
-                "command": format!("{rup} agy-approve{door}"),
-                "timeout": 5,
-            }]),
-        );
+        pre.push(json!({
+            "type": "command",
+            "matcher": super::approval::MATCHER,
+            "command": format!("{rup} agy-approve{door}"),
+            "timeout": 5,
+        }));
     }
+    let grouped = json!({ "matcher": "*", "hooks": handler });
+    pre.push(grouped.clone());
+    hooks.insert("PreToolUse".to_owned(), Value::Array(pre));
+    hooks.insert("PostToolUse".to_owned(), json!([grouped]));
     let root = dir.join(".agents");
     replace_file(&root.join("hooks.json"), &json!({ "roundup": hooks }))
         .map_err(RpcError::internal)?;

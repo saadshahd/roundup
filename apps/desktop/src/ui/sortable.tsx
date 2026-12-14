@@ -171,6 +171,28 @@ const legality = (tree: SortableTree | undefined, source: Draggable | null): [(t
   return [(to) => isLegalIndex(tree, id, to), (count) => Array.from({ length: count }, (_, to) => gaps ? ((gaps[to >>> 5] ?? 0) >>> (to & 31) & 1) === 1 : true)];
 };
 
+const perLift = <K, T>(key: () => K, make: () => T) => {
+  let last: K | undefined;
+  let value: T | undefined;
+
+  return () => {
+    const now = key();
+
+    if (value === undefined || now !== last) {
+      last = now;
+      value = make();
+    }
+
+    return value;
+  };
+};
+
+const posed = <T extends { index: number; shift: number }>(rows: T[], pose: number[]) => {
+  for (const row of rows) row.shift = pose[row.index] ?? 0;
+
+  return rows;
+};
+
 const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
   const reduced = useContext(ReducedMotionContext) ?? (() => matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
   const rest = omit(props, "ids", "onOrderChange", "tree", "external", "plain", "horizontal", "ref", "onDrag", "children");
@@ -331,14 +353,14 @@ const Root = <T extends ExternalTarget>(props: RootProps<T>) => {
   const follow = (source: Draggable | null) => {
     let wasFar = false;
     let lastSlot = source && isSortable(source) ? source.initialIndex : -1;
+    const rows = perLift(slots.rowsAtLift, () => others(source).map(({ element, index }) => ({ element, index, shift: 0 })));
 
     return (pose: number[]) => {
       const far = slots.isFar();
       const settled = slots.snappedTop() !== null ? slots.slot() : lastSlot;
 
-      place(others(source).map(({ element, index }) => ({ element, shift: pose[index] ?? 0 })), far !== wasFar || settled !== lastSlot);
-      lastSlot = settled;
-      wasFar = far;
+      place(posed(rows(), pose), far !== wasFar || settled !== lastSlot);
+      [lastSlot, wasFar] = [settled, far];
       const top = slots.snappedTop();
 
       if (picking && top !== null) line.ride(top);

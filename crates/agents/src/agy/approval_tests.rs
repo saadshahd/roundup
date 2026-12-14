@@ -70,7 +70,7 @@ fn ay11_mcp_on_registers_the_pre_tool_use_hook_and_off_registers_none() {
     )
     .unwrap();
     let hooks = read(&setup.dir().join(".agents/hooks.json"));
-    assert!(hooks["roundup"].get("PreToolUse").is_none());
+    assert!(hooks["roundup"]["PreToolUse"][0].get("command").is_none());
 }
 
 #[test]

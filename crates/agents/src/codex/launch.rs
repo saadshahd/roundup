@@ -28,6 +28,18 @@ const HOOK_TIMEOUT: u32 = 5;
 /// Where Codex keeps the trust of the one hook a `-c` override defines (its `session_flags` layer,
 /// event `user_prompt_submit`, group 0, handler 0).
 const HOOK_KEY: &str = "/<session-flags>/config.toml:user_prompt_submit:0:0";
+const TOOL_HOOKS: [(&str, &str, &str); 2] = [
+    (
+        "PreToolUse",
+        "pre_tool_use",
+        "/<session-flags>/config.toml:pre_tool_use:0:0",
+    ),
+    (
+        "PostToolUse",
+        "post_tool_use",
+        "/<session-flags>/config.toml:post_tool_use:0:0",
+    ),
+];
 
 /// One launch of an Agent's Codex.
 #[derive(Clone, Copy)]
@@ -60,9 +72,9 @@ fn launch_dir(data: &Path, id: AgentId) -> PathBuf {
     data.join("agents").join(format!("{id}.codex"))
 }
 
-pub(super) fn hook_hash(command_json: &str) -> String {
+pub(super) fn hook_hash(event: &str, command_json: &str) -> String {
     let identity = format!(
-        "{{\"event_name\":\"user_prompt_submit\",\"hooks\":[{{\"async\":false,\"command\":{command_json},\"timeout\":{HOOK_TIMEOUT},\"type\":\"command\"}}]}}"
+        "{{\"event_name\":\"{event}\",\"hooks\":[{{\"async\":false,\"command\":{command_json},\"timeout\":{HOOK_TIMEOUT},\"type\":\"command\"}}]}}"
     );
     format!("sha256:{:x}", Sha256::digest(identity))
 }
@@ -164,17 +176,30 @@ pub(super) fn launch_with(
             0,
             serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": HOOK_TIMEOUT}]}),
         );
+    for (event, _, _) in TOOL_HOOKS {
+        hooks.entry(event.to_owned()).or_default().insert(
+            0,
+            serde_json::json!({"hooks": [{"type": "command", "command": hook_command, "timeout": HOOK_TIMEOUT}]}),
+        );
+    }
     for (event, groups) in hooks {
         set(format!(
             "hooks.{event}={}",
             toml_value(&Value::Array(groups))
         ));
     }
-    set(format!(
-        "hooks.state={{{}={{trusted_hash={}}}}}",
-        text(HOOK_KEY),
-        text(&hook_hash(&text(&hook_command)))
-    ));
+    let command_json = text(&hook_command);
+    let trusted: Vec<String> = std::iter::once(("user_prompt_submit", HOOK_KEY))
+        .chain(TOOL_HOOKS.iter().map(|(_, event, key)| (*event, *key)))
+        .map(|(event, key)| {
+            format!(
+                "{}={{trusted_hash={}}}",
+                text(key),
+                text(&hook_hash(event, &command_json))
+            )
+        })
+        .collect();
+    set(format!("hooks.state={{{}}}", trusted.join(",")));
     if let Some(prompt) = request.prompt {
         // `--` keeps a prompt that starts with a dash from reading as a flag.
         argv.extend(["--".to_owned(), prompt.to_owned()]);
