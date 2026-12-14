@@ -55,8 +55,7 @@ if-rust base +cmd:
 # The Rust checks that run no test binary; CI runs them in the `lint` job (L89).
 [script('loop/keep-going.sh')]
 lint-rust base="": lint-repo
-    & just if-changed {{quote(base)}} "proofs justfile" just proofs
-    & just if-changed {{quote(base)}} "proofs/setup.sh proofs/check.sh proofs/proofs.test.sh proofs/messages/mutants/run.sh" just proofs-test
+    & just proof-lines {{quote(base)}}
     just if-changed {{quote(base)}} "apps/desktop/src/pads" just pad-save-model
     just if-changed {{quote(base)}} "tools/file-size" python3 tools/file-size/guard.test.py
     python3 tools/file-size/guard.py {{quote(base)}}
@@ -487,6 +486,15 @@ proofs: proofs-setup
 
 proofs-test: proofs-setup
     proofs/proofs.test.sh
+
+# `proofs` and `proofs-test` share one HOME: both set up Bend and Lean there, and the first `--verdict` of each builds
+# the Lean kernel in place under ~/.bend/bendtt/. Side by side they raced on those files and clang crashed building the
+# kernel (main lint, 2026-12-14), so they run in turn: the second finds the tools and the built kernel ready.
+[private]
+[script('loop/keep-going.sh')]
+proof-lines base="":
+    just if-changed {{quote(base)}} "proofs justfile" just proofs
+    just if-changed {{quote(base)}} "proofs/setup.sh proofs/check.sh proofs/proofs.test.sh proofs/messages/mutants/run.sh" just proofs-test
 
 # L105: the web tests with the captures of the named ids (comma-separated, as on the PR's `Scenarios:` line) written to artifacts/ux/<id>/ (images and videos stay untracked: attach them to the PR with `gh pr edit --attach`); `just check` writes none.
 capture ids:
