@@ -129,3 +129,46 @@ describe("U8892 terminal emulators are released", () => {
     expect(await readsOfOneRefresh()).toBe(afterOne);
   });
 });
+
+describe("U9840 terminal flags read from the node index", () => {
+  it("u9840a_terminal_flags_read_from_the_node_index", async () => {
+    const ids = Array.from({ length: 40 }, (_, at) => `t${at}`);
+    const { app, screens, set } = await mount(ids);
+
+    screens.show("t0", document.createElement("div"));
+    await subscribed(app, "t0");
+    screens.viewing("t0", true);
+    screens.show("t1", document.createElement("div"));
+    await subscribed(app, "t1");
+    screens.viewing("t1", false);
+
+    await vi.waitFor(() => expect(app.calls.filter(call => call.method === "terminal.snapshot")).toHaveLength(2));
+    app.emitOutput("t0", "a");
+    app.emitOutput("t1", "b");
+    await vi.waitFor(() => expect(screens.unseen("t1")).toBe(true));
+    expect(screens.unseen("t0")).toBe(false);
+
+    expect(screens.exited("t2")).toBe(false);
+    await set(ids.map(id => id === "t2" ? info(id, { running: false, exit_code: 0 }) : info(id)));
+    expect(screens.exited("t2")).toBe(true);
+    expect(screens.exited("t3")).toBe(false);
+    expect(screens.unseen("t2")).toBe(false);
+  });
+
+  it("u9840b_a_closed_index_is_not_reused_for_a_live_terminal", async () => {
+    const { app, screens, set } = await mount(["t1"]);
+
+    screens.show("t1", document.createElement("div"));
+    await subscribed(app, "t1");
+    await set([info("t2")]);
+    screens.show("t2", document.createElement("div"));
+    await subscribed(app, "t2");
+    screens.viewing("t2", false);
+
+    const subscriptions = app.outputSubscriptions.length;
+
+    app.emitOutput("t1", "late");
+    expect(screens.unseen("t2")).toBe(false);
+    expect(app.outputSubscriptions).toHaveLength(subscriptions);
+  });
+});

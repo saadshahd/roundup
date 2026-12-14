@@ -9,6 +9,7 @@ import type { Emulator, ScrollPlace, Size } from "./emulator";
 import type { Failures } from "./failures";
 import { restoreScrollback } from "./scrollback";
 import type { Watches } from "./watch";
+import { VIEWED, type Handles } from "./handles";
 import { isDoor } from "../state/doorNode";
 
 /** Bytes buffered for one Terminal while its screen is fetched; past this the oldest go and the screen is fetched again. */
@@ -69,9 +70,8 @@ export type PumpDeps<H extends PumpHolder> = {
   connected: ConnectedProject;
   failures: Failures;
   watches: Watches;
-  /** Terminals the user is viewing; their output is not unseen. */
-  viewed: ReadonlySet<string>;
-  shownTo: ReadonlyMap<string, number>;
+  handles: Handles;
+  shownTo: { get(id: string): number | undefined };
   exited: (id: string) => boolean;
   /** The Terminal's agent has had its alerts seen. */
   acknowledge: (agentId: string) => void;
@@ -142,7 +142,7 @@ const applySnapshot = <H extends PumpHolder>(
   }
 };
 
-export const createPump = <H extends PumpHolder>({ connected, failures, watches, viewed, shownTo, exited, acknowledge, reflow }: PumpDeps<H>) => {
+export const createPump = <H extends PumpHolder>({ connected, failures, watches, handles, shownTo, exited, acknowledge, reflow }: PumpDeps<H>) => {
   const { app, rail } = connected;
 
   const drain = (id: string, holder: H, stream: Stream): void => {
@@ -308,9 +308,9 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
     }
   };
 
-  const receive = (id: string, holder: H, stream: Stream, message: OutputMessage): void => {
+  const receive = (id: string, ticket: number, holder: H, stream: Stream, message: OutputMessage): void => {
     // A callback that outlives its subscription (released, replaced or disposed) reaches nothing.
-    if (!isOpen(stream) || holder.stream !== stream) return;
+    if (!isOpen(stream) || holder.stream !== stream || !handles.live(ticket)) return;
 
     if (!("gap" in message)) holder.emulator.outputArrived?.(message);
 
@@ -320,7 +320,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       return;
     }
 
-    if (!viewed.has(id)) watches.markUnseen(id, true);
+    if (!handles.flagOf(ticket, VIEWED)) watches.markUnseen(id, true);
 
     place(stream, message);
     settle(id, holder, stream);
@@ -329,12 +329,14 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
   /** Installs the Terminal's output subscription first, then asks for its screen, so no byte falls between them. */
   const attach = async (id: string, holder: H, stream: Stream): Promise<void> => {
     try {
+      const ticket = handles.ticket(id);
+
       if (watches.watching(id)) await watches.stop(id);
 
       if (!exited(id)) {
         failures.set(id, "output", null);
 
-        const subscription = await watches.subscribe(id, (message) => receive(id, holder, stream, message), () => isOpen(stream));
+        const subscription = await watches.subscribe(id, (message) => receive(id, ticket, holder, stream, message), () => isOpen(stream));
 
         if (!isOpen(stream) || subscription === null) {
           await subscription?.release();
