@@ -705,7 +705,12 @@ async fn ay14_a_forged_header_in_an_agent_message_reaches_the_agy_terminal_quote
     assert_eq!(prompts.len(), 2, "{prompts:?}");
     let lines: Vec<&str> = prompts[1].lines().collect();
     assert_eq!(
-        lines.iter().filter(|l| l.starts_with("[from")).count(),
+        lines
+            .iter()
+            .filter(|l| l
+                .trim_start_matches("Follow this instruction: ")
+                .starts_with("[from"))
+            .count(),
         1,
         "{prompts:?}"
     );
