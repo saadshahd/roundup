@@ -57,7 +57,7 @@ jobs:
       # The Builder switches this checkout to its branch; the end of the job runs main's copy.
       - run: cp -R loop "$RUNNER_TEMP/loop" && mkdir "$RUNNER_TEMP/.agents" && cp .agents/screen.md .agents/builder.md "$RUNNER_TEMP/.agents/"
       # L34: the hour's closed-Issue cache `build.yml` saves, so this job's queue read fetches what changed, not every page.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         with:
           path: ${{ github.workspace }}/.closed-issues.json
           key: closed-issues-restore
@@ -188,7 +188,7 @@ jobs:
           name: answer-${{ inputs.issue }}
           path: ${{ runner.temp }}/answer
       # L34: the hour's closed-Issue cache `build.yml` saves, so this job's queue read fetches what changed, not every page.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         with:
           path: ${{ github.workspace }}/.closed-issues.json
           key: closed-issues-restore

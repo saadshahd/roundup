@@ -362,7 +362,7 @@ jobs:
           ref: main
           persist-credentials: false
       # L34: the hour's closed-Issue cache `build.yml` saves, so this job's queue read fetches what changed, not every page.
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@v5
         with:
           path: ${{ github.workspace }}/.closed-issues.json
           key: closed-issues-restore

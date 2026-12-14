@@ -55,7 +55,7 @@ jobs:
       - id: hour
         run: echo "hour=$(date -u +%Y%m%d%H)" >>"$GITHUB_OUTPUT"
       - id: closed
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ github.workspace }}/.closed-issues.json
           key: closed-issues-${{ steps.hour.outputs.hour }}
@@ -73,7 +73,7 @@ jobs:
           tee -a "$GITHUB_STEP_SUMMARY" <"$RUNNER_TEMP/pick.err" >&2
           echo "rows=$rows" >>"$GITHUB_OUTPUT"
       - if: always() && steps.closed.outputs.cache-hit != 'true' && hashFiles('.closed-issues.json') != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ${{ github.workspace }}/.closed-issues.json
           key: closed-issues-${{ steps.hour.outputs.hour }}
