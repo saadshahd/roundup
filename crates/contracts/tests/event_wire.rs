@@ -61,6 +61,7 @@ fn r16_large_event_payloads_keep_the_exact_wire_envelope() {
             label: "building".into(),
             since: 123,
             finished: "0".into(),
+            waiting: None,
         },
     };
     let cases = [

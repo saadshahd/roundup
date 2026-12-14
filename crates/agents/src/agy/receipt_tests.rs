@@ -159,6 +159,7 @@ async fn ay13_a_working_osc_report_submits_the_opening_prompt() {
         label: "x".into(),
         since: 1,
         finished: "0".into(),
+        waiting: None,
     };
     shared
         .observe(

@@ -8,6 +8,7 @@ fn idle_report() -> Status {
         label: String::new(),
         since: 1,
         finished: "0".into(),
+        waiting: None,
     }
 }
 

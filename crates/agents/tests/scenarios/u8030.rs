@@ -103,6 +103,7 @@ fn others() -> Vec<(&'static str, Observation, Option<i64>)> {
                     label: "idle".into(),
                     since: 1,
                     finished: "0".into(),
+                    waiting: None,
                 },
                 blocked: None,
             },

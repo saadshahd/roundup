@@ -39,6 +39,7 @@ pub(crate) mod starting;
 mod status_label;
 mod stop;
 mod vendor_list;
+mod waiting;
 
 use contracts::agent::FinalTextKind;
 use contracts::{Kind, Status};
@@ -186,6 +187,7 @@ pub struct ClaudeCode {
     /// B56: the spawn carries a first prompt no Signal has opened yet, so the session start's
     /// `idle` is no finish.
     awaiting_prompt: bool,
+    source: waiting::Source,
 }
 
 impl ClaudeCode {
@@ -221,6 +223,7 @@ impl ClaudeCode {
             commands_asked: false,
             waiting: None,
             awaiting_prompt: false,
+            source: waiting::Source::default(),
         }
     }
 
@@ -289,6 +292,7 @@ impl ClaudeCode {
             label,
             since,
             finished: finished.to_string(),
+            waiting: self.source.record(kind),
         };
         if self.status.as_ref() == Some(&next) {
             return None;
@@ -463,6 +467,7 @@ impl ClaudeCode {
             self.final_text = FinalTextKind::Unknown;
             self.asking = None;
             self.unclear = None;
+            self.source.remember_prompt(payload);
         }
         let mut reading = None;
         if event == Some("Stop") {
@@ -529,6 +534,7 @@ impl ClaudeCode {
             self.compacting = false;
         }
         let (mut kind, mut label) = hook_status(payload)?;
+        self.source.raised(event, payload, &label);
         self.waiting = Wait::opened_by(payload);
         // A tool call after a Stop is a turn the Stop did not end: a process read that lands
         // after it must not end that turn (TS8).
@@ -682,7 +688,10 @@ impl ClaudeCode {
             .as_ref()
             .is_some_and(|s| s.kind == Kind::Working);
         match self.asking.clone() {
-            Some(label) => self.settle_counting(Kind::NeedsYou, label, finish),
+            Some(label) => {
+                self.source.ask(&label);
+                self.settle_counting(Kind::NeedsYou, label, finish)
+            }
             None => self.settle(Kind::Idle, "idle".into()),
         }
     }
@@ -695,7 +704,11 @@ impl ClaudeCode {
         let label = stop_judge::label(&stop_judge::readable(question)?);
         self.asking = Some(label.clone());
         let idle = self.status.as_ref().is_some_and(|s| s.kind == Kind::Idle);
-        idle.then(|| self.settle(Kind::NeedsYou, label)).flatten()
+        if idle {
+            self.source.ask(&label);
+            return self.settle(Kind::NeedsYou, label);
+        }
+        None
     }
 
     fn exit(&mut self, code: Option<i32>) -> Option<Status> {
@@ -827,6 +840,8 @@ impl ClaudeCode {
                 started,
                 question,
             } => self.judged(&turn, started, &question),
+            Observation::Order(title) => self.source.set_order(title),
+            Observation::Declared(weight) => self.source.declare(&mut self.status, weight),
             Observation::Failed(label) => self.fail(label),
             Observation::Resumed(kept) => {
                 self.resume_background(kept);

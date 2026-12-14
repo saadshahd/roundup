@@ -627,6 +627,7 @@ impl Shared {
                     label: cause,
                     since: (self.clock)(),
                     finished: "0".into(),
+                    waiting: None,
                 },
             })),
         );

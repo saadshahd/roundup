@@ -15,6 +15,7 @@ pub(super) fn waiting_on(status: &Status, wait: Option<u32>) -> Status {
             label: format!("waits on #{blocker}"),
             since: status.since,
             finished: status.finished.clone(),
+            waiting: None,
         },
         _ => status.clone(),
     }
@@ -368,6 +369,7 @@ impl Shared {
                 label: "starting".into(),
                 since: *since,
                 finished: finished.to_string(),
+                waiting: None,
             }),
             Some(Slot::ResumeCleanup {
                 terminal_id,
@@ -380,6 +382,7 @@ impl Shared {
                     label: resume_cleanup_label(*pending).into(),
                     since: self.rail_view.opened,
                     finished: finished.to_string(),
+                    waiting: None,
                 })
             }
             None | Some(Slot::Closing | Slot::Gone) => None,
@@ -389,6 +392,7 @@ impl Shared {
             label: TERMINAL_GONE.into(),
             since: self.rail_view.opened,
             finished: finished.to_string(),
+            waiting: None,
         }));
         if let Some(status) = self
             .rail_view
@@ -765,6 +769,18 @@ impl Agents {
                 .set_order(crate::rail::agent_id(&id)?, &order, captured.as_ref())?;
         ctx.touch(contracts::Verb::Wrote, &format!("agent:{id}"))?;
         ctx.emit(EventData::RailChanged);
+        if let Some(attempt) = node.attempt() {
+            let title = match &order {
+                Order::Work { title, .. } => title.clone(),
+                Order::Clarification { .. } => None,
+            };
+            let _ = self.shared.observe(
+                Actor::daemon(),
+                &id,
+                attempt.as_str(),
+                crate::Observation::Order(title),
+            );
+        }
         if ctx.actor.id != id {
             // A4452d: a changed Order reaches the target's inbox, never its Terminal.
             let shared = Arc::clone(&self.shared);

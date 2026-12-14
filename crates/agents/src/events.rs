@@ -24,6 +24,8 @@ impl Observation {
             Self::Silent => "silent",
             Self::Interrupted => "interrupt",
             Self::Commands(_) => "commands",
+            Self::Order(_) => "order",
+            Self::Declared(_) => "declared weight",
         }
     }
 }

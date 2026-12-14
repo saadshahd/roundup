@@ -8,6 +8,7 @@ fn reported(kind: Kind, label: &str) -> Status {
         label: label.into(),
         since: 1,
         finished: "0".into(),
+        waiting: None,
     }
 }
 

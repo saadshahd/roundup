@@ -22,6 +22,7 @@ fn seed(daemon: &Daemon, dir: &Path, door: contracts::Kind, kinds: [contracts::K
                 label: String::new(),
                 since: 1,
                 finished: "0".into(),
+                waiting: None,
             },
         );
     }

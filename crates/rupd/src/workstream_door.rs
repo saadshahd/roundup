@@ -213,6 +213,7 @@ for line in sys.stdin:
                 label: "old exit".into(),
                 since: 0,
                 finished: "0".into(),
+                waiting: None,
             },
         })),
     );

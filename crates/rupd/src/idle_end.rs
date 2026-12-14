@@ -170,6 +170,7 @@ mod tests {
                 label: String::new(),
                 since: 0,
                 finished: "0".to_owned(),
+                waiting: None,
             },
             ended: false,
             end: None,

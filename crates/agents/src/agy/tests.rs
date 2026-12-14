@@ -93,6 +93,7 @@ fn ay3_the_terminal_program_status_never_moves_a_hooked_agent() {
         label: "idle".into(),
         since: 0,
         finished: "0".into(),
+        waiting: None,
     };
     assert!(
         adapter
@@ -612,6 +613,7 @@ pub(super) fn osc_observation(raw: &str) -> Observation {
             label,
             since: 1,
             finished: "0".into(),
+            waiting: None,
         },
         blocked,
     }
@@ -727,6 +729,7 @@ fn ay7_routine_work_startup_auth_flash_and_unreadable_labels_never_raise_needs_y
             label: bad.into(),
             since: 1,
             finished: "0".into(),
+            waiting: None,
         };
         assert!(
             adapter

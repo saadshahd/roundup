@@ -103,6 +103,7 @@ impl Shared {
             label: label.to_owned(),
             since: (self.clock)(),
             finished: "0".into(),
+            waiting: None,
         };
         self.rail_view
             .moved
