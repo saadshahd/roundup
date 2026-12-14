@@ -52,6 +52,14 @@ it("u479_scope_precedence_ignores_registration_order", () => {
   }
 });
 
+it("u9844_tied_registrations_resolve_in_registration_order", () => {
+  const actions: string[] = [];
+
+  mount(() => { for (const name of ["one", "two"]) registerKeys({ kind: "app" }, [{ chords: ["Meta+KeyM"], run: () => actions.push(name) }]); });
+  press(element());
+  expect(actions).toEqual(["one"]);
+});
+
 it("u479_nested_scope_uses_the_innermost_active_owner", () => {
   const outer = element();
   const inner = element(outer);

@@ -26,7 +26,7 @@ type ActionBinding = { action: Chord | LeaderKey; chords?: readonly string[]; re
 
 type Registration = { scope: KeyScope; actions: ActionBinding[]; bindings: { matches: ReturnType<typeof parseKeybinding>[number][]; when: Binding["when"]; run: Binding["run"] }[] };
 
-const registrations = new Set<Registration>();
+const registrations: Registration[] = [];
 
 /** Bumped as layers register and leave, so `modalOpen` read in an effect reruns. */
 const [layers, setLayers] = createSignal(0, { ownedWrite: true });
@@ -99,14 +99,14 @@ export const questionPending = (): boolean => questions > 0;
 export const modalOpen = (): boolean => {
   layers();
 
-  return [...registrations].some(({ scope }) => scope.kind === "layer" && scope.modal && scope.active());
+  return registrations.some(({ scope }) => scope.kind === "layer" && scope.modal && scope.active());
 };
 
 /** The most recently mounted active modal layer, as the registrations stand now. */
 const topModal = (): KeyScope | undefined => {
   layers();
 
-  return [...registrations].filter(({ scope }) => scope.kind === "layer" && scope.modal && scope.active()).at(-1)?.scope;
+  return registrations.findLast(({ scope }) => scope.kind === "layer" && scope.modal && scope.active())?.scope;
 };
 
 const excludes = (modal: KeyScope | undefined, owner: HTMLElement | undefined): boolean => modal?.kind === "layer" && (!owner || !modal.element()?.contains(owner));
@@ -121,7 +121,7 @@ export const modalOutsideTracked = (owner: HTMLElement | undefined): boolean => 
 const takeLeaderKey = (event: KeyboardEvent): void => {
   if (MODIFIER_KEYS.has(event.key)) return;
 
-  const hit = [...registrations].filter(({ scope }) => scope.kind === "leader").flatMap(({ bindings }) => bindings)
+  const hit = registrations.flatMap(({ scope, bindings }) => (scope.kind === "leader" ? bindings : []))
     .find((binding) => binding.matches.some((chord) => matchKeybindingPress(event, chord)) && binding.when?.(event) !== false);
 
   event.preventDefault();
@@ -131,7 +131,7 @@ const takeLeaderKey = (event: KeyboardEvent): void => {
   hit?.run(event);
 };
 
-const eligibleAt = (focus: Element | null): Registration[] => [...registrations].filter(({ scope }) => {
+const eligibleAt = (focus: Element | null): Registration[] => registrations.filter(({ scope }) => {
     if (scope.kind === "leader") return false;
 
     if (scope.kind === "app") return true;
@@ -239,14 +239,18 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
     matches: chords.map((chord) => parseKeybinding(chord)[0]!), when, run,
   })) };
 
-  if (registrations.size === 0) window.addEventListener("keydown", dispatch, true);
-  registrations.add(registration);
+  // listener-owner: one capture listener for all registrations, removed when the last leaves
+  if (registrations.length === 0) window.addEventListener("keydown", dispatch, true);
+  registrations.push(registration);
   setLayers((now) => now + 1);
   onCleanup(() => {
-    registrations.delete(registration);
+    const at = registrations.indexOf(registration);
+
+    if (at >= 0) registrations.splice(at, 1);
     setLayers((now) => now + 1);
 
-    if (registrations.size === 0) window.removeEventListener("keydown", dispatch, true);
+    // listener-owner: pairs the add above
+    if (registrations.length === 0) window.removeEventListener("keydown", dispatch, true);
   });
 };
 
@@ -254,7 +258,7 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
 const captureAll = (focus: Element | null) => {
   const rows = [...CHORD_ROWS, ...LEADER_ROWS];
 
-  const eligible = [...eligibleAt(focus), ...[...registrations].filter(({ scope }) => scope.kind === "leader")];
+  const eligible = [...eligibleAt(focus), ...registrations.filter(({ scope }) => scope.kind === "leader")];
   const region = eligible.find(({ scope }) => scope.kind === "region")?.scope;
   const layer = eligible.find(({ scope }) => scope.kind === "layer")?.scope;
 
@@ -262,7 +266,7 @@ const captureAll = (focus: Element | null) => {
     const captured = binding.capture(focus);
     const leader = "press" in binding.action;
 
-    const available = () => registrations.has(registration) && captured.available();
+    const available = () => registrations.includes(registration) && captured.available();
 
     return {
       value: `action:${leader ? "leader" : "chord"}:${defaultKeys(binding.action)}${binding.press ? `:${binding.press}` : ""}`,
