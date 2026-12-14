@@ -129,6 +129,14 @@ impl Git {
             .drop_worktree(project, &worktree.path, entry.as_ref())
             .and_then(|()| self.delete_made(project, made.as_deref(), tip.as_deref()));
         if let Err(err) = pruned {
+            if let (Some(entry), Some(_)) = (&entry, &aside)
+                && self
+                    .listed(project)
+                    .is_ok_and(|listed| listed.iter().all(|other| other.path != entry.path))
+            {
+                let _ = self.delete_made(project, made.as_deref(), tip.as_deref());
+                return Ok(aside);
+            }
             if let Some(aside) = &aside {
                 let _ = rename_directory(aside, &worktree.path);
             }
