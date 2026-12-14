@@ -97,7 +97,6 @@ fn rupd() -> PathBuf {
     bin
 }
 
-/// rupd's stderr stays piped so a missed start shows it in the panic; once started, a thread drains it so rupd never blocks on a full pipe.
 fn start(project: &Path, data: &Path, config: &Path) -> rupd_harness::Rupd {
     let data = data.to_owned();
     let config = config.to_owned();
