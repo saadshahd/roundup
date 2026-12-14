@@ -1,16 +1,50 @@
 /** Output bytes queued for one Terminal, each at the offset of its first byte in the stream. */
 export type Backlog = {
-  queue: { offset: number; bytes: Uint8Array }[];
-  /** The bytes in `queue`. */
+  offsets: number[];
+  chunks: Uint8Array[];
+  head: number;
   queued: number;
 };
 
 const NONE = new Uint8Array();
 
-export const takeFirst = (backlog: Backlog): void => {
-  const chunk = backlog.queue.shift();
+export const createBacklog = (): Backlog => ({ offsets: [], chunks: [], head: 0, queued: 0 });
 
-  if (chunk) backlog.queued -= chunk.bytes.length;
+export const waiting = (backlog: Backlog): number => backlog.chunks.length - backlog.head;
+
+export const firstOffset = (backlog: Backlog): number | undefined => backlog.offsets[backlog.head];
+
+export const firstEnd = (backlog: Backlog): number => (backlog.offsets[backlog.head] ?? 0) + (backlog.chunks[backlog.head]?.length ?? 0);
+
+export const pushChunk = (backlog: Backlog, offset: number, bytes: Uint8Array): void => {
+  backlog.offsets.push(offset);
+  backlog.chunks.push(bytes);
+  backlog.queued += bytes.length;
+};
+
+export const clearBacklog = (backlog: Backlog): void => {
+  backlog.offsets.length = 0;
+  backlog.chunks.length = 0;
+  backlog.head = 0;
+  backlog.queued = 0;
+};
+
+export const takeFirst = (backlog: Backlog): void => {
+  const bytes = backlog.chunks[backlog.head];
+
+  if (!bytes) return;
+
+  backlog.queued -= bytes.length;
+  backlog.head += 1;
+
+  if (backlog.head === backlog.chunks.length) clearBacklog(backlog);
+  else if (backlog.head >= 256 && backlog.head * 2 >= backlog.chunks.length) {
+    backlog.offsets.copyWithin(0, backlog.head);
+    backlog.chunks.copyWithin(0, backlog.head);
+    backlog.offsets.length -= backlog.head;
+    backlog.chunks.length -= backlog.head;
+    backlog.head = 0;
+  }
 };
 
 /**
@@ -20,35 +54,32 @@ export const takeFirst = (backlog: Backlog): void => {
  * caller's offset advances by the returned length. The head must hold `after`.
  */
 export const nextChunk = (backlog: Backlog, after: number, limit: number): Uint8Array => {
-  const head = backlog.queue[0];
+  const offset = firstOffset(backlog);
+  const first = backlog.chunks[backlog.head];
 
-  if (!head) return NONE;
+  if (offset === undefined || !first) return NONE;
 
-  const end = head.offset + head.bytes.length;
-  let bytes = head.bytes.subarray(after - head.offset, after - head.offset + limit);
+  const end = firstEnd(backlog);
+  let bytes = first.subarray(after - offset, after - offset + limit);
 
   after += bytes.length;
 
   if (after === end) takeFirst(backlog);
 
-  if (bytes.length < limit && backlog.queue[0]?.offset === after) {
+  if (bytes.length < limit && firstOffset(backlog) === after) {
     const combined = new Uint8Array(Math.min(limit, bytes.length + backlog.queued));
     let length = bytes.length;
 
     combined.set(bytes);
 
-    while (length < combined.length) {
-      const next: Backlog["queue"][number] | undefined = backlog.queue[0];
-
-      if (!next || next.offset !== after) break;
-
-      const part = next.bytes.subarray(0, combined.length - length);
+    for (let next = backlog.chunks[backlog.head]; next && length < combined.length && firstOffset(backlog) === after; next = backlog.chunks[backlog.head]) {
+      const part = next.subarray(0, combined.length - length);
 
       combined.set(part, length);
       length += part.length;
       after += part.length;
 
-      if (part.length === next.bytes.length) takeFirst(backlog);
+      if (part.length === next.length) takeFirst(backlog);
       else break;
     }
 
