@@ -22,6 +22,7 @@ impl Observation {
             Self::Judged { .. } => "stop judged",
             Self::Delivered => "message delivery",
             Self::Silent => "silent",
+            Self::Screen(_) => "screen",
             Self::Interrupted => "interrupt",
             Self::Commands(_) => "commands",
             Self::Order(_) => "order",
@@ -234,7 +235,26 @@ impl Shared {
     fn at_empty_prompt(&self, terminal: &str) -> bool {
         self.terminals
             .read_screen(terminal, None)
-            .is_ok_and(|screen| crate::jobs::prompt_row_empty(&screen.lines))
+            .is_ok_and(|screen| {
+                crate::jobs::prompt_row_empty(&screen.lines)
+                    && crate::claude_code::starting::pre_session_question(&screen.lines).is_none()
+            })
+    }
+
+    fn start_screen(&self, id: &str) -> Option<Vec<String>> {
+        let terminal = match self.runs().slot(id) {
+            Some(Slot::Running(run))
+                if !run.ended()
+                    && run.view().status_source == crate::StatusSource::HooksUntilPrompt =>
+            {
+                run.terminal_id().to_owned()
+            }
+            _ => return None,
+        };
+        self.terminals
+            .read_screen(&terminal, None)
+            .ok()
+            .map(|screen| screen.lines)
     }
 
     /// PS9.2, AY7: Terminal `terminal`'s program status reaches the Agent running in it when its
@@ -825,6 +845,8 @@ pub(super) fn channel_deadline_from_env() -> Duration {
     bound_from_env("ROUNDUP_CHANNEL_DEADLINE_MS", CHANNEL_DEADLINE)
 }
 
+const START_SCREEN_READ: Duration = Duration::from_millis(500);
+
 /// H13: `ROUNDUP_INTERRUPT_BOUND_MS`, else `INTERRUPT_BOUND`.
 pub(super) fn interrupt_bound_from_env() -> Duration {
     bound_from_env("ROUNDUP_INTERRUPT_BOUND_MS", INTERRUPT_BOUND)
@@ -848,8 +870,15 @@ pub(super) async fn watch(
         Err(err) => return log::warn!("agents: {REGISTERED}: {err}"),
     };
     let polled = shared.table_read_of(&id);
+    let mut screen_read = tokio::time::interval(START_SCREEN_READ);
+    screen_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
+        let reading = shared.start_screen(&id).is_some();
         let observation = tokio::select! {
+            _ = screen_read.tick(), if reading => match shared.start_screen(&id) {
+                Some(lines) => Observation::Screen(lines),
+                None => continue,
+            },
             // DCL3, AY12: a Signal (the Stop) or a deferred program status changed what the watcher waits on.
             () = polled.notified() => {
                 match shared.poll_processes(&id, &attempt, None, Duration::ZERO).await {
@@ -878,7 +907,7 @@ pub(super) async fn watch(
         };
         let exited = matches!(observation, Observation::Exit { .. });
         // A Tick is the poll the shared snapshot serves; a Title or Exit changed the table since.
-        let max_age = if matches!(observation, Observation::Tick) {
+        let max_age = if matches!(observation, Observation::Tick | Observation::Screen(_)) {
             ps_table::MAX_AGE
         } else {
             Duration::ZERO
