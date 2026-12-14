@@ -92,6 +92,7 @@ impl Agents {
     /// The coordinator persists its Typing fence before calling; never retry this effect.
     pub async fn mode_prompt(&self, id: &str, attempt: &str, text: &str) -> Result<(), RpcError> {
         // A7498a: only this wait ends as a known failure; nothing is typed until it is over.
+        let signalless = self.signalless(id);
         let ready = async {
             loop {
                 let observed = self.shared.events.observed.notified();
@@ -101,7 +102,7 @@ impl Agents {
                         Some(Slot::Running(run))
                             if run.attempt() == attempt && !run.ended() && !run.closing() =>
                         {
-                            if run.session_started().is_some()
+                            if (run.session_started().is_some() || signalless)
                                 && !run.first().pending()
                                 && run
                                     .view()
@@ -149,6 +150,14 @@ impl Agents {
                     PromptError::from(error)
                 ))
             })
+    }
+
+    fn signalless(&self, id: &str) -> bool {
+        let engine = self.shared.node(id).ok().and_then(|node| node.engine());
+        matches!(
+            crate::models::adapter(engine.as_deref()),
+            Ok(crate::models::Adapter::Codex)
+        )
     }
 
     /// Stop the program before a fresh Mode Agent run.
@@ -228,12 +237,14 @@ impl Agents {
             .attempt()
             .map(|attempt| attempt.to_string())
             .unwrap_or_default();
+        let signalless = self.signalless(id);
         let started = async {
             loop {
                 let observed = self.shared.events.observed.notified();
                 let seen = matches!(
                     self.shared.runs().slot(id),
-                    Some(Slot::Running(run)) if run.attempt() == attempt && run.session_started().is_some()
+                    Some(Slot::Running(run)) if run.attempt() == attempt
+                        && (run.session_started().is_some() || (signalless && run.shows_idle_prompt()))
                 );
                 if seen {
                     return;
