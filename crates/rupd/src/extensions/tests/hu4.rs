@@ -149,6 +149,7 @@ async fn hu4_the_todo_frame_says_owned_taken_lapsed_and_answered() {
     user.call("todo.assign", json!({"id": id, "owner": hum}))
         .await;
     assert_eq!(fx.frames(4).await[3]["event"], "owned");
+    fx.daemon.extensions.hold("hum");
     user.call("action.run", json!({"name": "user.quit"})).await;
     for _ in 0..200 {
         if !fx.daemon.extensions.is_live("ext:hum") {
@@ -160,6 +161,7 @@ async fn hu4_the_todo_frame_says_owned_taken_lapsed_and_answered() {
         .extensions
         .tick_leases(&fx.daemon, Duration::from_secs(11 * 60))
         .await;
+    fx.daemon.extensions.restart("hum").await.unwrap();
     fx.hum_owns_todos().await;
     let frames = fx.frames(5).await;
     assert_eq!(frames[4]["event"], "lapsed");

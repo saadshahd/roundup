@@ -56,7 +56,7 @@ export const NoteForm = (props: { id: string; comparison: FileComparison; notes:
   onCleanup(() => { disposed = true; props.focus?.(false); });
 
   const persist = () => {
-    if (closing) return;
+    if (closing || disposed) return;
 
     props.notes.editForm(props.id, {
       revision, comparison, replacing: replacing ?? null, side: written.side, start: written.start, end: written.end, text: written.text, ...optionalOf(written),
