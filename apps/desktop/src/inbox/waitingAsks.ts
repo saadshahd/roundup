@@ -1,7 +1,7 @@
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import type { Status } from "@contracts/Status";
-import { attentionOrder, type Dismissed } from "../rail/attention";
+import { attentionList, byAttention, type Dismissed } from "../rail/attention";
 import { elapsed } from "../state/clock";
 
 export type QueueProject = { path: string; name: string; nodes: readonly RailNode[]; terminals?: readonly TerminalInfo[]; dismissed?: Dismissed };
@@ -14,10 +14,12 @@ export const askProjects = (
 export type QueueEntry = { key: string; ask: string; agent: string; project: string; path: string; status: Status; id: string | null };
 
 export const queueOf = (projects: readonly QueueProject[]): QueueEntry[] => projects
-  .flatMap(project => attentionOrder(project.nodes, project.terminals ?? [], project.dismissed).map((entry): QueueEntry => entry.kind === "agent"
-    ? { key: `${project.path}:${entry.node.id}`, ask: entry.status.label, agent: entry.node.name, project: project.name, path: project.path, status: entry.status, id: entry.node.id }
-    : { key: `${project.path}:terminal:${entry.terminal.id}`, ask: entry.status.label, agent: entry.terminal.title ?? entry.terminal.id, project: project.name, path: project.path, status: entry.status, id: null }))
-  .sort((a, b) => Number(a.status.kind !== "error") - Number(b.status.kind !== "error") || a.status.since - b.status.since);
+  .flatMap(project => attentionList(project.nodes, project.terminals ?? [], project.dismissed).map((entry): QueueEntry => {
+    const [id, agent, ref] = entry.kind === "agent" ? [entry.node.id, entry.node.name, entry.node.id] : [null, entry.terminal.title ?? entry.terminal.id, `terminal:${entry.terminal.id}`];
+
+    return { key: `${project.path}:${ref}`, ask: entry.status.label, agent, project: project.name, path: project.path, status: entry.status, id };
+  }))
+  .sort(byAttention);
 
 export const waited = (since: number, now: number): string => {
   const age = elapsed(since, now);
