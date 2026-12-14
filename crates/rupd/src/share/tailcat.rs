@@ -175,7 +175,7 @@ fn read_address(mut reader: impl BufRead, tx: &mpsc::Sender<String>) {
     let mut sent = false;
     while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
         if !sent
-            && let Some(rest) = line.trim().strip_prefix("Server listening")
+            && let Some((_, rest)) = line.split_once("Server listening")
             && let Some((_, address)) = rest.split_once(": ")
             && !address.trim().is_empty()
         {
@@ -282,7 +282,7 @@ impl Tailcat {
 mod tests {
     use super::*;
 
-    const V0_8_0_STDERR: &str = "# tailcat v0.8.0\n# using relay region auto\nServer listening with saved key roundup-1: tailcat://abc.example:1234/xyz\n";
+    const V0_8_0_STDERR: &str = "# tailcat v0.8.0\n# using relay region auto\n# 🐈 Server listening with saved key \"roundup-1\": tailcat://abc.example:1234/xyz\n";
 
     #[test]
     fn sh37_the_address_is_read_from_stderr() {
