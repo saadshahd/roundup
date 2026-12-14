@@ -369,3 +369,13 @@ Observer (policy): `cargo nextest run -p messages`; exit 0 means the then-clause
 **Checks on main.** 1. `crates/rupd/src/wake.rs`, `finished_of` decides whether a named Agent counts as finished for a Wake request (B41). 2. `crates/messages/src/wake.rs`, `finished` holds the finished Kinds B41 names.
 
 Observer (policy): `cargo nextest run -p rupd b48a`; exit 0 means every then-clause holds, exit 1 names the failing test. No real Claude or Mac observation is required.
+
+**B9999 a full inbox is named, replaceable by its sender and visible on the Door.** Found by #9999: Agent "Resume Speed Main Check" could send its Door no question or block because the Door held 32 pending Messages, and nothing told the Door's owner. Amends B1's bound clause; the bound stays 32, B22(d) and the Message, Route and Contract fields are unchanged, and M1 to M10 hold. Given Door `d` with 32 `pending` Messages that are not pushed digests, then:
+(a) when Agent `s` that already has a `pending` Message to `d` sends another note or question, the oldest of `s`'s `pending` Messages to `d` becomes `dropped` with the reason `replaced` in the same write that stores the new one, and stays readable through `message.get`; the new Message is `pending` with the next id and the count stays 32. A `question` is never the one replaced unless every `pending` Message of `s` to `d` is a `question`; a Message of another sender is never replaced.
+(b) when Agent `t` with no `pending` Message to `d` sends, the call is `CONFLICT` and its text names the receiver, the count and the bound, as `<d> inbox full: 32 of 32 pending Messages; <d> must read its inbox first`; nothing is stored, no id is used and no event is sent, as B1 says.
+(c) while `d` holds 32 such Messages its Rail row and its Workstream row show `inbox full` beside its name, and the label goes when the count falls below 32.
+Policy: no fall-back to the parent Agent, because a Message to an Agent that is not the named receiver breaks B1's `to`. Tests: `b9999_a_sender_at_the_bound_replaces_its_oldest_pending_message` and `b9999_a_sender_with_no_pending_message_gets_the_inbox_full_error` in `crates/messages/src/tests/`; `b9999_a_door_at_the_bound_shows_inbox_full` in `apps/desktop/src`, asserting the label's presence and removal, not its look.
+
+**Checks on main.** 1. `crates/messages/src/send.rs`, `OPEN_BOUND` and `send_message_with` hold the bound and its `CONFLICT`. 2. `scenarios/messages.md`, heading B22 caps, clause (d) keeps pushed digests outside the bound.
+
+Observer (policy): `cargo nextest run -p messages b9999` and `pnpm --filter desktop exec vitest run b9999`; exit 0 means every then-clause holds.
