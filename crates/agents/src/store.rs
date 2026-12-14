@@ -49,6 +49,19 @@ impl Agents {
             .parent()
             .and_then(Path::parent)
             .is_some_and(|root| root.join("fork.json").is_file());
+        if forked {
+            let marker = dir.join("owners-cleared");
+            if !marker.exists() {
+                match std::fs::remove_dir_all(dir.join("owners")) {
+                    Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(OpenError::from(format!("clear owners: {error}")));
+                    }
+                    _ => {}
+                }
+                std::fs::write(&marker, "")
+                    .map_err(|error| OpenError::from(format!("mark owners cleared: {error}")))?;
+            }
+        }
         let mut rail = rail::Rail::open(&dir.join(if dir.join("project.db").exists() {
             "project.db"
         } else {

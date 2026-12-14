@@ -22,6 +22,8 @@ export const copy = {
   waitingCard: (name: string) => `${name} is waiting`,
   collapseCard: sharedCopy.collapse,
   deep: "Deep",
+  quick: "Quick",
+  was: (text: string) => `Was: ${text}`,
   pillFallback: (name: string) => `${copy.deep} · ${name}`,
   noSelectionTitle: "Nothing selected",
   noSelectionLine: "Pick an Agent in the Rail, or start one.",

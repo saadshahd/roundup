@@ -105,7 +105,7 @@ mod wake;
 mod workstream_state;
 
 use connection::{Frame, failure};
-pub use connection::{accept, serve};
+pub use connection::{SOCKET_CHECK, accept, keep_bound, serve};
 pub use extensions::touched;
 pub use observers::Observers;
 use observers::{

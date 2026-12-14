@@ -129,3 +129,59 @@ async fn m5179_a_request_lost_after_sending_may_have_been_applied() {
     );
     assert!(shim.child.try_wait().unwrap().is_none());
 }
+
+#[tokio::test]
+async fn rs9995c_the_tool_error_tells_a_missing_socket_from_a_dead_daemon() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let daemon = answering_daemon(&socket);
+    let shim = spawn_shim(&socket, "a1").await;
+    daemon.abort();
+    let _ = daemon.await;
+
+    let dead = error_text(&shim.call("todo_list", json!({})).await);
+    assert!(
+        dead.contains(&format!("no Daemon at {}", socket.display())),
+        "{dead}"
+    );
+    assert!(dead.contains("\nDaemon not answering"), "{dead}");
+
+    std::fs::remove_file(&socket).unwrap();
+    let missing = error_text(&shim.call("todo_list", json!({})).await);
+    assert!(
+        missing.contains(&format!("no Daemon at {}", socket.display())),
+        "{missing}"
+    );
+    assert!(missing.contains("\nsocket file missing"), "{missing}");
+
+    let _reopened = answering_daemon(&socket);
+    assert_eq!(
+        shim.call("todo_list", json!({})).await.is_error,
+        Some(false)
+    );
+}
+
+#[tokio::test]
+async fn rs9995b_the_next_tool_call_reaches_the_rebound_daemon() {
+    let project = start_daemon();
+    let shim = spawn_shim(&project.socket, "a1").await;
+    assert_eq!(
+        shim.call("todo_list", json!({})).await.is_error,
+        Some(false)
+    );
+    std::fs::remove_file(&project.socket).unwrap();
+
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let mut tick = tokio::time::interval(Duration::from_millis(200));
+    loop {
+        tick.tick().await;
+        if shim.call("todo_list", json!({})).await.is_error == Some(false) {
+            break;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the socket was never rebound"
+        );
+    }
+    assert!(project.socket.exists());
+}

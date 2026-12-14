@@ -40,6 +40,18 @@ const isFoldedAgent = (node: RailNode, view: RailView): boolean =>
 export const foldIdOf = (node: RailNode, parentId: string | null, view: RailView): string | null =>
   node.kind === "agent" && node.visibility === "internal" ? `internal:${parentId}` : isFoldedAgent(node, view) ? parentId : null;
 
+const mostUrgent = (nodes: readonly RailNode[], members: readonly number[]): Kind => {
+  const kinds: Kind[] = [];
+
+  for (const at of members) {
+    const status = statusOf(nodes[at]!);
+
+    if (status) kinds.push(status.kind);
+  }
+
+  return byUrgency(kinds)[0] ?? "idle";
+};
+
 /** Rows in tree order, with eligible Workstream children behind one reversible idle branch. */
 export const layoutRail = (source: RailSource, view: RailView, section?: RailSection): RailRow[] => {
   const tree = indexed(source);
@@ -69,21 +81,20 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
     return pool;
   };
 
+  const foldGroup = (group: "idle" | "internal", members: number[], id: string, parentId: string, depth: number, trail: number, continues: boolean) => {
+    if (members.length === 0) return;
+    const open = view.unfolded.has(id);
+    const own = trailWith(trail, depth - 1, continues);
+
+    rows.push({ kind: "fold", key: `fold:${id}`, depth, parent: parentId, group, status: group === "idle" ? "idle" : mostUrgent(tree.nodes, members), count: members.length, open, trail: own });
+
+    if (open) for (let child = 0; child < members.length; child += 1)
+      rowOfNode(members[child]!, depth + 1, trailWith(own, depth, child < members.length - 1));
+  };
+
   const foldRows = (parentId: string, depth: number, trail: number, internal: number[], folded: number[]) => {
-    const groups = (internal.length > 0 ? 1 : 0) + (folded.length > 0 ? 1 : 0);
-    let position = 0;
-
-    for (const [group, members, id] of [["internal", internal, `internal:${parentId}`], ["idle", folded, parentId]] as const) {
-      if (members.length === 0) continue;
-      const open = view.unfolded.has(id);
-      const continues = position < groups - 1;
-
-      position += 1;
-      rows.push({ kind: "fold", key: `fold:${id}`, depth, parent: parentId, group, status: group === "idle" ? "idle" : byUrgency(members.flatMap(at => statusOf(tree.nodes[at]!) ? [statusOf(tree.nodes[at]!)!.kind] : []))[0] ?? "idle", count: members.length, open, trail: trailWith(trail, depth - 1, continues) });
-
-      if (open) for (let child = 0; child < members.length; child += 1)
-        rowOfNode(members[child]!, depth + 1, trailWith(trailWith(trail, depth - 1, continues), depth, child < members.length - 1));
-    }
+    foldGroup("internal", internal, `internal:${parentId}`, parentId, depth, trail, folded.length > 0);
+    foldGroup("idle", folded, parentId, parentId, depth, trail, false);
   };
 
   /** The trail records which ancestor connectors continue below this row. Its output
