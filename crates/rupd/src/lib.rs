@@ -4,6 +4,7 @@
 #![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod actions;
+mod ask_holds;
 mod attention;
 #[cfg(test)]
 mod attest_tests;

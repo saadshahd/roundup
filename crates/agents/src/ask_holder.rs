@@ -17,10 +17,39 @@ pub enum Reach {
     Unreachable(String),
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Hold {
     NeedsYou(String),
     Blocked(String),
+    Relays,
+}
+
+pub fn shown(status: &contracts::Status, hold: Option<&Hold>) -> contracts::Status {
+    use contracts::{Kind, Status, Weight};
+    let own_ask = status.kind == Kind::NeedsYou
+        && status
+            .waiting
+            .as_ref()
+            .is_some_and(|waiting| waiting.weight == Weight::Deep);
+    let (kind, label) = match hold {
+        Some(Hold::Blocked(label)) if own_ask || status.kind == Kind::Idle => {
+            (Kind::Blocked, label.clone())
+        }
+        Some(Hold::NeedsYou(label))
+            if !label.is_empty() && (own_ask || status.kind == Kind::Idle) =>
+        {
+            (Kind::NeedsYou, label.clone())
+        }
+        Some(Hold::Relays) if own_ask => (Kind::Idle, "idle".to_owned()),
+        _ => return status.clone(),
+    };
+    Status {
+        kind,
+        label,
+        since: status.since,
+        finished: status.finished.clone(),
+        waiting: None,
+    }
 }
 
 pub fn holders(asks: &[Ask], reach: impl Fn(&str) -> Reach) -> BTreeMap<String, Hold> {
@@ -38,7 +67,7 @@ pub fn holders(asks: &[Ask], reach: impl Fn(&str) -> Reach) -> BTreeMap<String, 
                     .as_deref()
                     .is_some_and(|c| user_asks.contains(&c));
                 if !relayed {
-                    holds.insert(ask.asker.clone(), Hold::NeedsYou("needs you".into()));
+                    holds.insert(ask.asker.clone(), Hold::NeedsYou(String::new()));
                 }
             }
             Addressee::Agent(name) => {
@@ -218,6 +247,58 @@ mod tests {
                 }
             }
         }
+    }
+
+    fn status(kind: contracts::Kind, weight: contracts::Weight) -> contracts::Status {
+        contracts::Status {
+            kind,
+            label: "asks".into(),
+            since: 5,
+            finished: "0".into(),
+            waiting: (kind == contracts::Kind::NeedsYou).then(|| {
+                Box::new(contracts::WaitingRecord {
+                    weight,
+                    ask: None,
+                    keys: None,
+                    was_doing: None,
+                })
+            }),
+        }
+    }
+
+    #[test]
+    fn oap1_a_held_ask_changes_only_the_asks_the_holder_function_names() {
+        use contracts::{Kind, Weight};
+        let judged = status(Kind::NeedsYou, Weight::Deep);
+        let blocked = shown(&judged, Some(&Hold::Blocked("waits on Door".into())));
+        assert_eq!(
+            (blocked.kind, blocked.label.as_str()),
+            (Kind::Blocked, "waits on Door")
+        );
+        assert_eq!(blocked.since, 5);
+        let relayed = shown(&judged, Some(&Hold::Relays));
+        assert_eq!(relayed.kind, Kind::Idle);
+        let dialog = status(Kind::NeedsYou, Weight::Quick);
+        assert_eq!(shown(&dialog, Some(&Hold::Relays)), dialog);
+        assert_eq!(
+            shown(&dialog, Some(&Hold::Blocked("waits on Door".into()))),
+            dialog
+        );
+        assert_eq!(shown(&judged, Some(&Hold::NeedsYou(String::new()))), judged);
+        let working = status(Kind::Working, Weight::Deep);
+        assert_eq!(
+            shown(&working, Some(&Hold::Blocked("waits on Door".into()))),
+            working
+        );
+        let idle = status(Kind::Idle, Weight::Deep);
+        let stuck = shown(
+            &idle,
+            Some(&Hold::NeedsYou("Door stopped · 1 waiting".into())),
+        );
+        assert_eq!(
+            (stuck.kind, stuck.label.as_str()),
+            (Kind::NeedsYou, "Door stopped · 1 waiting")
+        );
     }
 
     #[test]

@@ -700,7 +700,8 @@ impl Shared {
         }
         // U6248b: the raw Status moves the resume table before it is announced.
         let resume_moved = resume_wait::fold(&mut agent_facts.resume, &status, (self.clock)());
-        let status = waiting_on(&status, agent_facts.wait);
+        let status =
+            crate::rail_view::shown_status(&status, agent_facts.wait, agent_facts.ask.as_ref());
         let status = resume_wait::resuming(&status, agent_facts.resume.as_ref());
         run.publish(&self.bus, actor.clone(), id, status)?;
         if resume_moved {
