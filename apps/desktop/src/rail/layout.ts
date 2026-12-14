@@ -46,11 +46,14 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
 
   const rows: RailRow[] = [];
 
-  const split = (parent: number, parentId: string | null) => {
+  const pools: { shown: number[]; internal: number[]; folded: number[] }[] = [];
+
+  const split = (parent: number, parentId: string | null, depth: number) => {
     const canFold = parent !== -1 && isWorkstream(tree.nodes[parent]!);
-    const folded: number[] = [];
-    const internal: number[] = [];
-    const shown: number[] = [];
+    const pool = pools[depth] ??= { shown: [], internal: [], folded: [] };
+    const { shown, internal, folded } = pool;
+
+    shown.length = internal.length = folded.length = 0;
 
     for (let child = tree.starts[parent + 1]!; child < tree.starts[parent + 2]!; child += 1) {
       const at = tree.children[child]!;
@@ -63,7 +66,7 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
       (foldId === null || lifted ? shown : node.visibility === "internal" ? internal : folded).push(at);
     }
 
-    return { shown, internal, folded };
+    return pool;
   };
 
   const foldRows = (parentId: string, depth: number, trail: number, internal: number[], folded: number[]) => {
@@ -88,7 +91,7 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
   const rowsOf = (parent: number, depth: number, trail: number): void => {
     if (tree.starts[parent + 1] === tree.starts[parent + 2]) return;
     const parentId = tree.nodes[parent]?.id ?? null;
-    const { shown, internal, folded } = split(parent, parentId);
+    const { shown, internal, folded } = split(parent, parentId, depth);
     const more = internal.length > 0 || folded.length > 0;
 
     for (let position = 0; position < shown.length; position += 1)
