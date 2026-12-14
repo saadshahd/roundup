@@ -121,7 +121,16 @@ fn copied_owner(folder: &Folder, name: &str) -> PathBuf {
     let record = owners.join(format!("{name}.json"));
     std::fs::write(
         &record,
-        json!({"socket": format!("/tmp/{name}.sock")}).to_string(),
+        json!({
+            "attempt": "1",
+            "core_id": name,
+            "cwd": "/tmp",
+            "cols": 80,
+            "rows": 24,
+            "program": "claude",
+            "socket": format!("/tmp/{name}.sock"),
+        })
+        .to_string(),
     )
     .unwrap();
     record
