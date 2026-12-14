@@ -83,32 +83,37 @@ pub fn genkey_args(key: &str, relay: &str) -> Vec<String> {
     ]
 }
 
-pub fn serve_args(key: &str) -> Vec<String> {
-    [
-        "serve",
-        &format!("--key={key}"),
-        "--full-address",
-        "exec",
-        "--",
-        "rup",
-        "share-pipe",
+pub fn serve_args(key: &str, rup: &Path) -> Vec<String> {
+    vec![
+        "serve".to_owned(),
+        format!("--key={key}"),
+        "--full-address".to_owned(),
+        "exec".to_owned(),
+        "--".to_owned(),
+        rup.to_string_lossy().into_owned(),
+        "share-pipe".to_owned(),
     ]
-    .map(str::to_owned)
-    .to_vec()
 }
 
 /// The sidecar the App bundles beside rupd.
-pub struct Binary(PathBuf);
+pub struct Binary {
+    tailcat: PathBuf,
+    rup: PathBuf,
+}
 
 impl Binary {
     pub fn beside(exe: &Path) -> Option<Self> {
-        let path = exe.parent()?.join("tailcat");
-        path.is_file().then_some(Self(path))
+        let dir = exe.parent()?;
+        let tailcat = dir.join("tailcat");
+        tailcat.is_file().then(|| Self {
+            tailcat,
+            rup: dir.join("rup"),
+        })
     }
 
     fn run(&self, args: &[String]) -> Result<String, String> {
-        let out =
-            rpc::busy::output(rpc::busy::command(&self.0).args(args)).map_err(|e| e.to_string())?;
+        let out = rpc::busy::output(rpc::busy::command(&self.tailcat).args(args))
+            .map_err(|e| e.to_string())?;
         if !out.status.success() {
             let err = String::from_utf8_lossy(&out.stderr);
             return Err(err.lines().next().unwrap_or("tailcat failed").to_owned());
@@ -147,9 +152,9 @@ impl Cli for Binary {
             .map(drop)
     }
     fn serve(&self, key: &str) -> Result<Box<dyn Child>, String> {
-        let mut command = rpc::busy::command(&self.0);
+        let mut command = rpc::busy::command(&self.tailcat);
         command
-            .args(serve_args(key))
+            .args(serve_args(key, &self.rup))
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped());
@@ -159,29 +164,39 @@ impl Cli for Binary {
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || read_address(BufReader::new(stderr), &tx));
         match rx.recv_timeout(ADDRESS_WAIT) {
-            Ok(address) => Ok(Box::new(Process { child, address })),
-            _ => {
+            Ok(Ok(address)) => Ok(Box::new(Process { child, address })),
+            other => {
                 let _ = child.kill();
                 let _ = child.wait();
-                Err("tailcat printed no address".to_owned())
+                Err(match other {
+                    Ok(Err(line)) if !line.is_empty() => line,
+                    _ => "tailcat printed no address".to_owned(),
+                })
             }
         }
     }
 }
 
 /// SH37: `tailcat serve` prints `Server listening with saved key <key>: <address>` to stderr; reads on so the child never blocks.
-fn read_address(mut reader: impl BufRead, tx: &mpsc::Sender<String>) {
+fn read_address(mut reader: impl BufRead, tx: &mpsc::Sender<Result<String, String>>) {
     let mut line = String::new();
     let mut sent = false;
+    let mut last = String::new();
     while reader.read_line(&mut line).is_ok_and(|n| n > 0) {
+        if !line.trim().is_empty() {
+            last = line.trim().to_owned();
+        }
         if !sent
             && let Some((_, rest)) = line.split_once("Server listening")
             && let Some((_, address)) = rest.split_once(": ")
             && !address.trim().is_empty()
         {
-            sent = tx.send(address.trim().to_owned()).is_ok();
+            sent = tx.send(Ok(address.trim().to_owned())).is_ok();
         }
         line.clear();
+    }
+    if !sent {
+        let _ = tx.send(Err(last));
     }
 }
 
@@ -289,7 +304,10 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         read_address(V0_8_0_STDERR.as_bytes(), &tx);
         drop(tx);
-        assert_eq!(rx.recv().unwrap(), "tailcat://abc.example:1234/xyz");
+        assert_eq!(
+            rx.recv().unwrap(),
+            Ok("tailcat://abc.example:1234/xyz".to_owned())
+        );
         assert!(rx.recv().is_err());
     }
 
@@ -302,6 +320,47 @@ mod tests {
         std::fs::write(&bin, "#!/bin/sh\necho '# starting' >&2\n").unwrap();
         std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
         let err = Binary::beside(&dir.path().join("rupd")).unwrap().serve("k");
-        assert_eq!(err.err().as_deref(), Some("tailcat printed no address"));
+        assert_eq!(err.err().as_deref(), Some("# starting"));
+    }
+
+    #[cfg(unix)]
+    fn fake_tailcat(dir: &Path, script: &str) -> Binary {
+        use std::os::unix::fs::PermissionsExt;
+        let bin = dir.join("tailcat");
+        std::fs::write(&bin, script).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Binary::beside(&dir.join("rupd")).unwrap()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sh40_serve_execs_the_rup_beside_rupd() {
+        let dir = tempfile::tempdir().unwrap();
+        let tailcat = fake_tailcat(
+            dir.path(),
+            "#!/bin/sh\necho \"Server listening with saved key k: $*\" >&2\nsleep 5\n",
+        );
+        let mut child = tailcat.serve("k").unwrap();
+        let rup = dir.path().join("rup");
+        assert!(
+            child
+                .address()
+                .ends_with(&format!("exec -- {} share-pipe", rup.display()))
+        );
+        child.kill();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sh40_an_early_exit_fails_with_tailcat_s_last_stderr_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let tailcat = fake_tailcat(
+            dir.path(),
+            "#!/bin/sh\necho '# tailcat' >&2\necho 'exec command: not found' >&2\nexit 1\n",
+        );
+        assert_eq!(
+            tailcat.serve("k").err().as_deref(),
+            Some("exec command: not found")
+        );
     }
 }
