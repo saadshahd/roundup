@@ -10,7 +10,7 @@ import { ProjectCentre } from "./window/ProjectCentre";
 import { ReducedMotionContext } from "./app/reducedMotion";
 import { pressFeedback } from "./ui/pressFeedback";
 import { inputSource } from "./ui/inputSource";
-import { storageCopy } from "./app/copy";
+import { copy, storageCopy } from "./app/copy";
 import { storageProblems } from "./state/storage";
 import "./state/storage.css";
 import { textTarget } from "./ui/contextMenu";
@@ -19,7 +19,6 @@ import { createSettingsView } from "./state/settingsView";
 import { appSettings, applyAppAppearance } from "./settings/preferences";
 import { captureActions, registerKeys } from "./keys/registry";
 import { CHORDS, LEADER, chordsOf } from "./keys/chords";
-import { copy } from "./app/copy";
 import { dayCall } from "./header/dayCall";
 import { BusyButton } from "./ui/BusyButton";
 import "./buttons.css";
@@ -41,6 +40,7 @@ import type { OpenRequest } from "./window/nativeOpen";
 import type { App as AppCalls, DaemonExit } from "./app/seam";
 import { DrawerHost } from "./drawer/DrawerHost";
 import { PadCentre } from "./pads/PadCentre";
+import { BoardCentre } from "./boards/BoardCentre";
 import { InboxKey } from "./inbox/Inbox";
 import { WindowBar } from "./header/WindowBar";
 import { Strip } from "./header/Strip";
@@ -577,7 +577,7 @@ export const App = (props: {
                 return (
                   <>
                     <DrawerHost drawer={open.drawer} reducedMotion={open.reducedMotion} /><PadCentre />
-                    <InboxKey />
+                    <BoardCentre /><InboxKey />
                   </>
                 );
               }}

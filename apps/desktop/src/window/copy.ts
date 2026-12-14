@@ -43,7 +43,7 @@ export const copy = {
   openProjectFailed: "Opening failed",
   /** @prose */
   openProjectRecovery: (path: string, cause: string) => `${path}: ${cause} ${openProjectRetry}`,
-  openUser: "You",
+  openUser: sharedCopy.you,
   openProjectTitle: "Open Project?",
   openProjectChoice: sharedCopy.openDraft,
   refuseProject: "Refuse",

@@ -75,6 +75,7 @@ export const copy = {
   switchToARowByName: "Find row",
   openTheSwitcher: "Find anything",
   openTheMap: "Open the Map",
+  pullTheBoard: "Pull the Board",
   reopenClosedTab: "Reopen closed tab",
   sendFeedback: "Send feedback…",
   jumpToWhatNeedsYouInAnotherProject: "Needs you elsewhere",

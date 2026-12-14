@@ -7,7 +7,7 @@ import { endLeader } from "./registry";
 
 afterEach(cleanup);
 
-const KEPT = ["meta+KeyN", "meta+shift+KeyN", "alt+meta+KeyN", "meta+shift+KeyM", "meta+KeyT", "meta+shift+KeyT", "meta+KeyK", "meta+shift+KeyP", "meta+shift+KeyF", "ctrl+meta+KeyJ", "meta+shift+KeyJ", "alt+meta+KeyT", "meta+shift+Backspace", "meta+shift+KeyG", "meta+Slash", "meta+KeyZ", "meta+shift+KeyZ", "meta+Comma"];
+const KEPT = ["meta+KeyN", "meta+shift+KeyN", "alt+meta+KeyN", "meta+shift+KeyM", "meta+KeyT", "meta+shift+KeyT", "meta+KeyK", "meta+shift+KeyP", "meta+shift+KeyF", "ctrl+meta+KeyJ", "meta+shift+KeyJ", "alt+meta+KeyT", "meta+shift+Backspace", "meta+shift+KeyG", "meta+KeyS", "meta+Slash", "meta+KeyZ", "meta+shift+KeyZ", "meta+Comma"];
 
 /** The Terminal's own `⌘C`, `⌘V`, `⌘=`, `⌘-` and `⌘0` act in the Terminal screen (U101, U102), not at App scope. */
 const TERMINALS_OWN = ["meta+KeyC", "meta+KeyV", "meta+Equal", "meta+Minus", "meta+Digit0", "meta+shift+Equal"];

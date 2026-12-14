@@ -44,6 +44,7 @@ export const copy = {
   surfaceLoadFailed: (label: string) => `${label} could not load; retry.`,
   workstream: word.workstream,
   githubCi: word.githubCi,
+  you: "You",
   defaultChoice: "Default",
   engine: "Engine",
   useDefault: "Use the default",
