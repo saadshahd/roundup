@@ -59,6 +59,16 @@ pub enum BoardOp {
     Unlock {
         id: String,
     },
+    #[schemars(
+        description = "Place a Board library item: its elements become ordinary items you own, with fresh ids and the item's top-left corner at `x`, `y`. `item` is the Library item's id or name; one that names no item, or two, fails with no change."
+    )]
+    Place {
+        item: String,
+        #[specta(type = specta_typescript::Number)]
+        x: f64,
+        #[specta(type = specta_typescript::Number)]
+        y: f64,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
@@ -109,4 +119,42 @@ pub struct PresenceParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Option<String>)]
     pub acting: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "List the Board library. The library is the user's, the same on every Board; `home` changes nothing."
+)]
+pub struct LibraryParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = Option<String>)]
+    pub home: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "One Library item: its id, its name (its id when it has none) and the size of its elements' bounds."
+)]
+pub struct LibraryItem {
+    pub id: String,
+    pub name: String,
+    #[specta(type = specta_typescript::Number)]
+    pub width: f64,
+    #[specta(type = specta_typescript::Number)]
+    pub height: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+pub struct Library {
+    pub items: Vec<LibraryItem>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "The Board library's items in Excalidraw's own `.excalidrawlib` version 2 form, elements included."
+)]
+pub struct LibraryItems {
+    #[serde(rename = "libraryItems")]
+    #[specta(type = Vec<specta_typescript::Unknown>)]
+    pub library_items: Vec<Value>,
 }

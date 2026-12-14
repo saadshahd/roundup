@@ -54,6 +54,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
           active.heartbeat(down);
         },
         onError: () => active.say(copy.loadFailed),
+        library: { load: active.client.readLibrary, save: active.client.saveLibrary },
       });
       surface.sync();
     }

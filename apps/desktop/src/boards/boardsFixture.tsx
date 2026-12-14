@@ -2,7 +2,6 @@ import { fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { expect } from "vitest";
 import type { Actor } from "@contracts/Actor";
 import type { BoardItem } from "@contracts/board/BoardItem";
-import type { BoardOp } from "@contracts/board/BoardOp";
 import type { PresenceParams } from "@contracts/board/PresenceParams";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { connectProject, ConnectedProjectContext, type ConnectedProject } from "../state/connectedProject";
@@ -13,7 +12,7 @@ import { BoardCentre } from "./BoardCentre";
 import { pullBoard } from "./open";
 import { boardSession } from "./session";
 import { resetBoardCanvas, useBoardCanvas, type BoardCanvasProps, type CanvasGesture } from "./surface";
-import type { BoardElement } from "./excalidraw";
+import type { BoardElement, CanvasOp } from "./excalidraw";
 
 export const HOME = "home";
 
@@ -29,8 +28,9 @@ export type FakeBoard = {
   items: BoardItem[];
   revision: number;
   reads: number;
-  edits: { home: string; expectedRevision: number; ops: BoardOp[] }[];
+  edits: { home: string; expectedRevision: number; ops: CanvasOp[] }[];
   presence: PresenceParams[];
+  library: unknown[];
 };
 
 export type FakeExcalidraw = {
@@ -47,9 +47,10 @@ export const fakeBoard = (initial: BoardItem[] = []): FakeBoard => ({
   reads: 0,
   edits: [],
   presence: [],
+  library: [],
 });
 
-const applyFakeOp = (board: FakeBoard, op: BoardOp) => {
+const applyFakeOp = (board: FakeBoard, op: CanvasOp) => {
   if (op.op === "add") {
     board.items.push(structuredClone({ ...op.item, owner: op.item.owner ?? USER_ACTOR }));
 
@@ -89,7 +90,7 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
 
     return { items: structuredClone(board.items), revision: board.revision };
   },
-  "board.edit": (params: { home: string; expectedRevision: number; ops: BoardOp[] }) => {
+  "board.edit": (params: { home: string; expectedRevision: number; ops: CanvasOp[] }) => {
     board.edits.push(params);
 
     for (const op of params.ops) applyFakeOp(board, op);
@@ -101,6 +102,12 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
   },
   "board.presence": (body: PresenceParams) => {
     board.presence.push(body);
+
+    return null;
+  },
+  "board.readLibrary": () => ({ libraryItems: structuredClone(board.library) }),
+  "board.saveLibrary": (body: { libraryItems: unknown[] }) => {
+    board.library = structuredClone(body.libraryItems);
 
     return null;
   },
@@ -202,7 +209,7 @@ export const waitForOpen = () => waitFor(() => expect(centre()?.querySelector("[
 
 export const readsOf = (app: FakeApp) => app.calls.filter(call => String(call.method) === "board.read");
 
-export const opsOf = (fixture: BoardFixture, kind: BoardOp["op"]): BoardOp[] => fixture.board.edits.flatMap(edit => edit.ops).filter(op => op.op === kind);
+export const opsOf = (fixture: BoardFixture, kind: CanvasOp["op"]): CanvasOp[] => fixture.board.edits.flatMap(edit => edit.ops).filter(op => op.op === kind);
 
 export const sessionOf = (connected: ConnectedProject) => boardSession(connected, HOME);
 
