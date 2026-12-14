@@ -35,7 +35,6 @@ pub(super) struct Holds {
     /// shows in neither set.
     folding: Mutex<HashSet<String>>,
     remote_folders: Mutex<Vec<PathBuf>>,
-    /// The worker's wake, kept once it runs.
     wake: Arc<Notify>,
     started: std::sync::OnceLock<()>,
     /// The Project's refs, watched once for every kept Worktree.
