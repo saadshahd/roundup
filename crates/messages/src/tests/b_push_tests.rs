@@ -913,3 +913,41 @@ fn log_to_stderr() {
         log::set_max_level(log::LevelFilter::Info);
     }
 }
+
+#[tokio::test]
+async fn rs9995a_a_full_receiver_refuses_with_its_name_and_status() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Pushes::new(dir.path());
+    for n in 0..32 {
+        h.call_as(
+            agent("c"),
+            "message.send",
+            json!({"to": "top", "kind": "note", "body": format!("hi {n}")}),
+        )
+        .await
+        .unwrap();
+    }
+    let name = h
+        .rail
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|n| n.id == "top")
+        .unwrap()
+        .name
+        .clone();
+    let refused = h
+        .call_as(
+            agent("c"),
+            "message.send",
+            json!({"to": "top", "kind": "note", "body": "33"}),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code, code::CONFLICT);
+    assert!(refused.message.contains(&name), "{}", refused.message);
+    assert!(refused.message.contains("32 pending Messages"));
+    assert!(refused.message.contains("not reading"));
+    assert!(refused.message.contains("Status:"), "{}", refused.message);
+}
