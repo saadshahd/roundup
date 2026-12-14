@@ -110,6 +110,18 @@ impl Messages {
         store.insert_wake(waiter, ids, any_of, finished, seen, due_at)
     }
 
+    pub fn receivers_holding(
+        &self,
+        from: &str,
+    ) -> Result<std::collections::HashSet<String>, Error> {
+        Ok(lock(&self.inner.store)
+            .pending_all()?
+            .into_iter()
+            .filter(|message| message.from.id == from)
+            .map(|message| message.to)
+            .collect())
+    }
+
     pub fn wakes(&self) -> Result<Vec<Wake>, Error> {
         lock(&self.inner.store).wakes()
     }
