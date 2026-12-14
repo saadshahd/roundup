@@ -5,6 +5,7 @@ use crate::error::Error;
 use crate::stream::{CHANNEL_QUEUE, MAX_ORPHAN_BYTES, streams};
 use crate::types::Ev;
 use crate::wire::{CLOSE, CREDIT, DATA, MAX_FRAME, frame, read_frame};
+use bytes::{Bytes, BytesMut};
 use serde_json::Value;
 use serde_json::json;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, duplex};
@@ -19,7 +20,7 @@ fn header(len: u32) -> Vec<u8> {
 #[tokio::test]
 async fn mc47_an_oversized_frame_is_a_protocol_error() {
     let mut r = &header(u32::MAX)[..];
-    match read_frame(&mut r, &mut Vec::new()).await {
+    match read_frame(&mut r, &mut BytesMut::new()).await {
         Err(Error::Protocol(m)) => assert!(m.contains(&u32::MAX.to_string())),
         other => panic!("{other:?}"),
     }
@@ -30,7 +31,7 @@ async fn mc47_a_frame_at_the_cap_is_read() {
     let mut bytes = header(MAX_FRAME as u32);
     bytes.extend((0..MAX_FRAME).map(|i| (i % 251) as u8));
     let mut r = &bytes[..];
-    let mut p = Vec::new();
+    let mut p = BytesMut::new();
     read_frame(&mut r, &mut p).await.unwrap();
     assert!(p.iter().enumerate().all(|(i, b)| *b == (i % 251) as u8) && p.len() == MAX_FRAME);
 }
@@ -38,22 +39,23 @@ async fn mc47_a_frame_at_the_cap_is_read() {
 #[test]
 fn tf8931b_herdr_frame_reuses_one_buffer() {
     let chunk: Vec<u8> = (0..8192).map(|n| n as u8).collect();
+    let chunk_len = chunk.len() as u64;
     let wire = [frame(3, DATA, &chunk), frame(3, DATA, &chunk)].concat();
     let rt = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
     let mut r = &wire[..];
-    let mut buf = Vec::new();
+    let mut buf = BytesMut::new();
     rt.block_on(read_frame(&mut r, &mut buf)).unwrap();
     let before = buf.as_ptr();
     let mut event = None;
     let counted = allocation_counter::measure(|| {
         rt.block_on(read_frame(&mut r, &mut buf)).unwrap();
-        event = Some(Ev::Data(buf.to_vec()));
+        event = Some(Ev::Data(buf.split().freeze()));
     });
-    assert_eq!(buf.as_ptr(), before);
-    assert_eq!(event, Some(Ev::Data(chunk)));
-    assert_eq!(counted.count_total, 1);
+    assert_eq!(event, Some(Ev::Data(Bytes::from(chunk))));
+    assert!(counted.bytes_max < chunk_len);
+    assert!(matches!(&event, Some(Ev::Data(d)) if d.as_ptr() == before));
 }
 
 #[tokio::test]
@@ -98,7 +100,7 @@ async fn tf8931c_credit_waits_for_the_consumer_and_the_channel_is_bounded() {
     let mut stream = conn.attach("t", 80, 24, 0).await.unwrap();
     let (mut core_r, _core_w) = core_r.await.unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
-    let mut p = Vec::new();
+    let mut p = BytesMut::new();
     let nothing =
         tokio::time::timeout(Duration::from_millis(100), read_frame(&mut core_r, &mut p)).await;
     assert!(
@@ -107,11 +109,17 @@ async fn tf8931c_credit_waits_for_the_consumer_and_the_channel_is_bounded() {
     );
     assert!(stream.rx.len() <= CHANNEL_QUEUE);
     for _ in 0..3 {
-        assert_eq!(stream.next().await, Some(Ev::Data(b"x".to_vec())));
+        assert_eq!(
+            stream.next().await,
+            Some(Ev::Data(Bytes::from_static(b"x")))
+        );
         assert_eq!(read_frame(&mut core_r, &mut p).await.unwrap(), (3, CREDIT));
     }
     for _ in 3..total {
-        assert_eq!(stream.next().await, Some(Ev::Data(b"x".to_vec())));
+        assert_eq!(
+            stream.next().await,
+            Some(Ev::Data(Bytes::from_static(b"x")))
+        );
     }
 }
 
@@ -254,7 +262,10 @@ async fn mc27_close_before_the_attach_reply_reaches_the_stream() {
     })
     .await;
     let mut stream = conn.attach("t", 80, 24, 0).await.unwrap();
-    assert_eq!(stream.next().await, Some(Ev::Data(b"one".to_vec())));
+    assert_eq!(
+        stream.next().await,
+        Some(Ev::Data(Bytes::from_static(b"one")))
+    );
     assert_eq!(stream.next().await, Some(Ev::Close(json!({"exit_code":0}))));
     assert_eq!(streams(&conn.channels).unclaimed(), (0, 0));
 }
@@ -292,8 +303,14 @@ async fn mc17_attach_after_first_paint_gets_frames_in_order() {
     })
     .await;
     let mut stream = conn.attach("t", 80, 24, 0).await.unwrap();
-    assert_eq!(stream.next().await, Some(Ev::Data(b"one".to_vec())));
-    assert_eq!(stream.next().await, Some(Ev::Data(b"two".to_vec())));
+    assert_eq!(
+        stream.next().await,
+        Some(Ev::Data(Bytes::from_static(b"one")))
+    );
+    assert_eq!(
+        stream.next().await,
+        Some(Ev::Data(Bytes::from_static(b"two")))
+    );
     assert_eq!(streams(&conn.channels).unclaimed(), (0, 0));
 }
 
@@ -349,7 +366,7 @@ async fn hc9129a_idle_holder_sends_nothing_without_a_change() {
             .write_all(format!("{hello}\n").as_bytes())
             .await
             .unwrap();
-        let mut p = Vec::new();
+        let mut p = BytesMut::new();
         for n in 0..TERMINALS {
             assert_eq!(read_frame(&mut r, &mut p).await.unwrap().1, DATA);
             let id = serde_json::from_slice::<Value>(&p).unwrap()["id"].clone();
@@ -369,7 +386,7 @@ async fn hc9129a_idle_holder_sends_nothing_without_a_change() {
         streams.push(conn.attach(&format!("t{n}"), 80, 24, 0).await.unwrap());
     }
     let (mut core_r, _core_w) = core.await.unwrap();
-    let mut p = Vec::new();
+    let mut p = BytesMut::new();
     let sent =
         tokio::time::timeout(Duration::from_secs(300), read_frame(&mut core_r, &mut p)).await;
     assert!(
@@ -383,7 +400,7 @@ async fn tf9001_unpolled_stream_does_not_block_other_channels_or_replies() {
     let total = CHANNEL_QUEUE * 2;
     let (conn, core) = core_conn(move |mut core_w, core_r| async move {
         let mut r = tokio::io::BufReader::new(core_r);
-        let mut p = Vec::new();
+        let mut p = BytesMut::new();
         let mut attached = 0;
         while let Ok((channel, kind)) = read_frame(&mut r, &mut p).await {
             if channel != 0 || kind != DATA {
@@ -415,7 +432,7 @@ async fn tf9001_unpolled_stream_does_not_block_other_channels_or_replies() {
     let t = Duration::from_secs(2);
     assert_eq!(
         tokio::time::timeout(t, other.next()).await.unwrap(),
-        Some(Ev::Data(b"other".to_vec()))
+        Some(Ev::Data(Bytes::from_static(b"other")))
     );
     tokio::time::timeout(t, conn.call("machine.list", json!({})))
         .await
@@ -423,7 +440,10 @@ async fn tf9001_unpolled_stream_does_not_block_other_channels_or_replies() {
         .unwrap();
     assert!(slow.rx.len() <= CHANNEL_QUEUE);
     for i in 0..total {
-        assert_eq!(slow.next().await, Some(Ev::Data(vec![i as u8])));
+        assert_eq!(
+            slow.next().await,
+            Some(Ev::Data(Bytes::from(vec![i as u8])))
+        );
     }
     drop(conn);
     core.abort();
@@ -438,7 +458,7 @@ async fn te9163b_echo_overtakes_flood_in_herdr() {
     let (ahead_tx, ahead_rx) = oneshot::channel::<usize>();
     let (conn, core) = core_conn_sized(64, move |mut core_w, core_r| async move {
         let mut r = tokio::io::BufReader::new(core_r);
-        let mut p = Vec::new();
+        let mut p = BytesMut::new();
         let (channel, kind) = read_frame(&mut r, &mut p).await.unwrap();
         assert_eq!((channel, kind), (0, DATA));
         let msg: Value = serde_json::from_slice(&p).unwrap();

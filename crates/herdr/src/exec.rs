@@ -61,7 +61,7 @@ impl Conn {
         let mut code = None;
         while let Some(ev) = stream.next().await {
             match ev {
-                Ev::Data(d) if bytes.len() < MAX_OUTPUT => bytes.extend(d),
+                Ev::Data(d) if bytes.len() < MAX_OUTPUT => bytes.extend_from_slice(&d),
                 Ev::Close(reason) => {
                     code = reason
                         .get("exit_code")
