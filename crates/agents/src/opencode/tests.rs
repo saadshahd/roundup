@@ -190,7 +190,7 @@ fn fixture() -> Fixture {
     std::fs::create_dir_all(&cwd).unwrap();
     let (rup, bin) = (root.join("rup"), root.join("opencode"));
     for file in [&rup, &bin] {
-        std::fs::write(file, "#!/bin/sh\necho 2.5.1\n").unwrap();
+        std::fs::write(file, "#!/bin/sh\necho opencode v2.5.1\n").unwrap();
         std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     Fixture {
@@ -306,8 +306,11 @@ fn oa8_a_two_x_binary_gets_standalone_and_a_one_x_binary_does_not() {
         std::fs::write(&fx.bin, format!("#!/bin/sh\n{output}\n")).unwrap();
         launch_with(fx.var(), &request).unwrap().0[2..].to_vec()
     };
-    assert_eq!(argv("echo 2.5.1"), ["--standalone", "--prompt", "hi"]);
-    for one_x in ["echo 1.16.2", "echo nonsense", "exit 1"] {
+    assert_eq!(
+        argv("echo opencode v2.5.1"),
+        ["--standalone", "--prompt", "hi"]
+    );
+    for one_x in ["echo opencode v1.16.2", "echo nonsense", "exit 1"] {
         assert_eq!(argv(one_x), ["--prompt", "hi"], "{one_x}");
     }
 }
@@ -602,4 +605,35 @@ fn oa2_the_inline_config_names_the_brief_file_beside_the_users_instructions() {
             "{role:?}"
         );
     }
+}
+
+#[test]
+fn scw1_the_tool_hooks_name_the_files_a_call_wrote_and_the_ends_of_a_shell_call() {
+    use crate::hooks::{Shell, Writes, cut_payload, writes};
+    let recorded: Vec<serde_json::Value> =
+        serde_json::from_str(include_str!("recorded/tool_hooks.json")).unwrap();
+    let read: Vec<Writes> = recorded
+        .iter()
+        .map(|payload| writes(&cut_payload(payload)))
+        .collect();
+    let wrote = |path: &str| Writes {
+        paths: vec![format!("/private/tmp/project/{path}")],
+        shell: None,
+    };
+    let shell = |end| Writes {
+        paths: Vec::new(),
+        shell: Some(end),
+    };
+    assert_eq!(
+        read,
+        [
+            wrote("docs/w.md"),
+            wrote("a.txt"),
+            shell(Shell::Started),
+            shell(Shell::Ended)
+        ]
+    );
+    let mut failed = recorded[1].clone();
+    failed["status"] = serde_json::json!("error");
+    assert_eq!(writes(&failed), Writes::default());
 }

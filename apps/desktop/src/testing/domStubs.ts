@@ -1,5 +1,5 @@
 import { useBrowserStorage } from "../state/storage";
-import { configure } from "@solidjs/testing-library";
+import { configure, fireEvent } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, beforeEach } from "vitest";
 import { settled } from "../changes/chunks";
@@ -27,6 +27,15 @@ configure({
     return result;
   },
 });
+
+// SAFETY: Testing Library's `fireEvent` owns one property per event name, the keys of its type.
+for (const name of Object.keys(fireEvent) as (keyof typeof fireEvent)[]) {
+  const fire = fireEvent[name];
+
+  Object.assign(fireEvent, { [name]: (...args: Parameters<typeof fire>) => { flush();
+
+ return fire(...args); } });
+}
 
 // jsdom has no layout, so it has no scrollIntoView; the Rail calls it on a jump.
 Element.prototype.scrollIntoView ??= () => undefined;

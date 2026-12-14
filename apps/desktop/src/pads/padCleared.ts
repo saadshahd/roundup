@@ -4,7 +4,7 @@ import type { SettleClear } from "@contracts/pad/SettleClear";
 import type { PadList } from "./padList";
 import type { ConnectedProject } from "../state/connectedProject";
 
-const stamp = (clear: SettleClear) => `${clear.workstream}:${clear.at}`;
+const stamp = (clear: SettleClear) => `${clear.workstream ?? ""}:${clear.at}`;
 
 const SEVEN_DAYS = 7 * 86_400_000;
 

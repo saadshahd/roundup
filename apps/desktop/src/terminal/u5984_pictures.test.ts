@@ -19,7 +19,14 @@ beforeEach(() => {
   URL.revokeObjectURL = (url: string) => { revoked.push(url); };
 });
 
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); localStorage.clear(); });
+const emulators: { dispose(): void }[] = [];
+
+afterEach(() => {
+  for (const emulator of emulators.splice(0)) emulator.dispose();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
+});
 
 const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
@@ -31,7 +38,7 @@ const frame = () => new Promise<void>(resolve => requestAnimationFrame(() => res
 
 const PATH = "/data/pictures/1/3a1d5e8afcad516c567606a3b7beea9930aa5ef8c64d9b56390ccc852755322e.png";
 
-type Drawn = { options: IDecorationOptions; line: number; paint: (element: HTMLElement) => void; dispose: ReturnType<typeof vi.fn> };
+type Drawn = { options: IDecorationOptions; line: number; paint: (element: HTMLElement) => void; dispose: ReturnType<typeof vi.fn>; element?: HTMLElement };
 
 /** An emulator whose xterm records each decoration it is asked to draw, and when it is let go. */
 const open = () => {
@@ -42,6 +49,7 @@ const open = () => {
 
   if (!terminal) throw new Error("xterm was not created");
   created.mockRestore();
+  emulators.push(emulator);
   terminal.resize(100, 60);
 
   const drawn: Drawn[] = [];
@@ -51,9 +59,9 @@ const open = () => {
 
     drawn.push(entry);
 
-    // SAFETY: the page reads only `marker`, `dispose` and `onRender` from a decoration.
-    return { marker: options.marker, dispose: entry.dispose, onRender: (paint: (element: HTMLElement) => void) => {
-      entry.paint = paint;
+    // SAFETY: the page reads only `marker`, `dispose`, `element` and `onRender` from a decoration.
+    return { marker: options.marker, dispose: entry.dispose, get element() { return entry.element; }, onRender: (paint: (element: HTMLElement) => void) => {
+      entry.paint = (element) => { entry.element = element; paint(element); };
 
       return { dispose() {} };
     } } as never;
@@ -178,11 +186,18 @@ it("u5984e_a_direct_placement_without_c_equals_1_moves_the_cursor_past_it", asyn
   expect([terminal.buffer.active.cursorX, terminal.buffer.active.cursorY]).toEqual([12, 6]);
 });
 
-it("u5984n_a_placement_loads_its_picture_file_once_while_in_view", async () => {
+it("u5984n_a_placement_loads_its_picture_file_once_while_in_view (dc9841f_a_reconcile_reuses_the_mounted_picture_element)", async () => {
   const { terminal, live, write } = open();
   const created = vi.spyOn(document, "createElement");
   const images = () => created.mock.calls.filter(([tag]) => tag === "img").length;
-  const paintAll = () => live().forEach(entry => entry.paint(document.createElement("div")));
+  const mounted = new Map<Drawn, HTMLElement>();
+
+  const paintAll = () => live().forEach(entry => {
+    const div = mounted.get(entry) ?? document.createElement("div");
+
+    mounted.set(entry, div);
+    entry.paint(div);
+  });
 
   await write(bytes(cutFixture));
   created.mockClear();
@@ -309,7 +324,7 @@ it("u5984s_closing_a_terminal_cancels_only_its_own_pending_redraw", async () => 
   expect(cancelled).not.toHaveBeenCalledWith(7);
 });
 
-const [tauriConf = "{}"] = Object.values(import.meta.glob<string>("../../../../crates/desktop/tauri.conf.json", { query: "?raw", import: "default", eager: true }));
+const [tauriConf = "{}"] = Object.values(import.meta.glob<string>("../../../../apps/desktop/src-tauri/tauri.conf.json", { query: "?raw", import: "default", eager: true }));
 
 it("u5984q_the_picture_url_is_one_the_csp_allows", () => {
   const conf = v.parse(v.object({ app: v.object({ security: v.object({ csp: v.optional(v.nullable(v.string())) }) }) }), JSON.parse(tauriConf));
@@ -345,4 +360,19 @@ it("u5984o_a_picture_in_view_draws_while_small_writes_continue", async () => {
   } finally {
     clearInterval(spin);
   }
+});
+
+it("dc9841f_the_extent_grows_with_the_scrollback_without_a_scan", async () => {
+  const { terminal, live, write } = open();
+
+  await write(bytes(cutFixture));
+  expect(live()).toHaveLength(5);
+
+  await write(text("\r\n".repeat(400)));
+  const read = vi.spyOn(terminal.buffer.active, "getLine");
+
+  await write(text("more\r\n"));
+  expect(terminal.buffer.active.length).toBeGreaterThan(400);
+  expect(Math.max(0, ...read.mock.calls.map(([line]) => line))).toBeGreaterThan(400);
+  expect(read.mock.calls.filter(([line]) => line < 300)).toHaveLength(0);
 });

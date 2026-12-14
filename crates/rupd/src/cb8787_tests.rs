@@ -195,6 +195,7 @@ mod reads {
         ("machine.list", None),
         ("models.list", None),
         ("pad.read", None),
+        ("board.read", None),
         ("panel.read", None),
         ("phone.list", None),
         ("terminal.read", None),

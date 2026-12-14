@@ -12,6 +12,7 @@ export const storageCopy = {
 } as const;
 
 export const copy = {
+  movedTwice: (item: string, from: string, to: string) => `${item} shows in both Projects, ${from} and ${to}.`,
   osIntegrationLog: "OS integration failed",
   materialFollowLog: "Material follow failed",
   openLinkLog: "Link open failed",

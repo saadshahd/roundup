@@ -6,7 +6,7 @@
     "verbatimModuleSyntax": true,
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["vite/client"],
-    "paths": { "@contracts/*": ["../../contracts/generated/*"] }
+    "paths": { "@contracts/*": ["../../packages/contracts/generated/*"] }
   },
   "include": ["src", "vite.config.ts"]
 }

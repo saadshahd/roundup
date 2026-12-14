@@ -2,7 +2,7 @@
 
 Module: `crates/rupd`, with `crates/agents`, `crates/terminal` and the other Daemon crates for the call sites. Ids: S8888a–S8888e. Work order: #8888. Adds no contract, RPC method or Token, and no change to `rup` output.
 
-**S8888a the Daemon logs through one facade to a size-capped file.** Given a Daemon started on an isolated state folder, when it logs a `warn` line, then `rupd.log` in that folder holds the line with its level, and once the file passes the cap (1 MB) it rotates and keeps one earlier file, so the folder never holds more than twice the cap. Policy: one facade already in `Cargo.lock` (`log` or `tracing`); the file and rotation come from a maintained library, as `crates/desktop/src/diagnostics.rs` does for `shell.log` (`tauri_plugin_log` with `max_file_size` and `RotationStrategy::KeepOne`), with no hand-written rotation. Asserted by planned test `s8888a_warn_reaches_rupd_log_and_rotation_keeps_one_file` in `crates/rupd/tests/daemon_log.rs`.
+**S8888a the Daemon logs through one facade to a size-capped file.** Given a Daemon started on an isolated state folder, when it logs a `warn` line, then `rupd.log` in that folder holds the line with its level, and once the file passes the cap (1 MB) it rotates and keeps one earlier file, so the folder never holds more than twice the cap. Policy: one facade already in `Cargo.lock` (`log` or `tracing`); the file and rotation come from a maintained library, as `apps/desktop/src-tauri/src/diagnostics.rs` does for `shell.log` (`tauri_plugin_log` with `max_file_size` and `RotationStrategy::KeepOne`), with no hand-written rotation. Asserted by planned test `s8888a_warn_reaches_rupd_log_and_rotation_keeps_one_file` in `crates/rupd/tests/daemon_log.rs`.
 
 **S8888b a handled failure is never `error`.** Given a failure the Daemon handles (a refused order, a missed read, a retry), when it logs, then the level is `warn` or `debug`; `error` marks a bug only (an invariant broken, a task that panicked). Asserted by planned test `s8888b_handled_failure_logs_below_error` in `crates/rupd/tests/daemon_log.rs`, which drives a refused order and reads the level in `rupd.log`.
 
@@ -15,4 +15,4 @@ Module: `crates/rupd`, with `crates/agents`, `crates/terminal` and the other Dae
 ## Checks on main
 
 1. `scenarios/daemon-failure-line.md`, heading **S6123a the first line names the cause**: the App still reads rupd's last stderr line for a failed start, so a start refusal keeps one `eprintln!`-equivalent line on stderr in addition to the log.
-2. `crates/desktop/src/diagnostics.rs`, function `plugin`: `shell.log` keeps its filter, size and rotation.
+2. `apps/desktop/src-tauri/src/diagnostics.rs`, function `plugin`: `shell.log` keeps its filter, size and rotation.

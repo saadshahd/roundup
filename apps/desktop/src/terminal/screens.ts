@@ -7,6 +7,7 @@ import type { ConnectedProject } from "../state/connectedProject";
 import { createClipboard } from "./clipboard";
 import { createFailures } from "./failures";
 import { createPrepare } from "./prepare";
+import { indentOf } from "./engineIndent";
 import { createWatches } from "./watch";
 import { createOpener } from "./open";
 import { createTyping } from "./typing";
@@ -117,8 +118,8 @@ const present = (rail: ConnectedProject["rail"], id: string): boolean =>
   rail.nodes.some(node => isDoor(node) && node.terminal_id === id) || rail.terminals().some(terminal => terminal.id === id);
 
 const newView = (): View => {
-  const [atBottom, setAtBottom] = createSignal(true);
-  const [rows, setRows] = createSignal<ViewRows | null>(null);
+  const [atBottom, setAtBottom] = createSignal(true, { ownedWrite: true });
+  const [rows, setRows] = createSignal<ViewRows | null>(null, { ownedWrite: true });
 
   return { atBottom, setAtBottom, rows, setRows, scroll: null };
 };
@@ -319,7 +320,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     holder.host = host;
     holder.stopClipboard = trackFocus(holder, host, id, emulatorOwner, clipboard.listen(id, host));
 
-    const size = holder.emulator.show(host, focus);
+    const size = holder.emulator.show(host, focus, indentOf(agent && isDoor(agent) ? agent.engine : null));
 
     holder.shownSize = size;
 

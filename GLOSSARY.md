@@ -103,6 +103,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Job stop (`JobStop`, `Agents::idle_stop`) | none | — |
 | Stalled | stalled | — |
 | Settled note | none | — |
+| Expired (`PadDeletion::Expired`, deletion cause `expired`, `Pads::expire`, `Pads::start_expiry`) | none | — |
 | Digest | same | — |
 | Wake request (`agent.wake`, `WakeParams.within`, `Wake.due_at`: due in 60 minutes unless `within` names 1 to 1440 minutes) | same | — |
 | GitHub tool (`github.prGet`, `github.issueGet`, `github.prSetBody`, `github.prReady`, `github.prAutoMerge`, `github.prCreate`, `github.branchRules`; the Door's tools `github_pr_get`, `github_issue_get`, `github_pr_set_body`, `github_pr_ready`, `github_pr_auto_merge`) | same | — |
@@ -237,10 +238,14 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Call path (`CallPaths`, `agent.callPaths`) | Flow | — |
 | Language server | — | — |
 | Mark done (`markDone`) | — | — |
+| Waiting record (`WaitingRecord`) | why waiting | — |
+| Weight (`Weight`: `quick`, `deep`) | Quick, Deep | — |
 
 **Mark done.** The owner clears a `needs-you` Status from the attention lists by choice (`scenarios/mark-done.md`): the same dismissal as U5151c, keyed by Agent id, Attempt and Status revision, so the Agent's next `needs-you` shows again. It sends nothing to the Agent.
 
 **Program status.** What a program in a Terminal reports about itself with OSC 7501 (`scenarios/terminal-program-status.md`): records of a state, a message and a title that the Daemon folds into the Terminal's Status. `blocked` in a report is Kind `needs-you`; Kind `blocked` stays the Daemon's.
+
+**Waiting record.** What roundup stores per `needs-you` Status of an Agent: the ask, what the Agent was doing, the answer keys and the Weight (`scenarios/why-waiting-record.md`). **Weight** is `quick` for a native permission request and `deep` otherwise, unless the Agent declares it.
 
 **Call path.** The changed functions of an Agent's Worktree and the calls each one added, removed or changed against the remote's main, resolved to real symbols by the project's language server and never by name (`scenarios/call-paths.md`). Its user label is Flow.
 
@@ -400,7 +405,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Extension approval (`extension.approve` behind `Gate::Attested`, `extension.capabilities`, `ExtensionCapabilities`, `ApproveParams`, `Conn::settings_granted`, `extensions::approvals`: the owner's attested grant of `panel`, `agents.place` and `agents.settings` to one Extension folder, name and set of capabilities asked) | none | — |
 | Extension supervision (`extension.restart`, `extension.stop`, `extension.start` behind `Gate::Attested`, `SupervisionParams`, `ExtensionNode.supervision`, `ExtensionState::{Starting, Restarting, Refused}`, `extensions::supervise`: rupd keeping a `service` Extension running, with the owner's Stop held across a Daemon restart) | none | — |
 | Extension setting (`extension.settings`, `extension.setSetting`, `extension.setOn` behind `Gate::Attested`, `SettingDecl`, `SettingKind`, `SettingValue`, `SettingsRead`, `ExtensionSettings`, `SetSettingParams`, `SetOnParams`, `SetOnResult`, `extension_on`, `extension_setting`, `$.settings`, `extensions::settings`: what an Extension's manifest declares in `settings`, its values and its on or off kept per Project by Extension folder; an Extension that declares settings runs only where it is on) | none | — |
-| Extension frame (`FromExtension`, `ToExtension`, `contracts::extension::schemas`: every JSON line between rupd and an Extension, grown only by `contracts/extension/history/`) | none | — |
+| Extension frame (`FromExtension`, `ToExtension`, `contracts::extension::schemas`: every JSON line between rupd and an Extension, grown only by `packages/contracts/extension/history/`) | none | — |
 | User action (`UserAction`, `action.userList`, `action.userChanged`) | action | — |
 | Extension host (`crates/rupd` `src/extensions/`, `extension.problem`) | none | — |
 | Config (`crates/rupd` `src/config.rs`, `config.read`, `config.changed`, `config.problem`, `ConfigState`) | none | — |
@@ -572,5 +577,15 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Pad format Markdown (`padFormatMarkdown`) | none | — |
 | Code colours (`codeColours`, `languages`) | none | — |
 | Pad colour Tokens (`--pad-blue`, `--pad-green`, `--pad-amber`, `--pad-purple`, `--pad-highlight`, `--pad-highlight-ink`) | none | — |
+
+### Board
+
+| Code term | User label | Avoid |
+|---|---|---|
+| Board (`boards::Boards`, `board.read`, `board.edit`, `board.presence`, `board.changed`, `board::Board`, `EditParams.expectedRevision`: one shared canvas per Workstream, keyed by `home`, the Rail id of the owning Workstream; a Board's Revision starts at 1 and rises with each edit that changed it) | same | whiteboard |
+| Board item (`contracts::board::BoardItem`, `BoardItemKind`: `stroke`, `rect`, `arrow`, `text` or `dot`, with its `x` and `y`, the App's own `geometry` of measures, flags, labels and point lists, its `text` and the `owner` the Daemon stamped) | item | — |
+| Kept lock (`BoardItem.locked_by`, `locked_at`, the `lock` and `unlock` ops: the lock the holder keeps on an item; another Actor's move, delete or lock is FORBIDDEN) | Kept lock | — |
+| Working hold (`board.presence` `holding`: a Board item an Actor's live gesture holds, said in presence only) | holding | — |
+| Presence (`boards::PresenceEntry`, `boards::presence_of`, `boards::PRESENCE_TTL_MS`: an Actor's 30-second heartbeat for one Board, which shapes it holds and what it is doing, kept in memory and never stored) | same | heartbeat |
 
 **Attested connection.** A connection to the Daemon that sent `app.attest` with the secret the Daemon wrote at its start, which only the App that started it holds (`scenarios/extension-panels.md`, EP1). A method behind `Gate::Attested` is `FORBIDDEN` on any other connection.

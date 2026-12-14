@@ -69,6 +69,9 @@ pub enum EventData {
     AgentCallItADay(Box<agent::DayEnded>),
     #[serde(rename = "pad.changed")]
     PadChanged(pad::PadName),
+    #[schemars(description = "An edit changed a Workstream's Board; read `board.read`.")]
+    #[serde(rename = "board.changed")]
+    BoardChanged { home: String },
     #[schemars(
         description = "Accepted name change; the original incarnation remains authoritative."
     )]

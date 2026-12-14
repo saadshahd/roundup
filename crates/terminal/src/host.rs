@@ -480,7 +480,15 @@ pub(super) fn run_params(
         "size".into(),
         serde_json::json!({"cols": params.cols, "rows": params.rows}),
     );
-    run.insert("display".into(), herdr::display());
+    let palette = shared
+        .scheme
+        .locked("terminal scheme lock")
+        .ok()
+        .and_then(|palette| *palette);
+    run.insert(
+        "display".into(),
+        palette.map_or_else(herdr::display, |palette| palette.display()),
+    );
     if let Some(labels) = labels {
         run.insert("labels".into(), labels.clone());
     }
@@ -874,13 +882,33 @@ pub(crate) mod tests {
     fn mc52_spawn_labelled_names_its_agent_in_the_core_list() {
         let dir = tempfile::tempdir().unwrap();
         let terminals = Terminals::open_with(dir.path(), Bus::new(), &["CLAUDECODE"]).unwrap();
-        let labels = crate::reconcile::labels("p", "a", "1");
+        let labels = crate::reconcile::labels("p", "a", "1", None);
         let p = run_params(&terminals.shared, &launch(), 4, Some(&labels));
         assert_eq!(p["labels"], labels);
         assert!(
             run_params(&terminals.shared, &launch(), 4, None)
                 .get("labels")
                 .is_none()
+        );
+    }
+
+    #[tokio::test]
+    async fn x17_a_program_runs_under_the_scheme_colours() {
+        use contracts::terminal::Scheme;
+        let dir = tempfile::tempdir().unwrap();
+        let terminals = Terminals::open_with(dir.path(), Bus::new(), &[]).unwrap();
+        terminals
+            .set_scheme(SchemeParams {
+                scheme: Scheme::Light,
+                background: "#ffffff".into(),
+                foreground: "#4d4d4c".into(),
+            })
+            .await
+            .unwrap();
+        let p = run_params(&terminals.shared, &launch(), 4, None);
+        assert_eq!(
+            p["display"],
+            json!({"cell": [0, 0], "bg": "#ffffff", "fg": "#4d4d4c"})
         );
     }
 

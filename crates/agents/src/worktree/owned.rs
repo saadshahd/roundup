@@ -164,7 +164,7 @@ impl Git {
     }
 
     /// U9463a: the start commit recorded for `top` when it is a repository's main checkout, where
-    /// no Worktree keeps the Agent's branch apart and its commits are part of its work.
+    /// no Worktree keeps the Agent's branch apart, so its committed writes still list.
     fn shared_start(&self, top: &Path, starts: &[(PathBuf, String)]) -> Option<String> {
         let start = starts.iter().find(|(each, _)| each == top)?.1.clone();
         (self.common_root(top).as_deref() == Some(top)).then_some(start)
@@ -293,8 +293,7 @@ impl Git {
         let branch = self.branch_of(top)?;
         let (base, name) = self.group_base(top, &branch, written, starts).ok()?;
         let mut files = self.files_against(top, &base, None).ok()?;
-        let shared = self.shared_start(top, starts).is_some();
-        files.retain(|file| !file.landed && (shared || written.contains(Path::new(&file.path))));
+        files.retain(|file| !file.landed && written.contains(Path::new(&file.path)));
         if files.is_empty() {
             return None;
         }

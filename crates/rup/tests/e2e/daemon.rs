@@ -17,6 +17,23 @@ pub mod storage;
 
 const BOUND: Duration = Duration::from_secs(30);
 
+pub fn launched_files(launches: &Path) -> Vec<(Value, Value)> {
+    std::fs::read_to_string(launches)
+        .unwrap()
+        .lines()
+        .map(|line| {
+            let launch: Value = serde_json::from_str(line).unwrap();
+            let argv = launch["argv"].as_array().unwrap();
+            let file = |flag: &str| {
+                let at = argv.iter().position(|arg| arg == flag).unwrap();
+                let body = std::fs::read(argv[at + 1].as_str().unwrap()).unwrap();
+                serde_json::from_slice::<Value>(&body).unwrap()
+            };
+            (file("--settings"), file("--mcp-config"))
+        })
+        .collect()
+}
+
 pub fn bound_for(real: bool) -> Duration {
     if real { aimock::REAL_BOUND } else { BOUND }
 }

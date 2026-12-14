@@ -21,6 +21,14 @@ const adoptRefusals = new Map([
 
 const prKind = (draft: boolean) => draft ? "draft" : "open";
 
+const doorStopReasons = new Map(Object.entries({
+  "exited by signal: stopped by you": "You stopped it.",
+  "exited by signal: ended by the memory guard": "The memory guard ended it: this Mac was low on memory.",
+  "exited by signal: ended by roundup": "Roundup ended it.",
+  "exited by signal: ended by idleness": "It sat idle for ten minutes.",
+  "exited by signal: not sent by roundup": "Something outside roundup ended it.",
+}));
+
 export const copy = {
   opening: sharedCopy.opening,
   asksHand: "✋",
@@ -135,6 +143,10 @@ export const copy = {
   doorNotStarted: sharedCopy.doorNotStarted,
   doorStopped: sharedCopy.doorStopped,
   doorStoppedWithExit: sharedCopy.doorStoppedWithExit,
+  doorStoppedBecause: sharedCopy.doorStoppedBecause,
+  doorStopReason: (by: string): string | null => doorStopReasons.get(by) ?? null,
+  doorStartResumes: sharedCopy.doorStartResumes,
+  doorStartFresh: sharedCopy.doorStartFresh,
   worktreeCiText: sharedCopy.worktreeCiText,
   worktreeCiGlyph: (state: WorktreeCiState) => ({ passed: "✓" /* taste-skill-ignore: existing worktree CI check is a state glyph, not decoration. */, failed: "✗", running: "…", "no-ci": dash, conflicts: "!", error: "⚠", unknown: sharedCopy.questionMark }[state]),
   ci: sharedCopy.ci,
@@ -215,6 +227,8 @@ export const copy = {
   staysRemoveThis: (items: string) => `Stays: ${items}`,
   listUnread: (list: "todo" | "pad") => `${list === "todo" ? sharedCopy.todos : sharedCopy.pads} could not be read.`,
   goes: (value1: CopyValue) => `Goes: ${value1}`,
+  needsYou: sharedCopy.needsYou,
+  padNeedMark: (count: CopyValue) => `▤ ${count}`,
   todoProgress: (done: CopyValue, total: CopyValue) => `${done}/${total} Todos`,
   comma: sharedCopy.comma,
   endedByIdleness: "Ended by idleness",
@@ -224,6 +238,8 @@ export const copy = {
   group: "Group",
   removeSelectionQuestion: "Remove selected rows?",
   moveTo: sharedCopy.moveTo,
+  moveToProject: "Move to Project",
+  moveFailed: (name: string) => `Not moved: ${name}`,
 } as const;
 
 /** The word for an Agent's state in a State alert's body. */

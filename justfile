@@ -14,7 +14,7 @@ check-rust base="":
 [script('loop/keep-going.sh')]
 ready:
     just migrations origin/main
-    just lint-web
+    just lint-web origin/main
     just lint-rust origin/main
     python3 loop/app-data.py python3 loop/launch-sites.test.py LaunchSites.test_n7_launch_sites_use_owned_data
 
@@ -23,39 +23,65 @@ lint-repo:
     just lint-artifacts
     python3 tools/path-case/guard.py
     pnpm exec ast-grep --version
-    python3 tools/lint/setup.py web
-    python3 tools/lint/scan.py web
+    python3 packages/lint/setup.py web
+    python3 packages/lint/scan.py web
+
+[private]
+if-changed base paths +cmd:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -n "{{base}}" ]; then
+        mb=$(git merge-base {{quote(base)}} HEAD 2>/dev/null || echo {{quote(base)}})
+        if [ -z "$(git diff --name-only "$mb" HEAD -- {{paths}})" ] && [ -z "$(git ls-files --others --exclude-standard -- {{paths}})" ]; then
+            echo "unchanged since {{base}}: skipped"
+            exit 0
+        fi
+    fi
+    exec {{cmd}}
+
+[private]
+if-rust base +cmd:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -n "{{base}}" ]; then
+        crates=$(python3 loop/affected.py rust {{quote(base)}})
+        if [ -z "$crates" ]; then
+            echo "no Rust crate reaches the diff since {{base}}: skipped"
+            exit 0
+        fi
+    fi
+    exec {{cmd}}
 
 # The Rust checks that run no test binary; CI runs them in the `lint` job (L89).
 [script('loop/keep-going.sh')]
 lint-rust base="": lint-repo
-    & just proofs
-    just pad-save-model
-    python3 tools/file-size/guard.test.py
+    & just if-changed {{quote(base)}} "proofs justfile" just proofs
+    & just if-changed {{quote(base)}} "proofs/setup.sh proofs/check.sh proofs/proofs.test.sh proofs/messages/mutants/run.sh" just proofs-test
+    just if-changed {{quote(base)}} "apps/desktop/src/pads" just pad-save-model
+    just if-changed {{quote(base)}} "tools/file-size" python3 tools/file-size/guard.test.py
     python3 tools/file-size/guard.py {{quote(base)}}
-    python3 tools/path-case/guard.test.py
-    cargo fmt --check
+    just if-changed {{quote(base)}} "tools/path-case" python3 tools/path-case/guard.test.py
+    just if-rust {{quote(base)}} cargo fmt --check
     just clippy {{quote(base)}}
-    cargo machete crates
-    python3 tools/lint/setup.py rust
-    python3 tools/lint/scan.py rust
-    python3 loop/lint-repo.test.py
-    python3 loop/affected.test.py
-    python3 loop/cache-sweep.test.py
-    python3 loop/carry.test.py
-    python3 loop/retired.test.py
-    python3 loop/ci-lint-time.test.py
-    loop/install.test.sh
-    .github/ci/early-red.test.sh
-    tools/question-guard/guard.test.sh
+    just if-rust {{quote(base)}} cargo machete crates apps/desktop/src-tauri
+    just if-rust {{quote(base)}} bash -c 'python3 packages/lint/setup.py rust && python3 packages/lint/scan.py rust'
+    just if-changed {{quote(base)}} "loop packages/lint" python3 loop/lint-repo.test.py
+    just if-changed {{quote(base)}} "loop/affected.py loop/affected.test.py .config/nextest.toml" python3 loop/affected.test.py
+    just if-changed {{quote(base)}} "loop/cache-sweep.py loop/cache-sweep.test.py" python3 loop/cache-sweep.test.py
+    just if-changed {{quote(base)}} "loop/carry.py loop/carry.test.py" python3 loop/carry.test.py
+    just if-changed {{quote(base)}} "loop/retired.py loop/retired.test.py" python3 loop/retired.test.py
+    just if-changed {{quote(base)}} "loop/keep-going.sh loop/ci-lint-time.test.py apps/desktop/package.json" python3 loop/ci-lint-time.test.py
+    just if-changed {{quote(base)}} "loop/install.test.sh install.sh" loop/install.test.sh
+    just if-changed {{quote(base)}} ".github/ci" .github/ci/early-red.test.sh
+    just if-changed {{quote(base)}} "tools/question-guard" tools/question-guard/guard.test.sh
     tools/question-guard/guard.sh
     tools/nodes-sql/guard.sh
-    tools/agents-state/guard.test.sh
+    just if-changed {{quote(base)}} "tools/agents-state" tools/agents-state/guard.test.sh
     tools/agents-state/guard.sh
     tools/wiring/guard.sh
-    tools/retired-words.test.sh
+    just if-changed {{quote(base)}} "tools/retired-words.sh tools/retired-words.test.sh" tools/retired-words.test.sh
     tools/retired-words.sh
-    tools/library-reuse.test.sh
+    just if-changed {{quote(base)}} "tools/library-reuse.sh tools/library-reuse.test.sh" tools/library-reuse.test.sh
     tools/library-reuse.sh
     tools/method-policy/guard.sh
     tools/worktree-prefix.sh
@@ -65,15 +91,7 @@ lint-rust base="": lint-repo
 # With <base>, it runs only when the diff since <base> reaches a crate (`loop/affected.py`), so a Builder's web-only diff
 # builds no cold Rust before its push (L23).
 clippy base="":
-    #!/usr/bin/env bash
-    set -euo pipefail
-    if [ -n "{{base}}" ]; then
-        crates=$(python3 loop/affected.py rust {{quote(base)}})
-        if [ -z "$crates" ]; then
-            echo "no Rust crate reaches the diff since {{base}}: clippy skipped"; exit 0
-        fi
-    fi
-    exec cargo clippy --all-targets -- -D warnings
+    just if-rust {{quote(base)}} cargo clippy --all-targets -- -D warnings
 
 # The Rust tests; CI passes nextest a lane's profile (`ci1` to `ci5`), a thread count or the `mac` profile (L89); `-p <crate> --test <binary>` compiles only that binary (T7188).
 [script('loop/keep-going.sh')]
@@ -126,7 +144,7 @@ test-rust-lane profile base *args:
 # The web checks, with the tests the diff since <base> reaches; every test when <base> is empty (L89).
 [script('loop/keep-going.sh')]
 check-web base="":
-    just lint-web
+    just lint-web {{quote(base)}}
     just test-web-since {{quote(base)}}
 
 # T6011a: the safe fixes of `lint-web` and `lint-rust`, by Oxlint's and rustfmt's own fix modes on the whole tree; `fix.yml` runs it before any model (L82).
@@ -135,14 +153,27 @@ fix:
     pnpm exec oxlint --fix
     cargo fmt
 
+[private]
+lint-oxlint base="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -n "{{base}}" ]; then
+        mb=$(git merge-base {{quote(base)}} HEAD 2>/dev/null || echo {{quote(base)}})
+        paths=(packages/lint package.json pnpm-lock.yaml .oxlintrc.json lefthook.yml)
+        if [ -z "$(git diff --name-only "$mb" HEAD -- "${paths[@]}")" ] && [ -z "$(git ls-files --others --exclude-standard -- "${paths[@]}")" ]; then
+            exec env LINT_SKIP_FIXTURES=1 pnpm lint
+        fi
+    fi
+    exec pnpm lint
+
 # The web checks that run no test; CI runs them in the `lint-web` job (L89).
 [script('loop/keep-going.sh')]
-lint-web:
+lint-web base="":
     & just packages typecheck
     loop/rules.sh scenario-ids
     loop/rules.sh principle-gates
     test -z "$(find .claude/skills -xtype l)"
-    pnpm lint
+    just lint-oxlint {{quote(base)}}
     pnpm lint:styles
     pnpm typecheck
     pnpm slop
@@ -172,7 +203,7 @@ web-durations +runs:
 
 # Regenerate every contract surface from its declarations and type metadata.
 contracts:
-    cargo run --quiet -p contracts --features export --bin contracts -- contracts/generated
+    cargo run --quiet -p contracts --features export --bin contracts -- packages/contracts/generated
 
 contracts-test:
     python3 -m unittest discover -v -s tools/contracts
@@ -288,29 +319,33 @@ app-bundle channel="source" n="":
     fi
     [ "$(uname -s)" = Darwin ] || { echo "app-bundle requires macOS" >&2; exit 2; }
     triple=$(rustc -vV | sed -n 's/^host: //p')
-    just app-bundle-binaries
+    [ -n "${APP_BUNDLE_BUILT:-}" ] || just app-bundle-binaries
     mkdir -p target/app-bundle-inputs
     for bin in rupd rup; do
         cp "target/$triple/release/$bin" "target/app-bundle-inputs/$bin-$triple"
     done
     # SH12: Tailscale publishes no macOS binary, so the pinned tag is built here. The macOS
     # runner image puts no Go on PATH: CI takes Homebrew's.
-    if ! command -v go >/dev/null; then
-        [ -n "${CI:-}" ] || { echo "app-bundle builds Tailcat with Go: brew install go" >&2; exit 2; }
-        brew install --quiet go
+    if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x "target/app-bundle-inputs/tailcat-$triple" ]; then
+        if ! command -v go >/dev/null; then
+            [ -n "${CI:-}" ] || { echo "app-bundle builds Tailcat with Go: brew install go" >&2; exit 2; }
+            brew install --quiet go
+        fi
+        GOBIN="$PWD/target/tailcat-build" go install github.com/tailscale/tailcat/cmd/tailcat@v0.8.0
+        cp target/tailcat-build/tailcat "target/app-bundle-inputs/tailcat-$triple"
     fi
-    GOBIN="$PWD/target/tailcat-build" go install github.com/tailscale/tailcat/cmd/tailcat@v0.8.0
-    cp target/tailcat-build/tailcat "target/app-bundle-inputs/tailcat-$triple"
-    tools/sidecar/bundle.sh target/app-bundle-inputs/sidecar
+    if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x target/app-bundle-inputs/sidecar/node ]; then
+        tools/sidecar/bundle.sh target/app-bundle-inputs/sidecar
+    fi
     # HU29: hum's built module has its dependencies inlined by esbuild, so these files are all it needs.
     rm -rf target/app-bundle-inputs/extensions
     mkdir -p target/app-bundle-inputs/extensions/hum
     cp -R extensions/hum/dist extensions/hum/defaults extensions/hum/rup-extension.json extensions/hum/package.json target/app-bundle-inputs/extensions/hum/
-    cd crates/desktop
-    npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol --bundles app --no-sign --runner ../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
+    cd apps/desktop/src-tauri
+    npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol --bundles app --no-sign --runner ../../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
     # `--no-sign` skips the update archive's signature too, so the archive is signed on its own.
     if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
-        for archive in ../../target/"$triple"/release/bundle/macos/*.app.tar.gz; do
+        for archive in ../../../target/"$triple"/release/bundle/macos/*.app.tar.gz; do
             npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri signer sign "$archive"
         done
     fi
@@ -399,7 +434,7 @@ app-bundle-check bundle:
 
 # S12: renders the App's 1024 px Dock icon from the approved artwork; needs macOS's sips.
 icon:
-    sips -z 1024 1024 crates/desktop/icons/artwork.png --out crates/desktop/icons/icon.png >/dev/null
+    sips -z 1024 1024 apps/desktop/src-tauri/icons/artwork.png --out apps/desktop/src-tauri/icons/icon.png >/dev/null
 
 # Rule 7 as a command: measures a fresh Daemon (median of 11 runs), writes target/perf.json, fails on a miss against crates/perf/budgets.json.
 perf *args:
@@ -448,8 +483,10 @@ proofs-setup:
 
 # V2: ordinary proof, Lean-checked --verdict, and eight mutation refusals. `just check` runs it.
 proofs: proofs-setup
-    proofs/proofs.test.sh
     proofs/check.sh
+
+proofs-test: proofs-setup
+    proofs/proofs.test.sh
 
 # L105: the web tests with the captures of the named ids (comma-separated, as on the PR's `Scenarios:` line) written to artifacts/ux/<id>/ (images and videos stay untracked: attach them to the PR with `gh pr edit --attach`); `just check` writes none.
 capture ids:

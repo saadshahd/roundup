@@ -106,7 +106,7 @@ fn start(project: &Path, data: &Path, config: &Path) -> rupd_harness::Rupd {
             .env("CLAUDE_CONFIG_DIR", config)
             .env(
                 "ROUNDUP_SIDECAR_DIR",
-                concat!(env!("CARGO_MANIFEST_DIR"), "/../agents/sidecar"),
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../packages/sidecar"),
             )
             .stderr(std::process::Stdio::null());
     })

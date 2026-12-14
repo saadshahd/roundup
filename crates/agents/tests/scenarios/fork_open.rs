@@ -101,20 +101,13 @@ async fn fop5978a_live_folder_opens_unchanged() {
 }
 
 #[tokio::test]
-async fn fop5978b_fork_attaches_no_owner_and_turns_auto_off() {
+async fn fop5978b_fork_turns_auto_off() {
     let folder = Folder::new();
-    let (id, ws) = folder.live_agent().await;
-    let owners = folder.data.join("owners");
-    std::fs::create_dir_all(&owners).unwrap();
-    let record = owners.join(format!("{id}.json"));
-    std::fs::write(&record, "{}").unwrap();
+    let (_, ws) = folder.live_agent().await;
     folder.mark_fork();
 
     let f = folder.open();
 
-    assert!(f.agents.reattach_owners().await.is_empty());
-    assert!(!record.exists(), "the record is dropped");
-    assert!(f.agents.retained_sockets().is_empty());
     assert!(!f.tree().await.iter().find(|n| n.id == ws).unwrap().auto());
     f.call("workstream.setAuto", json!({"id": ws, "auto": true}))
         .await
@@ -216,8 +209,8 @@ async fn fop5978d_fork_never_provisions_in_the_live_project() {
     assert_eq!(snapshot(project.path()), before);
 }
 
-#[tokio::test]
-async fn fop5978d_fork_never_removes_a_live_worktree() {
+async fn stopped_forked_agent_in_a_live_worktree()
+-> (tempfile::TempDir, Folder, Fixture, PathBuf, String) {
     let project = tempfile::tempdir().unwrap();
     let (folder, f, tree) = fork_over(project.path());
     let id = spawn_in(&f, project.path()).await.unwrap().base.id;
@@ -234,16 +227,152 @@ async fn fop5978d_fork_never_removes_a_live_worktree() {
     .unwrap();
     crate::common::save_transcript_in(&folder.data, "-fixture", CONVERSATION);
     f.call("agent.stop", json!({"id": id})).await.unwrap();
+    (project, folder, f, tree, id)
+}
+
+#[tokio::test]
+async fn fop5978d_fork_never_removes_a_live_worktree() {
+    let (project, folder, f, tree, id) = stopped_forked_agent_in_a_live_worktree().await;
     let before = snapshot(project.path());
     let launched = folder.launches().len();
 
     let resumed = f.call("agent.resume", json!({"id": id})).await;
-    let _ = f.call("rail.remove", json!({"id": id})).await;
+    f.call("rail.remove", json!({"id": id})).await.unwrap();
 
     assert_eq!(resumed.unwrap_err().code, code::INVALID_PARAMS);
     assert_eq!(snapshot(project.path()), before);
     assert!(tree.is_dir());
     assert_eq!(folder.launches().len(), launched);
+}
+
+#[tokio::test]
+async fn fop5978f_a_forked_removal_leaves_the_row_removed() {
+    let (_project, _folder, f, tree, id) = stopped_forked_agent_in_a_live_worktree().await;
+
+    f.call("rail.remove", json!({"id": id})).await.unwrap();
+
+    let rows = f.call("rail.tree", json!(null)).await.unwrap();
+    assert!(rows.as_array().unwrap().iter().all(|row| row["id"] != id));
+    assert!(tree.is_dir());
+}
+
+async fn removed_finished_child() -> (Folder, Fixture, String, String, String, String) {
+    let folder = Folder::new();
+    let f = folder.open();
+    let ws = f.workstream("team", None).await;
+    f.call("rail.startDoor", json!({"id": ws})).await.unwrap();
+    let child = spawn_under(&f, folder.root.path(), &ws).await;
+    let sibling = spawn_under(&f, folder.root.path(), &ws).await;
+    let attempt = f.attempt(&child).await;
+    f.call(
+        "agent.signal",
+        json!({"id": child, "attempt": attempt, "payload": {
+            "hook_event_name": "SessionStart", "session_id": CONVERSATION, "source": "startup"}}),
+    )
+    .await
+    .unwrap();
+    crate::common::save_transcript_in(&folder.data, "-fixture", CONVERSATION);
+    f.call("agent.stop", json!({"id": child})).await.unwrap();
+    f.until(|t| status_of(t, &child).kind == Kind::Done).await;
+    f.call("rail.remove", json!({"id": child})).await.unwrap();
+    (folder, f, ws, child, sibling, attempt)
+}
+
+#[tokio::test]
+async fn rrr9952a_a_removed_finished_child_stays_removed() {
+    for path in [
+        "status write",
+        "settlement note",
+        "digest",
+        "wake",
+        "door refresh",
+        "terminal refresh",
+        "helper refresh",
+        "resume",
+        "sibling move",
+    ] {
+        let (folder, mut f, ws, child, sibling, attempt) = removed_finished_child().await;
+        while f.events.try_recv().is_ok() {}
+        match path {
+            "status write" => {
+                let ended = f
+                    .call(
+                        "agent.signal",
+                        json!({"id": child, "attempt": attempt, "payload": {"hook_event_name": "Stop"}}),
+                    )
+                    .await;
+                assert!(ended.is_err(), "{path}");
+            }
+            "settlement note" => {
+                f.call("agent.stop", json!({"id": ws})).await.unwrap();
+                f.until(|t| status_of(t, &ws).kind == Kind::Done).await;
+            }
+            "digest" => {
+                let _ = f.call("agent.digest", json!({"id": ws})).await;
+            }
+            "wake" => {
+                let _ = f
+                    .call("agent.wake", json!({"ids": [child], "within": 1}))
+                    .await;
+            }
+            "door refresh" => {
+                let _ = f.call("rail.startDoor", json!({"id": ws})).await;
+            }
+            "terminal refresh" => {
+                let cwd = folder.root.path().to_string_lossy().into_owned();
+                let _ = f.call("terminal.spawn", json!({"cwd": cwd})).await;
+                let _ = f.call("terminal.list", json!(null)).await;
+            }
+            "helper refresh" => {
+                let _ = f
+                    .call("rail.rename", json!({"id": ws, "name": "team"}))
+                    .await;
+            }
+            "resume" => {
+                let resumed = f.call("agent.resume", json!({"id": child})).await;
+                assert!(resumed.is_err(), "{path}");
+            }
+            _ => {
+                f.call(
+                    "rail.move",
+                    json!({"id": sibling, "parent": ws, "index": 0}),
+                )
+                .await
+                .unwrap();
+            }
+        }
+        let quiet = std::time::Duration::from_millis(300);
+        while let Ok(Ok(event)) = tokio::time::timeout(quiet, f.events.recv()).await {
+            match event.data {
+                contracts::EventData::AgentStatus(status) => {
+                    assert_ne!(status.id, child, "{path} named the removed row");
+                }
+                contracts::EventData::RailNodesChanged(nodes) => {
+                    assert!(
+                        nodes.iter().all(|n| n.id != child),
+                        "{path} sent the removed row in rail.nodesChanged"
+                    );
+                }
+                _ => {}
+            }
+        }
+        assert!(
+            f.tree().await.iter().all(|n| n.id != child),
+            "{path} re-inserted the row"
+        );
+    }
+}
+
+async fn spawn_under(f: &Fixture, project: &Path, parent: &str) -> String {
+    let cwd = project.to_string_lossy().into_owned();
+    let node = f
+        .call(
+            "agent.spawn",
+            json!({"cwd": cwd, "prompt": null, "parent": parent}),
+        )
+        .await
+        .unwrap();
+    node["id"].as_str().unwrap().to_owned()
 }
 
 fn folder_in_project(folder: &Folder, project: &Path) -> Fixture {
@@ -309,7 +438,7 @@ async fn mc52_daemon_open_ends_a_core_terminal_of_no_agent_with_no_owner_records
                 rows: 24,
                 machine: None,
             },
-            terminal::reconcile::labels(&project, "no-such-agent", "1"),
+            terminal::reconcile::labels(&project, "no-such-agent", "1", None),
         )
         .await
         .unwrap();

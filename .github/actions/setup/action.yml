@@ -10,8 +10,11 @@ inputs:
   save-cache:
     description: On a push to main, save the Rust cache this job built; only a job that builds every test target and clippy's checks sets it (L84).
     default: 'false'
+  cache-key:
+    description: The Rust cache's name before the OS; a job that builds another profile than `check` sets its own, so its entry never competes for `check`'s.
+    default: check
   vendored-cache:
-    description: 'macOS only: `debug` or `release` restores the build output of the path crates in `vendor/` and `crates/desktop/vendor/` for that profile (CI7323a); empty restores none.'
+    description: 'macOS only: `debug` or `release` restores the build output of the path crates in `vendor/` for that profile (CI7323a); empty restores none.'
     default: ''
   save-vendored:
     description: On a push to main, save the vendored crates' build output this job built (CI7323c).
@@ -146,7 +149,7 @@ runs:
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true'
       uses: Swatinem/rust-cache@v2
       with:
-        shared-key: ${{ runner.os == 'Linux' && github.event_name == 'pull_request' && inputs.experiment-cache != '' && format('ci3781-{0}', steps.experiment.outputs.namespace) || format('check-{0}', runner.os) }}
+        shared-key: ${{ runner.os == 'Linux' && github.event_name == 'pull_request' && inputs.experiment-cache != '' && format('ci3781-{0}', steps.experiment.outputs.namespace) || format('{0}-{1}', inputs.cache-key, runner.os) }}
         save-if: ${{ inputs.save-cache == 'true' && (((github.event_name == 'push' || github.event_name == 'schedule') && github.ref == 'refs/heads/main') || (runner.os == 'Linux' && github.event_name == 'pull_request' && inputs.experiment-cache != '')) }}
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'macOS'
       name: Remove the build plan key
@@ -182,12 +185,13 @@ runs:
       with:
         path: |
           node_modules
-          tools/lint/node_modules
+          packages/lint/node_modules
           apps/*/node_modules
-          site/node_modules
-          crates/agents/sidecar/node_modules
+          apps/site/node_modules
+          extensions/*/node_modules
+          packages/sidecar/node_modules
           loop/agent-runners/node_modules
-        key: node-modules-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'package.json', 'tools/lint/package.json', 'apps/*/package.json', 'site/package.json', 'crates/agents/sidecar/package.json', 'loop/agent-runners/package.json', '.npmrc') }}
+        key: node-modules-${{ runner.os }}-${{ runner.arch }}-node22-${{ hashFiles('pnpm-lock.yaml', 'pnpm-workspace.yaml', 'patches/**', 'package.json', 'packages/lint/package.json', 'apps/*/package.json', 'apps/site/package.json', 'extensions/*/package.json', 'packages/sidecar/package.json', 'loop/agent-runners/package.json', '.npmrc') }}
     - if: runner.environment != 'self-hosted' && inputs.node != 'false' && steps.node-modules.outputs.cache-hit == 'true'
       uses: actions/setup-node@v5
       with:
@@ -217,8 +221,8 @@ runs:
         for crate in $(cargo metadata --no-deps --format-version 1 | jq -r '.packages[].name'); do
           printf '[profile.%s.package.%s]\ndebug = "line-tables-only"\n' dev "$crate" test "$crate"
         done >>"$CARGO_HOME/config.toml"
-    # CI7323: rust-cache stores no path dependency's build, so the six crates in `vendor/` and four in
-    # `crates/desktop/vendor/` compiled on every macOS lane. This entry holds their artifacts for one profile. Cargo calls a
+    # CI7323: rust-cache stores no path dependency's build, so the path crates in
+    # `vendor/` compiled on every macOS lane. This entry holds their artifacts for one profile. Cargo calls a
     # path crate fresh when its dep-info is newer than its sources, so the sources take a fixed old mtime before the build
     # (a checkout stamps them with now). The key hashes the vendored trees, `Cargo.lock`, the manifest's profiles, the
     # toolchain, the profile and the cargo config the line-tables step wrote; a feature set it does not name changes
@@ -230,10 +234,10 @@ runs:
       env:
         PROFILE: ${{ inputs.vendored-cache }}
       run: |
-        find vendor crates/desktop/vendor -exec touch -h -t 200001010000 {} +
+        find vendor -exec touch -h -t 200001010000 {} +
         key=$(
           {
-            git rev-parse HEAD:vendor HEAD:crates/desktop/vendor
+            git rev-parse HEAD:vendor
             cat Cargo.lock Cargo.toml rust-toolchain.toml "$CARGO_HOME/config.toml"
             rustc -vV
             env | sort | grep -E '^(CARGO_PROFILE_|CARGO_ENCODED_RUSTFLAGS=|RUSTFLAGS=)' || true
@@ -244,7 +248,7 @@ runs:
         {
           echo "paths<<EOF"
           for dir in $dirs; do
-            for crate in vendor/* crates/desktop/vendor/*; do
+            for crate in vendor/*; do
               name=$(basename "$crate")
               name=${name%-[0-9]*}
               echo "$dir/.fingerprint/$name-*"
@@ -278,10 +282,11 @@ runs:
       with:
         path: |
           node_modules
-          tools/lint/node_modules
+          packages/lint/node_modules
           apps/*/node_modules
-          site/node_modules
-          crates/agents/sidecar/node_modules
+          apps/site/node_modules
+          extensions/*/node_modules
+          packages/sidecar/node_modules
           loop/agent-runners/node_modules
         key: ${{ steps.node-modules.outputs.cache-primary-key }}
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true' && runner.os == 'Linux'

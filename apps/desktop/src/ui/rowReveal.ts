@@ -1,8 +1,8 @@
 import { createSignal } from "solid-js";
 
 export const createRowReveal = (selected: () => boolean) => {
-  const [hovered, setHovered] = createSignal(false);
-  const [focused, setFocused] = createSignal(false);
+  const [hovered, setHovered] = createSignal(false, { ownedWrite: true });
+  const [focused, setFocused] = createSignal(false, { ownedWrite: true });
 
   return {
     get "data-reveal"() { return hovered() || focused() || selected() ? "shown" as const : undefined; },

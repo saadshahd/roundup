@@ -22,7 +22,7 @@ import type { PlayLine } from "./playLines";
 import type { TurnRows } from "./turns";
 import { SearchAddon } from "@xterm/addon-search";
 import { SerializeAddon } from "@xterm/addon-serialize";
-import { FitAddon } from "@xterm/addon-fit";
+import { createCropFit } from "./cropFit";
 import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { ClipboardAddon } from "@xterm/addon-clipboard";
 import { LigaturesAddon } from "@xterm/addon-ligatures";
@@ -87,8 +87,8 @@ export type Emulator = {
   /** U514: selects Turn `index`'s rows; with `extend`, from the Turn last selected through it. */
   selectTurn(index: number, extend: boolean): void;
   paste(text: string): void;
-  /** Moves the emulator into `host` and focuses it unless restoring the Rail. Until `ready` resolves, returns the snapshot grid; afterward returns the fitted size. */
-  show(host: HTMLElement, focus?: boolean): Size;
+  /** Moves the emulator into `host` and focuses it unless restoring the Rail. Until `ready` resolves, returns the snapshot grid; afterward returns the fitted size. `crop` is the blank columns and rows the program leaves at its left and top (`cropFit.ts`). */
+  show(host: HTMLElement, focus?: boolean, crop?: Size): Size;
   park?(): void;
   /** Gives the keyboard back to the emulator. */
   focus(): void;
@@ -452,7 +452,6 @@ export const createXtermEmulators = (
     }));
     terminal.loadAddon(new Unicode11Addon());
     terminal.unicode.activeVersion = "11";
-    const fitter = new FitAddon();
     const element = document.createElement("div");
 
     element.dataset.terminal = id;
@@ -503,7 +502,7 @@ export const createXtermEmulators = (
     disposers.push(atlas.dispose);
     element.style.height = "100%";
     element.style.gridArea = "1 / 1";
-    terminal.loadAddon(fitter);
+    const fitter = createCropFit(terminal, element);
 
     // U6283a: a flag is written only when it changes, so a scroll that changes neither writes nothing.
     const flag = (name: string, on: boolean) => {
@@ -609,7 +608,7 @@ export const createXtermEmulators = (
       if (!fontsReady || disposed || element.closest("[hidden]")) return { cols: terminal.cols, rows: terminal.rows };
 
       const previous = { cols: terminal.cols, rows: terminal.rows };
-      const proposed = fitter.proposeDimensions();
+      const proposed = fitter.propose();
       const changing = proposed && (proposed.cols !== previous.cols || proposed.rows !== previous.rows);
 
       if (changing) prepareFontChange();
@@ -625,7 +624,7 @@ export const createXtermEmulators = (
 
         // xterm's DOM renderer derives its cell size from the column and row counts, so a fit that changed
         // them can propose one cell more; fitting again here keeps one fit to one size.
-        const settled = fitter.proposeDimensions();
+        const settled = fitter.propose();
 
         if (settled && (settled.cols !== terminal.cols || settled.rows !== terminal.rows)) fitter.fit();
       } finally {
@@ -660,7 +659,7 @@ export const createXtermEmulators = (
     const refit = (): boolean => {
       if (!opened || disposed || !fontsReady || layoutMoving() || !element.parentElement || element.closest("[hidden]")) return false;
 
-      const proposed = fitter.proposeDimensions();
+      const proposed = fitter.propose();
 
       if (proposed && (proposed.cols !== terminal.cols || proposed.rows !== terminal.rows)) size();
 
@@ -761,8 +760,9 @@ export const createXtermEmulators = (
       }
     };
 
-    const show = (host: HTMLElement, focus = true): Size => {
+    const show = (host: HTMLElement, focus = true, crop = { cols: 0, rows: 0 }): Size => {
       host.replaceChildren(element);
+      fitter.setCrop(crop);
       focusOnShow = focus;
       open();
 

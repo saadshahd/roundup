@@ -2,7 +2,7 @@
 
 Module: `apps/desktop` (the webview). Ids: U3708 to U3712.
 
-Webview only: no App command, no Daemon method and nothing under `contracts/` changes; `todo.setBlockers` (T4), `todo.reorder` (T11) and `todo.complete` are called as `scenarios/todos.md` says. Issue #2897. The user said: "I want todos to be nested to reflect dependency - nested with indention and changing that order or nesting means changing dependency", and of the `Waits on` line: "This is ugly and misaligned". Settled with the user: nesting means sequence, so an indented Todo waits on the Todo above it. There is no parent field: a Todo's depth is read from its `blockers` (T3, T4) and from nothing else, so one fact never shows two ways.
+Webview only: no App command, no Daemon method and nothing under `packages/contracts/` changes; `todo.setBlockers` (T4), `todo.reorder` (T11) and `todo.complete` are called as `scenarios/todos.md` says. Issue #2897. The user said: "I want todos to be nested to reflect dependency - nested with indention and changing that order or nesting means changing dependency", and of the `Waits on` line: "This is ugly and misaligned". Settled with the user: nesting means sequence, so an indented Todo waits on the Todo above it. There is no parent field: a Todo's depth is read from its `blockers` (T3, T4) and from nothing else, so one fact never shows two ways.
 
 ```text
 ☐ Design the schema

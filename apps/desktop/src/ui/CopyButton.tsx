@@ -9,7 +9,7 @@ import { BusyButton } from "./BusyButton";
 import { Icon } from "../ink/Icon";
 
 export const createCopyFeedback = () => {
-  const [status, setStatus] = createSignal<"copied" | "failed" | null>(null);
+  const [status, setStatus] = createSignal<"copied" | "failed" | null>(null, { ownedWrite: true });
   let revision = 0;
   let disposed = false;
   let cancelDeadline = () => {};

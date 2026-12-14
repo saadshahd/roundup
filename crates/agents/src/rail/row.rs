@@ -234,6 +234,15 @@ pub struct NewAgent<'a> {
 }
 
 impl Rail {
+    pub fn spawner(&self, id: AgentId) -> Result<Option<String>, StoreError> {
+        self.node(id)?;
+        Ok(self.db.query_row(
+            "SELECT spawner FROM nodes WHERE id = ?",
+            params![id.get()],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Append an Agent with all its columns in one statement and one transaction; a failed write
     /// leaves no node.
     pub fn insert_agent(&mut self, new: NewAgent<'_>) -> Result<RailNode, StoreError> {

@@ -48,7 +48,7 @@ realBrowserTest("u5562d_colour_round_trip", { timeout: 240000, retry: 0 }, async
       await evaluate(`(() => { document.querySelector('.pads-tab [data-pad="Colour round trip"] .pad-name').focus(); return true; })()`);
       await browser("press", "Enter");
       await editWalk(browser);
-      await browser("wait", ".drawer .pad-syntax-keyword");
+      await browser("wait", ".pad-centre .pad-syntax-keyword");
     };
 
     await open();
@@ -66,21 +66,21 @@ realBrowserTest("u5562d_colour_round_trip", { timeout: 240000, retry: 0 }, async
       await browser("set", "media", "dark");
     }
 
-    await browser("click", ".drawer .close");
+    await browser("click", ".pad-back");
     const unchanged = await call("pad_read", { name: "Colour round trip" });
     expect(unchanged.text).toBe(source);
     expect(unchanged.revision).toBe(before.revision);
     await open();
-    await evaluate(`(() => { const field = document.querySelector('.drawer .ProseMirror'); const paragraph = [...field.querySelectorAll('p')].find(p => p.textContent === 'Separate paragraph'); const range = document.createRange(); range.selectNodeContents(paragraph); const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range); field.focus(); return true; })()`);
+    await evaluate(`(() => { const field = document.querySelector('.pad-centre .ProseMirror'); const paragraph = [...field.querySelectorAll('p')].find(p => p.textContent === 'Separate paragraph'); const range = document.createRange(); range.selectNodeContents(paragraph); const selection = window.getSelection(); selection.removeAllRanges(); selection.addRange(range); field.focus(); return true; })()`);
     await browser("press", "Backspace");
     await browser("keyboard", "type", "Changed paragraph");
-    await browser("click", ".drawer .close");
+    await browser("click", ".pad-back");
     const changed = source.replace("Separate paragraph", "Changed paragraph");
     const after = await call("pad_read", { name: "Colour round trip" });
     expect(after.text).toBe(changed);
     expect(after.revision).toBe(before.revision + 1);
     await open();
-    expect(await evaluate("document.querySelector('.drawer .ProseMirror').textContent.includes('Changed paragraph')")).toBe(true);
+    expect(await evaluate("document.querySelector('.pad-centre .ProseMirror').textContent.includes('Changed paragraph')")).toBe(true);
     const path = join(real.dir, "colour.md");
     await app.rpc("pad.export", { name: "Colour round trip", path });
     expect(await readFile(path, "utf8")).toBe(changed);

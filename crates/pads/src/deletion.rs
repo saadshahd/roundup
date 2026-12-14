@@ -166,7 +166,7 @@ pub fn restore(
     )
     .map_err(Error::internal)?;
     db.execute(
-        "INSERT INTO pads(key,name,text,updated_at,home,revision,visibility,creator,need,kept) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
+        "INSERT INTO pads(key,name,text,updated_at,home,revision,visibility,creator,need,kept,used_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
         rusqlite::params![
             original_key,
             pad.name,
@@ -181,7 +181,8 @@ pub fn restore(
                 .map(serde_json::to_string)
                 .transpose()
                 .map_err(Error::internal)?,
-            pad.kept
+            pad.kept,
+            provenance::now_ms().max(0)
         ],
     )
     .map_err(Error::internal)?;

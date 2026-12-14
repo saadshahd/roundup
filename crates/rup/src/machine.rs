@@ -23,7 +23,7 @@ pub const AWAY: &str = r#"{"error":"away"}"#;
 pub const WAITS: [&str; 1] = ["message_send"];
 
 /// MC22: the tools that need rupd's answer, so they fail with `away` when no bridge is up.
-pub const FAIL_LOUD: [&str; 32] = [
+pub const FAIL_LOUD: [&str; 34] = [
     "message_get",
     "message_list",
     "todo_create",
@@ -45,6 +45,8 @@ pub const FAIL_LOUD: [&str; 32] = [
     "pad_keep",
     "pad_delete",
     "pad_appendSection",
+    "board_read",
+    "board_edit",
     "terminal_screen",
     "terminal_read",
     "terminal_search",

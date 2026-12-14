@@ -221,5 +221,5 @@ async fn dv1_stale_pad_source_cannot_publish_replacement() {
         json!({"key":"stale-input","title":"Original","target":target}),
     )
     .await;
-    assert_eq!(list_all(&c).await.as_array().unwrap().len(), 1);
+    assert_eq!(list_all(&c).await.as_array().unwrap().len(), 0);
 }

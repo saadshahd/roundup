@@ -351,6 +351,10 @@ impl Git {
         self.forked.load(std::sync::atomic::Ordering::Relaxed)
     }
 
+    pub(super) fn never_removes(&self, worktree: &Worktree) -> bool {
+        worktree.adopted || self.is_forked()
+    }
+
     /// FOP5978d: refuse a change to a Worktree of a Project folder the live App owns.
     pub(super) fn refuse_in_fork(&self) -> Result<(), RpcError> {
         if self.forked.load(std::sync::atomic::Ordering::Relaxed) {

@@ -1,6 +1,6 @@
 # A Workstream does GitHub errands through the owner's `gh`, reads state live and asks once (A5168a to A5168d, B5168e, B5168f, B5168g, A5168h)
 
-Module: `crates/contracts`, `crates/rupd`, `crates/rup`, `crates/agents` and `contracts/generated/`. Ids: A5168a, A5168b, A5168c, A5168d, B5168e, B5168f, B5168g, A5168h. Acceptance for #5168. Decided by the user (2026-10-30): the Door gets GitHub tools that run the owner's `gh`; it reads PR and Issue state live before stating or asking about it; a quiet Digest starts no turn. Builds on M5 (every action has a tool or a reason), M7 (Reach), B21/B35/B43 (pushed Digests), B30 (delivery), B24/M9 (the Door's Brief) and B4699b.
+Module: `crates/contracts`, `crates/rupd`, `crates/rup`, `crates/agents` and `packages/contracts/generated/`. Ids: A5168a, A5168b, A5168c, A5168d, B5168e, B5168f, B5168g, A5168h. Acceptance for #5168. Decided by the user (2026-10-30): the Door gets GitHub tools that run the owner's `gh`; it reads PR and Issue state live before stating or asking about it; a quiet Digest starts no turn. Builds on M5 (every action has a tool or a reason), M7 (Reach), B21/B35/B43 (pushed Digests), B30 (delivery), B24/M9 (the Door's Brief) and B4699b.
 
 `GLOSSARY.md` gains **GitHub tool** (the methods `github.prGet`, `github.issueGet`, `github.prSetBody`, `github.prReady`, `github.prAutoMerge` and the Door's tools `github_pr_get`, `github_issue_get`, `github_pr_set_body`, `github_pr_ready`, `github_pr_auto_merge`) and **Quiet Digest** (B5168f), in the implementing PR (Contract recipe of `.agents/builder.md`).
 

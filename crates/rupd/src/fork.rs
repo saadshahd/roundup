@@ -392,6 +392,7 @@ fn copy_project(from: &Path, to: &Path, keep: &Keep) -> Result<Copied, RpcError>
         }
         match name.as_str() {
             "pads" if !keep.pads => {}
+            "owners" => {}
             "agents" => {
                 fs::create_dir_all(to.join("agents")).map_err(|e| failed(to, e))?;
                 for file in fs::read_dir(&path).map_err(|e| failed(&path, e))? {

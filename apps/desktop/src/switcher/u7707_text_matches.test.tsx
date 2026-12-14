@@ -6,7 +6,7 @@ import type { Todo } from "@contracts/todo/Todo";
 import type { Pad } from "@contracts/pad/Pad";
 import { RpcError } from "../app/seam";
 import { agent, USER, workstream } from "../testing/nodes";
-import { field, mountSwitcher, openSwitcher, switcherKey } from "./switcherFixture";
+import { field, mountSwitcher, openSwitcher, switcherKey, typeQuery } from "./switcherFixture";
 
 afterEach(() => { vi.useRealTimers(); cleanup(); localStorage.clear(); sessionStorage.clear(); });
 
@@ -40,11 +40,6 @@ const mount = (answer: (query: string) => Found | Promise<Found>, lists: Paramet
 // SAFETY: only `search.find` calls are read, and their params are `FindParams`.
 const asked = (app: Awaited<ReturnType<typeof mount>>["app"]) => app.calls.filter(call => call.method === "search.find").map(call => (call.params as { query: string }).query);
 
-const type = async (text: string) => {
-  await waitFor(() => expect(field()).not.toBeNull());
-  fireEvent.input(present(field()), { target: { value: text } });
-  await waitFor(() => expect(present(field()).value).toBe(text));
-};
 
 const values = (): string[] => [...document.querySelectorAll<HTMLElement>('.switcher [role="option"]')].map(row => present(row.dataset.value));
 
@@ -54,7 +49,7 @@ it("u7707a_text_matches_follow_actions_and_repeat_no_title_row", async () => {
   const { app } = await mount(() => found(hit("message", "9", "renew the token before friday", [], "a1"), hit("pad", "new notes on renewal"), hit("todo", "1"), hit("todo", "2")));
 
   openSwitcher();
-  await type(" renew ");
+  await typeQuery(" renew ");
   await waitFor(() => expect(values().some(value => value.startsWith("found:"))).toBe(true));
   const all = values();
   const actions = all.findIndex(value => value.startsWith("action:"));
@@ -74,14 +69,14 @@ it("u7707a_fewer_than_two_characters_makes_no_call", async () => {
   const { app } = await mount(() => found(hit("pad", "p")));
 
   openSwitcher();
-  await type(" r ");
-  await type("   ");
+  await typeQuery(" r ");
+  await typeQuery("   ");
   expect(asked(app)).toEqual([]);
   expect(values().some(value => value.startsWith("found:"))).toBe(false);
-  await type("re");
+  await typeQuery("re");
   await waitFor(() => expect(values()).toContain("found:pad:p"));
   expect(asked(app)).toEqual(["re"]);
-  await type("");
+  await typeQuery("");
   await waitFor(() => expect(values().some(value => value.startsWith("found:"))).toBe(false));
   expect(values().some(value => value.startsWith("found:"))).toBe(false);
 });
@@ -90,17 +85,18 @@ it("u7707b_choosing_a_pad_a_todo_or_a_message_opens_it_once", async () => {
   const { app, connected } = await mount(() => found(hit("pad", "stored pad"), hit("todo", "5"), hit("message", "9", "x", [], "a1")), {});
 
   for (const [value, check] of [
-    ["found:pad:stored pad", () => expect(connected.drawer.surface()).toEqual({ kind: "pad", project: "/p" })],
+    ["found:pad:stored pad", () => expect(connected.padCentre.current()?.name).toBe("stored pad")],
     ["found:todo:5", () => expect(connected.drawer.surface()).toEqual({ kind: "todo", project: "/p" })],
     ["found:message:9", () => expect(connected.rail.selected()).toBe("a1")],
   ] as const) {
     openSwitcher();
-    await type("stored");
+    await typeQuery("stored");
     await waitFor(() => expect(values()).toContain(value));
     fireEvent.click(present(document.querySelector(`[data-value="${value}"]`)));
     await waitFor(() => expect(field()).toBeNull());
     check();
     connected.drawer.close();
+    connected.padCentre.close();
   }
 
   expect(app.calls.some(call => call.method === "terminal.write")).toBe(false);
@@ -110,7 +106,7 @@ it("u7707b_a_message_whose_agent_is_gone_opens_nothing", async () => {
   const { connected } = await mount(() => found(hit("message", "9", "x", [], "gone-agent")), {});
 
   openSwitcher();
-  await type("stored");
+  await typeQuery("stored");
   await waitFor(() => expect(values()).toContain("found:message:9"));
   fireEvent.click(present(document.querySelector('[data-value="found:message:9"]')));
   await screen.findByText("Its Agent is gone");
@@ -123,13 +119,13 @@ it("u7707c_a_pending_reply_delays_no_key_and_an_old_reply_is_dropped", async () 
   const { app, connected } = await mount(query => new Promise<Found>(resolve => pending.set(query, resolve)));
 
   openSwitcher();
-  await type("ren");
+  await typeQuery("ren");
   expect(values()).toContain("ws");
   switcherKey("Enter", {}, present(field()));
   await waitFor(() => expect(field()).toBeNull());
   expect(connected.rail.selected()).toBe("ws");
   openSwitcher();
-  await type("rena");
+  await typeQuery("rena");
   pending.get("rena")?.(found(hit("pad", "new")));
   await waitFor(() => expect(values()).toContain("found:pad:new"));
   // The reply for `ren` arrives last and is never shown.
@@ -146,7 +142,7 @@ it("u7707c_searching_none_and_failed_states_show_with_retry", async () => {
   const { app } = await mount(() => fail ? Promise.reject(new RpcError(-32603, "index is down")) : new Promise<Found>(resolve => { replies.push(resolve); }), {});
 
   openSwitcher();
-  await type("zzzz");
+  await typeQuery("zzzz");
   await vi.advanceTimersByTimeAsync(0);
   const dialog = within(screen.getByRole("dialog", { name: "Switch to" }));
 
@@ -170,7 +166,7 @@ it("u7707d_ranges_mark_exactly_the_matched_characters", async () => {
   await mount(() => found(hit("message", "9", "renew 🧭 the token", [{ start: 0, end: 5 }, { start: 9, end: 12 }], "a1")), {});
 
   openSwitcher();
-  await type("renew");
+  await typeQuery("renew");
   await waitFor(() => expect(values()).toContain("found:message:9"));
   const row = present(document.querySelector<HTMLElement>('[data-value="found:message:9"]'));
 
@@ -182,7 +178,7 @@ it("u7707d_a_capped_reply_shows_the_narrowing_line", async () => {
   const { app } = await mount(() => ({ hits: many, more: true }), {});
 
   openSwitcher();
-  await type("many");
+  await typeQuery("many");
   await waitFor(() => expect(values().filter(value => value.startsWith("found:"))).toHaveLength(20));
   expect(present(document.querySelector(".switcher-text-more")).getAttribute("role")).toBeNull();
   expect(asked(app)).toEqual(["many"]);

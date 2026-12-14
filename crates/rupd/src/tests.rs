@@ -281,7 +281,7 @@ async fn a38_ping_reports_the_generated_contract() {
     assert_eq!(reply["result"]["pong"], true);
     let generated = std::fs::read_to_string(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../contracts/generated/contract.ts"
+        "/../../packages/contracts/generated/contract.ts"
     ))
     .unwrap();
     let contract = &reply["result"]["contract"];

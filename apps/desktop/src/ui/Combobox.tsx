@@ -1,5 +1,5 @@
 import "./Field.css";
-import { makeEventListener } from "@solid-primitives/event-listener";
+import { createEventListener, makeEventListener } from "@solid-primitives/event-listener";
 import { Command, CommandEmpty, CommandGroup, CommandGroupLabel, CommandInput, CommandItem, CommandList } from "@ui-sdk/solid/command";
 import { useFieldControl } from "@ui-sdk/solid/field";
 import { Field } from "./Field";
@@ -91,10 +91,7 @@ const Root = (props: {
     ["Tab", pickHighlighted],
   ]);
 
-  const [settled, setSettled] = createSignal(false);
-
   onSettled(() => {
-    setSettled(true);
     const element = input;
 
     if (!element) return;
@@ -112,6 +109,17 @@ const Root = (props: {
       if (frame !== undefined) cancelAnimationFrame(frame);
     };
   });
+
+  const [field, setField] = createSignal<HTMLInputElement>();
+  const [list, setList] = createSignal<HTMLElement>();
+
+  createEventListener(field, "input", event => props.inputEvents?.input?.(event));
+  createEventListener(field, "select", event => props.inputEvents?.select?.(event));
+  createEventListener(field, "focus", event => props.inputEvents?.focus?.(event));
+  createEventListener(field, "keydown", event => props.inputEvents?.keydown?.(event));
+  createEventListener(field, "keyup", event => props.inputEvents?.keyup?.(event));
+  createEventListener(field, "pointerup", event => props.inputEvents?.pointerup?.(event));
+  createEventListener(field, "blur", event => props.inputEvents?.blur?.(event));
 
   makeEventListener(document, "focusin", event => { if (input && !contains(event.target, input)) dismiss?.(); });
 
@@ -144,23 +152,19 @@ const Root = (props: {
     </CommandItem>;
   };
 
-  return <Command class="app-combobox" value={settled() ? highlighted() : null} loop={!props.contentRow} filter={false} query={props.inputValue} onAction={pick}
+  createEventListener(list, "click", content.click, { capture: true });
+
+  return <Command class="app-combobox" value={highlighted()} loop={!props.contentRow} filter={false} query={props.inputValue} onAction={pick}
     onValueChange={(value, details) => { if (details.reason === "item-hover") details.cancel(); else props.onHighlightChange(value); }}
     onQueryChange={(query, details) => { if (details.reason === "escape-key") details.cancel(); else props.onInput(query); }}>
     <CommandInput class="app-combobox-input" aria-label={props.label} placeholder={props.placeholder} spellcheck="false" autocorrect="off" autocapitalize="off"
       onKeyDown={event => keys.get(event.key)?.(event)} ref={element => {
         input = element;
-        makeEventListener(element, "input", event => props.inputEvents?.input?.(event));
-        makeEventListener(element, "select", event => props.inputEvents?.select?.(event));
-        makeEventListener(element, "focus", event => props.inputEvents?.focus?.(event));
-        makeEventListener(element, "keydown", event => props.inputEvents?.keydown?.(event));
-        makeEventListener(element, "keyup", event => props.inputEvents?.keyup?.(event));
-        makeEventListener(element, "pointerup", event => props.inputEvents?.pointerup?.(event));
-        makeEventListener(element, "blur", event => props.inputEvents?.blur?.(event));
+        setField(element);
         props.inputRef?.(element);
       }} />
     <CommandEmpty class="app-combobox-empty">{props.empty}</CommandEmpty>
-    <CommandList class="app-combobox-list" aria-multiselectable={props.items.some(item => props.contentRow?.(item)) ? "true" : undefined} ref={element => { makeEventListener(element, "click", content.click, { capture: true }); }}>
+    <CommandList class="app-combobox-list" aria-multiselectable={props.items.some(item => props.contentRow?.(item)) ? "true" : undefined} ref={setList}>
       <For each={groups().map(([group]) => group)}>
         {(group) => {
           const items = () => groups().find(([name]) => name === group)?.[1] ?? [];

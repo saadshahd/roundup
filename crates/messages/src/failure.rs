@@ -40,11 +40,8 @@ pub(crate) fn hold(inner: &Inner, ids: &[u32], reason: Option<&'static str>) {
 }
 
 pub(crate) fn forget_settled(inner: &Inner) -> Result<(), Error> {
-    let pending: HashSet<u32> = lock(&inner.store)
-        .pending_all()?
-        .into_iter()
-        .map(|m| m.id)
-        .collect();
+    let mut pending = runtime::IdSet::default();
+    pending.extend(lock(&inner.store).pending_all()?.into_iter().map(|m| m.id));
     lock(&inner.waiting).retain(|id, _| pending.contains(id));
     Ok(())
 }

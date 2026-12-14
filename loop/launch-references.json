@@ -164,17 +164,17 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "contracts/generated/ci/CiPayload.ts": {
+  "packages/contracts/generated/ci/CiPayload.ts": {
     "cleanup": "Generated doc comment naming `rupd --ci`; it launches nothing.",
     "data": "Generated type; starts no Daemon and resolves no data directory.",
     "kind": "reference"
   },
-  "contracts/generated/extension/StopReason.ts": {
+  "packages/contracts/generated/extension/StopReason.ts": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/agents/r16/owner-read/metadata.py": {
+  "docs/evidence/crates/agents/r16/owner-read/metadata.py": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -224,17 +224,17 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/desktop/src/config.rs": {
+  "apps/desktop/src-tauri/src/config.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/desktop/src/daemon.rs": {
+  "apps/desktop/src-tauri/src/daemon.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/desktop/src/fork.rs": {
+  "apps/desktop/src-tauri/src/fork.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
@@ -480,5 +480,10 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
-  "crates/rupd/tests/hm8660b_hot_reads.rs": {"cleanup": "No separate built-Daemon launch site.", "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.", "kind": "reference"}
+  "crates/rupd/tests/hm8660b_hot_reads.rs": {"cleanup": "No separate built-Daemon launch site.", "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.", "kind": "reference"},
+  "crates/perf/src/launch.rs": {
+    "cleanup": "Its Scratch guard stops the herdr-core the Daemon started and removes the scratch HOME; finish stops the Daemon and removes its data dir.",
+    "data": "Starts each measured Daemon with a scratch HOME in /tmp, its own core session and no live HC_*, ROUNDUP_* or RUPD_* variables.",
+    "kind": "reference"
+  }
 }

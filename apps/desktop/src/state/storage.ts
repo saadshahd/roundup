@@ -44,8 +44,15 @@ const queue = new PQueue({ concurrency: 1 });
 /** The newest save of each key; an older save's retry never overwrites it, and answers with the newest one's outcome. */
 const latest = new Map<string, Promise<string | null>>();
 
-/** Saves not yet settled, quiet retries included. */
-const inflight = new Set<Promise<string | null>>();
+/** Saves not yet settled, quiet retries included, and drafts queued to retain that have not yet asked for their save. */
+const inflight = new Set<Promise<unknown>>();
+
+const tracked = <T,>(work: Promise<T>): Promise<T> => {
+  inflight.add(work);
+  void work.finally(() => inflight.delete(work));
+
+  return work;
+};
 
 /** U8909c: the values of each key's unsettled saves; a later save based on the same read accepts them as its base. */
 const unsettled = new Map<string, string[]>();
@@ -537,7 +544,7 @@ export const draftStorage = (project: string) => {
     const discarded = [...removed];
 
     // Edits are visible immediately; only the returned promise acknowledges retention.
-    return retaining.add(() => persist(affected, ordinary, discarded));
+    return tracked(retaining.add(() => persist(affected, ordinary, discarded)));
   };
 
   const retry = async (): Promise<DraftProblem | null> => {

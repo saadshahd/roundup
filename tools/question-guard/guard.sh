@@ -8,7 +8,7 @@ set -uo pipefail
 root=${1:-$(cd "$(dirname "$0")/../.." && pwd)}
 tokens=("ask""_user" "Decision""Card" "decision"".answer")
 
-roots=("$root/apps/desktop/src" "$root/crates/contracts")
+roots=("$root/apps/desktop/src" "$root/apps/desktop/src-tauri/src" "$root/crates/contracts")
 [ -d "$root/crates" ] && [ -r "$root/crates" ] || { echo "guard: cannot read $root/crates" >&2; exit 2; }
 for crate in "$root"/crates/*/; do
   [ -d "${crate}src" ] && roots+=("${crate}src")

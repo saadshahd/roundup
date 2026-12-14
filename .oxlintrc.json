@@ -13,15 +13,15 @@
     ".pi/**",
     ".roo/**",
     ".windsurf/**",
-    "tools/oxlint/anti-slop/**",
+    "packages/lint/anti-slop/**",
     "target/**",
     "spikes/**",
-    "contracts/generated/**"
+    "packages/contracts/generated/**"
   ],
   "jsPlugins": [
     {
       "name": "anti-slop",
-      "specifier": "./tools/oxlint/anti-slop/index.ts"
+      "specifier": "./packages/lint/anti-slop/index.ts"
     },
     {
       "name": "solid",
@@ -114,7 +114,7 @@
     {
       "files": [
         "apps/desktop/vite.config.ts",
-        "apps/desktop/budgets/**/*.ts",
+        "apps/desktop/scripts/budgets/**/*.ts",
         "apps/desktop/src/testing/realDaemonPlugin.ts",
         "apps/desktop/src/testing/captures.ts",
         "apps/desktop/src/testing/shardSequencer.ts",

@@ -34,6 +34,7 @@ jobs:
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     outputs:
+      rust: ${{ steps.plan.outputs.rust }}
       web: ${{ steps.plan.outputs.web }}
     steps:
       # HEAD^1, the diff base, is all the plan reads; the full fetch of every branch took up to 47 minutes.
@@ -42,11 +43,14 @@ jobs:
           fetch-depth: 2
       - id: plan
         run: |
+          rust=$(python3 loop/affected.py rust "$BASE")
+          echo "rust=${rust:+true}" >>"$GITHUB_OUTPUT"
           reached=$(python3 loop/affected.py web "$BASE")
           echo "web=${reached:+true}" >>"$GITHUB_OUTPUT"
 
   # L89: the Rust checks that run no test binary.
   lint:
+    needs: plan
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -58,7 +62,11 @@ jobs:
       # Through merges, depth 200 spans thousands of commits that hold the 2.5 GB of evidence #5484 removed; blobs load on demand.
       - run: git fetch --no-tags --depth=200 --filter=blob:none origin +refs/heads/main:refs/remotes/origin/main
       - uses: ./.github/actions/setup
-      - run: python3 loop/app-data.py just lint-rust
+        with:
+          rust: ${{ (github.event_name != 'pull_request' || needs.plan.outputs.rust == 'true') && 'true' || 'false' }}
+          machete: ${{ (github.event_name != 'pull_request' || needs.plan.outputs.rust == 'true') && 'true' || 'false' }}
+          nextest: 'false'
+      - run: python3 loop/app-data.py just lint-rust "$BASE"
 
   # L89: the web checks that run no test.
   lint-web:
@@ -76,8 +84,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           rust: 'false'
-          browser: 'true'
-      - run: python3 loop/app-data.py just lint-web
+      - run: python3 loop/app-data.py just lint-web "$BASE"
 
   # L24: GitHub may build a draft's `synchronize` run from a payload older than the PR's `ready_for_review`: the ready run
   # then judges the previous head and the newest head is left with a `Draft check`, which `review` and `critic` skip, so

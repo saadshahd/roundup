@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
-import { mountSwitcher, openSwitcher, field, switcherKey, rows } from "../switcher/switcherFixture";
+import { mountSwitcher, openSwitcher, field, switcherKey, rows, typeQuery } from "../switcher/switcherFixture";
 import { callsTo } from "./paneHarness";
 
 afterEach(cleanup);
@@ -9,8 +9,7 @@ const base64 = (text: string): string => btoa(text);
 
 const pick = async (name: string) => {
   openSwitcher();
-  await waitFor(() => expect(field()).not.toBeNull());
-  fireEvent.input(field()!, { target: { value: name } });
+  await typeQuery(name);
   await waitFor(() => expect(rows()).toEqual([name]));
   switcherKey("Enter", {}, field()!);
 };

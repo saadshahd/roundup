@@ -302,6 +302,34 @@ async fn n16_all_stores_share_one_project_database() {
             "../../storage/migrations/project/0040-current-publications.sql"
         ))
         .unwrap();
+    let mut pad_expiry = Connection::open_in_memory().unwrap();
+    pads_standalone(&mut pad_expiry, Path::new("pads")).unwrap();
+    pad_expiry
+        .execute_batch("DROP TABLE deliverable_project")
+        .unwrap();
+    for sql in [
+        include_str!("../../storage/migrations/project/0004-deliverables.sql"),
+        include_str!("../../storage/migrations/project/0028-deliverable-files.sql"),
+        include_str!("../../storage/migrations/project/0040-current-publications.sql"),
+        include_str!("../../storage/migrations/project/0095-pad-expiry.sql"),
+    ] {
+        pad_expiry.execute_batch(sql).unwrap();
+    }
+    expected.extend(
+        standalone::schema(&pad_expiry)
+            .into_iter()
+            .filter(|(name, _)| name != "settings"),
+    );
+    resize_schema
+        .execute_batch(include_str!(
+            "../../storage/migrations/project/0096-board.sql"
+        ))
+        .unwrap();
+    expected.extend(
+        standalone::schema(&resize_schema)
+            .into_iter()
+            .filter(|(name, _)| name.starts_with("board_")),
+    );
     for name in [
         "deliverable_file_exclusive",
         "deliverable_blob_exclusive",

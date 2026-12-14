@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -22,8 +22,18 @@ const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO, encodi
 /** The merge-base's commit: CI's `BASE` (the main-side parent of the tested merge), else where this branch left origin/main. */
 const baseCommit = () => git("rev-parse", "--verify", `${process.env["BASE"] || git("merge-base", "origin/main", "HEAD")}^{commit}`);
 
-/** Builds the harness page of the app in `app` into `dist`. */
-const buildHarness = (app: string, dist: string) => build({ configFile: join(app, "vite.config.ts"), root: app, logLevel: "silent", build: { outDir: dist, emptyOutDir: true, rolldownOptions: { input: { harness: join(app, HARNESS) } } } });
+/** Builds the harness page of the app in `app` into `dist` as the shipped App is built: vitest's NODE_ENV=test would make Vite bundle the libraries' development builds, Solid's console diagnostics among them. */
+const buildHarness = async (app: string, dist: string) => {
+  const mode = process.env["NODE_ENV"];
+
+  process.env["NODE_ENV"] = "production";
+
+  try {
+    await build({ configFile: join(app, "vite.config.ts"), root: app, logLevel: "silent", build: { outDir: dist, emptyOutDir: true, rolldownOptions: { input: { harness: join(app, HARNESS) } } } });
+  } finally {
+    process.env["NODE_ENV"] = mode;
+  }
+};
 
 const serve = async (app: string, dist: string) => {
   const server = await preview({ root: app, configFile: false, logLevel: "silent", build: { outDir: dist }, preview: { port: 0, host: "127.0.0.1" } });
@@ -44,8 +54,7 @@ it("r8935d_the_first_rail_row_and_first_opens_stay_within_10_percent_of_the_merg
   try {
     await mkdir(join(REPO, "target"), { recursive: true });
     git("worktree", "add", "--detach", checkout, baseCommit());
-    await symlink(join(REPO, "node_modules"), join(checkout, "node_modules"));
-    await symlink(join(process.cwd(), "node_modules"), join(checkout, "apps/desktop/node_modules"));
+    execFileSync("pnpm", ["install", "--frozen-lockfile", "--prefer-offline", "--ignore-scripts"], { cwd: checkout, stdio: "ignore" });
 
     const baseApp = join(checkout, "apps/desktop");
 

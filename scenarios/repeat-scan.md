@@ -1,6 +1,6 @@
 # Repeat scan
 
-Module: `crates/agents` (the scan, read-only), `crates/contracts` and `contracts/generated/` (one Daemon method), `crates/rupd` (wiring), the fake App's handler. Ids: C7684a, C7684b, C7684c, C7684d, C7684e, C7684f. Work Issue: #7684; #7685 draws the result and #7704 generalises it into the mark with a source. Found by the owner (2026-11-18): "I do sanity check for code repetitions and logic". Terms: Agent, Worktree, Base, Tree (`GLOSSARY.md`).
+Module: `crates/agents` (the scan, read-only), `crates/contracts` and `packages/contracts/generated/` (one Daemon method), `crates/rupd` (wiring), the fake App's handler. Ids: C7684a, C7684b, C7684c, C7684d, C7684e, C7684f. Work Issue: #7684; #7685 draws the result and #7704 generalises it into the mark with a source. Found by the owner (2026-11-18): "I do sanity check for code repetitions and logic". Terms: Agent, Worktree, Base, Tree (`GLOSSARY.md`).
 
 Policy, owner's decisions (2026-11-18): the scan finds repeats of the changed lines in the repo, with no model, so it costs no tokens (P14); it reports for each repeat the changed lines and the other file and lines (the App shows "Repeats owned.ts 12-30"); it runs when the view opens and never blocks a key (rule 7). When a design check reads one as a defect, change how it is drawn, never the decision. The scan adds no refactor suggestion, no auto-fix and no Landing gate.
 

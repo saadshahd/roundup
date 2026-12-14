@@ -1,6 +1,6 @@
 # The Ask bar reads `#Project` and `@Workstream` anywhere in its text (U8045a–U8045e)
 
-Module: `apps/desktop/src/ask/` (`AskBar.tsx`, `projectPick.ts`, `copy.ts`), `apps/desktop/src/ui/Mentions.tsx`, the Daemon's ask module (`crates/agents`), `crates/contracts`, `contracts/generated/`. Ids: U8045a, U8045b, U8045c, U8045d, U8045e. Work order: [#8045](https://github.com/saadshahd/roundup/issues/8045). Owner, 2026-11-27, on the Ask bar: "this view needs proper redesigning spacing alignment and interactions and visibility and behaviour"; on the Project picker: "I think should be @ project name too or # like slack not a select list"; on the drafts: "Yes I love that design and you should file the issues and screen to match this promised draft details". The owner picked frames 3, 4 and 5 of the draft:
+Module: `apps/desktop/src/ask/` (`AskBar.tsx`, `projectPick.ts`, `copy.ts`), `apps/desktop/src/ui/Mentions.tsx`, the Daemon's ask module (`crates/agents`), `crates/contracts`, `packages/contracts/generated/`. Ids: U8045a, U8045b, U8045c, U8045d, U8045e. Work order: [#8045](https://github.com/saadshahd/roundup/issues/8045). Owner, 2026-11-27, on the Ask bar: "this view needs proper redesigning spacing alignment and interactions and visibility and behaviour"; on the Project picker: "I think should be @ project name too or # like slack not a select list"; on the drafts: "Yes I love that design and you should file the issues and screen to match this promised draft details". The owner picked frames 3, 4 and 5 of the draft:
 
 ```
 │ fix the login bug in #ed█                  │
@@ -9,7 +9,7 @@ Module: `apps/desktop/src/ask/` (`AskBar.tsx`, `projectPick.ts`, `copy.ts`), `ap
 │ fix the login bug in [#Education] and tell [@Loop control] │
 ```
 
-Contract change (rule 4, the Contract recipe of `.agents/builder.md`): `ask.send` reads `#Project` and a mid-text `@Workstream`; every caller changes in the same PR and `contracts/generated/` is regenerated from `crates/contracts`. Reuse `Mentions` (`@ui-sdk/solid/command`). No new RPC method.
+Contract change (rule 4, the Contract recipe of `.agents/builder.md`): `ask.send` reads `#Project` and a mid-text `@Workstream`; every caller changes in the same PR and `packages/contracts/generated/` is regenerated from `crates/contracts`. Reuse `Mentions` (`@ui-sdk/solid/command`). No new RPC method.
 
 **Precedence.** A design check that reads a decision here as a defect changes how it is drawn, never the decision. When both cannot hold, `ask` (`flag:needs-user`).
 

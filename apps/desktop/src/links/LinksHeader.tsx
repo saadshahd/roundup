@@ -1,10 +1,11 @@
 import "./styles.css";
 import ChevronDown from "@lucide/solid/icons/chevron-down";
 import ChevronUp from "@lucide/solid/icons/chevron-up";
-import { createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, deep, Show } from "solid-js";
 import { usePadList } from "../pads/padList";
-import { usePadRead } from "../pads/padRead";
 import { isDoor } from "../state/doorNode";
+import { resolvedWorkstream } from "../state/railTopology";
+import type { MadeItem } from "@contracts/links/MadeItem";
 import { openDeliverable } from "../ask/openDeliverable";
 import { useConnectedProject } from "../state/connectedProject";
 import { IconButton } from "../ui/IconButton";
@@ -45,26 +46,33 @@ export const LinksHeader = (props: { active: () => boolean }) => {
   // LH13: the header is one row inside the inset, so the icons that do not fit the pane's width fold into the count.
   const [width, setWidth] = createSignal(Infinity);
 
-  const watch = (el: HTMLElement) => {
-    if (typeof ResizeObserver === "undefined") return;
+  const [header, setHeader] = createSignal<HTMLElement>();
+
+  createEffect(header, el => {
+    if (!el || typeof ResizeObserver === "undefined") return;
 
     // The ref runs before the element is attached, so its pane is read a microtask later.
     const observer = new ResizeObserver(() => setWidth(el.parentElement?.clientWidth || Infinity));
 
     queueMicrotask(() => { if (el.parentElement) observer.observe(el.parentElement); });
-    onCleanup(() => observer.disconnect());
-  };
+
+    return () => observer.disconnect();
+  });
 
   const pads = usePadList();
-  const padRead = usePadRead(pads);
 
-  // LH27: a made Pad shows while the Pads tab's mark on it is `new` or `changed`; a Pad the list does not hold yet shows no icon.
-  const shown = (id: string) => made.read(id).filter(item => {
-    if (item.kind !== "pad") return true;
-    const pad = pads.pads().find(each => each.name === item.id);
+  // PA15: a Pad shows while it holds an open need, whoever made it; the files are the Daemon's made list (LH19).
+  const shown = (id: string) => {
+    const workstream = resolvedWorkstream(rail.nodes, id);
 
-    return pad !== undefined && padRead.mark(pad) !== null;
-  });
+    const needing = pads.pads().filter(pad => {
+      deep(pad);
+
+      return workstream !== null && pad.home === workstream && pad.need;
+    }).map((pad): MadeItem => ({ kind: "pad", id: pad.name, title: pad.name }));
+
+    return [...made.read(id).filter(item => item.kind !== "pad"), ...needing];
+  };
 
   const spec = (id: string) => specOf(links.read(id), shown(id));
 
@@ -97,7 +105,7 @@ export const LinksHeader = (props: { active: () => boolean }) => {
   return (
     <Show when={appSettings().linksHeader && props.active() && door()}>
       {node => (
-        <div ref={watch} class="links-header" role="group" aria-label={copy.region} data-open={open() ? "" : undefined} data-agent={node().id}>
+        <div ref={setHeader} class="links-header" role="group" aria-label={copy.region} data-open={open() ? "" : undefined} data-agent={node().id}>
           <Show when={open()}><LinksView spec={spec(node().id)} env={env} shown={inlineFor(width(), total(node().id))} /></Show>
           <IconButton class="links-handle" aria-label={open() ? copy.collapse : copy.expand} aria-expanded={open() ? "true" : "false"} onClick={() => setToggled({ revision: revision(), open: !open() })}>
             <Show when={open()} fallback={<ChevronDown size={14} aria-hidden="true" />}><ChevronUp size={14} aria-hidden="true" /></Show>

@@ -51,7 +51,7 @@ export const useTabs = (options: Accessor<TabsOptions>): TabsState => {
     return chosen;
   });
 
-  const [chosen, setChosen] = createSignal(primitive.state.value);
+  const [chosen, setChosen] = createSignal(primitive.state.value, { ownedWrite: true });
 
   createEffect(() => 0, () => {
     const read = () => setChosen(primitive.state.value);

@@ -33,7 +33,12 @@ struct Stored {
 impl Agents {
     /// Save the owner behind client Terminal `terminal_id` for Agent `id`'s current Attempt.
     /// A Terminal the client owns directly has no record, and reopening reports its Agent `done`.
-    pub(super) fn save_owner(&self, id: &str, terminal_id: &str) -> Result<(), RpcError> {
+    pub(super) fn save_owner(
+        &self,
+        id: &str,
+        terminal_id: &str,
+        inherited: Option<PathBuf>,
+    ) -> Result<(), RpcError> {
         let Some((core_id, adopted)) = self.shared.terminals.core_record(terminal_id)? else {
             return Ok(());
         };
@@ -62,6 +67,13 @@ impl Agents {
             (status, channel, background)
         };
         let file = self.shared.owner_file(id);
+        let socket = match std::fs::read(&file)
+            .ok()
+            .and_then(|body| serde_json::from_slice::<Stored>(&body).ok())
+        {
+            Some(kept) if kept.core_id == core_id && kept.socket.is_some() => kept.socket,
+            _ => inherited,
+        };
         let body = serde_json::to_vec(&Stored {
             attempt,
             core_id,
@@ -72,7 +84,7 @@ impl Agents {
             // A resume continues its conversation, so the input it already received stays.
             input_started: self.input_started(id),
             inbox: Some(self.launcher.socket_path(id).map_err(RpcError::internal)?),
-            socket: rpc::socket_path().ok(),
+            socket,
             background,
             status,
             channel,
@@ -99,13 +111,6 @@ impl Agents {
                 Some((path.file_stem()?.to_str()?.to_owned(), path))
             })
             .collect();
-        // FOP5978b: a Fork joins no Terminal of the live App and drops the records.
-        if self.forked {
-            for (_, path) in &records {
-                let _ = std::fs::remove_file(path);
-            }
-            return Vec::new();
-        }
         let mut kept = Vec::new();
         for (id, path) in &records {
             let current = crate::rail::agent_id(id)
@@ -144,6 +149,9 @@ impl Agents {
     /// Agents, and the one live program left for each is answered. A core that cannot be reached
     /// leaves each Agent's start to read the list (MC53).
     async fn reconcile_core(&self) -> Vec<terminal::reconcile::Listed> {
+        if self.forked {
+            return Vec::new();
+        }
         let ids: Vec<String> = match self.shared.rail().tree() {
             Ok(nodes) => nodes.into_iter().map(|node| node.base.id).collect(),
             Err(_) => return Vec::new(),
@@ -204,25 +212,26 @@ impl Agents {
             program: listed.program.clone(),
             input_started: self.shared.owner_input_started(id),
             inbox: self.launcher.socket_path(id).ok(),
-            socket: None,
+            socket: listed.socket.clone(),
             background: None,
             status: None,
             channel: None,
         });
+        let socket = stored.socket.clone().or(listed.socket);
         if !self.reattach(id, stored).await {
             return false;
         }
-        self.save_current_owner(id);
+        self.save_current_owner(id, socket);
         true
     }
 
     /// UKR1, LP8753: the current run's Terminal is attached, so its owner record is saved.
-    pub(super) fn save_current_owner(&self, id: &str) {
+    pub(super) fn save_current_owner(&self, id: &str, inherited: Option<PathBuf>) {
         let terminal = match self.shared.runs().slot(id) {
             Some(Slot::Running(run)) => run.terminal_id().to_owned(),
             _ => return,
         };
-        if let Err(error) = self.save_owner(id, &terminal) {
+        if let Err(error) = self.save_owner(id, &terminal, inherited) {
             log::warn!("agents: could not save {id}'s owner: {error}");
         }
     }
@@ -230,9 +239,6 @@ impl Agents {
     /// The sockets the kept owners' programs inherited as `RUPD_SOCKET` (S1, S3): the reopened
     /// Daemon also answers there, so their hooks and MCP reach the reopened Project unchanged.
     pub fn retained_sockets(&self) -> Vec<PathBuf> {
-        if self.forked {
-            return Vec::new();
-        }
         let Ok(entries) = std::fs::read_dir(self.dir.join("owners")) else {
             return Vec::new();
         };

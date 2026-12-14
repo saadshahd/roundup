@@ -1,0 +1,73 @@
+diff --git a/dist/components/tooltip/tooltip.js b/dist/components/tooltip/tooltip.js
+index 3ba69edee5ca91c4218375c2c0be762009156bf0..a712d84aaed7204e211114624dd35213ee767500 100644
+--- a/dist/components/tooltip/tooltip.js
++++ b/dist/components/tooltip/tooltip.js
+@@ -62,8 +62,11 @@ function labelContent(el) {
+     if (current !== null && current !== written) {
+       return;
+     }
+-    const spoken = spokenText(el);
+-    const label = spoken === collapse(readText(el, false)) ? null : spoken;
++    // With no hidden part the spoken text is the whole text, so no label is
++    // needed; skipping the walk keeps getComputedStyle from forcing a style
++    // recalc in this observer's microtask after every DOM change.
++    const spoken = el.querySelector("[hidden], [aria-hidden='true']") ? spokenText(el) : null;
++    const label = spoken === null || spoken === collapse(readText(el, false)) ? null : spoken;
+     if (label === written) {
+       return;
+     }
+diff --git a/dist/foundation/popups/popup.js b/dist/foundation/popups/popup.js
+index f431650ed3cb19db2ad0347895327a51d1499f52..0d12396ecb90b2263cd63fc81ef59b99bba0148e 100644
+--- a/dist/foundation/popups/popup.js
++++ b/dist/foundation/popups/popup.js
+@@ -289,6 +289,9 @@ function createPopupLayer(options) {
+     if (open) {
+       observer?.(true);
+       options.onOpenChange?.(true);
++      // Only a popup still exiting shows again: one its bind already showed,
++      // whose open prop reached the store late, is left as it is.
++      const exiting2 = !!stopExit;
+       stopExit?.();
+       stopExit = void 0;
+       if (shown) {
+@@ -309,7 +312,6 @@ function createPopupLayer(options) {
+       );
+       const trigger2 = returnTrigger();
+       openedWithoutTrigger = opener === "imperative" || openedByKey && !!before && !findLayer(before) && !lastClosed() && !(trigger2 && composedContains(trigger2, before));
+-      const exiting2 = !!shown;
+       store.set({ mounted: true });
+       if (bound) {
+         if (exiting2) {
+diff --git a/dist/web.css b/dist/web.css
+index 94080853f2c35b969ffeb9065caced160c7752b1..5223a108e84ee0b3a343fb41142abe908464a501 100644
+--- a/dist/web.css
++++ b/dist/web.css
+@@ -1133,28 +1133,6 @@
+     font-size: var(--ui-font-size);
+   }
+ 
+-  /* A wrapper that adds an icon beside the search field takes over its bottom edge. */
+-  [data-slot="command"] :has(> svg):has([data-slot="command-input"]) {
+-    display: flex;
+-    align-items: center;
+-    gap: calc(var(--ui-spacing) * 2);
+-    padding-inline: calc(var(--ui-spacing) * 3);
+-    border-bottom: 1px solid var(--ui-border);
+-    color: var(--ui-muted-foreground);
+-
+-    & > svg {
+-      flex-shrink: 0;
+-      width: 1rem;
+-      height: 1rem;
+-    }
+-
+-    & [data-slot="command-input"] {
+-      padding-inline: 0;
+-      border-bottom: 0;
+-      color: var(--ui-foreground);
+-    }
+-  }
+-
+   [data-slot="command-input"] {
+     width: 100%;
+     height: calc(var(--ui-spacing) * 10);

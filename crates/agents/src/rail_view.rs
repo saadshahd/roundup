@@ -168,6 +168,18 @@ impl State {
         }
     }
 
+    pub(super) fn keep_status(&self, id: &str, status: Option<Status>) {
+        let mut statuses = self
+            .statuses
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        match status {
+            Some(status) => statuses.insert(id.to_owned(), status),
+            None => statuses.remove(id),
+        };
+        self.moved.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
     pub(super) fn set_quiet(&self, id: &str, quiet_since: Option<i64>) {
         let mut index = agent_lock(&self.quiet).unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(prev) = index.by_agent.remove(id) {
@@ -756,11 +768,16 @@ impl Agents {
         if ctx.actor.id != id {
             // A4452d: a changed Order reaches the target's inbox, never its Terminal.
             let shared = Arc::clone(&self.shared);
-            let text = order::steer(&order, None);
+            let mut text = order::steer(&order, None);
+            let mut delivery = None;
             if let Some(attempt) = node.attempt() {
                 let mut rail = shared.rail();
-                if let Some(revision) = rail.order_revision(crate::rail::agent_id(&id)?)? {
-                    rail.prepare_instruction(&revision, attempt.as_str(), &text, false)?;
+                let agent = crate::rail::agent_id(&id)?;
+                if let Some(revision) = rail.order_revision(agent)? {
+                    let (prepared, kept) =
+                        rail.prepare_hinted(agent, &revision, attempt.as_str(), &text, false)?;
+                    delivery = Some(prepared);
+                    text = kept;
                 }
             }
             // User orders use the same physical-delivery admission as user Messages:
@@ -771,6 +788,11 @@ impl Agents {
                 Actor::daemon()
             };
             let sent = shared.coordinate(from, &id, None, text).await;
+            if let (Ok(()), Some(delivery)) = (&sent, &delivery) {
+                shared
+                    .rail()
+                    .instruction_state(delivery, contracts::agent::InstructionState::Submitted)?;
+            }
             if let Err(err) = sent {
                 if ctx.actor.kind == ActorKind::Agent {
                     let mut error = RpcError::from(PromptError::from(err));

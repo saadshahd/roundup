@@ -224,7 +224,8 @@ fn major_version(program: &Path) -> Option<u32> {
     }
     let mut text = String::new();
     std::io::Read::read_to_string(&mut child.stdout.take()?, &mut text).ok()?;
-    text.trim()
+    text.split_whitespace()
+        .next_back()?
         .trim_start_matches('v')
         .split('.')
         .next()?
@@ -232,10 +233,10 @@ fn major_version(program: &Path) -> Option<u32> {
         .ok()
 }
 
-/// A9254c: zero-dependency OpenCode plugin that pipes each first user prompt to `rup signal` so
-/// the Daemon names the Agent from it; swallows errors so a failed signal never blocks the turn.
-/// 1.x runs the named export's `chat.message` hook; 2.x ignores V1 plugins and runs the default
-/// export's `prompt` hook, which may repeat a prompt, so the plugin sends each text once.
+/// A9254c, SCW1: zero-dependency OpenCode plugin that pipes each first user prompt and, on 2.x,
+/// each writing or shell call's paths to `rup signal`; it swallows errors. 1.x runs the named
+/// export's `chat.message` hook; 2.x ignores V1 plugins and runs the default export's `prompt`
+/// hook, which may repeat a prompt, so the plugin sends each text once.
 fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcError> {
     let rup = serde_json::to_string(rup).map_err(RpcError::internal)?;
     let id = serde_json::to_string(&id.to_string()).map_err(RpcError::internal)?;
@@ -244,15 +245,29 @@ fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcErr
         "import {{ spawnSync }} from \"node:child_process\";\n\
          \n\
          let last;\n\
-         const send = (input, output) => {{\n\
+         const signal = (payload) => {{\n\
          \x20 try {{\n\
          \x20   spawnSync({rup}, [\"signal\", {id}], {{\n\
-         \x20     input: JSON.stringify({{ type: \"chat.message\", input, output }}),\n\
+         \x20     input: JSON.stringify(payload),\n\
          \x20     env: {{ ...process.env, ROUNDUP_ATTEMPT: {attempt} }},\n\
          \x20     stdio: [\"pipe\", \"ignore\", \"ignore\"],\n\
          \x20     timeout: 5000,\n\
          \x20   }});\n\
          \x20 }} catch {{}}\n\
+         }};\n\
+         const send = (input, output) => signal({{ type: \"chat.message\", input, output }});\n\
+         const WRITERS = [\"write\", \"edit\", \"patch\"];\n\
+         const tool = (type, directory, event) => {{\n\
+         \x20 if (event?.tool !== \"shell\" && !(type === \"tool.execute.after\" && WRITERS.includes(event?.tool))) return;\n\
+         \x20 const files = event.result?.metadata?.files;\n\
+         \x20 signal({{\n\
+         \x20   type,\n\
+         \x20   tool: event.tool,\n\
+         \x20   status: event.status,\n\
+         \x20   directory,\n\
+         \x20   path: event.input?.path,\n\
+         \x20   files: Array.isArray(files) ? files.map((file) => file?.file) : undefined,\n\
+         \x20 }});\n\
          }};\n\
          \n\
          export const RoundupSignal = async () => ({{\n\
@@ -268,6 +283,9 @@ fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcErr
          \x20     last = text;\n\
          \x20     send({{}}, {{ message: {{ role: \"user\" }}, parts: [{{ type: \"text\", text }}] }});\n\
          \x20   }});\n\
+         \x20   const directory = ctx.location?.directory;\n\
+         \x20   ctx.tool?.hook(\"execute.before\", (event) => tool(\"tool.execute.before\", directory, event));\n\
+         \x20   ctx.tool?.hook(\"execute.after\", (event) => tool(\"tool.execute.after\", directory, event));\n\
          \x20 }},\n\
          }};\n"
     ))

@@ -36,7 +36,7 @@ finds the adjacent Daemon and Terminal owner. No runtime lookup uses the checkou
 `tools/sidecar/bundle.sh` supplies checksum-verified Node 22.23.3, the locked SDK,
 and notices, dereferencing workspace links before Tauri copies the directory.
 
-The opt-in `crates/desktop/tauri.bundle.conf.json` keeps generated inputs out of
+The opt-in `apps/desktop/src-tauri/tauri.bundle.conf.json` keeps generated inputs out of
 plain Cargo and mock-runtime builds. `just app` and `just app-release <project>`
 keep their unbundled behavior. This local recipe passes `--no-sign`; Tauri owns
 assembly and supports signing integration. Signing, notarization, publishing,

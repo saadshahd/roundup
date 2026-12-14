@@ -290,7 +290,7 @@ export const createTodosState = (app: AppSeam, events: Events, project: string):
     return () => setShown((rows) => rows.filter((each) => each !== row));
   };
 
-  const [hidden, setHidden] = createSignal<ReadonlySet<number>>(new Set());
+  const [hidden, setHidden] = createSignal<ReadonlySet<number>>(new Set(), { ownedWrite: true });
   const hide: TodosState["hide"] = ids => setHidden(set => new Set([...set, ...ids]));
   const unhide: TodosState["unhide"] = ids => setHidden(set => new Set([...set].filter(id => !ids.includes(id))));
 

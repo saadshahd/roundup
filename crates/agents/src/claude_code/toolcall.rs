@@ -129,6 +129,23 @@ pub fn written_path(payload: &Value) -> Option<String> {
     path.starts_with('/').then(|| path.to_owned())
 }
 
+pub(crate) fn writes(payload: &Value) -> crate::hooks::Writes {
+    use crate::hooks::Shell;
+    let shell = payload["tool_name"]
+        .as_str()
+        .is_some_and(pathless_writer)
+        .then(|| match payload["hook_event_name"].as_str() {
+            Some("PreToolUse") => Some(Shell::Started),
+            Some("PostToolUse" | "PostToolUseFailure") => Some(Shell::Ended),
+            _ => None,
+        })
+        .flatten();
+    crate::hooks::Writes {
+        paths: written_path(payload).into_iter().collect(),
+        shell,
+    }
+}
+
 pub(super) fn preview(value: &Value) -> String {
     let mut sink = Cleaned::new(Limit::Preview, false);
     match value {

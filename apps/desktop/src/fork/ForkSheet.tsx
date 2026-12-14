@@ -113,9 +113,9 @@ const Form = (props: { app: App; rows: ForkRow[]; onClose: () => void; inputRef:
     void props.app.forkBranch().then(branch => {
       if (!alive) return;
       setName(branch);
-      // The field must show the branch before it is selected.
+      // The field must show the branch, and redraw for focus, before it is selected.
       flush();
-      queueMicrotask(() => { input?.focus(); input?.select(); });
+      queueMicrotask(() => { input?.focus(); flush(); input?.select(); });
     });
 
     return () => { alive = false; };
@@ -141,7 +141,7 @@ const Form = (props: { app: App; rows: ForkRow[]; onClose: () => void; inputRef:
     </div>
     <Field.Root invalid={problem() !== null}>
       <Field.Label>{forkCopy.name}</Field.Label>
-      <Field.Input ref={element => { input = element; props.inputRef(element); }} type="text" value={name()} onInput={event => setName(event.currentTarget.value)} />
+      <Field.Input ref={element => { input = element; props.inputRef(element); }} type="text" value={name()} onValueChange={setName} />
       <Field.ErrorText>{problem()}</Field.ErrorText>
     </Field.Root>
     <Show when={forks().length > 0}>
