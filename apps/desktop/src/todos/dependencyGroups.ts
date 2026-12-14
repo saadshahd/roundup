@@ -44,10 +44,6 @@ const shownAt = (bits: Uint32Array, at: number) => at < 0 || ((bits[at >>> 5] ??
 
 const show = (bits: Uint32Array, at: number) => void (bits[at >>> 5] = (bits[at >>> 5] ?? 0) | (1 << (at & 31)));
 
-const shownAt = (bits: Uint32Array, at: number) => at < 0 || ((bits[at >>> 5] ?? 0) >>> (at & 31) & 1) === 1;
-
-const show = (bits: Uint32Array, at: number) => void (bits[at >>> 5] = (bits[at >>> 5] ?? 0) | (1 << (at & 31)));
-
 /** U3809/U3811: disclosure belongs to this Project/scope; accepted descendant facts choose automatic folds, CSS completion releases them. */
 export const createDependencyGroups = (input: {
   project: object;
