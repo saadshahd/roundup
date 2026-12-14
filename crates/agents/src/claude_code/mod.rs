@@ -189,6 +189,7 @@ pub struct ClaudeCode {
     /// B56: the spawn carries a first prompt no Signal has opened yet, so the session start's
     /// `idle` is no finish.
     awaiting_prompt: bool,
+    pre_question: bool,
     source: waiting::Source,
 }
 
@@ -225,6 +226,7 @@ impl ClaudeCode {
             commands_asked: false,
             waiting: None,
             awaiting_prompt: false,
+            pre_question: false,
             source: waiting::Source::default(),
         }
     }
@@ -799,9 +801,12 @@ impl ClaudeCode {
                 self.observe_processes(root, table.as_deref())
             }
             Observation::Signal(payload) => {
+                let answered = self.end_pre_question();
                 self.active_at = (self.clock)();
                 let ended = self.clear_stall();
-                self.signal(&payload, &mut completion_changed).or(ended)
+                self.signal(&payload, &mut completion_changed)
+                    .or(ended)
+                    .or(answered)
             }
             Observation::Title(title) => {
                 self.active_at = (self.clock)();
@@ -821,6 +826,7 @@ impl ClaudeCode {
                 self.settle(Kind::Idle, "idle".into())
             }
             Observation::Silent => None,
+            Observation::Screen(lines) => self.read_start_screen(&lines),
             Observation::Interrupted => {
                 self.waiting = None;
                 self.delivered = false;
