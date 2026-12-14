@@ -42,6 +42,10 @@ struct Raw {
     /// Run only G2g's spawn measurement.
     #[arg(long)]
     spawn_only: bool,
+    /// Measure and judge only NAME's own workload (R28's narrow climb check): skips the spawn run
+    /// and never judges the other budgets. NAME must be a metric of one `one_run` run.
+    #[arg(long)]
+    metric: Option<String>,
     #[arg(long, default_value = "crates/perf/budgets.json")]
     budgets: PathBuf,
     #[arg(long, default_value = "target/perf.json")]
@@ -73,6 +77,7 @@ struct Gate {
     calls: usize,
     budgets: PathBuf,
     webview_footprint: Option<PathBuf>,
+    metric: Option<String>,
 }
 
 struct Args {
@@ -98,6 +103,7 @@ impl From<Raw> for Args {
                 calls: raw.calls,
                 budgets: raw.budgets,
                 webview_footprint: raw.webview_footprint,
+                metric: raw.metric,
             })
         };
         Self {
@@ -140,6 +146,7 @@ async fn sample(
     rupd: &std::path::Path,
     rup: &std::path::Path,
     out: &std::path::Path,
+    only: Option<&str>,
 ) -> Result<perf::budget::Report, perf::paired::Error> {
     let cpus = std::thread::available_parallelism()?.get();
     let mut loads = Vec::new();
@@ -162,7 +169,7 @@ async fn sample(
         );
         loads.push(load);
 
-        for (name, value) in one_run(rupd, rup, calls, stderr.into()).await? {
+        for (name, value) in one_run(rupd, rup, calls, stderr.into(), only).await? {
             per_run.entry(name).or_default().push(value);
         }
     }
@@ -190,7 +197,12 @@ async fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
         Mode::Flood { timeout } => flood(args, *timeout).await,
         Mode::Gate(gate) => {
             let gated = measure(args, gate).await?;
-            Ok(spawn(args).await? && gated)
+            // A narrowed run scores one metric for a climb (R28); the spawn run measures another.
+            if gate.metric.is_some() {
+                Ok(gated)
+            } else {
+                Ok(spawn(args).await? && gated)
+            }
         }
         Mode::Spawn => spawn(args).await,
     }
@@ -246,6 +258,16 @@ async fn flood(
 
 async fn measure(args: &Args, gate: &Gate) -> Result<bool, Box<dyn std::error::Error>> {
     let budgets = read_budgets(&gate.budgets)?;
+    // Reject a typo before any build, Daemon or file it could confuse (R28's narrow check).
+    if let Some(name) = &gate.metric
+        && !perf::measure::known_metric(name)
+    {
+        return Err(format!(
+            "unknown --metric {name}; one run measures {}",
+            perf::measure::METRICS.join(", ")
+        )
+        .into());
+    }
     if gate.runs == 0 {
         return Err("no load figures recorded".into());
     }
@@ -324,7 +346,7 @@ async fn measure(args: &Args, gate: &Gate) -> Result<bool, Box<dyn std::error::E
             }
         }
     }
-    let measured = sample(gate.runs, gate.calls, &args.rupd, &args.rup, &args.out).await?;
+    let measured = sample(gate.runs, gate.calls, &args.rupd, &args.rup, &args.out, gate.metric.as_deref()).await?;
     let mut per_run = measured.per_run;
     let loads = measured.loads;
 
@@ -354,7 +376,23 @@ async fn measure(args: &Args, gate: &Gate) -> Result<bool, Box<dyn std::error::E
     } else {
         None
     };
-    conclude(per_run, loads, &budgets, class, &args.out)
+    // R28: a narrowed run judges only its own metric, so the other budgets' absence is not
+    // the missing-measurement refusal a full gate would raise.
+    let judged = match &gate.metric {
+        Some(name) => {
+            let mut single = perf::budget::Budgets::new();
+            if let Some(budget) = budgets.get(name) {
+                single.insert(name.clone(), budget.clone());
+            }
+            single
+        }
+        None => budgets,
+    };
+    let passed = conclude(per_run, loads, &judged, class, &args.out)?;
+    if let Some(name) = &gate.metric {
+        println!("narrowed to {name}: every other budget was not measured");
+    }
+    Ok(passed)
 }
 
 #[tokio::main]
@@ -596,6 +634,7 @@ mod paired_host {
                 &build.daemon,
                 &build.rup,
                 &out,
+                self.gate.metric.as_deref(),
             )
             .await?;
             report.class = None;
