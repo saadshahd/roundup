@@ -329,6 +329,11 @@ impl Daemon {
             Gate::Owner => self.require_owner(&params).await?,
             Gate::UserOrAsker => self.require_user_or_asker(&conn.actor, &params)?,
             Gate::Terminal | Gate::ChildRead => {
+                if policy::closes_terminal(method)
+                    && let Some(id) = params.get("id").and_then(|v| v.as_str())
+                {
+                    self.agents.guard_terminal_close(id)?;
+                }
                 self.guard_terminal_read(&conn.actor, row.gate == Gate::ChildRead, &params)
                     .await?;
             }
