@@ -292,7 +292,7 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
   if (import.meta.env.DEV && scope.kind !== "region" && scope.kind !== "layer") setTimeout(() => {
     const conflicts = liveOwnerConflicts();
 
-    if (conflicts.length > 0) throw new Error(copy.secondLiveOwner(conflicts.join(", ")));
+    if (conflicts.length > 0) throw new Error(`second live owner: ${conflicts.join(", ")}`);
   });
 
   onCleanup(() => {
