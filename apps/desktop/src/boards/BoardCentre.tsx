@@ -1,5 +1,5 @@
 import { bindSurface } from "../state/surfaceStack";
-import { createEffect, createMemo, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
@@ -126,11 +126,11 @@ export const BoardCentre = () => {
 };
 
 const BoardSurface = (props: { home: string }) => {
-  let host: HTMLElement | undefined;
+  const [host, setHost] = createSignal<HTMLElement>();
 
-  bindSurface({ id: "board", element: () => host, open: () => true });
+  bindSurface({ id: "board", element: host, open: () => true });
 
-  createEffect(() => host, shown => {
+  createEffect(() => host(), shown => {
     const frame = shown?.closest<HTMLElement>(".window");
 
     frame?.setAttribute("data-main-area", "true");
@@ -141,9 +141,7 @@ const BoardSurface = (props: { home: string }) => {
   return (
     <section
       class="board-centre"
-      ref={element => {
-        host = element;
-      }}
+      ref={setHost}
       tabindex={-1}
       aria-label={copy.board}
       data-open="true"

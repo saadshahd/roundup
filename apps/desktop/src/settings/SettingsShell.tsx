@@ -1,6 +1,6 @@
-import { activateSurface, releaseSurface } from "../state/surfaceStack";
+import { bindSurface } from "../state/surfaceStack";
 import { captureFocus } from "../keys/focus";
-import { For, onCleanup, onSettled, Show } from "solid-js";
+import { createSignal, For, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { StatusNote } from "../ink/MountedLine";
 import { copy } from "./copy";
@@ -11,16 +11,15 @@ import "./styles.css";
 const inLayer = (target: EventTarget | null) => target instanceof Element && target.closest("[popover]") !== null;
 
 export const SettingsShell = (props: { heading: string; hideHeading?: boolean; onClose: () => void; children: JSX.Element }) => {
-  let view!: HTMLElement;
+  const [shell, setShell] = createSignal<HTMLElement>();
 
   // Opening moves focus into the view, so Escape reaches its handler.
   const initialFocus = captureFocus();
-  onSettled(() => { initialFocus(() => view.focus()); });
-  activateSurface("centre");
-  onCleanup(() => releaseSurface("centre"));
+  onSettled(() => { initialFocus(() => shell()?.focus()); });
+  bindSurface({ id: "settings", element: shell, open: () => true });
 
   return (
-  <section ref={view} tabindex="-1" class="settings-view" aria-label={props.heading} onKeyDown={event => { if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented && !inLayer(event.target)) { event.preventDefault(); props.onClose(); } }}>
+  <section ref={setShell} tabindex="-1" class="settings-view" aria-label={props.heading} onKeyDown={event => { if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented && !inLayer(event.target)) { event.preventDefault(); props.onClose(); } }}>
     <Show when={!props.hideHeading}><header class="settings-head">
       <h2 class="settings-title">{props.heading}</h2>
       <button data-button="quiet" class="word" type="button" onClick={() => props.onClose()}>{copy.close}</button>
