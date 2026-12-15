@@ -2,8 +2,12 @@
 # Shared helpers for the libghostty-vt packaging scripts. Sourced by build.sh,
 # fetch.sh and the CI/dev paths; see README.md.
 
-# repo directory holding manifest.json (tools/ghostty-vt)
+# repo directory holding manifest.json (tools/ghostty-vt) and the repo root
+# beside it. ghostty_vt_root is used by build.sh's default staging dir; it is
+# invisible to shellcheck when only this file is checked.
 ghostty_vt_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck disable=SC2034
+ghostty_vt_root=$(cd "$ghostty_vt_dir/../.." && pwd)
 
 GHOSTTY_VT_CACHE_DIR=${GHOSTTY_VT_CACHE_DIR:-$HOME/.cache/roundup/ghostty-vt}
 

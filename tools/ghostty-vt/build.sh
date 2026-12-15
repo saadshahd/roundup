@@ -87,9 +87,9 @@ resolve_source() {
     echo "$src"
 }
 
+src=$(resolve_source)
 zig=$(resolve_zig)
 [ "$("$zig" version)" = "$zig_version" ] || { echo "zig $("$zig" version) is not $zig_version" >&2; exit 1; }
-src=$(resolve_source)
 echo "building libghostty-vt $short from $src with $zig" >&2
 
 prefix=$(mktemp -d)
