@@ -16,6 +16,7 @@ import { render, screen, fireEvent } from "@solidjs/testing-library";
 import { createRoot } from "solid-js";
 import * as Solid from "solid-js";
 import { watchNativeOpen } from "../window/nativeOpen";
+import { routeWebLinks } from "../app/webLinks";
 
 afterEach(cleanup);
 
@@ -369,6 +370,15 @@ describe("u365d audit", () => {
 
         expect(link.getAttribute("data-native-link")).toBe(connected.project.path);
         fireEvent.click(link);
+      }],
+      ["pad, board, toasts and the waiting card (a plain anchor)", () => {
+        const stop = routeWebLinks(document, app);
+        const anchor = document.body.appendChild(document.createElement("a"));
+
+        anchor.href = url;
+        expect(fireEvent.click(anchor)).toBe(false);
+        stop();
+        anchor.remove();
       }],
     ] as const;
 
