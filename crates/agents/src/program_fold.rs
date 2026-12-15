@@ -74,6 +74,7 @@ pub(crate) struct ProgramFold {
     /// Deferred transition waiting for `Observation::Tick` at `deferred.at`.
     deferred: Option<Deferred>,
     ending: Ending,
+    stop_is_idle: bool,
     /// U3566c: the Agent's published finishes, carried across Attempts by its caller.
     finished: u64,
     clock: Box<dyn Fn() -> i64 + Send>,
@@ -88,6 +89,7 @@ impl ProgramFold {
             worked: false,
             deferred: None,
             ending: Ending::Running,
+            stop_is_idle: false,
             finished: 0,
             clock: Box::new(clock),
         }
@@ -144,10 +146,18 @@ impl ProgramFold {
         self.deferred = None;
         self.ending = Ending::Exited;
         match code {
+            Some(0) if self.stop_is_idle => self.settle_stop(),
             Some(0) if self.status.as_ref().is_some_and(|s| s.kind == Kind::Done) => None,
             Some(0) => self.settle(Kind::Done, "exited 0".into(), true),
             Some(code) => self.settle(Kind::Error, format!("exited {code}"), false),
             None => self.settle(Kind::Error, "exited by signal".into(), false),
+        }
+    }
+
+    fn settle_stop(&mut self) -> Option<Status> {
+        match self.status.as_ref().map(|s| (s.kind, s.label.clone())) {
+            Some((Kind::Done | Kind::NeedsYou, _)) => None,
+            _ => self.settle(Kind::Idle, "stopped".into(), false),
         }
     }
 
@@ -167,7 +177,11 @@ impl ProgramFold {
             Observation::Stopped => {
                 self.deferred = None;
                 self.ending = Ending::Stopped;
-                self.settle(Kind::Done, "stopped".into(), false)
+                if self.stop_is_idle {
+                    self.settle_stop()
+                } else {
+                    self.settle(Kind::Done, "stopped".into(), false)
+                }
             }
             Observation::Failed(_) if self.ending != Ending::Running => None,
             Observation::Failed(label) => {
@@ -330,6 +344,15 @@ pub(crate) fn starting(
     clock: impl Fn() -> i64 + Send + 'static,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
     let adapter = ProgramFold::starting(clock);
+    let view = adapter.view();
+    (Box::new(adapter), view)
+}
+
+pub(crate) fn starting_stop_idle(
+    clock: impl Fn() -> i64 + Send + 'static,
+) -> (Box<dyn AgentAdapter + Send>, View) {
+    let mut adapter = ProgramFold::starting(clock);
+    adapter.stop_is_idle = true;
     let view = adapter.view();
     (Box::new(adapter), view)
 }
