@@ -694,7 +694,7 @@ pub(crate) mod tests {
             output::search(&b, "line 004321", 16384).unwrap().matches
         );
         let last = |s: &ScreenState| match &s.parser {
-            ScreenParser::Active(p) => p.screen().contents(),
+            ScreenParser::Active(p) => p.contents(),
             _ => String::new(),
         };
         assert!(last(&state).contains("line 005000 αβγ→🙂"));
@@ -753,7 +753,7 @@ pub(crate) mod tests {
         let ScreenParser::Active(parser) = &state.parser else {
             panic!("no parser");
         };
-        assert!(parser.screen().contents().starts_with("a🙂b"));
+        assert!(parser.contents().starts_with("a🙂b"));
     }
 
     #[tokio::test]
