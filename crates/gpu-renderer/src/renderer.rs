@@ -1,0 +1,737 @@
+//! `GpuTerminalRenderer`: top-level safe GPU terminal renderer with dirty-row caching.
+
+use crate::atlas::{GlyphAtlas, GlyphInstance};
+use crate::box_drawing::RectInstance;
+use crate::error::RenderError;
+use crate::kitty::KittyManager;
+use crate::pipeline::{GpuPipelines, OffscreenTarget, is_srgb_format};
+use crate::row_paint::{emit_cursor_rect, emit_turn_gutter_marks};
+use crate::shaper::{CachedRow, RowShaper};
+use crate::types::{
+    CellMetrics, CursorStyle, FontConfig, FrameSnapshot, FrameStats, Rgba, ThemePalette,
+};
+
+struct SurfaceState {
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+}
+
+/// Native GPU terminal renderer powered by `wgpu` + `cosmic-text` + `swash`.
+///
+/// Supports both windowed `wgpu::Surface` presentation and headless offscreen
+/// `wgpu::Texture` rendering with dirty-row incremental shaping keyed by `row_id`.
+pub struct GpuTerminalRenderer {
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    surface: Option<SurfaceState>,
+    offscreen: Option<OffscreenTarget>,
+    offscreen_pipelines: Option<GpuPipelines>,
+    pipelines: GpuPipelines,
+    atlas: GlyphAtlas,
+    kitty: KittyManager,
+    shaper: RowShaper,
+    width_px: u32,
+    height_px: u32,
+    padding_px: [f32; 2],
+    // Dirty-row cache state
+    row_cache: Vec<CachedRow>,
+    cached_theme: Option<ThemePalette>,
+    cached_cols: u16,
+    cached_atlas_gen: u64,
+    cache_invalidated: bool,
+    // Reusable staging buffers to avoid per-frame allocations
+    staging_bg: Vec<RectInstance>,
+    staging_block_cursor: Vec<RectInstance>,
+    staging_fg_rects: Vec<RectInstance>,
+    staging_glyphs: Vec<GlyphInstance>,
+    staging_cursor_rects: Vec<RectInstance>,
+    last_stats: FrameStats,
+}
+
+impl GpuTerminalRenderer {
+    /// Create a headless GPU renderer backed by an offscreen `Rgba8Unorm` texture.
+    pub fn new_headless(
+        width_px: u32,
+        height_px: u32,
+        font: FontConfig,
+    ) -> Result<Self, RenderError> {
+        validate_dimensions(width_px, height_px, font.dpr)?;
+        let instance = wgpu::Instance::default();
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: None,
+            force_fallback_adapter: false,
+            apply_limit_buckets: false,
+        }))
+        .map_err(|e| RenderError::AdapterUnavailable(e.to_string()))?;
+
+        let (device, queue) = request_device(&adapter)?;
+        let shaper = RowShaper::new(font)?;
+        let format = wgpu::TextureFormat::Rgba8Unorm;
+        let (pipelines, atlas_bgl, kitty_bgl) = GpuPipelines::new(&device, format);
+        let atlas = GlyphAtlas::new(&device, atlas_bgl);
+        let kitty = KittyManager::new(&device, kitty_bgl);
+        let offscreen = OffscreenTarget::new(&device, width_px, height_px);
+
+        Ok(Self {
+            device,
+            queue,
+            surface: None,
+            offscreen: Some(offscreen),
+            offscreen_pipelines: None,
+            pipelines,
+            atlas,
+            kitty,
+            shaper,
+            width_px,
+            height_px,
+            padding_px: [0.0, 0.0],
+            row_cache: Vec::new(),
+            cached_theme: None,
+            cached_cols: 0,
+            cached_atlas_gen: 0,
+            cache_invalidated: true,
+            staging_bg: Vec::with_capacity(256),
+            staging_block_cursor: Vec::with_capacity(2),
+            staging_fg_rects: Vec::with_capacity(256),
+            staging_glyphs: Vec::with_capacity(4096),
+            staging_cursor_rects: Vec::with_capacity(2),
+            last_stats: FrameStats::default(),
+        })
+    }
+
+    /// Create a windowed GPU renderer from any safe `wgpu::SurfaceTarget<'static>`.
+    pub fn new_for_surface(
+        target: impl Into<wgpu::SurfaceTarget<'static>>,
+        width_px: u32,
+        height_px: u32,
+        font: FontConfig,
+    ) -> Result<Self, RenderError> {
+        validate_dimensions(width_px, height_px, font.dpr)?;
+        let instance = wgpu::Instance::default();
+        let surface = instance
+            .create_surface(target)
+            .map_err(|e| RenderError::SurfaceCreation(e.to_string()))?;
+        Self::new_with_surface(instance, surface, width_px, height_px, font)
+    }
+
+    /// Create a windowed GPU renderer from a caller-owned `wgpu::Instance` and `wgpu::Surface<'static>`.
+    ///
+    /// Keeps `gpu-renderer` 100% safe Rust even when a platform host (such as `crates/native`)
+    /// constructs the `wgpu::Surface` from an `NSView` handle.
+    pub fn new_with_surface(
+        instance: wgpu::Instance,
+        surface: wgpu::Surface<'static>,
+        width_px: u32,
+        height_px: u32,
+        font: FontConfig,
+    ) -> Result<Self, RenderError> {
+        validate_dimensions(width_px, height_px, font.dpr)?;
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: Some(&surface),
+            force_fallback_adapter: false,
+            apply_limit_buckets: false,
+        }))
+        .map_err(|e| RenderError::AdapterUnavailable(e.to_string()))?;
+
+        let (device, queue) = request_device(&adapter)?;
+        let caps = surface.get_capabilities(&adapter);
+        let format = pick_surface_format(&caps.formats)?;
+        let alpha_mode = pick_alpha_mode(&caps.alpha_modes);
+        let present_mode = if caps.present_modes.contains(&wgpu::PresentMode::Fifo) {
+            wgpu::PresentMode::Fifo
+        } else {
+            caps.present_modes
+                .first()
+                .copied()
+                .unwrap_or(wgpu::PresentMode::Fifo)
+        };
+
+        let config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format,
+            width: width_px,
+            height: height_px,
+            present_mode,
+            desired_maximum_frame_latency: 2,
+            alpha_mode,
+            view_formats: vec![],
+            color_space: wgpu::SurfaceColorSpace::Auto,
+        };
+        surface.configure(&device, &config);
+
+        let shaper = RowShaper::new(font)?;
+        let (pipelines, atlas_bgl, kitty_bgl) = GpuPipelines::new(&device, format);
+        let atlas = GlyphAtlas::new(&device, atlas_bgl);
+        let kitty = KittyManager::new(&device, kitty_bgl);
+
+        Ok(Self {
+            device,
+            queue,
+            surface: Some(SurfaceState { surface, config }),
+            offscreen: None,
+            offscreen_pipelines: None,
+            pipelines,
+            atlas,
+            kitty,
+            shaper,
+            width_px,
+            height_px,
+            padding_px: [0.0, 0.0],
+            row_cache: Vec::new(),
+            cached_theme: None,
+            cached_cols: 0,
+            cached_atlas_gen: 0,
+            cache_invalidated: true,
+            staging_bg: Vec::with_capacity(256),
+            staging_block_cursor: Vec::with_capacity(2),
+            staging_fg_rects: Vec::with_capacity(256),
+            staging_glyphs: Vec::with_capacity(4096),
+            staging_cursor_rects: Vec::with_capacity(2),
+            last_stats: FrameStats::default(),
+        })
+    }
+
+    /// Resize the render target and update device pixel ratio (re-measuring font metrics if `dpr` changed).
+    pub fn resize(&mut self, width_px: u32, height_px: u32, dpr: f32) -> Result<(), RenderError> {
+        validate_dimensions(width_px, height_px, dpr)?;
+        let dpr_changed = (self.shaper.font_config().dpr - dpr).abs() >= f32::EPSILON;
+        if dpr_changed {
+            self.shaper.set_dpr(dpr)?;
+            self.cache_invalidated = true;
+        }
+
+        if self.width_px != width_px || self.height_px != height_px {
+            self.width_px = width_px;
+            self.height_px = height_px;
+            if let Some(surface_state) = &mut self.surface {
+                surface_state.config.width = width_px;
+                surface_state.config.height = height_px;
+                surface_state
+                    .surface
+                    .configure(&self.device, &surface_state.config);
+            }
+            if self.offscreen.is_some() {
+                self.offscreen = Some(OffscreenTarget::new(&self.device, width_px, height_px));
+            }
+        }
+        Ok(())
+    }
+
+    /// Update font configuration, re-measure cell metrics, and invalidate cached rows.
+    pub fn set_font(&mut self, font: FontConfig) -> Result<(), RenderError> {
+        self.shaper.set_font(font)?;
+        self.cache_invalidated = true;
+        Ok(())
+    }
+
+    /// Current measured cell geometry in physical device pixels.
+    #[must_use]
+    pub fn cell_metrics(&self) -> CellMetrics {
+        self.shaper.metrics()
+    }
+
+    /// Current target dimensions in physical device pixels.
+    #[must_use]
+    pub fn viewport_px(&self) -> (u32, u32) {
+        (self.width_px, self.height_px)
+    }
+
+    /// Set optional top-left inset padding in physical pixels (default `(0.0, 0.0)`).
+    ///
+    /// Shifts all terminal cells, cursors, gutters, and Kitty placements cleanly on the GPU
+    /// without invalidating the shaped row cache.
+    pub fn set_padding_px(&mut self, left_px: f32, top_px: f32) {
+        let left = if left_px.is_finite() {
+            left_px.max(0.0)
+        } else {
+            0.0
+        };
+        let top = if top_px.is_finite() {
+            top_px.max(0.0)
+        } else {
+            0.0
+        };
+        self.padding_px = [left, top];
+    }
+
+    /// Current top-left inset padding in physical pixels.
+    #[must_use]
+    pub fn padding_px(&self) -> (f32, f32) {
+        (self.padding_px[0], self.padding_px[1])
+    }
+
+    /// Compute the maximum `(cols, rows)` grid that fits cleanly in the current viewport.
+    #[must_use]
+    pub fn grid_size(&self) -> (u16, u16) {
+        let m = self.shaper.metrics();
+        let avail_w = (self.width_px as f32 - self.padding_px[0]).max(0.0);
+        let avail_h = (self.height_px as f32 - self.padding_px[1]).max(0.0);
+        let cols_f = (avail_w / m.cell_width_px.max(1.0)).floor();
+        let rows_f = (avail_h / m.cell_height_px.max(1.0)).floor();
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let cols = cols_f.clamp(1.0, f32::from(u16::MAX)) as u16;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let rows = rows_f.clamp(1.0, f32::from(u16::MAX)) as u16;
+        (cols, rows)
+    }
+
+    /// Stats recorded for the most recent rendered frame.
+    #[must_use]
+    pub fn last_frame_stats(&self) -> FrameStats {
+        self.last_stats
+    }
+
+    /// Render `snapshot` and present to the attached `wgpu::Surface`.
+    pub fn render_to_surface(&mut self, snapshot: &FrameSnapshot) -> Result<(), RenderError> {
+        if self.surface.is_none() {
+            return Err(RenderError::NoSurface);
+        }
+
+        self.prepare_frame(snapshot)?;
+
+        let Some(surface_state) = &self.surface else {
+            return Err(RenderError::NoSurface);
+        };
+
+        let surface_tex = match surface_state.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(tex)
+            | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
+            wgpu::CurrentSurfaceTexture::Outdated => {
+                surface_state
+                    .surface
+                    .configure(&self.device, &surface_state.config);
+                match surface_state.surface.get_current_texture() {
+                    wgpu::CurrentSurfaceTexture::Success(tex)
+                    | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
+                    other => {
+                        return Err(RenderError::SurfaceAcquire(format!("{other:?}")));
+                    }
+                }
+            }
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                return Ok(());
+            }
+            other => {
+                return Err(RenderError::SurfaceAcquire(format!("{other:?}")));
+            }
+        };
+
+        let view = surface_tex
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+        self.upload_to_pipelines(true);
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("gpu-renderer.surface_encoder"),
+            });
+        self.pipelines.encode_frame(
+            &mut encoder,
+            &view,
+            snapshot.theme.bg,
+            &self.atlas,
+            &self.kitty,
+        );
+        self.queue.submit(std::iter::once(encoder.finish()));
+        self.queue.present(surface_tex);
+        Ok(())
+    }
+
+    /// Render `snapshot` to the offscreen GPU texture and wait for GPU completion without CPU readback.
+    pub fn render_to_offscreen(&mut self, snapshot: &FrameSnapshot) -> Result<(), RenderError> {
+        self.render_to_offscreen_async(snapshot)?;
+        self.wait_idle()
+    }
+
+    /// Encode and submit `snapshot` to the offscreen GPU texture without blocking on a
+    /// synchronous GPU pipeline drain (mirrors `render_to_surface` frame submission).
+    pub fn render_to_offscreen_async(
+        &mut self,
+        snapshot: &FrameSnapshot,
+    ) -> Result<(), RenderError> {
+        self.prepare_frame(snapshot)?;
+        self.ensure_offscreen_resources();
+
+        let use_main = self.pipelines.format() == wgpu::TextureFormat::Rgba8Unorm;
+        self.upload_to_pipelines(use_main);
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("gpu-renderer.offscreen_encoder"),
+            });
+        if let Some(target) = &self.offscreen {
+            let active_pipelines = if use_main {
+                &self.pipelines
+            } else if let Some(off_p) = &self.offscreen_pipelines {
+                off_p
+            } else {
+                &self.pipelines
+            };
+            active_pipelines.encode_frame(
+                &mut encoder,
+                target.view(),
+                snapshot.theme.bg,
+                &self.atlas,
+                &self.kitty,
+            );
+        }
+        self.queue.submit(std::iter::once(encoder.finish()));
+        let _ = self.device.poll(wgpu::PollType::Poll);
+        Ok(())
+    }
+
+    /// Block until all previously submitted GPU work completes.
+    pub fn wait_idle(&self) -> Result<(), RenderError> {
+        self.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|e| RenderError::Readback(e.to_string()))?;
+        Ok(())
+    }
+
+    /// Render `snapshot` to the offscreen GPU texture and read back packed `width_px * height_px * 4` RGBA8 bytes.
+    pub fn render_to_rgba(&mut self, snapshot: &FrameSnapshot) -> Result<Vec<u8>, RenderError> {
+        self.prepare_frame(snapshot)?;
+        self.ensure_offscreen_resources();
+
+        let use_main = self.pipelines.format() == wgpu::TextureFormat::Rgba8Unorm;
+        self.upload_to_pipelines(use_main);
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("gpu-renderer.readback_encoder"),
+            });
+        if let Some(target) = &self.offscreen {
+            let active_pipelines = if use_main {
+                &self.pipelines
+            } else if let Some(off_p) = &self.offscreen_pipelines {
+                off_p
+            } else {
+                &self.pipelines
+            };
+            active_pipelines.encode_frame(
+                &mut encoder,
+                target.view(),
+                snapshot.theme.bg,
+                &self.atlas,
+                &self.kitty,
+            );
+            target.encode_copy_to_readback(&mut encoder);
+        }
+        self.queue.submit(std::iter::once(encoder.finish()));
+
+        let Some(target) = &self.offscreen else {
+            return Err(RenderError::Readback(
+                "offscreen target unavailable".to_owned(),
+            ));
+        };
+        target.read_rgba(&self.device)
+    }
+
+    fn ensure_offscreen_resources(&mut self) {
+        let needs_target = self
+            .offscreen
+            .as_ref()
+            .is_none_or(|t| t.dimensions() != (self.width_px, self.height_px));
+        if needs_target {
+            self.offscreen = Some(OffscreenTarget::new(
+                &self.device,
+                self.width_px,
+                self.height_px,
+            ));
+        }
+        if self.pipelines.format() != wgpu::TextureFormat::Rgba8Unorm
+            && self.offscreen_pipelines.is_none()
+        {
+            let (off_p, _, _) = GpuPipelines::new(&self.device, wgpu::TextureFormat::Rgba8Unorm);
+            self.offscreen_pipelines = Some(off_p);
+        }
+    }
+
+    fn prepare_frame(&mut self, snapshot: &FrameSnapshot) -> Result<(), RenderError> {
+        let metrics = self.shaper.metrics();
+        let row_count = usize::from(snapshot.rows).min(snapshot.rows_data.len());
+        let theme_changed = self.cached_theme.as_ref() != Some(&snapshot.theme);
+        let cols_changed = self.cached_cols != snapshot.cols;
+        let atlas_changed = self.cached_atlas_gen != self.atlas.generation();
+        let mut force_all = self.cache_invalidated
+            || snapshot.dirty
+            || theme_changed
+            || cols_changed
+            || atlas_changed;
+
+        if self.row_cache.len() != row_count {
+            self.row_cache.resize_with(row_count, CachedRow::default);
+            force_all = true;
+        }
+
+        let mut rows_shaped = 0usize;
+        let mut rows_reused = 0usize;
+        let gen_before = self.atlas.generation();
+
+        for row_idx in 0..row_count {
+            let Some(row) = snapshot.rows_data.get(row_idx) else {
+                break;
+            };
+            let Some(cached) = self.row_cache.get_mut(row_idx) else {
+                break;
+            };
+            let row_u16 = u16::try_from(row_idx).unwrap_or(u16::MAX);
+            let cache_hit = !force_all && !row.dirty && cached.row_id == row.row_id;
+            if cache_hit {
+                rows_reused += 1;
+            } else {
+                self.shaper.shape_row(
+                    row_u16,
+                    snapshot.cols,
+                    row,
+                    &snapshot.theme,
+                    &self.device,
+                    &self.queue,
+                    &mut self.atlas,
+                    cached,
+                )?;
+                rows_shaped += 1;
+            }
+        }
+
+        // If the atlas overflowed and cleared mid-frame, rebuild all rows so UVs stay consistent.
+        if self.atlas.generation() != gen_before {
+            rows_shaped = 0;
+            rows_reused = 0;
+            for row_idx in 0..row_count {
+                let Some(row) = snapshot.rows_data.get(row_idx) else {
+                    break;
+                };
+                let Some(cached) = self.row_cache.get_mut(row_idx) else {
+                    break;
+                };
+                let row_u16 = u16::try_from(row_idx).unwrap_or(u16::MAX);
+                self.shaper.shape_row(
+                    row_u16,
+                    snapshot.cols,
+                    row,
+                    &snapshot.theme,
+                    &self.device,
+                    &self.queue,
+                    &mut self.atlas,
+                    cached,
+                )?;
+                rows_shaped += 1;
+            }
+        }
+
+        self.cached_theme = Some(snapshot.theme.clone());
+        self.cached_cols = snapshot.cols;
+        self.cached_atlas_gen = self.atlas.generation();
+        self.cache_invalidated = false;
+
+        // Assemble staging instance arrays from cached rows.
+        self.staging_bg.clear();
+        self.staging_fg_rects.clear();
+        self.staging_glyphs.clear();
+        self.staging_block_cursor.clear();
+        self.staging_cursor_rects.clear();
+
+        for cached in &self.row_cache {
+            self.staging_bg.extend_from_slice(&cached.bg_rects);
+            self.staging_fg_rects.extend_from_slice(&cached.fg_rects);
+            self.staging_glyphs.extend_from_slice(&cached.glyphs);
+        }
+
+        // Pass 1: turn gutter marks.
+        emit_turn_gutter_marks(
+            &snapshot.gutter_marks,
+            snapshot.rows,
+            metrics,
+            &mut self.staging_bg,
+        );
+
+        // Pass 2: cursor rect (Block goes beneath glyph; Bar/Underline/Hollow go on top).
+        if snapshot.cursor.visible && snapshot.cursor.style == CursorStyle::Block {
+            emit_cursor_rect(
+                snapshot.cursor,
+                snapshot.cols,
+                snapshot.rows,
+                metrics,
+                &mut self.staging_block_cursor,
+            );
+            contrast_block_cursor_glyphs(snapshot.cursor, metrics, &mut self.staging_glyphs);
+        } else {
+            emit_cursor_rect(
+                snapshot.cursor,
+                snapshot.cols,
+                snapshot.rows,
+                metrics,
+                &mut self.staging_cursor_rects,
+            );
+        }
+
+        // Pass 1 (z < 0) and Pass 3 (z >= 0): Kitty graphics textures and placements.
+        self.kitty.prepare(
+            &self.device,
+            &self.queue,
+            &snapshot.images,
+            &snapshot.placements,
+            metrics,
+        );
+
+        self.last_stats = FrameStats {
+            rows_shaped,
+            rows_reused,
+            bg_instances: self.staging_bg.len(),
+            fg_rect_instances: self
+                .staging_fg_rects
+                .len()
+                .saturating_add(self.staging_block_cursor.len())
+                .saturating_add(self.staging_cursor_rects.len()),
+            glyph_instances: self.staging_glyphs.len(),
+            kitty_draws: self.kitty.total_draws(),
+        };
+
+        Ok(())
+    }
+
+    fn upload_to_pipelines(&mut self, use_main: bool) {
+        let target = if use_main {
+            &mut self.pipelines
+        } else if let Some(off_p) = &mut self.offscreen_pipelines {
+            off_p
+        } else {
+            &mut self.pipelines
+        };
+
+        let is_srgb = if is_srgb_format(target.format()) {
+            1.0
+        } else {
+            0.0
+        };
+        let alpha_sz = self.atlas.alpha_size();
+        let color_sz = self.atlas.color_size();
+        target.update_uniforms(
+            &self.queue,
+            [
+                self.width_px as f32,
+                self.height_px as f32,
+                alpha_sz,
+                alpha_sz,
+                color_sz,
+                color_sz,
+                self.padding_px[0],
+                self.padding_px[1],
+                is_srgb,
+                self.shaper.metrics().dpr,
+                0.0,
+                0.0,
+            ],
+        );
+
+        target
+            .bg_buffer
+            .write(&self.device, &self.queue, &self.staging_bg);
+        target
+            .block_cursor_buffer
+            .write(&self.device, &self.queue, &self.staging_block_cursor);
+        target
+            .fg_rect_buffer
+            .write(&self.device, &self.queue, &self.staging_fg_rects);
+        target
+            .glyph_buffer
+            .write(&self.device, &self.queue, &self.staging_glyphs);
+        target
+            .cursor_rect_buffer
+            .write(&self.device, &self.queue, &self.staging_cursor_rects);
+        target
+            .kitty_instance_buffer
+            .write(&self.device, &self.queue, self.kitty.instances());
+    }
+}
+
+fn contrast_block_cursor_glyphs(
+    cursor: crate::types::CursorState,
+    metrics: CellMetrics,
+    glyphs: &mut [GlyphInstance],
+) {
+    let cx0 = f32::from(cursor.col) * metrics.cell_width_px;
+    let cy0 = f32::from(cursor.row) * metrics.cell_height_px;
+    let cx1 = cx0 + metrics.cell_width_px;
+    let cy1 = cy0 + metrics.cell_height_px;
+
+    let lum = 0.2126 * f32::from(cursor.color.r)
+        + 0.7152 * f32::from(cursor.color.g)
+        + 0.0722 * f32::from(cursor.color.b);
+    let contrast = if lum > 140.0 {
+        Rgba::BLACK.to_f32_array()
+    } else {
+        Rgba::WHITE.to_f32_array()
+    };
+
+    for g in glyphs.iter_mut() {
+        let is_color = g[12] > 0.5;
+        if is_color {
+            continue;
+        }
+        let gx = g[0] + g[2] * 0.5;
+        let gy = g[1] + g[3] * 0.5;
+        if gx >= cx0 && gx < cx1 && gy >= cy0 && gy < cy1 {
+            g[8] = contrast[0];
+            g[9] = contrast[1];
+            g[10] = contrast[2];
+            g[11] = contrast[3];
+        }
+    }
+}
+
+fn request_device(adapter: &wgpu::Adapter) -> Result<(wgpu::Device, wgpu::Queue), RenderError> {
+    pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("gpu-renderer.device"),
+        required_features: wgpu::Features::empty(),
+        required_limits: wgpu::Limits::downlevel_defaults().using_resolution(adapter.limits()),
+        memory_hints: wgpu::MemoryHints::Performance,
+        trace: wgpu::Trace::Off,
+        experimental_features: wgpu::ExperimentalFeatures::disabled(),
+        default_queue: wgpu::QueueDescriptor::default(),
+    }))
+    .map_err(|e| RenderError::DeviceCreation(e.to_string()))
+}
+
+fn pick_surface_format(
+    formats: &[wgpu::TextureFormat],
+) -> Result<wgpu::TextureFormat, RenderError> {
+    let preferred = [
+        wgpu::TextureFormat::Bgra8Unorm,
+        wgpu::TextureFormat::Rgba8Unorm,
+        wgpu::TextureFormat::Bgra8UnormSrgb,
+        wgpu::TextureFormat::Rgba8UnormSrgb,
+    ];
+    for p in preferred {
+        if formats.contains(&p) {
+            return Ok(p);
+        }
+    }
+    formats.first().copied().ok_or(RenderError::NoSurfaceFormat)
+}
+
+fn pick_alpha_mode(modes: &[wgpu::CompositeAlphaMode]) -> wgpu::CompositeAlphaMode {
+    if modes.contains(&wgpu::CompositeAlphaMode::PreMultiplied) {
+        wgpu::CompositeAlphaMode::PreMultiplied
+    } else if modes.contains(&wgpu::CompositeAlphaMode::PostMultiplied) {
+        wgpu::CompositeAlphaMode::PostMultiplied
+    } else {
+        modes
+            .first()
+            .copied()
+            .unwrap_or(wgpu::CompositeAlphaMode::Auto)
+    }
+}
+
+fn validate_dimensions(width: u32, height: u32, dpr: f32) -> Result<(), RenderError> {
+    if width == 0 || height == 0 || !dpr.is_finite() || dpr <= 0.0 {
+        return Err(RenderError::InvalidDimensions { width, height, dpr });
+    }
+    Ok(())
+}
