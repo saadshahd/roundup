@@ -3,8 +3,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use agents::ci_loopback::{self, Attempts, Gap, Outcome, PrReader, Read, Step};
 use contracts::agent::PrNeed;
-use contracts::{Actor, EventData, Kind};
+use contracts::{Actor, ActorKind, EventData, Kind};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -15,7 +16,6 @@ use crate::digest::Reader;
 use rpc::RpcError;
 
 pub(crate) const EVERY: Duration = Duration::from_secs(60);
-const MAX_NOTE: usize = 300;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Watch {
@@ -24,9 +24,18 @@ pub(crate) struct Watch {
     door: Option<String>,
     state: Option<PrNeed>,
     head: Option<String>,
+    #[serde(default)]
+    attempts: Attempts,
+    #[serde(skip, default = "yes")]
+    pending: bool,
+}
+
+fn yes() -> bool {
+    true
 }
 
 pub(crate) struct PrWatches {
+    reader: Arc<PrReader>,
     path: PathBuf,
     rows: Mutex<Vec<Watch>>,
     changed: Notify,
@@ -39,6 +48,7 @@ impl PrWatches {
             .and_then(|text| serde_json::from_str(&text).ok())
             .unwrap_or_default();
         Self {
+            reader: Arc::default(),
             path,
             rows: Mutex::new(rows),
             changed: Notify::new(),
@@ -69,6 +79,8 @@ impl PrWatches {
             door,
             state: None,
             head: None,
+            attempts: Attempts::default(),
+            pending: true,
         });
         self.save(&rows);
         drop(rows);
@@ -107,69 +119,34 @@ impl PrWatches {
     }
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Listed {
-    number: u32,
-    #[serde(default)]
-    head_ref_oid: String,
-    #[serde(default)]
-    merge_state_status: String,
-    #[serde(default)]
-    status_check_rollup: Vec<Check>,
-}
-
-#[derive(Deserialize)]
-struct Check {
-    name: Option<String>,
-    context: Option<String>,
-    conclusion: Option<String>,
-    state: Option<String>,
-}
-
-impl Check {
-    fn failed(&self) -> bool {
-        let bad = |value: &Option<String>, set: &[&str]| {
-            value.as_deref().is_some_and(|value| set.contains(&value))
-        };
-        bad(
-            &self.conclusion,
-            &["FAILURE", "TIMED_OUT", "STARTUP_FAILURE"],
-        ) || bad(&self.state, &["FAILURE", "ERROR"])
+fn need_of(read: &Read) -> Option<PrNeed> {
+    if read.dirty {
+        Some(PrNeed::Conflicts)
+    } else if read.behind {
+        Some(PrNeed::Behind)
+    } else {
+        None
     }
 }
 
-fn need_of(pr: &Listed) -> Option<(PrNeed, Option<String>)> {
-    match pr.merge_state_status.as_str() {
-        "DIRTY" => return Some((PrNeed::Conflicts, None)),
-        "BEHIND" => return Some((PrNeed::Behind, None)),
-        _ => {}
-    }
-    pr.status_check_rollup
-        .iter()
-        .find(|check| check.failed())
-        .map(|check| {
-            let name = check.name.clone().or_else(|| check.context.clone());
-            (PrNeed::CheckFailed, name.or(Some(String::new())))
-        })
-}
-
-fn note(number: u32, need: PrNeed, check: Option<&str>) -> String {
-    let mut text = match need {
+fn note(number: u32, need: PrNeed) -> String {
+    match need {
         PrNeed::Conflicts => format!("PR #{number} conflicts with main."),
         PrNeed::Behind => format!("PR #{number} is behind main."),
         PrNeed::CheckFailed => format!("PR #{number}: check failed"),
-    };
-    if let Some(name) = check.filter(|name| !name.is_empty()) {
-        text.push_str(": ");
-        text.push_str(name);
     }
-    let mut end = text.len().min(MAX_NOTE);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text.truncate(end);
-    text
+}
+
+fn escalation(number: u32, owner: &str, heads: &[String]) -> String {
+    let short: Vec<String> = heads
+        .iter()
+        .map(|head| head.chars().take(7).collect())
+        .collect();
+    format!(
+        "PR #{number}: required checks failed on {} heads ({}); {owner} gets no more check notes until you steer it.",
+        heads.len(),
+        short.join(", ")
+    )
 }
 
 struct Due {
@@ -177,32 +154,89 @@ struct Due {
     owner: Option<String>,
     need: PrNeed,
     head: String,
-    body: String,
+    body: Option<String>,
+    attempts: Option<Attempts>,
+    escalate: Option<(String, String)>,
 }
 
+type Reads = Vec<(u32, Result<Option<Read>, Gap>)>;
+
 impl PrWatches {
-    fn apply(&self, read: &[Listed]) -> Vec<Due> {
+    fn apply(&self, reads: &Reads) -> Vec<Due> {
         let mut rows = self.rows.lock();
-        rows.retain(|row| read.iter().any(|pr| pr.number == row.number));
+        rows.retain(|row| {
+            !reads
+                .iter()
+                .any(|(number, read)| *number == row.number && matches!(read, Ok(None)))
+        });
         let mut due = Vec::new();
         for row in rows.iter_mut() {
-            let Some(pr) = read.iter().find(|pr| pr.number == row.number) else {
+            let Some(Ok(Some(read))) = reads
+                .iter()
+                .find(|(number, _)| *number == row.number)
+                .map(|(_, read)| read)
+            else {
                 continue;
             };
-            let Some((need, check)) = need_of(pr) else {
-                row.state = None;
-                continue;
-            };
-            if row.state == Some(need) && row.head.as_deref() == Some(pr.head_ref_oid.as_str()) {
+            row.pending = read.pending;
+            if read.draft {
                 continue;
             }
-            due.push(Due {
-                number: row.number,
-                owner: row.owner.clone(),
-                need,
-                head: pr.head_ref_oid.clone(),
-                body: note(row.number, need, check.as_deref()),
-            });
+            if let Some(need) = need_of(read) {
+                if row.state != Some(need) || row.head.as_deref() != Some(read.head.as_str()) {
+                    due.push(Due {
+                        number: row.number,
+                        owner: row.owner.clone(),
+                        need,
+                        head: read.head.clone(),
+                        body: Some(note(row.number, need)),
+                        attempts: None,
+                        escalate: None,
+                    });
+                }
+                continue;
+            }
+            match &read.outcome {
+                Some(Outcome::Failed(failed)) => {
+                    let mut attempts = row.attempts.clone();
+                    let (body, escalate) = match attempts.failing(&read.head) {
+                        Step::Quiet => continue,
+                        Step::Route => (
+                            Some(ci_loopback::note(u64::from(row.number), &read.head, failed)),
+                            None,
+                        ),
+                        Step::Cap(heads) => {
+                            let owner = row.owner.clone().unwrap_or_default();
+                            let to = row
+                                .door
+                                .clone()
+                                .filter(|door| *door != owner && !door.is_empty());
+                            (
+                                None,
+                                to.map(|to| (to, escalation(row.number, &owner, &heads))),
+                            )
+                        }
+                    };
+                    due.push(Due {
+                        number: row.number,
+                        owner: row.owner.clone(),
+                        need: PrNeed::CheckFailed,
+                        head: read.head.clone(),
+                        body,
+                        attempts: Some(attempts),
+                        escalate,
+                    });
+                }
+                Some(Outcome::Green) => {
+                    row.attempts.reset();
+                    row.state = None;
+                }
+                _ => {
+                    if !row.attempts.capped() {
+                        row.state = None;
+                    }
+                }
+            }
         }
         self.save(&rows);
         due
@@ -213,32 +247,66 @@ impl PrWatches {
         if let Some(row) = rows.iter_mut().find(|row| row.number == due.number) {
             row.state = Some(due.need);
             row.head = Some(due.head.clone());
+            if let Some(attempts) = &due.attempts {
+                row.attempts = attempts.clone();
+            }
         }
         self.save(&rows);
     }
+
+    fn reset(&self, owner: &str) -> bool {
+        let mut rows = self.rows.lock();
+        let mut moved = false;
+        for row in rows
+            .iter_mut()
+            .filter(|row| row.owner.as_deref() == Some(owner))
+        {
+            if row.attempts.capped() {
+                row.state = None;
+                moved = true;
+            }
+            row.attempts.reset();
+        }
+        if moved {
+            self.save(&rows);
+        }
+        moved
+    }
+
+    fn capped(&self, owner: &str) -> bool {
+        self.rows
+            .lock()
+            .iter()
+            .any(|row| row.owner.as_deref() == Some(owner) && row.attempts.capped())
+    }
+
+    fn owns(&self, owner: &str) -> bool {
+        self.rows
+            .lock()
+            .iter()
+            .any(|row| row.owner.as_deref() == Some(owner))
+    }
+
+    fn waiting(&self) -> bool {
+        self.rows.lock().iter().any(|row| row.pending)
+    }
 }
 
-async fn read(project: &Path) -> Option<Vec<Listed>> {
-    let text = crate::github::gh(
-        project,
-        &[
-            "pr",
-            "list",
-            "--state",
-            "open",
-            "--limit",
-            "500",
-            "--json",
-            "number,headRefOid,mergeStateStatus,statusCheckRollup",
-        ],
-        None,
-    )
-    .await
-    .map_err(|err| log::debug!("rupd: pr watch read failed: {}", err.message))
-    .ok()?;
-    serde_json::from_str(&text)
-        .map_err(|err| log::debug!("rupd: pr watch read unreadable: {err}"))
-        .ok()
+async fn read(watches: &PrWatches, project: &Path) -> Reads {
+    let gh = PathBuf::from(crate::github::program());
+    let mut reads = Vec::new();
+    for row in watches.all() {
+        let (reader, gh, dir) = (Arc::clone(&watches.reader), gh.clone(), project.to_owned());
+        let number = row.number;
+        let read = tokio::task::spawn_blocking(move || reader.read(&gh, &dir, u64::from(number)))
+            .await
+            .unwrap_or(Err(Gap::ReadFailed));
+        if let Err(gap) = &read {
+            log::debug!("rupd: pr watch read failed: {gap:?}");
+        }
+        reads.push((number, read));
+    }
+    reads
 }
 
 #[async_trait::async_trait]
@@ -246,6 +314,8 @@ pub(crate) trait Host: Send + Sync {
     async fn note(&self, to: &str, body: &str) -> Result<(), RpcError>;
     fn keep(&self, needs: BTreeMap<String, (PrNeed, u32)>);
     fn agent_ids(&self) -> Option<Vec<String>>;
+    fn held_prs(&self) -> Vec<(String, u64)>;
+    fn door_of(&self, owner: &str) -> Option<String>;
 }
 
 pub(crate) struct Live {
@@ -275,18 +345,38 @@ impl Host for Live {
         let tree = self.agents.tree().ok()?;
         Some(tree.into_iter().map(|node| node.id.clone()).collect())
     }
+
+    fn held_prs(&self) -> Vec<(String, u64)> {
+        self.agents.held_prs()
+    }
+
+    fn door_of(&self, owner: &str) -> Option<String> {
+        let tree = self.agents.tree().ok()?;
+        tree.iter()
+            .find(|node| node.id == owner)
+            .and_then(|node| node.parent.clone())
+            .filter(|parent| self.agents.is_door(parent))
+    }
 }
 
 async fn round(watches: &PrWatches, project: &Path, host: &dyn Host) {
     let _busy = rpc::busy::pass("pr_watch");
-    let Some(listed) = read(project).await else {
-        return;
-    };
-    for due in watches.apply(&listed) {
-        if let Some(owner) = &due.owner
-            && let Err(err) = host.note(owner, &due.body).await
+    register(watches, host);
+    let reads = read(watches, project).await;
+    for due in watches.apply(&reads) {
+        if let (Some(owner), Some(body)) = (&due.owner, &due.body)
+            && let Err(err) = host.note(owner, body).await
         {
             log::warn!("rupd: pr watch note to {owner} not sent: {}", err.message);
+            continue;
+        }
+        if let Some((door, body)) = &due.escalate
+            && let Err(err) = host.note(door, body).await
+        {
+            log::warn!(
+                "rupd: pr watch escalation to {door} not sent: {}",
+                err.message
+            );
             continue;
         }
         watches.noted(&due);
@@ -302,6 +392,30 @@ fn ending(data: &EventData) -> Option<&str> {
     }
 }
 
+fn register(watches: &PrWatches, host: &dyn Host) -> bool {
+    let before = watches.all().len();
+    for (owner, number) in host.held_prs() {
+        if let Ok(number) = u32::try_from(number) {
+            watches.watching(number, &owner, host.door_of(&owner));
+        }
+    }
+    watches.all().len() != before
+}
+
+fn steered<'a>(data: &'a EventData, watches: &PrWatches) -> Option<&'a str> {
+    match data {
+        EventData::MessageSent(message) if message.from.kind == ActorKind::User => {
+            Some(&message.to)
+        }
+        EventData::AgentStatus(event)
+            if !event.ended && event.status.kind == Kind::Working && watches.capped(&event.id) =>
+        {
+            Some(&event.id)
+        }
+        _ => None,
+    }
+}
+
 pub(crate) async fn watch(
     watches: Arc<PrWatches>,
     host: Arc<dyn Host>,
@@ -309,10 +423,17 @@ pub(crate) async fn watch(
     every: Duration,
     mut events: rpc::Live,
 ) {
-    let mut next = Instant::now();
     host.keep(watches.needs());
+    let mut next = Instant::now();
+    let mut go = !watches.all().is_empty();
     loop {
-        let idle = watches.all().is_empty();
+        if go {
+            round(&watches, &project, host.as_ref()).await;
+            go = false;
+            next = Instant::now() + every;
+            host.keep(watches.needs());
+        }
+        let timed = watches.waiting();
         tokio::select! {
             event = events.recv() => {
                 match event {
@@ -323,6 +444,10 @@ pub(crate) async fn watch(
                             && let Some(ids) = host.agent_ids()
                         {
                             watches.hand_off(|owner| !ids.iter().any(|id| id == owner));
+                        } else if let EventData::AgentWorktreeState(state) = &event.data {
+                            go = register(&watches, host.as_ref()) || watches.owns(&state.id);
+                        } else if let Some(owner) = steered(&event.data, &watches) {
+                            watches.reset(owner);
                         }
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
@@ -330,12 +455,8 @@ pub(crate) async fn watch(
                 }
                 host.keep(watches.needs());
             }
-            () = watches.changed.notified() => {}
-            () = tokio::time::sleep_until(next), if !idle => {
-                round(&watches, &project, host.as_ref()).await;
-                next = Instant::now() + every;
-                host.keep(watches.needs());
-            }
+            () = watches.changed.notified() => go = true,
+            () = tokio::time::sleep_until(next), if timed => go = true,
         }
     }
 }

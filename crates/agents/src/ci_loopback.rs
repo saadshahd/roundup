@@ -1,6 +1,15 @@
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde::{Deserialize, Serialize};
+
+use crate::github_fold::{Asker, get};
+pub use crate::pr_checks::Gap;
+use crate::pr_checks::{self, Pull};
 
 pub const CAP: usize = 3;
 
@@ -162,7 +171,7 @@ pub fn note(number: u64, head: &str, failed: &[Failed]) -> String {
     text
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Attempts {
     heads: Vec<String>,
     capped: bool,
@@ -194,6 +203,73 @@ impl Attempts {
 
     pub fn capped(&self) -> bool {
         self.capped
+    }
+}
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Read {
+    pub head: String,
+    pub draft: bool,
+    pub dirty: bool,
+    pub behind: bool,
+    pub pending: bool,
+    pub outcome: Option<Outcome>,
+}
+
+#[derive(Default)]
+pub struct PrReader {
+    etags: Mutex<HashMap<String, (String, Vec<u8>)>>,
+}
+
+impl PrReader {
+    pub fn read(&self, gh: &Path, dir: &Path, number: u64) -> Result<Option<Read>, Gap> {
+        let gh = gh.to_owned();
+        let asker: Asker = Arc::new(move |dir, endpoint, etag| {
+            pr_checks::ask(&gh, dir, endpoint, etag, Instant::now() + TIMEOUT)
+        });
+        let mut etags = self.etags.lock().unwrap_or_else(|e| e.into_inner());
+        let mut fetch = |endpoint: String, missing: &[u8]| -> Result<Vec<u8>, Gap> {
+            get(&asker, dir, &mut etags, &endpoint)
+                .map(|body| body.unwrap_or_else(|| missing.to_vec()))
+        };
+        let pull = fetch(format!("repos/{{owner}}/{{repo}}/pulls/{number}"), b"")?;
+        let Ok(pull) = serde_json::from_slice::<Pull>(&pull) else {
+            return Ok(None);
+        };
+        if pull.state != "open" {
+            return Ok(None);
+        }
+        let state = pull.mergeable_state.as_deref().unwrap_or_default();
+        let (dirty, behind) = (state == "dirty", state == "behind");
+        let draft = pull.draft == Some(true);
+        let outcome = if draft {
+            None
+        } else {
+            let sha = &pull.head.sha;
+            let runs = fetch(
+                format!("repos/{{owner}}/{{repo}}/commits/{sha}/check-runs?per_page=100"),
+                br#"{"check_runs":[]}"#,
+            )?;
+            let statuses = fetch(
+                format!("repos/{{owner}}/{{repo}}/commits/{sha}/status"),
+                br#"{"statuses":[]}"#,
+            )?;
+            let rules = fetch(
+                format!("repos/{{owner}}/{{repo}}/rules/branches/{}", pull.base.name),
+                b"[]",
+            )?;
+            outcome(&runs, &statuses, &rules)
+        };
+        Ok(Some(Read {
+            head: pull.head.sha.clone(),
+            draft,
+            dirty,
+            behind,
+            pending: pull.armed() || outcome == Some(Outcome::Pending),
+            outcome,
+        }))
     }
 }
 

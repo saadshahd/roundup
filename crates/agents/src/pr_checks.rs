@@ -166,6 +166,8 @@ pub(crate) struct Pull {
     pub(crate) auto_merge: Option<serde_json::Value>,
     #[serde(default)]
     pub(crate) mergeable: Option<bool>,
+    #[serde(default)]
+    pub(crate) mergeable_state: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]

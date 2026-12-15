@@ -631,6 +631,10 @@ impl Agents {
         }
     }
 
+    pub fn held_prs(&self) -> Vec<(String, u64)> {
+        self.shared.held_prs()
+    }
+
     pub fn keep_pr_needs(
         &self,
         needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
