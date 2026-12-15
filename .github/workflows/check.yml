@@ -209,10 +209,9 @@ jobs:
         run: |
           python3 -m pip install -r tools/e14/requirements.txt
           setsid python3 tools/e14/observe.py memory --output "$RUNNER_TEMP/e14-memory.jsonl" >"$RUNNER_TEMP/e14-memory.log" 2>&1 </dev/null &
+      # The lane builds the gpu-terminal crates' test binaries, which link the pinned libghostty-vt (`ghostty-vt`).
       - uses: ./.github/actions/setup
-        with:
-          machete: 'false'
-          experiment-cache: ${{ env.CI3781_CACHE }}
+        with: { machete: 'false', experiment-cache: ${{ env.CI3781_CACHE }}, ghostty-vt: 'true' }
       # CI7297a: the apt install of strace, iproute2 and util-linux starts after setup's `Wait for Tauri packages` has released apt's locks (one apt process at a time) and a later step joins it.
       - name: Start E12 network observer dependencies
         run: |
@@ -351,13 +350,9 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 2
+      # Builds every test target under --workspace, so the gpu-terminal crates' test binaries link the pinned libghostty-vt (`ghostty-vt`).
       - uses: ./.github/actions/setup
-        with:
-          machete: 'false'
-          nextest: 'false'
-          save-cache: 'true'
-          experiment-cache: ${{ env.CI3781_CACHE }}
-          node: 'false'
+        with: { machete: 'false', nextest: 'false', save-cache: 'true', experiment-cache: ${{ env.CI3781_CACHE }}, node: 'false', ghostty-vt: 'true' }
       - run: python3 loop/app-data.py cargo test --locked --workspace --no-run
       - run: just contracts
       - run: cargo clippy --all-targets -- -D warnings
