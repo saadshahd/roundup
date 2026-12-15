@@ -3,6 +3,7 @@
 //! vendor merges over the user's config instead of replacing it, among them `instructions`, which
 //! names the Brief's file (no Effort or permission mode seam exists, P4).
 
+use super::user_moo;
 use crate::Role;
 use crate::brief;
 use crate::id::AgentId;
@@ -132,8 +133,13 @@ pub(super) fn launch_with(
     let moo_path = moo
         .to_str()
         .ok_or_else(|| RpcError::internal("moo plugin folder path is not UTF-8"))?;
+    let bundle_moo = !user_moo::is_user_managed(&var, &cwd);
+    let mut plugins = vec![dir_path];
+    if bundle_moo {
+        plugins.push(moo_path);
+    }
     let mut config = serde_json::Map::new();
-    config.insert("plugin".into(), json!([dir_path, moo_path]));
+    config.insert("plugin".into(), json!(plugins));
     config.insert("theme".into(), json!("system"));
     let brief_path = dir.join(BRIEF);
     config.insert(
@@ -164,12 +170,16 @@ pub(super) fn launch_with(
     replace_text(&dir.join("index.js"), &plugin).map_err(RpcError::internal)?;
     // moo's plugin reads every plugin folder and `package.json` beside `opencode/`; it has no
     // dependency to install.
-    let names: Vec<&str> = PLUGINS
-        .iter()
-        .map(|(name, _)| *name)
-        .chain(["opencode", "package.json"])
-        .collect();
-    materialize_selected(&moo, MANIFEST, &names).map_err(RpcError::internal)?;
+    if bundle_moo {
+        let names: Vec<&str> = PLUGINS
+            .iter()
+            .map(|(name, _)| *name)
+            .chain(["opencode", "package.json"])
+            .collect();
+        materialize_selected(&moo, MANIFEST, &names).map_err(RpcError::internal)?;
+    } else {
+        discard_dir(&moo).map_err(RpcError::internal)?;
+    }
     replace_text(&brief_path, &brief::text(request.role, request.mcp))
         .map_err(RpcError::internal)?;
     let mut argv = vec![
