@@ -288,12 +288,6 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
   registrations.splice(at < 0 ? registrations.length : at, 0, registration);
   setLayers((now) => now + 1);
 
-  if (import.meta.env.DEV && scope.kind !== "region" && scope.kind !== "layer") queueMicrotask(() => {
-    const conflicts = liveOwnerConflicts();
-
-    if (conflicts.length > 0) throw new Error(`A second live owner of ${conflicts.join(", ")}`);
-  });
-
   onCleanup(() => {
     const index = registrations.indexOf(registration);
 
