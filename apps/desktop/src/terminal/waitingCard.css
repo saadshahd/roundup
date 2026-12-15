@@ -36,15 +36,16 @@
 }
 
 .waiting-card-tag {
-  padding: 1px var(--space-2);
+  padding-block: 0;
+  padding-inline: var(--space-2);
   border-radius: var(--radius-chip);
-  background: color-mix(in srgb, var(--grey) 18%, transparent);
+  background: var(--tag-wash);
   font-size: var(--text-small);
   font-weight: 600;
 }
 
 .waiting-card-tag[data-weight="quick"] {
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  background: var(--tag-wash-quick);
 }
 
 .waiting-card-age {

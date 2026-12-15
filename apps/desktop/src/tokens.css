@@ -219,6 +219,8 @@
   --weight-terminal: 400;
   --inset-box: color-mix(in srgb, var(--text) 5%, var(--ground));
   --row-open-wash: color-mix(in srgb, var(--accent) 16%, var(--sunken));
+  --tag-wash: color-mix(in srgb, var(--grey) 18%, transparent);
+  --tag-wash-quick: color-mix(in srgb, var(--accent) 16%, transparent);
   --text-caption: calc(11px * var(--interface-scale));
   --text-chart-count: calc(10px * var(--interface-scale));
   --text-small: calc(12px * var(--interface-scale));
