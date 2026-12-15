@@ -635,7 +635,7 @@ async fn pa10_the_note_names_the_cleared_pads_and_the_next_note_has_no_line_when
     run.agent("one").await;
     run.settle().await;
     let first = run.settled_body(0).await;
-    assert!(first.contains("Cleared 2 Pads: "), "{first}");
+    assert!(first.contains("Cleared 2 Pads in project "), "{first}");
     assert!(first.contains("alpha") && first.contains("beta"), "{first}");
     assert!(
         first.contains(
