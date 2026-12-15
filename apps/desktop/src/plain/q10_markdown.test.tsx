@@ -59,4 +59,12 @@ describe("Q10 the App renders the Markdown an Agent writes", () => {
     const html = render(() => <Markdown body={BODY} />).container.querySelector(".markdown")!.innerHTML;
     expect(html).toBe(renderMarkdown(BODY).replace(/&quot;/g, '"'));
   });
+
+  it("u365d_markdown_keeps_roundup_links", () => {
+    const url = "roundup://pad/plan?project=project-0000000000000000";
+    const { container } = render(() => <Markdown body={`see [the plan](${url})`} />);
+    const link = container.querySelector<HTMLAnchorElement>("a[href]");
+
+    expect(link?.getAttribute("href")).toBe(url);
+  });
 });
