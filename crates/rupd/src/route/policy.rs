@@ -221,6 +221,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("board.presence", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("board.read", Policy { gate: Gate::Workstream, serial: Serial::Yes, ..PLAIN }),
     ("board.readLibrary", Policy { gate: Gate::UserOnly, ..PLAIN }),
+    ("board.readPresence", Policy { gate: Gate::Workstream, ..PLAIN }),
     ("board.saveLibrary", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("config.read", Policy { actor: Actor::Caller, ..PLAIN }),
     ("daemon.busy", PLAIN),

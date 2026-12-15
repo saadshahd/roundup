@@ -56,7 +56,7 @@ pub use agy::decision as agy_decision;
 pub use hooks::cut_payload;
 mod id;
 mod launch_files;
-#[cfg(not(any(test, feature = "test-support")))]
+#[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
 mod model_listing;
 mod models;
 pub(crate) mod opencode;
