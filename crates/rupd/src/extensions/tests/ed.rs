@@ -35,6 +35,33 @@ fn dec(root: &Path) {
     std::fs::write(dir.join("index.mjs"), DEC).unwrap();
 }
 
+const REACH: &str = r#"
+import { appendFileSync } from "node:fs";
+export function register(on) {
+  on("decide", async ($) => {
+    for (const reach of [
+      () => $.agents.setAlertLevel({ id: "1", level: "all" }),
+      () => $.bus.publish({ topic: "alert.finished" }),
+      () => $.ui.toast({ text: "done" }),
+    ]) {
+      try { await reach(); } catch (error) { appendFileSync(new URL("refused.log", import.meta.url), error.message + "\n"); }
+    }
+    return [{ kind: "yesNo", id: "asks", yes: 0.9, confidence: 0.95 }];
+  });
+}
+"#;
+
+fn reach(root: &Path) {
+    dec(root);
+    let dir = extensions(root).join("dec");
+    let mut manifest: Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join("rup-extension.json")).unwrap())
+            .unwrap();
+    manifest["permissions"] = json!(["agents", "bus", "ui"]);
+    std::fs::write(dir.join("rup-extension.json"), manifest.to_string()).unwrap();
+    std::fs::write(dir.join("index.mjs"), REACH).unwrap();
+}
+
 fn frames(fx: &Fx) -> Vec<Value> {
     std::fs::read_to_string(extensions(fx.root.path()).join("dec/frames.log"))
         .unwrap_or_default()
@@ -169,4 +196,15 @@ async fn ed10_no_other_point_asks_a_provider() {
         assert!(ask(&fx, point, "x").await.is_err());
     }
     assert!(frames(&fx).is_empty());
+}
+
+#[tokio::test]
+async fn ed8_the_mc45_and_mc46_refusals_hold_for_a_decide_extension() {
+    let fx = with(reach).await;
+    running(&fx).await;
+    live(&fx).await;
+    ask(&fx, Point::StopJudge, "go").await.unwrap();
+    let refused =
+        std::fs::read_to_string(extensions(fx.root.path()).join("dec/refused.log")).unwrap();
+    assert_eq!(refused.matches("not customisable").count(), 3, "{refused}");
 }
