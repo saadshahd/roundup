@@ -130,7 +130,11 @@ pub(super) fn launch_with(
         .rup
         .to_str()
         .ok_or_else(|| RpcError::internal("rup path is not UTF-8"))?;
-    let plugin = plugin_script(rup, id, request.attempt)?;
+    let pin = request
+        .model
+        .filter(|_| request.resume.is_none())
+        .and_then(|model| model.split_once('/'));
+    let plugin = plugin_script(rup, id, request.attempt, pin)?;
     let dir_path = dir
         .to_str()
         .ok_or_else(|| RpcError::internal("plugin folder path is not UTF-8"))?;
@@ -275,10 +279,30 @@ fn major_version(program: &Path) -> Option<u32> {
 /// each writing or shell call's paths to `rup signal`; it swallows errors. 1.x runs the named
 /// export's `chat.message` hook; 2.x ignores V1 plugins and runs the default export's `prompt`
 /// hook, which may repeat a prompt, so the plugin sends each text once.
-fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcError> {
+fn plugin_script(
+    rup: &str,
+    id: AgentId,
+    attempt: &str,
+    pin: Option<(&str, &str)>,
+) -> Result<String, RpcError> {
     let rup = serde_json::to_string(rup).map_err(RpcError::internal)?;
     let id = serde_json::to_string(&id.to_string()).map_err(RpcError::internal)?;
     let attempt = serde_json::to_string(attempt).map_err(RpcError::internal)?;
+    let pin = match pin {
+        Some((provider, model)) => {
+            let provider = serde_json::to_string(provider).map_err(RpcError::internal)?;
+            let model = serde_json::to_string(model).map_err(RpcError::internal)?;
+            format!(
+                "\x20   let pinned = false;\n\
+                 \x20   ctx.session.hook(\"experimental.model.resolve\", (event) => {{\n\
+                 \x20     if (pinned) return;\n\
+                 \x20     pinned = true;\n\
+                 \x20     event.model = {{ providerID: {provider}, id: {model}, modelID: {model} }};\n\
+                 \x20   }});\n"
+            )
+        }
+        None => String::new(),
+    };
     Ok(format!(
         "import {{ spawnSync }} from \"node:child_process\";\n\
          \n\
@@ -315,6 +339,7 @@ fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcErr
          export default {{\n\
          \x20 id: \"roundup\",\n\
          \x20 setup(ctx) {{\n\
+         {pin}\
          \x20   ctx.session.hook(\"prompt\", (event) => {{\n\
          \x20     const text = event?.prompt?.text;\n\
          \x20     if (!text || text === last) return;\n\
