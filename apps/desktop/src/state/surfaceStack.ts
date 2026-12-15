@@ -5,7 +5,7 @@ export type SurfaceId = "centre" | "board" | "pad" | "drawer";
 
 export const STACK_BASE = 3;
 
-const [order, setOrder] = createSignal<readonly SurfaceId[]>([]);
+const [order, setOrder] = createSignal<readonly SurfaceId[]>([], { ownedWrite: true });
 
 export const activateSurface = (id: SurfaceId) => setOrder(list => list.at(-1) === id ? list : [...list.filter(each => each !== id), id]);
 
