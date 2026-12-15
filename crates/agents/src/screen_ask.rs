@@ -30,7 +30,12 @@ pub(crate) fn tail(lines: &[String]) -> String {
         .map(|line| line.trim_end())
         .filter(|line| !line.trim().is_empty())
         .collect();
-    let text = kept[kept.len().saturating_sub(LINES)..].join("\n");
+    let text = kept
+        .iter()
+        .skip(kept.len().saturating_sub(LINES))
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n");
     let mut from = text.len().saturating_sub(BYTES);
     while !text.is_char_boundary(from) {
         from += 1;

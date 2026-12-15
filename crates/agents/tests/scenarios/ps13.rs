@@ -122,10 +122,14 @@ async fn rig_of(toggles: Toggles, answer: Result<Value, String>, two: bool) -> R
     }
 }
 
+async fn real_pause(ms: u64) {
+    std::thread::sleep(Duration::from_millis(ms));
+    tokio::task::yield_now().await;
+}
+
 async fn settle() {
     for _ in 0..30 {
-        std::thread::sleep(Duration::from_millis(2));
-        tokio::task::yield_now().await;
+        real_pause(2).await;
     }
 }
 
@@ -153,8 +157,7 @@ impl Rig {
             if lines.iter().any(|line| line.contains(text)) {
                 return;
             }
-            std::thread::sleep(Duration::from_millis(10));
-            tokio::task::yield_now().await;
+            real_pause(10).await;
         }
         panic!("{text} never reached the screen");
     }
