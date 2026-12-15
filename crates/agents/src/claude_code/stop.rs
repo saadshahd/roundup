@@ -1,6 +1,6 @@
 //! A7180b: the one model call that reads the last message of a Stop the rules could not.
 
-use crate::stop_judge::{MODEL_BOUND, StopModel, model_input};
+use crate::stop_judge::{MODEL_BOUND, StopModel, Verdict, model_input, rules};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::json;
@@ -39,6 +39,12 @@ impl Call {
 #[async_trait]
 impl StopModel for Call {
     async fn question(&self, text: &str) -> Result<Option<String>, String> {
+        let verdict = rules(text);
+        match &verdict {
+            Verdict::Asks(question) => return Ok(Some(question.clone())),
+            Verdict::Reports => return Ok(None),
+            Verdict::Unclear => {}
+        }
         let answer = self
             .decider
             .run::<Answer>(
@@ -46,6 +52,7 @@ impl StopModel for Call {
                 &self.launcher,
                 None,
                 super::decide::Ask {
+                    rules: Some(format!("{verdict:?}")),
                     system: SYSTEM,
                     schema: &schema(),
                     input: model_input(text).as_bytes(),

@@ -10,6 +10,7 @@ use super::Launcher;
 const LOG_LINES: usize = 200;
 
 pub(super) struct Ask<'a> {
+    pub rules: Option<String>,
     pub system: &'a str,
     pub schema: &'a str,
     pub input: &'a [u8],
@@ -103,6 +104,7 @@ impl Decider {
         ask: Ask<'_>,
     ) -> Result<T, String> {
         let Ask {
+            rules,
             system,
             schema,
             input,
@@ -125,25 +127,36 @@ impl Decider {
         if !on && !shadow {
             return typed(built_in().await?);
         }
-        let answer = provider.answer(point, system, schema, input, bound).await;
+        let answer =
+            tokio::time::timeout(bound, provider.answer(point, system, schema, input, bound))
+                .await
+                .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())));
         if on {
-            if let Some(value) = answer
-                .ok()
-                .and_then(|value| serde_json::from_value::<T>(value).ok())
-            {
-                return Ok(value);
-            }
-            return typed(built_in().await?);
+            return confident(answer?).and_then(typed);
         }
-        let rules = built_in().await;
+        let built_in = built_in().await;
         if let Some(log) = &self.log {
-            let rules_text = rules
-                .as_ref()
-                .map_or_else(|e| format!("error: {e}"), |v| v.to_string());
+            let verdict = rules.unwrap_or_else(|| {
+                built_in
+                    .as_ref()
+                    .map_or_else(|e| format!("error: {e}"), |v| v.to_string())
+            });
             let provider_text = answer.map_or_else(|e| format!("error: {e}"), |v| v.to_string());
-            append(log, point, &rules_text, &provider_text);
+            append(log, point, &verdict, &provider_text);
         }
-        typed(rules?)
+        typed(built_in?)
+    }
+}
+
+fn confident(mut answer: serde_json::Value) -> Result<serde_json::Value, String> {
+    let confidence = answer
+        .as_object_mut()
+        .and_then(|object| object.remove("confidence"))
+        .and_then(|value| value.as_f64());
+    match confidence {
+        Some(c) if c >= 0.8 || c <= 0.2 => Ok(answer),
+        Some(c) => Err(format!("confidence {c} is between 0.2 and 0.8")),
+        None => Err("answer holds no confidence".into()),
     }
 }
 
@@ -192,7 +205,7 @@ mod tests {
             _: Duration,
         ) -> Result<serde_json::Value, String> {
             self.0.fetch_add(1, Ordering::SeqCst);
-            Ok(serde_json::json!({"text": "provider"}))
+            Ok(serde_json::json!({"text": "provider", "confidence": 0.9}))
         }
     }
 
@@ -219,6 +232,7 @@ mod tests {
                 &launcher(dir),
                 None,
                 Ask {
+                    rules: None,
                     system: "s",
                     schema: "{}",
                     input: b"in",
@@ -303,11 +317,11 @@ mod tests {
             _: Duration,
         ) -> Result<serde_json::Value, String> {
             Ok(match point {
-                Point::StopJudge => serde_json::json!({"question": "which?"}),
+                Point::StopJudge => serde_json::json!({"question": "which?", "confidence": 0.9}),
                 Point::Placement => {
-                    serde_json::json!({"parts": [{"kind": "new", "title": "T", "text": "x", "project": "p"}]})
+                    serde_json::json!({"parts": [{"kind": "new", "title": "T", "text": "x", "project": "p"}], "confidence": 0.9})
                 }
-                Point::StartScreen => serde_json::json!({"text": "next"}),
+                Point::StartScreen => serde_json::json!({"text": "next", "confidence": 0.9}),
             })
         }
     }
@@ -327,7 +341,13 @@ mod tests {
             Decider::default().with_provider(Arc::new(Parts), on, dir.path().join("decide.log"));
         let launcher = launcher(dir.path());
         let stop = launcher.stop_judge().with_decider(decider.clone());
-        assert_eq!(stop.question("m").await.unwrap().as_deref(), Some("which?"));
+        assert_eq!(
+            stop.question("Let me know if anything else breaks.")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("which?")
+        );
         let guess = launcher.guess().with_decider(decider.clone());
         let request = GuessRequest::new(vec![], vec![]);
         assert_eq!(guess.call(&request).await.unwrap(), "next");
@@ -339,22 +359,108 @@ mod tests {
         assert_eq!(parts.len(), 1);
     }
 
-    #[test]
-    fn ed5_a_settled_case_asks_no_provider() {
-        use crate::stop_judge::{Verdict, rules};
-        assert!(matches!(rules("Done. All tests pass."), Verdict::Reports));
-        assert!(matches!(
-            rules("Which database should I use?"),
-            Verdict::Asks(_)
-        ));
+    struct Scripted(Result<serde_json::Value, String>, AtomicUsize);
+
+    #[async_trait::async_trait]
+    impl Provider for Scripted {
+        async fn answer(
+            &self,
+            _: Point,
+            _: &str,
+            _: &str,
+            _: &[u8],
+            _: Duration,
+        ) -> Result<serde_json::Value, String> {
+            self.1.fetch_add(1, Ordering::SeqCst);
+            self.0.clone()
+        }
+    }
+
+    async fn scripted(
+        answer: Result<serde_json::Value, String>,
+    ) -> (Result<String, String>, usize) {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Scripted(answer, AtomicUsize::new(0)));
+        let toggles = Toggles {
+            stop_judge: true,
+            ..Toggles::default()
+        };
+        let decider =
+            Decider::default().with_provider(fake.clone(), toggles, dir.path().join("decide.log"));
+        let got = decider
+            .run::<Answer>(
+                Some(Point::StopJudge),
+                &launcher(dir.path()),
+                None,
+                Ask {
+                    rules: None,
+                    system: "s",
+                    schema: "{}",
+                    input: b"in",
+                    bound: Duration::from_secs(10),
+                },
+            )
+            .await
+            .map(|a| a.text);
+        (got, fake.1.load(Ordering::SeqCst))
+    }
+
+    #[tokio::test]
+    async fn ed5_a_settled_case_asks_no_provider() {
+        use crate::stop_judge::StopModel;
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        let toggles = Toggles {
+            stop_judge: true,
+            ..Toggles::default()
+        };
+        let stop = launcher(dir.path())
+            .stop_judge()
+            .with_decider(with(&fake, toggles, dir.path()));
+        assert_eq!(stop.question("Done. All tests pass.").await.unwrap(), None);
+        assert!(
+            stop.question("Which database should I use?")
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(fake.0.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn ed5_a_confident_answer_is_acted_on_by_the_daemon() {
+        for confidence in [0.8, 0.95, 0.2, 0.0] {
+            let (got, _) = scripted(Ok(
+                serde_json::json!({"text": "p", "confidence": confidence}),
+            ))
+            .await;
+            assert_eq!(got.unwrap(), "p", "{confidence}");
+        }
+    }
+
+    #[tokio::test]
+    async fn ed5_a_middle_band_answer_keeps_the_rules_verdict() {
+        let (got, calls) = scripted(Ok(serde_json::json!({"text": "p", "confidence": 0.5}))).await;
+        assert!(got.is_err());
+        assert_eq!(calls, 1);
+    }
+
+    #[tokio::test]
+    async fn ed5_an_error_or_a_timeout_keeps_the_rules_verdict() {
+        let (got, calls) = scripted(Err("down".into())).await;
+        assert_eq!(got.unwrap_err(), "down");
+        assert_eq!(calls, 1);
     }
 
     #[tokio::test]
     async fn ed9_no_decide_extension_leaves_no_trace() {
         let dir = tempfile::tempdir().unwrap();
-        let launcher = launcher(dir.path());
-        let stop = launcher.stop_judge();
-        let _ = crate::stop_judge::StopModel::question(&stop, "m").await;
-        assert!(!dir.path().join("decide.log").exists());
+        let decider = Decider::default();
+        assert_eq!(ask(&decider, dir.path()).await, "haiku");
+        assert!(
+            std::fs::read_dir(dir.path())
+                .unwrap()
+                .all(|e| e.unwrap().file_name() != "decide.log")
+        );
     }
 }

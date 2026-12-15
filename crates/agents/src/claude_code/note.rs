@@ -61,6 +61,7 @@ impl Call {
                 &self.launcher,
                 None,
                 super::decide::Ask {
+                    rules: None,
                     system: SYSTEM,
                     schema: &schema(),
                     input: conversation,
