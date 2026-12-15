@@ -17,6 +17,8 @@ use crate::EngineError;
 use crate::backend::GhosttyBackend;
 use crate::events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
 use crate::frame_bridge::FrameBridge;
+use crate::turns_ux::view::{StickyTurnHeader, TurnMinimap};
+use crate::turns_ux::SemanticTurn;
 
 /// Default crisp framing padding in CSS pixels (`left`, `top`) so row 0 never clips y=0
 /// and column 0 sits cleanly clear of the left turn gutter.
@@ -412,6 +414,52 @@ impl GpuTerminalSession {
         self.backend.turns()
     }
 
+    /// Rich reflow-safe snapshots of all tracked semantic turns.
+    #[must_use]
+    pub fn semantic_turns(&self) -> Vec<SemanticTurn> {
+        self.backend.semantic_turns()
+    }
+
+    /// Toggle folded state for turn `turn_index`, returning its new folded state.
+    pub fn toggle_turn_fold(&mut self, turn_index: usize) -> bool {
+        self.backend.toggle_turn_fold(turn_index)
+    }
+
+    /// Explicitly set the folded state for turn `turn_index`.
+    pub fn set_turn_folded(&mut self, turn_index: usize, folded: bool) {
+        self.backend.set_turn_folded(turn_index, folded);
+    }
+
+    /// Return sorted indices of all currently folded turns.
+    #[must_use]
+    pub fn folded_turns(&self) -> Vec<usize> {
+        self.backend.folded_turns()
+    }
+
+    /// Return a sticky prompt header when viewport row 0 is scrolled inside a long turn.
+    #[must_use]
+    pub fn sticky_turn_header(&self) -> Option<StickyTurnHeader> {
+        self.backend.sticky_turn_header()
+    }
+
+    /// Extract exact unwrapped logical output text for turn `turn_index` between `C` and `D`
+    /// (or live cursor if still running).
+    #[must_use]
+    pub fn copy_turn_output(&self, turn_index: usize) -> Option<String> {
+        self.backend.copy_turn_output(turn_index)
+    }
+
+    /// Return proportional turn minimap geometry and live viewport thumb ratios.
+    #[must_use]
+    pub fn turn_minimap(&self) -> TurnMinimap {
+        self.backend.turn_minimap()
+    }
+
+    /// Scroll the viewport directly to turn `turn_index`'s live `TrackedGridRef` row.
+    pub fn jump_to_turn(&mut self, turn_index: usize) -> bool {
+        self.backend.jump_to_turn(turn_index)
+    }
+
     /// Select Turn `index` (optionally extending from anchor turn).
     pub fn select_turn(&mut self, index: usize, extend: bool) -> Option<SelectRange> {
         self.backend.select_turn(index, extend)
@@ -524,6 +572,12 @@ impl GpuTerminalSession {
         let stats = self.renderer.last_frame_stats();
         let events = self.collect_frame_events();
         Ok((rgba, stats, events))
+    }
+
+    /// Borrow the most recently synced `FrameSnapshot`.
+    #[must_use]
+    pub fn last_frame_snapshot(&self) -> &gpu_renderer::FrameSnapshot {
+        self.bridge.snapshot()
     }
 
     /// Current row grid descriptor (`U7211a`).

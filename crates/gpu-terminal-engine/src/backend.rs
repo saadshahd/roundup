@@ -5,37 +5,42 @@ use std::sync::{Arc, Mutex};
 
 use ghostty_vt::{
     EXTRA_CURSOR, EXTRA_HYPERLINK, EXTRA_MODES, EXTRA_PWD, EXTRA_STYLE, Format, Formatter, Key,
-    KeyAction, KeyEncoder, KeyEvent, Mode, Mods, MouseAction, MouseButton, MouseEncoder,
-    MouseEvent, Paste, PasteSource, PointCoord, PointTag, ScrollViewport, Search,
-    SemanticPromptEvent, SemanticPromptKind, Terminal, UnknownKind, UnknownSequence, Wide,
+    KeyAction, KeyEncoder, KeyEvent, Mode, Mods, MouseAction, MouseButton, MouseEncoder, MouseEvent,
+    Paste, PasteSource, PointCoord, PointTag, ScrollViewport, Search, SemanticPromptEvent, Terminal,
+    UnknownKind, UnknownSequence, Wide,
 };
 use gpu_renderer::FontConfig;
 use gpu_terminal_host::contract::{
     PlayLineMatch, PrintedLink, Screen, ScrollPlace, ScrollRange, SerializedScreen, Size,
-    TerminalBackend, TerminalEvent, ThemePalette, TurnRow,
+    TerminalBackend, TerminalEvent, ThemePalette,
 };
 use gpu_terminal_host::links::{self, BundledSuffixes, GridCell, GridRow, SuffixSource};
 use gpu_terminal_host::mac_keys::{self, KeyEvent as MacKeyEvent};
 use gpu_terminal_host::pictures::Pictures;
 use gpu_terminal_host::play_lines;
 use gpu_terminal_host::scroll_anchor;
-use gpu_terminal_host::turns::{SelectRange, Turns};
+use gpu_terminal_host::turns::SelectRange;
 
 use crate::EngineError;
-use crate::events::{
-    ClipboardReadProvider, ClipboardWriteEvent, EffectsBuffer, ProgramStatusEvent,
-    TerminalEngineEvent, build_effects,
-};
+use crate::effects::{build_effects, ClipboardReadProvider, EffectsBuffer};
+use crate::events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
 use crate::frame_bridge::default_theme_palette;
-use crate::replies::{
+use crate::osc::{
     contains_osc_introducer, extract_fallback_osc_7501, normalize_shorthand_osc_7503,
     parse_osc_7501_fallback, should_forward_pty_reply,
 };
-use crate::screen::TerminalScreenView;
+use crate::screen_view::TerminalScreenView;
 use crate::theme::{apply_terminal_theme, color_scheme_for_bg};
+use crate::turns_ux::projection::resolve_visual_viewport_top;
+use crate::turns_ux::SemanticTurnTracker;
+
+mod turns;
 
 const UNKNOWN_SEQ_MAX_BYTES: usize = 64 * 1024;
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
+/// Cap scrollback byte budget alongside `DEFAULT_SCROLLBACK_LINES` so libghostty-vt's
+/// 10 KiB default does not evict turns after ~500 rows while keeping 10x RSS well below 100 MiB.
+const DEFAULT_SCROLLBACK_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 struct SearchCursor {
     query: String,
@@ -46,7 +51,8 @@ struct SearchCursor {
 pub struct GhosttyBackend {
     terminal: Terminal,
     effects_bus: Arc<Mutex<EffectsBuffer>>,
-    turns: Turns,
+    turns: SemanticTurnTracker,
+    folded_scroll_offset: Option<usize>,
     pictures: Pictures,
     key_encoder: KeyEncoder,
     mouse_encoder: MouseEncoder,
@@ -84,6 +90,9 @@ impl GhosttyBackend {
         scrollback_lines: Option<usize>,
     ) -> Result<Self, EngineError> {
         let mut terminal = Terminal::new(cols.max(2), rows.max(1), scrollback_lines)?;
+        if scrollback_lines.is_none_or(|lines| lines > 0) {
+            terminal.set_scrollback_bytes(DEFAULT_SCROLLBACK_MAX_BYTES)?;
+        }
         // Enable Unicode grapheme clustering so ZWJ emoji and combining marks stay intact.
         let _ = terminal.set_mode(Mode::GraphemeCluster, true);
 
@@ -103,7 +112,8 @@ impl GhosttyBackend {
         Ok(Self {
             terminal,
             effects_bus,
-            turns: Turns::new(),
+            turns: SemanticTurnTracker::new(),
+            folded_scroll_offset: None,
             pictures: Pictures::new(),
             key_encoder,
             mouse_encoder,
@@ -133,6 +143,11 @@ impl GhosttyBackend {
     #[must_use]
     pub fn terminal(&self) -> &Terminal {
         &self.terminal
+    }
+
+    /// Borrow a lightweight read-only `Screen` view over the terminal.
+    pub(crate) fn screen_view(&self) -> TerminalScreenView<'_> {
+        TerminalScreenView::new(&self.terminal)
     }
 
     /// Mutably borrow the underlying `ghostty_vt::Terminal`.
@@ -229,7 +244,8 @@ impl GhosttyBackend {
         let _ = self.terminal.set_selection(None);
         self.terminal.vt_write(b"\x1bc");
         let _ = self.terminal.scroll_viewport(ScrollViewport::Bottom);
-        self.turns = Turns::new();
+        self.turns = SemanticTurnTracker::new();
+        self.folded_scroll_offset = None;
         self.pictures = Pictures::new();
         self.search_cursor = None;
         self.selected_turn_range = None;
@@ -280,37 +296,9 @@ impl GhosttyBackend {
         let r = rows.max(1);
         self.terminal
             .resize(c, r, self.cell_width_px, self.cell_height_px)?;
+        self.turns.prune_evicted();
+        self.clamp_folded_scroll();
         Ok(())
-    }
-
-    /// Return all tracked OSC 133 command turns, oldest first.
-    #[must_use]
-    pub fn turns(&self) -> Vec<TurnRow> {
-        self.turns.rows(self)
-    }
-
-    /// Select Turn `index` (or extend from the anchor turn) and install it as active selection.
-    pub fn select_turn(&mut self, index: usize, extend: bool) -> Option<SelectRange> {
-        let screen_view = TerminalScreenView {
-            terminal: &self.terminal,
-        };
-        let range = self.turns.select_turn(index, extend, &screen_view)?;
-        let cols = self.terminal.cols().unwrap_or(80);
-        let end_x = cols.saturating_sub(1);
-        if let (Ok(start_y), Ok(end_y)) = (
-            u32::try_from(range.first_row),
-            u32::try_from(range.last_row),
-        ) && let Ok(sel) = self.terminal.select_range(
-            PointTag::Screen,
-            PointCoord { x: 0, y: start_y },
-            PointTag::Screen,
-            PointCoord { x: end_x, y: end_y },
-            false,
-        ) {
-            let _ = self.terminal.set_selection(Some(&sel));
-        }
-        self.selected_turn_range = Some(range);
-        Some(range)
     }
 
     /// Find matching printed command lines in the current viewport (U7889a).
@@ -339,6 +327,18 @@ impl GhosttyBackend {
     /// Current virtual scrollbar range in rows.
     #[must_use]
     pub fn scroll_range(&self) -> ScrollRange {
+        if self.turns.has_folded_turns() {
+            let visible_rows = self.rows();
+            let total_rows = self
+                .turns
+                .visual_projection(&self.terminal)
+                .total_visual_rows()
+                .max(visible_rows);
+            return ScrollRange {
+                visible_rows,
+                total_rows,
+            };
+        }
         let sb = self.terminal.scrollbar().unwrap_or(ghostty_vt::Scrollbar {
             total: u64::from(self.terminal.rows().unwrap_or(24)),
             offset: 0,
@@ -602,9 +602,9 @@ impl GhosttyBackend {
         }
 
         for raw_pwd in pwds {
-            self.turns.osc7(&raw_pwd);
-            let decoded =
-                gpu_terminal_host::turns::directory_of(&raw_pwd).unwrap_or_else(|| raw_pwd.clone());
+            self.turns.record_osc7(&raw_pwd);
+            let decoded = gpu_terminal_host::turns::directory_of(&raw_pwd)
+                .unwrap_or_else(|| raw_pwd.clone());
             self.last_pwd = decoded.clone();
             self.push_event(TerminalEngineEvent::Pwd(decoded));
         }
@@ -615,6 +615,7 @@ impl GhosttyBackend {
 
         for status in statuses {
             let ev = ProgramStatusEvent::from(status);
+            self.turns.record_program_status(&ev);
             self.last_status = Some(ev.clone());
             self.push_event(TerminalEngineEvent::ProgramStatus(ev));
         }
@@ -630,24 +631,7 @@ impl GhosttyBackend {
     }
 
     fn apply_semantic_prompt(&mut self, event: SemanticPromptEvent) {
-        let data = match event.kind {
-            SemanticPromptKind::PromptStart => {
-                if event.prompt_kind != ghostty_vt::PromptKind::Primary {
-                    return;
-                }
-                "A".to_owned()
-            }
-            SemanticPromptKind::InputStart => "B".to_owned(),
-            SemanticPromptKind::OutputStart => "C".to_owned(),
-            SemanticPromptKind::CommandEnd => match event.exit_code {
-                Some(code) => format!("D;{code}"),
-                None => "D".to_owned(),
-            },
-        };
-        let screen_view = TerminalScreenView {
-            terminal: &self.terminal,
-        };
-        self.turns.osc133(&data, &screen_view);
+        self.turns.apply_semantic_prompt(&self.terminal, &event);
     }
 
     fn apply_unknown_sequence(&mut self, seq: UnknownSequence) {
@@ -660,6 +644,7 @@ impl GhosttyBackend {
         } else if let Some(body) = text.strip_prefix("7501;")
             && let Some(status) = parse_osc_7501_fallback(body)
         {
+            self.turns.record_program_status(&status);
             self.last_status = Some(status.clone());
             self.push_event(TerminalEngineEvent::ProgramStatus(status));
         }
@@ -704,71 +689,6 @@ impl GhosttyBackend {
         let col_1based = to_col.saturating_add(1);
         seq.push_str(&format!("\x1b[{col_1based}G"));
         self.terminal.vt_write(seq.as_bytes());
-    }
-}
-
-impl Screen for GhosttyBackend {
-    fn line_trimmed(&self, row: usize) -> Option<String> {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .line_trimmed(row)
-    }
-
-    fn line_slice(&self, row: usize, from_col: usize, to_col: Option<usize>) -> Option<String> {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .line_slice(row, from_col, to_col)
-    }
-
-    fn line_full(&self, row: usize) -> Option<String> {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .line_full(row)
-    }
-
-    fn is_wrapped(&self, row: usize) -> bool {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .is_wrapped(row)
-    }
-
-    fn cursor(&self) -> (usize, usize) {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .cursor()
-    }
-
-    fn cols(&self) -> usize {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .cols()
-    }
-
-    fn rows(&self) -> usize {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .rows()
-    }
-
-    fn base_y(&self) -> usize {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .base_y()
-    }
-
-    fn viewport_y(&self) -> usize {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .viewport_y()
     }
 }
 
@@ -823,6 +743,7 @@ impl TerminalBackend for GhosttyBackend {
                             .any(|e| matches!(e, TerminalEngineEvent::ProgramStatus(_)))
                         && let Some(status) = extract_fallback_osc_7501(slice)
                     {
+                        self.turns.record_program_status(&status);
                         self.last_status = Some(status.clone());
                         self.push_event(TerminalEngineEvent::ProgramStatus(status));
                     }
@@ -884,11 +805,37 @@ impl TerminalBackend for GhosttyBackend {
 
     fn scroll(&mut self, delta_lines: i32) {
         let delta = isize::try_from(delta_lines).unwrap_or(0);
-        let _ = self.terminal.scroll_viewport(ScrollViewport::Delta(delta));
+        if self.turns.has_folded_turns() {
+            let projection = self.turns.visual_projection(&self.terminal);
+            let vp_rows = self.rows();
+            let max_vis_top = projection.total_visual_rows().saturating_sub(vp_rows);
+            let cur_vis = resolve_visual_viewport_top(
+                &projection,
+                &self.terminal,
+                vp_rows,
+                self.folded_scroll_offset,
+            );
+            let next_vis = if delta < 0 {
+                cur_vis.saturating_sub(delta.unsigned_abs())
+            } else {
+                cur_vis.saturating_add(delta.unsigned_abs()).min(max_vis_top)
+            };
+            if next_vis >= max_vis_top {
+                self.folded_scroll_offset = None;
+                let _ = self.terminal.scroll_viewport(ScrollViewport::Bottom);
+            } else {
+                self.folded_scroll_offset = Some(next_vis);
+                let phys_row = projection.vis_to_phys(next_vis);
+                let _ = self.terminal.scroll_viewport(ScrollViewport::Row(phys_row));
+            }
+        } else {
+            let _ = self.terminal.scroll_viewport(ScrollViewport::Delta(delta));
+        }
         self.push_event(TerminalEngineEvent::Scroll(self.scroll_range()));
     }
 
     fn scroll_to_bottom(&mut self) {
+        self.folded_scroll_offset = None;
         let _ = self.terminal.scroll_viewport(ScrollViewport::Bottom);
         self.push_event(TerminalEngineEvent::Scroll(self.scroll_range()));
     }

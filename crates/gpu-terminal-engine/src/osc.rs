@@ -1,4 +1,6 @@
-//! PTY reply filtering and OSC 7501/7503 fallback parsing that `ghostty_vt` leaves unhandled.
+//! OSC and PTY-reply parsing helpers: escape-sequence classification for the
+//! VT write path, OSC 7501 fallback parsing, OSC 7503 shorthand
+//! normalization, and percent decoding.
 
 use gpu_terminal_host::daemon_replies::{self, Reply, TerminalQuery};
 
@@ -98,7 +100,9 @@ pub(crate) fn normalize_shorthand_osc_7503(parts: &[&str]) -> Vec<String> {
 pub(crate) fn extract_fallback_osc_7501(slice: &[u8]) -> Option<ProgramStatusEvent> {
     // Locate the trailing `ESC ] 7501;` (or 8-bit `0x9d 7501;`) in `slice`.
     let marker = b"7501;";
-    let pos = slice.windows(marker.len()).rposition(|w| w == marker)?;
+    let pos = slice
+        .windows(marker.len())
+        .rposition(|w| w == marker)?;
     let has_osc_intro = (pos >= 2 && slice.get(pos - 2..pos) == Some(b"\x1b]"))
         || (pos >= 1 && slice.get(pos - 1) == Some(&0x9d));
     if !has_osc_intro {

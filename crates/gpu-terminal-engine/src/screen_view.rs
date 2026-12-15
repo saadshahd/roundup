@@ -1,11 +1,22 @@
-//! Lightweight read-only `Screen` view over `&Terminal` so `Turns` can inspect screen rows
-//! without borrowing all of `GhosttyBackend`.
+//! Lightweight read-only `Screen` view over `&Terminal` so `Turns`, scroll
+//! anchors, and play-line matching can inspect screen rows without borrowing
+//! all of `GhosttyBackend`.
 
 use ghostty_vt::{CursorPos, PointCoord, PointTag, Terminal, Wide};
 use gpu_terminal_host::contract::Screen;
 
+use crate::backend::GhosttyBackend;
+
+/// Lightweight read-only `Screen` view over `&Terminal` so `Turns` can inspect screen rows
+/// without borrowing all of `GhosttyBackend`.
 pub(crate) struct TerminalScreenView<'a> {
-    pub(crate) terminal: &'a Terminal,
+    terminal: &'a Terminal,
+}
+
+impl<'a> TerminalScreenView<'a> {
+    pub(crate) fn new(terminal: &'a Terminal) -> Self {
+        Self { terminal }
+    }
 }
 
 impl Screen for TerminalScreenView<'_> {
@@ -30,7 +41,10 @@ impl Screen for TerminalScreenView<'_> {
             let Ok(x) = u16::try_from(col) else {
                 break;
             };
-            let Ok(cell) = self.terminal.cell_at(PointTag::Screen, PointCoord { x, y }) else {
+            let Ok(cell) = self
+                .terminal
+                .cell_at(PointTag::Screen, PointCoord { x, y })
+            else {
                 out.push(' ');
                 continue;
             };
@@ -70,7 +84,10 @@ impl Screen for TerminalScreenView<'_> {
             let Ok(x) = u16::try_from(col) else {
                 break;
             };
-            let Ok(cell) = self.terminal.cell_at(PointTag::Screen, PointCoord { x, y }) else {
+            let Ok(cell) = self
+                .terminal
+                .cell_at(PointTag::Screen, PointCoord { x, y })
+            else {
                 out.push(' ');
                 continue;
             };
@@ -116,7 +133,10 @@ impl Screen for TerminalScreenView<'_> {
             visible: true,
             at_prompt: false,
         });
-        (base.saturating_add(usize::from(cur.y)), usize::from(cur.x))
+        (
+            base.saturating_add(usize::from(cur.y)),
+            usize::from(cur.x),
+        )
     }
 
     fn cols(&self) -> usize {
@@ -139,3 +159,51 @@ impl Screen for TerminalScreenView<'_> {
             .unwrap_or(0)
     }
 }
+
+impl Screen for GhosttyBackend {
+    fn line_trimmed(&self, row: usize) -> Option<String> {
+        self.screen_view()
+        .line_trimmed(row)
+    }
+
+    fn line_slice(&self, row: usize, from_col: usize, to_col: Option<usize>) -> Option<String> {
+        self.screen_view()
+        .line_slice(row, from_col, to_col)
+    }
+
+    fn line_full(&self, row: usize) -> Option<String> {
+        self.screen_view()
+        .line_full(row)
+    }
+
+    fn is_wrapped(&self, row: usize) -> bool {
+        self.screen_view()
+        .is_wrapped(row)
+    }
+
+    fn cursor(&self) -> (usize, usize) {
+        self.screen_view()
+        .cursor()
+    }
+
+    fn cols(&self) -> usize {
+        self.screen_view()
+        .cols()
+    }
+
+    fn rows(&self) -> usize {
+        self.screen_view()
+        .rows()
+    }
+
+    fn base_y(&self) -> usize {
+        self.screen_view()
+        .base_y()
+    }
+
+    fn viewport_y(&self) -> usize {
+        self.screen_view()
+        .viewport_y()
+    }
+}
+
