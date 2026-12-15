@@ -237,7 +237,6 @@ pub(crate) fn rules(text: &str) -> Verdict {
     }
 }
 
-/// U10290a: a stop that points the user to another Agent's Terminal asks nothing of its own.
 const POINTS_ELSEWHERE: [&str; 4] = ["that", "its", "another", "the child's"];
 
 /// An ask whose question is words; any other is a report.
@@ -580,7 +579,6 @@ mod tests {
         assert!(!log.contains("exit status"), "{log}");
     }
 
-    /// U10290a: a stop pointing to another Agent's Terminal stays idle; a question of its own asks.
     #[test]
     fn u10290a_a_stop_pointing_to_another_terminal_stays_idle() {
         assert_eq!(
