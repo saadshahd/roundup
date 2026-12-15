@@ -231,6 +231,14 @@ class Publish(unittest.TestCase):
             if name != "publish":
                 self.assertNotIn("gh release", body, name)
 
+    def test_df7078i_only_bundle_attests(self):
+        for permission in ["id-token: write", "attestations: write"]:
+            self.assertEqual(re.findall(permission, WORKFLOW.read_text()), [permission])
+            self.assertIn(permission, jobs()["bundle"])
+        for name, body in jobs().items():
+            if name != "bundle":
+                self.assertNotIn("attest", body, name)
+
 
     def test_df7078a_bundle_and_publish_survive_a_skipped_first(self):
         # `first` is skipped on a push; only a status function lets a descendant run (df7078a/b).

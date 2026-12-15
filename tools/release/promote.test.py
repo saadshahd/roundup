@@ -1,6 +1,7 @@
 """DF7078b, d-f: feed.py and promote.py run against a fake `gh` on PATH; no network, no real gh."""
 
 import base64
+import hashlib
 import io
 import tarfile
 import json
@@ -162,6 +163,9 @@ class DevFeed(Harness):
             entry["url"], f"https://github.com/o/r/releases/download/dev/{name}"
         )
         self.assertEqual(entry["signature"], "SIGTEXT")
+        self.assertEqual(
+            entry["sha256"], hashlib.sha256(b"new").hexdigest(), "the feed pins the bundle's sha256"
+        )
         self.assertEqual(
             sorted(self.load()["releases"]["dev"]), sorted([name, "latest.json"])
         )
