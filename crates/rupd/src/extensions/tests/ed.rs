@@ -127,14 +127,12 @@ async fn ed4_an_unasked_duplicate_or_mistyped_answer_is_ignored_once() {
     running(&fx).await;
     live(&fx).await;
     fx.problems();
+    let started = std::time::Instant::now();
     let answer = ask(&fx, Point::StopJudge, "mistyped").await;
-    assert!(answer.is_err());
-    let typed: Vec<_> = fx
-        .problems()
-        .into_iter()
-        .filter(|(_, cause)| cause.contains("by type"))
-        .collect();
-    assert_eq!(typed.len(), 1, "{typed:?}");
+    assert!(answer.unwrap_err().contains("by type"));
+    assert!(started.elapsed() < Duration::from_secs(2));
+    let problems = fx.problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
 }
 
 #[tokio::test]
@@ -153,10 +151,13 @@ async fn ed6_a_failed_provider_raises_one_problem_and_the_rules_decide() {
 
 #[tokio::test]
 async fn ed8_an_answer_carries_no_kind_weight_order_or_alert() {
-    let fx = with(dec).await;
+    let mut fx = with(dec).await;
     running(&fx).await;
     live(&fx).await;
+    fx.problems();
     assert!(ask(&fx, Point::StopJudge, "weight").await.is_err());
+    let problems = fx.problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
 }
 
 #[tokio::test]

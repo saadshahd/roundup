@@ -261,7 +261,13 @@ impl Child {
             answers.into_iter().map(serde_json::from_value).collect();
         let answers = match parsed {
             Ok(answers) => answers,
-            Err(err) => return Some(format!("decided {id} is not typed answers: {err}")),
+            Err(err) => {
+                let cause = format!("decided {id} is not typed answers: {err}");
+                if let Some(asked) = deciding.remove(id) {
+                    let _ = asked.reply.send(Err(cause));
+                }
+                return None;
+            }
         };
         let fits = answers.len() == asked.questions.len()
             && asked
@@ -269,9 +275,11 @@ impl Child {
                 .iter()
                 .all(|q| answers.iter().any(|a| a.answers(q)));
         if !fits {
-            return Some(format!(
-                "decided {id} does not answer its questions by type"
-            ));
+            let cause = format!("decided {id} does not answer its questions by type");
+            if let Some(asked) = deciding.remove(id) {
+                let _ = asked.reply.send(Err(cause));
+            }
+            return None;
         }
         if let Some(asked) = deciding.remove(id) {
             let _ = asked.reply.send(Ok(answers));
