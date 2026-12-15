@@ -59,6 +59,7 @@ impl Guess for Call {
                     system: SYSTEM,
                     schema: &schema(),
                     input: &input,
+                    provider_input: None,
                     bound: BOUND,
                 },
             )

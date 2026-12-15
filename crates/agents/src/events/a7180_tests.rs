@@ -20,7 +20,11 @@ struct Model {
 
 #[async_trait]
 impl StopModel for Model {
-    async fn question(&self, _text: &str) -> Result<Option<String>, String> {
+    async fn question(
+        &self,
+        _text: &str,
+        _: &crate::stop_judge::StopFacts,
+    ) -> Result<Option<String>, String> {
         let n = self.calls.fetch_add(1, Ordering::SeqCst);
         if n == 0 && self.fail_first.load(Ordering::SeqCst) {
             return Err("first".into());

@@ -70,22 +70,35 @@ pub(crate) enum Verdict {
 #[async_trait]
 pub trait StopModel: Send + Sync {
     /// `None` when `text` asks the user nothing.
-    async fn question(&self, text: &str) -> Result<Option<String>, String>;
+    async fn question(&self, text: &str, facts: &StopFacts) -> Result<Option<String>, String>;
+}
+
+/// A7180f: what the Daemon already holds about a stop, beside its text.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StopFacts {
+    pub hook_event: String,
+    pub tool: Option<String>,
+    pub background: bool,
 }
 
 impl Shared {
     /// A7180b: read a Stop the rules could not, off every lock and within `MODEL_BOUND`. The
     /// Agent shows `idle` meanwhile. An answer that asks comes back as `Observation::Judged`; no
     /// answer, a late one or a failed call leaves it `idle`, and the log says why.
-    pub(super) fn judge_stop(&self, id: &str, attempt: &str, stop: &Arc<(String, i64, String)>) {
+    pub(super) fn judge_stop(
+        &self,
+        id: &str,
+        attempt: &str,
+        stop: &Arc<(String, i64, String, StopFacts)>,
+    ) {
         let Some(shared) = self.me.upgrade() else {
             return;
         };
         let (id, attempt, stop) = (id.to_owned(), attempt.to_owned(), Arc::clone(stop));
         tokio::spawn(async move {
-            let (turn, started, text) = (&stop.0, stop.1, &stop.2);
+            let (turn, started, text, facts) = (&stop.0, stop.1, &stop.2, &stop.3);
             let call = || async {
-                tokio::time::timeout(MODEL_BOUND, shared.events.stop_model.question(text))
+                tokio::time::timeout(MODEL_BOUND, shared.events.stop_model.question(text, facts))
                     .await
                     .unwrap_or_else(|_| {
                         Err(format!("no answer in {} seconds", MODEL_BOUND.as_secs()))
@@ -293,6 +306,28 @@ fn question_line(tail: &str) -> Option<&str> {
         })
 }
 
+/// A7180f: the question sentences of `text`'s closing paragraph, in order, each as a label.
+pub(crate) fn question_sentences(text: &str) -> Vec<String> {
+    let tail = without_inline_code(&closing(model_input(text)));
+    let mut found = Vec::new();
+    let mut current = String::new();
+    for mark in tail.chars() {
+        current.push(mark);
+        if matches!(mark, '?' | '.' | '!' | '\n') {
+            if mark == '?' {
+                found.extend(readable(&current));
+            }
+            current.clear();
+        }
+    }
+    found
+}
+
+/// The last sentence of the closing paragraph of `text`, as a label.
+pub(crate) fn closing_sentence(text: &str) -> Option<String> {
+    readable(&sentence(&without_inline_code(&closing(model_input(text)))))
+}
+
 /// The last sentence of `text`, as a label.
 fn sentence(text: &str) -> String {
     let upto = text.trim_end();
@@ -401,7 +436,7 @@ pub(crate) struct Absent;
 #[cfg(test)]
 #[async_trait]
 impl StopModel for Absent {
-    async fn question(&self, _text: &str) -> Result<Option<String>, String> {
+    async fn question(&self, _text: &str, _: &StopFacts) -> Result<Option<String>, String> {
         Err("no model".into())
     }
 }

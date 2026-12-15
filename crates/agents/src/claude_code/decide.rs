@@ -14,6 +14,7 @@ pub(super) struct Ask<'a> {
     pub system: &'a str,
     pub schema: &'a str,
     pub input: &'a [u8],
+    pub provider_input: Option<&'a [u8]>,
     pub bound: Duration,
 }
 
@@ -138,6 +139,7 @@ impl Decider {
             system,
             schema,
             input,
+            provider_input,
             bound,
         } = ask;
         let built_in = || {
@@ -159,10 +161,18 @@ impl Decider {
         if !on && !shadow {
             return typed(built_in().await?);
         }
-        let answer =
-            tokio::time::timeout(bound, provider.answer(point, system, schema, input, bound))
-                .await
-                .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())));
+        let answer = tokio::time::timeout(
+            bound,
+            provider.answer(
+                point,
+                system,
+                schema,
+                provider_input.unwrap_or(input),
+                bound,
+            ),
+        )
+        .await
+        .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())));
         if on {
             return confident(answer?).and_then(typed);
         }
@@ -268,6 +278,7 @@ mod tests {
                     system: "s",
                     schema: "{}",
                     input: b"in",
+                    provider_input: None,
                     bound: Duration::from_secs(10),
                 },
             )
@@ -361,7 +372,7 @@ mod tests {
     #[tokio::test]
     async fn ed2_every_typed_call_goes_through_the_decider() {
         use crate::placement::{Guess, GuessRequest, Placement, Request};
-        use crate::stop_judge::StopModel;
+        use crate::stop_judge::{StopFacts, StopModel};
         let dir = tempfile::tempdir().unwrap();
         let on = Toggles {
             stop_judge: true,
@@ -374,10 +385,13 @@ mod tests {
         let launcher = launcher(dir.path());
         let stop = launcher.stop_judge().with_decider(decider.clone());
         assert_eq!(
-            stop.question("Let me know if anything else breaks.")
-                .await
-                .unwrap()
-                .as_deref(),
+            stop.question(
+                "Let me know if anything else breaks.",
+                &StopFacts::default()
+            )
+            .await
+            .unwrap()
+            .as_deref(),
             Some("which?")
         );
         let guess = launcher.guess().with_decider(decider.clone());
@@ -429,6 +443,7 @@ mod tests {
                     system: "s",
                     schema: "{}",
                     input: b"in",
+                    provider_input: None,
                     bound: Duration::from_secs(10),
                 },
             )
@@ -439,7 +454,7 @@ mod tests {
 
     #[tokio::test]
     async fn ed5_a_settled_case_asks_no_provider() {
-        use crate::stop_judge::StopModel;
+        use crate::stop_judge::{StopFacts, StopModel};
         let dir = tempfile::tempdir().unwrap();
         let fake = Arc::new(Fake(AtomicUsize::new(0)));
         let toggles = Toggles {
@@ -449,9 +464,14 @@ mod tests {
         let stop = launcher(dir.path())
             .stop_judge()
             .with_decider(with(&fake, toggles, dir.path()));
-        assert_eq!(stop.question("Done. All tests pass.").await.unwrap(), None);
+        assert_eq!(
+            stop.question("Done. All tests pass.", &StopFacts::default())
+                .await
+                .unwrap(),
+            None
+        );
         assert!(
-            stop.question("Which database should I use?")
+            stop.question("Which database should I use?", &StopFacts::default())
                 .await
                 .unwrap()
                 .is_some()

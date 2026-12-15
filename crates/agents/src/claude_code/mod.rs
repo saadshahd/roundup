@@ -181,7 +181,8 @@ pub struct ClaudeCode {
     /// work keeps `working` shows it when the work ends.
     asking: Option<String>,
     /// A7180: the last Stop's turn, start and text while the model reads what the rules could not.
-    unclear: Option<Arc<(String, i64, String)>>,
+    unclear: Option<Arc<(String, i64, String, stop_judge::StopFacts)>>,
+    tool: Option<String>,
     /// HU34: the session's own `/` commands and skills; an Observation, never a fourth seam (P4).
     commands: Arc<Vec<contracts::agent::SessionCommand>>,
     /// HU37: the handshake answered or failed, so an empty list is not asked for again.
@@ -224,6 +225,7 @@ impl ClaudeCode {
             last_compaction: None,
             asking: None,
             unclear: None,
+            tool: None,
             commands: Arc::default(),
             commands_asked: false,
             waiting: None,
@@ -457,6 +459,9 @@ impl ClaudeCode {
             self.awaiting_prompt = false;
         }
         self.background.hook(payload);
+        if event == Some("PreToolUse") {
+            self.tool = payload["tool_name"].as_str().map(Into::into);
+        }
         if let Some(wait) = &self.waiting
             && !wait.ends_with(payload)
         {
@@ -473,6 +478,7 @@ impl ClaudeCode {
             self.final_text = FinalTextKind::Unknown;
             self.asking = None;
             self.unclear = None;
+            self.tool = None;
             self.source.remember_prompt(payload);
         }
         let mut reading = None;
@@ -571,6 +577,11 @@ impl ClaudeCode {
                     turn.clone(),
                     self.turn_started,
                     stop_judge::model_input(text).to_owned(),
+                    stop_judge::StopFacts {
+                        hook_event: event.unwrap_or_default().to_owned(),
+                        tool: self.tool.clone(),
+                        background: self.background.holds(),
+                    },
                 )));
             }
             // A replayed Stop must not move this turn's boundary past a later Message.
