@@ -3,7 +3,7 @@
 //! `Reader` reads; either way a Message delivery, and the exit, stop and failed-save folds.
 
 use contracts::agent::FinalTextKind;
-use contracts::{Kind, Status};
+use contracts::{Kind, Status, WaitingRecord, Weight};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -57,6 +57,26 @@ pub(crate) fn blocked_label(label: String, blocked: Option<terminal::BlockedKind
     .to_owned()
 }
 
+fn permission_record(
+    status: &Status,
+    blocked: Option<terminal::BlockedKind>,
+) -> Option<WaitingRecord> {
+    if status.kind != Kind::NeedsYou || blocked != Some(terminal::BlockedKind::Permission) {
+        return None;
+    }
+    let line = status
+        .label
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty());
+    Some(WaitingRecord {
+        weight: Weight::Quick,
+        ask: line.and_then(crate::stop_judge::readable),
+        keys: Some(vec!["y".to_owned(), "n".to_owned()]),
+        was_doing: None,
+    })
+}
+
 struct Deferred {
     at: i64,
     kind: Kind,
@@ -69,6 +89,8 @@ pub(crate) struct ProgramFold {
     /// Optional filter for Terminal program status alongside hook Signals (AY7, AY12).
     program_reader: Option<ProgramReader>,
     status: Option<Status>,
+    /// WW7: the record of the permission prompt the Program observation being folded reports.
+    record: Option<WaitingRecord>,
     /// Whether this Attempt has reached `Kind::Working` (or was restored after restart).
     worked: bool,
     /// Deferred transition waiting for `Observation::Tick` at `deferred.at`.
@@ -87,6 +109,7 @@ impl ProgramFold {
             reader: None,
             program_reader: None,
             status: None,
+            record: None,
             worked: false,
             deferred: None,
             model_needs: None,
@@ -132,7 +155,11 @@ impl ProgramFold {
             label,
             since,
             finished: finished.to_string(),
-            waiting: None,
+            waiting: if kind == Kind::NeedsYou {
+                self.record.take().map(Box::new)
+            } else {
+                None
+            },
         };
         if self.status.as_ref() == Some(&next) {
             return None;
@@ -193,49 +220,11 @@ impl ProgramFold {
                 self.settle(Kind::Error, label, false)
             }
             Observation::Program { status, blocked } if self.ending == Ending::Running => {
-                if let Some(read) = self.program_reader {
-                    let current = self.status.as_ref().map(|s| s.kind);
-                    match read(current, self.worked, status, blocked) {
-                        ProgramAction::Ignore => {
-                            self.deferred = None;
-                            None
-                        }
-                        ProgramAction::Move(kind, label) => self.settle(kind, label, false),
-                        ProgramAction::Defer {
-                            kind,
-                            label,
-                            defer_ms,
-                        } => {
-                            if kind == Kind::NeedsYou && !crate::stop_judge::readable_label(&label)
-                            {
-                                self.deferred = None;
-                                return None;
-                            }
-                            let now = (self.clock)();
-                            let at = self
-                                .deferred
-                                .as_ref()
-                                .filter(|entry| entry.kind == kind)
-                                .map_or(now + defer_ms, |entry| entry.at);
-                            if now >= at {
-                                self.settle(kind, label, false)
-                            } else {
-                                self.deferred = Some(Deferred { at, kind, label });
-                                None
-                            }
-                        }
-                    }
-                } else if self.reader.is_none() {
-                    let label = if status.kind == Kind::NeedsYou {
-                        blocked_label(status.label, blocked)
-                    } else {
-                        status.label
-                    };
-                    self.settle(status.kind, label, true)
-                } else {
-                    None
-                }
+                let folded = self.fold_program(status, blocked);
+                self.record = None;
+                folded
             }
+            Observation::Program { .. } => None,
             Observation::Tick if self.ending == Ending::Running => {
                 let due = self
                     .deferred
@@ -284,6 +273,55 @@ impl ProgramFold {
                 None
             }
             _ => None,
+        }
+    }
+
+    fn fold_program(
+        &mut self,
+        status: Status,
+        blocked: Option<terminal::BlockedKind>,
+    ) -> Option<Status> {
+        self.record = permission_record(&status, blocked);
+        if let Some(read) = self.program_reader {
+            let current = self.status.as_ref().map(|s| s.kind);
+            match read(current, self.worked, status, blocked) {
+                ProgramAction::Ignore => {
+                    self.deferred = None;
+                    None
+                }
+                ProgramAction::Move(kind, label) => self.settle(kind, label, false),
+                ProgramAction::Defer {
+                    kind,
+                    label,
+                    defer_ms,
+                } => {
+                    if kind == Kind::NeedsYou && !crate::stop_judge::readable_label(&label) {
+                        self.deferred = None;
+                        return None;
+                    }
+                    let now = (self.clock)();
+                    let at = self
+                        .deferred
+                        .as_ref()
+                        .filter(|entry| entry.kind == kind)
+                        .map_or(now + defer_ms, |entry| entry.at);
+                    if now >= at {
+                        self.settle(kind, label, false)
+                    } else {
+                        self.deferred = Some(Deferred { at, kind, label });
+                        None
+                    }
+                }
+            }
+        } else if self.reader.is_none() {
+            let label = if status.kind == Kind::NeedsYou {
+                blocked_label(status.label, blocked)
+            } else {
+                status.label
+            };
+            self.settle(status.kind, label, true)
+        } else {
+            None
         }
     }
 
