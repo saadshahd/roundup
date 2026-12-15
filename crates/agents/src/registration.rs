@@ -170,8 +170,8 @@ impl Shared {
     /// yet known — the one case `finish_resuming` cannot act on by itself — instead of leaving it
     /// parked until the 10 s timeout rolls a resume back that in fact already succeeded.
     pub(super) fn promote_parked_resume_ack(&self, id: &str) {
-        // AY2: an Adapter that fires no start Signal for a resume is acknowledged by its launch.
-        let by_launch = self.acks_resume_at_launch(id);
+        // AY2, OA10: an Adapter that fires no start Signal for a resume is acknowledged by launch.
+        let adapter = self.resume_adapter(id);
         let mut rail = self.rail();
         let mut runs = self.runs();
         let git_forked = self.git.is_brought(id);
@@ -189,7 +189,9 @@ impl Shared {
                 })
                 .and_then(|position| parked.remove(position))
                 .or_else(|| {
-                    by_launch.then(|| (Actor::daemon(), crate::agy::launch_ack(conversation_id)))
+                    adapter
+                        .and_then(|adapter| adapter.launch_ack(conversation_id))
+                        .map(|payload| (Actor::daemon(), payload))
                 }),
             _ => None,
         };
@@ -239,13 +241,12 @@ impl Shared {
         }
     }
 
-    /// AY2: whether `id`'s Adapter fires no start Signal for a resume.
-    fn acks_resume_at_launch(&self, id: &str) -> bool {
+    /// AY2, OA10: `id`'s Adapter, to supply its synthetic resume ack when it fires no start Signal.
+    fn resume_adapter(&self, id: &str) -> Option<crate::models::Adapter> {
         crate::rail::agent_id(id)
             .and_then(|agent| self.rail().node(agent))
             .ok()
             .and_then(|node| crate::models::adapter(node.engine().as_deref()).ok())
-            .is_some_and(crate::models::Adapter::acks_resume_at_launch)
     }
 
     /// AY8: mark a launch-carried opening prompt `submitted` once the Attempt's first receipt
