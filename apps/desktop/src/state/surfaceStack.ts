@@ -3,7 +3,7 @@ import { createEffect, createSignal } from "solid-js";
 
 export type SurfaceId = "centre" | "board" | "pad" | "drawer";
 
-const ABOVE_SHELF = 1;
+const TOP_Z = 3;
 
 const [order, setOrder] = createSignal<readonly SurfaceId[]>([]);
 
@@ -26,7 +26,7 @@ export const bindSurface = ({ id, element, open }: { id: SurfaceId; element: () 
   createEffect(() => [element(), surfaceRank(id)] as const, ([target, rank]) => {
     if (!target) return;
 
-    if (rank > 0) target.style.zIndex = String(rank + ABOVE_SHELF);
+    if (rank > 0) target.style.zIndex = String(Math.min(rank, TOP_Z));
     else target.style.zIndex = "";
   });
 

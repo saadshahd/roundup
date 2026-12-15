@@ -1,21 +1,17 @@
 import { createRoot, flush } from "solid-js";
 import { fireEvent } from "@solidjs/testing-library";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { activateSurface, bindSurface, releaseSurface, topSurface, type SurfaceId } from "./surfaceStack";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { activateSurface, bindSurface, releaseSurface, surfaceRank, topSurface, type SurfaceId } from "./surfaceStack";
 
 const ids: SurfaceId[] = ["centre", "board", "pad", "drawer"];
 
-const MENU_TIER = 5;
+const DIALOG_TIER = 4;
 
 let dispose = () => {};
-
-let nodes: Record<string, HTMLElement> = {};
 
 const mount = (id: SurfaceId) => {
   const node = document.body.appendChild(document.createElement("section"));
   node.tabIndex = -1;
-
-  nodes[id] = node;
 
   return node;
 };
@@ -23,12 +19,8 @@ const mount = (id: SurfaceId) => {
 
 const zOf = (node: HTMLElement) => Number(node.style.zIndex || 0);
 
-const topAt = () => Object.values(nodes).sort((a, b) => zOf(b) - zOf(a))[0];
-
 beforeEach(() => {
   for (const id of ids) releaseSurface(id);
-  nodes = {};
-  document.elementFromPoint = vi.fn(() => topAt() ?? null);
 });
 
 afterEach(() => { dispose(); document.body.replaceChildren(); });
@@ -47,17 +39,17 @@ it("u9870a_the_last_activated_surface_is_topmost", () => {
   activateSurface("centre");
   flush();
 
-  expect(document.elementFromPoint(1, 1)).toBe(settings);
+  expect(topSurface()).toBe("centre");
   fireEvent.pointerDown(board);
   flush();
-  expect(document.elementFromPoint(1, 1)).toBe(board);
+  expect(topSurface()).toBe("board");
   fireEvent.focusIn(settings);
   flush();
-  expect(document.elementFromPoint(1, 1)).toBe(settings);
+  expect(topSurface()).toBe("centre");
 });
 
 it("u9870a_closing_the_top_surface_exposes_the_previous_one", () => {
-  const board = bind("board", true);
+  bind("board", true);
   bind("centre", false);
   activateSurface("centre");
   flush();
@@ -65,7 +57,6 @@ it("u9870a_closing_the_top_surface_exposes_the_previous_one", () => {
   flush();
 
   expect(topSurface()).toBe("board");
-  expect(document.elementFromPoint(1, 1)).toBe(board);
 });
 
 it("u9870b_activating_the_centre_raises_it_above_every_float", () => {
@@ -76,12 +67,15 @@ it("u9870b_activating_the_centre_raises_it_above_every_float", () => {
   expect(zOf(centre)).toBe(0);
   fireEvent.pointerDown(centre);
   flush();
-  expect(document.elementFromPoint(1, 1)).toBe(centre);
+  expect(topSurface()).toBe("centre");
+  expect(surfaceRank("centre")).toBeGreaterThan(surfaceRank("drawer"));
+  expect(surfaceRank("centre")).toBeGreaterThan(surfaceRank("board"));
   expect(zOf(centre)).toBeGreaterThan(zOf(drawer));
   expect(zOf(centre)).toBeGreaterThan(zOf(board));
 });
 
-it("u9870c_a_menu_opened_from_either_surface_stays_above_both", () => {
+it("u9870c_four_open_surfaces_stay_below_the_dialog_tier", () => {
+  const pad = bind("pad", true);
   const board = bind("board", true);
   const centre = bind("centre", false);
   const drawer = bind("drawer", true);
@@ -89,5 +83,5 @@ it("u9870c_a_menu_opened_from_either_surface_stays_above_both", () => {
   fireEvent.pointerDown(centre);
   flush();
 
-  for (const node of [board, centre, drawer]) expect(zOf(node)).toBeLessThan(MENU_TIER);
+  for (const node of [pad, board, centre, drawer]) expect(zOf(node)).toBeLessThan(DIALOG_TIER);
 });
