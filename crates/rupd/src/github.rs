@@ -326,7 +326,9 @@ impl Daemon {
 
     pub(crate) async fn github_pr_ready(&self, conn: &mut Conn, p: Number) -> Result<Pr, RpcError> {
         self.github_caller(conn).await?;
-        self.change_pr(&number(p.number)?, true).await
+        let pr = self.change_pr(&number(p.number)?, true).await?;
+        self.watch_pr(conn, &pr).await;
+        Ok(pr)
     }
 
     pub(crate) async fn github_pr_auto_merge(
@@ -335,7 +337,24 @@ impl Daemon {
         p: Number,
     ) -> Result<Pr, RpcError> {
         self.github_caller(conn).await?;
-        self.change_pr(&number(p.number)?, false).await
+        let pr = self.change_pr(&number(p.number)?, false).await?;
+        self.watch_pr(conn, &pr).await;
+        Ok(pr)
+    }
+
+    async fn watch_pr(&self, conn: &Conn, pr: &Pr) {
+        if conn.actor.kind != ActorKind::Agent || pr.state != State::Open {
+            return;
+        }
+        let door = match self.rail().await {
+            Ok(nodes) => nodes
+                .iter()
+                .find(|node| node.id == conn.actor.id)
+                .and_then(|node| node.parent.clone())
+                .filter(|parent| self.agents.is_door(parent)),
+            Err(_) => None,
+        };
+        self.pr_watches.watching(pr.number, &conn.actor.id, door);
     }
 
     /// HU26: open a PR; `gh` prints its URL, which names the number.
@@ -395,10 +414,9 @@ impl Daemon {
                 ))
             })?
             .to_owned();
-        Ok(PrCreated {
-            pr: self.pr_now(&n).await?,
-            missing_labels,
-        })
+        let pr = self.pr_now(&n).await?;
+        self.watch_pr(conn, &pr).await;
+        Ok(PrCreated { pr, missing_labels })
     }
 
     /// HU26: the rules that apply to `branch`, from one `gh api` read.
@@ -574,6 +592,53 @@ pub(crate) mod tests {
         let lines = argv(&bin);
         assert_eq!(lines.matches("pr ready 7").count(), 1);
         assert_eq!(lines.matches("pr merge 7 --auto --merge").count(), 1);
+    }
+
+    #[tokio::test]
+    async fn a10171a_a_create_ready_or_auto_merge_saves_one_watch() {
+        let bin = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let fake = fake_gh(
+            bin.path(),
+            &format!(
+                "[ \"$2\" = create ] && echo https://github.com/o/r/pull/7; [ \"$2\" = view ] && echo '{PR_JSON}'; exit 0"
+            ),
+        );
+        FAKE.with(|f| *f.borrow_mut() = Some(fake));
+        let daemon = crate::tests::daemon_in(project.path());
+        let door = call(&daemon, "rail.createWorkstream", json!({"name": "Ship"}))
+            .await
+            .unwrap();
+        let door = door["id"].as_str().unwrap().to_owned();
+        let (events, _) = tokio::sync::mpsc::unbounded_channel();
+        let mut conn = Conn {
+            attested: false,
+            settings_granted: false,
+            guest: None,
+            actor: contracts::Actor {
+                kind: ActorKind::Agent,
+                id: door.clone(),
+                parent: None,
+            },
+            peer: None,
+            peer_key: None,
+            events,
+            output: None,
+        };
+        for (method, params) in [
+            (
+                "github.prCreate",
+                json!({"head": "b", "base": "main", "title": "T", "body": "B"}),
+            ),
+            ("github.prReady", json!({"number": 7})),
+            ("github.prAutoMerge", json!({"number": 7})),
+        ] {
+            daemon.route(&mut conn, method, params).await.unwrap();
+        }
+        let watches = daemon.pr_watches.all();
+        assert_eq!(watches.len(), 1);
+        assert_eq!(watches[0].number, 7);
+        assert_eq!(watches[0].owner.as_deref(), Some(door.as_str()));
     }
 
     #[tokio::test]

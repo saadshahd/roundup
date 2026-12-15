@@ -80,6 +80,7 @@ for line in sys.stdin:
         rail_told: Default::default(),
         observers: Default::default(),
         resources: Default::default(),
+        pr_watches: Arc::new(crate::pr_watch::PrWatches::open(std::path::PathBuf::new())),
         made: Arc::new(crate::made::Made::new(
             pads,
             Arc::clone(&publications),

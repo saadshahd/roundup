@@ -15,6 +15,7 @@ import { setShelfSliding } from "../shelf/sliding";
 import { unmountDeferred } from "../state/viewHold";
 import { setResizeDragging } from "../resize/dragging";
 import type { Widths } from "../resize/widths";
+import { bindSurface } from "../state/surfaceStack";
 import { railView } from "../rail/slide";
 import { RailToggle } from "../rail/RailToggle";
 
@@ -77,6 +78,7 @@ export const Layout = (props: {
   const railMode = () => railView(props.widths, props.railPeeking);
 
   let windowElement: HTMLDivElement | undefined;
+  let centreElement: HTMLElement | undefined;
   const [measured, setMeasured] = createSignal<"reserved" | "overlay">("reserved");
   // U6224: a peek covers the centre and reserves nothing, so it lays out as the overlay without its scrim.
   const mode = () => placement().covering ? "overlay" : measured();
@@ -139,6 +141,8 @@ export const Layout = (props: {
   createEffect(() => placement().reducedMotion, reduced => { if (reduced) setShelfSliding(false); });
   onCleanup(() => setShelfSliding(false));
 
+  bindSurface({ id: "centre", element: () => centreElement });
+
   return (
   <div class="window" data-rail={props.railOpen === false ? "closed" : "open"} data-shelf-maximised={String(mode() === "reserved" && placement().maximised === true)} data-layout-root="" ref={(element) => { windowElement = element; props.widths?.attach(element); }} style={props.widths?.style()} data-shelf={shelfStateOf(placement())} data-shelf-peek={String(placement().covering === true)} data-shelf-mode={mode()} data-shelf-shown={String(placement().shown)} data-shelf-reserved={String(reserved())} data-shelf-key={String(placement().keyed === true)} data-shelf-fold={String(placement().folding === true)} data-shelf-animated={String(placement().animated)}>
     <header class="header">{props.header}</header>
@@ -153,7 +157,7 @@ export const Layout = (props: {
           {props.rail}
         </div>
       </section>
-      <section class="centre" aria-busy={props.busy ? "true" : undefined} data-layout-panel="centre" aria-label={copy.centreRegion}>
+      <section class="centre" ref={element => { centreElement = element; }} aria-busy={props.busy ? "true" : undefined} data-layout-panel="centre" aria-label={copy.centreRegion}>
         {props.centre}
       </section>
       <Show when={props.widths}>{(widths) => <ResizeEdge class="rail-edge" side={widths().rail} onDragging={setResizeDragging} />}</Show>

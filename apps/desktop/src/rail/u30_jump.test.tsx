@@ -124,3 +124,17 @@ describe("u48 after the Daemon exited", () => {
     expect(rail.selected()).toBe("a");
   });
 });
+
+describe("quick before deep", () => {
+  it("qd4_jump_and_the_needs_you_list_follow_the_weight_order", async () => {
+    const weighted = (id: string, minutesAgo: number, weight: "quick" | "deep") =>
+      since(id, "needs-you", minutesAgo, { status: { kind: "needs-you", label: "x", since: NOW - minutesAgo * MINUTE, finished: "0", waiting: { weight } } });
+
+    const { rail } = await mountRail([weighted("deep", 30, "deep"), weighted("quick", 1, "quick")]);
+
+    leaderKey("KeyJ");
+    expect(rail.selected()).toBe("quick");
+    leaderKey("KeyJ");
+    expect(rail.selected()).toBe("deep");
+  });
+});

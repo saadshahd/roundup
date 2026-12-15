@@ -629,6 +629,8 @@
 
 .alert-level, .held-line { color: var(--grey); font-size: var(--text-caption); }
 
+.pr-need { color: var(--grey); font-size: var(--text-caption); flex: none; white-space: nowrap; }
+
 .rail-row .rail-group-chevron {
   width: var(--rail-slot);
   min-width: var(--rail-slot);

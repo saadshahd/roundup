@@ -660,6 +660,26 @@ it("u7854e_a_failed_file_read_shows_in_the_pane_with_retry", async () => {
   expect(within(pane).getAllByRole("button", { name: copy.retry })).toHaveLength(1);
 });
 
+it.each([
+  ["file_missing", "This file is no longer here."],
+  ["unsafe_path: not a regular file", "This file cannot be shown."],
+  ["worktree_exotic: x", null],
+] as const)("u10197a_a_missing_or_unsafe_file_read_says_why %s", async (cause, words) => {
+  await open(() => ({ files: [file("m/a.ts")] }), () => { throw new Error(cause); });
+
+  const [failure] = await waitFor(() => {
+    const found = notices("alert");
+
+    expect(found).toHaveLength(1);
+
+    return found;
+  });
+
+  expect(failure?.textContent).toBe(words === null ? copy.fileReadFailed("m/a.ts") : `${copy.fileReadFailed("m/a.ts")}: ${words}`);
+  expect(failure?.getAttribute("aria-label")).toContain(words === null ? "That did not work. Retry it." : cause);
+  expect(within(there(section("m/a.ts"))).getAllByRole("button", { name: copy.retry })).toHaveLength(1);
+});
+
 it("u7675a_two_files_changed_on_disk_offer_one_reload_that_rereads_both", async () => {
   let blob = "one";
   const { app, connected } = await open(() => ({ files: ["m/a.ts", "m/b.ts"].map(path => ({ ...file(path), blob })) }), path => multi(path, blob));

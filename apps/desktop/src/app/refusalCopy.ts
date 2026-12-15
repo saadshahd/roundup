@@ -38,3 +38,7 @@ export const plainFailure = (error: Error): string => CODED.test(error.message) 
 
 /** G16: the Daemon's cause for a coded refusal that keeps one, for a surface that draws it as a closed Details disclosure. */
 export const failureDetails = (error: Error): string | null => CODED.test(error.message) ? refusalCopy(error.message).details : null;
+
+const FILE_WORDS = new Map([["file_missing", refusalWords.fileMissing], ["unsafe_path", refusalWords.fileUnsafe]]);
+
+export const fileReadWhy = (message: string): string | null => FILE_WORDS.get(/^[a-z]+(_[a-z]+)+/.exec(message)?.[0] ?? "") ?? null;

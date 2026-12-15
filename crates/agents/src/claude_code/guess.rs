@@ -7,6 +7,7 @@ use std::time::Duration;
 
 pub struct Call {
     pub(super) launcher: super::Launcher,
+    pub(super) decider: super::Decider,
     pub(super) project: Option<std::path::PathBuf>,
 }
 
@@ -30,6 +31,12 @@ struct Answer {
 }
 
 impl Call {
+    #[must_use]
+    pub fn with_decider(mut self, decider: super::Decider) -> Self {
+        self.decider = decider;
+        self
+    }
+
     /// Keep the originating Project's settings when the call runs in an empty folder.
     #[must_use]
     pub fn in_project(mut self, project: &std::path::Path) -> Self {
@@ -42,15 +49,20 @@ impl Call {
 impl Guess for Call {
     async fn call(&self, request: &GuessRequest) -> Result<String, String> {
         let input = serde_json::to_vec(request).map_err(|e| format!("input: {e}"))?;
-        super::one_shot::run::<Answer>(
-            &self.launcher,
-            self.project.as_deref(),
-            SYSTEM,
-            &schema(),
-            &input,
-            BOUND,
-        )
-        .await
-        .map(|answer| answer.text)
+        self.decider
+            .run::<Answer>(
+                Some(super::Point::StartScreen),
+                &self.launcher,
+                self.project.as_deref(),
+                super::decide::Ask {
+                    rules: None,
+                    system: SYSTEM,
+                    schema: &schema(),
+                    input: &input,
+                    bound: BOUND,
+                },
+            )
+            .await
+            .map(|answer| answer.text)
     }
 }

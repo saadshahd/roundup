@@ -37,14 +37,13 @@ export const WaitingCard = (props: { selected: RailNode | null }) => {
         >
           <section class="waiting-card" data-waiting="card" aria-label={copy.waitingCard(card().name)}>
             <header class="waiting-card-head">
-              <span class="waiting-card-tag">{card().weight === "quick" ? copy.quick : copy.deep}</span>
+              <span class="waiting-card-tag" data-weight={card().weight}>{card().weight === "quick" ? copy.quick : copy.deep}</span>
               <span class="waiting-card-name">{card().name}</span>
               <span class="waiting-card-age">{age(card().since, now())}</span>
-              <IconButton class="waiting-card-collapse" aria-label={copy.collapseCard} ref={collapse} onClick={() => { setFolded(card().wait); flush(); pill?.focus(); }}><Icon name="minus" /></IconButton>
+              <IconButton class="waiting-card-collapse" aria-label={copy.collapseCard} ref={collapse} onClick={() => { setFolded(card().wait); flush(); pill?.focus(); }}><Icon name="minimize" /></IconButton>
             </header>
             <Show when={card().ask}><p class="waiting-card-ask" dir="auto">{card().ask}</p></Show>
             <Show when={card().keys}><p class="waiting-card-keys" dir="auto">{card().keys}</p></Show>
-            <Show when={card().was}><p class="waiting-card-was" dir="auto">{copy.was(card().was)}</p></Show>
           </section>
         </Show>
       )}

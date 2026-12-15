@@ -1,5 +1,6 @@
+import { activateSurface, releaseSurface } from "../state/surfaceStack";
 import { captureFocus } from "../keys/focus";
-import { For, onSettled, Show } from "solid-js";
+import { For, onCleanup, onSettled, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { StatusNote } from "../ink/MountedLine";
 import { copy } from "./copy";
@@ -15,6 +16,8 @@ export const SettingsShell = (props: { heading: string; hideHeading?: boolean; o
   // Opening moves focus into the view, so Escape reaches its handler.
   const initialFocus = captureFocus();
   onSettled(() => { initialFocus(() => view.focus()); });
+  activateSurface("centre");
+  onCleanup(() => releaseSurface("centre"));
 
   return (
   <section ref={view} tabindex="-1" class="settings-view" aria-label={props.heading} onKeyDown={event => { if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented && !inLayer(event.target)) { event.preventDefault(); props.onClose(); } }}>

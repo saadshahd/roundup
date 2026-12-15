@@ -183,6 +183,7 @@ impl Launcher {
     pub fn placement(&self) -> super::PlacementCall {
         super::PlacementCall {
             launcher: self.clone(),
+            decider: super::Decider::default(),
             project: None,
         }
     }
@@ -191,6 +192,7 @@ impl Launcher {
     pub fn guess(&self) -> super::GuessCall {
         super::GuessCall {
             launcher: self.clone(),
+            decider: super::Decider::default(),
             project: None,
         }
     }
@@ -200,6 +202,7 @@ impl Launcher {
     pub fn stop_judge(&self) -> super::StopCall {
         super::StopCall {
             launcher: self.clone(),
+            decider: super::Decider::default(),
         }
     }
 
@@ -207,6 +210,7 @@ impl Launcher {
     pub fn links_call(&self) -> super::LinksCall {
         super::LinksCall {
             launcher: self.clone(),
+            decider: super::Decider::default(),
         }
     }
 
@@ -214,6 +218,7 @@ impl Launcher {
     pub fn note_call(&self) -> super::NoteCall {
         super::NoteCall {
             launcher: self.clone(),
+            decider: super::Decider::default(),
         }
     }
 
