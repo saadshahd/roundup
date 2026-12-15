@@ -34,33 +34,31 @@ impl Pushes {
 
 #[tokio::test]
 async fn oap9_a_question_beside_pending_digests_stays_its_own_message() {
-    for kind in ["question"] {
-        let dir = tempfile::tempdir().unwrap();
-        let h = Pushes::new(dir.path());
-        for n in 0..3 {
-            h.push(&entry(&format!("e{n}"), n)).await;
-        }
-        let ask = h.ask("d", kind).await;
-        for n in 0..40_u32 {
-            h.at(i64::from(n / 8) * 60_000).await;
-            h.push(&entry(&format!("f{}", n % 2 + 10 * (n / 2)), n))
-                .await;
-        }
-        let all = h.all().await;
-        let own = all.iter().find(|m| m.id == ask.id).unwrap();
-        assert_eq!(own.status, MessageStatus::Pending, "{kind}");
-        assert_eq!(own.from, agent("d"), "{kind}");
-        let cited = format!("#{}", ask.id);
-        for digest in h.standing().await {
-            assert!(
-                !digest
-                    .body
-                    .split_whitespace()
-                    .any(|word| word.trim_end_matches(']') == cited),
-                "{kind}: {}",
-                digest.body
-            );
-        }
+    let dir = tempfile::tempdir().unwrap();
+    let h = Pushes::new(dir.path());
+    for n in 0..3 {
+        h.push(&entry(&format!("e{n}"), n)).await;
+    }
+    let ask = h.ask("d", "question").await;
+    for n in 0..40_u32 {
+        h.at(i64::from(n / 8) * 60_000).await;
+        h.push(&entry(&format!("f{}", n % 2 + 10 * (n / 2)), n))
+            .await;
+    }
+    let all = h.all().await;
+    let own = all.iter().find(|m| m.id == ask.id).unwrap();
+    assert_eq!(own.status, MessageStatus::Pending);
+    assert_eq!(own.from, agent("d"));
+    let cited = format!("#{}", ask.id);
+    for digest in h.standing().await {
+        assert!(
+            !digest
+                .body
+                .split_whitespace()
+                .any(|word| word.trim_end_matches(']') == cited),
+            "{}",
+            digest.body
+        );
     }
 }
 
