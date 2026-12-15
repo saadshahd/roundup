@@ -83,11 +83,11 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
 export const PadCentre = () => {
   const connected = useConnectedProject();
   const open = () => connected.padCentre.current();
-  let host: HTMLElement | undefined;
+  const [host, setHost] = createSignal<HTMLElement>();
 
-  bindSurface({ id: "pad", element: () => host, open: () => open() !== null });
+  bindSurface({ id: "pad", element: host, open: () => open() !== null });
 
-  createEffect(() => [host, open() !== null] as const, ([element, shown]) => {
+  createEffect(() => [host(), open() !== null] as const, ([element, shown]) => {
     const window = element?.closest<HTMLElement>(".window");
 
     if (shown) window?.setAttribute("data-main-area", "true");
@@ -100,8 +100,8 @@ export const PadCentre = () => {
   }, { defer: true });
 
   return (
-    <section class="pad-centre" ref={element => { host = element; }} aria-label={open()?.name ?? ""} data-open={String(open() !== null)} inert={open() === null}>
-      <Show when={open()} keyed>{current => <PadCentreBody open={current} host={() => host} />}</Show>
+    <section class="pad-centre" ref={setHost} aria-label={open()?.name ?? ""} data-open={String(open() !== null)} inert={open() === null}>
+      <Show when={open()} keyed>{current => <PadCentreBody open={current} host={host} />}</Show>
     </section>
   );
 };
