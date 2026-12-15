@@ -72,8 +72,12 @@ impl Rail {
         // Retain no nodes; bound speculative space after a large tree is removed.
         self.tree_capacity.set(flat.len().min(256));
         let reads = &self.reads;
+        let needs = &self.pr_needs;
         ordered(flat, &mut |mut node, finished| {
+            let need = needs.get(&node.id).copied();
             if let contracts::agent::Role::Agent(agent) = &mut node.role {
+                agent.pr_need = need.map(|(need, _)| need);
+                agent.pr_number = need.map(|(_, number)| number);
                 for ask in agent.card_asks.iter_mut().flatten() {
                     ask.state = crate::card_asks::state(ask, reads);
                 }

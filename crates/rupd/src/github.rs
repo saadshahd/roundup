@@ -326,7 +326,9 @@ impl Daemon {
 
     pub(crate) async fn github_pr_ready(&self, conn: &mut Conn, p: Number) -> Result<Pr, RpcError> {
         self.github_caller(conn).await?;
-        self.change_pr(&number(p.number)?, true).await
+        let pr = self.change_pr(&number(p.number)?, true).await?;
+        self.watch_pr(conn, &pr).await;
+        Ok(pr)
     }
 
     pub(crate) async fn github_pr_auto_merge(
@@ -335,7 +337,24 @@ impl Daemon {
         p: Number,
     ) -> Result<Pr, RpcError> {
         self.github_caller(conn).await?;
-        self.change_pr(&number(p.number)?, false).await
+        let pr = self.change_pr(&number(p.number)?, false).await?;
+        self.watch_pr(conn, &pr).await;
+        Ok(pr)
+    }
+
+    async fn watch_pr(&self, conn: &Conn, pr: &Pr) {
+        if conn.actor.kind != ActorKind::Agent || pr.state != State::Open {
+            return;
+        }
+        let door = match self.rail().await {
+            Ok(nodes) => nodes
+                .iter()
+                .find(|node| node.id == conn.actor.id)
+                .and_then(|node| node.parent.clone())
+                .filter(|parent| self.agents.is_door(parent)),
+            Err(_) => None,
+        };
+        self.pr_watches.watching(pr.number, &conn.actor.id, door);
     }
 
     /// HU26: open a PR; `gh` prints its URL, which names the number.
@@ -395,10 +414,9 @@ impl Daemon {
                 ))
             })?
             .to_owned();
-        Ok(PrCreated {
-            pr: self.pr_now(&n).await?,
-            missing_labels,
-        })
+        let pr = self.pr_now(&n).await?;
+        self.watch_pr(conn, &pr).await;
+        Ok(PrCreated { pr, missing_labels })
     }
 
     /// HU26: the rules that apply to `branch`, from one `gh api` read.

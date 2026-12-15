@@ -16,7 +16,7 @@ fn tools(dir: &Path, owner: &str) -> Tools {
             dir,
             "tailcat",
             &format!(
-                r#"if [ "$1" = genkey ]; then touch "$4"; echo nodekey; exit 0; fi
+                r#"if [ "$1" = genkey ]; then [ "$3" = --key ] || {{ echo "genkey: parse args: \"$3\": unknown flag" >&2; exit 1; }}; touch "$4"; echo nodekey; exit 0; fi
 echo '{PUSH}'
 {owner}"#
             ),

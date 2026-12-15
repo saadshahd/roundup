@@ -156,6 +156,7 @@ impl Daemon {
                 Arc::clone(&publications),
                 bus.clone(),
             )),
+            pr_watches: Arc::new(crate::pr_watch::PrWatches::open(dir.join("pr_watch.json"))),
             publications,
             prompt_effect_gate: observers.prompt_effect_gate.clone(),
             actions: Default::default(),
@@ -229,6 +230,7 @@ impl Daemon {
             queue: self.bus.subscribe(),
             rail: self.bus.subscribe(),
             made: self.bus.subscribe(),
+            pr_watch: self.bus.subscribe(),
             #[cfg(test)]
             extra: Vec::new(),
         })
@@ -326,6 +328,7 @@ pub struct Watchers {
     asks: rpc::Live,
     rail: rpc::Live,
     made: rpc::Live,
+    pr_watch: rpc::Live,
     #[cfg(test)]
     extra: Vec<std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>>,
 }
@@ -367,6 +370,16 @@ impl Watchers {
             Arc::clone(&daemon.agents) as Arc<dyn card_asks::Asks>,
             daemon.project.clone(),
             card_asks::EVERY,
+        ));
+        set.spawn(crate::pr_watch::watch(
+            Arc::clone(&daemon.pr_watches),
+            Arc::new(crate::pr_watch::Live {
+                reader: daemon.reader(),
+                agents: Arc::clone(&daemon.agents),
+            }),
+            daemon.project.clone(),
+            crate::pr_watch::EVERY,
+            self.pr_watch,
         ));
         set.spawn(Arc::clone(&daemon.made).watch(self.made));
         if let Some(waker) = daemon.waker() {

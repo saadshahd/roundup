@@ -460,4 +460,23 @@ pub struct AgentNode {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional, type = Vec<CardAsk>)]
     pub card_asks: Option<Vec<CardAsk>>,
+    #[schemars(
+        description = "A10171e: what the PR this Agent owns needs of it (`conflicts`, `behind`, `check failed`); absent when no watched PR of its needs it."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = PrNeed)]
+    pub pr_need: Option<PrNeed>,
+    #[schemars(description = "A10171e: the number of the PR `pr_need` names; present with it.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = u32)]
+    pub pr_number: Option<u32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(description = "A10171c: the state of a watched PR that needs its owner.")]
+pub enum PrNeed {
+    Conflicts,
+    Behind,
+    CheckFailed,
 }

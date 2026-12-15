@@ -33,7 +33,7 @@ mod rail_move;
 pub use rail_move::*;
 mod rail_node;
 pub use rail_node::{
-    AgentNode, DoorFacts, ExtensionNode, ExtensionState, NodeBase, Place, RailNode, Role,
+    AgentNode, DoorFacts, ExtensionNode, ExtensionState, NodeBase, Place, PrNeed, RailNode, Role,
     WorkstreamNode,
 };
 mod worktree_facts;
