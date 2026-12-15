@@ -326,6 +326,7 @@ async fn sample(
         }
         latencies.push(started.elapsed());
     }
+    if method == "models.list" { eprintln!("DIAG LAT {:?}", latencies); }
     Ok(latencies)
 }
 
