@@ -25,7 +25,6 @@ const MANIFEST: &str = ".claude-plugin/plugin.json";
 /// The Brief's file in the plugin folder, so `discard` takes it away with the folder.
 const BRIEF: &str = "brief.md";
 
-/// One launch of an Agent's OpenCode.
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
     /// The Project's data folder (N1), where the plugin folder goes.
@@ -33,7 +32,6 @@ pub(crate) struct Request<'a> {
     pub id: &'a str,
     pub attempt: &'a str,
     pub cwd: &'a Path,
-    /// The opening prompt, when one is owed.
     pub prompt: Option<&'a str>,
     pub model: Option<&'a str>,
     /// M2219: whether the `roundup` MCP server is configured.
@@ -52,7 +50,6 @@ pub(super) fn bin(var: impl Fn(&str) -> Option<OsString>) -> OsString {
         .unwrap_or_else(|| "opencode".into())
 }
 
-/// [`bin`] as this process's environment has it.
 #[cfg(not(any(test, feature = "test-support")))]
 pub(super) fn env_bin() -> OsString {
     bin(|name| std::env::var_os(name))
