@@ -124,7 +124,7 @@ export const isGpuTerminalEnabled = (): boolean => {
   if (typeof window !== "undefined" && window.__ROUNDUP_GPU_TERMINAL__ === true) return true;
 
   try {
-    return typeof localStorage !== "undefined" && localStorage.getItem("roundup.gpuTerminal") === "1";
+    return typeof localStorage !== "undefined" && import.meta.env.VITE_ROUNDUP_GPU_TERMINAL === "1" || localStorage.getItem("roundup.gpuTerminal") === "1";
   } catch {
     return false;
   }
