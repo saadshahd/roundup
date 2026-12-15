@@ -1,47 +1,79 @@
 import type { ILink, Terminal } from "@xterm/xterm";
 import type { Printed } from "./links";
 
-type Span = { type: string; uri: string; start: { x: number; y: number }; end: { x: number; y: number } | null };
+const ALLOWED = /^(?:https?|roundup):\/\/\S/i;
 
-const MAX_SPANS = 200;
+type Cell = { hasExtendedAttrs(): number; extended: { urlId: number }; getChars(): string };
 
-export const trackHyperlinks = (terminal: Terminal, open: (printed: Printed) => void) => {
-  const spans: Span[] = [];
+type Line = { isWrapped: boolean; loadCell(x: number, cell: Cell): Cell };
 
-  const cursor = () => ({ x: terminal.buffer.active.cursorX + 1, y: terminal.buffer.active.baseY + terminal.buffer.active.cursorY + 1 });
+export type Core = { _bufferService: { buffer: { lines: { get(row: number): Line | undefined }; getNullCell(): Cell } }; _oscLinkService: { getLinkData(id: number): { uri: string } | undefined }; _linkProviderService: { linkProviders: unknown[] } };
 
-  const osc = terminal.parser.registerOscHandler(8, data => {
-    const uri = data.slice(data.indexOf(";") + 1);
-    const current = spans.at(-1);
+export const trackHyperlinks = (terminal: Terminal & { _core: Core }, open: (printed: Printed) => void) => {
+  const core = terminal._core;
+  const work = core._bufferService.buffer.getNullCell();
 
-    if (current && current.end === null) current.end = cursor();
+  const idAt = (row: number, x: number): number => {
+    const line = core._bufferService.buffer.lines.get(row);
 
-    if (uri !== "") spans.push({ type: terminal.buffer.active.type, uri, start: cursor(), end: null });
+    if (!line || x < 0 || x >= terminal.cols) return 0;
 
-    if (spans.length > MAX_SPANS) spans.shift();
+    const cell = line.loadCell(x, work);
 
-    return false;
-  });
-
-  const at = (cell: { x: number; row: number }): ILink | undefined => {
-    const index = cell.row * terminal.cols + cell.x;
-
-    for (const { type, uri, start, end } of spans) {
-      const to = end ?? cursor();
-      const from = (start.y - 1) * terminal.cols + start.x - 1;
-      const last = (to.y - 1) * terminal.cols + to.x - 1;
-
-      if (type !== terminal.buffer.active.type || index < from || index >= last) continue;
-
-      return {
-        range: { start, end: { x: to.x > 1 ? to.x - 1 : terminal.cols, y: to.x > 1 ? to.y : to.y - 1 } },
-        text: uri,
-        activate: event => { if (event.button === 0) open({ kind: "url", url: uri }); },
-      };
-    }
-
-    return undefined;
+    return cell.hasExtendedAttrs() ? cell.extended.urlId : 0;
   };
 
-  return { at, dispose: () => osc.dispose() };
+  const blank = (row: number, x: number) => {
+    const line = core._bufferService.buffer.lines.get(row);
+
+    const chars = line?.loadCell(x, work).getChars() ?? "";
+
+    return chars === "" || chars === " ";
+  };
+
+  const wrapped = (row: number) => core._bufferService.buffer.lines.get(row)?.isWrapped ?? false;
+
+  const at = (cell: { x: number; row: number }): ILink | null | undefined => {
+    const id = idAt(cell.row, cell.x);
+
+    if (!id) return undefined;
+
+    const uri = core._oscLinkService.getLinkData(id)?.uri ?? "";
+
+    if (!ALLOWED.test(uri)) return null;
+
+    let fromRow = cell.row;
+    let fromX = cell.x;
+
+    for (;;) {
+      while (fromX > 0 && idAt(fromRow, fromX - 1) === id) fromX--;
+
+      if (fromX > 0 || !wrapped(fromRow) || idAt(fromRow - 1, terminal.cols - 1) !== id) break;
+      fromRow--;
+      fromX = terminal.cols - 1;
+    }
+
+    let toRow = cell.row;
+    let toX = cell.x;
+
+    for (;;) {
+      while (toX < terminal.cols - 1 && idAt(toRow, toX + 1) === id) toX++;
+
+      if (toX < terminal.cols - 1 || !wrapped(toRow + 1) || idAt(toRow + 1, 0) !== id) break;
+      toRow++;
+      toX = 0;
+    }
+
+    while (fromX < terminal.cols - 1 && blank(fromRow, fromX) && (fromRow < toRow || fromX < toX)) fromX++;
+
+    while (toX > 0 && blank(toRow, toX) && (toRow > fromRow || toX > fromX)) toX--;
+
+    return {
+      range: { start: { x: fromX + 1, y: fromRow + 1 }, end: { x: toX + 1, y: toRow + 1 } },
+      text: uri,
+      activate: event => { if (event.button === 0) open({ kind: "url", url: uri }); },
+    };
+  };
+
+  return { at };
 };
