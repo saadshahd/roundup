@@ -11,6 +11,7 @@ export const copy = {
   closeToLeft: "Close to the Left",
   callItADay: sharedCopy.callItADay,
   pickUp: sharedCopy.pickUp,
+  markDone: "Mark done",
   closeToRight: "Close to the Right",
   keep: sharedCopy.keep,
   andMore: (value1: CopyValue) => ` and ${value1} more`,
