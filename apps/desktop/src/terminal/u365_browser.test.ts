@@ -3,7 +3,6 @@ import { join } from "node:path";
 import { captureDir } from "../testing/captures";
 import { expect, it } from "vitest";
 import { browser, read, url, wait } from "../ui/tabsBrowser";
-import { LINK_CLICK_MS } from "./linkGestures";
 import { click, load, move, output, point, settled } from "./linkBrowser";
 
 const opened = () => read("window.__fake.app.openedTargets");
@@ -84,6 +83,48 @@ it.each(["normal", "alternate"])("u365_links_open_in_mouse_reporting_mode_%s", a
   expect(await opened()).toEqual([{ kind: "path", path: "/tmp/link.ts", line: null }]);
 }, 60_000);
 
+const PAD = "roundup://pad/GPU%20Terminal%20Trial?project=shark-tank-alternative";
+
+const reads = () => read<{ url: string }[]>("window.__fake.app.calls.filter(c => c.method === 'link.read').map(c => c.params)");
+
+it("u365d_links_open_in_mouse_reporting_hard_wrapped_in_a_box", async () => {
+  await load();
+  await output("\x1b[2J\x1b[H\x1b[?1000h\x1b[?1006h");
+  const chunks = [PAD.slice(0, 20), PAD.slice(20, 40), PAD.slice(40)];
+  await output(chunks.map(chunk => `│ ${chunk.padEnd(22)} │`).join("\r\n"));
+  await read("window.__fake.app.calls.length = 0");
+
+  for (let row = 0; row < chunks.length; row++) {
+    await move(3, row); await click();
+    await wait(`window.__fake.app.calls.filter(c => c.method === 'link.read').length === ${row + 1}`);
+  }
+
+  await settled();
+  expect((await reads()).map(r => r.url)).toEqual([PAD, PAD, PAD]);
+  expect(await read("window.__fake.app.calls.filter(c => c.method === 'terminal.write')")).toEqual([]);
+  expect(await opened()).toEqual([]);
+}, 60_000);
+
+it("u365d_links_open_in_mouse_reporting_osc8", async () => {
+  await load();
+  await output(`\x1b[2J\x1b[H\x1b[?1000h\x1b[?1006h\x1b]8;;${PAD}\x1b\\the pad\x1b]8;;\x1b\\ plain`);
+  await read("window.__fake.app.calls.length = 0");
+  await move(2); await click();
+  await wait("window.__fake.app.calls.some(c => c.method === 'link.read')");
+  await settled();
+  expect((await reads()).map(r => r.url)).toEqual([PAD]);
+  expect(await read("window.__fake.app.calls.filter(c => c.method === 'terminal.write')")).toEqual([]);
+  expect(await opened()).toEqual([]);
+}, 60_000);
+
+it("u365d_a_click_outside_the_link_reaches_the_program", async () => {
+  await load();
+  await output(`\x1b[2J\x1b[H\x1b[?1000h\x1b[?1006h\x1b]8;;${PAD}\x1b\\the pad\x1b]8;;\x1b\\ plain`);
+  await read("window.__fake.app.calls.length = 0");
+  await move(15); await click();
+  await wait("window.__fake.app.calls.some(c => c.method === 'terminal.write')");
+  expect(await reads()).toEqual([]);
+}, 60_000);
 
 it("u365_wrapped_targets_open_from_each_row_without_punctuation", async () => {
   await load();

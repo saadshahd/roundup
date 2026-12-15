@@ -84,3 +84,22 @@ it("u365c_a_wrapped_roundup_link_never_reaches_the_browser", async () => {
   expect(await read("window.__fake.app.attemptedTargets")).toEqual([]);
   expect(await read("window.__fake.app.openedTargets")).toEqual([]);
 }, 60_000);
+
+it("u365d_a_roundup_link_shows_its_target_within_a_frame", async () => {
+  await load();
+  const id = await readsAgent();
+  await output(`\x1b[2J\x1b[Hsee roundup://agent/${id}?project=${KEY}.`);
+  await read(`(() => {
+    window.__u365Shown = null;
+    document.addEventListener('mouseup', () => {
+      const t0 = performance.now();
+      const watch = () => document.querySelector('.rail-row[data-selected]')?.dataset.id === '${id}' ? (window.__u365Shown = performance.now() - t0) : requestAnimationFrame(watch);
+      watch();
+    }, { capture: true, once: true });
+  })()`);
+  await move(8); await click();
+  await wait("window.__u365Shown !== null");
+  const shown = await read<number>("window.__u365Shown");
+  console.info(`u365d loaded target shown after ${shown} ms`);
+  expect(shown, `loaded target shown after ${shown} ms`).toBeLessThanOrEqual(100);
+}, 60_000);
