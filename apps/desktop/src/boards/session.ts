@@ -1,11 +1,10 @@
 import { createSignal } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { BoardItem } from "@contracts/board/BoardItem";
-import type { BoardOp } from "@contracts/board/BoardOp";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createBoardClient, type BoardClient } from "./client";
 import { copy } from "./copy";
-import { diffElements, type BoardElement } from "./excalidraw";
+import { diffElements, type BoardElement, type CanvasOp } from "./excalidraw";
 
 export type BoardSession = {
   home: string;
@@ -21,7 +20,7 @@ export type BoardSession = {
 
 const byProject = new WeakMap<ConnectedProject, Map<string, BoardSession>>();
 
-const applyLocally = (items: readonly BoardItem[], ops: readonly BoardOp[], user: string): BoardItem[] => {
+const applyLocally = (items: readonly BoardItem[], ops: readonly CanvasOp[], user: string): BoardItem[] => {
   const next = items.map(item => ({ ...item }));
 
   for (const op of ops) {
@@ -86,7 +85,7 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
     }
   };
 
-  const sendEdit = async (ops: BoardOp[]) => {
+  const sendEdit = async (ops: CanvasOp[]) => {
     try {
       const result = await client.edit({ home, expectedRevision: revision, ops });
 

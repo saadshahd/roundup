@@ -503,3 +503,242 @@ async fn bd2_presence_is_never_stored() {
     let reopened = Boards::open(dir.path(), bus).unwrap();
     assert!(reopened.presence_of("r1").is_empty());
 }
+
+impl Rig {
+    fn reopened(self) -> Self {
+        let Rig {
+            dir,
+            bus,
+            touches,
+            clock,
+            ..
+        } = self;
+        let boards = Boards::open(dir.path(), bus.clone()).unwrap().with_clock({
+            let clock = Arc::clone(&clock);
+            move || clock.load(Ordering::SeqCst)
+        });
+        Self {
+            boards,
+            bus,
+            touches,
+            dir,
+            clock,
+        }
+    }
+
+    async fn library(&self) -> Vec<Value> {
+        self.ok(&agent("a"), "board.library", json!({})).await["items"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    async fn library_items(&self) -> Vec<Value> {
+        self.ok(&Actor::user(), "board.readLibrary", Value::Null)
+            .await["libraryItems"]
+            .as_array()
+            .unwrap()
+            .clone()
+    }
+
+    async fn save_library(&self, items: Vec<Value>) {
+        self.ok(
+            &Actor::user(),
+            "board.saveLibrary",
+            json!({"libraryItems": items}),
+        )
+        .await;
+    }
+
+    async fn place(
+        &self,
+        actor: &Actor,
+        expected: u64,
+        item: &str,
+        x: f64,
+        y: f64,
+    ) -> Result<Value, rpc::RpcError> {
+        self.call(
+            actor,
+            "board.edit",
+            json!({"home": "r1", "expectedRevision": expected, "ops": [{"op": "place", "item": item, "x": x, "y": y}]}),
+        )
+        .await
+    }
+}
+
+fn library_item(id: &str, name: Option<&str>) -> Value {
+    let mut item = json!({
+        "id": id,
+        "status": "unpublished",
+        "created": 1,
+        "elements": [
+            {"id": "box", "type": "rectangle", "x": 100.0, "y": 50.0, "width": 40.0, "height": 20.0, "groupIds": ["g"], "boundElements": [{"id": "label", "type": "text"}]},
+            {"id": "label", "type": "text", "x": 110.0, "y": 55.0, "width": 20.0, "height": 10.0, "text": "go", "groupIds": ["g"], "containerId": "box"},
+            {"id": "tail", "type": "arrow", "x": 140.0, "y": 60.0, "width": 30.0, "height": 15.0, "points": [[0.0, 0.0], [30.0, -10.0], [10.0, 5.0]], "groupIds": ["g"], "startBinding": {"elementId": "box", "focus": 0, "gap": 1}},
+            {"id": "gone", "type": "rectangle", "x": 0.0, "y": 0.0, "width": 5.0, "height": 5.0, "isDeleted": true},
+        ],
+    });
+    if let Some(name) = name {
+        item["name"] = json!(name);
+    }
+    item
+}
+
+fn ids_of(items: &[Value]) -> Vec<String> {
+    items
+        .iter()
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn sb9_a_library_item_survives_close_and_daemon_restart() {
+    let rig = Rig::new();
+    let mut items = rig.library_items().await;
+    items.push(library_item("mine", Some("Mine")));
+    items[0]["name"] = json!("Renamed");
+    let removed = items.remove(1)["id"].as_str().unwrap().to_owned();
+    rig.save_library(items.clone()).await;
+
+    let rig = rig.reopened();
+    assert_eq!(rig.library_items().await, items);
+    let listed = rig.library().await;
+    assert_eq!(listed[0]["name"], "Renamed");
+    assert!(
+        listed
+            .iter()
+            .any(|item| item["id"] == "mine" && item["name"] == "Mine")
+    );
+    assert!(!ids_of(&listed).contains(&removed));
+}
+
+#[tokio::test]
+async fn sb9_first_run_starts_from_the_bundled_library() {
+    let rig = Rig::new();
+    let listed = rig.library().await;
+    assert_eq!(listed.len(), 116);
+    let ids = ids_of(&listed);
+    for set in [
+        "awesome-icons",
+        "decision-flow-control",
+        "drwnio",
+        "forms",
+        "software-architecture",
+        "system-design",
+    ] {
+        assert!(ids.contains(&format!("{set}-1")), "{set}: {ids:?}");
+    }
+    let unique: std::collections::HashSet<&String> = ids.iter().collect();
+    assert_eq!(unique.len(), 116, "ids repeat: {ids:?}");
+    assert_eq!(ids_of(&rig.library().await), ids, "ids hold between reads");
+    assert!(rig.library_items().await.iter().all(|item| {
+        item["elements"]
+            .as_array()
+            .is_some_and(|elements| !elements.is_empty())
+    }));
+}
+
+#[tokio::test]
+async fn sb9_an_app_update_keeps_the_users_library() {
+    let rig = Rig::new();
+    let mut items = rig.library_items().await;
+    let removed = items.remove(0)["id"].as_str().unwrap().to_owned();
+    rig.save_library(items).await;
+
+    let rig = rig.reopened();
+    let ids = ids_of(&rig.library().await);
+    assert_eq!(ids.len(), 115);
+    assert!(!ids.contains(&removed), "the bundle came back: {removed}");
+
+    rig.save_library(Vec::new()).await;
+    assert!(rig.reopened().library().await.is_empty());
+}
+
+#[tokio::test]
+async fn sb9_rup_board_library_lists_items() {
+    let rig = Rig::new();
+    rig.save_library(vec![
+        library_item("flow", None),
+        library_item("two", Some("Decide")),
+    ])
+    .await;
+    let expected = json!([
+        {"id": "flow", "name": "flow", "width": 70.0, "height": 20.0},
+        {"id": "two", "name": "Decide", "width": 70.0, "height": 20.0},
+    ]);
+    assert_eq!(Value::Array(rig.library().await), expected);
+    let other_home = rig
+        .ok(&agent("a"), "board.library", json!({"home": "elsewhere"}))
+        .await;
+    assert_eq!(other_home["items"], expected);
+}
+
+#[tokio::test]
+async fn sb9_placing_a_library_item_adds_its_elements_once() {
+    let rig = Rig::new();
+    rig.save_library(vec![
+        library_item("flow", Some("Decide")),
+        library_item("twin-a", Some("Twin")),
+        library_item("twin-b", Some("Twin")),
+    ])
+    .await;
+    let placer = agent("a");
+
+    let one = rig.place(&placer, 1, "Decide", 0.0, 0.0).await.unwrap();
+    assert_eq!(one["revision"], 2);
+    let retried = rig.place(&placer, 1, "Decide", 0.0, 0.0).await.unwrap_err();
+    assert_eq!(retried.code, code::CONFLICT);
+    rig.place(&placer, 2, "flow", 500.0, 500.0).await.unwrap();
+
+    let board = rig.read(&placer, "r1").await;
+    let items = board["items"].as_array().unwrap();
+    assert_eq!(items.len(), 6, "two sets of three live elements: {items:?}");
+    let ids: std::collections::HashSet<&str> = items
+        .iter()
+        .map(|item| item["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 6);
+    assert!(
+        items
+            .iter()
+            .all(|item| item["owner"] == json!(placer) && item["id"] == item["element"]["id"])
+    );
+
+    let (first, second): (Vec<&Value>, Vec<&Value>) = items
+        .iter()
+        .partition(|item| item["element"]["x"].as_f64().unwrap() < 400.0);
+    assert_eq!((first.len(), second.len()), (3, 3));
+    let by_type = |kind: &str| {
+        first
+            .iter()
+            .find(|item| item["element"]["type"] == kind)
+            .unwrap()["element"]
+            .clone()
+    };
+    let (rect, text, arrow) = (by_type("rectangle"), by_type("text"), by_type("arrow"));
+    assert_eq!(
+        (rect["x"].as_f64(), rect["y"].as_f64()),
+        (Some(0.0), Some(0.0))
+    );
+    assert_eq!(
+        (arrow["x"].as_f64(), arrow["y"].as_f64()),
+        (Some(40.0), Some(10.0))
+    );
+    assert_eq!(text["containerId"], rect["id"]);
+    assert_eq!(rect["boundElements"][0]["id"], text["id"]);
+    assert_eq!(arrow["startBinding"]["elementId"], rect["id"]);
+    assert_eq!(rect["groupIds"], text["groupIds"]);
+    assert_ne!(rect["groupIds"], json!(["g"]));
+    let second_group = second
+        .iter()
+        .find(|item| item["element"]["type"] == "rectangle")
+        .unwrap()["element"]["groupIds"]
+        .clone();
+    assert_ne!(second_group, rect["groupIds"]);
+
+    for key in ["Twin", "nothing"] {
+        assert!(rig.place(&placer, 3, key, 0.0, 0.0).await.is_err(), "{key}");
+    }
+    assert_eq!(rig.read(&placer, "r1").await, board);
+}
