@@ -205,6 +205,13 @@ pub(crate) fn rules(text: &str) -> Verdict {
     if tail.trim().is_empty() {
         return Verdict::Reports;
     }
+    let lower = tail.to_lowercase();
+    if POINTS_ELSEWHERE
+        .iter()
+        .any(|phrase| lower.contains(&format!("in {phrase} terminal")))
+    {
+        return Verdict::Reports;
+    }
     if let Some(line) = question_line(&tail) {
         return asks(sentence(line));
     }
@@ -229,6 +236,9 @@ pub(crate) fn rules(text: &str) -> Verdict {
         Verdict::Reports
     }
 }
+
+/// U10290a: a stop that points the user to another Agent's Terminal asks nothing of its own.
+const POINTS_ELSEWHERE: [&str; 4] = ["that", "its", "another", "the child's"];
 
 /// An ask whose question is words; any other is a report.
 fn asks(question: String) -> Verdict {
@@ -568,6 +578,19 @@ mod tests {
             "{log}"
         );
         assert!(!log.contains("exit status"), "{log}");
+    }
+
+    /// U10290a: a stop pointing to another Agent's Terminal stays idle; a question of its own asks.
+    #[test]
+    fn u10290a_a_stop_pointing_to_another_terminal_stays_idle() {
+        assert_eq!(
+            rules("Approve the Python script that lists git worktrees and branches in that Terminal?"),
+            Verdict::Reports
+        );
+        assert_eq!(
+            rules("Should I publish three pages or five?"),
+            asks("Should I publish three pages or five?")
+        );
     }
 
     const OWN_WORK_STOP: &str = "Waiting for the check run to finish so its log can be read.";
