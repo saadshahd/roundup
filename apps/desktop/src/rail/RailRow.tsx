@@ -174,6 +174,13 @@ const InboxFullBadge = (props: { id: string }) => {
   return <Show when={connected.notes.full(props.id)}><span class="inbox-full-mark row-secondary" data-inbox-full="true">{copy.inboxFull}</span></Show>;
 };
 
+const PrNeed = (props: { node: RailNode }) => {
+  const need = () => (props.node.kind === "agent" ? props.node.pr_need : undefined);
+  const number = () => (props.node.kind === "agent" ? props.node.pr_number : undefined);
+
+  return <Show when={need()}>{value => <Tip kind="changing" text={copy.worktreePrState(number() ?? 0, false)} disabled={!number()}>{trigger => <span {...trigger()} class="pr-need" tabindex="0" data-need={value()}>{copy.prNeed[value()]}</span>}</Tip>}</Show>;
+};
+
 export const RailRowView = (props: {
   actions: RowActions; doorAction?: JSX.Element; onRetryRemoval: () => void;
   topology: RailTopology; todos: { done: number; total: number }; selected: boolean;
@@ -351,7 +358,7 @@ export const RailRowView = (props: {
       <Show when={folds()}><FoldControl class="rail-chevron row-control" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       <StateDot kind={kind() ?? "idle"} text={glyphText()} markable={markable()} onMark={markDone} onFocusHandlers={focus => { glyphFocus = focus; }} />
       <span class="name-group">{name()}<Show when={!workstream() && worktree()}><WorktreeChips id={props.row.node.id} /></Show></span>
-      <AsksHand node={props.row.node} topology={props.topology} />
+      <AsksHand node={props.row.node} topology={props.topology} /><PrNeed node={props.row.node} />
       <Show when={level() !== "default" && level()}>{level => <span class="alert-level" data-state="alert-level">{level()}</span>}</Show>
       <FoldedCount folded={props.folded} topology={props.topology} id={props.row.node.id} hidden={props.row.collapsed?.agents.length} />
       <Show when={unread()}><span class="unread-dot row-secondary" data-state="" role="img" aria-label={copy.unreadResult} /></Show><Show when={door()}>{d => <InboxFullBadge id={d().id} />}</Show>

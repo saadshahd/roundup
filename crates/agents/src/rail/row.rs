@@ -188,6 +188,8 @@ impl NodeRow {
                 can_save_as_mode: false,
                 can_continue_here: false,
                 card_asks: self.card_asks,
+                pr_need: None,
+                pr_number: None,
                 door: door(self.work),
             }),
         };
