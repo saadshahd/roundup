@@ -372,7 +372,7 @@ pub(crate) async fn settle_doors(
 }
 
 /// DCL6, DCL6b: the settled note; with Card asks it lays the summary out by them.
-fn settled_body(marker: &str, asks: &[String], cleared: &[String]) -> String {
+fn settled_body(marker: &str, asks: &[String], cleared: &[contracts::pad::ClearedPad]) -> String {
     let body = settled_summary(marker, asks);
     if cleared.is_empty() {
         return body;
@@ -381,7 +381,11 @@ fn settled_body(marker: &str, asks: &[String], cleared: &[String]) -> String {
         "{body}\nCleared {} Pads: {}. Keep what the next round needs with pad_keep, or bring one \
          back with pad_restore.",
         cleared.len(),
-        cleared.join(", ")
+        cleared
+            .iter()
+            .map(|pad| format!("{} ({})", pad.name, pad.operation))
+            .collect::<Vec<_>>()
+            .join(", ")
     )
 }
 
