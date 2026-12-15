@@ -325,6 +325,8 @@ pub fn types() -> specta::Types {
         .register::<crate::board::EditParams>()
         .register::<crate::board::EditResult>()
         .register::<crate::board::PresenceParams>()
+        .register::<crate::board::PresentActor>()
+        .register::<crate::board::Presence>()
         .register::<crate::board::LibraryParams>()
         .register::<crate::board::LibraryItem>()
         .register::<crate::board::Library>()
