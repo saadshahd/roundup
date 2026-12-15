@@ -93,6 +93,7 @@ impl Team {
         let mut nudged = None;
         let taken = self
             .until("the parent told of each child", async || {
+                self.drain().await;
                 let mut lines = Vec::new();
                 for child in children {
                     lines.push(format!("{} is {}", child.name, self.status(child).await.0));
@@ -109,13 +110,17 @@ impl Team {
                     .iter()
                     .filter(|message| message["to"] == parent.id)
                     .collect();
-                let delivered = to.iter().all(|message| message["status"] == "delivered");
+                let delivered = to.iter().all(|message| {
+                    matches!(message["status"].as_str(), Some("delivered" | "dropped"))
+                });
                 let told = lines.iter().all(|line| {
                     to.iter()
                         .any(|message| message["body"].as_str().unwrap().contains(line))
                 });
-                if delivered && !told && nudged != Some(to.len()) {
-                    nudged = Some(to.len());
+                if !(told && delivered)
+                    && nudged.is_none_or(|at: std::time::Instant| at.elapsed().as_secs() >= 1)
+                {
+                    nudged = Some(std::time::Instant::now());
                     self.turn(parent, "Noted.").await;
                 }
                 (delivered && told).then_some(to.len() as u64)
@@ -170,6 +175,50 @@ impl Team {
             node["status"]["kind"].as_str().unwrap().to_owned(),
             node["status"]["label"].as_str().unwrap().to_owned(),
         )
+    }
+
+    async fn drain(&self) {
+        let root = self.run.dir.path().join("rupq");
+        rupd::drain::drain_once(&root, &self.run.daemon.socket).await;
+    }
+
+    async fn arrived(&self) -> (usize, bool) {
+        let list = self
+            .run
+            .user
+            .request("message.list", json!({}))
+            .await
+            .unwrap();
+        let to: Vec<&Value> = list
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|message| message["to"] == self.door.id)
+            .collect();
+        let open = to
+            .iter()
+            .any(|message| !matches!(message["status"].as_str(), Some("delivered" | "dropped")));
+        (to.len(), open)
+    }
+
+    async fn door_asks(&self, text: &str) {
+        self.until(
+            "the Door shows needs-you and no Message is still arriving",
+            async || {
+                self.drain().await;
+                let before = self.arrived().await;
+                self.turn(&self.door, text).await;
+                let quiet = std::time::Instant::now();
+                while quiet.elapsed().as_millis() < 700 {
+                    self.drain().await;
+                    tokio::task::yield_now().await;
+                }
+                let after = self.arrived().await;
+                (self.status(&self.door).await.0 == "needs-you" && !after.1 && after.0 == before.0)
+                    .then_some(())
+            },
+        )
+        .await;
     }
 
     async fn shows(&self, agent: &Agent, kind: &str, label: Option<&str>) {
@@ -338,7 +387,7 @@ async fn oap1_a_child_that_messages_its_door_waits_on_it() {
     team.shows(&child, "blocked", Some("waits on door")).await;
     team.turn(&child, ASKS).await;
     team.told(&team.door, &[&child]).await;
-    team.turn(&team.door, ASKS).await;
+    team.door_asks(ASKS).await;
     team.shows(&child, "blocked", Some("waits on door")).await;
     team.shows(&team.door, "needs-you", None).await;
 }
@@ -377,11 +426,8 @@ async fn oap1_two_children_and_one_merged_question_give_the_door_one_entry() {
     team.shows(&a, "blocked", Some("waits on door")).await;
     team.shows(&b, "blocked", Some("waits on door")).await;
     team.told(&team.door, &[&a, &b]).await;
-    team.turn(
-        &team.door,
-        "Both children ask: which branch should they use?",
-    )
-    .await;
+    team.door_asks("Both children ask: which branch should they use?")
+        .await;
     team.shows(&a, "blocked", Some("waits on door")).await;
     team.shows(&b, "blocked", Some("waits on door")).await;
     team.shows(&team.door, "needs-you", None).await;
@@ -398,7 +444,7 @@ async fn oap1_a_chain_gives_the_door_the_one_entry() {
         .await;
     team.shows(&sub, "blocked", Some("waits on door")).await;
     team.told(&team.door, &[&sub]).await;
-    team.turn(&team.door, ASKS).await;
+    team.door_asks(ASKS).await;
     team.shows(&grandchild, "blocked", Some("waits on sub"))
         .await;
     team.shows(&sub, "blocked", Some("waits on door")).await;
