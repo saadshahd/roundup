@@ -86,6 +86,57 @@ async fn oa3_a_permission_ask_marks_the_row_needs_you_and_the_answer_clears_it()
 }
 
 #[tokio::test]
+async fn rc10262a_a_stopped_opencode_agent_prompt_names_why_it_cannot_resume() {
+    let project = start(&[]);
+    let client = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let coordinator = client
+        .request("agent.spawn", json!({"cwd": cwd, "engine": "opencode"}))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let agent = project.client().await;
+    agent
+        .request(
+            "daemon.identify",
+            json!({"actor": {"kind": "agent", "id": coordinator, "parent": null}}),
+        )
+        .await
+        .unwrap();
+    let node = agent
+        .request(
+            "agent.spawn",
+            json!({"cwd": cwd, "engine": "opencode", "parent": coordinator, "role": "job"}),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap().to_owned();
+    client
+        .request("agent.stop", json!({"id": id}))
+        .await
+        .unwrap();
+
+    let err = agent
+        .request("agent.prompt", json!({"id": id, "text": "again"}))
+        .await
+        .unwrap_err();
+    let text = format!("{err:?}");
+    assert!(text.contains("CONFLICT") || text.contains("-32"), "{text}");
+    assert!(text.contains("OpenCode keeps no conversation"), "{text}");
+    assert!(text.contains("agent.spawn"), "{text}");
+    let tree = client.request("rail.tree", Value::Null).await.unwrap();
+    assert!(
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .any(|node| node["id"].as_str() == Some(id.as_str())),
+        "{tree}"
+    );
+}
+
+#[tokio::test]
 async fn oa10_opencode_saves_session_and_resumes_through_the_daemon() {
     let scratch = tempfile::tempdir().unwrap();
     let log = scratch.path().join("launches");

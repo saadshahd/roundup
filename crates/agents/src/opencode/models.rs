@@ -21,6 +21,13 @@ pub(crate) fn models() -> Vec<(String, String)> {
     builtin()
 }
 
+pub(crate) fn why_short() -> String {
+    #[cfg(not(any(test, feature = "test-support")))]
+    return LISTING.why_short();
+    #[cfg(any(test, feature = "test-support"))]
+    String::new()
+}
+
 fn builtin() -> Vec<(String, String)> {
     BUILTIN
         .iter()
@@ -43,4 +50,31 @@ pub(super) fn parse(output: &str) -> Option<Vec<(String, String)>> {
         }
     }
     (!models.is_empty()).then_some(models)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::model_listing::Offer;
+
+    #[test]
+    fn rc10262b_an_unlisted_model_names_why_the_list_is_short() {
+        let mut read = Offer::default();
+        assert!(read.why_short().contains("the read has not ended"));
+        read.record(Err("it did not answer within 2s".to_owned()));
+        let why = read.why_short();
+        assert!(
+            why.starts_with("the list is the built-in stand-in: opencode models was not read (")
+        );
+        assert!(why.contains("did not answer"));
+    }
+
+    #[test]
+    fn rc10262b_a_failed_reread_keeps_the_last_good_list() {
+        let mut read = Offer::default();
+        let list = vec![("a/b".to_owned(), "a/b".to_owned())];
+        read.record(Ok(list.clone()));
+        read.record(Err("timeout".to_owned()));
+        assert_eq!(read.good, Some(list));
+        assert!(read.why_short().is_empty());
+    }
 }

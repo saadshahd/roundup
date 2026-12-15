@@ -189,8 +189,18 @@ pub fn check_listed(
                 && (agy::is_tier(id) || agy::is_family_level(id)))
         {
             let offered: Vec<&str> = listed.iter().map(|choice| choice.id.as_str()).collect();
+            let why = if what == "model" && offer.id == opencode::engine().0 {
+                opencode::why_short()
+            } else {
+                String::new()
+            };
+            let why = if why.is_empty() {
+                why
+            } else {
+                format!("; {why}")
+            };
             return Err(invalid(format!(
-                "{what} {id:?} is not one the Engine lists: {}",
+                "{what} {id:?} is not one the Engine lists: {}{why}",
                 offered.join(", ")
             )));
         }
