@@ -99,7 +99,6 @@ impl Agents {
             };
             // AP3, AP6: an Agent's Steer is typed as the user's is; a finished target resumes
             // first, and a target waiting on the user takes no byte.
-            // SRR10252b: an Agent's Steer resumes a stopped row by name.
             // ISE8870a: a user's Steer resumes a Job that ended for idleness, as an Agent's does.
             let idle_ended = || {
                 matches!(
