@@ -699,7 +699,9 @@ impl Shared {
                     self.name_from_title(rail, run, id, actor)?;
                 }
             }
-            Effect::Judge(stop) => self.judge_stop(id, run.attempt(), &stop),
+            Effect::Judge(stop) => {
+                self.judge_stop(id, run.attempt(), &stop, agent_facts.tool_call.as_ref())
+            }
         }
         Ok(())
     }
