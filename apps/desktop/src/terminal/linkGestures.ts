@@ -1,6 +1,7 @@
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createRoot } from "solid-js";
 import type { ILink, Terminal } from "@xterm/xterm";
+import { trackHyperlinks } from "./hyperlinks";
 import { createLinkProvider } from "./linkProvider";
 import type { Printed } from "./links";
 
@@ -30,8 +31,13 @@ export const attachLinkGestures = (terminal: Terminal, host: HTMLElement, open: 
     return { x, row: row + terminal.buffer.active.viewportY };
   };
 
+  const hyperlinks = trackHyperlinks(terminal, open);
+
   const linkAt = (cell: { x: number; row: number } | null): ILink | undefined => {
     if (!cell) return undefined;
+    const hyperlink = hyperlinks.at(cell);
+
+    if (hyperlink) return hyperlink;
     let found: ILink | undefined;
     provider.provideLinks(cell.row + 1, links => {
       found = links?.find(link => {
@@ -151,6 +157,9 @@ export const attachLinkGestures = (terminal: Terminal, host: HTMLElement, open: 
     const link = linkAt(cellAt(event));
 
     if (!link || link.text !== gesture.link.text) return;
+
+    if (/roundup:\/\//i.test(link.text)) return link.activate(event, link.text);
+
     pending = () => link.activate(event, link.text);
     timer = setTimeout(finish, LINK_CLICK_MS);
   };
@@ -162,6 +171,9 @@ export const attachLinkGestures = (terminal: Terminal, host: HTMLElement, open: 
     allowNonHttpProtocols: true,
     activate: (event, uri) => {
       if (event.button !== 0 || event.detail !== 1 || event.ctrlKey || event.altKey || terminal.hasSelection()) return;
+
+      if (/^roundup:\/\//i.test(uri)) return open({ kind: "url", url: uri });
+
       pending = () => open({ kind: "url", url: uri });
       timer = setTimeout(finish, LINK_CLICK_MS);
     },
@@ -185,6 +197,7 @@ export const attachLinkGestures = (terminal: Terminal, host: HTMLElement, open: 
   return () => {
     cancel();
     terminal.options.linkHandler = null;
+    hyperlinks.dispose();
     rendered.dispose();
 
     for (const mark of marks) mark.remove();

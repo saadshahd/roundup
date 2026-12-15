@@ -36,13 +36,80 @@ const logicalLine = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): { 
   return cells.length > 0 ? { text, cells } : null;
 };
 
+type Row = { y: number; cells: Cell[]; text: string };
+
+const boxRow = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): Row | null => {
+  const line = terminal.buffer.active.getLine(y - 1);
+
+  if (!line) return null;
+
+  const chars: { char: string; cell: Cell }[] = [];
+
+  for (let x = 0; x < terminal.cols; x++) {
+    const cell = line.getCell(x);
+
+    if (cell && cell.getWidth() > 0) chars.push({ char: cell.getChars() || " ", cell: { y, x: x + 1, width: cell.getWidth() } });
+  }
+
+  const text = chars.map(({ char }) => char).join("");
+  const match = /^\s*[│┃]\s*(\S.*?)\s*[│┃]\s*$/.exec(text);
+
+  if (!match?.[1]) return null;
+
+  const offset = text.indexOf(match[1], text.search(/[│┃]/) + 1);
+  const kept = chars.slice(offset, offset + match[1].length);
+
+  return { y, cells: kept.map(({ cell }) => cell), text: match[1] };
+};
+
+const OPEN_ADDRESS = /roundup:\/\/\S*$/i;
+
+const boxedLine = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): { text: string; cells: Cell[] } | null => {
+  if (!boxRow(terminal, y)) return null;
+
+  let first = y;
+
+  while (boxRow(terminal, first - 1)) first--;
+
+  let text = "";
+  const cells: Cell[] = [];
+
+  for (let row = first, current = boxRow(terminal, row); current; current = boxRow(terminal, ++row)) {
+    const last = cells.at(-1);
+
+    if (last && !OPEN_ADDRESS.test(text)) {
+      text += " ";
+      cells.push(last);
+    }
+
+    text += current.text;
+    cells.push(...current.cells);
+  }
+
+  return { text, cells };
+};
+
+const wrappedRange = (from: Cell, to: Cell): IBufferRange => ({
+  start: { x: from.x, y: from.y },
+  end: { x: to.x + to.width - 1, y: to.y },
+});
+
+const boxedRange = (cells: Cell[], y: number, from: Cell, to: Cell): IBufferRange => {
+  const own = cells.filter((cell) => cell.y === y);
+  const head = own[0] ?? from;
+  const tail = own.at(-1) ?? to;
+
+  return { start: { x: head.x, y }, end: { x: tail.x + tail.width - 1, y } };
+};
+
 /** U365: recognised ranges, including wrapped rows, shared by hover and activation. */
 export const createLinkProvider = (
   terminal: Pick<Terminal, "buffer" | "cols">,
   open: (printed: Printed) => void,
 ): ILinkProvider => ({
   provideLinks: (y, callback) => {
-    const line = logicalLine(terminal, y);
+    const boxed = boxedLine(terminal, y);
+    const line = boxed ?? logicalLine(terminal, y);
     const links: ILink[] = [];
 
     for (const { start, end, printed } of line ? findTargets(line.text, true) : []) {
@@ -51,7 +118,7 @@ export const createLinkProvider = (
 
       if (!line || !from || !to || y < from.y || y > to.y) continue;
 
-      const range: IBufferRange = { start: { x: from.x, y: from.y }, end: { x: to.x + to.width - 1, y: to.y } };
+      const range = boxed ? boxedRange(line.cells.slice(start, end), y, from, to) : wrappedRange(from, to);
 
       links.push({
         range,
