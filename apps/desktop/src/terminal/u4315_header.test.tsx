@@ -51,6 +51,7 @@ it.each(["import-work", "app-settings"])("u4315a_requested_screens_close_themsel
 
   if (command === "import-work") daemon.handlers["project.importDiscover"] = () => new Promise(() => {});
   connected().rail.select("a0");
+  flush();
 
   if (command === "app-settings") window.dispatchEvent(new Event("open-app-settings"));
   else openProjectPage(command, "/p");
