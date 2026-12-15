@@ -12,6 +12,7 @@ path = "src/main.rs"
 [features]
 idle-perf = ["native/idle-perf"]
 custom-protocol = ["tauri/custom-protocol"]
+gpu-terminal = ["native/gpu-terminal"]
 
 [dependencies]
 contracts = { path = "../../../crates/contracts" }
