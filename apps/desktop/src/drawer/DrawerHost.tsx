@@ -64,7 +64,7 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
   const connected = useContext(ConnectedProjectContext);
   let openingSelection: string | null | undefined;
   const [mounted, setMounted] = createSignal<DrawerContent | null>(null);
-  const [panel, setPanel] = createSignal<HTMLElement>(); bindSurface({ id: "drawer", element: panel, open: () => isOpen() });
+  const [panel, setPanel] = createSignal<HTMLElement>();
   const frame = createShelfFrame(() => props.drawer.surface()?.project ?? null, props.reducedMotion, undefined, undefined, () => props.drawer.surface()?.kind ?? "drawer", fillsCentre);
   // U7638a: a Todo or a Pad takes the main area at once, in place of the Terminal, with no slide and no size to toggle.
   const mainArea = createMemo(() => fillsCentre(props.drawer.surface()?.kind));
@@ -102,7 +102,7 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
   );
 
   const [edgeHovered, setEdgeHovered] = createSignal(false);
-  const isOpen = createMemo(() => props.drawer.content() !== null);
+  const isOpen = createMemo(() => props.drawer.content() !== null); bindSurface({ id: "drawer", element: panel, open: isOpen });
   const instant = () => props.reducedMotion() || mainArea();
   const [settling, setSettling] = createSignal(false);
   let settleFrame: number | undefined;
