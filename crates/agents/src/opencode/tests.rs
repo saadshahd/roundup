@@ -430,37 +430,6 @@ fn oa2_the_model_reaches_the_config_and_mcp_off_leaves_no_mcp() {
 }
 
 #[test]
-fn oa2_the_model_is_pinned_through_model_resolve_hook() {
-    let fx = fixture();
-    let script = |request: &Request<'_>| {
-        launch_with(fx.var(), request).unwrap();
-        std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap()
-    };
-    let pinned = script(&Request {
-        model: Some("opencode-go/glm-5.3-flash"),
-        ..fx.request()
-    });
-    assert!(pinned.contains("experimental.model.resolve"));
-    assert!(pinned.contains(r#"providerID: "opencode-go", id: "glm-5.3-flash""#));
-    let nested = script(&Request {
-        model: Some("openrouter/z-ai/glm"),
-        ..fx.request()
-    });
-    assert!(nested.contains(r#"providerID: "openrouter", id: "z-ai/glm""#));
-    let bare = script(&Request {
-        model: None,
-        ..fx.request()
-    });
-    assert!(!bare.contains("experimental.model.resolve"));
-    let resumed = script(&Request {
-        model: Some("opencode-go/glm-5.3-flash"),
-        resume: Some("ses_abc123"),
-        ..fx.request()
-    });
-    assert!(!resumed.contains("experimental.model.resolve"));
-}
-
-#[test]
 fn oa5_the_launch_config_leaves_opencode_no_background_of_its_own() {
     let fx = fixture();
     let bare = Request {
@@ -896,4 +865,44 @@ fn oa10_hook_reads_and_cuts_valid_session_ids_and_rejects_malformed_ones() {
         payload["output"]["message"]["sessionID"] = serde_json::json!(bad);
         assert_eq!(see(&payload).unwrap().conversation, None, "{bad:?}");
     }
+}
+
+#[test]
+fn oa2_the_model_is_pinned_at_each_prompt_admission() {
+    let fx = fixture();
+    let flash = Request {
+        model: Some("opencode-go/glm-5.3-flash"),
+        ..fx.request()
+    };
+    launch_with(fx.var(), &flash).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(source.contains("ctx.session.switchModel"));
+    assert!(source.contains("const pin = { providerID: \"opencode-go\", id: \"glm-5.3-flash\" };"));
+
+    let nested = Request {
+        model: Some("openrouter/z-ai/glm-5.3-flash"),
+        ..fx.request()
+    };
+    launch_with(fx.var(), &nested).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(
+        source.contains("const pin = { providerID: \"openrouter\", id: \"z-ai/glm-5.3-flash\" };")
+    );
+
+    let none = Request {
+        model: None,
+        ..fx.request()
+    };
+    launch_with(fx.var(), &none).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(source.contains("const pin = null;"));
+
+    let resumed = Request {
+        model: Some("opencode-go/glm-5.3-flash"),
+        resume: Some("ses_abc123"),
+        ..fx.request()
+    };
+    launch_with(fx.var(), &resumed).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(source.contains("const pin = null;"));
 }
