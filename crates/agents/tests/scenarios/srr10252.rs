@@ -22,13 +22,64 @@ async fn coordinator_ctx(f: &Fixture, job: &str) -> rpc::Ctx {
 }
 
 #[tokio::test]
-async fn srr10252a_a_stopped_reviewer_row_survives_a_reread() {
+async fn srr10252a_a_stopped_reviewer_row_survives_a_reread_and_a_reopen() {
     let f = Fixture::running(FAKE);
     let (id, _) = idle_job(&f, "job").await;
-    let before = f.tree().await.len();
     f.call("agent.stop", json!({"id": id})).await.unwrap();
+    let row = |tree: Vec<contracts::agent::RailNode>| {
+        let n = tree.into_iter().find(|n| n.id == id).unwrap();
+        (n.name.clone(), n.parent.clone(), n.can_resume())
+    };
+    let before = row(f.tree().await);
+    assert!(before.2);
+    assert_eq!(row(f.tree().await), before);
+    let f = f.reopen();
+    assert_eq!(row(f.tree().await), before);
+}
+
+#[tokio::test]
+async fn srr10252b_a_failed_resume_names_its_cause_and_keeps_the_row() {
+    let f = Fixture::running(FAKE);
+    let (id, _) = idle_job(&f, "job").await;
+    f.call("agent.stop", json!({"id": id})).await.unwrap();
+    let ctx = coordinator_ctx(&f, &id).await;
+    let old = f
+        .tree()
+        .await
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap()
+        .attempt()
+        .unwrap();
+    tokio::time::pause();
+    let f = Arc::new(f);
+    let call = {
+        let (f, id) = (Arc::clone(&f), id.clone());
+        tokio::spawn(async move {
+            rpc::Module::call(
+                &f.agents,
+                &ctx,
+                "agent.prompt",
+                json!({"id": id, "text": "x"}),
+            )
+            .await
+        })
+    };
+    f.until_attempt_changed(&id, &old).await;
+    tokio::task::spawn_blocking(|| std::thread::sleep(std::time::Duration::from_millis(300)))
+        .await
+        .unwrap();
+    tokio::time::advance(std::time::Duration::from_secs(11)).await;
+    tokio::time::resume();
+
+    let err = call.await.unwrap().unwrap_err();
+
+    assert_eq!(err.code, rpc::code::CONFLICT, "{err}");
+    let missing = f
+        .call("agent.prompt", json!({"id": "99999", "text": "x"}))
+        .await;
+    assert_eq!(missing.unwrap_err().code, rpc::code::NOT_FOUND);
     let tree = f.tree().await;
-    assert_eq!(tree.len(), before);
     assert!(tree.iter().find(|n| n.id == id).unwrap().can_resume());
 }
 
