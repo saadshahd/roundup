@@ -38,6 +38,10 @@ struct Run {
 
 impl Run {
     async fn start() -> Self {
+        Self::start_with(None).await
+    }
+
+    async fn start_with(fault: Option<&str>) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let project = dir.path();
         std::fs::write(project.join("seed"), "seed").unwrap();
@@ -55,8 +59,13 @@ impl Run {
             rup,
             None,
         );
-        let (daemon, watchers) =
-            rupd::test_support::daemon_with_clock(project, &project.join("data"), launcher, || 1);
+        let data = project.join("data");
+        let (daemon, watchers) = match fault {
+            Some(op) => {
+                rupd::test_support::daemon_with_messages_fault(project, &data, launcher, || 1, op)
+            }
+            None => rupd::test_support::daemon_with_clock(project, &data, launcher, || 1),
+        };
         let daemon = Arc::new(daemon);
         let socket = project.join("rupd.sock");
         let server = tokio::spawn(rupd::serve(
@@ -763,5 +772,37 @@ async fn pa17_the_settled_note_gives_the_project_and_a_door_restores_with_only_t
     let mut names = run.pad_names().await;
     names.sort();
     assert_eq!(names, ["alpha", "beta"]);
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa17_a_failed_first_send_keeps_the_cleared_pads_for_the_next_note() {
+    let run = Run::start_with(Some("daemon_note")).await;
+    run.pad("alpha").await;
+    run.pad("beta").await;
+    run.agent("one").await;
+    run.call("todo.create", json!({"title": "pass"})).await;
+    run.call("todo.create", json!({"title": "again"})).await;
+    tokio::time::timeout(BOUND, async {
+        while run.notes("[settled]").await == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("no [settled] note after the failed send");
+    let body = run.settled_body(0).await;
+    assert!(body.contains("Cleared 2 Pads in project "), "{body}");
+    for name in ["alpha", "beta"] {
+        restore_key(&body, name);
+    }
+    assert!(run.pad_names().await.is_empty());
+    assert_eq!(
+        run.call("pad.cleared", Value::Null)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     run.finish().await;
 }
