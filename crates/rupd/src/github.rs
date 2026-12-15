@@ -595,6 +595,40 @@ pub(crate) mod tests {
     }
 
     #[tokio::test]
+    async fn a10171a_a_create_ready_or_auto_merge_saves_one_watch() {
+        let (_bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        let door = call(&daemon, "rail.createWorkstream", json!({"name": "Ship"}))
+            .await
+            .unwrap();
+        let door = door["id"].as_str().unwrap().to_owned();
+        let (events, _) = tokio::sync::mpsc::unbounded_channel();
+        let mut conn = Conn {
+            attested: false,
+            settings_granted: false,
+            guest: None,
+            actor: contracts::Actor {
+                kind: ActorKind::Agent,
+                id: door.clone(),
+                parent: None,
+            },
+            peer: None,
+            peer_key: None,
+            events,
+            output: None,
+        };
+        for method in ["github.prReady", "github.prAutoMerge"] {
+            daemon
+                .route(&mut conn, method, json!({"number": 7}))
+                .await
+                .unwrap();
+        }
+        let watches = daemon.pr_watches.all();
+        assert_eq!(watches.len(), 1);
+        assert_eq!(watches[0].number, 7);
+        assert_eq!(watches[0].owner.as_deref(), Some(door.as_str()));
+    }
+
+    #[tokio::test]
     async fn a5168b_a_repeat_runs_no_write() {
         let json = PR_JSON
             .replace("\"isDraft\":true", "\"isDraft\":false")
