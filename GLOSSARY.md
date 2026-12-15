@@ -494,6 +494,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Card ask (`CardAsk`, `card_asks`: one of the user's asks that an Agent's moo card lists, with where it is and its proof; apart from an Ask) | same | — |
 | PR watch (`pr_watch`, `PrWatch`: the Project's record of an open PR, its owner Agent and the last state noted) | none | — |
 | PR need (`RailNode.pr_need`, `PrNeed`: the Rail row's word for a PR that needs its owner) | PR conflicts, PR behind, PR checks failed | — |
+| CI loopback (`ci_loopback`, `Attempts`, `Outcome`, `Step`, `PrReader`: a watched PR's finished required checks, the count of failing heads and the conditional reader; three failing heads stop the notes) | PR checks failed | — |
 | Ask (`ask::Ask`, `Asks`, `SendParams`, `PickParams`) | same | — |
 | Ask submission (`AskSubmission`, `submission`) | same | — |
 | Ask outcome (`AskOutcome`) | same | — |

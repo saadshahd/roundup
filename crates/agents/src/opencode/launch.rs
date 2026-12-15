@@ -1,16 +1,18 @@
-//! OA2: what an Agent's OpenCode is started with: its project as the TUI's positional, the
-//! opening prompt as `--prompt`, and roundup's own settings in `OPENCODE_CONFIG_CONTENT`, which the
-//! vendor merges over the user's config instead of replacing it, among them `instructions`, which
-//! names the Brief's file (no Effort or permission mode seam exists, P4).
+//! OA2, OA10, OA11: what an Agent's OpenCode is started with: its project as the TUI's
+//! positional, optional `--standalone`/`--auto` on 2.x, `--session` on resume, the opening prompt
+//! as `--prompt`, and roundup's own settings in `OPENCODE_CONFIG_CONTENT`, which the vendor merges
+//! over the user's config instead of replacing it (P4).
 
 use super::user_moo;
 use crate::Role;
 use crate::brief;
+use crate::claude_code::Permission;
 use crate::id::AgentId;
 use crate::launch_files::{
     discard_dir, is_symlink, path_with, replace_file, replace_text, resolve,
 };
 use crate::plugins::{PLUGINS, materialize_selected};
+use contracts::agent::PermissionMode;
 use rpc::{RpcError, code};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -38,8 +40,8 @@ pub(crate) struct Request<'a> {
     pub mcp: bool,
     pub role: Role,
     pub rup: &'a Path,
-    /// This launch would continue a saved conversation.
-    pub resume: bool,
+    pub resume: Option<&'a str>,
+    pub permission: Permission,
     pub machine: Option<&'a str>,
 }
 
@@ -87,10 +89,12 @@ pub(super) fn launch_with(
             "the OpenCode Adapter cannot start on machine {machine}: its plugin folder and rup are this Mac's own"
         )));
     }
-    if request.resume {
-        return Err(RpcError::conflict(
-            "the OpenCode Adapter has no saved-conversation resume yet",
-        ));
+    if let Some(conversation) = request.resume
+        && !super::hook::is_session_id(conversation)
+    {
+        return Err(invalid(format!(
+            "{conversation:?} is not an OpenCode session id"
+        )));
     }
     let id = AgentId::parse(request.id)
         .ok_or_else(|| invalid(format!("{:?} is not a node id", request.id)))?;
@@ -161,6 +165,7 @@ pub(super) fn launch_with(
             }}}),
         );
     }
+    apply_permission_config(&mut config, request.permission);
     std::fs::create_dir_all(&dir).map_err(RpcError::internal)?;
     replace_file(
         &dir.join("package.json"),
@@ -186,9 +191,16 @@ pub(super) fn launch_with(
         program.to_string_lossy().into_owned(),
         cwd.to_string_lossy().into_owned(),
     ];
-    // 2.x otherwise uses a shared service that never sees `OPENCODE_CONFIG_CONTENT`; 1.x rejects the flag.
-    if major_version(&program).is_some_and(|major| major >= 2) {
+    // 2.x uses a shared service ignoring OPENCODE_CONFIG_CONTENT; 1.x rejects --standalone/--auto.
+    let two_x = major_version(&program).is_some_and(|major| major >= 2);
+    if two_x {
         argv.push("--standalone".to_owned());
+        if request.permission == Permission::Selected(PermissionMode::Auto) {
+            argv.push("--auto".to_owned());
+        }
+    }
+    if let Some(conversation) = request.resume {
+        argv.extend(["--session".to_owned(), conversation.to_owned()]);
     }
     if let Some(prompt) = request.prompt {
         argv.extend(["--prompt".to_owned(), prompt.to_owned()]);
@@ -212,6 +224,22 @@ pub(super) fn launch_with(
         );
     }
     Ok((argv, env))
+}
+
+fn apply_permission_config(config: &mut serde_json::Map<String, Value>, permission: Permission) {
+    match permission {
+        Permission::Bypass => {
+            config.insert("permission".into(), json!("allow"));
+        }
+        Permission::Selected(PermissionMode::AcceptEdits) => {
+            config.insert("permission".into(), json!({"edit": "allow"}));
+        }
+        Permission::Selected(PermissionMode::Plan) => {
+            config.insert("default_agent".into(), json!("plan"));
+        }
+        Permission::Selected(PermissionMode::Auto | PermissionMode::Default)
+        | Permission::Inherit => {}
+    }
 }
 
 fn major_version(program: &Path) -> Option<u32> {
@@ -291,7 +319,7 @@ fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcErr
          \x20     const text = event?.prompt?.text;\n\
          \x20     if (!text || text === last) return;\n\
          \x20     last = text;\n\
-         \x20     send({{}}, {{ message: {{ role: \"user\" }}, parts: [{{ type: \"text\", text }}] }});\n\
+         \x20     send({{ sessionID: event?.sessionID }}, {{ message: {{ role: \"user\" }}, parts: [{{ type: \"text\", text }}] }});\n\
          \x20   }});\n\
          \x20   const directory = ctx.location?.directory;\n\
          \x20   ctx.tool?.hook(\"execute.before\", (event) => tool(\"tool.execute.before\", directory, event));\n\

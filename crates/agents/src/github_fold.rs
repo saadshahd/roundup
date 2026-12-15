@@ -139,25 +139,22 @@ fn has_remote(dir: &Path) -> bool {
 }
 
 /// One endpoint's body: a `304` answers with the body its ETag was read with; `None` for a `404`.
-fn get(
+pub(crate) fn get(
     asker: &Asker,
     dir: &Path,
-    branch: &mut Branch,
+    etags: &mut HashMap<String, (String, Vec<u8>)>,
     endpoint: &str,
 ) -> Result<Option<Vec<u8>>, Gap> {
-    let etag = branch.etags.get(endpoint).map(|(etag, _)| etag.clone());
+    let etag = etags.get(endpoint).map(|(etag, _)| etag.clone());
     match asker(dir, endpoint, etag.as_deref()) {
         Answer::Fresh { etag, body } => {
             match etag {
-                Some(etag) => branch
-                    .etags
-                    .insert(endpoint.to_owned(), (etag, body.clone())),
-                None => branch.etags.remove(endpoint),
+                Some(etag) => etags.insert(endpoint.to_owned(), (etag, body.clone())),
+                None => etags.remove(endpoint),
             };
             Ok(Some(body))
         }
-        Answer::Same => branch
-            .etags
+        Answer::Same => etags
             .get(endpoint)
             .map(|(_, body)| Some(body.clone()))
             .ok_or(Gap::ReadFailed),
@@ -178,7 +175,7 @@ fn read(
         Some(number) => get(
             asker,
             dir,
-            branch,
+            &mut branch.etags,
             &format!("repos/{{owner}}/{{repo}}/pulls/{number}"),
         )?
         .map(|body| serde_json::from_slice::<Pull>(&body).map_err(|_| Gap::ReadFailed))
@@ -190,7 +187,7 @@ fn read(
         let listed = get(
             asker,
             dir,
-            branch,
+            &mut branch.etags,
             &format!(
                 "repos/{{owner}}/{{repo}}/pulls?head={{owner}}:{}&state=open&per_page=1",
                 url::form_urlencoded::byte_serialize(name.as_bytes()).collect::<String>()
@@ -208,7 +205,8 @@ fn read(
     };
     let sha = &pull.head.sha;
     let mut body = |endpoint: String, missing: &[u8]| {
-        get(asker, dir, branch, &endpoint).map(|body| body.unwrap_or_else(|| missing.to_vec()))
+        get(asker, dir, &mut branch.etags, &endpoint)
+            .map(|body| body.unwrap_or_else(|| missing.to_vec()))
     };
     let runs = body(
         format!("repos/{{owner}}/{{repo}}/commits/{sha}/check-runs?per_page=100"),

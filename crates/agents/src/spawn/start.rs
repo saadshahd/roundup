@@ -105,9 +105,9 @@ impl Agents {
         Ok(spawned)
     }
 
-    /// OA2, CA2, AY2: start a TUI Adapter's program as `launch` says. Its launch carries the
-    /// opening prompt, and the vendor offers no Machine seam to pass on; only agy takes a saved
-    /// conversation to resume and a permission mode.
+    /// OA2, OA10, OA11, CA2, AY2: start a TUI Adapter's program as `launch` says. Its launch
+    /// carries the opening prompt, and the vendor offers no Machine seam to pass on; agy and
+    /// opencode take a saved conversation to resume and a permission mode.
     async fn start_tui(
         &self,
         adapter: models::Adapter,
@@ -135,7 +135,6 @@ impl Agents {
         let (model, effort) = (node.model(), node.effort());
         let extra_dirs = Launcher::load_extra_dirs(&self.dir, id)?;
         let rup = self.launcher.rup().to_owned();
-        let resume = resume.is_some();
         let role = match node.kind() {
             NodeKind::Workstream => Role::Door,
             _ => Role::Agent,
@@ -171,7 +170,7 @@ impl Agents {
                     mcp,
                     role,
                     rup: &rup,
-                    resume,
+                    resume: resume_id.is_some(),
                     machine: machine.as_deref(),
                 });
             }
@@ -185,7 +184,8 @@ impl Agents {
                 mcp,
                 role,
                 rup: &rup,
-                resume,
+                resume: resume_id.as_deref(),
+                permission,
                 machine: machine.as_deref(),
             })
         })

@@ -96,7 +96,7 @@ mod scaling {
         "card_asks",
         // An external poll of CI runs on a fixed interval; CI has no change signal.
         "ci_tap",
-        // External polls of GitHub, only while a hold is unfinished or a PR is watched; GitHub has no change signal here.
+        // External polls of GitHub, only while a hold is unfinished or a watched PR has a pending check or armed auto-merge; GitHub has no change signal here.
         "github_poll",
         "pr_watch",
         // A timer over the in-memory lease table, whose cost follows the live leases, not the store.
