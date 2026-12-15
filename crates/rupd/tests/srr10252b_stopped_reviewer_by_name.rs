@@ -25,9 +25,10 @@ async fn node(user: &Client, id: &str) -> Value {
 
 async fn until(what: &str, mut ready: impl AsyncFnMut() -> bool) {
     let end = Instant::now() + Duration::from_secs(30);
+    let mut beat = tokio::time::interval(Duration::from_millis(50));
     while !ready().await {
         assert!(Instant::now() < end, "timed out: {what}");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        beat.tick().await;
     }
 }
 
