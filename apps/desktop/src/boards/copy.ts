@@ -1,7 +1,7 @@
 import { copy as sharedCopy } from "../sharedCopy";
 
 export const copy = {
-  board: "Board",
+  board: sharedCopy.board,
   you: sharedCopy.you,
   refusedLocked: (by: string) => `Edit refused — kept-locked by ${by}.`,
   keptLocked: (count: number) => `You kept-locked ${count} ${count === 1 ? "drawing" : "drawings"}.`,

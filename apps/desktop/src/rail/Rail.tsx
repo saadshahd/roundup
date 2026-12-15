@@ -1,5 +1,6 @@
 import { useTodoList } from "../todos/todoList";
 import { FoldContent } from "../ui/FoldRow";
+import { BoardRow } from "./BoardRow";
 import { usePadList } from "../pads/padList";
 import { createAgentPads } from "./pads/AgentPads";
 import { createMove, MovePicker } from "./MovePicker";
@@ -713,23 +714,9 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
           {(key) => (
             <Show when={byKey().get(key)}>
               {(row) => {
-                const node = createMemo(() => {
-                  const current = row();
-
-                  return current.kind === "node" ? current : undefined;
-                });
-
-                const board = createMemo(() => {
-                  const current = row();
-
-                  return current.kind === "board" ? current : undefined;
-                });
-
-                const fold = createMemo(() => {
-                  const current = row();
-
-                  return current.kind === "fold" ? current : undefined;
-                });
+                const node = createMemo(() => { const current = row(); return current.kind === "node" ? current : undefined; });
+                const board = createMemo(() => { const current = row(); return current.kind === "board" ? current : undefined; });
+                const fold = createMemo(() => { const current = row(); return current.kind === "fold" ? current : undefined; });
 
                 return (
                   <>
@@ -778,17 +765,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                         );
                       }}
                     </Show>
-                    <Show when={board()}>
-                      {(view) => (
-                        <TreeItem value={view().key} class="rail-fold row-wash" data-id={view().key} data-selected={isSelected(view().key) ? "" : undefined} aria-label={copy.board}
-                          style={{ "--indent": `calc(${view().depth} * var(--rail-step) + var(--rail-inset))` }}
-                          onClick={click => { if (!click.defaultPrevented) { setSelected([view().key]); connected.board.open(view().parent); } }}
-                          render={tabStop(() => false)}>
-                          <Trunks depth={view().depth} trail={view().trail} stem={false} />
-                          <FoldContent label={copy.board} />
-                        </TreeItem>
-                      )}
-                    </Show>
+                    <Show when={board()}>{(view) => <BoardRow id={view().key} depth={view().depth} trail={view().trail} selected={isSelected(view().key)} onOpen={() => { setSelected([view().key]); connected.board.open(view().parent); }} />}</Show>
                     <Show when={fold()}>
                       {(view) => (
                         <TreeItem value={view().key} class="rail-fold row-wash row-wash-inert" data-id={view().key} aria-label={copy.foldLabel(view())}

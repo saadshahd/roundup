@@ -31,13 +31,15 @@ const sameNode = (a: ProjectNode, b: ProjectNode): boolean => {
   return keys.length === Object.keys(b).length && keys.every(key => a[key] === b[key]);
 };
 
+const sameSeat = (a: { depth: number; parent: string; trail: number }, b: typeof a) => a.depth === b.depth && a.parent === b.parent && a.trail === b.trail;
+
 const sameRow = (a: RailRow, b: RailRow): boolean => {
   if (a.kind === "node" && b.kind === "node") return sameNode(a.node, b.node) && a.depth === b.depth && a.children === b.children && a.trail === b.trail
     && (a.collapsed === null ? b.collapsed === null : b.collapsed !== null && sameList(a.collapsed.agents, b.collapsed.agents));
 
-  if (a.kind === "board" && b.kind === "board") return a.depth === b.depth && a.parent === b.parent && a.trail === b.trail;
+  if (a.kind === "board" && b.kind === "board") return sameSeat(a, b);
 
-  return a.kind === "fold" && b.kind === "fold" && a.depth === b.depth && a.parent === b.parent && a.group === b.group && a.status === b.status && a.count === b.count && a.open === b.open && a.trail === b.trail;
+  return a.kind === "fold" && b.kind === "fold" && sameSeat(a, b) && a.group === b.group && a.status === b.status && a.count === b.count && a.open === b.open;
 };
 
 /** The animations on a row that run its translate. */

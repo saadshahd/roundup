@@ -131,7 +131,7 @@ export const copy = {
   workstreamsHead: "WORKSTREAMS",
   rail: sharedCopy.rail,
   doneCount: sharedCopy.doneCount,
-  board: "Board",
+  board: sharedCopy.board,
   foldLabel: (row: { count: number; group: "internal" | "idle" }) => `${row.count} ${row.group}`,
   askingTheDoor: "Asking…",
   addWorkstreamWord: sharedCopy.addWorkstreamWord,

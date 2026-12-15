@@ -16,7 +16,7 @@ import type { Events } from "../app/events";
 import type { AppSeam, DaemonExit, Project } from "../app/seam";
 import { createDrawer } from "../drawer/drawer";
 import type { DrawerState } from "../drawer/drawer";
-import { createBoardRow, type BoardRow } from "../boards/boardRow";
+import { createBoardRow, type BoardRow } from "./boardRow";
 import { createPadCentre, type PadCentreState } from "../drawer/padCentreState";
 import { createWorktreeState } from "./worktrees";
 import { createChangePlaces } from "./changePlaces";
