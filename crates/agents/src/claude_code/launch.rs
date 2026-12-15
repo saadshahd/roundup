@@ -89,6 +89,7 @@ pub struct Launcher {
     door_refusal: fn(&str) -> Option<String>,
     /// MC49: the last accepted `door.md` text, in memory only, shared by every clone.
     door_accepted: Arc<Mutex<Option<String>>>,
+    decide: super::DecideSlot,
     pub(crate) fork_session: bool,
     plugins: Arc<OnceCell<Delivery>>,
     /// B50: the private folder each Agent's messaging socket is made in, made at the first
@@ -171,6 +172,11 @@ pub struct Request<'a> {
 }
 
 impl Launcher {
+    #[must_use]
+    pub fn decide_slot(&self) -> super::DecideSlot {
+        self.decide.clone()
+    }
+
     /// U7191i: this Launcher for one launch that continues its conversation as a new session.
     pub(crate) fn forking(&self) -> Self {
         Self {
@@ -183,7 +189,7 @@ impl Launcher {
     pub fn placement(&self) -> super::PlacementCall {
         super::PlacementCall {
             launcher: self.clone(),
-            decider: super::Decider::default(),
+            decider: super::Decider::slotted(self.decide.clone()),
             project: None,
         }
     }
@@ -192,7 +198,7 @@ impl Launcher {
     pub fn guess(&self) -> super::GuessCall {
         super::GuessCall {
             launcher: self.clone(),
-            decider: super::Decider::default(),
+            decider: super::Decider::slotted(self.decide.clone()),
             project: None,
         }
     }
@@ -202,7 +208,7 @@ impl Launcher {
     pub fn stop_judge(&self) -> super::StopCall {
         super::StopCall {
             launcher: self.clone(),
-            decider: super::Decider::default(),
+            decider: super::Decider::slotted(self.decide.clone()),
         }
     }
 
@@ -210,7 +216,7 @@ impl Launcher {
     pub fn links_call(&self) -> super::LinksCall {
         super::LinksCall {
             launcher: self.clone(),
-            decider: super::Decider::default(),
+            decider: super::Decider::slotted(self.decide.clone()),
         }
     }
 
@@ -218,7 +224,7 @@ impl Launcher {
     pub fn note_call(&self) -> super::NoteCall {
         super::NoteCall {
             launcher: self.clone(),
-            decider: super::Decider::default(),
+            decider: super::Decider::slotted(self.decide.clone()),
         }
     }
 
@@ -276,6 +282,7 @@ impl Launcher {
             door_file: home.as_ref().map(|home| home.join(".roundup/door.md")),
             door_refusal: |_| None,
             door_accepted: Arc::default(),
+            decide: super::DecideSlot::default(),
             rup,
             home,
             user_defaults: BTreeSet::new(),

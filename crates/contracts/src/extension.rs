@@ -4,6 +4,8 @@ use serde_json::Value;
 use specta::Type;
 use std::collections::BTreeMap;
 
+use crate::decide::Question;
+
 pub const MAX_NOTE: u32 = 80;
 
 pub const MAX_LABEL: u32 = 200;
@@ -83,6 +85,11 @@ pub enum Capability {
     )]
     #[serde(rename = "ci")]
     Ci,
+    #[schemars(
+        description = "ED1: the Extension answers the Daemon's typed questions with `decided`; it sets no Kind, Weight, order or alert."
+    )]
+    #[serde(rename = "decide")]
+    Decide,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -731,6 +738,18 @@ pub enum FromExtension {
         #[schemars(length(max = 80))]
         note: String,
     },
+    #[schemars(
+        description = "ED4: the answers to a `decide` frame's questions, each an `Answer` typed to its question."
+    )]
+    Decided {
+        id: String,
+        #[serde(default)]
+        #[specta(type = Vec<BTreeMap<String, specta_typescript::Unknown>>)]
+        answers: Vec<Value>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        failure: Option<String>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -878,6 +897,15 @@ pub enum ToExtension {
         event: AgentEvent,
         agent: String,
         result: AgentResult,
+    },
+    #[schemars(
+        description = "ED4: typed questions of one decision point, for an Extension granted `decide`; it answers with `decided`."
+    )]
+    Decide {
+        id: String,
+        point: String,
+        state: String,
+        questions: Vec<Question>,
     },
     #[schemars(description = "The Extension ends.")]
     Stop { reason: StopReason },

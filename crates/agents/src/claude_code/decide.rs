@@ -46,6 +46,10 @@ pub struct Toggles {
 }
 
 impl Toggles {
+    pub fn on_or_shadow(self, point: Point) -> bool {
+        self.on(point) || self.shadow(point)
+    }
+
     fn on(self, point: Point) -> bool {
         match point {
             Point::StopJudge => self.stop_judge,
@@ -73,6 +77,23 @@ pub trait Provider: Send + Sync {
         input: &[u8],
         bound: Duration,
     ) -> Result<serde_json::Value, String>;
+
+    fn toggles(&self) -> Option<Toggles> {
+        None
+    }
+
+    fn log(&self) -> Option<PathBuf> {
+        None
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct DecideSlot(Arc<std::sync::OnceLock<Arc<dyn Provider>>>);
+
+impl DecideSlot {
+    pub fn bind(&self, provider: Arc<dyn Provider>) {
+        let _ = self.0.set(provider);
+    }
 }
 
 #[derive(Clone, Default)]
@@ -80,9 +101,18 @@ pub struct Decider {
     toggles: Toggles,
     provider: Option<Arc<dyn Provider>>,
     log: Option<PathBuf>,
+    slot: DecideSlot,
 }
 
 impl Decider {
+    #[must_use]
+    pub(super) fn slotted(slot: DecideSlot) -> Self {
+        Self {
+            slot,
+            ..Self::default()
+        }
+    }
+
     #[must_use]
     pub fn with_provider(
         mut self,
@@ -119,11 +149,13 @@ impl Decider {
             serde_json::from_value::<T>(value)
                 .map_err(|e| format!("invalid structured output: {e}"))
         };
-        let (Some(point), Some(provider)) = (point, &self.provider) else {
+        let provider = self.provider.clone().or_else(|| self.slot.0.get().cloned());
+        let (Some(point), Some(provider)) = (point, provider) else {
             return typed(built_in().await?);
         };
-        let on = self.toggles.on(point);
-        let shadow = self.toggles.shadow(point);
+        let toggles = provider.toggles().unwrap_or(self.toggles);
+        let on = toggles.on(point);
+        let shadow = toggles.shadow(point);
         if !on && !shadow {
             return typed(built_in().await?);
         }
@@ -135,14 +167,14 @@ impl Decider {
             return confident(answer?).and_then(typed);
         }
         let built_in = built_in().await;
-        if let Some(log) = &self.log {
+        if let Some(log) = provider.log().or_else(|| self.log.clone()) {
             let verdict = rules.unwrap_or_else(|| {
                 built_in
                     .as_ref()
                     .map_or_else(|e| format!("error: {e}"), |v| v.to_string())
             });
             let provider_text = answer.map_or_else(|e| format!("error: {e}"), |v| v.to_string());
-            append(log, point, &verdict, &provider_text);
+            append(&log, point, &verdict, &provider_text);
         }
         typed(built_in?)
     }

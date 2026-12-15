@@ -12,7 +12,7 @@ use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::net::{UnixListener, UnixStream};
 
 use crate::Daemon;
-
+mod ed;
 mod hu13;
 mod hu14;
 mod hu32;

@@ -151,6 +151,10 @@ impl Agents {
         Ok(self.shared.rail().ci_link(id)?)
     }
 
+    pub fn decide_slot(&self) -> crate::claude_code::DecideSlot {
+        self.shared.decide.clone()
+    }
+
     /// Where the Daemon binds what a Stop on a CI Agent does.
     pub fn ci_stop_slot(&self) -> CiStopSlot {
         self.shared.ci_stops.clone()

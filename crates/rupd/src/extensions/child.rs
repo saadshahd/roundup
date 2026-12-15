@@ -7,8 +7,9 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use contracts::decide::{Answer, Question};
 use contracts::extension::{
-    CallError, Capability, FromExtension, Panel, Refused, StopReason, ToExtension,
+    Answer, CallError, Capability, FromExtension, Panel, Question, Refused, StopReason, ToExtension,
 };
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -44,12 +45,19 @@ pub(super) struct Call {
 pub(super) enum Shown {
     Panel { ask: u32, panel: Panel },
     Health { note: String },
+    Problem { cause: String },
+}
+
+struct Deciding {
+    questions: Vec<Question>,
+    reply: oneshot::Sender<Result<Vec<Answer>, String>>,
 }
 
 pub(super) struct Child {
     pub id: u64,
     stdin: tokio::sync::Mutex<ChildStdin>,
     pending: Mutex<HashMap<u64, oneshot::Sender<Ran>>>,
+    deciding: Mutex<HashMap<String, Deciding>>,
     next: AtomicU64,
     stop: Notify,
     /// True once the process has ended.
@@ -112,6 +120,7 @@ impl Child {
             id: IDS.fetch_add(1, Ordering::Relaxed),
             stdin: tokio::sync::Mutex::new(stdin),
             pending: Mutex::default(),
+            deciding: Mutex::default(),
             next: AtomicU64::new(1),
             stop: Notify::new(),
             gone: tokio::sync::watch::channel(false).0,
@@ -135,6 +144,7 @@ impl Child {
                         Capability::TodosOwn,
                         Capability::Github,
                         Capability::Ci,
+                        Capability::Decide,
                     ],
                     granted,
                     components: contracts::extension::COMPONENTS.map(str::to_owned).to_vec(),
@@ -223,6 +233,86 @@ impl Child {
             FromExtension::Health { note } => {
                 let _ = shown.send(Shown::Health { note });
             }
+            FromExtension::Decided {
+                id,
+                answers,
+                failure,
+            } => {
+                let problem = self.decided(&id, answers, failure);
+                if let Some(cause) = problem {
+                    let _ = shown.send(Shown::Problem { cause });
+                }
+            }
+        }
+    }
+
+    fn decided(&self, id: &str, answers: Vec<Value>, failure: Option<String>) -> Option<String> {
+        let mut deciding = self.deciding.lock();
+        let Some(asked) = deciding.get(id) else {
+            return Some(format!("decided {id} answers no question the Daemon asked"));
+        };
+        if let Some(failure) = failure {
+            if let Some(asked) = deciding.remove(id) {
+                let _ = asked.reply.send(Err(failure));
+            }
+            return None;
+        }
+        let parsed: Result<Vec<Answer>, _> =
+            answers.into_iter().map(serde_json::from_value).collect();
+        let answers = match parsed {
+            Ok(answers) => answers,
+            Err(err) => return Some(format!("decided {id} is not typed answers: {err}")),
+        };
+        let fits = answers.len() == asked.questions.len()
+            && asked
+                .questions
+                .iter()
+                .all(|q| answers.iter().any(|a| a.answers(q)));
+        if !fits {
+            return Some(format!(
+                "decided {id} does not answer its questions by type"
+            ));
+        }
+        if let Some(asked) = deciding.remove(id) {
+            let _ = asked.reply.send(Ok(answers));
+        }
+        None
+    }
+
+    pub(super) async fn decide(
+        &self,
+        point: &str,
+        state: String,
+        questions: Vec<Question>,
+        timeout: std::time::Duration,
+    ) -> Result<Vec<Answer>, String> {
+        let id = format!("d{}", self.next.fetch_add(1, Ordering::Relaxed));
+        let (reply, rx) = oneshot::channel();
+        self.deciding.lock().insert(
+            id.clone(),
+            Deciding {
+                questions: questions.clone(),
+                reply,
+            },
+        );
+        let sent = self
+            .send(&ToExtension::Decide {
+                id: id.clone(),
+                point: point.to_owned(),
+                state,
+                questions,
+            })
+            .await;
+        if sent.is_err() {
+            self.deciding.lock().remove(&id);
+            return Err("the Extension is not running".into());
+        }
+        let outcome = tokio::time::timeout(timeout, rx).await;
+        self.deciding.lock().remove(&id);
+        match outcome {
+            Ok(Ok(answers)) => answers,
+            Ok(Err(_)) => Err("the Extension ended before it answered".into()),
+            Err(_) => Err(format!("no answer in {} seconds", timeout.as_secs())),
         }
     }
 

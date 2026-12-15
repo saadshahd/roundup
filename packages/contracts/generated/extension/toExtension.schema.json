@@ -265,6 +265,37 @@
     {
       "type": "object",
       "properties": {
+        "id": {
+          "type": "string"
+        },
+        "point": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Question"
+          }
+        },
+        "t": {
+          "type": "string",
+          "const": "decide"
+        }
+      },
+      "required": [
+        "t",
+        "id",
+        "point",
+        "state",
+        "questions"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
         "reason": {
           "$ref": "#/$defs/StopReason"
         },
@@ -306,6 +337,10 @@
         {
           "type": "string",
           "const": "ci"
+        },
+        {
+          "type": "string",
+          "const": "decide"
         }
       ]
     },
@@ -420,6 +455,77 @@
       "enum": [
         "done",
         "error"
+      ]
+    },
+    "Question": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "ask": {
+              "type": "string"
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "choice"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "ask",
+            "options"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "ask": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "score"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "ask"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "ask": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "yesNo"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "ask"
+          ]
+        }
       ]
     },
     "StopReason": {

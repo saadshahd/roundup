@@ -29,7 +29,7 @@ mod rewind;
 pub mod start_settings;
 pub mod submit;
 pub mod toolcall;
-pub use decide::{Decider, Point, Provider, Toggles};
+pub use decide::{DecideSlot, Decider, Point, Provider, Toggles};
 pub use guess::Call as GuessCall;
 pub use links::Call as LinksCall;
 pub use note::{Call as NoteCall, Parts as NoteParts};
