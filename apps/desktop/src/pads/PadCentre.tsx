@@ -1,3 +1,4 @@
+import { bindSurface } from "../state/surfaceStack";
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
 import type { PadNeed } from "@contracts/pad/PadNeed";
 import { focusCentre, captureFocus } from "../keys/focus";
@@ -83,6 +84,8 @@ export const PadCentre = () => {
   const connected = useConnectedProject();
   const open = () => connected.padCentre.current();
   let host: HTMLElement | undefined;
+
+  bindSurface({ id: "pad", element: () => host, open: () => open() !== null });
 
   createEffect(() => [host, open() !== null] as const, ([element, shown]) => {
     const window = element?.closest<HTMLElement>(".window");

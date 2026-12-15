@@ -1,3 +1,4 @@
+import { bindSurface } from "../state/surfaceStack";
 import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "../keys/chords";
@@ -116,6 +117,7 @@ export const BoardCentre = () => {
   let host: HTMLElement | undefined;
 
   registerPull();
+  bindSurface({ id: "board", element: () => host, open: () => shown() !== null });
 
   createEffect(() => [boardOpen(), connected.project.path] as const, ([entry, path]) => {
     if (entry !== null && entry.projectPath !== path) closeBoard();

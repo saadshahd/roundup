@@ -49,13 +49,20 @@ p {
 .overlay {
   position: absolute;
   inset: var(--header-height) 0 0;
-  z-index: var(--layer-drawer);
   overflow: clip;
   pointer-events: none;
 }
 
 .overlay :is(.drawer, .help, .floating-line) {
   pointer-events: auto;
+}
+
+.overlay :is(.drawer, .board-centre, .pad-centre) {
+  z-index: var(--layer-drawer);
+}
+
+.overlay :is(.help, .floating-line) {
+  z-index: var(--layer-dialog);
 }
 
 /* A closing Dialog keeps its own `pointer-events: none` (Dialog.css). */
