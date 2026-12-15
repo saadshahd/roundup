@@ -8,7 +8,7 @@ use super::SemanticTurnTracker;
 use super::projection::{
     effective_physical_rows, resolve_visual_viewport_top, terminal_viewport_y, VisualRow,
 };
-use crate::backend::ProgramStatusEvent;
+use crate::backend::events::ProgramStatusEvent;
 
 const COMMAND_PREVIEW_MAX_CHARS: usize = 64;
 

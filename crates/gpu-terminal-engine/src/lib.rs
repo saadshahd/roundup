@@ -15,9 +15,8 @@ mod turns_ux;
 
 use thiserror::Error;
 
-pub use backend::{
-    ClipboardWriteEvent, GhosttyBackend, ProgramStatusEvent, TerminalEngineEvent,
-};
+pub use backend::GhosttyBackend;
+pub use backend::events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
 pub use frame_bridge::{FrameBridge, default_theme_palette};
 pub use manager::GpuTerminalManager;
 pub use session::GpuTerminalSession;

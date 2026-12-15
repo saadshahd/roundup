@@ -16,7 +16,7 @@ use gpu_terminal_host::contract::TurnRow;
 use gpu_terminal_host::turns::{SelectRange, directory_of};
 use serde::{Deserialize, Serialize};
 
-use crate::backend::ProgramStatusEvent;
+use crate::backend::events::ProgramStatusEvent;
 use crate::turns_ux::projection::{active_cursor_coord, resolve_turn_bounds, screen_cursor_pos};
 use crate::turns_ux::text::extract_command_text;
 
