@@ -1,4 +1,5 @@
 import { isFocusFromKeyboard } from "@ui-sdk/core";
+import { bindSurface } from "../state/surfaceStack";
 import { surfaceOpen } from "../ui/openSurfaces";
 import { CHORDS } from "../keys/chords";
 import Maximize from "@lucide/solid/icons/maximize";
@@ -101,7 +102,7 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
   );
 
   const [edgeHovered, setEdgeHovered] = createSignal(false);
-  const isOpen = createMemo(() => props.drawer.content() !== null);
+  const isOpen = createMemo(() => props.drawer.content() !== null); bindSurface({ id: "drawer", element: panel, open: isOpen });
   const instant = () => props.reducedMotion() || mainArea();
   const [settling, setSettling] = createSignal(false);
   let settleFrame: number | undefined;

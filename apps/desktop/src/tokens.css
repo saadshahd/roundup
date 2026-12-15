@@ -79,10 +79,10 @@
   /* U3295a: the one order of floating surfaces, lowest first. */
   --layer-drawer: 2;
   --layer-popover: 3;
-  --layer-dialog: 4;
-  --layer-menu: 5;
-  --layer-tooltip: 6;
-  --layer-toast: 7;
+  --layer-dialog: 8;
+  --layer-menu: 9;
+  --layer-tooltip: 10;
+  --layer-toast: 11;
   --text: var(--gray-12);
   --grey: var(--gray-11);
   --cache-write: var(--gray-9);

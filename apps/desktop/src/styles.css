@@ -29,6 +29,7 @@ p {
 
 /* U449: every content region starts beneath the shared window bar. */
 .window {
+  isolation: isolate;
   /* U3721b: a pointer change slides in the drawer duration, a key change in the key duration (U6837a). */
   --slide-duration: var(--duration-drawer);
   --shelf-span: var(--shelf-width);
@@ -49,13 +50,16 @@ p {
 .overlay {
   position: absolute;
   inset: var(--header-height) 0 0;
-  z-index: var(--layer-drawer);
   overflow: clip;
   pointer-events: none;
 }
 
 .overlay :is(.drawer, .help, .floating-line) {
   pointer-events: auto;
+}
+
+.overlay :is(.help, .floating-line) {
+  z-index: var(--layer-dialog);
 }
 
 /* A closing Dialog keeps its own `pointer-events: none` (Dialog.css). */
