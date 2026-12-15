@@ -4,7 +4,7 @@ use std::io::Write;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 
-use contracts::agent::{ContextPart, ContextPartKind, ConversationCard, ConversationOverview};
+use contracts::agent::{ContextPart, ContextPartKind, ConversationCard};
 use regex::Regex;
 use rpc::RpcError;
 use serde_json::Value;
@@ -176,13 +176,6 @@ impl Launcher {
             .owner
             .try_exists()
             .unwrap()
-    }
-
-    /// A2681a: a missing or unreadable transcript has no display parts. RO1: reads only the
-    /// bytes appended since the last read of this transcript.
-    pub fn read_overview(&self, cwd: &Path, id: &str) -> Option<ConversationOverview> {
-        self.refresh_overview(cwd, id);
-        self.cached_overview(id)
     }
 
     /// A saved id whose file is missing is an error, never an empty conversation.

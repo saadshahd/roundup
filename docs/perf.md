@@ -718,3 +718,38 @@ U5984i, a real Claude Code 2.1.341 (signed in) in the helper's Terminal, driven 
 | Keys | pass: typed prompts and Return reached Claude Code; `/exit` left it |
 | Scroll | pass: the wheel scrolled Claude Code's list and showed "Jump to bottom" |
 | Synchronized output | pass: a 70-line reply drew whole, no torn rows. Not compared against a `main` build side by side |
+
+## R25 DC9841a cached_overview removal (2026-12-14)
+
+DC9841a: R25 `just perf --runs 11` on one Mac, before and after #10140 (`cached_overview` removal).
+
+Reference commits: before `0a3a083498` (origin/main); after = origin/main + #10140 head `1362aec4a0` merged cleanly (`da32b11855`, local, never pushed). The Issue names head `401af782a1`; the PR's later head `1362aec4a0` contains it.
+
+**Pair 1** (before, then after; session 2026-12-14T20:04:44Z; load per CPU 0.53 before, 0.58 after; 4 regression tests skipped on each side)
+**Pair 2** (after, then before, order swapped to cancel drift; session 2026-12-14T20:18:45Z; load 0.48 before, after ran compared)
+
+| Metric (unit) | P1 before | P1 after | P1 change | P2 before | P2 after | P2 change |
+| --- | --- | --- | --- | --- | --- | --- |
+| panel_click_p50_ms | 0.208 | 0.234 | +12.5% | 0.215 | 0.214 | -0.5% |
+| panel_click_p95_ms (limit 50) | 0.315 | 0.376 | +19.4% | 0.331 | 0.356 | +7.6% |
+| rail_tree_10_p95_ms | 0.307 | 0.334 | +8.8% | 0.301 | 0.299 | -0.7% |
+| rail_tree_40_p95_ms | 1.019 | 1.163 | +14.1% | 1.007 | 1.010 | +0.3% |
+| ping_p95_ms | 0.034 | 0.040 | +17.6% | 0.033 | 0.032 | -3.0% |
+| terminal_write_p95_ms | 0.046 | 0.052 | +13.0% | 0.045 | 0.042 | -6.7% |
+| write_to_output_p95_ms | 0.133 | 0.142 | +6.8% | 0.127 | 0.121 | -4.7% |
+| cold_start_ms | 158.9 | 187.0 | +17.7% | 166.3 | 168.1 | +1.1% |
+| cold_plugin_materialization_ms | 84.8 | 87.2 | +2.7% | 85.1 | 88.3 | +3.7% |
+| hook_loop_ms (limit 2000) | 3495 | 3917 | +12.1% | 4430 | 3996 | -9.8% |
+| idle_cpu_percent (limit 1) | 0.025 | 0.025 | 0% | 0.025 | 0.025 | 0% |
+| rss_extra_mb (limit 150) | 2.05 | 1.81 | -11.5% | 2.23 | 2.22 | -0.7% |
+| spawn worktrees on, roundup p95 (ms, limit 300) | 526 | 531 | +1% | 490 | 643 | +31% |
+
+- **Command:** `just perf --runs 11` under `nice`, `CARGO_BUILD_JOBS=4`, with `RUPD_CORE_SESSION`, `RUPD_SOCKET` and `ROUNDUP_DATA_DIR` unset. Exit 1 on all four runs.
+- **Host:** `macos`, Apple M4 Max, 16 CPUs, macOS 26.7.3 (Darwin 25.6.0), `Saads-MacBook-Pro.local`. Worktrees `~/r25/before` and `~/r25/after`, built once each and reused for pair 2.
+- **Verdict:** no stable regression. Pair 1 ran after-second under busier load and shows +9% to +19% on the Rail rows; pair 2 swaps the order and shows -7% to +8% (`panel_click_p95_ms` +7.6%, inside R13's 10% plus noise; the tool prints `ok` for it in all four runs). The ranges overlap in both pairs. The two pairs disagree in sign, so the Rail-row change is under this Mac's noise, which is not clean evidence of a gain or a loss.
+- **Load:** per-CPU load 0.48 to 0.58 exceeds the 0.45 R13 cap (other Agents ran on this Mac), so `cold_start_ms`, `rail_tree_40_p95_ms`, `terminal_write_p95_ms` and `write_to_output_p95_ms` were skipped on the before sides; on the pair-2 after side they compared against a stored baseline and printed `FAIL regressed` (cold_start from 7.1, rail_tree_40 from 0.1345, terminal_write from 0.0365, write_to_output from 0.056). Those baselines are far below any value measured here on either side (rail_tree_40 1.007 before vs 1.010 after), so the fail comes from the stored baseline, not #10140. Not proven on the before side, which load skipped.
+- **Fails on both sides, not caused by #10140:** `hook_loop_ms` over 2000, and spawn worktrees on roundup p95 over 300 ms (spawn median 361.0 vs 360.5 ms in pair 1, 380.0 on both sides in pair 2).
+- **Not measured:** `just perf-keystroke` (opens a window; barred here). The keystroke rows of #10146 stay open for a run the user starts with `ROUNDUP_ALLOW_WINDOW=1`.
+
+**Keystroke rows:** not measured. `just perf-keystroke` ended exit 2 on all three before-side runs (webview wrote no PERF line; load 20, 9.5, 6.4). The same table is in #10155 (Closes #10146).
+

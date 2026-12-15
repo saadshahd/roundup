@@ -250,7 +250,7 @@ async fn ro2_an_uncached_overview_appears_with_rail_changed() {
 }
 
 #[tokio::test]
-async fn ro2_a_growing_transcript_updates_without_a_caller() {
+async fn dc9841a_a_changed_transcript_updates_the_door_row_and_the_rail_reads_it() {
     let f = Fixture::running("sleep 30");
     let path = overview_transcript(&f, "{\"type\":\"ai-title\",\"aiTitle\":\"Grows\"}\n");
     let node = exited_with_conversation(&f, CONVERSATION).await;
