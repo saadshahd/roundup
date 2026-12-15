@@ -2,7 +2,6 @@ import * as v from "valibot";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import type { BoardOp } from "@contracts/board/BoardOp";
 
-/** The ops a canvas diff makes; only an Agent places a Board library item. */
 export type CanvasOp = Exclude<BoardOp, { op: "place" }>;
 
 const elementSchema = v.looseObject({

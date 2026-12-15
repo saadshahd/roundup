@@ -18,7 +18,6 @@ export type CanvasGesture = {
   isRotating?: boolean;
 };
 
-/** Excalidraw's `LibraryPersistenceAdapter`: the Board library the Daemon keeps (SB9). */
 export type BoardLibrary = {
   load(): Promise<LibraryItems>;
   save(data: LibraryItems): Promise<void>;

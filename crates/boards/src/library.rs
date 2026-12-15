@@ -40,8 +40,6 @@ const BUNDLED: [(&str, &str); 7] = [
     ),
 ];
 
-/// The user's Board library, saved as one `.excalidrawlib` file; until the first save it is the
-/// bundled sets.
 pub struct Library {
     path: PathBuf,
 }
@@ -79,8 +77,6 @@ impl Library {
     }
 }
 
-/// The library file beside the Projects in the user's data folder, or in `project_data` when it
-/// sits outside that layout.
 pub fn library_path(project_data: &Path) -> PathBuf {
     let user = project_data
         .parent()
@@ -100,8 +96,6 @@ fn bundled() -> Vec<Value> {
         .collect()
 }
 
-/// A version 2 file's items as they are; a version 1 file's element lists as items named
-/// `<set>-<n>`, so their ids stay the same on every read.
 fn items_of(set: &str, file: &Value) -> Vec<Value> {
     if let Some(items) = file.get("libraryItems").and_then(Value::as_array) {
         return items.clone();
@@ -148,7 +142,6 @@ fn number(element: &Value, field: &str) -> f64 {
     element.get(field).and_then(Value::as_f64).unwrap_or(0.0)
 }
 
-/// An element's left, top, right and bottom; a drawn line's points are offsets from its `x`, `y`.
 fn extent(element: &Value) -> [f64; 4] {
     let (x, y) = (number(element, "x"), number(element, "y"));
     let points: Vec<(f64, f64)> = element
@@ -189,7 +182,6 @@ pub fn summary(item: &Value) -> LibraryItem {
     }
 }
 
-/// The one item whose id or name is `key`.
 pub fn find<'a>(items: &'a [Value], key: &str) -> Result<&'a Value, RpcError> {
     let mut named = items
         .iter()
@@ -203,8 +195,6 @@ pub fn find<'a>(items: &'a [Value], key: &str) -> Result<&'a Value, RpcError> {
     }
 }
 
-/// `item`'s elements moved so its top-left corner is at `x`, `y`, each with a fresh id and its
-/// groups, container, bound elements, bindings and frame re-pointed at the fresh ids.
 pub fn placed(item: &Value, x: f64, y: f64) -> Result<Vec<Value>, RpcError> {
     let [left, top, ..] = bounds(item).unwrap_or_default();
     let mut fresh: HashMap<String, String> = HashMap::new();
