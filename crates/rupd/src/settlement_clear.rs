@@ -40,6 +40,19 @@ fn summary(cleared: &[ClearItem], restore: &str) -> String {
     }
 }
 
+fn adopted_by_another(
+    nodes: &[contracts::agent::RailNode],
+    node: &contracts::agent::RailNode,
+) -> bool {
+    node.worktree().is_some_and(|mine| {
+        nodes.iter().any(|other| {
+            other.id != node.id
+                && other.kind() == NodeKind::Agent
+                && other.worktree().is_some_and(|w| w.path == mine.path)
+        })
+    })
+}
+
 impl Daemon {
     pub(crate) async fn workstream_clear_finished(
         &self,
@@ -100,10 +113,13 @@ impl Daemon {
                 refused.push(named(Some(ClearRefusal::NotInWorkstream)));
                 continue;
             }
-            let reason = if open_jobs.contains(&node.id) {
+            let stopped = node.door().and_then(|door| door.ended_by)
+                == Some(contracts::agent::EndedBy::UserStop);
+            let adopted = adopted_by_another(&nodes, node);
+            let reason = if open_jobs.contains(&node.id) && !stopped {
                 Some(ClearRefusal::NotFinished)
             } else {
-                self.agents.clear_refusal(node).await?
+                self.agents.clear_refusal(node, adopted).await?
             };
             match reason {
                 Some(reason) => refused.push(named(Some(reason))),
@@ -205,5 +221,47 @@ impl Daemon {
             refused,
             operation: key,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use contracts::agent::{AgentNode, DoorFacts, NodeBase, RailNode, Role, Worktree};
+
+    use super::*;
+
+    fn agent(id: &str, path: Option<&str>) -> RailNode {
+        RailNode {
+            base: NodeBase {
+                id: id.into(),
+                ..Default::default()
+            },
+            role: Role::Agent(AgentNode {
+                door: DoorFacts {
+                    worktree: path.map(|path| Worktree {
+                        path: path.into(),
+                        branch: "b".into(),
+                        base: "main".into(),
+                        adopted: false,
+                    }),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }),
+        }
+    }
+
+    #[test]
+    fn scl10306b_a_stopped_child_whose_worktree_another_agent_adopted_is_cleared_and_the_worktree_stays()
+     {
+        let stopped = agent("1", Some("/w/a"));
+        let nodes = [
+            stopped.clone(),
+            agent("2", Some("/w/a")),
+            agent("3", Some("/w/b")),
+        ];
+        assert!(adopted_by_another(&nodes, &stopped));
+        assert!(!adopted_by_another(&nodes, &nodes[2]));
+        assert!(!adopted_by_another(&nodes[..1], &stopped));
     }
 }

@@ -6,9 +6,18 @@ impl Agents {
     pub async fn clear_refusal(
         &self,
         node: &RailNode,
+        adopted: bool,
     ) -> Result<Option<contracts::workstream::ClearRefusal>, RpcError> {
         use contracts::workstream::ClearRefusal;
-        let Some(status) = node.status() else {
+        let stopped =
+            node.door().and_then(|door| door.ended_by) == Some(contracts::agent::EndedBy::UserStop);
+        if stopped && adopted {
+            return Ok(None);
+        }
+        let Some(status) = node.status().filter(|_| !stopped) else {
+            if stopped {
+                return self.stopped_refusal(node).await;
+            }
             return Ok(Some(ClearRefusal::NotFinished));
         };
         match status.kind {
@@ -16,6 +25,14 @@ impl Agents {
             Kind::NeedsYou | Kind::Blocked => return Ok(Some(ClearRefusal::Asking)),
             Kind::Working | Kind::Error => return Ok(Some(ClearRefusal::NotFinished)),
         }
+        self.stopped_refusal(node).await
+    }
+
+    async fn stopped_refusal(
+        &self,
+        node: &RailNode,
+    ) -> Result<Option<contracts::workstream::ClearRefusal>, RpcError> {
+        use contracts::workstream::ClearRefusal;
         let Some(worktree) = node.worktree() else {
             return Ok(None);
         };
@@ -25,7 +42,15 @@ impl Agents {
         let (dirty, ahead) = tokio::task::spawn_blocking(move || git.unlanded(&project, &worktree))
             .await
             .map_err(RpcError::internal)??;
-        Ok((dirty != 0 || ahead != 0).then_some(ClearRefusal::Unlanded))
+        let stopped =
+            node.door().and_then(|door| door.ended_by) == Some(contracts::agent::EndedBy::UserStop);
+        Ok(if stopped && dirty != 0 {
+            Some(ClearRefusal::DirtyWorktree)
+        } else if dirty != 0 || ahead != 0 {
+            Some(ClearRefusal::Unlanded)
+        } else {
+            None
+        })
     }
 
     /// SCL8673b: stop each of `ids` (finished, so nothing is lost) and retain their removal under
