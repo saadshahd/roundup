@@ -95,7 +95,8 @@ export const createLinkProvider = (
   open: (printed: Printed) => void,
 ): ILinkProvider => ({
   provideLinks: (y, callback) => {
-    const line = boxedLine(terminal, y) ?? logicalLine(terminal, y);
+    const boxed = boxedLine(terminal, y);
+    const line = boxed ?? logicalLine(terminal, y);
     const links: ILink[] = [];
 
     for (const { start, end, printed } of line ? findTargets(line.text, true) : []) {
@@ -104,7 +105,13 @@ export const createLinkProvider = (
 
       if (!line || !from || !to || y < from.y || y > to.y) continue;
 
-      const range: IBufferRange = { start: { x: from.x, y: from.y }, end: { x: to.x + to.width - 1, y: to.y } };
+      const own = boxed ? line.cells.slice(start, end).filter((cell) => cell.y === y) : [];
+      const head = own[0] ?? from;
+      const tail = own.at(-1) ?? to;
+
+      const range: IBufferRange = boxed
+        ? { start: { x: head.x, y }, end: { x: tail.x + tail.width - 1, y } }
+        : { start: { x: from.x, y: from.y }, end: { x: to.x + to.width - 1, y: to.y } };
 
       links.push({
         range,
