@@ -631,8 +631,8 @@ impl Agents {
         }
     }
 
-    pub fn held_prs(&self) -> Vec<(String, u64)> {
-        self.shared.held_prs()
+    pub fn worktree_prs(&self) -> Vec<(String, u64)> {
+        self.shared.worktree_prs()
     }
 
     pub fn keep_pr_needs(

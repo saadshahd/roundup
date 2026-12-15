@@ -314,7 +314,7 @@ pub(crate) trait Host: Send + Sync {
     async fn note(&self, to: &str, body: &str) -> Result<(), RpcError>;
     fn keep(&self, needs: BTreeMap<String, (PrNeed, u32)>);
     fn agent_ids(&self) -> Option<Vec<String>>;
-    fn held_prs(&self) -> Vec<(String, u64)>;
+    fn worktree_prs(&self) -> Vec<(String, u64)>;
     fn door_of(&self, owner: &str) -> Option<String>;
 }
 
@@ -346,8 +346,8 @@ impl Host for Live {
         Some(tree.into_iter().map(|node| node.id.clone()).collect())
     }
 
-    fn held_prs(&self) -> Vec<(String, u64)> {
-        self.agents.held_prs()
+    fn worktree_prs(&self) -> Vec<(String, u64)> {
+        self.agents.worktree_prs()
     }
 
     fn door_of(&self, owner: &str) -> Option<String> {
@@ -394,7 +394,7 @@ fn ending(data: &EventData) -> Option<&str> {
 
 fn register(watches: &PrWatches, host: &dyn Host) -> bool {
     let before = watches.all().len();
-    for (owner, number) in host.held_prs() {
+    for (owner, number) in host.worktree_prs() {
         if let Ok(number) = u32::try_from(number) {
             watches.watching(number, &owner, host.door_of(&owner));
         }

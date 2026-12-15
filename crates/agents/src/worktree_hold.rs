@@ -514,7 +514,7 @@ async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
 }
 
 impl Shared {
-    pub(crate) fn held_prs(&self) -> Vec<(String, u64)> {
+    pub(crate) fn worktree_prs(&self) -> Vec<(String, u64)> {
         let kept: Vec<String> = self
             .worktree_holds
             .kept

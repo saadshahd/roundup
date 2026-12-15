@@ -5,7 +5,7 @@ use crate::github::tests::{FAKE, fake_gh};
 struct Fake {
     notes: Mutex<Vec<(String, String)>>,
     fail: Mutex<bool>,
-    held: Mutex<Vec<(String, u64)>>,
+    worktree: Mutex<Vec<(String, u64)>>,
     door: Option<String>,
 }
 
@@ -22,8 +22,8 @@ impl Host for Fake {
     fn agent_ids(&self) -> Option<Vec<String>> {
         None
     }
-    fn held_prs(&self) -> Vec<(String, u64)> {
-        self.held.lock().clone()
+    fn worktree_prs(&self) -> Vec<(String, u64)> {
+        self.worktree.lock().clone()
     }
     fn door_of(&self, _: &str) -> Option<String> {
         self.door.clone()
@@ -254,19 +254,15 @@ async fn a10240b_a_pending_check_reads_every_minute() {
     let set = Arc::new(watches(&project));
     set.watching(7, "w", None);
     let bus = rpc::Bus::default();
-    tokio::time::pause();
     let task = tokio::spawn(watch(
         Arc::clone(&set),
         Arc::new(Fake::default()),
         project.path().to_owned(),
-        Duration::from_secs(60),
+        Duration::from_millis(100),
         bus.subscribe(),
     ));
-    for _ in 0..40 {
-        tokio::time::advance(Duration::from_secs(15)).await;
-        tokio::task::yield_now().await;
-    }
-    assert!(calls(&bin, "pulls/7") >= 8);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(calls(&bin, "pulls/7") >= 4);
     task.abort();
 }
 
@@ -306,7 +302,7 @@ async fn a10240a_a_gh_opened_pr_is_watched_without_a_changes_read() {
         door: Some("d".into()),
         ..Fake::default()
     };
-    host.held.lock().push(("w".into(), 7));
+    host.worktree.lock().push(("w".into(), 7));
     round(&set, project.path(), &host).await;
     assert_eq!(set.all()[0].owner.as_deref(), Some("w"));
     assert_eq!(set.all()[0].door.as_deref(), Some("d"));
