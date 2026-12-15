@@ -1,9 +1,18 @@
-//! IPC roundtrip proofs for the frozen `gpu-terminal` commands against the mock runtime.
+//! End-to-end IPC roundtrip proof: all 21 frozen `gpu-terminal` commands against the real
+//! `gpu-terminal-engine` under the mock runtime.
 
+use std::sync::{Arc, Mutex};
+
+use native::gpu_surface::{
+    KeyEvent as NativeKeyEvent, KeyModifiers, PointerButton, PointerEvent, PointerKind,
+    SurfaceInputEvent,
+};
 use serde_json::{Value, json};
-use tauri::WebviewWindow;
+use tauri::{Listener, WebviewWindow};
 
+use super::input::dispatch_surface_input;
 use super::*;
+use crate::Unpoisoned;
 
 fn invoke(
     window: &WebviewWindow<tauri::test::MockRuntime>,
@@ -55,7 +64,7 @@ fn test_window() -> (
 }
 
 #[test]
-fn p2_all_fifteen_frozen_gpu_terminal_commands_roundtrip() {
+fn w2b_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() {
     let (_app, window) = test_window();
     let rect = json!({ "x": 120.0, "y": 40.0, "width": 900.0, "height": 600.0 });
     let rgba = json!({ "r": 24, "g": 26, "b": 30, "a": 255 });
@@ -68,6 +77,54 @@ fn p2_all_fifteen_frozen_gpu_terminal_commands_roundtrip() {
         "ansi": vec![rgba; 16],
     });
 
+    let captured_inputs: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let captured_links: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let captured_rows: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let captured_scrolls: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let captured_frames: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+
+    {
+        let sink = Arc::clone(&captured_inputs);
+        window.listen(events::EVENT_INPUT, move |ev| {
+            if let Ok(v) = serde_json::from_str::<Value>(ev.payload()) {
+                sink.lock().unpoisoned().push(v);
+            }
+        });
+    }
+    {
+        let sink = Arc::clone(&captured_links);
+        window.listen(events::EVENT_LINK, move |ev| {
+            if let Ok(v) = serde_json::from_str::<Value>(ev.payload()) {
+                sink.lock().unpoisoned().push(v);
+            }
+        });
+    }
+    {
+        let sink = Arc::clone(&captured_rows);
+        window.listen(events::EVENT_ROWS, move |ev| {
+            if let Ok(v) = serde_json::from_str::<Value>(ev.payload()) {
+                sink.lock().unpoisoned().push(v);
+            }
+        });
+    }
+    {
+        let sink = Arc::clone(&captured_scrolls);
+        window.listen(events::EVENT_SCROLL, move |ev| {
+            if let Ok(v) = serde_json::from_str::<Value>(ev.payload()) {
+                sink.lock().unpoisoned().push(v);
+            }
+        });
+    }
+    {
+        let sink = Arc::clone(&captured_frames);
+        window.listen(events::EVENT_FRAME, move |ev| {
+            if let Ok(v) = serde_json::from_str::<Value>(ev.payload()) {
+                sink.lock().unpoisoned().push(v);
+            }
+        });
+    }
+
+    // 1. Attach + set_rect + resize + set_theme + set_font
     assert_eq!(
         invoke(
             &window,
@@ -88,15 +145,7 @@ fn p2_all_fifteen_frozen_gpu_terminal_commands_roundtrip() {
         invoke(
             &window,
             "gpu_terminal_resize",
-            json!({ "terminalId": "t1", "cols": 120, "rows": 40 })
-        ),
-        Ok(Value::Null)
-    );
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_write",
-            json!({ "terminalId": "t1", "bytes": [104, 105] })
+            json!({ "terminalId": "t1", "cols": 80, "rows": 12 })
         ),
         Ok(Value::Null)
     );
@@ -112,26 +161,126 @@ fn p2_all_fifteen_frozen_gpu_terminal_commands_roundtrip() {
         invoke(
             &window,
             "gpu_terminal_set_font",
-            json!({ "terminalId": "t1", "family": "JetBrains Mono", "size": 13.0, "lineHeight": 1.35 })
+            json!({ "terminalId": "t1", "family": "Menlo", "size": 13.0, "lineHeight": 1.35 })
         ),
         Ok(Value::Null)
+    );
+
+    // 2. Write real VT stream with OSC 133 turn, scrollback lines, play command, and bare domain link
+    let mut stream = String::new();
+    for i in 0..20 {
+        stream.push_str(&format!("history line {i:02}\r\n"));
+    }
+    stream.push_str("\x1b]7;file://localhost/tmp/w2b\x07");
+    stream.push_str("\x1b]133;A\x07$ \x1b]133;B\x07cargo test\x1b]133;C\x07\r\n");
+    stream.push_str("visit example.com/docs needle\r\n");
+    stream.push_str("\x1b]133;D;0\x07");
+    // Enable bracketed paste mode for paste verification
+    stream.push_str("\x1b[?2004h");
+
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_write",
+            json!({ "terminalId": "t1", "bytes": stream.as_bytes() })
+        ),
+        Ok(Value::Null)
+    );
+
+    // 3. Real serialize returns non-empty VT content at 80x12
+    let serialized = invoke(
+        &window,
+        "gpu_terminal_serialize",
+        json!({ "terminalId": "t1" }),
+    );
+    let serialized_val = match serialized {
+        Ok(v) => v,
+        Err(err) => unreachable!("serialize failed: {err}"),
+    };
+    assert_eq!(serialized_val["cols"], json!(80));
+    assert_eq!(serialized_val["rows"], json!(12));
+    assert!(
+        serialized_val["data"]
+            .as_str()
+            .is_some_and(|s| s.contains("cargo test") && s.contains("example.com/docs")),
+        "expected serialized VT screen to contain written text: {serialized_val}"
+    );
+
+    // 4. Real turns + select_turn + selection
+    let turns = match invoke(&window, "gpu_terminal_turns", json!({ "terminalId": "t1" })) {
+        Ok(v) => v,
+        Err(err) => unreachable!("turns failed: {err}"),
+    };
+    assert_eq!(turns.as_array().map(Vec::len), Some(1), "turns={turns}");
+    assert_eq!(turns[0]["command"], json!("cargo test"));
+    assert_eq!(turns[0]["exit"], json!(0));
+    assert_eq!(turns[0]["cwd"], json!("/tmp/w2b"));
+
+    let turn_sel = match invoke(
+        &window,
+        "gpu_terminal_select_turn",
+        json!({ "terminalId": "t1", "index": 0, "extend": false }),
+    ) {
+        Ok(v) => v,
+        Err(err) => unreachable!("select_turn failed: {err}"),
+    };
+    assert!(
+        turn_sel.as_str().is_some_and(|s| s.contains("cargo test")),
+        "expected turn selection to include command: {turn_sel}"
+    );
+
+    // 5. Real find + selection
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_find",
+            json!({ "terminalId": "t1", "query": "needle", "backwards": true })
+        ),
+        Ok(json!(true))
     );
     assert_eq!(
         invoke(
             &window,
-            "gpu_terminal_focus",
-            json!({ "terminalId": "t1", "focused": true })
+            "gpu_terminal_selection",
+            json!({ "terminalId": "t1" })
         ),
-        Ok(Value::Null)
+        Ok(json!("needle"))
     );
+
+    // 6. Real play_lines
+    let play = match invoke(
+        &window,
+        "gpu_terminal_play_lines",
+        json!({ "terminalId": "t1", "printed": ["cargo test"] }),
+    ) {
+        Ok(v) => v,
+        Err(err) => unreachable!("play_lines failed: {err}"),
+    };
+    assert_eq!(play.as_array().map(Vec::len), Some(1), "play={play}");
+    assert_eq!(play[0]["command"], json!("cargo test"));
+
+    // 7. Real scroll + scroll_place + scroll_to_bottom + restore_scroll
     assert_eq!(
         invoke(
             &window,
             "gpu_terminal_scroll",
-            json!({ "terminalId": "t1", "deltaLines": 5 })
+            json!({ "terminalId": "t1", "deltaLines": -10 })
         ),
         Ok(Value::Null)
     );
+    let saved_place = match invoke(
+        &window,
+        "gpu_terminal_scroll_place",
+        json!({ "terminalId": "t1" }),
+    ) {
+        Ok(v) => v,
+        Err(err) => unreachable!("scroll_place failed: {err}"),
+    };
+    assert!(
+        saved_place.is_object(),
+        "expected scrolled-up ScrollPlace object, got {saved_place}"
+    );
+
     assert_eq!(
         invoke(
             &window,
@@ -143,39 +292,241 @@ fn p2_all_fifteen_frozen_gpu_terminal_commands_roundtrip() {
     assert_eq!(
         invoke(
             &window,
-            "gpu_terminal_find",
-            json!({ "terminalId": "t1", "query": "hello", "backwards": false })
+            "gpu_terminal_scroll_place",
+            json!({ "terminalId": "t1" })
         ),
-        Ok(json!(false))
+        Ok(Value::Null)
     );
     assert_eq!(
         invoke(
             &window,
-            "gpu_terminal_selection",
-            json!({ "terminalId": "t1" })
+            "gpu_terminal_restore_scroll",
+            json!({ "terminalId": "t1", "place": saved_place })
         ),
-        Ok(json!(""))
+        Ok(Value::Null)
     );
     assert_eq!(
         invoke(
             &window,
-            "gpu_terminal_serialize",
+            "gpu_terminal_scroll_place",
             json!({ "terminalId": "t1" })
         ),
-        Ok(json!({ "cols": 120, "rows": 40, "data": "" }))
+        Ok(saved_place)
+    );
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_scroll_to_bottom",
+            json!({ "terminalId": "t1" })
+        ),
+        Ok(Value::Null)
+    );
+
+    // 8. Real paste respects bracketed paste mode (\x1b[200~ ... \x1b[201~)
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_paste",
+            json!({ "terminalId": "t1", "text": "hello paste" })
+        ),
+        Ok(Value::Null)
+    );
+    {
+        let inputs = captured_inputs.lock().unpoisoned();
+        let expected: Vec<u8> = b"\x1b[200~hello paste\x1b[201~".to_vec();
+        assert!(
+            inputs.iter().any(|ev| {
+                ev["terminalId"] == json!("t1")
+                    && ev["userInput"] == json!(true)
+                    && ev["bytes"] == json!(expected)
+            }),
+            "expected bracketed paste gpu-terminal:input payload, got {inputs:?}"
+        );
+    }
+
+    // 9. Native input dispatch: KeyDown (Ctrl+C, Shift+Enter), TextCommit (CJK IME), Pointer (bare-domain link click)
+    let state = window.state::<state::GpuTerminalState>();
+    dispatch_surface_input(
+        &window,
+        state.manager(),
+        state.renders(),
+        "t1",
+        SurfaceInputEvent::KeyDown(NativeKeyEvent {
+            key_code: 8, // kVK_ANSI_C
+            modifiers: KeyModifiers {
+                control: true,
+                ..KeyModifiers::default()
+            },
+            characters: Some("\x03".to_owned()),
+            characters_ignoring_modifiers: Some("c".to_owned()),
+            is_repeat: false,
+            committed_text: None,
+            command_selector: None,
+        }),
+    );
+    dispatch_surface_input(
+        &window,
+        state.manager(),
+        state.renders(),
+        "t1",
+        SurfaceInputEvent::KeyDown(NativeKeyEvent {
+            key_code: 36, // kVK_Return
+            modifiers: KeyModifiers {
+                shift: true,
+                ..KeyModifiers::default()
+            },
+            characters: Some("\r".to_owned()),
+            characters_ignoring_modifiers: Some("\r".to_owned()),
+            is_repeat: false,
+            committed_text: None,
+            command_selector: None,
+        }),
+    );
+    dispatch_surface_input(
+        &window,
+        state.manager(),
+        state.renders(),
+        "t1",
+        SurfaceInputEvent::TextCommit {
+            text: "日本".to_owned(),
+        },
+    );
+    {
+        let inputs = captured_inputs.lock().unpoisoned();
+        assert!(
+            inputs.iter().any(|ev| ev["bytes"] == json!([3u8])),
+            "expected Ctrl+C -> [0x03] in gpu-terminal:input: {inputs:?}"
+        );
+        assert!(
+            inputs
+                .iter()
+                .any(|ev| ev["bytes"] == json!([0x1bu8, b'\r'])),
+            "expected Shift+Enter -> ESC CR in gpu-terminal:input: {inputs:?}"
+        );
+        assert!(
+            inputs
+                .iter()
+                .any(|ev| ev["bytes"] == json!("日本".as_bytes())),
+            "expected CJK TextCommit UTF-8 bytes in gpu-terminal:input: {inputs:?}"
+        );
+    }
+
+    // 10. Pointer click on bare domain link emits aligned gpu-terminal:link payload
+    let (cell_w_css, cell_h_css, link_row) = {
+        let Some(handle) = state.manager().get("t1") else {
+            unreachable!("session t1 must exist");
+        };
+        let session = handle.lock().unpoisoned();
+        let metrics = session.cell_metrics();
+        let dpr = f64::from(metrics.dpr).max(1.0);
+        let mut found_row = None;
+        let vp = gpu_terminal_engine::Screen::viewport_y(session.backend());
+        for r in 0..12 {
+            if let Some(line) = gpu_terminal_engine::Screen::line_trimmed(session.backend(), vp + r)
+                && line.contains("example.com/docs")
+            {
+                found_row = Some(r);
+                break;
+            }
+        }
+        (
+            f64::from(metrics.cell_width_px) / dpr,
+            f64::from(metrics.cell_height_px) / dpr,
+            found_row.unwrap_or(0),
+        )
+    };
+    dispatch_surface_input(
+        &window,
+        state.manager(),
+        state.renders(),
+        "t1",
+        SurfaceInputEvent::Pointer(PointerEvent {
+            kind: PointerKind::Down,
+            button: PointerButton::Left,
+            x: 6.0 + 10.0 * cell_w_css,
+            y: 3.0 + (link_row as f64 + 0.5) * cell_h_css,
+            click_count: 1,
+            modifiers: KeyModifiers::default(),
+        }),
+    );
+    {
+        let links = captured_links.lock().unpoisoned();
+        assert!(
+            links.iter().any(|ev| {
+                ev["terminalId"] == json!("t1")
+                    && ev["kind"] == json!("path")
+                    && ev["path"] == json!("example.com/docs")
+            }),
+            "expected bare-domain gpu-terminal:link event via BundledSuffixes, got {links:?}"
+        );
+    }
+
+    // 11. Verify aligned gpu-terminal:rows, gpu-terminal:scroll, gpu-terminal:frame payloads
+    {
+        let rows_events = captured_rows.lock().unpoisoned();
+        assert!(
+            rows_events.iter().any(|ev| {
+                ev["terminalId"] == json!("t1")
+                    && ev["height"].as_f64().is_some_and(|h| h > 0.0)
+                    && ev["count"] == json!(12)
+                    && ev["cellWidth"].as_f64().is_some_and(|w| w > 0.0)
+            }),
+            "expected aligned gpu-terminal:rows payload, got {rows_events:?}"
+        );
+        let scroll_events = captured_scrolls.lock().unpoisoned();
+        assert!(
+            scroll_events.iter().any(|ev| {
+                ev["terminalId"] == json!("t1")
+                    && ev["isAtBottom"] == json!(false)
+                    && ev["visibleRows"] == json!(12)
+                    && ev["totalRows"].as_u64().is_some_and(|t| t > 12)
+            }),
+            "expected aligned gpu-terminal:scroll payload, got {scroll_events:?}"
+        );
+        let frame_events = captured_frames.lock().unpoisoned();
+        assert!(
+            frame_events
+                .iter()
+                .any(|ev| ev["terminalId"] == json!("t1")),
+            "expected gpu-terminal:frame payload, got {frame_events:?}"
+        );
+    }
+
+    // 12. Focus, set_pictures, reset, detach
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_focus",
+            json!({ "terminalId": "t1", "focused": true })
+        ),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_set_pictures",
+            json!({ "terminalId": "t1", "pictures": { "p1": "/tmp/pic.png" } })
+        ),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        state
+            .manager()
+            .with_session("t1", |s| s.resolve_picture_path("p1").map(str::to_owned))
+            .ok()
+            .flatten()
+            .as_deref(),
+        Some("/tmp/pic.png")
+    );
+    assert_eq!(
+        invoke(&window, "gpu_terminal_reset", json!({ "terminalId": "t1" })),
+        Ok(Value::Null)
     );
     assert_eq!(
         invoke(&window, "gpu_terminal_turns", json!({ "terminalId": "t1" })),
         Ok(json!([]))
     );
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_play_lines",
-            json!({ "terminalId": "t1", "printed": ["cargo test"] })
-        ),
-        Ok(json!([]))
-    );
+
     assert_eq!(
         invoke(
             &window,

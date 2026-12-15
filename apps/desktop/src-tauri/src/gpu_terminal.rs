@@ -1,18 +1,20 @@
-//! Feature-gated (`gpu-terminal`) Tauri plugin exposing the frozen Wave 1 native GPU terminal IPC
-//! commands and bridging AppKit surface events back to the invoking webview.
+//! Feature-gated (`gpu-terminal`) Tauri plugin bridging macOS AppKit `NSView` + `CAMetalLayer`
+//! surfaces (`native::gpu_surface`) to the native `gpu-terminal-engine` (`libghostty-vt` + `wgpu`
+//! Metal renderer + `gpu-terminal-host` protocol parity) and emitting aligned `gpu-terminal:*`
+//! events back to `apps/desktop/src/terminal/nativeEmulator.ts`.
 //!
 //! Concept map:
-//! - `contract`: frozen IPC wire types returned by the commands.
-//! - `events`: frozen `gpu-terminal:*` webview event names and payload shapes.
-//! - `state`: managed Tauri state, per-terminal surface records and the pluggable backend.
-//! - `input`: AppKit surface input dispatch into webview events.
-//! - `commands`: the frozen Tauri 2 IPC commands.
-//! - `tests`: IPC roundtrip proofs against the mock runtime.
+//! - `events`: frozen `gpu-terminal:*` event names, payload shapes, and emission.
+//! - `state`: managed engine sessions, snapshots, boundary type conversion, error mapping.
+//! - `render`: frame-coalesced Metal GPU render scheduling.
+//! - `input`: AppKit surface input translation into engine key/mouse/scroll/IME events.
+//! - `commands`: the 21 frozen Tauri 2 IPC commands.
+//! - `tests`: end-to-end IPC roundtrip proof against the mock runtime.
 
 pub mod commands;
-pub mod contract;
 pub mod events;
 pub mod input;
+pub mod render;
 pub mod state;
 
 #[cfg(test)]
@@ -24,7 +26,10 @@ use tauri::{Manager, Runtime};
 
 const PLUGIN_NAME: &str = "gpu-terminal";
 
-const PLUGIN_PERMISSIONS: [&str; 15] = [
+const DEFAULT_COLS: u16 = 80;
+const DEFAULT_ROWS: u16 = 24;
+
+const PLUGIN_PERMISSIONS: [&str; 21] = [
     "gpu-terminal:allow-gpu-terminal-attach",
     "gpu-terminal:allow-gpu-terminal-set-rect",
     "gpu-terminal:allow-gpu-terminal-detach",
@@ -39,11 +44,17 @@ const PLUGIN_PERMISSIONS: [&str; 15] = [
     "gpu-terminal:allow-gpu-terminal-selection",
     "gpu-terminal:allow-gpu-terminal-serialize",
     "gpu-terminal:allow-gpu-terminal-turns",
+    "gpu-terminal:allow-gpu-terminal-select-turn",
     "gpu-terminal:allow-gpu-terminal-play-lines",
+    "gpu-terminal:allow-gpu-terminal-reset",
+    "gpu-terminal:allow-gpu-terminal-set-pictures",
+    "gpu-terminal:allow-gpu-terminal-paste",
+    "gpu-terminal:allow-gpu-terminal-scroll-place",
+    "gpu-terminal:allow-gpu-terminal-restore-scroll",
 ];
 
-/// Build the `gpu-terminal` Tauri plugin with all 15 frozen IPC commands and runtime capability
-/// grants (scoped to feature `gpu-terminal` so default builds stay unchanged).
+/// Build the `gpu-terminal` Tauri plugin with all 21 native GPU terminal IPC commands and runtime
+/// capability grants (scoped to feature `gpu-terminal` so default builds stay unchanged).
 pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new(PLUGIN_NAME)
         .setup(|app, _| {
@@ -70,7 +81,13 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
             commands::gpu_terminal_selection,
             commands::gpu_terminal_serialize,
             commands::gpu_terminal_turns,
+            commands::gpu_terminal_select_turn,
             commands::gpu_terminal_play_lines,
+            commands::gpu_terminal_reset,
+            commands::gpu_terminal_set_pictures,
+            commands::gpu_terminal_paste,
+            commands::gpu_terminal_scroll_place,
+            commands::gpu_terminal_restore_scroll,
         ])
         .build()
 }

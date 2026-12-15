@@ -1,144 +1,186 @@
-//! Managed Tauri state for the `gpu-terminal` plugin: per-terminal surface records and the
-//! pluggable Wave 2 backend seam.
+//! Managed Tauri state for the `gpu-terminal` plugin: live `gpu-terminal-engine` sessions,
+//! per-frame snapshots, native↔engine type conversion, and IPC error mapping.
 
 use std::any::TypeId;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use native::gpu_surface::{SurfaceRect, ThemePalette};
+use gpu_terminal_engine::{
+    EngineError, FontConfig, GpuTerminalManager, GpuTerminalSession, Rgba as EngineRgba,
+    ScrollPlace, SurfaceRect as EngineRect, ThemePalette as EngineTheme, default_theme_palette,
+};
+use native::gpu_surface::{
+    CursorRect, Rgba as NativeRgba, SurfaceError, SurfaceRect as NativeRect,
+    ThemePalette as NativeTheme,
+};
 use rpc::{RpcError, code};
 use tauri::Runtime;
 
-use crate::Unpoisoned;
+use super::render::RenderCoalescer;
 
-use super::contract::{FontSpec, PlayLineMatch, SerializedScreen, TurnRow};
-
-pub(super) fn map_surface_error(error: native::gpu_surface::SurfaceError) -> RpcError {
+pub(super) fn map_surface_error(error: SurfaceError) -> RpcError {
     RpcError::new(code::INTERNAL, error.to_string())
+}
+
+pub(super) fn map_engine_error(error: EngineError) -> RpcError {
+    match error {
+        EngineError::NotFound(id) => RpcError::new(
+            code::INVALID_PARAMS,
+            format!("GPU terminal `{id}` is not attached"),
+        ),
+        other => RpcError::new(code::INTERNAL, other.to_string()),
+    }
+}
+
+pub(super) fn engine_failure(operation: &'static str, error: &EngineError) {
+    let cause = match error {
+        EngineError::Vt(_) => "VT engine error",
+        EngineError::Render(_) => "GPU renderer error",
+        EngineError::NotFound(_) => "terminal session not found",
+        EngineError::LockPoisoned(_) => "terminal session lock poisoned",
+    };
+    let _ = crate::diagnostics::report(operation, cause);
 }
 
 pub(super) fn is_wry_runtime<R: Runtime>() -> bool {
     TypeId::of::<R>() == TypeId::of::<tauri::Wry>()
 }
 
-/// Pluggable Wave 2 backend seam for P1 (`libghostty-vt`) + P3 (`wgpu` + `cosmic-text`) + P4 (VT
-/// protocol parity). P2 registers `StubBackend` so all 15 commands operate cleanly before Wave 2
-/// integration.
-pub trait TerminalBackend: Send + Sync + 'static {
-    fn attach(&self, _terminal_id: &str, _rect: SurfaceRect, _dpr: f64) {}
-    fn detach(&self, _terminal_id: &str) {}
-    fn write(&self, _terminal_id: &str, _bytes: &[u8]) {}
-    fn resize(&self, _terminal_id: &str, _cols: u16, _rows: u16) {}
-    fn set_theme(&self, _terminal_id: &str, _theme: ThemePalette) {}
-    fn set_font(&self, _terminal_id: &str, _font: &FontSpec) {}
-    fn scroll(&self, _terminal_id: &str, _delta_lines: i32) {}
-    fn scroll_to_bottom(&self, _terminal_id: &str) {}
-    fn find(&self, _terminal_id: &str, _query: &str, _backwards: bool) -> bool {
-        false
-    }
-    fn selection(&self, _terminal_id: &str) -> String {
-        String::new()
-    }
-    fn serialize(&self, _terminal_id: &str, cols: u16, rows: u16) -> SerializedScreen {
-        SerializedScreen {
-            cols,
-            rows,
-            data: String::new(),
-        }
-    }
-    fn turns(&self, _terminal_id: &str) -> Vec<TurnRow> {
-        Vec::new()
-    }
-    fn play_lines(&self, _terminal_id: &str, _printed: &[String]) -> Vec<PlayLineMatch> {
-        Vec::new()
+pub(super) fn to_engine_rect(rect: NativeRect) -> EngineRect {
+    EngineRect {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
     }
 }
 
-pub(super) struct StubBackend;
-impl TerminalBackend for StubBackend {}
-
-#[derive(Clone, Debug)]
-pub(super) struct SurfaceRecord {
-    pub(super) rect: SurfaceRect,
-    pub(super) dpr: f64,
-    pub(super) visible: bool,
-    pub(super) cols: u16,
-    pub(super) rows: u16,
-    pub(super) theme: Option<ThemePalette>,
-    pub(super) font: Option<FontSpec>,
-    pub(super) focused: bool,
-    pub(super) scroll_offset: i32,
-}
-
-impl SurfaceRecord {
-    pub(super) fn new(rect: SurfaceRect, dpr: f64) -> Self {
-        Self {
-            rect,
-            dpr,
-            visible: true,
-            cols: 80,
-            rows: 24,
-            theme: None,
-            font: None,
-            focused: false,
-            scroll_offset: 0,
-        }
+pub(super) fn to_engine_rgba(c: NativeRgba) -> EngineRgba {
+    EngineRgba {
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        a: c.a,
     }
 }
 
-/// Managed Tauri state holding attached native terminal surfaces and the pluggable VT backend.
+pub(super) fn to_native_rgba(c: EngineRgba) -> NativeRgba {
+    NativeRgba {
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        a: c.a,
+    }
+}
+
+pub(super) fn to_engine_theme(theme: NativeTheme) -> EngineTheme {
+    let mut ansi = [EngineRgba {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 255,
+    }; 16];
+    for (dst, src) in ansi.iter_mut().zip(theme.ansi.iter()) {
+        *dst = to_engine_rgba(*src);
+    }
+    EngineTheme {
+        fg: to_engine_rgba(theme.fg),
+        bg: to_engine_rgba(theme.bg),
+        cursor: to_engine_rgba(theme.cursor),
+        selection_bg: to_engine_rgba(theme.selection_bg),
+        selection_fg: theme.selection_fg.map(to_engine_rgba),
+        ansi,
+    }
+}
+
+/// Managed Tauri state holding live `gpu-terminal-engine` sessions and frame render scheduling.
 pub struct GpuTerminalState {
-    surfaces: Mutex<HashMap<String, SurfaceRecord>>,
-    backend: Arc<dyn TerminalBackend>,
+    manager: Arc<GpuTerminalManager>,
+    renders: Arc<RenderCoalescer>,
 }
 
 impl Default for GpuTerminalState {
     fn default() -> Self {
         Self {
-            surfaces: Mutex::new(HashMap::new()),
-            backend: Arc::new(StubBackend),
+            manager: Arc::new(GpuTerminalManager::new()),
+            renders: Arc::new(RenderCoalescer::default()),
         }
     }
 }
 
 impl GpuTerminalState {
-    /// Construct state with a concrete Wave 2 backend (`libghostty-vt` + `wgpu` renderer).
-    pub fn with_backend(backend: Arc<dyn TerminalBackend>) -> Self {
-        Self {
-            surfaces: Mutex::new(HashMap::new()),
-            backend,
-        }
+    pub(super) fn manager(&self) -> &Arc<GpuTerminalManager> {
+        &self.manager
     }
 
-    pub(super) fn attach_surface(&self, terminal_id: &str, rect: SurfaceRect, dpr: f64) {
-        self.surfaces
-            .lock()
-            .unpoisoned()
-            .insert(terminal_id.to_owned(), SurfaceRecord::new(rect, dpr));
-        self.backend.attach(terminal_id, rect, dpr);
+    pub(super) fn renders(&self) -> &Arc<RenderCoalescer> {
+        &self.renders
     }
 
-    pub(super) fn detach_surface(&self, terminal_id: &str) {
-        self.surfaces.lock().unpoisoned().remove(terminal_id);
-        self.backend.detach(terminal_id);
-    }
-
-    pub(super) fn backend(&self) -> &dyn TerminalBackend {
-        &*self.backend
-    }
-
-    pub(super) fn require_surface<T>(
+    pub(super) fn ensure_session(
         &self,
         terminal_id: &str,
-        f: impl FnOnce(&mut SurfaceRecord) -> T,
-    ) -> Result<T, RpcError> {
-        let mut surfaces = self.surfaces.lock().unpoisoned();
-        let record = surfaces.get_mut(terminal_id).ok_or_else(|| {
+        dpr: f64,
+    ) -> Result<Arc<Mutex<GpuTerminalSession>>, RpcError> {
+        if terminal_id.is_empty() {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                "terminal_id must not be empty",
+            ));
+        }
+        if let Some(existing) = self.manager.get(terminal_id) {
+            return Ok(existing);
+        }
+        let mut font = FontConfig::default();
+        if dpr.is_finite() && dpr > 0.0 {
+            font.dpr = dpr as f32;
+        }
+        self.manager
+            .create_headless(
+                terminal_id,
+                super::DEFAULT_COLS,
+                super::DEFAULT_ROWS,
+                font,
+                default_theme_palette(),
+            )
+            .map_err(map_engine_error)
+    }
+
+    pub(super) fn require_session(
+        &self,
+        terminal_id: &str,
+    ) -> Result<Arc<Mutex<GpuTerminalSession>>, RpcError> {
+        self.manager.get(terminal_id).ok_or_else(|| {
             RpcError::new(
                 code::INVALID_PARAMS,
                 format!("GPU terminal `{terminal_id}` is not attached"),
             )
-        })?;
-        Ok(f(record))
+        })
+    }
+}
+
+/// Snapshot of state captured while holding a session lock so events are emitted lock-free.
+pub(super) struct SessionSnapshot {
+    pub(super) selection: String,
+    pub(super) is_at_bottom: bool,
+    pub(super) scroll_place: Option<ScrollPlace>,
+    pub(super) cell_width_css: f64,
+    pub(super) cursor_rect: CursorRect,
+}
+
+pub(super) fn capture_snapshot(session: &GpuTerminalSession) -> SessionSnapshot {
+    let metrics = session.cell_metrics();
+    let dpr = f64::from(metrics.dpr).max(1.0);
+    let (cx, cy, cw, ch) = session.cursor_rect_css();
+    SessionSnapshot {
+        selection: session.selection(),
+        is_at_bottom: session.is_at_bottom(),
+        scroll_place: session.scroll_place(),
+        cell_width_css: f64::from(metrics.cell_width_px) / dpr,
+        cursor_rect: CursorRect {
+            x: cx,
+            y: cy,
+            width: cw,
+            height: ch,
+        },
     }
 }
