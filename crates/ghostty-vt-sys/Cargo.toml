@@ -1,0 +1,21 @@
+[package]
+name = "ghostty-vt-sys"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+build = "build.rs"
+# Only one crate in the graph may link libghostty-vt.
+links = "ghostty-vt"
+
+[lints.rust]
+# Raw FFI declarations and a small number of unsafe trampolines.
+unsafe_code = "allow"
+unused = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+print_stderr = "deny"
