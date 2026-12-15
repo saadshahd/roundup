@@ -737,3 +737,78 @@ async fn pa16_another_workstreams_door_is_refused_the_restore() {
     assert!(run.pad_names().await.is_empty());
     run.finish().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa17_the_settled_note_gives_the_project_and_a_door_restores_with_only_the_note() {
+    let run = Run::start().await;
+    run.pad("alpha").await;
+    run.pad("beta").await;
+    run.agent("one").await;
+    run.settle().await;
+    let body = run.settled_body(0).await;
+    let line = body
+        .split("Cleared 2 Pads in project ")
+        .nth(1)
+        .expect(&body);
+    let project = line.split(':').next().unwrap();
+    for name in ["alpha", "beta"] {
+        run.door_client
+            .request(
+                "pad.restore",
+                json!({"project": project, "operation": restore_key(&body, name)}),
+            )
+            .await
+            .unwrap();
+    }
+    let mut names = run.pad_names().await;
+    names.sort();
+    assert_eq!(names, ["alpha", "beta"]);
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa17_a_failed_first_send_keeps_the_cleared_pads_for_the_next_note() {
+    let run = Run::start().await;
+    run.pad("alpha").await;
+    run.agent("one").await;
+    for n in 0..32 {
+        run.call(
+            "message.send",
+            json!({"to": run.door, "kind": "note", "body": format!("filler {n}")}),
+        )
+        .await;
+    }
+    run.call("todo.create", json!({"title": "pass"})).await;
+    tokio::time::timeout(BOUND, async {
+        while !run.pad_names().await.is_empty() {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("the Pad was not cleared");
+    assert_eq!(run.notes("[settled]").await, 0);
+    let fillers = run.call("message.list", json!({"to": run.door})).await;
+    for message in fillers.as_array().unwrap() {
+        run.call("message.drop", json!({"id": message["id"]})).await;
+    }
+    run.call("todo.create", json!({"title": "again"})).await;
+    tokio::time::timeout(BOUND, async {
+        while run.notes("[settled]").await == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("no [settled] note after the failed send");
+    let body = run.settled_body(0).await;
+    assert!(body.contains("Cleared 1 Pads in project "), "{body}");
+    assert!(body.contains("alpha ("), "{body}");
+    assert_eq!(
+        run.call("pad.cleared", Value::Null)
+            .await
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    run.finish().await;
+}
