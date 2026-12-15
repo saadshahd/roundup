@@ -486,6 +486,20 @@ async fn a10240d_a_repeat_read_of_one_head_burns_none() {
 }
 
 #[tokio::test]
+async fn a10240d_the_escalation_raises_no_needs_you() {
+    let (bin, project) = gh();
+    let set = watches(&project);
+    set.watching(7, "w", Some("d".into()));
+    let host = Fake::default();
+    three_failing_heads(&set, &bin, &project, &host).await;
+    failing(&bin, "ddddddd4");
+    round(&set, project.path(), &host).await;
+    assert!(host.notes.lock().iter().any(|(to, _)| to == "d"));
+    assert_eq!(set.needs().len(), 1);
+    assert_eq!(set.needs()["w"], (PrNeed::CheckFailed, 7));
+}
+
+#[tokio::test]
 async fn a10240d_no_distinct_door_sends_no_escalation() {
     let (bin, project) = gh();
     let set = watches(&project);
