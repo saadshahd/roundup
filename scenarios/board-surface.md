@@ -1,6 +1,6 @@
-# The Board surface (SB1 to SB10)
+# The Board surface (SB1 to SB13)
 
-Module: `apps/desktop/src/boards` (the webview). Ids: SB1 to SB10. The Board mounts `@excalidraw/excalidraw` (already bundled for Pads) over the Project centre screen and syncs its scene with the Daemon's `board.read`, `board.edit`, `board.presence` and `board.changed` contract (#10005).
+Module: `apps/desktop/src/boards` (the webview). Ids: SB1 to SB13. The Board mounts `@excalidraw/excalidraw` (already bundled for Pads) over the Project centre screen and syncs its scene with the Daemon's `board.read`, `board.edit`, `board.presence` and `board.changed` contract (#10005).
 
 **SB1 ⌘S pulls the Board over the centre, and it persists per Workstream.** Given an open Project with a Workstream selected, pressing `⌘S` from any focus context opens the Board over the centre as the Workstream's Board row on the Rail (SB10): its header names the Board, the Workstream and who is present (SB7), and `board.read { home }` loads the Workstream's items into Excalidraw. Pressing `⌘S` again or `Esc` closes it; reopening restores the Board's items from the Daemon. Tests (`sb1_`): `sb1_a_key_pull_opens_the_board_over_the_centre`, `sb1_the_board_persists_between_pulls`.
 
@@ -37,3 +37,21 @@ Tests (`sb9_`): `sb9_a_library_item_survives_close_and_daemon_restart`, `sb9_fir
 - Selecting any other Rail row, by click or arrow key (W1's Door, an Agent of W1, a Group, W2 or W2's Board), shows that row's centre at once. W1's Board DOM and Excalidraw unmount, no further `board.presence` heartbeat is sent, and its `board.changed` subscription ends (SB5). Selecting W2's Board sends `board.read { home: W2 }`.
 - Switching from Project A with its Board row selected to Project B shows Project B's own selection, never Project A's Board, and Project A's Board canvas stays unmounted while A is inactive.
 Tests (`sb10_`): `sb10_a_workstream_shows_a_selectable_board_row`, `sb10_selecting_another_rail_row_unmounts_the_board_and_stops_presence`, `sb10_cmd_s_and_esc_move_the_rail_selection`, `sb10_boards_of_two_workstreams_and_two_projects_stay_apart`.
+
+**SB11 A selection on the Board can be put to an Agent: Ask about this.** Given an open Board of a Workstream with Agents and at least one selected element, the Board's selection menu shows `Ask about this`; with nothing selected it is absent. Choosing it names one of the Workstream's Agents (the one last asked, else the first), takes the user's question, and sends that Agent one `agent.prompt` holding the question, the selected elements' scene JSON (each element's `id`, type, text and bounds) and an SVG export of the selection as an attachment. The prompt names the Board's `home` and each element id, and tells the Agent to answer by id. The Agent's reply stays in the Agent's own conversation; the Board adds no second reply surface. Given an Agent that answers with element ids, then:
+- Each id of the answer that names a Board item is shown on the canvas as a highlight on that shape for the answer's duration; an id that names no item is ignored.
+- A selection that holds a locked element of another Actor is still sent: asking changes nothing.
+- A Workstream with no Agent shows `Ask about this` disabled with the reason `No Agent in this Workstream`.
+Tests (`sb11_`): `sb11_the_selection_menu_offers_ask_about_this_only_with_a_selection`, `sb11_ask_sends_the_svg_and_scene_json_of_the_selection_to_the_agent`, `sb11_the_answers_element_ids_are_highlighted_on_the_canvas`, `sb11_a_workstream_without_agents_disables_ask`.
+
+**SB12 Polish hands a rough selection to an Agent, and its clean version replaces it as one undoable step.** Given an open Board with a selection and a Workstream Agent, the selection menu shows `Polish`. Choosing it sends the Agent the SB11 prompt with the instruction to redraw the selection clean through `board.edit`, and marks the selected items as `polishing` in presence (`holding`, SB5) so another Actor sees them held. Then:
+- When the Agent's `board.edit` lands `add` ops for the clean shapes and `delete` ops for the selected ones in one Revision, the canvas shows the before shapes fade out and the clean ones fade in as one change of at most 400 ms (none with `prefers-reduced-motion`).
+- `Undo` from the user restores the user's rough elements and removes the Agent's clean ones in one step, sending the matching ops as the user's own; it never undoes another Actor's edits.
+- When the Agent's edit fails (a kept lock of another Actor, a stale `expectedRevision`), the rough selection stays as it was and the status line names the refusal.
+- When the Agent has not answered in 120 s, the hold ends, the selection stays as it was and the status line says `No reply from <Agent>`.
+Tests (`sb12_`): `sb12_polish_sends_the_selection_and_marks_it_held`, `sb12_the_clean_version_replaces_the_rough_one_in_one_revision`, `sb12_undo_restores_the_rough_version_in_one_step`, `sb12_a_refused_or_unanswered_polish_leaves_the_selection`. The fade is policy, judged by the design critic.
+
+**SB13 Draw with an Agent: the Board has an affordance to ask one to draw.** Given an open Board with a Workstream Agent, the Board header shows `Draw with…` beside the present Agents (SB7). Choosing it takes the user's request as text and sends the chosen Agent one `agent.prompt` holding the request, the Board's `home`, the Revision and the scene JSON of the elements in view, telling it to draw through `board.edit` and, for a library shape, `place` (SB9). Then:
+- What the Agent draws appears through `board.changed` (SB5) owned by that Agent, in its colour (SB7), and never moves or deletes an element it does not own.
+- The request is empty-checked: an empty request sends nothing.
+Tests (`sb13_`): `sb13_draw_with_sends_the_request_and_the_scene_to_the_agent`, `sb13_an_empty_request_sends_nothing`, `sb13_what_the_agent_draws_appears_owned_by_it`.
