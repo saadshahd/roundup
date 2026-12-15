@@ -48,6 +48,7 @@ def main():
         print(f"file-size: cannot read local Git input ({base or 'HEAD / origin/main'}): {detail}", file=sys.stderr)
         return 2
 
+    # A blob whose base path is gone moved; it grew nothing. Each move exempts one path.
     moved = [oid for path, (_, oid) in before.items() if path not in after]
     failed = False
     for path, (size, oid) in after.items():
