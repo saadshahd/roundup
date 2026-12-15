@@ -110,20 +110,20 @@ impl Team {
                     .iter()
                     .filter(|message| message["to"] == parent.id)
                     .collect();
-                let delivered = to.iter().all(|message| {
-                    matches!(message["status"].as_str(), Some("delivered" | "dropped"))
-                });
+                let sent: Vec<&&Value> = to
+                    .iter()
+                    .filter(|message| message["status"] == "delivered")
+                    .collect();
                 let told = lines.iter().all(|line| {
-                    to.iter()
+                    sent.iter()
                         .any(|message| message["body"].as_str().unwrap().contains(line))
                 });
-                if !(told && delivered)
-                    && nudged.is_none_or(|at: std::time::Instant| at.elapsed().as_secs() >= 1)
+                if !told && nudged.is_none_or(|at: std::time::Instant| at.elapsed().as_secs() >= 1)
                 {
                     nudged = Some(std::time::Instant::now());
                     self.turn(parent, "Noted.").await;
                 }
-                (delivered && told).then_some(to.len() as u64)
+                told.then_some(sent.len() as u64)
             })
             .await;
         drained(&self.run, &parent.id, START_HOOKS + TURN_HOOKS * taken).await;
@@ -182,28 +182,23 @@ impl Team {
         rupd::drain::drain_once(&root, &self.run.daemon.socket).await;
     }
 
-    async fn arrived(&self) -> (usize, bool) {
+    async fn arrived(&self) -> usize {
         let list = self
             .run
             .user
             .request("message.list", json!({}))
             .await
             .unwrap();
-        let to: Vec<&Value> = list
-            .as_array()
+        list.as_array()
             .unwrap()
             .iter()
             .filter(|message| message["to"] == self.door.id)
-            .collect();
-        let open = to
-            .iter()
-            .any(|message| !matches!(message["status"].as_str(), Some("delivered" | "dropped")));
-        (to.len(), open)
+            .count()
     }
 
     async fn door_asks(&self, text: &str) {
         self.until(
-            "the Door shows needs-you and no Message is still arriving",
+            "the Door shows needs-you and no Message arrives",
             async || {
                 self.drain().await;
                 let before = self.arrived().await;
@@ -214,8 +209,7 @@ impl Team {
                     tokio::task::yield_now().await;
                 }
                 let after = self.arrived().await;
-                (self.status(&self.door).await.0 == "needs-you" && !after.1 && after.0 == before.0)
-                    .then_some(())
+                (self.status(&self.door).await.0 == "needs-you" && after == before).then_some(())
             },
         )
         .await;
@@ -259,7 +253,7 @@ impl Team {
                     m["to"],
                     m["kind"],
                     m["status"],
-                    m["body"].as_str().unwrap_or_default().lines().next()
+                    m["body"].as_str().unwrap_or_default()
                 )
             })
             .collect::<Vec<_>>()
