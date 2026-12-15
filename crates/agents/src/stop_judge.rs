@@ -584,7 +584,9 @@ mod tests {
     #[test]
     fn u10290a_a_stop_pointing_to_another_terminal_stays_idle() {
         assert_eq!(
-            rules("Approve the Python script that lists git worktrees and branches in that Terminal?"),
+            rules(
+                "Approve the Python script that lists git worktrees and branches in that Terminal?"
+            ),
             Verdict::Reports
         );
         assert_eq!(
