@@ -44,6 +44,8 @@ const Comment = z.object({ id: z.number(), login: z.string(), body: z.string() }
 /** HU100–HU102: hum's GitHub intake, which does nothing until the Project turns it on. */
 export const createIntake = (host: IntakeHost) => {
 	let state: Promise<Intake> | undefined;
+	let polling: Promise<void> | undefined;
+	const asking = new Map<number, Promise<void>>();
 	const loaded = (): Promise<Intake> => (state ??= host.load().then((kept) => kept ?? { links: {} }));
 	const keep = async (): Promise<void> => host.save(await loaded());
 
@@ -69,55 +71,83 @@ export const createIntake = (host: IntakeHost) => {
 
 	const byTodo = async (id: number): Promise<Link | undefined> => Object.values((await loaded()).links).find((link) => link.todo === id);
 
+	const pollOnce = async (): Promise<void> => {
+		if (!(await host.enabled())) return;
+
+		const by = await owners();
+		const listed = z.array(Listed).parse(JSON.parse(await host.gh(["issue", "list", "--label", host.readyLabel, "--state", "open", "--limit", "100", "--json", "number,title,body,url,author"])));
+		const { links: seen } = await loaded();
+		let earlier: Awaited<ReturnType<IntakeHost["earlier"]>> | undefined;
+
+		for (const issue of listed) {
+			if (seen[issue.url] !== undefined || !(await trusted(issue, by))) continue;
+
+			earlier ??= await host.earlier();
+
+			const existing = earlier.find((todo) => links(todo.body, issue));
+
+			if (existing !== undefined) {
+				seen[issue.url] = { issue: issue.number, todo: existing.id, applied: 0, posted: [] };
+				await keep();
+
+				continue;
+			}
+
+			const todo = await host.file({ title: issue.title, body: `${issue.url}\n\n${issue.body}`.trim() });
+
+			seen[issue.url] = { issue: issue.number, todo, applied: 0, posted: [] };
+			await keep();
+		}
+	};
+
 	return {
 		/** HU100, HU101: one Todo for each trusted ready issue not yet seen. */
-		poll: async (): Promise<void> => {
-			if (!(await host.enabled())) return;
+		poll: (): Promise<void> => {
+			if (polling !== undefined) return polling;
 
-			const by = await owners();
-			const listed = z.array(Listed).parse(JSON.parse(await host.gh(["issue", "list", "--label", host.readyLabel, "--state", "open", "--limit", "100", "--json", "number,title,body,url,author"])));
-			const { links: seen } = await loaded();
-			let earlier: Awaited<ReturnType<IntakeHost["earlier"]>> | undefined;
+			const run = pollOnce().finally(() => {
+				polling = undefined;
+			});
 
-			for (const issue of listed) {
-				if (seen[issue.url] !== undefined || !(await trusted(issue, by))) continue;
+			polling = run;
 
-				earlier ??= await host.earlier();
-
-				const existing = earlier.find((todo) => links(todo.body, issue));
-
-				if (existing !== undefined) {
-					seen[issue.url] = { issue: issue.number, todo: existing.id, applied: 0, posted: [] };
-					await keep();
-
-					continue;
-				}
-
-				const todo = await host.file({ title: issue.title, body: `${issue.url}\n\n${issue.body}`.trim() });
-
-				seen[issue.url] = { issue: issue.number, todo, applied: 0, posted: [] };
-				await keep();
-			}
+			return run;
 		},
 
 		/** HU102: the question hum asked on the Todo, once, on the issue. */
-		asked: async (id: number, text: string, choices: readonly string[]): Promise<void> => {
-			const link = await byTodo(id);
+		asked: (id: number, text: string, choices: readonly string[]): Promise<void> => {
+			const previous = asking.get(id);
 
-			if (link === undefined || !(await host.enabled())) return;
+			const run = (previous ? previous.catch(() => undefined) : Promise.resolve())
+				.then(async () => {
+					const link = await byTodo(id);
 
-			const list = choices.map((choice, at) => `${at + 1}. ${choice}`).join("\n");
+					if (link === undefined || !(await host.enabled())) return;
 
-			await post(link, list === "" ? text : `${text}\n\n${list}`);
-			link.open = { after: link.posted[link.posted.length - 1] ?? 0 };
-			await keep();
+					const list = choices.map((choice, at) => `${at + 1}. ${choice}`).join("\n");
+
+					await post(link, list === "" ? text : `${text}\n\n${list}`);
+					link.open = { after: link.posted[link.posted.length - 1] ?? 0 };
+					await keep();
+				})
+				.finally(() => {
+					if (asking.get(id) === run) asking.delete(id);
+				});
+
+			asking.set(id, run);
+
+			return run;
 		},
 
 		/** HU102: the user answered in roundup, so the answer goes to the issue once; one that came from the issue already is there. */
 		answered: async (id: number, text: string): Promise<void> => {
+			await asking.get(id)?.catch(() => undefined);
+
+			if (!(await host.enabled())) return;
+
 			const link = await byTodo(id);
 
-			if (link?.open === undefined || !(await host.enabled())) return;
+			if (link?.open === undefined) return;
 
 			delete link.open;
 			await keep();
@@ -134,12 +164,14 @@ export const createIntake = (host: IntakeHost) => {
 				if (link.open === undefined) continue;
 
 				const lines = await host.gh(["api", `repos/{owner}/{repo}/issues/${link.issue}/comments`, "--paginate", "--jq", ".[] | {id, login: .user.login, body}"]);
+
+				if (link.open === undefined) continue;
+
 				const comments = lines.split("\n").filter((line) => line.trim() !== "").map((line) => Comment.parse(JSON.parse(line)));
-				const answer = comments.find((comment) => comment.id > Math.max(link.open?.after ?? 0, link.applied) && !link.posted.includes(comment.id) && by.includes(comment.login));
+				const { open, applied } = link;
+				const answer = comments.find((comment) => comment.id > Math.max(open.after, applied) && !link.posted.includes(comment.id) && by.includes(comment.login));
 
 				if (answer === undefined) continue;
-
-				const { open, applied } = link;
 
 				link.applied = answer.id;
 				delete link.open;
@@ -167,7 +199,18 @@ export const createIntake = (host: IntakeHost) => {
 
 /** HU100: runs `tick` now and every `ms`; the one timer hum has (HU24a). */
 export const pollEvery = (ms: number, tick: () => Promise<void>): void => {
-	const run = (): void => void tick().catch((error: Error) => console.error("hum intake:", error));
+	let running = false;
+
+	const run = (): void => {
+		if (running) return;
+
+		running = true;
+		void tick()
+			.catch((error: Error) => console.error("hum intake:", error))
+			.finally(() => {
+				running = false;
+			});
+	};
 
 	setInterval(run, ms).unref();
 	run();

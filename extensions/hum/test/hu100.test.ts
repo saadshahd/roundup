@@ -6,7 +6,7 @@ type Issue = { number: number; title: string; body: string; url: string; author:
 type Comment = { id: number; login: string; body: string };
 
 /** The intake over a `gh` double that records its calls and answers from `issues`, `likes` and `comments`. */
-const setup = (over: { on?: boolean; issues?: Issue[]; likes?: string[]; comments?: Comment[]; answer?: (id: number, text: string) => Promise<void> } = {}) => {
+const setup = (over: { on?: boolean; issues?: Issue[]; likes?: string[]; comments?: Comment[]; answer?: (id: number, text: string) => Promise<void>; onReadComments?: () => Promise<void>; onPostComment?: () => Promise<void> } = {}) => {
 	const calls: string[][] = [];
 	const filed: { title: string; body: string }[] = [];
 	const answers: { id: number; text: string }[] = [];
@@ -24,12 +24,16 @@ const setup = (over: { on?: boolean; issues?: Issue[]; likes?: string[]; comment
 		if (args[1]?.endsWith("/reactions")) return JSON.stringify(over.likes ?? []);
 
 		if (args.includes("-f")) {
+			await over.onPostComment?.();
+
 			const id = next++;
 
 			comments.push({ id, login: "owner", body: String(args[args.indexOf("-f") + 1]).slice(5) });
 
 			return `${id}\n`;
 		}
+
+		await over.onReadComments?.();
 
 		return comments.map((comment) => JSON.stringify(comment)).join("\n");
 	};
@@ -104,6 +108,15 @@ describe("HU101", () => {
 		expect(filed).toHaveLength(1);
 	});
 
+	it("hu101_overlapping_polls_make_no_second_todo", async () => {
+		const { filed, build } = setup({ issues: [issue(1)] });
+		const intake = build();
+
+		await Promise.all([intake.poll(), intake.poll()]);
+
+		expect(filed).toHaveLength(1);
+	});
+
 	it("hu101_the_pr_links_back_to_the_issue_and_the_todo", async () => {
 		const { build } = setup({ issues: [issue(7)] });
 		const intake = build();
@@ -172,6 +185,85 @@ describe("HU102", () => {
 
 		expect(comments.map((comment) => comment.body)).toEqual(["Which one?\n\n1. a\n2. b", "a"]);
 		expect(answers).toEqual([]);
+	});
+
+	it("hu102_an_answer_in_roundup_while_read_is_in_flight_applies_no_stale_comment", async () => {
+		let inRead!: () => void;
+		let resumeRead!: () => void;
+
+		const reading = new Promise<void>((resolve) => {
+			inRead = resolve;
+		});
+
+		const gate = new Promise<void>((resolve) => {
+			resumeRead = resolve;
+		});
+
+		const made = setup({
+			issues: [issue(1)],
+			onReadComments: async () => {
+				inRead();
+				await gate;
+			},
+		});
+
+		const intake = made.build();
+
+		await intake.poll();
+		await intake.asked(41, "Which one?", ["a", "b"]);
+		made.comments.unshift({ id: 50, login: "owner", body: "earlier" });
+
+		const read = intake.read();
+
+		await reading;
+		await intake.answered(41, "a");
+		resumeRead();
+		await read;
+
+		expect(made.answers).toEqual([]);
+	});
+
+	it("hu102_an_answer_while_asked_is_in_flight_closes_the_question", async () => {
+		let inPost!: () => void;
+		let resumePost!: () => void;
+		let firstPost = true;
+
+		const posting = new Promise<void>((resolve) => {
+			inPost = resolve;
+		});
+
+		const gate = new Promise<void>((resolve) => {
+			resumePost = resolve;
+		});
+
+		const made = setup({
+			issues: [issue(1)],
+			onPostComment: async () => {
+				if (!firstPost) return;
+
+				firstPost = false;
+				inPost();
+				await gate;
+			},
+		});
+
+		const intake = made.build();
+
+		await intake.poll();
+
+		const ask = intake.asked(41, "Which one?", ["a", "b"]);
+
+		await posting;
+
+		const answer = intake.answered(41, "a");
+
+		resumePost();
+		await Promise.all([ask, answer]);
+		made.comments.push({ id: 500, login: "owner", body: "late" });
+		await intake.read();
+
+		expect(made.comments.map((comment) => comment.body)).toEqual(["Which one?\n\n1. a\n2. b", "a", "late"]);
+		expect(made.answers).toEqual([]);
 	});
 
 	it("hu102_a_restart_applies_each_comment_once", async () => {
