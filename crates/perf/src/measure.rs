@@ -30,8 +30,6 @@ const HOOK_LOOP_CALLS: usize = 200;
 /// Metrics of one Daemon, by name.
 pub type Sample = BTreeMap<String, f64>;
 
-/// Every metric one `one_run` run can sample, in workload order. `--metric` picks one of these
-/// (R28's narrow climb check); `webview_footprint_mb` is absent because a file supplies it.
 pub const METRICS: [&str; 13] = [
     "cold_plugin_materialization_ms",
     "cold_start_ms",
@@ -48,7 +46,6 @@ pub const METRICS: [&str; 13] = [
     "panel_click_p95_ms",
 ];
 
-/// Whether `one_run` has a workload that samples `name`.
 pub fn known_metric(name: &str) -> bool {
     METRICS.contains(&name)
 }
@@ -415,8 +412,6 @@ async fn hook_loop_ms(rupd: &Path, rup: &Path) -> io::Result<f64> {
 
 /// One fresh Daemon on an empty Project: cold start, memory with ten login-shell Terminals, and call latencies with 10 and 40 Workstreams on the Rail.
 /// `stderr` receives the Daemon's diagnostics, including its store-open and socket-bind times.
-/// R28: `only` names one metric to sample alone, so a climb's check skips every other workload;
-/// `None` samples everything. The Daemon always starts, because every block shares it.
 pub async fn one_run(
     rupd: &Path,
     rup: &Path,
@@ -506,7 +501,6 @@ pub async fn one_run(
         }
     }
 
-    // The Rail sizes this run measures; nodes are created up to the largest size.
     let sizes: Vec<usize> = TREE_SIZES
         .into_iter()
         .filter(|size| want(&format!("rail_tree_{size}_p95_ms")))

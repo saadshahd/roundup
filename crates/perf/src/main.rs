@@ -42,8 +42,6 @@ struct Raw {
     /// Run only G2g's spawn measurement.
     #[arg(long)]
     spawn_only: bool,
-    /// Measure and judge only NAME's own workload (R28's narrow climb check): skips the spawn run
-    /// and never judges the other budgets. NAME must be a metric of one `one_run` run.
     #[arg(long)]
     metric: Option<String>,
     #[arg(long, default_value = "crates/perf/budgets.json")]
@@ -197,7 +195,6 @@ async fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
         Mode::Flood { timeout } => flood(args, *timeout).await,
         Mode::Gate(gate) => {
             let gated = measure(args, gate).await?;
-            // A narrowed run scores one metric for a climb (R28); the spawn run measures another.
             if gate.metric.is_some() {
                 Ok(gated)
             } else {
@@ -258,7 +255,6 @@ async fn flood(
 
 async fn measure(args: &Args, gate: &Gate) -> Result<bool, Box<dyn std::error::Error>> {
     let budgets = read_budgets(&gate.budgets)?;
-    // Reject a typo before any build, Daemon or file it could confuse (R28's narrow check).
     if let Some(name) = &gate.metric
         && !perf::measure::known_metric(name)
     {
@@ -376,8 +372,6 @@ async fn measure(args: &Args, gate: &Gate) -> Result<bool, Box<dyn std::error::E
     } else {
         None
     };
-    // R28: a narrowed run judges only its own metric, so the other budgets' absence is not
-    // the missing-measurement refusal a full gate would raise.
     let judged = match &gate.metric {
         Some(name) => {
             let mut single = perf::budget::Budgets::new();

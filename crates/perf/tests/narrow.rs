@@ -1,4 +1,3 @@
-//! R28 (`scenarios/perf.md`): the narrow per-metric check a perf climb scores.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
@@ -9,8 +8,6 @@
 use std::collections::BTreeMap;
 use std::process::Command;
 
-/// Every committed budget names a metric a run can sample, so `--metric` can score any of them;
-/// the App-observed metrics (R8) are supplied by a file, never by `one_run`.
 #[test]
 fn r28_every_budgeted_metric_has_a_narrow_workload() {
     let budgets: BTreeMap<String, serde_json::Value> = serde_json::from_slice(include_bytes!(
@@ -34,8 +31,6 @@ fn r28_every_budgeted_metric_has_a_narrow_workload() {
     assert_eq!(seen.len(), count, "METRICS repeats a name");
 }
 
-/// The narrow gate judges only its own metric: another budget's absence is no refusal, and the
-/// selected metric's absence still is.
 #[test]
 fn r28_a_narrowed_gate_judges_only_its_metric() {
     use perf::budget::{Budget, Budgets, Report, judge_all};
@@ -80,7 +75,6 @@ fn r28_a_narrowed_gate_judges_only_its_metric() {
         single
     };
 
-    // Both metrics measured, one over limit: the narrowed gate misses only its own.
     let outcome = judge_all(&report(&[("cold_start_ms", 11.0), ("rss_extra_mb", 1.0)]), &narrowed)
         .unwrap();
     assert_eq!(
@@ -88,11 +82,9 @@ fn r28_a_narrowed_gate_judges_only_its_metric() {
         vec!["cold_start_ms"]
     );
 
-    // The selected metric never sampled: still the missing-measurement refusal.
     assert!(judge_all(&report(&[("rss_extra_mb", 1.0)]), &narrowed).is_err());
 }
 
-/// A typo in `--metric` exits 2 before the Daemon ever starts.
 #[test]
 fn r28_an_unknown_metric_exits_2_before_any_daemon() {
     use std::os::unix::fs::PermissionsExt;
