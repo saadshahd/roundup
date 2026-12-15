@@ -1,4 +1,4 @@
-import { cleanup, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BoardItem } from "@contracts/board/BoardItem";
 
@@ -318,4 +318,59 @@ it("sb9_a_library_item_survives_close_and_daemon_restart", async () => {
   await waitForOpen();
 
   expect(await fixture.excalidraw.props()?.library.load()).toEqual({ libraryItems: [item] });
+});
+
+const absent = () => document.querySelector("[data-board-absent] .board-actor-name");
+
+it("sb7_a_present_agent_is_named", async () => {
+  const board = fakeBoard();
+  board.present = [
+    { actor: { kind: "agent", id: AGENT_ID, parent: HOME }, holding: [], acting: null, age_ms: 29_000 },
+    { actor: { kind: "agent", id: "bex", parent: HOME }, holding: [], acting: "drawing", age_ms: 45_000 },
+  ];
+  await boardFixture(board).then(fixture => fixture.open());
+  await waitForOpen();
+
+  await waitFor(() => expect(document.querySelector('.board-actor[data-actor="bex"]')).not.toBeNull());
+  expect(document.querySelector(`.board-actor[data-actor="${AGENT_ID}"]`)?.textContent).toContain(AGENT_NAME);
+  expect(document.querySelector('.board-actor[data-actor="you"]')).not.toBeNull();
+  expect(document.querySelector('.board-actor[data-actor="cal"]')).toBeNull();
+});
+
+it("sb7_absent_agents_collapse_into_one_count", async () => {
+  const board = fakeBoard();
+  board.present = [{ actor: { kind: "agent", id: AGENT_ID, parent: HOME }, holding: [], acting: null, age_ms: 31_000 }];
+  const fixture = await boardFixture(board);
+
+  fixture.open();
+  await waitForOpen();
+
+  await waitFor(() => expect(absent()?.textContent).toBe(copy.absent(3)));
+  expect(document.querySelector(`.board-actor[data-actor="${AGENT_ID}"]`)).toBeNull();
+
+  board.present = [
+    { actor: { kind: "agent", id: AGENT_ID, parent: HOME }, holding: [], acting: null, age_ms: 0 },
+    { actor: { kind: "agent", id: "bex", parent: HOME }, holding: [], acting: null, age_ms: 0 },
+  ];
+  emitChanged(fixture.app);
+
+  await waitFor(() => expect(absent()?.textContent).toBe(copy.absent(1)));
+  expect(document.querySelector('.board-actor[data-actor="bex"]')).not.toBeNull();
+});
+
+it("sb7_the_count_lists_names_on_hover", async () => {
+  const board = fakeBoard();
+  board.present = [];
+  await boardFixture(board).then(fixture => fixture.open());
+  await waitForOpen();
+
+  await waitFor(() => expect(absent()?.textContent).toBe(copy.absent(3)));
+  const count = absent();
+
+  if (!count) throw new Error("no count");
+
+  fireEvent.pointerEnter(count, { pointerType: "mouse", clientX: 0, clientY: 0 });
+  const listed = (await screen.findByRole("tooltip")).textContent ?? "";
+
+  for (const name of [AGENT_NAME, "bex", "cal"]) expect(listed).toContain(name);
 });
