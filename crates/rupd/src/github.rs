@@ -596,7 +596,16 @@ pub(crate) mod tests {
 
     #[tokio::test]
     async fn a10171a_a_create_ready_or_auto_merge_saves_one_watch() {
-        let (_bin, _project, daemon) = daemon_with_gh(PR_JSON);
+        let bin = tempfile::tempdir().unwrap();
+        let project = tempfile::tempdir().unwrap();
+        let fake = fake_gh(
+            bin.path(),
+            &format!(
+                "[ \"$2\" = create ] && echo https://github.com/o/r/pull/7; [ \"$2\" = view ] && echo '{PR_JSON}'; exit 0"
+            ),
+        );
+        FAKE.with(|f| *f.borrow_mut() = Some(fake));
+        let daemon = crate::tests::daemon_in(project.path());
         let door = call(&daemon, "rail.createWorkstream", json!({"name": "Ship"}))
             .await
             .unwrap();
@@ -616,11 +625,15 @@ pub(crate) mod tests {
             events,
             output: None,
         };
-        for method in ["github.prReady", "github.prAutoMerge"] {
-            daemon
-                .route(&mut conn, method, json!({"number": 7}))
-                .await
-                .unwrap();
+        for (method, params) in [
+            (
+                "github.prCreate",
+                json!({"head": "b", "base": "main", "title": "T", "body": "B"}),
+            ),
+            ("github.prReady", json!({"number": 7})),
+            ("github.prAutoMerge", json!({"number": 7})),
+        ] {
+            daemon.route(&mut conn, method, params).await.unwrap();
         }
         let watches = daemon.pr_watches.all();
         assert_eq!(watches.len(), 1);
