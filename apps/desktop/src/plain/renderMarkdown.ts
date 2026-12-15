@@ -3,7 +3,7 @@
 import { Marked, type Tokens } from "marked";
 import { foldClosing, foldOpening } from "./fold";
 
-const safeTarget = /^(https?:|mailto:|#|\/|\.\/|\.\.\/)/i;
+const safeTarget = /^(https?:|mailto:|roundup:\/\/|#|\/|\.\/|\.\.\/)/i;
 
 const escaped = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 

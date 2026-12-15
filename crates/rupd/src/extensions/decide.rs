@@ -114,19 +114,29 @@ impl Provider for Decides {
         input: &[u8],
         bound: Duration,
     ) -> Result<Value, String> {
-        let daemon = self.0.upgrade().ok_or("roundup is closing")?;
         let questions = questions(point).ok_or("no typed question for this point")?;
+        let state = String::from_utf8_lossy(input).into_owned();
+        let answers = self.decide(point, state.clone(), questions, bound).await?;
+        value_of(point, &state, &answers)
+    }
+
+    async fn decide(
+        &self,
+        point: Point,
+        state: String,
+        questions: Vec<Question>,
+        bound: Duration,
+    ) -> Result<Vec<Answer>, String> {
+        let daemon = self.0.upgrade().ok_or("roundup is closing")?;
         let (dir, _, child, _) = daemon
             .extensions
             .deciders(&daemon)
             .into_iter()
             .find(|(_, _, _, toggles)| toggles.on_or_shadow(point))
             .ok_or("no Extension granted decide is on for this point")?;
-        let state = String::from_utf8_lossy(input).into_owned();
         let outcome = child
-            .decide(point_name(point), state.clone(), questions, bound)
-            .await
-            .and_then(|answers| value_of(point, &state, &answers));
+            .decide(point_name(point), state, questions, bound)
+            .await;
         if let Err(cause) = &outcome {
             daemon.extensions.problem_of(&daemon, &dir, cause.clone());
         }

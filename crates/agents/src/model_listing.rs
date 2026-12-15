@@ -4,7 +4,7 @@
 use std::ffi::OsString;
 use std::io::Read;
 use std::process::Stdio;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::Duration;
 
 /// How long the vendor's `models` command may run before it is killed.
@@ -12,15 +12,48 @@ const BOUND: Duration = Duration::from_secs(2);
 
 type Models = Vec<(String, String)>;
 
+#[derive(Default)]
+pub(crate) struct Offer {
+    pub(crate) good: Option<Models>,
+    pub(crate) failure: Option<String>,
+}
+
+impl Offer {
+    pub(crate) fn record(&mut self, read: Result<Models, String>) {
+        match read {
+            Ok(models) => {
+                self.good = Some(models);
+                self.failure = None;
+            }
+            Err(reason) => self.failure = Some(reason),
+        }
+    }
+
+    pub(crate) fn why_short(&self) -> String {
+        match (&self.good, &self.failure) {
+            (Some(_), _) => String::new(),
+            (None, Some(reason)) => format!(
+                "the list is the built-in stand-in: opencode models was not read ({reason})"
+            ),
+            (None, None) => "the list is the built-in stand-in: opencode models was not read \
+                             (the read has not ended)"
+                .to_owned(),
+        }
+    }
+}
+
 pub(crate) struct Listing {
-    models: OnceLock<Option<Models>>,
+    models: Mutex<Offer>,
     started: Mutex<bool>,
 }
 
 impl Listing {
     pub(crate) const fn new() -> Self {
         Self {
-            models: OnceLock::new(),
+            models: Mutex::new(Offer {
+                good: None,
+                failure: None,
+            }),
             started: Mutex::new(false),
         }
     }
@@ -40,22 +73,40 @@ impl Listing {
         if !*started {
             *started = true;
             std::thread::spawn(move || {
-                let _ = self.models.set(run(&bin(), parse));
+                let read = run(&bin(), parse);
+                self.models
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .record(read);
             });
         }
-        self.models.get().cloned().flatten()
+        self.models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .good
+            .clone()
+    }
+
+    pub(crate) fn why_short(&self) -> String {
+        self.models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .why_short()
     }
 }
 
-fn run(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Option<Models> {
+fn run(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Result<Models, String> {
     let mut child = rpc::busy::command(bin)
         .arg("models")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
-        .ok()?;
-    let mut stdout = child.stdout.take()?;
+        .map_err(|err| format!("could not start it: {err}"))?;
+    let mut stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| "it gave no output".to_owned())?;
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut text = String::new();
@@ -66,5 +117,6 @@ fn run(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Option<Models> {
     // A read past its bound, or one that failed, is killed and reaped here.
     let _ = child.kill();
     let _ = child.wait();
-    text.and_then(|text| parse(&text))
+    let text = text.ok_or_else(|| format!("it did not answer within {}s", BOUND.as_secs()))?;
+    parse(&text).ok_or_else(|| "it listed no Model".to_owned())
 }

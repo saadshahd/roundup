@@ -78,6 +78,16 @@ pub trait Provider: Send + Sync {
         bound: Duration,
     ) -> Result<serde_json::Value, String>;
 
+    async fn decide(
+        &self,
+        _point: Point,
+        _state: String,
+        _questions: Vec<contracts::decide::Question>,
+        _bound: Duration,
+    ) -> Result<Vec<contracts::decide::Answer>, String> {
+        Err("typed decide is not implemented by this provider".into())
+    }
+
     fn toggles(&self) -> Option<Toggles> {
         None
     }
@@ -96,6 +106,12 @@ impl DecideSlot {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    On,
+    Shadow,
+}
+
 #[derive(Clone, Default)]
 pub struct Decider {
     toggles: Toggles,
@@ -106,11 +122,50 @@ pub struct Decider {
 
 impl Decider {
     #[must_use]
-    pub(super) fn slotted(slot: DecideSlot) -> Self {
+    pub(crate) fn slotted(slot: DecideSlot) -> Self {
         Self {
             slot,
             ..Self::default()
         }
+    }
+
+    pub(crate) fn mode(&self, point: Point) -> Option<Mode> {
+        let provider = self
+            .provider
+            .clone()
+            .or_else(|| self.slot.0.get().cloned())?;
+        let toggles = provider.toggles().unwrap_or(self.toggles);
+        if toggles.on(point) {
+            Some(Mode::On)
+        } else if toggles.shadow(point) {
+            Some(Mode::Shadow)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn log_path(&self) -> Option<PathBuf> {
+        let provider = self.provider.clone().or_else(|| self.slot.0.get().cloned());
+        provider
+            .and_then(|provider| provider.log())
+            .or_else(|| self.log.clone())
+    }
+
+    pub(crate) async fn decide_typed(
+        &self,
+        point: Point,
+        state: String,
+        questions: Vec<contracts::decide::Question>,
+        bound: Duration,
+    ) -> Result<Vec<contracts::decide::Answer>, String> {
+        let provider = self
+            .provider
+            .clone()
+            .or_else(|| self.slot.0.get().cloned())
+            .ok_or_else(|| "no decide provider".to_owned())?;
+        tokio::time::timeout(bound, provider.decide(point, state, questions, bound))
+            .await
+            .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())))
     }
 
     #[must_use]
@@ -192,7 +247,14 @@ fn confident(mut answer: serde_json::Value) -> Result<serde_json::Value, String>
     }
 }
 
+static LOG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub(crate) fn log_shadow(path: &Path, point: Point, rules: &str, provider: &str) {
+    append(path, point, rules, provider);
+}
+
 fn append(path: &Path, point: Point, rules: &str, provider: &str) {
+    let _guard = LOG_LOCK.lock().unwrap_or_else(|err| err.into_inner());
     let now = time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default();
