@@ -11,6 +11,8 @@ mod facts;
 mod feedback;
 mod fork;
 mod fork_app;
+#[cfg(feature = "gpu-terminal")]
+pub mod gpu_terminal;
 #[cfg(any(test, feature = "idle-perf"))]
 mod idle;
 mod launch;
