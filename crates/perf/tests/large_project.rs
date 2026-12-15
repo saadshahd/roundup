@@ -461,6 +461,11 @@ async fn r5355_models_list_cost_is_not_the_project() {
     let only = ["models.list".to_owned()];
     let p95s = measure(&daemon, 0, Some(&only)).await.unwrap();
     let ms = p95s["models.list"];
+    if ms >= budget("alone_p95_ms") / 2.0 {
+        let client = rpc::Client::connect(&daemon.socket).await.unwrap();
+        let busy = client.request("daemon.busy", Value::Null).await.unwrap();
+        eprintln!("DIAG models.list p95 {ms:.1} ms; daemon.busy: {busy}");
+    }
     assert!(
         ms < budget("alone_p95_ms") / 2.0,
         "models.list p95 {ms:.1} ms, over half of the alone limit"
