@@ -5,8 +5,10 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::Seen;
 use crate::hooks::{Shell, Writes};
+use crate::{Seen, Source};
+
+const LAUNCH_MARK: &str = "roundupLaunch";
 
 /// OpenCode plugin events this Adapter owns; only `chat.message` carries a user prompt.
 const EVENTS: [&str; 5] = [
@@ -63,22 +65,62 @@ fn prompt_text(payload: &Value) -> Option<&str> {
     })
 }
 
+pub(super) fn is_session_id(id: &str) -> bool {
+    let Some(rest) = id.strip_prefix("ses_") else {
+        return false;
+    };
+    !rest.is_empty()
+        && id.len() <= SHORT
+        && rest
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+}
+
+fn session_id(payload: &Value) -> Option<&str> {
+    payload
+        .get("input")
+        .and_then(|input| text(input, "sessionID"))
+        .or_else(|| {
+            payload
+                .get("output")
+                .and_then(|output| output.get("message"))
+                .and_then(|message| text(message, "sessionID"))
+        })
+        .or_else(|| {
+            payload.get("properties").and_then(|properties| {
+                text(properties, "sessionID")
+                    .or_else(|| properties.get("info").and_then(|info| text(info, "id")))
+            })
+        })
+        .or_else(|| text(payload, "sessionID"))
+        .filter(|id| is_session_id(id))
+}
+
 /// What the supervisor reads from one of OpenCode's payloads; `None` when it is not one.
 pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
     if !owns(payload) {
         return None;
     }
     let name = text(payload, "type")?;
+    let resumed = text(payload, LAUNCH_MARK) == Some("resume");
     Some(Seen {
         name,
         prompt: (name == "chat.message")
             .then(|| prompt_text(payload))
             .flatten(),
         turn_start: false,
-        session_start: false,
-        conversation: None,
-        source: None,
+        session_start: resumed,
+        conversation: session_id(payload),
+        source: resumed.then_some(Source::Resume),
         transcript: None,
+    })
+}
+
+pub(crate) fn launch_ack(conversation: &str) -> Value {
+    json!({
+        "type": "session.created",
+        "sessionID": conversation,
+        LAUNCH_MARK: "resume",
     })
 }
 
@@ -152,6 +194,9 @@ pub(crate) fn cut(payload: &Value) -> Value {
             .map(Value::from)
             .collect();
         kept.insert("files".to_owned(), Value::from(files));
+    }
+    if let Some(id) = session_id(payload) {
+        kept.insert("sessionID".to_owned(), Value::from(id));
     }
     if text(payload, "type") == Some("chat.message")
         && let Some(prompt) = prompt_text(payload)
