@@ -106,11 +106,20 @@ impl Agents {
                     Some(Slot::Running(run)) if run.ended_by() == Some(contracts::agent::EndedBy::Idle)
                 )
             };
+            let ended = || {
+                matches!(
+                    self.shared.runs().slot(&id),
+                    Some(Slot::Running(run)) if run.ended()
+                )
+            };
             if ctx.actor.kind == ActorKind::Agent || idle_ended() {
                 if ctx.actor.kind == ActorKind::Agent {
                     self.shared.guard_not_waiting(&id)?;
                 }
-                if idle_ended() || self.shared.runs().slot(&id).is_none() {
+                if idle_ended()
+                    || (ctx.actor.kind == ActorKind::Agent && ended())
+                    || self.shared.runs().slot(&id).is_none()
+                {
                     self.resume(ctx, &id, None, None).await?;
                 }
             }
