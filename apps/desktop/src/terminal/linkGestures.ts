@@ -9,6 +9,24 @@ import type { Printed } from "./links";
 /** Leave enough time to cancel the first click when the user selects a word. */
 export const LINK_CLICK_MS = 500;
 
+const lineEnd = (terminal: Terminal, y: number) => {
+  const line = terminal.buffer.active.getLine(y - 1);
+
+  if (!line) return terminal.cols;
+
+  let end = terminal.cols;
+
+  while (end > 0) {
+    const cell = line.getCell(end - 1);
+    const chars = cell?.getChars() ?? "";
+
+    if (cell && (cell.getWidth() === 0 || (chars !== "" && chars !== " "))) break;
+    end--;
+  }
+
+  return end;
+};
+
 /** U365: own link gestures before mouse reports, retaining xterm's native selection elsewhere. */
 export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (printed: Printed) => void) => {
   // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`; it registers its own OSC 8 link provider while constructing, which this module replaces.
@@ -56,24 +74,6 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
     return found;
   };
 
-  const lineEnd = (y: number) => {
-    const line = terminal.buffer.active.getLine(y - 1);
-
-    if (!line) return terminal.cols;
-
-    let end = terminal.cols;
-
-    while (end > 0) {
-      const cell = line.getCell(end - 1);
-      const chars = cell?.getChars() ?? "";
-
-      if (cell && (cell.getWidth() === 0 || (chars !== "" && chars !== " "))) break;
-      end--;
-    }
-
-    return end;
-  };
-
   const refresh = () => {
     // U6283a: with no pointer over the Terminal and nothing shown, a frame has nothing to detect or draw.
     if (!pointer && shown === "") return;
@@ -101,7 +101,7 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
 
       if (row < 0 || row >= terminal.rows) continue;
       const x = y === link.range.start.y ? link.range.start.x - 1 : 0;
-      const end = y === link.range.end.y ? link.range.end.x : lineEnd(y);
+      const end = y === link.range.end.y ? link.range.end.x : lineEnd(terminal, y);
       const mark = host.ownerDocument.createElement("div");
       mark.className = "target-underline";
       mark.setAttribute("aria-hidden", "true");
