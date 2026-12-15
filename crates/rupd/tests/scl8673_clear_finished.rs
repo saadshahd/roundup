@@ -773,7 +773,6 @@ async fn scl10306a_a_stopped_child_with_a_clean_pushed_worktree_is_cleared_with_
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[tokio::test(flavor = "multi_thread")]
 async fn pa17_the_settled_note_gives_the_project_and_a_door_restores_with_only_the_note() {
     let run = Run::start().await;
     run.pad("alpha").await;
