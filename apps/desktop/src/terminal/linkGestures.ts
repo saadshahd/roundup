@@ -56,7 +56,23 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
     return found;
   };
 
-  const lineEnd = (y: number) => Math.min(terminal.cols, terminal.buffer.active.getLine(y - 1)?.translateToString(true).length ?? terminal.cols);
+  const lineEnd = (y: number) => {
+    const line = terminal.buffer.active.getLine(y - 1);
+
+    if (!line) return terminal.cols;
+
+    let end = terminal.cols;
+
+    while (end > 0) {
+      const cell = line.getCell(end - 1);
+      const chars = cell?.getChars() ?? "";
+
+      if (cell && (cell.getWidth() === 0 || (chars !== "" && chars !== " "))) break;
+      end--;
+    }
+
+    return end;
+  };
 
   const refresh = () => {
     // U6283a: with no pointer over the Terminal and nothing shown, a frame has nothing to detect or draw.
