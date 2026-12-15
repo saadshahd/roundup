@@ -317,11 +317,11 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   };
 
   // The rows chosen: the tree owns range, toggle and select-all; a plain press and opening a row replace them. A letter never finds a row here: keys/stray.ts takes it (U7158).
-  const [selected, setSelected] = createSignal<string[]>(() => rail.selected() === null ? [] : [rail.selected()!]);
+  const [selected, setSelected] = createSignal<string[]>(() => connected.board.home() !== null ? [`board:${connected.board.home()}`] : rail.selected() === null ? [] : [rail.selected()!]);
   const isSelected = (id: string) => selected().includes(id);
 
   /** A drawn, enabled data row: the tree's select-all also takes section and fold branches and the rows a closed branch holds. */
-  const selectable = (value: string) => rail.nodes.some(node => node.id === value) && rowElement(value)?.closest("[hidden], [inert], [aria-disabled=true]") === null;
+  const selectable = (value: string) => (rail.nodes.some(node => node.id === value) || value.startsWith("board:")) && rowElement(value)?.closest("[hidden], [inert], [aria-disabled=true]") === null;
 
   const controller = createTreeController();
 
@@ -719,6 +719,12 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                   return current.kind === "node" ? current : undefined;
                 });
 
+                const board = createMemo(() => {
+                  const current = row();
+
+                  return current.kind === "board" ? current : undefined;
+                });
+
                 const fold = createMemo(() => {
                   const current = row();
 
@@ -771,6 +777,17 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                         }</Sortable.Item>
                         );
                       }}
+                    </Show>
+                    <Show when={board()}>
+                      {(view) => (
+                        <TreeItem value={view().key} class="rail-fold row-wash" data-id={view().key} data-selected={isSelected(view().key) ? "" : undefined} aria-label={copy.board}
+                          style={{ "--indent": `calc(${view().depth} * var(--rail-step) + var(--rail-inset))` }}
+                          onClick={click => { if (!click.defaultPrevented) { setSelected([view().key]); connected.board.open(view().parent); } }}
+                          render={tabStop(() => false)}>
+                          <Trunks depth={view().depth} trail={view().trail} stem={false} />
+                          <FoldContent label={copy.board} />
+                        </TreeItem>
+                      )}
                     </Show>
                     <Show when={fold()}>
                       {(view) => (

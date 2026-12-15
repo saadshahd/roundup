@@ -8,20 +8,6 @@
   background-color: var(--ground);
   color: var(--text);
   font-family: var(--font-ui);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--duration-key) var(--easing-out);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .board-centre {
-    transition: opacity var(--duration-reduced) linear;
-  }
-}
-
-.board-centre[data-open="true"] {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 .board-inner {

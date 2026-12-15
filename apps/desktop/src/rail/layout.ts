@@ -13,6 +13,7 @@ export type Collapsed = { agents: readonly Kind[] };
 
 export type RailRow =
   | { kind: "node"; key: string; depth: number; node: RailNode; collapsed: Collapsed | null; trail: number; /** Rows of its own children follow it (U402): its trunk drops from its mark. */ children: boolean }
+  | { kind: "board"; key: string; depth: number; parent: string; trail: number }
   | { kind: "fold"; key: string; depth: number; parent: string; group: "idle" | "internal"; status: Kind; count: number; open: boolean; trail: number };
 
 export type NodeRow = Extract<RailRow, { kind: "node" }>;
@@ -24,6 +25,7 @@ export type RailView = {
   now: number;
   /** U6238a: the selected row; a closed fold never holds it. */
   selected?: string | null;
+  boards?: boolean;
 };
 
 export { isMode };
@@ -100,10 +102,14 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
   /** The trail records which ancestor connectors continue below this row. Its output
    * may be quadratic on a chain; ancestry searches and sibling sorting are not repeated. */
   const rowsOf = (parent: number, depth: number, trail: number): void => {
-    if (tree.starts[parent + 1] === tree.starts[parent + 2]) return;
+    const boarded = view.boards === true && parent !== -1 && isWorkstream(tree.nodes[parent]!);
+
+    if (!boarded && tree.starts[parent + 1] === tree.starts[parent + 2]) return;
     const parentId = tree.nodes[parent]?.id ?? null;
     const { shown, internal, folded } = split(parent, parentId, depth);
     const more = internal.length > 0 || folded.length > 0;
+
+    if (boarded) rows.push({ kind: "board", key: `board:${parentId}`, depth, parent: parentId!, trail: depth === 0 ? 0 : trailWith(trail, depth - 1, shown.length > 0 || more) });
 
     for (let position = 0; position < shown.length; position += 1)
       rowOfNode(shown[position]!, depth, depth === 0 ? 0 : trailWith(trail, depth - 1, position < shown.length - 1 || more));

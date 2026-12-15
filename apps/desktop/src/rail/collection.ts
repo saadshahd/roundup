@@ -10,7 +10,9 @@ export const railItems = (rows: readonly RailRow[]): TreeItemData[] => {
 
   for (const row of rows) {
     const item: TreeItemData =
-      row.kind === "fold"
+      row.kind === "board"
+        ? { value: row.key, label: copy.board }
+        : row.kind === "fold"
         ? {
             value: row.key,
             label: copy.foldLabel(row),

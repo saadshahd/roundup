@@ -1,10 +1,10 @@
 import { bindSurface } from "../state/surfaceStack";
-import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, For, Show } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
 import { copy } from "./copy";
-import { agentsOf, boardOpen, closeBoard, homeOf, pullWorkstream, type BoardOpen } from "./open";
+import { agentsOf, homeOf } from "./place";
 import { boardSession } from "./session";
 import { mountBoardSurface, type SurfaceMount } from "./surface";
 import "./styles.css";
@@ -18,15 +18,20 @@ const registerPull = () => {
     action: CHORDS["board.pull"],
     capture: () => ({
       available: () => !modalOpen(),
-      invoke: () => pullWorkstream({ projectPath: connected.project.path, ...homeOf(connected.rail.nodes, connected.rail.selected()) }),
+      invoke: () => {
+        const { home } = homeOf(connected.rail.nodes, connected.rail.selected());
+
+        if (home !== null) connected.board.toggle(home);
+      },
     }),
   }]);
 };
 
-const BoardBody = (props: { entry: BoardOpen }) => {
+const BoardBody = (props: { home: string }) => {
   const connected = useConnectedProject();
-  const session = createMemo(() => boardSession(connected, props.entry.home));
-  const agents = createMemo(() => agentsOf(connected.rail.nodes, props.entry.home));
+  const session = createMemo(() => boardSession(connected, props.home));
+  const agents = createMemo(() => agentsOf(connected.rail.nodes, props.home));
+  const workstream = () => connected.rail.nodes.find(node => node.id === props.home)?.name;
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
   let canvasHost: HTMLDivElement | undefined;
   let surface: SurfaceMount | undefined;
@@ -35,7 +40,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
   const nameOf = (id: string): string => id === "you" ? copy.you : agents().find(node => node.id === id)?.name ?? id;
 
   const close = () => {
-    closeBoard();
+    connected.board.close();
     opener?.focus();
   };
 
@@ -88,7 +93,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     <div class="board-inner" onKeyDown={onKeyDown}>
       <header class="board-head">
         <span class="board-name">{copy.board}</span>
-        <Show when={props.entry.workstream}>{name => <span class="board-workstream">{name()}</span>}</Show>
+        <Show when={workstream()}>{name => <span class="board-workstream">{name()}</span>}</Show>
         <ul class="board-actors" role="list">
           <li class="board-actor" data-actor="you">
             <span class="board-dot" aria-hidden="true" />
@@ -114,28 +119,23 @@ const BoardBody = (props: { entry: BoardOpen }) => {
 
 export const BoardCentre = () => {
   const connected = useConnectedProject();
-  const shown = () => boardOpen();
-  let host: HTMLElement | undefined;
 
   registerPull();
-  bindSurface({ id: "board", element: () => host, open: () => shown() !== null });
 
-  createEffect(() => [boardOpen(), connected.project.path] as const, ([entry, path]) => {
-    if (entry !== null && entry.projectPath !== path) closeBoard();
-  });
+  return <Show when={connected.board.home()} keyed>{home => <BoardSurface home={home} />}</Show>;
+};
 
-  createEffect(() => [host, shown() !== null] as const, ([frame, open], previous) => {
-    if (previous !== undefined) return undefined;
+const BoardSurface = (props: { home: string }) => {
+  let host: HTMLElement | undefined;
 
-    if (open) frame?.closest<HTMLElement>(".window")?.setAttribute("data-main-area", "true");
+  bindSurface({ id: "board", element: () => host, open: () => true });
 
-    return () => frame?.closest<HTMLElement>(".window")?.removeAttribute("data-main-area");
-  });
+  createEffect(() => host, shown => {
+    const frame = shown?.closest<HTMLElement>(".window");
 
-  onCleanup(() => {
-    queueMicrotask(() => {
-      if (boardOpen()?.projectPath === connected.project.path) closeBoard();
-    });
+    frame?.setAttribute("data-main-area", "true");
+
+    return () => frame?.removeAttribute("data-main-area");
   });
 
   return (
@@ -146,10 +146,9 @@ export const BoardCentre = () => {
       }}
       tabindex={-1}
       aria-label={copy.board}
-      data-open={String(shown() !== null)}
-      inert={shown() === null}
+      data-open="true"
     >
-      <Show when={shown()} keyed>{entry => <BoardBody entry={entry} />}</Show>
+      <BoardBody home={props.home} />
     </section>
   );
 };

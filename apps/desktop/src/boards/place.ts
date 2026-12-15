@@ -1,28 +1,4 @@
-import { createSignal } from "solid-js";
-import type { Accessor } from "solid-js";
 import type { RailNode } from "@contracts/agent/RailNode";
-
-export type BoardOpen = {
-  projectPath: string;
-  home: string;
-  workstream: string | null;
-};
-
-const [current, setCurrent] = createSignal<BoardOpen | null>(null);
-
-export const boardOpen: Accessor<BoardOpen | null> = current;
-
-export const pullBoard = (entry: BoardOpen): void => {
-  setCurrent(asked => asked !== null && asked.projectPath === entry.projectPath && asked.home === entry.home ? null : entry);
-};
-
-export const pullWorkstream = (entry: BoardPlace & { projectPath: string }): void => {
-  if (entry.home !== null) pullBoard({ projectPath: entry.projectPath, home: entry.home, workstream: entry.workstream });
-};
-
-export const closeBoard = (): void => {
-  setCurrent(null);
-};
 
 const ancestorOf = (nodes: readonly RailNode[], id: string | null): RailNode | undefined => {
   let node = id === null ? undefined : nodes.find(each => each.id === id);

@@ -35,6 +35,8 @@ const sameRow = (a: RailRow, b: RailRow): boolean => {
   if (a.kind === "node" && b.kind === "node") return sameNode(a.node, b.node) && a.depth === b.depth && a.children === b.children && a.trail === b.trail
     && (a.collapsed === null ? b.collapsed === null : b.collapsed !== null && sameList(a.collapsed.agents, b.collapsed.agents));
 
+  if (a.kind === "board" && b.kind === "board") return a.depth === b.depth && a.parent === b.parent && a.trail === b.trail;
+
   return a.kind === "fold" && b.kind === "fold" && a.depth === b.depth && a.parent === b.parent && a.group === b.group && a.status === b.status && a.count === b.count && a.open === b.open && a.trail === b.trail;
 };
 
@@ -101,7 +103,7 @@ export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<R
 
   const sectionRows = createMemo<{ id: RailSection; label: string; icon: (typeof sections)[number]["icon"]; rows: RailRow[] }[]>(() => presentSections().map(section => ({
     ...section,
-    rows: rail.closedSections().has(section.id) ? [] : layoutRail(topology(), { collapsed: lifted() === null ? collapsed() : new Set([...collapsed(), lifted()!]), unfolded: unfolded(), now: now(), selected: rail.selected() }, section.id),
+    rows: rail.closedSections().has(section.id) ? [] : layoutRail(topology(), { collapsed: lifted() === null ? collapsed() : new Set([...collapsed(), lifted()!]), unfolded: unfolded(), now: now(), selected: rail.selected(), boards: true }, section.id),
   })));
 
   const rows = createMemo<RailRow[]>(previous => {
@@ -166,7 +168,7 @@ export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<R
 
     const items = presentSections().map(section => ({
       value: `section:${section.id}`, label: section.label,
-      children: railItems(layoutRail(current.topology, { collapsed: new Set(), unfolded: allUnfolded, now: untrack(now), selected: current.selected }, section.id)),
+      children: railItems(layoutRail(current.topology, { collapsed: new Set(), unfolded: allUnfolded, now: untrack(now), selected: current.selected, boards: true }, section.id)),
     }));
 
     return { basis: current, items, shown: live };

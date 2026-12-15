@@ -9,7 +9,6 @@ import { createFakeApp, type FakeApp } from "../testing/fakeApp";
 import { USER, workstream, agent } from "../testing/nodes";
 import { showEverything, withScopeRow } from "../testing/showEverything";
 import { BoardCentre } from "./BoardCentre";
-import { pullBoard } from "./open";
 import { boardSession } from "./session";
 import { resetBoardCanvas, useBoardCanvas, type BoardCanvasProps, type CanvasGesture } from "./surface";
 import type { BoardElement, CanvasOp } from "./excalidraw";
@@ -84,7 +83,7 @@ export const emitChanged = (app: FakeApp, home: string = HOME) => {
   app.emit({ actor: USER, name: "board.changed", data: { home } });
 };
 
-const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
+export const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
   "board.read": (_params: { home: string }) => {
     board.reads += 1;
 
@@ -196,7 +195,7 @@ export const boardFixture = async (board: FakeBoard = fakeBoard()): Promise<Boar
     connected,
     excalidraw,
     open: () => {
-      pullBoard({ projectPath: "/p", home: HOME, workstream: "sketch" });
+      connected.board.toggle(HOME);
     },
   };
 };
