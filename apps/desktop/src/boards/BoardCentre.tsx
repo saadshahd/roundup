@@ -46,6 +46,10 @@ const BoardBody = (props: { entry: BoardOpen }) => {
         user: "you",
         agentIds: () => agents().map(node => node.id),
         items: () => active.items(),
+        library: {
+          load: () => active.client.library(),
+          save: data => active.client.saveLibrary({ libraryItems: [...data.libraryItems] }),
+        },
         onElements: changed => {
           void active.applyElements(changed, "you", nameOf, () => surface?.sync());
         },

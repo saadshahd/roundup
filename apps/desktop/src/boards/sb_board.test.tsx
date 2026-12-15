@@ -304,3 +304,18 @@ it("sb8_a_resync_mid_gesture_keeps_the_gesture", async () => {
   expect(opsOf(fixture, "delete")).toHaveLength(0);
   expect(drawn(fixture, "theirs")).toEqual(rectElement("theirs", 400, 400));
 });
+
+it("sb9_the_app_reads_and_saves_the_library_through_the_daemon", async () => {
+  const fixture = await openWith();
+  const adapter = fixture.excalidraw.props()?.libraryAdapter;
+
+  if (!adapter) throw new Error("the Board mounted no library adapter");
+
+  fixture.board.library = [{ id: "box", elements: [] }];
+
+  expect(await adapter.load()).toEqual({ libraryItems: [{ id: "box", elements: [] }] });
+
+  await adapter.save({ libraryItems: [{ id: "diamond", name: "Decision", elements: [] }] });
+
+  expect(fixture.board.library).toEqual([{ id: "diamond", name: "Decision", elements: [] }]);
+});

@@ -31,6 +31,7 @@ export type FakeBoard = {
   reads: number;
   edits: { home: string; expectedRevision: number; ops: BoardOp[] }[];
   presence: PresenceParams[];
+  library: unknown[];
 };
 
 export type FakeExcalidraw = {
@@ -47,6 +48,7 @@ export const fakeBoard = (initial: BoardItem[] = []): FakeBoard => ({
   reads: 0,
   edits: [],
   presence: [],
+  library: [],
 });
 
 const applyFakeOp = (board: FakeBoard, op: BoardOp) => {
@@ -67,6 +69,8 @@ const applyFakeOp = (board: FakeBoard, op: BoardOp) => {
 
     return;
   }
+
+  if (op.op === "place") return;
 
   for (const item of board.items) if (item.id === op.id) {
     if (op.op === "lock") {
@@ -98,6 +102,12 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
     emitChanged(app, params.home);
 
     return { revision: board.revision };
+  },
+  "board.libraryRead": () => ({ libraryItems: structuredClone(board.library) }),
+  "board.librarySave": (body: { libraryItems: unknown[] }) => {
+    board.library = structuredClone(body.libraryItems);
+
+    return null;
   },
   "board.presence": (body: PresenceParams) => {
     board.presence.push(body);

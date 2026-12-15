@@ -4,7 +4,7 @@
 # Patches carry minified vendor bundles, whose identifiers typos flags.
 # The vendored rmcp carries W3C trace-id hex samples, which typos flags.
 # The Phone page serves xterm.js's own build, whose minified names typos flags.
-extend-exclude = ["packages/lint/debt.json", "docs/perf-*.json", "patches/*.patch", "vendor/rmcp-3.9.0", "vendor/pprof-0.15.0", "crates/rupd/page/vendor/*"]
+extend-exclude = ["packages/lint/debt.json", "docs/perf-*.json", "patches/*.patch", "vendor/rmcp-3.9.0", "vendor/pprof-0.15.0", "crates/rupd/page/vendor/*", "apps/desktop/src/boards/library/*.excalidrawlib"]
 
 [default.extend-words]
 # C9d inventories the installed Highlights alias for Extensible Data Notation.

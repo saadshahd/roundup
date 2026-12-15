@@ -17,7 +17,13 @@ export type CanvasGesture = {
   isRotating?: boolean;
 };
 
+export type LibraryAdapter = {
+  load(): Promise<{ libraryItems: readonly unknown[] } | null>;
+  save(data: { libraryItems: readonly unknown[] }): Promise<void>;
+};
+
 export type BoardCanvasProps = {
+  libraryAdapter: LibraryAdapter;
   initialData: { elements: BoardElement[]; scrollToContent: boolean };
   theme: "light" | "dark";
   UIOptions: { canvasActions: Record<string, boolean>; tools: { image: boolean } };
@@ -25,6 +31,8 @@ export type BoardCanvasProps = {
   onPointerUpdate?(payload: { button: "down" | "up" }): void;
   excalidrawAPI(api: ExcalidrawHandle): void;
 };
+
+type ExcalidrawInput = Omit<BoardCanvasProps, "libraryAdapter"> | { excalidrawAPI: unknown; adapter: LibraryAdapter };
 
 type MountedRoot = {
   render(props: BoardCanvasProps): void;
@@ -37,20 +45,36 @@ type BoardCanvasApi = {
 };
 
 const bundledCanvas = async (): Promise<BoardCanvasApi> => {
-  const [{ createElement }, { createRoot }, module] = await Promise.all([
+  const [{ createElement, useState }, { createRoot }, module] = await Promise.all([
     import("react"),
     import("react-dom/client"),
     import("@excalidraw/excalidraw"),
     import("@excalidraw/excalidraw/index.css"),
   ]);
 
+  // SAFETY: BoardCanvasProps and the library adapter are subsets of Excalidraw's props and of its useHandleLibrary options.
+  const asExcalidraw = (value: ExcalidrawInput): never => value as never;
+
+  const Board = ({ libraryAdapter, ...props }: BoardCanvasProps) => {
+    const [api, setApi] = useState<unknown>(null);
+
+    module.useHandleLibrary(asExcalidraw({ excalidrawAPI: api, adapter: libraryAdapter }));
+
+    return createElement(module.Excalidraw, asExcalidraw({
+      ...props,
+      excalidrawAPI: (handle: ExcalidrawHandle) => {
+        setApi(handle);
+        props.excalidrawAPI(handle);
+      },
+    }));
+  };
+
   return {
     mount: host => {
       const root = createRoot(host);
 
       return {
-        // SAFETY: BoardCanvasProps is a strict subset of Excalidraw's props and callback signatures.
-        render: props => root.render(createElement(module.Excalidraw, props as never)),
+        render: props => root.render(createElement(Board, props)),
         unmount: () => root.unmount(),
       };
     },
@@ -79,6 +103,7 @@ export type SurfaceOptions = {
   user: string;
   agentIds(): readonly string[];
   items(): readonly BoardItem[];
+  library: LibraryAdapter;
   onElements(changed: readonly BoardElement[]): void;
   onGesture(active: boolean): void;
   onError(): void;
@@ -161,6 +186,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
     if (!root || disposed) return;
 
     root.render({
+      libraryAdapter: options.library,
       initialData: { elements: initial, scrollToContent: false },
       theme: appDark() ? "dark" : "light",
       UIOptions: UI_OPTIONS,

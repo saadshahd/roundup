@@ -751,7 +751,7 @@ export type workstream_StartWorkstreamParams = { id: number, name: string, start
 export type board_Board = { items: Array<board_BoardItem>, revision: number, };
 
 // SB8 (#10159) stores each Board item as its Excalidraw element, and `update` replaces `move`.
-export type board_BoardOp = { op: "add"; item: board_BoardItem } | { op: "update"; id: string; element: unknown } | { op: "delete"; id: string } | { op: "lock"; id: string } | { op: "unlock"; id: string };
+export type board_BoardOp = { op: "add"; item: board_BoardItem } | { op: "update"; id: string; element: unknown } | { op: "delete"; id: string } | { op: "place"; item: string; x: number; y: number } | { op: "lock"; id: string } | { op: "unlock"; id: string };
 
 export type board_BoardItem = { id: string, owner?: Actor, element: unknown, created_at?: number, locked_by?: Actor, locked_at?: number | null, };
 

@@ -39,6 +39,8 @@ const applyLocally = (items: readonly BoardItem[], ops: readonly BoardOp[], user
       continue;
     }
 
+    if (op.op === "place") continue;
+
     const found = next.find(item => item.id === op.id);
 
     if (!found) continue;

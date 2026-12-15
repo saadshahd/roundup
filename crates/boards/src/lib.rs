@@ -1,11 +1,15 @@
+mod library;
 mod store;
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use store::Store;
 
 use async_trait::async_trait;
-use contracts::board::{Board, BoardOp, EditParams, EditResult, PresenceParams, ReadParams};
+use contracts::board::{
+    Board, BoardOp, EditParams, EditResult, Library, LibraryItems, LibraryParams, PresenceParams,
+    ReadParams,
+};
 use contracts::{Actor, EventData, Verb};
 use provenance::now_ms;
 use rpc::{Bus, Ctx, Module, OpenError, RpcError};
@@ -23,6 +27,7 @@ pub struct PresenceEntry {
 
 pub struct Boards {
     store: Mutex<Store>,
+    dir: PathBuf,
     presence: Mutex<HashMap<(String, String), PresenceEntry>>,
     clock: Box<dyn Fn() -> i64 + Send + Sync>,
 }
@@ -31,6 +36,7 @@ impl Boards {
     pub fn open(dir: &Path, _bus: Bus) -> Result<Self, OpenError> {
         Ok(Self {
             store: Mutex::new(Store::open(dir)?),
+            dir: dir.to_owned(),
             presence: Mutex::default(),
             clock: Box::new(now_ms),
         })
@@ -70,11 +76,33 @@ impl Boards {
         Ok(Board { items, revision })
     }
 
+    async fn library(&self, _ctx: &Ctx, _p: LibraryParams) -> Result<Library, RpcError> {
+        let items = library::load(&self.dir)?;
+        Ok(Library {
+            items: library::entries(&items),
+        })
+    }
+
+    async fn library_read(&self, _ctx: &Ctx) -> Result<LibraryItems, RpcError> {
+        Ok(LibraryItems {
+            library_items: library::load(&self.dir)?,
+        })
+    }
+
+    async fn library_save(&self, _ctx: &Ctx, p: LibraryItems) -> Result<(), RpcError> {
+        library::save(&self.dir, &p.library_items)
+    }
+
     async fn edit(&self, ctx: &Ctx, p: EditParams) -> Result<EditResult, RpcError> {
         let store = self.store()?;
         let at = (self.clock)().max(0);
         let actor = ctx.actor.clone();
         let home = p.home.clone();
+        let shapes = if p.ops.iter().any(|op| matches!(op, BoardOp::Place { .. })) {
+            library::load(&self.dir)?
+        } else {
+            Vec::new()
+        };
         let (revision, changed) = store.atomically(|_tx| {
             let current = store.revision(&p.home).map_err(RpcError::internal)?;
             if current != p.expected_revision {
@@ -84,7 +112,7 @@ impl Boards {
             }
             let mut changed = 0;
             for op in &p.ops {
-                changed += apply(&store, &p.home, &actor, op, at)?;
+                changed += apply(&store, &p.home, &actor, op, at, &shapes)?;
             }
             if changed > 0 {
                 store
@@ -125,7 +153,14 @@ fn item(home: &str) -> String {
     format!("board:{home}")
 }
 
-fn apply(store: &Store, home: &str, actor: &Actor, op: &BoardOp, at: i64) -> Result<u32, RpcError> {
+fn apply(
+    store: &Store,
+    home: &str,
+    actor: &Actor,
+    op: &BoardOp,
+    at: i64,
+    shapes: &[Value],
+) -> Result<u32, RpcError> {
     match op {
         BoardOp::Add { item } => {
             let mut item = (**item).clone();
@@ -136,6 +171,16 @@ fn apply(store: &Store, home: &str, actor: &Actor, op: &BoardOp, at: i64) -> Res
                 return Err(RpcError::conflict(format!("item exists: {}", item.id)));
             }
             Ok(1)
+        }
+        BoardOp::Place { item, x, y } => {
+            let shape = library::find(shapes, item)?;
+            let mut count = 0;
+            for mut placed in library::placed(store, home, shape, (*x, *y), at)? {
+                placed.owner = actor.clone();
+                store.insert(home, &placed).map_err(RpcError::internal)?;
+                count += 1;
+            }
+            Ok(count)
         }
         BoardOp::Update { id, element } => {
             let item = stored_item(store, home, id)?;
