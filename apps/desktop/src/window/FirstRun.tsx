@@ -11,6 +11,7 @@ import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
 import { BusyButton } from "../ui/BusyButton";
 import { CopyButton } from "../ui/CopyButton";
+import { folderName, withHomeAsTilde } from "./projectPath";
 
 const Row = (props: { state: "pass" | "fail" | "optional"; mark: string; name: string; text: string; detail?: string | undefined; fix?: { text?: string; command?: string } | undefined; app: App; onFailure: (message: string) => void }) => (
   <li data-state={props.state}>
@@ -86,12 +87,14 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
       <Show when={!props.failure}><EmptyState art="strolling" {...{ title: copy.openAFolderToStart }} actions={[{ label: copy.chooseFolder, chord: CHORDS["project.choose-folder"], run: props.onChoose }]} /></Show>
       <Show when={props.failure}><button data-button="primary" type="button" onClick={() => props.onChoose()}>{copy.chooseFolder}</button></Show>
       <Show when={recent()?.paths.length}>
-        <ul aria-label={copy.recentFolders}>
-          <For each={recent()?.paths.slice(0, 5)}>{path => <li><button data-button="quiet" type="button" onClick={() => props.onOpen(path)}>{path}</button></li>}</For>
+        <ul class="recent-projects" aria-label={copy.recentFolders}>
+          <For each={recent()?.paths.slice(0, 5)}>{path => <li><button class="recent-project" data-button="quiet" type="button" aria-label={path} onClick={() => props.onOpen(path)}><span class="recent-project-name">{folderName(path)}</span><span class="recent-project-path">{withHomeAsTilde(path)}</span></button></li>}</For>
         </ul>
       </Show>
-      <Show when={!showChecklist() && checks()?.claude}>{value => <p>{copy.claudeBinary(value().version, value().path)}</p>}</Show>
-      <Show when={opencode()?.value}>{value => <p>{copy.opencodeBinary(value().version, value().path)}</p>}</Show>
+      <div class="engine-facts">
+        <Show when={!showChecklist() && checks()?.claude}>{value => <p>{copy.claudeBinary(value().version, value().path)}</p>}</Show>
+        <Show when={opencode()?.value}>{value => <p>{copy.opencodeBinary(value().version, value().path)}</p>}</Show>
+      </div>
     </div>
   );
 };
