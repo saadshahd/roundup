@@ -332,6 +332,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ar_guard_vendor_quota_strings_stay_in_adapters() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let needles = ["anthropic-ratelimit-", "api/oauth/usage", "openrouter.ai"];
+        let mut stack = vec![src.clone()];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let rel = path.strip_prefix(&src).unwrap();
+                let vendor = ["claude_code", "agy", "opencode", "codex"]
+                    .iter()
+                    .any(|v| rel.starts_with(v));
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                let is_guard = rel.ends_with("models.rs") && rel.components().count() == 1;
+                if !vendor && !is_guard {
+                    for n in needles {
+                        assert!(!text.contains(n), "{n} in {}", rel.display());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn lc18_codex_and_pi_do_not_offer_computer_use() {
         // Only Claude Code is an Adapter engine, so a start naming another engine fails before
         // any extras resolve.

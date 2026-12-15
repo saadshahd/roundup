@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Machine checks for AGENTS.md. Usage: loop/rules.sh vocab | tokens | laws | delta <base-dir> <head-dir> | architect-words | merge-loss [main-ref] | scenario-ids | principle-gates
+# Machine checks for AGENTS.md. Usage: loop/rules.sh vocab | tokens | laws | delta <base-dir> <head-dir> | architect-words | merge-loss [main-ref] | scenario-ids | principle-gates | vendor-quota
 # Scans: `vocab` reads public Rust items and fields, TS exports, and non-comment text under packages/contracts/.
 # It does not read imports, enum variants or UI strings.
 set -euo pipefail
@@ -409,7 +409,14 @@ merge_loss() {
   [ -z "$lost" ] || { echo "merge-loss: these files differ from the merge base $base of $main_ref but no own commit touched them, so a merge lost the work there:" >&2; sed 's/^/  /' <<<"$lost" >&2; return 1; }
 }
 
+vendor_quota() {
+  local hits
+  hits=$(grep -rlE 'anthropic-ratelimit-|api/oauth/usage|openrouter\.ai' crates --include='*.rs' | grep -vE '^crates/agents/src/(claude_code|agy|opencode|codex)/|^crates/agents/src/models\.rs$' || true)
+  [ -z "$hits" ] || { echo "vendor-quota: vendor quota strings outside crates/agents/src/<vendor>/:" >&2; sed 's/^/  /' <<<"$hits" >&2; return 1; }
+}
+
 case "${1:-}" in
+  vendor-quota) vendor_quota ;;
   vocab) vocab ;;
   scenario-ids) [ $# -eq 1 ] || { echo "usage: loop/rules.sh scenario-ids" >&2; exit 2; }
     scenario_ids ;;
