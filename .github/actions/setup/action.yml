@@ -43,6 +43,9 @@ inputs:
   builder:
     description: Install Claude Code, which runs a Builder (L23), screens its ask and runs its real-`claude` observers, and Codex, the Builder's fallback.
     default: 'false'
+  ghostty-vt:
+    description: Stage the pinned libghostty-vt (tools/ghostty-vt, cached under manifest.json's hash) and export GHOSTTY_VT_LIB_DIR/GHOSTTY_VT_INCLUDE_DIR for the job's cargo steps; the lanes that build the gpu-terminal crates' test binaries set it. On Linux it also installs the software Vulkan driver (mesa-vulkan-drivers) those tests' headless wgpu adapter request falls back to.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -297,6 +300,34 @@ runs:
         until [ -s "$RUNNER_TEMP/apt.status" ]; do sleep 1; done
         cat "$RUNNER_TEMP/apt.log"
         [ "$(cat "$RUNNER_TEMP/apt.status")" = 0 ]
+    # The gpu-terminal crates link the pinned libghostty-vt at build time and their tests render through wgpu: the
+    # lanes that build them stage the library (a checksum-pinned build of the manifest's commit, cached) and, on
+    # Linux, install the software Vulkan driver the headless adapter request falls back to. The directories land in
+    # GITHUB_ENV before the job's cargo steps. `fetch.sh` verifies the staging tree against manifest.json's pinned
+    # artifacts where they exist (aarch64 macOS); Linux has none pinned yet, so its build rests on build.sh's own
+    # sanity checks (no non-system dependencies, ghostty_ exports only).
+    - if: inputs.ghostty-vt == 'true'
+      uses: actions/cache@v5
+      with:
+        path: ~/.cache/roundup/ghostty-vt
+        key: ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}
+    - if: inputs.ghostty-vt == 'true'
+      name: Stage libghostty-vt and the Linux software Vulkan driver
+      shell: bash
+      run: |
+        staging="$HOME/.cache/roundup/ghostty-vt/staging-$(uname -s)-$(uname -m)"
+        case "$(uname -s)" in
+          Darwin) tools/ghostty-vt/fetch.sh "$staging" 1>&2 ;;
+          Linux)
+            [ -f "$staging/SHA256SUMS" ] || tools/ghostty-vt/build.sh "$staging" 1>&2
+            dpkg -s mesa-vulkan-drivers libvulkan1 >/dev/null 2>&1 || {
+              sudo apt-get update -qq
+              sudo apt-get install -y -qq -o DPkg::Lock::Timeout=300 mesa-vulkan-drivers libvulkan1
+            } ;;
+          *) echo "::error::no pinned libghostty-vt target for $(uname -s)"; exit 1 ;;
+        esac
+        echo "GHOSTTY_VT_LIB_DIR=$staging/lib" >>"$GITHUB_ENV"
+        echo "GHOSTTY_VT_INCLUDE_DIR=$staging/include" >>"$GITHUB_ENV"
     - if: runner.environment != 'self-hosted' && inputs.rust == 'build'
       name: Wait for daemon build
       shell: bash
