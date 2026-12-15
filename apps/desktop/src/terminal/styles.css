@@ -103,10 +103,14 @@
   background-color: var(--terminal-background);
 }
 
-.pane .xterm-screen {
+[data-crop] .xterm-screen {
   translate:
     calc(-100% * var(--crop-cols, 0) / var(--grid-cols, 1))
     calc(-100% * var(--crop-rows, 0) / var(--grid-rows, 1));
+}
+
+[data-crop] .turn-strips {
+  left: calc(100% * var(--crop-cols, 0) / var(--grid-cols, 1) - var(--space-2));
 }
 
 .pane-screen[hidden] {
