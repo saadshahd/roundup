@@ -89,7 +89,6 @@ pub(crate) struct ProgramFold {
     /// Optional filter for Terminal program status alongside hook Signals (AY7, AY12).
     program_reader: Option<ProgramReader>,
     status: Option<Status>,
-    /// WW7: the record of the permission prompt the Program observation being folded reports.
     record: Option<WaitingRecord>,
     /// Whether this Attempt has reached `Kind::Working` (or was restored after restart).
     worked: bool,
