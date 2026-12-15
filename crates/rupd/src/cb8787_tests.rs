@@ -104,6 +104,8 @@ mod scaling {
         "machines_list",
         // Already sleeps until the earliest due time; no tick over an unchanged store exists to drive.
         "program_status_due",
+        // A once-a-minute `gh` read of watched PRs, idle with no watched PR; GitHub has no change signal.
+        "pr_watch",
         // Wakes on a Bus event only and does nothing between events.
         "resume_turn",
     ];
