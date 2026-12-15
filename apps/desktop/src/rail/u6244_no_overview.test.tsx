@@ -14,7 +14,7 @@ it("u6244a_rail_has_no_overview_row", async () => {
 
   connected().rail.select("a1");
   await waitFor(() => expect(document.querySelector('.rail-row[data-id="a1"]')?.hasAttribute("data-selected")).toBe(true));
-  expect(screen.queryByRole("button", { name: /Overview|waiting/ })).toBeNull();
+  expect(within(document.querySelector<HTMLElement>(".rail")!).queryByRole("button", { name: /Overview|waiting/ })).toBeNull();
 });
 
 it("u6244b_nothing_selected_shows_one_empty_view", async () => {

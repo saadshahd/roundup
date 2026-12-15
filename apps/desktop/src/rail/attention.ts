@@ -37,9 +37,16 @@ export const attentionList = (nodes: readonly RailNode[], terminals: readonly Te
   ];
 };
 
-/** U7189: the entries of `attentionList`, most urgent first: Kind `error` before `needs-you`, then the oldest Status. */
+const isDeep = (status: Status) => status.waiting?.weight !== "quick";
+
+export const byAttention = (a: { status: Status }, b: { status: Status }) =>
+  Number(a.status.kind !== "error") - Number(b.status.kind !== "error")
+  || (a.status.kind === "needs-you" && b.status.kind === "needs-you" ? Number(isDeep(a.status)) - Number(isDeep(b.status)) : 0)
+  || a.status.since - b.status.since;
+
+/** U7189: the entries of `attentionList`, most urgent first: Kind `error` before `needs-you`, Quick before Deep within `needs-you`, then the oldest Status. */
 export const attentionOrder = (nodes: readonly RailNode[], terminals: readonly TerminalInfo[], dismissed: Dismissed = none): AttentionEntry[] =>
-  attentionList(nodes, terminals, dismissed).sort((a, b) => Number(a.status.kind !== "error") - Number(b.status.kind !== "error") || a.status.since - b.status.since);
+  attentionList(nodes, terminals, dismissed).sort(byAttention);
 
 /** The first Agent of `attentionOrder` when `selected` is not in it; otherwise the next, wrapping after the last. `null` when no Agent needs you; a Terminal opens from its row (U7189b). */
 export const nextAttention = (nodes: readonly RailNode[], selected: string | null, dismissed: Dismissed = none): RailNode | null => {

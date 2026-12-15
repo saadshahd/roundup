@@ -42,3 +42,9 @@
 .inbox-head:focus-within .inbox-actions,
 .inbox-item:has([data-selected="true"]) .inbox-actions,
 .inbox-item:has([aria-expanded="true"]) .inbox-actions { opacity: 1; }
+.ask-queue { display: grid; grid-template-columns: auto minmax(8rem, 1fr) minmax(0, max-content) minmax(0, max-content) auto; column-gap: var(--space-2); min-width: 24rem; max-width: 36rem; }
+.ask-queue .ask-queue-row { grid-column: 1 / -1; grid-template-columns: subgrid; }
+.ask-queue-ask { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.ask-queue-meta { display: contents; }
+.ask-queue-agent, .ask-queue-project { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-queue-wait { font-variant-numeric: tabular-nums; }

@@ -4,7 +4,7 @@ An Extension is one module exporting `register(on, hello, $)`, named by one path
 
 ## Manifest
 
-`rup-extension.json` = `{ name, module, permissions, uses?, types?, commands? }`. Permissions are declared and enforced by `rupd`. `uses` lists the capabilities the Extension needs, read before it starts: `panel`, `service`, `agents.place`, `agents.settings`, `asks`, `todos.own`, `github` (`$.github.prCreate`, `.branchRules` and `.prAutoMerge`, through the owner's `gh`; HU26; `prCreate` opens with the installation token of the App the `prAppClientId` and `prAppKeySecret` text settings name, each the name of an environment variable of the Daemon, and sets the `labels` the repository has, naming the rest in `missingLabels`; HU97, HU98), `ci` (`$.ci.start {todo, step, branch, answer?}` and `$.ci.stop {todo}`: start, answer and cancel a Todo's CI run through the owner's `gh`; HU13). `service` is granted on declaration; the others only by the owner's approval, which pins folder, name and capabilities, so a new capability asks again (EP5).
+`rup-extension.json` = `{ name, module, permissions, uses?, types?, commands? }`. Permissions are declared and enforced by `rupd`. `uses` lists the capabilities the Extension needs, read before it starts: `panel`, `service`, `agents.place`, `agents.settings`, `asks`, `todos.own`, `decide`, `github` (`$.github.prCreate`, `.branchRules` and `.prAutoMerge`, through the owner's `gh`; HU26; `prCreate` opens with the installation token of the App the `prAppClientId` and `prAppKeySecret` text settings name, each the name of an environment variable of the Daemon, and sets the `labels` the repository has, naming the rest in `missingLabels`; HU97, HU98), `ci` (`$.ci.start {todo, step, branch, answer?}` and `$.ci.stop {todo}`: start, answer and cancel a Todo's CI run through the owner's `gh`; HU13). `service` is granted on declaration; the others only by the owner's approval, which pins folder, name and capabilities, so a new capability asks again (EP5).
 
 ## Skills
 
@@ -61,11 +61,12 @@ An Extension granted `panel` draws a panel at the centre of its own Mode on the 
 - **Components.** `stack`, `heading`, `text`, `row`, `chip`, `button` and `input`. Text is plain and labels are capped. A button's action is `{name, args}`, or `{ask: {item}}`, which opens the Ask bar and sends no click.
 - **Clicks.** The App sends `panel.click` on its attested connection (EP1). roundup passes a click once, only for the current render, and reads the action and args from the render it stored (EP9). The SDK acts only on its newest render and a click id it has not seen.
 - **Capabilities.** `service` makes rupd supervise the Extension (EP14); `agents.place` puts the Agents it starts under its Mode (EP13); `agents.settings` lets it start Agents with Claude Code settings (EP7); `asks` lets an Ask to its Mode reach it (EP19). `hello.offers` states what roundup offers and `hello.granted` what the owner approved.
+- **Decide.** `decide` lets the Daemon ask an Extension typed questions (ED1): `decide {id, point, state, questions}` (Choice, Score and yes/no) is answered by `decided {id, answers}` with probabilities and a confidence. Rules decide first; a middle-band answer, an error or a timeout keeps the rules' verdict, with one `extension.problem` on a failure. One toggle per decision point, each off by default and each with a shadow mode (ED3). The Daemon acts on the answer; the Extension sets no Kind, Weight, order or alert (ED8). With none, the built-in provider answers as today (ED9).
 - **Attention.** A panel raises no alert, Toast, badge, count or Inbox row, and shows no token, cost or cap numbers (EP10).
 
 roundup proves a click came through roundup's window, not that your hand made it: any program you allowed to control your computer can click hum's buttons for you.
 
-Acceptance: `scenarios/extension-panels.md`.
+Acceptance: `scenarios/extension-panels.md`, `scenarios/extension-decide.md`.
 
 ## Out of scope
 
