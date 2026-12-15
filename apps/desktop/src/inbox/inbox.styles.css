@@ -42,6 +42,8 @@
 .inbox-head:focus-within .inbox-actions,
 .inbox-item:has([data-selected="true"]) .inbox-actions,
 .inbox-item:has([aria-expanded="true"]) .inbox-actions { opacity: 1; }
+.ask-queue-count { display: inline-flex; align-items: center; gap: var(--space-1); font-family: var(--font-ui); font-size: var(--text-small); }
+.ask-queue-number { font-variant-numeric: tabular-nums; }
 .ask-queue {
   display: grid;
   grid-template-columns: auto minmax(8rem, 1fr) minmax(0, max-content) minmax(0, max-content) auto;

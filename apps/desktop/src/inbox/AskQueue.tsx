@@ -16,7 +16,10 @@ export const AskQueue = (props: { projects: readonly QueueProject[]; now: () => 
 
   return <Show when={entries().length > 0}>
     <Menu.Root onAction={open}>
-      <Menu.Trigger data-button="quiet" class="ask-queue-count">{copy.askQueueCount(entries().length)}</Menu.Trigger>
+      <Menu.Trigger data-button="quiet" class="ask-queue-count" aria-label={copy.askQueueCount(entries().length)}>
+        <KindGlyph kind="needs-you" decorative />
+        <span class="ask-queue-number" aria-hidden="true">{entries().length}</span>
+      </Menu.Trigger>
       <Menu.Content aria-label={copy.askQueue} class="ask-queue">
         <For each={entries()} keyed={entry => entry.key}>{entry => <Menu.Item value={entry().key} class="ask-queue-row">
           <KindGlyph kind={entry().status.kind} />
