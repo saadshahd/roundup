@@ -3,9 +3,8 @@ import { IconButton } from "../ui/IconButton";
 import { Icon } from "../ink/Icon";
 import { markDoneOf } from "../rail/attention";
 import type { RailState } from "../state/rail";
-import { copy } from "./copy";
+import { copy } from "../rail/copy";
 
-/** U7915g: the window bar's Mark done, for the selected row: the Rail's own dismissal, in a slot that is always laid out. */
 export const MarkDoneCheck = (props: { rail: RailState | undefined }) => {
   const mark = () => {
     const node = props.rail?.nodes.find(each => each.id === props.rail?.selected());
