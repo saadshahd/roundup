@@ -127,9 +127,7 @@ async fn b3563d_door_actions_return_their_effect_or_error_without_deferral() {
         not_deferred("agent.interrupt", reply);
     }
 
-    let refused = door
-        .request("terminal.close", json!({"id":terminal}))
-        .await;
+    let refused = door.request("terminal.close", json!({"id":terminal})).await;
     assert!(refused.is_err(), "{refused:?}");
 
     let reply = door
