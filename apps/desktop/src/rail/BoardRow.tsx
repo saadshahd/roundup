@@ -1,6 +1,7 @@
 import { TreeItem } from "@ui-sdk/solid/tree";
 import { FoldContent } from "../ui/FoldRow";
 import { tabStop, Trunks } from "../ui/TreeView";
+import { KindGlyph } from "../ink/KindGlyph";
 import { copy } from "./copy";
 
 export const BoardRow = (props: { id: string; depth: number; trail: number; selected: boolean; onOpen: () => void }) => (
@@ -9,6 +10,6 @@ export const BoardRow = (props: { id: string; depth: number; trail: number; sele
     onClick={click => { if (!click.defaultPrevented) props.onOpen(); }}
     render={tabStop(() => false)}>
     <Trunks depth={props.depth} trail={props.trail} stem={false} />
-    <FoldContent label={copy.board} />
+    <FoldContent label={copy.board} glyph={<KindGlyph kind="idle" decorative />} />
   </TreeItem>
 );
