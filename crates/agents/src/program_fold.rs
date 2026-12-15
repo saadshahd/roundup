@@ -154,7 +154,6 @@ impl ProgramFold {
         }
     }
 
-    /// CA8: a stop keeps a `done` or `needs-you` Status; anything else is `idle`, "stopped".
     fn settle_stop(&mut self) -> Option<Status> {
         match self.status.as_ref().map(|s| (s.kind, s.label.clone())) {
             Some((Kind::Done | Kind::NeedsYou, _)) => None,
@@ -349,7 +348,6 @@ pub(crate) fn starting(
     (Box::new(adapter), view)
 }
 
-/// CA8: as [`starting`], but a stop or clean exit without a `done` report settles `idle`.
 pub(crate) fn starting_stop_idle(
     clock: impl Fn() -> i64 + Send + 'static,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
