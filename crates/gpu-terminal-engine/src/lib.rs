@@ -11,6 +11,7 @@ mod backend;
 mod frame_bridge;
 mod manager;
 mod session;
+mod turns_ux;
 
 use thiserror::Error;
 
@@ -20,6 +21,8 @@ pub use backend::{
 pub use frame_bridge::{FrameBridge, default_theme_palette};
 pub use manager::GpuTerminalManager;
 pub use session::GpuTerminalSession;
+pub use turns_ux::SemanticTurn;
+pub use turns_ux::view::{MinimapTurn, StickyTurnHeader, TurnMinimap};
 
 pub use ghostty_vt::{
     ClipboardLocation, Key, KeyAction, Mods, MouseAction, MouseButton, ProgramStatusKind,
