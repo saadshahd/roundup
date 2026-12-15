@@ -12,9 +12,8 @@ use gpu_terminal_host::pictures::Pictures;
 use gpu_terminal_host::turns::SelectRange;
 
 use crate::EngineError;
-use crate::backend::{
-    ClipboardWriteEvent, GhosttyBackend, ProgramStatusEvent, TerminalEngineEvent,
-};
+use crate::backend::GhosttyBackend;
+use crate::events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
 use crate::frame_bridge::FrameBridge;
 
 /// Default crisp framing padding in CSS pixels (`left`, `top`) so row 0 never clips y=0
@@ -143,13 +142,16 @@ impl GpuTerminalSession {
         rect: SurfaceRect,
         dpr: f64,
     ) -> Result<(), EngineError> {
-        let safe_dpr = if dpr.is_finite() && dpr > 0.0 { dpr } else { 1.0 };
+        let safe_dpr = if dpr.is_finite() && dpr > 0.0 {
+            dpr
+        } else {
+            1.0
+        };
         let (width_px, height_px) = rect_to_physical(rect, safe_dpr);
         let mut font = self.backend.font().clone();
         font.dpr = safe_dpr as f32;
 
-        let mut renderer =
-            GpuTerminalRenderer::new_for_surface(target, width_px, height_px, font)?;
+        let mut renderer = GpuTerminalRenderer::new_for_surface(target, width_px, height_px, font)?;
         renderer.set_padding_px(
             (self.padding_left_css * (safe_dpr as f32)).round(),
             (self.padding_top_css * (safe_dpr as f32)).round(),
@@ -172,7 +174,11 @@ impl GpuTerminalSession {
         rect: SurfaceRect,
         dpr: f64,
     ) -> Result<(), EngineError> {
-        let safe_dpr = if dpr.is_finite() && dpr > 0.0 { dpr } else { 1.0 };
+        let safe_dpr = if dpr.is_finite() && dpr > 0.0 {
+            dpr
+        } else {
+            1.0
+        };
         let (width_px, height_px) = rect_to_physical(rect, safe_dpr);
         let mut font = self.backend.font().clone();
         font.dpr = safe_dpr as f32;
