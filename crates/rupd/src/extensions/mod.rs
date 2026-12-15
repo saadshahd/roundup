@@ -11,6 +11,7 @@ mod ci;
 mod ci_rail;
 mod ci_send;
 mod commands;
+pub(crate) mod decide;
 mod github;
 mod grants;
 mod lease;
@@ -175,6 +176,10 @@ impl Host {
             .agents
             .ci_stop_slot()
             .bind(Arc::new(ci_rail::Stops(Arc::downgrade(daemon))));
+        daemon
+            .agents
+            .decide_slot()
+            .bind(Arc::new(decide::Decides(Arc::downgrade(daemon))));
         skills::bind(daemon);
         match Renders::open(&daemon.data_dir.join("project.db")) {
             Ok(renders) => *self.renders.lock() = Some(renders),

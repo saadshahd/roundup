@@ -276,6 +276,7 @@ struct Shared {
     rail: Mutex<rail::Rail>,
     /// HU14: what a Stop on a CI Agent does, bound by the Daemon.
     ci_stops: CiStopSlot,
+    decide: claude_code::DecideSlot,
     /// HU35: the `/` list each CI Agent's runner reported, by node id.
     ci_commands: Mutex<HashMap<String, Vec<contracts::agent::SessionCommand>>>,
     /// A node is marked `Starting`, and unmarked on failure, in the same Rail critical section
