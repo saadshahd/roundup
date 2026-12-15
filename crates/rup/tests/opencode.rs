@@ -84,3 +84,32 @@ async fn oa3_a_permission_ask_marks_the_row_needs_you_and_the_answer_clears_it()
         |(kind, label)| *kind == contracts::Kind::NeedsYou && label == "Permission needs input"
     ));
 }
+
+#[tokio::test]
+async fn rc10262a_a_stopped_opencode_agent_prompt_names_why_it_cannot_resume() {
+    let project = start(&[]);
+    let client = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let node = client
+        .request("agent.spawn", json!({"cwd": cwd, "engine": "opencode"}))
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap().to_owned();
+    client
+        .request("agent.stop", json!({"id": id}))
+        .await
+        .unwrap();
+
+    let err = client
+        .request("agent.prompt", json!({"id": id, "text": "again"}))
+        .await
+        .unwrap_err();
+    let text = format!("{err:?}");
+    assert!(text.contains("CONFLICT") || text.contains("-32"), "{text}");
+    assert!(text.contains("OpenCode keeps no conversation"), "{text}");
+    assert!(text.contains("agent.spawn"), "{text}");
+    client
+        .request("rail.node", json!({"id": id}))
+        .await
+        .unwrap();
+}
