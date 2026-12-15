@@ -771,13 +771,21 @@ async fn pa17_a_failed_first_send_keeps_the_cleared_pads_for_the_next_note() {
     let run = Run::start().await;
     run.pad("alpha").await;
     run.agent("one").await;
-    for n in 0..32 {
-        run.call(
-            "message.send",
-            json!({"to": run.door, "kind": "note", "body": format!("filler {n}")}),
-        )
-        .await;
+    let mut refused = false;
+    for n in 0..40 {
+        let sent = run
+            .user
+            .request(
+                "message.send",
+                json!({"to": run.door, "kind": "note", "body": format!("filler {n}")}),
+            )
+            .await;
+        if sent.is_err() {
+            refused = true;
+            break;
+        }
     }
+    assert!(refused, "the door inbox never filled");
     run.call("todo.create", json!({"title": "pass"})).await;
     tokio::time::timeout(BOUND, async {
         while !run.pad_names().await.is_empty() {
