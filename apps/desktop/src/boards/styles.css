@@ -84,6 +84,7 @@
 }
 
 .board-dot {
+  flex: none;
   width: var(--space-1);
   height: var(--space-1);
   border-radius: var(--radius-pill);
@@ -91,6 +92,7 @@
 }
 
 .board-actor[data-actor="you"] .board-dot {
+  flex: none;
   background: var(--text);
 }
 

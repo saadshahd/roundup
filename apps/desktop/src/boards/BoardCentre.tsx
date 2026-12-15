@@ -108,13 +108,13 @@ const BoardBody = (props: { entry: BoardOpen }) => {
         <ul class="board-actors" role="list">
           <li class="board-actor" data-actor="you">
             <span class="board-dot" aria-hidden="true" />
-            {copy.you}
+            <span class="board-actor-name">{copy.you}</span>
           </li>
           <For each={here()}>
             {agent => (
               <li class="board-actor" data-actor={agent.id}>
-                <Show when={colours().get(agent.id)}>{colour => <span class="board-dot" aria-hidden="true" style={{ background: colour() }} />}</Show>
-                <Tip kind="changing" text={agent.name}>{trigger => <span {...trigger()} class="board-actor-name">{agent.name}</span>}</Tip>
+                <span class="board-dot" aria-hidden="true" style={{ background: colours().get(agent.id) }} />
+                <Tip kind="changing" text={agent.name}>{trigger => <span {...trigger()} class="board-actor-name" tabindex="0">{agent.name}</span>}</Tip>
               </li>
             )}
           </For>
