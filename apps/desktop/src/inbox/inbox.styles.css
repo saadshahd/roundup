@@ -42,7 +42,18 @@
 .inbox-head:focus-within .inbox-actions,
 .inbox-item:has([data-selected="true"]) .inbox-actions,
 .inbox-item:has([aria-expanded="true"]) .inbox-actions { opacity: 1; }
-.ask-queue { display: grid; grid-template-columns: auto minmax(8rem, 1fr) minmax(0, max-content) minmax(0, max-content) auto; column-gap: var(--space-2); min-width: 24rem; max-width: 36rem; }
+.ask-queue {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, 1fr) minmax(0, max-content) minmax(0, max-content) auto;
+  grid-auto-rows: max-content;
+  align-content: start;
+  column-gap: var(--space-2);
+  min-width: 24rem;
+  max-width: 36rem;
+  max-height: min(var(--available-height, 100vh), calc(var(--space-5) * 8));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .ask-queue .ask-queue-row { grid-column: 1 / -1; grid-template-columns: subgrid; }
 .ask-queue-ask { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .ask-queue-meta { display: contents; }

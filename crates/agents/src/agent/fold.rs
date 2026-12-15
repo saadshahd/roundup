@@ -77,7 +77,7 @@ pub(crate) enum Effect {
     /// A9: Claude Code's first session title may rename the row Automatic naming named.
     Title,
     /// A7180b: the model reads the last Stop's text; the answer returns as an Observation.
-    Judge(std::sync::Arc<(String, i64, String)>),
+    Judge(std::sync::Arc<crate::stop_judge::UnclearStop>),
 }
 
 /// Fold `observation` into `run` and say what is left to do, in order. Reads no clock and takes

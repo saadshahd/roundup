@@ -44,6 +44,7 @@ mod parked_signal;
 mod pm1_project_map;
 mod prepared_observer;
 mod prepared_support;
+mod ps13;
 mod ps9;
 mod r8883;
 mod ra_call_paths;

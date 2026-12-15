@@ -1,6 +1,8 @@
 @import "./popup-motion.css";
 
 :where(.app-menu) {
+  inset: auto;
+  height: auto;
   min-width: revert;
   font-size: var(--text-body);
 }
