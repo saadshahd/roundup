@@ -130,7 +130,12 @@ pub(super) fn launch_with(
         .rup
         .to_str()
         .ok_or_else(|| RpcError::internal("rup path is not UTF-8"))?;
-    let plugin = plugin_script(rup, id, request.attempt)?;
+    let plugin = plugin_script(
+        rup,
+        id,
+        request.attempt,
+        request.model.filter(|_| request.resume.is_none()),
+    )?;
     let dir_path = dir
         .to_str()
         .ok_or_else(|| RpcError::internal("plugin folder path is not UTF-8"))?;
@@ -274,11 +279,27 @@ fn major_version(program: &Path) -> Option<u32> {
 /// A9254c, SCW1: zero-dependency OpenCode plugin that pipes each first user prompt and, on 2.x,
 /// each writing or shell call's paths to `rup signal`; it swallows errors. 1.x runs the named
 /// export's `chat.message` hook; 2.x ignores V1 plugins and runs the default export's `prompt`
-/// hook, which may repeat a prompt, so the plugin sends each text once.
-fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcError> {
+/// hook, which may repeat a prompt, so the plugin sends each text once. On 2.x the shared service
+/// ignores the launch's `model` config once it has run any session, and the TUI re-asserts its own
+/// selection before each prompt, so the hook pins the launch's model on every prompt admission,
+/// before the model resolves; the resolve hook cannot, because it may not change the provider.
+fn plugin_script(
+    rup: &str,
+    id: AgentId,
+    attempt: &str,
+    model: Option<&str>,
+) -> Result<String, RpcError> {
     let rup = serde_json::to_string(rup).map_err(RpcError::internal)?;
     let id = serde_json::to_string(&id.to_string()).map_err(RpcError::internal)?;
     let attempt = serde_json::to_string(attempt).map_err(RpcError::internal)?;
+    let pin = match model.and_then(|value| value.split_once('/')) {
+        Some((provider, model_id)) => {
+            let provider = serde_json::to_string(provider).map_err(RpcError::internal)?;
+            let model_id = serde_json::to_string(model_id).map_err(RpcError::internal)?;
+            format!("{{ providerID: {provider}, id: {model_id} }}")
+        }
+        None => "null".to_owned(),
+    };
     Ok(format!(
         "import {{ spawnSync }} from \"node:child_process\";\n\
          \n\
@@ -315,7 +336,11 @@ fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcErr
          export default {{\n\
          \x20 id: \"roundup\",\n\
          \x20 setup(ctx) {{\n\
-         \x20   ctx.session.hook(\"prompt\", (event) => {{\n\
+         \x20   const pin = {pin};\n\
+         \x20   ctx.session.hook(\"prompt\", async (event) => {{\n\
+         \x20     if (pin && event?.sessionID) {{\n\
+         \x20       try {{ await ctx.session.switchModel({{ sessionID: event.sessionID, model: pin }}); }} catch {{}}\n\
+         \x20     }}\n\
          \x20     const text = event?.prompt?.text;\n\
          \x20     if (!text || text === last) return;\n\
          \x20     last = text;\n\
