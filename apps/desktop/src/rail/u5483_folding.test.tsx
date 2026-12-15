@@ -86,7 +86,7 @@ it("u5483b_opening_a_fold_preserves_agent_descendants", async () => {
   ]);
 
   await waitFor(() => expect(rowNames()).toEqual(["stream"]));
-  fireEvent.click(document.querySelector('.rail-fold')!);
+  fireEvent.click(document.querySelector('.rail-fold:not([data-id^="board:"])')!);
   await waitFor(() => expect(rowNames()).toEqual(["stream", "parent", "descendant"]));
   fireEvent.click(rowOf("descendant"));
   await settled();
@@ -124,7 +124,7 @@ it("u5483b_open_choice_survives_membership_changes", async () => {
   const child = agent("child", "done", "finished", { parent: "stream", final_text: { ...empty, finished: "0" } });
   const { app, rail } = await mountRail([workstream("stream"), child]);
   await waitFor(() => expect(screen.getByRole("treeitem", { name: /idle/ })).toBeDefined());
-  fireEvent.click(document.querySelector('.rail-fold')!);
+  fireEvent.click(document.querySelector('.rail-fold:not([data-id^="board:"])')!);
   await waitFor(() => expect(rowNames()).toContain("child"));
   rail.toggleCollapsed("stream");
   rail.toggleCollapsed("stream");
@@ -153,7 +153,7 @@ it("u5483a_done_and_idle_share_one_branch", async () => {
   await mountRail([workstream("stream"), agent("done", "done", "finished", { parent: "stream", order: 0, final_text: { ...empty, finished: "0" } }), agent("idle", "idle", "idle", { parent: "stream", order: 1, status: { kind: "idle", label: "idle", since: NOW - 60_000, finished: "0" }, final_text: { ...empty, finished: "0" } }), agent("busy", "working", "working", { parent: "stream", order: 2 })]);
   await waitFor(() => expect(rowNames()).toEqual(["stream", "busy"]));
   expect(screen.getAllByRole("treeitem", { name: /idle/ })).toHaveLength(1);
-  fireEvent.click(document.querySelector('.rail-fold')!);
+  fireEvent.click(document.querySelector('.rail-fold:not([data-id^="board:"])')!);
   await waitFor(() => expect(rowNames()).toEqual(["stream", "busy", "done", "idle"]));
 });
 
@@ -172,7 +172,7 @@ const foldedStream = () => [workstream("stream"),
   agent("busy", "working", "working", { parent: "stream" }),
 ];
 
-const folds = () => [...document.querySelectorAll(".rail-fold-name")].map(fold => fold.textContent);
+const folds = () => [...document.querySelectorAll(".rail-fold:not([data-id^=\"board:\"]) .rail-fold-name")].map(fold => fold.textContent);
 
 it.each(["a", "hidden"])("u6238a_closed_fold_lifts_out_the_selected_agent %s", async id => {
   const { rail } = await mountRail(foldedStream());
