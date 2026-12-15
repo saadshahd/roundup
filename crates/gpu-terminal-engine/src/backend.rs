@@ -90,6 +90,8 @@ impl GhosttyBackend {
         scrollback_lines: Option<usize>,
     ) -> Result<Self, EngineError> {
         let mut terminal = Terminal::new(cols.max(2), rows.max(1), scrollback_lines)?;
+        // libghostty-vt caps scrollback by bytes too (10 KiB default), which prunes
+        // deep history long before the line limit; 8 MiB keeps 10x RSS under 100 MiB.
         if scrollback_lines.is_none_or(|lines| lines > 0) {
             terminal.set_scrollback_bytes(DEFAULT_SCROLLBACK_MAX_BYTES)?;
         }

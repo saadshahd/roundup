@@ -8,22 +8,26 @@
 //! This crate is 100% safe Rust (`unsafe_code = "forbid"` via workspace lints).
 
 mod backend;
+mod effects;
 mod events;
 mod frame_bridge;
+mod global_search;
 mod manager;
+mod osc;
+mod screenshot;
+mod screen_view;
 mod session;
 mod theme;
 mod turns_ux;
-mod effects;
-mod osc;
-mod screen_view;
 
 use thiserror::Error;
 
 pub use backend::GhosttyBackend;
 pub use events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
 pub use frame_bridge::{FrameBridge, default_theme_palette};
+pub use global_search::{GlobalSearchHit, GlobalSearchOptions, GlobalSearchReport};
 pub use manager::GpuTerminalManager;
+pub use screenshot::{ScreenshotOptions, ScreenshotResult, ScreenshotScope};
 pub use session::GpuTerminalSession;
 pub use turns_ux::SemanticTurn;
 pub use turns_ux::view::{MinimapTurn, StickyTurnHeader, TurnMinimap};
@@ -53,4 +57,6 @@ pub enum EngineError {
     NotFound(String),
     #[error("session lock poisoned: {0}")]
     LockPoisoned(String),
+    #[error("encode error: {0}")]
+    Encode(String),
 }
