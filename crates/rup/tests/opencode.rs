@@ -90,8 +90,26 @@ async fn rc10262a_a_stopped_opencode_agent_prompt_names_why_it_cannot_resume() {
     let project = start(&[]);
     let client = project.client().await;
     let cwd = project.dir.path().to_string_lossy().into_owned();
-    let node = client
+    let coordinator = client
         .request("agent.spawn", json!({"cwd": cwd, "engine": "opencode"}))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let agent = project.client().await;
+    agent
+        .request(
+            "daemon.identify",
+            json!({"actor": {"kind": "agent", "id": coordinator, "parent": null}}),
+        )
+        .await
+        .unwrap();
+    let node = agent
+        .request(
+            "agent.spawn",
+            json!({"cwd": cwd, "engine": "opencode", "parent": coordinator, "role": "job"}),
+        )
         .await
         .unwrap();
     let id = node["id"].as_str().unwrap().to_owned();
@@ -100,7 +118,7 @@ async fn rc10262a_a_stopped_opencode_agent_prompt_names_why_it_cannot_resume() {
         .await
         .unwrap();
 
-    let err = client
+    let err = agent
         .request("agent.prompt", json!({"id": id, "text": "again"}))
         .await
         .unwrap_err();
