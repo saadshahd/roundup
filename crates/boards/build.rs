@@ -1,5 +1,7 @@
-#![allow(clippy::disallowed_methods)] // a build script reads cargo's variables, not the Daemon's
-//! SB9: the bundled Board library sets, minified and gzipped into one `{ set: file }` object.
+#![allow(
+    clippy::disallowed_methods,
+    reason = "a build script reads cargo's variables, not the Daemon's"
+)]
 use std::{collections::BTreeMap, env, error::Error, fs, io::Write, path::PathBuf};
 
 use flate2::{Compression, write::GzEncoder};
