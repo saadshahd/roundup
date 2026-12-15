@@ -64,7 +64,6 @@ impl Drop for State {
 pub type InboxObserver = Arc<dyn Fn(&str, &[u32]) + Send + Sync>;
 
 type ReadCursor = (PathBuf, Arc<Mutex<u64>>);
-
 /// Told an Agent's id and its transcript path.
 pub(super) type GrownObserver = Arc<dyn Fn(&str, &Path) + Send + Sync>;
 
