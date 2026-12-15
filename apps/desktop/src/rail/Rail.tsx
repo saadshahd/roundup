@@ -714,9 +714,15 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
           {(key) => (
             <Show when={byKey().get(key)}>
               {(row) => {
-                const node = createMemo(() => { const current = row(); return current.kind === "node" ? current : undefined; });
-                const board = createMemo(() => { const current = row(); return current.kind === "board" ? current : undefined; });
-                const fold = createMemo(() => { const current = row(); return current.kind === "fold" ? current : undefined; });
+                const of = <R extends ReturnType<typeof row>>(is: (value: ReturnType<typeof row>) => value is R) => createMemo(() => {
+                  const current = row();
+
+                  return is(current) ? current : undefined;
+                });
+
+                const node = of((value): value is Extract<ReturnType<typeof row>, { kind: "node" }> => value.kind === "node");
+                const board = of((value): value is Extract<ReturnType<typeof row>, { kind: "board" }> => value.kind === "board");
+                const fold = of((value): value is Extract<ReturnType<typeof row>, { kind: "fold" }> => value.kind === "fold");
 
                 return (
                   <>
