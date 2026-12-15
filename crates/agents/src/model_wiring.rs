@@ -38,14 +38,17 @@ impl Agents {
         };
         if scout
             && let Some(engine) = engine.as_deref()
-            && let Some((first, _)) = claude_code::engines().first()
             && !claude_code::engines().iter().any(|(id, _)| *id == engine)
         {
+            let capable = claude_code::engines()
+                .iter()
+                .map(|(id, _)| *id)
+                .collect::<Vec<_>>()
+                .join(", ");
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
                 format!(
-                    "engine {engine} cannot run a scout; start it on {} or start a job without scout",
-                    first
+                    "engine {engine} cannot run a scout; start it on {capable} or start a job without scout"
                 ),
             ));
         }
