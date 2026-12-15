@@ -96,8 +96,9 @@ mod scaling {
         "card_asks",
         // An external poll of CI runs on a fixed interval; CI has no change signal.
         "ci_tap",
-        // An external poll of GitHub, only while a hold is unfinished; GitHub has no change signal here.
+        // External polls of GitHub, only while a hold is unfinished or a PR is watched; GitHub has no change signal here.
         "github_poll",
+        "pr_watch",
         // A timer over the in-memory lease table, whose cost follows the live leases, not the store.
         "lease_tick",
         // A once-a-minute read of external Machines; a list revision already skips an unchanged read (OC8734b).
