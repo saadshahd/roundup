@@ -139,7 +139,7 @@ const createComparisonRead = (props: ReadProps) => {
     const target = { id: params.id, path: params.path };
     let current = true;
     let cause = "";
-    void reply(() => app.rpc("agent.compareFile", params).catch((error: Error) => { cause = error.message; throw error; })).then(result => {
+    void reply(() => app.rpc("agent.compareFile", params).catch((refusal: Error) => { cause = refusal.message; throw refusal; })).then(result => {
       if (!current) return;
 
       setLoading(false);
