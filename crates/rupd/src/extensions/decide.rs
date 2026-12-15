@@ -60,74 +60,48 @@ impl Host {
     }
 }
 
-#[derive(serde::Deserialize)]
-struct Request {
-    state: Value,
-    sentences: Vec<String>,
-}
-
-fn questions(point: Point, sentences: &[String]) -> Option<Vec<Question>> {
+fn questions(point: Point) -> Option<Vec<Question>> {
     match point {
-        Point::StopJudge => {
-            let mut questions = vec![Question::YesNo {
-                id: "asks".into(),
-                ask: "Does the message ask the user something the user must answer or decide before the work can go on?".into(),
-            }];
-            if !sentences.is_empty() {
-                let numbered: Vec<String> = sentences
-                    .iter()
-                    .enumerate()
-                    .map(|(at, sentence)| format!("{}. {sentence}", at + 1))
-                    .collect();
-                questions.push(Question::Choice {
-                    id: "pick".into(),
-                    ask: format!("Which sentence is the question?\n{}", numbered.join("\n")),
-                    options: (1..=sentences.len()).map(|at| at.to_string()).collect(),
-                });
-            }
-            Some(questions)
-        }
+        Point::StopJudge => Some(vec![Question::YesNo {
+            id: "asks".into(),
+            ask: "Does the message ask the user something the user must answer or decide before the work can go on?".into(),
+        }]),
         Point::Placement | Point::StartScreen => None,
     }
 }
 
-fn picked(sentences: &[String], answers: &[Answer]) -> String {
-    answers
-        .iter()
-        .find_map(|answer| match answer {
-            Answer::Choice {
-                id, probabilities, ..
-            } if id == "pick" => probabilities
-                .iter()
-                .filter_map(|(option, p)| Some((option.parse::<usize>().ok()?, *p)))
-                .filter(|(at, _)| (1..=sentences.len()).contains(at))
-                .max_by(|a, b| a.1.total_cmp(&b.1))
-                .map(|(at, _)| at),
-            _ => None,
-        })
-        .or(Some(1))
-        .and_then(|at| sentences.get(at - 1))
-        .cloned()
-        .unwrap_or_default()
+fn asked_line(input: &str) -> String {
+    let lines = input.lines().map(str::trim).filter(|line| !line.is_empty());
+    let mut last = "";
+    let mut question = "";
+    for line in lines {
+        last = line;
+        if line.contains('?') {
+            question = line;
+        }
+    }
+    if question.is_empty() { last } else { question }.to_owned()
 }
 
-fn value_of(point: Point, sentences: &[String], answers: &[Answer]) -> Result<Value, String> {
-    let Some(Answer::YesNo {
-        yes, confidence, ..
-    }) = answers.iter().find(|answer| answer.id() == "asks")
-    else {
-        return Err("the answer does not fit the question".into());
-    };
-    if point != Point::StopJudge {
-        return Err("the answer does not fit the question".into());
+fn value_of(point: Point, input: &str, answers: &[Answer]) -> Result<Value, String> {
+    match (point, answers) {
+        (
+            Point::StopJudge,
+            [
+                Answer::YesNo {
+                    yes, confidence, ..
+                },
+            ],
+        ) => {
+            let question = if *yes >= 0.5 {
+                asked_line(input)
+            } else {
+                String::new()
+            };
+            Ok(json!({"question": question, "confidence": confidence}))
+        }
+        _ => Err("the answer does not fit the question".into()),
     }
-    let asks = *yes >= 0.5;
-    let question = if asks {
-        picked(sentences, answers)
-    } else {
-        String::new()
-    };
-    Ok(json!({"question": question, "asks": asks, "confidence": confidence}))
 }
 
 #[async_trait::async_trait]
@@ -140,25 +114,29 @@ impl Provider for Decides {
         input: &[u8],
         bound: Duration,
     ) -> Result<Value, String> {
+        let questions = questions(point).ok_or("no typed question for this point")?;
+        let state = String::from_utf8_lossy(input).into_owned();
+        let answers = self.decide(point, state.clone(), questions, bound).await?;
+        value_of(point, &state, &answers)
+    }
+
+    async fn decide(
+        &self,
+        point: Point,
+        state: String,
+        questions: Vec<Question>,
+        bound: Duration,
+    ) -> Result<Vec<Answer>, String> {
         let daemon = self.0.upgrade().ok_or("roundup is closing")?;
-        let request: Request =
-            serde_json::from_slice(input).map_err(|e| format!("no decide request: {e}"))?;
-        let questions =
-            questions(point, &request.sentences).ok_or("no typed question for this point")?;
         let (dir, _, child, _) = daemon
             .extensions
             .deciders(&daemon)
             .into_iter()
             .find(|(_, _, _, toggles)| toggles.on_or_shadow(point))
             .ok_or("no Extension granted decide is on for this point")?;
-        let state = match &request.state {
-            Value::String(text) => text.clone(),
-            other => other.to_string(),
-        };
         let outcome = child
             .decide(point_name(point), state, questions, bound)
-            .await
-            .and_then(|answers| value_of(point, &request.sentences, &answers));
+            .await;
         if let Err(cause) = &outcome {
             daemon.extensions.problem_of(&daemon, &dir, cause.clone());
         }

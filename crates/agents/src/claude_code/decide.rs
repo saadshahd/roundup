@@ -14,7 +14,6 @@ pub(super) struct Ask<'a> {
     pub system: &'a str,
     pub schema: &'a str,
     pub input: &'a [u8],
-    pub provider_input: Option<&'a [u8]>,
     pub bound: Duration,
 }
 
@@ -79,6 +78,16 @@ pub trait Provider: Send + Sync {
         bound: Duration,
     ) -> Result<serde_json::Value, String>;
 
+    async fn decide(
+        &self,
+        _point: Point,
+        _state: String,
+        _questions: Vec<contracts::decide::Question>,
+        _bound: Duration,
+    ) -> Result<Vec<contracts::decide::Answer>, String> {
+        Err("typed decide is not implemented by this provider".into())
+    }
+
     fn toggles(&self) -> Option<Toggles> {
         None
     }
@@ -97,6 +106,12 @@ impl DecideSlot {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    On,
+    Shadow,
+}
+
 #[derive(Clone, Default)]
 pub struct Decider {
     toggles: Toggles,
@@ -107,11 +122,50 @@ pub struct Decider {
 
 impl Decider {
     #[must_use]
-    pub(super) fn slotted(slot: DecideSlot) -> Self {
+    pub(crate) fn slotted(slot: DecideSlot) -> Self {
         Self {
             slot,
             ..Self::default()
         }
+    }
+
+    pub(crate) fn mode(&self, point: Point) -> Option<Mode> {
+        let provider = self
+            .provider
+            .clone()
+            .or_else(|| self.slot.0.get().cloned())?;
+        let toggles = provider.toggles().unwrap_or(self.toggles);
+        if toggles.on(point) {
+            Some(Mode::On)
+        } else if toggles.shadow(point) {
+            Some(Mode::Shadow)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn log_path(&self) -> Option<PathBuf> {
+        let provider = self.provider.clone().or_else(|| self.slot.0.get().cloned());
+        provider
+            .and_then(|provider| provider.log())
+            .or_else(|| self.log.clone())
+    }
+
+    pub(crate) async fn decide_typed(
+        &self,
+        point: Point,
+        state: String,
+        questions: Vec<contracts::decide::Question>,
+        bound: Duration,
+    ) -> Result<Vec<contracts::decide::Answer>, String> {
+        let provider = self
+            .provider
+            .clone()
+            .or_else(|| self.slot.0.get().cloned())
+            .ok_or_else(|| "no decide provider".to_owned())?;
+        tokio::time::timeout(bound, provider.decide(point, state, questions, bound))
+            .await
+            .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())))
     }
 
     #[must_use]
@@ -139,7 +193,6 @@ impl Decider {
             system,
             schema,
             input,
-            provider_input,
             bound,
         } = ask;
         let built_in = || {
@@ -161,18 +214,10 @@ impl Decider {
         if !on && !shadow {
             return typed(built_in().await?);
         }
-        let answer = tokio::time::timeout(
-            bound,
-            provider.answer(
-                point,
-                system,
-                schema,
-                provider_input.unwrap_or(input),
-                bound,
-            ),
-        )
-        .await
-        .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())));
+        let answer =
+            tokio::time::timeout(bound, provider.answer(point, system, schema, input, bound))
+                .await
+                .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())));
         if on {
             return confident(answer?).and_then(typed);
         }
@@ -202,7 +247,14 @@ fn confident(mut answer: serde_json::Value) -> Result<serde_json::Value, String>
     }
 }
 
+static LOG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub(crate) fn log_shadow(path: &Path, point: Point, rules: &str, provider: &str) {
+    append(path, point, rules, provider);
+}
+
 fn append(path: &Path, point: Point, rules: &str, provider: &str) {
+    let _guard = LOG_LOCK.lock().unwrap_or_else(|err| err.into_inner());
     let now = time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default();
@@ -278,7 +330,6 @@ mod tests {
                     system: "s",
                     schema: "{}",
                     input: b"in",
-                    provider_input: None,
                     bound: Duration::from_secs(10),
                 },
             )
@@ -372,7 +423,7 @@ mod tests {
     #[tokio::test]
     async fn ed2_every_typed_call_goes_through_the_decider() {
         use crate::placement::{Guess, GuessRequest, Placement, Request};
-        use crate::stop_judge::{StopFacts, StopModel};
+        use crate::stop_judge::StopModel;
         let dir = tempfile::tempdir().unwrap();
         let on = Toggles {
             stop_judge: true,
@@ -385,13 +436,10 @@ mod tests {
         let launcher = launcher(dir.path());
         let stop = launcher.stop_judge().with_decider(decider.clone());
         assert_eq!(
-            stop.question(
-                "Let me know if anything else breaks.",
-                &StopFacts::default()
-            )
-            .await
-            .unwrap()
-            .as_deref(),
+            stop.question("Let me know if anything else breaks.")
+                .await
+                .unwrap()
+                .as_deref(),
             Some("which?")
         );
         let guess = launcher.guess().with_decider(decider.clone());
@@ -443,7 +491,6 @@ mod tests {
                     system: "s",
                     schema: "{}",
                     input: b"in",
-                    provider_input: None,
                     bound: Duration::from_secs(10),
                 },
             )
@@ -454,7 +501,7 @@ mod tests {
 
     #[tokio::test]
     async fn ed5_a_settled_case_asks_no_provider() {
-        use crate::stop_judge::{StopFacts, StopModel};
+        use crate::stop_judge::StopModel;
         let dir = tempfile::tempdir().unwrap();
         let fake = Arc::new(Fake(AtomicUsize::new(0)));
         let toggles = Toggles {
@@ -464,14 +511,9 @@ mod tests {
         let stop = launcher(dir.path())
             .stop_judge()
             .with_decider(with(&fake, toggles, dir.path()));
-        assert_eq!(
-            stop.question("Done. All tests pass.", &StopFacts::default())
-                .await
-                .unwrap(),
-            None
-        );
+        assert_eq!(stop.question("Done. All tests pass.").await.unwrap(), None);
         assert!(
-            stop.question("Which database should I use?", &StopFacts::default())
+            stop.question("Which database should I use?")
                 .await
                 .unwrap()
                 .is_some()

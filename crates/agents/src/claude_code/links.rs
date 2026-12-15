@@ -47,7 +47,6 @@ impl LinksModel for Call {
                     system: SYSTEM,
                     schema: &contracts::links::schema(),
                     input: input.as_bytes(),
-                    provider_input: None,
                     bound: BOUND,
                 },
             )

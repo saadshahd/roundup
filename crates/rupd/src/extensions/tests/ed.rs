@@ -17,8 +17,7 @@ export function register(on) {
     if (frame.state === "throw") throw new Error("boom");
     if (frame.state === "mistyped") return [{ kind: "score", id: "asks", score: 1, confidence: 1 }];
     if (frame.state === "weight") return [{ ...yes, weight: 9 }];
-    const pick = frame.questions.find((q) => q.kind === "choice");
-    return pick ? [yes, { kind: "choice", id: pick.id, probabilities: { [pick.options[0]]: 1 }, confidence: 0.9 }] : [yes];
+    return [yes];
   });
 }
 "#;
@@ -113,9 +112,8 @@ async fn live(fx: &Fx) {
 }
 
 async fn ask(fx: &Fx, point: Point, state: &str) -> Result<Value, String> {
-    let request = json!({"state": state, "sentences": [state]}).to_string();
     Decides(std::sync::Arc::downgrade(&fx.daemon))
-        .answer(point, "", "", request.as_bytes(), Duration::from_secs(2))
+        .answer(point, "", "", state.as_bytes(), Duration::from_secs(2))
         .await
 }
 

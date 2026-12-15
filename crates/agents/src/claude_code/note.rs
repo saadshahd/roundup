@@ -65,7 +65,6 @@ impl Call {
                     system: SYSTEM,
                     schema: &schema(),
                     input: conversation,
-                    provider_input: None,
                     bound: BOUND,
                 },
             )

@@ -87,7 +87,7 @@ mod scan;
 pub use links::LinksModel;
 mod stop_judge;
 pub use claude_code::{STALL_MS, STALLED};
-pub use stop_judge::{StopFacts, StopModel, stop_asks};
+pub use stop_judge::{StopModel, stop_asks};
 pub mod worktree;
 
 use agent::{Agent, Facts, Fold, Run, Runs, Slot};
@@ -249,7 +249,7 @@ pub struct View {
     /// DCL5: when a working turn with no tool call or background work last showed activity.
     pub(crate) quiet_since: Option<i64>,
     /// A7180b: the last Stop's turn, start and text, until the model has read it.
-    pub(crate) unclear: Option<Arc<(String, i64, String, crate::stop_judge::StopFacts)>>,
+    pub(crate) unclear: Option<Arc<stop_judge::UnclearStop>>,
     /// HU34: the session's own `/` commands and skills.
     pub(crate) commands: Arc<Vec<contracts::agent::SessionCommand>>,
     /// HU37: the handshake already ran for this session and no push came since.
