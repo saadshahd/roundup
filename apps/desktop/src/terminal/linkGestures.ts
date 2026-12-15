@@ -56,6 +56,8 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
     return found;
   };
 
+  const lineEnd = (y: number) => Math.min(terminal.cols, terminal.buffer.active.getLine(y - 1)?.translateToString(true).length ?? terminal.cols);
+
   const refresh = () => {
     // U6283a: with no pointer over the Terminal and nothing shown, a frame has nothing to detect or draw.
     if (!pointer && shown === "") return;
@@ -83,7 +85,7 @@ export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (pr
 
       if (row < 0 || row >= terminal.rows) continue;
       const x = y === link.range.start.y ? link.range.start.x - 1 : 0;
-      const end = y === link.range.end.y ? link.range.end.x : Math.min(terminal.cols, buffer.getLine(y - 1)?.translateToString(true).length ?? terminal.cols);
+      const end = y === link.range.end.y ? link.range.end.x : lineEnd(y);
       const mark = host.ownerDocument.createElement("div");
       mark.className = "target-underline";
       mark.setAttribute("aria-hidden", "true");
