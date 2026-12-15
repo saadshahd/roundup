@@ -86,7 +86,7 @@ async fn lc29_an_explicit_or_role_engine_wins_over_the_parent() {
     let user = project.client().await;
     user.request(
         "project.setModels",
-        json!({ "roles": [{ "role": "agent", "engine": "claude-code", "model": null, "effort": null }] }),
+        json!({ "roles": [{ "role": "subagent", "engine": "claude-code", "model": null, "effort": null }] }),
     )
     .await
     .unwrap();
