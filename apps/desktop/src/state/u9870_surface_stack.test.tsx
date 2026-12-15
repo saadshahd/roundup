@@ -1,20 +1,19 @@
 import { createRoot, flush } from "solid-js";
 import { fireEvent } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { activateSurface, bindSurface, releaseSurface, surfaceRank, topSurface, type SurfaceId } from "./surfaceStack";
+import { readFileSync } from "node:fs";
+import { activateSurface, STACK_BASE, bindSurface, releaseSurface, surfaceRank, topSurface, type SurfaceId } from "./surfaceStack";
 
 const ids: SurfaceId[] = ["centre", "board", "pad", "drawer"];
 
-
 let dispose = () => {};
 
-const mount = (id: SurfaceId) => {
+const mount = () => {
   const node = document.body.appendChild(document.createElement("section"));
   node.tabIndex = -1;
 
   return node;
 };
-
 
 const zOf = (node: HTMLElement) => Number(node.style.zIndex || 0);
 
@@ -25,7 +24,7 @@ beforeEach(() => {
 afterEach(() => { dispose(); document.body.replaceChildren(); });
 
 const bind = (id: SurfaceId, withOpen: boolean) => {
-  const node = mount(id);
+  const node = mount();
   createRoot(stop => { dispose = (prev => () => { prev(); stop(); })(dispose); bindSurface({ id, element: () => node, open: withOpen ? () => true : undefined }); });
   flush();
 
@@ -83,4 +82,19 @@ it("u9870c_four_open_surfaces_keep_distinct_ranks", () => {
   flush();
 
   expect(new Set([pad, board, centre, drawer].map(zOf)).size).toBe(4);
+});
+
+const layer = (name: string) => Number(new RegExp(`--layer-${name}: (\\d+);`).exec(readFileSync(`${__dirname}/../tokens.css`, "utf8"))?.[1]);
+
+it("u9870c_a_menu_opened_from_either_surface_stays_above_both", () => {
+  const centre = bind("centre", false);
+  const others = (["pad", "board", "drawer"] as const).map(id => bind(id, true));
+  fireEvent.pointerDown(centre);
+  flush();
+  const top = Math.max(...[centre, ...others].map(zOf));
+
+  expect(zOf(centre)).toBeGreaterThan(layer("popover"));
+  expect(STACK_BASE).toBeGreaterThanOrEqual(layer("popover"));
+
+  for (const tier of ["dialog", "menu", "tooltip", "toast"]) expect(layer(tier)).toBeGreaterThan(top);
 });
