@@ -19,6 +19,14 @@ const BOUND: Duration = Duration::from_secs(30);
 
 const GH: &str = r#"#!/bin/sh
 case "$1 $2" in
+"api "*)
+  printf 'HTTP/2.0 200 OK\r\n\r\n'
+  case "$*" in
+  */pulls/*) echo '{"number":7,"state":"open","draft":false,"html_url":"https://x/7","head":{"ref":"b","sha":"h1"},"base":{"ref":"main","sha":"m"},"mergeable_state":"dirty"}' ;;
+  */check-runs*) echo '{"check_runs":[]}' ;;
+  */status) echo '{"statuses":[]}' ;;
+  *) echo '[]' ;;
+  esac ;;
 "pr view") echo '{"number":7,"url":"u","title":"T","body":"","state":"OPEN","isDraft":false,"autoMergeRequest":null,"headRefOid":"h1","mergedAt":null}' ;;
 "pr list") echo '[{"number":7,"headRefOid":"h1","mergeStateStatus":"DIRTY","statusCheckRollup":[]}]' ;;
 esac
@@ -27,6 +35,15 @@ exit 0
 
 #[tokio::test]
 async fn a10171c_a_note_wakes_an_idle_owner() {
+    a_note_wakes_an_idle_owner().await;
+}
+
+#[tokio::test]
+async fn a10240c_a_note_wakes_an_idle_owner() {
+    a_note_wakes_an_idle_owner().await;
+}
+
+async fn a_note_wakes_an_idle_owner() {
     let dir = tempfile::tempdir().unwrap();
     let data = tempfile::tempdir().unwrap();
     let bin = tempfile::tempdir().unwrap();
