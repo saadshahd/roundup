@@ -210,7 +210,11 @@ impl Agents {
         let home = self.dirs_home(ctx, &params.cwd);
         dirs::check(&params.launch.extra_dirs, params.engine.as_deref(), &home)?;
         let engine = params.engine.take();
-        let pair = self.choose_child(&mut params.launch, lean.as_ref(), engine)?;
+        let parent = by_agent
+            .then(|| self.shared.node(&ctx.actor.id).ok())
+            .flatten()
+            .and_then(|node| node.engine());
+        let pair = self.choose_child(&mut params.launch, lean.as_ref(), engine, parent)?;
         let (mode_prompt, (order, spawn_prompt)) = if mode {
             (params.prompt.take(), (None, None))
         } else {

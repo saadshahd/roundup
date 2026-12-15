@@ -21,14 +21,39 @@ impl Agents {
         launch: &mut contracts::agent::LaunchParams,
         lean: Option<&claude_code::Lean>,
         engine: Option<String>,
+        parent: Option<String>,
     ) -> Result<models::Resolved, RpcError> {
+        let scout = lean.is_some_and(|lean| lean.scout);
+        let engine = match engine {
+            Some(engine) => Some(engine),
+            None => {
+                let role_engine = self
+                    .project_models()?
+                    .roles
+                    .into_iter()
+                    .find(|entry| entry.role == Role::Agent.id())
+                    .and_then(|entry| entry.engine);
+                role_engine.or(parent)
+            }
+        };
+        if scout
+            && let Some(engine) = engine.as_deref()
+            && !claude_code::engines().iter().any(|(id, _)| *id == engine)
+        {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                format!(
+                    "engine {engine} cannot run a scout; start it on {} or start a job without scout",
+                    claude_code::engines()[0].0
+                ),
+            ));
+        }
         let pair = self.choose(
             Role::Agent,
             engine,
             launch.model.take(),
             launch.effort.take(),
         )?;
-        let scout = lean.is_some_and(|lean| lean.scout);
         Ok(models::with_defaults(
             pair,
             Role::Agent,
