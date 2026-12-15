@@ -206,6 +206,7 @@ export const Pane = (props: { notice?: string | null; retryNotice?: (() => void)
 
     if (id === null) {
       host.replaceChildren();
+      delete host.dataset.gpuTerminal;
 
       return;
     }
@@ -304,6 +305,16 @@ export const Pane = (props: { notice?: string | null; retryNotice?: (() => void)
     screens.dispose();
   });
 
+  const gpuCovered = createMemo(() =>
+    connected.hasView("changes")
+    || connected.hasView("map")
+    || doorState() !== null
+    || selected()?.kind === "group"
+    || selected() === null
+    || viewOpening()
+    || (selected()?.kind === "agent" && !hidesEmptyOutput(selected()!, preparing()) && terminalId() === null && (notice() === null || notice()?.kind === "command")),
+  );
+
   return (
     <div class="pane"><ChangesView />
       <div class="pane-origin">
@@ -314,7 +325,7 @@ export const Pane = (props: { notice?: string | null; retryNotice?: (() => void)
           body = element;
         }}
       >
-        <div class="pane-screen" {...centreState(connected, selected())} ref={element => { setScreen(element); resizeObserver?.observe(element); }} />
+        <div class="pane-screen" {...centreState(connected, selected())} data-gpu-covered={gpuCovered() ? "true" : undefined} ref={element => { setScreen(element); resizeObserver?.observe(element); }} />
         <div class="pane-over">{props.over}</div><ReadOnlyMark selected={selected()} terminal={terminalId()} />{props.header}<PlayMarksHost connected={connected} selected={selected} screens={screens} screen={screen} /><StoppedBar selected={selected} /><WaitingCard selected={selected()} />
         <Show when={selected()?.kind === "agent" && !hidesEmptyOutput(selected()!, preparing()) && terminalId() === null && (notice() === null || notice()?.kind === "command")}>
           <EmptyState {...emptyOutput(selected()!)} />

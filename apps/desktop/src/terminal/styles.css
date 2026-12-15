@@ -368,3 +368,43 @@
   max-width: none;
   object-fit: fill;
 }
+
+/* Native GPU terminal transparent-hole: clear backgrounds along the ancestor chain down to the window ONLY when `.pane-screen[data-gpu-terminal="true"]` is active, so the native NSView behind WKWebView shines through while every overlay stays opaque and interactive on top. */
+.pane-screen[data-gpu-terminal="true"],
+.pane:has(.pane-screen[data-gpu-terminal="true"]),
+.pane-origin:has(.pane-screen[data-gpu-terminal="true"]),
+.pane-body:has(.pane-screen[data-gpu-terminal="true"]),
+.centre:has(.pane-screen[data-gpu-terminal="true"]),
+.centre-stack:has(.pane-screen[data-gpu-terminal="true"]),
+.columns:has(.pane-screen[data-gpu-terminal="true"]),
+.window:has(.pane-screen[data-gpu-terminal="true"]),
+:root:has(.pane-screen[data-gpu-terminal="true"]) {
+  background: var(--transparent);
+}
+
+.pane-body:has(.pane-screen[data-gpu-terminal="true"]) :is(.empty-state, .pane-group) {
+  background-color: var(--ground);
+}
+
+.gpu-terminal-host {
+  position: relative;
+  height: 100%;
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  padding-top: var(--terminal-inset);
+  background: var(--transparent);
+}
+
+.gpu-terminal-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--transparent);
+}
+
+.gpu-terminal-sentinel {
+  position: absolute;
+  inset: 0;
+  outline: none;
+  background: var(--transparent);
+}

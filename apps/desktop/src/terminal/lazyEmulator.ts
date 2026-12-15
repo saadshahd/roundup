@@ -63,6 +63,7 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
       onLink: (listener) => run(emulator => emulator.onLink(listener)),
       serialize: () => real?.serialize?.() ?? { ...size, data: "" },
       selection: () => real?.selection() ?? "",
+      find: (query, backwards) => real?.find?.(query, backwards) ?? false,
       turns: () => real?.turns() ?? [],
       selectTurn: (index, extend) => run(emulator => emulator.selectTurn(index, extend)),
       playLines: printed => real?.playLines?.(printed) ?? [],
@@ -91,8 +92,10 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
           if (shownHost && (!showing || hosts.get(shownHost) === showing)) permission(() => emulator.focus());
         });
       },
+      park: () => run(emulator => emulator.park?.()),
       blur: () => run(emulator => emulator.blur?.()),
       fit: () => real?.fit() ?? size,
+      redraw: () => run(emulator => emulator.redraw?.()),
       onResize: (listener) => run(emulator => emulator.onResize?.(listener)),
       isAtBottom: () => real?.isAtBottom() ?? true,
       scrollPlace: () => real?.scrollPlace?.() ?? null,
@@ -109,6 +112,25 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
   };
 };
 
-/** The App's Terminals: xterm and its addons load by native dynamic import on the first one. */
+declare global {
+  interface Window {
+    __ROUNDUP_GPU_TERMINAL__?: boolean;
+  }
+}
+
+/** Runtime opt-in for the native GPU terminal renderer; defaults off so xterm stays the default. */
+export const isGpuTerminalEnabled = (): boolean => {
+  if (typeof window !== "undefined" && window.__ROUNDUP_GPU_TERMINAL__ === true) return true;
+
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem("roundup.gpuTerminal") === "1";
+  } catch {
+    return false;
+  }
+};
+
+/** The App's Terminals: xterm (default) or the native GPU terminal when `roundup.gpuTerminal` is enabled, loaded by dynamic import on first mount. */
 export const lazyXtermEmulators = (): EmulatorFactory =>
-  lazyEmulators(() => import("./emulator").then(module => module.createXtermEmulators()));
+  lazyEmulators(() => isGpuTerminalEnabled()
+    ? import("./nativeEmulator").then(module => module.createNativeGpuEmulators())
+    : import("./emulator").then(module => module.createXtermEmulators()));
