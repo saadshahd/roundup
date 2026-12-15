@@ -67,6 +67,35 @@ exported symbols are `ghostty_`-prefixed. The static archive links the same
 way (only libSystem.B.dylib): simdutf and highway are vendored, and
 `libghostty-vt-static.pc`'s `Libs.private` is empty.
 
+### rupd (measured)
+
+`audit.py --rupd target/release/rupd` on this checkout's release build:
+
+- 18,133,600 bytes, unstripped (`optimized + debuginfo`), against the
+  20,000,000-byte `docs/release-size.md` cap — within it, and the shipped
+  workspace-stripped artifact measures 13,487,768 bytes (docs) with more
+  headroom
+- `links_libghostty_vt: false` — the Daemon stays out of this change, and
+  the audit fails any rupd that links libghostty-vt
+
+### Rebuild reproducibility (measured, honest)
+
+A from-source rebuild by `build.sh` (same checkout, fresh prefix, fresh Zig
+global cache) produced a functionally identical dylib: same size, same 211
+symbols, same `otool -L` — but **not byte-identical**. Byte comparison
+against the pinned artifacts shows all drift comes from build paths Zig
+embeds in debug info: the dylib's strtab holds the `.zig-cache` object dir
+path of that build, and the archive's `__.SYMDEF` member offsets shift with
+it. Consequences, encoded in the scripts:
+
+- `fetch.sh` and `audit.py` verify the *cached, approved* tree against the
+  pinned checksums — a rebuild never silently replaces it
+- `build.sh` records a byte-exact reproduction as a success line and a
+  drift as a warning, naming where the pinned checksums are re-verified
+- for byte-stable, smaller artifacts, a `-Dstrip` build is the candidate
+  (strip deletes the embedded paths); if adopted, refresh the manifest from
+  an approved `-Dstrip` build
+
 ### Recommendation: dynamic for the App, never for the Daemon
 
 - **App (`roundup`)**: link dynamically and ship the dylib in

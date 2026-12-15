@@ -116,9 +116,14 @@ grep -q "Version: .*$short" "$pkgcfg" || {
     exit 1
 }
 if [ "$(uname -s)" = Darwin ]; then
-    deps=$(otool -L "$prefix"/lib/libghostty-vt.*.dylib | awk 'NR>1 {print $1}' | grep -v '^@rpath/' | grep -v '^/usr/lib/' || true)
+    for f in "$prefix"/lib/libghostty-vt.*.*.*.dylib; do
+        case "${f##*/}" in
+            libghostty-vt.*.*.*.dylib) versioned=$f ;;
+        esac
+    done
+    deps=$(otool -L "$versioned" | tail -n +2 | awk '{print $1}' | grep -v '^@rpath/' | grep -v '^/usr/lib/' || true)
     [ -z "$deps" ] || { echo "dylib depends on non-system libraries:" >&2; echo "$deps" >&2; exit 1; }
-    exports=$(nm -gU "$prefix"/lib/libghostty-vt.*.dylib | awk '{print $3}' | sed 's/^_//' | grep -vc '^ghostty_' || true)
+    exports=$(nm -gU "$versioned" | awk '{print $3}' | sed 's/^_//' | grep -vc '^ghostty_' || true)
 else
     deps=$(ldd "$prefix"/lib/libghostty-vt.so* 2>/dev/null | awk '{print $3}' | grep -v '^/lib' | grep -v '^/usr/lib' || true)
     [ -z "$deps" ] || { echo "library depends on non-system libraries:" >&2; echo "$deps" >&2; exit 1; }
@@ -137,14 +142,15 @@ rm -rf "$staging/lib/pkgconfig" "$staging/lib/cmake"
 cp "$src/LICENSE" "$staging/LICENSE"
 (cd "$staging" && gvt_write_shasums "$staging" > SHA256SUMS)
 
-# Reproducibility note: the pinned artifacts come from the verified local
-# build; a fresh rebuild that matches is recorded, a mismatch only warns
-# (fetch.sh refuses to hand out a tree that misses the manifest anyway).
+# The pinned artifacts come from the verified local build. A rebuild that
+# matches them byte for byte is recorded; a mismatch only warns here —
+# fetch.sh is what refuses to hand out a tree that misses the manifest.
 if [ "$target" = "$host" ]; then
     if gvt_verify_staging "$staging" "$target" >/dev/null 2>&1; then
-        echo "reproduced the pinned artifacts for $target exactly" >&2
+        echo "reproduced the pinned artifacts for $target byte for byte" >&2
     else
-        echo "WARNING: rebuild differs from the pinned artifacts in manifest.json" >&2
+        echo "WARNING: this rebuild differs from the pinned artifacts in manifest.json" >&2
+        echo "WARNING: fetch.sh/audit.py verify against the pinned checksums; refresh them only from an approved build" >&2
     fi
 fi
 

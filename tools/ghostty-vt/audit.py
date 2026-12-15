@@ -34,7 +34,12 @@ DARWIN = sys.platform == "darwin"
 
 
 def run(cmd, **kwargs):
-    return subprocess.run(cmd, check=True, text=True, capture_output=True, **kwargs)
+    try:
+        return subprocess.run(cmd, check=True, text=True, capture_output=True, **kwargs)
+    except subprocess.CalledProcessError as e:
+        raise SystemExit(
+            f"'{' '.join(map(str, cmd))}' failed ({e.returncode})\n{e.stderr.strip()}"
+        ) from None
 
 
 def fail(msg):
@@ -52,18 +57,25 @@ def otool_list(binary):
 
 
 def non_system_deps(binary):
-    """Libraries the binary loads that are not macOS system libraries or its
-    own @rpath install name. Empty means the dependency surface is system-only."""
+    """Libraries the binary loads that are not system libraries or its own
+    @rpath install name. Empty means the dependency surface is system-only."""
     bad = []
     for line in otool_list(binary).splitlines()[1:]:
         name = line.strip().split(" (")[0].strip()
-        if not name:
+        if DARWIN:
+            resolved = name
+        else:
+            # ldd prints "name => /path (addr)" or "/path (addr)".
+            resolved = line.split()[2] if " => " in line else (line.split()[0] if line.split() else "")
+        if not resolved:
             continue
-        if name.startswith("@rpath/"):
+        if resolved.startswith("@rpath/"):
             continue  # resolved against LC_RPATH; audited separately
-        if name.startswith("/usr/lib/") or name.startswith("/System/Library/"):
+        if resolved.startswith("/usr/lib/") or resolved.startswith("/System/Library/"):
             continue
-        bad.append(name)
+        if resolved.startswith("/lib") and not resolved.startswith("/libexec"):
+            continue  # glibc loader and friends on Linux
+        bad.append(resolved)
     return bad
 
 
@@ -160,8 +172,8 @@ def app_audit(app):
     main = macos / "roundup"
     if not main.is_file():
         fail(f"no Contents/MacOS/roundup in {app}")
-    info = {"frameworks_bytes": sum(p.stat().st_size for p in frameworks.rglob("*") if p.is_file()),
-            "app_bytes": sum(p.stat().st_size for p in app.rglob("*") if p.is_file())}
+    info = {"frameworks_bytes": sum(p.stat().st_size for p in {q.resolve() for q in frameworks.rglob("*") if q.is_file()}),
+            "app_bytes": sum(p.stat().st_size for p in {q.resolve() for q in app.rglob("*") if q.is_file()})}
     dylib = frameworks / "libghostty-vt.1.dylib"
     info["dylib_in_frameworks"] = dylib.is_file()
 
@@ -241,13 +253,16 @@ def main():
         work = Path(tmp)
         report = {}
 
-        # 1. Pinned checksums.
+        # 1. Pinned checksums, before any measurement: a corrupted or foreign
+        # artifact would break the strip tools below.
         mismatches = []
         for rel, want in pinned.items():
             path = staging / rel
             if not path.is_file() or shasum(path) != want:
                 mismatches.append(rel)
-        report["manifest_checksums"] = {"pinned": len(pinned), "mismatches": mismatches}
+        report = {"manifest_checksums": {"pinned": len(pinned), "mismatches": mismatches}}
+        if mismatches:
+            fail(f"staging files missing or mismatching the manifest: {mismatches[:5]}")
 
         # 2. Sizes, raw and stripped, plus the header tree.
         report["sizes"] = {
@@ -281,14 +296,12 @@ def main():
         if args.app:
             report["app"] = app_audit(args.app)
 
-    # Verdicts, for the human reading the run.
+    # Final verdicts.
     if report["dylib_non_system_deps"]:
         fail(f"dylib depends on non-system libraries: {report['dylib_non_system_deps']}")
     stray = report["exported_symbols"]["non_ghostty_prefix"]
     if stray:
         fail(f"dylib exports non-ghostty symbols: {stray[:5]}")
-    if report["manifest_checksums"]["mismatches"]:
-        fail(f"staging files missing or mismatching the manifest: {report['manifest_checksums']['mismatches'][:5]}")
 
     if args.json:
         print(json.dumps(report, indent=2))

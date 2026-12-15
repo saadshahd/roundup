@@ -94,8 +94,10 @@ gvt_verify_staging() {
     (cd "$dir" && gvt_write_shasums "$dir" | diff -u "$dir/SHA256SUMS" - >/dev/null) \
         || { echo "SHA256SUMS does not match the staged files in $dir" >&2; return 1; }
 
-    # Pinned artifacts: manifest checksums must match what is staged.
-    python3 - "$dir" "$target" "$ghostty_vt_dir/manifest.json" <<'PY'
+    # Pinned artifacts: manifest checksums must match what is staged. The
+    # python exit status is the verdict; the caller's if-condition turns
+    # set -e off inside the function, so propagate it explicitly.
+    python3 - "$dir" "$target" "$ghostty_vt_dir/manifest.json" <<'PY' || return 1
 import hashlib, json, os, sys
 root, target, manifest = sys.argv[1], sys.argv[2], sys.argv[3]
 with open(manifest) as f:
