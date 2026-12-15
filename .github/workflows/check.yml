@@ -923,7 +923,6 @@ jobs:
             cp target/"$triple"/release/bundle/macos/*.app.tar.gz "$out/$name"
             cp target/"$triple"/release/bundle/macos/*.app.tar.gz.sig "$out/$name.sig"
           done
-      # DF7078i: every bundle and .sig carries an artifact attestation verifiable with `gh attestation verify`.
       - uses: actions/attest@v4
         with:
           subject-path: |
