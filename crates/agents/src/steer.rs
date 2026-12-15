@@ -366,7 +366,6 @@ impl Agents {
             .guard_terminal_read(actor, terminal, owner, pane_readable)
     }
 
-    /// I15: refuse closing Terminal `terminal` when an Agent runs in it, pointing to `agent.stop`.
     pub fn guard_terminal_close(&self, terminal: &str) -> Result<(), RpcError> {
         let owner = self.shared.rail().tree()?.into_iter().find(|node| {
             node.kind() == NodeKind::Agent && node.terminal_id().as_deref() == Some(terminal)
