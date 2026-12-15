@@ -84,6 +84,8 @@ const emptyOutput = (node: RailNode) => isProvisional(node) ? { art: "meditating
 const hidesEmptyOutput = (node: RailNode, preparing: boolean) => preparing && !isProvisional(node);
 
 const refitWhileShown = (shown: () => HTMLElement | undefined, refit: () => void) => {
+  let shownBefore = false;
+
   createEffect(shown, host => {
     if (!host) return;
 
@@ -92,7 +94,9 @@ const refitWhileShown = (shown: () => HTMLElement | undefined, refit: () => void
     resizeObserver?.observe(host);
     const stop = makeEventListener(window, "resize", refit);
 
-    refit();
+    if (shownBefore) refit();
+
+    shownBefore = true;
 
     return () => {
       stop();

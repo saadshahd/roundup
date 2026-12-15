@@ -1,6 +1,7 @@
 import { leaderKeys, CHORD_ROWS, LEADER_ROWS } from "./chords";
 import { rowKey } from "../ui/RowCollection";
 import { strayKey } from "./stray";
+import { copy } from "./copy";
 import { createSignal, flush, onCleanup, untrack } from "solid-js";
 import { CHORDS, LEADER, chordsOf, defaultKeys, TEXT_FIELDS } from "./chords";
 import type { ActionValues, Chord, LeaderKey } from "./chords";
@@ -288,10 +289,10 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
   registrations.splice(at < 0 ? registrations.length : at, 0, registration);
   setLayers((now) => now + 1);
 
-  if (import.meta.env.DEV && scope.kind !== "region" && scope.kind !== "layer") queueMicrotask(() => {
+  if (import.meta.env.DEV && scope.kind !== "region" && scope.kind !== "layer") setTimeout(() => {
     const conflicts = liveOwnerConflicts();
 
-    if (conflicts.length > 0) throw new Error(`A second live owner of ${conflicts.join(", ")}`);
+    if (conflicts.length > 0) throw new Error(copy.secondLiveOwner(conflicts.join(", ")));
   });
 
   onCleanup(() => {
