@@ -64,18 +64,13 @@ fn ca3_a_blocked_report_without_words_is_readable() {
 
 #[test]
 fn ca3_exit_and_stop_fold_as_every_engine_does() {
-    let (mut exited, _) = fold();
-    assert_eq!(
-        kind(&exited.observe(Observation::Exit { code: Some(0) })),
-        Some(Kind::Done)
-    );
     let (mut failed, _) = fold();
     let folded = failed.observe(Observation::Exit { code: Some(3) });
     assert_eq!(folded.changed.map(|s| s.label), Some("exited 3".into()));
     let (mut stopped, _) = fold();
     assert_eq!(
         kind(&stopped.observe(Observation::Stopped)),
-        Some(Kind::Done)
+        Some(Kind::Idle)
     );
     assert!(
         stopped
@@ -92,6 +87,40 @@ fn ca3_exit_and_stop_fold_as_every_engine_does() {
             .changed
             .is_none()
     );
+}
+
+#[test]
+fn ca8_a_stop_without_a_done_report_is_idle_stopped() {
+    let (mut adapter, _) = fold();
+    adapter.observe(Observation::Program {
+        status: status(Kind::Working),
+        blocked: None,
+    });
+    let folded = adapter.observe(Observation::Stopped);
+    assert_eq!(kind(&folded), Some(Kind::Idle));
+    assert_eq!(folded.changed.map(|s| s.label), Some("stopped".into()));
+}
+
+#[test]
+fn ca8_a_stop_keeps_a_done_or_needs_you_status() {
+    for report in [Kind::Done, Kind::NeedsYou] {
+        let (mut adapter, _) = fold();
+        adapter.observe(Observation::Program {
+            status: status(report),
+            blocked: None,
+        });
+        assert!(adapter.observe(Observation::Stopped).changed.is_none());
+        let (stopped, _) = (adapter.observe(Observation::Tick).view, ());
+        assert_eq!(stopped.status.map(|s| s.kind), Some(report));
+    }
+}
+
+#[test]
+fn ca8_a_clean_exit_without_a_done_report_is_idle_stopped() {
+    let (mut adapter, _) = fold();
+    let folded = adapter.observe(Observation::Exit { code: Some(0) });
+    assert_eq!(kind(&folded), Some(Kind::Idle));
+    assert_eq!(folded.changed.map(|s| s.label), Some("stopped".into()));
 }
 
 #[test]
