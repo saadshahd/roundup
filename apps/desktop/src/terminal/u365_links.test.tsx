@@ -368,17 +368,6 @@ describe("u365d audit", () => {
       return dispose;
     });
 
-    app.add(connected.project.path);
-    app.handlers["link.read"] = () => ({ kind: "agent", id: "a", node: node("a"), digest: null });
-    createRoot(() => watchNativeOpen({
-      solid: Solid, app,
-      // SAFETY: a link to an Agent reads only `projects.select`.
-      projects: { select: vi.fn() } as never, connectionOf: () => connected,
-      item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(),
-    }));
-    render(() => <ConnectedProjectContext value={connected}><TargetText text={`see ${url}`} base="/" objectLinks /></ConnectedProjectContext>);
-    const stop = routeWebLinks(document, app);
-
     const surfaces = [
       ["terminal", async () => {
         await createOpener(connected, createFailures(), (to, surface) => routed.push([to, surface]))("t-a", { kind: "url", url });
