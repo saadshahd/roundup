@@ -41,5 +41,4 @@ export const failureDetails = (error: Error): string | null => CODED.test(error.
 
 const FILE_WORDS = new Map([["file_missing", refusalWords.fileMissing], ["unsafe_path", refusalWords.fileUnsafe]]);
 
-/** U10197a: the plain reason a file read was refused, or null for any other refusal. */
 export const fileReadWhy = (message: string): string | null => FILE_WORDS.get(/^[a-z]+(_[a-z]+)+/.exec(message)?.[0] ?? "") ?? null;
