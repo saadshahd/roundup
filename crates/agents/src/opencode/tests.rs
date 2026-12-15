@@ -445,6 +445,124 @@ fn oa7_a_start_unpacks_moos_plugin_from_the_bundle_and_discard_removes_it() {
 }
 
 #[test]
+fn oa7_user_installed_or_disabled_moo_omits_the_bundled_copy() {
+    let fx = fixture();
+    let dir_only = serde_json::json!([fx.data.join("agents/7.opencode").to_string_lossy()]);
+    let with_moo = serde_json::json!([
+        fx.data.join("agents/7.opencode").to_string_lossy(),
+        fx.data.join("agents/7.opencode/moo").to_string_lossy()
+    ]);
+    let moo_dir = fx.data.join("agents/7.opencode/moo");
+    let run = |extra: Vec<(&'static str, PathBuf)>, cwd: &Path| {
+        let bin = fx.bin.clone();
+        let var = move |name: &str| match name {
+            "ROUNDUP_OPENCODE_BIN" => Some(bin.clone().into()),
+            "PATH" => Some("/usr/bin".into()),
+            _ => extra
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, path)| path.clone().into()),
+        };
+        let req = Request {
+            cwd,
+            ..fx.request()
+        };
+        let (_, env) = launch_with(var, &req).unwrap();
+        let config: serde_json::Value =
+            serde_json::from_str(&env["OPENCODE_CONFIG_CONTENT"]).unwrap();
+        config["plugin"].clone()
+    };
+
+    let unrelated_xdg = fx.data.join("xdg-unrelated");
+    std::fs::create_dir_all(unrelated_xdg.join("opencode")).unwrap();
+    std::fs::write(
+        unrelated_xdg.join("opencode/opencode.json"),
+        r#"{"plugins":["opencode-acme-plugin","github:acme/moose#main","-opencode.provider.*"]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        run(vec![("XDG_CONFIG_HOME", unrelated_xdg)], &fx.cwd),
+        with_moo
+    );
+    assert!(moo_dir.is_dir());
+
+    let github_xdg = fx.data.join("xdg-github");
+    std::fs::create_dir_all(github_xdg.join("opencode")).unwrap();
+    std::fs::write(
+        github_xdg.join("opencode/opencode.json"),
+        r#"{"plugins":["github:saadshahd/moo.md#main"]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        run(vec![("XDG_CONFIG_HOME", github_xdg)], &fx.cwd),
+        dir_only
+    );
+    assert!(!moo_dir.exists());
+
+    let jsonc_home = fx.data.join("home-jsonc");
+    std::fs::create_dir_all(jsonc_home.join(".config/opencode")).unwrap();
+    std::fs::write(
+        jsonc_home.join(".config/opencode/opencode.jsonc"),
+        "{\n  // user moo\n  \"plugins\": [\n    { \"package\": \"github:saadshahd/moo.md#main\" },\n  ],\n}\n",
+    )
+    .unwrap();
+    assert_eq!(run(vec![("HOME", jsonc_home)], &fx.cwd), dir_only);
+
+    let disabled_xdg = fx.data.join("xdg-disabled");
+    std::fs::create_dir_all(disabled_xdg.join("opencode")).unwrap();
+    std::fs::write(
+        disabled_xdg.join("opencode/opencode.json"),
+        r#"{"plugins":["*", "-moo"]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        run(vec![("XDG_CONFIG_HOME", disabled_xdg)], &fx.cwd),
+        dir_only
+    );
+
+    let explicit_cfg = fx.data.join("explicit.json");
+    std::fs::write(
+        &explicit_cfg,
+        r#"{"plugin":[["github:saadshahd/moo.md",{}]]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        run(vec![("OPENCODE_CONFIG", explicit_cfg)], &fx.cwd),
+        dir_only
+    );
+
+    let proj = fx.data.join("proj");
+    let local_moo = proj.join("local-moo");
+    let local_other = proj.join("local-other");
+    std::fs::create_dir_all(proj.join(".opencode")).unwrap();
+    std::fs::create_dir_all(&local_moo).unwrap();
+    std::fs::create_dir_all(&local_other).unwrap();
+    std::fs::write(local_moo.join("package.json"), r#"{"name":"moo.md"}"#).unwrap();
+    std::fs::write(local_other.join("package.json"), r#"{"name":"other"}"#).unwrap();
+    std::fs::write(
+        proj.join(".opencode/opencode.json"),
+        r#"{"plugins":["../local-other"]}"#,
+    )
+    .unwrap();
+    assert_eq!(run(vec![], &proj), with_moo);
+    std::fs::write(
+        proj.join(".opencode/opencode.json"),
+        r#"{"plugins":["../local-moo"]}"#,
+    )
+    .unwrap();
+    assert_eq!(run(vec![], &proj), dir_only);
+
+    let discovered = fx.data.join("discovered");
+    std::fs::create_dir_all(discovered.join(".opencode/plugins")).unwrap();
+    std::fs::write(
+        discovered.join(".opencode/plugins/custom.ts"),
+        r#"export default { id: "moo", setup() {} };"#,
+    )
+    .unwrap();
+    assert_eq!(run(vec![], &discovered), dir_only);
+}
+
+#[test]
 fn oa2_the_bin_comes_from_the_roundup_override() {
     let set = |name: &str| (name == "ROUNDUP_OPENCODE_BIN").then(|| "/opt/oc".into());
     assert_eq!(launch::bin(set), Path::new("/opt/oc"));

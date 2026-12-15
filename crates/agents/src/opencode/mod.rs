@@ -6,6 +6,7 @@
 mod hook;
 mod launch;
 mod models;
+mod user_moo;
 
 pub(crate) use hook::{cut, owns, see, writes};
 pub(crate) use launch::{Request, discard, launch};
