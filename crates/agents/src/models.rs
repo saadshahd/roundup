@@ -53,10 +53,14 @@ impl Adapter {
         }
     }
 
-    /// AY2: whether the vendor fires no start Signal for a resume, so the launch itself is the
-    /// ack A22 waits for.
-    pub(crate) fn acks_resume_at_launch(self) -> bool {
-        self == Self::Agy
+    /// AY2, OA10: the synthetic resume acknowledgement for an Adapter that fires no start Signal,
+    /// so the launch itself is the ack A22 waits for.
+    pub(crate) fn launch_ack(self, conversation: &str) -> Option<serde_json::Value> {
+        match self {
+            Self::Agy => Some(agy::launch_ack(conversation)),
+            Self::OpenCode => Some(opencode::launch_ack(conversation)),
+            Self::ClaudeCode | Self::Codex => None,
+        }
     }
 
     /// OA4: whether the launch carries the opening prompt, so no first Steer is owed.
