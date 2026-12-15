@@ -8,7 +8,7 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 /// How long the vendor's `models` command may run before it is killed.
-const BOUND: Duration = Duration::from_secs(2);
+const BOUND: Duration = Duration::from_secs(10);
 
 type Models = Vec<(String, String)>;
 
@@ -119,4 +119,31 @@ fn run(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Result<Models, Stri
     let _ = child.wait();
     let text = text.ok_or_else(|| format!("it did not answer within {}s", BOUND.as_secs()))?;
     parse(&text).ok_or_else(|| "it listed no Model".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::run;
+    use std::ffi::OsString;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// AY17: a read that answers after 3 s, past the old 2 s bound, still lists its id.
+    #[test]
+    fn ay17_a_read_that_outlasts_two_seconds_still_lists_its_ids() {
+        let dir = std::env::temp_dir().join(format!("ay17-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let bin = dir.join("slow-models");
+        std::fs::write(
+            &bin,
+            "#!/bin/sh\nsleep 3\nprintf 'claude-sonnet-5-5-medium\\n'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let read = run(&OsString::from(&bin), |text: &str| {
+            Some(vec![(text.trim().to_owned(), String::new())])
+        });
+        std::fs::remove_dir_all(&dir).unwrap();
+        let listed = read.expect("the read ends before its bound");
+        assert_eq!(listed[0].0, "claude-sonnet-5-5-medium");
+    }
 }
