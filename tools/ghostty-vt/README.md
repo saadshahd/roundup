@@ -86,15 +86,29 @@ symbols, same `otool -L` — but **not byte-identical**. Byte comparison
 against the pinned artifacts shows all drift comes from build paths Zig
 embeds in debug info: the dylib's strtab holds the `.zig-cache` object dir
 path of that build, and the archive's `__.SYMDEF` member offsets shift with
-it. Consequences, encoded in the scripts:
+it.
+
+A dedicated two-build experiment (`-Dstrip`, two independent checkouts in
+different directories, two cold Zig global caches) measured:
+
+| Artifact | Bytes | Byte-reproducible? |
+| --- | ---: | --- |
+| dylib with `-Dstrip` | 1,933,880 | yes — both builds identical |
+| archive with `-Dstrip` | 3,737,944 | no — 253 differing bytes, all Zig anonymous symbol names (`___anon_<counter>`) regenerated per build |
+| dylib without `-Dstrip` | 2,283,640 | no — embedded `.zig-cache` path in debug info |
+
+Consequences, encoded in the scripts:
 
 - `fetch.sh` and `audit.py` verify the *cached, approved* tree against the
   pinned checksums — a rebuild never silently replaces it
+- `GHOSTTY_VT_BUILD_FROM_SOURCE=1` holds the fresh rebuild to the pinned
+  checksums and fails on drift: CI ships the approved artifacts, not the
+  last rebuild's
 - `build.sh` records a byte-exact reproduction as a success line and a
-  drift as a warning, naming where the pinned checksums are re-verified
-- for byte-stable, smaller artifacts, a `-Dstrip` build is the candidate
-  (strip deletes the embedded paths); if adopted, refresh the manifest from
-  an approved `-Dstrip` build
+  drift as a warning naming where the pin is re-verified
+- if CI ever needs a checksum-stable dylib rebuilt from source, `-Dstrip`
+  is the measured candidate (its dylib reproduced byte for byte); the
+  archive cannot be pinned byte-exactly by checksum under any flag tried
 
 ### Recommendation: dynamic for the App, never for the Daemon
 

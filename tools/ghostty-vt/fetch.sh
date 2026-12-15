@@ -12,6 +12,9 @@
 # Upstream publishes prebuilt libraries only for released libghostty-vt
 # versions (release.files.ghostty.org). The pinned dev commit has none, so
 # outside GHOSTTY_VT_PREBUILT_DIR the cache is filled by build.sh.
+# GHOSTTY_VT_BUILD_FROM_SOURCE=1 holds the fresh rebuild to the pinned
+# checksums: any drift fails this script, because CI must ship the approved
+# artifacts, not whatever the last rebuild produced.
 # On success prints GHOSTTY_VT_LIB_DIR and GHOSTTY_VT_INCLUDE_DIR.
 set -euo pipefail
 
