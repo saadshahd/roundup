@@ -1,10 +1,56 @@
-use std::path::Path;
+use std::collections::HashMap;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 use rusqlite::Connection;
 use rusqlite_migration::{M, Migrations};
+use rustix::fs::Access;
 
 use crate::added;
 use crate::image::{reference, seed_fresh};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Stamp {
+    dev: u64,
+    ino: u64,
+    schema: i64,
+    user: i64,
+}
+
+fn prepared() -> &'static Mutex<HashMap<PathBuf, Stamp>> {
+    static PREPARED: OnceLock<Mutex<HashMap<PathBuf, Stamp>>> = OnceLock::new();
+    PREPARED.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn stamp(path: &Path, db: &Connection) -> Option<Stamp> {
+    let meta = std::fs::metadata(path).ok()?;
+    let schema: i64 = db
+        .pragma_query_value(None, "schema_version", |row| row.get(0))
+        .ok()?;
+    let user: i64 = db
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .ok()?;
+    Some(Stamp {
+        dev: meta.dev(),
+        ino: meta.ino(),
+        schema,
+        user,
+    })
+}
+
+fn remember(key: PathBuf, path: &Path, db: &Connection) {
+    if let Some(current) = stamp(path, db)
+        && let Ok(mut guard) = prepared().lock()
+    {
+        guard.insert(key, current);
+    }
+}
+
+fn writable(dir: &Path, path: &Path) -> bool {
+    rustix::fs::access(dir, Access::WRITE_OK).is_ok()
+        && rustix::fs::access(path, Access::WRITE_OK).is_ok()
+}
 
 const ANSWERS: &str = include_str!("../../agents/migrations/003/up.sql");
 const ASKS: &str = include_str!("../../agents/migrations/004/up.sql");
@@ -51,10 +97,24 @@ pub fn revision(db: &Connection) -> rusqlite::Result<u64> {
 /// A store's own connection to the Project database in `dir`, created and migrated as needed.
 pub fn connect(dir: &Path) -> rusqlite::Result<Connection> {
     let path = dir.join("project.db");
+    let key = std::path::absolute(&path).unwrap_or_else(|_| path.clone());
     // A failed seed only costs the replay: the migrations below build the same database.
-    let _ = seed_fresh(&path);
+    let seeded = seed_fresh(&path).unwrap_or(false);
     let run = || -> rusqlite::Result<Connection> {
         let mut db = Connection::open(&path)?;
+        if seeded {
+            remember(key.clone(), &path, &db);
+            return Ok(db);
+        }
+        if writable(dir, &path)
+            && let Some(current) = stamp(&path, &db)
+            && prepared()
+                .lock()
+                .ok()
+                .is_some_and(|guard| guard.get(&key) == Some(&current))
+        {
+            return Ok(db);
+        }
         refuse_divergent(&db)?;
         db.pragma_update(None, "journal_mode", "WAL")?;
         let stored: i64 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
@@ -62,6 +122,7 @@ pub fn connect(dir: &Path) -> rusqlite::Result<Connection> {
             apply(&mut db, migrations())?;
             convert_saved_modes(&db)?;
         }
+        remember(key.clone(), &path, &db);
         Ok(db)
     };
     run().map_err(|e| {
@@ -211,5 +272,20 @@ mod readonly_tests {
         assert!(text.contains("read-only"), "{text}");
         assert!(!text.contains("To start fresh"), "{text}");
         assert_eq!(std::fs::read(&file).unwrap(), before);
+    }
+
+    #[test]
+    fn n5088a_cached_connect_still_refuses_later_version_change() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(connect(dir.path()).unwrap());
+        let path = dir.path().join("project.db");
+        let db = Connection::open(&path).unwrap();
+        let bumped = i64::try_from(migrations().len()).unwrap() + 1;
+        db.pragma_update(None, "user_version", bumped).unwrap();
+        db.execute_batch("DROP TABLE todos;").unwrap();
+        drop(db);
+
+        let err = connect(dir.path()).unwrap_err().to_string();
+        assert!(err.contains(&format!("database version {bumped}")), "{err}");
     }
 }
