@@ -558,6 +558,7 @@ pub use spare::RunsSetup;
 #[cfg(any(test, feature = "test-support"))]
 pub use wiring::Quiet;
 pub use wiring::{Delivery, Naming, Wiring};
+pub mod ci_loopback;
 mod github_fold;
 
 use door::{Scan, scan_interval_from_env};
