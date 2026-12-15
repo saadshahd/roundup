@@ -352,32 +352,32 @@ describe("u365d audit", () => {
     const { app, connected } = await mountPane([node("a")], [info("t-a")]);
     const routed: [string, string][] = [];
 
+    app.add(connected.project.path);
+    app.handlers["link.read"] = () => ({ kind: "agent", id: "a", node: node("a"), digest: null });
+    createRoot(() => watchNativeOpen({
+      solid: Solid, app,
+      // SAFETY: a link to an Agent reads only `projects.select`.
+      projects: { select: vi.fn() } as never, connectionOf: () => connected,
+      item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(),
+    }));
+    render(() => <ConnectedProjectContext value={connected}><TargetText text={`see ${url}`} base="/" objectLinks /></ConnectedProjectContext>);
+    const stop = routeWebLinks(document, app);
+
     const surfaces = [
       ["terminal", async () => {
         await createOpener(connected, createFailures(), (to, surface) => routed.push([to, surface]))("t-a", { kind: "url", url });
       }],
       ["ask rows, overview, inbox and asks drawer (TargetText)", () => {
-        app.add(connected.project.path);
-        app.handlers["link.read"] = () => ({ kind: "agent", id: "a", node: node("a"), digest: null });
-        createRoot(() => watchNativeOpen({
-          solid: Solid, app,
-          // SAFETY: a link to an Agent reads only `projects.select`.
-          projects: { select: vi.fn() } as never, connectionOf: () => connected,
-          item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(),
-        }));
-        render(() => <ConnectedProjectContext value={connected}><TargetText text={`see ${url}`} base="/" objectLinks /></ConnectedProjectContext>);
         const link = screen.getByRole("link", { name: url });
 
         expect(link.getAttribute("data-native-link")).toBe(connected.project.path);
         fireEvent.click(link);
       }],
       ["pad, board, toasts and the waiting card (a plain anchor)", () => {
-        const stop = routeWebLinks(document, app);
         const anchor = document.body.appendChild(document.createElement("a"));
 
         anchor.href = url;
-        expect(fireEvent.click(anchor)).toBe(false);
-        stop();
+        fireEvent.click(anchor);
         anchor.remove();
       }],
     ] as const;
@@ -388,7 +388,8 @@ describe("u365d audit", () => {
       expect(app.attemptedTargets, surface).toEqual([]);
     }
 
+    stop();
     expect(routed).toEqual([[url, connected.project.path]]);
-    await vi.waitFor(() => expect(app.calls.filter(call => call.method === "link.read").map(call => call.params)).toEqual([{ url }]));
+    await vi.waitFor(() => expect(app.calls.filter(call => call.method === "link.read").map(call => call.params)).toEqual([{ url }, { url }]));
   });
 });

@@ -220,7 +220,7 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
 
   // Native anchors use the same authorization and destination route as an OS link.
   const activate = (event: MouseEvent) => {
-    const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-native-link]") : null;
+    const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-native-link], a[href^=\"roundup://\"]") : null;
 
     if (!anchor || event.button !== 0) return;
     event.preventDefault();
