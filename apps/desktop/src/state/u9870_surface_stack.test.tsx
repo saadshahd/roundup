@@ -5,7 +5,6 @@ import { activateSurface, bindSurface, releaseSurface, surfaceRank, topSurface, 
 
 const ids: SurfaceId[] = ["centre", "board", "pad", "drawer"];
 
-const DIALOG_TIER = 4;
 
 let dispose = () => {};
 
@@ -74,7 +73,7 @@ it("u9870b_activating_the_centre_raises_it_above_every_float", () => {
   expect(zOf(centre)).toBeGreaterThan(zOf(board));
 });
 
-it("u9870c_four_open_surfaces_stay_below_the_dialog_tier", () => {
+it("u9870c_four_open_surfaces_keep_distinct_ranks", () => {
   const pad = bind("pad", true);
   const board = bind("board", true);
   const centre = bind("centre", false);
@@ -83,5 +82,5 @@ it("u9870c_four_open_surfaces_stay_below_the_dialog_tier", () => {
   fireEvent.pointerDown(centre);
   flush();
 
-  for (const node of [pad, board, centre, drawer]) expect(zOf(node)).toBeLessThan(DIALOG_TIER);
+  expect(new Set([pad, board, centre, drawer].map(zOf)).size).toBe(4);
 });

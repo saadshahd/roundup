@@ -29,6 +29,7 @@ p {
 
 /* U449: every content region starts beneath the shared window bar. */
 .window {
+  isolation: isolate;
   /* U3721b: a pointer change slides in the drawer duration, a key change in the key duration (U6837a). */
   --slide-duration: var(--duration-drawer);
   --shelf-span: var(--shelf-width);
