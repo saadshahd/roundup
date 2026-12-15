@@ -18,6 +18,8 @@ use rustc_hash::{FxHashMap, FxHasher};
 use crate::EngineError;
 use crate::backend::GhosttyBackend;
 
+mod fold;
+
 /// Default dark theme palette matching `gpu-renderer`'s Catppuccin-inspired default.
 #[must_use]
 pub fn default_theme_palette() -> HostThemePalette {
@@ -96,6 +98,7 @@ pub struct FrameBridge {
     prev_rows: u16,
     kitty_cache: FxHashMap<u32, CachedKittyRgba>,
     has_synced: bool,
+    prev_had_folds: bool,
 }
 
 impl FrameBridge {
@@ -110,6 +113,7 @@ impl FrameBridge {
             prev_rows: 0,
             kitty_cache: FxHashMap::default(),
             has_synced: false,
+            prev_had_folds: false,
         })
     }
 
@@ -132,13 +136,22 @@ impl FrameBridge {
         backend: &mut GhosttyBackend,
         cell_metrics: CellMetrics,
     ) -> Result<&FrameSnapshot, EngineError> {
+        if backend.has_folded_turns() {
+            return self.sync_folded(backend, cell_metrics);
+        }
+
+        let leaving_fold_mode = self.prev_had_folds;
+        self.prev_had_folds = false;
+
         self.render_state.update(backend.terminal())?;
 
         let cols = backend.terminal().cols()?;
         let rows = backend.terminal().rows()?;
         let render_theme = to_renderer_theme(backend.theme());
-        let dims_changed =
-            !self.has_synced || self.prev_cols != cols || self.prev_rows != rows;
+        let dims_changed = !self.has_synced
+            || leaving_fold_mode
+            || self.prev_cols != cols
+            || self.prev_rows != rows;
 
         // Fast path: when libghostty-vt reports nothing changed and dimensions are unchanged,
         // skip reading all cells while keeping cursor focus, theme, and turn gutter marks fresh.
@@ -336,6 +349,7 @@ impl FrameBridge {
         self.has_synced = true;
 
         Ok(&self.snapshot)
+
     }
 
     fn sync_gutter_marks(
@@ -596,3 +610,4 @@ fn convert_kitty_pixels(format: VtImageFormat, pixels: &[u8]) -> Vec<u8> {
         }
     }
 }
+
