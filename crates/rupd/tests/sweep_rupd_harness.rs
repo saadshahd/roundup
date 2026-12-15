@@ -3,9 +3,12 @@
     clippy::expect_used,
     clippy::panic,
     clippy::indexing_slicing,
-    clippy::disallowed_methods
+    clippy::disallowed_methods,
+    clippy::duplicate_mod
 )]
 
+#[path = "../../../apps/desktop/src-tauri/tests/support/isolated_rupd.rs"]
+mod isolated_rupd;
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
 
@@ -145,6 +148,7 @@ fn mc59a_every_rust_test_starts_rupd_through_the_harness() {
             sources(&tests, &mut found);
         }
     }
+    sources(&crates.join("../apps/desktop/src-tauri/tests"), &mut found);
     let harness = std::fs::read_to_string(
         Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/rupd_harness.rs"),
     )
@@ -157,12 +161,16 @@ fn mc59a_every_rust_test_starts_rupd_through_the_harness() {
         .iter()
         .filter(|path| {
             let text = std::fs::read_to_string(path).unwrap();
-            let starts =
-                text.contains("CARGO_BIN_EXE_rupd") || text.contains("with_file_name(\"rupd\")");
+            let starts = text.contains("CARGO_BIN_EXE_rupd")
+                || text.contains("with_file_name(\"rupd\")")
+                || (text.contains("current_exe()") && text.contains(".join(\"rupd\")"));
             starts
                 && !text.contains("rupd_harness::")
                 && !text.contains("isolate(")
+                && !text.contains("isolated_rupd(")
                 && !text.contains("\"--ci\"")
+                && !text.contains("CARGO_BIN_EXE_perf")
+                && !text.contains("perf::panel_click")
         })
         .collect();
     assert!(
@@ -262,4 +270,53 @@ fn mc59c_a_configured_home_is_the_one_the_core_is_ended_in() {
         .find_map(|(name, value)| (name == "HOME").then_some(value).flatten())
         .expect("end_core sets HOME");
     assert_eq!(home, own.path());
+}
+
+#[test]
+fn mc59a_an_app_test_daemon_script_drops_live_env() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().join("home");
+    let live = [
+        ("RUPD_CORE_SESSION", "roundup-dev"),
+        ("RUPD_SOCKET", "/live/rupd.sock"),
+        ("ROUNDUP_DATA_DIR", "/live/data"),
+        ("HC_SESSION", "roundup-dev"),
+        ("HOME", "/live/home"),
+    ];
+    let script = isolated_rupd::isolated_rupd(
+        dir.path(),
+        Path::new("/usr/bin/env"),
+        &home,
+        live.iter().map(|(name, value)| (name.into(), value.into())),
+    );
+
+    let out = std::process::Command::new(script)
+        .env_clear()
+        .envs(live)
+        .env("RUPD_SOCKET", "/app/rupd.sock")
+        .output()
+        .unwrap();
+
+    let env = String::from_utf8(out.stdout).unwrap();
+    let session = env
+        .lines()
+        .find_map(|line| line.strip_prefix("RUPD_CORE_SESSION="))
+        .unwrap();
+    assert!(
+        session.starts_with('t') && !session.starts_with("roundup"),
+        "{env}"
+    );
+    assert!(
+        env.lines()
+            .any(|line| line == format!("HOME={}", home.display())),
+        "{env}"
+    );
+    assert!(
+        env.lines().any(|line| line == "RUPD_SOCKET=/app/rupd.sock"),
+        "{env}"
+    );
+    assert!(
+        !env.contains("/live") && !env.contains("HC_SESSION"),
+        "{env}"
+    );
 }

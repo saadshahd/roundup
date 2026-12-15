@@ -38,7 +38,14 @@ describe("wc the waiting card", () => {
 
     expect(text.indexOf("Quick")).toBeLessThan(text.indexOf("Run rm -rf?"));
     expect(text.indexOf("Run rm -rf?")).toBeLessThan(text.indexOf("y / n"));
-    expect(text.indexOf("y / n")).toBeLessThan(text.indexOf("Was: cleaning"));
+  });
+
+  it("wc1_the_card_shows_no_was_doing_line", async () => {
+    await mount([recorded({ weight: "deep", ask: "Run it?", was_doing: "cleaning up" })]);
+
+    const card = await screen.findByRole("region", { name: "a is waiting" });
+
+    expect(within(card).getAllByRole("paragraph")).toHaveLength(1);
   });
 
   it("wc1_a_missing_field_leaves_no_line", async () => {

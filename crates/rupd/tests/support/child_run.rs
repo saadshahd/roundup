@@ -352,6 +352,7 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                 .env("RUPD_TERMINAL_INPUT_GATE", project.join("input-gate"))
                 .env("ROUNDUP_DATA_DIR", data)
                 .env("ROUNDUP_CLAUDE_BIN", project.join("claude"))
+                .env("ROUNDUP_CODEX_BIN", project.join("codex"))
                 .env("ROUNDUP_RUP_BIN", rup)
                 .env("ROUNDUP_SIDECAR_DIR", project.join("unused-sidecar"))
                 .env("CLAUDE_CONFIG_DIR", project.join("config"))

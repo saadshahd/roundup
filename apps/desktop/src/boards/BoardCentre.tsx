@@ -1,3 +1,4 @@
+import { bindSurface } from "../state/surfaceStack";
 import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "../keys/chords";
@@ -45,23 +46,25 @@ const BoardBody = (props: { entry: BoardOpen }) => {
         host: canvasHost,
         user: "you",
         agentIds: () => agents().map(node => node.id),
-        onElements: elements => {
-          void active.applyElements(elements, "you", nameOf, items => surface?.sync(items));
+        items: () => active.items(),
+        onElements: changed => {
+          void active.applyElements(changed, "you", nameOf, () => surface?.sync());
         },
         onGesture: down => {
           acting = down;
           active.heartbeat(down);
         },
         onError: () => active.say(copy.loadFailed),
+        library: { load: active.client.readLibrary, save: active.client.saveLibrary },
       });
-      surface.sync(active.items());
+      surface.sync();
     }
 
-    void active.load(items => surface?.sync(items));
+    void active.load(() => surface?.sync());
     active.heartbeat(false);
 
     const stopEvents = active.client.changed(home => {
-      if (home === active.home) void active.load(items => surface?.sync(items));
+      if (home === active.home) void active.load(() => surface?.sync());
     });
 
     const beat = setInterval(() => active.heartbeat(acting), HEARTBEAT_MS);
@@ -115,6 +118,7 @@ export const BoardCentre = () => {
   let host: HTMLElement | undefined;
 
   registerPull();
+  bindSurface({ id: "board", element: () => host, open: () => shown() !== null });
 
   createEffect(() => [boardOpen(), connected.project.path] as const, ([entry, path]) => {
     if (entry !== null && entry.projectPath !== path) closeBoard();

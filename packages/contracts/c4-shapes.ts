@@ -100,10 +100,8 @@ type After = {
   "board/Board": import("./generated/board/Board").Board;
   "board/BoardOp": import("./generated/board/BoardOp").BoardOp;
   "board/BoardItem": import("./generated/board/BoardItem").BoardItem;
-  "board/BoardItemKind": import("./generated/board/BoardItemKind").BoardItemKind;
   "board/EditParams": import("./generated/board/EditParams").EditParams;
   "board/EditResult": import("./generated/board/EditResult").EditResult;
-  "board/GeometryValue": import("./generated/board/GeometryValue").GeometryValue;
   "board/PresenceParams": import("./generated/board/PresenceParams").PresenceParams;
   "board/ReadParams": import("./generated/board/ReadParams").ReadParams;
   "deliverable/Deliverable": import("./generated/deliverable/Deliverable").Deliverable;

@@ -1,11 +1,16 @@
+mod library;
 mod store;
+use library::Library;
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 use store::Store;
 
 use async_trait::async_trait;
-use contracts::board::{Board, BoardOp, EditParams, EditResult, PresenceParams, ReadParams};
+use contracts::board::{
+    Board, BoardItem, BoardOp, EditParams, EditResult, LibraryItems, LibraryParams, PresenceParams,
+    ReadParams,
+};
 use contracts::{Actor, EventData, Verb};
 use provenance::now_ms;
 use rpc::{Bus, Ctx, Module, OpenError, RpcError};
@@ -23,6 +28,7 @@ pub struct PresenceEntry {
 
 pub struct Boards {
     store: Mutex<Store>,
+    library: Library,
     presence: Mutex<HashMap<(String, String), PresenceEntry>>,
     clock: Box<dyn Fn() -> i64 + Send + Sync>,
 }
@@ -31,6 +37,7 @@ impl Boards {
     pub fn open(dir: &Path, _bus: Bus) -> Result<Self, OpenError> {
         Ok(Self {
             store: Mutex::new(Store::open(dir)?),
+            library: Library::at(library::library_path(dir)),
             presence: Mutex::default(),
             clock: Box::new(now_ms),
         })
@@ -84,7 +91,7 @@ impl Boards {
             }
             let mut changed = 0;
             for op in &p.ops {
-                changed += apply(&store, &p.home, &actor, op, at)?;
+                changed += apply(&store, &self.library, &p.home, &actor, op, at)?;
             }
             if changed > 0 {
                 store
@@ -98,6 +105,27 @@ impl Boards {
             ctx.emit(EventData::BoardChanged { home });
         }
         Ok(EditResult { revision })
+    }
+
+    async fn library(
+        &self,
+        _ctx: &Ctx,
+        _p: LibraryParams,
+    ) -> Result<contracts::board::Library, RpcError> {
+        let items = self.library.items()?;
+        Ok(contracts::board::Library {
+            items: items.iter().map(library::summary).collect(),
+        })
+    }
+
+    async fn read_library(&self, _ctx: &Ctx) -> Result<LibraryItems, RpcError> {
+        Ok(LibraryItems {
+            library_items: self.library.items()?,
+        })
+    }
+
+    async fn save_library(&self, _ctx: &Ctx, p: LibraryItems) -> Result<(), RpcError> {
+        self.library.save(p.library_items)
     }
 
     async fn presence(&self, ctx: &Ctx, p: PresenceParams) -> Result<(), RpcError> {
@@ -125,26 +153,47 @@ fn item(home: &str) -> String {
     format!("board:{home}")
 }
 
-fn apply(store: &Store, home: &str, actor: &Actor, op: &BoardOp, at: i64) -> Result<u32, RpcError> {
+fn apply(
+    store: &Store,
+    library: &Library,
+    home: &str,
+    actor: &Actor,
+    op: &BoardOp,
+    at: i64,
+) -> Result<u32, RpcError> {
     match op {
-        BoardOp::Add { item } => {
-            let mut item = (**item).clone();
-            item.owner = actor.clone();
-            item.created_at = at;
-            let fresh = store.insert(home, &item).map_err(RpcError::internal)?;
-            if !fresh {
-                return Err(RpcError::conflict(format!("item exists: {}", item.id)));
+        BoardOp::Add { item } => add(store, home, actor, (**item).clone(), at),
+        BoardOp::Place { item, x, y } => {
+            let items = library.items()?;
+            let mut changed = 0;
+            for element in library::placed(library::find(&items, item)?, *x, *y)? {
+                let id = element
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+                    .try_into()
+                    .map_err(RpcError::internal)?;
+                let item = BoardItem {
+                    id,
+                    owner: actor.clone(),
+                    element,
+                    created_at: at,
+                    locked_by: None,
+                    locked_at: None,
+                };
+                changed += add(store, home, actor, item, at)?;
             }
-            Ok(1)
+            Ok(changed)
         }
-        BoardOp::Move { id, x, y } => {
+        BoardOp::Update { id, element } => {
             let item = stored_item(store, home, id)?;
             refuse_foreign_lock(actor, &item)?;
-            if (item.x, item.y) == (*x, *y) {
+            if item.element == *element {
                 return Ok(0);
             }
             store
-                .set_position(home, id, *x, *y)
+                .set_element(home, id, element)
                 .map_err(RpcError::internal)
                 .map(u32::from)
         }
@@ -178,18 +227,30 @@ fn apply(store: &Store, home: &str, actor: &Actor, op: &BoardOp, at: i64) -> Res
     }
 }
 
-fn stored_item(
+fn add(
     store: &Store,
     home: &str,
-    id: &str,
-) -> Result<contracts::board::BoardItem, RpcError> {
+    actor: &Actor,
+    mut item: BoardItem,
+    at: i64,
+) -> Result<u32, RpcError> {
+    item.owner = actor.clone();
+    item.created_at = at;
+    let fresh = store.insert(home, &item).map_err(RpcError::internal)?;
+    if !fresh {
+        return Err(RpcError::conflict(format!("item exists: {}", item.id)));
+    }
+    Ok(1)
+}
+
+fn stored_item(store: &Store, home: &str, id: &str) -> Result<BoardItem, RpcError> {
     store
         .item(home, id)
         .map_err(RpcError::internal)?
         .ok_or_else(|| RpcError::not_found(format!("item {id}")))
 }
 
-fn refuse_foreign_lock(actor: &Actor, item: &contracts::board::BoardItem) -> Result<(), RpcError> {
+fn refuse_foreign_lock(actor: &Actor, item: &BoardItem) -> Result<(), RpcError> {
     match &item.locked_by {
         Some(holder) if holder != actor => Err(RpcError::forbidden(format!(
             "item {} is kept-locked by {}",

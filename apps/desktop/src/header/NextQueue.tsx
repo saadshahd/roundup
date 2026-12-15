@@ -6,16 +6,37 @@ import type { ConnectedProject } from "../state/connectedProject";
 
 type Rail = ConnectedProject["rail"];
 
-type Tabs = { tabs: () => readonly { project: { path: string; name: string } }[]; active: () => string | null; select: (path: string) => void };
+type Tabs = {
+  tabs: () => readonly { project: { path: string; name: string } }[];
+  active: () => string | null;
+  select: (path: string) => void;
+};
 
-type Props = { projects: Tabs; railOf: (path: string) => Rail | undefined; leaveSettings: () => void };
+type Props = {
+  projects: Tabs;
+  railOf: (path: string) => Rail | undefined;
+  leaveSettings: () => void;
+};
 
 const createNextQueue = (props: Props) => {
-  const queue = createMemo(() => queueOrder(props.projects.tabs().flatMap((tab) => {
-    const rail = props.railOf(tab.project.path);
+  const queue = createMemo(() =>
+    queueOrder(
+      props.projects.tabs().flatMap((tab) => {
+        const rail = props.railOf(tab.project.path);
 
-    return rail ? [{ path: tab.project.path, name: tab.project.name, nodes: rail.nodes, dismissed: rail.dismissed }] : [];
-  })));
+        return rail
+          ? [
+              {
+                path: tab.project.path,
+                name: tab.project.name,
+                nodes: rail.nodes,
+                dismissed: rail.dismissed,
+              },
+            ]
+          : [];
+      }),
+    ),
+  );
 
   const arrive = (item: QueueItem) => {
     props.leaveSettings();
@@ -26,16 +47,19 @@ const createNextQueue = (props: Props) => {
   const goNext = () => {
     if (modalOpen()) return;
 
-    const item = nextInQueue(queue(), { path: props.projects.active(), id: props.railOf(props.projects.active() ?? "")?.selected() ?? null });
+    const item = nextInQueue(queue(), {
+      path: props.projects.active(),
+      id: props.railOf(props.projects.active() ?? "")?.selected() ?? null,
+    });
 
     if (item) arrive(item);
   };
 
-  return { queue, arrive, goNext };
+  return { queue, goNext };
 };
 
 export const NextQueue = (props: Props) => {
   const next = createNextQueue(props);
 
-  return <NextSlot queue={next.queue()} onNext={next.goNext} onPick={next.arrive} />;
+  return <NextSlot queue={next.queue()} onNext={next.goNext} />;
 };

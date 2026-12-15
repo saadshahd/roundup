@@ -1,81 +1,50 @@
 import * as v from "valibot";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import type { BoardOp } from "@contracts/board/BoardOp";
-import type { GeometryValue } from "@contracts/board/GeometryValue";
 
-export type BoardElement = {
-  id: string;
-  type: string;
-  version: number;
-  isDeleted?: boolean | undefined;
-  locked?: boolean | undefined;
-  x: number;
-  y: number;
-  width?: number | undefined;
-  height?: number | undefined;
-  points?: readonly (readonly [number, number])[] | undefined;
-  text?: string | undefined;
-  strokeColor?: string | undefined;
-  customData?: { owner?: string | undefined; lockedBy?: string | null | undefined } | undefined;
-};
+export type CanvasOp = Exclude<BoardOp, { op: "place" }>;
 
-export type ElementSkeleton = {
-  id: string;
-  type: "freedraw" | "rectangle" | "arrow" | "text" | "ellipse";
-  x: number;
-  y: number;
-  width?: number;
-  height?: number;
-  points?: [number, number][];
-  text?: string;
-  strokeColor?: string;
-  locked?: boolean;
-  customData: { owner: string; lockedBy: string | null };
-};
+const elementSchema = v.looseObject({
+  id: v.string(),
+  type: v.string(),
+  version: v.number(),
+  versionNonce: v.optional(v.number()),
+  isDeleted: v.optional(v.boolean()),
+  locked: v.optional(v.boolean()),
+  x: v.number(),
+  y: v.number(),
+});
 
-const FORK_TOKENS = ["--fork-orange", "--fork-blue", "--fork-green", "--fork-amber", "--fork-violet"] as const;
+export type BoardElement = v.InferOutput<typeof elementSchema>;
 
-const numberSchema = v.number();
+const storedSchema = v.looseObject({});
 
-const numberListSchema = v.array(v.nullable(v.number()));
+const FORK_TOKENS = [
+  "--fork-orange",
+  "--fork-blue",
+  "--fork-green",
+  "--fork-amber",
+  "--fork-violet",
+] as const;
 
-const measure = (value: GeometryValue | undefined, fallback: number): number => {
-  const parsed = v.safeParse(numberSchema, value);
-
-  return parsed.success ? parsed.output : fallback;
-};
-
-const flatNumbers = (value: GeometryValue | undefined): number[] => {
-  const parsed = v.safeParse(numberListSchema, value);
-
-  if (!parsed.success) return [];
-
-  return parsed.output.filter((each): each is number => each !== null);
-};
-
-const pointPairs = (value: GeometryValue | undefined): [number, number][] => {
-  const flat = flatNumbers(value);
-
-  return flat.flatMap((x, at) => {
-    if (at % 2 !== 0) return [];
-
-    const y = flat[at + 1];
-
-    return y === undefined ? [] : [[x, y]];
-  });
-};
-
-export const actorColours = (root: Element, agentIds: readonly string[]): Map<string, string> => {
+export const actorColours = (
+  root: Element,
+  agentIds: readonly string[],
+): Map<string, string> => {
   const style = getComputedStyle(root);
   const text = style.getPropertyValue("--text").trim() || "#eeeeee";
 
-  const palette = FORK_TOKENS.flatMap(token => {
+  const palette = FORK_TOKENS.flatMap((token) => {
     const value = style.getPropertyValue(token).trim();
 
     return value ? [value] : [];
   });
 
-  const fallback = palette.length > 0 ? palette : ["#fc6a3e", "#4f97fc", "#3dd68c", "#ffca16", "#a78bfa"];
+  const fallback =
+    palette.length > 0
+      ? palette
+      : ["#fc6a3e", "#4f97fc", "#3dd68c", "#ffca16", "#a78bfa"];
+
   const map = new Map<string, string>([["you", text]]);
 
   agentIds.forEach((id, index) => {
@@ -85,79 +54,28 @@ export const actorColours = (root: Element, agentIds: readonly string[]): Map<st
   return map;
 };
 
-export const itemToSkeleton = (item: BoardItem, user: string, colour: string): ElementSkeleton => {
-  const owner = item.owner?.id ?? user;
-  const lockedBy = item.locked_by?.id ?? null;
+export const itemToElement = (item: BoardItem, colour: string) => {
+  const parsed = v.safeParse(storedSchema, item.element);
+  const stored = parsed.success ? parsed.output : {};
 
-  const base = {
-    id: item.id,
-    x: item.x ?? 0,
-    y: item.y ?? 0,
-    strokeColor: colour,
-    locked: lockedBy !== null,
-    customData: { owner, lockedBy },
-  };
-
-  if (item.kind === "stroke") {
-    const pts = pointPairs(item.geometry.points);
-
-    return { ...base, type: "freedraw", points: pts.length > 0 ? pts : [[0, 0]] };
-  }
-
-  if (item.kind === "arrow") {
-    const to = flatNumbers(item.geometry.to);
-
-    return { ...base, type: "arrow", points: [[0, 0], [to[0] ?? 60, to[1] ?? 0]] };
-  }
-
-  if (item.kind === "text") return { ...base, type: "text", text: item.text ?? "" };
-
-  if (item.kind === "dot") {
-    const r = measure(item.geometry.r, 4);
-
-    return { ...base, type: "ellipse", width: r * 2, height: r * 2 };
-  }
-
-  return { ...base, type: "rectangle", width: measure(item.geometry.w, 80), height: measure(item.geometry.h, 50) };
+  return { strokeColor: colour, ...stored, id: item.id, locked: item.locked_by !== undefined };
 };
 
-export const elementToItem = (element: BoardElement): BoardItem => {
-  const base = { id: element.id, x: element.x, y: element.y };
+export type ShownElement = ReturnType<typeof itemToElement>;
 
-  if (element.type === "freedraw") {
-    const flat = (element.points ?? []).flatMap(([px, py]) => [px, py]);
+const storedElement = (element: BoardElement) => {
+  const { locked: _locked, ...rest } = element;
 
-    return { ...base, kind: "stroke", geometry: { points: flat } satisfies Record<string, GeometryValue>, text: null };
-  }
-
-  if (element.type === "arrow" || element.type === "line") {
-    const end = element.points?.at(-1) ?? [element.width ?? 60, element.height ?? 0];
-
-    return { ...base, kind: "arrow", geometry: { from: [0, 0], to: [end[0], end[1]] } satisfies Record<string, GeometryValue>, text: null };
-  }
-
-  if (element.type === "text") return { ...base, kind: "text", geometry: {} satisfies Record<string, GeometryValue>, text: element.text ?? "" };
-
-  if (element.type === "ellipse") {
-    const r = Math.max(4, Math.round((element.width ?? 8) / 2));
-
-    return { ...base, kind: "dot", geometry: { r } satisfies Record<string, GeometryValue>, text: null };
-  }
-
-  return {
-    ...base,
-    kind: "rect",
-    geometry: { w: element.width ?? 80, h: element.height ?? 50 } satisfies Record<string, GeometryValue>,
-    text: null,
-  };
+  return rest;
 };
+
+export const versionOf = (element: BoardElement): string =>
+  `${element.version}:${String(element.versionNonce ?? "")}`;
 
 export type DiffResult = {
-  ops: BoardOp[];
+  ops: CanvasOp[];
   refusedBy: string | null;
 };
-
-const moved = (previous: BoardItem, next: BoardElement): boolean => Math.abs((previous.x ?? 0) - next.x) > 0.5 || Math.abs((previous.y ?? 0) - next.y) > 0.5;
 
 const foreignHolder = (item: BoardItem, user: string): string | null => {
   const holder = item.locked_by?.id ?? null;
@@ -165,58 +83,61 @@ const foreignHolder = (item: BoardItem, user: string): string | null => {
   return holder !== null && holder !== user ? holder : null;
 };
 
-const diffOne = (prior: BoardItem | undefined, element: BoardElement, user: string): DiffResult => {
-  if (element.isDeleted) {
-    if (!prior) return { ops: [], refusedBy: null };
-
-    const foreign = foreignHolder(prior, user);
-
-    return foreign !== null ? { ops: [], refusedBy: foreign } : { ops: [{ op: "delete", id: element.id }], refusedBy: null };
+const diffOne = (
+  prior: BoardItem | undefined,
+  element: BoardElement,
+  user: string,
+): DiffResult => {
+  if (!prior) {
+    return element.isDeleted
+      ? { ops: [], refusedBy: null }
+      : {
+          ops: [
+            {
+              op: "add",
+              item: { id: element.id, element: storedElement(element) },
+            },
+          ],
+          refusedBy: null,
+        };
   }
 
-  if (!prior) return { ops: [{ op: "add", item: elementToItem(element) }], refusedBy: null };
-
   const foreign = foreignHolder(prior, user);
+
+  if (foreign !== null) return { ops: [], refusedBy: foreign };
+
+  if (element.isDeleted)
+    return { ops: [{ op: "delete", id: element.id }], refusedBy: null };
+
+  const ops: CanvasOp[] = [];
   const locked = Boolean(element.locked);
-
-  if (foreign !== null) return { ops: [], refusedBy: moved(prior, element) || !locked ? foreign : null };
-
-  const ops: BoardOp[] = [];
-  const wasLocked = (prior.locked_by?.id ?? null) !== null;
+  const wasLocked = prior.locked_by !== undefined;
 
   if (locked && !wasLocked) ops.push({ op: "lock", id: element.id });
 
   if (!locked && wasLocked) ops.push({ op: "unlock", id: element.id });
 
-  if (moved(prior, element)) ops.push({ op: "move", id: element.id, x: element.x, y: element.y });
+  const before = v.safeParse(elementSchema, prior.element);
+
+  if (!before.success || versionOf(before.output) !== versionOf(element)) ops.push({ op: "update", id: element.id, element: storedElement(element) });
 
   return { ops, refusedBy: null };
 };
 
-export const diffElements = (previous: readonly BoardItem[], next: readonly BoardElement[], user: string): DiffResult => {
-  const byId = new Map(previous.map(item => [item.id, item]));
-  const seen = new Set<string>();
-  const ops: BoardOp[] = [];
+export const diffElements = (
+  items: readonly BoardItem[],
+  changed: readonly BoardElement[],
+  user: string,
+): DiffResult => {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  const ops: CanvasOp[] = [];
   let refusedBy: string | null = null;
 
-  for (const element of next) {
-    const prior = byId.get(element.id);
-
-    if (prior) seen.add(element.id);
-
-    const step = diffOne(prior, element, user);
+  for (const element of changed) {
+    const step = diffOne(byId.get(element.id), element, user);
 
     ops.push(...step.ops);
     refusedBy ??= step.refusedBy;
-  }
-
-  for (const prior of previous) {
-    if (seen.has(prior.id)) continue;
-
-    const foreign = foreignHolder(prior, user);
-
-    if (foreign !== null) refusedBy ??= foreign;
-    else ops.push({ op: "delete", id: prior.id });
   }
 
   return { ops, refusedBy };

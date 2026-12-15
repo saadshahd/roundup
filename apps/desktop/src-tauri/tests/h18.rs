@@ -27,6 +27,9 @@ use tempfile::TempDir;
 
 const WAIT: Duration = Duration::from_secs(20);
 
+#[path = "support/isolated_rupd.rs"]
+mod isolated_rupd;
+
 /// `just check-rust` builds `rupd` and `rup` once before the tests start (L99); no test builds.
 fn rupd() -> &'static Path {
     static BIN: OnceLock<PathBuf> = OnceLock::new();
@@ -72,7 +75,8 @@ impl Fixture {
             format!(
                 "#!/bin/sh\nexport ROUNDUP_DATA_DIR='{0}/data' HOME='{2}' XDG_DATA_HOME='{2}/xdg'\nprintf '%s\\n' \"$@\" >> '{0}/rupd-args'\nenv > '{0}/rupd-env'\nprintf '%s\\n' \"$RUPD_SOCKET\" >> '{0}/sockets'\nprintf '%s\\n' $$ >> '{0}/pids'\nROUNDUP_CLAUDE_BIN='{0}/claude' CLAUDE_CONFIG_DIR='{0}/claude-config' exec '{1}' \"$@\"\n",
                 dir.path().display(),
-                rupd().display(),
+                isolated_rupd::isolated_rupd(dir.path(), rupd(), home, std::env::vars_os())
+                    .display(),
                 home.display()
             ),
         )

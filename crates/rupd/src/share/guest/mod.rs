@@ -254,14 +254,19 @@ pub async fn client_key(
         return Ok((path, nodekey.trim().to_owned()));
     }
     let made = rpc::busy::async_command(&tools.tailcat)
-        .args(["genkey", "--client", "--out"])
+        .args(["genkey", "--client", "--key"])
         .arg(&path)
         .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::process::Stdio::piped())
         .output()
         .await?;
     if !made.status.success() {
-        return Err(io::Error::other("tailcat genkey failed"));
+        let stderr = String::from_utf8_lossy(&made.stderr);
+        let last = stderr.lines().rev().find(|l| !l.trim().is_empty());
+        return Err(io::Error::other(match last {
+            Some(line) => format!("tailcat genkey failed: {}", line.trim()),
+            None => "tailcat genkey failed".to_owned(),
+        }));
     }
     let nodekey = String::from_utf8_lossy(&made.stdout).trim().to_owned();
     std::fs::write(&node, &nodekey)?;

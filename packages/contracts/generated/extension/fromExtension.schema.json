@@ -123,6 +123,33 @@
         "t",
         "note"
       ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "answers": {
+          "type": "array",
+          "items": true,
+          "default": []
+        },
+        "failure": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "t": {
+          "type": "string",
+          "const": "decided"
+        }
+      },
+      "required": [
+        "t",
+        "id"
+      ]
     }
   ],
   "$defs": {

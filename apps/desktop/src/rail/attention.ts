@@ -37,17 +37,16 @@ export const attentionList = (nodes: readonly RailNode[], terminals: readonly Te
   ];
 };
 
-type Ranked = { status: Status };
+const isDeep = (status: Status) => status.waiting?.weight !== "quick";
 
-const weightOf = (status: Status) => status.waiting?.weight ?? "deep";
-
-const byUrgency = (a: Ranked, b: Ranked) =>
+export const byAttention = (a: { status: Status }, b: { status: Status }) =>
   Number(a.status.kind !== "error") - Number(b.status.kind !== "error")
-  || Number(weightOf(a.status) !== "quick") - Number(weightOf(b.status) !== "quick")
+  || (a.status.kind === "needs-you" && b.status.kind === "needs-you" ? Number(isDeep(a.status)) - Number(isDeep(b.status)) : 0)
   || a.status.since - b.status.since;
 
+/** U7189: the entries of `attentionList`, most urgent first: Kind `error` before `needs-you`, Quick before Deep within `needs-you`, then the oldest Status. */
 export const attentionOrder = (nodes: readonly RailNode[], terminals: readonly TerminalInfo[], dismissed: Dismissed = none): AttentionEntry[] =>
-  attentionList(nodes, terminals, dismissed).sort(byUrgency);
+  attentionList(nodes, terminals, dismissed).sort(byAttention);
 
 export type QueueSource = { path: string; name: string; nodes: readonly RailNode[]; dismissed: Dismissed };
 
@@ -55,8 +54,8 @@ export type QueueItem = { path: string; project: string; node: DoorNode; status:
 
 export const queueOrder = (sources: readonly QueueSource[]): QueueItem[] =>
   sources
-    .flatMap(({ path, name, nodes, dismissed }) => attentionList(nodes, [], dismissed).flatMap((entry): QueueItem[] => entry.kind === "agent" ? [{ path, project: name, node: entry.node, status: entry.status, weight: weightOf(entry.status) }] : []))
-    .sort(byUrgency);
+    .flatMap(({ path, name, nodes, dismissed }) => attentionList(nodes, [], dismissed).flatMap((entry): QueueItem[] => entry.kind === "agent" ? [{ path, project: name, node: entry.node, status: entry.status, weight: isDeep(entry.status) ? "deep" : "quick" }] : []))
+    .sort(byAttention);
 
 export const nextInQueue = (queue: readonly QueueItem[], selected: { path: string | null; id: string | null }): QueueItem | null => {
   const at = queue.findIndex((item) => item.path === selected.path && item.node.id === selected.id);

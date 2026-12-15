@@ -1,19 +1,36 @@
 import type { BoardItem } from "@contracts/board/BoardItem";
+import type { LibraryItems } from "@contracts/board/LibraryItems";
 import { appDark, followAppAppearance } from "../settings/preferences";
-import { actorColours, itemToSkeleton } from "./excalidraw";
-import type { BoardElement, ElementSkeleton } from "./excalidraw";
+import { actorColours, itemToElement, versionOf } from "./excalidraw";
+import type { BoardElement, ShownElement } from "./excalidraw";
 
 type ExcalidrawHandle = {
   updateScene(scene: { elements?: readonly BoardElement[] }): void;
 };
 
+export type CanvasGesture = {
+  newElement?: unknown;
+  multiElement?: unknown;
+  editingTextElement?: unknown;
+  resizingElement?: unknown;
+  selectedElementsAreBeingDragged?: boolean;
+  isResizing?: boolean;
+  isRotating?: boolean;
+};
+
+export type BoardLibrary = {
+  load(): Promise<LibraryItems>;
+  save(data: LibraryItems): Promise<void>;
+};
+
 export type BoardCanvasProps = {
   initialData: { elements: BoardElement[]; scrollToContent: boolean };
   theme: "light" | "dark";
-  UIOptions: { canvasActions: Record<string, boolean> };
-  onChange(elements: readonly BoardElement[]): void;
+  UIOptions: { canvasActions: Record<string, boolean>; tools: { image: boolean } };
+  onChange(elements: readonly BoardElement[], appState?: CanvasGesture): void;
   onPointerUpdate?(payload: { button: "down" | "up" }): void;
   excalidrawAPI(api: ExcalidrawHandle): void;
+  library: BoardLibrary;
 };
 
 type MountedRoot = {
@@ -23,29 +40,44 @@ type MountedRoot = {
 
 type BoardCanvasApi = {
   mount(host: HTMLElement): MountedRoot;
-  convertToExcalidrawElements(skeletons: ElementSkeleton[], options: { regenerateIds: false }): BoardElement[];
+  restoreElements(elements: readonly ShownElement[]): BoardElement[];
 };
 
 const bundledCanvas = async (): Promise<BoardCanvasApi> => {
-  const [{ createElement }, { createRoot }, module] = await Promise.all([
+  const [{ createElement, useState }, { createRoot }, module] = await Promise.all([
     import("react"),
     import("react-dom/client"),
     import("@excalidraw/excalidraw"),
     import("@excalidraw/excalidraw/index.css"),
   ]);
 
+  const Canvas = ({ library, ...props }: BoardCanvasProps) => {
+    const [api, setApi] = useState<ExcalidrawHandle | null>(null);
+
+    // SAFETY: the handle is Excalidraw's own imperative API, and LibraryItems is its persisted library form.
+    module.useHandleLibrary({ excalidrawAPI: api as never, adapter: library as never });
+
+    // SAFETY: BoardCanvasProps is a strict subset of Excalidraw's props and callback signatures.
+    return createElement(module.Excalidraw, {
+      ...props,
+      excalidrawAPI: (handle: ExcalidrawHandle) => {
+        setApi(handle);
+        props.excalidrawAPI(handle);
+      },
+    } as never);
+  };
+
   return {
     mount: host => {
       const root = createRoot(host);
 
       return {
-        // SAFETY: BoardCanvasProps is a strict subset of Excalidraw's props and callback signatures.
-        render: props => root.render(createElement(module.Excalidraw, props as never)),
+        render: props => root.render(createElement(Canvas, props)),
         unmount: () => root.unmount(),
       };
     },
-    // SAFETY: ElementSkeleton matches Excalidraw's skeleton input and returns BoardElement records with ids and versions.
-    convertToExcalidrawElements: (skeletons, options) => module.convertToExcalidrawElements(skeletons as never, options) as never,
+    // SAFETY: Excalidraw's restore takes any stored element JSON and returns full elements, each with an id and a version.
+    restoreElements: elements => module.restoreElements(elements as never, null) as never,
   };
 };
 
@@ -60,7 +92,7 @@ export const resetBoardCanvas = () => {
 };
 
 export type SurfaceMount = {
-  sync(items: readonly BoardItem[]): void;
+  sync(): void;
   dispose(): void;
 };
 
@@ -68,9 +100,11 @@ export type SurfaceOptions = {
   host: HTMLElement;
   user: string;
   agentIds(): readonly string[];
-  onElements(elements: readonly BoardElement[]): void;
+  items(): readonly BoardItem[];
+  onElements(changed: readonly BoardElement[]): void;
   onGesture(active: boolean): void;
   onError(): void;
+  library: BoardLibrary;
 };
 
 const UI_OPTIONS = {
@@ -81,7 +115,19 @@ const UI_OPTIONS = {
     toggleTheme: false,
     saveAsImage: true,
   },
+  tools: { image: false },
 };
+
+const drawing = (state: CanvasGesture | undefined): boolean =>
+  state !== undefined && (
+    Boolean(state.newElement)
+    || Boolean(state.multiElement)
+    || Boolean(state.editingTextElement)
+    || Boolean(state.resizingElement)
+    || Boolean(state.selectedElementsAreBeingDragged)
+    || Boolean(state.isResizing)
+    || Boolean(state.isRotating)
+  );
 
 export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
   let disposed = false;
@@ -89,45 +135,62 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
   let stopAppearance: (() => void) | undefined;
   let apiHandle: ExcalidrawHandle | undefined;
   let canvasApi: BoardCanvasApi | undefined;
-  let latestItems: readonly BoardItem[] = [];
-  let suppress = false;
   let pointerDown = false;
-  let currentElements: readonly BoardElement[] = [];
+  let gesture = false;
+  let stale = false;
+  let current: readonly BoardElement[] = [];
+  let synced = new Map<string, string>();
 
-  const toElements = (api: BoardCanvasApi, items: readonly BoardItem[]): BoardElement[] => {
+  const busy = () => pointerDown || gesture;
+
+  const unsent = () => current.filter(element => synced.get(element.id) !== versionOf(element));
+
+  const toElements = (api: BoardCanvasApi): BoardElement[] => {
     const colours = actorColours(options.host.ownerDocument.documentElement, options.agentIds());
-    const skeletons = items.map(item => itemToSkeleton(item, options.user, colours.get(item.owner?.id ?? options.user) ?? "#fc6a3e"));
 
-    return api.convertToExcalidrawElements(skeletons, { regenerateIds: false });
+    return api.restoreElements(options.items().map(item => itemToElement(item, colours.get(item.owner?.id ?? options.user) ?? "#fc6a3e")));
   };
 
-  const pushScene = (items: readonly BoardItem[]) => {
-    latestItems = items;
+  const show = (elements: BoardElement[]) => {
+    current = elements;
+    synced = new Map(elements.map(element => [element.id, versionOf(element)]));
+    stale = false;
+  };
 
-    if (!apiHandle || !canvasApi || pointerDown) return;
+  const pushScene = () => {
+    if (!apiHandle || !canvasApi || busy() || unsent().length > 0) {
+      stale = true;
 
-    const next = toElements(canvasApi, items);
+      return;
+    }
 
-    suppress = true;
-    currentElements = next;
+    const next = toElements(canvasApi);
+
+    show(next);
     apiHandle.updateScene({ elements: next });
-    suppress = false;
   };
 
-  const renderCanvas = (api: BoardCanvasApi) => {
+  const flush = () => {
+    const changed = unsent();
+
+    for (const element of changed) synced.set(element.id, versionOf(element));
+
+    if (changed.length > 0) options.onElements(changed);
+
+    if (stale) pushScene();
+  };
+
+  const renderCanvas = (initial: BoardElement[]) => {
     if (!root || disposed) return;
 
-    const initial = toElements(api, latestItems);
-
-    currentElements = initial;
     root.render({
       initialData: { elements: initial, scrollToContent: false },
       theme: appDark() ? "dark" : "light",
       UIOptions: UI_OPTIONS,
+      library: options.library,
       excalidrawAPI: handle => {
         apiHandle = handle;
-
-        if (latestItems.length > 0) pushScene(latestItems);
+        pushScene();
       },
       onPointerUpdate: payload => {
         const active = payload.button === "down";
@@ -137,13 +200,13 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
         pointerDown = active;
         options.onGesture(active);
 
-        if (!active && apiHandle) pushScene(latestItems);
+        if (!busy()) flush();
       },
-      onChange: elements => {
-        if (suppress) return;
+      onChange: (elements, appState) => {
+        current = elements;
+        gesture = drawing(appState);
 
-        currentElements = elements;
-        options.onElements(elements);
+        if (!busy()) flush();
       },
     });
   };
@@ -154,13 +217,13 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
 
       canvasApi = api;
       root = api.mount(options.host);
-      renderCanvas(api);
+
+      const initial = toElements(api);
+
+      show(initial);
+      renderCanvas(initial);
       stopAppearance = followAppAppearance(() => {
-        if (canvasApi && !disposed) {
-          suppress = true;
-          renderCanvas(canvasApi);
-          suppress = false;
-        }
+        if (!disposed) renderCanvas(initial);
       });
     })
     .catch(() => {
@@ -168,14 +231,11 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
     });
 
   return {
-    sync: items => {
-      pushScene(items);
-    },
+    sync: pushScene,
     dispose: () => {
       disposed = true;
       stopAppearance?.();
       root?.unmount();
-      void currentElements;
     },
   };
 };

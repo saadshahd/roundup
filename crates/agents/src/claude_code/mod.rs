@@ -11,6 +11,7 @@ mod holders;
 pub use holders::Holder;
 mod hook;
 pub(crate) use hook::see;
+mod decide;
 mod guess;
 pub mod inbox;
 mod launch;
@@ -28,6 +29,7 @@ mod rewind;
 pub mod start_settings;
 pub mod submit;
 pub mod toolcall;
+pub use decide::{DecideSlot, Decider, Point, Provider, Toggles};
 pub use guess::Call as GuessCall;
 pub use links::Call as LinksCall;
 pub use note::{Call as NoteCall, Parts as NoteParts};
@@ -38,6 +40,8 @@ mod skills;
 pub(crate) mod starting;
 mod status_label;
 mod stop;
+#[cfg(test)]
+mod test_access;
 mod vendor_list;
 mod waiting;
 
@@ -187,6 +191,7 @@ pub struct ClaudeCode {
     /// B56: the spawn carries a first prompt no Signal has opened yet, so the session start's
     /// `idle` is no finish.
     awaiting_prompt: bool,
+    pre_question: bool,
     source: waiting::Source,
 }
 
@@ -223,6 +228,7 @@ impl ClaudeCode {
             commands_asked: false,
             waiting: None,
             awaiting_prompt: false,
+            pre_question: false,
             source: waiting::Source::default(),
         }
     }
@@ -797,9 +803,12 @@ impl ClaudeCode {
                 self.observe_processes(root, table.as_deref())
             }
             Observation::Signal(payload) => {
+                let answered = self.end_pre_question();
                 self.active_at = (self.clock)();
                 let ended = self.clear_stall();
-                self.signal(&payload, &mut completion_changed).or(ended)
+                self.signal(&payload, &mut completion_changed)
+                    .or(ended)
+                    .or(answered)
             }
             Observation::Title(title) => {
                 self.active_at = (self.clock)();
@@ -819,6 +828,7 @@ impl ClaudeCode {
                 self.settle(Kind::Idle, "idle".into())
             }
             Observation::Silent => None,
+            Observation::Screen(lines) => self.read_start_screen(&lines),
             Observation::Interrupted => {
                 self.waiting = None;
                 self.delivered = false;
@@ -856,29 +866,6 @@ impl ClaudeCode {
             }
         };
         (status, completion_changed)
-    }
-}
-
-#[cfg(test)]
-impl ClaudeCode {
-    pub(crate) fn status(&self) -> Option<&Status> {
-        self.status.as_ref()
-    }
-
-    pub(crate) fn compactions(&self) -> u64 {
-        self.compactions
-    }
-
-    pub(crate) fn stalled(&self, limit_ms: i64) -> bool {
-        self.quiet_since()
-            .is_some_and(|at| (self.clock)() - at >= limit_ms)
-    }
-
-    pub(crate) fn observe_completion(
-        &mut self,
-        observation: Observation,
-    ) -> (Option<Status>, bool) {
-        self.fold(observation)
     }
 }
 

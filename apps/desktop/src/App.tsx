@@ -42,6 +42,8 @@ import { DrawerHost } from "./drawer/DrawerHost";
 import { PadCentre } from "./pads/PadCentre";
 import { BoardCentre } from "./boards/BoardCentre";
 import { InboxKey } from "./inbox/Inbox";
+import { AskQueue } from "./inbox/AskQueue";
+import { askProjects } from "./inbox/waitingAsks";
 import { WindowBar } from "./header/WindowBar";
 import { NextQueue } from "./header/NextQueue";
 import { Strip } from "./header/Strip";
@@ -503,7 +505,7 @@ export const App = (props: {
               alerts={projectAlerts}
               onChoose={() => void projects.choose()} onDay={(path, call) => void dayCall(connectionOf(path), call)}
               app={props.app}
-            /></Show>
+            /></Show><AskQueue projects={askProjects(connectedEntries(connections()), projects.tabs())} now={Date.now} onOpen={entry => { if (entry.id !== null) railOf(entry.path)?.select(entry.id, "open"); projects.select(entry.path); }} />
           </WindowBar>
         }
         railToggle={railToggle()}

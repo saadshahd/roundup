@@ -3,7 +3,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { BoardItem } from "@contracts/board/BoardItem";
 
 import { copy } from "./copy";
-import { elementToItem, itemToSkeleton } from "./excalidraw";
+import type { BoardElement } from "./excalidraw";
 import { AGENT_ACTOR, AGENT_ID, AGENT_NAME, HOME, USER_ACTOR, boardFixture, centre, emitChanged, fakeBoard, opsOf, pressEsc, readsOf, sessionOf, status, uninstallFakeExcalidraw, waitForOpen, type BoardFixture } from "./boardsFixture";
 
 afterEach(() => {
@@ -12,14 +12,23 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const rect = (id: string, x: number, y: number, over: Partial<BoardItem> = {}): BoardItem => ({
+const rectElement = (id: string, x: number, y: number, over: Partial<BoardElement> = {}): BoardElement => ({
   id,
-  kind: "rect",
-  owner: USER_ACTOR,
+  type: "rectangle",
+  version: 1,
+  versionNonce: 11,
   x,
   y,
-  geometry: { w: 80, h: 50 },
-  text: null,
+  width: 80,
+  height: 50,
+  strokeColor: "#1e1e1e",
+  ...over,
+});
+
+const rect = (id: string, x: number, y: number, over: Partial<BoardItem> = {}): BoardItem => ({
+  id,
+  owner: USER_ACTOR,
+  element: rectElement(id, x, y),
   ...over,
 });
 
@@ -63,18 +72,18 @@ it("sb1_the_board_persists_between_pulls", async () => {
   expect(readsOf(fixture.app).length).toBeGreaterThanOrEqual(2);
 });
 
-it("sb2_excalidraw_changes_send_add_move_and_delete_ops", async () => {
+it("sb2_excalidraw_changes_send_add_update_and_delete_ops", async () => {
   const fixture = await openWith();
   await waitFor(() => expect(readsOf(fixture.app).length).toBeGreaterThanOrEqual(1));
 
-  fixture.excalidraw.emitChange([{ id: "r1", type: "rectangle", version: 1, x: 100, y: 100, width: 80, height: 50 }]);
+  fixture.excalidraw.emitChange([rectElement("r1", 100, 100)]);
   await waitFor(() => expect(opsOf(fixture, "add")).toHaveLength(1));
 
-  fixture.excalidraw.emitChange([{ id: "r1", type: "rectangle", version: 2, x: 140, y: 130, width: 80, height: 50 }]);
-  await waitFor(() => expect(opsOf(fixture, "move")).toHaveLength(1));
-  expect(opsOf(fixture, "move")[0]).toEqual({ op: "move", id: "r1", x: 140, y: 130 });
+  fixture.excalidraw.emitChange([rectElement("r1", 140, 130, { version: 2 })]);
+  await waitFor(() => expect(opsOf(fixture, "update")).toHaveLength(1));
+  expect(opsOf(fixture, "update")[0]).toEqual({ op: "update", id: "r1", element: rectElement("r1", 140, 130, { version: 2 }) });
 
-  fixture.excalidraw.emitChange([{ id: "r1", type: "rectangle", version: 3, isDeleted: true, x: 140, y: 130, width: 80, height: 50 }]);
+  fixture.excalidraw.emitChange([rectElement("r1", 140, 130, { version: 3, isDeleted: true })]);
   await waitFor(() => expect(opsOf(fixture, "delete")).toHaveLength(1));
   expect(opsOf(fixture, "delete")[0]).toEqual({ op: "delete", id: "r1" });
 });
@@ -83,11 +92,11 @@ it("sb3_locking_and_unlocking_sends_lock_ops_and_names_status", async () => {
   const fixture = await openWith([rect("mine", 100, 100)]);
   await waitFor(() => expect(fixture.excalidraw.elements()).toHaveLength(1));
 
-  fixture.excalidraw.emitChange([{ id: "mine", type: "rectangle", version: 2, x: 100, y: 100, width: 80, height: 50, locked: true }]);
+  fixture.excalidraw.emitChange([rectElement("mine", 100, 100, { version: 2, locked: true })]);
   await waitFor(() => expect(opsOf(fixture, "lock")).toHaveLength(1));
   expect(status()).toBe(copy.keptLocked(1));
 
-  fixture.excalidraw.emitChange([{ id: "mine", type: "rectangle", version: 3, x: 100, y: 100, width: 80, height: 50, locked: false }]);
+  fixture.excalidraw.emitChange([rectElement("mine", 100, 100, { version: 3, locked: false })]);
   await waitFor(() => expect(opsOf(fixture, "unlock")).toHaveLength(1));
   expect(status()).toBe(copy.releasedLock);
 });
@@ -99,10 +108,10 @@ it("sb3_touching_a_foreign_locked_item_refuses_and_resyncs", async () => {
 
   const updatesBefore = fixture.excalidraw.sceneUpdates;
 
-  fixture.excalidraw.emitChange([{ id: "theirs", type: "rectangle", version: 2, x: 360, y: 360, width: 80, height: 50, locked: true }]);
+  fixture.excalidraw.emitChange([rectElement("theirs", 360, 360, { version: 2, locked: true })]);
 
   await waitFor(() => expect(status()).toBe(copy.refusedLocked(AGENT_NAME)));
-  expect(opsOf(fixture, "move")).toHaveLength(0);
+  expect(fixture.board.edits).toHaveLength(0);
   expect(fixture.excalidraw.sceneUpdates).toBeGreaterThan(updatesBefore);
   expect(fixture.excalidraw.elements()[0]?.x).toBe(300);
 });
@@ -162,19 +171,151 @@ it("sb5_board_changed_refetches_and_updates_the_scene", async () => {
   expect(sessionOf(fixture.connected).items().some(item => item.id === "fresh")).toBe(true);
 });
 
-it("sb6_board_items_round_trip_through_excalidraw_elements", () => {
-  const strokeItem: BoardItem = { id: "k1", kind: "stroke", x: 10, y: 20, geometry: { points: [0, 0, 15, 25, 30, 10] }, text: null };
-  const arrowItem: BoardItem = { id: "k2", kind: "arrow", x: 50, y: 60, geometry: { from: [0, 0], to: [90, -20] }, text: null };
-  const textItem: BoardItem = { id: "k3", kind: "text", x: 80, y: 90, geometry: {}, text: "hello" };
+const stroke = (points: number, version: number): BoardElement => ({
+  id: "pen",
+  type: "freedraw",
+  version,
+  versionNonce: version * 7,
+  x: 20,
+  y: 30,
+  width: points * 3,
+  height: points * 2,
+  strokeColor: "#e03131",
+  strokeWidth: 2,
+  points: Array.from({ length: points }, (_, at) => [at * 3, at * 2]),
+  pressures: [],
+  simulatePressure: true,
+});
 
-  for (const original of [strokeItem, arrowItem, textItem]) {
-    const skeleton = itemToSkeleton(original, "you", "#fc6a3e");
-    const back = elementToItem({ ...skeleton, version: 1 });
+const drawn = (fixture: BoardFixture, id: string) => fixture.board.items.find(item => item.id === id)?.element;
 
-    expect(back.kind).toBe(original.kind);
-    expect(back.x).toBe(original.x);
-    expect(back.y).toBe(original.y);
-    expect(back.geometry).toEqual(original.geometry);
-    expect(back.text).toBe(original.text);
+const reopened = async (fixture: BoardFixture) => {
+  pressEsc();
+  await waitFor(() => expect(centre()).toBeNull());
+  fixture.open();
+  await waitForOpen();
+};
+
+it("sb8_a_pen_stroke_keeps_every_point", async () => {
+  const fixture = await openWith();
+  await waitFor(() => expect(readsOf(fixture.app)).toHaveLength(1));
+
+  fixture.excalidraw.emitPointer("down");
+  fixture.excalidraw.emitChange([stroke(1, 1)], { newElement: { id: "pen" } });
+  fixture.excalidraw.emitChange([stroke(24, 24)], { newElement: { id: "pen" } });
+  fixture.excalidraw.emitPointer("up");
+
+  expect(fixture.board.edits).toHaveLength(0);
+
+  fixture.excalidraw.emitChange([stroke(25, 25)], {});
+  await waitFor(() => expect(fixture.board.edits).toHaveLength(1));
+  expect(fixture.board.edits[0]?.ops).toEqual([{ op: "add", item: { id: "pen", element: stroke(25, 25) } }]);
+
+  await reopened(fixture);
+  await waitFor(() => expect(fixture.excalidraw.elements().find(el => el.id === "pen")).toMatchObject(stroke(25, 25)));
+});
+
+it("sb8_a_dragged_rect_keeps_its_size", async () => {
+  const fixture = await openWith();
+  await waitFor(() => expect(readsOf(fixture.app)).toHaveLength(1));
+
+  fixture.excalidraw.emitPointer("down");
+  fixture.excalidraw.emitChange([rectElement("box", 50, 60, { width: 1, height: 1 })], { newElement: { id: "box" } });
+  fixture.excalidraw.emitChange([rectElement("box", 50, 60, { version: 9, width: 240, height: 130 })], { newElement: { id: "box" } });
+  fixture.excalidraw.emitPointer("up");
+  fixture.excalidraw.emitChange([rectElement("box", 50, 60, { version: 10, width: 240, height: 130 })], {});
+
+  await waitFor(() => expect(opsOf(fixture, "add")).toHaveLength(1));
+  expect(drawn(fixture, "box")).toMatchObject({ width: 240, height: 130 });
+
+  await reopened(fixture);
+  await waitFor(() => expect(fixture.excalidraw.elements().find(el => el.id === "box")).toMatchObject({ width: 240, height: 130 }));
+});
+
+it("sb8_a_resize_after_add_persists", async () => {
+  const fixture = await openWith([rect("box", 50, 60)]);
+  await waitFor(() => expect(fixture.excalidraw.elements()).toHaveLength(1));
+
+  fixture.excalidraw.emitPointer("down");
+  fixture.excalidraw.emitChange([rectElement("box", 50, 60, { version: 2, width: 300, height: 90 })], { isResizing: true });
+  fixture.excalidraw.emitPointer("up");
+  fixture.excalidraw.emitChange([rectElement("box", 50, 60, { version: 3, width: 300, height: 90, strokeColor: "#2f9e44" })], {});
+
+  await waitFor(() => expect(opsOf(fixture, "update")).toHaveLength(1));
+  expect(drawn(fixture, "box")).toEqual(rectElement("box", 50, 60, { version: 3, width: 300, height: 90, strokeColor: "#2f9e44" }));
+});
+
+const TOOL_ELEMENTS = {
+  rectangle: rectElement("t-rect", 0, 0, { fillStyle: "hachure", backgroundColor: "#ffc9c9", strokeStyle: "dashed", roundness: { type: 3 } }),
+  diamond: { id: "t-diamond", type: "diamond", version: 3, x: 10, y: 10, width: 120, height: 70, strokeColor: "#1971c2", backgroundColor: "transparent" },
+  ellipse: { id: "t-ellipse", type: "ellipse", version: 4, x: 20, y: 20, width: 140, height: 60, strokeColor: "#2f9e44", strokeWidth: 4 },
+  arrow: { id: "t-arrow", type: "arrow", version: 5, x: 30, y: 30, width: 90, height: 40, points: [[0, 0], [40, 30], [90, 40]], strokeColor: "#9c36b5", startArrowhead: null, endArrowhead: "triangle" },
+  line: { id: "t-line", type: "line", version: 6, x: 40, y: 40, width: 80, height: 20, points: [[0, 0], [80, 20]], strokeColor: "#f08c00", strokeStyle: "dotted" },
+  freedraw: stroke(12, 12),
+  text: { id: "t-text", type: "text", version: 7, x: 50, y: 50, width: 60, height: 25, strokeColor: "#1e1e1e", text: "hello", originalText: "hello", fontSize: 28, fontFamily: 5, textAlign: "center" },
+  image: { id: "t-image", type: "image", version: 8, x: 60, y: 60, width: 100, height: 100, strokeColor: "transparent", fileId: "f1", status: "saved", scale: [1, 1] },
+  frame: { id: "t-frame", type: "frame", version: 9, x: 70, y: 70, width: 400, height: 300, strokeColor: "#bbb", name: "Plan" },
+  embeddable: { id: "t-embed", type: "embeddable", version: 10, x: 80, y: 80, width: 320, height: 180, strokeColor: "#1e1e1e", link: "https://example.com" },
+} satisfies Record<string, BoardElement>;
+
+it("sb8_each_toolbar_tool_round_trips_through_the_daemon", async () => {
+  const fixture = await openWith();
+  await waitFor(() => expect(readsOf(fixture.app)).toHaveLength(1));
+
+  const tools: Record<string, boolean> = fixture.excalidraw.props()?.UIOptions.tools ?? {};
+  const shown = Object.entries(TOOL_ELEMENTS).filter(([tool]) => tools[tool] !== false);
+
+  expect(shown.map(([tool]) => tool)).not.toContain("image");
+
+  for (const [, element] of shown) {
+    fixture.excalidraw.emitPointer("down");
+    fixture.excalidraw.emitChange([...fixture.excalidraw.elements(), element], { newElement: { id: element.id } });
+    fixture.excalidraw.emitPointer("up");
+    fixture.excalidraw.emitChange(fixture.excalidraw.elements(), {});
   }
+
+  await waitFor(() => expect(opsOf(fixture, "add")).toHaveLength(shown.length));
+  await reopened(fixture);
+
+  for (const [tool, element] of shown) {
+    await waitFor(() => expect(fixture.excalidraw.elements().find(el => el.id === element.id), tool).toEqual({ ...element, locked: false }));
+  }
+});
+
+it("sb8_a_resync_mid_gesture_keeps_the_gesture", async () => {
+  const fixture = await openWith();
+  await waitFor(() => expect(readsOf(fixture.app)).toHaveLength(1));
+
+  fixture.excalidraw.emitPointer("down");
+  fixture.excalidraw.emitChange([stroke(1, 1)], { newElement: { id: "pen" } });
+
+  fixture.board.items.push({ id: "theirs", owner: AGENT_ACTOR, element: rectElement("theirs", 400, 400) });
+  emitChanged(fixture.app);
+  await waitFor(() => expect(readsOf(fixture.app)).toHaveLength(2));
+
+  fixture.excalidraw.emitChange([stroke(30, 30)], { newElement: { id: "pen" } });
+  fixture.excalidraw.emitPointer("up");
+  expect(fixture.excalidraw.elements().find(el => el.id === "pen")).toMatchObject({ points: stroke(30, 30).points });
+
+  fixture.excalidraw.emitChange([stroke(31, 31)], {});
+
+  await waitFor(() => expect(fixture.excalidraw.elements().map(el => el.id).sort()).toEqual(["pen", "theirs"]));
+  expect(fixture.excalidraw.elements().find(el => el.id === "pen")).toMatchObject({ points: stroke(31, 31).points });
+  expect(opsOf(fixture, "delete")).toHaveLength(0);
+  expect(drawn(fixture, "theirs")).toEqual(rectElement("theirs", 400, 400));
+});
+
+it("sb9_a_library_item_survives_close_and_daemon_restart", async () => {
+  const fixture = await openWith();
+  const item = { id: "mine", status: "unpublished", created: 1, name: "Mine", elements: [rectElement("m1", 0, 0)] };
+
+  await fixture.excalidraw.props()?.library.save({ libraryItems: [item] });
+  expect(fixture.app.calls.filter(call => String(call.method) === "board.saveLibrary")).toHaveLength(1);
+
+  pressEsc();
+  await waitFor(() => expect(centre()).toBeNull());
+  fixture.open();
+  await waitForOpen();
+
+  expect(await fixture.excalidraw.props()?.library.load()).toEqual({ libraryItems: [item] });
 });

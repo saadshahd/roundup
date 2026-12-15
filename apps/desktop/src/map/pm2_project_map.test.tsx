@@ -233,3 +233,56 @@ it("pm2f_a_rail_pick_closes_the_map_and_the_next_opening_reads_again", async () 
   expect(railCallsTo(view.app, "project.map")).toHaveLength(2);
   expect(crumbs()).toEqual([view.connected().project.name]);
 });
+
+it("pm2g_the_entering_layer_mounts_with_its_start_transform", async () => {
+  await open(await mounted(PROJECT, false));
+  fireEvent.click(tile("crates"), { detail: 1 });
+
+  const entering = calls().map(call => call[0]).find(target => target instanceof HTMLElement && target.style.opacity === "0");
+
+  expect(entering instanceof HTMLElement ? Number(/scale\(([\d.e-]+)\)/.exec(entering.style.transform)?.[1]) : Number.NaN).toBeLessThanOrEqual(1);
+});
+
+it("pm2g_no_text_in_the_leaving_layer_takes_a_scale_above_one", async () => {
+  await open(await mounted(PROJECT, false));
+  const leaving = element(".map-level");
+
+  fireEvent.click(tile("crates"), { detail: 1 });
+  fireEvent.click(tile("agents/src"), { detail: 1 });
+  fireEvent.click(element(".map-stage"), { detail: 1 });
+
+  const scales = calls().filter(call => call[0] === leaving).flatMap(call => [call[1].transform].flat().map(value => Number(/scale\(([\d.]+)\)/.exec(String(value))?.[1])));
+
+  expect(scales.length).toBeGreaterThan(0);
+
+  for (const scale of scales) expect(scale).toBeLessThanOrEqual(1);
+});
+
+it("pm2g_reduced_motion_keeps_the_fade", async () => {
+  await open(await mounted(PROJECT, true));
+  fireEvent.click(tile("crates"), { detail: 1 });
+
+  for (const call of calls()) expect(Object.keys(call[1])).toEqual(["opacity"]);
+});
+
+it("pm2h_a_hovered_tile_shows_no_tooltip", async () => {
+  await open(await mounted());
+  fireEvent.pointerEnter(tile("crates"));
+  fireEvent.pointerMove(tile("crates"));
+  fireEvent.focus(tile("crates"));
+
+  expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
+it("pm2h_a_click_on_a_folder_opens_no_tooltip_during_or_after_the_zoom", async () => {
+  animations.settle = false;
+  await open(await mounted(PROJECT, false));
+  fireEvent.pointerEnter(tile("crates"));
+  fireEvent.click(tile("crates"), { detail: 1 });
+  expect(screen.queryByRole("tooltip")).toBeNull();
+
+  animations.settle = true;
+  fireEvent.click(tile("agents/src"), { detail: 1 });
+  await waitFor(() => expect(document.querySelectorAll(".map-level")).toHaveLength(1));
+  expect(screen.queryByRole("tooltip")).toBeNull();
+});

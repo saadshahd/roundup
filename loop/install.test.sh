@@ -23,7 +23,7 @@ new_world() {
   local url="https://github.com/o/r/releases/download/v1/roundup_aarch64.app.tar.gz" digest
   digest=$(sha "$w/bundle.tar.gz")
   [ -z "${BAD_DIGEST:-}" ] || digest=$(printf 0 | sha256sum | cut -d' ' -f1)
-  printf '{"version":"1","platforms":{"darwin-aarch64":{"url":"%s","signature":"x"}}}' "${BUNDLE_URL:-$url}" >"$w/latest.json"
+  printf '{"version":"1","platforms":{"darwin-aarch64":{"url":"%s","signature":"x","sha256":"%s"}}}' "${BUNDLE_URL:-$url}" "${FEED_SHA:-$digest}" >"$w/latest.json"
   printf '{"assets":[{"url":"https://api.github.com/repos/o/r/releases/assets/1","name":"roundup_aarch64.app.tar.gz","uploader":{"login":"x"},"digest":"sha256:%s"}]}' "$digest" >"$w/release.json"
   printf '{"version":"1","targets":{"macos-aarch64":{"url":"https://releases.example/core.tar.gz","sha256":"%s"}}}' "$(sha "$w/core.tar.gz")" >"$w/core.json"
   cat >"$w/bin/curl" <<'CURL'
@@ -65,6 +65,9 @@ install FAKE_ARCH=x86_64 && fail "is8906a_unsupported_host: succeeded"
 BAD_DIGEST=1 new_world
 install && fail "is8906b_digest_mismatch_installs_nothing: succeeded"
 [ ! -e "$w/apps" ] && [ ! -e "$w/home/.local" ] || fail "is8906b_digest_mismatch_installs_nothing"
+FEED_SHA=0000000000000000000000000000000000000000000000000000000000000000 new_world
+install && fail "is8906b_feed_sha_mismatch_installs_nothing: succeeded"
+[ ! -e "$w/apps" ] && [ ! -e "$w/home/.local" ] || fail "is8906b_feed_sha_mismatch_installs_nothing"
 BUNDLE_URL=http://github.com/o/r/releases/download/v1/roundup_aarch64.app.tar.gz new_world
 install && fail "is8906b_rejects_http_url: succeeded"
 [ ! -e "$w/apps" ] && [ "$(wc -l <"$w/err")" = 1 ] || fail "is8906b_rejects_http_url"
@@ -89,6 +92,7 @@ install || fail "is8906e first run"
 echo version-2 >"$w/srv/Roundup.app/Contents/Info.plist"
 tar -czf "$w/bundle.tar.gz" -C "$w/srv" Roundup.app
 sed -i.bak "s/sha256:[0-9a-f]*/sha256:$(sha "$w/bundle.tar.gz")/" "$w/release.json"
+sed -i.bak "s/\"sha256\":\"[0-9a-f]*\"/\"sha256\":\"$(sha "$w/bundle.tar.gz")\"/" "$w/latest.json"
 install || fail "is8906e second run: $(cat "$w/err")"
 [ "$(cat "$w/apps/Roundup.app/Contents/Info.plist")" = version-2 ] && [ "$(sha "$w/home/.roundup/db")" = "$before" ] ||
   fail "is8906e_rerun_keeps_data"

@@ -657,3 +657,83 @@ async fn pa10_the_note_names_the_cleared_pads_and_the_next_note_has_no_line_when
     assert!(!run.settled_body(1).await.contains("Cleared"));
     run.finish().await;
 }
+
+fn restore_key(body: &str, name: &str) -> String {
+    let after = body.split(&format!("{name} (")).nth(1).unwrap();
+    after.split(')').next().unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa16_the_settled_note_names_each_cleared_pad_with_its_restore_key() {
+    let run = Run::start().await;
+    run.pad("alpha").await;
+    run.pad("beta").await;
+    run.agent("one").await;
+    run.settle().await;
+    let body = run.settled_body(0).await;
+    let cleared = run.call("pad.cleared", Value::Null).await;
+    for pad in cleared[0]["pads"].as_array().unwrap() {
+        let name = pad["name"].as_str().unwrap();
+        assert_eq!(
+            restore_key(&body, name),
+            pad["operation"].as_str().unwrap(),
+            "{body}"
+        );
+    }
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa16_the_workstream_door_restores_a_pad_of_its_settle_clear() {
+    let run = Run::start().await;
+    run.pad("alpha").await;
+    run.agent("one").await;
+    run.settle().await;
+    let body = run.settled_body(0).await;
+    let project = run.call("pad.cleared", Value::Null).await[0]["project"].clone();
+    run.door_client
+        .request(
+            "pad.restore",
+            json!({"project": project, "operation": restore_key(&body, "alpha")}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(run.pad_names().await, ["alpha"]);
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa16_another_workstreams_door_is_refused_the_restore() {
+    let run = Run::start().await;
+    run.pad("alpha").await;
+    run.agent("one").await;
+    run.settle().await;
+    let body = run.settled_body(0).await;
+    let project = run.call("pad.cleared", Value::Null).await[0]["project"].clone();
+    let other = run
+        .call("rail.createWorkstream", json!({"name": "Other"}))
+        .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run.call("rail.startDoor", json!({"id": other})).await;
+    let other_client = Client::connect(&run.dir.path().join("rupd.sock"))
+        .await
+        .unwrap();
+    other_client
+        .request(
+            "daemon.identify",
+            json!({"actor": {"kind": "agent", "id": other, "parent": null}}),
+        )
+        .await
+        .unwrap();
+    let refused = other_client
+        .request(
+            "pad.restore",
+            json!({"project": project, "operation": restore_key(&body, "alpha")}),
+        )
+        .await;
+    assert!(refused.is_err());
+    assert!(run.pad_names().await.is_empty());
+    run.finish().await;
+}

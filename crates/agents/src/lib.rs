@@ -38,6 +38,7 @@ use tokio::sync::oneshot;
 use tokio::time::{Instant, sleep_until};
 
 mod agent;
+pub mod ask_holder;
 mod asks;
 mod auto;
 mod ci_agent;
@@ -162,6 +163,7 @@ pub enum Observation {
     /// Message `Delivered` to an idle prompt), so a Status `starting` or Message-started settles to
     /// `idle`.
     Silent,
+    Screen(Vec<String>),
     /// TS1: roundup wrote an Interrupt, so the next idle title ends the turn that has no Stop.
     Interrupted,
     Order(Option<String>),
@@ -274,6 +276,7 @@ struct Shared {
     rail: Mutex<rail::Rail>,
     /// HU14: what a Stop on a CI Agent does, bound by the Daemon.
     ci_stops: CiStopSlot,
+    decide: claude_code::DecideSlot,
     /// HU35: the `/` list each CI Agent's runner reported, by node id.
     ci_commands: Mutex<HashMap<String, Vec<contracts::agent::SessionCommand>>>,
     /// A node is marked `Starting`, and unmarked on failure, in the same Rail critical section
@@ -561,7 +564,7 @@ use door::{Scan, scan_interval_from_env};
 use ending::{Ending, RailPublication};
 pub use events::InboxObserver;
 use events::{channel_deadline_from_env, channel_in, interrupt_bound_from_env, watch};
-use rail_view::{agent_lock, valid_explicit_order, waiting_on};
+use rail_view::{agent_lock, valid_explicit_order};
 use registration::{hold, save_signal_conversation};
 use resume::{Abandoned, Resumption};
 use spawn::{Attach, Launch, Origin};
@@ -620,6 +623,18 @@ impl Agents {
     /// and tell the Rail when an answer moved.
     pub fn keep_card_reads(&self, reads: std::collections::BTreeMap<u32, bool>) {
         if self.shared.rail().keep_reads(reads) {
+            self.shared.bus.emit(
+                contracts::Actor::daemon(),
+                contracts::EventData::RailChanged,
+            );
+        }
+    }
+
+    pub fn keep_pr_needs(
+        &self,
+        needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
+    ) {
+        if self.shared.rail().keep_pr_needs(needs) {
             self.shared.bus.emit(
                 contracts::Actor::daemon(),
                 contracts::EventData::RailChanged,

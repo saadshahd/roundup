@@ -42,6 +42,7 @@ const doorStopReasons = new Map(Object.entries({
 export const copy = {
   opening: sharedCopy.opening,
   asksHand: "✋",
+  prNeed: { conflicts: "PR conflicts", behind: "PR behind", "check-failed": "PR checks failed" } as const,
   openAsks: (count: number) => `${count} open ${count === 1 ? "ask" : "asks"}`,
   blocked: sharedCopy.blocked,
   retrying: sharedCopy.retrying,

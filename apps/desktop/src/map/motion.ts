@@ -16,20 +16,26 @@ const into = (rect: Rect, stage: Size) => {
   return `translate(${rect.x + (rect.width - stage.width * scale) / 2}px, ${rect.y + (rect.height - stage.height * scale) / 2}px) scale(${scale})`;
 };
 
-/** The stage enlarged, by one factor on both axes, until `rect` covers it: where a level ends when it grows past the edges. */
-const past = (rect: Rect, stage: Size) => {
-  const scale = Math.max(stage.width / rect.width, stage.height / rect.height);
-
-  return `translate(${(stage.width - rect.width * scale) / 2 - rect.x * scale}px, ${(stage.height - rect.height * scale) / 2 - rect.y * scale}px) scale(${scale})`;
-};
-
 export const zoomHandles = (from: HTMLElement, to: HTMLElement, rect: Rect, direction: "in" | "out", stageSize: Size, ease: ReturnType<typeof easingOutCurve>, reduced: boolean): Handle[] => {
   if (reduced) return fadeHandles(from, to, true);
 
   const duration = durationMs("--duration-layout") / 1000;
-  const [leave, enter] = direction === "in" ? [past(rect, stageSize), into(rect, stageSize)] : [into(rect, stageSize), past(rect, stageSize)];
 
-  return [animate(from, { transform: [none, leave], opacity: [1, 0] }, { duration, ease }), animate(to, { transform: [enter, none], opacity: [0, 1] }, { duration, ease })];
+  if (direction === "in") {
+    const start = into(rect, stageSize);
+
+    to.style.transform = start;
+    to.style.opacity = "0";
+
+    return [
+      animate(from, { transform: [none, none], opacity: [1, 1, 0] }, { duration, ease, times: [0, 0.7, 1] }),
+      animate(to, { transform: [start, none], opacity: [0, 1] }, { duration, ease }),
+    ];
+  }
+
+  from.style.zIndex = "1";
+
+  return [animate(from, { transform: [none, into(rect, stageSize)], opacity: [1, 0] }, { duration, ease }), animate(to, { transform: [none, none], opacity: [1, 1] }, { duration, ease })];
 };
 
 export const fadeHandles = (from: HTMLElement, to: HTMLElement, reduced: boolean): Handle[] => {

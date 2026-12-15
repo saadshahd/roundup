@@ -4,6 +4,7 @@
 #![cfg_attr(test, allow(clippy::disallowed_methods, clippy::disallowed_types))]
 
 mod actions;
+mod ask_holds;
 mod attention;
 #[cfg(test)]
 mod attest_tests;
@@ -71,6 +72,7 @@ mod output;
 mod owner_told;
 mod phone;
 mod pr_checks;
+mod pr_watch;
 mod program_status;
 mod queue;
 mod rail_index;
@@ -189,6 +191,7 @@ pub struct Daemon {
     publications: Arc<deliverables::Publications>,
     /// LH19, LH20: what each Agent made for the user.
     made: Arc<made::Made>,
+    pr_watches: Arc<pr_watch::PrWatches>,
     /// An isolated observer pauses a guarded call before its effect; absent in production.
     prompt_effect_gate: Option<std::path::PathBuf>,
     /// NA6: the App that answers `action.list` and `action.run`.

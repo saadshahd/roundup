@@ -464,17 +464,61 @@ async fn m9949_a_gone_owner_still_closes_its_agent() {
 
 #[tokio::test]
 async fn m9949_a_report_over_the_old_socket_reaches_the_door() {
-    a_hook_over_the_first_socket_moves_the_rail(tempfile::tempdir().unwrap()).await;
+    a_hook_over_the_first_socket_moves_the_rail(
+        tempfile::tempdir().unwrap(),
+        PERMISSION,
+        OwnerRecord::KeepsSocket,
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn m9949_a_forked_restart_keeps_a_live_child_hook_moving_its_state() {
-    let data = tempfile::tempdir().unwrap();
-    std::fs::write(data.path().join("fork.json"), r#"{"name":"Dev"}"#).unwrap();
-    a_hook_over_the_first_socket_moves_the_rail(data).await;
+    a_hook_over_the_first_socket_moves_the_rail(forked(), PERMISSION, OwnerRecord::KeepsSocket)
+        .await;
 }
 
-async fn a_hook_over_the_first_socket_moves_the_rail(data: tempfile::TempDir) {
+#[tokio::test]
+async fn m9949_b_a_typed_prompt_over_an_unrecorded_socket_reaches_the_new_daemon() {
+    a_hook_over_the_first_socket_moves_the_rail(forked(), TYPED_PROMPT, OwnerRecord::NamesNoSocket)
+        .await;
+}
+
+#[derive(PartialEq)]
+enum OwnerRecord {
+    KeepsSocket,
+    NamesNoSocket,
+}
+
+struct Hook {
+    event: &'static str,
+    payload: &'static [u8],
+    moves_to: Kind,
+}
+
+const PERMISSION: Hook = Hook {
+    event: "PermissionRequest",
+    payload: br#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"}}"#,
+    moves_to: Kind::NeedsYou,
+};
+
+const TYPED_PROMPT: Hook = Hook {
+    event: "UserPromptSubmit",
+    payload: br#"{"hook_event_name":"UserPromptSubmit","prompt":"go on"}"#,
+    moves_to: Kind::Working,
+};
+
+fn forked() -> tempfile::TempDir {
+    let data = tempfile::tempdir().unwrap();
+    std::fs::write(data.path().join("fork.json"), r#"{"name":"Dev"}"#).unwrap();
+    data
+}
+
+async fn a_hook_over_the_first_socket_moves_the_rail(
+    data: tempfile::TempDir,
+    hook: Hook,
+    record: OwnerRecord,
+) {
     let logs = tempfile::tempdir().unwrap();
     let launches = logs.path().join("launches");
     let fake = [
@@ -495,6 +539,16 @@ async fn a_hook_over_the_first_socket_moves_the_rail(data: tempfile::TempDir) {
     let (settings, _) = daemon::launched_files(&launches).remove(0);
     let first = project.socket().to_owned();
     drop(c);
+    if record == OwnerRecord::NamesNoSocket {
+        project.crash();
+        let file = project
+            .data_dir()
+            .join("owners")
+            .join(format!("{}.json", agent.id));
+        let mut record: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        record["socket"] = Value::Null;
+        std::fs::write(&file, serde_json::to_vec(&record).unwrap()).unwrap();
+    }
     let sockets = [
         logs.path().join("second.sock"),
         logs.path().join("third.sock"),
@@ -502,10 +556,10 @@ async fn a_hook_over_the_first_socket_moves_the_rail(data: tempfile::TempDir) {
     restart_on_new_sockets(&mut project, &fake, &sockets);
 
     let mut events = project.subscribed().await;
-    let mut hook = tokio::process::Command::new("sh")
+    let mut command = tokio::process::Command::new("sh")
         .args([
             "-c",
-            settings["hooks"]["PermissionRequest"][0]["hooks"][0]["command"]
+            settings["hooks"][hook.event][0]["hooks"][0]["command"]
                 .as_str()
                 .unwrap(),
         ])
@@ -522,25 +576,24 @@ async fn a_hook_over_the_first_socket_moves_the_rail(data: tempfile::TempDir) {
         .kill_on_drop(true)
         .spawn()
         .unwrap();
-    hook.stdin
+    command
+        .stdin
         .take()
         .unwrap()
-        .write_all(
-            br#"{"hook_event_name":"PermissionRequest","tool_name":"Bash","tool_input":{"command":"ls"}}"#,
-        )
+        .write_all(hook.payload)
         .await
         .unwrap();
     assert!(
-        tokio::time::timeout(Duration::from_secs(30), hook.wait())
+        tokio::time::timeout(Duration::from_secs(30), command.wait())
             .await
             .unwrap()
             .unwrap()
             .success()
     );
     project
-        .next_named("the hook's needs-you", &mut events, |data| match data {
+        .next_named("the hook's Status", &mut events, |data| match data {
             EventData::AgentStatus(status)
-                if status.id == agent.id && status.status.kind == Kind::NeedsYou =>
+                if status.id == agent.id && status.status.kind == hook.moves_to =>
             {
                 Some(())
             }

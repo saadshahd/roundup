@@ -492,6 +492,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code term | User label | Avoid |
 |---|---|---|
 | Card ask (`CardAsk`, `card_asks`: one of the user's asks that an Agent's moo card lists, with where it is and its proof; apart from an Ask) | same | — |
+| PR watch (`pr_watch`, `PrWatch`: the Project's record of an open PR, its owner Agent and the last state noted) | none | — |
+| PR need (`RailNode.pr_need`, `PrNeed`: the Rail row's word for a PR that needs its owner) | PR conflicts, PR behind, PR checks failed | — |
 | Ask (`ask::Ask`, `Asks`, `SendParams`, `PickParams`) | same | — |
 | Ask submission (`AskSubmission`, `submission`) | same | — |
 | Ask outcome (`AskOutcome`) | same | — |
@@ -501,6 +503,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Placement request (`placement::Request`, `EarlierAsk`) | same | — |
 | Placed part (`PlacedPart`, `PlaceParams`, `ProjectTree`, `ask.place`) | same | — |
 | Placement call (`PlacementCall`, `Agents::placement_call`) | same | — |
+| Decider (`Decider`, `Point`, `Toggles`, `Provider`: the one seam every typed model call asks; the stop judge, Placement and the start screen are its decision points, each off by default with a shadow mode that writes `decide.log`) | same | — |
+| Decide frame (`decide`, `decided`, `Question`, `Answer`, `Capability::Decide`: ED1, ED4; rupd writes typed Choice, Score and yes/no questions to an Extension granted `decide`, which answers each with its probabilities and a `confidence`) | same | — |
 | Ask guess (`ask::guess`, `ask::Guess`, `ask.guess`, `GuessCall`, `Agents::guess_call`) | same | — |
 | Deliverable | Made | — |
 | Completion (`Completion`, `AgentCompleted`, `agent.completed`, `Agents::turn_identity`) | same | — |
@@ -584,9 +588,11 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Code term | User label | Avoid |
 |---|---|---|
 | Board (`boards::Boards`, `board.read`, `board.edit`, `board.presence`, `board.changed`, `board::Board`, `EditParams.expectedRevision`: one shared canvas per Workstream, keyed by `home`, the Rail id of the owning Workstream; a Board's Revision starts at 1 and rises with each edit that changed it) | same | whiteboard |
-| Board item (`contracts::board::BoardItem`, `BoardItemKind`: `stroke`, `rect`, `arrow`, `text` or `dot`, with its `x` and `y`, the App's own `geometry` of measures, flags, labels and point lists, its `text` and the `owner` the Daemon stamped) | item | — |
+| Board item (`contracts::board::BoardItem`: its Excalidraw `element` as JSON, which the Daemon stores unchanged and never reads, and the `owner` the Daemon stamped; the `update` op replaces the element) | item | — |
 | Kept lock (`BoardItem.locked_by`, `locked_at`, the `lock` and `unlock` ops: the lock the holder keeps on an item; another Actor's move, delete or lock is FORBIDDEN) | Kept lock | — |
 | Working hold (`board.presence` `holding`: a Board item an Actor's live gesture holds, said in presence only) | holding | — |
 | Presence (`boards::PresenceEntry`, `boards::presence_of`, `boards::PRESENCE_TTL_MS`: an Actor's 30-second heartbeat for one Board, which shapes it holds and what it is doing, kept in memory and never stored) | same | heartbeat |
+| Board library (`board.library`, `board.readLibrary`, `board.saveLibrary`, `board::Library`, `board::LibraryItems`, `LibraryParams`: the user's one set of shapes, the same on every Board of every Project, kept by the Daemon as Excalidraw's `.excalidrawlib` file beside the Projects; until the first save it is the sets the App bundles under `apps/desktop/src/boards/library/`) | library | — |
+| Library item (`board::LibraryItem`, the `place` op: a group of Excalidraw elements with an `id`, an optional `name` and the size of its bounds; `place` adds its elements as Board items the caller owns; the App's `CanvasOp` is every op but `place`, which only an Agent sends) | same | — |
 
 **Attested connection.** A connection to the Daemon that sent `app.attest` with the secret the Daemon wrote at its start, which only the App that started it holds (`scenarios/extension-panels.md`, EP1). A method behind `Gate::Attested` is `FORBIDDEN` on any other connection.

@@ -132,6 +132,11 @@ fn specs(door: bool) -> Vec<Spec> {
                 }
                 fields.sort_by_key(|field| !field.positional);
             }
+            if offer.method == "board.library" {
+                for field in &mut fields {
+                    field.positional = field.name == "home";
+                }
+            }
             if offer.method == "project.start" {
                 for field in &mut fields {
                     field.positional = field.name == "path";
@@ -231,9 +236,7 @@ fn arg_for(field: &Field) -> Arg {
 
 fn verb_command(spec: &Spec) -> Command {
     let mut description = spec.description.clone();
-    if spec.is_door_only() {
-        description.push_str(" Only a Door has this command.");
-    }
+    help::describe(spec, &mut description);
     let mut command = Command::new(spec.leaf().to_owned())
         .about(first_sentence(&spec.description).to_owned())
         .long_about(description)
@@ -587,6 +590,7 @@ fn fail(spec: &Spec, failure: &Failure) -> ExitCode {
                 match err.code {
                     rpc::code::FORBIDDEN => "this Agent may not act on that node".to_owned(),
                     rpc::code::EVENTS_EXPIRED => return ExitCode::from(FAILED),
+                    _ if let Some(next) = help::next_step(spec, &err.message) => next,
                     rpc::code::NOT_FOUND => format!("list them with `rup {} list`", spec.noun),
                     rpc::code::METHOD_NOT_FOUND if spec.offered.method == "api.describe" => {
                         "list them with \"rup api list\"".to_owned()

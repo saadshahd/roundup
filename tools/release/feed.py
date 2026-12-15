@@ -15,9 +15,9 @@ def gh(*args, check=True):
     return subprocess.run(["gh", *args], check=check, text=True, capture_output=True).stdout
 
 
-def feed(version, url, signature, platform=PLATFORM, pub_date=None):
+def feed(version, url, signature, bundle, platform=PLATFORM, pub_date=None):
     pub_date = pub_date or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {"version": version, "pub_date": pub_date, "platforms": {platform: {"url": url, "signature": signature}}}
+    return {"version": version, "pub_date": pub_date, "platforms": {platform: {"url": url, "signature": signature, "sha256": sha256(bundle)}}}
 
 
 def asset_url(repo, tag, name):
@@ -37,7 +37,7 @@ def sha256(path):
 
 
 def write_feed(path, version, repo, tag, bundle, sig):
-    text = json.dumps(feed(version, asset_url(repo, tag, bundle.name), sig.read_text().strip()), indent=2)
+    text = json.dumps(feed(version, asset_url(repo, tag, bundle.name), sig.read_text().strip(), bundle), indent=2)
     pathlib.Path(path).write_text(text + "\n")
 
 

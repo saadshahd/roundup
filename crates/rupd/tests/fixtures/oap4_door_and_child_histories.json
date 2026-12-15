@@ -1,0 +1,5 @@
+{
+  "relayed_then_answered": ["ask c>door", "door stopped", "door running", "note door>c", "ask c>door", "note door>c"],
+  "stopped_before_ask": ["door stopped", "ask c>door", "door running", "note door>c"],
+  "asked_twice": ["ask c>door", "ask c>door", "door stopped", "door running", "note door>c"]
+}

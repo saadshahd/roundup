@@ -1,0 +1,1042 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "actions": {
+          "type": "array",
+          "items": true,
+          "default": []
+        },
+        "t": {
+          "type": "string",
+          "const": "registered"
+        }
+      },
+      "required": [
+        "t"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "path": {
+          "type": "string"
+        },
+        "params": {
+          "default": null
+        },
+        "t": {
+          "type": "string",
+          "const": "call"
+        }
+      },
+      "required": [
+        "t",
+        "id",
+        "path"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "answer": {
+          "default": null
+        },
+        "failure": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "t": {
+          "type": "string",
+          "const": "result"
+        }
+      },
+      "required": [
+        "t",
+        "id"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "cause": {
+          "type": "string",
+          "default": ""
+        },
+        "t": {
+          "type": "string",
+          "const": "failed"
+        }
+      },
+      "required": [
+        "t"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "panel": {
+          "$ref": "#/$defs/Panel"
+        },
+        "t": {
+          "type": "string",
+          "const": "show"
+        }
+      },
+      "required": [
+        "t",
+        "ask",
+        "panel"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "note": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "t": {
+          "type": "string",
+          "const": "health"
+        }
+      },
+      "required": [
+        "t",
+        "note"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "answers": {
+          "type": "array",
+          "items": true,
+          "default": []
+        },
+        "failure": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "t": {
+          "type": "string",
+          "const": "decided"
+        }
+      },
+      "required": [
+        "t",
+        "id"
+      ]
+    }
+  ],
+  "$defs": {
+    "Panel": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "type": "string"
+        },
+        "elements": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Element"
+          }
+        }
+      },
+      "required": [
+        "root",
+        "elements"
+      ]
+    },
+    "Element": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "kind": {
+              "type": "string",
+              "const": "stack"
+            }
+          },
+          "required": [
+            "kind"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "tone": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Shade"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "heading"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "kind": {
+              "type": "string",
+              "const": "text"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "since": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "chip": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "kind": {
+              "type": "string",
+              "const": "row"
+            }
+          },
+          "required": [
+            "kind",
+            "title"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "tone": {
+              "$ref": "#/$defs/Tone"
+            },
+            "kind": {
+              "type": "string",
+              "const": "chip"
+            }
+          },
+          "required": [
+            "kind",
+            "text",
+            "tone"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "action": {
+              "$ref": "#/$defs/PanelAction"
+            },
+            "icon": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Icon"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "button"
+            }
+          },
+          "required": [
+            "kind",
+            "label",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "kind": {
+              "type": "string",
+              "const": "input"
+            }
+          },
+          "required": [
+            "kind",
+            "label",
+            "name"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "icon": {
+              "$ref": "#/$defs/Icon"
+            },
+            "title": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "default": []
+            },
+            "selected": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "chip": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tone": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Tone"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "wait-row"
+            }
+          },
+          "required": [
+            "kind",
+            "icon",
+            "title"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "parts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/SentencePart"
+              },
+              "maxItems": 200
+            },
+            "kind": {
+              "type": "string",
+              "const": "sentence"
+            }
+          },
+          "required": [
+            "kind",
+            "parts"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "steps": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 12
+            },
+            "at": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "passed": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "format": "uint32",
+                "minimum": 0
+              },
+              "default": []
+            },
+            "actions": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/PanelAction"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "tone": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Shade"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "kind": {
+              "type": "string",
+              "const": "step-track"
+            }
+          },
+          "required": [
+            "kind",
+            "steps",
+            "at",
+            "label"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "states": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChartState"
+              },
+              "maxItems": 40
+            },
+            "arrows": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ChartArrow"
+              },
+              "maxItems": 160
+            },
+            "current": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tone": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ChartTone"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "statechart"
+            }
+          },
+          "required": [
+            "kind",
+            "states",
+            "arrows"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "question": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "kind": {
+              "type": "string",
+              "const": "decision-head"
+            }
+          },
+          "required": [
+            "kind",
+            "question"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "icon": {
+              "$ref": "#/$defs/Icon"
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "glyph": {
+              "$ref": "#/$defs/Glyph"
+            },
+            "value": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "mono": {
+              "type": "boolean",
+              "default": false
+            },
+            "note": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "tone": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Shade"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "type": "string",
+              "const": "fact-row"
+            }
+          },
+          "required": [
+            "kind",
+            "icon",
+            "label",
+            "glyph",
+            "value"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "tone": {
+              "$ref": "#/$defs/Shade"
+            },
+            "kind": {
+              "type": "string",
+              "const": "value-chip"
+            }
+          },
+          "required": [
+            "kind",
+            "text",
+            "tone"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "title": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "pick": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "run": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Settling"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "beat": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 200
+            },
+            "kind": {
+              "type": "string",
+              "const": "choice-row"
+            }
+          },
+          "required": [
+            "kind",
+            "title"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "first": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "hidden": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "full": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "kind": {
+              "type": "string",
+              "const": "error-excerpt"
+            }
+          },
+          "required": [
+            "kind",
+            "first",
+            "hidden",
+            "full"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "default": {
+              "type": "string"
+            },
+            "children": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "action-bar"
+            }
+          },
+          "required": [
+            "kind",
+            "default",
+            "children"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "summary": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "outcomes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Glyph"
+              },
+              "maxItems": 40
+            },
+            "recent": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 3
+            },
+            "earlier": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "kind": {
+              "type": "string",
+              "const": "history-fold"
+            }
+          },
+          "required": [
+            "kind",
+            "summary",
+            "outcomes",
+            "recent",
+            "earlier"
+          ]
+        }
+      ]
+    },
+    "Shade": {
+      "type": "string",
+      "enum": [
+        "text",
+        "amber",
+        "red"
+      ]
+    },
+    "Tone": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "neutral",
+            "waiting",
+            "fault"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "pass"
+        },
+        {
+          "type": "string",
+          "const": "quiet"
+        }
+      ]
+    },
+    "PanelAction": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "args": {
+          "default": null
+        },
+        "ask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AskAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AnswerAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpenAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "AskAction": {
+      "type": "object",
+      "properties": {
+        "item": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "item"
+      ]
+    },
+    "AnswerAction": {
+      "type": "object",
+      "properties": {
+        "todo": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "choice": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "todo",
+        "choice"
+      ]
+    },
+    "OpenAction": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string",
+          "maxLength": 200
+        }
+      },
+      "required": [
+        "agent"
+      ]
+    },
+    "Icon": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "scan-eye",
+            "list-checks",
+            "file-diff",
+            "message-square-text",
+            "scale",
+            "square-terminal",
+            "file",
+            "triangle-alert",
+            "gauge",
+            "history",
+            "message-circle-question",
+            "split",
+            "search",
+            "flask-conical",
+            "circle-check",
+            "circle-x",
+            "contrast",
+            "rotate-ccw",
+            "message-square-diff",
+            "square-pen",
+            "square-stop",
+            "git-pull-request",
+            "wrench"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "loader-circle"
+        },
+        {
+          "type": "string",
+          "const": "clock"
+        },
+        {
+          "type": "string",
+          "const": "hourglass"
+        }
+      ]
+    },
+    "SentencePart": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "tone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Shade"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "link": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "ChartState": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "visits": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "open": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/OpenAction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "visits"
+      ]
+    },
+    "ChartArrow": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "to": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "taken": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "from",
+        "to",
+        "taken"
+      ]
+    },
+    "ChartTone": {
+      "type": "string",
+      "enum": [
+        "accent",
+        "amber",
+        "red"
+      ]
+    },
+    "Glyph": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail",
+        "partial",
+        "none"
+      ]
+    },
+    "Settling": {
+      "type": "string",
+      "enum": [
+        "find",
+        "spike"
+      ]
+    }
+  },
+  "title": "FromExtension",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

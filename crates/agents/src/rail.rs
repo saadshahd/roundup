@@ -48,6 +48,7 @@ pub struct Rail {
     reads: std::collections::BTreeMap<u32, bool>,
     /// A8666b: woken when a row's Card ask list changes, for the Daemon's one timer to read at once.
     card_changed: std::sync::Arc<tokio::sync::Notify>,
+    pr_needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
 }
 
 pub(super) struct ClosedPreparation {
@@ -81,6 +82,7 @@ impl Rail {
             undelivered_rev: Arc::new(AtomicU64::new(0)),
             reads: Default::default(),
             card_changed: Default::default(),
+            pr_needs: Default::default(),
         })
     }
 

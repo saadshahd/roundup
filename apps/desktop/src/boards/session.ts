@@ -1,11 +1,10 @@
 import { createSignal } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { BoardItem } from "@contracts/board/BoardItem";
-import type { BoardOp } from "@contracts/board/BoardOp";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createBoardClient, type BoardClient } from "./client";
 import { copy } from "./copy";
-import { diffElements, type BoardElement } from "./excalidraw";
+import { diffElements, type BoardElement, type CanvasOp } from "./excalidraw";
 
 export type BoardSession = {
   home: string;
@@ -15,13 +14,13 @@ export type BoardSession = {
   notice: Accessor<string>;
   say(text: string): void;
   load(onItems?: (items: readonly BoardItem[]) => void): Promise<void>;
-  applyElements(elements: readonly BoardElement[], user: string, nameOf: (id: string) => string, resync: (items: readonly BoardItem[]) => void): Promise<void>;
+  applyElements(changed: readonly BoardElement[], user: string, nameOf: (id: string) => string, resync: () => void): Promise<void>;
   heartbeat(acting: boolean): void;
 };
 
 const byProject = new WeakMap<ConnectedProject, Map<string, BoardSession>>();
 
-const applyLocally = (items: readonly BoardItem[], ops: readonly BoardOp[], user: string): BoardItem[] => {
+const applyLocally = (items: readonly BoardItem[], ops: readonly CanvasOp[], user: string): BoardItem[] => {
   const next = items.map(item => ({ ...item }));
 
   for (const op of ops) {
@@ -43,9 +42,8 @@ const applyLocally = (items: readonly BoardItem[], ops: readonly BoardOp[], user
 
     if (!found) continue;
 
-    if (op.op === "move") {
-      found.x = op.x;
-      found.y = op.y;
+    if (op.op === "update") {
+      found.element = op.element;
     } else if (op.op === "lock") {
       found.locked_by = { kind: "user", id: user, parent: null };
     } else if (op.op === "unlock") {
@@ -87,7 +85,7 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
     }
   };
 
-  const sendEdit = async (ops: BoardOp[]) => {
+  const sendEdit = async (ops: CanvasOp[]) => {
     try {
       const result = await client.edit({ home, expectedRevision: revision, ops });
 
@@ -108,16 +106,16 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
   };
 
   const applyElements = async (
-    elements: readonly BoardElement[],
+    changed: readonly BoardElement[],
     user: string,
     nameOf: (id: string) => string,
-    resync: (loaded: readonly BoardItem[]) => void,
+    resync: () => void,
   ) => {
-    const { ops, refusedBy } = diffElements(items, elements, user);
+    const { ops, refusedBy } = diffElements(items, changed, user);
 
     if (refusedBy !== null) {
       say(copy.refusedLocked(nameOf(refusedBy)));
-      resync(items);
+      resync();
 
       return;
     }

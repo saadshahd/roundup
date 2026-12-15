@@ -174,6 +174,29 @@ The existing budget-validation test target exits nonzero on every refusal below;
 - Given an Issue whose acceptance requires a host the Builder lacks, then before code work starts its Builder creates or reuses a scoped measurement Issue naming that host and the exact command, references and evidence to hand off, and a code Issue natively blocked by that measurement Issue. The host-specific observation is owned by the measurement Issue; the code Issue consumes its retained evidence. An existing measurement prerequisite is reused. Host qualification alone does not complete observations, and a host-lifetime-dependent probe runs within that qualified lifetime (policy, reviewed through the Issue bodies and GitHub blocked-by relation).
 - Given the first host table, then this work edits none of those seven Issues or their acceptance. Their Builders apply this split when the rules land, preserving existing dependencies and ownership. Unavailable hardware is an execution prerequisite, not a product decision; only an observation the user's Mac alone can produce follows the existing Mac-request rule (policy).
 
+**R28 a perf climb.**
+
+- Given an area of the table below, then its climb run is one Builder run per area that edits code while Hill-Climb's `climb.py` (`.agents/skills/hill-climb`) scores each step with that area's observer. It commits a step only when the step wins and every guard passes, and undoes it otherwise; the area's PR holds one commit per kept step and its body carries the R26 table (policy, reviewed against the PR's commits and body).
+- Given a climb, then `climb.py` locks the area's observer, `crates/perf/budgets.json` and `crates/perf/tests`, and refuses a step that edits any of them. A climb never raises a baseline or a limit (policy; the lock is `climb.py`'s, and R8's pins and R26's validator in `crates/perf/tests/budget.rs` fail a raised value).
+- Given a step, then its guards are `just check` and every other metric within its R7 budget; a step that breaks one is undone (policy).
+- Given a climb, then it stops when the score reaches the area's target, or after 5 steps in a row bring no gain (policy).
+- Given a step's check, then it takes under 2 minutes, so a climb scores one metric through a narrow command, never a full `just perf` run. `perf` has no flag that measures one metric alone today (`crates/perf/src/main.rs` `Raw` holds only `--flood` and `--spawn-only` as narrowing modes); the first climb that needs one adds it to the `perf` CLI with a test in `crates/perf/tests`, and the later climbs reuse it (policy, reviewed per climb PR).
+- Given a clock metric, then its climb runs `climb.py` with `--paired` (base and head take turns on one host, as in R16) and a `--min-gain` above the metric's noise. Given a count (bytes, git runs, writes, MB of RSS), then it runs without `--paired`, because a paired climb refuses a score of 0 (policy).
+- Given R7, R13, R16, R26 and R27, then they hold unchanged. Hill-Climb's log lives in the ignored `.hill-climb/` folder and does not survive a one-shot run, so each run restarts its climb from the branch's last kept commit (policy).
+
+| Area | Score | Kind |
+|---|---|---|
+| Startup bundle | gzip bytes of the static closure (`check:startup`) | count |
+| Opening Changes | git runs for `agent.changedFiles` (U7960b) | count |
+| Daemon idle | `idle_writes`, `idle_cpu_percent` | count / clock |
+| Daemon memory | `rss_extra_mb` | count |
+| Write path | `write_to_output_p95_ms`, `terminal_write_p95_ms` | clock, paired |
+| Rail | `rail_tree_40_p95_ms` | clock, paired |
+| Ping | `ping_p95_ms` | clock, paired |
+| Plugin and hooks | `cold_plugin_materialization_ms`, `hook_loop_ms` | clock, paired |
+
+Observer: independent review of each climb PR's commits against this rule. A specification merge leaves implementation acceptance open; on merge one child Issue per area is filed, each natively blocked by the specification Issue.
+
 ## App idle cost on macOS
 
 **R24 the idle App tree is measured, including WebKit.** Ownership: the observer and deterministic comparison in `crates/perf/`, its `just perf-idle` entry in `justfile`, and measurement evidence and reproduction in `docs/perf.md`. Repairs follow measured attribution in the owning module; this specification delivers no probe or performance claim. ADR 0001's Tauri webview stays.

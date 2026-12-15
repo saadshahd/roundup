@@ -155,7 +155,7 @@ async fn sh18_join_dials_with_the_workstreams_one_client_key() {
         "tailcat",
         &format!(
             r#"echo "$@" >> {log}
-if [ "$1" = genkey ]; then touch "$4"; echo nodekey-$$; exit 0; fi
+if [ "$1" = genkey ]; then [ "$3" = --key ] || {{ echo "genkey: parse args: \"$3\": unknown flag" >&2; exit 1; }}; touch "$4"; echo nodekey-$$; exit 0; fi
 cat {pushed}
 sleep 5"#,
             log = log.display(),
@@ -304,7 +304,7 @@ async fn sh34_an_unanswered_dial_fails_naming_the_owner() {
     let tools = sh34_tools(
         dir.path(),
         SH34_GH,
-        r#"if [ "$1" = genkey ]; then touch "$4"; echo nodekey; exit 0; fi
+        r#"if [ "$1" = genkey ]; then [ "$3" = --key ] || { echo "genkey: parse args: \"$3\": unknown flag" >&2; exit 1; }; touch "$4"; echo nodekey; exit 0; fi
 exec sleep 30"#,
     );
     let opened = Opened::new(tools, || 7);
@@ -314,12 +314,31 @@ exec sleep 30"#,
 }
 
 #[tokio::test]
+async fn sh36_a_refused_genkey_fails_with_the_last_stderr_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = sh34_tools(
+        dir.path(),
+        SH34_GH,
+        "if [ \"$1\" = genkey ]; then echo noise >&2; echo \"genkey: boom\" >&2; exit 1; fi",
+    );
+    let opened = Opened::new(tools, || 7);
+    let knock = sh34_settled(&opened, dir.path(), "sam.tail:1/abc", true).await;
+    assert_eq!(knock.state, OpenState::Failed);
+    assert!(
+        knock
+            .cause
+            .unwrap()
+            .contains("tailcat genkey failed: genkey: boom")
+    );
+}
+
+#[tokio::test]
 async fn sh34_a_found_key_is_set_before_the_dial() {
     let dir = tempfile::tempdir().unwrap();
     let tools = sh34_tools(
         dir.path(),
         SH34_GH,
-        r#"if [ "$1" = genkey ]; then touch "$4"; echo nodekey; exit 0; fi
+        r#"if [ "$1" = genkey ]; then [ "$3" = --key ] || { echo "genkey: parse args: \"$3\": unknown flag" >&2; exit 1; }; touch "$4"; echo nodekey; exit 0; fi
 exec sleep 30"#,
     );
     let opened = Opened::new(tools, || 7);

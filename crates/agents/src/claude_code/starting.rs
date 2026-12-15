@@ -1,7 +1,24 @@
 //! The spawn seam of a Claude Code Agent: working until it says otherwise.
 
+use super::waiting::Pending;
 use super::{ClaudeCode, Ending, Kind};
 use crate::{AgentAdapter, View};
+use contracts::Status;
+
+fn is_question(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    text.contains("New MCP server found in this project")
+        || ["allow", "external", "claude.md", "import"]
+            .iter()
+            .all(|word| lower.contains(word))
+}
+
+pub(crate) fn pre_session_question(lines: &[String]) -> Option<String> {
+    lines.iter().find_map(|line| {
+        let text = line.trim_matches(['│', ' ']);
+        is_question(text).then(|| text.to_owned())
+    })
+}
 
 /// The spawn seam: the adapter of a program that has just started, working until it says
 /// otherwise, and its first view.
@@ -38,9 +55,32 @@ impl ClaudeCode {
     pub(super) fn starting_unsignalled(&self) -> bool {
         self.hooked
             && self.ending == Ending::Running
-            && self
-                .status
-                .as_ref()
-                .is_some_and(|s| s.kind == Kind::Working && s.label == "starting")
+            && (self.pre_question
+                || self
+                    .status
+                    .as_ref()
+                    .is_some_and(|s| s.kind == Kind::Working && s.label == "starting"))
+    }
+
+    pub(super) fn read_start_screen(&mut self, lines: &[String]) -> Option<Status> {
+        if !self.starting_unsignalled() {
+            return None;
+        }
+        match (pre_session_question(lines), self.pre_question) {
+            (Some(question), false) => {
+                self.pre_question = true;
+                self.source.pending = Some(Pending::Other(question.clone()));
+                self.settle(Kind::NeedsYou, question)
+            }
+            (None, true) => self.end_pre_question(),
+            _ => None,
+        }
+    }
+
+    pub(super) fn end_pre_question(&mut self) -> Option<Status> {
+        if !std::mem::take(&mut self.pre_question) {
+            return None;
+        }
+        self.settle(Kind::Working, "starting".into())
     }
 }

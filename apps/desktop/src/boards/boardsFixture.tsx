@@ -2,7 +2,6 @@ import { fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { expect } from "vitest";
 import type { Actor } from "@contracts/Actor";
 import type { BoardItem } from "@contracts/board/BoardItem";
-import type { BoardOp } from "@contracts/board/BoardOp";
 import type { PresenceParams } from "@contracts/board/PresenceParams";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { connectProject, ConnectedProjectContext, type ConnectedProject } from "../state/connectedProject";
@@ -12,8 +11,8 @@ import { showEverything, withScopeRow } from "../testing/showEverything";
 import { BoardCentre } from "./BoardCentre";
 import { pullBoard } from "./open";
 import { boardSession } from "./session";
-import { resetBoardCanvas, useBoardCanvas, type BoardCanvasProps } from "./surface";
-import type { BoardElement } from "./excalidraw";
+import { resetBoardCanvas, useBoardCanvas, type BoardCanvasProps, type CanvasGesture } from "./surface";
+import type { BoardElement, CanvasOp } from "./excalidraw";
 
 export const HOME = "home";
 
@@ -29,37 +28,37 @@ export type FakeBoard = {
   items: BoardItem[];
   revision: number;
   reads: number;
-  edits: { home: string; expectedRevision: number; ops: BoardOp[] }[];
+  edits: { home: string; expectedRevision: number; ops: CanvasOp[] }[];
   presence: PresenceParams[];
+  library: unknown[];
 };
 
 export type FakeExcalidraw = {
   elements(): readonly BoardElement[];
-  emitChange(elements: readonly BoardElement[]): void;
+  props(): BoardCanvasProps | undefined;
+  emitChange(elements: readonly BoardElement[], appState?: CanvasGesture): void;
   emitPointer(button: "down" | "up"): void;
   sceneUpdates: number;
 };
 
 export const fakeBoard = (initial: BoardItem[] = []): FakeBoard => ({
-  items: initial.map(item => ({ ...item, geometry: { ...item.geometry } })),
+  items: initial.map(item => structuredClone(item)),
   revision: 1,
   reads: 0,
   edits: [],
   presence: [],
+  library: [],
 });
 
-const applyFakeOp = (board: FakeBoard, op: BoardOp) => {
+const applyFakeOp = (board: FakeBoard, op: CanvasOp) => {
   if (op.op === "add") {
-    board.items.push({ ...op.item, owner: op.item.owner ?? USER_ACTOR, geometry: { ...op.item.geometry } });
+    board.items.push(structuredClone({ ...op.item, owner: op.item.owner ?? USER_ACTOR }));
 
     return;
   }
 
-  if (op.op === "move") {
-    for (const item of board.items) if (item.id === op.id) {
-      item.x = op.x;
-      item.y = op.y;
-    }
+  if (op.op === "update") {
+    for (const item of board.items) if (item.id === op.id) item.element = structuredClone(op.element);
 
     return;
   }
@@ -89,9 +88,9 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
   "board.read": (_params: { home: string }) => {
     board.reads += 1;
 
-    return { items: board.items.map(item => ({ ...item, geometry: { ...item.geometry } })), revision: board.revision };
+    return { items: structuredClone(board.items), revision: board.revision };
   },
-  "board.edit": (params: { home: string; expectedRevision: number; ops: BoardOp[] }) => {
+  "board.edit": (params: { home: string; expectedRevision: number; ops: CanvasOp[] }) => {
     board.edits.push(params);
 
     for (const op of params.ops) applyFakeOp(board, op);
@@ -106,6 +105,12 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
 
     return null;
   },
+  "board.readLibrary": () => ({ libraryItems: structuredClone(board.library) }),
+  "board.saveLibrary": (body: { libraryItems: unknown[] }) => {
+    board.library = structuredClone(body.libraryItems);
+
+    return null;
+  },
 });
 
 const railNodes = (): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME })]);
@@ -116,9 +121,10 @@ export const installFakeExcalidraw = (): FakeExcalidraw => {
 
   const fake: FakeExcalidraw = {
     elements: () => latest,
-    emitChange: elements => {
+    props: () => current,
+    emitChange: (elements, appState) => {
       latest = elements;
-      current?.onChange(elements);
+      current?.onChange(elements, appState);
     },
     emitPointer: button => {
       current?.onPointerUpdate?.({ button });
@@ -150,20 +156,7 @@ export const installFakeExcalidraw = (): FakeExcalidraw => {
         },
       };
     },
-    convertToExcalidrawElements: skeletons => skeletons.map(skeleton => ({
-      id: skeleton.id,
-      type: skeleton.type,
-      version: 1,
-      x: skeleton.x,
-      y: skeleton.y,
-      width: skeleton.width,
-      height: skeleton.height,
-      points: skeleton.points,
-      text: skeleton.text,
-      strokeColor: skeleton.strokeColor,
-      locked: skeleton.locked,
-      customData: skeleton.customData,
-    })),
+    restoreElements: elements => elements.map(element => ({ version: 1, x: 0, y: 0, type: "rectangle", ...structuredClone(element) })),
   }));
 
   return fake;
@@ -216,7 +209,7 @@ export const waitForOpen = () => waitFor(() => expect(centre()?.querySelector("[
 
 export const readsOf = (app: FakeApp) => app.calls.filter(call => String(call.method) === "board.read");
 
-export const opsOf = (fixture: BoardFixture, kind: BoardOp["op"]): BoardOp[] => fixture.board.edits.flatMap(edit => edit.ops).filter(op => op.op === kind);
+export const opsOf = (fixture: BoardFixture, kind: CanvasOp["op"]): CanvasOp[] => fixture.board.edits.flatMap(edit => edit.ops).filter(op => op.op === kind);
 
 export const sessionOf = (connected: ConnectedProject) => boardSession(connected, HOME);
 

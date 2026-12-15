@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/c8faabfe-e099-4466-b145-775dad02394f
 curl -fsSL https://roundup.sh/install | sh
 ```
 
-Needs macOS on Apple Silicon and Claude Code. The script also installs herdr-core, the terminal engine roundup runs on.
+Needs macOS on Apple Silicon and Claude Code. The script also installs herdr-core, the terminal engine roundup runs on. Every release bundle is attested by GitHub Actions: verify a download with `gh attestation verify <file> --repo saadshahd/roundup`.
 
 ## Who it is for
 

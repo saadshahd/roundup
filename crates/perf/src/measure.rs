@@ -30,6 +30,26 @@ const HOOK_LOOP_CALLS: usize = 200;
 /// Metrics of one Daemon, by name.
 pub type Sample = BTreeMap<String, f64>;
 
+pub const METRICS: [&str; 13] = [
+    "cold_plugin_materialization_ms",
+    "cold_start_ms",
+    "rss_extra_mb",
+    "idle_writes",
+    "idle_cpu_percent",
+    "rail_tree_10_p95_ms",
+    "rail_tree_40_p95_ms",
+    "ping_p95_ms",
+    "write_to_output_p95_ms",
+    "terminal_write_p95_ms",
+    "hook_loop_ms",
+    "panel_click_p50_ms",
+    "panel_click_p95_ms",
+];
+
+pub fn known_metric(name: &str) -> bool {
+    METRICS.contains(&name)
+}
+
 pub(crate) fn ms(elapsed: Duration) -> f64 {
     elapsed.as_secs_f64() * 1000.0
 }
@@ -397,6 +417,7 @@ pub async fn one_run(
     rup: &Path,
     calls: usize,
     stderr: std::process::Stdio,
+    only: Option<&str>,
 ) -> io::Result<Sample> {
     if calls == 0 {
         return Err(io::Error::new(
@@ -409,16 +430,19 @@ pub async fn one_run(
     std::fs::create_dir(&project)?;
     let socket = dir.path().join("rupd.sock");
     let cwd = project.to_string_lossy().into_owned();
+    let want = |name: &str| only.is_none_or(|picked| picked == name);
     let mut sample = Sample::new();
 
     // Each sample uses empty storage so no earlier run supplies plugin files.
-    let plugins = tempfile::tempdir()?;
-    let started = Instant::now();
-    let bundle =
-        agents::claude_code::plugins::materialize(plugins.path()).map_err(io::Error::other)?;
-    let elapsed = started.elapsed();
-    bundle.validate().map_err(io::Error::other)?;
-    sample.insert("cold_plugin_materialization_ms".into(), ms(elapsed));
+    if want("cold_plugin_materialization_ms") {
+        let plugins = tempfile::tempdir()?;
+        let started = Instant::now();
+        let bundle =
+            agents::claude_code::plugins::materialize(plugins.path()).map_err(io::Error::other)?;
+        let elapsed = started.elapsed();
+        bundle.validate().map_err(io::Error::other)?;
+        sample.insert("cold_plugin_materialization_ms".into(), ms(elapsed));
+    }
 
     let started = Instant::now();
     let (mut command, _home) = crate::launch::daemon(rupd, &project)?;
@@ -436,7 +460,9 @@ pub async fn one_run(
 
     let result = async {
     first_ping(&socket, &mut child).await?;
-    sample.insert("cold_start_ms".into(), ms(started.elapsed()));
+    if want("cold_start_ms") {
+        sample.insert("cold_start_ms".into(), ms(started.elapsed()));
+    }
 
     let pid = child
         .id()
@@ -444,32 +470,43 @@ pub async fn one_run(
     let mut system = System::new();
     let client = Client::connect(&socket).await?;
 
-    tokio::time::sleep(SETTLE).await;
+    if want("rss_extra_mb") {
+        tokio::time::sleep(SETTLE).await;
 
-    let idle = resident_mb(&mut system, pid)?;
+        let idle = resident_mb(&mut system, pid)?;
 
-    for _ in 0..TERMINALS {
-        ask(
-            &client,
-            "terminal.spawn",
-            json!({ "cwd": cwd, "command": null, "env": {}, "cols": 80, "rows": 24 }),
-        )
-        .await?;
+        for _ in 0..TERMINALS {
+            ask(
+                &client,
+                "terminal.spawn",
+                json!({ "cwd": cwd, "command": null, "env": {}, "cols": 80, "rows": 24 }),
+            )
+            .await?;
+        }
+
+        tokio::time::sleep(SETTLE).await;
+        sample.insert("rss_extra_mb".into(), resident_mb(&mut system, pid)? - idle);
     }
 
-    tokio::time::sleep(SETTLE).await;
-    sample.insert("rss_extra_mb".into(), resident_mb(&mut system, pid)? - idle);
+    if want("idle_writes") || want("idle_cpu_percent") {
+        tokio::time::sleep(IDLE_SETTLE).await;
 
-    tokio::time::sleep(IDLE_SETTLE).await;
+        let quiet = idle_window(pid, &project_db(&dir.path().join("data"))?, IDLE_WINDOW).await?;
 
-    let quiet = idle_window(pid, &project_db(&dir.path().join("data"))?, IDLE_WINDOW).await?;
+        if want("idle_writes") {
+            sample.insert("idle_writes".into(), f64::from(u8::from(quiet.wrote)));
+        }
+        if want("idle_cpu_percent") {
+            sample.insert("idle_cpu_percent".into(), quiet.cpu_percent);
+        }
+    }
 
-    sample.insert("idle_writes".into(), f64::from(u8::from(quiet.wrote)));
-    sample.insert("idle_cpu_percent".into(), quiet.cpu_percent);
-
+    let sizes: Vec<usize> = TREE_SIZES
+        .into_iter()
+        .filter(|size| want(&format!("rail_tree_{size}_p95_ms")))
+        .collect();
     let mut nodes = 0;
-
-    for size in TREE_SIZES {
+    for size in sizes {
         for index in nodes..size {
             ask(
                 &client,
@@ -489,15 +526,18 @@ pub async fn one_run(
         );
     }
 
-    sample.insert(
-        "ping_p95_ms".into(),
-        percentile(
-            latencies(&client, "daemon.ping", Value::Null, calls).await?,
-            0.95,
-        ),
-    );
+    if want("ping_p95_ms") {
+        sample.insert(
+            "ping_p95_ms".into(),
+            percentile(
+                latencies(&client, "daemon.ping", Value::Null, calls).await?,
+                0.95,
+            ),
+        );
+    }
 
     // The Terminal's first output is `ready`, printed once `stty` has made the tty raw: before that a write is line-edited, and more than a line of them is refused.
+    if want("write_to_output_p95_ms") || want("terminal_write_p95_ms") {
     let mut selected = Client::connect(&socket).await?;
     let mut events = selected
         .take_output()
@@ -515,44 +555,57 @@ pub async fn one_run(
 
     select_when_ready(&client, &selected, &mut events, terminal).await?;
 
-    sample.insert(
-        "write_to_output_p95_ms".into(),
-        percentile(
-            write_to_output(&client, &mut events, terminal, calls).await?,
-            0.95,
-        ),
-    );
+    if want("write_to_output_p95_ms") {
+        sample.insert(
+            "write_to_output_p95_ms".into(),
+            percentile(
+                write_to_output(&client, &mut events, terminal, calls).await?,
+                0.95,
+            ),
+        );
+    }
 
     // Each write waits for its echo before the next (R15): unpaced, a busy machine leaves 16 unread and the Terminal refuses.
     let params = json!({ "id": terminal, "data": "YQ==" });
 
-    sample.insert(
-        "terminal_write_p95_ms".into(),
-        percentile(
-            paced_writes(
-                async || {
-                    ask(&client, "terminal.write", params.clone())
-                        .await
-                        .map(drop)
-                },
-                async || wait_for_output(&mut events, terminal).await.map(drop),
-                calls,
-            )
-            .await?,
-            0.95,
-        ),
-    );
+    if want("terminal_write_p95_ms") {
+        sample.insert(
+            "terminal_write_p95_ms".into(),
+            percentile(
+                paced_writes(
+                    async || {
+                        ask(&client, "terminal.write", params.clone())
+                            .await
+                            .map(drop)
+                    },
+                    async || wait_for_output(&mut events, terminal).await.map(drop),
+                    calls,
+                )
+                .await?,
+                0.95,
+            ),
+        );
+    }
+    }
 
-    sample.insert("hook_loop_ms".into(), hook_loop_ms(rupd, rup).await?);
+    if want("hook_loop_ms") {
+        sample.insert("hook_loop_ms".into(), hook_loop_ms(rupd, rup).await?);
+    }
 
-    let clicks = crate::panel_click::click_latencies(
-        rupd,
-        crate::panel_click::CLICKS,
-        crate::panel_click::DISCARDED,
-    )
-    .await?;
-    sample.insert("panel_click_p50_ms".into(), percentile(clicks.clone(), 0.5));
-    sample.insert("panel_click_p95_ms".into(), percentile(clicks, 0.95));
+    if want("panel_click_p50_ms") || want("panel_click_p95_ms") {
+        let clicks = crate::panel_click::click_latencies(
+            rupd,
+            crate::panel_click::CLICKS,
+            crate::panel_click::DISCARDED,
+        )
+        .await?;
+        if want("panel_click_p50_ms") {
+            sample.insert("panel_click_p50_ms".into(), percentile(clicks.clone(), 0.5));
+        }
+        if want("panel_click_p95_ms") {
+            sample.insert("panel_click_p95_ms".into(), percentile(clicks, 0.95));
+        }
+    }
 
     Ok(sample)
     }.await;

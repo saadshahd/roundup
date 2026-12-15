@@ -410,3 +410,24 @@ fn oc8734a_a_write_moves_the_revision_and_a_read_does_not() {
     rail.tree().unwrap();
     assert_eq!(rail.revision().unwrap(), written);
 }
+
+#[test]
+fn a10171e_the_tree_names_the_need_on_the_owner_node() {
+    use contracts::agent::PrNeed;
+    let (_dir, mut rail) = rail();
+    let agent = rail
+        .insert(NodeKind::Agent, "owner", None, None)
+        .unwrap()
+        .id
+        .clone();
+    let need = |rail: &Rail| {
+        let nodes = rail.tree().unwrap();
+        let node = nodes.iter().find(|node| node.id == agent).unwrap();
+        node.agent().map(|a| (a.pr_need, a.pr_number))
+    };
+    assert_eq!(need(&rail), Some((None, None)));
+    assert!(rail.keep_pr_needs([(agent.clone(), (PrNeed::Conflicts, 7))].into()));
+    assert_eq!(need(&rail), Some((Some(PrNeed::Conflicts), Some(7))));
+    assert!(rail.keep_pr_needs(Default::default()));
+    assert_eq!(need(&rail), Some((None, None)));
+}
