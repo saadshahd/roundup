@@ -342,7 +342,15 @@ async fn measure(args: &Args, gate: &Gate) -> Result<bool, Box<dyn std::error::E
             }
         }
     }
-    let measured = sample(gate.runs, gate.calls, &args.rupd, &args.rup, &args.out, gate.metric.as_deref()).await?;
+    let measured = sample(
+        gate.runs,
+        gate.calls,
+        &args.rupd,
+        &args.rup,
+        &args.out,
+        gate.metric.as_deref(),
+    )
+    .await?;
     let mut per_run = measured.per_run;
     let loads = measured.loads;
 

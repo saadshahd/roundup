@@ -10,10 +10,8 @@ use std::process::Command;
 
 #[test]
 fn r28_every_budgeted_metric_has_a_narrow_workload() {
-    let budgets: BTreeMap<String, serde_json::Value> = serde_json::from_slice(include_bytes!(
-        "../../perf/budgets.json"
-    ))
-    .unwrap();
+    let budgets: BTreeMap<String, serde_json::Value> =
+        serde_json::from_slice(include_bytes!("../../perf/budgets.json")).unwrap();
 
     let unnamed: Vec<&String> = budgets
         .keys()
@@ -75,10 +73,17 @@ fn r28_a_narrowed_gate_judges_only_its_metric() {
         single
     };
 
-    let outcome = judge_all(&report(&[("cold_start_ms", 11.0), ("rss_extra_mb", 1.0)]), &narrowed)
-        .unwrap();
+    let outcome = judge_all(
+        &report(&[("cold_start_ms", 11.0), ("rss_extra_mb", 1.0)]),
+        &narrowed,
+    )
+    .unwrap();
     assert_eq!(
-        outcome.misses.iter().map(|(name, _)| name.as_str()).collect::<Vec<_>>(),
+        outcome
+            .misses
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
         vec!["cold_start_ms"]
     );
 
