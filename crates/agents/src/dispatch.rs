@@ -110,7 +110,12 @@ impl Agents {
                 if ctx.actor.kind == ActorKind::Agent {
                     self.shared.guard_not_waiting(&id)?;
                 }
-                if idle_ended() || self.shared.runs().slot(&id).is_none() {
+                let finished = || match self.shared.runs().slot(&id) {
+                    None => true,
+                    Some(Slot::Running(run)) => run.ended(),
+                    Some(_) => false,
+                };
+                if idle_ended() || finished() {
                     self.resume(ctx, &id, None, None).await?;
                 }
             }
