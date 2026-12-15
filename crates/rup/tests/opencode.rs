@@ -126,10 +126,14 @@ async fn rc10262a_a_stopped_opencode_agent_prompt_names_why_it_cannot_resume() {
     assert!(text.contains("CONFLICT") || text.contains("-32"), "{text}");
     assert!(text.contains("OpenCode keeps no conversation"), "{text}");
     assert!(text.contains("agent.spawn"), "{text}");
-    client
-        .request("rail.node", json!({"id": id}))
-        .await
-        .unwrap();
+    let tree = client.request("rail.tree", Value::Null).await.unwrap();
+    assert!(
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .any(|node| node["id"].as_str() == Some(id.as_str())),
+        "{tree}"
+    );
 }
 
 #[tokio::test]
