@@ -1,0 +1,2 @@
+1797333344.593673 start opencode --standalone TUI pid=40961
+1797333524.752 end; answered=False

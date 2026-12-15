@@ -1,0 +1,8 @@
+1797334175.176128 start opencode --standalone TUI pid=12355
+1797334195.228 sending prompt text + Enter
+1797334201.801 OSC7501 blocked: state=blocked:kind=permission:app=opencode:title=Q3JlYXRlIHNwaWtlLnR4dCB3aXRoIGhp:msg=UGVybWlzc2lvbiBuZWVkcyBpbnB1dA==
+1797334201.801 dialog text seen at +26.6
+1797334201.801 OSC7501 blocked: state=blocked:id=ses_d8688a3b7ffeVfsyg1CNsKmxVe:kind=permission:app=opencode:title=Q3JlYXRlIHNwaWtlLnR4dCB3aXRoIGhp:msg=UGVybWlzc2lvbiBuZWVkcyBpbnB1dA==
+1797334209.824 answering dialog with Enter keystroke (relay path) at +8 s
+1797334244.517 30 s quiet after answer; ending
+1797334244.517 end; answered=True
