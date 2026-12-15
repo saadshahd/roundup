@@ -11,7 +11,8 @@ export type Core = { _bufferService: { buffer: { lines: { get(row: number): Line
 
 export const trackHyperlinks = (terminal: Terminal & { _core: Core }, open: (printed: Printed) => void) => {
   const core = terminal._core;
-  const work = core._bufferService.buffer.getNullCell();
+  // SAFETY: getNullCell() returns the buffer's shared fill cell, so loading into it would corrupt later blank cells; a fresh instance of its class is the same shape.
+  const work = new (core._bufferService.buffer.getNullCell().constructor as new () => Cell)();
 
   const idAt = (row: number, x: number): number => {
     const line = core._bufferService.buffer.lines.get(row);
