@@ -137,6 +137,10 @@ pub(crate) fn open_to_unjoined(method: &str) -> bool {
 }
 
 /// The row of `method`, or `None` for a name the Daemon does not serve.
+pub(crate) fn closes_terminal(method: &str) -> bool {
+    method == "terminal.close"
+}
+
 pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
     TABLE
         .binary_search_by_key(&method, |row| row.0)
