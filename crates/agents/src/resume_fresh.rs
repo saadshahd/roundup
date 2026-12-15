@@ -33,10 +33,13 @@ impl Agents {
         let saved = {
             let rail = self.shared.rail();
             let agent = crate::rail::agent_id(id)?;
-            (rail.node(agent)?.kind() == NodeKind::Agent)
-                .then(|| rail.conversation(agent))
-                .transpose()?
-                .flatten()
+            let node = rail.node(agent)?;
+            (node.kind() == NodeKind::Agent
+                && models::adapter(node.engine().as_deref()).ok()
+                    == Some(models::Adapter::ClaudeCode))
+            .then(|| rail.conversation(agent))
+            .transpose()?
+            .flatten()
         };
         match saved {
             Some((conversation, _)) => Ok(!self.launcher.has_transcript(&conversation).await?),

@@ -42,9 +42,11 @@ impl Agents {
                     moved.pin = rail.pin(agent)?;
                 }
                 let saved = self.shared.rail().conversation(rail::agent_id(&node.id)?)?;
+                let claude = models::adapter(node.engine().as_deref()).ok()
+                    == Some(models::Adapter::ClaudeCode);
                 let written = match &saved {
-                    Some((session, _)) => self.launcher.has_transcript(session).await?,
-                    None => false,
+                    Some((session, _)) if claude => self.launcher.has_transcript(session).await?,
+                    _ => false,
                 };
                 if written && let Some((session, records)) = self.saved_conversation(&node.id)? {
                     let records = String::from_utf8(records)
