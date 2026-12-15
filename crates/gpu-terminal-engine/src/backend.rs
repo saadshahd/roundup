@@ -79,6 +79,12 @@ impl GhosttyBackend {
         scrollback_lines: Option<usize>,
     ) -> Result<Self, EngineError> {
         let mut terminal = Terminal::new(cols.max(2), rows.max(1), scrollback_lines)?;
+        // libghostty-vt caps scrollback by bytes too, defaulting to 10,000 bytes
+        // (~1 page), which prunes deep history long before the line limit. A
+        // caller that asks for a line limit means lines, so lift the byte cap.
+        if scrollback_lines.is_some() {
+            let _ = terminal.set_scrollback_bytes(usize::MAX);
+        }
         // Enable Unicode grapheme clustering so ZWJ emoji and combining marks stay intact.
         let _ = terminal.set_mode(Mode::GraphemeCluster, true);
 
