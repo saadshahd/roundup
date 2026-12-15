@@ -9,7 +9,6 @@ export type Dismissed = (item: RailNode | TerminalInfo) => boolean;
 
 const none: Dismissed = () => false;
 
-/** A node's Status; a Group has none. */
 export const statusOf = (node: RailNode): Status | null => isDoor(node) ? node.status : null;
 
 /** What counts toward attention: a node or Terminal, whose Status may be absent (a Group has none). */

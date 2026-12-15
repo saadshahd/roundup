@@ -38,17 +38,17 @@ it.each(["terminal", "rail row", "Shelf row", "Pad editor"] as const)("u5919a_pr
   await focusAt(place);
   expect(projectMenu.items.filter(item => item.group !== "edit").map(item => item.id)).toEqual([
     "action:chord:⌘N", "action:chord:⇧⌘N", "action:chord:⌥⌘N", "action:chord:⇧⌘M", "action:chord:⌘T", "action:chord:⌥⌘T",
-    "action:chord:⌃⌘J", "action:leader:C", "action:leader:P", "action:chord:⌘O",
+    "action:leader:C", "action:leader:P", "action:chord:⌘O",
   ]);
 });
 
-it("u5244b_unavailable_commands_stay_listed_disabled: attention keeps its position when attention clears", async () => {
-  const { daemon } = await focusAt("rail row");
-  const id = "action:chord:⌃⌘J";
+it("u5244b_unavailable_commands_stay_listed_disabled: New Agent keeps its position when the Daemon stops", async () => {
+  const { app } = await focusAt("rail row");
+  const id = "action:chord:⌘N";
   await waitFor(() => expect(projectMenu.items.find(item => item.id === id)?.enabled).toBe(true));
   const enabled = projectMenu.items.find(item => item.id === id)!;
   const at = projectMenu.items.findIndex(item => item.id === id);
-  daemon.emit({ actor: { kind: "user", id: "you", parent: null }, name: "agent.status", data: { id: "a0", attempt: "1", status_revision: "2", status: { kind: "idle", label: "ready", since: 1, finished: "0" } } });
+  app.exitDaemon({ code: 1 }, "/p");
   await waitFor(() => expect(projectMenu.items.find(item => item.id === id)?.enabled).toBe(false));
   expect(projectMenu.items.find(item => item.id === id)).toEqual({ ...enabled, enabled: false });
   expect(projectMenu.items.findIndex(item => item.id === id)).toBe(at);

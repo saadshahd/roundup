@@ -229,7 +229,7 @@ it.each(["rail", "pane", "bubble", "editor", "text"])("u2572c_actions_follow_ope
   await show();
 
   const expected = ["New Agent", "Agent with prompt", "New Workstream", "New Mode", ...(context === "editor" ? [] : ["New Terminal"]),
-    "Next needs you", ...(context === "rail" ? ["Rename"] : []), "Remove",
+    ...(context === "rail" ? ["Rename"] : []), "Remove",
     "Focus Ask bar", ...(context === "pane" ? ["Larger Terminal text", "Smaller Terminal text", "Reset text size", "Find…", "Run printed command"] : []), ...(["bubble", "editor"].includes(context) ? ["Minimise Bubble", "Close the Bubble"] : [])];
 
   expect(actionNames()).toEqual(expected);

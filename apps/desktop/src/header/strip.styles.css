@@ -157,9 +157,8 @@
 .window-bar {
   /* D8: the one border width, named once for the tab boxes and the edges; the bar's own rule sits at its bottom edge (flat-tab.styles.css). */
   --rule: var(--hairline-width);
-  --bar-edge: calc(var(--space-5) * 12);
   display: grid;
-  grid-template-columns: var(--bar-edge) minmax(0, 1fr) auto var(--bar-edge);
+  grid-template-columns: calc(var(--space-5) * 5) minmax(0, 1fr) auto calc(var(--space-5) * 12);
   align-items: center;
   height: 100%;
   padding-inline: var(--space-2);
