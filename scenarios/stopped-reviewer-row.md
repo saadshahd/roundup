@@ -1,0 +1,13 @@
+# A stopped reviewer keeps its row (SRR10252)
+
+Module: `crates/agents` (the Rail, `agent.prompt`, resume) and `crates/rupd`. Ids: SRR10252a, SRR10252b. Work order: [#10252](https://github.com/saadshahd/roundup/issues/10252). Terms: Agent, Job, Rail, Attempt, Resume (`GLOSSARY.md`). Principles: P7, P11. Adds no RPC method.
+
+## Checks on main
+
+1. `crates/agents/src/ending.rs`, `Agents::end_with`: a stop ends the Terminal's program and keeps the row; only `Ending::Retire` and `Ending::Discard` delete it (A17, A32).
+2. `scenarios/idle-session-end.md`, **ISE8838d** and **ISE8870a**: a prompt to an ended Job resumes it first, then delivers once.
+3. `scenarios/agents.md`, **A22** and **A5213**: `can_resume` is true only for an exited Agent with A21 data and no start in flight.
+
+**SRR10252a a stopped reviewer's row stays on the Rail.** Given a reviewer Agent (a `job` started by a coordinator to review a PR) whose program has stopped, by `agent.stop`, by its own exit or by an idle end, when time passes, `rail.tree` is read again, or the Daemon restarts, then its row is still in `rail.tree` with its name, parent, order, Worktree and saved conversation, and `can_resume` is true when A21 data exists. Nothing but the user's `rail.remove` or `agent.discard`, an Agent's explicit retire of itself, or the Daemon's A32 handoff removes it: a row seen with `can_resume=false` while a start is in flight is that Attempt's own, and it ends as A22 says, never by vanishing. Tests: `srr10252a_a_stopped_reviewer_row_survives_a_reread_and_a_reopen` in `crates/agents/tests/scenarios/` (real Rail, fake `claude`, stop, reread, reopen, compare the row), and `srr10252a_a_row_seen_during_a_resume_is_still_there_after_it_fails` (a failed A22 resume leaves the row, `can_resume` back to true).
+
+**SRR10252b a prompt to a stopped reviewer by its Rail name resumes it with its prior order and context.** Given the row of SRR10252a, when a coordinator calls `agent.prompt` with that row's exact Rail name after the PR's head moved, then the call never returns `NOT_FOUND`: the Daemon resumes the reviewer in its saved conversation, folder and Worktree as ISE8838d and A22 do, keeps its order (the work it was given) and its context, then delivers the new text once. Given a resume that fails, the call returns that failure (`CONFLICT` with its reason as A22 names it) and the row stays. `NOT_FOUND` is only for a name no row holds. Tests: `srr10252b_a_prompt_to_a_stopped_reviewer_by_name_resumes_it` in `crates/rupd/tests/` (real Daemon, fake `claude` recording argv: `--resume <saved id>`, the same cwd, then the prompt text once), and `srr10252b_a_failed_resume_names_its_cause_and_keeps_the_row`.
