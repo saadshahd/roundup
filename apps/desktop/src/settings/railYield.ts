@@ -10,10 +10,16 @@ type Source = { project: () => string | null; connectionOf?: (path: string) => C
 export const yieldToRail = (source: Source, view: SettingsViewState, reset: () => void) => {
   let walking = false;
 
-  createEffect(() => source.navigation?.(), () => {
+  let project = source.project();
+
+  createEffect(() => [source.project(), source.navigation?.()] as const, ([current]) => {
     reset();
 
-    if (view.open()) { source.onOpenChange?.(false); view.close(false); }
+    const switched = current !== project;
+
+    project = current;
+
+    if (!switched && view.open()) { source.onOpenChange?.(false); view.close(false); }
   }, { defer: true });
   makeEventListener(document, "keydown", press => {
     walking = view.open() && (press.key === "ArrowUp" || press.key === "ArrowDown") && !press.altKey && !press.metaKey && !press.ctrlKey && !press.shiftKey && press.target instanceof Element && press.target.closest(RAIL_ROW) !== null;
