@@ -138,7 +138,63 @@ async fn bd1_presence_is_refused_for_agents_and_served_for_the_user() {
 async fn bd1_the_board_methods_are_declared() {
     let (daemon, _dir, _home) = daemon_with_workstream().await;
     let named = daemon.daemon_methods(&mut test_conn()).await.unwrap();
-    for method in ["board.read", "board.edit", "board.presence"] {
+    for method in [
+        "board.read",
+        "board.edit",
+        "board.presence",
+        "board.readPresence",
+    ] {
         assert!(named.contains(&method.to_owned()), "{method}");
     }
+}
+
+#[tokio::test]
+async fn sb5_read_presence_serves_user_and_agent_presence_for_a_workstream() {
+    let (daemon, _dir, home) = daemon_with_workstream().await;
+    let missing = call(
+        &daemon,
+        Actor::user(),
+        "board.readPresence",
+        json!({"home": "r404"}),
+    )
+    .await;
+    assert_eq!(missing.unwrap_err().code, code::NOT_FOUND);
+
+    call(
+        &daemon,
+        Actor::user(),
+        "board.presence",
+        json!({"home": home, "holding": ["s1"], "acting": "drawing"}),
+    )
+    .await
+    .unwrap();
+    call(
+        &daemon,
+        agent("a1"),
+        "board.edit",
+        json!({"home": home, "expectedRevision": 1, "ops": [
+            {"op": "add", "item": {"id": "s1", "owner": agent("a1"), "element": {"type": "rectangle", "x": 0.0, "y": 0.0, "width": 2.0, "height": 2.0}}}
+        ]}),
+    )
+    .await
+    .unwrap();
+
+    let presence = call(
+        &daemon,
+        Actor::user(),
+        "board.readPresence",
+        json!({"home": home}),
+    )
+    .await
+    .unwrap();
+    let actors = presence["actors"].as_array().unwrap();
+    assert_eq!(actors.len(), 2);
+    assert_eq!(actors[0]["actor"], json!(agent("a1")));
+    assert_eq!(actors[0]["holding"], json!([]));
+    assert!(actors[0].get("acting").is_none());
+    assert!(actors[0]["age_ms"].is_u64());
+    assert_eq!(actors[1]["actor"], json!(Actor::user()));
+    assert_eq!(actors[1]["holding"], json!(["s1"]));
+    assert_eq!(actors[1]["acting"], json!("drawing"));
+    assert!(actors[1]["age_ms"].is_u64());
 }
