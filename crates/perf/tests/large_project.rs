@@ -326,7 +326,12 @@ async fn sample(
         }
         latencies.push(started.elapsed());
     }
-    if method == "models.list" { eprintln!("DIAG LAT {:?}", latencies); }
+    if method == "models.list" {
+        eprintln!("DIAG LAT {:?}", latencies);
+        eprintln!("DIAG CPUS {:?}", std::thread::available_parallelism());
+        let busy = client.request("daemon.busy", Value::Null).await;
+        eprintln!("DIAG BUSY {}", busy.map(|v| v.to_string()).unwrap_or_default());
+    }
     Ok(latencies)
 }
 
