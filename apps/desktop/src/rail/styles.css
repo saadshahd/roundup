@@ -282,7 +282,6 @@
 
 /* U404: the owned control is `◇<n>` in --grey (the row action's) at --text-caption. */
 /* The changes mark sits left of the ring, so a row with none holds no room and the ring's x still never depends on it. */
-.rail-row .action-slot[data-slot="changes"]:empty { display: none; }
 .rail-row .action-slot[data-slot="changes"] { order: -1; }
 .rail-row .action-slot[data-slot="needs"]:empty { display: none; }
 .rail-row .action-slot[data-slot="needs"] { inline-size: calc(var(--rail-slot) * 1.75); min-inline-size: calc(var(--rail-slot) * 1.75); }
@@ -431,7 +430,7 @@
 }
 
 /* The field ends before the row's icons, which stay inert while the name is edited. */
-.rail-row[data-editing="true"] .row-tail {
+.rail-row[data-editing="true"] :is(.row-tail, .row-icons) {
   visibility: hidden;
   pointer-events: none;
 }
@@ -471,7 +470,6 @@
 /* U7590c: the chevron stays inside the Glyph's box, so the line's gap to the name holds. */
 .rail-row .rail-chevron { left: 0; transform: none; z-index: 1; box-sizing: border-box; max-inline-size: var(--space-4); padding: 0; overflow: hidden; }
 .rail-row:has(.rail-chevron):is(:hover, :has(.rail-chevron:focus-visible)) .row-state { opacity: 0; }
-.rail-row .row-icons { display: inline-flex; align-items: center; flex: none; }
 .rail-row[data-lifted="true"] :is(.row-icons, .row-controls, [data-slot="changes"]) { opacity: 0; pointer-events: none; } /* U6550a: a lifted row shows its folded count with no control over it. */
 .rail-row[data-multiple="true"]:not(:hover, :focus-within) :is(.rail-chevron, .row-secondary) { opacity: 0; pointer-events: none; }
 .rail-row .row-state { flex: none; }
@@ -547,7 +545,7 @@
   width: var(--rail-slot);
   flex: none;
 }
-/* U7590: names first. Every row holds the same slots at rest, in one fixed place: the changes mark when it has one, the Todos ring, the three action slots (hidden until hover, focus or selection) and the age at the end edge. Revealing the actions moves no mark. A group's chevron keeps its one slot. */
+/* U7590: names first. A row holds its marks in fixed places: the changes mark, the Todos ring and the age at the end edge. The three action slots overlay the age cell on hover, focus or selection and hold no room at rest, so revealing them moves no mark. A group of sibling rows holds the changes and ring column only while one of them shows a mark there (U7590a). A group's chevron keeps its one slot. */
 :root { --rail-age-room: calc(var(--text-caption) * 3.6); }
 .rail-row .line { position: relative; }
 .rail-row .row-tail { justify-content: flex-end; }
@@ -558,7 +556,11 @@
 .rail-row .action-slot[data-slot="report"]:empty,
 [data-slot="report"]:not(:empty) + [data-slot="todos"]:empty { display: none; }
 .rail-row .rail-pads-control { min-inline-size: 0; inline-size: var(--rail-slot); justify-content: center; }
-.rail-row .row-icons { display: inline-flex; flex: none; align-items: center; } /* U7590b: the actions hold their slots at rest (hidden, not removed), so revealing them moves no mark. */
+.rail-row[data-marks="none"] .action-slot:is([data-slot="todos"], [data-slot="changes"]) { display: none; }
+.rail-row .row-end { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: flex-end; }
+/* U7590b: the actions lie over the age cell, out of flow, so revealing them moves no mark; the age of that row alone hides. */
+.rail-row .row-icons { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; flex: none; align-items: center; }
+.rail-row[data-reveal="shown"] .row-age { visibility: hidden; }
 .rail:has(.empty-state) .rail-scroll { flex: none; }
 
 /* U5171: a collapsed Workstream shows how many Agents it hides, as a dim count beside the name. */

@@ -33,6 +33,7 @@ import { isMode } from "./layout";
 import { ExtensionRow } from "./ExtensionRow";
 import { ancestorsOf, descendantsOf, isWorkstream, siblingsOf } from "../state/railTopology";
 import { RailRowView } from "./RailRow";
+import { ownedCount } from "../changes/owned";
 import { focusedRowId, keyedRowIdAt, ROW, rowIdAt, strandedRow, type RowActions } from "./rows";
 import { strandedRowKeys } from "./strandedKeys";
 import { SpawnPromptField } from "./SpawnPromptField";
@@ -263,6 +264,13 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const endCompose = () => setComposing(false);
 
   const { topology, sectionRows, rows, items, settleItems, branches, expanded, nodeRows, nodeIds, indexOf, treeRows, byKey, lifted, dropRules } = createRailTree(connected, unfolded, () => container());
+
+  const keepsMarks = createMemo(() => {
+    const parents = new Map(treeRows().map(row => [row.id, row.parent]));
+    const marked = new Set(treeRows().flatMap(row => todoCount(row.id).total > 0 || ownedCount(connected.owned.read(row.id)) > 0 ? [row.parent] : []));
+
+    return (id: string) => marked.has(parents.get(id) ?? null);
+  });
 
 
   /** U38: mounting follows the first tree answer; fetch failure takes precedence. */
@@ -739,7 +747,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                         <Show when={view().node.kind === "extension"} fallback={<RailRowView
                           row={view()}
                           topology={below()}
-                          todos={todoCount(view().node.id)} selected={isSelected(view().node.id)}
+                          todos={todoCount(view().node.id)} marks={keepsMarks()(view().node.id)} selected={isSelected(view().node.id)}
                           actions={actionsOf(view().node)}
                           doorAction={<Show when={isWorkstream(view().node) && rail.exitOf(view().node) !== null && !connected.queue.entryOf(view().node.id)}><IconButton aria-label={rail.doorRetryable(view().node.id) ? copy.retryDoor : copy.startDoor} aria-disabled={rail.launching(view().node.id) ? "true" : "false"} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(view().node.id); }}><Icon name="play" /></IconButton></Show>}
                           rootDivider={view().depth === 0 && branches().has(view().node.id) && view().key !== sectionRows().find(each => each.id === section.id)?.rows[0]?.key}
