@@ -75,4 +75,6 @@ export const refusalWords = {
   /** AF8717k: an adopted Agent's work is gone; only Remove helps. */
   gone: "This Agent's work is no longer here. Remove it.",
   unreachable: "The remote did not answer. Retry when it does.",
+  fileMissing: "This file is no longer here.",
+  fileUnsafe: "This file cannot be shown.",
 } as const;
