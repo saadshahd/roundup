@@ -89,6 +89,19 @@ const boxedLine = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): { te
   return { text, cells };
 };
 
+const wrappedRange = (from: Cell, to: Cell): IBufferRange => ({
+  start: { x: from.x, y: from.y },
+  end: { x: to.x + to.width - 1, y: to.y },
+});
+
+const boxedRange = (cells: Cell[], y: number, from: Cell, to: Cell): IBufferRange => {
+  const own = cells.filter((cell) => cell.y === y);
+  const head = own[0] ?? from;
+  const tail = own.at(-1) ?? to;
+
+  return { start: { x: head.x, y }, end: { x: tail.x + tail.width - 1, y } };
+};
+
 /** U365: recognised ranges, including wrapped rows, shared by hover and activation. */
 export const createLinkProvider = (
   terminal: Pick<Terminal, "buffer" | "cols">,
@@ -105,13 +118,7 @@ export const createLinkProvider = (
 
       if (!line || !from || !to || y < from.y || y > to.y) continue;
 
-      const own = boxed ? line.cells.slice(start, end).filter((cell) => cell.y === y) : [];
-      const head = own[0] ?? from;
-      const tail = own.at(-1) ?? to;
-
-      const range: IBufferRange = boxed
-        ? { start: { x: head.x, y }, end: { x: tail.x + tail.width - 1, y } }
-        : { start: { x: from.x, y: from.y }, end: { x: to.x + to.width - 1, y: to.y } };
+      const range = boxed ? boxedRange(line.cells.slice(start, end), y, from, to) : wrappedRange(from, to);
 
       links.push({
         range,
