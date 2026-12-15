@@ -99,6 +99,7 @@ async function decide(message) {
   const hook = decideHooks[0];
 
   if (!hook) return send({ t: "decided", id: message.id, answers: [], failure: "no decide hook" });
+
   try {
     const answers = await hook($, message);
 

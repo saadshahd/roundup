@@ -347,7 +347,7 @@ async fn hu4b_only_the_starting_extension_hears_its_agents_end() {
 fn hu4b_the_generated_schema_equals_the_newest_snapshot() {
     let (_, to) = contracts::extension::schemas();
     let newest = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../packages/contracts/extension/history/0010/toExtension.schema.json");
+        .join("../../packages/contracts/extension/history/0014/toExtension.schema.json");
     let snapshot: Value = serde_json::from_str(&std::fs::read_to_string(newest).unwrap()).unwrap();
     assert_eq!(to, snapshot);
     assert!(to.to_string().contains("\"agent\""));

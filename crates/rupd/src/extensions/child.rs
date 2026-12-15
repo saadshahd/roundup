@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use contracts::decide::{Answer, Question};
 use contracts::extension::{
-    Answer, CallError, Capability, FromExtension, Panel, Question, Refused, StopReason, ToExtension,
+    CallError, Capability, FromExtension, Panel, Refused, StopReason, ToExtension,
 };
 use serde_json::Value;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
