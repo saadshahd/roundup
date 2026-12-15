@@ -5,40 +5,7 @@ use contracts::board::LibraryItem;
 use rpc::RpcError;
 use serde_json::{Value, json};
 
-const BUNDLED: [(&str, &str); 7] = [
-    (
-        "awesome-icons",
-        include_str!("../../../apps/desktop/src/boards/library/awesome-icons.excalidrawlib"),
-    ),
-    (
-        "decision-flow-control",
-        include_str!(
-            "../../../apps/desktop/src/boards/library/decision-flow-control.excalidrawlib"
-        ),
-    ),
-    (
-        "drwnio",
-        include_str!("../../../apps/desktop/src/boards/library/drwnio.excalidrawlib"),
-    ),
-    (
-        "forms",
-        include_str!("../../../apps/desktop/src/boards/library/forms.excalidrawlib"),
-    ),
-    (
-        "software-architecture",
-        include_str!(
-            "../../../apps/desktop/src/boards/library/software-architecture.excalidrawlib"
-        ),
-    ),
-    (
-        "stick-figures",
-        include_str!("../../../apps/desktop/src/boards/library/stick-figures.excalidrawlib"),
-    ),
-    (
-        "system-design",
-        include_str!("../../../apps/desktop/src/boards/library/system-design.excalidrawlib"),
-    ),
-];
+const BUNDLED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/library.json.gz"));
 
 pub struct Library {
     path: PathBuf,
@@ -87,13 +54,17 @@ pub fn library_path(project_data: &Path) -> PathBuf {
 }
 
 fn bundled() -> Vec<Value> {
-    BUNDLED
-        .iter()
-        .flat_map(|(set, text)| {
-            serde_json::from_str::<Value>(text)
-                .map_or_else(|_| Vec::new(), |file| items_of(set, &file))
-        })
-        .collect()
+    serde_json::from_reader::<_, serde_json::Map<String, Value>>(flate2::read::GzDecoder::new(
+        BUNDLED,
+    ))
+    .map_or_else(
+        |_| Vec::new(),
+        |sets| {
+            sets.iter()
+                .flat_map(|(set, file)| items_of(set, file))
+                .collect()
+        },
+    )
 }
 
 fn items_of(set: &str, file: &Value) -> Vec<Value> {
