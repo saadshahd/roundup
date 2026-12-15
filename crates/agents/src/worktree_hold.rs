@@ -514,6 +514,23 @@ async fn worker(shared: Weak<Shared>, wake: Arc<Notify>) {
 }
 
 impl Shared {
+    pub(crate) fn worktree_prs(&self) -> Vec<(String, u64)> {
+        let kept: Vec<String> = self
+            .worktree_holds
+            .kept
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .keys()
+            .cloned()
+            .collect();
+        kept.into_iter()
+            .filter_map(|id| {
+                let number = self.github.folded(&id)?.pull?.number;
+                Some((id, number))
+            })
+            .collect()
+    }
+
     /// The kept Worktrees whose GitHub state a running check or armed auto-merge can still change.
     fn pending_github(&self) -> Vec<String> {
         let kept: Vec<String> = self
