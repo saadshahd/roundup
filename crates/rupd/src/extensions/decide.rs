@@ -21,6 +21,7 @@ fn point_name(point: Point) -> &'static str {
         Point::StopJudge => "stopJudge",
         Point::Placement => "placement",
         Point::StartScreen => "startScreen",
+        Point::ScreenAsk => "screenAsk",
     }
 }
 
@@ -41,6 +42,8 @@ impl Host {
                     stop_judge_shadow: flag(&set, "stopJudgeShadow"),
                     placement_shadow: flag(&set, "placementShadow"),
                     start_screen_shadow: flag(&set, "startScreenShadow"),
+                    screen_ask: flag(&set, "screenAsk"),
+                    screen_ask_shadow: flag(&set, "screenAskShadow"),
                 };
                 Some((dir.clone(), loaded.name.clone(), child, toggles))
             })
@@ -65,6 +68,10 @@ fn questions(point: Point) -> Option<Vec<Question>> {
         Point::StopJudge => Some(vec![Question::YesNo {
             id: "asks".into(),
             ask: "Does the message ask the user something the user must answer or decide before the work can go on?".into(),
+        }]),
+        Point::ScreenAsk => Some(vec![Question::YesNo {
+            id: "asks".into(),
+            ask: "Do the screen's last lines ask the user something the user must answer or decide before the work can go on?".into(),
         }]),
         Point::Placement | Point::StartScreen => None,
     }
@@ -100,6 +107,14 @@ fn value_of(point: Point, input: &str, answers: &[Answer]) -> Result<Value, Stri
             };
             Ok(json!({"question": question, "confidence": confidence}))
         }
+        (
+            Point::ScreenAsk,
+            [
+                Answer::YesNo {
+                    yes, confidence, ..
+                },
+            ],
+        ) => Ok(json!({"asks": *yes >= 0.5, "confidence": confidence})),
         _ => Err("the answer does not fit the question".into()),
     }
 }
@@ -144,6 +159,8 @@ impl Provider for Decides {
             stop_judge_shadow: any(|t| t.stop_judge_shadow),
             placement_shadow: any(|t| t.placement_shadow),
             start_screen_shadow: any(|t| t.start_screen_shadow),
+            screen_ask: any(|t| t.screen_ask),
+            screen_ask_shadow: any(|t| t.screen_ask_shadow),
         })
     }
 

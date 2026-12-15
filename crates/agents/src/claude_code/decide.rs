@@ -22,6 +22,7 @@ pub enum Point {
     StopJudge,
     Placement,
     StartScreen,
+    ScreenAsk,
 }
 
 impl Point {
@@ -30,6 +31,7 @@ impl Point {
             Self::StopJudge => "stopJudge",
             Self::Placement => "placement",
             Self::StartScreen => "startScreen",
+            Self::ScreenAsk => "screenAsk",
         }
     }
 }
@@ -43,6 +45,8 @@ pub struct Toggles {
     pub stop_judge_shadow: bool,
     pub placement_shadow: bool,
     pub start_screen_shadow: bool,
+    pub screen_ask: bool,
+    pub screen_ask_shadow: bool,
 }
 
 impl Toggles {
@@ -55,6 +59,7 @@ impl Toggles {
             Point::StopJudge => self.stop_judge,
             Point::Placement => self.placement,
             Point::StartScreen => self.start_screen,
+            Point::ScreenAsk => self.screen_ask,
         }
     }
 
@@ -63,6 +68,7 @@ impl Toggles {
             Point::StopJudge => self.stop_judge_shadow,
             Point::Placement => self.placement_shadow,
             Point::StartScreen => self.start_screen_shadow,
+            Point::ScreenAsk => self.screen_ask_shadow,
         }
     }
 }
@@ -90,9 +96,50 @@ pub trait Provider: Send + Sync {
 #[derive(Clone, Default)]
 pub struct DecideSlot(Arc<std::sync::OnceLock<Arc<dyn Provider>>>);
 
+const SCREEN_ASK: &str = "Does the screen's last lines ask the user something the user must answer or decide before the work can go on?";
+
 impl DecideSlot {
     pub fn bind(&self, provider: Arc<dyn Provider>) {
         let _ = self.0.set(provider);
+    }
+
+    pub(crate) fn screen_ask_wanted(&self) -> bool {
+        self.0
+            .get()
+            .and_then(|provider| provider.toggles())
+            .is_some_and(|toggles| toggles.on_or_shadow(Point::ScreenAsk))
+    }
+
+    pub(crate) async fn screen_ask(
+        &self,
+        program_kind: &str,
+        input: &[u8],
+        bound: Duration,
+    ) -> Result<bool, String> {
+        let provider = self.0.get().ok_or("no provider")?;
+        let toggles = provider.toggles().unwrap_or_default();
+        let answer = tokio::time::timeout(
+            bound,
+            provider.answer(Point::ScreenAsk, SCREEN_ASK, "", input, bound),
+        )
+        .await
+        .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())));
+        if !toggles.screen_ask {
+            if let Some(log) = provider.log() {
+                let text = answer.map_or_else(|e| format!("error: {e}"), |v| v.to_string());
+                append(&log, Point::ScreenAsk, program_kind, &text);
+            }
+            return Ok(false);
+        }
+        let answer = answer?;
+        let asks = answer.get("asks").and_then(serde_json::Value::as_bool);
+        let confidence = answer.get("confidence").and_then(serde_json::Value::as_f64);
+        match (asks, confidence) {
+            (Some(asks), Some(c)) if c >= 0.8 => Ok(asks),
+            (Some(_), Some(c)) if c <= 0.2 => Ok(false),
+            (Some(_), Some(c)) => Err(format!("confidence {c} is between 0.2 and 0.8")),
+            _ => Err("malformed answer".into()),
+        }
     }
 }
 
@@ -283,7 +330,12 @@ mod tests {
     #[test]
     fn ed3_every_toggle_is_off_by_default() {
         let toggles: Toggles = serde_json::from_str("{}").unwrap();
-        for point in [Point::StopJudge, Point::Placement, Point::StartScreen] {
+        for point in [
+            Point::StopJudge,
+            Point::Placement,
+            Point::StartScreen,
+            Point::ScreenAsk,
+        ] {
             assert!(!toggles.on(point) && !toggles.shadow(point));
         }
     }
@@ -353,7 +405,9 @@ mod tests {
                 Point::Placement => {
                     serde_json::json!({"parts": [{"kind": "new", "title": "T", "text": "x", "project": "p"}], "confidence": 0.9})
                 }
-                Point::StartScreen => serde_json::json!({"text": "next", "confidence": 0.9}),
+                Point::StartScreen | Point::ScreenAsk => {
+                    serde_json::json!({"text": "next", "confidence": 0.9})
+                }
             })
         }
     }

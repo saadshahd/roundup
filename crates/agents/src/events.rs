@@ -23,6 +23,7 @@ impl Observation {
             Self::Delivered => "message delivery",
             Self::Silent => "silent",
             Self::Screen(_) => "screen",
+            Self::ScreenAsked { .. } | Self::Output => "screen asked",
             Self::Interrupted => "interrupt",
             Self::Commands(_) => "commands",
             Self::Order(_) => "order",
@@ -872,9 +873,15 @@ pub(super) async fn watch(
     let polled = shared.table_read_of(&id);
     let mut screen_read = tokio::time::interval(START_SCREEN_READ);
     screen_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut quiet_read = crate::screen_ask::interval();
+    let mut stretch = crate::screen_ask::Stretch::default();
     loop {
         let reading = shared.start_screen(&id).is_some();
         let observation = tokio::select! {
+            _ = quiet_read.tick(), if shared.decide.screen_ask_wanted() => {
+                shared.screen_ask_step(&id, &attempt, &mut stretch);
+                continue;
+            }
             _ = screen_read.tick(), if reading => match shared.start_screen(&id) {
                 Some(lines) => Observation::Screen(lines),
                 None => continue,
