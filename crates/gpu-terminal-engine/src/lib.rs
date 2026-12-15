@@ -14,6 +14,7 @@ mod manager;
 mod replies;
 mod screen;
 mod session;
+mod theme;
 
 use thiserror::Error;
 
@@ -25,14 +26,14 @@ pub use session::GpuTerminalSession;
 
 pub use ghostty_vt::{
     ClipboardLocation, Key, KeyAction, Mods, MouseAction, MouseButton, ProgramStatusKind,
-    ProgramStatusState,
+    ProgramStatusState, keys,
 };
 pub use gpu_renderer::{CellMetrics, FontConfig, FrameSnapshot, FrameStats, RenderError};
 pub use gpu_terminal_host::contract::{
     PlayLineMatch, PrintedLink, Rgba, Screen, ScrollPlace, ScrollRange, SerializedScreen, Size,
     SurfaceRect, TerminalBackend, TerminalEvent, ThemePalette, TurnRow, ViewRows,
 };
-pub use gpu_terminal_host::links::{NoSuffixes, SuffixSource};
+pub use gpu_terminal_host::links::{BundledSuffixes, NoSuffixes, SuffixSource};
 pub use gpu_terminal_host::mac_keys::{EditingKey, KeyEvent as MacKeyEvent};
 pub use gpu_terminal_host::pictures::Pictures;
 pub use gpu_terminal_host::turns::SelectRange;

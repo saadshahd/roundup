@@ -1,5 +1,5 @@
-//! Crisp geometric rectangle emitter for Unicode Box Drawing (`U+2500..=U+257F`)
-//! and Block Elements (`U+2580..=U+259F`).
+//! Crisp geometric rectangle emitter for Unicode Box Drawing (`U+2500..=U+257F`),
+//! Block Elements (`U+2580..=U+259F`), and Powerline chevrons (`U+E0B0..=U+E0B3`).
 //!
 //! Emitting pixel-aligned rectangles directly into Pass 2 guarantees seamless
 //! joins across adjacent cells at every DPI without glyph-edge seams.
@@ -14,6 +14,10 @@ pub const RECT_KIND_CURLY: f32 = 1.0;
 pub const RECT_KIND_DOTTED: f32 = 2.0;
 pub const RECT_KIND_DASHED: f32 = 3.0;
 pub const RECT_KIND_HOLLOW: f32 = 4.0;
+pub const RECT_KIND_PL_RIGHT_SOLID: f32 = 5.0;
+pub const RECT_KIND_PL_RIGHT_LINE: f32 = 6.0;
+pub const RECT_KIND_PL_LEFT_SOLID: f32 = 7.0;
+pub const RECT_KIND_PL_LEFT_LINE: f32 = 8.0;
 
 #[must_use]
 pub fn solid_rect(x: f32, y: f32, w: f32, h: f32, color: Rgba) -> RectInstance {
@@ -48,6 +52,9 @@ pub fn emit_geometric_cell(
     out: &mut Vec<RectInstance>,
 ) -> bool {
     let [x, y, cell_w, cell_h] = rect;
+    if emit_powerline(ch, x, y, cell_w, cell_h, dpr, fg, out) {
+        return true;
+    }
     if emit_block_element(ch, x, y, cell_w, cell_h, fg, out) {
         return true;
     }
@@ -56,6 +63,31 @@ pub fn emit_geometric_cell(
         return true;
     }
     false
+}
+
+/// Emit crisp analytic Powerline right/left filled & hairline chevrons (`U+E0B0..=U+E0B3`)
+/// directly into the GPU rect shader so prompts stay razor-sharp without a Nerd Font installed.
+#[allow(clippy::too_many_arguments)]
+fn emit_powerline(
+    ch: char,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    dpr: f32,
+    fg: Rgba,
+    out: &mut Vec<RectInstance>,
+) -> bool {
+    let kind = match ch {
+        '\u{E0B0}' => RECT_KIND_PL_RIGHT_SOLID,
+        '\u{E0B1}' => RECT_KIND_PL_RIGHT_LINE,
+        '\u{E0B2}' => RECT_KIND_PL_LEFT_SOLID,
+        '\u{E0B3}' => RECT_KIND_PL_LEFT_LINE,
+        _ => return false,
+    };
+    let stroke = dpr.round().max(1.0);
+    out.push(styled_rect([x, y, w, h], fg, [kind, stroke, 0.0, 0.0]));
+    true
 }
 
 fn emit_block_element(
@@ -375,5 +407,43 @@ fn emit_box_arms(
             out.push(solid_rect(x0, y_t, len, light, fg));
             out.push(solid_rect(x0, y_b, len, light, fg));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn powerline_chevrons_emit_geometric_instances() {
+        let cases = [
+            ('\u{E0B0}', RECT_KIND_PL_RIGHT_SOLID),
+            ('\u{E0B1}', RECT_KIND_PL_RIGHT_LINE),
+            ('\u{E0B2}', RECT_KIND_PL_LEFT_SOLID),
+            ('\u{E0B3}', RECT_KIND_PL_LEFT_LINE),
+        ];
+        for (ch, expected_kind) in cases {
+            let mut out = Vec::new();
+            assert!(emit_geometric_cell(
+                ch,
+                [10.0, 20.0, 16.0, 34.0],
+                2.0,
+                Rgba::WHITE,
+                &mut out
+            ));
+            assert_eq!(out.len(), 1);
+            let inst = out.first().copied();
+            assert_eq!(inst.and_then(|r| r.get(8).copied()), Some(expected_kind));
+            assert_eq!(inst.and_then(|r| r.get(9).copied()), Some(2.0));
+        }
+        let mut plain = Vec::new();
+        assert!(!emit_geometric_cell(
+            'A',
+            [0.0, 0.0, 16.0, 34.0],
+            2.0,
+            Rgba::WHITE,
+            &mut plain
+        ));
+        assert!(plain.is_empty());
     }
 }

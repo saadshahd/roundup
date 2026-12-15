@@ -203,6 +203,23 @@ impl GpuSurfaceHost {
         NonNull::from(&*self.view.ivars().metal_layer).cast::<c_void>()
     }
 
+    /// Create a Metal `wgpu::Instance` and `wgpu::Surface<'static>` targeting this host's
+    /// `CAMetalLayer`. `wgpu-hal` retains the layer inside `Surface::from_layer`, so the returned
+    /// surface remains valid independently of `GpuSurfaceHost`.
+    pub fn create_wgpu_surface(
+        &self,
+    ) -> Result<(wgpu::Instance, wgpu::Surface<'static>), SurfaceError> {
+        let instance = wgpu::Instance::default();
+        let layer_ptr = self.metal_layer_ptr().as_ptr();
+        // SAFETY: `self.view.ivars().metal_layer` is a live `CAMetalLayer` owned by `self.view`
+        // on the main thread, and `wgpu-hal` retains it before returning the `wgpu::Surface`.
+        let surface = unsafe {
+            instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(layer_ptr))
+        }
+        .map_err(|error| SurfaceError::Tauri(format!("wgpu surface creation failed: {error}")))?;
+        Ok((instance, surface))
+    }
+
     /// Current geometry, drawable pixel dimensions, scale, visibility, and focus state.
     pub fn metrics(&self) -> SurfaceMetrics {
         let drawable = self.view.ivars().metal_layer.drawableSize();
@@ -311,6 +328,20 @@ pub fn attach_webview_surface<R: tauri::Runtime>(
     dpr: f64,
     on_input: Option<InputSink>,
 ) -> Result<SurfaceMetrics, SurfaceError> {
+    let (metrics, _instance, _surface) =
+        attach_webview_surface_with_wgpu(webview, terminal_id, rect, dpr, on_input)?;
+    Ok(metrics)
+}
+
+/// Attach (or replace) a native GPU surface inside `webview`'s window and return a live Metal
+/// `(wgpu::Instance, wgpu::Surface<'static>)` targeting its `CAMetalLayer`.
+pub fn attach_webview_surface_with_wgpu<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    terminal_id: String,
+    rect: SurfaceRect,
+    dpr: f64,
+    on_input: Option<InputSink>,
+) -> Result<(SurfaceMetrics, wgpu::Instance, wgpu::Surface<'static>), SurfaceError> {
     let handle = webview.clone();
     let (tx, rx) = mpsc::sync_channel(1);
     webview
@@ -341,10 +372,11 @@ pub fn attach_webview_surface<R: tauri::Runtime>(
                     mtm,
                 )?;
                 let metrics = host.metrics();
+                let (instance, surface) = host.create_wgpu_surface()?;
                 SURFACES.with(|surfaces| {
                     surfaces.borrow_mut().insert(terminal_id, host);
                 });
-                Ok(metrics)
+                Ok((metrics, instance, surface))
             })();
             let _ = tx.send(result);
         })
@@ -630,6 +662,12 @@ pub(crate) mod tests {
             Retained::as_ptr(&backing_layer).cast::<c_void>(),
             host.metal_layer_ptr().as_ptr()
         ));
+
+        // Creating a Metal wgpu::Surface directly from the CAMetalLayer succeeds.
+        assert!(
+            host.create_wgpu_surface().is_ok(),
+            "CAMetalLayer must produce a live wgpu::Surface"
+        );
 
         // Theme background opacity switches isOpaque and layer.opaque.
         host.set_background(Rgba {

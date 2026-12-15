@@ -29,6 +29,7 @@ gpu-terminal = [
     "app",
     "dep:raw-window-handle",
     "dep:objc2-quartz-core",
+    "dep:wgpu",
 ]
 
 [dependencies]
@@ -36,6 +37,7 @@ tauri = { version = "2", default-features = false, features = ["wry", "tray-icon
 serde = { workspace = true, optional = true }
 thiserror = { workspace = true, optional = true }
 raw-window-handle = { version = "0.6", optional = true }
+wgpu = { version = "31", default-features = false, features = ["std", "metal"], optional = true }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 log = { version = "0.4", optional = true }

@@ -152,10 +152,24 @@ fn e2e_ligatures_and_styles_vt_renders_crisp_png() -> Result<(), Box<dyn std::er
     let mut session = GpuTerminalSession::new_headless(90, 38, default_font(), theme)?;
     let _ = session.write(&vt_bytes);
     let (rgba, stats, events) = session.render_frame_rgba()?;
-    assert!(stats.glyph_instances > 200, "expected rich glyphs: {stats:?}");
-    assert!(stats.bg_instances > 100, "expected 256-color & RGB gradient cells: {stats:?}");
-    assert!(events.iter().any(|e| matches!(e, TerminalEngineEvent::Frame)));
-    assert!(events.iter().any(|e| matches!(e, TerminalEngineEvent::Rows(_))));
+    assert!(
+        stats.glyph_instances > 200,
+        "expected rich glyphs: {stats:?}"
+    );
+    assert!(
+        stats.bg_instances > 100,
+        "expected 256-color & RGB gradient cells: {stats:?}"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, TerminalEngineEvent::Frame))
+    );
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, TerminalEngineEvent::Rows(_)))
+    );
 
     let (w, h) = session.viewport_px();
     // Verify top framing padding keeps pixel row y=0 clean background (row 0 never touches y=0).
@@ -169,13 +183,20 @@ fn e2e_ligatures_and_styles_vt_renders_crisp_png() -> Result<(), Box<dyn std::er
             top_row_non_bg += 1;
         }
     }
-    assert_eq!(top_row_non_bg, 0, "top padding row y=0 should remain pure background");
+    assert_eq!(
+        top_row_non_bg, 0,
+        "top padding row y=0 should remain pure background"
+    );
 
     let out_png = Path::new(RENDERS_DIR).join("ligatures_and_styles.png");
     write_png(&out_png, w, h, &rgba)?;
 
     let report = inspect_png_with_p7(&out_png, 0.05, None)?;
-    assert_eq!(report["passed"], serde_json::json!(true), "P7 inspect failed: {report}");
+    assert_eq!(
+        report["passed"],
+        serde_json::json!(true),
+        "P7 inspect failed: {report}"
+    );
     Ok(())
 }
 
@@ -186,18 +207,33 @@ fn e2e_unicode_bidi_emoji_vt_renders_crisp_png() -> Result<(), Box<dyn std::erro
     generate_fixtures(tmp.path())?;
     let vt_bytes = std::fs::read(tmp.path().join("unicode_bidi_emoji.vt"))?;
 
-    let mut session = GpuTerminalSession::new_headless(80, 28, default_font(), default_theme_palette())?;
+    let mut session =
+        GpuTerminalSession::new_headless(80, 28, default_font(), default_theme_palette())?;
     let _ = session.write(&vt_bytes);
     let (rgba, stats, _) = session.render_frame_rgba()?;
-    assert!(stats.glyph_instances > 150, "expected BiDi/CJK/emoji glyphs: {stats:?}");
-    assert!(stats.fg_rect_instances > 20, "expected box-drawing geometry rects: {stats:?}");
+    assert!(
+        stats.glyph_instances > 150,
+        "expected BiDi/CJK/emoji glyphs: {stats:?}"
+    );
+    assert!(
+        stats.fg_rect_instances > 20,
+        "expected box-drawing geometry rects: {stats:?}"
+    );
 
     let (w, h) = session.viewport_px();
     let out_png = Path::new(RENDERS_DIR).join("unicode_bidi_emoji.png");
     write_png(&out_png, w, h, &rgba)?;
+    let w2b_png = Path::new(
+        "/private/var/folders/pl/h_yhfkss16gb172_5xbmf3340000gn/T/opencode/gpu-swarm/w2b-unicode-powerline.png",
+    );
+    write_png(w2b_png, w, h, &rgba)?;
 
     let report = inspect_png_with_p7(&out_png, 0.02, None)?;
-    assert_eq!(report["passed"], serde_json::json!(true), "P7 inspect failed: {report}");
+    assert_eq!(
+        report["passed"],
+        serde_json::json!(true),
+        "P7 inspect failed: {report}"
+    );
     Ok(())
 }
 
@@ -208,20 +244,25 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
     generate_fixtures(tmp.path())?;
     let vt_bytes = std::fs::read(tmp.path().join("osc_protocol.vt"))?;
 
-    let mut session = GpuTerminalSession::new_headless(96, 22, default_font(), default_theme_palette())?;
+    let mut session =
+        GpuTerminalSession::new_headless(96, 22, default_font(), default_theme_palette())?;
     let events = session.write(&vt_bytes);
 
     // 1. OSC 0 title
     assert_eq!(session.title(), "roundup-gpu-verify");
-    assert!(events
-        .iter()
-        .any(|e| matches!(e, TerminalEngineEvent::Title(t) if t == "roundup-gpu-verify")));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, TerminalEngineEvent::Title(t) if t == "roundup-gpu-verify"))
+    );
 
     // 2. OSC 7 PWD
     assert_eq!(session.pwd(), "/tmp/roundup-verify");
-    assert!(events
-        .iter()
-        .any(|e| matches!(e, TerminalEngineEvent::Pwd(p) if p == "/tmp/roundup-verify")));
+    assert!(
+        events
+            .iter()
+            .any(|e| matches!(e, TerminalEngineEvent::Pwd(p) if p == "/tmp/roundup-verify"))
+    );
 
     // 3. OSC 133 turns (2 complete turns: exit 0 and exit 1)
     let turns = session.turns();
@@ -265,7 +306,9 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
         "expected OSC 7501 working + idle status events from osc_protocol.vt, got {status_events:?}"
     );
     assert_eq!(
-        status_events.first().map(|s| (s.state.as_str(), s.title.as_str())),
+        status_events
+            .first()
+            .map(|s| (s.state.as_str(), s.title.as_str())),
         Some(("working", "GPU verify"))
     );
     assert_eq!(
@@ -274,9 +317,8 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
     );
 
     // Also verify native libghostty-vt colon-delimited OSC 7501 callback path directly.
-    let native_status_ev = session.write(
-        b"\x1b]7501;state=blocked:kind=permission:app=roundup:progress=50:msg=QXBwbHk/\x07",
-    );
+    let native_status_ev = session
+        .write(b"\x1b]7501;state=blocked:kind=permission:app=roundup:progress=50:msg=QXBwbHk/\x07");
     assert!(native_status_ev.iter().any(|e| matches!(
         e,
         TerminalEngineEvent::ProgramStatus(s)
@@ -385,7 +427,11 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
     write_png(&out_png, w, h, &rgba)?;
 
     let report = inspect_png_with_p7(&out_png, 0.01, None)?;
-    assert_eq!(report["passed"], serde_json::json!(true), "P7 inspect failed: {report}");
+    assert_eq!(
+        report["passed"],
+        serde_json::json!(true),
+        "P7 inspect failed: {report}"
+    );
     Ok(())
 }
 
@@ -534,6 +580,17 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
         })]
     );
 
+    // Bare-domain link detection via bundled Mozilla Public Suffix List (ICANN only).
+    let _ = session.write(b"bare example.com?y=1 and foo.notatld?x=1\r\n");
+    assert_eq!(
+        session.link_at(8, 1),
+        Some(PrintedLink::Path {
+            path: "example.com?y=1".to_owned(),
+            line: None,
+        })
+    );
+    assert_eq!(session.link_at(28, 1), None);
+
     // Mouse SGR encoding when mouse tracking is ON (?1000h + ?1006h)
     let _ = session.write(b"\x1b[?1000h\x1b[?1006h");
     let mouse_ev = session.handle_mouse_event(
@@ -578,7 +635,10 @@ fn e2e_search_scroll_play_lines_serialize_and_manager() -> Result<(), Box<dyn st
         // Scroll anchor save & restore
         let _ = session.scroll(-10);
         let place = session.scroll_place();
-        assert!(place.is_some(), "expected saved ScrollPlace while scrolled up");
+        assert!(
+            place.is_some(),
+            "expected saved ScrollPlace while scrolled up"
+        );
         let _ = session.scroll_to_bottom();
         assert!(session.scroll_place().is_none());
         if let Some(saved) = place {
@@ -595,7 +655,11 @@ fn e2e_search_scroll_play_lines_serialize_and_manager() -> Result<(), Box<dyn st
         let serialized = session.serialize();
         assert_eq!(serialized.cols, 80);
         assert_eq!(serialized.rows, 10);
-        assert!(serialized.data.contains("cargo test -p gpu-terminal-engine"));
+        assert!(
+            serialized
+                .data
+                .contains("cargo test -p gpu-terminal-engine")
+        );
 
         // set_rect + set_focus with mode 1004
         let _ = session.write(b"\x1b[?1004h");
@@ -627,8 +691,8 @@ fn e2e_search_scroll_play_lines_serialize_and_manager() -> Result<(), Box<dyn st
 }
 
 #[test]
-fn e2e_dirty_row_cache_skips_unchanged_rows_on_keystroke()
--> Result<(), Box<dyn std::error::Error>> {
+fn e2e_dirty_row_cache_skips_unchanged_rows_on_keystroke() -> Result<(), Box<dyn std::error::Error>>
+{
     let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let mut session =
         GpuTerminalSession::new_headless(120, 40, default_font(), default_theme_palette())?;

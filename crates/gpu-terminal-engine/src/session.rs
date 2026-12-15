@@ -1,5 +1,7 @@
 //! `GpuTerminalSession`: high-level IPC-ready native GPU terminal session.
 
+use std::collections::BTreeMap;
+
 use ghostty_vt::{Key, KeyAction, Mods, MouseAction, MouseButton};
 use gpu_renderer::{CellMetrics, FontConfig, FrameStats, GpuTerminalRenderer};
 use gpu_terminal_host::contract::{
@@ -329,6 +331,45 @@ impl GpuTerminalSession {
     pub fn scroll_to_bottom(&mut self) -> Vec<TerminalEngineEvent> {
         self.backend.scroll_to_bottom();
         self.backend.drain_events()
+    }
+
+    /// Whether the viewport is currently pinned at the newest line.
+    #[must_use]
+    pub fn is_at_bottom(&self) -> bool {
+        self.backend.is_at_bottom()
+    }
+
+    /// Whether mouse tracking mode is active in the terminal.
+    #[must_use]
+    pub fn is_mouse_tracking(&self) -> bool {
+        self.backend.is_mouse_tracking()
+    }
+
+    /// Full terminal reset (`gpu_terminal_reset`): clears VT state, turns, pictures, and selection.
+    pub fn reset(&mut self) -> Vec<TerminalEngineEvent> {
+        self.backend.reset();
+        self.bridge.invalidate();
+        self.backend.drain_events()
+    }
+
+    /// Replace the snapshot-restored OSC 7503 picture table (`gpu_terminal_set_pictures`).
+    pub fn set_pictures(&mut self, pictures: Option<&BTreeMap<String, String>>) {
+        self.backend.set_pictures(pictures);
+    }
+
+    /// Cursor cell rectangle in surface-local CSS points for macOS IME candidate placement.
+    #[must_use]
+    pub fn cursor_rect_css(&self) -> (f64, f64, f64, f64) {
+        let metrics = self.renderer.cell_metrics();
+        let dpr = self.dpr.max(1.0);
+        let cell_w = f64::from(metrics.cell_width_px) / dpr;
+        let cell_h = f64::from(metrics.cell_height_px) / dpr;
+        let (cursor_abs_row, cursor_col) = self.backend.cursor();
+        let viewport_y = self.backend.viewport_y();
+        let view_row = cursor_abs_row.saturating_sub(viewport_y);
+        let x = f64::from(self.padding_left_css) + (cursor_col as f64) * cell_w;
+        let y = f64::from(self.padding_top_css) + (view_row as f64) * cell_h;
+        (x, y, cell_w.max(1.0), cell_h.max(1.0))
     }
 
     /// Read the current scrolled-up viewport place, or `None` when at the bottom.

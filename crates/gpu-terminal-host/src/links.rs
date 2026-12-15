@@ -31,6 +31,20 @@ impl SuffixSource for NoSuffixes {
     }
 }
 
+/// Bundled Mozilla Public Suffix List (ICANN suffixes only, zero network/IO) via `psl`.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BundledSuffixes;
+
+impl SuffixSource for BundledSuffixes {
+    fn is_icann(&self, host: &str) -> bool {
+        let lower = host.to_ascii_lowercase();
+        let Some(domain) = psl::domain(lower.as_bytes()) else {
+            return false;
+        };
+        domain.suffix().typ() == Some(psl::Type::Icann)
+    }
+}
+
 const OPENERS: [char; 4] = ['(', '\'', '"', '['];
 
 const TRAILING: [char; 6] = ['.', ',', ';', ')', '\'', '"'];
@@ -608,6 +622,39 @@ mod tests {
         assert!(bare_domain_url(&SUFFIXES, "example.github.io").is_none());
         assert!(bare_domain_url(&SUFFIXES, "/abs").is_none());
         assert!(bare_domain_url(&SUFFIXES, "a@b.co").is_none());
+    }
+
+    #[test]
+    fn u365b_bundled_psl_matches_icann_bare_domains_only() {
+        assert_eq!(
+            bare_domain_url(&BundledSuffixes, "example.com/foo"),
+            Some("https://example.com/foo".to_owned())
+        );
+        assert_eq!(
+            bare_domain_url(&BundledSuffixes, "EXAMPLE.COM"),
+            Some("https://EXAMPLE.COM".to_owned())
+        );
+        assert_eq!(
+            bare_domain_url(&BundledSuffixes, "legislation.gov.uk"),
+            Some("https://legislation.gov.uk".to_owned())
+        );
+        assert_eq!(
+            bare_domain_url(&BundledSuffixes, "example.co.uk/x?y=1"),
+            Some("https://example.co.uk/x?y=1".to_owned())
+        );
+        assert_eq!(bare_domain_url(&BundledSuffixes, "co.uk"), None);
+        assert_eq!(bare_domain_url(&BundledSuffixes, "example.github.io"), None);
+        assert_eq!(bare_domain_url(&BundledSuffixes, "foo.notatld/a"), None);
+        assert_eq!(
+            find_targets("visit example.com/foo now", false, &BundledSuffixes)
+                .into_iter()
+                .map(|found| found.printed)
+                .collect::<Vec<_>>(),
+            vec![PrintedLink::Path {
+                path: "example.com/foo".to_owned(),
+                line: None,
+            }]
+        );
     }
 
     #[test]

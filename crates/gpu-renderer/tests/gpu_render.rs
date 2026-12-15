@@ -591,8 +591,8 @@ fn benchmark_120x40_dirty_row_vs_full_frame() -> Result<(), Box<dyn std::error::
         }],
     };
 
-    // Warmup GPU pipelines, Metal shader cache, and glyph atlas (3 frames)
-    for _ in 0..3 {
+    // Warmup GPU pipelines, Metal shader cache, glyph atlas, and GPU clock frequency.
+    for _ in 0..15 {
         renderer.render_to_offscreen(&snapshot)?;
     }
     snapshot.dirty = false;

@@ -29,7 +29,9 @@ pub struct ThemePalette {
     pub fg: Rgba,
     pub bg: Rgba,
     pub cursor: Rgba,
+    #[serde(alias = "selectionBg")]
     pub selection_bg: Rgba,
+    #[serde(alias = "selectionFg")]
     pub selection_fg: Option<Rgba>,
     pub ansi: [Rgba; 16],
 }

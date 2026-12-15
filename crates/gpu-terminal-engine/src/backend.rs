@@ -1,19 +1,20 @@
 //! `GhosttyBackend`: fuses `ghostty_vt::Terminal` with `gpu_terminal_host` protocol state.
 
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 use ghostty_vt::{
-    ColorScheme, EXTRA_CURSOR, EXTRA_HYPERLINK, EXTRA_MODES, EXTRA_PWD, EXTRA_STYLE, Format,
-    Formatter, Key, KeyAction, KeyEncoder, KeyEvent, Mode, Mods, MouseAction, MouseButton,
-    MouseEncoder, MouseEvent, Paste, PasteSource, PointCoord, PointTag, Rgb, ScrollViewport,
-    Search, SemanticPromptEvent, SemanticPromptKind, Terminal, UnknownKind, UnknownSequence, Wide,
+    EXTRA_CURSOR, EXTRA_HYPERLINK, EXTRA_MODES, EXTRA_PWD, EXTRA_STYLE, Format, Formatter, Key,
+    KeyAction, KeyEncoder, KeyEvent, Mode, Mods, MouseAction, MouseButton, MouseEncoder,
+    MouseEvent, Paste, PasteSource, PointCoord, PointTag, ScrollViewport, Search,
+    SemanticPromptEvent, SemanticPromptKind, Terminal, UnknownKind, UnknownSequence, Wide,
 };
 use gpu_renderer::FontConfig;
 use gpu_terminal_host::contract::{
-    PlayLineMatch, PrintedLink, Rgba, Screen, ScrollPlace, ScrollRange, SerializedScreen, Size,
+    PlayLineMatch, PrintedLink, Screen, ScrollPlace, ScrollRange, SerializedScreen, Size,
     TerminalBackend, TerminalEvent, ThemePalette, TurnRow,
 };
-use gpu_terminal_host::links::{self, GridCell, GridRow, NoSuffixes, SuffixSource};
+use gpu_terminal_host::links::{self, BundledSuffixes, GridCell, GridRow, SuffixSource};
 use gpu_terminal_host::mac_keys::{self, KeyEvent as MacKeyEvent};
 use gpu_terminal_host::pictures::Pictures;
 use gpu_terminal_host::play_lines;
@@ -31,6 +32,7 @@ use crate::replies::{
     parse_osc_7501_fallback, should_forward_pty_reply,
 };
 use crate::screen::TerminalScreenView;
+use crate::theme::{apply_terminal_theme, color_scheme_for_bg};
 
 const UNKNOWN_SEQ_MAX_BYTES: usize = 64 * 1024;
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
@@ -120,7 +122,7 @@ impl GhosttyBackend {
             selected_turn_range: None,
             pending_events: Vec::new(),
             event_sink: None,
-            suffix_source: Box::new(NoSuffixes),
+            suffix_source: Box::new(BundledSuffixes),
             object_links: true,
             in_osc: false,
             pending_esc: false,
@@ -215,6 +217,38 @@ impl GhosttyBackend {
     #[must_use]
     pub fn pictures(&self) -> &Pictures {
         &self.pictures
+    }
+
+    /// Replace the snapshot-restored OSC 7503 picture table (`U5984d`).
+    pub fn set_pictures(&mut self, pictures: Option<&BTreeMap<String, String>>) {
+        self.pictures.set_pictures(pictures);
+    }
+
+    /// Full terminal reset (`RIS` + clear turns, pictures, selection, search cursor, scrollback view).
+    pub fn reset(&mut self) {
+        let _ = self.terminal.set_selection(None);
+        self.terminal.vt_write(b"\x1bc");
+        let _ = self.terminal.scroll_viewport(ScrollViewport::Bottom);
+        self.turns = Turns::new();
+        self.pictures = Pictures::new();
+        self.search_cursor = None;
+        self.selected_turn_range = None;
+        self.in_osc = false;
+        self.pending_esc = false;
+        self.drain_effects();
+        self.push_event(TerminalEngineEvent::Scroll(self.scroll_range()));
+    }
+
+    /// Whether the viewport currently sits at the newest line (`viewport_y >= base_y`).
+    #[must_use]
+    pub fn is_at_bottom(&self) -> bool {
+        self.viewport_y() >= self.base_y()
+    }
+
+    /// Whether the running program has enabled any mouse tracking mode (`DECSET 1000/1002/1003`).
+    #[must_use]
+    pub fn is_mouse_tracking(&self) -> bool {
+        self.terminal.mouse_tracking().unwrap_or(false)
     }
 
     /// Resolve a picture id registered by OSC 7503.
@@ -960,26 +994,4 @@ impl TerminalBackend for GhosttyBackend {
     fn set_event_sink(&mut self, sink: Box<dyn FnMut(TerminalEvent) + Send>) {
         self.event_sink = Some(sink);
     }
-}
-
-fn color_scheme_for_bg(bg: Rgba) -> ColorScheme {
-    let lum = 0.2126 * f32::from(bg.r) + 0.7152 * f32::from(bg.g) + 0.0722 * f32::from(bg.b);
-    if lum > 128.0 {
-        ColorScheme::Light
-    } else {
-        ColorScheme::Dark
-    }
-}
-
-fn apply_terminal_theme(terminal: &mut Terminal, theme: &ThemePalette) {
-    let mut ansi = [Rgb::new(0, 0, 0); 16];
-    for (dst, src) in ansi.iter_mut().zip(theme.ansi.iter()) {
-        *dst = Rgb::new(src.r, src.g, src.b);
-    }
-    let _ = terminal.set_default_colors(
-        Rgb::new(theme.fg.r, theme.fg.g, theme.fg.b),
-        Rgb::new(theme.bg.r, theme.bg.g, theme.bg.b),
-        Rgb::new(theme.cursor.r, theme.cursor.g, theme.cursor.b),
-        &ansi,
-    );
 }

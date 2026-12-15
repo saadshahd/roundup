@@ -423,6 +423,12 @@ mod unsupported {
             None
         }
 
+        pub fn create_wgpu_surface(
+            &self,
+        ) -> Result<(wgpu::Instance, wgpu::Surface<'static>), SurfaceError> {
+            Err(SurfaceError::UnsupportedPlatform)
+        }
+
         pub fn metrics(&self) -> SurfaceMetrics {
             SurfaceMetrics {
                 frame: SurfaceRect::default(),
@@ -456,6 +462,16 @@ mod unsupported {
         _dpr: f64,
         _on_input: Option<InputSink>,
     ) -> Result<SurfaceMetrics, SurfaceError> {
+        Err(SurfaceError::UnsupportedPlatform)
+    }
+
+    pub fn attach_webview_surface_with_wgpu<R: tauri::Runtime>(
+        _webview: &tauri::WebviewWindow<R>,
+        _terminal_id: String,
+        _rect: SurfaceRect,
+        _dpr: f64,
+        _on_input: Option<InputSink>,
+    ) -> Result<(SurfaceMetrics, wgpu::Instance, wgpu::Surface<'static>), SurfaceError> {
         Err(SurfaceError::UnsupportedPlatform)
     }
 
@@ -510,16 +526,16 @@ mod unsupported {
 
 #[cfg(target_os = "macos")]
 pub use window_host::{
-    GpuSurfaceHost, attach_webview_surface, detach_webview_surface, set_webview_surface_background,
-    set_webview_surface_cursor, set_webview_surface_focus, set_webview_surface_rect,
-    with_surface_host,
+    GpuSurfaceHost, attach_webview_surface, attach_webview_surface_with_wgpu,
+    detach_webview_surface, set_webview_surface_background, set_webview_surface_cursor,
+    set_webview_surface_focus, set_webview_surface_rect, with_surface_host,
 };
 
 #[cfg(not(target_os = "macos"))]
 pub use unsupported::{
-    GpuSurfaceHost, attach_webview_surface, detach_webview_surface, set_webview_surface_background,
-    set_webview_surface_cursor, set_webview_surface_focus, set_webview_surface_rect,
-    with_surface_host,
+    GpuSurfaceHost, attach_webview_surface, attach_webview_surface_with_wgpu,
+    detach_webview_surface, set_webview_surface_background, set_webview_surface_cursor,
+    set_webview_surface_focus, set_webview_surface_rect, with_surface_host,
 };
 
 #[cfg(all(test, target_os = "macos"))]

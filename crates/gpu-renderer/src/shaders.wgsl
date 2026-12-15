@@ -125,6 +125,23 @@ fn rect_fs(in: RectOut) -> @location(0) vec4<f32> {
         let on_top = in.local_px.y < stroke;
         let on_bottom = in.local_px.y >= (in.size_px.y - stroke);
         cov = select(0.0, 1.0, on_left || on_right || on_top || on_bottom);
+    } else if kind >= 4.5 && kind < 8.5 {
+        // Powerline chevrons (U+E0B0..=U+E0B3): analytic Euclidean SDF with 1px AA.
+        let w = max(in.size_px.x, 1.0);
+        let half_h = max(0.5 * in.size_px.y, 1.0);
+        let dy = abs(in.local_px.y - half_h);
+        let is_left = kind >= 6.5;
+        let px = select(in.local_px.x, w - in.local_px.x, is_left);
+        let norm_len = length(vec2<f32>(half_h, w));
+        // Signed distance to diagonal from (0, half_h) to (w, 0): negative inside triangle.
+        let sd = (px * half_h + dy * w - w * half_h) / norm_len;
+        let is_line = (kind >= 5.5 && kind < 6.5) || kind >= 7.5;
+        if is_line {
+            let half_s = 0.5 * stroke;
+            cov = 1.0 - smoothstep(half_s - 0.5, half_s + 0.5, abs(sd));
+        } else {
+            cov = 1.0 - smoothstep(-0.5, 0.5, sd);
+        }
     }
 
     if cov <= 0.001 {
