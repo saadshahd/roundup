@@ -97,6 +97,13 @@ const roundupLinkSchema = linkSchema.extendSchema((prev) => (ctx) => {
   };
 });
 
+const roundupLinks = (crepe: CrepeBuilder): CrepeBuilder => {
+  void crepe.editor.remove(linkSchema);
+  crepe.editor.use(roundupLinkSchema);
+
+  return crepe;
+};
+
 const toolbarCommands = [
   { key: "bold", action: CHORDS["terminal.switch"], label: copy.bold, command: toggleStrongCommand },
   { key: "italic", action: CHORDS["editor.italic"], label: copy.italic, command: toggleEmphasisCommand },
@@ -351,11 +358,11 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
       },
     } as BlockEditFeatureConfig;
 
-    crepe = indentOnlyInCode(tableWidths(new CrepeBuilder({
+    crepe = roundupLinks(indentOnlyInCode(tableWidths(new CrepeBuilder({
       root: host,
       // The text this mount began with: reading a ternary prop here would make a memo after setup, which Solid 2 refuses.
       defaultValue: original,
-    })))
+    }))))
       .setReadonly(props.readonly)
       .addFeature(blockEdit, blockConfig)
       .addFeature(listItem)
@@ -400,9 +407,6 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
         },
       }));
     });
-
-    void crepe.editor.remove(linkSchema);
-    crepe.editor.use(roundupLinkSchema);
 
     crepe.editor.use(
       $prose(

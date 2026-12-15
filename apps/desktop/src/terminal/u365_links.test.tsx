@@ -361,8 +361,7 @@ describe("u365d audit", () => {
     const stopNativeOpen = createRoot(dispose => {
       watchNativeOpen({
         solid: Solid, app,
-        // SAFETY: a link to an Agent reads only `projects.select`.
-        projects: { select: vi.fn() } as never, connectionOf: () => connected,
+        projects: { active: () => connected.project.path, select: vi.fn(), open: vi.fn() }, connectionOf: () => connected,
         item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(),
       });
 
