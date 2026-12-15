@@ -503,6 +503,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Placement request (`placement::Request`, `EarlierAsk`) | same | — |
 | Placed part (`PlacedPart`, `PlaceParams`, `ProjectTree`, `ask.place`) | same | — |
 | Placement call (`PlacementCall`, `Agents::placement_call`) | same | — |
+| Decider (`Decider`, `Point`, `Toggles`, `Provider`: the one seam every typed model call asks; the stop judge, Placement and the start screen are its decision points, each off by default with a shadow mode that writes `decide.log`) | same | — |
 | Ask guess (`ask::guess`, `ask::Guess`, `ask.guess`, `GuessCall`, `Agents::guess_call`) | same | — |
 | Deliverable | Made | — |
 | Completion (`Completion`, `AgentCompleted`, `agent.completed`, `Agents::turn_identity`) | same | — |
