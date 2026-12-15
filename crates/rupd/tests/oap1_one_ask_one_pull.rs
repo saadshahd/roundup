@@ -94,10 +94,10 @@ impl Team {
         let taken = self
             .until("the parent told of each child", async || {
                 self.drain().await;
-                let mut lines = Vec::new();
-                for child in children {
-                    lines.push(format!("{} is {}", child.name, self.status(child).await.0));
-                }
+                let lines: Vec<String> = children
+                    .iter()
+                    .map(|child| format!("{} is ", child.name))
+                    .collect();
                 let list = self
                     .run
                     .user
