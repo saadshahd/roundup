@@ -30,21 +30,27 @@ const SYSTEM: &str = "You list the links a coding session's user would need to s
 
 pub struct Call {
     pub(super) launcher: super::Launcher,
+    pub(super) decider: super::Decider,
 }
 
 #[async_trait]
 impl LinksModel for Call {
     async fn links(&self, text: &str, last: &LinkSet) -> Result<LinkSet, String> {
         let input = json!({"text": text, "last": last.entries}).to_string();
-        super::one_shot::run::<LinkSet>(
-            &self.launcher,
-            None,
-            SYSTEM,
-            &contracts::links::schema(),
-            input.as_bytes(),
-            BOUND,
-        )
-        .await
+        self.decider
+            .run::<LinkSet>(
+                None,
+                &self.launcher,
+                None,
+                super::decide::Ask {
+                    rules: None,
+                    system: SYSTEM,
+                    schema: &contracts::links::schema(),
+                    input: input.as_bytes(),
+                    bound: BOUND,
+                },
+            )
+            .await
     }
 }
 

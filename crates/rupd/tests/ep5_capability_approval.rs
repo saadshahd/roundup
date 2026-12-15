@@ -212,7 +212,8 @@ async fn ep5_an_extension_asking_panel_is_granted_it_only_after_an_attested_appr
             "asks",
             "todos.own",
             "github",
-            "ci"
+            "ci",
+            "decide"
         ])
     );
     let listed = fx

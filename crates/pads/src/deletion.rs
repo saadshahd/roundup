@@ -43,12 +43,19 @@ fn operation(
         return Ok(None);
     };
     let owner: Actor = serde_json::from_str(&owner).map_err(Error::internal)?;
-    if owner != *actor {
+    let mut deletion: Deletion = serde_json::from_str(&record).map_err(Error::internal)?;
+    if owner != *actor && !door_of_settle_clear(&owner, actor, id, &deletion) {
         return Err(Error::forbidden("deletion belongs to another Actor"));
     }
-    let mut deletion: Deletion = serde_json::from_str(&record).map_err(Error::internal)?;
     deletion.restored = restored;
     Ok(Some((deletion, request)))
+}
+
+fn door_of_settle_clear(owner: &Actor, actor: &Actor, key: &str, deletion: &Deletion) -> bool {
+    *owner == Actor::user()
+        && actor.kind == contracts::ActorKind::Agent
+        && deletion.pad.home.as_deref() == Some(actor.id.as_str())
+        && key.starts_with(&format!("client:settled-{}-", actor.id))
 }
 
 /// Capture the authoritative chosen creation and check authority in the caller's

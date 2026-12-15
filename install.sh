@@ -63,6 +63,8 @@ fetch "$feed" "$tmp/latest.json"
 entry="$(flat "$tmp/latest.json" | sed -n 's/.*"darwin-aarch64":{\([^}]*\)}.*/\1/p')"
 url="$(printf '%s' "$entry" | sed -n 's/.*"url":"\([^"]*\)".*/\1/p')"
 [ -n "$url" ] || die "latest.json names no darwin-aarch64 download"
+feed_sha="$(printf '%s' "$entry" | sed -n 's/.*"sha256":"\([0-9a-f]*\)".*/\1/p')"
+[ -n "$feed_sha" ] || die "latest.json publishes no SHA-256 for the bundle"
 case "$url" in
   https://*) ;;
   *) die "latest.json names the non-https address $url" ;;
@@ -91,7 +93,9 @@ core_sha="$(printf '%s' "$core_entry" | sed -n 's/.*"sha256":"\([^"]*\)".*/\1/p'
 
 printf 'Downloading roundup...\n'
 fetch "$url" "$tmp/roundup.tar.gz"
-verify "$tmp/roundup.tar.gz" "$bundle_sha" "$asset"
+file_sha="$(sha256 "$tmp/roundup.tar.gz")"
+[ "$file_sha" = "$feed_sha" ] || die "the SHA-256 of $asset does not match the feed pin"
+[ "$file_sha" = "$bundle_sha" ] || die "the SHA-256 of $asset does not match the release"
 printf 'Downloading herdr-core...\n'
 fetch "$core_url" "$tmp/core.tar.gz"
 verify "$tmp/core.tar.gz" "$core_sha" "$(basename "$core_url")"

@@ -61,6 +61,9 @@ impl Host {
                     // Only the node's note changes: told to the App's Rail read, no alert.
                     daemon.bus.emit(Actor::daemon(), EventData::RailChanged);
                 }
+                FromChild::Problem { cause } => {
+                    daemon.extensions.problem_of(&daemon, &dir, cause);
+                }
                 FromChild::Panel { ask, panel } => {
                     let outcome = daemon.extensions.show(&dir, &child, panel);
                     let (render, refused) = match outcome {

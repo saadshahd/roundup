@@ -4,19 +4,21 @@
   inset-block-start: var(--space-2);
   inset-inline-end: var(--space-2);
   z-index: var(--layer-popover);
-  max-inline-size: min(24rem, 60%);
+  max-inline-size: min(28rem, 60%);
   box-sizing: border-box;
   max-block-size: 25%;
   overflow: hidden;
   background: var(--surface);
+  border: var(--hairline-width) solid var(--hairline);
+  border-radius: var(--radius-drawer);
   color: var(--text);
 }
 
 .waiting-card {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
-  padding: var(--space-2);
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
 }
 
 .waiting-pill {
@@ -30,7 +32,25 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--text-caption);
+  font-size: var(--text-body);
+}
+
+.waiting-card-tag {
+  padding-block: 0;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-chip);
+  background: var(--tag-wash);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.waiting-card-tag[data-weight="quick"] {
+  background: var(--tag-wash-quick);
+}
+
+.waiting-card-age {
+  color: var(--grey);
+  font-size: var(--text-small);
 }
 
 .waiting-card-name {
@@ -43,24 +63,19 @@
 
 .waiting-card-ask {
   margin: 0;
-  font-size: var(--text-title);
+  font-size: var(--text-body);
+  font-weight: 600;
   overflow-wrap: anywhere;
-}
-
-.waiting-card-keys,
-.waiting-card-was {
-  margin: 0;
-  font-size: var(--text-caption);
-  overflow-wrap: anywhere;
-}
-
-.waiting-card-was {
-  color: var(--grey);
-  min-block-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
 
 .waiting-card-keys {
+  margin: 0;
   color: var(--grey);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
 }

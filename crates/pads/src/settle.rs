@@ -10,7 +10,7 @@ use storage::ledger::{self, Ledger, Retained};
 const EXPIRES_AFTER: i64 = 14 * 86_400_000;
 
 pub struct Settled {
-    pub cleared: Vec<String>,
+    pub cleared: Vec<ClearedPad>,
     pub kept: u32,
 }
 
@@ -64,7 +64,7 @@ impl Pads {
                 PadDeletion::Settled,
                 &format!("settled-{workstream}-{at}"),
             )?;
-            let cleared: Vec<String> = record.iter().map(|pad| pad.name.clone()).collect();
+            let cleared = record.clone();
             if !cleared.is_empty() {
                 tx.execute(
                     "INSERT INTO pad_settle_clears(workstream, at, kept, pads) VALUES(?1,?2,?3,?4)
@@ -82,7 +82,7 @@ impl Pads {
         })?;
         files.commit();
         for name in &settled.cleared {
-            wrote(ctx, name)?;
+            wrote(ctx, &name.name)?;
         }
         Ok(settled)
     }

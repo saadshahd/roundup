@@ -2,6 +2,8 @@ import * as v from "valibot";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import type { BoardOp } from "@contracts/board/BoardOp";
 
+export type CanvasOp = Exclude<BoardOp, { op: "place" }>;
+
 const elementSchema = v.looseObject({
   id: v.string(),
   type: v.string(),
@@ -71,7 +73,7 @@ export const versionOf = (element: BoardElement): string =>
   `${element.version}:${String(element.versionNonce ?? "")}`;
 
 export type DiffResult = {
-  ops: BoardOp[];
+  ops: CanvasOp[];
   refusedBy: string | null;
 };
 
@@ -107,7 +109,7 @@ const diffOne = (
   if (element.isDeleted)
     return { ops: [{ op: "delete", id: element.id }], refusedBy: null };
 
-  const ops: BoardOp[] = [];
+  const ops: CanvasOp[] = [];
   const locked = Boolean(element.locked);
   const wasLocked = prior.locked_by !== undefined;
 
@@ -128,7 +130,7 @@ export const diffElements = (
   user: string,
 ): DiffResult => {
   const byId = new Map(items.map((item) => [item.id, item]));
-  const ops: BoardOp[] = [];
+  const ops: CanvasOp[] = [];
   let refusedBy: string | null = null;
 
   for (const element of changed) {

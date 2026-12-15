@@ -1,0 +1,498 @@
+use serde::{Deserialize, de::DeserializeOwned};
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+
+use super::Launcher;
+
+const LOG_LINES: usize = 200;
+
+pub(super) struct Ask<'a> {
+    pub rules: Option<String>,
+    pub system: &'a str,
+    pub schema: &'a str,
+    pub input: &'a [u8],
+    pub bound: Duration,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Point {
+    StopJudge,
+    Placement,
+    StartScreen,
+}
+
+impl Point {
+    fn name(self) -> &'static str {
+        match self {
+            Self::StopJudge => "stopJudge",
+            Self::Placement => "placement",
+            Self::StartScreen => "startScreen",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Toggles {
+    pub stop_judge: bool,
+    pub placement: bool,
+    pub start_screen: bool,
+    pub stop_judge_shadow: bool,
+    pub placement_shadow: bool,
+    pub start_screen_shadow: bool,
+}
+
+impl Toggles {
+    pub fn on_or_shadow(self, point: Point) -> bool {
+        self.on(point) || self.shadow(point)
+    }
+
+    fn on(self, point: Point) -> bool {
+        match point {
+            Point::StopJudge => self.stop_judge,
+            Point::Placement => self.placement,
+            Point::StartScreen => self.start_screen,
+        }
+    }
+
+    fn shadow(self, point: Point) -> bool {
+        match point {
+            Point::StopJudge => self.stop_judge_shadow,
+            Point::Placement => self.placement_shadow,
+            Point::StartScreen => self.start_screen_shadow,
+        }
+    }
+}
+
+#[async_trait::async_trait]
+pub trait Provider: Send + Sync {
+    async fn answer(
+        &self,
+        point: Point,
+        system: &str,
+        schema: &str,
+        input: &[u8],
+        bound: Duration,
+    ) -> Result<serde_json::Value, String>;
+
+    fn toggles(&self) -> Option<Toggles> {
+        None
+    }
+
+    fn log(&self) -> Option<PathBuf> {
+        None
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct DecideSlot(Arc<std::sync::OnceLock<Arc<dyn Provider>>>);
+
+impl DecideSlot {
+    pub fn bind(&self, provider: Arc<dyn Provider>) {
+        let _ = self.0.set(provider);
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct Decider {
+    toggles: Toggles,
+    provider: Option<Arc<dyn Provider>>,
+    log: Option<PathBuf>,
+    slot: DecideSlot,
+}
+
+impl Decider {
+    #[must_use]
+    pub(super) fn slotted(slot: DecideSlot) -> Self {
+        Self {
+            slot,
+            ..Self::default()
+        }
+    }
+
+    #[must_use]
+    pub fn with_provider(
+        mut self,
+        provider: Arc<dyn Provider>,
+        toggles: Toggles,
+        log: PathBuf,
+    ) -> Self {
+        self.provider = Some(provider);
+        self.toggles = toggles;
+        self.log = Some(log);
+        self
+    }
+
+    pub(super) async fn run<T: DeserializeOwned>(
+        &self,
+        point: Option<Point>,
+        launcher: &Launcher,
+        project: Option<&Path>,
+        ask: Ask<'_>,
+    ) -> Result<T, String> {
+        let Ask {
+            rules,
+            system,
+            schema,
+            input,
+            bound,
+        } = ask;
+        let built_in = || {
+            super::one_shot::run::<serde_json::Value>(
+                launcher, project, system, schema, input, bound,
+            )
+        };
+        let typed = |value: serde_json::Value| {
+            serde_json::from_value::<T>(value)
+                .map_err(|e| format!("invalid structured output: {e}"))
+        };
+        let provider = self.provider.clone().or_else(|| self.slot.0.get().cloned());
+        let (Some(point), Some(provider)) = (point, provider) else {
+            return typed(built_in().await?);
+        };
+        let toggles = provider.toggles().unwrap_or(self.toggles);
+        let on = toggles.on(point);
+        let shadow = toggles.shadow(point);
+        if !on && !shadow {
+            return typed(built_in().await?);
+        }
+        let answer =
+            tokio::time::timeout(bound, provider.answer(point, system, schema, input, bound))
+                .await
+                .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())));
+        if on {
+            return confident(answer?).and_then(typed);
+        }
+        let built_in = built_in().await;
+        if let Some(log) = provider.log().or_else(|| self.log.clone()) {
+            let verdict = rules.unwrap_or_else(|| {
+                built_in
+                    .as_ref()
+                    .map_or_else(|e| format!("error: {e}"), |v| v.to_string())
+            });
+            let provider_text = answer.map_or_else(|e| format!("error: {e}"), |v| v.to_string());
+            append(&log, point, &verdict, &provider_text);
+        }
+        typed(built_in?)
+    }
+}
+
+fn confident(mut answer: serde_json::Value) -> Result<serde_json::Value, String> {
+    let confidence = answer
+        .as_object_mut()
+        .and_then(|object| object.remove("confidence"))
+        .and_then(|value| value.as_f64());
+    match confidence {
+        Some(c) if c >= 0.8 || c <= 0.2 => Ok(answer),
+        Some(c) => Err(format!("confidence {c} is between 0.2 and 0.8")),
+        None => Err("answer holds no confidence".into()),
+    }
+}
+
+fn append(path: &Path, point: Point, rules: &str, provider: &str) {
+    let now = time::OffsetDateTime::now_utc()
+        .format(&time::format_description::well_known::Rfc3339)
+        .unwrap_or_default();
+    let line = format!(
+        "{now} {} rules={} provider={}",
+        point.name(),
+        rules.replace('\n', " "),
+        provider.replace('\n', " ")
+    );
+    let old = std::fs::read_to_string(path).unwrap_or_default();
+    let lines: Vec<&str> = old.lines().collect();
+    let kept = lines.split_at(lines.len().saturating_sub(LOG_LINES - 1)).1;
+    let mut text = kept.join("\n");
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    let _ = std::fs::write(path, format!("{text}{line}\n"));
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Deserialize)]
+    struct Answer {
+        text: String,
+    }
+
+    struct Fake(AtomicUsize);
+
+    #[async_trait::async_trait]
+    impl Provider for Fake {
+        async fn answer(
+            &self,
+            _: Point,
+            _: &str,
+            _: &str,
+            _: &[u8],
+            _: Duration,
+        ) -> Result<serde_json::Value, String> {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            Ok(serde_json::json!({"text": "provider", "confidence": 0.9}))
+        }
+    }
+
+    fn launcher(dir: &Path) -> Launcher {
+        let bin = dir.join("claude");
+        std::fs::write(
+            &bin,
+            "#!/bin/sh\nprintf '{\"structured_output\":{\"text\":\"haiku\"}}'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Launcher::new(
+            bin.to_str().unwrap(),
+            dir.join("config.json"),
+            "rup".into(),
+            None,
+        )
+    }
+
+    async fn ask(decider: &Decider, dir: &Path) -> String {
+        decider
+            .run::<Answer>(
+                Some(Point::StopJudge),
+                &launcher(dir),
+                None,
+                Ask {
+                    rules: None,
+                    system: "s",
+                    schema: "{}",
+                    input: b"in",
+                    bound: Duration::from_secs(10),
+                },
+            )
+            .await
+            .unwrap()
+            .text
+    }
+
+    fn with(fake: &Arc<Fake>, toggles: Toggles, dir: &Path) -> Decider {
+        Decider::default().with_provider(fake.clone(), toggles, dir.join("decide.log"))
+    }
+
+    #[test]
+    fn ed3_every_toggle_is_off_by_default() {
+        let toggles: Toggles = serde_json::from_str("{}").unwrap();
+        for point in [Point::StopJudge, Point::Placement, Point::StartScreen] {
+            assert!(!toggles.on(point) && !toggles.shadow(point));
+        }
+    }
+
+    #[tokio::test]
+    async fn ed2_the_default_provider_is_built_in_haiku() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(ask(&Decider::default(), dir.path()).await, "haiku");
+        assert!(!dir.path().join("decide.log").exists());
+    }
+
+    #[tokio::test]
+    async fn ed3_an_off_point_asks_no_provider() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        let decider = with(&fake, Toggles::default(), dir.path());
+        assert_eq!(ask(&decider, dir.path()).await, "haiku");
+        assert_eq!(fake.0.load(Ordering::SeqCst), 0);
+        assert!(!dir.path().join("decide.log").exists());
+    }
+
+    #[tokio::test]
+    async fn ed3_shadow_mode_logs_and_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        let toggles = Toggles {
+            stop_judge_shadow: true,
+            ..Toggles::default()
+        };
+        let decider = with(&fake, toggles, dir.path());
+        assert_eq!(ask(&decider, dir.path()).await, "haiku");
+        assert_eq!(fake.0.load(Ordering::SeqCst), 1);
+        let log = std::fs::read_to_string(dir.path().join("decide.log")).unwrap();
+        assert_eq!(log.lines().count(), 1);
+        assert!(log.contains("stopJudge") && log.contains("haiku") && log.contains("provider"));
+    }
+
+    #[tokio::test]
+    async fn ed3_turning_the_extension_off_restores_the_built_in_provider() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        let on = Toggles {
+            stop_judge: true,
+            ..Toggles::default()
+        };
+        assert_eq!(
+            ask(&with(&fake, on, dir.path()), dir.path()).await,
+            "provider"
+        );
+        assert_eq!(ask(&Decider::default(), dir.path()).await, "haiku");
+    }
+
+    struct Parts;
+
+    #[async_trait::async_trait]
+    impl Provider for Parts {
+        async fn answer(
+            &self,
+            point: Point,
+            _: &str,
+            _: &str,
+            _: &[u8],
+            _: Duration,
+        ) -> Result<serde_json::Value, String> {
+            Ok(match point {
+                Point::StopJudge => serde_json::json!({"question": "which?", "confidence": 0.9}),
+                Point::Placement => {
+                    serde_json::json!({"parts": [{"kind": "new", "title": "T", "text": "x", "project": "p"}], "confidence": 0.9})
+                }
+                Point::StartScreen => serde_json::json!({"text": "next", "confidence": 0.9}),
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn ed2_every_typed_call_goes_through_the_decider() {
+        use crate::placement::{Guess, GuessRequest, Placement, Request};
+        use crate::stop_judge::StopModel;
+        let dir = tempfile::tempdir().unwrap();
+        let on = Toggles {
+            stop_judge: true,
+            placement: true,
+            start_screen: true,
+            ..Toggles::default()
+        };
+        let decider =
+            Decider::default().with_provider(Arc::new(Parts), on, dir.path().join("decide.log"));
+        let launcher = launcher(dir.path());
+        let stop = launcher.stop_judge().with_decider(decider.clone());
+        assert_eq!(
+            stop.question("Let me know if anything else breaks.")
+                .await
+                .unwrap()
+                .as_deref(),
+            Some("which?")
+        );
+        let guess = launcher.guess().with_decider(decider.clone());
+        let request = GuessRequest::new(vec![], vec![]);
+        assert_eq!(guess.call(&request).await.unwrap(), "next");
+        let placement = launcher.placement().with_decider(decider);
+        let parts = placement
+            .call("id", &Request::new("x".into(), vec![], vec![]))
+            .await
+            .unwrap();
+        assert_eq!(parts.len(), 1);
+    }
+
+    struct Scripted(Result<serde_json::Value, String>, AtomicUsize);
+
+    #[async_trait::async_trait]
+    impl Provider for Scripted {
+        async fn answer(
+            &self,
+            _: Point,
+            _: &str,
+            _: &str,
+            _: &[u8],
+            _: Duration,
+        ) -> Result<serde_json::Value, String> {
+            self.1.fetch_add(1, Ordering::SeqCst);
+            self.0.clone()
+        }
+    }
+
+    async fn scripted(
+        answer: Result<serde_json::Value, String>,
+    ) -> (Result<String, String>, usize) {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Scripted(answer, AtomicUsize::new(0)));
+        let toggles = Toggles {
+            stop_judge: true,
+            ..Toggles::default()
+        };
+        let decider =
+            Decider::default().with_provider(fake.clone(), toggles, dir.path().join("decide.log"));
+        let got = decider
+            .run::<Answer>(
+                Some(Point::StopJudge),
+                &launcher(dir.path()),
+                None,
+                Ask {
+                    rules: None,
+                    system: "s",
+                    schema: "{}",
+                    input: b"in",
+                    bound: Duration::from_secs(10),
+                },
+            )
+            .await
+            .map(|a| a.text);
+        (got, fake.1.load(Ordering::SeqCst))
+    }
+
+    #[tokio::test]
+    async fn ed5_a_settled_case_asks_no_provider() {
+        use crate::stop_judge::StopModel;
+        let dir = tempfile::tempdir().unwrap();
+        let fake = Arc::new(Fake(AtomicUsize::new(0)));
+        let toggles = Toggles {
+            stop_judge: true,
+            ..Toggles::default()
+        };
+        let stop = launcher(dir.path())
+            .stop_judge()
+            .with_decider(with(&fake, toggles, dir.path()));
+        assert_eq!(stop.question("Done. All tests pass.").await.unwrap(), None);
+        assert!(
+            stop.question("Which database should I use?")
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(fake.0.load(Ordering::SeqCst), 0);
+    }
+
+    #[tokio::test]
+    async fn ed5_a_confident_answer_is_acted_on_by_the_daemon() {
+        for confidence in [0.8, 0.95, 0.2, 0.0] {
+            let (got, _) = scripted(Ok(
+                serde_json::json!({"text": "p", "confidence": confidence}),
+            ))
+            .await;
+            assert_eq!(got.unwrap(), "p", "{confidence}");
+        }
+    }
+
+    #[tokio::test]
+    async fn ed5_a_middle_band_answer_keeps_the_rules_verdict() {
+        let (got, calls) = scripted(Ok(serde_json::json!({"text": "p", "confidence": 0.5}))).await;
+        assert!(got.is_err());
+        assert_eq!(calls, 1);
+    }
+
+    #[tokio::test]
+    async fn ed5_an_error_or_a_timeout_keeps_the_rules_verdict() {
+        let (got, calls) = scripted(Err("down".into())).await;
+        assert_eq!(got.unwrap_err(), "down");
+        assert_eq!(calls, 1);
+    }
+
+    #[tokio::test]
+    async fn ed9_no_decide_extension_leaves_no_trace() {
+        let dir = tempfile::tempdir().unwrap();
+        let decider = Decider::default();
+        assert_eq!(ask(&decider, dir.path()).await, "haiku");
+        assert!(
+            std::fs::read_dir(dir.path())
+                .unwrap()
+                .all(|e| e.unwrap().file_name() != "decide.log")
+        );
+    }
+}

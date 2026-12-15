@@ -7,11 +7,17 @@ version.workspace = true
 [dependencies]
 async-trait.workspace = true
 contracts = { path = "../contracts" }
+flate2 = "1"
+getrandom = "0.3"
 provenance = { path = "../provenance" }
 rpc = { path = "../rpc" }
 rusqlite.workspace = true
 serde_json.workspace = true
 storage = { path = "../storage" }
+
+[build-dependencies]
+flate2 = "1"
+serde_json.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

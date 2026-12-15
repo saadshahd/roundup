@@ -35,6 +35,8 @@ const clickHooks = [];
 // EP19: the ask ids this process already acted on, so an `ask` seen twice acts once.
 const askHooks = [];
 
+const decideHooks = [];
+
 // HU4: the hooks of `on("todo", hook)`, run for each `todo` frame.
 const todoHooks = [];
 
@@ -93,6 +95,20 @@ async function ask(message) {
   }
 }
 
+async function decide(message) {
+  const hook = decideHooks[0];
+
+  if (!hook) return send({ t: "decided", id: message.id, answers: [], failure: "no decide hook" });
+
+  try {
+    const answers = await hook($, message);
+
+    send({ t: "decided", id: message.id, answers: Array.isArray(answers) ? answers : [] });
+  } catch (error) {
+    send({ t: "decided", id: message.id, answers: [], failure: cause(error) });
+  }
+}
+
 async function todo(message) {
   for (const hook of todoHooks) {
     try { await hook($, message); } catch (error) { console.error(cause(error)); }
@@ -116,6 +132,13 @@ function on(event, matcher, hook) {
   if (event === "todo") {
     if (!(matcher instanceof Function)) throw new Error('on("todo") needs a hook function');
     todoHooks.push(matcher);
+
+    return { catch: () => ({}) };
+  }
+
+  if (event === "decide") {
+    if (!(matcher instanceof Function)) throw new Error('on("decide") needs a hook function');
+    decideHooks.push(matcher);
 
     return { catch: () => ({}) };
   }
@@ -226,6 +249,8 @@ input.on("line", (line) => {
     click(message).catch((error) => console.error(cause(error)));
   } else if (message.t === "ask") {
     ask(message).catch((error) => console.error(cause(error)));
+  } else if (message.t === "decide") {
+    decide(message).catch((error) => console.error(cause(error)));
   } else if (message.t === "todo") {
     todo(message).catch((error) => console.error(cause(error)));
   } else if (message.t === "agent") {

@@ -132,6 +132,11 @@ fn specs(door: bool) -> Vec<Spec> {
                 }
                 fields.sort_by_key(|field| !field.positional);
             }
+            if offer.method == "board.library" {
+                for field in &mut fields {
+                    field.positional = field.name == "home";
+                }
+            }
             if offer.method == "project.start" {
                 for field in &mut fields {
                     field.positional = field.name == "path";

@@ -1,0 +1,542 @@
+{
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "offers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Capability"
+          }
+        },
+        "granted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Capability"
+          }
+        },
+        "components": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "t": {
+          "type": "string",
+          "const": "hello"
+        }
+      },
+      "required": [
+        "t",
+        "offers",
+        "granted",
+        "components"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "args": true,
+        "t": {
+          "type": "string",
+          "const": "run"
+        }
+      },
+      "required": [
+        "t",
+        "id",
+        "name",
+        "args"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "result": true,
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CallError"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": "string",
+          "const": "callResult"
+        }
+      },
+      "required": [
+        "t",
+        "id"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "render": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Refused"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": "string",
+          "const": "shown"
+        }
+      },
+      "required": [
+        "t",
+        "ask"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "render": {
+          "type": "string"
+        },
+        "element": {
+          "type": "string"
+        },
+        "action": {
+          "type": "string"
+        },
+        "args": true,
+        "inputs": true,
+        "by": {
+          "$ref": "#/$defs/By"
+        },
+        "via": {
+          "$ref": "#/$defs/Via"
+        },
+        "t": {
+          "type": "string",
+          "const": "click"
+        }
+      },
+      "required": [
+        "t",
+        "id",
+        "render",
+        "element",
+        "action",
+        "args",
+        "inputs",
+        "by",
+        "via"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "item": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "by": {
+          "$ref": "#/$defs/By"
+        },
+        "via": {
+          "$ref": "#/$defs/Via"
+        },
+        "t": {
+          "type": "string",
+          "const": "ask"
+        }
+      },
+      "required": [
+        "t",
+        "id",
+        "text",
+        "by",
+        "via"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "hold": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "event": {
+          "$ref": "#/$defs/TodoEvent"
+        },
+        "answer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ready": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReadyChange"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "t": {
+          "type": "string",
+          "const": "todo"
+        }
+      },
+      "required": [
+        "t",
+        "id",
+        "hold",
+        "event"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "event": {
+          "$ref": "#/$defs/AgentEvent"
+        },
+        "agent": {
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/AgentResult"
+        },
+        "t": {
+          "type": "string",
+          "const": "agent"
+        }
+      },
+      "required": [
+        "t",
+        "event",
+        "agent",
+        "result"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "point": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "questions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Question"
+          }
+        },
+        "t": {
+          "type": "string",
+          "const": "decide"
+        }
+      },
+      "required": [
+        "t",
+        "id",
+        "point",
+        "state",
+        "questions"
+      ]
+    },
+    {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "$ref": "#/$defs/StopReason"
+        },
+        "t": {
+          "type": "string",
+          "const": "stop"
+        }
+      },
+      "required": [
+        "t",
+        "reason"
+      ]
+    }
+  ],
+  "$defs": {
+    "Capability": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "panel",
+            "service",
+            "agents.place",
+            "agents.settings"
+          ]
+        },
+        {
+          "type": "string",
+          "const": "asks"
+        },
+        {
+          "type": "string",
+          "const": "todos.own"
+        },
+        {
+          "type": "string",
+          "const": "github"
+        },
+        {
+          "type": "string",
+          "const": "ci"
+        },
+        {
+          "type": "string",
+          "const": "decide"
+        }
+      ]
+    },
+    "CallError": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string"
+        },
+        "cause": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "cause"
+      ]
+    },
+    "By": {
+      "type": "string",
+      "enum": [
+        "user"
+      ]
+    },
+    "Via": {
+      "type": "string",
+      "enum": [
+        "app"
+      ]
+    },
+    "TodoEvent": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "owned"
+        },
+        {
+          "type": "string",
+          "const": "lapsed"
+        },
+        {
+          "type": "string",
+          "const": "taken"
+        },
+        {
+          "type": "string",
+          "const": "answered"
+        },
+        {
+          "type": "string",
+          "const": "ready"
+        },
+        {
+          "type": "string",
+          "const": "unblocked"
+        }
+      ]
+    },
+    "ReadyChange": {
+      "type": "object",
+      "properties": {
+        "branch": {
+          "type": "string"
+        },
+        "base": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "branch",
+        "base",
+        "title",
+        "body"
+      ]
+    },
+    "AgentEvent": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "ended"
+        },
+        {
+          "type": "string",
+          "const": "idle"
+        }
+      ]
+    },
+    "AgentResult": {
+      "type": "string",
+      "enum": [
+        "done",
+        "error"
+      ]
+    },
+    "Question": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "ask": {
+              "type": "string"
+            },
+            "options": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "kind": {
+              "type": "string",
+              "const": "choice"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "ask",
+            "options"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "ask": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "score"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "ask"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "ask": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "const": "yesNo"
+            }
+          },
+          "required": [
+            "kind",
+            "id",
+            "ask"
+          ]
+        }
+      ]
+    },
+    "StopReason": {
+      "type": "string",
+      "enum": [
+        "user",
+        "reload",
+        "rupd"
+      ]
+    }
+  },
+  "title": "ToExtension",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

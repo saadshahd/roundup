@@ -892,6 +892,9 @@ jobs:
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.lanes.result == 'success' && needs.check.result == 'success' }}
     runs-on: macos-latest
     timeout-minutes: 50
+    permissions:
+      id-token: write
+      attestations: write
     env:
       TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
       TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -920,6 +923,13 @@ jobs:
             cp target/"$triple"/release/bundle/macos/*.app.tar.gz "$out/$name"
             cp target/"$triple"/release/bundle/macos/*.app.tar.gz.sig "$out/$name.sig"
           done
+      - uses: actions/attest@v4
+        with:
+          subject-path: |
+            bundle-dev/*.app.tar.gz
+            bundle-dev/*.app.tar.gz.sig
+            bundle-stable/*.app.tar.gz
+            bundle-stable/*.app.tar.gz.sig
       - uses: actions/upload-artifact@v6
         with:
           name: bundle-dev

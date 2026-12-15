@@ -8,6 +8,7 @@ pub mod ci;
 pub mod common;
 pub mod config;
 pub mod data;
+pub mod decide;
 mod declarations;
 pub mod deliverable;
 pub mod describe;

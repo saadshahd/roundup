@@ -304,3 +304,18 @@ it("sb8_a_resync_mid_gesture_keeps_the_gesture", async () => {
   expect(opsOf(fixture, "delete")).toHaveLength(0);
   expect(drawn(fixture, "theirs")).toEqual(rectElement("theirs", 400, 400));
 });
+
+it("sb9_a_library_item_survives_close_and_daemon_restart", async () => {
+  const fixture = await openWith();
+  const item = { id: "mine", status: "unpublished", created: 1, name: "Mine", elements: [rectElement("m1", 0, 0)] };
+
+  await fixture.excalidraw.props()?.library.save({ libraryItems: [item] });
+  expect(fixture.app.calls.filter(call => String(call.method) === "board.saveLibrary")).toHaveLength(1);
+
+  pressEsc();
+  await waitFor(() => expect(centre()).toBeNull());
+  fixture.open();
+  await waitForOpen();
+
+  expect(await fixture.excalidraw.props()?.library.load()).toEqual({ libraryItems: [item] });
+});
