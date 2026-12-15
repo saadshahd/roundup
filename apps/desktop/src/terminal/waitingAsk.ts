@@ -28,7 +28,6 @@ const leadingWords = (command: string): string[] => {
   return [...new Set(words)];
 };
 
-/** One verb-first line for a permission ask ("Approve Bash: mkdir -p /tmp/x && cd /tmp/x" → "Run mkdir, cd"); anything else is returned as it came. */
 export const summarizeAsk = (ask: string): string => {
   const match = PERMISSION.exec(ask);
 
