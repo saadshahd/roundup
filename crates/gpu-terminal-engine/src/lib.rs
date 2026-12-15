@@ -8,15 +8,18 @@
 //! This crate is 100% safe Rust (`unsafe_code = "forbid"` via workspace lints).
 
 mod backend;
+mod effects;
+mod events;
 mod frame_bridge;
 mod manager;
+mod osc;
 mod session;
+mod screen_view;
 
 use thiserror::Error;
 
-pub use backend::{
-    ClipboardWriteEvent, GhosttyBackend, ProgramStatusEvent, TerminalEngineEvent,
-};
+pub use backend::GhosttyBackend;
+pub use events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
 pub use frame_bridge::{FrameBridge, default_theme_palette};
 pub use manager::GpuTerminalManager;
 pub use session::GpuTerminalSession;

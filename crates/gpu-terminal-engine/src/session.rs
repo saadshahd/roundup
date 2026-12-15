@@ -12,9 +12,8 @@ use gpu_terminal_host::pictures::Pictures;
 use gpu_terminal_host::turns::SelectRange;
 
 use crate::EngineError;
-use crate::backend::{
-    ClipboardWriteEvent, GhosttyBackend, ProgramStatusEvent, TerminalEngineEvent,
-};
+use crate::backend::GhosttyBackend;
+use crate::events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
 use crate::frame_bridge::FrameBridge;
 
 /// Default crisp framing padding in CSS pixels (`left`, `top`) so row 0 never clips y=0

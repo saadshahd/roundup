@@ -3,17 +3,15 @@
 use std::sync::{Arc, Mutex};
 
 use ghostty_vt::{
-    ClipboardLocation, ClipboardWriteResult, ColorScheme, CursorPos, EXTRA_CURSOR, EXTRA_HYPERLINK,
-    EXTRA_MODES, EXTRA_PWD, EXTRA_STYLE, Effects, Format, Formatter, Key, KeyAction, KeyEncoder,
-    KeyEvent, Mode, Mods, MouseAction, MouseButton, MouseEncoder, MouseEvent, Paste, PasteSource,
-    PointCoord, PointTag, ProgramStatus, ProgramStatusKind, ProgramStatusState, Rgb, ScrollViewport,
-    Search, SemanticPromptEvent, SemanticPromptKind, Terminal, UnknownKind, UnknownSequence, Wide,
+    ColorScheme, EXTRA_CURSOR, EXTRA_HYPERLINK, EXTRA_MODES, EXTRA_PWD, EXTRA_STYLE, Format,
+    Formatter, Key, KeyAction, KeyEncoder, KeyEvent, Mode, Mods, MouseAction, MouseButton,
+    MouseEncoder, MouseEvent, Paste, PasteSource, PointCoord, PointTag, Rgb, ScrollViewport, Search,
+    SemanticPromptEvent, SemanticPromptKind, Terminal, UnknownKind, UnknownSequence, Wide,
 };
 use gpu_terminal_host::contract::{
     PlayLineMatch, PrintedLink, Rgba, Screen, ScrollPlace, ScrollRange, SerializedScreen, Size,
-    TerminalBackend, TerminalEvent, ThemePalette, TurnRow, ViewRows,
+    TerminalBackend, TerminalEvent, ThemePalette, TurnRow,
 };
-use gpu_terminal_host::daemon_replies::{self, Reply, TerminalQuery};
 use gpu_terminal_host::links::{self, GridCell, GridRow, NoSuffixes, SuffixSource};
 use gpu_terminal_host::mac_keys::{self, KeyEvent as MacKeyEvent};
 use gpu_terminal_host::pictures::Pictures;
@@ -21,136 +19,18 @@ use gpu_terminal_host::play_lines;
 use gpu_terminal_host::scroll_anchor;
 use gpu_terminal_host::turns::{SelectRange, Turns};
 use gpu_renderer::FontConfig;
-use serde::{Deserialize, Serialize};
-
+use crate::effects::{build_effects, ClipboardReadProvider, EffectsBuffer};
 use crate::EngineError;
+use crate::events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
 use crate::frame_bridge::default_theme_palette;
+use crate::osc::{
+    contains_osc_introducer, extract_fallback_osc_7501, normalize_shorthand_osc_7503,
+    parse_osc_7501_fallback, should_forward_pty_reply,
+};
+use crate::screen_view::TerminalScreenView;
 
 const UNKNOWN_SEQ_MAX_BYTES: usize = 64 * 1024;
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
-
-/// Program status report parsed from OSC 7501.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProgramStatusEvent {
-    pub state: String,
-    pub kind: String,
-    pub progress: Option<u8>,
-    pub id: String,
-    pub app: String,
-    pub title: String,
-    pub message: String,
-}
-
-impl From<ProgramStatus> for ProgramStatusEvent {
-    fn from(status: ProgramStatus) -> Self {
-        let state = match status.state {
-            ProgramStatusState::Idle => "idle",
-            ProgramStatusState::Working => "working",
-            ProgramStatusState::Done => "done",
-            ProgramStatusState::Blocked => "blocked",
-            ProgramStatusState::Error => "error",
-            ProgramStatusState::Clear => "clear",
-        };
-        let kind = match status.kind {
-            ProgramStatusKind::None => "none",
-            ProgramStatusKind::Permission => "permission",
-            ProgramStatusKind::Question => "question",
-            ProgramStatusKind::Auth => "auth",
-        };
-        Self {
-            state: state.to_owned(),
-            kind: kind.to_owned(),
-            progress: status.progress,
-            id: status.id,
-            app: status.app,
-            title: status.title,
-            message: status.message,
-        }
-    }
-}
-
-/// Clipboard write request raised by OSC 52 / OSC 5522.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ClipboardWriteEvent {
-    pub location: String,
-    pub mime: String,
-    pub data: Vec<u8>,
-}
-
-/// High-level events emitted by the native GPU terminal engine.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub enum TerminalEngineEvent {
-    Input {
-        bytes: Vec<u8>,
-        user_input: bool,
-    },
-    Link(PrintedLink),
-    Frame,
-    Rows(ViewRows),
-    Scroll(ScrollRange),
-    Focus(bool),
-    Title(String),
-    Pwd(String),
-    ProgramStatus(ProgramStatusEvent),
-    ClipboardWrite(ClipboardWriteEvent),
-}
-
-impl TerminalEngineEvent {
-    /// Convert into a frozen Wave 1 `gpu_terminal_host::contract::TerminalEvent`, if applicable.
-    #[must_use]
-    pub fn to_host_event(&self) -> Option<TerminalEvent> {
-        match self {
-            Self::Input { bytes, user_input } => Some(TerminalEvent::Input {
-                bytes: bytes.clone(),
-                user_input: *user_input,
-            }),
-            Self::Link(printed) => Some(TerminalEvent::Link {
-                printed: printed.clone(),
-            }),
-            Self::Frame => Some(TerminalEvent::Frame),
-            Self::Rows(rows) => Some(TerminalEvent::Rows(*rows)),
-            Self::Scroll(_) => Some(TerminalEvent::Scroll),
-            Self::Focus(focused) => Some(TerminalEvent::Focus(*focused)),
-            Self::Title(_)
-            | Self::Pwd(_)
-            | Self::ProgramStatus(_)
-            | Self::ClipboardWrite(_) => None,
-        }
-    }
-}
-
-type ClipboardReadProvider =
-    Arc<dyn Fn(&[String]) -> Option<Vec<(String, Vec<u8>)>> + Send + Sync>;
-
-struct EffectsBuffer {
-    pty_replies: Vec<(Vec<u8>, bool)>,
-    titles: Vec<String>,
-    pwds: Vec<String>,
-    semantic_prompts: Vec<SemanticPromptEvent>,
-    program_statuses: Vec<ProgramStatus>,
-    unknown_sequences: Vec<UnknownSequence>,
-    clipboard_writes: Vec<ClipboardWriteEvent>,
-    clipboard_read_provider: Option<ClipboardReadProvider>,
-    color_scheme: ColorScheme,
-    in_paste: bool,
-}
-
-impl Default for EffectsBuffer {
-    fn default() -> Self {
-        Self {
-            pty_replies: Vec::new(),
-            titles: Vec::new(),
-            pwds: Vec::new(),
-            semantic_prompts: Vec::new(),
-            program_statuses: Vec::new(),
-            unknown_sequences: Vec::new(),
-            clipboard_writes: Vec::new(),
-            clipboard_read_provider: None,
-            color_scheme: ColorScheme::Dark,
-            in_paste: false,
-        }
-    }
-}
 
 struct SearchCursor {
     query: String,
@@ -248,6 +128,11 @@ impl GhosttyBackend {
     #[must_use]
     pub fn terminal(&self) -> &Terminal {
         &self.terminal
+    }
+
+    /// Borrow a lightweight read-only `Screen` view over the terminal.
+    pub(crate) fn screen_view(&self) -> TerminalScreenView<'_> {
+        TerminalScreenView::new(&self.terminal)
     }
 
     /// Mutably borrow the underlying `ghostty_vt::Terminal`.
@@ -374,9 +259,7 @@ impl GhosttyBackend {
 
     /// Select Turn `index` (or extend from the anchor turn) and install it as active selection.
     pub fn select_turn(&mut self, index: usize, extend: bool) -> Option<SelectRange> {
-        let screen_view = TerminalScreenView {
-            terminal: &self.terminal,
-        };
+        let screen_view = TerminalScreenView::new(&self.terminal);
         let range = self.turns.select_turn(index, extend, &screen_view)?;
         let cols = self.terminal.cols().unwrap_or(80);
         let end_x = cols.saturating_sub(1);
@@ -726,9 +609,7 @@ impl GhosttyBackend {
                 None => "D".to_owned(),
             },
         };
-        let screen_view = TerminalScreenView {
-            terminal: &self.terminal,
-        };
+        let screen_view = TerminalScreenView::new(&self.terminal);
         self.turns.osc133(&data, &screen_view);
     }
 
@@ -786,218 +667,6 @@ impl GhosttyBackend {
         let col_1based = to_col.saturating_add(1);
         seq.push_str(&format!("\x1b[{col_1based}G"));
         self.terminal.vt_write(seq.as_bytes());
-    }
-}
-
-/// Lightweight read-only `Screen` view over `&Terminal` so `Turns` can inspect screen rows
-/// without borrowing all of `GhosttyBackend`.
-struct TerminalScreenView<'a> {
-    terminal: &'a Terminal,
-}
-
-impl Screen for TerminalScreenView<'_> {
-    fn line_trimmed(&self, row: usize) -> Option<String> {
-        self.line_full(row).map(|s| s.trim_end().to_owned())
-    }
-
-    fn line_slice(&self, row: usize, from_col: usize, to_col: Option<usize>) -> Option<String> {
-        let total = self.terminal.total_rows().unwrap_or(0);
-        if row >= total {
-            return None;
-        }
-        let cols = self.cols();
-        let y = u32::try_from(row).ok()?;
-        let start = from_col.min(cols);
-        let end = to_col.unwrap_or(cols).min(cols);
-        if start >= end {
-            return Some(String::new());
-        }
-        let mut out = String::with_capacity(end.saturating_sub(start));
-        for col in start..end {
-            let Ok(x) = u16::try_from(col) else {
-                break;
-            };
-            let Ok(cell) = self
-                .terminal
-                .cell_at(PointTag::Screen, PointCoord { x, y })
-            else {
-                out.push(' ');
-                continue;
-            };
-            if matches!(cell.wide, Wide::SpacerTail | Wide::SpacerHead) {
-                continue;
-            }
-            if cell.has_text {
-                if let Ok(cluster) = self
-                    .terminal
-                    .cell_graphemes_at(PointTag::Screen, PointCoord { x, y })
-                    && !cluster.is_empty()
-                {
-                    out.push_str(&cluster);
-                    continue;
-                }
-                if let Some(ch) = char::from_u32(cell.codepoint) {
-                    out.push(ch);
-                } else {
-                    out.push(' ');
-                }
-            } else {
-                out.push(' ');
-            }
-        }
-        Some(out.trim_end().to_owned())
-    }
-
-    fn line_full(&self, row: usize) -> Option<String> {
-        let total = self.terminal.total_rows().unwrap_or(0);
-        if row >= total {
-            return None;
-        }
-        let cols = self.cols();
-        let y = u32::try_from(row).ok()?;
-        let mut out = String::with_capacity(cols);
-        for col in 0..cols {
-            let Ok(x) = u16::try_from(col) else {
-                break;
-            };
-            let Ok(cell) = self
-                .terminal
-                .cell_at(PointTag::Screen, PointCoord { x, y })
-            else {
-                out.push(' ');
-                continue;
-            };
-            if matches!(cell.wide, Wide::SpacerTail | Wide::SpacerHead) {
-                continue;
-            }
-            if cell.has_text {
-                if let Ok(cluster) = self
-                    .terminal
-                    .cell_graphemes_at(PointTag::Screen, PointCoord { x, y })
-                    && !cluster.is_empty()
-                {
-                    out.push_str(&cluster);
-                    continue;
-                }
-                if let Some(ch) = char::from_u32(cell.codepoint) {
-                    out.push(ch);
-                } else {
-                    out.push(' ');
-                }
-            } else {
-                out.push(' ');
-            }
-        }
-        Some(out)
-    }
-
-    fn is_wrapped(&self, row: usize) -> bool {
-        let Ok(y) = u32::try_from(row) else {
-            return false;
-        };
-        self.terminal
-            .row_wrapped_continuation(PointTag::Screen, y)
-            .unwrap_or(false)
-    }
-
-    fn cursor(&self) -> (usize, usize) {
-        let base = self.base_y();
-        let cur = self.terminal.cursor().unwrap_or(CursorPos {
-            x: 0,
-            y: 0,
-            pending_wrap: false,
-            visible: true,
-            at_prompt: false,
-        });
-        (
-            base.saturating_add(usize::from(cur.y)),
-            usize::from(cur.x),
-        )
-    }
-
-    fn cols(&self) -> usize {
-        usize::from(self.terminal.cols().unwrap_or(80))
-    }
-
-    fn rows(&self) -> usize {
-        usize::from(self.terminal.rows().unwrap_or(24))
-    }
-
-    fn base_y(&self) -> usize {
-        self.terminal.scrollback_rows().unwrap_or(0)
-    }
-
-    fn viewport_y(&self) -> usize {
-        self.terminal
-            .scrollbar()
-            .ok()
-            .and_then(|sb| usize::try_from(sb.offset).ok())
-            .unwrap_or(0)
-    }
-}
-
-impl Screen for GhosttyBackend {
-    fn line_trimmed(&self, row: usize) -> Option<String> {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .line_trimmed(row)
-    }
-
-    fn line_slice(&self, row: usize, from_col: usize, to_col: Option<usize>) -> Option<String> {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .line_slice(row, from_col, to_col)
-    }
-
-    fn line_full(&self, row: usize) -> Option<String> {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .line_full(row)
-    }
-
-    fn is_wrapped(&self, row: usize) -> bool {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .is_wrapped(row)
-    }
-
-    fn cursor(&self) -> (usize, usize) {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .cursor()
-    }
-
-    fn cols(&self) -> usize {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .cols()
-    }
-
-    fn rows(&self) -> usize {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .rows()
-    }
-
-    fn base_y(&self) -> usize {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .base_y()
-    }
-
-    fn viewport_y(&self) -> usize {
-        TerminalScreenView {
-            terminal: &self.terminal,
-        }
-        .viewport_y()
     }
 }
 
@@ -1225,138 +894,7 @@ impl TerminalBackend for GhosttyBackend {
     }
 }
 
-fn build_effects(bus: Arc<Mutex<EffectsBuffer>>) -> Effects {
-    let pty_bus = Arc::clone(&bus);
-    let title_bus = Arc::clone(&bus);
-    let pwd_bus = Arc::clone(&bus);
-    let prompt_bus = Arc::clone(&bus);
-    let status_bus = Arc::clone(&bus);
-    let unknown_bus = Arc::clone(&bus);
-    let clip_write_bus = Arc::clone(&bus);
-    let clip_read_bus = Arc::clone(&bus);
-    let scheme_bus = bus;
-
-    Effects {
-        write_pty: Some(Box::new(move |data| {
-            if let Ok(mut guard) = pty_bus.lock() {
-                let in_paste = guard.in_paste;
-                guard.pty_replies.push((data.to_vec(), in_paste));
-            }
-        })),
-        title_changed: Some(Box::new(move |title| {
-            if let Ok(mut guard) = title_bus.lock() {
-                guard.titles.push(title.to_owned());
-            }
-        })),
-        pwd_changed: Some(Box::new(move |pwd| {
-            if let Ok(mut guard) = pwd_bus.lock() {
-                guard.pwds.push(pwd.to_owned());
-            }
-        })),
-        semantic_prompt: Some(Box::new(move |ev| {
-            if let Ok(mut guard) = prompt_bus.lock() {
-                guard.semantic_prompts.push(ev);
-            }
-        })),
-        program_status: Some(Box::new(move |status| {
-            if let Ok(mut guard) = status_bus.lock() {
-                guard.program_statuses.push(status);
-            }
-        })),
-        unknown_sequence: Some(Box::new(move |seq| {
-            if let Ok(mut guard) = unknown_bus.lock() {
-                guard.unknown_sequences.push(seq);
-            }
-        })),
-        clipboard_write: Some(Box::new(move |req| {
-            let location = match req.location() {
-                ClipboardLocation::Standard => "standard",
-                ClipboardLocation::Selection => "selection",
-                ClipboardLocation::Primary => "primary",
-            };
-            let (mime, data) = req
-                .contents()
-                .into_iter()
-                .next()
-                .unwrap_or_else(|| ("text/plain".to_owned(), Vec::new()));
-            if let Ok(mut guard) = clip_write_bus.lock() {
-                guard.clipboard_writes.push(ClipboardWriteEvent {
-                    location: location.to_owned(),
-                    mime,
-                    data,
-                });
-            }
-            (ClipboardWriteResult::Success, false)
-        })),
-        clipboard_read: Some(Box::new(move |req| {
-            let provider = clip_read_bus
-                .lock()
-                .ok()
-                .and_then(|g| g.clipboard_read_provider.clone());
-            let mimes = req.mimes();
-            provider.and_then(|f| f(&mimes))
-        })),
-        color_scheme: Some(Box::new(move || {
-            scheme_bus.lock().ok().map(|g| g.color_scheme)
-        })),
-    }
-}
-
-fn contains_osc_introducer(bytes: &[u8]) -> bool {
-    let mut prev_esc = false;
-    for &b in bytes {
-        if b == 0x9d || (prev_esc && b == b']') {
-            return true;
-        }
-        prev_esc = b == 0x1b;
-    }
-    false
-}
-
-/// Filter `libghostty-vt` `write_pty` replies through `gpu_terminal_host::daemon_replies`
-/// so roundup never double-replies to DA1, XTVERSION, or OSC 10/11 queries.
-fn should_forward_pty_reply(bytes: &[u8]) -> bool {
-    let Some(query) = classify_pty_reply(bytes) else {
-        return true;
-    };
-    daemon_replies::decide(&query) == Reply::Forward
-}
-
-fn classify_pty_reply(bytes: &[u8]) -> Option<TerminalQuery> {
-    // DA1 reply: `ESC [ ? <params> c`
-    if bytes.starts_with(b"\x1b[?") && bytes.last() == Some(&b'c') {
-        return Some(TerminalQuery::Csi {
-            prefix: None,
-            params: String::new(),
-            final_byte: 'c',
-        });
-    }
-    // XTVERSION reply: `ESC P > | ... ST`
-    if bytes.starts_with(b"\x1bP>|") {
-        return Some(TerminalQuery::Csi {
-            prefix: Some('>'),
-            params: "0".to_owned(),
-            final_byte: 'q',
-        });
-    }
-    // OSC 10 foreground color query reply: `ESC ] 10 ; ...`
-    if bytes.starts_with(b"\x1b]10;") {
-        return Some(TerminalQuery::Osc {
-            code: 10,
-            data: "?".to_owned(),
-        });
-    }
-    // OSC 11 background color query reply: `ESC ] 11 ; ...`
-    if bytes.starts_with(b"\x1b]11;") {
-        return Some(TerminalQuery::Osc {
-            code: 11,
-            data: "?".to_owned(),
-        });
-    }
-    None
-}
-
-fn color_scheme_for_bg(bg: Rgba) -> ColorScheme {
+fn color_scheme_for_bg(bg: Rgba) -> ghostty_vt::ColorScheme {
     let lum = 0.2126 * f32::from(bg.r) + 0.7152 * f32::from(bg.g) + 0.0722 * f32::from(bg.b);
     if lum > 128.0 {
         ColorScheme::Light
@@ -1378,129 +916,3 @@ fn apply_terminal_theme(terminal: &mut Terminal, theme: &ThemePalette) {
     );
 }
 
-fn normalize_shorthand_osc_7503(parts: &[&str]) -> Vec<String> {
-    let mut out = Vec::with_capacity(parts.len().saturating_add(1));
-    let mut has_path = false;
-    let mut has_action = false;
-    let mut alt_val: Option<&str> = None;
-
-    for &part in parts {
-        let Some((key, val)) = part.split_once('=') else {
-            continue;
-        };
-        match key {
-            "id" => out.push(format!("i={val}")),
-            "cols" => out.push(format!("c={val}")),
-            "rows" => out.push(format!("r={val}")),
-            "path" => {
-                has_path = true;
-                out.push(format!("path={val}"));
-            }
-            "alt" => {
-                alt_val = Some(val);
-            }
-            "a" => {
-                has_action = true;
-                out.push(format!("a={val}"));
-            }
-            _ => out.push(part.to_owned()),
-        }
-    }
-    if !has_path && let Some(alt) = alt_val {
-        out.push(format!("path={alt}"));
-    }
-    if !has_action {
-        out.push("U=1".to_owned());
-    }
-    out
-}
-
-fn extract_fallback_osc_7501(slice: &[u8]) -> Option<ProgramStatusEvent> {
-    // Locate the trailing `ESC ] 7501;` (or 8-bit `0x9d 7501;`) in `slice`.
-    let marker = b"7501;";
-    let pos = slice
-        .windows(marker.len())
-        .rposition(|w| w == marker)?;
-    let has_osc_intro = (pos >= 2 && slice.get(pos - 2..pos) == Some(b"\x1b]"))
-        || (pos >= 1 && slice.get(pos - 1) == Some(&0x9d));
-    if !has_osc_intro {
-        return None;
-    }
-    let body_bytes = slice.get(pos + marker.len()..)?;
-    let trimmed = if body_bytes.ends_with(b"\x1b\\") {
-        body_bytes.get(..body_bytes.len().saturating_sub(2))?
-    } else if body_bytes.ends_with(b"\x07") || body_bytes.ends_with(&[0x9c]) {
-        body_bytes.get(..body_bytes.len().saturating_sub(1))?
-    } else {
-        body_bytes
-    };
-    parse_osc_7501_fallback(&String::from_utf8_lossy(trimmed))
-}
-
-fn parse_osc_7501_fallback(body: &str) -> Option<ProgramStatusEvent> {
-    let mut state = String::new();
-    let mut kind = "none".to_owned();
-    let mut progress = None;
-    let mut id = String::new();
-    let mut app = String::new();
-    let mut title = String::new();
-    let mut message = String::new();
-
-    for token in body.split([';', ':']) {
-        let Some((k, v)) = token.split_once('=') else {
-            continue;
-        };
-        match k {
-            "state" => state = v.to_owned(),
-            "kind" => kind = v.to_owned(),
-            "progress" => progress = v.parse::<u8>().ok(),
-            "id" => id = v.to_owned(),
-            "app" => app = v.to_owned(),
-            "title" | "label" => title = decode_percent_basic(v),
-            "msg" | "message" => message = decode_percent_basic(v),
-            _ => {}
-        }
-    }
-    if state.is_empty() {
-        return None;
-    }
-    Some(ProgramStatusEvent {
-        state,
-        kind,
-        progress,
-        id,
-        app,
-        title,
-        message,
-    })
-}
-
-fn decode_percent_basic(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0usize;
-    while i < bytes.len() {
-        if bytes.get(i) == Some(&b'%')
-            && let (Some(&hi), Some(&lo)) = (bytes.get(i + 1), bytes.get(i + 2))
-            && let (Some(h), Some(l)) = (hex_nibble(hi), hex_nibble(lo))
-        {
-            out.push((h << 4) | l);
-            i += 3;
-            continue;
-        }
-        if let Some(&b) = bytes.get(i) {
-            out.push(b);
-        }
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-fn hex_nibble(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
-}
