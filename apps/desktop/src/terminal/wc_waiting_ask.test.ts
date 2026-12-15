@@ -26,11 +26,16 @@ describe("wc the ask", () => {
     expect(waitingAsk(withRecord({ weight: "quick", ask: "record" }), [program("program")], [pad("need", 1)])).toBe("record");
   });
 
-  it("wc1_an_ask_is_text_cut_to_one_line", () => {
-    const ask = waitingAsk(waiting(`asks: <b>${"x".repeat(100)}</b>‮evil`), [], []);
+  it("wc1_a_long_ask_is_whole_text_with_no_character_cut", () => {
+    const long = "x".repeat(100);
 
-    expect([...ask]).toHaveLength(60);
-    expect(ask.endsWith("…")).toBe(true);
+    expect(waitingAsk(waiting(`asks: <b>${long}</b>‮evil`), [], [])).toBe(`<b>${long}</b>evil`);
     expect(waitingAsk(waiting("asks: <b>hi</b>‮⁦"), [], [])).toBe("<b>hi</b>");
+  });
+
+  it("wc2_a_question_in_was_doing_is_the_ask", () => {
+    expect(waitingAsk(withRecord({ weight: "quick", ask: "Bypassing the PR skips review.", was_doing: "should I bypass merge?" }), [], [])).toBe("should I bypass merge?");
+    expect(waitingAsk(withRecord({ weight: "quick", ask: "Run it?", was_doing: "should I bypass merge?" }), [], [])).toBe("Run it?");
+    expect(waitingAsk(withRecord({ weight: "quick", ask: "Run it.", was_doing: "cleaning" }), [], [])).toBe("Run it.");
   });
 });
