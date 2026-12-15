@@ -351,44 +351,60 @@ describe("u365d audit", () => {
   it("u365d_every_link_surface_routes_roundup_in_app", async () => {
     const { app, connected } = await mountPane([node("a")], [info("t-a")]);
     const routed: [string, string][] = [];
+    const linkReads = () => app.calls.filter(call => call.method === "link.read").map(call => call.params);
+
+    app.add(connected.project.path);
+    app.handlers["link.read"] = () => ({ kind: "agent", id: "a", node: node("a"), digest: null });
+
+    const stopWebLinks = routeWebLinks(document, app);
+
+    const stopNativeOpen = createRoot(dispose => {
+      watchNativeOpen({
+        solid: Solid, app,
+        // SAFETY: a link to an Agent reads only `projects.select`.
+        projects: { select: vi.fn() } as never, connectionOf: () => connected,
+        item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(),
+      });
+
+      return dispose;
+    });
 
     const surfaces = [
       ["terminal", async () => {
         await createOpener(connected, createFailures(), (to, surface) => routed.push([to, surface]))("t-a", { kind: "url", url });
+        expect(routed).toEqual([[url, connected.project.path]]);
       }],
-      ["ask rows, overview, inbox and asks drawer (TargetText)", () => {
-        app.add(connected.project.path);
-        app.handlers["link.read"] = () => ({ kind: "agent", id: "a", node: node("a"), digest: null });
-        createRoot(() => watchNativeOpen({
-          solid: Solid, app,
-          // SAFETY: a link to an Agent reads only `projects.select`.
-          projects: { select: vi.fn() } as never, connectionOf: () => connected,
-          item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(),
-        }));
+      ["ask rows, overview, inbox and asks drawer (TargetText)", async () => {
         render(() => <ConnectedProjectContext value={connected}><TargetText text={`see ${url}`} base="/" objectLinks /></ConnectedProjectContext>);
         const link = screen.getByRole("link", { name: url });
 
         expect(link.getAttribute("data-native-link")).toBe(connected.project.path);
         fireEvent.click(link);
+        await vi.waitFor(() => expect(linkReads()).toEqual([{ url }]));
       }],
-      ["pad, board, toasts and the waiting card (a plain anchor)", () => {
-        const stop = routeWebLinks(document, app);
+      ["pad, board, toasts and the waiting card (a plain anchor)", async () => {
         const anchor = document.body.appendChild(document.createElement("a"));
 
         anchor.href = url;
-        expect(fireEvent.click(anchor)).toBe(false);
-        stop();
-        anchor.remove();
+
+        try {
+          expect(fireEvent.click(anchor)).toBe(false);
+          await vi.waitFor(() => expect(linkReads()).toEqual([{ url }, { url }]));
+        } finally {
+          anchor.remove();
+        }
       }],
     ] as const;
 
-    for (const [surface, show] of surfaces) {
-      await show();
-      expect(app.openedTargets, surface).toEqual([]);
-      expect(app.attemptedTargets, surface).toEqual([]);
+    try {
+      for (const [surface, show] of surfaces) {
+        await show();
+        expect(app.openedTargets, surface).toEqual([]);
+        expect(app.attemptedTargets, surface).toEqual([]);
+      }
+    } finally {
+      stopNativeOpen();
+      stopWebLinks();
     }
-
-    expect(routed).toEqual([[url, connected.project.path]]);
-    await vi.waitFor(() => expect(app.calls.filter(call => call.method === "link.read").map(call => call.params)).toEqual([{ url }]));
   });
 });
