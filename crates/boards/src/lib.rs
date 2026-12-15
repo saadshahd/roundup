@@ -8,10 +8,10 @@ use store::Store;
 
 use async_trait::async_trait;
 use contracts::board::{
-    Board, BoardItem, BoardOp, EditParams, EditResult, LibraryItems, LibraryParams, PresenceParams,
-    ReadParams,
+    Board, BoardItem, BoardOp, EditParams, EditResult, LibraryItems, LibraryParams, Presence,
+    PresenceParams, PresentActor, ReadParams,
 };
-use contracts::{Actor, EventData, Verb};
+use contracts::{Actor, ActorKind, EventData, Verb};
 use provenance::now_ms;
 use rpc::{Bus, Ctx, Module, OpenError, RpcError};
 use serde_json::Value;
@@ -49,12 +49,15 @@ impl Boards {
     }
 
     pub fn presence_of(&self, home: &str) -> Vec<PresenceEntry> {
-        let now = (self.clock)().max(0);
+        self.presence_at(home, (self.clock)().max(0))
+    }
+
+    fn presence_at(&self, home: &str, now: i64) -> Vec<PresenceEntry> {
         let mut map = self
             .presence
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        map.retain(|_, entry| entry.seen_at + PRESENCE_TTL_MS > now);
+        map.retain(|_, entry| entry.seen_at.saturating_add(PRESENCE_TTL_MS) > now);
         let mut entries: Vec<PresenceEntry> = map
             .iter()
             .filter(|((at_home, _), _)| at_home == home)
@@ -62,6 +65,32 @@ impl Boards {
             .collect();
         entries.sort_by(|a, b| a.actor.id.cmp(&b.actor.id));
         entries
+    }
+
+    fn record_presence(
+        &self,
+        home: String,
+        actor: Actor,
+        holding: Vec<String>,
+        acting: Option<String>,
+        now: i64,
+    ) -> Result<(), RpcError> {
+        let key = serde_json::to_string(&actor).map_err(RpcError::internal)?;
+        let mut map = self
+            .presence
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        map.retain(|_, entry| entry.seen_at.saturating_add(PRESENCE_TTL_MS) > now);
+        map.insert(
+            (home, key),
+            PresenceEntry {
+                actor,
+                holding,
+                acting,
+                seen_at: now,
+            },
+        );
+        Ok(())
     }
 
     fn store(&self) -> Result<std::sync::MutexGuard<'_, Store>, RpcError> {
@@ -100,9 +129,13 @@ impl Boards {
             }
             Ok((current + u64::from(changed > 0), changed))
         })?;
+        drop(store);
         if changed > 0 {
             ctx.touch(Verb::Wrote, &item(&home))?;
-            ctx.emit(EventData::BoardChanged { home });
+            ctx.emit(EventData::BoardChanged { home: home.clone() });
+        }
+        if actor.kind == ActorKind::Agent {
+            self.record_presence(home, actor, Vec::new(), None, at)?;
         }
         Ok(EditResult { revision })
     }
@@ -130,22 +163,22 @@ impl Boards {
 
     async fn presence(&self, ctx: &Ctx, p: PresenceParams) -> Result<(), RpcError> {
         let now = (self.clock)().max(0);
-        let actor = serde_json::to_string(&ctx.actor).map_err(RpcError::internal)?;
-        let mut map = self
-            .presence
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        map.retain(|_, entry| entry.seen_at + PRESENCE_TTL_MS > now);
-        map.insert(
-            (p.home, actor),
-            PresenceEntry {
-                actor: ctx.actor.clone(),
-                holding: p.holding,
-                acting: p.acting,
-                seen_at: now,
-            },
-        );
-        Ok(())
+        self.record_presence(p.home, ctx.actor.clone(), p.holding, p.acting, now)
+    }
+
+    async fn read_presence(&self, _ctx: &Ctx, p: ReadParams) -> Result<Presence, RpcError> {
+        let now = (self.clock)().max(0);
+        let actors = self
+            .presence_at(&p.home, now)
+            .into_iter()
+            .map(|entry| PresentActor {
+                actor: entry.actor,
+                holding: entry.holding,
+                acting: entry.acting,
+                age_ms: u64::try_from(now.saturating_sub(entry.seen_at)).unwrap_or(0),
+            })
+            .collect();
+        Ok(Presence { actors })
     }
 }
 
