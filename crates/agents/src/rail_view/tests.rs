@@ -4,11 +4,13 @@ use crate::Slot;
 use crate::agent::Runs;
 use crate::tests::*;
 
-#[test]
-fn a2681a_stopping_attempt_hides_parts() {
-    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
-    let id = running_agent(&shared, None);
-    let conversation = "11111111-1111-1111-1111-111111111111";
+const CONVERSATION: &str = "11111111-1111-1111-1111-111111111111";
+
+fn saved_transcript(
+    dir: &tempfile::TempDir,
+    shared: &crate::Shared,
+    id: &str,
+) -> (std::path::PathBuf, std::path::PathBuf) {
     let cwd = dir.path().canonicalize().unwrap();
     let key: String = cwd
         .to_string_lossy()
@@ -19,24 +21,29 @@ fn a2681a_stopping_attempt_hides_parts() {
         .path()
         .join("projects")
         .join(key)
-        .join(format!("{conversation}.jsonl"));
+        .join(format!("{CONVERSATION}.jsonl"));
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-    std::fs::write(path, "{}\n").unwrap();
+    std::fs::write(&path, "{}\n").unwrap();
     shared
         .rail()
         .save_conversation(
-            crate::rail::agent_id(&id).unwrap(),
-            conversation,
+            crate::rail::agent_id(id).unwrap(),
+            CONVERSATION,
             &cwd.to_string_lossy(),
         )
         .unwrap();
+    (path, cwd)
+}
+
+#[test]
+fn a2681a_stopping_attempt_hides_parts() {
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    let (_, cwd) = saved_transcript(&dir, &shared, &id);
     if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
         run.exit();
     }
-    shared
-        .rail_view
-        .launcher
-        .refresh_overview(&cwd, conversation);
+    shared.read_transcript(&id, CONVERSATION, &cwd);
     assert!(
         shared.node(&id).unwrap().overview().is_some(),
         "fixture must have visible parts before stopping"
@@ -45,6 +52,40 @@ fn a2681a_stopping_attempt_hides_parts() {
         run.begin_closing();
     }
     assert!(shared.node(&id).unwrap().overview().is_none());
+}
+
+#[test]
+fn dc9841a_a_changed_transcript_updates_the_door_row_and_the_rail_reads_it() {
+    let (dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let id = running_agent(&shared, None);
+    let (path, cwd) = saved_transcript(&dir, &shared, &id);
+    if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+        run.exit();
+    }
+    assert!(shared.read_transcript(&id, CONVERSATION, &cwd));
+    let row = |shared: &crate::Shared| {
+        let runs = shared.runs();
+        let agent = runs.agent(&id).unwrap();
+        agent
+            .facts
+            .transcript
+            .as_ref()
+            .unwrap()
+            .read
+            .overview()
+            .cloned()
+    };
+    let parsed = shared.rail_view.launcher.overview_bytes_parsed();
+    let line = "{\"type\":\"assistant\",\"message\":{\"usage\":{\"input_tokens\":4242}}}\n";
+    let mut file = std::fs::OpenOptions::new().append(true).open(path).unwrap();
+    std::io::Write::write_all(&mut file, line.as_bytes()).unwrap();
+    assert!(shared.read_transcript(&id, CONVERSATION, &cwd));
+    assert_eq!(
+        shared.rail_view.launcher.overview_bytes_parsed() - parsed,
+        line.len() as u64
+    );
+    assert_eq!(row(&shared).unwrap().used, Some(4242));
+    assert_eq!(shared.node(&id).unwrap().overview().cloned(), row(&shared));
 }
 
 #[test]

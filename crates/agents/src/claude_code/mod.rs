@@ -21,7 +21,7 @@ pub(crate) mod links;
 mod models;
 mod note;
 mod one_shot;
-mod overview_cache;
+pub(crate) mod overview_cache;
 mod placement;
 mod printed;
 mod profiles;
