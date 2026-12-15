@@ -881,3 +881,43 @@ fn ww7_an_opencode_permission_prompt_records_a_quick_ask_with_y_and_n() {
     assert_eq!(record.ask.as_deref(), Some("Allow bash: git push"));
     assert_eq!(record.keys, Some(vec!["y".to_owned(), "n".to_owned()]));
 }
+
+#[test]
+fn oa2_the_model_is_pinned_at_each_prompt_admission() {
+    let fx = fixture();
+    let flash = Request {
+        model: Some("opencode-go/glm-5.3-flash"),
+        ..fx.request()
+    };
+    launch_with(fx.var(), &flash).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(source.contains("ctx.session.switchModel"));
+    assert!(source.contains("const pin = { providerID: \"opencode-go\", id: \"glm-5.3-flash\" };"));
+
+    let nested = Request {
+        model: Some("openrouter/z-ai/glm-5.3-flash"),
+        ..fx.request()
+    };
+    launch_with(fx.var(), &nested).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(
+        source.contains("const pin = { providerID: \"openrouter\", id: \"z-ai/glm-5.3-flash\" };")
+    );
+
+    let none = Request {
+        model: None,
+        ..fx.request()
+    };
+    launch_with(fx.var(), &none).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(source.contains("const pin = null;"));
+
+    let resumed = Request {
+        model: Some("opencode-go/glm-5.3-flash"),
+        resume: Some("ses_abc123"),
+        ..fx.request()
+    };
+    launch_with(fx.var(), &resumed).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(source.contains("const pin = null;"));
+}
