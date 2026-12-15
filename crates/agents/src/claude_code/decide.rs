@@ -9,7 +9,6 @@ use super::Launcher;
 
 const LOG_LINES: usize = 200;
 
-/// The typed question: the prompt, the answer's schema, the input and the time allowed.
 pub(super) struct Ask<'a> {
     pub system: &'a str,
     pub schema: &'a str,
@@ -34,7 +33,6 @@ impl Point {
     }
 }
 
-/// ED3: one bool per decision point and one shadow bool per point, all off by default.
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Toggles {
@@ -64,7 +62,6 @@ impl Toggles {
     }
 }
 
-/// A granted `decide` Extension's side of the seam: the answer to one typed question, as JSON.
 #[async_trait::async_trait]
 pub trait Provider: Send + Sync {
     async fn answer(
@@ -77,8 +74,6 @@ pub trait Provider: Send + Sync {
     ) -> Result<serde_json::Value, String>;
 }
 
-/// ED2: the one seam every typed model call asks. With no provider, or a point that is off, the
-/// built-in Haiku provider (`one_shot`) answers.
 #[derive(Clone, Default)]
 pub struct Decider {
     toggles: Toggles,
@@ -100,7 +95,6 @@ impl Decider {
         self
     }
 
-    /// `point` is `None` for a typed call that is no decision point: the built-in provider answers.
     pub(super) async fn run<T: DeserializeOwned>(
         &self,
         point: Option<Point>,
