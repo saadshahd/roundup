@@ -62,7 +62,7 @@ impl Terminals {
         let offset = state.after;
         let parsed = state.ensure_parser().map(|parser| {
             catch_unwind(AssertUnwindSafe(|| {
-                parser.process(bytes);
+                parser.process_bytes(bytes);
             }))
         });
         if matches!(parsed, Some(Err(_))) {

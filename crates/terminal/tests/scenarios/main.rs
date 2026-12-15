@@ -8,6 +8,7 @@
 mod catch_up;
 mod common;
 mod control;
+mod fidelity;
 mod in_process;
 mod owned;
 mod pictures;
