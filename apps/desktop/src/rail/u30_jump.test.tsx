@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Kind } from "@contracts/Kind";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { nextInQueue, queueOrder, type QueueSource } from "./attention";
+import { sectionsOf } from "../inbox/rows";
 import { agent, door, MINUTE, NOW, terminal } from "../testing/nodes";
 
 const since = (id: string, kind: Kind, minutesAgo: number, over = {}) =>
@@ -45,9 +46,12 @@ describe("u30 queue order", () => {
     expect(ids(project("/p", [terminal("t"), since("a", "needs-you", 1)]))).toEqual(["a"]);
   });
 
-  it("nj1_quick_comes_before_deep_and_age_orders_across_projects", () => {
+  it("qd4_jump_and_the_needs_you_list_follow_the_weight_order", () => {
     const quick = since("quick", "needs-you", 1, { status: { kind: "needs-you", label: "x", since: NOW - MINUTE, finished: "0", waiting: { ask: "a", was_doing: "", keys: [], weight: "quick" } } });
+    const deepOld = since("deep-old", "needs-you", 9);
+    const deepNew = since("deep-new", "needs-you", 2);
 
-    expect(ids(project("/p", [since("deep-old", "needs-you", 9)]), project("/q", [since("deep-new", "needs-you", 2), quick]))).toEqual(["quick", "deep-old", "deep-new"]);
+    expect(ids(project("/p", [deepOld]), project("/q", [deepNew, quick]))).toEqual(["quick", "deep-old", "deep-new"]);
+    expect(sectionsOf([deepOld, deepNew, quick], []).map((section) => section.id)).toEqual(["quick", "deep-old", "deep-new"]);
   });
 });

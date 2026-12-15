@@ -1,5 +1,5 @@
-import { cleanup, render, screen } from "@solidjs/testing-library";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@solidjs/testing-library";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextSlot } from "./NextSlot";
 import { copy } from "./copy";
 import { queueOrder } from "../rail/attention";
@@ -12,13 +12,13 @@ const waiting = (
   minutesAgo: number,
   weight: "quick" | "deep" = "deep",
 ) =>
-  agent(id, "needs-you", "x", {
+  agent(id, "needs-you", `ask-${id}`, {
     status: {
       kind: "needs-you",
-      label: "x",
+      label: `ask-${id}`,
       since: NOW - minutesAgo * MINUTE,
       finished: "0",
-      waiting: { ask: "a", was_doing: "", keys: [], weight },
+      waiting: { ask: `ask-${id}`, was_doing: "", keys: [], weight },
     },
   });
 
@@ -40,18 +40,44 @@ const queue = () =>
 
 describe("nj1 the Next slot", () => {
   it("nj1_the_slot_names_the_head_across_projects_by_weight_then_age", () => {
-    render(() => <NextSlot queue={queue()} onNext={() => {}} />);
+    const items = queue();
+    render(() => <NextSlot queue={items} now={() => NOW} onNext={() => {}} onPick={() => {}} />);
 
     expect(
-      screen.getByRole("button", { name: copy.nextName }).textContent,
+      screen.getByRole("button", { name: copy.next("fast", copy.quick) }).textContent,
     ).toBe(copy.next("fast", copy.quick));
+    expect(screen.getByRole("button", { name: "3 waiting" }).textContent).toBe(String(items.length));
   });
 
   it("nj1_an_empty_queue_shows_nothing_and_moves_no_tab", () => {
     const { container } = render(() => (
-      <NextSlot queue={[]} onNext={() => {}} />
+      <NextSlot queue={[]} now={() => NOW} onNext={() => {}} onPick={() => {}} />
     ));
 
     expect(container.querySelectorAll("button")).toHaveLength(0);
+    expect(container.textContent).toBe("");
+  });
+
+  it("nj1_the_count_button_opens_the_list_in_queue_order", async () => {
+    const onPick = vi.fn();
+    render(() => <NextSlot queue={queue()} now={() => NOW} onNext={() => {}} onPick={onPick} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "3 waiting" }));
+
+    const list = await screen.findByRole("menu", { name: "Waiting" });
+    const rows = within(list).getAllByRole("menuitem");
+
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("fastwebQuick"),
+      expect.stringContaining("slowapiDeep"),
+      expect.stringContaining("midwebDeep"),
+    ]);
+
+    const slow = rows.find((row) => row.textContent?.includes("slow"));
+
+    if (!slow) throw new Error("the slow row is missing");
+
+    fireEvent.click(slow);
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ path: "/api", node: expect.objectContaining({ id: "slow" }) }));
   });
 });

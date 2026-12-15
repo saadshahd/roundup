@@ -48,7 +48,6 @@ export const copy = {
   nextProjectsMark: " ▸",
   roundup: sharedCopy.roundup,
   next: (name: string, weight: string) => `◉ Next: ${name} ${weight}`,
-  nextName: sharedCopy.next,
   quick: sharedCopy.quick,
   deep: sharedCopy.deep,
   left: "left",

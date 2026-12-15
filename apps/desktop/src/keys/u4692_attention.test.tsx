@@ -21,7 +21,7 @@ afterEach(async () => { cleanup(); endLeader(); await storageIdle(); localStorag
 
 const press = (options: { repeat?: boolean } = {}) => {
   const click = new MouseEvent("click", { bubbles: true, cancelable: true });
-  screen.getByRole("button", { name: "Next" }).dispatchEvent(click);
+  screen.getByRole("button", { name: /^◉ Next:/ }).dispatchEvent(click);
   flush();
   void options;
 
@@ -56,7 +56,16 @@ const open = async (first = false, nodes = [
   Object.assign(daemon.handlers, todoHandlers({ todos: [todo(1, { title: "Work", home: "home" })] }, () => {}));
   Object.assign(daemon.handlers, padHandlers({ pads: [{ incarnation: "notes-1", name: "notes", text: draft, updated_at: 0, revision: 1, home: "home", creator: { kind: "user" as const, id: "you", parent: null }, visibility: "shown" as const }], history: [] }, () => {}));
 
-  if (other) app.of("/other").handlers["rail.tree"] = () => [agent("other-need", "needs-you", "Answer")];
+  if (other) {
+    const otherDaemon = app.of("/other");
+    const otherNodes = [agent("other-need", "needs-you", "Answer")];
+    otherDaemon.handlers["rail.tree"] = () => otherNodes;
+    otherDaemon.handlers["terminal.list"] = () => otherNodes.flatMap(node => node.terminal_id ? [info(node.terminal_id, { owner: node.id })] : []);
+    otherDaemon.handlers["terminal.snapshot"] = () => ({ cols: 80, rows: 24, after: 0, data: "" });
+    otherDaemon.handlers["terminal.resize"] = () => null;
+    otherDaemon.handlers["terminal.write"] = () => null;
+  }
+
   let connection: ConnectedProject | undefined;
   const emulators = fakeEmulators();
   render(() => <App app={app} reducedMotion={() => true} clock={() => 0} prepareIdle={value => { connection = value; value.showView("terminal-tabs"); }} createEmulator={id => {
@@ -239,6 +248,70 @@ it("nj2_a_click_focuses_the_terminal_and_writes_nothing", async () => {
   await screen.findByLabelText<HTMLElement>("Pad body", { selector: '[role="textbox"]' });
 
   expect(connected().drafts.list()).toEqual(original);
-  expect(daemon.calls.filter(call => ["ask.send", "message.send", "pad.write"].includes(call.method))).toEqual([]);
+  expect(daemon.calls.filter(call => ["terminal.write", "ask.send", "message.send", "pad.write"].includes(call.method))).toEqual([]);
+});
+
+it("nj2_a_click_selects_the_head_switches_project_and_expands_ancestors", async () => {
+  const { app, daemon, connected } = await open(false, undefined, true);
+  connected().rail.select("home");
+  flush();
+  const nested = document.querySelector<HTMLElement>('.rail-row[data-id="nested"]')!;
+  fireEvent.click(within(nested).getByRole("button", { name: "Collapse" }));
+  flush();
+
+  const otherTab = screen.getByRole("tab", { name: /other/ });
+  fireEvent.click(otherTab);
+  await waitFor(() => expect(otherTab.getAttribute("aria-selected")).toBe("true"));
+  daemon.calls.length = 0;
+
+  press();
+
+  await waitFor(() => expect(screen.getByRole("tab", { name: /\bp\b/ }).getAttribute("aria-selected")).toBe("true"));
+  expect(document.querySelector('.rail-row[data-id="need"]')?.getAttribute("aria-selected")).toBe("true");
+  await destination("need");
+  expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
+  expect(app.of("/other").calls.filter(call => call.method === "terminal.write")).toEqual([]);
+});
+
+it("nj2_a_cross_project_arrival_sends_no_extra_resize", async () => {
+  const countResizes = (calls: { method: string }[]) => calls.filter(call => call.method === "terminal.resize").length;
+
+  const measureSwitch = async () => {
+    const { app, daemon, connected } = await open(false, undefined, true);
+    connected().rail.select("need");
+    await destination("need");
+    const otherTab = screen.getByRole("tab", { name: /other/ });
+    fireEvent.click(otherTab);
+    await waitFor(() => expect(otherTab.getAttribute("aria-selected")).toBe("true"));
+    daemon.calls.length = 0;
+    app.of("/other").calls.length = 0;
+
+    fireEvent.click(screen.getByRole("tab", { name: /\bp\b/ }));
+    await destination("need");
+    const resizes = countResizes(daemon.calls);
+    cleanup();
+    await storageIdle();
+    localStorage.clear();
+    sessionStorage.clear();
+
+    return resizes;
+  };
+
+  const baseline = await measureSwitch();
+
+  const { app, daemon, connected } = await open(false, undefined, true);
+  connected().rail.select("need");
+  await destination("need");
+  const otherTab = screen.getByRole("tab", { name: /other/ });
+  fireEvent.click(otherTab);
+  await waitFor(() => expect(otherTab.getAttribute("aria-selected")).toBe("true"));
+  daemon.calls.length = 0;
+  app.of("/other").calls.length = 0;
+
+  press();
+  await destination("need");
+
+  expect(countResizes(daemon.calls)).toBe(baseline);
+  expect(countResizes(app.of("/other").calls)).toBe(0);
 });
 
