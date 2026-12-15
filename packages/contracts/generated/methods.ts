@@ -81,6 +81,7 @@ import type { EditResult as board_EditResult } from "./board/EditResult";
 import type { Library as board_Library } from "./board/Library";
 import type { LibraryItems as board_LibraryItems } from "./board/LibraryItems";
 import type { LibraryParams as board_LibraryParams } from "./board/LibraryParams";
+import type { Presence as board_Presence } from "./board/Presence";
 import type { PresenceParams as board_PresenceParams } from "./board/PresenceParams";
 import type { ReadParams as board_ReadParams } from "./board/ReadParams";
 import type { AttestParams as common_AttestParams } from "./AttestParams";
@@ -402,6 +403,7 @@ export type RpcMethods = {
   "board.read": { params: board_ReadParams; result: board_Board };
   "board.edit": { params: board_EditParams; result: board_EditResult };
   "board.presence": { params: board_PresenceParams; result: null };
+  "board.readPresence": { params: board_ReadParams; result: board_Presence };
   "board.library": { params: board_LibraryParams; result: board_Library };
   "board.readLibrary": { params: null; result: board_LibraryItems };
   "board.saveLibrary": { params: board_LibraryItems; result: null };
