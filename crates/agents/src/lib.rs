@@ -56,7 +56,7 @@ pub use agy::decision as agy_decision;
 pub use hooks::cut_payload;
 mod id;
 mod launch_files;
-#[cfg(not(any(test, feature = "test-support")))]
+#[cfg_attr(any(test, feature = "test-support"), allow(dead_code))]
 mod model_listing;
 mod models;
 pub(crate) mod opencode;
@@ -66,6 +66,7 @@ mod pr_checks;
 pub use pr_checks::split_response;
 mod program_fold;
 mod reach;
+mod screen_ask;
 pub use asks::{Asks, ExtensionModes, ExtensionSlot, with_attestation};
 pub use models::mcp_on;
 mod name;
@@ -175,6 +176,11 @@ pub enum Observation {
         started: i64,
         question: String,
     },
+    ScreenAsked {
+        from: Kind,
+        label: String,
+    },
+    Output,
     /// HU34: the `/` commands and skills of the Agent's own session, which replace the stored list.
     Commands(Vec<contracts::agent::SessionCommand>),
 }
@@ -249,7 +255,7 @@ pub struct View {
     /// DCL5: when a working turn with no tool call or background work last showed activity.
     pub(crate) quiet_since: Option<i64>,
     /// A7180b: the last Stop's turn, start and text, until the model has read it.
-    pub(crate) unclear: Option<Arc<(String, i64, String)>>,
+    pub(crate) unclear: Option<Arc<stop_judge::UnclearStop>>,
     /// HU34: the session's own `/` commands and skills.
     pub(crate) commands: Arc<Vec<contracts::agent::SessionCommand>>,
     /// HU37: the handshake already ran for this session and no push came since.
@@ -695,6 +701,17 @@ impl Agents {
             let clock = Arc::clone(&self.shared.clock);
             run.replace_fold(claude_code::starting::hookless(move || clock()));
         }
+    }
+
+    pub fn program_for_test(&self, id: &str) {
+        if let Some(Slot::Running(run)) = self.shared.runs().slot_mut(id) {
+            let clock = Arc::clone(&self.shared.clock);
+            run.replace_fold(program_fold::starting(move || clock()));
+        }
+    }
+
+    pub fn decide_slot_for_test(&self) -> claude_code::DecideSlot {
+        self.shared.decide.clone()
     }
 
     /// H8790: a Message reached Agent `id`'s inbox, as `inbox_write` reads it, with no socket.

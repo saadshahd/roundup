@@ -22,7 +22,7 @@ const INVALID_PARAMS = -32602;
 export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup, untrack }, app, projects, connectionOf, item, walk, fail, openShelf }: {
   solid: Pick<typeof Solid, "createEffect" | "createSignal" | "onCleanup" | "untrack">;
   app: App;
-  projects: ProjectsState;
+  projects: Pick<ProjectsState, "select" | "open" | "active">;
   connectionOf: (path: string) => ConnectedProject | undefined;
   /** The Drawer body for a linked Pad or Todo; its Drawers stay in the entry that already holds them. */
   item: (content: LinkContent, fail: (message: string) => void) => JSX.Element;
@@ -218,14 +218,17 @@ export const watchNativeOpen = ({ solid: { createEffect, createSignal, onCleanup
     void queue.add(() => read(request, focus, offer)).catch(error => { if (!(error instanceof Error)) throw error; fail(plainFailure(error)); });
   };
 
+  const isNativeAnchor = (anchor: HTMLAnchorElement) =>
+    anchor.hasAttribute("data-native-link") || /^roundup:\/\//i.test((anchor.getAttribute("href") ?? "").trim());
+
   // Native anchors use the same authorization and destination route as an OS link.
   const activate = (event: MouseEvent) => {
-    const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-native-link]") : null;
+    const anchor = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>("a[data-native-link], a[href]") : null;
 
-    if (!anchor || event.button !== 0) return;
+    if (!anchor || event.button !== 0 || !isNativeAnchor(anchor)) return;
     event.preventDefault();
     event.stopPropagation();
-    open({ kind: "link", url: anchor.href, surface: anchor.dataset.nativeLink });
+    open({ kind: "link", url: anchor.href, surface: anchor.dataset.nativeLink ?? untrack(() => projects.active?.()) ?? undefined });
   };
 
   document.addEventListener("click", activate, true);

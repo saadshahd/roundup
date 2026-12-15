@@ -114,6 +114,7 @@
     Method { name: "board.read", params: "board_ReadParams", result: "board_Board" },
     Method { name: "board.edit", params: "board_EditParams", result: "board_EditResult" },
     Method { name: "board.presence", params: "board_PresenceParams", result: "null" },
+    Method { name: "board.readPresence", params: "board_ReadParams", result: "board_Presence" },
     Method { name: "board.library", params: "board_LibraryParams", result: "board_Library" },
     Method { name: "board.readLibrary", params: "null", result: "board_LibraryItems" },
     Method { name: "board.saveLibrary", params: "board_LibraryItems", result: "null" },
