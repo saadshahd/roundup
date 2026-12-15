@@ -1,7 +1,7 @@
 import { createEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createSignal } from "solid-js";
 
-export type SurfaceId = "centre" | "board" | "pad" | "drawer";
+export type SurfaceId = "settings" | "centre" | "board" | "pad" | "drawer";
 
 export const STACK_BASE = 3;
 
@@ -15,7 +15,7 @@ export const surfaceRank = (id: SurfaceId) => order().indexOf(id) + 1;
 
 export const topSurface = () => order().at(-1);
 
-export const bindSurface = ({ id, element, open }: { id: SurfaceId; element: () => HTMLElement | undefined; open?: (() => boolean) | undefined }) => {
+export const bindSurface = ({ id, element, open, hosts = [] }: { id: SurfaceId; element: () => HTMLElement | undefined; open?: (() => boolean) | undefined; hosts?: readonly SurfaceId[] }) => {
   if (open) createEffect(open, isOpen => {
     if (!isOpen) return undefined;
     activateSurface(id);
@@ -23,14 +23,21 @@ export const bindSurface = ({ id, element, open }: { id: SurfaceId; element: () 
     return () => releaseSurface(id);
   });
 
-  createEffect(() => [element(), surfaceRank(id)] as const, ([target, rank]) => {
+  createEffect(() => [element(), Math.max(surfaceRank(id), ...hosts.map(surfaceRank))] as const, ([target, rank]) => {
     if (!target) return;
+
+    target.dataset.surface = id;
 
     if (rank > 0) target.style.zIndex = String(STACK_BASE + rank);
     else target.style.zIndex = "";
   });
 
-  const activate = () => activateSurface(id);
+  const activate = (event: Event) => {
+    const inner = event.target instanceof Element ? event.target.closest("[data-surface]") : null;
+
+    if (inner && inner !== element()) return;
+    activateSurface(id);
+  };
 
   createEventListener(element, "pointerdown", activate, true);
   createEventListener(element, "focusin", activate);
