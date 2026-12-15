@@ -26,7 +26,7 @@ fn alive(pid: &str) -> bool {
     })
 }
 
-async fn idle_job(f: &Fixture, role: &str) -> (String, String) {
+pub(crate) async fn idle_job(f: &Fixture, role: &str) -> (String, String) {
     let door = f.spawn(None, None).await.unwrap().base.id;
     until_file(&f.dir.path().join("pid")).await;
     std::fs::remove_file(f.dir.path().join("pid")).unwrap();
