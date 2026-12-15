@@ -62,6 +62,12 @@ unsafe extern "C" {
         buf_len: usize,
         out_written: *mut usize,
     ) -> GhosttyResult;
+    pub fn ghostty_grid_ref_hyperlink_uri(
+        ref_: *const GhosttyGridRef,
+        buf: *mut u8,
+        buf_len: usize,
+        out_written: *mut usize,
+    ) -> GhosttyResult;
     pub fn ghostty_grid_ref_style(
         ref_: *const GhosttyGridRef,
         out_style: *mut GhosttyStyle,

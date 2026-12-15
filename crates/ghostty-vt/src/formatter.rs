@@ -41,7 +41,7 @@ pub const EXTRAS_ALL: Extras = 0xFFF;
 /// like. Each format call reflects the terminal at that moment.
 pub struct Formatter<'t> {
     raw: ffi::GhosttyFormatter,
-    _t: PhantomData<&'t mut Terminal>,
+    _t: PhantomData<&'t Terminal>,
 }
 
 // SAFETY: the C formatter owns its own state; moving is safe.
@@ -49,7 +49,7 @@ unsafe impl Send for Formatter<'_> {}
 
 impl<'t> Formatter<'t> {
     /// Create a formatter for the terminal's active screen.
-    pub fn new(terminal: &'t mut Terminal) -> Result<Self, Error> {
+    pub fn new(terminal: &'t Terminal) -> Result<Self, Error> {
         let mut raw: ffi::GhosttyFormatter = ptr::null_mut();
         // SAFETY: `out` is a valid formatter slot and the terminal a live
         // handle.

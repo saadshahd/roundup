@@ -31,6 +31,7 @@ pub struct GpuTerminalRenderer {
     shaper: RowShaper,
     width_px: u32,
     height_px: u32,
+    padding_px: [f32; 2],
     // Dirty-row cache state
     row_cache: Vec<CachedRow>,
     cached_theme: Option<ThemePalette>,
@@ -83,6 +84,7 @@ impl GpuTerminalRenderer {
             shaper,
             width_px,
             height_px,
+            padding_px: [0.0, 0.0],
             row_cache: Vec::new(),
             cached_theme: None,
             cached_cols: 0,
@@ -175,6 +177,7 @@ impl GpuTerminalRenderer {
             shaper,
             width_px,
             height_px,
+            padding_px: [0.0, 0.0],
             row_cache: Vec::new(),
             cached_theme: None,
             cached_cols: 0,
@@ -234,12 +237,38 @@ impl GpuTerminalRenderer {
         (self.width_px, self.height_px)
     }
 
+    /// Set optional top-left inset padding in physical pixels (default `(0.0, 0.0)`).
+    ///
+    /// Shifts all terminal cells, cursors, gutters, and Kitty placements cleanly on the GPU
+    /// without invalidating the shaped row cache.
+    pub fn set_padding_px(&mut self, left_px: f32, top_px: f32) {
+        let left = if left_px.is_finite() {
+            left_px.max(0.0)
+        } else {
+            0.0
+        };
+        let top = if top_px.is_finite() {
+            top_px.max(0.0)
+        } else {
+            0.0
+        };
+        self.padding_px = [left, top];
+    }
+
+    /// Current top-left inset padding in physical pixels.
+    #[must_use]
+    pub fn padding_px(&self) -> (f32, f32) {
+        (self.padding_px[0], self.padding_px[1])
+    }
+
     /// Compute the maximum `(cols, rows)` grid that fits cleanly in the current viewport.
     #[must_use]
     pub fn grid_size(&self) -> (u16, u16) {
         let m = self.shaper.metrics();
-        let cols_f = ((self.width_px as f32) / m.cell_width_px.max(1.0)).floor();
-        let rows_f = ((self.height_px as f32) / m.cell_height_px.max(1.0)).floor();
+        let avail_w = (self.width_px as f32 - self.padding_px[0]).max(0.0);
+        let avail_h = (self.height_px as f32 - self.padding_px[1]).max(0.0);
+        let cols_f = (avail_w / m.cell_width_px.max(1.0)).floor();
+        let rows_f = (avail_h / m.cell_height_px.max(1.0)).floor();
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let cols = cols_f.clamp(1.0, f32::from(u16::MAX)) as u16;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -312,6 +341,13 @@ impl GpuTerminalRenderer {
 
     /// Render `snapshot` to the offscreen GPU texture and wait for GPU completion without CPU readback.
     pub fn render_to_offscreen(&mut self, snapshot: &FrameSnapshot) -> Result<(), RenderError> {
+        self.render_to_offscreen_async(snapshot)?;
+        self.wait_idle()
+    }
+
+    /// Encode and submit `snapshot` to the offscreen GPU texture without blocking on a
+    /// synchronous GPU pipeline drain (mirrors `render_to_surface` frame submission).
+    pub fn render_to_offscreen_async(&mut self, snapshot: &FrameSnapshot) -> Result<(), RenderError> {
         self.prepare_frame(snapshot)?;
         self.ensure_offscreen_resources();
 
@@ -340,6 +376,12 @@ impl GpuTerminalRenderer {
             );
         }
         self.queue.submit(std::iter::once(encoder.finish()));
+        let _ = self.device.poll(wgpu::PollType::Poll);
+        Ok(())
+    }
+
+    /// Block until all previously submitted GPU work completes.
+    pub fn wait_idle(&self) -> Result<(), RenderError> {
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|e| RenderError::Readback(e.to_string()))?;
@@ -575,8 +617,12 @@ impl GpuTerminalRenderer {
                 alpha_sz,
                 color_sz,
                 color_sz,
+                self.padding_px[0],
+                self.padding_px[1],
                 is_srgb,
                 self.shaper.metrics().dpr,
+                0.0,
+                0.0,
             ],
         );
 

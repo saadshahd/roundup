@@ -1,0 +1,49 @@
+//! End-to-end native GPU terminal engine fusing:
+//!
+//! - `ghostty-vt` (SIMD VT state, scrollback, reflow, search, selection, Kitty graphics, effects)
+//! - `gpu-terminal-host` (roundup protocol parity: OSC 133 turns, OSC 7503 pictures, U365 links,
+//!   play lines, Mac keys, scroll anchors, query reply suppression)
+//! - `gpu-renderer` (`wgpu` Metal/Vulkan GPU renderer with `row_id`-keyed dirty-row shaping)
+//!
+//! This crate is 100% safe Rust (`unsafe_code = "forbid"` via workspace lints).
+
+mod backend;
+mod frame_bridge;
+mod manager;
+mod session;
+
+use thiserror::Error;
+
+pub use backend::{
+    ClipboardWriteEvent, GhosttyBackend, ProgramStatusEvent, TerminalEngineEvent,
+};
+pub use frame_bridge::{FrameBridge, default_theme_palette};
+pub use manager::GpuTerminalManager;
+pub use session::GpuTerminalSession;
+
+pub use ghostty_vt::{
+    ClipboardLocation, Key, KeyAction, Mods, MouseAction, MouseButton, ProgramStatusKind,
+    ProgramStatusState,
+};
+pub use gpu_renderer::{CellMetrics, FontConfig, FrameSnapshot, FrameStats, RenderError};
+pub use gpu_terminal_host::contract::{
+    PlayLineMatch, PrintedLink, Rgba, Screen, ScrollPlace, ScrollRange, SerializedScreen, Size,
+    SurfaceRect, TerminalBackend, TerminalEvent, ThemePalette, TurnRow, ViewRows,
+};
+pub use gpu_terminal_host::links::{NoSuffixes, SuffixSource};
+pub use gpu_terminal_host::mac_keys::{EditingKey, KeyEvent as MacKeyEvent};
+pub use gpu_terminal_host::pictures::Pictures;
+pub use gpu_terminal_host::turns::SelectRange;
+
+/// Errors raised by the native GPU terminal engine.
+#[derive(Debug, Error)]
+pub enum EngineError {
+    #[error("vt error: {0}")]
+    Vt(#[from] ghostty_vt::Error),
+    #[error("render error: {0}")]
+    Render(#[from] gpu_renderer::RenderError),
+    #[error("terminal not found: {0}")]
+    NotFound(String),
+    #[error("session lock poisoned: {0}")]
+    LockPoisoned(String),
+}

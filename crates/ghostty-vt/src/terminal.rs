@@ -280,6 +280,107 @@ impl Terminal {
         unsafe { ffi::ghostty_terminal_vt_write(self.handle, data.as_ptr(), data.len()) };
     }
 
+    /// Write VT-encoded data into the terminal, pausing immediately after an
+    /// OSC sequence ends. Returns `(bytes_consumed, stopped_at_osc_end)`.
+    pub fn vt_write_until_osc_end(&mut self, data: &[u8]) -> Result<(usize, bool), Error> {
+        if data.is_empty() {
+            return Ok((0, false));
+        }
+        // SAFETY: zeroed C struct with `size` initialized per ghostty_terminal_vt_write_until.
+        let mut stop: ffi::GhosttyTerminalWriteStop = unsafe { std::mem::zeroed() };
+        stop.size = size_of::<ffi::GhosttyTerminalWriteStop>();
+        let boundaries = ffi::GHOSTTY_TERMINAL_BOUNDARY_OSC_END;
+        // SAFETY: `data` is a valid slice and `stop` is a properly sized out struct.
+        match unsafe {
+            ffi::ghostty_terminal_vt_write_until(
+                self.handle,
+                data.as_ptr(),
+                data.len(),
+                boundaries,
+                &mut stop,
+            )
+        } {
+            ffi::GHOSTTY_SUCCESS => Ok((stop.consumed, stop.reached != 0)),
+            ffi::GHOSTTY_NO_VALUE => Ok((stop.consumed, false)),
+            code => Err(crate::types::error(code)),
+        }
+    }
+
+    /// Set the default foreground, background, cursor, and 16-entry ANSI palette
+    /// colors (preserving indices 16..255 of the current palette).
+    pub fn set_default_colors(
+        &mut self,
+        fg: crate::types::Rgb,
+        bg: crate::types::Rgb,
+        cursor: crate::types::Rgb,
+        ansi_16: &[crate::types::Rgb; 16],
+    ) -> Result<(), Error> {
+        let fg_raw = ffi::GhosttyColorRgb {
+            r: fg.r,
+            g: fg.g,
+            b: fg.b,
+        };
+        let bg_raw = ffi::GhosttyColorRgb {
+            r: bg.r,
+            g: bg.g,
+            b: bg.b,
+        };
+        let cur_raw = ffi::GhosttyColorRgb {
+            r: cursor.r,
+            g: cursor.g,
+            b: cursor.b,
+        };
+        // Read current 256-color palette so indices 16..255 stay intact.
+        let mut palette = [ffi::GhosttyColorRgb { r: 0, g: 0, b: 0 }; 256];
+        // SAFETY: `palette` is a 256-entry GhosttyColorRgb array as required by DATA_COLOR_PALETTE.
+        result(unsafe {
+            ffi::ghostty_terminal_get(
+                self.handle,
+                ffi::GHOSTTY_TERMINAL_DATA_COLOR_PALETTE,
+                palette.as_mut_ptr().cast(),
+            )
+        })?;
+        for (dst, src) in palette.iter_mut().zip(ansi_16.iter()) {
+            *dst = ffi::GhosttyColorRgb {
+                r: src.r,
+                g: src.g,
+                b: src.b,
+            };
+        }
+        // SAFETY: each value pointer matches the documented input type in terminal.h.
+        result(unsafe {
+            ffi::ghostty_terminal_set(
+                self.handle,
+                ffi::GHOSTTY_TERMINAL_OPT_COLOR_FOREGROUND,
+                (&fg_raw as *const ffi::GhosttyColorRgb).cast(),
+            )
+        })?;
+        // SAFETY: same as above.
+        result(unsafe {
+            ffi::ghostty_terminal_set(
+                self.handle,
+                ffi::GHOSTTY_TERMINAL_OPT_COLOR_BACKGROUND,
+                (&bg_raw as *const ffi::GhosttyColorRgb).cast(),
+            )
+        })?;
+        // SAFETY: same as above.
+        result(unsafe {
+            ffi::ghostty_terminal_set(
+                self.handle,
+                ffi::GHOSTTY_TERMINAL_OPT_COLOR_CURSOR,
+                (&cur_raw as *const ffi::GhosttyColorRgb).cast(),
+            )
+        })?;
+        // SAFETY: `palette` points to 256 GhosttyColorRgb values as documented.
+        result(unsafe {
+            ffi::ghostty_terminal_set(
+                self.handle,
+                ffi::GHOSTTY_TERMINAL_OPT_COLOR_PALETTE,
+                palette.as_ptr().cast(),
+            )
+        })
+    }
+
     /// Resize the terminal. Cell pixel sizes feed image protocols and size
     /// reports.
     pub fn resize(
@@ -470,6 +571,102 @@ impl Terminal {
     /// Resolve a point and read the cell under it.
     pub fn cell_at(&self, tag: PointTag, coord: PointCoord) -> Result<GridRefCell, Error> {
         Ok(read_grid_ref_cell(&self.grid_ref(tag, coord)?))
+    }
+
+    /// Resolve a point and read the cell's full grapheme cluster as UTF-8.
+    pub fn cell_graphemes_at(&self, tag: PointTag, coord: PointCoord) -> Result<String, Error> {
+        let g = self.grid_ref(tag, coord)?;
+        let mut stack = [0u32; 8];
+        let mut written: usize = 0;
+        // SAFETY: `g` is a valid snapshot ref and `stack` has 8 u32 slots.
+        let code = unsafe {
+            ffi::ghostty_grid_ref_graphemes(&g, stack.as_mut_ptr(), stack.len(), &mut written)
+        };
+        let codepoints: Vec<u32> = if code == ffi::GHOSTTY_SUCCESS {
+            stack.get(..written).unwrap_or(&[]).to_vec()
+        } else if code == ffi::GHOSTTY_OUT_OF_SPACE {
+            let mut heap = vec![0u32; written];
+            let mut written2: usize = 0;
+            // SAFETY: `heap` has `written` u32 slots.
+            result(unsafe {
+                ffi::ghostty_grid_ref_graphemes(&g, heap.as_mut_ptr(), heap.len(), &mut written2)
+            })?;
+            heap.truncate(written2);
+            heap
+        } else {
+            return Err(crate::types::error(code));
+        };
+        let mut text = String::with_capacity(codepoints.len());
+        for cp in codepoints {
+            if let Some(ch) = char::from_u32(cp) {
+                text.push(ch);
+            }
+        }
+        Ok(text)
+    }
+
+    /// Whether the row at `y` in coordinate system `tag` continues a soft-wrapped previous row.
+    pub fn row_wrapped_continuation(&self, tag: PointTag, y: u32) -> Result<bool, Error> {
+        let g = self.grid_ref(tag, PointCoord { x: 0, y })?;
+        let mut raw_row: ffi::GhosttyRow = 0;
+        // SAFETY: `g` is a valid snapshot ref and `raw_row` is a valid output slot.
+        result(unsafe { ffi::ghostty_grid_ref_row(&g, &mut raw_row) })?;
+        let mut wrapped = false;
+        // SAFETY: `wrapped` is a bool output slot for WRAP_CONTINUATION.
+        result(unsafe {
+            ffi::ghostty_row_get(
+                raw_row,
+                ffi::GHOSTTY_ROW_DATA_WRAP_CONTINUATION,
+                (&mut wrapped as *mut bool).cast(),
+            )
+        })?;
+        Ok(wrapped)
+    }
+
+    /// Read the explicit OSC 8 hyperlink URI on the cell at `(tag, coord)`, if any.
+    pub fn hyperlink_at(
+        &self,
+        tag: PointTag,
+        coord: PointCoord,
+    ) -> Result<Option<String>, Error> {
+        let g = self.grid_ref(tag, coord)?;
+        let mut needed: usize = 0;
+        // SAFETY: NULL buffer with len 0 queries the URI byte length.
+        let code = unsafe { ffi::ghostty_grid_ref_hyperlink_uri(&g, ptr::null_mut(), 0, &mut needed) };
+        if code == ffi::GHOSTTY_SUCCESS && needed == 0 {
+            return Ok(None);
+        }
+        if code != ffi::GHOSTTY_OUT_OF_SPACE {
+            return Err(crate::types::error(code));
+        }
+        let mut buf = vec![0u8; needed];
+        let mut written: usize = 0;
+        // SAFETY: `buf` is an owned buffer of `needed` bytes.
+        result(unsafe {
+            ffi::ghostty_grid_ref_hyperlink_uri(&g, buf.as_mut_ptr(), buf.len(), &mut written)
+        })?;
+        buf.truncate(written);
+        Ok(Some(String::from_utf8_lossy(&buf).into_owned()))
+    }
+
+    /// Build a selection snapshot between two grid coordinates.
+    pub fn select_range(
+        &self,
+        start_tag: PointTag,
+        start: PointCoord,
+        end_tag: PointTag,
+        end: PointCoord,
+        rectangle: bool,
+    ) -> Result<Selection, Error> {
+        let start_ref = self.grid_ref(start_tag, start)?;
+        let end_ref = self.grid_ref(end_tag, end)?;
+        Ok(Selection {
+            raw: ffi::GhosttySelection {
+                start: start_ref,
+                end: end_ref,
+                rectangle,
+            },
+        })
     }
 
     /// Create an owned tracked grid reference that follows its cell across

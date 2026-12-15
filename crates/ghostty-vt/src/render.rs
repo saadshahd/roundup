@@ -78,6 +78,11 @@ impl RowId {
     pub fn is_none(&self) -> bool {
         self.bits[0] == 0 && self.bits[1] == 0
     }
+
+    /// The opaque 128-bit identity words for downstream render caches.
+    pub const fn bits(self) -> [u64; 2] {
+        self.bits
+    }
 }
 
 /// One row of a frame: identity, dirty flag, selection range and cells.
@@ -158,6 +163,166 @@ pub enum KittyPlacementKind {
     Virtual,
     Relative,
     Fixed,
+}
+
+/// Lightweight row header yielded by [`RenderState::visit_rows`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RowMeta {
+    pub viewport_y: i32,
+    pub id: RowId,
+    pub dirty: bool,
+}
+
+/// Zero-allocation borrowed cell view yielded by [`RowCellsIter::for_each_cell`].
+#[derive(Clone, Copy, Debug)]
+pub struct CellRef<'a> {
+    pub text: &'a str,
+    pub fg: Option<Rgb>,
+    pub bg: Option<Rgb>,
+    pub style: Style,
+    pub wide: Wide,
+    pub selected: bool,
+}
+
+/// Streaming cell cursor for a single row during [`RenderState::visit_rows`].
+pub struct RowCellsIter {
+    raw: ffi::GhosttyRenderStateRowCells,
+}
+
+impl RowCellsIter {
+    /// Stream every cell of the current row without per-cell heap allocations.
+    pub fn for_each_cell(&mut self, mut visit: impl FnMut(CellRef<'_>)) {
+        let mut stack = [0_u8; 32];
+        let mut heap = Vec::new();
+        // SAFETY: `self.raw` is populated for the current row by `visit_rows`.
+        while ffi::ghostty_render_state_row_cells_next(self.raw) {
+            let mut raw_cell: ffi::GhosttyCell = 0;
+            // SAFETY: `out` points to a GhosttyCell (u64).
+            result(unsafe {
+                ffi::ghostty_render_state_row_cells_get(
+                    self.raw,
+                    ffi::GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_RAW,
+                    (&mut raw_cell as *mut u64).cast(),
+                )
+            })
+            .ok();
+            let selected = cells_bool(
+                self.raw,
+                ffi::GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_SELECTED,
+            );
+
+            // Fast path: blank unstyled cell (`raw_cell == 0`).
+            if raw_cell == 0 {
+                visit(CellRef {
+                    text: "",
+                    fg: None,
+                    bg: None,
+                    style: Style::default(),
+                    wide: Wide::Narrow,
+                    selected,
+                });
+                continue;
+            }
+
+            let mut wide: ffi::GhosttyCellWide = 0;
+            // SAFETY: `out` points to the enum output type.
+            result(unsafe {
+                ffi::ghostty_cell_get(
+                    raw_cell,
+                    ffi::GHOSTTY_CELL_DATA_WIDE,
+                    (&mut wide as *mut i32).cast(),
+                )
+            })
+            .ok();
+
+            let mut style = ffi::GhosttyStyle {
+                fg_color: ffi::GhosttyStyleColor {
+                    tag: 0,
+                    value: unsafe { std::mem::zeroed() },
+                },
+                bg_color: ffi::GhosttyStyleColor {
+                    tag: 0,
+                    value: unsafe { std::mem::zeroed() },
+                },
+                underline_color: ffi::GhosttyStyleColor {
+                    tag: 0,
+                    value: unsafe { std::mem::zeroed() },
+                },
+                flags: 0,
+                reserved: 0,
+            };
+            // SAFETY: `out` points to a GhosttyStyle.
+            result(unsafe {
+                ffi::ghostty_render_state_row_cells_get(
+                    self.raw,
+                    ffi::GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_STYLE,
+                    (&mut style as *mut ffi::GhosttyStyle).cast(),
+                )
+            })
+            .ok();
+
+            let fg = cells_color(
+                self.raw,
+                ffi::GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_FG_COLOR,
+            );
+            let bg = cells_color(
+                self.raw,
+                ffi::GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_BG_COLOR,
+            );
+
+            let mut out = ffi::GhosttyBuffer {
+                ptr: stack.as_mut_ptr(),
+                cap: stack.len(),
+                len: 0,
+            };
+            // SAFETY: `out` points to our 32-byte stack buffer.
+            let code = unsafe {
+                ffi::ghostty_render_state_row_cells_get(
+                    self.raw,
+                    ffi::GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8,
+                    (&mut out as *mut ffi::GhosttyBuffer).cast(),
+                )
+            };
+            let text_str: &str = if code == ffi::GHOSTTY_SUCCESS {
+                if out.len == 0 {
+                    ""
+                } else {
+                    std::str::from_utf8(stack.get(..out.len).unwrap_or(&[])).unwrap_or("")
+                }
+            } else if code == ffi::GHOSTTY_OUT_OF_SPACE && out.len > 0 {
+                heap.resize(out.len, 0);
+                let mut heap_out = ffi::GhosttyBuffer {
+                    ptr: heap.as_mut_ptr(),
+                    cap: heap.len(),
+                    len: 0,
+                };
+                // SAFETY: `heap_out` points to our owned heap Vec.
+                let code2 = unsafe {
+                    ffi::ghostty_render_state_row_cells_get(
+                        self.raw,
+                        ffi::GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8,
+                        (&mut heap_out as *mut ffi::GhosttyBuffer).cast(),
+                    )
+                };
+                if code2 == ffi::GHOSTTY_SUCCESS {
+                    std::str::from_utf8(heap.get(..heap_out.len).unwrap_or(&[])).unwrap_or("")
+                } else {
+                    ""
+                }
+            } else {
+                ""
+            };
+
+            visit(CellRef {
+                text: text_str,
+                fg,
+                bg,
+                style: Style::from_raw(style),
+                wide: Wide::from(wide),
+                selected,
+            });
+        }
+    }
 }
 
 /// An incremental copy of everything needed to draw one frame.
@@ -292,6 +457,68 @@ impl RenderState {
         }
         cells_result?;
         Ok(out)
+    }
+
+    /// Stream every row captured by the last update without per-cell `String` allocations.
+    pub fn visit_rows(&self, mut visit: impl FnMut(RowMeta, &mut RowCellsIter)) -> Result<(), Error> {
+        let mut iter: ffi::GhosttyRenderStateRowIterator = ptr::null_mut();
+        // SAFETY: `out_iterator` is a valid iterator slot.
+        result(unsafe { ffi::ghostty_render_state_row_iterator_new(ptr::null(), &mut iter) })?;
+        // SAFETY: the state handle is live.
+        result(unsafe {
+            ffi::ghostty_render_state_get(
+                self.handle,
+                ffi::GHOSTTY_RENDER_STATE_DATA_ROW_ITERATOR,
+                (&mut iter as *mut ffi::GhosttyRenderStateRowIterator).cast(),
+            )
+        })
+        .inspect_err(|_| {
+            // SAFETY: the iterator was created above.
+            unsafe { ffi::ghostty_render_state_row_iterator_free(iter) };
+        })?;
+
+        let mut cells: ffi::GhosttyRenderStateRowCells = ptr::null_mut();
+        // SAFETY: `out_cells` is a valid row cells slot; freed before return.
+        let cells_result =
+            result(unsafe { ffi::ghostty_render_state_row_cells_new(ptr::null(), &mut cells) });
+
+        if cells_result.is_ok() {
+            // SAFETY: both the iterator and the cells handle are live.
+            while ffi::ghostty_render_state_row_iterator_next(iter) {
+                let mut id = RowId::default();
+                // SAFETY: `out` points to a RowId.
+                result(unsafe {
+                    ffi::ghostty_render_state_row_get(
+                        iter,
+                        ffi::GHOSTTY_RENDER_STATE_ROW_DATA_ID,
+                        (&mut id as *mut RowId).cast(),
+                    )
+                })
+                .ok();
+                // SAFETY: `out` receives the populated row cells handle.
+                result(unsafe {
+                    ffi::ghostty_render_state_row_get(
+                        iter,
+                        ffi::GHOSTTY_RENDER_STATE_ROW_DATA_CELLS,
+                        (&mut cells as *mut ffi::GhosttyRenderStateRowCells).cast(),
+                    )
+                })
+                .ok();
+                let meta = RowMeta {
+                    viewport_y: row_i32(iter, ffi::GHOSTTY_RENDER_STATE_ROW_DATA_VIEWPORT_Y),
+                    id,
+                    dirty: row_bool(iter, ffi::GHOSTTY_RENDER_STATE_ROW_DATA_DIRTY),
+                };
+                let mut row_cells = RowCellsIter { raw: cells };
+                visit(meta, &mut row_cells);
+            }
+        }
+        // SAFETY: both handles are live exactly once here.
+        unsafe {
+            ffi::ghostty_render_state_row_cells_free(cells);
+            ffi::ghostty_render_state_row_iterator_free(iter);
+        }
+        cells_result
     }
 
     /// Every image placement the last update captured, in storage order.
@@ -582,45 +809,55 @@ fn cells_bool(
 }
 
 fn cell_utf8(cells: ffi::GhosttyRenderStateRowCells) -> String {
-    let mut needed = ffi::GhosttyBuffer {
-        ptr: ptr::null_mut(),
-        cap: 0,
-        len: 0,
-    };
-    // Query the required size; a cell with no text succeeds with len 0.
-    // SAFETY: `out` points to an empty GhosttyBuffer, a size query.
-    let mut code = unsafe {
-        ffi::ghostty_render_state_row_cells_get(
-            cells,
-            ffi::GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8,
-            (&mut needed as *mut ffi::GhosttyBuffer).cast(),
-        )
-    };
-    if code == ffi::GHOSTTY_SUCCESS && needed.len == 0 {
-        return String::new();
-    }
-    if code != ffi::GHOSTTY_OUT_OF_SPACE {
-        return String::new();
-    }
-    let mut buf = vec![0_u8; needed.len];
+    // Fast path: 99.99% of terminal cells (ASCII, CJK, emoji clusters) fit in 32 bytes
+    // on the stack, avoiding the two-pass size query and intermediate Vec allocation.
+    let mut stack = [0_u8; 32];
     let mut out = ffi::GhosttyBuffer {
-        ptr: buf.as_mut_ptr(),
-        cap: buf.len(),
+        ptr: stack.as_mut_ptr(),
+        cap: stack.len(),
         len: 0,
     };
-    // SAFETY: `out` points to a GhosttyBuffer backed by an owned Vec.
-    code = unsafe {
+    // SAFETY: `out` points to a stack buffer of 32 writable bytes.
+    let mut code = unsafe {
         ffi::ghostty_render_state_row_cells_get(
             cells,
             ffi::GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8,
             (&mut out as *mut ffi::GhosttyBuffer).cast(),
         )
     };
+    if code == ffi::GHOSTTY_SUCCESS {
+        if out.len == 0 {
+            return String::new();
+        }
+        let slice = stack.get(..out.len).unwrap_or(&[]);
+        return match std::str::from_utf8(slice) {
+            Ok(s) => s.to_owned(),
+            Err(_) => String::from_utf8_lossy(slice).into_owned(),
+        };
+    }
+    if code != ffi::GHOSTTY_OUT_OF_SPACE || out.len == 0 {
+        return String::new();
+    }
+    let mut buf = vec![0_u8; out.len];
+    let mut heap_out = ffi::GhosttyBuffer {
+        ptr: buf.as_mut_ptr(),
+        cap: buf.len(),
+        len: 0,
+    };
+    // SAFETY: `heap_out` points to a GhosttyBuffer backed by an owned Vec.
+    code = unsafe {
+        ffi::ghostty_render_state_row_cells_get(
+            cells,
+            ffi::GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8,
+            (&mut heap_out as *mut ffi::GhosttyBuffer).cast(),
+        )
+    };
     if code != ffi::GHOSTTY_SUCCESS {
         return String::new();
     }
-    buf.truncate(out.len);
-    String::from_utf8_lossy(&buf).into_owned()
+    buf.truncate(heap_out.len);
+    String::from_utf8(buf)
+        .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
 }
 
 fn image_u32(

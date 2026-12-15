@@ -13,8 +13,8 @@ use crate::types::Rgba;
 
 const SHADER_SOURCE: &str = include_str!("shaders.wgsl");
 
-/// Uniform payload matching `struct Uniforms` in `shaders.wgsl` (32 bytes).
-pub type UniformData = [f32; 8];
+/// Uniform payload matching `struct Uniforms` in `shaders.wgsl` (48 bytes).
+pub type UniformData = [f32; 12];
 
 /// Reusable GPU vertex/instance buffer that grows geometrically and avoids per-frame allocations.
 pub struct DynamicBuffer<T: Pod> {

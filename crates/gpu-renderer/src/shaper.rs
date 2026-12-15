@@ -2,8 +2,9 @@
 //! and per-row GPU instance generation.
 
 use cosmic_text::{
-    Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Style, Weight, Wrap,
+    Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, Style, Weight, Wrap,
 };
+use rustc_hash::FxHashMap;
 
 use crate::atlas::{CachedGlyph, GlyphAtlas, GlyphInstance, glyph_instance};
 use crate::box_drawing::{
@@ -25,6 +26,23 @@ pub struct CachedRow {
     pub glyphs: Vec<GlyphInstance>,
 }
 
+#[derive(Clone, Copy, Debug)]
+struct CachedRunGlyph {
+    start: usize,
+    x: f32,
+    phys_x: i32,
+    phys_y: i32,
+    cache_key: CacheKey,
+}
+
+#[derive(Clone, Debug)]
+struct CachedShapedRun {
+    line_w: f32,
+    glyphs: Vec<CachedRunGlyph>,
+}
+
+const MAX_SHAPED_RUN_CACHE: usize = 1024;
+
 /// Reusable shaping engine holding the `cosmic-text` `FontSystem` and scratch buffers.
 pub struct RowShaper {
     font_system: FontSystem,
@@ -34,6 +52,10 @@ pub struct RowShaper {
     shape_buffer: Buffer,
     run_text: String,
     run_byte_cols: Vec<(usize, u16, Rgba)>,
+    /// Pre-shaped `CacheKey` lookup for printable ASCII `0x21..=0x7e` across 4 `(bold, italic)` styles.
+    ascii_keys: [[Option<Option<CacheKey>>; 94]; 4],
+    /// Shaped-run cache for ligatures, combining clusters, and repeated BiDi/non-ASCII runs.
+    run_cache: FxHashMap<(String, bool, bool), CachedShapedRun>,
 }
 
 impl RowShaper {
@@ -56,6 +78,8 @@ impl RowShaper {
             shape_buffer,
             run_text: String::with_capacity(256),
             run_byte_cols: Vec::with_capacity(128),
+            ascii_keys: [[None; 94]; 4],
+            run_cache: FxHashMap::default(),
         })
     }
 
@@ -79,6 +103,8 @@ impl RowShaper {
         self.font_config = font;
         self.resolved_family = resolved_family;
         self.metrics = metrics;
+        self.ascii_keys = [[None; 94]; 4];
+        self.run_cache.clear();
         Ok(())
     }
 
@@ -545,17 +571,61 @@ impl RowShaper {
             return Ok(());
         }
 
-        let attrs = build_attrs(
-            self.resolved_family.as_deref(),
-            self.font_config.weight,
-            bold,
-            italic,
-        );
-        self.shape_buffer.set_wrap(Wrap::None);
-        self.shape_buffer
-            .set_text(&self.run_text, &attrs, Shaping::Advanced, None);
-        self.shape_buffer
-            .shape_until_scroll(&mut self.font_system, false);
+        // Fast path for plain printable ASCII runs with no consecutive ligature-forming punctuation:
+        // avoids HarfBuzz + BiDi shaping while reusing the exact cosmic-text CacheKey & atlas entry.
+        if !has_rtl && is_ascii_fast_path(self.run_text.as_bytes()) {
+            return self.emit_ascii_fast_run(
+                cells,
+                run_start_col,
+                y_px,
+                bold,
+                italic,
+                theme,
+                device,
+                queue,
+                atlas,
+                out,
+            );
+        }
+
+        let cache_key = (self.run_text.clone(), bold, italic);
+        let shaped = if let Some(hit) = self.run_cache.get(&cache_key) {
+            hit.clone()
+        } else {
+            let attrs = build_attrs(
+                self.resolved_family.as_deref(),
+                self.font_config.weight,
+                bold,
+                italic,
+            );
+            self.shape_buffer.set_wrap(Wrap::None);
+            self.shape_buffer
+                .set_text(&self.run_text, &attrs, Shaping::Advanced, None);
+            self.shape_buffer
+                .shape_until_scroll(&mut self.font_system, false);
+
+            let mut line_w = 0.0f32;
+            let mut glyphs = Vec::new();
+            for layout_run in self.shape_buffer.layout_runs() {
+                line_w = line_w.max(layout_run.line_w);
+                for glyph in layout_run.glyphs {
+                    let physical = glyph.physical((0.0, 0.0), 1.0);
+                    glyphs.push(CachedRunGlyph {
+                        start: glyph.start,
+                        x: glyph.x,
+                        phys_x: physical.x,
+                        phys_y: physical.y,
+                        cache_key: physical.cache_key,
+                    });
+                }
+            }
+            let entry = CachedShapedRun { line_w, glyphs };
+            if self.run_cache.len() >= MAX_SHAPED_RUN_CACHE {
+                self.run_cache.clear();
+            }
+            self.run_cache.insert(cache_key, entry.clone());
+            entry
+        };
 
         let cell_w = self.metrics.cell_width_px;
         let cell_h = self.metrics.cell_height_px;
@@ -563,76 +633,75 @@ impl RowShaper {
         let run_origin_x = f32::from(run_start_col) * cell_w;
         let run_span_w = (cells.len() as f32) * cell_w;
 
-        for layout_run in self.shape_buffer.layout_runs() {
-            let shaped_w = layout_run.line_w.max(1.0);
-            // For RTL/Arabic runs, preserve HarfBuzz/BiDi connected cursor positions inside the run span.
-            let rtl_x_scale = if has_rtl && shaped_w > run_span_w {
-                run_span_w / shaped_w
+        let shaped_w = shaped.line_w.max(1.0);
+        // For RTL/Arabic runs, preserve HarfBuzz/BiDi connected cursor positions inside the run span.
+        let rtl_x_scale = if has_rtl && shaped_w > run_span_w {
+            run_span_w / shaped_w
+        } else {
+            1.0
+        };
+        let rtl_x_offset = if has_rtl && shaped_w < run_span_w {
+            run_span_w - shaped_w
+        } else {
+            0.0
+        };
+
+        let mut last_cluster_start: Option<usize> = None;
+        let mut cluster_anchor_x: f32 = run_origin_x;
+        let mut cluster_first_glyph_x: f32 = 0.0;
+
+        for glyph in &shaped.glyphs {
+            let (cell_col, fg) = lookup_cell_for_byte(&self.run_byte_cols, glyph.start);
+            let fg_arr = fg.to_f32_array();
+
+            let draw_origin_x = if has_rtl {
+                run_origin_x + rtl_x_offset + glyph.x * rtl_x_scale
             } else {
-                1.0
+                if last_cluster_start != Some(glyph.start) {
+                    last_cluster_start = Some(glyph.start);
+                    cluster_anchor_x = f32::from(cell_col) * cell_w;
+                    cluster_first_glyph_x = glyph.x;
+                }
+                cluster_anchor_x + (glyph.x - cluster_first_glyph_x)
             };
-            let rtl_x_offset = if has_rtl && shaped_w < run_span_w {
-                run_span_w - shaped_w
-            } else {
-                0.0
-            };
 
-            let mut last_cluster_start: Option<usize> = None;
-            let mut cluster_anchor_x: f32 = run_origin_x;
-            let mut cluster_first_glyph_x: f32 = 0.0;
-
-            for glyph in layout_run.glyphs {
-                let (cell_col, fg) = lookup_cell_for_byte(&self.run_byte_cols, glyph.start);
-                let fg_arr = fg.to_f32_array();
-
-                let draw_origin_x = if has_rtl {
-                    run_origin_x + rtl_x_offset + glyph.x * rtl_x_scale
+            let cached = atlas.get_or_rasterize(
+                device,
+                queue,
+                &mut self.font_system,
+                glyph.cache_key,
+            )?;
+            if let CachedGlyph::Present {
+                u0,
+                v0,
+                u1,
+                v1,
+                left,
+                top,
+                width,
+                height,
+                is_color,
+            } = cached
+            {
+                let gw = width as f32;
+                let gh = height as f32;
+                if is_color {
+                    let scale = (cell_w / gw).min(cell_h / gh).min(1.0);
+                    let draw_w = (gw * scale).round().max(1.0);
+                    let draw_h = (gh * scale).round().max(1.0);
+                    let gx = draw_origin_x + ((cell_w - draw_w) * 0.5).floor();
+                    let gy = y_px + ((cell_h - draw_h) * 0.5).floor();
+                    out.push(glyph_instance(
+                        gx, gy, draw_w, draw_h, u0, v0, u1, v1, fg_arr, true,
+                    ));
                 } else {
-                    if last_cluster_start != Some(glyph.start) {
-                        last_cluster_start = Some(glyph.start);
-                        cluster_anchor_x = f32::from(cell_col) * cell_w;
-                        cluster_first_glyph_x = glyph.x;
-                    }
-                    cluster_anchor_x + (glyph.x - cluster_first_glyph_x)
-                };
-
-                let physical = glyph.physical((0.0, 0.0), 1.0);
-                let cached = atlas.get_or_rasterize(
-                    device,
-                    queue,
-                    &mut self.font_system,
-                    physical.cache_key,
-                )?;
-                if let CachedGlyph::Present {
-                    u0,
-                    v0,
-                    u1,
-                    v1,
-                    left,
-                    top,
-                    width,
-                    height,
-                    is_color,
-                } = cached
-                {
-                    let gw = width as f32;
-                    let gh = height as f32;
-                    if is_color {
-                        let scale = (cell_w / gw).min(cell_h / gh).min(1.0);
-                        let draw_w = (gw * scale).round().max(1.0);
-                        let draw_h = (gh * scale).round().max(1.0);
-                        let gx = draw_origin_x + ((cell_w - draw_w) * 0.5).floor();
-                        let gy = y_px + ((cell_h - draw_h) * 0.5).floor();
-                        out.push(glyph_instance(
-                            gx, gy, draw_w, draw_h, u0, v0, u1, v1, fg_arr, true,
-                        ));
-                    } else {
-                        let gx = (draw_origin_x + (physical.x as f32) - glyph.x.trunc() + (left as f32)).round();
-                        let gy = (baseline_y - (top as f32) + (physical.y as f32)).round();
-                        out.push(glyph_instance(
-                            gx, gy, gw, gh, u0, v0, u1, v1, fg_arr, false,
-                        ));
-                    }
+                    let gx = (draw_origin_x + (glyph.phys_x as f32) - glyph.x.trunc()
+                        + (left as f32))
+                        .round();
+                    let gy = (baseline_y - (top as f32) + (glyph.phys_y as f32)).round();
+                    out.push(glyph_instance(
+                        gx, gy, gw, gh, u0, v0, u1, v1, fg_arr, false,
+                    ));
                 }
             }
         }
@@ -640,6 +709,139 @@ impl RowShaper {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn emit_ascii_fast_run(
+        &mut self,
+        cells: &[RenderCell],
+        run_start_col: u16,
+        y_px: f32,
+        bold: bool,
+        italic: bool,
+        theme: &ThemePalette,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        atlas: &mut GlyphAtlas,
+        out: &mut Vec<GlyphInstance>,
+    ) -> Result<(), RenderError> {
+        let style_idx = (usize::from(bold) << 1) | usize::from(italic);
+        let cell_w = self.metrics.cell_width_px;
+        let baseline_y = y_px + self.metrics.baseline_px;
+
+        for (offset, cell) in cells.iter().enumerate() {
+            let Some(ch) = cell.text.single_char() else {
+                continue;
+            };
+            let byte = ch as u32;
+            if !(0x21..=0x7e).contains(&byte) {
+                continue;
+            }
+            let ascii_idx = (byte - 0x21) as usize;
+            let cached_key = self
+                .ascii_keys
+                .get(style_idx)
+                .and_then(|table| table.get(ascii_idx))
+                .copied()
+                .flatten();
+
+            let cache_key = match cached_key {
+                Some(entry) => entry,
+                None => {
+                    let resolved = self.resolve_ascii_cache_key(ch, bold, italic);
+                    if let Some(slot) = self
+                        .ascii_keys
+                        .get_mut(style_idx)
+                        .and_then(|table| table.get_mut(ascii_idx))
+                    {
+                        *slot = Some(resolved);
+                    }
+                    resolved
+                }
+            };
+
+            let Some(key) = cache_key else {
+                continue;
+            };
+
+            let cached = atlas.get_or_rasterize(device, queue, &mut self.font_system, key)?;
+            if let CachedGlyph::Present {
+                u0,
+                v0,
+                u1,
+                v1,
+                left,
+                top,
+                width,
+                height,
+                is_color,
+            } = cached
+            {
+                let col = run_start_col.saturating_add(u16::try_from(offset).unwrap_or(0));
+                let (fg, _) = resolve_cell_colors(cell, theme);
+                let fg_arr = fg.to_f32_array();
+                let gx = (f32::from(col) * cell_w + (left as f32)).round();
+                let gy = (baseline_y - (top as f32)).round();
+                out.push(glyph_instance(
+                    gx,
+                    gy,
+                    width as f32,
+                    height as f32,
+                    u0,
+                    v0,
+                    u1,
+                    v1,
+                    fg_arr,
+                    is_color,
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    fn resolve_ascii_cache_key(
+        &mut self,
+        ch: char,
+        bold: bool,
+        italic: bool,
+    ) -> Option<cosmic_text::CacheKey> {
+        let mut buf = [0u8; 4];
+        let s = ch.encode_utf8(&mut buf);
+        let attrs = build_attrs(
+            self.resolved_family.as_deref(),
+            self.font_config.weight,
+            bold,
+            italic,
+        );
+        self.shape_buffer.set_wrap(Wrap::None);
+        self.shape_buffer.set_text(s, &attrs, Shaping::Basic, None);
+        self.shape_buffer
+            .shape_until_scroll(&mut self.font_system, false);
+        for run in self.shape_buffer.layout_runs() {
+            if let Some(glyph) = run.glyphs.first() {
+                return Some(glyph.physical((0.0, 0.0), 1.0).cache_key);
+            }
+        }
+        None
+    }
+}
+
+fn is_ligature_punct(b: u8) -> bool {
+    !b.is_ascii_alphanumeric()
+        && !matches!(b, b'_' | b',' | b';' | b'(' | b')' | b'[' | b']' | b'{' | b'}')
+}
+
+fn is_ascii_fast_path(bytes: &[u8]) -> bool {
+    let mut prev_punct = false;
+    for &b in bytes {
+        if !(0x21..=0x7e).contains(&b) {
+            return false;
+        }
+        let punct = is_ligature_punct(b);
+        if prev_punct && punct {
+            return false;
+        }
+        prev_punct = punct;
+    }
+    true
 }
 
 fn build_attrs(resolved_family: Option<&str>, base_weight: u16, bold: bool, italic: bool) -> Attrs<'_> {

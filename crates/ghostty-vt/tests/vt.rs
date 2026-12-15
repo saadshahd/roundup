@@ -411,7 +411,7 @@ fn t_formatter_plain_and_vt_round_trip() {
     let mut t = terminal();
     write(&mut t, "hello \x1b[32mgreen\x1b[0m\r\nworld");
 
-    let mut fmt = Formatter::new(&mut t).unwrap();
+    let mut fmt = Formatter::new(&t).unwrap();
     fmt.set_format(Format::Plain).unwrap();
     let plain = fmt.format().unwrap();
     assert_eq!(String::from_utf8_lossy(&plain), "hello green\nworld");
@@ -423,7 +423,7 @@ fn t_formatter_plain_and_vt_round_trip() {
     let vt = fmt.format().unwrap();
     let mut t2 = terminal();
     t2.vt_write(&vt);
-    let mut fmt2 = Formatter::new(&mut t2).unwrap();
+    let mut fmt2 = Formatter::new(&t2).unwrap();
     fmt2.set_format(Format::Plain).unwrap();
     fmt2.set_unwrap(false).unwrap();
     fmt2.set_trim(true).unwrap();

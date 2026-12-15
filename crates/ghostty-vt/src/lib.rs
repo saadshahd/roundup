@@ -54,8 +54,8 @@ pub use input::{
 pub use kitty::{ImageFormat, KittyGraphicsRef, KittyImage, KittyPlacement};
 pub use paste::{Paste, PasteSource, encode as paste_encode, is_safe as paste_is_safe};
 pub use render::{
-    Cell, Colors, Cursor, CursorStyle, Dirty, ImageLayer, ImagePlacement, ImageProtocol,
-    KittyPlacementKind, RenderState, Row, RowId,
+    Cell, CellRef, Colors, Cursor, CursorStyle, Dirty, ImageLayer, ImagePlacement, ImageProtocol,
+    KittyPlacementKind, RenderState, Row, RowCellsIter, RowId, RowMeta,
 };
 pub use search::{Search, Status};
 pub use selection::Selection;
