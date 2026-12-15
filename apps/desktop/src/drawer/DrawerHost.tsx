@@ -241,12 +241,12 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
       }}
 
     >
-      <div class="drawer-controls">
+      <Show when={mounted() !== null}><div class="drawer-controls">
         <Show when={expandHost()} fallback={expand()}>{target => <Portal mount={target()}><div class="pad-toolbar-expand">{expand()}</div></Portal>}</Show>
         <IconButton icon="close" class="close" aria-label={copy.close} onClick={(event) => props.drawer.close(activationSource(event))}>
           <Icon name="x" />
         </IconButton>
-      </div>
+      </div></Show>
       <Show when={mounted()} keyed>
         {(content) => <DrawerMaximisedContext value={shownMaximised}><DrawerExpandContext value={setExpandHost}>{content()}</DrawerExpandContext></DrawerMaximisedContext>}
       </Show>
