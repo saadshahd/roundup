@@ -11,6 +11,7 @@ const SYSTEM: &str = "You read the saved conversation of a coding agent that sto
 
 pub struct Call {
     pub(super) launcher: super::Launcher,
+    pub(super) decider: super::Decider,
 }
 
 /// One decision the conversation made, and why.
@@ -54,7 +55,18 @@ fn schema() -> String {
 
 impl Call {
     pub async fn write(&self, conversation: &[u8]) -> Result<Parts, String> {
-        super::one_shot::run::<Parts>(&self.launcher, None, SYSTEM, &schema(), conversation, BOUND)
+        self.decider
+            .run::<Parts>(
+                None,
+                &self.launcher,
+                None,
+                super::decide::Ask {
+                    system: SYSTEM,
+                    schema: &schema(),
+                    input: conversation,
+                    bound: BOUND,
+                },
+            )
             .await
     }
 }
