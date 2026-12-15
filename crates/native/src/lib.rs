@@ -79,3 +79,6 @@ pub use look::{Look, Tone};
 mod pressure;
 #[cfg(target_vendor = "apple")]
 pub use pressure::Pressure;
+
+#[cfg(feature = "gpu-terminal")]
+pub mod gpu_surface;
