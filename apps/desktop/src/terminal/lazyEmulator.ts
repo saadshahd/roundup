@@ -59,6 +59,7 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
       setSize: (next) => { size = next; run(emulator => emulator.setSize(next)); },
       setFontSize: (next) => run(emulator => emulator.setFontSize(next)),
       reset: () => run(emulator => emulator.reset()),
+      setPictures: (pictures) => run(emulator => emulator.setPictures?.(pictures)),
       onInput: (listener) => run(emulator => emulator.onInput(listener)),
       onLink: (listener) => run(emulator => emulator.onLink(listener)),
       serialize: () => real?.serialize?.() ?? { ...size, data: "" },

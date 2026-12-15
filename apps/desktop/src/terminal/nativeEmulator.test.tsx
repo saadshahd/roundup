@@ -20,6 +20,7 @@ type RecordedCall = { cmd: string; args: InvokeArgs | undefined };
 
 const setupMockIpc = () => {
   const calls: RecordedCall[] = [];
+  let currentSelection = "selected text";
 
   mockWindows("main");
   mockIPC((cmd, args) => {
@@ -27,7 +28,7 @@ const setupMockIpc = () => {
 
     if (cmd === "plugin:gpu-terminal|gpu_terminal_find") return true;
 
-    if (cmd === "plugin:gpu-terminal|gpu_terminal_selection") return "selected text";
+    if (cmd === "plugin:gpu-terminal|gpu_terminal_selection") return currentSelection;
 
     if (cmd === "plugin:gpu-terminal|gpu_terminal_serialize") return { cols: 80, rows: 24, data: "hello\r\n" };
 
@@ -35,8 +36,18 @@ const setupMockIpc = () => {
       return [{ first: 0, last: 2, exit: 0, cwd: "/tmp", command: "ls" }];
     }
 
+    if (cmd === "plugin:gpu-terminal|gpu_terminal_select_turn") {
+      currentSelection = "$ ls\nout";
+
+      return currentSelection;
+    }
+
     if (cmd === "plugin:gpu-terminal|gpu_terminal_play_lines") {
       return [{ row: 1, span: 1, command: "just check" }];
+    }
+
+    if (cmd === "plugin:gpu-terminal|gpu_terminal_scroll_place") {
+      return { line: 12, anchor: "cmd" };
     }
 
     return null;
@@ -143,7 +154,8 @@ describe("NativeEmulator contract and events", () => {
 
     expect(palette.bg).toEqual({ r: 16, g: 18, b: 20, a: 255 });
     expect(palette.fg).toEqual({ r: 240, g: 242, b: 244, a: 255 });
-    expect(palette.selection_fg).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+    expect(palette.selectionBg).toEqual({ r: 34, g: 68, b: 102, a: 255 });
+    expect(palette.selectionFg).toEqual({ r: 255, g: 255, b: 255, a: 255 });
     expect(palette.ansi).toHaveLength(16);
     expect(palette.ansi[15]).toEqual({ r: 255, g: 255, b: 255, a: 255 });
   });
@@ -206,14 +218,43 @@ describe("NativeEmulator contract and events", () => {
     emulator.turns();
     await waitFor(() => expect(emulator.turns()).toEqual([{ first: 0, last: 2, exit: 0, cwd: "/tmp", command: "ls" }]));
 
+    emulator.selectTurn(0, false);
+    await waitFor(() => expect(ipc.forCmd("gpu_terminal_select_turn")).toHaveLength(1));
+    expect(ipc.forCmd("gpu_terminal_select_turn")[0]?.args).toEqual({ terminalId: "t-1", index: 0, extend: false });
+    await waitFor(() => expect(emulator.selection()).toBe("$ ls\nout"));
+
     emulator.playLines?.(["just check"]);
     await waitFor(() => expect(emulator.playLines?.(["just check"])).toEqual([{ row: 1, span: 1, command: "just check" }]));
+
+    emulator.setPictures?.({ p1: "/tmp/pic.png" });
+    expect(ipc.forCmd("gpu_terminal_set_pictures")[0]?.args).toEqual({
+      terminalId: "t-1",
+      pictures: { p1: "/tmp/pic.png" },
+    });
+
+    emulator.paste("hello paste");
+    expect(ipc.forCmd("gpu_terminal_paste")[0]?.args).toEqual({ terminalId: "t-1", text: "hello paste" });
+
+    emulator.restoreScroll?.({ line: 12, anchor: "cmd" });
+    expect(ipc.forCmd("gpu_terminal_restore_scroll")[0]?.args).toEqual({
+      terminalId: "t-1",
+      place: { line: 12, anchor: "cmd" },
+    });
+
+    emulator.reset();
+    expect(ipc.forCmd("gpu_terminal_reset")[0]?.args).toEqual({ terminalId: "t-1" });
 
     await emit("gpu-terminal:input", { terminalId: "t-1", bytes: [120], userInput: true });
     await emit("gpu-terminal:link", { terminalId: "t-1", kind: "url", url: "https://example.com" });
     await emit("gpu-terminal:frame", { terminalId: "t-1" });
-    await emit("gpu-terminal:rows", { terminalId: "t-1", height: 18, count: 30, cursor: 5 });
+    await emit("gpu-terminal:rows", { terminalId: "t-1", height: 18, count: 30, cursor: 5, cellWidth: 8 });
     await emit("gpu-terminal:scroll", { terminalId: "t-1", isAtBottom: false, line: 12, anchor: "cmd", visibleRows: 30, totalRows: 120 });
+
+    const focusCallsBefore = ipc.forCmd("gpu_terminal_focus").length;
+
+    await emit("gpu-terminal:focus", { terminalId: "t-1", focused: false });
+    await emit("gpu-terminal:focus", { terminalId: "t-1", focused: true });
+    expect(ipc.forCmd("gpu_terminal_focus")).toHaveLength(focusCallsBefore);
 
     expect(inputs).toEqual([[new Uint8Array([120]), true]]);
     expect(links).toEqual([{ kind: "url", url: "https://example.com" }]);

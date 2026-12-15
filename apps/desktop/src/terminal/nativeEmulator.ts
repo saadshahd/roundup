@@ -24,8 +24,8 @@ export type ThemePalette = {
   fg: Rgba;
   bg: Rgba;
   cursor: Rgba;
-  selection_bg: Rgba;
-  selection_fg: Rgba | null;
+  selectionBg: Rgba;
+  selectionFg: Rgba | null;
   ansi: [
     Rgba, Rgba, Rgba, Rgba, Rgba, Rgba, Rgba, Rgba,
     Rgba, Rgba, Rgba, Rgba, Rgba, Rgba, Rgba, Rgba,
@@ -62,7 +62,13 @@ type NativeCommandMap = {
   gpu_terminal_selection: { args: { terminalId: string }; result: string };
   gpu_terminal_serialize: { args: { terminalId: string }; result: SerializedScreen };
   gpu_terminal_turns: { args: { terminalId: string }; result: NativeTurnRow[] };
+  gpu_terminal_select_turn: { args: { terminalId: string; index: number; extend: boolean }; result: string };
   gpu_terminal_play_lines: { args: { terminalId: string; printed: string[] }; result: PlayLine[] };
+  gpu_terminal_reset: { args: { terminalId: string }; result: void };
+  gpu_terminal_set_pictures: { args: { terminalId: string; pictures: Record<string, string> | null }; result: void };
+  gpu_terminal_paste: { args: { terminalId: string; text: string }; result: void };
+  gpu_terminal_scroll_place: { args: { terminalId: string }; result: ScrollPlace | null };
+  gpu_terminal_restore_scroll: { args: { terminalId: string; place: ScrollPlace }; result: void };
 };
 
 type NativeCommand = keyof NativeCommandMap;
@@ -97,6 +103,7 @@ type RowsPayload = {
   height: number;
   count: number;
   cursor: number | null;
+  cellWidth?: number;
 };
 
 type ScrollPayload = {
@@ -195,8 +202,8 @@ export const themeToPalette = (theme: TerminalTheme): ThemePalette => {
     fg,
     bg,
     cursor,
-    selection_bg: selectionBg,
-    selection_fg: selectionFg,
+    selectionBg,
+    selectionFg,
     ansi: [
       parseRgba(theme.black, bg),
       parseRgba(theme.red, fg),
@@ -290,6 +297,7 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
     let disposed = false;
     let attached = false;
     let parked = false;
+    let syncingFocusFromNative = false;
     let host: HTMLElement | null = null;
     let currentSize: Size = { ...DEFAULT_SIZE };
     let fontSize = untrack(() => appSettings().fontSize) || DEFAULT_FONT_SIZE;
@@ -504,6 +512,8 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
 
           if (payload.height > 0) cellHeight = payload.height;
 
+          if (payload.cellWidth !== undefined && payload.cellWidth > 0) cellWidth = payload.cellWidth;
+
           const rows: ViewRows = { height: payload.height, count: payload.count, cursor: payload.cursor ?? null };
 
           for (const listener of rowsListeners) listener(rows);
@@ -530,10 +540,16 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
         listen<FocusPayload>("gpu-terminal:focus", ({ payload }) => {
           if (disposed || !matchesTerminal(payload, id)) return;
 
-          if (payload.focused) {
-            if (document.activeElement !== sentinel) sentinel.focus({ preventScroll: true });
-          } else if (document.activeElement === sentinel) {
-            sentinel.blur();
+          syncingFocusFromNative = true;
+
+          try {
+            if (payload.focused) {
+              if (document.activeElement !== sentinel) sentinel.focus({ preventScroll: true });
+            } else if (document.activeElement === sentinel) {
+              sentinel.blur();
+            }
+          } finally {
+            syncingFocusFromNative = false;
           }
         }),
       ];
@@ -602,10 +618,14 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
         }
       });
       makeEventListener(sentinel, "focus", () => {
-        if (!disposed && attached) fireNative("gpu_terminal_focus", { terminalId: id, focused: true });
+        if (!disposed && attached && !syncingFocusFromNative) {
+          fireNative("gpu_terminal_focus", { terminalId: id, focused: true });
+        }
       });
       makeEventListener(sentinel, "blur", () => {
-        if (!disposed && attached) fireNative("gpu_terminal_focus", { terminalId: id, focused: false });
+        if (!disposed && attached && !syncingFocusFromNative) {
+          fireNative("gpu_terminal_focus", { terminalId: id, focused: false });
+        }
       });
 
       const contrast = window.matchMedia?.("(prefers-contrast: more)");
@@ -741,7 +761,10 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
         lastPlayKey = "";
         cachedSerialized = null;
 
-        if (!disposed) fireNative("gpu_terminal_write", { terminalId: id, bytes: Array.from(encoder.encode("\x1bc")) });
+        if (!disposed) fireNative("gpu_terminal_reset", { terminalId: id });
+      },
+      setPictures: (pictures) => {
+        if (!disposed) fireNative("gpu_terminal_set_pictures", { terminalId: id, pictures: pictures ?? null });
       },
       onInput: (listener) => { inputListeners.push(listener); },
       onLink: (listener) => { linkListeners.push(listener); },
@@ -819,9 +842,21 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
         return cachedPlayLines;
       },
       onFrame: (listener) => { frameListeners.push(listener); },
-      selectTurn: () => {},
+      selectTurn: (index, extend) => {
+        if (disposed || !attached) return;
+
+        void callNative("gpu_terminal_select_turn", { terminalId: id, index, extend })
+          .then((text) => { if (!disposed) cachedSelection = text; })
+          .catch(logFailureAs("gpu-terminal gpu_terminal_select_turn", undefined));
+      },
       paste: (text) => {
         if (disposed || text === "") return;
+
+        if (attached) {
+          fireNative("gpu_terminal_paste", { terminalId: id, text });
+
+          return;
+        }
 
         const bytes = encoder.encode(text);
 
@@ -847,7 +882,15 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
       redraw: () => { syncRectNow(true); },
       onResize: (listener) => { resizeListeners.push(listener); },
       isAtBottom: () => atBottom,
-      scrollPlace: () => lastScrollPlace,
+      scrollPlace: () => {
+        if (!disposed && attached && !atBottom && lastScrollPlace === null) {
+          void callNative("gpu_terminal_scroll_place", { terminalId: id })
+            .then((place) => { if (!disposed) lastScrollPlace = place; })
+            .catch(logFailureAs("gpu-terminal gpu_terminal_scroll_place", undefined));
+        }
+
+        return lastScrollPlace;
+      },
       scrollRange: () => lastScrollRange,
       restoreScroll: (place) => {
         if (disposed) return;
@@ -855,7 +898,7 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
         atBottom = false;
         lastScrollPlace = place;
 
-        if (attached) fireNative("gpu_terminal_scroll", { terminalId: id, deltaLines: -place.line });
+        if (attached) fireNative("gpu_terminal_restore_scroll", { terminalId: id, place });
       },
       onScroll: (listener) => { scrollListeners.push(listener); },
       onRows: (listener) => { rowsListeners.push(listener); },
