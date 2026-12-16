@@ -76,7 +76,9 @@ sys.exit(int(os.environ.get('EXIT', '0')))
 FAKE_OPENCODE = '''#!/usr/bin/env python3
 import json, os, sys
 json.dump(dict(args=sys.argv[1:], prompt=sys.stdin.read(), env={k: os.environ.get(k) for k in (
-    'GH_TOKEN', 'GIT_AUTHOR_NAME', 'GIT_COMMITTER_EMAIL')}), open(os.environ['SEEN_OPENCODE'], 'w'))
+    'GH_TOKEN', 'GIT_AUTHOR_NAME', 'GIT_COMMITTER_EMAIL', 'OPENCODE_CONFIG_CONTENT')},
+    checkout=[os.path.exists(name) for name in ('opencode.json', 'opencode.jsonc', '.opencode')]),
+    open(os.environ['SEEN_OPENCODE'], 'w'))
 if os.environ.get('OPENCODE_MODE') == 'limit':
     print(json.dumps(dict(type='text', part=dict(type='text', text='usage limit reached'))))
     sys.exit(1)
@@ -84,6 +86,7 @@ print(json.dumps(dict(type='step_start', part=dict(type='step-start'))))
 print(json.dumps(dict(type='tool_use', part=dict(type='tool', tool='shell'))))
 print(json.dumps(dict(type='text', part=dict(type='text', text='{"ask": "from opencode"}'))))
 print(json.dumps(dict(type='step_finish', part=dict(type='step-finish', cost=0, tokens=dict(input=1000, output=40, cache=dict(read=750))))))
+sys.exit(int(os.environ.get('EXIT', '0')))
 '''
 
 
@@ -186,9 +189,9 @@ else:
 
 
 class Opencode(unittest.TestCase):
-    def run_opencode(self, path, schema, code=0):
-        """`engines.opencode` with fake `opencode` and `gh` on PATH: what `opencode` saw, the step outputs, the log,
-        the `gh` calls, the rights asked of the App and the exit code."""
+    def run_opencode(self, path, schema, code=0, rights=engines.RUN_RIGHTS, read_only=False, who='review', model='opencode/free'):
+        """`engines.opencode` or `engines.opencode_read_only` with fake `opencode` and `gh` on PATH: what `opencode`
+        saw, the step outputs, the log, the `gh` calls, the rights asked of the App and the exit code."""
         bin = Path(path, 'bin')
         bin.mkdir()
         (bin / 'opencode').write_text(FAKE_OPENCODE)
@@ -197,12 +200,19 @@ class Opencode(unittest.TestCase):
             tool.chmod(0o755)
         Path(path, 'temp').mkdir()
         output, out = Path(path, 'output'), io.StringIO()
-        with patch.dict(os.environ, RUNNER_TEMP=f'{path}/temp', SEEN_OPENCODE=f'{path}/seen', OPENCODE_MODE='works',
-                        EXIT=str(code), PATH=f"{bin}:{os.environ['PATH']}"), \
+        variables = {'OPENCODE_REVIEW_MODEL': '', 'OPENCODE_CRITIC_MODEL': ''}
+        if read_only:
+            variables[engines.READ_ONLY_OPENCODE[who]] = model
+        with patch.dict(os.environ, {**variables, **dict(RUNNER_TEMP=f'{path}/temp', SEEN_OPENCODE=f'{path}/seen', OPENCODE_MODE='works',
+                                                        EXIT=str(code), PATH=f"{bin}:{os.environ['PATH']}")}), \
                 patch.object(engines, 'app_token', return_value='fresh') as token, redirect_stdout(out), redirect_stderr(out):
-            exit_code = engines.opencode('Build U1.', 'opencode/free', schema, output)
+            # The harness running these tests may set its own OPENCODE_CONFIG_CONTENT; a run starts without one.
+            os.environ.pop('OPENCODE_CONFIG_CONTENT', None)
+            exit_code = (engines.opencode_read_only(who, 'Build U1.', schema, output) if read_only
+                         else engines.opencode('Build U1.', model, schema, output, rights))
         seen = json.loads(Path(path, 'seen').read_text())
-        return seen, output.read_text(), out.getvalue(), Path(path, 'calls').read_text(), token.call_args, exit_code
+        calls = Path(path, 'calls').read_text() if Path(path, 'calls').exists() else ''
+        return seen, output.read_text(), out.getvalue(), calls, token.call_args, exit_code
 
     def test_l23_opencode_runs_the_prompt_with_a_runs_token_and_reads_its_answer(self):
         schema = '{"type":"object","properties":{"ask":{"type":"string"}},"required":["ask"],"additionalProperties":false}'
@@ -216,7 +226,8 @@ class Opencode(unittest.TestCase):
         self.assertIn(schema, seen['prompt'])
         self.assertEqual(seen['args'], ['run', '--format', 'json', '--archived', '--auto', '--model', 'opencode/free'])
         self.assertEqual(seen['env'], dict(GH_TOKEN='fresh', GIT_AUTHOR_NAME='opencode[bot]',
-                                           GIT_COMMITTER_EMAIL='opencode[bot]@users.noreply.github.com'))
+                                           GIT_COMMITTER_EMAIL='opencode[bot]@users.noreply.github.com',
+                                           OPENCODE_CONFIG_CONTENT=None))
         self.assertEqual(rights.args, (engines.RUN_RIGHTS,))
         self.assertEqual(calls, 'gh auth setup-git --hostname github.com\ngh api -X DELETE /installation/token\n')
         self.assertIn('usage of opencode/free: input 1000, cached input 750 (75%), output 40, cost $0.0000\n', log)
@@ -231,6 +242,56 @@ class Opencode(unittest.TestCase):
         self.assertNotIn('structured_output', output)
         self.assertIn('execution_file=', output)
         self.assertEqual(code, 0)
+
+    def test_l24_an_opencode_read_only_run_gets_its_model_and_controlled_config_and_no_app_token(self):
+        schema = '{"type":"object","properties":{"ask":{"type":"string"}},"required":["ask"],"additionalProperties":false}'
+        with tempfile.TemporaryDirectory() as path, patch.dict(os.environ, GH_TOKEN='read'):
+            seen, output, log, calls, rights, code = self.run_opencode(path, schema, rights=None, read_only=True,
+                                                                       model='google-ai-plan/gemini-4-hydrogen')
+        self.assertEqual(seen['args'], ['run', '--format', 'json', '--archived', '--auto', '--model',
+                                        'google-ai-plan/gemini-4-hydrogen'])
+        self.assertEqual(json.loads(seen['env']['OPENCODE_CONFIG_CONTENT']),
+                         {'permissions': engines.READ_ONLY_PERMISSIONS})
+        self.assertEqual((seen['env']['GH_TOKEN'], seen['env']['GIT_AUTHOR_NAME']), ('read', None))
+        self.assertIsNone(rights)
+        self.assertEqual(calls, '')
+        self.assertIn('{"ask": "from opencode"}', output)
+        self.assertEqual(code, 0)
+
+    def test_l24_a_critic_read_only_run_reads_its_own_model_variable(self):
+        with tempfile.TemporaryDirectory() as path:
+            seen, output, log, calls, rights, code = self.run_opencode(path, None, rights=None, read_only=True,
+                                                                       who='critic', model='google-ai-plan/gemini-4-neon')
+        self.assertEqual(seen['args'][-1], 'google-ai-plan/gemini-4-neon')
+        self.assertIsNone(rights)
+
+    def test_l24_a_read_only_run_sets_the_checkouts_opencode_config_aside_and_restores_it_after_a_failure(self):
+        checkout = '{"permissions": [{"action": "edit", "resource": "*", "effect": "allow"}]}'
+        with tempfile.TemporaryDirectory() as path:
+            Path(path, 'opencode.json').write_text(checkout)
+            Path(path, '.opencode').mkdir()
+            Path(path, '.opencode', 'opencode.json').write_text('{}')
+            previous = os.getcwd()
+            os.chdir(path)
+            try:
+                seen, output, log, calls, rights, code = self.run_opencode(path, None, code=1, rights=None, read_only=True)
+            finally:
+                os.chdir(previous)
+            self.assertEqual(Path(path, 'opencode.json').read_text(), checkout)
+            self.assertEqual(Path(path, '.opencode', 'opencode.json').read_text(), '{}')
+        self.assertEqual(seen['checkout'], [False, False, False])
+        self.assertEqual(code, 1)
+
+    def test_l24_an_unset_read_only_model_keeps_claude_code(self):
+        with patch.dict(os.environ, OPENCODE_REVIEW_MODEL='', OPENCODE_CRITIC_MODEL=''):
+            self.assertEqual([engines.opencode_read_only_model('review'), engines.opencode_read_only_model('critic')],
+                             ['', ''])
+        with patch.object(engines, 'claude', return_value=0) as run:
+            engines.claude_read_only('review', 'Review U1.', None, 'out')
+        self.assertEqual(run.call_args.args[:2], ('Review U1.', 'claude-sonnet-5-5'))
+        self.assertIsNone(run.call_args.kwargs['rights'])
+        self.assertEqual(run.call_args.kwargs['flags'],
+                         ('--max-turns', '60', '--allowedTools', engines.READ_ONLY_TOOLS))
 
 
 class Engine(unittest.TestCase):
