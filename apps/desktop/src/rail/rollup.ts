@@ -28,7 +28,7 @@ const stateKind = (source: RailSource, node: RailNode, dismissed: Dismissed): Ki
 /** U403, DCL2: the Kind a row's glyph draws: the most urgent of its own Status, a Workstream's state, or, for a folded container, the Agents below it. */
 export const rowKind = (source: RailSource, node: RailNode, dismissed: Dismissed, folded: boolean): Kind | null => {
   const container = isFoldable(node);
-  const below = node.kind === "workstream" && node.workstream_state !== undefined ? [stateKind(source, node, dismissed)] : container && folded ? agentKindsBelow(source, node.id, dismissed) : [];
+  const below = node.kind === "workstream" && folded && node.workstream_state !== undefined ? [stateKind(source, node, dismissed)] : container && folded ? agentKindsBelow(source, node.id, dismissed) : [];
 
   return byUrgency([dismissed(node) ? "idle" as const : statusOf(node)?.kind, ...below].filter((kind): kind is Kind => kind !== undefined))[0] ?? null;
 };
