@@ -1,8 +1,10 @@
-import { cleanup, waitFor } from "@solidjs/testing-library";
+import { cleanup, render, waitFor } from "@solidjs/testing-library";
+import { Show } from "solid-js";
 import { afterEach, expect, it } from "vitest";
 import { agent, workstream } from "../testing/nodes";
 import { todo } from "../todos/testHarness";
 import { itemOf, mountRail } from "./railFixture";
+import { RowIcons } from "./RowIcons";
 
 afterEach(cleanup);
 
@@ -25,4 +27,11 @@ it("u7590a_a_group_holds_the_mark_column_only_while_a_sibling_has_a_mark", async
   expect(column("beta")).toBe("kept");
   expect(column("gamma")).toBe("none");
   expect(column("busy")).toBe("none");
+});
+
+it("u7590b_a_row_whose_door_action_draws_nothing_keeps_its_age_on_hover", () => {
+  const actions = { kind: "workstream" as const, folder: () => undefined, editor: () => undefined };
+  const { container } = render(() => <RowIcons actions={actions}><Show when={false}>door</Show></RowIcons>);
+
+  expect(container.querySelector(".row-icons")?.hasAttribute("data-actions")).toBe(false);
 });

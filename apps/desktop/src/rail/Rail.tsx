@@ -261,7 +261,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     if (prompt !== undefined) keepDraft(String(prompt));
   };
 
-
   const { topology, sectionRows, rows, items, settleItems, branches, expanded, nodeRows, nodeIds, indexOf, treeRows, byKey, lifted, dropRules } = createRailTree(connected, unfolded, () => container());
 
   const keepsMarks = createMemo(() => keptMarks(treeRows(), id => todoCount(id).total > 0 || ownedCount(connected.owned.read(id)) > 0));

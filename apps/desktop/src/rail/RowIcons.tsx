@@ -1,5 +1,5 @@
 import { copy } from "./copy";
-import { Show } from "solid-js";
+import { children, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { Icon } from "../ink/Icon";
 import { IconButton } from "../ui/IconButton";
@@ -28,12 +28,13 @@ const Slot = (props: { name: "restart" | "run" | "more"; children?: JSX.Element 
 export const RowIcons = (props: { actions: RowActions; children?: JSX.Element }) => {
   const own = () => props.actions.kind === "workstream" || props.actions.kind === "agent" ? props.actions : undefined;
 
-  const any = () => !!(own()?.restart || props.children || (props.actions.kind === "agent" && (props.actions.stop || props.actions.play)));
+  const door = children(() => props.children);
+  const any = () => !!(own()?.restart || door.toArray().length > 0 || (props.actions.kind === "agent" && (props.actions.stop || props.actions.play)));
 
   return <span class="row-icons" data-actions={any() ? "" : undefined} role="group" aria-label={copy.rowActions}>
     <Slot name="restart"><Show when={own()?.restart}>{restart => <RowIcon name="rotate-cw" label={copy.restart} disabled={restart().pending} onClick={() => restart().run()} />}</Show></Slot>
     <Slot name="run">
-      {props.children}
+      {door()}
       <Show when={props.actions.kind === "agent" ? props.actions.stop : undefined}>{(stop) => <RowIcon name="pause" label={copy.stop} onClick={stop()} tooltip={props.actions.kind === "agent" && props.actions.ci ? copy.stopCancelsRun : undefined} />}</Show>
       <Show when={props.actions.kind === "agent" ? props.actions.play : undefined}>{(play) => <RowIcon name="play" label={props.actions.kind === "agent" && props.actions.restart ? copy.resume : copy.restart} onClick={play()} />}</Show>
     </Slot>
