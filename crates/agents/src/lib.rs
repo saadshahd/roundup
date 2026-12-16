@@ -41,6 +41,7 @@ mod agent;
 pub mod ask_holder;
 mod asks;
 mod auto;
+mod auto_route;
 mod ci_agent;
 pub mod claude_code;
 mod continue_ci;

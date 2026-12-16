@@ -300,10 +300,11 @@ impl Rail {
         engine: Option<&str>,
         model: Option<&str>,
         effort: Option<&str>,
+        route_reason: Option<&str>,
     ) -> Result<(), StoreError> {
         let changed = self.db.execute(
-            "UPDATE nodes SET engine = ?, model = ?, effort = ? WHERE id = ?",
-            params![engine, model, effort, id.get()],
+            "UPDATE nodes SET engine = ?, model = ?, effort = ?, route_reason = ? WHERE id = ?",
+            params![engine, model, effort, route_reason, id.get()],
         )?;
         if changed == 0 {
             return Err(StoreError::not_found(GONE_AGENT));

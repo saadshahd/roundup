@@ -33,6 +33,7 @@ fn start_agy_with_order(shared: &crate::Shared, prompt: &str) -> (String, Ordina
                 engine: Some("agy"),
                 model: None,
                 effort: None,
+                route_reason: None,
                 mode_prompt: None,
                 pin: None,
                 machine: None,
