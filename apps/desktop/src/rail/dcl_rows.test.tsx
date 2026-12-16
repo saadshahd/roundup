@@ -66,13 +66,13 @@ it("dcl2_permission_action_opens_requesting_terminal", async () => {
     agent("b", "needs-you", "permission", { parent: "w", name: "asker", terminal_id: "t-b" }),
   ]);
 
-  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
-  await waitFor(() => expect(rowOf("payments").dataset.kind).toBe("needs-you"));
-
   fireEvent.click(rowOf("asker"));
 
   expect(rail.selected()).toBe("b");
   expect(doorOf(rail.nodes.find(node => node.id === "b"))?.terminal_id).toBe("t-b");
+
+  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+  await waitFor(() => expect(rowOf("payments").dataset.kind).toBe("needs-you"));
 });
 
 it("u10290b_an_unfolded_workstream_shows_only_its_own_kind", async () => {
