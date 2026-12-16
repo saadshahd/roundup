@@ -103,7 +103,7 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     });
   });
 
-  const snoozing = createInboxSnooze((key, message) => fail(key, message));
+  const snoozing = createInboxSnooze((key, message) => fail(key, message), () => root);
 
   const slots = createMemo(() => rollUp(groups(), rail.nodes));
   const slotById = createMemo(() => new Map(slots().map(each => [each.id, each])));
