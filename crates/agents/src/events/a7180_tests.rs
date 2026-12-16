@@ -559,6 +559,56 @@ mod decide_tests {
     }
 
     #[tokio::test]
+    async fn a7180i_a_confident_yes_with_a_low_yes_probability_keeps_the_rules_verdict() {
+        disagreeing(yes_no(0.1, 0.9)).await;
+    }
+
+    #[tokio::test]
+    async fn a7180i_a_confident_no_with_a_high_yes_probability_keeps_the_rules_verdict() {
+        disagreeing(yes_no(0.9, 0.1)).await;
+    }
+
+    async fn disagreeing(answer: Answer) {
+        let fixture = fixture(Err("built-in must not run"), None);
+        let provider = FakeProvider::new(
+            stop_on(),
+            vec![(
+                None,
+                Ok(vec![
+                    answer,
+                    choice(&[("1. Did you want dark mode?", 0.9)], 0.9),
+                ]),
+            )],
+        );
+        fixture.shared.decide.bind(provider.clone());
+        fixture.turn("Did you want dark mode? Let me know.");
+        let log = read_log(&fixture.shared.rail_view.data_dir.join("stop-check.log")).await;
+        assert_eq!(fixture.status()["kind"], "idle");
+        assert!(log.contains(&fixture.id), "{log}");
+        assert!(log.contains("disagree"), "{log}");
+        assert!(!log.contains("dark mode"), "{log}");
+    }
+
+    #[tokio::test]
+    async fn a7180i_an_agreeing_answer_acts_as_a7180g_says() {
+        let fixture = fixture(Err("built-in must not run"), None);
+        let provider = FakeProvider::new(
+            stop_on(),
+            vec![(
+                None,
+                Ok(vec![
+                    yes_no(0.5, 0.8),
+                    choice(&[("1. Did you want dark mode?", 0.9)], 0.9),
+                ]),
+            )],
+        );
+        fixture.shared.decide.bind(provider.clone());
+        fixture.turn("Did you want dark mode? Let me know.");
+        fixture.until("needs-you").await;
+        assert_eq!(fixture.status()["label"], "asks: Did you want dark mode?");
+    }
+
+    #[tokio::test]
     async fn a7180g_a_confident_no_leaves_the_agent_idle() {
         for confidence in [0.2, 0.05] {
             let fixture = fixture(Err("built-in must not run"), None);
