@@ -95,12 +95,8 @@ afterEach(() => {
 });
 
 describe("gpuTerminal runtime flag", () => {
-  it("defaults on for the trial and turns off via window global or localStorage", () => {
-    expect(isGpuTerminalEnabled()).toBe(true);
-
-    localStorage.setItem("roundup.gpuTerminal", "0");
+  it("defaults off and enables via window global or localStorage", () => {
     expect(isGpuTerminalEnabled()).toBe(false);
-    localStorage.removeItem("roundup.gpuTerminal");
 
     window.__ROUNDUP_GPU_TERMINAL__ = true;
     expect(isGpuTerminalEnabled()).toBe(true);
