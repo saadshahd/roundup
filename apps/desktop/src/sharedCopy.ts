@@ -271,13 +271,6 @@ export const copy = {
   moveTo: "Move to…",
   snooze: "Snooze",
   unsnooze: "Unsnooze",
-  snoozed: "Snoozed",
-  snoozeUntil: "Until",
-  snoozeInThreeHours: "In 3 hours",
-  snoozeTomorrow: "Tomorrow 09:00",
-  snoozeNextMonday: (time: string) => `Next Monday ${time}`,
-  snoozedUntil: (time: string) => `Snoozed until ${time}`,
-  until: (time: string) => `until ${time}`,
   inlineCodeAction: "Inline code",
   rpcFailure: (code: number): string => new Map<number, string>([
   [-32700, "The request could not be read. Try again."], [-32601, "This action is unavailable. Check for an update."],

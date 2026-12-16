@@ -19,8 +19,8 @@ export const copy = {
   inboxLastStep: "Last step",
   snooze: sharedCopy.snooze,
   unsnooze: sharedCopy.unsnooze,
-  snoozed: sharedCopy.snoozed,
-  until: sharedCopy.until,
+  snoozed: "Snoozed",
+  until: (time: string) => `until ${time}`,
   retry: sharedCopy.retry,
   copy: sharedCopy.copy,
 } as const;
