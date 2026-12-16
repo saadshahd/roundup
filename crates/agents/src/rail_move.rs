@@ -148,6 +148,7 @@ impl Agents {
                         engine: node.engine().as_deref(),
                         model: node.model().as_deref(),
                         effort: node.effort().as_deref(),
+                        route_reason: None,
                         mode_prompt: node.mode_prompt().as_deref(),
                         pin: item.pin.as_ref(),
                         machine: node.machine().as_deref(),

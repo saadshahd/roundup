@@ -46,7 +46,7 @@ fn word(value: &impl serde::Serialize) -> Result<String, StoreError> {
 /// Mode's `mode_prompt`: Project migrations only add (MG1), so the column keeps its first name.
 pub(super) const COLUMNS: &str = "SELECT id, kind, name, parent, ord, attempt, terminal_id,
                 worktree_path, worktree_branch, worktree_base, work, model, effort, engine,
-                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, card_asks, snoozed_until FROM nodes";
+                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, card_asks, route_reason, snoozed_until FROM nodes";
 
 /// One stored node, before live Agent facts are applied.
 pub(super) struct NodeRow {
@@ -72,6 +72,7 @@ pub(super) struct NodeRow {
     machine: Option<String>,
     ci: Option<CiLink>,
     card_asks: Option<Vec<contracts::agent::CardAsk>>,
+    route_reason: Option<String>,
     snoozed_until: Option<i64>,
 }
 
@@ -132,7 +133,8 @@ impl NodeRow {
                 .get_ref(25)?
                 .as_str_or_null()?
                 .and_then(|json| serde_json::from_str(json).ok()),
-            snoozed_until: row.get(26)?,
+            route_reason: row.get(26)?,
+            snoozed_until: row.get(27)?,
         })
     }
 
@@ -164,6 +166,7 @@ impl NodeRow {
             engine: self.engine,
             model: self.model,
             effort: self.effort,
+            route_reason: self.route_reason,
             inbox: None,
             tool_call: None,
             unreachable: None,
@@ -231,6 +234,7 @@ pub struct NewAgent<'a> {
     pub engine: Option<&'a str>,
     pub model: Option<&'a str>,
     pub effort: Option<&'a str>,
+    pub route_reason: Option<&'a str>,
     pub mode_prompt: Option<&'a str>,
     /// A8645e: the pin its parent wrote, kept as given.
     pub pin: Option<&'a contracts::agent::Pin>,
@@ -265,8 +269,8 @@ impl Rail {
         let order = siblings(&nodes, new.parent).len() as i64;
         tx.execute(
             "INSERT INTO nodes (kind, name, parent, ord, work, start_attribution, visibility,
-                    spawn_prompt, spawner, role, engine, model, effort, opening_prompt, machine, pin)
-                VALUES ('agent', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    spawn_prompt, spawner, role, engine, model, effort, route_reason, opening_prompt, machine, pin)
+                VALUES ('agent', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             params![
                 new.name,
                 new.parent,
@@ -280,6 +284,7 @@ impl Rail {
                 new.engine,
                 new.model,
                 new.effort,
+                new.route_reason,
                 new.mode_prompt,
                 new.machine,
                 pin,

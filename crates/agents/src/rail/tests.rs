@@ -382,6 +382,7 @@ fn mc13_an_agent_records_its_machine_across_a_reopen() {
         engine: None,
         model: None,
         effort: None,
+        route_reason: None,
         mode_prompt: None,
         pin: None,
         machine,

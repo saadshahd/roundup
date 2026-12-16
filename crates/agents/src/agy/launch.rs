@@ -242,19 +242,23 @@ fn write_launch_files(
         .map(|event| ((*event).to_owned(), handler.clone()))
         .collect();
     let mut pre: Vec<Value> = Vec::new();
-    if request.mcp {
-        let door = if request.role == Role::Door {
-            " --door"
-        } else {
-            ""
-        };
-        pre.push(json!({
-            "type": "command",
-            "matcher": super::approval::MATCHER,
-            "command": format!("{rup} agy-approve{door}"),
-            "timeout": 5,
-        }));
+    let mut approve = format!("ROUNDUP_AGENT_ID={id_arg} {rup} agy-approve");
+    if request.role == Role::Door {
+        approve.push_str(" --door");
     }
+    if !request.mcp {
+        approve.push_str(" --no-mcp");
+    }
+    for extra in request.extra_dirs {
+        approve.push_str(" --dir ");
+        approve.push_str(&quoted(extra).map_err(RpcError::internal)?);
+    }
+    pre.push(json!({
+        "type": "command",
+        "matcher": super::approval::MATCHER,
+        "command": approve,
+        "timeout": 600,
+    }));
     let grouped = json!({ "matcher": "*", "hooks": handler });
     pre.push(grouped.clone());
     hooks.insert("PreToolUse".to_owned(), Value::Array(pre));

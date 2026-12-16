@@ -796,3 +796,24 @@ fn ca7_a_configured_builtin_id_is_listed_once() {
         ["gpt-5", "gpt-5-codex"]
     );
 }
+
+#[test]
+fn ww7_a_codex_permission_prompt_records_a_quick_ask_with_y_and_n() {
+    let (mut adapter, _) = fold();
+    let mut blocked = status(Kind::NeedsYou);
+    blocked.label = "Allow bash: git push".into();
+    let folded = adapter.observe(Observation::Program {
+        status: blocked,
+        blocked: Some(terminal::BlockedKind::Permission),
+    });
+    let record = folded.changed.unwrap().waiting.unwrap();
+    assert_eq!(record.weight, contracts::Weight::Quick);
+    assert_eq!(record.ask.as_deref(), Some("Allow bash: git push"));
+    assert_eq!(record.keys, Some(vec!["y".to_owned(), "n".to_owned()]));
+    let (mut other, _) = fold();
+    let folded = other.observe(Observation::Program {
+        status: status(Kind::NeedsYou),
+        blocked: Some(terminal::BlockedKind::Question),
+    });
+    assert!(folded.changed.unwrap().waiting.is_none());
+}

@@ -5,6 +5,7 @@ use contracts::project::{Choice, EngineOffer, ModelList, ProjectModels};
 use rpc::{RpcError, code};
 
 use crate::Role;
+use crate::auto_route;
 use crate::claude_code;
 use crate::{agy, codex, opencode};
 
@@ -107,6 +108,67 @@ pub struct Resolved {
     pub engine: String,
     pub model: Option<String>,
     pub effort: Option<String>,
+    pub route_reason: Option<String>,
+}
+
+pub const AUTO: &str = "auto";
+
+pub(crate) fn auto_candidates(only: impl Fn(&str) -> bool) -> Vec<auto_route::Candidate> {
+    let mut out = Vec::new();
+    for offer in list().engines.into_iter().filter(|offer| only(&offer.id)) {
+        let headroom = if offer.id == agy::engine().0 {
+            agy::quota_headroom()
+        } else if offer.id == codex::engine().0 {
+            codex::quota_headroom()
+        } else if offer.id == opencode::engine().0 {
+            opencode::quota_headroom()
+        } else {
+            claude_code::quota_headroom()
+        };
+        let effort = offer
+            .efforts
+            .iter()
+            .find(|choice| choice.id == "medium")
+            .or(offer.efforts.first())
+            .map(|choice| choice.id.clone())
+            .unwrap_or_default();
+        for model in &offer.models {
+            out.push(auto_route::Candidate {
+                engine: offer.id.clone(),
+                model: model.id.clone(),
+                effort: effort.clone(),
+                tier: auto_route::Tier::Subscription,
+                headroom,
+                burn_ratio: 1.0,
+                outcomes: auto_route::Outcomes::default(),
+            });
+        }
+    }
+    out
+}
+
+pub(crate) fn route_auto(
+    class: auto_route::WorkClass,
+    only: impl Fn(&str) -> bool,
+) -> Result<Resolved, RpcError> {
+    let candidates = auto_candidates(only);
+    match auto_route::auto_route(class, &candidates) {
+        Ok(routed) => {
+            let pick = candidates
+                .get(routed.index)
+                .ok_or_else(|| RpcError::conflict("no Engine has headroom for this work"))?;
+            Ok(Resolved {
+                engine: pick.engine.clone(),
+                model: Some(pick.model.clone()),
+                effort: Some(pick.effort.clone()).filter(|effort| !effort.is_empty()),
+                route_reason: Some(routed.route_reason),
+            })
+        }
+        Err(conflict) => Err(RpcError::conflict(match conflict.earliest_resets_at {
+            Some(at) => format!("no Engine has headroom for this work until {at}"),
+            None => "no Engine has headroom for this work".to_owned(),
+        })),
+    }
 }
 
 /// U3802: the Engine of the Daemon's current Adapter: the first Engine `list()` offers, the one a
@@ -252,6 +314,7 @@ pub fn resolve(
     Resolved {
         model: model.or_else(|| own.and_then(|entry| entry.model.clone())),
         effort: effort.or_else(|| own.and_then(|entry| entry.effort.clone())),
+        route_reason: None,
         engine,
     }
 }
@@ -305,9 +368,9 @@ pub fn with_defaults(mut pair: Resolved, role: Role, child: bool, scout: bool) -
 /// own param, never an Engine roundup materialized.
 pub fn check_engine(engine: Option<&str>) -> Result<(), RpcError> {
     match engine {
-        Some(id) if !list().engines.iter().any(|offer| offer.id == id) => Err(invalid(format!(
-            "engine {id:?} is not one the Daemon lists"
-        ))),
+        Some(id) if id != AUTO && !list().engines.iter().any(|offer| offer.id == id) => Err(
+            invalid(format!("engine {id:?} is not one the Daemon lists")),
+        ),
         _ => Ok(()),
     }
 }
@@ -330,6 +393,66 @@ mod tests {
     use contracts::project::RoleModels;
 
     use super::*;
+
+    #[test]
+    fn ar1_an_explicit_engine_model_and_effort_is_never_overridden() {
+        let project = ProjectModels { roles: Vec::new() };
+        let named = resolve(
+            &project,
+            Role::Agent,
+            Some(claude_code::engines()[0].0.to_owned()),
+            Some("opus".to_owned()),
+            Some("high".to_owned()),
+        );
+        assert_eq!(named.model.as_deref(), Some("opus"));
+        assert_eq!(named.effort.as_deref(), Some("high"));
+        assert_eq!(named.route_reason, None);
+    }
+
+    #[test]
+    fn ar1_route_auto_returns_a_route_reason() {
+        let routed = route_auto(auto_route::WorkClass::Fix, |_| true).unwrap();
+        assert!(routed.model.is_some());
+        let reason = routed.route_reason.unwrap();
+        assert!(reason.contains(&routed.engine));
+        assert!(!reason.contains('$'));
+        assert!(!reason.contains('%'));
+    }
+
+    #[test]
+    fn ar2_a_scout_routes_only_among_the_engines_it_may_run_on() {
+        let capable = |id: &str| claude_code::engines().iter().any(|(own, _)| *own == id);
+        let routed = route_auto(auto_route::WorkClass::Scout, capable).unwrap();
+        assert!(capable(&routed.engine));
+        assert!(route_auto(auto_route::WorkClass::Scout, |_| false).is_err());
+    }
+
+    #[test]
+    fn ar_guard_vendor_quota_strings_stay_in_adapters() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let needles = ["anthropic-ratelimit-", "api/oauth/usage", "openrouter.ai"];
+        let mut stack = vec![src.clone()];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let rel = path.strip_prefix(&src).unwrap();
+                let vendor = ["claude_code", "agy", "opencode", "codex"]
+                    .iter()
+                    .any(|v| rel.starts_with(v));
+                let text = std::fs::read_to_string(&path).unwrap_or_default();
+                let is_guard = rel.ends_with("models.rs") && rel.components().count() == 1;
+                if !vendor && !is_guard {
+                    for n in needles {
+                        assert!(!text.contains(n), "{n} in {}", rel.display());
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn lc18_codex_and_pi_do_not_offer_computer_use() {
@@ -434,6 +557,7 @@ mod tests {
                 engine: "claude-code".into(),
                 model: None,
                 effort: None,
+                route_reason: None,
             }
         );
     }
@@ -444,6 +568,7 @@ mod tests {
             engine: current(),
             model: None,
             effort: None,
+            route_reason: None,
         };
         let builder = with_defaults(none.clone(), Role::Agent, true, false);
         assert_eq!(builder.model.as_deref(), Some("sonnet"));
