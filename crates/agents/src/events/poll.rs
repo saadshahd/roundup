@@ -1,6 +1,22 @@
 use super::*;
 
 impl Shared {
+    pub(super) fn start_screen(&self, id: &str) -> Option<Vec<String>> {
+        let terminal = match self.runs().slot(id) {
+            Some(Slot::Running(run))
+                if !run.ended()
+                    && run.view().status_source == crate::StatusSource::HooksUntilPrompt =>
+            {
+                run.terminal_id().to_owned()
+            }
+            _ => return None,
+        };
+        self.terminals
+            .read_screen(&terminal, None)
+            .ok()
+            .map(|screen| screen.lines)
+    }
+
     /// DCL3: after a Stop, read the process table and fold it in, until no work holds the Agent;
     /// returns when the adapter wants its next Tick.
     pub(in crate::events) async fn poll_processes(
