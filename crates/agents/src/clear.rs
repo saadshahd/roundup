@@ -16,7 +16,7 @@ impl Agents {
         }
         let Some(status) = node.status().filter(|_| !stopped) else {
             if stopped {
-                return self.stopped_refusal(node).await;
+                return self.stopped_refusal(node, stopped).await;
             }
             return Ok(Some(ClearRefusal::NotFinished));
         };
@@ -25,12 +25,13 @@ impl Agents {
             Kind::NeedsYou | Kind::Blocked => return Ok(Some(ClearRefusal::Asking)),
             Kind::Working | Kind::Error => return Ok(Some(ClearRefusal::NotFinished)),
         }
-        self.stopped_refusal(node).await
+        self.stopped_refusal(node, stopped).await
     }
 
     async fn stopped_refusal(
         &self,
         node: &RailNode,
+        stopped: bool,
     ) -> Result<Option<contracts::workstream::ClearRefusal>, RpcError> {
         use contracts::workstream::ClearRefusal;
         let Some(worktree) = node.worktree() else {
@@ -42,8 +43,6 @@ impl Agents {
         let (dirty, ahead) = tokio::task::spawn_blocking(move || git.unlanded(&project, &worktree))
             .await
             .map_err(RpcError::internal)??;
-        let stopped =
-            node.door().and_then(|door| door.ended_by) == Some(contracts::agent::EndedBy::UserStop);
         Ok(if stopped && dirty != 0 {
             Some(ClearRefusal::DirtyWorktree)
         } else if dirty != 0 || ahead != 0 {

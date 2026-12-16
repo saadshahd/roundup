@@ -801,6 +801,31 @@ async fn pa17_the_settled_note_gives_the_project_and_a_door_restores_with_only_t
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn scl10306b_a_stopped_child_whose_worktree_another_agent_adopted_is_cleared_and_the_worktree_stays()
+ {
+    let run = Run::start().await;
+    let (id, path) = stopped_child(&run, "handed").await;
+    std::fs::write(Path::new(&path).join("work.txt"), "unsaved").unwrap();
+    let adopter = run.agent("adopter").await;
+    rusqlite::Connection::open(run.dir.path().join("data/project.db"))
+        .unwrap()
+        .execute(
+            "UPDATE nodes SET worktree_path = ?1, worktree_branch = ?2, worktree_base = 'main',
+                    worktree_adopted = 1, worktree_state = 'ready' WHERE id = ?3",
+            rusqlite::params![path, "adopted", adopter.parse::<i64>().unwrap()],
+        )
+        .unwrap();
+    assert_eq!(run.node(&adopter).await["worktree"]["path"], path.as_str());
+    let result = run.clear(&[&id], &[]).await;
+    assert!(reasons(&result).is_empty(), "{result}");
+    assert!(!run.rail_ids().await.contains(&id));
+    assert!(Path::new(&path).join("work.txt").exists());
+    let summary = result["summary"].as_str().unwrap();
+    assert!(summary.contains("Restore: roundup://"), "{summary}");
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn scl10306c_a_stopped_child_with_uncommitted_changes_is_refused_as_dirty_worktree() {
     let run = Run::start().await;
     let (id, path) = stopped_child(&run, "dirty").await;
