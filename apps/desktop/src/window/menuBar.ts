@@ -228,7 +228,7 @@ export const projectMenuItems = (focus: Element | null, connected: boolean, hist
       return { id: `action:chord:${keys}`, label: undo.label, shortcut: keys, group: "edit" as const, enabled: connected && undo.available };
     }) : []),
     ...[
-      ...(["agent.new", "agent.new-with-prompt", "workstream.new", "mode.new", "terminal.new", "todo.capture", "attention.jump"] as const).map(name => CHORDS[name]),
+      ...(["agent.new", "agent.new-with-prompt", "workstream.new", "mode.new", "terminal.new", "todo.capture"] as const).map(name => CHORDS[name]),
       LEADER["leader.changes"],
       LEADER["leader.project"],
       CHORDS["project.choose-folder"],
