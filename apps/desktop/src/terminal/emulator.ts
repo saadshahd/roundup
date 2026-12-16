@@ -737,8 +737,16 @@ export const createXtermEmulators = (
       });
     });
 
+    let rendererTimer: ReturnType<typeof setTimeout> | null = null;
+    const cancelRenderer = () => {
+      if (rendererTimer !== null) {
+        clearTimeout(rendererTimer);
+        rendererTimer = null;
+      }
+    };
     const loadRenderer = () => {
-      if (renderer.kind === "arabic") return;
+      cancelRenderer();
+      if (renderer.kind === "arabic" || disposed) return;
 
       if (renderer.kind === "parked") renderer = { kind: "dom" };
 
@@ -748,6 +756,13 @@ export const createXtermEmulators = (
       }
 
       probe?.renderer(!webglDenied, id);
+    };
+    const scheduleRenderer = () => {
+      cancelRenderer();
+      rendererTimer = setTimeout(() => {
+        rendererTimer = null;
+        loadRenderer();
+      }, 400);
     };
 
     const open = () => {
@@ -787,7 +802,7 @@ export const createXtermEmulators = (
         if (terminal.textarea) within(() => makeEventListener(terminal.textarea!, "blur", discardComposition));
         dropInlineGround(element, disposers);
         watchRenderSync(terminal, disposers);
-        loadRenderer();
+        scheduleRenderer();
       }
     };
 
@@ -797,7 +812,7 @@ export const createXtermEmulators = (
       focusOnShow = focus;
       open();
 
-      if (renderer.kind === "parked") loadRenderer();
+      if (renderer.kind === "parked") scheduleRenderer();
 
       const fitted = size();
 
@@ -879,7 +894,10 @@ export const createXtermEmulators = (
 
         terminal.options.fontSize = size;
       },
-      park: () => { if (opened) renderer = leaveWebgl(terminal, renderer, "parked"); },
+      park: () => {
+        cancelRenderer();
+        if (opened) renderer = leaveWebgl(terminal, renderer, "parked");
+      },
       reset: () => terminal.write("\x1bc"),
       setPictures: pictures.setKnown,
       outputArrived: probe ? (bytes) => probe.arrived(bytes, id) : undefined,
@@ -912,6 +930,7 @@ export const createXtermEmulators = (
       },
       dispose: () => {
         disposed = true;
+        cancelRenderer();
 
         if (fontFrame !== null) cancelAnimationFrame(fontFrame);
 
