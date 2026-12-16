@@ -7,10 +7,14 @@ import { isDoor } from "../state/doorNode";
 import { useConnectedProject } from "../state/connectedProject";
 import "../keys/styles.css";
 import { copy } from "./copy";
+import { animate } from "motion";
+import { snoozedUntilOf, snoozedUntilText } from "./snooze";
+import { durationMs } from "../ui/reorderMotion";
+import "./snooze.css";
 import { logFailureAs } from "../app/log";
 import { requestFeedback } from "../feedbackRequest";
 import { BusyButton } from "../ui/BusyButton";
-import { Show, createEffect, createMemo, onCleanup } from "solid-js";
+import { Show, createEffect, createMemo, onCleanup, untrack } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { IconButton } from "../ui/IconButton";
 import { TreeItem } from "@ui-sdk/solid/tree";
@@ -309,6 +313,24 @@ export const RailRowView = (props: {
 
   const reveal = createRowReveal(() => props.selected);
 
+  const snoozedAt = () => snoozedUntilOf(props.row.node, Date.now());
+  let wasSnoozed = untrack(() => snoozedAt() !== null);
+
+  createEffect(() => [snoozedAt() !== null, doorStatus()?.kind === "needs-you", connected.reducedMotion()] as const, ([snoozed, asking, reduced]) => {
+    const returned = wasSnoozed && !snoozed && asking && !reduced;
+
+    wasSnoozed = snoozed;
+
+    const glyph = returned ? element?.querySelector<HTMLElement>(".glyph") : null;
+    const seconds = glyph ? durationMs("--duration-return") / 1000 : 0;
+
+    if (!glyph || !(seconds > 0)) return;
+
+    const pulse = animate(glyph, { transform: ["scale(1)", "scale(1.25)", "scale(1)"] }, { duration: seconds });
+
+    return () => pulse.cancel();
+  });
+
   const rowProps = () => ({
     class: props.rootDivider ? "rail-row row-wash rail-root-divider" : "rail-row row-wash", "data-id": props.row.node.id,
     title: !props.editing ? cutName.title() : undefined,
@@ -378,6 +400,7 @@ export const RailRowView = (props: {
       </span>
       <RowAge since={doorStatus()?.since} />
     </p>
+    <Show when={snoozedAt()}>{until => <p class="snoozed-until">{copy.snoozedUntil(snoozedUntilText(until(), Date.now()))}</p>}</Show>
     <RenameMark object={props.row.node.id} />
   </TreeItem>;
 };

@@ -43,6 +43,8 @@ describe("quick before deep", () => {
   });
 });
 
+const snoozedAgent = (id: string, until: number) => agent(id, "needs-you", "x", { status: statusOf("needs-you", 1), snoozed_until: until });
+
 describe("snoozed asks", () => {
   const snoozed = (id: string, kind: Kind, until: number) => agent(id, kind, "x", { status: statusOf(kind, 1), snoozed_until: until });
 
@@ -52,4 +54,17 @@ describe("snoozed asks", () => {
     expect(ids(attentionOrder(nodes, []))).toEqual(["boom", "lapsed"]);
     expect(attentionCounts(attentionHolders(nodes, []))).toEqual({ needsYou: 1, error: 1 });
   });
+});
+
+it("nsz3_one_function_decides_every_count", async () => {
+  const { rowAttention } = await import("./rollup");
+  const { queueOf } = await import("../inbox/waitingAsks");
+  const later = snoozedAgent("later", Date.now() + 3_600_000);
+  const lapsed = snoozedAgent("lapsed", Date.now() - 1);
+  const nodes = [later, lapsed];
+
+  expect(attentionCounts(attentionHolders(nodes, [])).needsYou).toBe(1);
+  expect(rowAttention(nodes, later, () => false).needsYou).toBe(0);
+  expect(rowAttention(nodes, lapsed, () => false).needsYou).toBe(1);
+  expect(queueOf([{ path: "p", name: "p", nodes }]).map(entry => entry.id)).toEqual(["lapsed"]);
 });

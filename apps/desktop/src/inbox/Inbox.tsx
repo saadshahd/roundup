@@ -21,7 +21,8 @@ import { CopyButton } from "../ui/CopyButton";
 import { InboxRow } from "./InboxRow";
 import { rollUp } from "./rollUp";
 import type { AgentRow, RowActions } from "./InboxRow";
-import { sectionsOf, type CommentThread } from "./rows";
+import { sectionsOf, snoozedOf, type CommentThread } from "./rows";
+import { createSnooze, SnoozePicker } from "../rail/SnoozePicker";
 import { nameOf, revealTerminal } from "../bubbles/places";
 import { statusText } from "../terminal/programStatus";
 import { agentCommentLine } from "../todos/agentCommentLine";
@@ -102,11 +103,13 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     });
   });
 
+  const snoozedRows = createMemo((): AgentRow[] => snoozedOf(rail.nodes, rail.dismissed).map(node => ({ key: `a:${node.id}`, node, arrived: false, snoozed: true })));
+
   const slots = createMemo(() => rollUp(groups(), rail.nodes));
   const slotById = createMemo(() => new Map(slots().map(each => [each.id, each])));
   const groupById = createMemo(() => new Map(groups().map(each => [each.id, each])));
 
-  const byKey = createMemo(() => new Map(model().map(each => [each.key, each])));
+  const byKey = createMemo(() => new Map([...model(), ...snoozedRows()].map(each => [each.key, each])));
   const needsCount = () => model().length + threads().length + userTodos().length;
 
   // U3742: a comment names its Agent as the Rail does, or "an Agent" once it is gone, never by its id.
@@ -120,7 +123,7 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     ...group.node ? [{ value: `a:${group.node.id}`, label: group.node.name }] : [],
     ...group.terminal ? [{ value: `a:${group.id}`, label: nameOf(group.terminal) }] : [],
     ...group.threads.map(thread => ({ value: threadKey(thread), label: copy.inboxRow(authorName(thread.latest.author), thread.title) })),
-  ]).concat(userTodos().map(row => ({ value: `t:${row.id}`, label: row.title }))).filter(row => {
+  ]).concat(userTodos().map(row => ({ value: `t:${row.id}`, label: row.title })), snoozedRows().flatMap(row => row.node ? [{ value: row.key, label: row.node.name }] : [])).filter(row => {
     const head = heads.get(row.value);
 
     return head && !head.closest("[hidden], [inert], [disabled], [aria-disabled=true]");
@@ -164,7 +167,11 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     else failures.fail(key, message);
   };
 
+  const snoozer = createSnooze(useConnectedProject(), (message, id) => fail(`a:${id}`, message), () => undefined);
+
   const actions: RowActions = {
+    snooze: (row, anchor) => { if (row.node) snoozer.open(row.node.id, anchor); },
+    unsnooze: (row) => { if (row.node) void snoozer.unsnooze(row.node.id); },
     retry: (row) => void (async () => {
       const { node } = row;
 
@@ -257,7 +264,11 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     </ul></div>}>{ids => <div class="inbox-group" data-rollup={slotById().get(id)?.workstream} role="group" aria-labelledby={`rollup-${id}`}><p id={`rollup-${id}`} class="inbox-group-head">{slotById().get(id)?.name}</p><ul class="inbox-list">
       <For each={ids()}>{member => <>{agentRow(member, true)}<For each={groupById().get(member)?.threads ?? []}>{commentRow}</For></>}</For>
     </ul></div>}</Show>}</For>
+    <SnoozePicker target={snoozer.target()} close={snoozer.close} choose={(id, until) => { void snoozer.snooze(id, until); }} />
     <Show when={userTodos().length > 0}><div class="inbox-group" data-todos><ul class="inbox-list"><For each={userTodos()}>{userTodoRow}</For></ul></div></Show>
+    <Show when={snoozedRows().length > 0}><div class="inbox-group" data-snoozed role="group" aria-labelledby="inbox-snoozed"><p id="inbox-snoozed" class="inbox-group-head">{copy.snoozed}</p><ul class="inbox-list">
+      <For each={snoozedRows().map(row => row.node!.id)}>{id => agentRow(id)}</For>
+    </ul></div></Show>
   </section>;
 };
 
