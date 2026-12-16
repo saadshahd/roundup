@@ -58,7 +58,7 @@ export const ResumeBar = (props: { notify: ToastQueue["notify"]; active: () => b
 
   const endedOutsideAny = createMemo(() => props.projects().some(connected => endedOutside(connected.rail.nodes).length > 0));
 
-  registerKeys({ kind: "leader" }, [{ action: LEADER["leader.resume"], capture: () => ({ available: () => props.active() && (endedOutsideAny() || props.projects().some(connected => connected.continuation.count() > 0)), invoke: () => void everyProject().then(report) }) }]);
+  registerKeys({ kind: "leader" }, [{ action: LEADER["leader.resume"], capture: () => ({ available: () => (endedOutsideAny() || props.projects().some(connected => connected.continuation.count() > 0)), invoke: () => void everyProject().then(report) }) }]);
 
   createEffect(visible, (now, was) => {
     if (untrack(props.active) && was && !now && document.activeElement === document.body) queueFocus(() => void focusCentre());

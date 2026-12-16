@@ -1,9 +1,14 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { animate } from "motion";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mountNavigation } from "../testing/navigationFixture";
 import { RpcError } from "../app/seam";
 import { railCallsTo } from "../rail/railFixture";
+import { App } from "../App";
+import { createFakeApp } from "../testing/fakeApp";
+import { fakeEmulators } from "../terminal/paneHarness";
+import { runAction } from "../keys/actions";
+import { endLeader } from "../keys/registry";
 
 // ESM exports are non-configurable: spy mode lets the scenario record the zoom's `animate` calls and hold their handles.
 // eslint-disable-next-line anti-slop/no-module-mocking
@@ -285,4 +290,67 @@ it("pm2h_a_click_on_a_folder_opens_no_tooltip_during_or_after_the_zoom", async (
   fireEvent.click(tile("agents/src"), { detail: 1 });
   await waitFor(() => expect(document.querySelectorAll(".map-level")).toHaveLength(1));
   expect(screen.queryByRole("tooltip")).toBeNull();
+});
+
+const twoProjects = async () => {
+  const app = createFakeApp();
+  const reads = { "/two": 0, "/one": 0 };
+
+  for (const path of ["/two", "/one"] as const) {
+    app.add(path);
+    app.of(path).handlers["rail.tree"] = () => [];
+    app.of(path).handlers["terminal.list"] = () => [];
+    app.of(path).handlers["project.map"] = () => {
+      reads[path]++;
+
+      return PROJECT;
+    };
+  }
+
+  const emulators = fakeEmulators();
+
+  render(() => <App app={app} reducedMotion={() => true} clock={() => 0} createEmulator={emulators.factory} />);
+  await screen.findByRole("group", { name: "Nothing selected" });
+  fireEvent.click(screen.getByRole("tab", { name: /^one/ }));
+  await waitFor(() => expect(screen.getByRole("tab", { name: /^one/ }).getAttribute("aria-selected")).toBe("true"));
+  fireEvent.click(screen.getByRole("tab", { name: /^two/ }));
+  await waitFor(() => expect(screen.getByRole("tab", { name: /^two/ }).getAttribute("aria-selected")).toBe("true"));
+
+  const mapKey = () => fireEvent.keyDown(document.body, { key: "G", code: "KeyG", metaKey: true, shiftKey: true });
+  const shownMaps = () => document.querySelectorAll(".pane-host:not([data-inactive]) .map-stage").length;
+  const allMaps = () => document.querySelectorAll(".map-stage").length;
+
+  return { app, reads, mapKey, shownMaps, allMaps };
+};
+
+it("pm2i_every_map_entry_opens_the_map_of_the_shown_project", async () => {
+  const entries = {
+    chord: (project: Awaited<ReturnType<typeof twoProjects>>) => project.mapKey(),
+    button: () => fireEvent.click(within(screen.getByRole("group", { name: "Nothing selected" })).getByRole("button", { name: "Map" })),
+    action: () => {
+      runAction("map.open");
+    },
+  };
+
+  for (const entry of Object.values(entries)) {
+    const project = await twoProjects();
+
+    entry(project);
+    await waitFor(() => expect(project.shownMaps()).toBe(1));
+    expect(project.reads["/two"]).toBe(1);
+    expect(project.reads["/one"]).toBe(0);
+    expect(project.allMaps()).toBe(1);
+    cleanup();
+    endLeader();
+  }
+});
+
+it("pm2k_a_refusing_shown_project_never_hands_the_chord_to_another", async () => {
+  const project = await twoProjects();
+
+  project.app.exitDaemon({ code: 1 }, "/two");
+  project.mapKey();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(project.reads).toEqual({ "/two": 0, "/one": 0 });
+  expect(project.allMaps()).toBe(0);
 });

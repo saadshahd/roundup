@@ -793,6 +793,57 @@ mod a10181 {
         ));
     }
 
+    struct Hang;
+
+    #[async_trait]
+    impl Provider for Hang {
+        async fn answer(
+            &self,
+            _: Point,
+            _: &str,
+            _: &str,
+            _: &[u8],
+            _: Duration,
+        ) -> Result<Value, String> {
+            std::future::pending().await
+        }
+    }
+
+    fn each_unclear(parts: &[AskPart]) {
+        let texts: Vec<_> = parts.iter().map(|part| part.text.as_str()).collect();
+        assert_eq!(texts, ["one", "two", "three"]);
+        for part in parts {
+            assert!(matches!(
+                &part.destination,
+                Destination::Unclear { candidates, .. } if candidates.is_empty()
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn a10181d_a_provider_error_makes_one_unclear_part_per_span() {
+        let dir = tempfile::tempdir().unwrap();
+        let down = fake(Err("down".into()));
+        let parts = place(
+            &call(dir.path(), &down, on()),
+            "id",
+            &request("one\n\ntwo\n\nthree"),
+            |_, _| {},
+        )
+        .await;
+        each_unclear(&parts);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a10181d_a_provider_timeout_makes_one_unclear_part_per_span() {
+        let dir = tempfile::tempdir().unwrap();
+        let placement = call(dir.path(), &fake(Ok(json!({}))), on()).with_decider(
+            Decider::default().with_provider(Arc::new(Hang), on(), dir.path().join("decide.log")),
+        );
+        let parts = place(&placement, "id", &request("one\n\ntwo\n\nthree"), |_, _| {}).await;
+        each_unclear(&parts);
+    }
+
     #[tokio::test]
     async fn a10181b_a_pick_outside_the_choice_is_unclear() {
         let parts = placed(

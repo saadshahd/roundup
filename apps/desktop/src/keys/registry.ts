@@ -1,6 +1,7 @@
 import { leaderKeys, CHORD_ROWS, LEADER_ROWS } from "./chords";
 import { rowKey } from "../ui/RowCollection";
 import { strayKey } from "./stray";
+import { copy } from "./copy";
 import { createSignal, flush, onCleanup, untrack } from "solid-js";
 import { CHORDS, LEADER, chordsOf, defaultKeys, TEXT_FIELDS } from "./chords";
 import type { ActionValues, Chord, LeaderKey } from "./chords";
@@ -230,6 +231,24 @@ const dispatch = (event: KeyboardEvent): void => {
   if (modal && event.key !== "Escape" && event.key !== "Tab" && !typesInto(event)) event.stopImmediatePropagation();
 };
 
+export const liveOwnerConflicts = (): string[] => {
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+
+  for (const { scope, actions } of registrations) {
+    if (scope.kind !== "app" && scope.kind !== "leader") continue;
+
+    for (const { action, press } of actions) {
+      const key = `${scope.kind}:${action.name}:${press ?? ""}`;
+
+      if (seen.has(key)) twice.add(key);
+      seen.add(key);
+    }
+  }
+
+  return [...twice];
+};
+
 /** Register within a Solid owner. Matching is tinykeys' job; guards and repeats belong to each caller.
  * The first owner installs one listener; disposing the last removes it, including across App remounts. */
 export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | ActionBinding)[]): void => {
@@ -269,6 +288,13 @@ export const registerKeys = (scope: KeyScope, bindings: readonly (Binding | Acti
 
   registrations.splice(at < 0 ? registrations.length : at, 0, registration);
   setLayers((now) => now + 1);
+
+  if (import.meta.env.DEV && scope.kind !== "region" && scope.kind !== "layer") setTimeout(() => {
+    const conflicts = liveOwnerConflicts();
+
+    if (conflicts.length > 0) throw new Error(copy.secondLiveOwner(conflicts.join(", ")));
+  });
+
   onCleanup(() => {
     const index = registrations.indexOf(registration);
 
