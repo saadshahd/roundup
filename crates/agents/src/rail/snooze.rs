@@ -29,8 +29,8 @@ impl Rail {
             .query_row("SELECT MIN(snoozed_until) FROM nodes", [], |row| row.get(0))?)
     }
 
-    pub(crate) fn begin_snoozing(&mut self) -> bool {
-        !std::mem::replace(&mut self.snoozing, true)
+    pub(crate) fn begin_scan(&mut self) -> bool {
+        !std::mem::replace(&mut self.snooze_scanned, true)
     }
 
     pub(crate) fn snooze_changed(&self) -> Arc<tokio::sync::Notify> {

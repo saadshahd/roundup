@@ -11,7 +11,7 @@ impl Module for Agents {
     }
 
     async fn call_reply(&self, ctx: &Ctx, method: &str, value: Value) -> Result<Reply, RpcError> {
-        self.shared.start_snoozing();
+        self.shared.resume_snoozing();
         if self.misconfigured {
             return Err(RpcError::internal(
                 "the Agents were configured after sharing",
@@ -25,7 +25,7 @@ impl Module for Agents {
     }
 
     async fn call(&self, ctx: &Ctx, method: &str, value: Value) -> Result<Value, RpcError> {
-        self.shared.start_snoozing();
+        self.shared.resume_snoozing();
         if self.misconfigured {
             return Err(RpcError::internal(
                 "the Agents were configured after sharing",
@@ -513,6 +513,7 @@ impl Agents {
             .rail()
             .set_snoozed_until(crate::rail::agent_id(&p.id)?, Some(p.until))?;
         if changed {
+            self.shared.start_snoozing();
             ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
             ctx.emit(EventData::RailChanged);
         }

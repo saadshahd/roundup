@@ -196,34 +196,43 @@ impl Shared {
         });
     }
 
+    pub(super) fn resume_snoozing(&self) {
+        if self.rail().begin_scan() {
+            self.start_snoozing();
+        }
+    }
+
     pub(super) fn start_snoozing(&self) {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
         let mut rail = self.rail();
-        if !rail.begin_snoozing() {
+        if rail.snoozing || rail.next_snooze().ok().flatten().is_none() {
             return;
         }
+        rail.snoozing = true;
         let changed = rail.snooze_changed();
         drop(rail);
         let me = self.me.clone();
         runtime.spawn(async move {
             loop {
                 let Some(shared) = me.upgrade() else { break };
-                let next = shared.rail().next_snooze().ok().flatten();
-                let wait = next.map(|at| u64::try_from(at - (shared.clock)()).unwrap_or(0));
-                drop(shared);
-                match wait {
-                    None => changed.notified().await,
-                    Some(0) => {
-                        let Some(shared) = me.upgrade() else { break };
-                        shared.return_snoozed();
+                let next = {
+                    let mut rail = shared.rail();
+                    let next = rail.next_snooze().ok().flatten();
+                    if next.is_none() {
+                        rail.snoozing = false;
                     }
-                    Some(ms) => {
-                        let _ = tokio::time::timeout(Duration::from_millis(ms), changed.notified())
-                            .await;
-                    }
+                    next
+                };
+                let Some(at) = next else { break };
+                let wait = u64::try_from(at - (shared.clock)()).unwrap_or(0);
+                if wait == 0 {
+                    shared.return_snoozed();
+                    continue;
                 }
+                drop(shared);
+                let _ = tokio::time::timeout(Duration::from_millis(wait), changed.notified()).await;
             }
         });
     }

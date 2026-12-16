@@ -50,7 +50,8 @@ pub struct Rail {
     /// A8666b: woken when a row's Card ask list changes, for the Daemon's one timer to read at once.
     card_changed: std::sync::Arc<tokio::sync::Notify>,
     snooze_changed: std::sync::Arc<tokio::sync::Notify>,
-    snoozing: bool,
+    pub(crate) snoozing: bool,
+    snooze_scanned: bool,
     pr_needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
 }
 
@@ -87,6 +88,7 @@ impl Rail {
             card_changed: Default::default(),
             snooze_changed: Default::default(),
             snoozing: false,
+            snooze_scanned: false,
             pr_needs: Default::default(),
         })
     }
