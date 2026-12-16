@@ -121,11 +121,9 @@ jobs:
           path: ${{ runner.temp }}/prompt
       - id: prompt
         run: cat "$RUNNER_TEMP/prompt/prompt.txt" >>"$GITHUB_OUTPUT"
-      # OPENCODE_CRITIC_MODEL: the same prompt and schema on opencode, with a read-only tool set and the job's read token only.
       - name: Install opencode
         if: vars.OPENCODE_CRITIC_MODEL != '' && runner.environment != 'self-hosted'
         run: |
-          # The installer host answers 429 and 502 at times; retry.
           for wait in 10 30 60; do
             curl -fsSL https://opencode.ai/install | bash && break
             sleep "$wait"
@@ -139,7 +137,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PROMPT: ${{ steps.prompt.outputs.prompt }}
         run: |
-          # The opencode CLI reads its accounts from its own store: import the exported ones before the run starts.
           if [ -n "$OPENCODE_AUTH" ]; then printf '%s' "$OPENCODE_AUTH" | opencode auth import; fi
           printf '%s' "$PROMPT" | python3 "$RUNNER_TEMP/loop/builder.py" opencode-read-only critic '{"type":"object","properties":{"verdict":{"enum":["approve","reject"]},"findings":{"type":"string"}},"required":["verdict","findings"]}'
       - id: claude
