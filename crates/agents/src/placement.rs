@@ -216,10 +216,9 @@ impl Request {
     }
 
     pub fn decided(&self, id: &str, answer: &serde_json::Value) -> Result<Vec<AskPart>, String> {
-        let answers = answer
-            .get("answers")
-            .and_then(serde_json::Value::as_array)
-            .ok_or("malformed answer")?;
+        let Some(answers) = answer.get("answers").and_then(serde_json::Value::as_array) else {
+            return Ok(self.unclear_each(id, "malformed answer"));
+        };
         let mut logged = false;
         Ok(self
             .spans()
@@ -243,6 +242,23 @@ impl Request {
                 AskPart::new(span, destination)
             })
             .collect())
+    }
+
+    #[must_use]
+    pub fn unclear_each(&self, id: &str, cause: &str) -> Vec<AskPart> {
+        log::warn!("agents: Ask {id}: {cause}");
+        self.spans()
+            .into_iter()
+            .map(|span| {
+                AskPart::new(
+                    span,
+                    Destination::Unclear {
+                        question: format!("Couldn't place this: {cause}"),
+                        candidates: vec![],
+                    },
+                )
+            })
+            .collect()
     }
 
     fn judge(&self, span: &str, answer: Option<&serde_json::Value>) -> Result<Destination, String> {
