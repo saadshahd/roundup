@@ -19,6 +19,7 @@ import { failureOf } from "../app/failureOf";
 import { createRowCollection, rowKey } from "../ui/RowCollection";
 import { CopyButton } from "../ui/CopyButton";
 import { InboxRow } from "./InboxRow";
+import { rollUp } from "./rollUp";
 import type { AgentRow, RowActions } from "./InboxRow";
 import { sectionsOf, type CommentThread } from "./rows";
 import { nameOf, revealTerminal } from "../bubbles/places";
@@ -101,29 +102,7 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     });
   });
 
-  const workstreamOf = (id: string): string | null => {
-    for (let node = rail.nodes.find(each => each.id === id); node; node = rail.nodes.find(each => each.id === node!.parent)) if (node.kind === "workstream") return node.id;
-
-    return null;
-  };
-
-  const slots = createMemo(() => {
-    const asking = (group: ReturnType<typeof groups>[number]) => group.node?.status?.kind === "needs-you" ? workstreamOf(group.id) : null;
-    const members = (workstream: string) => groups().filter(group => asking(group) === workstream).map(group => group.id);
-    const rolled = new Set<string>();
-
-    return groups().flatMap((group): { id: string; roll?: string[]; workstream?: string }[] => {
-      const workstream = asking(group);
-      const ids = workstream ? members(workstream) : [];
-
-      if (ids.length < 2) return [{ id: group.id }];
-
-      if (rolled.has(workstream!)) return [];
-      rolled.add(workstream!);
-
-      return [{ id: group.id, roll: ids, workstream: workstream! }];
-    });
-  });
+  const slots = createMemo(() => rollUp(groups(), rail.nodes));
 
   const byKey = createMemo(() => new Map(model().map(each => [each.key, each])));
   const needsCount = () => model().length + threads().length + userTodos().length;
@@ -270,19 +249,12 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     <Show when={selectedText() !== ""}><div class="inbox-title"><CopyButton app={app} class="word inbox-copy" text={selectedText()} onSuccess={() => setCopyFailure(null)} onFailure={error => setCopyFailure(copy.copyDraftFailure(plainFailure(error)))}>{copy.copy}</CopyButton></div></Show>
     <p class="inbox-count" aria-live="polite" aria-atomic="true" data-empty={String(needsCount() === 0)}>{needsCount() > 0 ? copy.needYou(needsCount()) : ""}</p>
     <Show when={loaded() && needsCount() === 0 && !failure() && !copyFailure()}><p class="overview-quiet">{copy.inboxEmpty}</p></Show>
-    <For each={slots().map(each => each.id)}>{id => <Show when={slots().find(each => each.id === id)?.roll} fallback={<div class="inbox-group" data-agent={id}>
-      <ul class="inbox-list">
-        {agentRow(id)}
-        <For each={groups().find(group => group.id === id)?.threads ?? []}>{commentRow}</For>
-      </ul>
-    </div>}>{ids => <div class="inbox-group" data-rollup={slots().find(each => each.id === id)?.workstream} role="group" aria-label={rail.nodes.find(node => node.id === slots().find(each => each.id === id)?.workstream)?.name}>
-      <ul class="inbox-list">
-        <For each={ids()}>{member => <>
-          {agentRow(member, true)}
-          <For each={groups().find(group => group.id === member)?.threads ?? []}>{commentRow}</For>
-        </>}</For>
-      </ul>
-    </div>}</Show>}</For>
+    <For each={slots().map(each => each.id)}>{id => <Show when={slots().find(each => each.id === id)?.roll} fallback={<div class="inbox-group" data-agent={id}><ul class="inbox-list">
+      {agentRow(id)}
+      <For each={groups().find(group => group.id === id)?.threads ?? []}>{commentRow}</For>
+    </ul></div>}>{ids => <div class="inbox-group" data-rollup={slots().find(each => each.id === id)?.workstream} role="group" aria-label={slots().find(each => each.id === id)?.name}><ul class="inbox-list">
+      <For each={ids()}>{member => <>{agentRow(member, true)}<For each={groups().find(group => group.id === member)?.threads ?? []}>{commentRow}</For></>}</For>
+    </ul></div>}</Show>}</For>
     <Show when={userTodos().length > 0}><div class="inbox-group" data-todos><ul class="inbox-list"><For each={userTodos()}>{userTodoRow}</For></ul></div></Show>
   </section>;
 };
