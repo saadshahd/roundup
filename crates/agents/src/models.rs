@@ -410,12 +410,13 @@ mod tests {
     }
 
     #[test]
-    fn ar1_a_spawn_on_auto_records_its_route_reason() {
+    fn ar1_route_auto_returns_a_route_reason() {
         let routed = route_auto(auto_route::WorkClass::Fix, |_| true).unwrap();
         assert!(routed.model.is_some());
         let reason = routed.route_reason.unwrap();
         assert!(reason.contains(&routed.engine));
         assert!(!reason.contains('$'));
+        assert!(!reason.contains('%'));
     }
 
     #[test]

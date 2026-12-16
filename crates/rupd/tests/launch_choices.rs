@@ -348,7 +348,7 @@ async fn u3802_an_agent_names_a_listed_engine_for_each_start() {
 }
 
 #[tokio::test]
-async fn ar1_a_spawn_on_auto_keeps_its_route_reason_on_the_agent() {
+async fn ar1_a_spawn_on_auto_records_its_route_reason() {
     let run = Run::start().await;
     let stub = run.dir.path().join("opencode");
     std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
@@ -397,5 +397,6 @@ async fn ar1_a_spawn_on_auto_keeps_its_route_reason_on_the_agent() {
     };
     let (routed, named) = (find(&routed["id"]), find(&named["id"]));
     assert!(!routed["route_reason"].as_str().unwrap().is_empty());
+    assert!(!routed["route_reason"].as_str().unwrap().contains('%'));
     assert!(named["route_reason"].is_null(), "{named}");
 }

@@ -96,12 +96,8 @@ pub(crate) fn auto_route(class: WorkClass, candidates: &[Candidate]) -> Result<R
             .max_by(|(_, a), (_, b)| score(a).total_cmp(&score(b)));
         if let Some((index, c)) = best {
             let route_reason = format!(
-                "{} {} {}: {:.0}% pool left, {:.0}% pass rate",
-                c.engine,
-                c.model,
-                c.effort,
-                c.headroom.remaining_pct,
-                c.outcomes.pass_rate() * 100.0
+                "{} {} {}: highest pass rate with headroom, cheapest tier",
+                c.engine, c.model, c.effort
             );
             return Ok(Routed {
                 index,
@@ -155,6 +151,7 @@ mod tests {
         assert_eq!(routed.index, 1);
         assert!(routed.route_reason.contains("mid"));
         assert!(!routed.route_reason.contains('$'));
+        assert!(!routed.route_reason.contains('%'));
     }
 
     #[test]
