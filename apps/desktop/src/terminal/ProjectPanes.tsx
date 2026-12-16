@@ -102,8 +102,8 @@ export const createProjectPanes = (options: Options) => {
 
     return (
       <ConnectedProjectContext value={open}><ToastQueueContext value={projectMessageQueue(options.toasts, open.project.name, active)}>
-        <div ref={host} class="pane-host" data-inactive={active() ? undefined : ""} inert={!active()}>
-          <Pane over={options.over(active)} header={options.header(active)} observeTerminal={active() ? id => options.observeTerminal(path, id) : undefined} notice={open.rail.failure() ?? (active() ? options.notice() : null) ?? open.contractNotice} retryNotice={open.rail.failure() !== null ? () => void open.rail.refresh({ terminals: true }) : undefined} createEmulator={tracked} screensRef={shared => setScreen(path, shared)} openObject={options.openObject} />
+        <div ref={host} class="pane-host" data-path={path} data-inactive={active() ? undefined : ""} inert={!active()}>
+          <Pane active={active} over={options.over(active)} header={options.header(active)} observeTerminal={active() ? id => options.observeTerminal(path, id) : undefined} notice={open.rail.failure() ?? (active() ? options.notice() : null) ?? open.contractNotice} retryNotice={open.rail.failure() !== null ? () => void open.rail.refresh({ terminals: true }) : undefined} createEmulator={tracked} screensRef={shared => setScreen(path, shared)} openObject={options.openObject} />
         </div>
       </ToastQueueContext></ConnectedProjectContext>
     );

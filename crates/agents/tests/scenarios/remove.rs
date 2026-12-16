@@ -76,12 +76,24 @@ async fn a16_a_descendant_holding_the_pty_open_does_not_hang_remove() {
     assert!(began.elapsed() < KILL_WAIT_BOUND + Duration::from_secs(1));
 }
 
+impl Fixture {
+    async fn group(&self) -> String {
+        let id = self.workstream("outer", None).await;
+        rusqlite::Connection::open(self.dir.path().join("agents.db"))
+            .unwrap()
+            .execute("UPDATE nodes SET kind='group' WHERE id=?", [&id])
+            .unwrap();
+        id
+    }
+}
+
 #[tokio::test]
 async fn a16_a_plain_workstreams_children_move_to_its_parent_at_its_place() {
     let f = Fixture::running("sleep 30");
-    f.workstream("before", None).await;
-    let g = f.workstream("g", None).await;
-    f.workstream("after", None).await;
+    let outer = f.group().await;
+    f.workstream("before", Some(&outer)).await;
+    let g = f.workstream("g", Some(&outer)).await;
+    f.workstream("after", Some(&outer)).await;
     let child_a = f.spawn(Some(&g), None).await.unwrap().base.id;
     let child_b = f.spawn(Some(&g), None).await.unwrap().base.id;
 
@@ -89,7 +101,7 @@ async fn a16_a_plain_workstreams_children_move_to_its_parent_at_its_place() {
 
     let tree = f.tree().await;
     assert_eq!(
-        names(&tree, None),
+        names(&tree, Some(&outer)),
         ["before:0", "agent:1", "agent:2", "after:3"]
     );
     assert!(tree.iter().all(|n| n.id != g));
@@ -100,9 +112,10 @@ async fn a16_a_plain_workstreams_children_move_to_its_parent_at_its_place() {
 #[tokio::test]
 async fn a16_removing_a_door_stops_it_lifts_its_children_then_deletes_it() {
     let f = Fixture::running("sleep 30");
-    f.workstream("before", None).await;
-    let team = f.workstream("team", None).await;
-    f.workstream("after", None).await;
+    let outer = f.group().await;
+    f.workstream("before", Some(&outer)).await;
+    let team = f.workstream("team", Some(&outer)).await;
+    f.workstream("after", Some(&outer)).await;
     let mut agents = vec![];
     for _ in 0..2 {
         agents.push(f.spawn(Some(&team), None).await.unwrap().base.id);
@@ -113,13 +126,13 @@ async fn a16_removing_a_door_stops_it_lifts_its_children_then_deletes_it() {
 
     let tree = f.tree().await;
     assert_eq!(
-        names(&tree, None),
+        names(&tree, Some(&outer)),
         ["before:0", "agent:1", "agent:2", "after:3"]
     );
     assert!(tree.iter().all(|n| n.id != team));
     for id in &agents {
         let child = tree.iter().find(|n| &n.id == id).unwrap();
-        assert_eq!(child.parent, None);
+        assert_eq!(child.parent.as_deref(), Some(outer.as_str()));
         assert_eq!(status_of(&tree, id).kind, Kind::Working);
     }
 }
