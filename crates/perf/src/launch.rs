@@ -69,7 +69,18 @@ pub(crate) async fn finish<T>(
             path.display()
         )));
     }
-    dir.close()?;
+    let path = dir.keep();
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
+    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    for attempt in 0..10 {
+        match std::fs::remove_dir_all(&path) {
+            Ok(()) => break,
+            Err(_) if attempt < 9 => {
+                tick.tick().await;
+            }
+            Err(err) => return Err(err),
+        }
+    }
     result
 }
 

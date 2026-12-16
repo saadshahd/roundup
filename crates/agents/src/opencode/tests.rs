@@ -868,6 +868,21 @@ fn oa10_hook_reads_and_cuts_valid_session_ids_and_rejects_malformed_ones() {
 }
 
 #[test]
+fn ww7_an_opencode_permission_prompt_records_a_quick_ask_with_y_and_n() {
+    let (mut adapter, _) = fold();
+    let mut blocked = status(Kind::NeedsYou);
+    blocked.label = "Allow bash: git push\nmore".into();
+    let folded = adapter.observe(Observation::Program {
+        status: blocked,
+        blocked: Some(terminal::BlockedKind::Permission),
+    });
+    let record = folded.changed.unwrap().waiting.unwrap();
+    assert_eq!(record.weight, contracts::Weight::Quick);
+    assert_eq!(record.ask.as_deref(), Some("Allow bash: git push"));
+    assert_eq!(record.keys, Some(vec!["y".to_owned(), "n".to_owned()]));
+}
+
+#[test]
 fn oa2_the_model_is_pinned_through_model_resolve_hook() {
     let fx = fixture();
     let hook = "ctx.session.hook(\"experimental.model.resolve\"";

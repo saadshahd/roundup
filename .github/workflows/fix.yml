@@ -214,6 +214,8 @@ jobs:
       # L23: the slots; `engine` starts a run on Claude Code when its id modulo their sum is below `CLAUDE_RUNS`.
       CODEX_RUNS: ${{ vars.CODEX_RUNS }}
       CLAUDE_RUNS: ${{ vars.CLAUDE_RUNS }}
+      OPENCODE_RUNS: ${{ vars.OPENCODE_RUNS }}
+      OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -282,6 +284,7 @@ jobs:
         env:
           CODEX_AUTH: ${{ secrets.CODEX_AUTH_JSON }}
           CODEX_ONLY: ${{ vars.CODEX_ONLY }}
+          OPENCODE_AUTH: ${{ secrets.OPENCODE_AUTH }}
           # Claude Code runs on it, and a Builder's real-`claude` observers sign in with it.
           CLAUDE_CODE_OAUTH_TOKEN: ${{ vars.CLAUDE_API == '' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           ANTHROPIC_API_KEY: ${{ vars.CLAUDE_API != '' && secrets.ANTHROPIC_API_KEY || '' }}
@@ -289,7 +292,9 @@ jobs:
           CLAUDE_CODE_AUTO_COMPACT_WINDOW: 150000
           PROMPT: ${{ steps.prompt.outputs.prompt }}
           CAUSE: ${{ needs.task.outputs.cause }}
-        run: printf '%s' "$PROMPT" | python3 "$RUNNER_TEMP/main/loop/builder.py" engine$([ "$CAUSE" = conflict ] && echo -conflict)
+        run: |
+          if [ -n "$OPENCODE_AUTH" ]; then printf '%s' "$OPENCODE_AUTH" | opencode auth import; fi
+          printf '%s' "$PROMPT" | python3 "$RUNNER_TEMP/main/loop/builder.py" engine$([ "$CAUSE" = conflict ] && echo -conflict)
       # L82: a fix run that outlives the App token's hour keeps its commits through main's `keep` (L23).
       - id: keep
         if: always()
