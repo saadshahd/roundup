@@ -367,6 +367,7 @@ export type App = {
   onForkSheet(listener: () => void): Unsubscribe;
   /** U7210a: the application menu's `Send feedback…`; no payload. */
   onFeedback(listener: () => void): Unsubscribe;
+  onDockReopen(listener: () => void): Unsubscribe;
   /** Opens the app-wide center settings view, on the Updates page when the payload is "updates" (U7208f). */
   onAppSettings(listener: (page: AppSettingsPage | null) => void): Unsubscribe;
   onDaemonExited(listener: (exit: DaemonExited) => void): Unsubscribe;

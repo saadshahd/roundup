@@ -664,6 +664,11 @@ export const createFakeApp = (): FakeApp => {
 
       return () => window.removeEventListener("open-feedback", listener);
     },
+    onDockReopen: (listener) => {
+      window.addEventListener("dock-reopen", listener);
+
+      return () => window.removeEventListener("dock-reopen", listener);
+    },
     onAppSettings: (listener) => {
       const receive = (event: Event) => listener(v.parse(appSettingsPageSchema, event instanceof CustomEvent ? event.detail : undefined) ?? null);
 
