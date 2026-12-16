@@ -4,7 +4,7 @@ import { durationMs } from "../ui/reorderMotion";
 import "./turnChrome.css";
 
 
-export type TurnStatus = "ok" | "error" | "running";
+type TurnStatus = "ok" | "error" | "running";
 
 export type StickyTurn = {
   turnIndex: number;
