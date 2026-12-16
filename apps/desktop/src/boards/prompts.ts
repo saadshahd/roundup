@@ -24,4 +24,4 @@ export const polishPrompt = (scope: Scope): string =>
   [copy.polishRequest, body(scope), copy.polishInstruction(scope.revision)].join("\n");
 
 export const drawPrompt = (request: string, home: string, revision: number, elements: readonly BoardElement[]): string =>
-  [request, copy.drawHome(home), copy.drawRevision(revision), copy.drawScene(sceneJson(elements)), copy.drawInstruction(revision)].join("\n");
+  [request, copy.drawBody(home, revision, sceneJson(elements)), copy.drawInstruction(revision)].join("\n");
