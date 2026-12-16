@@ -10,7 +10,8 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObjectProtocol, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSEvent, NSEventModifierFlags, NSResponder, NSTextInputClient, NSTextInputContext, NSView,
+    NSEvent, NSEventModifierFlags, NSPasteboard, NSPasteboardTypeString, NSResponder,
+    NSTextInputClient, NSTextInputContext, NSView,
 };
 use objc2_foundation::{
     NSArray, NSAttributedString, NSAttributedStringKey, NSDictionary, NSNotFound, NSNull, NSPoint,
@@ -271,6 +272,15 @@ define_class!(
 
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
+            let modifiers = modifiers_from_flags(event.modifierFlags());
+            let composing = !self.ivars().ime.borrow().marked_text.is_empty();
+            // Option is the terminal's Alt. AppKit's input manager would otherwise compose it into
+            // a dead key or an accented character, so the program never sees ESC-prefixed keys.
+            if modifiers.option && !modifiers.command && !modifiers.control && !composing {
+                let payload = key_event_from_ns_event(event, None, None);
+                self.emit(SurfaceInputEvent::KeyDown(payload));
+                return;
+            }
             let was_marked = {
                 let mut ime = self.ivars().ime.borrow_mut();
                 let marked = !ime.marked_text.is_empty();
@@ -312,6 +322,18 @@ define_class!(
 
             let payload = key_event_from_ns_event(event, committed, selector);
             self.emit(SurfaceInputEvent::KeyDown(payload));
+        }
+
+        #[unsafe(method(copy:))]
+        fn copy(&self, _sender: &AnyObject) {
+            self.emit(SurfaceInputEvent::Copy);
+        }
+
+        #[unsafe(method(paste:))]
+        fn paste(&self, _sender: &AnyObject) {
+            if let Some(text) = pasteboard_text() {
+                self.emit(SurfaceInputEvent::Paste { text });
+            }
         }
 
         #[unsafe(method(keyUp:))]
@@ -434,8 +456,15 @@ impl GpuSurfaceView {
         if app_chord {
             let payload = key_event_from_ns_event(event, None, None);
             self.emit(SurfaceInputEvent::AppChord(payload));
-            // Return false so AppKit continues dispatching to NSMenu / WKWebView.
-            return false;
+            // Hand the real event to the webview first so `registerKeys` (the App's key registry)
+            // sees it; the NSMenu handles it when the webview does not.
+            return self
+                .ivars()
+                .webview
+                .borrow()
+                .as_ref()
+                .and_then(Weak::load)
+                .is_some_and(|webview| webview.performKeyEquivalent(event));
         }
         if modifiers.command {
             // Mac terminal editing key (Cmd+Left/Right/Backspace/Delete): handle directly.
@@ -541,8 +570,24 @@ fn extract_objc_string(object: &AnyObject) -> String {
     String::new()
 }
 
-fn modifiers_from_flags(flags: NSEventModifierFlags) -> KeyModifiers {
-    KeyModifiers {
+/// Write `text` to the general pasteboard (the host side of the native Copy action).
+pub fn copy_to_clipboard(text: &str) {
+    let pasteboard = NSPasteboard::generalPasteboard();
+    pasteboard.clearContents();
+    // SAFETY: `NSPasteboardTypeString` is a process-global constant of the AppKit framework.
+    let kind = unsafe { NSPasteboardTypeString };
+    pasteboard.setString_forType(&NSString::from_str(text), kind);
+}
+
+fn pasteboard_text() -> Option<String> {
+    // SAFETY: `NSPasteboardTypeString` is a process-global constant of the AppKit framework.
+    let kind = unsafe { NSPasteboardTypeString };
+    NSPasteboard::generalPasteboard()
+        .stringForType(kind)
+        .map(|text| text.to_string())
+}
+
+fn modifiers_from_flags(flags: NSEventModifierFlags) -> KeyModifiers {    KeyModifiers {
         shift: flags.contains(NSEventModifierFlags::Shift),
         control: flags.contains(NSEventModifierFlags::Control),
         option: flags.contains(NSEventModifierFlags::Option),

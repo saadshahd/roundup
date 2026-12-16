@@ -495,6 +495,11 @@ impl GpuTerminalSession {
         self.backend.handle_mac_key(event)
     }
 
+    /// Queue raw bytes as user input (the Meta prefix of an Option chord).
+    pub fn send_user_input(&mut self, bytes: Vec<u8>) -> Vec<TerminalEngineEvent> {
+        self.backend.send_user_input(bytes)
+    }
+
     /// Handle a mouse event in surface-local physical pixels (padding is subtracted automatically).
     pub fn handle_mouse_event(
         &mut self,
@@ -512,6 +517,30 @@ impl GpuTerminalSession {
             (x_px - pad_x).max(0.0),
             (y_px - pad_y).max(0.0),
         )
+    }
+
+    /// Start a drag selection at surface-local physical pixels (padding subtracted).
+    pub fn begin_selection(
+        &mut self,
+        x_px: f32,
+        y_px: f32,
+        click_count: isize,
+    ) -> Vec<TerminalEngineEvent> {
+        let (pad_x, pad_y) = self.renderer.padding_px();
+        self.backend
+            .begin_selection((x_px - pad_x).max(0.0), (y_px - pad_y).max(0.0), click_count)
+    }
+
+    /// Extend a drag selection to surface-local physical pixels (padding subtracted).
+    pub fn extend_selection(&mut self, x_px: f32, y_px: f32) -> Vec<TerminalEngineEvent> {
+        let (pad_x, pad_y) = self.renderer.padding_px();
+        self.backend
+            .extend_selection((x_px - pad_x).max(0.0), (y_px - pad_y).max(0.0))
+    }
+
+    /// End a drag selection.
+    pub fn end_selection(&mut self) -> Vec<TerminalEngineEvent> {
+        self.backend.end_selection()
     }
 
     /// Paste text respecting bracketed paste / Kitty paste modes.

@@ -35,6 +35,7 @@ use crate::turns_ux::SemanticTurnTracker;
 use crate::turns_ux::projection::resolve_visual_viewport_top;
 
 mod turns;
+mod selection;
 
 const UNKNOWN_SEQ_MAX_BYTES: usize = 64 * 1024;
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
@@ -63,12 +64,15 @@ pub struct GhosttyBackend {
     cell_height_px: u32,
     surface_width_px: u32,
     surface_height_px: u32,
+    last_grid: Option<(usize, usize, u32, u32)>,
     last_title: String,
     last_pwd: String,
     last_status: Option<ProgramStatusEvent>,
     last_clipboard_write: Option<ClipboardWriteEvent>,
     search_cursor: Option<SearchCursor>,
     selected_turn_range: Option<SelectRange>,
+    /// Viewport cell a left-button drag started on, while the button is down.
+    select_anchor: Option<PointCoord>,
     pending_events: Vec<TerminalEngineEvent>,
     event_sink: Option<Box<dyn FnMut(TerminalEvent) + Send>>,
     suffix_source: Box<dyn SuffixSource>,
@@ -126,12 +130,14 @@ impl GhosttyBackend {
             cell_height_px: 34,
             surface_width_px: u32::from(cols.max(2)).saturating_mul(16),
             surface_height_px: u32::from(rows.max(1)).saturating_mul(34),
+            last_grid: None,
             last_title: String::new(),
             last_pwd: String::new(),
             last_status: None,
             last_clipboard_write: None,
             search_cursor: None,
             selected_turn_range: None,
+            select_anchor: None,
             pending_events: Vec::new(),
             event_sink: None,
             suffix_source: Box::new(BundledSuffixes),
@@ -251,6 +257,7 @@ impl GhosttyBackend {
         self.pictures = Pictures::new();
         self.search_cursor = None;
         self.selected_turn_range = None;
+        self.select_anchor = None;
         self.in_osc = false;
         self.pending_esc = false;
         self.drain_effects();
@@ -293,11 +300,27 @@ impl GhosttyBackend {
     }
 
     /// Resize the grid (preserving pixel cell size for Kitty graphics & size reports).
+    /// A no-op when the grid and cell pixels are unchanged, so geometry syncs that arrive
+    /// per animation frame during a resize do not reflow the screen (no wave re-render).
     pub fn resize_grid(&mut self, cols: u16, rows: u16) -> Result<(), EngineError> {
         let c = cols.max(2);
         let r = rows.max(1);
+        if let (Ok(c0), Ok(r0)) = (self.terminal.cols(), self.terminal.rows())
+            && c0 == c
+            && r0 == r
+            && self.last_grid
+                == Some((
+                    usize::from(c0),
+                    usize::from(r0),
+                    self.cell_width_px,
+                    self.cell_height_px,
+                ))
+        {
+            return Ok(());
+        }
         self.terminal
             .resize(c, r, self.cell_width_px, self.cell_height_px)?;
+        self.last_grid = Some((usize::from(c), usize::from(r), self.cell_width_px, self.cell_height_px));
         self.turns.prune_evicted();
         self.clamp_folded_scroll();
         Ok(())
@@ -436,6 +459,18 @@ impl GhosttyBackend {
             });
         }
         Ok(self.drain_events())
+    }
+
+    /// Queue raw bytes as user input (the Meta prefix of an Option chord, which
+    /// `KeyEncoder` cannot produce: it drops printable Alt keys without text).
+    pub fn send_user_input(&mut self, bytes: Vec<u8>) -> Vec<TerminalEngineEvent> {
+        if !bytes.is_empty() {
+            self.push_event(TerminalEngineEvent::Input {
+                bytes,
+                user_input: true,
+            });
+        }
+        self.drain_events()
     }
 
     /// Translate macOS editing keys (`U2242` and `U399` Shift+Enter) into input events.

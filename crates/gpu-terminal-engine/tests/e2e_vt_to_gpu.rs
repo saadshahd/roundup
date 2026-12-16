@@ -559,6 +559,25 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
             user_input: true
         }]
     );
+    let _ = session.write(b"\x1b[?2004l");
+
+    // Mouse drag selection while the program does not track the mouse: press, drag, release.
+    // The selection's end cell is exclusive, so column 5 ends after "hello".
+    let _ = session.write(b"\x1b[2J\x1b[Hhello world\r\n");
+    let metrics = session.cell_metrics();
+    let line_y = 0.5 * metrics.cell_height_px;
+    let _ = session.begin_selection(0.5 * metrics.cell_width_px, line_y, 1);
+    let _ = session.extend_selection(5.5 * metrics.cell_width_px, line_y);
+    let _ = session.end_selection();
+    assert_eq!(session.selection(), "hello");
+
+    // A program that tracks the mouse owns it: no selection is derived.
+    let _ = session.write(b"\x1b[?1000h");
+    let _ = session.begin_selection(0.5 * metrics.cell_width_px, line_y, 1);
+    let _ = session.extend_selection(5.5 * metrics.cell_width_px, line_y);
+    let _ = session.end_selection();
+    assert_eq!(session.selection(), "hello");
+    let _ = session.write(b"\x1b[?1000l");
 
     // Mouse left-click on printed link when mouse tracking is OFF
     let _ = session.write(b"\x1b[2J\x1b[Hvisit https://example.com/ok now\r\n");

@@ -189,6 +189,18 @@ fn handle_native_key_down(
         }
     }
 
+    // Option is Alt, not an accent. The encoder ignores Alt when text is present and drops a
+    // printable Alt key without it, so the Meta prefix goes as ESC + the unmodified character.
+    if ev.modifiers.option
+        && !ev.modifiers.command
+        && !ev.modifiers.control
+        && let Some(text) = filter_key_text(ev.characters_ignoring_modifiers.as_deref())
+    {
+        let mut bytes = vec![0x1b];
+        bytes.extend_from_slice(text.as_bytes());
+        return Ok(session.send_user_input(bytes));
+    }
+
     // 2. Physical key encoding via `libghostty-vt`'s `KeyEncoder`.
     let action = if ev.is_repeat {
         KeyAction::Repeat
@@ -244,7 +256,16 @@ fn handle_native_pointer(
         },
     };
     let mods = modifiers_to_ghostty_mods(ptr.modifiers);
-    session.handle_mouse_event(action, button, mods, x_px, y_px)
+    let mut events = session.handle_mouse_event(action, button, mods, x_px, y_px)?;
+    // Selection follows the same pointer when the program is not tracking the mouse; a drag
+    // extends from the press anchor, so a hover move changes nothing.
+    let selection = match ptr.kind {
+        PointerKind::Down => session.begin_selection(x_px, y_px, ptr.click_count),
+        PointerKind::Dragged | PointerKind::Moved => session.extend_selection(x_px, y_px),
+        PointerKind::Up => session.end_selection(),
+    };
+    events.extend(selection);
+    Ok(events)
 }
 
 fn handle_native_scroll(
@@ -381,6 +402,9 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             match result {
                 Ok((events, snapshot)) => {
                     emit_engine_events(window, terminal_id, events, &snapshot);
+                    // A selection painted from the pointer changes the frame even when the
+                    // terminal raised no VT event.
+                    super::render::schedule_render(window, manager, renders, terminal_id);
                 }
                 Err(error) => engine_failure("handle gpu-terminal pointer", &error),
             }
@@ -403,6 +427,30 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                     }
                 }
                 Err(error) => engine_failure("handle gpu-terminal scroll", &error),
+            }
+        }
+        SurfaceInputEvent::Copy => {
+            let Some(handle) = manager.get(terminal_id) else {
+                return;
+            };
+            let selection = handle.lock().unpoisoned().selection();
+            if !selection.is_empty() {
+                native::gpu_surface::copy_to_clipboard(&selection);
+            }
+        }
+        SurfaceInputEvent::Paste { text } => {
+            let Some(handle) = manager.get(terminal_id) else {
+                return;
+            };
+            let result = {
+                let mut session = handle.lock().unpoisoned();
+                session
+                    .paste(&text)
+                    .map(|events| (events, capture_snapshot(&session)))
+            };
+            match result {
+                Ok((events, snapshot)) => emit_engine_events(window, terminal_id, events, &snapshot),
+                Err(error) => engine_failure("paste into gpu-terminal", &error),
             }
         }
         SurfaceInputEvent::ImePreedit(_)

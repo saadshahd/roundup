@@ -489,7 +489,10 @@ pub fn with_surface_host<T>(
 pub(crate) mod tests {
     use std::sync::{Arc, Mutex};
 
-    use objc2::{AllocAnyThread, MainThreadOnly};
+    use std::cell::Cell;
+
+    use objc2::runtime::NSObjectProtocol;
+    use objc2::{AllocAnyThread, DefinedClass, MainThreadOnly, define_class};
     use objc2_app_kit::{
         NSBackingStoreType, NSEvent, NSEventModifierFlags, NSEventType, NSTextInputClient,
         NSVisualEffectView, NSWindowStyleMask,
@@ -499,6 +502,28 @@ pub(crate) mod tests {
     use super::super::ime_view::NOT_FOUND;
     use super::super::{ImePreedit, MAC_KEYCODE_LEFT_ARROW, SurfaceInputEvent};
     use super::*;
+
+    #[derive(Default)]
+    struct KeyWebviewState {
+        chords: Cell<usize>,
+    }
+
+    define_class!(
+        #[unsafe(super(NSView))]
+        #[thread_kind = MainThreadOnly]
+        #[ivars = KeyWebviewState]
+        struct KeyWebview;
+
+        unsafe impl NSObjectProtocol for KeyWebview {}
+
+        impl KeyWebview {
+            #[unsafe(method(performKeyEquivalent:))]
+            fn perform(&self, _event: &NSEvent) -> bool {
+                self.ivars().chords.set(self.ivars().chords.get() + 1);
+                true
+            }
+        }
+    );
 
     fn test_window(mtm: MainThreadMarker, width: f64, height: f64) -> Retained<NSWindow> {
         // SAFETY: creates a plain offscreen NSWindow on the main thread for unit verification.
@@ -686,6 +711,106 @@ pub(crate) mod tests {
         });
         assert!(host.view.isOpaque());
         assert!(host.view.ivars().metal_layer.isOpaque());
+    }
+
+    /// GT4: every key the terminal owns reaches the sink, Option skips IME composition, and an
+    /// app chord is handed to the webview's own key handling before the menu.
+    pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
+        let Some(mtm) = MainThreadMarker::new() else {
+            unreachable!("main-thread test harness");
+        };
+        let window = test_window(mtm, 800.0, 600.0);
+        let Some(content) = window.contentView() else {
+            unreachable!("NSWindow always has a contentView");
+        };
+        let webview = KeyWebview::alloc(mtm).set_ivars(KeyWebviewState::default());
+        // SAFETY: `init` on an allocated NSView subclass with its ivars set.
+        let webview: Retained<KeyWebview> = unsafe { msg_send![super(webview), init] };
+        webview.setFrame(content.bounds());
+        content.addSubview(&webview);
+
+        let events: Arc<Mutex<Vec<SurfaceInputEvent>>> = Arc::new(Mutex::new(Vec::new()));
+        let sink_events = Arc::clone(&events);
+        let sink: InputSink = Arc::new(move |ev| {
+            if let Ok(mut guard) = sink_events.lock() {
+                guard.push(ev);
+            }
+        });
+        let host = match GpuSurfaceHost::attach_to_window(
+            &window,
+            Some(&webview),
+            SurfaceRect { x: 0.0, y: 0.0, width: 600.0, height: 400.0 },
+            2.0,
+            Some(sink),
+            mtm,
+        ) {
+            Ok(h) => h,
+            Err(err) => unreachable!("attach failed: {err}"),
+        };
+        assert!(host.set_focused(true).unwrap_or(false));
+
+        let take = || match events.lock() {
+            Ok(mut guard) => std::mem::take(&mut *guard),
+            Err(e) => std::mem::take(&mut *e.into_inner()),
+        };
+        let key_down = |code: u16, flags: NSEventModifierFlags, chars: &str, no_mods: &str| {
+            let ev = make_key_event(window.windowNumber(), flags, chars, no_mods, code);
+            host.view.keyDown(&ev);
+            take()
+        };
+        let only_key = |recorded: Vec<SurfaceInputEvent>| match recorded.into_iter().find_map(|ev| match ev {
+            SurfaceInputEvent::KeyDown(key) => Some(key),
+            _ => None,
+        }) {
+            Some(key) => key,
+            None => unreachable!("expected one KeyDown"),
+        };
+
+        // Special keys keep their AppKit key code, so the engine's KeyEncoder maps them.
+        for (code, chars) in [(51_u16, "\u{7f}"), (36, "\r"), (53, "\u{1b}"), (48, "\t"), (123, "\u{f702}")] {
+            assert_eq!(
+                only_key(key_down(code, NSEventModifierFlags::empty(), chars, chars)).key_code,
+                code
+            );
+        }
+
+        // Option is Alt, never a dead key: the composed character is not committed.
+        let opt_b = only_key(key_down(11, NSEventModifierFlags::Option, "∫", "b"));
+        assert_eq!(opt_b.committed_text, None);
+        assert_eq!(opt_b.characters_ignoring_modifiers.as_deref(), Some("b"));
+
+        // A Mac editing chord stays in the terminal and is consumed by the view.
+        let cmd_backspace = take_with(&events, || {
+            let ev = make_key_event(
+                window.windowNumber(),
+                NSEventModifierFlags::Command,
+                "\u{7f}",
+                "\u{7f}",
+                51,
+            );
+            assert!(host.view.performKeyEquivalent(&ev));
+        });
+        assert!(matches!(cmd_backspace.as_slice(), [SurfaceInputEvent::KeyDown(_)]));
+
+        // An app chord reaches the webview's real key handling: Cmd+K is not consumed by the view.
+        let cmd_k = make_key_event(
+            window.windowNumber(),
+            NSEventModifierFlags::Command,
+            "k",
+            "k",
+            40,
+        );
+        assert!(host.view.performKeyEquivalent(&cmd_k));
+        assert_eq!(webview.ivars().chords.get(), 1);
+        assert!(matches!(take().as_slice(), [SurfaceInputEvent::AppChord(_)]));
+    }
+
+    fn take_with<T>(events: &Arc<Mutex<Vec<SurfaceInputEvent>>>, run: impl FnOnce() -> T) -> Vec<SurfaceInputEvent> {
+        run();
+        match events.lock() {
+            Ok(mut guard) => std::mem::take(&mut *guard),
+            Err(e) => std::mem::take(&mut *e.into_inner()),
+        }
     }
 
     pub(crate) fn p2_ime_marked_text_cursor_rect_and_focus_handoff() {

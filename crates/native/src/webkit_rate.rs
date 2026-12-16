@@ -228,6 +228,11 @@ pub(crate) mod tests {
             ),
             #[cfg(all(feature = "gpu-terminal", target_os = "macos"))]
             (
+                "gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview",
+                crate::gpu_surface::tests::gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview,
+            ),
+            #[cfg(all(feature = "gpu-terminal", target_os = "macos"))]
+            (
                 "p2_ime_marked_text_cursor_rect_and_focus_handoff",
                 crate::gpu_surface::tests::p2_ime_marked_text_cursor_rect_and_focus_handoff,
             ),

@@ -342,6 +342,10 @@ pub enum SurfaceInputEvent {
     Pinch(PinchEvent),
     AppChord(KeyEvent),
     FocusChanged { focused: bool },
+    /// The native Copy action (`copy:`): the host writes the terminal's selection to the clipboard.
+    Copy,
+    /// The native Paste action (`paste:`), carrying the clipboard text.
+    Paste { text: String },
 }
 
 /// Callback receiving native surface input events on the AppKit main thread.
@@ -523,6 +527,13 @@ mod unsupported {
         Err(SurfaceError::UnsupportedPlatform)
     }
 }
+
+#[cfg(target_os = "macos")]
+pub use ime_view::copy_to_clipboard;
+
+#[cfg(not(target_os = "macos"))]
+/// Cross-platform stub so non-macOS targets compile cleanly under `--features gpu-terminal`.
+pub fn copy_to_clipboard(_text: &str) {}
 
 #[cfg(target_os = "macos")]
 pub use window_host::{
