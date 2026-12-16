@@ -1,5 +1,3 @@
-//! Render state: a copy of everything needed to draw one frame.
-
 use std::mem::size_of;
 use std::ptr;
 
@@ -7,18 +5,15 @@ use ghostty_vt_sys as ffi;
 
 use crate::types::{Error, Rgb, Style, Wide, result};
 
-/// Dirty state of a render state after an update.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Dirty {
-    /// Nothing changed; rendering can be skipped.
     False,
-    /// Some rows changed; redraw incrementally.
+
     Partial,
-    /// Global state changed; redraw everything.
+
     Full,
 }
 
-/// The colors of a frame: defaults, optional cursor color, and the palette.
 #[derive(Clone, Debug)]
 pub struct Colors {
     pub background: Rgb,
@@ -27,22 +22,20 @@ pub struct Colors {
     pub palette: Vec<Rgb>,
 }
 
-/// Cursor state as seen in the viewport.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Cursor {
-    /// Cursor viewport x position in cells.
     pub x: u16,
-    /// Cursor viewport y position in cells.
+
     pub y: u16,
-    /// The cursor is on the tail of a wide character.
+
     pub wide_tail: bool,
-    /// Whether the cursor is visible per terminal modes.
+
     pub visible: bool,
-    /// Whether the cursor should blink per terminal modes.
+
     pub blinking: bool,
-    /// The cursor is at a password input field.
+
     pub password_input: bool,
-    /// Shape of the cursor.
+
     pub style: CursorStyle,
 }
 
@@ -65,67 +58,55 @@ impl CursorStyle {
     }
 }
 
-/// The identity of a row across render state updates.
-///
-/// Equal when both words are equal; no other comparison is meaningful.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct RowId {
     bits: [u64; 2],
 }
 
 impl RowId {
-    /// A zeroed id is never valid; usable as "no row".
     pub fn is_none(&self) -> bool {
         self.bits[0] == 0 && self.bits[1] == 0
     }
 }
 
-/// One row of a frame: identity, dirty flag, selection range and cells.
 #[derive(Clone, Debug)]
 pub struct Row {
-    /// Position relative to the top of the viewport; negative for overscan
-    /// rows above the viewport.
     pub viewport_y: i32,
-    /// Row identity across updates.
+
     pub id: RowId,
-    /// Whether this row requires a redraw.
+
     pub dirty: bool,
-    /// Row-local selected column range, inclusive.
+
     pub selection: Option<(u16, u16)>,
     pub cells: Vec<Cell>,
 }
 
-/// One cell of a row.
 #[derive(Clone, Debug)]
 pub struct Cell {
-    /// The cell's full grapheme cluster as UTF-8; empty for background-only
-    /// cells.
     pub text: String,
-    /// Total codepoints in the cluster including the base codepoint.
+
     pub graphemes: u32,
-    /// Resolved foreground color; `None` means use the default foreground.
+
     pub fg: Option<Rgb>,
-    /// Resolved background color; `None` means use the default background.
+
     pub bg: Option<Rgb>,
     pub style: Style,
     pub wide: Wide,
-    /// Whether the cell is inside the current selection.
+
     pub selected: bool,
 }
 
-/// One image placement in a frame.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct ImagePlacement {
     pub protocol: ImageProtocol,
     pub image_id: u32,
-    /// Changes whenever the image's pixels may have changed.
+
     pub image_generation: u64,
     pub layer: ImageLayer,
     pub z: i32,
-    /// Column of the top-left cell; may be negative for placements that
-    /// start left of the viewport.
+
     pub viewport_col: i32,
-    /// Row of the top-left cell; may be negative above the viewport.
+
     pub viewport_row: i32,
     pub grid_cols: u32,
     pub grid_rows: u32,
@@ -160,10 +141,6 @@ pub enum KittyPlacementKind {
     Fixed,
 }
 
-/// An incremental copy of everything needed to draw one frame.
-///
-/// Update it from a terminal, then read it freely while the terminal keeps
-/// working.
 pub struct RenderState {
     handle: ffi::GhosttyRenderState,
 }
@@ -181,14 +158,11 @@ impl RenderState {
         Ok(Self { handle })
     }
 
-    /// Update from a terminal, consuming its dirty state.
     pub fn update(&mut self, terminal: &crate::Terminal) -> Result<(), Error> {
         // SAFETY: both handles are live.
         result(unsafe { ffi::ghostty_render_state_update(self.handle, terminal.handle) })
     }
 
-    /// Mark all dirty render-state data as consumed. Call after a complete
-    /// frame has been rendered.
     pub fn clean(&mut self) -> Result<(), Error> {
         // SAFETY: the handle is live.
         result(unsafe { ffi::ghostty_render_state_clean(self.handle) })
@@ -212,7 +186,6 @@ impl RenderState {
         }
     }
 
-    /// The frame's colors: defaults, optional cursor color and the palette.
     pub fn colors(&self) -> Result<Colors, Error> {
         let mut raw: ffi::GhosttyRenderStateColors = unsafe { std::mem::zeroed() };
         raw.size = size_of::<ffi::GhosttyRenderStateColors>();
@@ -232,7 +205,6 @@ impl RenderState {
         })
     }
 
-    /// The cursor as seen in the viewport; `None` when it is scrolled out.
     pub fn cursor(&self) -> Result<Option<Cursor>, Error> {
         let mut raw: ffi::GhosttyRenderStateCursor = unsafe { std::mem::zeroed() };
         raw.size = size_of::<ffi::GhosttyRenderStateCursor>();
@@ -255,7 +227,6 @@ impl RenderState {
         }))
     }
 
-    /// Every row the last update captured, top to bottom.
     pub fn rows(&self) -> Result<Vec<Row>, Error> {
         let mut iter: ffi::GhosttyRenderStateRowIterator = ptr::null_mut();
         // SAFETY: `out_iterator` is a valid iterator slot.
@@ -294,8 +265,6 @@ impl RenderState {
         Ok(out)
     }
 
-    /// Every image placement the last update captured, in storage order.
-    /// Sort by layer, then by z, before drawing.
     pub fn images(&self) -> Result<Vec<ImagePlacement>, Error> {
         let mut iter: ffi::GhosttyRenderStateImageIterator = ptr::null_mut();
         // SAFETY: `out_iterator` is a valid iterator slot.
@@ -450,7 +419,6 @@ fn read_row(
     })
     .ok();
 
-    // Populate the reusable cells handle with this row.
     // SAFETY: `out` receives a row cells handle that is live.
     result(unsafe {
         ffi::ghostty_render_state_row_get(
@@ -587,7 +555,7 @@ fn cell_utf8(cells: ffi::GhosttyRenderStateRowCells) -> String {
         cap: 0,
         len: 0,
     };
-    // Query the required size; a cell with no text succeeds with len 0.
+
     // SAFETY: `out` points to an empty GhosttyBuffer, a size query.
     let mut code = unsafe {
         ffi::ghostty_render_state_row_cells_get(

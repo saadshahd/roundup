@@ -1,5 +1,3 @@
-//! The terminal: create one, write VT data into it, and read its state.
-
 use std::marker::PhantomData;
 use std::mem::size_of;
 use std::ptr;
@@ -11,8 +9,6 @@ use crate::grid_ref::read_grid_ref_cell;
 use crate::types::{Error, PointCoord, PointTag, Screen, result, string};
 use crate::{GridRefCell, KittyGraphicsRef, Mode, Paste, Selection, TrackedGridRef};
 
-/// Cast a C callback function pointer to the untyped `value` slot
-/// `ghostty_terminal_set` expects.
 macro_rules! hook_ptr {
     ($f:expr, $sig:ty) => {
         ($f as $sig) as usize as *const std::ffi::c_void
@@ -59,15 +55,9 @@ fn get_string(t: &Terminal, data: ffi::GhosttyTerminalData) -> Result<String, Er
     Ok(unsafe { string(raw) })
 }
 
-/// A terminal emulator: write VT data in, read the screen, cursor, modes,
-/// scrollback and scrollbar out.
-///
-/// Not `Sync`: the C terminal is not thread-safe, so the caller serializes
-/// access. It is `Send` (moving it between threads is fine) as long as every
-/// use is serialized.
 pub struct Terminal {
     pub(crate) handle: ffi::GhosttyTerminal,
-    // Declared after `handle` so it drops after the terminal is freed.
+
     effects: Box<EffectState>,
 }
 
@@ -76,10 +66,6 @@ pub struct Terminal {
 unsafe impl Send for Terminal {}
 
 impl Terminal {
-    /// Create a terminal.
-    ///
-    /// `scrollback` caps the retained scrollback in lines: `None` keeps the
-    /// library default, `Some(0)` disables scrollback entirely.
     pub fn new(cols: u16, rows: u16, scrollback: Option<usize>) -> Result<Self, Error> {
         let mut effects = Box::new(EffectState {
             effects: Effects::default(),
@@ -109,7 +95,6 @@ impl Terminal {
         Ok(terminal)
     }
 
-    /// Set the maximum scrollback in lines. Zero disables scrollback.
     pub fn set_scrollback_lines(&mut self, lines: usize) -> Result<(), Error> {
         // SAFETY: the option reads one `size_t` value.
         result(unsafe {
@@ -121,8 +106,6 @@ impl Terminal {
         })
     }
 
-    /// Set the maximum scrollback allocation in bytes. Zero disables
-    /// scrollback and erases retained history.
     pub fn set_scrollback_bytes(&mut self, bytes: usize) -> Result<(), Error> {
         // SAFETY: the option reads one `size_t` value.
         result(unsafe {
@@ -134,8 +117,6 @@ impl Terminal {
         })
     }
 
-    /// Install effect hooks and enable unsupported-sequence reporting with
-    /// the given byte limit (zero turns reporting off).
     pub fn set_effects(&mut self, effects: Effects, unknown_max_bytes: usize) -> Result<(), Error> {
         self.effects.effects = effects;
         self.effects.unknown_max_bytes = unknown_max_bytes;
@@ -271,7 +252,6 @@ impl Terminal {
         Ok(())
     }
 
-    /// Write VT-encoded data into the terminal.
     pub fn vt_write(&mut self, data: &[u8]) {
         if data.is_empty() {
             return;
@@ -280,8 +260,6 @@ impl Terminal {
         unsafe { ffi::ghostty_terminal_vt_write(self.handle, data.as_ptr(), data.len()) };
     }
 
-    /// Resize the terminal. Cell pixel sizes feed image protocols and size
-    /// reports.
     pub fn resize(
         &mut self,
         cols: u16,
@@ -295,7 +273,6 @@ impl Terminal {
         })
     }
 
-    /// Full reset (RIS): clears screen, scrollback, modes and title.
     pub fn reset(&mut self) {
         // SAFETY: the handle is live; NULL is a documented no-op.
         unsafe { ffi::ghostty_terminal_reset(self.handle) };
@@ -356,7 +333,6 @@ impl Terminal {
         })
     }
 
-    /// Cursor position and visibility in the active area.
     pub fn cursor(&self) -> Result<CursorPos, Error> {
         Ok(CursorPos {
             x: get_u16(self, ffi::GHOSTTY_TERMINAL_DATA_CURSOR_X)?,
@@ -367,23 +343,18 @@ impl Terminal {
         })
     }
 
-    /// The title set by escape sequences; empty when none was set.
     pub fn title(&self) -> Result<String, Error> {
         get_string(self, ffi::GHOSTTY_TERMINAL_DATA_TITLE)
     }
 
-    /// The working directory set by escape sequences, undecoded; empty when
-    /// none was set.
     pub fn pwd(&self) -> Result<String, Error> {
         get_string(self, ffi::GHOSTTY_TERMINAL_DATA_PWD)
     }
 
-    /// Whether any mouse tracking mode is active.
     pub fn mouse_tracking(&self) -> Result<bool, Error> {
         get_bool(self, ffi::GHOSTTY_TERMINAL_DATA_MOUSE_TRACKING)
     }
 
-    /// Read the current value of a mode; unknown modes are an error.
     pub fn mode(&self, mode: Mode) -> Result<bool, Error> {
         let mut config = ffi::GhosttyTerminalModeConfig {
             mode: mode.packed(),
@@ -401,8 +372,6 @@ impl Terminal {
         Ok(config.value)
     }
 
-    /// Set the current value of a mode. Does not change what a reset
-    /// restores.
     pub fn set_mode(&mut self, mode: Mode, value: bool) -> Result<(), Error> {
         let config = ffi::GhosttyTerminalModeConfig {
             mode: mode.packed(),
@@ -418,8 +387,6 @@ impl Terminal {
         })
     }
 
-    /// The scrollbar state: total scrollable rows, viewport offset and
-    /// viewport length.
     pub fn scrollbar(&self) -> Result<Scrollbar, Error> {
         let mut raw = ffi::GhosttyTerminalScrollbar::default();
         // SAFETY: `out` points to a Scrollbar, the documented output type.
@@ -437,7 +404,6 @@ impl Terminal {
         })
     }
 
-    /// Scroll the viewport.
     pub fn scroll_viewport(&mut self, behavior: ScrollViewport) -> Result<(), Error> {
         let raw = match behavior {
             ScrollViewport::Top => ffi::GhosttyTerminalScrollViewport {
@@ -467,13 +433,10 @@ impl Terminal {
         result(unsafe { ffi::ghostty_terminal_scroll_viewport(self.handle, raw) })
     }
 
-    /// Resolve a point and read the cell under it.
     pub fn cell_at(&self, tag: PointTag, coord: PointCoord) -> Result<GridRefCell, Error> {
         Ok(read_grid_ref_cell(&self.grid_ref(tag, coord)?))
     }
 
-    /// Create an owned tracked grid reference that follows its cell across
-    /// scrolling, pruning and reflow.
     pub fn tracked_grid_ref(
         &self,
         tag: PointTag,
@@ -487,7 +450,6 @@ impl Terminal {
         Ok(TrackedGridRef { raw })
     }
 
-    /// Move an existing tracked reference to a new point.
     pub(crate) fn tracked_grid_ref_set(
         &self,
         raw: ffi::GhosttyTrackedGridRef,
@@ -500,8 +462,6 @@ impl Terminal {
         })
     }
 
-    /// Derive a word selection at a cell. `None` when the cell holds no
-    /// selectable word content.
     pub fn select_word(&self, coord: PointCoord) -> Result<Option<Selection>, Error> {
         let options = ffi::GhosttyTerminalSelectWordOptions {
             size: size_of::<ffi::GhosttyTerminalSelectWordOptions>(),
@@ -515,7 +475,6 @@ impl Terminal {
         })
     }
 
-    /// Derive a line selection at a cell, honoring OSC 133 boundaries.
     pub fn select_line(&self, coord: PointCoord) -> Result<Option<Selection>, Error> {
         let options = ffi::GhosttyTerminalSelectLineOptions {
             size: size_of::<ffi::GhosttyTerminalSelectLineOptions>(),
@@ -530,7 +489,6 @@ impl Terminal {
         })
     }
 
-    /// Derive a selection covering all selectable content.
     pub fn select_all(&self) -> Result<Option<Selection>, Error> {
         self.select_derive(|handle, out| {
             // SAFETY: `out` is a valid selection slot.
@@ -562,8 +520,6 @@ impl Terminal {
         }
     }
 
-    /// Install a selection as the terminal's active selection, or clear it
-    /// with `None`.
     pub fn set_selection(&mut self, selection: Option<&Selection>) -> Result<(), Error> {
         let value = match selection {
             Some(s) => (&s.raw as *const ffi::GhosttySelection).cast(),
@@ -576,7 +532,6 @@ impl Terminal {
         })
     }
 
-    /// The terminal's active selection snapshot, if one is set.
     pub fn selection(&self) -> Result<Option<Selection>, Error> {
         let mut raw = ffi::GhosttySelection {
             start: ffi::GhosttyGridRef {
@@ -604,8 +559,6 @@ impl Terminal {
         }
     }
 
-    /// Borrow the Kitty graphics storage of the active screen. `None` when
-    /// nothing has been stored yet. The borrow ends before any mutating call.
     pub fn kitty_graphics(&mut self) -> Result<Option<KittyGraphicsRef<'_>>, Error> {
         let mut raw: ffi::GhosttyKittyGraphics = ptr::null_mut();
         match unsafe {
@@ -624,9 +577,6 @@ impl Terminal {
         }
     }
 
-    /// Paste text or clipboard contents into the terminal, framed according
-    /// to its current modes. Returns whether anything was written to the
-    /// pty.
     pub fn paste(&mut self, paste: &Paste) -> Result<bool, Error> {
         paste.run(self)
     }
@@ -652,32 +602,29 @@ impl Drop for Terminal {
     }
 }
 
-/// Cursor position and visibility.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct CursorPos {
     pub x: u16,
     pub y: u16,
-    /// The next print soft-wraps.
+
     pub pending_wrap: bool,
     pub visible: bool,
-    /// The cursor is at a semantic shell prompt (OSC 133).
+
     pub at_prompt: bool,
 }
 
-/// Scroll viewport behavior.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ScrollViewport {
     Top,
     Bottom,
-    /// Scroll by rows; up is negative.
+
     Delta(isize),
-    /// Scroll to an absolute row offset from the top of the scrollable area.
+
     Row(usize),
-    /// Scroll by prompts; negative moves backward.
+
     DeltaPrompt(isize),
 }
 
-/// Scrollbar state for the terminal viewport.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Scrollbar {
     pub total: u64,

@@ -1,8 +1,5 @@
-//! Common value types for the safe wrapper.
-
 use ghostty_vt_sys as ffi;
 
-/// An RGB color.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Rgb {
     pub r: u8,
@@ -26,10 +23,6 @@ impl From<ffi::GhosttyColorRgb> for Rgb {
     }
 }
 
-/// A color a style carries: unset, a palette index, or a direct RGB value.
-///
-/// `None` (unset) means the style does not choose a color and the terminal's
-/// default for that slot should be used.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum StyleColor {
     Palette(u8),
@@ -37,7 +30,6 @@ pub enum StyleColor {
 }
 
 impl StyleColor {
-    /// SAFETY: reads the union arm selected by `tag`.
     pub(crate) unsafe fn from_raw(raw: ffi::GhosttyStyleColor) -> Option<Self> {
         match raw.tag {
             ffi::GHOSTTY_STYLE_COLOR_PALETTE => Some(Self::Palette(unsafe { raw.value.palette })),
@@ -47,7 +39,6 @@ impl StyleColor {
     }
 }
 
-/// The complete visual style of a cell.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Style {
     pub bold: bool,
@@ -58,14 +49,13 @@ pub struct Style {
     pub invisible: bool,
     pub strikethrough: bool,
     pub overline: bool,
-    /// Underline style: none unless a value from [`UnderlineStyle`].
+
     pub underline: UnderlineStyle,
     pub fg: Option<StyleColor>,
     pub bg: Option<StyleColor>,
     pub underline_color: Option<StyleColor>,
 }
 
-/// Underline decoration of a cell.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum UnderlineStyle {
     #[default]
@@ -116,14 +106,13 @@ impl Style {
     }
 }
 
-/// Width behavior of a cell.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Wide {
     Narrow,
     Wide,
-    /// Spacer after a wide character; do not render.
+
     SpacerTail,
-    /// Spacer at the end of a soft-wrapped line.
+
     SpacerHead,
 }
 
@@ -138,30 +127,26 @@ impl From<i32> for Wide {
     }
 }
 
-/// The active screen buffer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Screen {
     Primary,
     Alternate,
 }
 
-/// A coordinate in the terminal grid.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PointCoord {
     pub x: u16,
     pub y: u32,
 }
 
-/// The coordinate system a [`PointCoord`] names a position in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PointTag {
-    /// Active area where the cursor can move.
     Active,
-    /// Visible viewport (changes when scrolled).
+
     Viewport,
-    /// Full screen including scrollback.
+
     Screen,
-    /// Scrollback history only.
+
     History,
 }
 
@@ -176,10 +161,6 @@ impl PointTag {
     }
 }
 
-/// Terminal mode, either an ANSI mode or a DEC private mode.
-///
-/// The number alone is not enough: ANSI mode 4 is insert mode while DEC
-/// private mode 4 is slow scroll.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Mode {
     DisableKeyboard,
@@ -280,7 +261,6 @@ impl Mode {
     }
 }
 
-/// Error returned by fallible wrapper calls, mirroring `GhosttyResult`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[non_exhaustive]
 pub enum Error {
@@ -292,7 +272,7 @@ pub enum Error {
     Rejected,
     Unsupported,
     OutOfMemory,
-    /// A result code this wrapper version does not know.
+
     Other(i32),
 }
 
@@ -329,9 +309,6 @@ pub(crate) fn result(code: ffi::GhosttyResult) -> Result<(), Error> {
     }
 }
 
-/// Map a result code that is not a plain success/failure (callers that use
-/// `NO_VALUE` as a signal) into an `Error`. Callers pass a code they know is
-/// not `GHOSTTY_SUCCESS`.
 pub(crate) fn error(code: ffi::GhosttyResult) -> Error {
     match code {
         ffi::GHOSTTY_OUT_OF_MEMORY => Error::OutOfMemory,
@@ -346,10 +323,6 @@ pub(crate) fn error(code: ffi::GhosttyResult) -> Error {
     }
 }
 
-/// Converts a borrowed [`ffi::GhosttyString`] to owned UTF-8 (lossy).
-///
-/// SAFETY: `ptr` must point to `len` readable bytes for the duration of the
-/// call, as guaranteed by every header function that produces a string.
 pub(crate) unsafe fn string(raw: ffi::GhosttyString) -> String {
     if raw.ptr.is_null() || raw.len == 0 {
         return String::new();

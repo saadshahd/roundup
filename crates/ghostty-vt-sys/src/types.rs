@@ -1,12 +1,5 @@
-//! Core value types: results, opaque handles, strings and buffers,
-//! the allocator and io interfaces, colors, modes, cursor style and
-//! mouse pointer shapes.
-
 use std::ffi::c_void;
 
-// --- types.h ---
-
-/// Result codes. `GHOSTTY_SUCCESS` is zero, every error is negative.
 pub type GhosttyResult = i32;
 
 pub const GHOSTTY_SUCCESS: GhosttyResult = 0;
@@ -19,7 +12,6 @@ pub const GHOSTTY_LIMIT_EXCEEDED: GhosttyResult = -6;
 pub const GHOSTTY_REJECTED: GhosttyResult = -7;
 pub const GHOSTTY_UNSUPPORTED: GhosttyResult = -8;
 
-// Opaque handles.
 pub enum GhosttyTerminalImpl {}
 pub type GhosttyTerminal = *mut GhosttyTerminalImpl;
 
@@ -65,7 +57,6 @@ pub type GhosttyMouseEvent = *mut GhosttyMouseEventImpl;
 pub enum GhosttyMouseEncoderImpl {}
 pub type GhosttyMouseEncoder = *mut GhosttyMouseEncoderImpl;
 
-/// A borrowed byte string (pointer + length).
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyString {
@@ -73,7 +64,6 @@ pub struct GhosttyString {
     pub len: usize,
 }
 
-/// A caller-provided byte buffer.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyBuffer {
@@ -82,7 +72,6 @@ pub struct GhosttyBuffer {
     pub len: usize,
 }
 
-/// A buffer the library fills with Unicode codepoints.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyCodepointBuffer {
@@ -90,8 +79,6 @@ pub struct GhosttyCodepointBuffer {
     pub cap: usize,
     pub len: usize,
 }
-
-// --- allocator.h ---
 
 pub type GhosttyAllocatorAllocFn = unsafe extern "C" fn(
     ctx: *mut c_void,
@@ -138,8 +125,6 @@ pub struct GhosttyAllocator {
     pub vtable: *const GhosttyAllocatorVtable,
 }
 
-// --- io.h ---
-
 pub type GhosttyWriterFn =
     unsafe extern "C" fn(userdata: *mut c_void, data: *const u8, len: usize) -> bool;
 
@@ -159,9 +144,6 @@ pub struct GhosttyMimeReader {
     pub userdata: *mut c_void,
 }
 
-// --- color.h ---
-
-/// RGB color value.
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct GhosttyColorRgb {
@@ -178,14 +160,10 @@ pub struct GhosttyColorPaletteMask {
     pub bits: [u64; 4],
 }
 
-// --- device.h ---
-
 pub type GhosttyColorScheme = i32;
 
 pub const GHOSTTY_COLOR_SCHEME_LIGHT: GhosttyColorScheme = 0;
 pub const GHOSTTY_COLOR_SCHEME_DARK: GhosttyColorScheme = 1;
-
-// --- modes.h ---
 
 pub type GhosttyMode = u16;
 
@@ -208,8 +186,6 @@ pub const GHOSTTY_MODE_REPORT_RESET: GhosttyModeReportState = 2;
 pub const GHOSTTY_MODE_REPORT_PERMANENTLY_SET: GhosttyModeReportState = 3;
 pub const GHOSTTY_MODE_REPORT_PERMANENTLY_RESET: GhosttyModeReportState = 4;
 
-// --- size_report.h ---
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttySizeReportSize {
@@ -219,30 +195,22 @@ pub struct GhosttySizeReportSize {
     pub cell_height: u32,
 }
 
-// --- cursor style (types.h) ---
-
 pub type GhosttyCursorStyle = i32;
 pub const GHOSTTY_CURSOR_STYLE_BAR: GhosttyCursorStyle = 0;
 pub const GHOSTTY_CURSOR_STYLE_BLOCK: GhosttyCursorStyle = 1;
 pub const GHOSTTY_CURSOR_STYLE_UNDERLINE: GhosttyCursorStyle = 2;
 pub const GHOSTTY_CURSOR_STYLE_BLOCK_HOLLOW: GhosttyCursorStyle = 3;
 
-// --- mouse.h ---
-
 pub type GhosttyMouseShape = i32;
 pub const GHOSTTY_MOUSE_SHAPE_DEFAULT: GhosttyMouseShape = 0;
 pub const GHOSTTY_MOUSE_SHAPE_TEXT: GhosttyMouseShape = 8;
 
-// ===========================================================================
-// Functions
-// ===========================================================================
-
 unsafe extern "C" {
-    // allocator.h
+
     pub safe fn ghostty_sized_init(ptr: *mut c_void, size: usize);
     pub fn ghostty_alloc(allocator: *const GhosttyAllocator, len: usize) -> *mut u8;
     pub fn ghostty_free(allocator: *const GhosttyAllocator, ptr: *mut u8, len: usize);
-    // modes.h
+
     pub fn ghostty_mode_report_encode(
         mode: GhosttyMode,
         state: GhosttyModeReportState,

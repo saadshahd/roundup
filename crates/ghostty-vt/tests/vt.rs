@@ -1,9 +1,3 @@
-//! Unit tests. Run with:
-//!
-//! ```sh
-//! GHOSTTY_VT_LIB_DIR=…/zig-out/lib cargo test -p ghostty-vt
-//! ```
-
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -26,8 +20,6 @@ fn write(t: &mut Terminal, s: &str) {
     t.vt_write(s.as_bytes());
 }
 
-// --- VT write + RenderState ----------------------------------------------
-
 #[test]
 fn t_render_ascii_and_rgb_sgr() {
     let mut t = terminal();
@@ -43,12 +35,11 @@ fn t_render_ascii_and_rgb_sgr() {
     let cells = &rows[0].cells;
     let text: String = cells.iter().map(|c| c.text.as_str()).collect::<String>();
     assert_eq!(text, "Hello, red");
-    // Default cells carry no foreground of their own.
+
     assert_eq!(cells[0].fg, None);
-    // SGR 31 resolves through the active palette.
+
     assert_eq!(cells[7].fg, Some(colors.palette[1]));
 
-    // Direct RGB is passed through unchanged.
     let cells2 = &rows[1].cells;
     assert_eq!(cells2[0].fg, Some(Rgb::new(10, 20, 30)));
 }
@@ -56,9 +47,9 @@ fn t_render_ascii_and_rgb_sgr() {
 #[test]
 fn t_render_wide_cjk_and_zwj_graphemes() {
     let mut t = terminal();
-    // Enable grapheme clustering explicitly so cluster layout is defined.
+
     t.set_mode(Mode::GraphemeCluster, true).unwrap();
-    // 漢字 = two wide chars; 👨‍👩‍👧 = ZWJ family emoji (4 codepoints).
+
     write(&mut t, "漢字\r\n👨‍👩‍👧");
 
     let mut state = RenderState::new().unwrap();
@@ -72,8 +63,6 @@ fn t_render_wide_cjk_and_zwj_graphemes() {
     assert_eq!(rows[0].cells[2].wide, Wide::Wide);
     assert_eq!(rows[0].cells[3].wide, Wide::SpacerTail);
 
-    // The ZWJ sequence renders as one grapheme cluster of 5 codepoints
-    // (man, ZWJ, woman, ZWJ, girl).
     let family = rows[1]
         .cells
         .iter()
@@ -108,22 +97,19 @@ fn t_render_dirty_and_row_flags() {
 
     write(&mut t, "x");
     state.update(&t).unwrap();
-    // Any terminal change is a full rebuild: every row is flagged.
+
     assert_eq!(state.dirty(), Dirty::Full);
     let rows = state.rows().unwrap();
     assert!(rows.iter().all(|r| r.dirty));
     assert_eq!(rows[0].viewport_y, 0);
-    // Row identity survives an update.
+
     assert_eq!(rows[1].id, ids[1]);
     assert_eq!(rows[5].id, ids[5]);
 
-    // clean() consumes the flags: rendering can be skipped.
     state.clean().unwrap();
     assert_eq!(state.dirty(), Dirty::False);
     assert!(state.rows().unwrap().iter().all(|r| !r.dirty));
 }
-
-// --- Effects -------------------------------------------------------------
 
 #[test]
 fn t_effects_write_pty_captures_da1_reply() {
@@ -141,7 +127,6 @@ fn t_effects_write_pty_captures_da1_reply() {
     )
     .unwrap();
 
-    // DA1 query: the library answers with its default attributes.
     write(&mut t, "\x1b[c");
     assert_eq!(String::from_utf8_lossy(&captured.borrow()), "\x1b[?62;22c");
 }
@@ -191,10 +176,10 @@ fn t_effects_osc_133_semantic_prompt() {
     )
     .unwrap();
 
-    write(&mut t, "\x1b]133;A\x07"); // prompt start
-    write(&mut t, "\x1b]133;B\x07"); // input start
-    write(&mut t, "\x1b]133;C\x07"); // output start
-    write(&mut t, "\x1b]133;D;3\x07"); // command end, exit code 3
+    write(&mut t, "\x1b]133;A\x07");
+    write(&mut t, "\x1b]133;B\x07");
+    write(&mut t, "\x1b]133;C\x07");
+    write(&mut t, "\x1b]133;D;3\x07");
 
     assert_eq!(
         *events.borrow(),
@@ -221,7 +206,6 @@ fn t_effects_osc_7501_program_status() {
     )
     .unwrap();
 
-    // QXBwbHk/ is "Apply?" base64.
     write(
         &mut t,
         "\x1b]7501;state=blocked:kind=permission:app=terraform:progress=50:msg=QXBwbHk/\x07",
@@ -288,11 +272,9 @@ fn t_effects_clipboard_write_and_read() {
     )
     .unwrap();
 
-    // OSC 52 write of "copied".
     write(&mut t, "\x1b]52;c;Y29waWVk\x07");
     assert_eq!(*writes.borrow(), vec![b"copied".to_vec()]);
 
-    // OSC 52 read query "?" (base64 empty).
     write(&mut t, "\x1b]52;c;?\x07");
     assert_eq!(*reads.borrow(), vec![vec!["text/plain".to_owned()]]);
 }
@@ -305,7 +287,6 @@ fn t_effects_color_scheme_query() {
     let mut t = terminal();
     t.set_effects(
         Effects {
-            // The query reply goes through the write_pty path; capture it.
             write_pty: Some(Box::new(move |data| {
                 reply_sink.borrow_mut().extend_from_slice(data)
             })),
@@ -321,7 +302,7 @@ fn t_effects_color_scheme_query() {
 
     write(&mut t, "\x1b[?996n");
     assert_eq!(*asked.borrow(), 1);
-    // A dark scheme report is ESC [ ? 997 ; 1 n (light is 997;2).
+
     assert!(
         String::from_utf8_lossy(&replies.borrow()).contains("997;1"),
         "dark scheme report, got {:?}",
@@ -329,13 +310,10 @@ fn t_effects_color_scheme_query() {
     );
 }
 
-// --- TrackedGridRef ------------------------------------------------------
-
 #[test]
 fn t_tracked_grid_ref_follows_scrollback() {
     let mut t = Terminal::new(10, 4, None).unwrap();
-    // Four lines fill the screen; the last \r\n scrolls "alpha" into
-    // history, so active (0,0) holds "beta".
+
     write(&mut t, "alpha\r\nbeta\r\ngamma\r\ndelta\r\n");
     assert_eq!(t.scrollback_rows().unwrap(), 1);
 
@@ -345,8 +323,6 @@ fn t_tracked_grid_ref_follows_scrollback() {
     assert!(tracked.has_value());
     assert_eq!(char::from_u32(tracked.cell().unwrap().codepoint), Some('b'));
 
-    // More output scrolls "beta" into history; the ref follows the cell:
-    // same content, no longer in the active area, screen row unchanged.
     write(&mut t, "more\r\nlines\r\npushed\r\nup\r\n");
     assert_eq!(char::from_u32(tracked.cell().unwrap().codepoint), Some('b'));
     assert!(tracked.point(PointTag::Active).is_none());
@@ -359,8 +335,6 @@ fn t_tracked_grid_ref_follows_scrollback() {
         ghostty_vt::PointCoord { x: 0, y: 1 }
     );
 }
-
-// --- Search & Selection --------------------------------------------------
 
 #[test]
 fn t_search_finds_matches_and_selects() {
@@ -377,7 +351,7 @@ fn t_search_finds_matches_and_selects() {
     assert_eq!(search.selected_index().unwrap(), Some(0));
     assert!(!sel.rectangle());
     drop(search);
-    // The selected match covers columns 4..=6 of row 1.
+
     let coord = t
         .cell_at(PointTag::Active, ghostty_vt::PointCoord { x: 4, y: 1 })
         .unwrap();
@@ -404,8 +378,6 @@ fn t_selection_word_and_row_range() {
     assert!(!rows[0].cells[3].selected);
 }
 
-// --- Formatter -----------------------------------------------------------
-
 #[test]
 fn t_formatter_plain_and_vt_round_trip() {
     let mut t = terminal();
@@ -416,8 +388,6 @@ fn t_formatter_plain_and_vt_round_trip() {
     let plain = fmt.format().unwrap();
     assert_eq!(String::from_utf8_lossy(&plain), "hello green\nworld");
 
-    // VT round-trip: serialize without extras, replay into a second
-    // terminal, and read the same plain text back out.
     fmt.set_format(Format::Vt).unwrap();
     fmt.set_extras(EXTRAS_NONE).unwrap();
     let vt = fmt.format().unwrap();
@@ -429,8 +399,6 @@ fn t_formatter_plain_and_vt_round_trip() {
     fmt2.set_trim(true).unwrap();
     assert_eq!(fmt2.format().unwrap(), plain);
 }
-
-// --- Input encoders ------------------------------------------------------
 
 #[test]
 fn t_key_encoder_ctrl_c() {
@@ -456,7 +424,7 @@ fn t_key_encoder_kitty_and_text() {
         .kitty_flags(ghostty_vt::GHOSTTY_KITTY_KEY_DISAMBIGUATE)
         .unwrap();
     let encoded = encoder.encode(&event).unwrap();
-    // Kitty protocol encodes unmodified 'a' as plain text.
+
     assert_eq!(encoded, b"a");
 }
 
@@ -470,11 +438,9 @@ fn t_mouse_encoder_sgr_press() {
     encoder.format(MouseFormat::Sgr).unwrap();
     encoder.size(800, 600, 10, 20).unwrap();
     let encoded = encoder.encode(&event).unwrap();
-    // Column 15/10 = 1 -> cell 2 (1-based); row 25/20 = 1 -> cell 2.
+
     assert_eq!(encoded, b"\x1b[<0;2;2M".to_vec());
 }
-
-// --- Paste ---------------------------------------------------------------
 
 #[test]
 fn t_paste_safety_and_encoding() {
@@ -482,11 +448,9 @@ fn t_paste_safety_and_encoding() {
     assert!(!paste_is_safe(b"line one\nline two"));
     assert!(!paste_is_safe(b"end\x1b[201~"));
 
-    // Unbracketed: newline becomes carriage return.
     let encoded = paste_encode(b"one\ntwo\n".to_vec(), false).unwrap();
     assert_eq!(encoded, b"one\rtwo\r".to_vec());
 
-    // Bracketed: newlines survive inside the framing.
     let encoded = paste_encode(b"a\nb".to_vec(), true).unwrap();
     assert_eq!(encoded, b"\x1b[200~a\nb\x1b[201~".to_vec());
 }
@@ -513,13 +477,10 @@ fn t_terminal_paste_bracketed() {
     assert_eq!(*captured.borrow(), b"\x1b[200~hello\x1b[201~".to_vec());
 }
 
-// --- Kitty graphics ------------------------------------------------------
-
 #[test]
 fn t_kitty_graphics_storage_and_placement() {
     let mut t = Terminal::new(10, 4, None).unwrap();
-    // Transmit a 1x1 RGB image (id 1) and place it 1x1 cell. "AAAA" is the
-    // base64 of three zero bytes; q=1 silences responses.
+
     write(&mut t, "\x1b_Ga=t,f=24,s=1,v=1,i=1,q=1;AAAA\x1b\\");
     write(&mut t, "\x1b_Ga=p,i=1,c=1,r=1,q=1\x1b\\");
 
@@ -538,8 +499,6 @@ fn t_kitty_graphics_storage_and_placement() {
     assert!(!placements[0].is_virtual);
 }
 
-// --- Modes, scroll, scrollbar --------------------------------------------
-
 #[test]
 fn t_scrollbar_and_scrollback() {
     let mut t = Terminal::new(10, 4, None).unwrap();
@@ -552,7 +511,7 @@ fn t_scrollbar_and_scrollback() {
     let sb = t.scrollbar().unwrap();
     assert_eq!(sb.len, 4);
     assert!(sb.total >= 9);
-    // Viewport follows the bottom by default.
+
     assert!(t.viewport_active().unwrap());
 
     t.scroll_viewport(ghostty_vt::ScrollViewport::Top).unwrap();
@@ -564,7 +523,6 @@ fn t_scrollbar_and_scrollback() {
 
 #[test]
 fn t_scrollback_limits() {
-    // A zero byte limit disables scrollback and erases retained history.
     let mut t = Terminal::new(10, 4, None).unwrap();
     for i in 0..6 {
         write(&mut t, &format!("line {i}\r\n"));
@@ -578,8 +536,6 @@ fn t_scrollback_limits() {
 
 #[test]
 fn t_scrollback_line_limit() {
-    // The line limit prunes at page granularity, so small limits retain
-    // whole pages; it must never grow without bound though.
     let mut t = Terminal::new(10, 4, Some(4)).unwrap();
     for i in 0..200 {
         write(&mut t, &format!("line {i}\r\n"));
@@ -608,11 +564,9 @@ fn t_mouse_tracking_mode_report() {
     assert!(t.mouse_tracking().unwrap());
     assert!(t.mode(Mode::MouseEventNormal).unwrap());
 
-    // The encoder syncs from terminal state without error.
     let mut encoder = MouseEncoder::new().unwrap();
     encoder.set_from_terminal(&t).unwrap();
-    // Normal tracking reports button events only: a motion with no button
-    // encodes to nothing.
+
     encoder.format(MouseFormat::Sgr).unwrap();
     encoder.size(400, 200, 10, 20).unwrap();
     let mut event = ghostty_vt::MouseEvent::new().unwrap();

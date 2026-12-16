@@ -1,5 +1,3 @@
-//! Kitty graphics: image storage of the active screen and its placements.
-
 use std::marker::PhantomData;
 use std::ptr;
 
@@ -7,7 +5,6 @@ use ghostty_vt_sys as ffi;
 
 use crate::types::{Error, result};
 
-/// Pixel format of a stored image.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ImageFormat {
     Rgb,
@@ -16,16 +13,11 @@ pub enum ImageFormat {
     Gray,
 }
 
-/// The image storage of the active screen.
-///
-/// Borrowed from a [`crate::Terminal`]: valid until the next mutating call,
-/// which the lifetime enforces.
 pub struct KittyGraphicsRef<'t> {
     pub(crate) raw: ffi::GhosttyKittyGraphics,
     pub(crate) _t: PhantomData<&'t mut crate::Terminal>,
 }
 
-/// A stored image, copied out of the terminal.
 #[derive(Clone, Debug)]
 pub struct KittyImage {
     pub id: u32,
@@ -33,13 +25,12 @@ pub struct KittyImage {
     pub width: u32,
     pub height: u32,
     pub format: ImageFormat,
-    /// Changes whenever the image's pixels may have changed.
+
     pub generation: u64,
-    /// The decoded pixels, or `None` when they have not fully arrived.
+
     pub pixels: Option<Vec<u8>>,
 }
 
-/// A placement of an image in the storage.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct KittyPlacement {
     pub image_id: u32,
@@ -57,8 +48,6 @@ pub struct KittyPlacement {
 }
 
 impl<'t> KittyGraphicsRef<'t> {
-    /// Changes whenever a program sends, replaces, places or deletes an
-    /// image; 0 when the storage is empty.
     pub fn generation(&self) -> Result<u64, Error> {
         let mut v: u64 = 0;
         // SAFETY: `out` points to a u64, the documented output type.
@@ -72,7 +61,6 @@ impl<'t> KittyGraphicsRef<'t> {
         Ok(v)
     }
 
-    /// Look up an image by ID, copied out of the terminal.
     pub fn image(&self, id: u32) -> Option<KittyImage> {
         // SAFETY: the graphics handle is a valid borrowed storage pointer.
         let raw = ffi::ghostty_kitty_graphics_image(self.raw, id);
@@ -92,8 +80,6 @@ impl<'t> KittyGraphicsRef<'t> {
         })
     }
 
-    /// Every placement in the storage, in storage order. Drawing order is
-    /// the renderer's job (see [`crate::RenderState::images`]).
     pub fn placements(&self) -> Result<Vec<KittyPlacement>, Error> {
         let mut iter: ffi::GhosttyKittyGraphicsPlacementIterator = ptr::null_mut();
         // SAFETY: `out_iterator` is a valid iterator slot.
@@ -186,7 +172,6 @@ fn image_format(raw: ffi::GhosttyKittyGraphicsImage) -> ImageFormat {
     }
 }
 
-/// Bytes per pixel for a stored image format; PNG is never stored.
 fn bytes_per_pixel(format: ImageFormat) -> usize {
     match format {
         ImageFormat::Rgb => 3,

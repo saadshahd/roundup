@@ -1,8 +1,4 @@
-//! Search types and functions.
-
 use std::ffi::c_void;
-
-// --- search.h ---
 
 pub type GhosttySearchStatus = i32;
 pub const GHOSTTY_SEARCH_STATUS_RUNNING: GhosttySearchStatus = 0;
@@ -29,7 +25,6 @@ pub const GHOSTTY_SEARCH_OPT_INVALID: GhosttySearchOption = 0;
 pub const GHOSTTY_SEARCH_OPT_NEEDLE: GhosttySearchOption = 1;
 pub const GHOSTTY_SEARCH_OPT_SELECT_SCROLL: GhosttySearchOption = 4;
 
-// search.h
 use crate::types::*;
 
 unsafe extern "C" {

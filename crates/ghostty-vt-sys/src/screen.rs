@@ -1,8 +1,4 @@
-//! Terminal screen cell and row types.
-
 use std::ffi::c_void;
-
-// --- screen.h ---
 
 pub type GhosttyCell = u64;
 pub type GhosttyRow = u64;
@@ -67,7 +63,6 @@ pub const GHOSTTY_ROW_DATA_SEMANTIC_PROMPT: GhosttyRowData = 6;
 pub const GHOSTTY_ROW_DATA_KITTY_VIRTUAL_PLACEHOLDER: GhosttyRowData = 7;
 pub const GHOSTTY_ROW_DATA_DIRTY: GhosttyRowData = 8;
 
-// screen.h
 use crate::types::*;
 
 unsafe extern "C" {

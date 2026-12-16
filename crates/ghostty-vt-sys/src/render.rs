@@ -1,8 +1,4 @@
-//! Render state types and functions.
-
 use std::ffi::c_void;
-
-// --- render.h ---
 
 pub type GhosttyRenderStateDirty = i32;
 pub const GHOSTTY_RENDER_STATE_DIRTY_FALSE: GhosttyRenderStateDirty = 0;
@@ -16,7 +12,6 @@ pub struct GhosttyRenderStateOverscan {
     pub below: u16,
 }
 
-/// Opaque row identity across updates. Never all-zero.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyRenderStateRowId {
@@ -109,7 +104,6 @@ pub type GhosttyRenderStateRowOption = i32;
 pub const GHOSTTY_RENDER_STATE_ROW_OPT_INVALID: GhosttyRenderStateRowOption = 0;
 pub const GHOSTTY_RENDER_STATE_ROW_OPT_DIRTY: GhosttyRenderStateRowOption = 1;
 
-/// Row-local selection range, a sized struct.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyRenderStateRowSelection {
@@ -118,7 +112,6 @@ pub struct GhosttyRenderStateRowSelection {
     pub end_x: u16,
 }
 
-/// Render-state cursor, a sized struct.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyRenderStateCursor {
@@ -133,7 +126,6 @@ pub struct GhosttyRenderStateCursor {
     pub visual_style: GhosttyCursorStyle,
 }
 
-/// Render-state colors, a sized struct (786 bytes on every target).
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyRenderStateColors {
@@ -157,7 +149,6 @@ pub const GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_SELECTED: GhosttyRenderStateRowCel
 pub const GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_HAS_STYLING: GhosttyRenderStateRowCellsData = 8;
 pub const GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_UTF8: GhosttyRenderStateRowCellsData = 9;
 
-// render.h
 use crate::types::*;
 
 unsafe extern "C" {

@@ -1,15 +1,21 @@
 import { copy as sharedCopy } from "../sharedCopy";
 
+const editFiles = "Edit files";
+
+const searchFiles = "Search files";
+
+const runCommand = (command: string) => `Run ${command}`;
+
 export const copy = {
   shellTools: ["Bash", "Shell", "shell", "bash", "exec_command", "local_shell"],
-  askVerbs: { Edit: "Edit files", MultiEdit: "Edit files", Write: "Write files", NotebookEdit: "Edit files", Read: "Read files", Glob: "Search files", Grep: "Search files", WebFetch: "Fetch a page", WebSearch: "Search the web" },
-  askRun: (commands: string) => `Run ${commands}`,
+  askVerbs: { Edit: editFiles, MultiEdit: editFiles, Write: "Write files", NotebookEdit: editFiles, Read: "Read files", Glob: searchFiles, Grep: searchFiles, WebFetch: "Fetch a page", WebSearch: "Search the web" },
+  askRun: runCommand,
   askRunCommand: "Run a command",
   askUse: (tool: string) => `Use ${tool}`,
   emulatorReadyLog: "Emulator start failed",
   starting: sharedCopy.starting,
   readAgo: sharedCopy.readAgo,
-  runPrinted: (command: string) => `Run ${command}`,
+  runPrinted: runCommand,
   terminalFocusChanged: "Terminal focus changed",
   terminalDestinationUnavailable: "Terminal could not open: its font or layout was not ready.",
   terminalPreparationUnavailable: "Terminal could not open: its renderer was not available.",

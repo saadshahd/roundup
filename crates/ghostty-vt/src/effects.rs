@@ -1,11 +1,3 @@
-//! Effects: callbacks the terminal calls when a program asks for something
-//! the terminal cannot do by itself.
-//!
-//! Register hooks with [`crate::Terminal::set_effects`] before the first
-//! write. Callbacks run synchronously during
-//! [`crate::Terminal::vt_write`]; they must not call back into the same
-//! terminal. Hook closures must be `'static`.
-
 use ghostty_vt_sys as ffi;
 
 use crate::types::string;
@@ -22,63 +14,43 @@ pub type ClipboardReadHook =
     Box<dyn FnMut(&ClipboardRead<'_>) -> Option<Vec<(String, Vec<u8>)>> + 'static>;
 pub type ColorSchemeHook = Box<dyn FnMut() -> Option<ColorScheme> + 'static>;
 
-/// The set of hooks a [`crate::Terminal`] calls.
-///
-/// Every field defaults to `None`, which makes the terminal ignore that
-/// request. A program that asks a question gets no answer until the matching
-/// hook is set.
 #[derive(Default)]
 pub struct Effects {
-    /// Bytes the terminal needs to write back to the pty: device status
-    /// reports, DECRPM and DA replies, mode 2048 enables. Route or suppress
-    /// them here.
     pub write_pty: Option<WritePtyHook>,
-    /// The window title changed (OSC 0 or OSC 2). The event carries the new
-    /// value.
+
     pub title_changed: Option<TitleChangedHook>,
-    /// The working directory changed (OSC 7, OSC 9, OSC 1337 CurrentDir).
-    /// The value is whatever the shell emitted, undecoded.
+
     pub pwd_changed: Option<PwdChangedHook>,
-    /// A shell reports a step of a command (OSC 133): prompt start, input
-    /// start, output start, or command end.
+
     pub semantic_prompt: Option<SemanticPromptHook>,
-    /// A program status report (OSC 7501): what a long-running program is
-    /// doing.
+
     pub program_status: Option<ProgramStatusHook>,
-    /// A sequence libghostty-vt does not implement, for example OSC 7503.
-    /// Set `unknown_max_bytes` in [`crate::Terminal::set_effects`] to
-    /// nonzero or this never fires.
+
     pub unknown_sequence: Option<UnknownSequenceHook>,
-    /// A program writes the clipboard (OSC 52, iTerm2 Copy, OSC 5522).
-    /// Return `(outcome, remember)`; the wrapper answers the program.
+
     pub clipboard_write: Option<ClipboardWriteHook>,
-    /// A program reads the clipboard (OSC 52 `?`, OSC 5522). Return the
-    /// representations to serve, or `None` to deny the read.
+
     pub clipboard_read: Option<ClipboardReadHook>,
-    /// A color scheme query (CSI ? 996 n). Return the current scheme, or
-    /// `None` to silently ignore the query.
+
     pub color_scheme: Option<ColorSchemeHook>,
 }
 
 pub(crate) struct EffectState {
     pub effects: Effects,
-    /// Max bytes kept per unsupported sequence; zero turns reporting off.
+
     pub unknown_max_bytes: usize,
 }
 
-/// What a shell reports about the step of a command (OSC 133).
 #[derive(Clone, Debug)]
 pub struct SemanticPromptEvent {
     pub kind: SemanticPromptKind,
-    /// Which prompt a `PromptStart` event starts; `Primary` otherwise.
+
     pub prompt_kind: PromptKind,
-    /// The command's exit code, only for `CommandEnd` when the shell
-    /// reported one.
+
     pub exit_code: Option<i32>,
-    /// The command line about to run, for `OutputStart`; empty when the
-    /// shell did not send one.
+
     pub command: String,
-    /// What went wrong, for a failed `CommandEnd` when the shell sent one.
+
     pub error: String,
 }
 
@@ -98,21 +70,20 @@ pub enum PromptKind {
     Secondary,
 }
 
-/// A program status report (OSC 7501).
 #[derive(Clone, Debug)]
 pub struct ProgramStatus {
     pub state: ProgramStatusState,
-    /// What a `Blocked` program needs from the user.
+
     pub kind: ProgramStatusKind,
-    /// Progress 0..=100, or `None` when indeterminate or not applicable.
+
     pub progress: Option<u8>,
-    /// Which record this report is about; empty for the root record.
+
     pub id: String,
-    /// A stable machine-readable name for the program.
+
     pub app: String,
-    /// A short label for people.
+
     pub title: String,
-    /// One line of text for people.
+
     pub message: String,
 }
 
@@ -123,7 +94,7 @@ pub enum ProgramStatusState {
     Done,
     Blocked,
     Error,
-    /// Remove the record with the report's id and every record beneath it.
+
     Clear,
 }
 
@@ -135,15 +106,12 @@ pub enum ProgramStatusKind {
     Auth,
 }
 
-/// A sequence libghostty-vt does not implement.
 #[derive(Clone, Debug)]
 pub struct UnknownSequence {
-    /// Everything between the introducer and the terminator, including the
-    /// leading number for an OSC.
     pub content: Vec<u8>,
-    /// How the program ended the sequence. End any reply the same way.
+
     pub terminator: Terminator,
-    /// True when the content was shortened by the byte limit.
+
     pub truncated: bool,
     pub kind: UnknownKind,
 }
@@ -169,10 +137,6 @@ impl Terminator {
     }
 }
 
-/// A synchronous request from a program to write clipboard contents.
-///
-/// The hook returns `(outcome, remember)`; the wrapper then answers the
-/// program with a reply built from them.
 pub struct ClipboardWrite<'a> {
     pub(crate) raw: &'a ffi::GhosttyClipboardWrite,
 }
@@ -186,12 +150,10 @@ impl ClipboardWrite<'_> {
         }
     }
 
-    /// The MIME representations to commit atomically; empty means clear.
     pub fn contents(&self) -> Vec<(String, Vec<u8>)> {
         contents_of(self.raw.contents, self.raw.contents_len)
     }
 
-    /// Name of the writing program when the protocol carries one.
     pub fn name(&self) -> String {
         // SAFETY: the string is borrowed and valid for the callback.
         unsafe { string(self.raw.name) }
@@ -229,7 +191,6 @@ pub(crate) fn contents_of(
         .collect()
 }
 
-/// A synchronous request from a program to read clipboard contents.
 pub struct ClipboardRead<'a> {
     pub(crate) raw: &'a ffi::GhosttyClipboardRead,
 }
@@ -243,7 +204,6 @@ impl ClipboardRead<'_> {
         }
     }
 
-    /// The MIME types the program wants, in preference order.
     pub fn mimes(&self) -> Vec<String> {
         if self.raw.mimes.is_null() || self.raw.mimes_len == 0 {
             return Vec::new();
@@ -299,8 +259,6 @@ pub enum ColorScheme {
     Dark,
 }
 
-// --- C trampolines ---------------------------------------------------------
-
 fn dispatch<T>(
     userdata: *mut std::ffi::c_void,
     f: impl FnOnce(&mut EffectState) -> T,
@@ -329,8 +287,6 @@ fn read_borrowed_string(terminal: ffi::GhosttyTerminal, data: ffi::GhosttyTermin
     unsafe { string(raw) }
 }
 
-/// SAFETY: `userdata` is the `EffectState` pointer the terminal owns; it is
-/// valid for the duration of every synchronous callback.
 pub(crate) unsafe extern "C" fn on_write_pty(
     _terminal: ffi::GhosttyTerminal,
     userdata: *mut std::ffi::c_void,
@@ -346,7 +302,6 @@ pub(crate) unsafe extern "C" fn on_write_pty(
     });
 }
 
-/// SAFETY: same contract as [`on_write_pty`].
 pub(crate) unsafe extern "C" fn on_title_changed(
     terminal: ffi::GhosttyTerminal,
     userdata: *mut std::ffi::c_void,
@@ -361,7 +316,6 @@ pub(crate) unsafe extern "C" fn on_title_changed(
     });
 }
 
-/// SAFETY: same contract as [`on_write_pty`].
 pub(crate) unsafe extern "C" fn on_pwd_changed(
     terminal: ffi::GhosttyTerminal,
     userdata: *mut std::ffi::c_void,
@@ -376,7 +330,6 @@ pub(crate) unsafe extern "C" fn on_pwd_changed(
     });
 }
 
-/// SAFETY: same contract as [`on_write_pty`].
 pub(crate) unsafe extern "C" fn on_semantic_prompt(
     _terminal: ffi::GhosttyTerminal,
     userdata: *mut std::ffi::c_void,
@@ -409,7 +362,6 @@ pub(crate) unsafe extern "C" fn on_semantic_prompt(
     });
 }
 
-/// SAFETY: same contract as [`on_write_pty`].
 pub(crate) unsafe extern "C" fn on_program_status(
     _terminal: ffi::GhosttyTerminal,
     userdata: *mut std::ffi::c_void,
@@ -448,7 +400,6 @@ pub(crate) unsafe extern "C" fn on_program_status(
     });
 }
 
-/// SAFETY: same contract as [`on_write_pty`].
 pub(crate) unsafe extern "C" fn on_unknown_sequence(
     _terminal: ffi::GhosttyTerminal,
     userdata: *mut std::ffi::c_void,
@@ -492,7 +443,6 @@ pub(crate) unsafe extern "C" fn on_unknown_sequence(
     });
 }
 
-/// SAFETY: same contract as [`on_write_pty`].
 pub(crate) unsafe extern "C" fn on_clipboard_write(
     _terminal: ffi::GhosttyTerminal,
     userdata: *mut std::ffi::c_void,
@@ -517,7 +467,6 @@ pub(crate) unsafe extern "C" fn on_clipboard_write(
     });
 }
 
-/// SAFETY: same contract as [`on_write_pty`].
 pub(crate) unsafe extern "C" fn on_clipboard_read(
     _terminal: ffi::GhosttyTerminal,
     userdata: *mut std::ffi::c_void,
@@ -539,8 +488,7 @@ pub(crate) unsafe extern "C" fn on_clipboard_read(
                 available_len: 0,
                 remember: false,
             };
-            // The MIME representation array must outlive the reply call;
-            // keep both alive until it returns.
+
             let mut items: Vec<ffi::GhosttyClipboardContent>;
             if let Some(entries) = served {
                 items = entries
@@ -567,7 +515,6 @@ pub(crate) unsafe extern "C" fn on_clipboard_read(
     });
 }
 
-/// SAFETY: same contract as [`on_write_pty`].
 pub(crate) unsafe extern "C" fn on_color_scheme(
     _terminal: ffi::GhosttyTerminal,
     userdata: *mut std::ffi::c_void,

@@ -1,9 +1,4 @@
-//! Terminal core: state types, effects callback types, option and
-//! data keys, and the terminal functions.
-
 use std::ffi::c_void;
-
-// --- terminal.h ---
 
 pub type GhosttyTerminalCompressionMode = i32;
 pub const GHOSTTY_TERMINAL_COMPRESSION_MODE_INCREMENTAL: GhosttyTerminalCompressionMode = 0;
@@ -86,8 +81,6 @@ pub struct GhosttyTerminalScrollbar {
     pub len: u64,
 }
 
-// --- effects (callbacks) ---
-
 pub type GhosttyTerminalBellFn =
     unsafe extern "C" fn(terminal: GhosttyTerminal, userdata: *mut c_void);
 
@@ -125,7 +118,6 @@ pub struct GhosttyTerminalUnknownSequence {
     pub value: GhosttyTerminalUnknownSequenceValue,
 }
 
-/// How an OSC sequence was ended (osc.h).
 pub type GhosttyOscTerminator = i32;
 pub const GHOSTTY_OSC_TERMINATOR_ST: GhosttyOscTerminator = 0;
 pub const GHOSTTY_OSC_TERMINATOR_BEL: GhosttyOscTerminator = 1;
@@ -241,7 +233,6 @@ pub const GHOSTTY_PROGRAM_STATUS_KIND_PERMISSION: GhosttyProgramStatusKind = 1;
 pub const GHOSTTY_PROGRAM_STATUS_KIND_QUESTION: GhosttyProgramStatusKind = 2;
 pub const GHOSTTY_PROGRAM_STATUS_KIND_AUTH: GhosttyProgramStatusKind = 3;
 
-/// A program status report (OSC 7501), 80 bytes on 64-bit targets.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyTerminalProgramStatus {
@@ -273,7 +264,6 @@ pub const GHOSTTY_SEMANTIC_PROMPT_PROMPT_RIGHT: GhosttySemanticPromptPromptKind 
 pub const GHOSTTY_SEMANTIC_PROMPT_PROMPT_CONTINUATION: GhosttySemanticPromptPromptKind = 2;
 pub const GHOSTTY_SEMANTIC_PROMPT_PROMPT_SECONDARY: GhosttySemanticPromptPromptKind = 3;
 
-/// A shell integration event (OSC 133), 48 bytes on 64-bit targets.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyTerminalSemanticPrompt {
@@ -291,7 +281,6 @@ pub type GhosttyTerminalSemanticPromptFn = unsafe extern "C" fn(
     event: *const GhosttyTerminalSemanticPrompt,
 );
 
-/// A color scheme query callback (CSI ? 996 n).
 pub type GhosttyTerminalColorSchemeFn = unsafe extern "C" fn(
     terminal: GhosttyTerminal,
     userdata: *mut c_void,
@@ -403,7 +392,6 @@ pub const GHOSTTY_TERMINAL_DATA_MEMORY_USAGE: GhosttyTerminalData = 42;
 pub const GHOSTTY_TERMINAL_DATA_MOUSE_SHIFT_CAPTURE: GhosttyTerminalData = 43;
 pub const GHOSTTY_TERMINAL_DATA_MODIFY_OTHER_KEYS_STATE_2: GhosttyTerminalData = 44;
 
-// terminal.h
 use crate::point::*;
 use crate::types::*;
 

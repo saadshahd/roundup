@@ -1,7 +1,3 @@
-//! Selection range types.
-
-// --- selection.h ---
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttySelection {
@@ -18,7 +14,6 @@ pub struct GhosttySelectionBuffer {
     pub len: usize,
 }
 
-/// Options for `ghostty_terminal_select_word`, a sized struct.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyTerminalSelectWordOptions {
@@ -28,7 +23,6 @@ pub struct GhosttyTerminalSelectWordOptions {
     pub boundary_codepoints_len: usize,
 }
 
-/// Options for `ghostty_terminal_select_line`, a sized struct.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyTerminalSelectLineOptions {
@@ -39,7 +33,6 @@ pub struct GhosttyTerminalSelectLineOptions {
     pub semantic_prompt_boundary: bool,
 }
 
-// selection.h
 use crate::point::*;
 use crate::types::*;
 
