@@ -563,6 +563,7 @@ fn t_mouse_tracking_mode_report() {
     assert!(encoder.encode(&event).unwrap().is_empty());
 }
 
+#[cfg(target_os = "macos")]
 #[test]
 fn t_key_encoder_macos_option_as_alt() {
     let t = terminal();
