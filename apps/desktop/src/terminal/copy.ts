@@ -1,6 +1,11 @@
 import { copy as sharedCopy } from "../sharedCopy";
 
 export const copy = {
+  shellTools: ["Bash", "Shell", "shell", "bash", "exec_command", "local_shell"],
+  askVerbs: { Edit: "Edit files", MultiEdit: "Edit files", Write: "Write files", NotebookEdit: "Edit files", Read: "Read files", Glob: "Search files", Grep: "Search files", WebFetch: "Fetch a page", WebSearch: "Search the web" },
+  askRun: (commands: string) => `Run ${commands}`,
+  askRunCommand: "Run a command",
+  askUse: (tool: string) => `Use ${tool}`,
   emulatorReadyLog: "Emulator start failed",
   starting: sharedCopy.starting,
   readAgo: sharedCopy.readAgo,
