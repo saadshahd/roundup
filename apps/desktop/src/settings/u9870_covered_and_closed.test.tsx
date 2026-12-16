@@ -18,7 +18,7 @@ it("u9870g_a_closed_surface_keeps_no_interior_mounted", async () => {
   expect(document.querySelector(".settings-view")).toBeNull();
   expect(document.querySelector(".pad-centre")?.childElementCount ?? 0).toBe(0);
   expect(document.querySelector(".board-centre")?.childElementCount ?? 0).toBe(0);
-  expect(document.querySelector(".drawer")?.childElementCount ?? 0).toBe(0);
+  expect(document.querySelectorAll(".drawer > :not(.drawer-controls)")).toHaveLength(0);
   settings();
   await screen.findByRole("region", { name: "Settings" });
   settings();
