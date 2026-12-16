@@ -294,7 +294,7 @@ export const App = (props: {
     return app.onNativeOpen?.(routeNativeOpen, cause => failNative(cause));
   });
 
-  const next = createNextAction({ projects, connectionOf, leaveSettings: () => settingsView.close(false) });
+  const next = createNextAction({ app: untrack(() => props.app), projects, connectionOf, leaveSettings: () => settingsView.close(false) });
 
   untrack(() => watchMenuBar({
     solid: { createEffect, createMemo, createSignal, onCleanup }, app: props.app, tabs: projects.tabs,
