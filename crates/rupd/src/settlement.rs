@@ -52,7 +52,21 @@ impl Settlements {
         let db = self.0.lock();
         db.execute_batch(include_str!(
             "../../storage/migrations/project/0050-door-settlement.sql"
+        ))?;
+        db.execute_batch(include_str!(
+            "../../storage/migrations/project/0098-door-settlement-pass.sql"
         ))
+    }
+
+    fn pass_at(&self, door: &str) -> Option<i64> {
+        let db = self.0.lock();
+        db.query_row(
+            "SELECT pass_at FROM door_settlement WHERE door = ?1",
+            [door],
+            |row| row.get(0),
+        )
+        .ok()
+        .flatten()
     }
 
     fn row(&self, door: &str) -> rusqlite::Result<(Option<String>, Option<String>)> {
@@ -75,9 +89,11 @@ impl Settlements {
     ) -> rusqlite::Result<()> {
         let db = self.0.lock();
         db.execute(
-            "INSERT INTO door_settlement (door, settled, publishing) VALUES (?1, ?2, ?3)
-             ON CONFLICT(door) DO UPDATE SET settled = ?2, publishing = ?3",
-            rusqlite::params![door, settled, publishing],
+            "INSERT INTO door_settlement (door, settled, publishing, pass_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(door) DO UPDATE SET settled = ?2,
+               pass_at = CASE WHEN publishing IS ?3 THEN pass_at ELSE ?4 END,
+               publishing = ?3",
+            rusqlite::params![door, settled, publishing, provenance::now_ms()],
         )
         .map(drop)
     }
@@ -348,7 +364,8 @@ pub(crate) async fn settle_doors(
                     let at = provenance::now_ms();
                     let mut settled = reader.settle_pads(&door, at);
                     if retry && settled.as_ref().is_none_or(|s| s.cleared.is_empty()) {
-                        settled = reader.last_settle_pads(&door).or(settled);
+                        let since = store.pass_at(&door).unwrap_or(i64::MAX);
+                        settled = reader.last_settle_pads(&door, since).or(settled);
                     }
                     let body = settled_body(&marker, &asks, settled.as_ref());
                     let reply = reader

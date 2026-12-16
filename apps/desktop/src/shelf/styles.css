@@ -11,7 +11,7 @@
 
 .window-bar .shelf-tabs {
   padding-inline: var(--space-4);
-  grid-column: 3 / 5;
+  grid-column: 4 / 6;
   justify-self: end;
 }
 

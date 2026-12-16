@@ -71,8 +71,8 @@ impl Reader {
         self
     }
 
-    pub(crate) fn last_settle_pads(&self, door: &str) -> Option<pads::Settled> {
-        self.pads.as_ref()?.last_settle(door).ok()
+    pub(crate) fn last_settle_pads(&self, door: &str, since: i64) -> Option<pads::Settled> {
+        self.pads.as_ref()?.last_settle(door, since).ok()
     }
 
     pub(crate) fn settle_pads(&self, door: &str, at: i64) -> Option<pads::Settled> {
