@@ -5,8 +5,8 @@ import { copy } from "./copy";
 import { railAge } from "../shelf/Age";
 import { queueOf, type QueueEntry, type QueueProject } from "./waitingAsks";
 
-export const AskQueue = (props: { projects: readonly QueueProject[]; now: () => number; onOpen: (entry: QueueEntry) => void }) => {
-  const entries = () => queueOf(props.projects);
+export const AskQueue = (props: { projects?: readonly QueueProject[]; entries?: readonly QueueEntry[]; now: () => number; onOpen: (entry: QueueEntry) => void }) => {
+  const entries = () => props.entries ?? queueOf(props.projects ?? []);
 
   const open = (key: string) => {
     const entry = entries().find(each => each.key === key);
@@ -16,7 +16,7 @@ export const AskQueue = (props: { projects: readonly QueueProject[]; now: () => 
 
   return <Show when={entries().length > 0}>
     <Menu.Root onAction={open}>
-      <Menu.Trigger data-button="quiet" class="ask-queue-count">{copy.askQueueCount(entries().length)}</Menu.Trigger>
+      <Menu.Trigger data-button="quiet" class="ask-queue-count" aria-label={copy.askQueueCount(entries().length)}>{entries().length}</Menu.Trigger>
       <Menu.Content aria-label={copy.askQueue} class="ask-queue">
         <For each={entries()} keyed={entry => entry.key}>{entry => <Menu.Item value={entry().key} class="ask-queue-row">
           <KindGlyph kind={entry().status.kind} />
@@ -24,7 +24,7 @@ export const AskQueue = (props: { projects: readonly QueueProject[]; now: () => 
           <span class="ask-queue-meta">
             <span class="ask-queue-agent">{entry().agent}</span>
             <span class="ask-queue-project">{entry().project}</span>
-            <span class="ask-queue-wait">{railAge(entry().status.since, props.now())}</span>
+            <span class="ask-queue-wait">{copy.weightWait(entry().weight === "quick" ? copy.quick : copy.deep, railAge(entry().status.since, props.now()))}</span>
           </span>
         </Menu.Item>}</For>
       </Menu.Content>

@@ -1,4 +1,3 @@
-import { leaderKey } from "../keys/leaderFixture";
 import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { RequestedApp as App } from "../testing/requestedApp";
@@ -18,11 +17,11 @@ describe("u186 keys", () => {
       docs: [agent("d1", "needs-you", "x")],
     });
 
-    leaderKey("KeyJ", { shiftKey: true });
+    fireEvent.keyDown(document.activeElement ?? document.body, { code: "KeyJ", key: "J", metaKey: true, shiftKey: true });
     await waitFor(() => expect(open()).toBe("api"));
     await waitFor(() => expect(rowSelected("a2")).toBe("true"));
 
-    leaderKey("KeyJ", { shiftKey: true });
+    fireEvent.keyDown(document.activeElement ?? document.body, { code: "KeyJ", key: "J", metaKey: true, shiftKey: true });
     await waitFor(() => expect(open()).toBe("docs"));
   });
 
@@ -51,14 +50,14 @@ describe("u186 keys", () => {
   it("u186_with_one_marked_project_it_acts_as_leader_j_and_with_none_changes_nothing", async () => {
     await openTabs({ api: [agent("a", "idle", "x")], web: [agent("w1", "needs-you", "x")] });
 
-    leaderKey("KeyJ", { shiftKey: true });
+    fireEvent.keyDown(document.activeElement ?? document.body, { code: "KeyJ", key: "J", metaKey: true, shiftKey: true });
     await waitFor(() => expect(rowSelected("w1")).toBe("true"));
     expect(open()).toBe("web");
 
     cleanup();
     await openTabs({ api: [agent("a", "idle", "x")], web: [agent("w", "idle", "x")] });
 
-    leaderKey("KeyJ", { shiftKey: true });
+    fireEvent.keyDown(document.activeElement ?? document.body, { code: "KeyJ", key: "J", metaKey: true, shiftKey: true });
 
     expect(open()).toBe("web");
   });

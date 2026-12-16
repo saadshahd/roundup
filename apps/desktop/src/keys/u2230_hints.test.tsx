@@ -11,7 +11,7 @@ import { agent, door, event, info } from "../testing/nodes";
 import type { EmulatorFactory } from "../terminal/emulator";
 import { Menu } from "../ui/Menu";
 import { endLeader, registerKeys } from "./registry";
-import { CHORDS, hintsFor, pressOf, CHORD_ROWS } from "./chords";
+import { hintsFor, pressOf, CHORD_ROWS } from "./chords";
 import type { HintPlace } from "./chords";
 
 afterEach(() => { cleanup(); endLeader(); });
@@ -165,8 +165,7 @@ describe("u2230 shortcut hints", () => {
 
     if (hint.keys === "⇧⌘⌫") await answerQuestion(true);
 
-    if (hint.keys === "⌃⌘J") await waitFor(() => expect(document.activeElement).toBe(document.querySelector(".pane-screen textarea")));
-    else if (hint.keys === "⌘K") expect(document.querySelector('[role="status"].leader')).not.toBeNull();
+    if (hint.keys === "⌘K") expect(document.querySelector('[role="status"].leader')).not.toBeNull();
     else if (hint.keys === "⌘B") await waitFor(() => expect(document.activeElement?.closest(".bubble"), `${place}: ${document.activeElement?.outerHTML}`).not.toBeNull());
     else if (hint.keys === "⌘/") expect(document.querySelector(".ask-input")).not.toBeNull();
     else await waitFor(() => expect(app.calls.some((call) => call.method === "rail.remove")).toBe(true));
@@ -190,8 +189,7 @@ describe("u2230 shortcut hints", () => {
 
     if (hint.keys === "⇧⌘⌫") await answerQuestion(true);
 
-    if (hint.keys === "⌃⌘J") await waitFor(() => expect(rowOf("a").getAttribute("aria-selected")).toBe("true"));
-    else if (hint.keys === "⌘K") expect(document.querySelector('[role="status"].leader')).not.toBeNull();
+    if (hint.keys === "⌘K") expect(document.querySelector('[role="status"].leader')).not.toBeNull();
     else if (hint.keys === "⌘B") await waitFor(() => expect(document.activeElement?.closest(".bubble"), `${place}: ${document.activeElement?.outerHTML}`).not.toBeNull());
     else if (hint.keys === "⌘/") expect(document.querySelector(".ask-input")).not.toBeNull();
     else await waitFor(() => expect(app.calls.some((call) => call.method === "rail.remove")).toBe(true));

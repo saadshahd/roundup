@@ -7,6 +7,7 @@ import { agent } from "../testing/nodes";
 import { callsTo } from "../terminal/paneHarness";
 import { RpcError } from "../app/seam";
 import { createLeader } from "./Leader";
+import { CHORD_ROWS, LEADER } from "./chords";
 import { leaderArmed, registerKeys } from "./registry";
 import { connectProject } from "../state/connectedProject";
 import { createFakeApp } from "../testing/fakeApp";
@@ -40,15 +41,6 @@ describe("u2239 the leader takes the next key", () => {
 
     expect(arm().defaultPrevented).toBe(true);
     expect(leaderArmed()).toBe(true);
-    expect(key("KeyJ").defaultPrevented).toBe(true);
-    expect(leaderArmed()).toBe(false);
-    expect(rowSelected("w1")).toBe("true");
-
-    arm();
-    key("KeyJ", { shiftKey: true });
-    await waitFor(() => expect(projectTabs().find(entry => entry.getAttribute("aria-selected") === "true")).toBe(tab("api")));
-
-    arm();
     key("KeyK");
     await waitFor(() => expect(document.querySelector(".switcher input")).not.toBeNull());
     key("Escape", {}, document.querySelector(".switcher input")!);
@@ -72,8 +64,40 @@ describe("u2239 the leader takes the next key", () => {
     arm();
     vi.advanceTimersByTime(60 * 60 * 1000);
     expect(leaderArmed()).toBe(true);
-    key("KeyJ");
-    expect(rowSelected("w1")).toBe("true");
+  });
+
+  it("nj4_leader_j_and_shift_j_are_unbound_keys", async () => {
+    const { app } = await open();
+    const terminal = document.body.appendChild(document.createElement("textarea"));
+
+    terminal.focus();
+
+    for (const init of [{}, { shiftKey: true }]) {
+      arm();
+      expect(key("KeyJ", init, terminal).defaultPrevented).toBe(true);
+      expect(leaderArmed()).toBe(false);
+    }
+
+    expect(callsTo(app.of("/Users/me/web"), "terminal.write")).toEqual([]);
+    expect(rowSelected("w1")).not.toBe("true");
+    expect(rowSelected("a1")).not.toBe("true");
+  });
+
+  it("nj4_ctrl_cmd_j_reaches_a_focused_terminal_and_runs_nothing", async () => {
+    await open();
+    const terminal = document.body.appendChild(document.createElement("textarea"));
+
+    terminal.className = "xterm-helper-textarea";
+    terminal.focus();
+
+    expect(key("KeyJ", { ctrlKey: true, metaKey: true }, terminal).defaultPrevented).toBe(false);
+    expect(rowSelected("a1")).not.toBe("true");
+    expect(rowSelected("w1")).not.toBe("true");
+  });
+
+  it("nj4_help_lists_neither_chord_nor_leader_key", () => {
+    expect(CHORD_ROWS.some((row) => row.presses.includes("ctrl+meta+KeyJ"))).toBe(false);
+    expect(Object.values(LEADER).some((row) => row.keys === "J" || row.keys === "⇧J")).toBe(false);
   });
 
   it("u2239_escape_and_an_unbound_key_end_the_wait_and_reach_nothing", async () => {
@@ -109,9 +133,8 @@ describe("u2239 the leader takes the next key", () => {
     key("ShiftLeft", { key: "Shift", shiftKey: true });
     key("MetaLeft", { key: "Meta", metaKey: true });
     expect(leaderArmed()).toBe(true);
-    key("KeyJ", { shiftKey: true });
+    key("KeyX");
     expect(leaderArmed()).toBe(false);
-    await waitFor(() => expect(active()).toBe("api"));
   });
 
   it("u2239_pointer_press_project_switch_and_modal_end_the_wait", async () => {
