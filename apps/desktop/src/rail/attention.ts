@@ -75,3 +75,9 @@ export const attentionCounts = (holders: readonly Holder[]) => {
 /** U7915b, U7915c: the nodes a Mark done on the row clears: its own `needs-you` not yet marked, and, while the row is folded, those of the Agents below it. */
 export const markedBy = (source: RailSource, node: RailNode, folded: boolean, dismissed: Dismissed): RailNode[] =>
   [node, ...(folded ? descendantsOf(source, node.id) : [])].filter(each => raisesAttention(each) && each.status?.kind === "needs-you" && !dismissed(each));
+
+export const markDoneOf = (rail: { topology(): RailSource; collapsed(): ReadonlySet<string>; dismissed: Dismissed; dismiss(item: RailNode): void }, node: RailNode) => {
+  const marked = () => markedBy(rail.topology(), node, rail.collapsed().has(node.id), rail.dismissed);
+
+  return { offered: () => marked().length > 0, run: () => { for (const each of marked()) rail.dismiss(each); } };
+};

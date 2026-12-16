@@ -38,4 +38,14 @@ describe("wc the ask", () => {
     expect(waitingAsk(withRecord({ weight: "quick", ask: "Run it?", was_doing: "should I bypass merge?" }), [], [])).toBe("Run it?");
     expect(waitingAsk(withRecord({ weight: "quick", ask: "Run it.", was_doing: "cleaning" }), [], [])).toBe("Run it.");
   });
+
+  it("wc3_a_permission_ask_reads_as_one_verb_first_line_without_paths_or_flags", () => {
+    const ask = (text: string) => waitingAsk(withRecord({ weight: "quick", ask: text }), [], []);
+
+    expect(ask("Approve Bash: mkdir -p /tmp/gpu-trial/data && cd /private/var/folders/pl/x")).toBe("Run mkdir, cd");
+    expect(ask("Bash: FOO=1 sudo /usr/bin/rm -rf /tmp/x | tee out; rm y")).toBe("Run rm, tee");
+    expect(ask("Edit: /Users/a/b.ts")).toBe("Edit files");
+    expect(waitingAsk(waiting("asks: label"), [program("Approve McpTool: probemcp_probemcp/probe_ping")], [])).toBe("Use probe_ping");
+    expect(ask("Should I bypass: merge?")).toBe("Should I bypass: merge?");
+  });
 });
