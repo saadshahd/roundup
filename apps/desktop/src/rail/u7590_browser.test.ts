@@ -83,9 +83,13 @@ run("u7590b_revealed_actions_move_no_mark", async () => {
     const rest = await page.call<Marks>(marks(1));
     const point = await page.call<{ x: number; y: number }>(centre(1));
 
+    expect(await page.call<string>(`() => getComputedStyle(document.querySelectorAll('.rail-tree .rail-row')[1].querySelector('.row-age')).visibility`)).toBe("visible");
+
     await page.hover(point.x, point.y);
 
     const hovered = await page.call<Marks>(marks(1));
+
+    expect(await page.call<string>(`() => getComputedStyle(document.querySelectorAll('.rail-tree .rail-row')[1].querySelector('.row-age')).visibility`)).toBe("hidden");
 
     for (const key of ["glyph", "name", "icons"] as const) {
       expect(Math.abs(hovered[key].left - rest[key].left)).toBeLessThanOrEqual(1);
