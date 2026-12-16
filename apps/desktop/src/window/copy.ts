@@ -1,4 +1,5 @@
 import { copy as sharedCopy } from "../sharedCopy";
+import { versionNumber, withHomeAsTilde } from "./projectPath";
 
 export const linkCopy = {
   /** @prose */
@@ -51,8 +52,8 @@ export const copy = {
   openProjectQuestion: (agent: string, source: string) => `${agent} in ${source} asks to open`,
   openRefused: (path: string) => `The user refused to open ${path}. Ask the user before trying again.`,
   openConnectionLost: (path: string) => `The App connection was lost while opening ${path}. Check open Projects before retrying.`,
-  claudeBinary: (version: string, path: string) => `claude ${version}  ${path}`,
-  opencodeBinary: (version: string, path: string) => `opencode ${version}  ${path}`,
+  claudeBinary: (version: string, path: string) => `claude ${versionNumber(version)}  ${withHomeAsTilde(path)}`,
+  opencodeBinary: (version: string, path: string) => `opencode ${versionNumber(version)}  ${withHomeAsTilde(path)}`,
   opencodeNotFound: "OpenCode is unavailable. Install OpenCode and try again.",
   recentFolders: "Recent Projects",
   welcome: "Welcome to roundup",

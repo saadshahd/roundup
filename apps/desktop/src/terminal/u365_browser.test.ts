@@ -151,10 +151,18 @@ it("u365e_a_live_cell_opens_once", async () => {
   expect(await opened()).toEqual([{ kind: "url", url: "https://example.com/x" }]);
 }, 60_000);
 
-it("u365e_a_vacated_cell_holds_no_link", async () => {
+it.each([
+  ["screen cleared", "\x1b[2J\x1b[H"],
+  ["row erased", "\x1b[H\x1b[2K"],
+  ["scrolled away in the alternate screen", "\x1b[S"],
+])("u365e_a_vacated_cell_holds_no_link_%s", async (name, vacate) => {
   await load();
-  await output("\x1b[2J\x1b[H" + link("two words") + "\x1b[2J\x1b[H");
-  await move(2); await click(); await settled();
+  await output((name.includes("alternate") ? "\x1b[?1049h" : "") + "\x1b[2J\x1b[H" + link("two words") + vacate);
+  await move(2);
+  await settled();
+  expect(await marks()).toBe(0);
+  expect(await read("document.querySelector('.pane-screen .xterm').style.cursor")).toBe("");
+  await click(); await settled();
   expect(await marks()).toBe(0);
   expect(await opened()).toEqual([]);
 }, 60_000);
@@ -194,6 +202,20 @@ it("u365f_blur_clears_the_mark", async () => {
   await read("window.dispatchEvent(new Event('blur'))");
   await wait("document.querySelectorAll('.target-underline').length === 0");
   expect(await read("document.querySelector('.pane-screen .xterm').style.cursor")).toBe("");
+}, 60_000);
+
+it("u365f_hidden_clears_the_mark", async () => {
+  await load();
+  await output("\x1b[2J\x1b[H" + link("hover me"));
+  await move(2);
+  await wait("document.querySelectorAll('.target-underline').length > 0");
+  await read("document.dispatchEvent(new Event('visibilitychange'))");
+  await wait("document.querySelectorAll('.target-underline').length === 0");
+  expect(await read("document.querySelector('.pane-screen .xterm').style.cursor")).toBe("");
+  await click();
+  await read("document.dispatchEvent(new Event('visibilitychange'))");
+  await settled();
+  expect(await opened()).toEqual([]);
 }, 60_000);
 
 it.skipIf(!captureDir("U365")).each(process.env.U500_BASE_ROOT ? [true, false] : [false])("u365_rendered_links_and_failures_%s", async base => {
