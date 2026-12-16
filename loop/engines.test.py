@@ -33,7 +33,6 @@ def codex_events(*items, end='turn.completed'):
 WORKED = execution('text', 'tool_use')
 IDLE_RUN = execution('text')
 CODEX_WORKED = codex_events('agent_message', 'command_execution', 'agent_message')
-# A run with no login: Codex reports each refused connection as an error item and fails the turn.
 CODEX_REFUSED = codex_events('error', end='turn.failed')
 
 
@@ -206,7 +205,6 @@ class Opencode(unittest.TestCase):
         with patch.dict(os.environ, {**variables, **dict(RUNNER_TEMP=f'{path}/temp', SEEN_OPENCODE=f'{path}/seen', OPENCODE_MODE='works',
                                                         EXIT=str(code), PATH=f"{bin}:{os.environ['PATH']}")}), \
                 patch.object(engines, 'app_token', return_value='fresh') as token, redirect_stdout(out), redirect_stderr(out):
-            # The harness running these tests may set its own OPENCODE_CONFIG_CONTENT; a run starts without one.
             os.environ.pop('OPENCODE_CONFIG_CONTENT', None)
             exit_code = (engines.opencode_read_only(who, 'Build U1.', schema, output) if read_only
                          else engines.opencode('Build U1.', model, schema, output, rights))
@@ -317,7 +315,10 @@ class Engine(unittest.TestCase):
                 redirect_stderr(io.StringIO()) as errors:
             self.code = engines.engine('Build U1.', '{"type":"object"}', output, rights)
         self.log, self.errors = log.getvalue(), errors.getvalue()
-        seen = lambda name: json.loads(Path(path, name).read_text()) if Path(path, name).exists() else None
+
+        def seen(name):
+            return json.loads(Path(path, name).read_text()) if Path(path, name).exists() else None
+
         return output.read_text(), seen('seen-claude'), seen('seen')
 
     def test_l23_an_item_starts_on_its_engine_and_falls_back_to_the_other_when_it_did_no_work(self):
@@ -335,7 +336,7 @@ class Engine(unittest.TestCase):
                 self.assertEqual(claude['env'], dict(CLAUDE_CODE_OAUTH_TOKEN='max', CODEX_AUTH=None, GH_TOKEN='fresh', GIT_AUTHOR_NAME='claude[bot]', ANTHROPIC_API_KEY=None))
                 self.assertEqual(output.count('execution_file='), 2)
                 self.assertIn('{"ask": "from claude"}', output)
-                for run, first in (('20', 'claude'), ('21', 'codex')):  # 20 % 12 = 8 is below CLAUDE_RUNS' 9; 21 % 12 = 9 is not
+                for run, first in (('20', 'claude'), ('21', 'codex')):
                     with tempfile.TemporaryDirectory() as path:
                         output, claude, codex = self.run_engine(path, issue, env=dict(GITHUB_RUN_ID=run, CODEX_RUNS='3', CLAUDE_RUNS='9'))
                     self.assertEqual((claude is None, codex is None), (first == 'codex', first == 'claude'))
