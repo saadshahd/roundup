@@ -34,7 +34,8 @@ import { isMode } from "./layout";
 import { ExtensionRow } from "./ExtensionRow";
 import { ancestorsOf, descendantsOf, isWorkstream, siblingsOf } from "../state/railTopology";
 import { RailRowView } from "./RailRow";
-import { focusedRowId, keyedRowIdAt, ROW, rowIdAt, strandedRow, type RowActions } from "./rows";
+import { ownedCount } from "../changes/owned";
+import { focusedRowId, keptMarks, keyedRowIdAt, ROW, rowIdAt, strandedRow, type RowActions } from "./rows";
 import { strandedRowKeys } from "./strandedKeys";
 import { SpawnPromptField } from "./SpawnPromptField";
 import type { RailNode } from "@contracts/agent/RailNode";
@@ -261,9 +262,9 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     if (prompt !== undefined) keepDraft(String(prompt));
   };
 
-  const endCompose = () => setComposing(false);
-
   const { topology, sectionRows, rows, items, settleItems, branches, expanded, nodeRows, nodeIds, indexOf, treeRows, byKey, lifted, dropRules } = createRailTree(connected, unfolded, () => container());
+
+  const keepsMarks = createMemo(() => keptMarks(treeRows(), id => todoCount(id).total > 0 || ownedCount(connected.owned.read(id)) > 0));
 
 
   /** U38: mounting follows the first tree answer; fetch failure takes precedence. */
@@ -566,7 +567,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       if (outcome.kind !== "applied" || latest?.status === "draft" && sameDestination(latest.destination, sent.destination)) return;
 
       if (outcome.result !== null) added(outcome.result);
-      endCompose();
+      setComposing(false);
     } finally {
       clearTimeout(slow);
       setAsking(false);
@@ -738,7 +739,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
                         <Show when={view().node.kind === "extension"} fallback={<RailRowView
                           row={view()}
                           topology={below()}
-                          todos={todoCount(view().node.id)} selected={isSelected(view().node.id)}
+                          todos={todoCount(view().node.id)} marks={keepsMarks()(view().node.id)} selected={isSelected(view().node.id)}
                           actions={actionsOf(view().node)}
                           doorAction={<Show when={isWorkstream(view().node) && rail.exitOf(view().node) !== null && !connected.queue.entryOf(view().node.id)}><IconButton aria-label={rail.doorRetryable(view().node.id) ? copy.retryDoor : copy.startDoor} aria-disabled={rail.launching(view().node.id) ? "true" : "false"} onKeyDown={event => event.stopPropagation()} onClick={event => { event.stopPropagation(); failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(view().node.id); }}><Icon name="play" /></IconButton></Show>}
                           rootDivider={view().depth === 0 && branches().has(view().node.id) && view().key !== sectionRows().find(each => each.id === section.id)?.rows[0]?.key}
