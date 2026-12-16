@@ -32,6 +32,8 @@ describe("u162 one add opens a Workstream", () => {
     row.focus();
     fireEvent.keyDown(row, { key: "ArrowDown" });
     await settled();
+    fireEvent.keyDown(document.activeElement ?? row, { key: "ArrowDown" });
+    await settled();
     expect(document.activeElement).toBe(rowOf("h"));
   });
 

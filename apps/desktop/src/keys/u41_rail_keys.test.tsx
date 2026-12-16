@@ -84,7 +84,7 @@ describe("u41 rail by keyboard, the rest", () => {
 
   it("u5171_chevron_click_hides_and_shows_children", async () => {
     await mountKeys([workstream("g"), agent("child", "idle", "x", { parent: "g" })]);
-    const rows = () => screen.getAllByRole("treeitem").filter((row) => row.hasAttribute("data-id"));
+    const rows = () => screen.getAllByRole("treeitem").filter((row) => row.hasAttribute("data-id") && !row.dataset.id?.startsWith("board:"));
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
     await settled();
@@ -183,7 +183,7 @@ describe("u41 rail by keyboard, the rest", () => {
     await settled();
 
     expect(itemOf("g").getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getAllByRole("treeitem").filter((row) => row.hasAttribute("data-id"))).toHaveLength(2);
+    expect(screen.getAllByRole("treeitem").filter((row) => row.hasAttribute("data-id") && !row.dataset.id?.startsWith("board:"))).toHaveLength(2);
   });
 
   it("u41_right_on_a_collapsed_group_among_several_expands_only_the_focused_one", async () => {
@@ -212,6 +212,8 @@ describe("u41 rail by keyboard, the rest", () => {
     rowOf("g").focus();
 
     press("ArrowRight");
+    await settled();
+    press("ArrowDown");
 
     await settled();
 
@@ -228,6 +230,8 @@ describe("u41 rail by keyboard, the rest", () => {
     rowOf("g").focus();
 
     press("ArrowRight");
+    await settled();
+    press("ArrowDown");
 
     await settled();
 
@@ -240,6 +244,8 @@ describe("u41 rail by keyboard, the rest", () => {
     rowOf("m").focus();
 
     press("ArrowRight");
+    await settled();
+    press("ArrowDown");
 
     await settled();
 
@@ -261,7 +267,7 @@ describe("u41 rail by keyboard, the rest", () => {
 
     expect(rail.collapsed().has("m")).toBe(true);
     expect(document.activeElement).toBe(rowOf("m"));
-    expect(screen.getAllByRole("treeitem").filter((row) => row.hasAttribute("data-id"))).toHaveLength(2);
+    expect(screen.getAllByRole("treeitem").filter((row) => row.hasAttribute("data-id") && !row.dataset.id?.startsWith("board:"))).toHaveLength(2);
   });
 
   it("u41_right_on_a_leaf_followed_by_a_sibling_does_not_select_the_sibling", async () => {
@@ -387,6 +393,8 @@ describe("u41 rail by keyboard, the rest", () => {
     rowOf("g").focus();
 
     press("ArrowRight");
+    await settled();
+    press("ArrowDown");
     await settled();
     press("Enter");
     await settled();

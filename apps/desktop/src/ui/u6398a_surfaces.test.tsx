@@ -50,8 +50,8 @@ it("u6398a_the_todos_done_fold_fades_its_leaving_rows_out_through_opacity", asyn
 
 it("u6398a_a_pointer_press_on_the_idle_fold_starts_one_projection", async () => {
   await mountRail([workstream("stream"), agent("parent", "done", "done", { parent: "stream", final_text: { attempt: "1", turn: "1", finished: "0", kind: "empty" } })]);
-  await waitFor(() => expect(document.querySelector(".rail-fold")).not.toBeNull());
-  fireEvent.click(document.querySelector(".rail-fold")!, { detail: 1 });
+  await waitFor(() => expect(document.querySelector('.rail-fold:not([data-id^="board:"])')).not.toBeNull());
+  fireEvent.click(document.querySelector('.rail-fold:not([data-id^="board:"])')!, { detail: 1 });
   expect(engine.animateLayout).toHaveBeenCalledOnce();
 });
 

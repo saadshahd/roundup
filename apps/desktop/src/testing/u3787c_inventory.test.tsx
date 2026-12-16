@@ -167,9 +167,11 @@ it.each([workstream, (id: string) => agent(id, "idle", "ready")])("u3787c_each_l
   });
 
   const heading = screen.getByLabelText("Rail", { selector: '[role="tree"]' }).querySelector(".section-head");
+  const shown = make === workstream ? rows.flatMap(row => [row, document.querySelector<HTMLElement>(`[role=treeitem][data-id="board:${row.dataset.id}"]`)!]) : rows;
+  const bottom = shown[shown.length - 1]!;
   rows[2]!.focus();
 
-  for (const [key, target] of [["Home", heading], ["ArrowUp", heading], ["ArrowDown", rows[0]], ["ArrowDown", rows[1]], ["ArrowUp", rows[0]], ["End", rows[4]], ["ArrowDown", rows[4]], ["B", rows[4]]] as const) {
+  for (const [key, target] of [["Home", heading], ["ArrowUp", heading], ["ArrowDown", shown[0]], ["ArrowDown", shown[1]], ["ArrowUp", shown[0]], ["End", bottom], ["ArrowDown", bottom], ["B", bottom]] as const) {
     fireEvent.keyDown(document.activeElement!, { key });
     await settled();
     expect(document.activeElement).toBe(target);

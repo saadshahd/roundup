@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { agent, terminal, workstream } from "../testing/nodes";
-import { mountRail, railCallsTo, rowOf, settled } from "./railFixture";
+import { boardOf, mountRail, railCallsTo, rowOf, settled } from "./railFixture";
 
 afterEach(cleanup);
 
@@ -66,10 +66,13 @@ it.each(kinds)("u3787c_each_list_navigates_visible_rows_%#", async make => {
   fireEvent.click(rowOf("Beta"));
   await settled();
 
-  const press = async (name: string, key: string, expected: string) => {
+  const last = "終 e\u0301 😀";
+  const wk = make === workstream;
+
+  const press = async (name: string, key: string, expected: () => HTMLElement) => {
     rowOf(name).focus();
     fireEvent.keyDown(rowOf(name), { key });
-    await waitFor(() => expect(document.activeElement).toBe(rowOf(expected)));
+    await waitFor(() => expect(document.activeElement, `${name} ${key}`).toBe(expected()));
   };
 
   const heading = screen.getByRole("tree", { name: "Rail" }).querySelector<HTMLElement>(".section-head")!;
@@ -81,14 +84,14 @@ it.each(kinds)("u3787c_each_list_navigates_visible_rows_%#", async make => {
   fireEvent.keyDown(rowOf("Alpha"), { key: "ArrowUp" });
   await settled();
   expect(document.activeElement).toBe(heading);
-  await press("Alpha", "End", "終 e\u0301 😀");
-  await press("終 e\u0301 😀", "ArrowDown", "終 e\u0301 😀");
-  await press("終 e\u0301 😀", "ArrowUp", "Delta");
-  await press("Delta", "ArrowDown", "終 e\u0301 😀");
+  await press("Alpha", "End", wk ? () => boardOf("row-4") : () => rowOf(last));
+  await press(last, "ArrowDown", wk ? () => boardOf("row-4") : () => rowOf(last));
+  await press(last, "ArrowUp", wk ? () => boardOf("row-3") : () => rowOf("Delta"));
+  await press("Delta", "ArrowDown", wk ? () => boardOf("row-3") : () => rowOf(last));
   fireEvent.keyDown(rowOf("終 e\u0301 😀"), { key: "a", metaKey: true });
   await waitFor(() => expect(document.querySelectorAll(".rail-row[data-selected]")).toHaveLength(5));
   // U7158: a letter finds no row; the selection and the open row stay.
-  await press("終 e\u0301 😀", "G", "終 e\u0301 😀");
+  await press(last, "G", () => rowOf(last));
   expect(document.querySelectorAll(".rail-row[data-selected]")).toHaveLength(5);
   expect(rail.selected()).toBe("row-1");
 });

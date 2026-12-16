@@ -481,7 +481,9 @@ it("u5645c_keyboard_skips_unavailable_rows", async () => {
   expect(document.activeElement).toBe(rowOf("g"));
   press("ArrowRight");
   await settled();
-  press("ArrowRight");
+  press("ArrowDown");
+  await settled();
+  press("ArrowDown");
   await settled();
   expect(document.activeElement).toBe(rowOf("collapsed"));
   press("ArrowLeft");

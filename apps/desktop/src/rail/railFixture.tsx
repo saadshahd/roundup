@@ -96,6 +96,14 @@ export const itemOf = (name: string): HTMLElement => {
 /** The row named `name` as the user focuses and clicks it: its treeitem, the same element as `itemOf` (imported by tests outside rail/). */
 export const rowOf = itemOf;
 
+export const boardOf = (id: string): HTMLElement => {
+  const row = document.querySelector<HTMLElement>(`[role=treeitem][data-id="board:${id}"]`);
+
+  if (!row) throw new Error(`no Board row for ${id}`);
+
+  return row;
+};
+
 /** The values of a tree's items at every depth, in walk order. */
 export const itemValues = (items: readonly TreeItemData[]): string[] => items.flatMap(item => [item.value, ...itemValues(item.children ?? [])]);
 

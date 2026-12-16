@@ -12,6 +12,8 @@ it("u426_arrow_down_skips_icons", async () => {
   row.focus();
   fireEvent.keyDown(row, { key: "ArrowDown" });
   await settled();
+  fireEvent.keyDown(document.activeElement ?? row, { key: "ArrowDown" });
+  await settled();
   expect(document.activeElement).toBe(rowOf("a"));
 });
 
