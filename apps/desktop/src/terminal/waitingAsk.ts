@@ -17,7 +17,7 @@ const SHELL = new Set<string>(copy.shellTools);
 
 const FILE_VERB = new Map(Object.entries(copy.askVerbs));
 
-const TOOLS = new Set<string>([...SHELL, ...FILE_VERB.keys(), "McpTool"]);
+const TOOLS = new Set<string>([...SHELL, ...FILE_VERB.keys(), copy.mcpTool]);
 
 const WRAPPERS = new Set(["sudo", "env", "command", "time", "nohup"]);
 
