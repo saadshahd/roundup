@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Kind } from "@contracts/Kind";
 import type { Status } from "@contracts/Status";
 import type { Weight } from "@contracts/Weight";
-import { attentionOrder } from "./attention";
+import { attentionCounts, attentionHolders, attentionOrder } from "./attention";
 import { agent, info, MINUTE, NOW } from "../testing/nodes";
 
 const statusOf = (kind: Kind, minutesAgo: number, weight?: Weight): Status => {
@@ -40,5 +40,16 @@ describe("quick before deep", () => {
     const order = attentionOrder([ask("question", "needs-you", 30), ask("quick", "needs-you", 1, "quick")], []);
 
     expect(ids(order)).toEqual(["quick", "question"]);
+  });
+});
+
+describe("snoozed asks", () => {
+  const snoozed = (id: string, kind: Kind, until: number) => agent(id, kind, "x", { status: statusOf(kind, 1), snoozed_until: until });
+
+  it("nsz3_a_snoozed_ask_is_left_out_of_the_badge_the_header_the_tab_mark_and_the_jump_order", () => {
+    const nodes = [snoozed("later", "needs-you", Date.now() + 3_600_000), snoozed("lapsed", "needs-you", Date.now() - 1), snoozed("boom", "error", Date.now() + 3_600_000)];
+
+    expect(ids(attentionOrder(nodes, []))).toEqual(["boom", "lapsed"]);
+    expect(attentionCounts(attentionHolders(nodes, []))).toEqual({ needsYou: 1, error: 1 });
   });
 });

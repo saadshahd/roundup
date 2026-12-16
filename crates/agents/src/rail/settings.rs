@@ -2,7 +2,6 @@
 use super::*;
 
 impl Rail {
-    /// A5213: the permission mode the saved conversation's Attempt last ran in, beside A21's data.
     pub fn save_conversation_yolo(&mut self, id: AgentId, yolo: bool) -> Result<(), StoreError> {
         self.db.execute(
             "UPDATE nodes SET conversation_yolo = ? WHERE id = ?",
@@ -11,7 +10,6 @@ impl Rail {
         Ok(())
     }
 
-    /// A5213: whether the saved conversation last ran in YOLO.
     pub fn conversation_yolo(&self, id: AgentId) -> Result<bool, StoreError> {
         self.db
             .query_row(

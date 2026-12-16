@@ -438,7 +438,7 @@ fn nsz2_a_restart_keeps_the_snooze_and_returns_a_past_one() {
     let path = dir.path().join("agents.db");
     let id = {
         let mut rail = Rail::open(&path).unwrap();
-        let (_, agent) = rail.reserve_closed("held", "hidden").unwrap();
+        let (_, agent) = rail.reserve_closed("a", "b").unwrap();
         let id = crate::rail::agent_id(&agent).unwrap();
         assert!(rail.set_snoozed_until(id, Some(5_000)).unwrap());
         id

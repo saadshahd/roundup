@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use contracts::agent::{RailNode, Role};
 use contracts::{EventData, Kind};
@@ -8,13 +8,7 @@ use serde_json::json;
 use crate::common::{Fixture, status_of};
 
 fn now_ms() -> i64 {
-    i64::try_from(
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_millis(),
-    )
-    .unwrap()
+    i64::try_from(time::OffsetDateTime::now_utc().unix_timestamp_nanos() / 1_000_000).unwrap()
 }
 
 fn snoozed(tree: &[RailNode], id: &str) -> Option<i64> {
