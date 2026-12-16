@@ -4,12 +4,13 @@ use crate::deletion::{client_key, project, retain_as};
 use contracts::agent::OperationKey;
 use contracts::pad::Pad;
 use contracts::pad::{ClearedPad, DeleteParams, KeepParams, SettleClear};
-use rusqlite::params;
+use rusqlite::{OptionalExtension, params};
 use storage::ledger::{self, Ledger, Retained};
 
 const EXPIRES_AFTER: i64 = 14 * 86_400_000;
 
 pub struct Settled {
+    pub project: String,
     pub cleared: Vec<ClearedPad>,
     pub kept: u32,
 }
@@ -47,7 +48,9 @@ impl Pads {
                 .into_iter()
                 .filter(|pad| pad.home.as_deref() == Some(workstream))
                 .collect();
+            let project = project(&store.db)?;
             let none = Settled {
+                project: project.clone(),
                 cleared: Vec::new(),
                 kept: 0,
             };
@@ -78,13 +81,42 @@ impl Pads {
                 )
                 .map_err(Error::internal)?;
             }
-            Ok(Settled { cleared, kept })
+            Ok(Settled {
+                project,
+                cleared,
+                kept,
+            })
         })?;
         files.commit();
         for name in &settled.cleared {
             wrote(ctx, &name.name)?;
         }
         Ok(settled)
+    }
+
+    pub fn last_settle(&self, workstream: &str) -> Result<Settled, Error> {
+        let store = self.store()?;
+        let row = store
+            .db
+            .query_row(
+                "SELECT kept, pads FROM pad_settle_clears WHERE workstream=?1",
+                [workstream],
+                |r| Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?)),
+            )
+            .optional()
+            .map_err(Error::internal)?;
+        let (kept, cleared) = match row {
+            Some((kept, pads)) => (
+                kept,
+                serde_json::from_str::<Vec<ClearedPad>>(&pads).map_err(Error::internal)?,
+            ),
+            None => (0, Vec::new()),
+        };
+        Ok(Settled {
+            project: project(&store.db)?,
+            cleared,
+            kept,
+        })
     }
 
     fn clear_each<'a>(
