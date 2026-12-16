@@ -68,19 +68,19 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
       playLines: printed => real?.playLines?.(printed) ?? [],
       onFrame: listener => run(emulator => emulator.onFrame?.(listener)),
       paste: (text) => run(emulator => emulator.paste(text)),
-      show: (host, focus) => {
+      show: (host, focus, crop) => {
         shownHost = host;
 
         const request = Symbol();
         hosts.set(host, request);
         showing = request;
 
-        if (real) return real.show(host, focus);
+        if (real) return real.show(host, focus, crop);
         const permission = captureFocus();
         run(emulator => {
           if (showing !== request || hosts.get(host) !== request) return;
 
-          if (focus === false || !permission(() => emulator.show(host, focus))) emulator.show(host, false);
+          if (focus === false || !permission(() => emulator.show(host, focus, crop))) emulator.show(host, false, crop);
         });
 
         return size;
