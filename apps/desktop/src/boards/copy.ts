@@ -7,6 +7,6 @@ export const copy = {
   keptLocked: (count: number) => `You kept-locked ${count} ${count === 1 ? "drawing" : "drawings"}.`,
   releasedLock: "The lock is off.",
   editFailed: "Your last change is not saved. The board lost its connection.",
-  absent: sharedCopy.agentCount,
+  absent: (count: number) => `${count} ${count === 1 ? "Agent" : sharedCopy.agents}`,
   loadFailed: "Board canvas could not load.",
 };

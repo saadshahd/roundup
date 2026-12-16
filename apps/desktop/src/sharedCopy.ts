@@ -46,7 +46,6 @@ export const copy = {
   githubCi: word.githubCi,
   you: "You",
   agents: `${word.agent}s`,
-  agentCount: (count: number) => `${count} ${count === 1 ? word.agent : `${word.agent}s`}`,
   defaultChoice: "Default",
   engine: "Engine",
   useDefault: "Use the default",
