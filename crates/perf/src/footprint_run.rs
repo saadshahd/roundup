@@ -125,35 +125,36 @@ async fn drive_and_measure(args: &Args) -> io::Result<(u32, String)> {
                 agent_ids.push(id);
             }
 
-            let agent_terminals: Vec<String> = tokio::time::timeout(Duration::from_secs(30), async {
-                let mut tick = tokio::time::interval(Duration::from_millis(100));
-                tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-                loop {
-                    tick.tick().await;
-                    let nodes: Value = client
-                        .request("rail.tree", Value::Null)
-                        .await
-                        .map_err(io::Error::other)?;
-                    let Some(list) = nodes.as_array() else {
-                        continue;
-                    };
-                    if list.len() >= args.agents {
-                        let terms: Vec<String> = list
-                            .iter()
-                            .filter_map(|n| {
-                                n.get("terminal_id")
-                                    .and_then(Value::as_str)
-                                    .map(ToString::to_string)
-                            })
-                            .collect();
-                        if terms.len() >= args.agents {
-                            break Ok::<_, io::Error>(terms);
+            let agent_terminals: Vec<String> =
+                tokio::time::timeout(Duration::from_secs(30), async {
+                    let mut tick = tokio::time::interval(Duration::from_millis(100));
+                    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+                    loop {
+                        tick.tick().await;
+                        let nodes: Value = client
+                            .request("rail.tree", Value::Null)
+                            .await
+                            .map_err(io::Error::other)?;
+                        let Some(list) = nodes.as_array() else {
+                            continue;
+                        };
+                        if list.len() >= args.agents {
+                            let terms: Vec<String> = list
+                                .iter()
+                                .filter_map(|n| {
+                                    n.get("terminal_id")
+                                        .and_then(Value::as_str)
+                                        .map(ToString::to_string)
+                                })
+                                .collect();
+                            if terms.len() >= args.agents {
+                                break Ok::<_, io::Error>(terms);
+                            }
                         }
                     }
-                }
-            })
-            .await
-            .map_err(|_| io::Error::other("timed out waiting for spawned Agent terminals"))??;
+                })
+                .await
+                .map_err(|_| io::Error::other("timed out waiting for spawned Agent terminals"))??;
 
             let mut opened_terminals = Vec::with_capacity(args.terminals);
             for i in 0..args.terminals {
