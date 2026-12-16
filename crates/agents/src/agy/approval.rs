@@ -66,6 +66,11 @@ const GIT_READ: [&str; 14] = [
     "merge-base",
 ];
 
+const PYTHON_LISTINGS: [&str; 2] = [
+    "importsubprocess;print(subprocess.run(['git','worktree','list'],capture_output=True,text=True).stdout)",
+    "importsubprocess;print(subprocess.run(['git','branch'],capture_output=True,text=True).stdout)",
+];
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Authority {
     pub pr: bool,
@@ -311,6 +316,7 @@ fn segment_tier(rules: &Rules, cwd: &Path, words: &[String]) -> Tier {
 fn python(rest: &[&str]) -> Tier {
     match rest {
         ["packages/lint/scan.py", ..] => Tier::Auto,
+        ["-c", code] if PYTHON_LISTINGS.contains(&code.replace(' ', "").as_str()) => Tier::Auto,
         _ => Tier::Outward,
     }
 }
