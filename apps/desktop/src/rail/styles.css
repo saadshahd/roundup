@@ -557,10 +557,9 @@
 [data-slot="report"]:not(:empty) + [data-slot="todos"]:empty { display: none; }
 .rail-row .rail-pads-control { min-inline-size: 0; inline-size: var(--rail-slot); justify-content: center; }
 .rail-row[data-marks="none"] .action-slot:is([data-slot="todos"], [data-slot="changes"]) { display: none; }
-.rail-row .row-end { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: flex-end; }
+.rail-row .row-end { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: flex-end; min-inline-size: calc(var(--rail-slot) * 3); }
 /* U7590b: the actions lie over the age cell, out of flow, so revealing them moves no mark; the age of that row alone hides. */
 .rail-row .row-icons { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; flex: none; align-items: center; }
-.rail-row .row-end:has(.row-icons[data-actions]) { min-inline-size: calc(var(--rail-slot) * 3); }
 .rail-row[data-reveal="shown"]:has(.row-icons[data-actions]) .row-age { visibility: hidden; }
 .rail:has(.empty-state) .rail-scroll { flex: none; }
 
