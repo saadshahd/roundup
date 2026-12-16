@@ -49,7 +49,7 @@ import { RailFooter } from "./RailFooter";
 import { StartMachine } from "./StartMachine";
 import { createLaunch, railCommand } from "./railCommands";
 import { moveTargets } from "./moveTargets";
-import { markedBy } from "./attention";
+import { markDoneOf } from "./attention";
 import { hasConversation, isDoor } from "../state/doorNode";
 import { createDraftField } from "../state/draftField";
 import "./styles.css";
@@ -184,7 +184,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
       return offered([
         { when: node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node), id: "dismiss", label: copy.dismissError, run: () => { rail.dismiss(node); } },
-        { when: markedBy(rail.topology(), node, rail.collapsed().has(node.id), rail.dismissed).length > 0, id: "mark-done", label: copy.markDone, run: () => { for (const each of markedBy(rail.topology(), node, rail.collapsed().has(node.id), rail.dismissed)) rail.dismiss(each); } },
+        { when: markDoneOf(rail, node).offered(), id: "mark-done", label: copy.markDone, run: markDoneOf(rail, node).run },
         { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) },
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },

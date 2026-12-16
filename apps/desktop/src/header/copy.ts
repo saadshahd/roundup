@@ -7,6 +7,7 @@ export const copy = {
   storageRetry: sharedCopy.storageRetry,
   draftRetention: sharedCopy.draftRetention,
   close: sharedCopy.close,
+  markDone: sharedCopy.markDone,
   closeOthers: "Close Others",
   closeToLeft: "Close to the Left",
   callItADay: sharedCopy.callItADay,
