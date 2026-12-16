@@ -84,3 +84,157 @@ async fn oa3_a_permission_ask_marks_the_row_needs_you_and_the_answer_clears_it()
         |(kind, label)| *kind == contracts::Kind::NeedsYou && label == "Permission needs input"
     ));
 }
+
+#[tokio::test]
+async fn rc10262a_a_stopped_opencode_agent_prompt_names_why_it_cannot_resume() {
+    let project = start(&[]);
+    let client = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let coordinator = client
+        .request("agent.spawn", json!({"cwd": cwd, "engine": "opencode"}))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let agent = project.client().await;
+    agent
+        .request(
+            "daemon.identify",
+            json!({"actor": {"kind": "agent", "id": coordinator, "parent": null}}),
+        )
+        .await
+        .unwrap();
+    let node = agent
+        .request(
+            "agent.spawn",
+            json!({"cwd": cwd, "engine": "opencode", "parent": coordinator, "role": "job"}),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap().to_owned();
+    client
+        .request("agent.stop", json!({"id": id}))
+        .await
+        .unwrap();
+
+    let err = agent
+        .request("agent.prompt", json!({"id": id, "text": "again"}))
+        .await
+        .unwrap_err();
+    let text = format!("{err:?}");
+    assert!(text.contains("CONFLICT") || text.contains("-32"), "{text}");
+    assert!(text.contains("OpenCode keeps no conversation"), "{text}");
+    assert!(text.contains("agent.spawn"), "{text}");
+    let tree = client.request("rail.tree", Value::Null).await.unwrap();
+    assert!(
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .any(|node| node["id"].as_str() == Some(id.as_str())),
+        "{tree}"
+    );
+}
+
+#[tokio::test]
+async fn oa10_opencode_saves_session_and_resumes_through_the_daemon() {
+    let scratch = tempfile::tempdir().unwrap();
+    let log = scratch.path().join("launches");
+    let project = start(&[("FAKE_OPENCODE_LAUNCH_LOG", log.to_str().unwrap())]);
+    let client = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let read_launch = |index: usize| {
+        let log = log.clone();
+        async move {
+            daemon::poll_until("a recorded OpenCode launch", async || {
+                let text = std::fs::read_to_string(&log).unwrap_or_default();
+                let line = text.lines().nth(index)?;
+                Some(serde_json::from_str::<Value>(line).unwrap())
+            })
+            .await
+        }
+    };
+
+    let node = client
+        .request(
+            "agent.spawn",
+            json!({
+                "cwd": cwd,
+                "engine": "opencode",
+                "permissionMode": "auto",
+                "prompt": "fix it"
+            }),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap().to_owned();
+    let attempt = node["attempt"].as_str().unwrap().to_owned();
+    let first = read_launch(0).await;
+    assert_eq!(
+        first["argv"].as_array().unwrap()[1..],
+        [
+            json!("--standalone"),
+            json!("--auto"),
+            json!("--prompt"),
+            json!("fix it")
+        ]
+    );
+
+    let session = "ses_0123456789abcdef";
+    client
+        .request(
+            "agent.signal",
+            json!({
+                "id": id,
+                "attempt": attempt,
+                "payload": {
+                    "type": "chat.message",
+                    "input": { "sessionID": session },
+                    "output": {
+                        "message": { "role": "user" },
+                        "parts": [{ "type": "text", "text": "fix it" }]
+                    }
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    client
+        .request("agent.stop", json!({"id": id}))
+        .await
+        .unwrap();
+
+    let tree = client.request("rail.tree", Value::Null).await.unwrap();
+    let stopped = tree
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["id"] == id)
+        .unwrap();
+    assert_eq!(stopped["can_resume"], true);
+
+    let yolo = client
+        .request("agent.resume", json!({"id": id, "mode": "yolo"}))
+        .await
+        .unwrap();
+    assert_eq!(yolo["yolo"], true);
+    assert!(yolo["terminal_id"].is_string());
+    let second = read_launch(1).await;
+    assert_eq!(
+        second["argv"].as_array().unwrap()[1..],
+        [json!("--standalone"), json!("--session"), json!(session)]
+    );
+    assert_eq!(second["config"]["permission"], "allow");
+
+    let normal = client
+        .request("agent.resume", json!({"id": id, "mode": "normal"}))
+        .await
+        .unwrap();
+    assert_eq!(normal["yolo"], false);
+    let third = read_launch(2).await;
+    assert_eq!(
+        third["argv"].as_array().unwrap()[1..],
+        [json!("--standalone"), json!("--session"), json!(session)]
+    );
+    assert!(third["config"].get("permission").is_none());
+}

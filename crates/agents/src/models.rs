@@ -53,10 +53,14 @@ impl Adapter {
         }
     }
 
-    /// AY2: whether the vendor fires no start Signal for a resume, so the launch itself is the
-    /// ack A22 waits for.
-    pub(crate) fn acks_resume_at_launch(self) -> bool {
-        self == Self::Agy
+    /// AY2, OA10: the synthetic resume acknowledgement for an Adapter that fires no start Signal,
+    /// so the launch itself is the ack A22 waits for.
+    pub(crate) fn launch_ack(self, conversation: &str) -> Option<serde_json::Value> {
+        match self {
+            Self::Agy => Some(agy::launch_ack(conversation)),
+            Self::OpenCode => Some(opencode::launch_ack(conversation)),
+            Self::ClaudeCode | Self::Codex => None,
+        }
     }
 
     /// OA4: whether the launch carries the opening prompt, so no first Steer is owed.
@@ -185,8 +189,18 @@ pub fn check_listed(
                 && (agy::is_tier(id) || agy::is_family_level(id)))
         {
             let offered: Vec<&str> = listed.iter().map(|choice| choice.id.as_str()).collect();
+            let why = if what == "model" && offer.id == opencode::engine().0 {
+                opencode::why_short()
+            } else {
+                String::new()
+            };
+            let why = if why.is_empty() {
+                why
+            } else {
+                format!("; {why}")
+            };
             return Err(invalid(format!(
-                "{what} {id:?} is not one the Engine lists: {}",
+                "{what} {id:?} is not one the Engine lists: {}{why}",
                 offered.join(", ")
             )));
         }

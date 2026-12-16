@@ -178,6 +178,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Scrim | same | — |
 | Resize edge | same | — |
 | Inbox | same | — |
+| Snooze (`agent.snooze`, `agent.unsnooze`, `Agent.snoozed_until`: the time until which a `needs-you` ask is left out of the counts) | Snooze | — |
 | Drawer | same | — |
 | Switcher | same | — |
 | Search (`search.find`, `FindParams`, `Found`, `SearchHit`, `SearchKind`, `opens`) | Text matches | — |
@@ -494,6 +495,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Card ask (`CardAsk`, `card_asks`: one of the user's asks that an Agent's moo card lists, with where it is and its proof; apart from an Ask) | same | — |
 | PR watch (`pr_watch`, `PrWatch`: the Project's record of an open PR, its owner Agent and the last state noted) | none | — |
 | PR need (`RailNode.pr_need`, `PrNeed`: the Rail row's word for a PR that needs its owner) | PR conflicts, PR behind, PR checks failed | — |
+| CI loopback (`ci_loopback`, `Attempts`, `Outcome`, `Step`, `PrReader`: a watched PR's finished required checks, the count of failing heads and the conditional reader; three failing heads stop the notes) | PR checks failed | — |
 | Ask (`ask::Ask`, `Asks`, `SendParams`, `PickParams`) | same | — |
 | Ask submission (`AskSubmission`, `submission`) | same | — |
 | Ask outcome (`AskOutcome`) | same | — |
@@ -503,7 +505,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Placement request (`placement::Request`, `EarlierAsk`) | same | — |
 | Placed part (`PlacedPart`, `PlaceParams`, `ProjectTree`, `ask.place`) | same | — |
 | Placement call (`PlacementCall`, `Agents::placement_call`) | same | — |
-| Decider (`Decider`, `Point`, `Toggles`, `Provider`: the one seam every typed model call asks; the stop judge, Placement and the start screen are its decision points, each off by default with a shadow mode that writes `decide.log`) | same | — |
+| Decider (`Decider`, `Point`, `Toggles`, `Provider`: the one seam every typed model call asks; the stop judge, Placement, the start screen and the screen-ask are its decision points, each off by default with a shadow mode that writes `decide.log`) | same | — |
 | Decide frame (`decide`, `decided`, `Question`, `Answer`, `Capability::Decide`: ED1, ED4; rupd writes typed Choice, Score and yes/no questions to an Extension granted `decide`, which answers each with its probabilities and a `confidence`) | same | — |
 | Ask guess (`ask::guess`, `ask::Guess`, `ask.guess`, `GuessCall`, `Agents::guess_call`) | same | — |
 | Deliverable | Made | — |
@@ -591,7 +593,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Board item (`contracts::board::BoardItem`: its Excalidraw `element` as JSON, which the Daemon stores unchanged and never reads, and the `owner` the Daemon stamped; the `update` op replaces the element) | item | — |
 | Kept lock (`BoardItem.locked_by`, `locked_at`, the `lock` and `unlock` ops: the lock the holder keeps on an item; another Actor's move, delete or lock is FORBIDDEN) | Kept lock | — |
 | Working hold (`board.presence` `holding`: a Board item an Actor's live gesture holds, said in presence only) | holding | — |
-| Presence (`boards::PresenceEntry`, `boards::presence_of`, `boards::PRESENCE_TTL_MS`: an Actor's 30-second heartbeat for one Board, which shapes it holds and what it is doing, kept in memory and never stored) | same | heartbeat |
+| Presence (`board.readPresence`, `board::Presence`, `board::PresentActor`, `boards::PresenceEntry`, `boards::presence_of`, `boards::PRESENCE_TTL_MS`: an Actor's 30-second presence for one Board, which shapes it holds, what it is doing and its `age_ms`, kept in memory and never stored; an Agent's `board.edit` refreshes its own) | same | heartbeat |
 | Board library (`board.library`, `board.readLibrary`, `board.saveLibrary`, `board::Library`, `board::LibraryItems`, `LibraryParams`: the user's one set of shapes, the same on every Board of every Project, kept by the Daemon as Excalidraw's `.excalidrawlib` file beside the Projects; until the first save it is the sets the App bundles under `apps/desktop/src/boards/library/`) | library | — |
 | Library item (`board::LibraryItem`, the `place` op: a group of Excalidraw elements with an `id`, an optional `name` and the size of its bounds; `place` adds its elements as Board items the caller owns; the App's `CanvasOp` is every op but `place`, which only an Agent sends) | same | — |
 

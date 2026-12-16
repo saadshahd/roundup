@@ -19,7 +19,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/rupd/src/workstream_state.rs` | 30 s | an Agent status, queue, Message or Route event |
 | `crates/rupd/src/bridge.rs` | reconnect wait 300 ms doubling to 30 s; 500 ms settle | none: the back-off is the delay |
 | `crates/rupd/src/github_channel.rs` | 5 s while a CI hold is unfinished | none: `gh` sends no event |
-| `crates/rupd/src/pr_watch.rs` | 60 s while any PR is watched | an Agent ending or a Rail change hands a watch off; none for GitHub (`gh` sends no event) |
+| `crates/rupd/src/pr_watch.rs` | 60 s only while a watched PR has a pending check or armed auto-merge | a held Worktree's `agent.worktreeState`, a new watch, an Agent ending or a Rail change; each read is conditional (`If-None-Match`); none once every PR is settled |
 | `crates/agents/src/events.rs` | one wait to the time the adapter asks | a Terminal title or exit event |
 | `crates/agents/src/ending.rs` | 600 s low-disk Worktree sweep | none: free disk has no event |
 | `crates/rupd/src/program_status.rs` | one wait to the next due time | the next due time; a Message wakes it first |
@@ -37,6 +37,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/agents/src/first_prompt.rs` | one first-prompt bound per Attempt; 1 s Daemon-clock read while it runs | none: the bound is the signal, and a clock jump (a sleeping Mac) has no event |
 | `crates/agents/src/resume.rs` | 50 ms while a resume awaits its ack | the ack bound ends it |
 | `crates/agents/src/worktree_hold.rs` | WF8928g: 60 s GitHub ask while a kept branch's check runs or its auto-merge is armed | `wake` notifications from the change stream, the ref watch and an Agent's `gh` command |
+| `crates/agents/src/screen_ask.rs` | 500 ms while an Agent works with a quiet screen | none: a screen that stays quiet has no event |
 | `crates/agents/src/claude_code/launch_files.rs` | 10 ms doubling to 200 ms, for a parked file | none: a file lock has no event |
 | `crates/agents/src/claude_code/submit.rs` | one 100 ms pause after a paste | none: the pause is the delay |
 | `crates/terminal/src/host.rs` | one settle wait; 20 ms while a Terminal ends | none: the terminal host has no exit event here |

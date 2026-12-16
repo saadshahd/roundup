@@ -57,6 +57,8 @@ pub(super) const ORDER_EXAMPLE: &str = r#"{"kind":"work","ask":"<text>","limits"
 const ORDER_KINDS: &str =
     "The order's `kind` is `work` (with `ask` and `limits`) or `clarification` (with `question`).";
 
+const INTERNAL_LIMIT: &str = "Only a Door may start an internal child (`visibility` `internal`); any other caller leaves visibility at its default.";
+
 pub(super) fn describe(spec: &Spec, description: &mut String) {
     if spec.is_door_only() {
         description.push_str(" Only a Door has this command.");
@@ -64,12 +66,24 @@ pub(super) fn describe(spec: &Spec, description: &mut String) {
     if spec.offered.method == "agent.spawn" {
         description.push(' ');
         description.push_str(ORDER_KINDS);
+        description.push(' ');
+        description.push_str(INTERNAL_LIMIT);
     }
 }
 
 pub(super) fn next_step(spec: &Spec, message: &str) -> Option<String> {
-    (spec.offered.method == "agent.spawn" && message.contains("missing field `kind`")).then(|| {
-        "name the order's `kind`: `work` or `clarification`; see `rup help agent spawn`".to_owned()
+    if spec.offered.method != "agent.spawn" {
+        return None;
+    }
+    if message.contains("missing field `kind`") {
+        return Some(
+            "name the order's `kind`: `work` or `clarification`; see `rup help agent spawn`"
+                .to_owned(),
+        );
+    }
+    message.contains("only a Door may start internal children").then(|| {
+        "only a Door may start an internal child; leave visibility at its default, as in `rup help agent spawn`"
+            .to_owned()
     })
 }
 
@@ -78,7 +92,9 @@ pub(super) fn example(spec: &Spec) -> String {
         return "rup pad append-section notes Plan Added --expected-revision 1".into();
     }
     if spec.offered.method == "agent.spawn" {
-        return format!("rup agent spawn /path/to/folder --role job --order '{ORDER_EXAMPLE}'");
+        return format!(
+            "rup agent spawn /path/to/folder --role job --order '{ORDER_EXAMPLE}' --scout"
+        );
     }
     if spec.is_stream() {
         return format!("{} --after 12 --follow --json", invocation(spec));

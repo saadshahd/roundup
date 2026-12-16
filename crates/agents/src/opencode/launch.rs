@@ -1,15 +1,18 @@
-//! OA2: what an Agent's OpenCode is started with: its project as the TUI's positional, the
-//! opening prompt as `--prompt`, and roundup's own settings in `OPENCODE_CONFIG_CONTENT`, which the
-//! vendor merges over the user's config instead of replacing it, among them `instructions`, which
-//! names the Brief's file (no Effort or permission mode seam exists, P4).
+//! OA2, OA10, OA11: what an Agent's OpenCode is started with: its project as the TUI's
+//! positional, optional `--standalone`/`--auto` on 2.x, `--session` on resume, the opening prompt
+//! as `--prompt`, and roundup's own settings in `OPENCODE_CONFIG_CONTENT`, which the vendor merges
+//! over the user's config instead of replacing it (P4).
 
+use super::user_moo;
 use crate::Role;
 use crate::brief;
+use crate::claude_code::Permission;
 use crate::id::AgentId;
 use crate::launch_files::{
     discard_dir, is_symlink, path_with, replace_file, replace_text, resolve,
 };
 use crate::plugins::{PLUGINS, materialize_selected};
+use contracts::agent::PermissionMode;
 use rpc::{RpcError, code};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -22,7 +25,6 @@ const MANIFEST: &str = ".claude-plugin/plugin.json";
 /// The Brief's file in the plugin folder, so `discard` takes it away with the folder.
 const BRIEF: &str = "brief.md";
 
-/// One launch of an Agent's OpenCode.
 #[derive(Clone, Copy)]
 pub(crate) struct Request<'a> {
     /// The Project's data folder (N1), where the plugin folder goes.
@@ -30,15 +32,14 @@ pub(crate) struct Request<'a> {
     pub id: &'a str,
     pub attempt: &'a str,
     pub cwd: &'a Path,
-    /// The opening prompt, when one is owed.
     pub prompt: Option<&'a str>,
     pub model: Option<&'a str>,
     /// M2219: whether the `roundup` MCP server is configured.
     pub mcp: bool,
     pub role: Role,
     pub rup: &'a Path,
-    /// This launch would continue a saved conversation.
-    pub resume: bool,
+    pub resume: Option<&'a str>,
+    pub permission: Permission,
     pub machine: Option<&'a str>,
 }
 
@@ -49,7 +50,6 @@ pub(super) fn bin(var: impl Fn(&str) -> Option<OsString>) -> OsString {
         .unwrap_or_else(|| "opencode".into())
 }
 
-/// [`bin`] as this process's environment has it.
 #[cfg(not(any(test, feature = "test-support")))]
 pub(super) fn env_bin() -> OsString {
     bin(|name| std::env::var_os(name))
@@ -86,10 +86,12 @@ pub(super) fn launch_with(
             "the OpenCode Adapter cannot start on machine {machine}: its plugin folder and rup are this Mac's own"
         )));
     }
-    if request.resume {
-        return Err(RpcError::conflict(
-            "the OpenCode Adapter has no saved-conversation resume yet",
-        ));
+    if let Some(conversation) = request.resume
+        && !super::hook::is_session_id(conversation)
+    {
+        return Err(invalid(format!(
+            "{conversation:?} is not an OpenCode session id"
+        )));
     }
     let id = AgentId::parse(request.id)
         .ok_or_else(|| invalid(format!("{:?} is not a node id", request.id)))?;
@@ -125,15 +127,25 @@ pub(super) fn launch_with(
         .rup
         .to_str()
         .ok_or_else(|| RpcError::internal("rup path is not UTF-8"))?;
-    let plugin = plugin_script(rup, id, request.attempt)?;
+    let plugin = plugin_script(
+        rup,
+        id,
+        request.attempt,
+        request.model.filter(|_| request.resume.is_none()),
+    )?;
     let dir_path = dir
         .to_str()
         .ok_or_else(|| RpcError::internal("plugin folder path is not UTF-8"))?;
     let moo_path = moo
         .to_str()
         .ok_or_else(|| RpcError::internal("moo plugin folder path is not UTF-8"))?;
+    let bundle_moo = !user_moo::is_user_managed(&var, &cwd);
+    let mut plugins = vec![dir_path];
+    if bundle_moo {
+        plugins.push(moo_path);
+    }
     let mut config = serde_json::Map::new();
-    config.insert("plugin".into(), json!([dir_path, moo_path]));
+    config.insert("plugin".into(), json!(plugins));
     config.insert("theme".into(), json!("system"));
     let brief_path = dir.join(BRIEF);
     config.insert(
@@ -155,6 +167,7 @@ pub(super) fn launch_with(
             }}}),
         );
     }
+    apply_permission_config(&mut config, request.permission);
     std::fs::create_dir_all(&dir).map_err(RpcError::internal)?;
     replace_file(
         &dir.join("package.json"),
@@ -164,21 +177,32 @@ pub(super) fn launch_with(
     replace_text(&dir.join("index.js"), &plugin).map_err(RpcError::internal)?;
     // moo's plugin reads every plugin folder and `package.json` beside `opencode/`; it has no
     // dependency to install.
-    let names: Vec<&str> = PLUGINS
-        .iter()
-        .map(|(name, _)| *name)
-        .chain(["opencode", "package.json"])
-        .collect();
-    materialize_selected(&moo, MANIFEST, &names).map_err(RpcError::internal)?;
+    if bundle_moo {
+        let names: Vec<&str> = PLUGINS
+            .iter()
+            .map(|(name, _)| *name)
+            .chain(["opencode", "package.json"])
+            .collect();
+        materialize_selected(&moo, MANIFEST, &names).map_err(RpcError::internal)?;
+    } else {
+        discard_dir(&moo).map_err(RpcError::internal)?;
+    }
     replace_text(&brief_path, &brief::text(request.role, request.mcp))
         .map_err(RpcError::internal)?;
     let mut argv = vec![
         program.to_string_lossy().into_owned(),
         cwd.to_string_lossy().into_owned(),
     ];
-    // 2.x otherwise uses a shared service that never sees `OPENCODE_CONFIG_CONTENT`; 1.x rejects the flag.
-    if major_version(&program).is_some_and(|major| major >= 2) {
+    // 2.x uses a shared service ignoring OPENCODE_CONFIG_CONTENT; 1.x rejects --standalone/--auto.
+    let two_x = major_version(&program).is_some_and(|major| major >= 2);
+    if two_x {
         argv.push("--standalone".to_owned());
+        if request.permission == Permission::Selected(PermissionMode::Auto) {
+            argv.push("--auto".to_owned());
+        }
+    }
+    if let Some(conversation) = request.resume {
+        argv.extend(["--session".to_owned(), conversation.to_owned()]);
     }
     if let Some(prompt) = request.prompt {
         argv.extend(["--prompt".to_owned(), prompt.to_owned()]);
@@ -202,6 +226,22 @@ pub(super) fn launch_with(
         );
     }
     Ok((argv, env))
+}
+
+fn apply_permission_config(config: &mut serde_json::Map<String, Value>, permission: Permission) {
+    match permission {
+        Permission::Bypass => {
+            config.insert("permission".into(), json!("allow"));
+        }
+        Permission::Selected(PermissionMode::AcceptEdits) => {
+            config.insert("permission".into(), json!({"edit": "allow"}));
+        }
+        Permission::Selected(PermissionMode::Plan) => {
+            config.insert("default_agent".into(), json!("plan"));
+        }
+        Permission::Selected(PermissionMode::Auto | PermissionMode::Default)
+        | Permission::Inherit => {}
+    }
 }
 
 fn major_version(program: &Path) -> Option<u32> {
@@ -236,11 +276,27 @@ fn major_version(program: &Path) -> Option<u32> {
 /// A9254c, SCW1: zero-dependency OpenCode plugin that pipes each first user prompt and, on 2.x,
 /// each writing or shell call's paths to `rup signal`; it swallows errors. 1.x runs the named
 /// export's `chat.message` hook; 2.x ignores V1 plugins and runs the default export's `prompt`
-/// hook, which may repeat a prompt, so the plugin sends each text once.
-fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcError> {
+/// hook, which may repeat a prompt, so the plugin sends each text once. On 2.x the shared service
+/// ignores the launch's `model` config once it has run any session, and the TUI re-asserts its own
+/// selection before each prompt, so the hook pins the launch's model on every prompt admission,
+/// before the model resolves; the resolve hook cannot, because it may not change the provider.
+fn plugin_script(
+    rup: &str,
+    id: AgentId,
+    attempt: &str,
+    model: Option<&str>,
+) -> Result<String, RpcError> {
     let rup = serde_json::to_string(rup).map_err(RpcError::internal)?;
     let id = serde_json::to_string(&id.to_string()).map_err(RpcError::internal)?;
     let attempt = serde_json::to_string(attempt).map_err(RpcError::internal)?;
+    let pin = match model.and_then(|value| value.split_once('/')) {
+        Some((provider, model_id)) => {
+            let provider = serde_json::to_string(provider).map_err(RpcError::internal)?;
+            let model_id = serde_json::to_string(model_id).map_err(RpcError::internal)?;
+            format!("{{ providerID: {provider}, id: {model_id} }}")
+        }
+        None => "null".to_owned(),
+    };
     Ok(format!(
         "import {{ spawnSync }} from \"node:child_process\";\n\
          \n\
@@ -277,11 +333,15 @@ fn plugin_script(rup: &str, id: AgentId, attempt: &str) -> Result<String, RpcErr
          export default {{\n\
          \x20 id: \"roundup\",\n\
          \x20 setup(ctx) {{\n\
-         \x20   ctx.session.hook(\"prompt\", (event) => {{\n\
+         \x20   const pin = {pin};\n\
+         \x20   ctx.session.hook(\"prompt\", async (event) => {{\n\
+         \x20     if (pin && event?.sessionID) {{\n\
+         \x20       try {{ await ctx.session.switchModel({{ sessionID: event.sessionID, model: pin }}); }} catch {{}}\n\
+         \x20     }}\n\
          \x20     const text = event?.prompt?.text;\n\
          \x20     if (!text || text === last) return;\n\
          \x20     last = text;\n\
-         \x20     send({{}}, {{ message: {{ role: \"user\" }}, parts: [{{ type: \"text\", text }}] }});\n\
+         \x20     send({{ sessionID: event?.sessionID }}, {{ message: {{ role: \"user\" }}, parts: [{{ type: \"text\", text }}] }});\n\
          \x20   }});\n\
          \x20   const directory = ctx.location?.directory;\n\
          \x20   ctx.tool?.hook(\"execute.before\", (event) => tool(\"tool.execute.before\", directory, event));\n\

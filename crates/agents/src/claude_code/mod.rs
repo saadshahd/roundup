@@ -11,7 +11,7 @@ mod holders;
 pub use holders::Holder;
 mod hook;
 pub(crate) use hook::see;
-mod decide;
+pub(crate) mod decide;
 mod guess;
 pub mod inbox;
 mod launch;
@@ -21,7 +21,7 @@ pub(crate) mod links;
 mod models;
 mod note;
 mod one_shot;
-mod overview_cache;
+pub(crate) mod overview_cache;
 mod placement;
 mod printed;
 mod profiles;
@@ -50,7 +50,7 @@ use contracts::{Kind, Status};
 use serde_json::Value;
 use std::sync::Arc;
 
-use crate::stop_judge::{self, Verdict};
+use crate::stop_judge::{self, UnclearStop, Verdict};
 use crate::{AgentAdapter, Folded, Observation, View};
 
 use crate::brief::WORKSTREAM_GUIDANCE;
@@ -181,7 +181,7 @@ pub struct ClaudeCode {
     /// work keeps `working` shows it when the work ends.
     asking: Option<String>,
     /// A7180: the last Stop's turn, start and text while the model reads what the rules could not.
-    unclear: Option<Arc<(String, i64, String)>>,
+    unclear: Option<Arc<UnclearStop>>,
     /// HU34: the session's own `/` commands and skills; an Observation, never a fourth seam (P4).
     commands: Arc<Vec<contracts::agent::SessionCommand>>,
     /// HU37: the handshake answered or failed, so an empty list is not asked for again.
@@ -567,11 +567,13 @@ impl ClaudeCode {
         if let Some((text, verdict)) = reading {
             let turn = self.finished.to_string();
             if verdict == Verdict::Unclear {
-                self.unclear = Some(Arc::new((
-                    turn.clone(),
-                    self.turn_started,
-                    stop_judge::model_input(text).to_owned(),
-                )));
+                self.unclear = Some(Arc::new(UnclearStop {
+                    turn: turn.clone(),
+                    started: self.turn_started,
+                    text: stop_judge::model_input(text).to_owned(),
+                    event: event.unwrap_or("Stop").to_owned(),
+                    background_work: self.background.holds(),
+                }));
             }
             // A replayed Stop must not move this turn's boundary past a later Message.
             let ended = self
@@ -706,7 +708,7 @@ impl ClaudeCode {
     /// `question`. An answer for a turn the Agent has left is dropped.
     fn judged(&mut self, turn: &str, started: i64, question: &str) -> Option<Status> {
         self.unclear
-            .take_if(|stop| stop.0 == turn && stop.1 == started)?;
+            .take_if(|stop| stop.turn == turn && stop.started == started)?;
         let label = stop_judge::label(&stop_judge::readable(question)?);
         self.asking = Some(label.clone());
         let idle = self.status.as_ref().is_some_and(|s| s.kind == Kind::Idle);
@@ -864,6 +866,7 @@ impl ClaudeCode {
                 });
                 None
             }
+            Observation::ScreenAsked { .. } | Observation::Output => None,
         };
         (status, completion_changed)
     }

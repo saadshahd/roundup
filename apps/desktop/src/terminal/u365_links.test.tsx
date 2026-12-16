@@ -8,6 +8,15 @@ import { door, info, node } from "../testing/nodes";
 import { createLinkProvider } from "./linkProvider";
 import { absolutePath, findTargets, openPrinted, suffixesLoaded } from "./links";
 import { mountPane } from "./paneHarness";
+import { createOpener } from "./open";
+import { createFailures } from "./failures";
+import { TargetText } from "./TargetText";
+import { ConnectedProjectContext } from "../state/connectedProject";
+import { render, screen, fireEvent } from "@solidjs/testing-library";
+import { createRoot } from "solid-js";
+import * as Solid from "solid-js";
+import { watchNativeOpen } from "../window/nativeOpen";
+import { routeWebLinks } from "../app/webLinks";
 
 afterEach(cleanup);
 
@@ -314,5 +323,87 @@ describe("u365b bare domains", () => {
     emulators.get("t-n")!.clickLink({ kind: "url", url: "https://example.com/osc" });
 
     await vi.waitFor(() => expect(app.openedTargets).toEqual([{ kind: "url", url: "https://example.com/osc" }]));
+  });
+});
+
+describe("u365d boxed rows", () => {
+  it("u365d_a_boxed_address_underlines_only_its_own_cells_on_each_row", async () => {
+    opened = [];
+    const terminal = await written(30, "│ see roundup://pad/Aa?x=1 │\r\n│ &y=2 ok            │");
+
+    for (const row of [1, 2]) {
+      const [link] = await links(terminal, row);
+
+      expect(link!.range.start.y).toBe(row);
+      expect(link!.range.end.y).toBe(row);
+      expect(link!.range.start.x).toBeGreaterThan(2);
+      expect(link!.range.end.x).toBeLessThan(row === 1 ? 27 : 7);
+      click(link!, {});
+    }
+
+    expect(opened).toEqual([{ kind: "url", url: "roundup://pad/Aa?x=1&y=2" }, { kind: "url", url: "roundup://pad/Aa?x=1&y=2" }]);
+  });
+});
+
+describe("u365d audit", () => {
+  const url = "roundup://pad/GPU%20Terminal%20Trial?project=shark-tank-alternative";
+
+  it("u365d_every_link_surface_routes_roundup_in_app", async () => {
+    const { app, connected } = await mountPane([node("a")], [info("t-a")]);
+    const routed: [string, string][] = [];
+    const linkReads = () => app.calls.filter(call => call.method === "link.read").map(call => call.params);
+
+    app.add(connected.project.path);
+    app.handlers["link.read"] = () => ({ kind: "agent", id: "a", node: node("a"), digest: null });
+
+    const stopWebLinks = routeWebLinks(document, app);
+
+    const stopNativeOpen = createRoot(dispose => {
+      watchNativeOpen({
+        solid: Solid, app,
+        projects: { active: () => connected.project.path, select: vi.fn(), open: vi.fn() }, connectionOf: () => connected,
+        item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(),
+      });
+
+      return dispose;
+    });
+
+    const surfaces = [
+      ["terminal", async () => {
+        await createOpener(connected, createFailures(), (to, surface) => routed.push([to, surface]))("t-a", { kind: "url", url });
+        expect(routed).toEqual([[url, connected.project.path]]);
+      }],
+      ["ask rows, overview, inbox and asks drawer (TargetText)", async () => {
+        render(() => <ConnectedProjectContext value={connected}><TargetText text={`see ${url}`} base="/" objectLinks /></ConnectedProjectContext>);
+        const link = screen.getByRole("link", { name: url });
+
+        expect(link.getAttribute("data-native-link")).toBe(connected.project.path);
+        fireEvent.click(link);
+        await vi.waitFor(() => expect(linkReads()).toEqual([{ url }]));
+      }],
+      ["pad, board, toasts and the waiting card (a plain anchor)", async () => {
+        const anchor = document.body.appendChild(document.createElement("a"));
+
+        anchor.href = url;
+
+        try {
+          expect(fireEvent.click(anchor)).toBe(false);
+          await vi.waitFor(() => expect(linkReads()).toEqual([{ url }, { url }]));
+        } finally {
+          anchor.remove();
+        }
+      }],
+    ] as const;
+
+    try {
+      for (const [surface, show] of surfaces) {
+        await show();
+        expect(app.openedTargets, surface).toEqual([]);
+        expect(app.attemptedTargets, surface).toEqual([]);
+      }
+    } finally {
+      stopNativeOpen();
+      stopWebLinks();
+    }
   });
 });

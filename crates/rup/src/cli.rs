@@ -588,9 +588,9 @@ fn fail(spec: &Spec, failure: &Failure) -> ExitCode {
             eprintln!(
                 "{}",
                 match err.code {
+                    _ if let Some(next) = help::next_step(spec, &err.message) => next,
                     rpc::code::FORBIDDEN => "this Agent may not act on that node".to_owned(),
                     rpc::code::EVENTS_EXPIRED => return ExitCode::from(FAILED),
-                    _ if let Some(next) = help::next_step(spec, &err.message) => next,
                     rpc::code::NOT_FOUND => format!("list them with `rup {} list`", spec.noun),
                     rpc::code::METHOD_NOT_FOUND if spec.offered.method == "api.describe" => {
                         "list them with \"rup api list\"".to_owned()
