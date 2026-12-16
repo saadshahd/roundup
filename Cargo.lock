@@ -3559,7 +3559,9 @@ dependencies = [
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
+ "objc2-quartz-core",
  "objc2-user-notifications",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "tauri",
@@ -3567,6 +3569,7 @@ dependencies = [
  "tauri-plugin-global-shortcut",
  "tauri-plugin-positioner",
  "thiserror 2.0.21",
+ "wgpu",
 ]
 
 [[package]]
