@@ -4,18 +4,18 @@ const editFiles = "Edit files";
 
 const searchFiles = "Search files";
 
-const runCommand = (command: string) => `Run ${command}`;
+const run = (command: string) => `Run ${command}`;
 
 export const copy = {
   shellTools: ["Bash", "Shell", "shell", "bash", "exec_command", "local_shell"],
   askVerbs: { Edit: editFiles, MultiEdit: editFiles, Write: "Write files", NotebookEdit: editFiles, Read: "Read files", Glob: searchFiles, Grep: searchFiles, WebFetch: "Fetch a page", WebSearch: "Search the web" },
-  askRun: runCommand,
+  askRun: run,
   askRunCommand: "Run a command",
   askUse: (tool: string) => `Use ${tool}`,
   emulatorReadyLog: "Emulator start failed",
   starting: sharedCopy.starting,
   readAgo: sharedCopy.readAgo,
-  runPrinted: runCommand,
+  runPrinted: run,
   terminalFocusChanged: "Terminal focus changed",
   terminalDestinationUnavailable: "Terminal could not open: its font or layout was not ready.",
   terminalPreparationUnavailable: "Terminal could not open: its renderer was not available.",
