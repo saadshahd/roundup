@@ -145,6 +145,7 @@ it("sb12_polish_sends_the_selection_and_marks_it_held", async () => {
   const fixture = await polishStart();
 
   expect(sentOf(fixture, 0).text).toContain("board.edit");
+  expect(sentOf(fixture, 0).text).toContain('acting: "polishing"');
   expect(fixture.board.presence.at(-1)).toMatchObject({ home: HOME, holding: ["r1", "r2"], acting: "polishing" });
 });
 
@@ -176,6 +177,21 @@ it("sb12_a_refused_or_unanswered_polish_leaves_the_selection", async () => {
 
   await vi.advanceTimersByTimeAsync(120_000);
   expect(status()).toBe(copy.noReply(AGENT_NAME));
+  expect(fixture.board.items.map(each => each.id)).toEqual(["r1", "r2"]);
+  expect(fixture.board.edits).toHaveLength(0);
+});
+
+it("sb12_a_refused_polish_names_the_refusal_and_keeps_the_selection", async () => {
+  const fixture = await polishStart();
+  const changed = () => fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
+
+  fixture.board.others = [{ actor: AGENT_ACTOR, holding: ["r1", "r2"], acting: "polishing", age_ms: 10 }];
+  changed();
+  await waitFor(() => expect(fixture.board.presence.length).toBeGreaterThan(0));
+  fixture.board.others = [];
+  changed();
+
+  await waitFor(() => expect(status()).toBe(copy.polishRefused(AGENT_NAME)));
   expect(fixture.board.items.map(each => each.id)).toEqual(["r1", "r2"]);
   expect(fixture.board.edits).toHaveLength(0);
 });
