@@ -235,13 +235,13 @@ fn resolve_decide_answer(
     {
         return Err("invalid yes/no confidence".into());
     }
-    if confidence <= 0.2 {
-        return Ok(None);
-    }
-    if confidence < 0.8 {
+    if confidence > 0.2 && confidence < 0.8 {
         return Err(format!("confidence {confidence} is between 0.2 and 0.8"));
     }
-    if yes < 0.5 {
+    if (confidence >= 0.8) != (yes >= 0.5) {
+        return Err(format!("yes {yes} and confidence {confidence} disagree"));
+    }
+    if confidence <= 0.2 {
         return Ok(None);
     }
     let Some(first) = sentences.first() else {
