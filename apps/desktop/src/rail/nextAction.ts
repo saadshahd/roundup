@@ -1,4 +1,5 @@
-import { createMemo } from "solid-js";
+import { createMemo, onCleanup, untrack } from "solid-js";
+import type { App } from "../app/seam";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { revealTerminal } from "../bubbles/places";
 import { modalOpen } from "../keys/registry";
@@ -12,6 +13,7 @@ type Tabs = {
 };
 
 export const createNextAction = (props: {
+  app: Pick<App, "onDockReopen">;
   projects: Tabs;
   connectionOf: (path: string) => ConnectedProject | undefined;
   leaveSettings: () => void;
@@ -68,6 +70,8 @@ export const createNextAction = (props: {
 
     if (item) arrive(item.path, item.node.id);
   };
+
+  onCleanup(untrack(() => props.app.onDockReopen(() => untrack(goNext))));
 
   return { entries, queue, arrive, openTerminal, goNext };
 };

@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('builder', ROOT / 'loop/builder.py')
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
+engines = builder.engines
 
 LOGIN = json.dumps(dict(auth_mode='chatgpt', tokens=dict(access_token='access', refresh_token='refresh')))
 SERVER = '[mcp_servers.codegraph]\ncommand = "codegraph"\nargs = ["serve", "--mcp"]\n'
@@ -28,13 +29,13 @@ def fake_codegraph(path, fails=False):
 
 class CodexHome(unittest.TestCase):
     def home(self, path, instructions=None, codegraph=True):
-        """`builder.codex_home` with HOME `path`: the new home's AGENTS.md and config.toml."""
+        """`engines.codex_home` with HOME `path`: the new home's AGENTS.md and config.toml."""
         if instructions is not None:
             Path(path, '.codex').mkdir()
             Path(path, '.codex/AGENTS.md').write_text(instructions)
         with patch.dict(os.environ, HOME=path, PATH=fake_codegraph(path) if codegraph else '/usr/bin:/bin'), \
                 redirect_stdout(io.StringIO()):
-            home = builder.codex_home(LOGIN, Path(path, 'home'))
+            home = engines.codex_home(LOGIN, Path(path, 'home'))
         agents = home / 'AGENTS.md'
         return (agents.read_text() if agents.exists() else None), (home / 'config.toml').read_text()
 
@@ -55,15 +56,15 @@ class CodexHome(unittest.TestCase):
 
 class Sync(unittest.TestCase):
     def engine(self, path, indexed=True, installed=True, fails=False):
-        """`builder.engine` in a checkout: the `codegraph` calls, the log and the exit code."""
+        """`engines.engine` in a checkout: the `codegraph` calls, the log and the exit code."""
         Path(path, 'checkout/.codegraph' if indexed else 'checkout').mkdir(parents=True)
         Path(path, 'temp').mkdir()
         out = io.StringIO()
         with chdir(Path(path, 'checkout')), \
                 patch.dict(os.environ, RUNNER_TEMP=f'{path}/temp', PATH=fake_codegraph(path, fails) if installed else '/usr/bin:/bin'), \
-                patch.object(builder, 'switched', return_value=False), patch.object(builder, 'worked', return_value=True), \
-                patch.object(builder, 'codex', return_value=0), redirect_stdout(out):
-            code = builder.engine('Build U1.', None, Path(path, 'output'))
+                patch.object(engines, 'switched', return_value=False), patch.object(engines, 'worked', return_value=True), \
+                patch.object(engines, 'codex', return_value=0), redirect_stdout(out):
+            code = engines.engine('Build U1.', None, Path(path, 'output'))
         calls = Path(path, 'calls')
         return (calls.read_text().splitlines() if calls.exists() else []), out.getvalue(), code
 
