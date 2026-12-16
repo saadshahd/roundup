@@ -54,7 +54,7 @@ const boxRow = (terminal: Pick<Terminal, "buffer" | "cols">, y: number): Row | n
   const text = chars.map(({ char }) => char).join("");
   const match = /^\s*[│┃]\s*(\S.*?)\s*[│┃]\s*$/.exec(text);
 
-  if (!match?.[1]) return null;
+  if (!match?.[1] || /[│┃]/.test(match[1])) return null;
 
   const offset = text.indexOf(match[1], text.search(/[│┃]/) + 1);
   const kept = chars.slice(offset, offset + match[1].length);
@@ -94,10 +94,12 @@ const wrappedRange = (from: Cell, to: Cell): IBufferRange => ({
   end: { x: to.x + to.width - 1, y: to.y },
 });
 
-const boxedRange = (cells: Cell[], y: number, from: Cell, to: Cell): IBufferRange => {
+const boxedRange = (cells: Cell[], y: number): IBufferRange | null => {
   const own = cells.filter((cell) => cell.y === y);
-  const head = own[0] ?? from;
-  const tail = own.at(-1) ?? to;
+  const head = own[0];
+  const tail = own.at(-1);
+
+  if (!head || !tail || head.x > tail.x) return null;
 
   return { start: { x: head.x, y }, end: { x: tail.x + tail.width - 1, y } };
 };
@@ -118,7 +120,9 @@ export const createLinkProvider = (
 
       if (!line || !from || !to || y < from.y || y > to.y) continue;
 
-      const range = boxed ? boxedRange(line.cells.slice(start, end), y, from, to) : wrappedRange(from, to);
+      const range = boxed ? boxedRange(line.cells.slice(start, end), y) : wrappedRange(from, to);
+
+      if (!range) continue;
 
       links.push({
         range,
