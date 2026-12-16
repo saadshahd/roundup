@@ -22,6 +22,7 @@ pub enum Point {
     StopJudge,
     Placement,
     StartScreen,
+    ScreenAsk,
 }
 
 impl Point {
@@ -30,6 +31,7 @@ impl Point {
             Self::StopJudge => "stopJudge",
             Self::Placement => "placement",
             Self::StartScreen => "startScreen",
+            Self::ScreenAsk => "screenAsk",
         }
     }
 }
@@ -43,6 +45,8 @@ pub struct Toggles {
     pub stop_judge_shadow: bool,
     pub placement_shadow: bool,
     pub start_screen_shadow: bool,
+    pub screen_ask: bool,
+    pub screen_ask_shadow: bool,
 }
 
 impl Toggles {
@@ -55,6 +59,7 @@ impl Toggles {
             Point::StopJudge => self.stop_judge,
             Point::Placement => self.placement,
             Point::StartScreen => self.start_screen,
+            Point::ScreenAsk => self.screen_ask,
         }
     }
 
@@ -63,6 +68,7 @@ impl Toggles {
             Point::StopJudge => self.stop_judge_shadow,
             Point::Placement => self.placement_shadow,
             Point::StartScreen => self.start_screen_shadow,
+            Point::ScreenAsk => self.screen_ask_shadow,
         }
     }
 }
@@ -78,6 +84,16 @@ pub trait Provider: Send + Sync {
         bound: Duration,
     ) -> Result<serde_json::Value, String>;
 
+    async fn decide(
+        &self,
+        _point: Point,
+        _state: String,
+        _questions: Vec<contracts::decide::Question>,
+        _bound: Duration,
+    ) -> Result<Vec<contracts::decide::Answer>, String> {
+        Err("typed decide is not implemented by this provider".into())
+    }
+
     fn toggles(&self) -> Option<Toggles> {
         None
     }
@@ -90,10 +106,57 @@ pub trait Provider: Send + Sync {
 #[derive(Clone, Default)]
 pub struct DecideSlot(Arc<std::sync::OnceLock<Arc<dyn Provider>>>);
 
+const SCREEN_ASK: &str = "Does the screen's last lines ask the user something the user must answer or decide before the work can go on?";
+
 impl DecideSlot {
     pub fn bind(&self, provider: Arc<dyn Provider>) {
         let _ = self.0.set(provider);
     }
+
+    pub(crate) fn screen_ask_wanted(&self) -> bool {
+        self.0
+            .get()
+            .and_then(|provider| provider.toggles())
+            .is_some_and(|toggles| toggles.on_or_shadow(Point::ScreenAsk))
+    }
+
+    pub(crate) async fn screen_ask(
+        &self,
+        program_kind: &str,
+        input: &[u8],
+        bound: Duration,
+    ) -> Result<bool, String> {
+        let provider = self.0.get().ok_or("no provider")?;
+        let toggles = provider.toggles().unwrap_or_default();
+        let answer = tokio::time::timeout(
+            bound,
+            provider.answer(Point::ScreenAsk, SCREEN_ASK, "", input, bound),
+        )
+        .await
+        .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())));
+        if !toggles.screen_ask {
+            if let Some(log) = provider.log() {
+                let text = answer.map_or_else(|e| format!("error: {e}"), |v| v.to_string());
+                append(&log, Point::ScreenAsk, program_kind, &text);
+            }
+            return Ok(false);
+        }
+        let answer = answer?;
+        let asks = answer.get("asks").and_then(serde_json::Value::as_bool);
+        let confidence = answer.get("confidence").and_then(serde_json::Value::as_f64);
+        match (asks, confidence) {
+            (Some(asks), Some(c)) if c >= 0.8 => Ok(asks),
+            (Some(_), Some(c)) if c <= 0.2 => Ok(false),
+            (Some(_), Some(c)) => Err(format!("confidence {c} is between 0.2 and 0.8")),
+            _ => Err("malformed answer".into()),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    On,
+    Shadow,
 }
 
 #[derive(Clone, Default)]
@@ -106,11 +169,50 @@ pub struct Decider {
 
 impl Decider {
     #[must_use]
-    pub(super) fn slotted(slot: DecideSlot) -> Self {
+    pub(crate) fn slotted(slot: DecideSlot) -> Self {
         Self {
             slot,
             ..Self::default()
         }
+    }
+
+    pub(crate) fn mode(&self, point: Point) -> Option<Mode> {
+        let provider = self
+            .provider
+            .clone()
+            .or_else(|| self.slot.0.get().cloned())?;
+        let toggles = provider.toggles().unwrap_or(self.toggles);
+        if toggles.on(point) {
+            Some(Mode::On)
+        } else if toggles.shadow(point) {
+            Some(Mode::Shadow)
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn log_path(&self) -> Option<PathBuf> {
+        let provider = self.provider.clone().or_else(|| self.slot.0.get().cloned());
+        provider
+            .and_then(|provider| provider.log())
+            .or_else(|| self.log.clone())
+    }
+
+    pub(crate) async fn decide_typed(
+        &self,
+        point: Point,
+        state: String,
+        questions: Vec<contracts::decide::Question>,
+        bound: Duration,
+    ) -> Result<Vec<contracts::decide::Answer>, String> {
+        let provider = self
+            .provider
+            .clone()
+            .or_else(|| self.slot.0.get().cloned())
+            .ok_or_else(|| "no decide provider".to_owned())?;
+        tokio::time::timeout(bound, provider.decide(point, state, questions, bound))
+            .await
+            .unwrap_or_else(|_| Err(format!("no answer in {} seconds", bound.as_secs())))
     }
 
     #[must_use]
@@ -124,6 +226,34 @@ impl Decider {
         self.toggles = toggles;
         self.log = Some(log);
         self
+    }
+
+    pub(super) fn routed(&self, point: Point) -> Option<(Arc<dyn Provider>, Mode)> {
+        let provider = self
+            .provider
+            .clone()
+            .or_else(|| self.slot.0.get().cloned())?;
+        let toggles = provider.toggles().unwrap_or(self.toggles);
+        let mode = if toggles.on(point) {
+            Mode::On
+        } else if toggles.shadow(point) {
+            Mode::Shadow
+        } else {
+            return None;
+        };
+        Some((provider, mode))
+    }
+
+    pub(super) fn record(
+        &self,
+        provider: &Arc<dyn Provider>,
+        point: Point,
+        rules: &str,
+        answer: &str,
+    ) {
+        if let Some(log) = provider.log().or_else(|| self.log.clone()) {
+            append(&log, point, rules, answer);
+        }
     }
 
     pub(super) async fn run<T: DeserializeOwned>(
@@ -192,7 +322,14 @@ fn confident(mut answer: serde_json::Value) -> Result<serde_json::Value, String>
     }
 }
 
+static LOG_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+pub(crate) fn log_shadow(path: &Path, point: Point, rules: &str, provider: &str) {
+    append(path, point, rules, provider);
+}
+
 fn append(path: &Path, point: Point, rules: &str, provider: &str) {
+    let _guard = LOG_LOCK.lock().unwrap_or_else(|err| err.into_inner());
     let now = time::OffsetDateTime::now_utc()
         .format(&time::format_description::well_known::Rfc3339)
         .unwrap_or_default();
@@ -283,7 +420,12 @@ mod tests {
     #[test]
     fn ed3_every_toggle_is_off_by_default() {
         let toggles: Toggles = serde_json::from_str("{}").unwrap();
-        for point in [Point::StopJudge, Point::Placement, Point::StartScreen] {
+        for point in [
+            Point::StopJudge,
+            Point::Placement,
+            Point::StartScreen,
+            Point::ScreenAsk,
+        ] {
             assert!(!toggles.on(point) && !toggles.shadow(point));
         }
     }
@@ -351,9 +493,11 @@ mod tests {
             Ok(match point {
                 Point::StopJudge => serde_json::json!({"question": "which?", "confidence": 0.9}),
                 Point::Placement => {
-                    serde_json::json!({"parts": [{"kind": "new", "title": "T", "text": "x", "project": "p"}], "confidence": 0.9})
+                    serde_json::json!({"answers": [{"id": "span0", "confidence": 0.1, "probabilities": []}]})
                 }
-                Point::StartScreen => serde_json::json!({"text": "next", "confidence": 0.9}),
+                Point::StartScreen | Point::ScreenAsk => {
+                    serde_json::json!({"text": "next", "confidence": 0.9})
+                }
             })
         }
     }

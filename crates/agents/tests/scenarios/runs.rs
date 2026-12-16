@@ -306,7 +306,12 @@ async fn x12_close_on_an_ownerless_terminal_is_refused_and_leaves_it() {
 #[tokio::test]
 async fn x12_removing_the_workstream_closes_its_terminals() {
     let f = Fixture::running("sleep 30");
-    let workstream = f.workstream("team", None).await;
+    let outer = f.workstream("outer", None).await;
+    rusqlite::Connection::open(f.dir.path().join("agents.db"))
+        .unwrap()
+        .execute("UPDATE nodes SET kind='group' WHERE id=?", [&outer])
+        .unwrap();
+    let workstream = f.workstream("team", Some(&outer)).await;
     let child = f.spawn(Some(&workstream), None).await.unwrap();
     let id = f.open(&workstream).await.unwrap();
     let mut events = f.bus.subscribe();
@@ -318,7 +323,10 @@ async fn x12_removing_the_workstream_closes_its_terminals() {
     assert!(f.listed(&id).await.is_none());
     assert_eq!(terminal_changes(&mut events), 1);
     let tree = f.tree().await;
-    assert!(tree.iter().any(|n| n.id == child.id && n.parent.is_none()));
+    assert!(
+        tree.iter()
+            .any(|n| n.id == child.id && n.parent.as_deref() == Some(outer.as_str()))
+    );
     assert!(
         f.listed(&child.terminal_id().unwrap())
             .await

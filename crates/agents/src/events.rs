@@ -23,6 +23,7 @@ impl Observation {
             Self::Delivered => "message delivery",
             Self::Silent => "silent",
             Self::Screen(_) => "screen",
+            Self::ScreenAsked { .. } | Self::Output => "screen asked",
             Self::Interrupted => "interrupt",
             Self::Commands(_) => "commands",
             Self::Order(_) => "order",
@@ -63,7 +64,6 @@ impl Drop for State {
 pub type InboxObserver = Arc<dyn Fn(&str, &[u32]) + Send + Sync>;
 
 type ReadCursor = (PathBuf, Arc<Mutex<u64>>);
-
 /// Told an Agent's id and its transcript path.
 pub(super) type GrownObserver = Arc<dyn Fn(&str, &Path) + Send + Sync>;
 
@@ -239,22 +239,6 @@ impl Shared {
                 crate::jobs::prompt_row_empty(&screen.lines)
                     && crate::claude_code::starting::pre_session_question(&screen.lines).is_none()
             })
-    }
-
-    fn start_screen(&self, id: &str) -> Option<Vec<String>> {
-        let terminal = match self.runs().slot(id) {
-            Some(Slot::Running(run))
-                if !run.ended()
-                    && run.view().status_source == crate::StatusSource::HooksUntilPrompt =>
-            {
-                run.terminal_id().to_owned()
-            }
-            _ => return None,
-        };
-        self.terminals
-            .read_screen(&terminal, None)
-            .ok()
-            .map(|screen| screen.lines)
     }
 
     /// PS9.2, AY7: Terminal `terminal`'s program status reaches the Agent running in it when its
@@ -699,7 +683,9 @@ impl Shared {
                     self.name_from_title(rail, run, id, actor)?;
                 }
             }
-            Effect::Judge(stop) => self.judge_stop(id, run.attempt(), &stop),
+            Effect::Judge(stop) => {
+                self.judge_stop(id, run.attempt(), &stop, agent_facts.tool_call.as_ref())
+            }
         }
         Ok(())
     }
@@ -872,9 +858,15 @@ pub(super) async fn watch(
     let polled = shared.table_read_of(&id);
     let mut screen_read = tokio::time::interval(START_SCREEN_READ);
     screen_read.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    let mut quiet_read = crate::screen_ask::interval();
+    let mut stretch = crate::screen_ask::Stretch::default();
     loop {
         let reading = shared.start_screen(&id).is_some();
         let observation = tokio::select! {
+            _ = quiet_read.tick(), if shared.decide.screen_ask_wanted() => {
+                shared.screen_ask_step(&id, &attempt, &mut stretch);
+                continue;
+            }
             _ = screen_read.tick(), if reading => match shared.start_screen(&id) {
                 Some(lines) => Observation::Screen(lines),
                 None => continue,

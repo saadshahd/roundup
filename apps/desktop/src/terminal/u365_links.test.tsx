@@ -6,6 +6,8 @@ import { RpcError } from "../app/seam";
 import type { OpenTarget } from "../app/seam";
 import { door, info, node } from "../testing/nodes";
 import { createLinkProvider } from "./linkProvider";
+import { trackHyperlinks } from "./hyperlinks";
+import type { Core } from "./hyperlinks";
 import { absolutePath, findTargets, openPrinted, suffixesLoaded } from "./links";
 import { mountPane } from "./paneHarness";
 import { createOpener } from "./open";
@@ -351,44 +353,183 @@ describe("u365d audit", () => {
   it("u365d_every_link_surface_routes_roundup_in_app", async () => {
     const { app, connected } = await mountPane([node("a")], [info("t-a")]);
     const routed: [string, string][] = [];
+    const linkReads = () => app.calls.filter(call => call.method === "link.read").map(call => call.params);
+
+    app.add(connected.project.path);
+    app.handlers["link.read"] = () => ({ kind: "agent", id: "a", node: node("a"), digest: null });
+
+    const stopWebLinks = routeWebLinks(document, app);
+
+    const stopNativeOpen = createRoot(dispose => {
+      watchNativeOpen({
+        solid: Solid, app,
+        projects: { active: () => connected.project.path, select: vi.fn(), open: vi.fn() }, connectionOf: () => connected,
+        item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(),
+      });
+
+      return dispose;
+    });
 
     const surfaces = [
       ["terminal", async () => {
         await createOpener(connected, createFailures(), (to, surface) => routed.push([to, surface]))("t-a", { kind: "url", url });
+        expect(routed).toEqual([[url, connected.project.path]]);
       }],
-      ["ask rows, overview, inbox and asks drawer (TargetText)", () => {
-        app.add(connected.project.path);
-        app.handlers["link.read"] = () => ({ kind: "agent", id: "a", node: node("a"), digest: null });
-        createRoot(() => watchNativeOpen({
-          solid: Solid, app,
-          // SAFETY: a link to an Agent reads only `projects.select`.
-          projects: { select: vi.fn() } as never, connectionOf: () => connected,
-          item: () => document.createElement("div"), walk: () => document.createElement("div"), fail: vi.fn(), openShelf: vi.fn(),
-        }));
+      ["ask rows, overview, inbox and asks drawer (TargetText)", async () => {
         render(() => <ConnectedProjectContext value={connected}><TargetText text={`see ${url}`} base="/" objectLinks /></ConnectedProjectContext>);
         const link = screen.getByRole("link", { name: url });
 
         expect(link.getAttribute("data-native-link")).toBe(connected.project.path);
         fireEvent.click(link);
+        await vi.waitFor(() => expect(linkReads()).toEqual([{ url }]));
       }],
-      ["pad, board, toasts and the waiting card (a plain anchor)", () => {
-        const stop = routeWebLinks(document, app);
+      ["pad, board, toasts and the waiting card (a plain anchor)", async () => {
         const anchor = document.body.appendChild(document.createElement("a"));
 
         anchor.href = url;
-        expect(fireEvent.click(anchor)).toBe(false);
-        stop();
-        anchor.remove();
+
+        try {
+          expect(fireEvent.click(anchor)).toBe(false);
+          await vi.waitFor(() => expect(linkReads()).toEqual([{ url }, { url }]));
+        } finally {
+          anchor.remove();
+        }
       }],
     ] as const;
 
-    for (const [surface, show] of surfaces) {
-      await show();
-      expect(app.openedTargets, surface).toEqual([]);
-      expect(app.attemptedTargets, surface).toEqual([]);
+    try {
+      for (const [surface, show] of surfaces) {
+        await show();
+        expect(app.openedTargets, surface).toEqual([]);
+        expect(app.attemptedTargets, surface).toEqual([]);
+      }
+    } finally {
+      stopNativeOpen();
+      stopWebLinks();
+    }
+  });
+});
+
+describe("u365e headless live cells", () => {
+  const OPEN = "\x1b]8;;https://example.com/a\x1b\\";
+  const CLOSE = "\x1b]8;;\x1b\\";
+
+  const drive = async (cols: number, data: string) => {
+    const terminal = new Terminal({ cols, rows: 6, allowProposedApi: true });
+
+    await new Promise<void>(done => terminal.write(data, done));
+
+    // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`.
+    return { terminal, hyperlinks: trackHyperlinks(terminal as Terminal & { _core: Core }, () => {}) };
+  };
+
+  const hits = (run: Awaited<ReturnType<typeof drive>>, row: number) =>
+    Array.from({ length: run.terminal.cols }, (_, x) => run.hyperlinks.at({ x, row })).map(link => link ?? undefined);
+
+  it("u365e_headless_vacated_cells_match_nothing", async () => {
+    const live = await drive(30, `${OPEN}two words${CLOSE}`);
+
+    expect(hits(live, 0).filter(Boolean).length).toBe(9);
+    expect(live.hyperlinks.at({ x: 3, row: 0 })?.range).toEqual({ start: { x: 1, y: 1 }, end: { x: 9, y: 1 } });
+
+    for (const after of ["\x1b[2J", "\x1b[H\x1b[K", "\x1b[Hxxxxxxxxxxxxxxxxxxx", "\x1bc"]) {
+      const run = await drive(30, `${OPEN}two words${CLOSE}${after}`);
+      expect(hits(run, 0).filter(link => link !== undefined)).toEqual([]);
     }
 
-    expect(routed).toEqual([[url, connected.project.path]]);
-    await vi.waitFor(() => expect(app.calls.filter(call => call.method === "link.read").map(call => call.params)).toEqual([{ url }]));
+    const jumped = await drive(30, `${OPEN}\x1b[3;10Hhere${CLOSE}`);
+
+    expect(hits(jumped, 0).filter(link => link !== undefined)).toEqual([]);
+    expect(hits(jumped, 1).filter(link => link !== undefined)).toEqual([]);
+    expect(jumped.hyperlinks.at({ x: 9, row: 2 })?.range).toEqual({ start: { x: 10, y: 3 }, end: { x: 13, y: 3 } });
+  });
+
+  it("u365e_a_disallowed_scheme_stays_plain", async () => {
+    for (const uri of ["file:///etc/passwd", "javascript:alert(1)"]) {
+      const refused = await drive(30, `\x1b]8;;${uri}\x1b\\https://a.io/x\x1b]8;;\x1b\\`);
+
+      expect(refused.hyperlinks.at({ x: 2, row: 0 }), uri).toBeNull();
+    }
+  });
+
+  it("u365g_a_wrapped_underline_stops_at_the_last_cell", async () => {
+    const run = await drive(10, `${OPEN}abcdefghijklmno${CLOSE}`);
+
+    expect(run.hyperlinks.at({ x: 2, row: 1 })?.range).toEqual({ start: { x: 1, y: 1 }, end: { x: 5, y: 2 } });
+  });
+});
+
+describe("u365g live ranges", () => {
+  it("u365g_numeric_slash_tokens_stay_text", () => {
+    for (const text of ["1/2", "3/10", "2026/12/15", "1/2:3"]) expect(printed(text), text).toEqual([]);
+
+    for (const text of ["/1/2", "1/2/", "src/a.ts", "legislation.gov.uk"]) expect(printed(text), text).toEqual([text]);
+  });
+
+  it("u365g_boxed_and_table_ranges_stay_on_their_row", async () => {
+    opened = [];
+    const terminal = await written(30, "│ a/b.ts │ c │");
+    const found = await links(terminal, 1);
+
+    expect(found.map(link => [link.range.start.x, link.range.end.x])).toEqual([[3, 8]]);
+  });
+});
+
+describe("u365h link provider guard", () => {
+  it("u365h_the_link_providers_hold_on_every_screen_history", async () => {
+    const OPEN = "\x1b]8;;https://example.com/a\x1b\\";
+    const CLOSE = "\x1b]8;;\x1b\\";
+
+    const histories = [
+      `${OPEN}two words${CLOSE}\x1b[2J`,
+      `${OPEN}two words${CLOSE}\x1b[H\x1b[K`,
+      `${OPEN}two words${CLOSE}\x1b[Hxxxxxxxxxxxxxxxxxxx`,
+      `${OPEN}two words${CLOSE}\x1b[?1049h\x1b[2J\x1b[?1049l`,
+      `${OPEN}two words${CLOSE}\x1bc`,
+      `${OPEN}\x1b[3;10Hhere${CLOSE}`,
+      `${OPEN}abcdefghijklmno${CLOSE}`,
+      `${OPEN}unclosed\r\n\r\nplain`,
+      "\x1b]8;;file:///x\x1b\\file\x1b]8;;\x1b\\ │ a │ b │ 1/2",
+    ];
+
+    const started = performance.now();
+
+    for (const [index, history] of histories.entries()) {
+      const term = new Terminal({ cols: 10, rows: 6, allowProposedApi: true });
+
+      await new Promise<void>(done => term.write(history, done));
+
+      // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`.
+      const hyperlinks = trackHyperlinks(term as Terminal & { _core: Core }, () => {});
+
+      for (let row = 0; row < term.rows; row++) {
+        for (let x = 0; x < term.cols; x++) {
+          const link = hyperlinks.at({ x, row });
+
+          if (!link) continue;
+          const { start, end } = link.range;
+
+          expect(start.x).toBeGreaterThanOrEqual(1);
+          expect(end.x).toBeLessThanOrEqual(term.cols);
+          expect(term.buffer.active.getLine(start.y - 1)?.getCell(start.x - 1)?.getChars().trim()).not.toBe("");
+          expect(term.buffer.active.getLine(end.y - 1)?.getCell(end.x - 1)?.getChars().trim()).not.toBe("");
+        }
+      }
+
+      const vacated = [0, 1, 2, 4].includes(index) ? Array.from({ length: term.cols }, (_, x) => hyperlinks.at({ x, row: 0 })) : [];
+
+      expect(vacated.filter(Boolean), `history ${index}`).toEqual([]);
+    }
+
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
+  it("u365h_no_shadow_cache_or_second_link_owner", () => {
+    const sources = import.meta.glob<string>("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
+
+    for (const [file, source] of Object.entries(sources)) {
+      if (/\.test\.|_test|harness/.test(file)) continue;
+      expect(source, file).not.toMatch(/registerOscHandler\(8|options\.linkHandler\s*=/);
+    }
   });
 });

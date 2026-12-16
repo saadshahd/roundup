@@ -3,11 +3,14 @@
 //! it the text of a turn it saw end.
 
 use async_trait::async_trait;
+use contracts::decide::{Answer, Question};
 use contracts::{Actor, Kind};
 use rpc::code;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::claude_code::decide::{Mode, log_shadow};
+use crate::claude_code::{Decider, Point};
 use crate::{Observation, Shared};
 
 /// A7180b: how long the model has to answer; a late or failed answer leaves the Agent idle. The
@@ -73,27 +76,298 @@ pub trait StopModel: Send + Sync {
     async fn question(&self, text: &str) -> Result<Option<String>, String>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct UnclearStop {
+    pub(crate) turn: String,
+    pub(crate) started: i64,
+    pub(crate) text: String,
+    pub(crate) event: String,
+    pub(crate) background_work: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StopFacts {
+    hook_event: String,
+    tool: Option<String>,
+    background_work: bool,
+}
+
+struct DecideRequest {
+    state: String,
+    questions: Vec<Question>,
+    sentences: Vec<String>,
+}
+
+const ASKS_ID: &str = "asks";
+const CHOICE_ID: &str = "question";
+
+fn build_decide_request(text: &str, facts: &StopFacts) -> DecideRequest {
+    let sentences = question_sentences(text);
+    let mut questions = vec![Question::YesNo {
+        id: ASKS_ID.into(),
+        ask: "Does the last message ask the user something?".into(),
+    }];
+    if !sentences.is_empty() {
+        let options = sentences
+            .iter()
+            .enumerate()
+            .map(|(index, item)| format!("{}. {item}", index + 1))
+            .collect();
+        questions.push(Question::Choice {
+            id: CHOICE_ID.into(),
+            ask: "Which question sentence asks the user?".into(),
+            options,
+        });
+    }
+    let state = serde_json::to_string(facts).unwrap_or_else(|_| "{}".into());
+    DecideRequest {
+        state,
+        questions,
+        sentences,
+    }
+}
+
+fn question_sentences(text: &str) -> Vec<String> {
+    let tail = without_inline_code(&closing(model_input(text)));
+    let mut found = Vec::new();
+    let mut start = 0;
+    let bytes = tail.as_bytes();
+    for (at, ch) in tail.char_indices() {
+        let next = at + ch.len_utf8();
+        let boundary = if ch == '\n' {
+            true
+        } else if matches!(ch, '.' | '!' | '?') {
+            let rest = tail.get(next..).unwrap_or("");
+            let after_close = rest.trim_start_matches(['"', '\'', ')', ']', '*', '_', '>']);
+            after_close.is_empty() || after_close.starts_with(char::is_whitespace)
+        } else {
+            false
+        };
+        if boundary {
+            let end = if ch == '\n' {
+                at
+            } else {
+                let mut end = next;
+                while let Some(&b) = bytes.get(end) {
+                    if matches!(b, b'"' | b'\'' | b')' | b']' | b'*' | b'_' | b'>') {
+                        end += 1;
+                    } else {
+                        break;
+                    }
+                }
+                end
+            };
+            if let Some(candidate) = clean_question_sentence(tail.get(start..end).unwrap_or("")) {
+                found.push(candidate);
+            }
+            start = end;
+        }
+    }
+    if start < tail.len()
+        && let Some(candidate) = clean_question_sentence(tail.get(start..).unwrap_or(""))
+    {
+        found.push(candidate);
+    }
+    found
+}
+
+fn clean_question_sentence(raw: &str) -> Option<String> {
+    let trimmed = strip_list_prefix(raw.trim())
+        .trim_matches(|mark: char| mark.is_whitespace() || "-*#>_\"'".contains(mark))
+        .trim_end_matches(['"', '\'', ')', ']', '*', '_', '>'])
+        .trim();
+    if !trimmed.ends_with('?') {
+        return None;
+    }
+    if trimmed
+        .split_whitespace()
+        .last()
+        .is_some_and(|word| word.starts_with("http://") || word.starts_with("https://"))
+    {
+        return None;
+    }
+    let normalized = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
+    readable(&normalized).map(|_| normalized)
+}
+
+fn strip_list_prefix(line: &str) -> &str {
+    let line = line.trim_start();
+    if let Some(rest) = line.strip_prefix(['-', '*', '•']) {
+        return rest.trim_start();
+    }
+    let digits = line.chars().take_while(char::is_ascii_digit).count();
+    if digits > 0
+        && let Some(rest) = line.get(digits..)
+        && let Some(after) = rest.strip_prefix(['.', ')'])
+    {
+        return after.trim_start();
+    }
+    line
+}
+
+fn resolve_decide_answer(
+    answers: &[Answer],
+    sentences: &[String],
+    text: &str,
+) -> Result<Option<String>, String> {
+    let mut yes_no = None;
+    for answer in answers {
+        if answer.id() == ASKS_ID {
+            if yes_no.is_some() {
+                return Err("duplicate yes/no answer".into());
+            }
+            match answer {
+                Answer::YesNo {
+                    yes, confidence, ..
+                } => yes_no = Some((*yes, *confidence)),
+                _ => return Err("malformed yes/no answer".into()),
+            }
+        }
+    }
+    let Some((yes, confidence)) = yes_no else {
+        return Err("missing yes/no answer".into());
+    };
+    if !yes.is_finite()
+        || !(0.0..=1.0).contains(&yes)
+        || !confidence.is_finite()
+        || !(0.0..=1.0).contains(&confidence)
+    {
+        return Err("invalid yes/no confidence".into());
+    }
+    if confidence > 0.2 && confidence < 0.8 {
+        return Err(format!("confidence {confidence} is between 0.2 and 0.8"));
+    }
+    if (confidence >= 0.8) != (yes >= 0.5) {
+        return Err(format!("yes {yes} and confidence {confidence} disagree"));
+    }
+    if confidence <= 0.2 {
+        return Ok(None);
+    }
+    let Some(first) = sentences.first() else {
+        let tail = without_inline_code(&closing(model_input(text)));
+        return Ok(readable(&sentence(&tail)));
+    };
+    let mut choice_answer = None;
+    for answer in answers {
+        if answer.id() == CHOICE_ID {
+            if choice_answer.is_some() {
+                return Err("duplicate choice answer".into());
+            }
+            match answer {
+                Answer::Choice {
+                    probabilities,
+                    confidence,
+                    ..
+                } => {
+                    if !confidence.is_finite() || !(0.0..=1.0).contains(confidence) {
+                        return Err("invalid choice confidence".into());
+                    }
+                    choice_answer = Some(probabilities);
+                }
+                _ => return Err("malformed choice answer".into()),
+            }
+        }
+    }
+    let picked = choice_answer
+        .and_then(|probabilities| pick_choice_sentence(probabilities, sentences))
+        .unwrap_or_else(|| first.clone());
+    Ok(Some(picked))
+}
+
+fn pick_choice_sentence(
+    probabilities: &std::collections::BTreeMap<String, f64>,
+    sentences: &[String],
+) -> Option<String> {
+    let mut best: Option<(&str, f64)> = None;
+    for (key, &prob) in probabilities {
+        if !prob.is_finite() || prob <= 0.0 || prob > 1.0 {
+            continue;
+        }
+        if best.is_none_or(|(_, current)| prob > current) {
+            best = Some((key.as_str(), prob));
+        }
+    }
+    let (winner, _) = best?;
+    for (index, item) in sentences.iter().enumerate() {
+        let numbered = format!("{}. {item}", index + 1);
+        if winner == numbered {
+            return Some(item.clone());
+        }
+    }
+    let index = winner.parse::<usize>().ok()?.checked_sub(1)?;
+    sentences.get(index).cloned()
+}
+
 impl Shared {
     /// A7180b: read a Stop the rules could not, off every lock and within `MODEL_BOUND`. The
     /// Agent shows `idle` meanwhile. An answer that asks comes back as `Observation::Judged`; no
     /// answer, a late one or a failed call leaves it `idle`, and the log says why.
-    pub(super) fn judge_stop(&self, id: &str, attempt: &str, stop: &Arc<(String, i64, String)>) {
+    pub(super) fn judge_stop(
+        &self,
+        id: &str,
+        attempt: &str,
+        stop: &Arc<UnclearStop>,
+        tool_call: Option<&crate::claude_code::toolcall::Tracked>,
+    ) {
         let Some(shared) = self.me.upgrade() else {
             return;
         };
+        let tool = tool_call
+            .filter(|tracked| tracked.call.state == contracts::agent::ToolCallState::Running)
+            .map(|tracked| tracked.call.tool.clone());
         let (id, attempt, stop) = (id.to_owned(), attempt.to_owned(), Arc::clone(stop));
         tokio::spawn(async move {
-            let (turn, started, text) = (&stop.0, stop.1, &stop.2);
-            let call = || async {
-                tokio::time::timeout(MODEL_BOUND, shared.events.stop_model.question(text))
-                    .await
-                    .unwrap_or_else(|_| {
-                        Err(format!("no answer in {} seconds", MODEL_BOUND.as_secs()))
-                    })
-            };
-            let answer = match call().await {
-                Err(_) => call().await,
-                answer => answer,
+            let decider = Decider::slotted(shared.decide.clone());
+            let answer = match decider.mode(Point::StopJudge) {
+                Some(mode) => {
+                    let facts = StopFacts {
+                        hook_event: stop.event.clone(),
+                        tool,
+                        background_work: stop.background_work,
+                    };
+                    let request = build_decide_request(&stop.text, &facts);
+                    let reply = decider
+                        .decide_typed(
+                            Point::StopJudge,
+                            request.state,
+                            request.questions,
+                            MODEL_BOUND,
+                        )
+                        .await;
+                    match mode {
+                        Mode::Shadow => {
+                            let log = decider
+                                .log_path()
+                                .unwrap_or_else(|| shared.rail_view.data_dir.join("decide.log"));
+                            let provider_text = reply.map_or_else(
+                                |err| format!("error: {err}"),
+                                |answers| serde_json::to_string(&answers).unwrap_or_default(),
+                            );
+                            log_shadow(&log, Point::StopJudge, "idle", &provider_text);
+                            return;
+                        }
+                        Mode::On => reply.and_then(|answers| {
+                            resolve_decide_answer(&answers, &request.sentences, &stop.text)
+                        }),
+                    }
+                }
+                None => {
+                    let call = || async {
+                        tokio::time::timeout(
+                            MODEL_BOUND,
+                            shared.events.stop_model.question(&stop.text),
+                        )
+                        .await
+                        .unwrap_or_else(|_| {
+                            Err(format!("no answer in {} seconds", MODEL_BOUND.as_secs()))
+                        })
+                    };
+                    match call().await {
+                        Err(_) => call().await,
+                        answer => answer,
+                    }
+                }
             };
             let question = match answer {
                 Ok(Some(question)) => match readable(&question) {
@@ -104,8 +378,8 @@ impl Shared {
                 Err(err) => return shared.log_stop_failure(&id, &err),
             };
             let judged = Observation::Judged {
-                turn: turn.clone(),
-                started,
+                turn: stop.turn.clone(),
+                started: stop.started,
                 question,
             };
             if let Err(err) = shared.observe(Actor::daemon(), &id, &attempt, judged)

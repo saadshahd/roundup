@@ -258,6 +258,13 @@ fn generate() -> Project {
     db.execute_batch("COMMIT").unwrap();
     db.pragma_update(None, "wal_checkpoint", "TRUNCATE")
         .unwrap();
+    assert!(
+        std::process::Command::new("sync")
+            .status()
+            .unwrap()
+            .success(),
+        "sync flushes the fixture"
+    );
     fixture
 }
 

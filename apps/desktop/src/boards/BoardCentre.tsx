@@ -1,5 +1,5 @@
 import { bindSurface } from "../state/surfaceStack";
-import { createEffect, createMemo, For, onCleanup, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
@@ -115,16 +115,16 @@ const BoardBody = (props: { entry: BoardOpen }) => {
 export const BoardCentre = () => {
   const connected = useConnectedProject();
   const shown = () => boardOpen();
-  let host: HTMLElement | undefined;
+  const [host, setHost] = createSignal<HTMLElement>();
 
   registerPull();
-  bindSurface({ id: "board", element: () => host, open: () => shown() !== null });
+  bindSurface({ id: "board", element: host, open: () => shown() !== null });
 
   createEffect(() => [boardOpen(), connected.project.path] as const, ([entry, path]) => {
     if (entry !== null && entry.projectPath !== path) closeBoard();
   });
 
-  createEffect(() => [host, shown() !== null] as const, ([frame, open], previous) => {
+  createEffect(() => [host(), shown() !== null] as const, ([frame, open], previous) => {
     if (previous !== undefined) return undefined;
 
     if (open) frame?.closest<HTMLElement>(".window")?.setAttribute("data-main-area", "true");
@@ -141,9 +141,7 @@ export const BoardCentre = () => {
   return (
     <section
       class="board-centre"
-      ref={element => {
-        host = element;
-      }}
+      ref={setHost}
       tabindex={-1}
       aria-label={copy.board}
       data-open={String(shown() !== null)}

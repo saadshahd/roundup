@@ -5,6 +5,7 @@
 /* With no count the live line stays in the page for a screen reader but holds no blank line. */
 .inbox-count[data-empty="true"] { position: absolute; inline-size: var(--hairline-width); block-size: var(--hairline-width); overflow: hidden; clip-path: inset(50%); }
 .inbox-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.inbox-group-head { margin: 0; padding-inline: var(--space-2); font-size: var(--text-small); color: var(--grey); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-item { display: block; }
 .inbox-item[data-arrived] { animation: inbox-arrive var(--duration-todo) var(--easing-out); }
 .inbox-head { display: flex; align-items: center; gap: var(--space-2); }
@@ -26,7 +27,10 @@
 .inbox-body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) 0 var(--space-2) var(--space-5); }
 .inbox-step { margin: 0; }
 .inbox-comment { width: 100%; }
-.inbox-row-line { min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-row-line { min-width: 0; color: var(--grey); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-row[data-rolled] { align-items: flex-start; flex-wrap: wrap; padding-block: var(--space-1); }
+.inbox-row[data-rolled] .inbox-row-name { flex: 1 1 0; min-width: 0; max-width: none; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.inbox-row[data-rolled] .inbox-row-line { flex: 0 0 100%; box-sizing: border-box; padding-inline-start: calc(var(--space-3) + var(--space-2)); font-family: var(--font-ui); overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 @keyframes inbox-arrive { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
  .inbox-item[data-arrived] { animation-name: none; animation-duration: var(--duration-instant); }
@@ -42,7 +46,18 @@
 .inbox-head:focus-within .inbox-actions,
 .inbox-item:has([data-selected="true"]) .inbox-actions,
 .inbox-item:has([aria-expanded="true"]) .inbox-actions { opacity: 1; }
-.ask-queue { display: grid; grid-template-columns: auto minmax(8rem, 1fr) minmax(0, max-content) minmax(0, max-content) auto; column-gap: var(--space-2); min-width: 24rem; max-width: 36rem; }
+.ask-queue {
+  display: grid;
+  grid-template-columns: auto minmax(8rem, 1fr) minmax(0, max-content) minmax(0, max-content) auto;
+  grid-auto-rows: max-content;
+  align-content: start;
+  column-gap: var(--space-2);
+  min-width: 24rem;
+  max-width: 36rem;
+  max-height: min(var(--available-height, 100vh), calc(var(--space-5) * 8));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .ask-queue .ask-queue-row { grid-column: 1 / -1; grid-template-columns: subgrid; }
 .ask-queue-ask { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .ask-queue-meta { display: contents; }
