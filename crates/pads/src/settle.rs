@@ -94,13 +94,13 @@ impl Pads {
         Ok(settled)
     }
 
-    pub fn last_settle(&self, workstream: &str) -> Result<Settled, Error> {
+    pub fn last_settle(&self, workstream: &str, since: i64) -> Result<Settled, Error> {
         let store = self.store()?;
         let row = store
             .db
             .query_row(
-                "SELECT kept, pads FROM pad_settle_clears WHERE workstream=?1",
-                [workstream],
+                "SELECT kept, pads FROM pad_settle_clears WHERE workstream=?1 AND at>=?2",
+                params![workstream, since],
                 |r| Ok((r.get::<_, u32>(0)?, r.get::<_, String>(1)?)),
             )
             .optional()

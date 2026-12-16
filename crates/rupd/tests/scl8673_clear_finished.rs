@@ -806,3 +806,32 @@ async fn pa17_a_failed_first_send_keeps_the_cleared_pads_for_the_next_note() {
     );
     run.finish().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn pa18_a_failed_send_after_a_clear_of_nothing_lists_no_earlier_pads() {
+    let run = Run::start_with(Some("daemon_note")).await;
+    rusqlite::Connection::open(run.dir.path().join("data").join("project.db"))
+        .unwrap()
+        .execute(
+            "INSERT INTO pad_settle_clears(workstream, at, kept, pads) VALUES(?1, 1, 0, ?2)",
+            rusqlite::params![
+                run.door,
+                r#"[{"name":"old","operation":"settled-old-1-0","restored":false}]"#
+            ],
+        )
+        .unwrap();
+    run.agent("one").await;
+    run.call("todo.create", json!({"title": "pass"})).await;
+    run.call("todo.create", json!({"title": "again"})).await;
+    tokio::time::timeout(BOUND, async {
+        while run.notes("[settled]").await == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("no [settled] note after the failed send");
+    let body = run.settled_body(0).await;
+    assert!(!body.contains("Cleared"), "{body}");
+    assert!(!body.contains("old"), "{body}");
+    run.finish().await;
+}

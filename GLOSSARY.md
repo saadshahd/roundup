@@ -181,6 +181,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Scrim | same | — |
 | Resize edge | same | — |
 | Inbox | same | — |
+| Snooze (`agent.snooze`, `agent.unsnooze`, `Agent.snoozed_until`: the time until which a `needs-you` ask is left out of the counts) | Snooze | — |
 | Drawer | same | — |
 | Switcher | same | — |
 | Search (`search.find`, `FindParams`, `Found`, `SearchHit`, `SearchKind`, `opens`) | Text matches | — |
