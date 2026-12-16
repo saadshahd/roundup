@@ -188,6 +188,7 @@ impl Agents {
             parked.engine().as_deref(),
             pair.model.as_deref(),
             pair.effort.as_deref(),
+            None,
         )?;
         if live {
             let bound = match parked.kind() {

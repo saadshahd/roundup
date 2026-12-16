@@ -83,6 +83,10 @@ impl RailNode {
         self.door()?.engine.clone()
     }
 
+    pub fn route_reason(&self) -> Option<String> {
+        self.door()?.route_reason.clone()
+    }
+
     pub fn channel(&self) -> Option<Channel> {
         self.door()?.channel
     }
@@ -324,6 +328,12 @@ pub struct DoorFacts {
         description = "A36: the Effort the Agent runs on; `None` passes none. `None` for a Terminal."
     )]
     pub effort: Option<String>,
+    #[schemars(
+        description = "AR1: the one line saying why an `auto` start chose this Engine, Model and Effort; absent for a start that named its own and for a Terminal."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub route_reason: Option<String>,
     #[schemars(
         description = "U3802: the Engine the Agent or Door runs on; `None` keeps the current Adapter. `None`\nfor a Terminal."
     )]

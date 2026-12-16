@@ -368,9 +368,9 @@ pub fn with_defaults(mut pair: Resolved, role: Role, child: bool, scout: bool) -
 /// own param, never an Engine roundup materialized.
 pub fn check_engine(engine: Option<&str>) -> Result<(), RpcError> {
     match engine {
-        Some(id) if !list().engines.iter().any(|offer| offer.id == id) => Err(invalid(format!(
-            "engine {id:?} is not one the Daemon lists"
-        ))),
+        Some(id) if id != AUTO && !list().engines.iter().any(|offer| offer.id == id) => Err(
+            invalid(format!("engine {id:?} is not one the Daemon lists")),
+        ),
         _ => Ok(()),
     }
 }

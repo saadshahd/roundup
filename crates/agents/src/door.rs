@@ -368,6 +368,7 @@ impl Agents {
                     named_engine.as_deref().or(Some(parked_engine)),
                     pair.model.as_deref().or(parked.model().as_deref()),
                     pair.effort.as_deref().or(parked.effort().as_deref()),
+                    pair.route_reason.as_deref(),
                 )?;
             }
             return self
@@ -411,6 +412,7 @@ impl Agents {
                 Some(pair.engine.as_str()),
                 pair.model.as_deref(),
                 pair.effort.as_deref(),
+                pair.route_reason.as_deref(),
             )?;
             let attempt = rail.allocate_attempt(crate::rail::agent_id(id)?)?;
             self.shared.events.observed.notify_waiters();
