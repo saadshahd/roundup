@@ -67,6 +67,8 @@ jobs:
           CODEX_RUNS: ${{ vars.CODEX_RUNS }}
           CLAUDE_RUNS: ${{ vars.CLAUDE_RUNS }}
           CLAUDE_API: ${{ vars.CLAUDE_API }}
+          OPENCODE_RUNS: ${{ vars.OPENCODE_RUNS }}
+          OPENCODE_MODEL: ${{ vars.OPENCODE_MODEL }}
         run: |
           rows=$(python3 loop/builder.py pick 2>"$RUNNER_TEMP/pick.err") || { cat "$RUNNER_TEMP/pick.err" >&2; exit 1; }
           # L96: a stuck invalid order shows on the run.

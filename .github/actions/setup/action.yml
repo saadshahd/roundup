@@ -351,3 +351,9 @@ runs:
         done
         command -v "$HOME/.local/bin/claude" >/dev/null || npm install -g @anthropic-ai/claude-code@2.1.296
         echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+        # The opencode CLI, the third engine (OPENCODE_MODEL); its installer verifies each release archive.
+        for wait in 10 30 60; do
+          curl -fsSL https://opencode.ai/install | bash && break
+          sleep "$wait"
+        done
+        echo "$HOME/.opencode/bin" >>"$GITHUB_PATH"
