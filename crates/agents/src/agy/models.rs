@@ -98,3 +98,11 @@ pub(super) fn launch_model(model: &str, effort: Option<&str>) -> String {
     };
     format!("{family}-{level}")
 }
+
+pub(crate) fn quota_headroom() -> crate::auto_route::QuotaHeadroom {
+    crate::auto_route::QuotaHeadroom {
+        remaining_pct: 100.0,
+        resets_at: i64::MAX,
+        cost_weight: 3.0,
+    }
+}

@@ -41,6 +41,7 @@ mod agent;
 pub mod ask_holder;
 mod asks;
 mod auto;
+mod auto_route;
 mod ci_agent;
 pub mod claude_code;
 mod continue_ci;
@@ -52,7 +53,10 @@ mod convert;
 pub mod file_stream;
 pub mod guard;
 mod hooks;
-pub use agy::decision as agy_decision;
+pub use agy::{
+    Authority as AgyAuthority, Rules as AgyRules, Settlement as AgySettlement,
+    decision as agy_decision, deny as agy_deny,
+};
 pub use hooks::cut_payload;
 mod id;
 mod launch_files;

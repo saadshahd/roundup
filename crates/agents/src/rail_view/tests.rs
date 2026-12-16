@@ -112,6 +112,7 @@ fn refused_first_prompt(shared: &crate::Shared) -> (String, String) {
             engine: None,
             model: None,
             effort: None,
+            route_reason: None,
             mode_prompt: None,
             pin: None,
             machine: None,

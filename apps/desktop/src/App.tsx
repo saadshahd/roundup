@@ -42,16 +42,15 @@ import { DrawerHost } from "./drawer/DrawerHost";
 import { PadCentre } from "./pads/PadCentre";
 import { BoardCentre } from "./boards/BoardCentre";
 import { InboxKey } from "./inbox/Inbox";
-import { AskQueue } from "./inbox/AskQueue";
-import { askProjects } from "./inbox/waitingAsks";
 import { WindowBar } from "./header/WindowBar";
+import { NextSlot } from "./header/NextSlot";
 import { Strip } from "./header/Strip";
 import type { StripTab } from "./header/tab";
 import { dismissable } from "./ink/recovery";
 import { FloatingLine } from "./ink/FloatingLine";
 import { exitText } from "./ink/exitText";
-import { AttentionKey } from "./rail/AttentionKey";
-import { attentionCounts, attentionHolders, attentionOrder } from "./rail/attention";
+import { attentionCounts, attentionHolders, queueEntries } from "./rail/attention";
+import { createNextAction } from "./rail/nextAction";
 import { causesOf } from "./header/tab";
 import { nameOf, revealTerminal } from "./bubbles/places";
 import { createDockBadge } from "./rail/DockBadge";
@@ -127,7 +126,7 @@ const stripTabOf = (tab: OpenTab, rail: ConnectedProject["rail"] | undefined, ba
     name: tab.project.name,
     base,
     exitText: tab.exit ? daemonExitText(tab.exit) : null,
-    causes: causesOf(tab.exit ? tab.notRunning ? "notRunning" : "exited" : null, attentionOrder(nodes, terminals, rail?.dismissed), nameOf),
+    causes: causesOf(tab.exit ? tab.notRunning ? "notRunning" : "exited" : null, queueEntries([{ path: tab.project.path, name: tab.project.name, nodes, terminals, dismissed: rail?.dismissed }]), nameOf),
     busy,
     ...attentionCounts(attentionHolders(nodes, terminals, rail?.dismissed)),
     live: nodes.filter(node => node.kind === "agent" && rail?.exitOf(node) === null).length,
@@ -295,14 +294,13 @@ export const App = (props: {
     return app.onNativeOpen?.(routeNativeOpen, cause => failNative(cause));
   });
 
+  const next = createNextAction({ app: untrack(() => props.app), projects, connectionOf, leaveSettings: () => settingsView.close(false) });
+
   untrack(() => watchMenuBar({
     solid: { createEffect, createMemo, createSignal, onCleanup }, app: props.app, tabs: projects.tabs,
     connection: connectionOf, open: () => setFocus("menu"),
     select: (path, agent) => {
-      settingsView.close(false);
-      connectionOf(path)!.settingsView.close(false);
-      railOf(path)!.select(agent);
-      projects.select(path);
+      next.arrive(path, agent);
       setFocus(document.hasFocus() ? "focused" : "blurred");
     },
     fail: setMenuBarFailure, hide,
@@ -428,13 +426,11 @@ export const App = (props: {
     const rail = railOf(path);
     const first = stripTabs().find(tab => tab.path === path)?.causes[0];
 
-    if (first?.kind === "agent") rail?.select(first.id);
-    projects.select(path);
+    if (first?.kind === "agent") next.arrive(path, first.id);
+    else projects.select(path);
 
     if (rail && first?.kind === "terminal") revealCause(rail, path, first.id);
   };
-
-
 
   // U5232e: a click on a State alert opens that Agent in its Project, as a click on its Rail row does.
   onCleanup(untrack(() => props.app.onStateAlertClicked(agent => {
@@ -494,6 +490,7 @@ export const App = (props: {
             onFailure={setWindowFailure}
             project={renamingProjects().get(projects.active() ?? "")?.name ?? activeTab()?.project.name}
             rail={railOf(projects.active() ?? "")}
+            next={<NextSlot queue={next.queue()} entries={next.entries()} now={Date.now} onNext={next.goNext} onPick={(item) => next.arrive(item.path, item.node.id)} onTerminal={next.openTerminal} />}
           >
             <Show when={projects.tabs().length > 0}><Strip
               tabs={stripTabs()}
@@ -506,7 +503,7 @@ export const App = (props: {
               alerts={projectAlerts}
               onChoose={() => void projects.choose()} onDay={(path, call) => void dayCall(connectionOf(path), call)}
               app={props.app}
-            /></Show><AskQueue projects={askProjects(connectedEntries(connections()), projects.tabs())} now={Date.now} onOpen={entry => { if (entry.id !== null) railOf(entry.path)?.select(entry.id, "open"); projects.select(entry.path); }} />
+            /></Show>
           </WindowBar>
         }
         railToggle={railToggle()}
@@ -518,7 +515,6 @@ export const App = (props: {
               <InProject open={activeConnection()} failure={activeFailure()}>
                 {() => (
                   <>
-                    <AttentionKey />
                     <Rail {...(railToggle() ? { toggle: railToggle()! } : {})} />
                   </>
                 )}

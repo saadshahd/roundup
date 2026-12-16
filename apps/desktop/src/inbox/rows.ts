@@ -2,7 +2,7 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import type { Comment } from "@contracts/todo/Comment";
 import type { UnreadComment } from "@contracts/todo/UnreadComment";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
-import { attentionOrder, type Dismissed } from "../rail/attention";
+import { queueEntries, type Dismissed } from "../rail/attention";
 
 /** U3742: one Todo's unread comments as one entry; `latest` gives its author and line. */
 export type CommentThread = { todo: number; title: string; latest: Comment; count: number };
@@ -14,7 +14,7 @@ const threadsOf = (comments: readonly UnreadComment[]): CommentThread[] => [...c
 
 /** Attention order establishes the groups; comment-only Agents follow in unread order, each thread under its latest author. */
 export const sectionsOf = (nodes: readonly RailNode[], comments: readonly UnreadComment[], dismissed?: Dismissed, terminals: readonly TerminalInfo[] = []) => {
-  const attention = attentionOrder(nodes, terminals, dismissed).map(entry => entry.kind === "agent"
+  const attention = queueEntries([{ path: "", name: "", nodes, terminals, dismissed }]).map(entry => entry.kind === "agent"
     ? { id: entry.node.id, node: entry.node, terminal: undefined }
     : { id: `terminal:${entry.terminal.id}`, node: undefined, terminal: entry.terminal });
 
