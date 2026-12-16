@@ -3,7 +3,7 @@ import { IconButton } from "../ui/IconButton";
 import { Icon } from "../ink/Icon";
 import { markDoneOf } from "../rail/attention";
 import type { RailState } from "../state/rail";
-import { copy } from "../rail/copy";
+import { copy } from "../header/copy";
 
 export const MarkDoneCheck = (props: { rail: RailState | undefined }) => {
   const mark = () => {
