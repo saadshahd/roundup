@@ -1,6 +1,7 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { Field } from "../ui/Field";
+import { Select } from "../ui/Select";
 import { copy } from "./copy";
 
 type Props = {
@@ -43,9 +44,7 @@ export const AgentAsk = (props: Props) => {
       <Show when={open() && props.enabled && agent()}>
         <form class="board-ask-form" onSubmit={send}>
           <Show when={props.agents.length > 1}>
-            <select aria-label={copy.agentLabel} value={agent()?.id} onChange={event => setChosen(event.currentTarget.value)}>
-              <For each={props.agents}>{node => <option value={node.id}>{node.name}</option>}</For>
-            </select>
+            <Select label={copy.agentLabel} choices={props.agents.map(node => ({ value: node.id, label: node.name }))} value={agent()?.id ?? ""} onValueChange={setChosen} />
           </Show>
           <Field.Root>
             <Field.Input aria-label={props.field} value={text()} onInput={event => setText(event.currentTarget.value)} />
