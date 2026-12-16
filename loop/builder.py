@@ -12,14 +12,11 @@ import subprocess
 import sys
 import tempfile
 import time
-import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import carry  # noqa: E402
-import deadline  # noqa: E402
-import event_line  # noqa: E402
-import image_tools  # noqa: E402
+import engines  # noqa: E402
 import orders  # noqa: E402
 import push  # noqa: E402
 import retired  # noqa: E402
@@ -28,44 +25,15 @@ import scorecard  # noqa: E402
 ROOT = Path(__file__).resolve().parent.parent
 NEEDS_USER = orders.NEEDS_USER
 NEEDS_MAC = orders.NEEDS_MAC
-# L79: the model that screens a build run's `ask` (`.agents/screen.md`), and the verdicts it gives.
+# L79: the model that screens a build run's `ask` (`.agents/screen.md`), the verdicts it gives, and what a screen costs:
+# Haiku, three turns, no tools, capped at `SCREEN_BUDGET` dollars on API credit, at `SCREEN_EFFORT`.
 SCREEN_MODEL = 'claude-haiku-5-5'
 VERDICTS = ('user', 'mac', 'loop')
 SCREEN_TRIES = 2
-# L23: with the repository variable `CLAUDE_API` set, every Claude Code call runs on Claude API credit, signed in with the
-# secret `ANTHROPIC_API_KEY` instead of the Max token. `--max-budget-usd` caps a call in dollars: a build or fix run
-# `BUILD_BUDGET`; a screen (Haiku, three turns, no tools) `SCREEN_BUDGET`; a review and a design critic hold their model,
-# turns, budget and `--effort` in `READ_ONLY` (the critic on Sonnet here, Opus on the Max token). The value of `CLAUDE_API`
-# is the count of build and fix slots, which `slot_count` reads in place of `CODEX_RUNS`.
-BUILD_BUDGET = 3
 SCREEN_BUDGET = 0.25
-READ_ONLY = {'review': ('claude-sonnet-5-5', 60, 1.5, 'medium'), 'critic': ('claude-sonnet-5-5', 80, 3, 'high')}
-BUILD_EFFORT = 'medium'
 SCREEN_EFFORT = 'low'
-# L23: the Codex `model_reasoning_effort` of a build or fix run (the Claude `BUILD_EFFORT`) and of a review or critic run.
-CODEX_BUILD_EFFORT = BUILD_EFFORT
-# L82: a conflict fix run resolves the files git marked and runs only their tests, so it thinks at a lower effort.
-CODEX_CONFLICT_EFFORT = 'low'
-CODEX_READ_ONLY_EFFORT = 'high'
-READ_ONLY_TOOLS = 'Bash,Read,Glob,Grep,Skill'
 SCREEN_SCHEMA = {'type': 'object', 'required': ['verdict', 'reason', 'preview'],
                  'properties': {'verdict': {'enum': list(VERDICTS)}, 'reason': {'type': 'string'}, 'preview': {'type': 'string'}}}
-# L23: where claude-code-action trades the job's OIDC token for a Claude App token (its `src/github/token.ts`), and the
-# rights `keep` asks for: a push, workflow files included, and a draft PR.
-EXCHANGE = 'https://api.anthropic.com/api/github/github-app-token-exchange'
-AUDIENCE = 'claude-code-github-action'
-RIGHTS = {'contents': 'write', 'pull_requests': 'write', 'issues': 'write', 'workflows': 'write'}
-# L23: a build or fix run's token holds `keep`'s rights and reads CI evidence.
-RUN_RIGHTS = {**RIGHTS, 'actions': 'read', 'checks': 'read'}
-# L23: build and fix runs start on Codex with the user's ChatGPT login and fall back to Claude Code with the Max token when
-# it did no work. Neither App lends a workflow a token, so a run's commits name its engine's account and push with a Claude App
-# token.
-CLAUDE_MODEL = 'claude-sonnet-5-5'
-CODEX_MODEL = 'gpt-6.1-sol'
-CLAUDE_ACCOUNT = ('claude[bot]', '209825114+claude[bot]@users.noreply.github.com')
-CODEX_ACCOUNT = ('chatgpt-codex-connector[bot]', '199175422+chatgpt-codex-connector[bot]@users.noreply.github.com')
-# The items of Codex's `--json` event lines that a tool use leaves.
-CODEX_TOOLS = {'command_execution', 'file_change', 'mcp_tool_call', 'web_search'}
 # L81: a draft's `Stopped:` paragraph, from that line to the next blank one.
 STOPPED = re.compile(r'^Stopped:.*(?:\r?\n.*\S.*)*', re.M)
 # L82: a parked draft's `Parked:` paragraph, ending in the loop's `Main: <sha>` line; PARKS bounds its PARK comments.
@@ -191,15 +159,15 @@ def question(answer, branch):
 def screen_on_codex(ask):
     """`SCREEN_SCHEMA`'s answer to `ask` from Codex's `CODEX_MODEL`, signed in with `CODEX_AUTH`, in a read-only sandbox:
     the JSON text it gave, which may be no valid verdict."""
-    home = codex_home(os.environ.get('CODEX_AUTH', ''), Path(tempfile.mkdtemp(dir=os.environ['RUNNER_TEMP'])))
+    home = engines.codex_home(os.environ.get('CODEX_AUTH', ''), Path(tempfile.mkdtemp(dir=os.environ['RUNNER_TEMP'])))
     answer = home / 'answer.json'
-    (home / 'schema.json').write_text(json.dumps(strict(SCREEN_SCHEMA)))
-    run = subprocess.run(['codex', 'exec', '--json', '--model', CODEX_MODEL, '--sandbox', 'read-only',
+    (home / 'schema.json').write_text(json.dumps(engines.strict(SCREEN_SCHEMA)))
+    run = subprocess.run(['codex', 'exec', '--json', '--model', engines.CODEX_MODEL, '--sandbox', 'read-only',
                           '-c', f'model_reasoning_effort="{SCREEN_EFFORT}"', '--output-schema',
                           str(home / 'schema.json'), '--output-last-message', str(answer), '-'],
                          input=f'{role("screen")}\n## Ask\n\n{ask}\n', text=True, capture_output=True, timeout=300,
                          check=True, env={**os.environ, 'CODEX_HOME': str(home)})
-    log_usage('screen', run.stdout.splitlines())
+    engines.log_usage('screen', run.stdout.splitlines())
     return answer.read_text()
 
 
@@ -209,16 +177,16 @@ def screen(ask):
     in `SCREEN_TRIES` tries. Each failed try is logged."""
     for attempt in range(1, SCREEN_TRIES + 1):
         try:
-            if os.environ.get('CODEX_ONLY') and not switched():
+            if os.environ.get('CODEX_ONLY') and not engines.switched():
                 verdict = json.loads(screen_on_codex(ask))
             else:
                 out = subprocess.run(['claude', '-p', '--model', SCREEN_MODEL, '--tools', '', '--max-turns', '3',
                                       '--output-format', 'json', '--json-schema', json.dumps(SCREEN_SCHEMA),
-                                      *api_flags(SCREEN_BUDGET, SCREEN_EFFORT)],
+                                      *engines.api_flags(SCREEN_BUDGET, SCREEN_EFFORT)],
                                      input=f'{role("screen")}\n## Ask\n\n{ask}\n', text=True, capture_output=True,
-                                     timeout=300, check=True, env=claude_env())
+                                     timeout=300, check=True, env=engines.claude_env())
                 result = json.loads(out.stdout)
-                log_cost('screen', result.get('total_cost_usd'))
+                engines.log_cost('screen', result.get('total_cost_usd'))
                 verdict = result.get('structured_output')
         except (OSError, subprocess.SubprocessError, ValueError, AttributeError) as error:
             print(f'screen: try {attempt} gave no verdict: {error}', file=sys.stderr)
@@ -268,271 +236,12 @@ def put(number, ask, verdict, run_url, back):
         flag(number, f"{verdict['preview']}\n\n---\n\n{ask}")
 
 
-def tool_use(event):
-    """Whether one event of a run is its model using a tool: an assistant message holding a `tool_use` part
-    (claude-code-action's execution file, Claude Code's `stream-json`) or a completed Codex item of `CODEX_TOOLS`."""
-    if event.get('type') == 'assistant':
-        return any(part.get('type') == 'tool_use' for part in event.get('message', {}).get('content', []))
-    return event.get('item', {}).get('type') in CODEX_TOOLS
-
-
-def worked(path):
-    """A run worked when its model used a tool, read from claude-code-action's execution file (a JSON array) or the
-    event lines of Claude Code or Codex; a usage limit or a setup failure leaves no tool use."""
-    if not path or not Path(path).is_file():
-        return False
-    return any(map(tool_use, scorecard.events(Path(path).read_text())))
-
-
-def app_token(rights=RIGHTS):
-    """A fresh Claude App token for this job holding `rights`, traded for its OIDC token as claude-code-action does
-    (L23), masked in the log."""
-    request = urllib.request.Request(f"{os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']}&audience={AUDIENCE}",
-                                     headers={'Authorization': f"bearer {os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']}"})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        oidc = json.load(response)['value']
-    request = urllib.request.Request(EXCHANGE, data=json.dumps({'permissions': rights}).encode(), method='POST',
-                                     headers={'Authorization': f'Bearer {oidc}', 'Content-Type': 'application/json'})
-    with urllib.request.urlopen(request, timeout=60) as response:
-        answer = json.load(response)
-    token = answer.get('token') or answer.get('app_token')
-    if not token:
-        raise ValueError('the App token exchange answered no token')
-    print(f'::add-mask::{token}')
-    return token
-
-
-def stream(command, prompt, events, env, account, rights=RUN_RIGHTS):
-    """Run `command` on `prompt` as `account`, `git` and `gh` holding a fresh App token with `rights` (a run's, unless
-    None: then they keep the job's own `GH_TOKEN`), writing its stdout lines to `events`, which the public step log shows
-    only as each event's kinds and `event_line.label`s; revokes the App token after. Returns the exit code."""
-    if rights is not None:
-        name, email = account
-        env = {**env, 'GH_TOKEN': app_token(rights), 'GIT_AUTHOR_NAME': name, 'GIT_AUTHOR_EMAIL': email,
-               'GIT_COMMITTER_NAME': name, 'GIT_COMMITTER_EMAIL': email}
-    try:
-        if rights is not None:
-            subprocess.run(['gh', 'auth', 'setup-git', '--hostname', 'github.com'], env=env, check=True, timeout=60)
-        with open(events, 'w') as log, subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                                        text=True, env=env, start_new_session=True) as run:
-            run.stdin.write(prompt)
-            run.stdin.close()
-            for line in deadline.lines(run, deadline.ends):
-                log.write(line)
-                log.flush()
-                try:
-                    event = json.loads(line)
-                except ValueError:
-                    event = {}
-                if not isinstance(event, dict):
-                    event = {}
-                message, item = event.get('message', {}), event.get('item', {})
-                content = message.get('content', []) if isinstance(message, dict) else []
-                print(event.get('type', 'not an event'), item.get('type', '') if isinstance(item, dict) else '',
-                      *event_line.parts(content), flush=True)
-                if event.get('type') == 'error' and isinstance(message, str):  # why Codex failed; no tool output
-                    print(f'::error::{message}', flush=True)
-    finally:
-        if rights is not None:
-            subprocess.run(['gh', 'api', '-X', 'DELETE', '/installation/token'], env=env, timeout=60)
-    return run.returncode
-
-
-def answer_out(output, answer):
-    """Append the step output `structured_output`, `answer`."""
-    delimiter = 'ANSWER_' + secrets.token_hex(8)
-    with open(output, 'a') as out:
-        out.write(f'structured_output<<{delimiter}\n{answer}\n{delimiter}\n')
-
-
-def switched():
-    """Whether `CLAUDE_API` moves Claude Code onto API credit."""
-    return bool(os.environ.get('CLAUDE_API'))
-
-
-def api_flags(budget, effort):
-    """The `claude` flags that cap a call at `budget` dollars and set its `effort`: none on the Max token."""
-    return ['--max-budget-usd', str(budget), '--effort', effort] if switched() else []
-
-
-def slot_count():
-    """The build and fix slots: `CLAUDE_API` when set, which must be a positive integer, else `CODEX_RUNS` plus `CLAUDE_RUNS`."""
-    given = os.environ.get('CLAUDE_API', '')
-    if not given:
-        return int(os.environ['CODEX_RUNS']) + int(os.environ.get('CLAUDE_RUNS') or 0)
-    if not (given.isdigit() and int(given) > 0):
-        raise SystemExit(f'::error::CLAUDE_API must be the positive number of build and fix slots, not {given!r}')
-    return int(given)
-
-
-def claude_env():
-    """The environment for a `claude` process: `os.environ`, or with `CLAUDE_API` set the same without the Max token, even
-    empty, which Claude Code would read as a login. Exits with an error annotation when `ANTHROPIC_API_KEY` is empty or a
-    step still holds the Max token."""
-    if not switched():
-        return {**os.environ, **deadline.BASH_LIMITS}
-    if not os.environ.get('ANTHROPIC_API_KEY'):
-        raise SystemExit('::error::CLAUDE_API is set but the secret ANTHROPIC_API_KEY is empty')
-    if os.environ.get('CLAUDE_CODE_OAUTH_TOKEN'):
-        raise SystemExit('::error::CLAUDE_API is set but this step holds CLAUDE_CODE_OAUTH_TOKEN')
-    return {**deadline.BASH_LIMITS, **{name: value for name, value in os.environ.items() if name != 'CLAUDE_CODE_OAUTH_TOKEN'}}
-
-
-def log_line(line):
-    """Say `line` in the log and as an item of the job summary."""
-    print(line, file=sys.stderr, flush=True)
-    if summary := os.environ.get('GITHUB_STEP_SUMMARY'):
-        with open(summary, 'a') as out:
-            out.write(f'- {line}\n')
-
-
-def log_cost(label, cost):
-    """One line of the log and the job summary for a Claude Code call's dollar `cost`, on API credit only."""
-    if switched():
-        log_line(f'cost of {label}: ' + (f'${cost:.4f}' if isinstance(cost, (int, float)) else 'not reported'))
-
-
-def log_usage(label, lines):
-    """One line of the log and the job summary for a Codex call's token use, summed over the `usage` of the
-    `turn.completed` events among the JSON `lines` it printed: input, cached input and output tokens, and the cached share
-    of the input."""
-    usage = scorecard.turns(scorecard.events('\n'.join(lines)))
-    total = {key: sum(turn.get(key, 0) for turn in usage) for key in ('input_tokens', 'cached_input_tokens', 'output_tokens')}
-    share = f"{total['cached_input_tokens'] / total['input_tokens']:.0%}" if total['input_tokens'] else 'n/a'
-    log_line(f"usage of {label}: input {total['input_tokens']}, cached input {total['cached_input_tokens']} ({share}), "
-             f"output {total['output_tokens']}" if usage else f'usage of {label}: not reported')
-
-
-def say_why(events):
-    """Annotate as an error what a Claude Code run that used no tool said: the text of its assistant messages and the
-    `subtype`, `is_error`, `result` and `errors` of its result event, each cut to 1000 characters. No token is in them: the
-    log of `stream` prints only event kinds, so an authentication failure shows nowhere else."""
-    said = [part.get('text', '') for event in events if event.get('type') == 'assistant'
-            for part in event.get('message', {}).get('content', []) if part.get('type') == 'text']
-    result = next((event for event in reversed(events) if event.get('type') == 'result'), {})
-    why = {key: result.get(key) for key in ('subtype', 'is_error', 'result', 'errors')}
-    print(f"::error::Claude Code did no work. It said {' | '.join(said)[:1000]!r}; its result: {str(why)[:1000]}", flush=True)
-
-
-def claude(prompt, model, schema, output, rights=RUN_RIGHTS, budget=BUILD_BUDGET, effort=BUILD_EFFORT, flags=('--dangerously-skip-permissions',)):
-    """L23: run `prompt` on Claude Code's `model` in this checkout, signed in with the Max token in
-    `CLAUDE_CODE_OAUTH_TOKEN` or, with `CLAUDE_API` set, on API credit capped at `budget` dollars at `effort` (`claude_env`), answering
-    the JSON Schema `schema` unless it is None. `flags` are the permission flags; `rights` is as `stream` reads it.
-    Appends the step output `execution_file`, its event lines, before the run starts, then `structured_output` when it
-    answered. Returns its exit code."""
-    home = Path(os.environ['RUNNER_TEMP']) / 'claude'
-    home.mkdir(mode=0o700)
-    events = home / 'events.jsonl'
-    with open(output, 'a') as out:
-        out.write(f'execution_file={events}\n')
-    command = ['claude', '-p', '--model', model, '--output-format', 'stream-json', '--verbose', *flags, *api_flags(budget, effort)]
-    if schema is not None:
-        command += ['--json-schema', schema]
-    code = stream(command, prompt, events, claude_env(), CLAUDE_ACCOUNT, rights)
-    seen = list(map(json.loads, events.read_text().splitlines()))
-    results = [event for event in seen if event.get('type') == 'result']
-    if not any(map(tool_use, seen)):
-        say_why(seen)
-    log_cost(model, results[-1].get('total_cost_usd') if results else None)
-    if schema is not None and results and isinstance(results[-1].get('structured_output'), dict):
-        answer_out(output, json.dumps(results[-1]['structured_output']))
-    return code
-
-
-def codex_directory():
-    """The Codex state directory: retained for a boxd job, temporary on other runners."""
-    return Path(os.environ.get('ROUNDUP_AGENT_MEMORY', os.environ['RUNNER_TEMP'])) / 'codex'
-
-
-def codex_home(login, home):
-    """Sign Codex in with the ChatGPT login `login` in the new directory `home`, outside the checkout so no commit takes
-    it, and return `home`; raises ValueError when `login` is no ChatGPT login."""
-    auth = json.loads(login or '{}')
-    if auth.get('auth_mode') != 'chatgpt' or not auth.get('tokens'):
-        raise ValueError('CODEX_AUTH holds no ChatGPT login: seed the CODEX_AUTH_JSON secret with `codex login`')
-    # GitHub masks the whole secret, not each token inside it; stderr keeps the screen's stdout its verdict alone.
-    for value in auth['tokens'].values():
-        print(f'::add-mask::{value}', file=sys.stderr)
-    home.mkdir(mode=0o700, exist_ok=True)
-    (home / 'auth.json').write_text(login)
-    memory = '\n[features]\nmemories = true\n\n[memories]\ngenerate_memories = true\nuse_memories = true\n' if os.environ.get('ROUNDUP_AGENT_MEMORY') else ''
-    (home / 'config.toml').write_text('cli_auth_credentials_store = "file"\n' + memory + image_tools.codex_files(home))
-    return home
-
-
-def strict(schema):
-    """The JSON Schema `schema` as OpenAI's structured outputs read it: every object closed and all its properties
-    required, every enum typed."""
-    if isinstance(schema, list):
-        return [strict(part) for part in schema]
-    if not isinstance(schema, dict):
-        return schema
-    schema = {key: strict(value) for key, value in schema.items()}
-    if 'enum' in schema and 'type' not in schema:
-        schema = {'type': 'string', **schema}
-    if isinstance(schema.get('properties'), dict):
-        schema = {**schema, 'required': list(schema['properties']), 'additionalProperties': False}
-    return schema
-
-
-def codex(login, prompt, model, schema, output, rights=RUN_RIGHTS, effort=CODEX_BUILD_EFFORT):
-    """L23: run `prompt` on Codex's `model` in this checkout, signed in with the ChatGPT login `login`, answering the JSON
-    Schema `schema` unless it is None. Appends the step output `execution_file`, Codex's event lines, before the run
-    starts, so a run cut off still leaves them, then `structured_output`, its answer. `rights` is as `stream` reads it.
-    Runs at the reasoning `effort` and logs its token use (`log_usage`). Returns Codex's exit code."""
-    home = codex_home(login, codex_directory())
-    events, answer = home / 'events.jsonl', home / 'answer.json'
-    with open(output, 'a') as out:
-        out.write(f'execution_file={events}\n')
-    command = ['codex', 'exec', '--json', '--model', model, '--sandbox', 'danger-full-access',
-               '-c', f'model_reasoning_effort="{effort}"', '--output-last-message', str(answer)]
-    if schema is not None:
-        (home / 'schema.json').write_text(json.dumps(strict(json.loads(schema)), separators=(',', ':')))
-        command += ['--output-schema', str(home / 'schema.json')]
-    code = stream([*command, '-'], prompt, events, {**os.environ, 'CODEX_HOME': str(home)}, CODEX_ACCOUNT, rights)
-    log_usage(model, events.read_text().splitlines())
-    if schema is not None and answer.is_file():
-        answer_out(output, answer.read_text().strip())
-    return code
-
-
-def engine(prompt, schema, output, rights=RUN_RIGHTS, effort=CODEX_BUILD_EFFORT):
-    """L23: run `prompt` on Codex or, in a run whose id modulo `slot_count()` is below `CLAUDE_RUNS`, on Claude Code, and when that model used no tool (a usage limit or a
-    setup failure such as a broken ChatGPT login, as `worked` reads it, so the checkout is untouched), on the other. With `CLAUDE_API` set Codex never starts: Claude Code
-    runs on API credit at once. The ChatGPT login leaves the environment first, so a Claude Code run's shell never holds it. With `CODEX_ONLY` set there is no Claude
-    Code: a Codex run that did no work fails. `rights` is as `stream` reads it; `effort` is Codex's reasoning effort. Returns the exit code of the run that was last."""
-    login = os.environ.pop('CODEX_AUTH', '')
-    image_tools.sync_index()
-    if switched():
-        return claude(prompt, CLAUDE_MODEL, schema, output, rights)
-
-    def codex_or_none():
-        try:
-            return codex(login, prompt, CODEX_MODEL, schema, output, rights, effort)
-        except ValueError as error:  # a broken login is a setup failure: no tool use, so the other engine runs
-            print(f'::error::Codex did not start: {error}')
-            return 1
-
-    engines = {'Claude Code': (lambda: claude(prompt, CLAUDE_MODEL, schema, output), Path(os.environ['RUNNER_TEMP']) / 'claude' / 'events.jsonl'),
-               'Codex': (codex_or_none, codex_directory() / 'events.jsonl')}
-    share = 0 if os.environ.get('CODEX_ONLY') else int(os.environ.get('CLAUDE_RUNS') or 0)
-    first, second = ('Claude Code', 'Codex') if share and int(os.environ['GITHUB_RUN_ID']) % slot_count() < share else ('Codex', 'Claude Code')
-    code = engines[first][0]()
-    if worked(engines[first][1]):
-        return code
-    if os.environ.get('CODEX_ONLY'):
-        print('::error::Codex did no work and CODEX_ONLY forbids Claude Code', file=sys.stderr)
-        return code or 1
-    print(f'engine: {first} did no work; falling back to {second}', file=sys.stderr)
-    return engines[second][0]()
-
-
 def keep(branch, issue, run_url):
     """L23: the action's App token lasts an hour and a run may not. Work the run left uncommitted
     is committed first. When the commits a run left on `branch` beyond `main` are not all on GitHub, or `issue` is still ready with no open PR from `branch`, push them with a fresh token and
     open a draft naming the Issue, which `built` hands to L81, then revoke the token."""
 
-    push.save(branch, CLAUDE_ACCOUNT)
+    push.save(branch, engines.CLAUDE_ACCOUNT)
 
     def rev(ref):
         return subprocess.run(['git', 'rev-parse', '--verify', '--quiet', ref], text=True, capture_output=True,
@@ -549,10 +258,10 @@ def keep(branch, issue, run_url):
         print(f'{branch} is on GitHub; nothing to keep')
         return
     # From here on `gh` acts with the fresh token.
-    token = os.environ['GH_TOKEN'] = app_token()
+    token = os.environ['GH_TOKEN'] = engines.app_token()
     try:
         remote = f"https://x-access-token:{token}@github.com/{os.environ['GITHUB_REPOSITORY']}.git"
-        push.land(remote, branch, CLAUDE_ACCOUNT)
+        push.land(remote, branch, engines.CLAUDE_ACCOUNT)
         if not draft:
             return
         order = orders.gh('api', f'repos/{{owner}}/{{repo}}/issues/{issue}')
@@ -971,7 +680,7 @@ def plumbing_runs(pr, opened, run_id, causes=PLUMBING):
 
 def git(*args):
     """`git <args>` as the Claude App's account, since a merge needs a committer even before it commits."""
-    name, email = CLAUDE_ACCOUNT
+    name, email = engines.CLAUDE_ACCOUNT
     return subprocess.run(['git', '-c', f'user.name={name}', '-c', f'user.email={email}', *args], text=True, capture_output=True, timeout=3600)
 
 
@@ -1025,7 +734,7 @@ def unpark(pr):
         print(f'PR #{pr} is not a parked draft; nothing to unpark')
         return
     body = re.sub(r'\n{3,}', '\n\n', PARKED.sub('', current['body'], count=1)).strip() + '\n'
-    os.environ['GH_TOKEN'] = app_token()
+    os.environ['GH_TOKEN'] = engines.app_token()
     try:
         call('api', '-X', 'PATCH', f'repos/{{owner}}/{{repo}}/pulls/{pr}', '-f', f'body={body}')
         call('pr', 'ready', str(pr))
@@ -1343,21 +1052,21 @@ def main(args):
         case ['prompt', *name] if len(name) < 2:
             prompt(sys.stdin.read(), os.environ['GITHUB_OUTPUT'], *name)
         case ['worked', path]:
-            return 0 if worked(path) else 1
+            return 0 if engines.worked(path) else 1
         case ['measure', events, prompt_file]:
-            scorecard.leave(events, prompt_file, CODEX_MODEL, os.environ['GITHUB_OUTPUT'], summarise)
+            scorecard.leave(events, prompt_file, engines.engine_model(events), os.environ['GITHUB_OUTPUT'], summarise)
         case ['engine', *schema] if len(schema) < 2:
-            return engine(sys.stdin.read(), schema[0] if schema else None, os.environ['GITHUB_OUTPUT'])
+            return engines.engine(sys.stdin.read(), schema[0] if schema else None, os.environ['GITHUB_OUTPUT'])
         case ['engine-conflict']:
-            return engine(sys.stdin.read(), None, os.environ['GITHUB_OUTPUT'], effort=CODEX_CONFLICT_EFFORT)
+            return engines.engine(sys.stdin.read(), None, os.environ['GITHUB_OUTPUT'], effort=engines.CODEX_CONFLICT_EFFORT)
         case ['engine-read-only', schema]:
-            return engine(sys.stdin.read(), schema, os.environ['GITHUB_OUTPUT'], rights=None, effort=CODEX_READ_ONLY_EFFORT)
-        case ['claude-read-only', who, schema] if who in READ_ONLY:
-            model, turns, budget, effort = READ_ONLY[who]
-            return claude(sys.stdin.read(), model, schema, os.environ['GITHUB_OUTPUT'], rights=None, budget=budget, effort=effort,
-                          flags=('--max-turns', str(turns), '--allowedTools', READ_ONLY_TOOLS))
+            return engines.engine(sys.stdin.read(), schema, os.environ['GITHUB_OUTPUT'], rights=None, effort=engines.CODEX_READ_ONLY_EFFORT)
+        case ['claude-read-only', who, schema] if who in engines.READ_ONLY:
+            model, turns, budget, effort = engines.READ_ONLY[who]
+            return engines.claude(sys.stdin.read(), model, schema, os.environ['GITHUB_OUTPUT'], rights=None, budget=budget, effort=effort,
+                          flags=('--max-turns', str(turns), '--allowedTools', engines.READ_ONLY_TOOLS))
         case ['pick']:
-            orders.after_rate_limit(lambda: pick(slot_count()))
+            orders.after_rate_limit(lambda: pick(engines.slot_count()))
         case ['attach', branch]:
             attach(branch)
         case ['keep', branch, *issue] if len(issue) < 2 and all(number.isdigit() for number in issue):
@@ -1370,7 +1079,7 @@ def main(args):
         case ['unpark', pr] if pr.isdigit():
             unpark(int(pr))
         case ['fix-task', pr, head, cause] if pr.isdigit() and cause in CAUSES:
-            if codex_slots(slot_count(), fixing(int(os.environ['GITHUB_RUN_ID'])))[1] < 1:
+            if codex_slots(engines.slot_count(), fixing(int(os.environ['GITHUB_RUN_ID'])))[1] < 1:
                 print('Skip fix: build jobs and other fix runs hold every Codex slot (L23); a later pick starts the '
                       'repair this PR still needs.', file=sys.stderr)
                 return 3

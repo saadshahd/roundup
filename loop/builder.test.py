@@ -16,9 +16,11 @@ ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('builder', ROOT / 'loop/builder.py')
 builder = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(builder)
+import engines  # noqa: E402
 
 HEAD = 'a' * 40
 MAIN = 'm' * 40
+LOGIN = json.dumps(dict(auth_mode='chatgpt', tokens=dict(access_token='access', refresh_token='refresh')))
 ROOT_BODY = ('Scenarios: U83\nSpecification: [scenarios/ui.md](https://github.com/a/b/blob/main/scenarios/ui.md)\n'
              'Key: K\nPriority: 2\n')
 NOW = time.time()
@@ -136,30 +138,7 @@ class GitHub:
         return any('labels[]=flag:needs-user' in w for w in self.writes)
 
 
-def execution(*parts):
-    file = tempfile.NamedTemporaryFile('w', suffix='.json', delete=False)
-    json.dump([dict(type='system'), *[dict(type='assistant', message=dict(content=[dict(type=t)])) for t in parts]], file)
-    file.close()
-    return file.name
-
-
-def codex_events(*items, end='turn.completed'):
-    """Codex's `--json` event lines for a turn whose completed items have the types `items`."""
-    file = tempfile.NamedTemporaryFile('w', suffix='.jsonl', delete=False)
-    for event in (dict(type='thread.started', thread_id='t'), dict(type='turn.started'),
-                  *[dict(type='item.completed', item=dict(id=f'item_{n}', type=t)) for n, t in enumerate(items)],
-                  dict(type=end)):
-        file.write(json.dumps(event) + '\n')
-    file.close()
-    return file.name
-
-
-WORKED = execution('text', 'tool_use')
 READY = ()
-IDLE_RUN = execution('text')
-CODEX_WORKED = codex_events('agent_message', 'command_execution', 'agent_message')
-# A run with no login: Codex reports each refused connection as an error item and fails the turn.
-CODEX_REFUSED = codex_events('error', end='turn.failed')
 
 
 class Prompt(unittest.TestCase):
@@ -173,232 +152,6 @@ class Prompt(unittest.TestCase):
         self.assertEqual(''.join(lines[1:]).split('\n## Task\n\n')[0], role)
         self.assertEqual(lines[-2], 'Build U3.\n')
         self.assertEqual(lines[-1].strip(), lines[0].strip().removeprefix('prompt<<'))
-
-
-class Worked(unittest.TestCase):
-    def test_l23_a_run_works_only_when_its_model_used_a_tool(self):
-        self.assertTrue(builder.worked(WORKED))
-        self.assertFalse(builder.worked(IDLE_RUN))
-        self.assertFalse(builder.worked(''))
-        self.assertFalse(builder.worked('/nonexistent/execution.json'))
-
-    def test_l23_a_codex_run_works_only_when_its_model_used_a_tool(self):
-        for kind in ('command_execution', 'file_change', 'mcp_tool_call', 'web_search'):
-            self.assertTrue(builder.worked(codex_events('agent_message', kind)), kind)
-        self.assertTrue(builder.worked(CODEX_WORKED))
-        self.assertFalse(builder.worked(CODEX_REFUSED))
-        self.assertFalse(builder.worked(codex_events('reasoning', 'agent_message')))
-
-
-FAKE_CODEX = '''#!/usr/bin/env python3
-import json, os, sys
-args = sys.argv[1:]
-answer = args[args.index('--output-last-message') + 1]
-json.dump(dict(args=args, prompt=sys.stdin.read(), env={k: os.environ.get(k) for k in (
-    'CODEX_HOME', 'GH_TOKEN', 'CODEX_AUTH', 'GIT_AUTHOR_NAME', 'GIT_COMMITTER_EMAIL')}), open(os.environ['SEEN'], 'w'))
-if os.environ.get('CODEX_MODE') == 'limit':
-    print(json.dumps(dict(type='turn.failed', error=dict(message='usage limit reached'))))
-    sys.exit(1)
-print(json.dumps(dict(type='item.completed', item=dict(type='command_execution', aggregated_output='TOKEN=hidden'))))
-print(json.dumps(dict(type='turn.completed', usage=dict(input_tokens=1000, cached_input_tokens=750, output_tokens=40))))
-print('not json')
-open(answer, 'w').write('{"ask":""}')
-sys.exit(int(os.environ.get('EXIT', '0')))
-'''
-
-
-class Codex(unittest.TestCase):
-    LOGIN = json.dumps(dict(auth_mode='chatgpt', tokens=dict(access_token='access', refresh_token='refresh')))
-
-    def run_codex(self, path, schema, login=LOGIN, code=0):
-        """`builder.codex` with fake `codex` and `gh` on PATH: what `codex` saw, the step outputs, the log, the
-        `gh` calls, the rights asked of the App and the exit code."""
-        bin = Path(path, 'bin')
-        bin.mkdir()
-        (bin / 'codex').write_text(FAKE_CODEX)
-        (bin / 'gh').write_text(f'#!/usr/bin/env bash\necho "gh $*" >>"{path}/calls"\n')
-        for tool in bin.iterdir():
-            tool.chmod(0o755)
-        Path(path, 'temp').mkdir()
-        output, out = Path(path, 'output'), io.StringIO()
-        with patch.dict(os.environ, RUNNER_TEMP=f'{path}/temp', SEEN=f'{path}/seen', EXIT=str(code),
-                        PATH=f"{bin}:{os.environ['PATH']}"), \
-                patch.object(builder, 'app_token', return_value='fresh') as token, redirect_stdout(out), redirect_stderr(out):
-            exit_code = builder.codex(login, 'Build U1.', 'gpt-6.1-sol', schema, output)
-        seen = json.loads(Path(path, 'seen').read_text())
-        return seen, output.read_text(), out.getvalue(), Path(path, 'calls').read_text(), token.call_args, exit_code
-
-    def test_l23_codex_runs_the_prompt_signed_in_outside_the_checkout_with_a_runs_token(self):
-        schema = '{"type":"object","properties":{"ask":{"type":"string"}},"required":["ask"],"additionalProperties":false}'
-        with tempfile.TemporaryDirectory() as path:
-            seen, output, log, calls, rights, code = self.run_codex(path, schema)
-            home = f'{path}/temp/codex'
-            self.assertEqual(json.loads(Path(home, 'auth.json').read_text()), json.loads(self.LOGIN))
-            self.assertEqual(Path(home, 'schema.json').read_text(), schema)
-            self.assertIn('TOKEN=hidden', Path(home, 'events.jsonl').read_text())
-        self.assertEqual(seen['prompt'], 'Build U1.')
-        self.assertEqual(seen['args'][:6], ['exec', '--json', '--model', 'gpt-6.1-sol', '--sandbox', 'danger-full-access'])
-        self.assertEqual(seen['args'][6:8], ['-c', 'model_reasoning_effort="medium"'])
-        self.assertEqual(seen['args'][-3:], ['--output-schema', f'{home}/schema.json', '-'])
-        self.assertEqual(seen['env'], dict(CODEX_HOME=home, GH_TOKEN='fresh', CODEX_AUTH=None,
-                                           GIT_AUTHOR_NAME='chatgpt-codex-connector[bot]',
-                                           GIT_COMMITTER_EMAIL='199175422+chatgpt-codex-connector[bot]@users.noreply.github.com'))
-        self.assertEqual(rights.args, (dict(contents='write', pull_requests='write', issues='write', workflows='write',
-                                            actions='read', checks='read'),))
-        self.assertEqual(calls, 'gh auth setup-git --hostname github.com\ngh api -X DELETE /installation/token\n')
-        self.assertTrue(log.startswith('::add-mask::access\n::add-mask::refresh\n'))
-        self.assertIn('\nitem.completed command_execution\n', log)
-        self.assertIn('usage of gpt-6.1-sol: input 1000, cached input 750 (75%), output 40\n', log)
-        self.assertNotIn('hidden', log)
-        self.assertNotIn('not json', log)
-        execution, answer = output.split('\n', 1)
-        self.assertEqual(execution, f'execution_file={home}/events.jsonl')
-        self.assertRegex(answer, r'^structured_output<<(ANSWER_\w+)\n\{"ask":""\}\n\1\n$')
-        self.assertEqual(code, 0)
-
-    def test_l23_a_codex_run_with_no_schema_answers_nothing_and_its_exit_code_is_the_steps(self):
-        with tempfile.TemporaryDirectory() as path:
-            seen, output, _, calls, _, code = self.run_codex(path, None, code=1)
-            self.assertTrue(builder.worked(output.removeprefix('execution_file=').strip()))
-        self.assertNotIn('--output-schema', seen['args'])
-        self.assertNotIn('structured_output', output)
-        self.assertIn('gh api -X DELETE /installation/token', calls)
-        self.assertEqual(code, 1)
-
-    def test_l23_codex_refuses_to_start_without_a_chatgpt_login(self):
-        for login in ('', json.dumps(dict(auth_mode='apikey', tokens=dict(access_token='a'))),
-                      json.dumps(dict(auth_mode='chatgpt'))):
-            with self.subTest(login=login), tempfile.TemporaryDirectory() as path, \
-                    patch.dict(os.environ, RUNNER_TEMP=path), self.assertRaisesRegex(ValueError, 'CODEX_AUTH_JSON'):
-                builder.codex(login, 'Build U1.', 'gpt-6.1-sol', None, f'{path}/output')
-
-
-class Stream(unittest.TestCase):
-    def test_l23_a_codex_error_event_with_a_text_message_is_logged_not_a_crash(self):
-        lines = [dict(type='error', message='schema rejected'), 'text', dict(type='x', message='s', item='s'), dict(type='assistant', message=dict(content=['x'] + [dict(type='tool_use', name='Bash', input=dict(command=c)) for c in ('cd apps/desktop && FOO=1 pnpm vitest related src/a.ts', 'FOO=1 gh api -H "x"', 'echo ghp_abc')]))]
-        out = io.StringIO()
-        with tempfile.TemporaryDirectory() as path, redirect_stdout(out):
-            code = builder.stream([sys.executable, '-c', 'import json,sys; [print(json.dumps(l)) for l in %r]' % lines], '', f'{path}/events', {}, None, None)
-        self.assertEqual(code, 0)
-        self.assertIn('::error::schema rejected', out.getvalue())
-        self.assertIn('assistant  tool_use pnpm vitest related tool_use gh api tool_use echo\n', out.getvalue())
-
-    def test_l23_codex_gets_a_closed_schema_with_every_property_required(self):
-        schema = {'type': 'object', 'properties': {'verdict': {'enum': ['approve', 'reject']}, 'findings': {'type': 'string'}},
-                  'required': ['verdict']}
-        self.assertEqual(builder.strict(schema), {
-            'type': 'object', 'properties': {'verdict': {'type': 'string', 'enum': ['approve', 'reject']},
-                                             'findings': {'type': 'string'}},
-            'required': ['verdict', 'findings'], 'additionalProperties': False})
-
-
-FAKE_CLAUDE = '''#!/usr/bin/env python3
-import json, os, sys
-json.dump(dict(args=sys.argv[1:], prompt=sys.stdin.read(), env={k: os.environ.get(k) for k in (
-    'CLAUDE_CODE_OAUTH_TOKEN', 'CODEX_AUTH', 'GH_TOKEN', 'GIT_AUTHOR_NAME', 'ANTHROPIC_API_KEY')}), open(os.environ['SEEN_CLAUDE'], 'w'))
-if os.environ['CLAUDE_MODE'] == 'works':
-    print(json.dumps(dict(type='assistant', message=dict(content=[dict(type='tool_use')]))))
-    print(json.dumps(dict(type='result', is_error=False, structured_output=dict(ask='from claude'))))
-else:
-    print(json.dumps(dict(type='result', is_error=True, result='Claude usage limit reached')))
-    sys.exit(1)
-'''
-
-
-class Engine(unittest.TestCase):
-    def run_engine(self, path, item, claude_mode='works', codex_mode='works', login=Codex.LOGIN, env=None, rights=builder.RUN_RIGHTS):
-        """`builder.engine` for the work item `item` with fake `claude`, `codex` and `gh` on PATH: the step outputs and
-        what each engine saw."""
-        bin = Path(path, 'bin')
-        bin.mkdir()
-        (bin / 'claude').write_text(FAKE_CLAUDE)
-        (bin / 'codex').write_text(FAKE_CODEX)
-        (bin / 'gh').write_text('#!/usr/bin/env bash\n')
-        for tool in bin.iterdir():
-            tool.chmod(0o755)
-        Path(path, 'temp').mkdir()
-        output = Path(path, 'output')
-        with patch.dict(os.environ, {**dict(CODEX_AUTH=login, CLAUDE_CODE_OAUTH_TOKEN='max', CLAUDE_MODE=claude_mode, CODEX_MODE=codex_mode, ISSUE=str(item),
-                                            RUNNER_TEMP=f'{path}/temp', SEEN=f'{path}/seen', SEEN_CLAUDE=f'{path}/seen-claude', EXIT='0', PATH=f"{bin}:{os.environ['PATH']}"), **(env or {})}), \
-                patch.object(builder, 'app_token', return_value='fresh') as self.token, \
-                redirect_stdout(io.StringIO()) as log, \
-                redirect_stderr(io.StringIO()) as errors:
-            self.code = builder.engine('Build U1.', '{"type":"object"}', output, rights)
-        self.log, self.errors = log.getvalue(), errors.getvalue()
-        seen = lambda name: json.loads(Path(path, name).read_text()) if Path(path, name).exists() else None
-        return output.read_text(), seen('seen-claude'), seen('seen')
-
-    def test_l23_an_item_starts_on_its_engine_and_falls_back_to_the_other_when_it_did_no_work(self):
-        for issue in (7, 8):
-            with self.subTest(issue=issue):
-                with tempfile.TemporaryDirectory() as path:
-                    output, claude, codex = self.run_engine(path, issue)
-                self.assertEqual(codex['args'][:4], ['exec', '--json', '--model', 'gpt-6.1-sol'])
-                self.assertIsNone(claude)
-                self.assertIn('{"ask":""}', output)
-                self.assertEqual(output.count('execution_file='), 1)
-                with tempfile.TemporaryDirectory() as path:
-                    output, claude, codex = self.run_engine(path, issue, codex_mode='limit')
-                self.assertEqual(claude['args'][:4], ['-p', '--model', 'claude-sonnet-5-5', '--output-format'])
-                self.assertEqual(claude['env'], dict(CLAUDE_CODE_OAUTH_TOKEN='max', CODEX_AUTH=None, GH_TOKEN='fresh', GIT_AUTHOR_NAME='claude[bot]', ANTHROPIC_API_KEY=None))
-                self.assertEqual(output.count('execution_file='), 2)
-                self.assertIn('{"ask": "from claude"}', output)
-                for run, first in (('20', 'claude'), ('21', 'codex')):  # 20 % 12 = 8 is below CLAUDE_RUNS' 9; 21 % 12 = 9 is not
-                    with tempfile.TemporaryDirectory() as path:
-                        output, claude, codex = self.run_engine(path, issue, env=dict(GITHUB_RUN_ID=run, CODEX_RUNS='3', CLAUDE_RUNS='9'))
-                    self.assertEqual((claude is None, codex is None), (first == 'codex', first == 'claude'))
-
-    def test_l23_a_broken_codex_login_is_a_setup_failure_that_falls_back_to_claude_code_and_is_annotated(self):
-        with tempfile.TemporaryDirectory() as path:
-            output, claude, codex = self.run_engine(path, 8, login='')
-        self.assertIn('::error::Codex did not start: CODEX_AUTH holds no ChatGPT login', self.log)
-        self.assertIn('{"ask": "from claude"}', output)
-        self.assertIsNone(codex)
-
-    def test_l23_with_codex_only_a_codex_run_that_did_no_work_fails_and_claude_code_never_starts(self):
-        with tempfile.TemporaryDirectory() as path:
-            output, claude, codex = self.run_engine(path, 8, codex_mode='limit', env=dict(CODEX_ONLY='1'))
-        self.assertIsNone(claude)
-        self.assertNotEqual(self.code, 0)
-        self.assertIn('::error::Codex did no work and CODEX_ONLY forbids Claude Code', self.errors)
-
-    def test_l23_with_claude_api_claude_code_runs_alone_on_the_api_key_and_never_holds_the_max_token(self):
-        switch = dict(CLAUDE_API='2', CLAUDE_CODE_OAUTH_TOKEN='', ANTHROPIC_API_KEY='key')
-        with tempfile.TemporaryDirectory() as path:
-            output, claude, codex = self.run_engine(path, 8, env=switch)
-        self.assertIsNone(codex)
-        self.assertEqual(claude['env'], dict(CLAUDE_CODE_OAUTH_TOKEN=None, CODEX_AUTH=None, GH_TOKEN='fresh', GIT_AUTHOR_NAME='claude[bot]', ANTHROPIC_API_KEY='key'))
-        self.assertEqual(claude['args'][claude['args'].index('--max-budget-usd') + 1], '3')
-        self.assertEqual(claude['args'][claude['args'].index('--effort') + 1], 'medium')
-        for broken, why in ((dict(ANTHROPIC_API_KEY=''), 'ANTHROPIC_API_KEY'),
-                            (dict(CLAUDE_CODE_OAUTH_TOKEN='max'), 'CLAUDE_CODE_OAUTH_TOKEN')):
-            with self.subTest(why=why), tempfile.TemporaryDirectory() as path:
-                with self.assertRaises(SystemExit) as stop:
-                    self.run_engine(path, 8, env={**switch, **broken})
-                self.assertIn(why, str(stop.exception))
-                self.assertFalse(Path(path, 'seen-claude').exists())
-
-    def test_l23_claude_api_sets_the_slots_and_must_be_a_positive_number(self):
-        with patch.dict(os.environ, CODEX_RUNS='0', CLAUDE_API='4'):
-            self.assertEqual(builder.slot_count(), 4)
-        for bad in ('0', 'yes', '-1'):
-            with patch.dict(os.environ, CODEX_RUNS='2', CLAUDE_API=bad), self.assertRaises(SystemExit):
-                builder.slot_count()
-        with patch.dict(os.environ, CODEX_RUNS='2', CLAUDE_RUNS='9', CLAUDE_API=''):
-            self.assertEqual(builder.slot_count(), 11)
-
-    def test_l23_a_claude_code_run_that_used_no_tool_annotates_what_it_said(self):
-        with tempfile.TemporaryDirectory() as path:
-            self.run_engine(path, 8, claude_mode='limit', codex_mode='limit', env=dict(CLAUDE_API='2', CLAUDE_CODE_OAUTH_TOKEN='',
-                            ANTHROPIC_API_KEY='key'))
-        self.assertIn('::error::Claude Code did no work', self.log)
-        self.assertIn('Claude usage limit reached', self.log)
-
-    def test_l23_a_read_only_codex_run_asks_the_app_for_no_token_and_keeps_the_jobs_own(self):
-        with tempfile.TemporaryDirectory() as path, patch.dict(os.environ, GH_TOKEN='read'):
-            output, claude, codex = self.run_engine(path, 8, rights=None)
-        self.token.assert_not_called()
-        self.assertEqual((codex['env']['GH_TOKEN'], codex['env']['GIT_AUTHOR_NAME']), ('read', None))
 
 
 def invalid_row(number, **changes):
@@ -468,15 +221,15 @@ class Pick(unittest.TestCase):
 
     def test_l23_review_and_critic_runs_on_codex_think_at_high_effort_and_build_runs_at_medium(self):
         for command, effort in (('engine-read-only', 'high'), ('engine', 'medium')):
-            with self.subTest(command=command), patch.object(builder, 'codex', return_value=0) as codex, \
-                    patch.object(builder, 'worked', return_value=True), patch.object(builder, 'switched', return_value=False), \
+            with self.subTest(command=command), patch.object(engines, 'codex', return_value=0) as codex, \
+                    patch.object(engines, 'worked', return_value=True), patch.object(engines, 'switched', return_value=False), \
                     patch.dict(os.environ, RUNNER_TEMP='/tmp', GITHUB_OUTPUT=os.devnull), patch.object(sys, 'stdin', io.StringIO('x')):
                 builder.main([command, '{}'] if command == 'engine-read-only' else [command])
             self.assertEqual(codex.call_args.args[-1], effort)
 
     def test_l82_a_conflict_runs_at_low_effort_on_a_prompt_that_keeps_its_scope(self):
-        with patch.object(builder, 'codex', return_value=0) as codex, patch.object(builder, 'worked', return_value=True), \
-                patch.object(builder, 'switched', return_value=False), \
+        with patch.object(engines, 'codex', return_value=0) as codex, patch.object(engines, 'worked', return_value=True), \
+                patch.object(engines, 'switched', return_value=False), \
                 patch.dict(os.environ, RUNNER_TEMP='/tmp', GITHUB_OUTPUT=os.devnull), patch.object(sys, 'stdin', io.StringIO('x')):
             builder.main(['engine-conflict'])
         self.assertEqual(codex.call_args.args[-1], 'low')
@@ -500,7 +253,7 @@ class Pick(unittest.TestCase):
 
     def test_l23_a_pick_that_hits_the_rate_limit_waits_for_the_reset_and_runs_once_more(self):
         limited = subprocess.CalledProcessError(1, ['gh'], stderr='gh: API rate limit exceeded for installation ID 1. (HTTP 403)')
-        with patch.object(builder, 'pick', side_effect=[limited, None]) as pick, patch.object(builder, 'slot_count', return_value=5), \
+        with patch.object(builder, 'pick', side_effect=[limited, None]) as pick, patch.object(engines, 'slot_count', return_value=5), \
                 patch.object(builder.orders, 'rate_wait', return_value=1) as wait, patch.object(builder.orders.time, 'sleep'):
             builder.main(['pick'])
         self.assertEqual(pick.call_count, 2)
@@ -744,7 +497,7 @@ class Built(unittest.TestCase):
             return subprocess.CompletedProcess(argv, 0, stdout='', stderr='')
 
         with tempfile.TemporaryDirectory() as path, patch.dict(os.environ, CODEX_ONLY='1', RUNNER_TEMP=path,
-                                                               CODEX_AUTH=Codex.LOGIN), \
+                                                               CODEX_AUTH=LOGIN), \
                 patch.object(builder.subprocess, 'run', side_effect=codex), redirect_stdout(io.StringIO()) as out:
             self.assertEqual(builder.screen('Check it?'), verdict)
         # A step writes the screen's stdout to its output whole, so a mask or usage line there drops the verdict.
@@ -922,7 +675,7 @@ class Keep(unittest.TestCase):
                 [Path(f'{path}/work/{name}').write_text('x') for name in dirty]
                 with GitHub(prs=prs, queued=queued) as github, chdir(f'{path}/work'), \
                         patch.dict(os.environ, GITHUB_REPOSITORY='a/b'), \
-                        patch.object(builder, 'app_token', return_value='fresh') as token, \
+                        patch.object(engines, 'app_token', return_value='fresh') as token, \
                         redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
                     builder.keep('build/U1', issue, 'https://run/1')
                 kept = subprocess.run(['git', '--git-dir', f'{path}/github.git', 'rev-parse', '--verify', '--quiet',
@@ -934,10 +687,10 @@ class Keep(unittest.TestCase):
     def test_l23_the_fresh_app_token_comes_from_the_actions_exchange_and_is_masked(self):
         answers = iter((io.BytesIO(b'{"value": "oidc"}'), io.BytesIO(b'{"token": "fresh"}')))
         out = io.StringIO()
-        with patch.object(builder.urllib.request, 'urlopen', side_effect=lambda request, timeout: next(answers)) as urlopen, \
+        with patch.object(engines.urllib.request, 'urlopen', side_effect=lambda request, timeout: next(answers)) as urlopen, \
                 patch.dict(os.environ, ACTIONS_ID_TOKEN_REQUEST_URL='https://oidc/?api-version=2.0',
                            ACTIONS_ID_TOKEN_REQUEST_TOKEN='request'), redirect_stdout(out):
-            self.assertEqual(builder.app_token(), 'fresh')
+            self.assertEqual(engines.app_token(), 'fresh')
         oidc, exchange = (found.args[0] for found in urlopen.call_args_list)
         self.assertEqual(oidc.full_url, 'https://oidc/?api-version=2.0&audience=claude-code-github-action')
         self.assertEqual(oidc.get_header('Authorization'), 'bearer request')
@@ -1063,7 +816,7 @@ class Fix(unittest.TestCase):
                 self.assertEqual(builder.fix_task(9, HEAD, cause, output=out.name) is not None, task)
                 self.assertEqual(out.read(), 'plumbing=true\n' if task else '')
                 self.assertEqual(github.writes, [])
-        with GitHub(view=moved) as github, patch.object(builder, 'app_token', return_value='fresh'), patch.dict(os.environ):
+        with GitHub(view=moved) as github, patch.object(engines, 'app_token', return_value='fresh'), patch.dict(os.environ):
             builder.unpark(9)
         self.assertEqual(github.bodies_set(), [LINKED_BODY.rstrip() + '\n'])
         self.assertEqual([w for w in github.writes if w[0] == 'pr'], [('pr', 'ready', '9'), ('pr', 'merge', '9', '--auto', '--merge')])
