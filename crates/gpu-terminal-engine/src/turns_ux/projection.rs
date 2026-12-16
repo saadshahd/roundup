@@ -3,7 +3,7 @@ use ghostty_vt::{PointTag, Terminal};
 use super::{SemanticTurn, SemanticTurnTracker, TrackedTurn};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum VisualRow {
+pub(crate) enum VisualRow {
     Screen {
         screen_row: usize,
     },
@@ -69,7 +69,7 @@ impl VisualSegment {
 }
 
 #[derive(Clone, Debug)]
-pub struct VisualProjection {
+pub(crate) struct VisualProjection {
     segments: Vec<VisualSegment>,
     total_visual_rows: usize,
     total_physical_rows: usize,
@@ -77,15 +77,15 @@ pub struct VisualProjection {
 }
 
 impl VisualProjection {
-    pub fn total_visual_rows(&self) -> usize {
+    pub(crate) fn total_visual_rows(&self) -> usize {
         self.total_visual_rows
     }
 
-    pub fn has_folds(&self) -> bool {
+    pub(crate) fn has_folds(&self) -> bool {
         self.has_folds
     }
 
-    pub fn row_at(&self, vis_row: usize) -> Option<VisualRow> {
+    pub(crate) fn row_at(&self, vis_row: usize) -> Option<VisualRow> {
         if vis_row >= self.total_visual_rows {
             return None;
         }
@@ -135,7 +135,7 @@ impl VisualProjection {
         }
     }
 
-    pub fn phys_to_vis(&self, phys_row: usize) -> usize {
+    pub(crate) fn phys_to_vis(&self, phys_row: usize) -> usize {
         if self.segments.is_empty() {
             return phys_row.min(self.total_visual_rows);
         }
@@ -160,7 +160,7 @@ impl VisualProjection {
         }
     }
 
-    pub fn vis_to_phys(&self, vis_row: usize) -> usize {
+    pub(crate) fn vis_to_phys(&self, vis_row: usize) -> usize {
         match self.row_at(vis_row) {
             Some(VisualRow::Screen { screen_row }) => screen_row,
             Some(VisualRow::FoldedTurn { start_row, .. }) => start_row,
@@ -168,7 +168,7 @@ impl VisualProjection {
         }
     }
 
-    pub fn turn_visual_span(&self, turn: &SemanticTurn) -> (usize, usize) {
+    pub(crate) fn turn_visual_span(&self, turn: &SemanticTurn) -> (usize, usize) {
         let first = self.phys_to_vis(turn.start_row);
         if turn.folded {
             (first, first)
@@ -190,7 +190,7 @@ pub(super) struct ResolvedTurnBounds {
 }
 
 impl SemanticTurnTracker {
-    pub fn visual_projection(&self, terminal: &Terminal) -> VisualProjection {
+    pub(crate) fn visual_projection(&self, terminal: &Terminal) -> VisualProjection {
         let total_physical_rows = effective_physical_rows(terminal);
         let cursor = screen_cursor_pos(terminal);
 
@@ -285,7 +285,7 @@ impl SemanticTurnTracker {
     }
 }
 
-pub fn resolve_visual_viewport_top(
+pub(crate) fn resolve_visual_viewport_top(
     projection: &VisualProjection,
     terminal: &Terminal,
     vp_rows: usize,

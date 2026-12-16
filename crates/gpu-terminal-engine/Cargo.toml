@@ -7,10 +7,16 @@ version.workspace = true
 [dependencies]
 ghostty-vt = { path = "../ghostty-vt" }
 gpu-renderer = { path = "../gpu-renderer" }
+png = "0.18"
 gpu-terminal-host = { path = "../gpu-terminal-host" }
 rustc-hash = "2"
 serde.workspace = true
 thiserror.workspace = true
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

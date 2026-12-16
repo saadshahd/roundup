@@ -5,7 +5,11 @@ use super::projection::{resolve_turn_bounds, screen_cursor_pos};
 
 impl SemanticTurnTracker {
     #[must_use]
-    pub fn copy_turn_output(&self, terminal: &Terminal, turn_index: usize) -> Option<String> {
+    pub(crate) fn copy_turn_output(
+        &self,
+        terminal: &Terminal,
+        turn_index: usize,
+    ) -> Option<String> {
         let turn = self.live_turns_iter().nth(turn_index)?;
         let cursor = screen_cursor_pos(terminal);
         let bounds = resolve_turn_bounds(turn, cursor)?;

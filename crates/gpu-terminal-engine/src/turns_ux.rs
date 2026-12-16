@@ -10,9 +10,9 @@ use crate::events::ProgramStatusEvent;
 use crate::turns_ux::projection::{active_cursor_coord, resolve_turn_bounds, screen_cursor_pos};
 use crate::turns_ux::text::extract_command_text;
 
-pub mod projection;
+pub(crate) mod projection;
 mod text;
-pub mod view;
+pub(crate) mod view;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SemanticTurn {

@@ -45,7 +45,7 @@ pub struct TurnMinimap {
 
 impl SemanticTurnTracker {
     #[must_use]
-    pub fn sticky_turn_header(
+    pub(crate) fn sticky_turn_header(
         &self,
         terminal: &Terminal,
         folded_scroll_offset: Option<usize>,
@@ -84,7 +84,7 @@ impl SemanticTurnTracker {
     }
 
     #[must_use]
-    pub fn turn_minimap(
+    pub(crate) fn turn_minimap(
         &self,
         terminal: &Terminal,
         folded_scroll_offset: Option<usize>,
