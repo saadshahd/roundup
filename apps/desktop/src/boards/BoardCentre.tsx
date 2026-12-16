@@ -1,8 +1,13 @@
+import type { RailNode } from "@contracts/agent/RailNode";
+import type { BoardElement } from "./excalidraw";
+import { actorColours } from "./excalidraw";
 import { bindSurface } from "../state/surfaceStack";
 import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
+import { AgentAsk } from "./AgentAsk";
+import { askPrompt, drawPrompt, polishPrompt } from "./prompts";
 import { copy } from "./copy";
 import { agentsOf, boardOpen, closeBoard, homeOf, pullWorkstream, type BoardOpen } from "./open";
 import { boardSession } from "./session";
@@ -31,6 +36,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
   let canvasHost: HTMLDivElement | undefined;
   let surface: SurfaceMount | undefined;
   let acting = false;
+  const [selection, setSelection] = createSignal<readonly string[]>([]);
 
   const nameOf = (id: string): string => id === "you" ? copy.you : agents().find(node => node.id === id)?.name ?? id;
 
@@ -50,6 +56,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
         onElements: changed => {
           void active.applyElements(changed, "you", nameOf, () => surface?.sync());
         },
+        onSelect: setSelection,
         onGesture: down => {
           acting = down;
           active.heartbeat(down);
@@ -64,10 +71,18 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     active.heartbeat(false);
 
     const stopEvents = active.client.changed(home => {
-      if (home === active.home) void active.load(() => surface?.sync());
+      if (home === active.home) {
+        void active.load(() => surface?.sync());
+        void active.refreshPresence();
+      }
     });
 
-    const beat = setInterval(() => active.heartbeat(acting), HEARTBEAT_MS);
+    const beat = setInterval(() => {
+      active.heartbeat(acting);
+      void active.refreshPresence();
+    }, HEARTBEAT_MS);
+
+    void active.refreshPresence();
 
     return () => {
       stopEvents();
@@ -77,7 +92,49 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     };
   });
 
+  createEffect(() => {
+    const present = session().answering();
+    const nodes = agents();
+    const known = new Set(session().items().map(item => item.id));
+    const colours = actorColours(document.documentElement, nodes.map(node => node.id));
+
+    return present.flatMap(actor => {
+      const ids = actor.holding.filter(id => known.has(id));
+
+      return ids.length === 0 ? [] : [{ actor: actor.actor.id, name: nameOf(actor.actor.id), colour: colours.get(actor.actor.id) ?? "#fc6a3e", ids }];
+    });
+  }, marks => surface?.highlight(marks));
+
+  const scope = async (elements: readonly BoardElement[]) => ({
+    home: props.entry.home,
+    revision: session().revision(),
+    elements,
+    svg: (await surface?.exportSvg(elements)) ?? "",
+  });
+
+  const ask = async (agent: RailNode, question: string) => {
+    const elements = surface?.selected() ?? [];
+
+    await session().prompt(agent.id, askPrompt(question, await scope(elements)));
+  };
+
+  const polish = async (agent: RailNode) => {
+    const elements = surface?.selected() ?? [];
+    const rough = session().items().filter(item => elements.some(element => element.id === item.id));
+
+    await session().startPolish(agent.id, agent.name, rough, polishPrompt(await scope(elements)));
+  };
+
+  const draw = (agent: RailNode, request: string) => session().prompt(agent.id, drawPrompt(request, props.entry.home, session().revision(), surface?.inView() ?? []));
+
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "z" && (event.metaKey || event.ctrlKey) && !event.shiftKey && session().polished()) {
+      event.preventDefault();
+      void session().undoPolish();
+
+      return;
+    }
+
     if (event.key === "Escape" && !event.defaultPrevented) {
       event.preventDefault();
       close();
@@ -103,8 +160,22 @@ const BoardBody = (props: { entry: BoardOpen }) => {
             )}
           </For>
         </ul>
+        <AgentAsk label={copy.drawWith} field={copy.requestLabel} agents={agents()} preferred={session().agentAsked()} enabled onSend={draw} />
+        <Show when={session().polished()}>
+          <button type="button" class="board-action" onClick={() => void session().undoPolish()}>{copy.undo}</button>
+        </Show>
         <span class="board-status" role="status" aria-live="polite" data-board-status>{session().notice()}</span>
       </header>
+      <Show when={selection().length > 0}>
+        <div class="board-selection" role="toolbar" aria-label={copy.selectionLabel}>
+          <AgentAsk label={copy.askAbout} field={copy.questionLabel} agents={agents()} preferred={session().agentAsked()} enabled onSend={ask} />
+          <button type="button" class="board-action" disabled={agents().length === 0} onClick={() => {
+            const agent = agents().find(node => node.id === session().agentAsked()) ?? agents()[0];
+
+            if (agent) void polish(agent);
+          }}>{copy.polish}</button>
+        </div>
+      </Show>
       <div class="board-body" data-board-host ref={element => {
         canvasHost = element;
       }} />

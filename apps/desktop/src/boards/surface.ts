@@ -5,10 +5,13 @@ import { actorColours, itemToElement, versionOf } from "./excalidraw";
 import type { BoardElement, ShownElement } from "./excalidraw";
 
 type ExcalidrawHandle = {
-  updateScene(scene: { elements?: readonly BoardElement[] }): void;
+  updateScene(scene: { elements?: readonly BoardElement[]; collaborators?: Map<string, Highlight> }): void;
 };
 
+type Highlight = { username: string; selectedElementIds: Record<string, boolean>; color: { background: string; stroke: string } };
+
 export type CanvasGesture = {
+  selectedElementIds?: Record<string, boolean>;
   newElement?: unknown;
   multiElement?: unknown;
   editingTextElement?: unknown;
@@ -41,6 +44,7 @@ type MountedRoot = {
 type BoardCanvasApi = {
   mount(host: HTMLElement): MountedRoot;
   restoreElements(elements: readonly ShownElement[]): BoardElement[];
+  exportSvg(elements: readonly BoardElement[]): Promise<string>;
 };
 
 const bundledCanvas = async (): Promise<BoardCanvasApi> => {
@@ -78,6 +82,12 @@ const bundledCanvas = async (): Promise<BoardCanvasApi> => {
     },
     // SAFETY: Excalidraw's restore takes any stored element JSON and returns full elements, each with an id and a version.
     restoreElements: elements => module.restoreElements(elements as never, null) as never,
+    exportSvg: async elements => {
+      // SAFETY: BoardElement is the element JSON Excalidraw itself produced.
+      const svg = await module.exportToSvg({ elements: elements as never, appState: { exportBackground: false }, files: null });
+
+      return svg.outerHTML;
+    },
   };
 };
 
@@ -93,6 +103,10 @@ export const resetBoardCanvas = () => {
 
 export type SurfaceMount = {
   sync(): void;
+  selected(): BoardElement[];
+  inView(): BoardElement[];
+  exportSvg(elements: readonly BoardElement[]): Promise<string>;
+  highlight(marks: readonly { actor: string; name: string; colour: string; ids: readonly string[] }[]): void;
   dispose(): void;
 };
 
@@ -103,6 +117,7 @@ export type SurfaceOptions = {
   items(): readonly BoardItem[];
   onElements(changed: readonly BoardElement[]): void;
   onGesture(active: boolean): void;
+  onSelect(ids: readonly string[]): void;
   onError(): void;
   library: BoardLibrary;
 };
@@ -140,6 +155,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
   let stale = false;
   let current: readonly BoardElement[] = [];
   let synced = new Map<string, string>();
+  let selection: readonly string[] = [];
 
   const busy = () => pointerDown || gesture;
 
@@ -206,6 +222,13 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
         current = elements;
         gesture = drawing(appState);
 
+        const ids = Object.entries(appState?.selectedElementIds ?? {}).filter(([, on]) => on).map(([id]) => id);
+
+        if (ids.join() !== selection.join()) {
+          selection = ids;
+          options.onSelect(ids);
+        }
+
         if (!busy()) flush();
       },
     });
@@ -232,6 +255,18 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
 
   return {
     sync: pushScene,
+    selected: () => current.filter(element => !element.isDeleted && selection.includes(element.id)),
+    inView: () => current.filter(element => !element.isDeleted),
+    exportSvg: elements => canvasApi ? canvasApi.exportSvg(elements) : Promise.resolve(""),
+    highlight: marks => {
+      apiHandle?.updateScene({
+        collaborators: new Map(marks.map(mark => [mark.actor, {
+          username: mark.name,
+          selectedElementIds: Object.fromEntries(mark.ids.map(id => [id, true])),
+          color: { background: mark.colour, stroke: mark.colour },
+        }])),
+      });
+    },
     dispose: () => {
       disposed = true;
       stopAppearance?.();

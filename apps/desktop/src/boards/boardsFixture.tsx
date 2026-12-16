@@ -2,6 +2,7 @@ import { fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { expect } from "vitest";
 import type { Actor } from "@contracts/Actor";
 import type { BoardItem } from "@contracts/board/BoardItem";
+import type { PresentActor } from "@contracts/board/PresentActor";
 import type { PresenceParams } from "@contracts/board/PresenceParams";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { connectProject, ConnectedProjectContext, type ConnectedProject } from "../state/connectedProject";
@@ -30,6 +31,7 @@ export type FakeBoard = {
   reads: number;
   edits: { home: string; expectedRevision: number; ops: CanvasOp[] }[];
   presence: PresenceParams[];
+  others: PresentActor[];
   library: unknown[];
 };
 
@@ -47,6 +49,7 @@ export const fakeBoard = (initial: BoardItem[] = []): FakeBoard => ({
   reads: 0,
   edits: [],
   presence: [],
+  others: [],
   library: [],
 });
 
@@ -105,6 +108,8 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
 
     return null;
   },
+  "agent.prompt": (_params: { id: string; text: string }) => null,
+  "board.readPresence": () => ({ actors: structuredClone(board.others) }),
   "board.readLibrary": () => ({ libraryItems: structuredClone(board.library) }),
   "board.saveLibrary": (body: { libraryItems: unknown[] }) => {
     board.library = structuredClone(body.libraryItems);
@@ -113,7 +118,7 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
   },
 });
 
-const railNodes = (): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME })]);
+const railNodes = (withAgent = true): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), ...(withAgent ? [agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME })] : [])]);
 
 export const installFakeExcalidraw = (): FakeExcalidraw => {
   let latest: readonly BoardElement[] = [];
@@ -156,6 +161,7 @@ export const installFakeExcalidraw = (): FakeExcalidraw => {
         },
       };
     },
+    exportSvg: async elements => `<svg data-count="${elements.length}"></svg>`,
     restoreElements: elements => elements.map(element => ({ version: 1, x: 0, y: 0, type: "rectangle", ...structuredClone(element) })),
   }));
 
@@ -172,11 +178,11 @@ export type BoardFixture = {
   open(): void;
 };
 
-export const boardFixture = async (board: FakeBoard = fakeBoard()): Promise<BoardFixture> => {
+export const boardFixture = async (board: FakeBoard = fakeBoard(), withAgent = true): Promise<BoardFixture> => {
   const excalidraw = installFakeExcalidraw();
   const app = createFakeApp();
 
-  app.handlers["rail.tree"] = () => railNodes();
+  app.handlers["rail.tree"] = () => railNodes(withAgent);
   Object.assign(app.handlers, boardHandlers(board, app));
 
   const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);

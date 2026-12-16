@@ -186,3 +186,34 @@
   opacity: var(--press-opacity);
   transition: none;
 }
+
+.board-ask {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.board-ask-form {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.board-selection {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-4);
+  border-bottom: var(--hairline-width) solid var(--hairline);
+}
+
+.board-action {
+  font-size: var(--text-small);
+  color: var(--text);
+}
+
+.board-reason {
+  font-size: var(--text-small);
+  color: var(--grey);
+}

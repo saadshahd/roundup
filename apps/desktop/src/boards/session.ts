@@ -1,9 +1,11 @@
 import { createSignal } from "solid-js";
 import type { Accessor } from "solid-js";
 import type { BoardItem } from "@contracts/board/BoardItem";
+import type { PresentActor } from "@contracts/board/PresentActor";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createBoardClient, type BoardClient } from "./client";
 import { copy } from "./copy";
+import { createPolish } from "./polish";
 import { diffElements, type BoardElement, type CanvasOp } from "./excalidraw";
 
 export type BoardSession = {
@@ -16,7 +18,15 @@ export type BoardSession = {
   load(onItems?: (items: readonly BoardItem[]) => void): Promise<void>;
   applyElements(changed: readonly BoardElement[], user: string, nameOf: (id: string) => string, resync: () => void): Promise<void>;
   heartbeat(acting: boolean): void;
+  agentAsked: Accessor<string | null>;
+  answering: Accessor<readonly PresentActor[]>;
+  polished: Accessor<boolean>;
+  prompt(agent: string, text: string): Promise<boolean>;
+  startPolish(agent: string, name: string, rough: readonly BoardItem[], text: string): Promise<void>;
+  undoPolish(): Promise<void>;
+  refreshPresence(): Promise<void>;
 };
+
 
 const byProject = new WeakMap<ConnectedProject, Map<string, BoardSession>>();
 
@@ -61,6 +71,8 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
   let items: BoardItem[] = [];
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const [agentAsked, setAgentAsked] = createSignal<string | null>(null);
+  const [answering, setAnswering] = createSignal<readonly PresentActor[]>([]);
 
   const say = (text: string) => {
     setNotice(text);
@@ -79,9 +91,22 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
 
       items = board.items;
       revision = board.revision;
+      polish.settle(items);
       onItems?.(items);
     } catch {
       say(copy.editFailed);
+    }
+  };
+
+  const refreshPresence = async () => {
+    try {
+      const { actors } = await client.readPresence({ home });
+
+      setAnswering(actors.filter(actor => actor.actor.kind === "agent" && actor.acting === "answering" && actor.holding.length > 0));
+
+      polish.presence(actors);
+    } catch {
+      setAnswering([]);
     }
   };
 
@@ -128,19 +153,53 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
     if (lockedCount > 0) say(copy.keptLocked(lockedCount));
     else if (unlockedCount > 0) say(copy.releasedLock);
 
+    polish.clearUndo();
     items = applyLocally(items, ops, user);
     await sendEdit(ops);
   };
 
   const heartbeat = (acting: boolean) => {
-    void client.presence({ home, holding: [], acting: acting ? "drawing" : null }).catch(() => {
+    void client.presence({ home, holding: polish.hold()?.ids ?? [], acting: polish.hold()?.acting ?? (acting ? "drawing" : null) }).catch(() => {
       say(copy.editFailed);
     });
   };
 
+  const prompt = async (agent: string, text: string) => {
+    try {
+      await connected.app.rpc("agent.prompt", { id: agent, text });
+      setAgentAsked(agent);
+
+      return true;
+    } catch {
+      say(copy.editFailed);
+
+      return false;
+    }
+  };
+
+  const polish = createPolish({
+    client,
+    home,
+    say,
+    items: () => items,
+    prompt,
+    heartbeat: () => heartbeat(false),
+    send: async ops => {
+      items = applyLocally(items, ops, "you");
+      await sendEdit(ops);
+    },
+  });
+
   return {
     home,
     client,
+    agentAsked,
+    answering,
+    polished: polish.polished,
+    prompt,
+    startPolish: polish.start,
+    undoPolish: polish.undo,
+    refreshPresence,
     items: () => items,
     revision: () => revision,
     notice,
