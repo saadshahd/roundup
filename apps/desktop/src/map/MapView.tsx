@@ -1,3 +1,4 @@
+import { surfaceRank } from "../state/surfaceStack";
 import { Show } from "solid-js";
 import { lazyOnIdle } from "../app/idleChunks";
 import { CHORDS } from "../keys/chords";
@@ -16,5 +17,5 @@ export const MapView = () => {
     capture: () => ({ available: () => daemonExit() === null && !modalOpen(), invoke: () => { rail.select(null); showView("map", "key"); } }),
   }]);
 
-  return <Show when={hasView("map")}><ProjectMap /></Show>;
+  return <Show when={hasView("map") && surfaceRank("settings") === 0}><ProjectMap /></Show>;
 };
