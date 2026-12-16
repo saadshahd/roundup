@@ -560,7 +560,8 @@
 .rail-row .row-end { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: flex-end; }
 /* U7590b: the actions lie over the age cell, out of flow, so revealing them moves no mark; the age of that row alone hides. */
 .rail-row .row-icons { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; flex: none; align-items: center; }
-.rail-row[data-reveal="shown"] .row-age { visibility: hidden; }
+.rail-row .row-end:has(.row-icons button) { min-inline-size: calc(var(--rail-slot) * 3); }
+.rail-row[data-reveal="shown"] .row-end:has(.row-icons button) .row-age { visibility: hidden; }
 .rail:has(.empty-state) .rail-scroll { flex: none; }
 
 /* U5171: a collapsed Workstream shows how many Agents it hides, as a dim count beside the name. */

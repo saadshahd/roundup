@@ -168,7 +168,8 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     }
   });
 
-  const [dialog, setDialog] = createSignal<RailDialog | null>(null); const copied = new Map<string, ReturnType<typeof createCopyFeedback>>();
+  const [dialog, setDialog] = createSignal<RailDialog | null>(null);
+  const copied = new Map<string, ReturnType<typeof createCopyFeedback>>();
 
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
@@ -261,6 +262,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   };
 
   const endCompose = () => setComposing(false);
+
   const { topology, sectionRows, rows, items, settleItems, branches, expanded, nodeRows, nodeIds, indexOf, treeRows, byKey, lifted, dropRules } = createRailTree(connected, unfolded, () => container());
 
   const keepsMarks = createMemo(() => keptMarks(treeRows(), id => todoCount(id).total > 0 || ownedCount(connected.owned.read(id)) > 0));
