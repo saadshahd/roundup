@@ -185,7 +185,7 @@ export const copy = {
   noSettingsPage: (page: string) => `There is no Settings page "${page}".`,
   /** @prose */
   noSettingsControl: (control: string, page: string) => `There is no control "${control}" on the ${page} page.`,
-  settingsAgents: "Agents",
+  settingsAgents: sharedCopy.agents,
   settingsProject: "Project",
   settingsExtensions: "Extensions",
   workstreams: sharedCopy.workstreams,
