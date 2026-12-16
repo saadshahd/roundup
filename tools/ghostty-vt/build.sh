@@ -26,7 +26,8 @@ resolve_zig() {
     fi
     mkdir -p "$cache/zig"
     lock=$cache/zig/$zig_version.version
-    if [ ! -f "$lock" ]; then
+    zig_dir=$cache/zig/$zig_version
+    if [ ! -f "$lock" ] || [ ! -x "$zig_dir/zig" ]; then
         want=$(gvt_manifest toolchain downloads "$target" sha256)
         url=$(gvt_manifest toolchain downloads "$target" url)
         tarball=$cache/zig/$(basename "$url")
@@ -34,10 +35,12 @@ resolve_zig() {
         curl -fsSL "$url" -o "$tarball"
         got=$(shasum -a 256 "$tarball" | cut -d' ' -f1)
         [ "$got" = "$want" ] || { echo "zig checksum mismatch: $got" >&2; exit 1; }
-        tar -xJf "$tarball" -C "$cache/zig"
+        rm -rf "$zig_dir"
+        mkdir -p "$zig_dir"
+        tar -xJf "$tarball" -C "$zig_dir" --strip-components=1
         echo "$got" > "$lock"
     fi
-    echo "$cache/zig/zig-$zig_version/bin/zig"
+    echo "$zig_dir/zig"
 }
 
 resolve_source() {
