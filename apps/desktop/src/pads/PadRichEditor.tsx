@@ -8,7 +8,7 @@ import { Menu } from "../ui/Menu";
 import { DrawerExpandContext } from "../drawer/DrawerHost";
 import { registerKeys } from "../keys/registry";
 import { CHORDS, chordsOf } from "../keys/chords";
-import { clearTextInCurrentBlockCommand, toggleStrongCommand, toggleEmphasisCommand, toggleInlineCodeCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInOrderedListCommand, createCodeBlockCommand } from "@milkdown/kit/preset/commonmark";
+import { clearTextInCurrentBlockCommand, toggleStrongCommand, toggleEmphasisCommand, toggleInlineCodeCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInOrderedListCommand, createCodeBlockCommand, linkAttr, linkSchema } from "@milkdown/kit/preset/commonmark";
 import { captureFocus } from "../keys/focus";
 import { createMessageToast } from "../ink/messageToast";
 import { copy } from "./copy";
@@ -80,6 +80,29 @@ const topBarNames = new Map(Object.entries({
 
 /** U4698b: the toolbar is these eleven formats; Crepe's other items (strikethrough, rule) are removed before it renders. */
 const toolbarKeys = new Set(["heading-selector", "bold", "italic", "code", "link", "bullet-list", "ordered-list", "task-list", "quote", "code-block", "table"]);
+
+const roundupLinkSchema = linkSchema.extendSchema((prev) => (ctx) => {
+  const base = prev(ctx);
+  const toDOM = base.toDOM;
+
+  return {
+    ...base,
+    toDOM: (mark, inline) => {
+      const raw = String(mark.attrs.href ?? "").trim();
+
+      if (/^roundup:\/\//i.test(raw)) return ["a", { ...ctx.get(linkAttr.key)(mark), ...mark.attrs, href: raw }];
+
+      return toDOM ? toDOM(mark, inline) : ["a", { ...mark.attrs }];
+    },
+  };
+});
+
+const roundupLinks = (crepe: CrepeBuilder): CrepeBuilder => {
+  void crepe.editor.remove(linkSchema);
+  crepe.editor.use(roundupLinkSchema);
+
+  return crepe;
+};
 
 const toolbarCommands = [
   { key: "bold", action: CHORDS["terminal.switch"], label: copy.bold, command: toggleStrongCommand },
@@ -335,11 +358,11 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
       },
     } as BlockEditFeatureConfig;
 
-    crepe = indentOnlyInCode(tableWidths(new CrepeBuilder({
+    crepe = roundupLinks(indentOnlyInCode(tableWidths(new CrepeBuilder({
       root: host,
       // The text this mount began with: reading a ternary prop here would make a memo after setup, which Solid 2 refuses.
       defaultValue: original,
-    })))
+    }))))
       .setReadonly(props.readonly)
       .addFeature(blockEdit, blockConfig)
       .addFeature(listItem)
