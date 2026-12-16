@@ -8,10 +8,14 @@ version.workspace = true
 bitflags = { version = "2", features = ["serde"] }
 cosmic-text = { version = "0.19", features = ["shape-run-cache"] }
 etagere = "0.3"
+pollster = "1"
 rustc-hash = "2"
 serde.workspace = true
 thiserror.workspace = true
 wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }
+
+[dev-dependencies]
+png = "0.18"
 
 [lints]
 workspace = true
