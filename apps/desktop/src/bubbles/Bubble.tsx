@@ -86,7 +86,7 @@ export const Bubble = (props: {
   createEffect(() => props.preparing || !props.placed ? null : { id: id(), open: !place().min }, viewing => { if (viewing) untrack(() => props.screens.viewing(viewing.id, viewing.open)); });
 
   const mount = () => {
-    provideFocusTarget(`bubble.${id()}`, () => body?.querySelector<HTMLElement>("textarea"));
+    provideFocusTarget(`bubble.${id()}`, () => body?.querySelector<HTMLElement>("textarea, [tabindex]"));
     createEffect(createMemo(() => props.preparing ? null : id()), terminal => untrack(() => { if (terminal !== null && body) props.screens.resize(terminal, props.screens.show(terminal, body, false)); }));
 
     const watched = typeof ResizeObserver !== "undefined" ? makeResizeObserver(refitNextFrame) : undefined;
@@ -228,7 +228,7 @@ export const Bubble = (props: {
               </span>
               <span class="bubble-name">{props.name}</span>
             </header>
-            <div class={["bubble-body", { "drop-over": dropOver() }]} tabindex="-1" ref={mount()} />
+            <div class={["bubble-body", { "drop-over": dropOver() }]} data-bubble-open={!place().min ? "true" : undefined} tabindex="-1" ref={mount()} />
           </section>
           <For each={ZONES}>{(zone) => (
             <span class="bubble-zone" data-zone={zone.name} data-zone-of={id()} aria-hidden="true" hidden={place().min}
