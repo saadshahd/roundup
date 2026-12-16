@@ -11,7 +11,7 @@ mod models;
 pub use approval::decision;
 pub(crate) use hook::{cut, launch_ack, owns, see, writes};
 pub(crate) use launch::{Request, discard, launch};
-pub(crate) use models::{engine, is_family_level, is_tier, models};
+pub(crate) use models::{engine, is_family_level, is_tier, models, quota_headroom};
 
 use crate::program_fold;
 use crate::{AgentAdapter, View};

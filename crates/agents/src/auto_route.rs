@@ -4,7 +4,6 @@ pub(crate) enum WorkClass {
     Scout,
     JobBuild,
     Fix,
-    Review,
 }
 
 impl WorkClass {
@@ -12,7 +11,6 @@ impl WorkClass {
         match self {
             Self::Door => 0.0,
             Self::Fix => 0.05,
-            Self::Review => 0.15,
             Self::JobBuild => 0.3,
             Self::Scout => 0.4,
         }
@@ -212,9 +210,9 @@ mod tests {
             cand("a", Tier::Subscription, 80.0, 2.0, 1.0, 8),
             cand("b", Tier::Subscription, 60.0, 1.0, 1.0, 7),
         ];
-        let first = auto_route(WorkClass::Review, &pool);
+        let first = auto_route(WorkClass::JobBuild, &pool);
         let start = std::time::Instant::now();
-        let again = auto_route(WorkClass::Review, &pool);
+        let again = auto_route(WorkClass::JobBuild, &pool);
         assert!(start.elapsed() < std::time::Duration::from_millis(1));
         assert_eq!(first, again);
     }

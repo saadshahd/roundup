@@ -41,7 +41,6 @@ mod agent;
 pub mod ask_holder;
 mod asks;
 mod auto;
-#[allow(dead_code)]
 mod auto_route;
 mod ci_agent;
 pub mod claude_code;

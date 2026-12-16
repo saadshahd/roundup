@@ -10,9 +10,35 @@ impl Agents {
         model: Option<String>,
         effort: Option<String>,
     ) -> Result<models::Resolved, RpcError> {
+        if engine.as_deref() == Some(models::AUTO) {
+            let class = match role {
+                Role::Door => auto_route::WorkClass::Door,
+                Role::Agent => auto_route::WorkClass::Fix,
+                Role::Scout => auto_route::WorkClass::Scout,
+            };
+            return self.choose_auto(class, model, effort, |_| true);
+        }
         models::check_listed(engine.as_deref(), model.as_deref(), effort.as_deref())?;
         let project = self.project_models()?;
         Ok(models::resolve(&project, role, engine, model, effort))
+    }
+
+    fn choose_auto(
+        &self,
+        class: auto_route::WorkClass,
+        model: Option<String>,
+        effort: Option<String>,
+        only: impl Fn(&str) -> bool,
+    ) -> Result<models::Resolved, RpcError> {
+        let routed = models::route_auto(class, only)?;
+        let mut pair = self.choose(
+            Role::Agent,
+            Some(routed.engine),
+            model.or(routed.model),
+            effort.or(routed.effort),
+        )?;
+        pair.route_reason = routed.route_reason;
+        Ok(pair)
     }
 
     /// CC2: `choose` for an `agent.spawn`, then the default pair for a Builder child (`lean`).
@@ -38,6 +64,7 @@ impl Agents {
         };
         if scout
             && let Some(engine) = engine.as_deref()
+            && engine != models::AUTO
             && !claude_code::engines().iter().any(|(id, _)| *id == engine)
         {
             let capable = claude_code::engines()
@@ -51,6 +78,16 @@ impl Agents {
                     "engine {engine} cannot run a scout; start it on {capable} or start a job without scout"
                 ),
             ));
+        }
+        if engine.as_deref() == Some(models::AUTO) {
+            let class = match (scout, lean.is_some()) {
+                (true, _) => auto_route::WorkClass::Scout,
+                (false, true) => auto_route::WorkClass::JobBuild,
+                (false, false) => auto_route::WorkClass::Fix,
+            };
+            return self.choose_auto(class, launch.model.take(), launch.effort.take(), |id| {
+                !scout || claude_code::engines().iter().any(|(own, _)| *own == id)
+            });
         }
         let pair = self.choose(
             Role::Agent,
@@ -211,6 +248,7 @@ impl Agents {
             engine: models::current(),
             model: Some("opus".to_owned()),
             effort: parked.effort(),
+            route_reason: None,
         };
         if self.restart_on(ctx, &parked, pair).await.is_ok() {
             ctx.emit(EventData::RailChanged);
