@@ -62,9 +62,9 @@ fn patch_gap(from: usize, to: usize) -> std::io::Result<&'static [u8]> {
 }
 
 /// A Project without `project.db` starts from the migrated image: a first start skips replaying every migration.
-pub(crate) fn seed_fresh(path: &Path) -> std::io::Result<()> {
+pub(crate) fn seed_fresh(path: &Path) -> std::io::Result<bool> {
     if path.exists() {
-        return Ok(());
+        return Ok(false);
     }
     let staging = path.with_extension("db.new");
     // A crashed earlier start may have left a log that would replay onto this image.
@@ -79,8 +79,9 @@ pub(crate) fn seed_fresh(path: &Path) -> std::io::Result<()> {
     let linked = std::fs::hard_link(&staging, path);
     std::fs::remove_file(&staging)?;
     match linked {
-        Err(e) if e.kind() != std::io::ErrorKind::AlreadyExists => Err(e),
-        _ => Ok(()),
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+        Err(e) => Err(e),
     }
 }
 
