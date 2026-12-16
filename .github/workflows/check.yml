@@ -210,9 +210,9 @@ jobs:
           python3 -m pip install -r tools/e14/requirements.txt
           setsid python3 tools/e14/observe.py memory --output "$RUNNER_TEMP/e14-memory.jsonl" >"$RUNNER_TEMP/e14-memory.log" 2>&1 </dev/null &
       - uses: ./.github/actions/setup
-        with:
-          machete: 'false'
-          experiment-cache: ${{ env.CI3781_CACHE }}
+        with: { machete: 'false', experiment-cache: '${{ env.CI3781_CACHE }}' }
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       # CI7297a: the apt install of strace, iproute2 and util-linux starts after setup's `Wait for Tauri packages` has released apt's locks (one apt process at a time) and a later step joins it.
       - name: Start E12 network observer dependencies
         run: |
@@ -352,12 +352,9 @@ jobs:
         with:
           fetch-depth: 2
       - uses: ./.github/actions/setup
-        with:
-          machete: 'false'
-          nextest: 'false'
-          save-cache: 'true'
-          experiment-cache: ${{ env.CI3781_CACHE }}
-          node: 'false'
+        with: { machete: 'false', nextest: 'false', save-cache: 'true', experiment-cache: '${{ env.CI3781_CACHE }}', node: 'false' }
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       - run: python3 loop/app-data.py cargo test --locked --workspace --no-run
       - run: just contracts
       - run: cargo clippy --all-targets -- -D warnings
@@ -440,16 +437,11 @@ jobs:
           sparse-checkout: |
             /*
             !/crates/perf/evidence/
-      - id: setup
-        uses: ./.github/actions/setup
-        with:
-          machete: 'false'
-          save-cache: 'true'
-          vendored-cache: debug
-          save-vendored: 'true'
-          # CI5458c: run 41349105933 spent 44 s installing Node packages and 50 s saving their cache.
-          # S1 packaging installs them in mac-package instead.
-          node: 'false'
+      # CI5458c: run 41349105933 spent 44 s installing Node packages and 50 s saving their cache.
+      # S1 packaging installs them in mac-package instead.
+      - { id: setup, uses: ./.github/actions/setup, with: { machete: 'false', save-cache: 'true', vendored-cache: debug, save-vendored: 'true', node: 'false' } }
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       # L89: a failed check leaves later steps running, so one run reports every failure.
       # L89: only the test binaries the `mac` profile names that the diff reaches (`just test-rust-lane`).
       - name: test-rust
