@@ -27,9 +27,9 @@
 .inbox-step { margin: 0; }
 .inbox-comment { width: 100%; }
 .inbox-row-line { min-width: 0; color: var(--grey); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.inbox-row[data-rolled] { align-items: flex-start; }
-.inbox-row[data-rolled] .inbox-row-name { max-width: none; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
-.inbox-row[data-rolled] .inbox-row-line { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.inbox-row[data-rolled] { align-items: flex-start; flex-wrap: wrap; }
+.inbox-row[data-rolled] .inbox-row-name { flex: 1 1 0; min-width: 0; max-width: none; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.inbox-row[data-rolled] .inbox-row-line { flex: 0 0 100%; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 @keyframes inbox-arrive { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
  .inbox-item[data-arrived] { animation-name: none; animation-duration: var(--duration-instant); }
