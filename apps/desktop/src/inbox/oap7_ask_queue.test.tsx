@@ -38,6 +38,13 @@ it("oap7_the_queue_lists_one_row_per_holder_in_attention_order", async () => {
   ]);
 });
 
+it("oap7_the_count_draws_the_kind_of_the_first_entry", () => {
+  mount();
+  const count = screen.getByRole("button", { name: "3 waiting" });
+
+  expect(count.querySelector(".glyph")?.getAttribute("data-drawing")).toBe("cross");
+});
+
 it("oap7_a_row_leads_with_the_ask_then_agent_project_and_wait", async () => {
   const onOpen = mount();
   const list = await open();

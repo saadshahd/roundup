@@ -140,7 +140,7 @@ export const copy = {
   /** U6228: a strip mark's name: the Workstream, its state, and what needs the user. */
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [sharedCopy.unreadResult] : [])].join(", "),
   expand: "Expand",
-  hiddenAgents: (n: number) => `${n} hidden Agents`,
+  hiddenAgents: (n: number) => `${n} hidden ${sharedCopy.agents}`,
   liftedChildren: (n: number) => `${n} moving rows`,
   liftedCount: sharedCopy.plus,
   retryDoor: sharedCopy.retryDoor,
