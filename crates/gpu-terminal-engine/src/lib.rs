@@ -1,9 +1,17 @@
+mod backend;
+mod effects;
 mod events;
+mod frame_bridge;
+mod osc;
+mod screen_view;
+mod theme;
 pub mod turns_ux;
 
 use thiserror::Error;
 
+pub use backend::GhosttyBackend;
 pub use events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
+pub use frame_bridge::{FrameBridge, default_theme_palette};
 pub use turns_ux::SemanticTurn;
 pub use turns_ux::view::{MinimapTurn, StickyTurnHeader, TurnMinimap};
 
