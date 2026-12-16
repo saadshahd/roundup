@@ -1,11 +1,14 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ConnectedProject } from "../state/connectedProject";
+import { installFakeExcalidraw, uninstallFakeExcalidraw } from "../boards/boardsFixture";
 import { closeBoard, pullBoard } from "../boards/open";
 import { RequestedApp as App } from "../testing/requestedApp";
 import { seedApp } from "../testing/seeds";
 
-afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); connected = null; live.clear(); });
+beforeEach(() => { installFakeExcalidraw(); });
+
+afterEach(() => { uninstallFakeExcalidraw(); cleanup(); localStorage.clear(); vi.restoreAllMocks(); connected = null; live.clear(); });
 
 let connected: ConnectedProject | null = null;
 
