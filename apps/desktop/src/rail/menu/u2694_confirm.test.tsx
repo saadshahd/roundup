@@ -122,6 +122,7 @@ describe("u2694 the Rail's menu actions", () => {
     app.answerRemoval!("cancel");
     await waitFor(() => expect(document.activeElement).toBe(rowOf("a")));
     fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
     await settled();
 
     expect(document.activeElement).toBe(rowOf("run"));

@@ -52,7 +52,7 @@ export const mountApp = async (prepare: (app: FakeApp) => void = () => {}, clock
   const view = render(() => <App app={app} drafts={drafts} reducedMotion={() => reducedMotion} clock={clock} createEmulator={emulators.factory} guest={guest} />);
 
   await waitFor(() => expect(view.container.querySelector(".pane")).not.toBeNull());
-  await waitFor(() => expect(screen.getAllByRole("treeitem").filter((row) => row.hasAttribute("data-id"))).toHaveLength(3));
+  await waitFor(() => expect(screen.getAllByRole("treeitem").filter((row) => row.hasAttribute("data-id") && !row.dataset.id?.startsWith("board:"))).toHaveLength(3));
   await new Promise<void>(resolve => setTimeout(resolve));
 
   return { app, drafts, emulators, container: view.container };
