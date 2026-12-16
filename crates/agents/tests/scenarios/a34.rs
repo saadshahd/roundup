@@ -96,28 +96,24 @@ async fn a34_an_agent_with_no_worktree_goes() {
 }
 
 #[tokio::test]
-async fn a34_a_running_agent_moves_to_the_project_root() {
+async fn a34_a_running_agent_refuses_the_removal() {
     let f = project(AGENT).await;
     let ws = f.workstream("w", None).await;
     let agent = f.spawn(Some(&ws), None).await.unwrap();
 
-    let removal = remove(&f, &ws).await;
+    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
 
-    assert!(removal.removed.is_empty());
-    assert_eq!(removal.kept.len(), 1);
-    assert_eq!(removal.kept[0].id, agent.id);
-    assert_eq!(
-        serde_json::to_value(removal.kept[0].reason).unwrap(),
-        json!("running")
-    );
+    assert_eq!(error.code, rpc::code::CONFLICT);
     let tree = f.tree().await;
-    assert_eq!(tree.len(), 1);
-    assert_eq!(tree[0].parent, None);
+    assert_eq!(
+        find(&tree, &agent.id).unwrap().parent.as_deref(),
+        Some(ws.as_str())
+    );
     assert!(path_of(&agent).exists());
 }
 
 #[tokio::test]
-async fn a34_an_agent_ahead_of_the_base_is_kept() {
+async fn a34_an_agent_ahead_of_the_base_refuses_the_removal() {
     let f = project(AGENT).await;
     let ws = f.workstream("w", None).await;
     let agent = finished(&f, Some(&ws)).await;
@@ -127,41 +123,41 @@ async fn a34_an_agent_ahead_of_the_base_is_kept() {
     git(&path, &["commit", "-qm", "work"]);
     let state = git_state(f.dir.path());
 
-    let removal = remove(&f, &ws).await;
+    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
 
-    assert_eq!(removal.kept.len(), 1);
+    assert_eq!(error.code, rpc::code::CONFLICT);
+    let tree = f.tree().await;
     assert_eq!(
-        serde_json::to_value(removal.kept[0].reason).unwrap(),
-        json!("ahead")
+        find(&tree, &agent.id).unwrap().parent.as_deref(),
+        Some(ws.as_str())
     );
-    assert_eq!(find(&f.tree().await, &agent.id).unwrap().parent, None);
     assert!(path.join("work").exists());
     assert_eq!(git_state(f.dir.path()), state);
 }
 
 #[tokio::test]
-async fn a34_a_dirty_agent_is_kept_and_untouched() {
+async fn a34_a_dirty_agent_refuses_the_removal_and_is_untouched() {
     let f = project(AGENT).await;
     let ws = f.workstream("w", None).await;
     let agent = finished(&f, Some(&ws)).await;
     let path = path_of(&agent);
     std::fs::write(path.join("scratch"), "keep").unwrap();
 
-    let removal = remove(&f, &ws).await;
+    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
 
+    assert_eq!(error.code, rpc::code::CONFLICT);
     assert_eq!(
-        serde_json::to_value(removal.kept[0].reason).unwrap(),
-        json!("dirty")
+        find(&f.tree().await, &agent.id).unwrap().parent.as_deref(),
+        Some(ws.as_str())
     );
     assert_eq!(
         std::fs::read_to_string(path.join("scratch")).unwrap(),
         "keep"
     );
-    assert_eq!(find(&f.tree().await, &agent.id).unwrap().parent, None);
 }
 
 #[tokio::test]
-async fn a34_an_agent_that_writes_while_stopping_is_kept() {
+async fn a34_an_agent_that_writes_while_stopping_refuses_the_removal() {
     let guard = tempfile::tempdir().unwrap();
     let armed = guard.path().join("armed");
     let wrapper = guard.path().join("git");
@@ -198,34 +194,34 @@ async fn a34_an_agent_that_writes_while_stopping_is_kept() {
     let path = path_of(&agent);
     std::fs::write(&armed, "").unwrap();
 
-    let removal = remove(&f, &ws).await;
+    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
 
-    assert!(removal.removed.is_empty());
-    assert_eq!(removal.kept.len(), 1);
+    assert_eq!(error.code, rpc::code::CONFLICT);
+    assert_eq!(
+        find(&f.tree().await, &agent.id).unwrap().parent.as_deref(),
+        Some(ws.as_str())
+    );
     assert_eq!(
         std::fs::read_to_string(path.join("late")).unwrap(),
         "late\n"
     );
-    assert_eq!(find(&f.tree().await, &agent.id).unwrap().parent, None);
 }
 
 #[tokio::test]
-async fn a34_nested_subagents_are_judged_one_by_one() {
+async fn a34_nested_subagents_are_judged_and_one_live_refuses() {
     let f = project(AGENT).await;
     let ws = f.workstream("w", None).await;
     let parent = finished(&f, Some(&ws)).await;
     let clean = nested(&f, &parent.id).await;
     let live = f.spawn_as(&parent.id, Some(&parent.id)).await.unwrap();
 
-    let removal = remove(&f, &ws).await;
+    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
 
-    let removed: Vec<&str> = removal.removed.iter().map(|i| i.id.as_str()).collect();
-    assert!(removed.contains(&parent.id.as_str()) && removed.contains(&clean.id.as_str()));
-    assert_eq!(removal.kept.len(), 1);
-    assert_eq!(removal.kept[0].id, live.id);
+    assert_eq!(error.code, rpc::code::CONFLICT);
     let tree = f.tree().await;
-    assert_eq!(tree.len(), 1);
-    assert_eq!(tree[0].parent, None);
+    for id in [&parent.id, &clean.id, &live.id] {
+        assert!(tree.iter().any(|n| &n.id == id));
+    }
 }
 
 #[tokio::test]
@@ -244,11 +240,10 @@ async fn a34_the_workstreams_terminals_close() {
 }
 
 #[tokio::test]
-async fn a34_the_result_lists_removed_and_kept_with_reasons() {
+async fn a34_the_result_lists_what_was_removed() {
     let f = project(AGENT).await;
     let ws = f.workstream("w", None).await;
     let gone = finished(&f, Some(&ws)).await;
-    let live = f.spawn(Some(&ws), None).await.unwrap();
 
     let value: Value = f.call("rail.remove", json!({"id": ws})).await.unwrap();
 
@@ -256,7 +251,7 @@ async fn a34_the_result_lists_removed_and_kept_with_reasons() {
         value,
         json!({
             "removed": [{"id": gone.id, "kind": "agent", "name": gone.name}],
-            "kept": [{"id": live.id, "kind": "agent", "name": live.name, "reason": "running"}],
+            "kept": [],
         })
     );
 }
@@ -447,13 +442,12 @@ async fn u4461_no_scope_is_remove_this() {
         if let Some(scope) = scope {
             params["scope"] = json!(scope);
         }
-        let result = f.call("rail.remove", params).await.unwrap();
-        assert_eq!(result["removed"], json!([]));
-        assert_eq!(result["kept"][0]["id"], agent.id);
+        let error = f.call("rail.remove", params).await.unwrap_err();
+        assert_eq!(error.code, rpc::code::CONFLICT);
         let tree = f.tree().await;
-        assert_eq!(tree.len(), 1);
-        assert_eq!(tree[0].parent, None);
-        assert_eq!(tree[0].terminal_id(), agent.terminal_id());
+        let kept = find(&tree, &agent.id).unwrap();
+        assert_eq!(kept.parent.as_deref(), Some(ws.as_str()));
+        assert_eq!(kept.terminal_id(), agent.terminal_id());
     }
 }
 
@@ -497,4 +491,44 @@ async fn u4461_a_failed_stop_changes_nothing_and_retries() {
     assert_eq!(result["kept"], json!([]));
     assert_eq!(result["removed"][0]["id"], agent.id);
     assert!(f.tree().await.is_empty());
+}
+
+#[tokio::test]
+async fn ws10322a_remove_never_leaves_a_child_at_the_root() {
+    let f = project(AGENT).await;
+    let ws = f.workstream("w", None).await;
+    let a = f.spawn(Some(&ws), None).await.unwrap();
+    let b = f.spawn(Some(&ws), None).await.unwrap();
+
+    let error = f.call("rail.remove", json!({"id": ws})).await.unwrap_err();
+
+    assert_eq!(error.code, rpc::code::CONFLICT);
+    let tree = f.tree().await;
+    assert!(tree.iter().any(|n| n.id == ws));
+    for id in [&a.id, &b.id] {
+        assert_eq!(
+            find(&tree, id).unwrap().parent.as_deref(),
+            Some(ws.as_str())
+        );
+    }
+}
+
+#[tokio::test]
+async fn ws10322a_continue_keeps_children_under_the_successor() {
+    let f = project(AGENT).await;
+    let ws = f.workstream("w", None).await;
+    f.call("rail.startDoor", json!({"id": ws})).await.unwrap();
+    let a = f.spawn(Some(&ws), None).await.unwrap();
+    let b = f.spawn(Some(&ws), None).await.unwrap();
+    f.call("agent.stop", json!({"id": ws})).await.unwrap();
+
+    f.call("rail.startDoor", json!({"id": ws})).await.unwrap();
+
+    let tree = f.tree().await;
+    for id in [&a.id, &b.id] {
+        assert_eq!(
+            find(&tree, id).unwrap().parent.as_deref(),
+            Some(ws.as_str())
+        );
+    }
 }
