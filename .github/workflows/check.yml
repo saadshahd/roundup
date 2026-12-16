@@ -443,6 +443,7 @@ jobs:
           # CI5458c: run 41349105933 spent 44 s installing Node packages and 50 s saving their cache.
           # S1 packaging installs them in mac-package instead.
           node: 'false'
+          ghostty-vt: 'true'
       # L89: a failed check leaves later steps running, so one run reports every failure.
       # L89: only the test binaries the `mac` profile names that the diff reaches (`just test-rust-lane`).
       - name: test-rust

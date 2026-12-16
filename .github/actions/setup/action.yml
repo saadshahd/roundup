@@ -321,6 +321,7 @@ runs:
           *) echo "::error::no pinned libghostty-vt target for $(uname -s)"; exit 1 ;;
         esac
         echo "GHOSTTY_VT_LIB_DIR=$staging/lib" >>"$GITHUB_ENV"
+        echo "LD_LIBRARY_PATH=$staging/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >>"$GITHUB_ENV"
         echo "GHOSTTY_VT_INCLUDE_DIR=$staging/include" >>"$GITHUB_ENV"
     - if: runner.environment != 'self-hosted' && inputs.rust == 'build'
       name: Wait for daemon build
