@@ -1,7 +1,7 @@
 import { createSignal } from "solid-js";
 import type { Accessor } from "solid-js";
-import type { BoardItem } from "@contracts/board/BoardItem";
 import type { PresentActor } from "@contracts/board/PresentActor";
+import type { BoardItem } from "@contracts/board/BoardItem";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createBoardClient, type BoardClient } from "./client";
 import { copy } from "./copy";
@@ -24,6 +24,7 @@ export type BoardSession = {
   prompt(agent: string, text: string): Promise<boolean>;
   startPolish(agent: string, name: string, rough: readonly BoardItem[], text: string): Promise<void>;
   undoPolish(): Promise<void>;
+  present: Accessor<readonly PresentActor[]>;
   refreshPresence(): Promise<void>;
 };
 
@@ -68,6 +69,7 @@ const applyLocally = (items: readonly BoardItem[], ops: readonly CanvasOp[], use
 const makeSession = (connected: ConnectedProject, home: string): BoardSession => {
   const client = createBoardClient(connected.app, connected.events);
   const [notice, setNotice] = createSignal("");
+  const [present, setPresent] = createSignal<readonly PresentActor[]>([]);
   let items: BoardItem[] = [];
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -102,10 +104,12 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
     try {
       const { actors } = await client.readPresence({ home });
 
+      setPresent(actors);
       setAnswering(actors.filter(actor => actor.actor.kind === "agent" && actor.acting === "answering" && actor.holding.length > 0));
 
       polish.presence(actors);
     } catch {
+      setPresent([]);
       setAnswering([]);
     }
   };
@@ -199,7 +203,6 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
     prompt,
     startPolish: polish.start,
     undoPolish: polish.undo,
-    refreshPresence,
     items: () => items,
     revision: () => revision,
     notice,
@@ -207,6 +210,8 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
     load,
     applyElements,
     heartbeat,
+    present,
+    refreshPresence,
   };
 };
 

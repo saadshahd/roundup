@@ -103,14 +103,14 @@ it("sb11_the_answers_element_ids_are_highlighted_on_the_canvas", async () => {
   const seen = vi.fn();
 
   fixture.excalidraw.props()?.excalidrawAPI({ updateScene: scene => seen(scene.collaborators) });
-  fixture.board.others = [{ actor: AGENT_ACTOR, holding: ["a", "ghost"], acting: "answering", age_ms: 10 }];
+  fixture.board.present = [{ actor: AGENT_ACTOR, holding: ["a", "ghost"], acting: "answering", age_ms: 10 }];
   fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
 
   await waitFor(() => {
     expect(seen.mock.calls.some(call => call[0] !== undefined && seenIds(call[0], AGENT_ID) === "a")).toBe(true);
   });
 
-  fixture.board.others = [];
+  fixture.board.present = [];
   fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
   await waitFor(() => expect(seen.mock.calls.at(-1)?.[0]?.size).toBe(0));
 });
@@ -185,10 +185,10 @@ it("sb12_a_refused_polish_names_the_refusal_and_keeps_the_selection", async () =
   const fixture = await polishStart();
   const changed = () => fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
 
-  fixture.board.others = [{ actor: AGENT_ACTOR, holding: ["r1", "r2"], acting: "polishing", age_ms: 10 }];
+  fixture.board.present = [{ actor: AGENT_ACTOR, holding: ["r1", "r2"], acting: "polishing", age_ms: 10 }];
   changed();
   await waitFor(() => expect(fixture.board.presence.length).toBeGreaterThan(0));
-  fixture.board.others = [];
+  fixture.board.present = [];
   changed();
 
   await waitFor(() => expect(status()).toBe(copy.polishRefused(AGENT_NAME)));

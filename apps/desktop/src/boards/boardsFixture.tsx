@@ -31,7 +31,7 @@ export type FakeBoard = {
   reads: number;
   edits: { home: string; expectedRevision: number; ops: CanvasOp[] }[];
   presence: PresenceParams[];
-  others: PresentActor[];
+  present: PresentActor[];
   library: unknown[];
 };
 
@@ -49,7 +49,7 @@ export const fakeBoard = (initial: BoardItem[] = []): FakeBoard => ({
   reads: 0,
   edits: [],
   presence: [],
-  others: [],
+  present: [{ actor: { kind: "agent", id: "agy", parent: "home" }, holding: [], acting: null, age_ms: 0 }],
   library: [],
 });
 
@@ -109,7 +109,7 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
     return null;
   },
   "agent.prompt": (_params: { id: string; text: string }) => null,
-  "board.readPresence": () => ({ actors: structuredClone(board.others) }),
+  "board.readPresence": () => ({ actors: structuredClone(board.present) }),
   "board.readLibrary": () => ({ libraryItems: structuredClone(board.library) }),
   "board.saveLibrary": (body: { libraryItems: unknown[] }) => {
     board.library = structuredClone(body.libraryItems);
@@ -118,7 +118,7 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
   },
 });
 
-const railNodes = (withAgent = true): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), ...(withAgent ? [agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME })] : [])]);
+const railNodes = (withAgent = true): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), ...(withAgent ? [agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME }), agent("bex", "idle", "ready", { parent: HOME, name: "bex" }), agent("cal", "idle", "ready", { parent: HOME, name: "cal" })] : [])]);
 
 export const installFakeExcalidraw = (): FakeExcalidraw => {
   let latest: readonly BoardElement[] = [];

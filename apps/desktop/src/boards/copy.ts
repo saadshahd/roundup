@@ -30,5 +30,6 @@ export const copy = {
   polishInstruction: (home: string, revision: number, ids: string) => `Hold board.presence { home: "${home}", holding: [${ids}], acting: "polishing" } while you work. Clear it with holding: [] and acting: null when you finish. Clear it too when an edit is refused. Use board.edit with expectedRevision ${revision}. Add the clean shapes and delete the selected ones in one edit.`,
   drawBody: (home: string, revision: number, scene: string) => [`Board home: ${home}`, `Revision: ${revision}`, `Scene JSON: ${scene}`].join("\n"),
   drawInstruction: (revision: number) => `Draw through board.edit with expectedRevision ${revision}. Put a library shape down with place. Call board.library to list them. Never move or delete an element you do not own.`,
+  absent: (count: number) => `${count} ${count === 1 ? sharedCopy.agents.slice(0, -1) : sharedCopy.agents}`,
   loadFailed: "Board canvas could not load.",
 };
