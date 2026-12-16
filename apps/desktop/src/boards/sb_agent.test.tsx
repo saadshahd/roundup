@@ -229,3 +229,14 @@ it("sb13_what_the_agent_draws_appears_owned_by_it", async () => {
   await waitFor(() => expect(fixture.excalidraw.elements().some(element => element.id === "n")).toBe(true));
   expect(fixture.excalidraw.elements().find(element => element.id === "n")?.strokeColor).not.toBe(fixture.excalidraw.elements().find(element => element.id === "a")?.strokeColor);
 });
+
+it("sb13_escape_in_the_request_field_closes_only_the_form", async () => {
+  await openWith([item("a", 0)]);
+
+  press(copy.drawWith);
+
+  await waitFor(() => expect(document.querySelector(".board-ask-form")).not.toBeNull());
+  fireEvent.keyDown(document.querySelector(`input[aria-label="${copy.requestLabel}"]`) ?? document.body, { key: "Escape" });
+  expect(document.querySelector(".board-ask-form")).toBeNull();
+  expect(document.querySelector(".board-inner")).not.toBeNull();
+});

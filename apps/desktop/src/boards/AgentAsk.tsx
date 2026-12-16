@@ -25,6 +25,25 @@ export const AgentAsk = (props: Props) => {
     return props.agents.find(node => node.id === id) ?? props.agents[0];
   };
 
+  let trigger: HTMLButtonElement | undefined;
+  let form: HTMLFormElement | undefined;
+
+  const toggle = () => {
+    const next = !open();
+
+    setOpen(next);
+
+    if (next) queueMicrotask(() => form?.querySelector("input")?.focus());
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key !== "Escape") return;
+
+    event.preventDefault();
+    setOpen(false);
+    trigger?.focus();
+  };
+
   const send = (event: SubmitEvent) => {
     event.preventDefault();
 
@@ -40,15 +59,15 @@ export const AgentAsk = (props: Props) => {
 
   return (
     <div class="board-ask">
-      <button type="button" class="board-action" data-button="quiet" disabled={!props.enabled || props.agents.length === 0} aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>{props.label}</button>
+      <button ref={trigger} type="button" class="board-action" data-button="quiet" disabled={!props.enabled || props.agents.length === 0} aria-expanded={open() ? "true" : "false"} onClick={toggle}>{props.label}</button>
       <Show when={props.showReason && props.agents.length === 0}><span class="board-reason">{copy.noAgent}</span></Show>
       <Show when={open() && props.enabled && agent()}>
-        <form class="board-ask-form" onSubmit={send}>
+        <form ref={form} class="board-ask-form" onSubmit={send} onKeyDown={onKeyDown}>
           <Show when={props.agents.length > 1}>
             <Combobox.Picker quiet label={copy.agentLabel} value={agent()?.id ?? ""} items={props.agents.map(node => ({ value: node.id, label: node.name }))} onSelect={setChosen} />
           </Show>
           <Field.Root>
-            <Field.Input aria-label={props.field} value={text()} onInput={event => setText(event.currentTarget.value)} />
+            <Field.Input aria-label={props.field} placeholder={props.field} value={text()} onInput={event => setText(event.currentTarget.value)} />
           </Field.Root>
           <button type="submit" class="board-action" data-button="primary">{copy.send}</button>
         </form>

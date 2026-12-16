@@ -97,6 +97,7 @@
 
 .board-body {
   position: relative;
+  isolation: isolate;
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -218,6 +219,7 @@
 }
 
 .board-action {
+  font-family: var(--font-ui);
   font-size: var(--text-small);
   color: var(--text);
 }
