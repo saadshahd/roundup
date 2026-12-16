@@ -120,6 +120,7 @@ export const copy = {
   reopen: "Reopen",
   minimise: "Minimise",
   close: "Close",
+  markDone: "Mark done",
   map: "Map",
   tests: "Tests",
   generated: "Generated",

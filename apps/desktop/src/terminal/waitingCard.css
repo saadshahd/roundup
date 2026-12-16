@@ -64,7 +64,6 @@
 .waiting-card-ask {
   margin: 0;
   font-size: var(--text-body);
-  font-weight: 600;
   overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;

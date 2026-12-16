@@ -6,6 +6,8 @@ import { RpcError } from "../app/seam";
 import type { OpenTarget } from "../app/seam";
 import { door, info, node } from "../testing/nodes";
 import { createLinkProvider } from "./linkProvider";
+import { trackHyperlinks } from "./hyperlinks";
+import type { Core } from "./hyperlinks";
 import { absolutePath, findTargets, openPrinted, suffixesLoaded } from "./links";
 import { mountPane } from "./paneHarness";
 import { createOpener } from "./open";
@@ -404,6 +406,78 @@ describe("u365d audit", () => {
     } finally {
       stopNativeOpen();
       stopWebLinks();
+    }
+  });
+});
+
+describe("u365e headless live cells", () => {
+  const OPEN = "\x1b]8;;https://example.com/a\x1b\\";
+  const CLOSE = "\x1b]8;;\x1b\\";
+
+  const drive = async (cols: number, data: string) => {
+    const terminal = new Terminal({ cols, rows: 6, allowProposedApi: true });
+
+    await new Promise<void>(done => terminal.write(data, done));
+
+    // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`.
+    return { terminal, hyperlinks: trackHyperlinks(terminal as Terminal & { _core: Core }, () => {}) };
+  };
+
+  const hits = (run: Awaited<ReturnType<typeof drive>>, row: number) =>
+    Array.from({ length: run.terminal.cols }, (_, x) => run.hyperlinks.at({ x, row })).map(link => link ?? undefined);
+
+  it("u365e_headless_vacated_cells_match_nothing", async () => {
+    const live = await drive(30, `${OPEN}two words${CLOSE}`);
+
+    expect(hits(live, 0).filter(Boolean).length).toBe(9);
+    expect(live.hyperlinks.at({ x: 3, row: 0 })?.range).toEqual({ start: { x: 1, y: 1 }, end: { x: 9, y: 1 } });
+
+    for (const after of ["\x1b[2J", "\x1b[H\x1b[K", "\x1b[Hxxxxxxxxxxxxxxxxxxx", "\x1bc"]) {
+      const run = await drive(30, `${OPEN}two words${CLOSE}${after}`);
+      expect(hits(run, 0).filter(link => link !== undefined)).toEqual([]);
+    }
+
+    const jumped = await drive(30, `${OPEN}\x1b[3;10Hhere${CLOSE}`);
+
+    expect(hits(jumped, 0).filter(link => link !== undefined)).toEqual([]);
+    expect(hits(jumped, 1).filter(link => link !== undefined)).toEqual([]);
+    expect(jumped.hyperlinks.at({ x: 9, row: 2 })?.range).toEqual({ start: { x: 10, y: 3 }, end: { x: 13, y: 3 } });
+
+    const refused = await drive(30, "\x1b]8;;file:///etc/passwd\x1b\\file:///etc/passwd\x1b]8;;\x1b\\");
+
+    expect(refused.hyperlinks.at({ x: 2, row: 0 })).toBeNull();
+  });
+
+  it("u365e_a_wrapped_link_is_one_range_trimmed_to_live_cells", async () => {
+    const run = await drive(10, `${OPEN}abcdefghijklmno${CLOSE}`);
+
+    expect(run.hyperlinks.at({ x: 2, row: 1 })?.range).toEqual({ start: { x: 1, y: 1 }, end: { x: 5, y: 2 } });
+  });
+});
+
+describe("u365g live ranges", () => {
+  it("u365g_numeric_slash_tokens_stay_text", () => {
+    for (const text of ["1/2", "3/10", "2026/12/15", "1/2:3"]) expect(printed(text), text).toEqual([]);
+
+    for (const text of ["/1/2", "1/2/", "src/a.ts", "legislation.gov.uk"]) expect(printed(text), text).toEqual([text]);
+  });
+
+  it("u365g_a_table_row_has_no_box_range", async () => {
+    opened = [];
+    const terminal = await written(30, "│ a/b.ts │ c │");
+    const found = await links(terminal, 1);
+
+    expect(found.map(link => [link.range.start.x, link.range.end.x])).toEqual([[3, 8]]);
+  });
+});
+
+describe("u365h link provider guard", () => {
+  it("u365h_no_shadow_cache_or_second_link_owner", () => {
+    const sources = import.meta.glob<string>("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
+
+    for (const [file, source] of Object.entries(sources)) {
+      if (/\.test\.|_test|harness/.test(file)) continue;
+      expect(source, file).not.toMatch(/registerOscHandler\(8|options\.linkHandler\s*=/);
     }
   });
 });
