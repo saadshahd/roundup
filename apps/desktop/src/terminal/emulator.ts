@@ -471,6 +471,62 @@ export const dropInlineGround = (element: HTMLElement, disposers: (() => void)[]
   }
 };
 
+const WEBGL_DEFER_MS = 400, PARK_COOLDOWN_MS = 2000;
+
+const attachWebgl = (
+  terminal: Terminal,
+  renderer: Renderer,
+  webglDenied: boolean,
+  createWebgl: () => RendererAddon,
+  probe: EchoProbe | undefined,
+  id: string,
+) => {
+  if (renderer.kind === "parked") renderer = { kind: "dom" };
+
+  if (!webglDenied) {
+    renderer = loadWebgl(terminal, createWebgl, console.warn, () => probe?.renderer(false, id));
+    webglDenied = renderer.kind !== "webgl";
+  }
+
+  probe?.renderer(!webglDenied, id);
+
+  return { renderer, webglDenied };
+};
+
+const createSwitchTracker = (cooldownMs: number) => {
+  let lastId: string | null = null;
+  let lastAt = -Infinity;
+
+  return (id: string): boolean => {
+    const rapid = lastId !== null && lastId !== id && Date.now() - lastAt < cooldownMs;
+
+    lastId = id;
+    lastAt = Date.now();
+
+    return rapid;
+  };
+};
+
+const createWebglLoader = (load: () => void, isRecentPark: () => boolean) => {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+
+  const cancel = () => {
+    if (timer === null) return;
+
+    clearTimeout(timer);
+    timer = null;
+  };
+
+  const attach = () => {
+    cancel();
+
+    if (isRecentPark()) timer = setTimeout(() => { timer = null; load(); }, WEBGL_DEFER_MS);
+    else load();
+  };
+
+  return { attach, cancel };
+};
+
 /** The real emulators (xterm.js). WebGL is tried until the webview first refuses it, then every later Terminal goes straight to the DOM renderer. */
 export const createXtermEmulators = (
   probe?: EchoProbe,
@@ -478,6 +534,7 @@ export const createXtermEmulators = (
 ): EmulatorFactory => {
   // Shared by every emulator of this factory: the webview would retry WebGL after refusing it.
   let webglDenied = false;
+  const isRapidSwitch = createSwitchTracker(PARK_COOLDOWN_MS);
 
   return (id, copy) => {
     const terminal = new Terminal({ ...xtermOptions, ...terminalType() });
@@ -737,37 +794,9 @@ export const createXtermEmulators = (
       });
     });
 
-    let rendererTimer: ReturnType<typeof setTimeout> | null = null;
-
-    const cancelRenderer = () => {
-      if (rendererTimer !== null) {
-        clearTimeout(rendererTimer);
-        rendererTimer = null;
-      }
-    };
-
-    const loadRenderer = () => {
-      cancelRenderer();
-
-      if (renderer.kind === "arabic" || disposed) return;
-
-      if (renderer.kind === "parked") renderer = { kind: "dom" };
-
-      if (!webglDenied) {
-        renderer = loadWebgl(terminal, createWebgl, console.warn, () => probe?.renderer(false, id));
-        webglDenied = renderer.kind !== "webgl";
-      }
-
-      probe?.renderer(!webglDenied, id);
-    };
-
-    const scheduleRenderer = () => {
-      cancelRenderer();
-      rendererTimer = setTimeout(() => {
-        rendererTimer = null;
-        loadRenderer();
-      }, 400);
-    };
+    const rendererLoader = createWebglLoader(() => {
+      if (renderer.kind !== "arabic" && !disposed) ({ renderer, webglDenied } = attachWebgl(terminal, renderer, webglDenied, createWebgl, probe, id));
+    }, () => isRapidSwitch(id));
 
     const open = () => {
       if (!opened) {
@@ -806,7 +835,7 @@ export const createXtermEmulators = (
         if (terminal.textarea) within(() => makeEventListener(terminal.textarea!, "blur", discardComposition));
         dropInlineGround(element, disposers);
         watchRenderSync(terminal, disposers);
-        scheduleRenderer();
+        rendererLoader.attach();
       }
     };
 
@@ -816,7 +845,7 @@ export const createXtermEmulators = (
       focusOnShow = focus;
       open();
 
-      if (renderer.kind === "parked") scheduleRenderer();
+      if (renderer.kind === "parked") rendererLoader.attach();
 
       const fitted = size();
 
@@ -887,7 +916,7 @@ export const createXtermEmulators = (
         terminal.resize(cols, rows);
 
         // Recreate after the snapshot resize so the old renderer never reads the reflowing buffer.
-        if (opened && renderer.kind === "dom") scheduleRenderer();
+        if (opened && renderer.kind === "dom") rendererLoader.attach();
 
         if (opened) { terminal.refresh(0, terminal.rows - 1); syncViewport(terminal); }
       },
@@ -899,7 +928,7 @@ export const createXtermEmulators = (
         terminal.options.fontSize = size;
       },
       park: () => {
-        cancelRenderer();
+        rendererLoader.cancel();
 
         if (opened) renderer = leaveWebgl(terminal, renderer, "parked");
       },
@@ -934,8 +963,7 @@ export const createXtermEmulators = (
         terminal.scrollToBottom();
       },
       dispose: () => {
-        disposed = true;
-        cancelRenderer();
+        disposed = true; rendererLoader.cancel();
 
         if (fontFrame !== null) cancelAnimationFrame(fontFrame);
 
