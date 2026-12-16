@@ -109,12 +109,14 @@ pub async fn run<T>(
         std::os::unix::fs::PermissionsExt::from_mode(0o755),
     )?;
 
+    let fake_claude =
+        std::env::var("ROUNDUP_PERF_FAKE_CLAUDE").unwrap_or_else(|_| FAKE_CLAUDE.to_owned());
     let claude = dir.path().join("claude");
     std::fs::write(
         &claude,
         format!(
             "#!/bin/sh\nexec python3 {} \"$@\"\n",
-            shlex::try_quote(FAKE_CLAUDE).map_err(io::Error::other)?
+            shlex::try_quote(&fake_claude).map_err(io::Error::other)?
         ),
     )?;
     if workload == Workload::Idle {

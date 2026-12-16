@@ -6,6 +6,7 @@ import type { WriteParams } from "@contracts/terminal/WriteParams";
 import { fromBase64 } from "../terminal/base64";
 import { createXtermEmulators } from "../terminal/emulator";
 import type { RendererAddon } from "../terminal/emulator";
+import { createNativeGpuEmulators } from "../terminal/nativeEmulator";
 import { createKeystrokeProbe } from "./keystrokes";
 
 /** The production observation wiring, shared by the native run and window-free proofs. */
@@ -13,7 +14,7 @@ export const createRecorder = (now: () => number, run: string, target: () => str
   const probe = createKeystrokeProbe(now, "a", target, run);
   let webgl: boolean | null = null;
 
-  const createEmulator = createXtermEmulators({
+  const observer = {
     input: probe.input,
     frame: probe.frame,
     encoding: probe.encoding,
@@ -21,8 +22,12 @@ export const createRecorder = (now: () => number, run: string, target: () => str
     arrived: probe.arrived,
     written: probe.written,
     rendered: probe.rendered,
-    renderer: used => { webgl = used; },
-  }, renderer);
+    renderer: (used: boolean) => { webgl = used; },
+  };
+
+  const createEmulator = import.meta.env.VITE_ROUNDUP_GPU_TERMINAL === "1"
+    ? createNativeGpuEmulators(observer)
+    : createXtermEmulators(observer, renderer);
 
   const traced = <T extends Pick<ProjectCalls, "rpc">>(calls: T): T => ({
     ...calls,

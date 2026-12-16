@@ -1,3 +1,4 @@
+import { CHORDS, pressOf } from "../keys/chords";
 import { PATIENCE_MS } from "./keystrokes";
 
 type Watch = { kind: "open" | "switch"; at: number; done: () => boolean; timer: number };
@@ -74,7 +75,14 @@ export const createSwitchProbe = (
   };
 
   const onKey = (event: KeyboardEvent): void => {
-    // The chord is the leader `⌘K` and its `K` (U529): the `K` that follows the leader starts the clock.
+    if (!field() && CHORDS["switcher.open"].presses.includes(pressOf(event))) {
+      armed = false;
+      begin("open", opened);
+
+      return;
+    }
+
+    // The leader path is `⌘K` then `K` (U529): the `K` that follows the leader starts the clock.
     const leader = armed;
 
     armed = event.code === "KeyK" && (event.metaKey || event.ctrlKey);

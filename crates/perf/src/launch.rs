@@ -72,10 +72,11 @@ pub(crate) async fn finish<T>(
     let path = dir.keep();
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    for attempt in 0..10 {
+    for attempt in 0..20 {
         match std::fs::remove_dir_all(&path) {
             Ok(()) => break,
-            Err(_) if attempt < 9 => {
+            Err(err) if err.kind() == io::ErrorKind::NotFound => break,
+            Err(_) if attempt < 19 => {
                 tick.tick().await;
             }
             Err(err) => return Err(err),
@@ -132,18 +133,46 @@ async fn stop(child: &mut Child, app: bool, dir: &std::path::Path) -> io::Result
                 cursor += 1;
             }
         }
+        let home = std::path::absolute(dir.join("home"))?;
+        if home.exists() {
+            for session in [None, Some("roundup")] {
+                let mut cmd = std::process::Command::new("herdr-core");
+                cmd.env_clear()
+                    .env("HOME", &home)
+                    .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+                    .args(["server", "stop"])
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null());
+                if let Some(session) = session {
+                    cmd.env("HC_SESSION", session);
+                }
+                let _ = cmd.status();
+            }
+        }
         // Even if the App already exited, its orphaned Daemon still carries this run's data override.
         system.refresh_processes_specifics(
             ProcessesToUpdate::All,
             true,
-            ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
+            ProcessRefreshKind::nothing()
+                .with_environ(UpdateKind::Always)
+                .with_cmd(UpdateKind::Always),
         );
         let mut owned = std::ffi::OsString::from("ROUNDUP_DATA_DIR=");
         owned.push(std::path::absolute(dir.join("data"))?);
+        let mut owned_home = std::ffi::OsString::from("HOME=");
+        owned_home.push(&home);
+        let home_str = home.to_string_lossy();
         for (pid, process) in system.processes() {
-            if process.environ().contains(&owned)
+            let matches_run = process.environ().contains(&owned)
+                || process.environ().contains(&owned_home)
+                || process
+                    .cmd()
+                    .iter()
+                    .any(|arg| arg.to_string_lossy().contains(home_str.as_ref()));
+            if matches_run
                 && !descendants.iter().any(|(known, _)| known == pid)
                 && Some(pid.as_u32()) != id
+                && pid.as_u32() != std::process::id()
             {
                 descendants.push((*pid, process.start_time()));
             }

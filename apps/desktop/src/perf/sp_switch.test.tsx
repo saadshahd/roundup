@@ -1,6 +1,7 @@
 import { cleanup, waitFor } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { field, mountSwitcher, openSwitcher, switcherKey as press } from "../switcher/switcherFixture";
+import { openInit } from "./switch_run";
 import { createSwitchProbe } from "./switch";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
@@ -25,6 +26,17 @@ describe("sp2 a Switcher-open sample", () => {
 
     await mountSwitcher();
     openSwitcher();
+    await waitFor(() => expect(probe.samples().open.length).toBe(1));
+    expect(probe.samples().open).toEqual([5]);
+    expect(probe.dropped().open).toBe(0);
+    stop();
+  });
+
+  it("sp2_switcher_open_registry_chord", async () => {
+    const { probe, stop } = probed();
+
+    await mountSwitcher();
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...openInit() }));
     await waitFor(() => expect(probe.samples().open.length).toBe(1));
     expect(probe.samples().open).toEqual([5]);
     expect(probe.dropped().open).toBe(0);
