@@ -24,7 +24,7 @@ export type RowActions = {
 };
 
 /** U3770b: one Agent's row. Any row opens in place to the Agent's last step and the one action that fits its state. */
-export const InboxRow = (props: { row: AgentRow; open: boolean; selected: boolean; toggle(): void; actions: RowActions; head(element: HTMLElement): void }) => {
+export const InboxRow = (props: { rolled?: boolean; row: AgentRow; open: boolean; selected: boolean; toggle(): void; actions: RowActions; head(element: HTMLElement): void }) => {
   const { project, rail } = useConnectedProject();
   const name = createUniqueId();
   const node = () => props.row.node;
@@ -47,9 +47,10 @@ export const InboxRow = (props: { row: AgentRow; open: boolean; selected: boolea
   return <li class="inbox-item" data-row={props.row.key} data-arrived={props.row.arrived ? "" : undefined}>
     <Collapsible.Root open={props.open} onOpenChange={props.toggle}>
       <div class="inbox-head">
-        <Collapsible.Trigger data-button="quiet" class="inbox-row" data-selected={String(props.selected)} data-overview-item={item()} ref={props.head}>
+        <Collapsible.Trigger data-button="quiet" class="inbox-row" data-selected={String(props.selected)} data-rolled={props.rolled ? "" : undefined} data-overview-item={item()} ref={props.head}>
           <KindGlyph kind={status()?.kind ?? "idle"} />
           <span id={name} class="inbox-row-name">{entryName()}</span>
+          <Show when={props.rolled}><span class="inbox-row-line">{step()}</span></Show>
         </Collapsible.Trigger>
         <div class="inbox-actions">{actions()}</div>
       </div>

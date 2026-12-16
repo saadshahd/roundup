@@ -138,6 +138,64 @@ it("u365_wrapped_targets_open_from_each_row_without_punctuation", async () => {
 }, 60_000);
 
 
+const marks = () => read<number>("document.querySelectorAll('.target-underline').length");
+
+const link = (text: string) => `\x1b]8;;https://example.com/x\x1b\\${text}\x1b]8;;\x1b\\`;
+
+it("u365e_a_live_cell_opens_once", async () => {
+  await load();
+  await output("\x1b[2J\x1b[H" + link("two words") + " plain");
+  await move(5); await click();
+  await wait("window.__fake.app.openedTargets.length === 1");
+  await move(15); await click(); await settled();
+  expect(await opened()).toEqual([{ kind: "url", url: "https://example.com/x" }]);
+}, 60_000);
+
+it("u365e_a_vacated_cell_holds_no_link", async () => {
+  await load();
+  await output("\x1b[2J\x1b[H" + link("two words") + "\x1b[2J\x1b[H");
+  await move(2); await click(); await settled();
+  expect(await marks()).toBe(0);
+  expect(await opened()).toEqual([]);
+}, 60_000);
+
+it("u365e_a_cursor_jump_links_only_the_written_cells", async () => {
+  await load();
+  await output("\x1b[2J\x1b[H\x1b]8;;https://example.com/x\x1b\\\x1b[4;20Hjump\x1b]8;;\x1b\\");
+  await move(2, 0); await click(); await settled();
+  await move(25, 2); await click(); await settled();
+  expect(await opened()).toEqual([]);
+  await move(21, 3); await click();
+  await wait("window.__fake.app.openedTargets.length === 1");
+}, 60_000);
+
+it("u365f_hover_draws_one_underline", async () => {
+  await load();
+  await output("\x1b[2J\x1b[H" + link("hover me"));
+  await move(2);
+  await wait("document.querySelectorAll('.target-underline').length > 0");
+  expect(await marks()).toBe(1);
+}, 60_000);
+
+it("u365f_a_click_opens_once", async () => {
+  await load();
+  await output("\x1b[2J\x1b[H" + link("click me"));
+  await read("window.__confirmed = 0; window.__opened = 0; window.confirm = () => (window.__confirmed++, false); window.open = () => (window.__opened++, null)");
+  await move(2); await click(); await settled();
+  expect(await opened()).toEqual([{ kind: "url", url: "https://example.com/x" }]);
+  expect(await read("window.__confirmed + window.__opened")).toBe(0);
+}, 60_000);
+
+it("u365f_blur_clears_the_mark", async () => {
+  await load();
+  await output("\x1b[2J\x1b[H" + link("hover me"));
+  await move(2);
+  await wait("document.querySelectorAll('.target-underline').length > 0");
+  await read("window.dispatchEvent(new Event('blur'))");
+  await wait("document.querySelectorAll('.target-underline').length === 0");
+  expect(await read("document.querySelector('.pane-screen .xterm').style.cursor")).toBe("");
+}, 60_000);
+
 it.skipIf(!captureDir("U365")).each(process.env.U500_BASE_ROOT ? [true, false] : [false])("u365_rendered_links_and_failures_%s", async base => {
   await browser("set", "viewport", "1512", "950");
   await browser("set", "media", "dark");

@@ -14,6 +14,7 @@ export const WindowBar = (props: {
   rail: RailState | undefined;
   children: JSX.Element;
   shelf?: JSX.Element;
+  next?: JSX.Element;
   onFailure: (message: string | null) => void;
 }) => {
   const title = createMemo(() => {
@@ -79,6 +80,7 @@ export const WindowBar = (props: {
       <MarkDoneCheck rail={props.rail} />
       {props.children}
       {props.shelf}
+      <div class="next-slot">{props.next}</div>
     </div>
   );
 };

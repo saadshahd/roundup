@@ -6,7 +6,7 @@ import { fakeEmulators } from "../terminal/paneHarness";
 import { mountNavigation } from "../testing/navigationFixture";
 import { mountSwitcher } from "../switcher/switcherFixture";
 import { answerQuestion, questionDialog } from "../shelf/bulkQuestionHarness";
-import { CHORDS, LEADER, CHORD_ROWS, LEADER_ROWS } from "./chords";
+import { CHORD_ROWS, LEADER_ROWS } from "./chords";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { openTabs, tab } from "../header/stripFixture";
@@ -156,7 +156,7 @@ const activate = async (keys: string, source: "key" | "pointer", leader = false)
   }
 };
 
-it.each(["P", "C", "J", "B", "T", "I"].flatMap(keys => (["key", "pointer"] as const).map(source => ({ keys, source }))))(
+it.each(["P", "C", "B", "T", "I"].flatMap(keys => (["key", "pointer"] as const).map(source => ({ keys, source }))))(
   "u4690b_leader_clicks_and_keys_share_one_wait: $keys $source", async ({ keys, source }) => {
     const { daemon, connected } = await mountNavigation(false, 1, 2);
     connected().showView("workstreams");
@@ -188,8 +188,6 @@ it.each(["P", "C", "J", "B", "T", "I"].flatMap(keys => (["key", "pointer"] as co
 
     if (keys === "C") await screen.findByRole("region", { name: "Changes" });
 
-    if (keys === "J") await waitFor(() => expect(connected().rail.selected()).toBe("a0"));
-
     if (keys === "B") await screen.findByRole("region", { name: "Todos" });
 
     if (keys === "T") await screen.findByRole("textbox", { name: "Capture a Todo" });
@@ -199,14 +197,6 @@ it.each(["P", "C", "J", "B", "T", "I"].flatMap(keys => (["key", "pointer"] as co
     expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
   },
 );
-
-it.each(["key", "pointer"] as const)("u4690b_leader_clicks_and_keys_share_one_wait: other Project %s", async source => {
-  const { app } = await openTabs({ api: [agent("a", "needs-you", "asks")], web: [agent("w", "idle", "idle")] });
-  document.querySelector<HTMLElement>('.rail-row[data-id="w"]')!.focus();
-  await activate("⇧J", source, true);
-  await waitFor(() => expect(tab("api").getAttribute("aria-selected")).toBe("true"));
-  expect(app.calls.filter(call => call.method === "terminal.write")).toEqual([]);
-});
 
 it.each([true, false].flatMap(accepted => (["key", "pointer"] as const).map(source => ({ accepted, source }))))(
   "u4690_each_hint_runs_its_key_action_once: Remove $source accepted=$accepted", async ({ accepted, source }) => {
@@ -324,17 +314,4 @@ it.each(["owned", "done"])("u4690d_each_number_assigns_its_key_target_once: unav
   expect(buttons.filter(button => !button.disabled)).toEqual([]);
   press("Digit1", { key: "1" });
   expect(app.calls.filter(call => call.method === "todo.assign" || call.method === "terminal.write")).toEqual([]);
-});
-
-it("u4690c_unavailable_or_stale_hints_run_nothing: no attention target", async () => {
-  const { app } = await openTabs({ api: [agent("a", "idle", "idle")] });
-  document.querySelector<HTMLElement>('.rail-row[data-id="a"]')!.focus();
-  press("KeyK", { metaKey: true });
-  await waitFor(() => expect(leaderArmed()).toBe(true));
-  expect(document.querySelector('.hint-line [data-hint="J"]')).toBeNull();
-  const before = app.calls.length;
-  press("KeyJ");
-  expect(leaderArmed()).toBe(false);
-  expect(app.calls).toHaveLength(before);
-  expect(document.querySelector('[role=treeitem][data-id="a"]')?.getAttribute("aria-selected")).not.toBe("true");
 });

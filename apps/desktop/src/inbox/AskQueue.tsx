@@ -5,8 +5,8 @@ import { copy } from "./copy";
 import { railAge } from "../shelf/Age";
 import { queueOf, type QueueEntry, type QueueProject } from "./waitingAsks";
 
-export const AskQueue = (props: { projects: readonly QueueProject[]; now: () => number; onOpen: (entry: QueueEntry) => void }) => {
-  const entries = () => queueOf(props.projects);
+export const AskQueue = (props: { projects?: readonly QueueProject[]; entries?: readonly QueueEntry[]; now: () => number; onOpen: (entry: QueueEntry) => void }) => {
+  const entries = () => props.entries ?? queueOf(props.projects ?? []);
 
   const open = (key: string) => {
     const entry = entries().find(each => each.key === key);
@@ -27,7 +27,7 @@ export const AskQueue = (props: { projects: readonly QueueProject[]; now: () => 
           <span class="ask-queue-meta">
             <span class="ask-queue-agent">{entry().agent}</span>
             <span class="ask-queue-project">{entry().project}</span>
-            <span class="ask-queue-wait">{railAge(entry().status.since, props.now())}</span>
+            <span class="ask-queue-wait">{copy.weightWait(entry().weight === "quick" ? copy.quick : copy.deep, railAge(entry().status.since, props.now()))}</span>
           </span>
         </Menu.Item>}</For>
       </Menu.Content>

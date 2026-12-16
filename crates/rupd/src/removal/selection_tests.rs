@@ -130,8 +130,12 @@ async fn u5690d_overlapping_selection_removes_each_identity_once() {
     let dir = tempfile::tempdir().unwrap();
     let daemon = crate::test_daemon(dir.path()).unwrap();
     let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
-    db.execute("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'workstream','chosen',0),(4,'agent','other',1)", []).unwrap();
-    db.execute("INSERT INTO nodes(id,kind,name,parent,ord) VALUES(2,'agent','explicit',1,0),(3,'agent','kept',1,1)", []).unwrap();
+    db.execute(
+        "INSERT INTO nodes(id,kind,name,ord) VALUES(9,'group','outer',0),(4,'agent','other',1)",
+        [],
+    )
+    .unwrap();
+    db.execute("INSERT INTO nodes(id,kind,name,parent,ord) VALUES(1,'workstream','chosen',9,0),(2,'agent','explicit',1,0),(3,'agent','kept',1,1)", []).unwrap();
     daemon.agents.set_status_for_test(
         "3",
         contracts::Status {
@@ -164,9 +168,9 @@ async fn u5690d_overlapping_selection_removes_each_identity_once() {
             .iter()
             .map(|n| n["id"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["3", "4"]
+        ["9", "3", "4"]
     );
-    assert!(tree[0]["parent"].is_null());
+    assert_eq!(tree[1]["parent"], "9");
     assert!(result.get("deletion").is_none());
 }
 
@@ -223,8 +227,8 @@ async fn u5690d_selection_removal_preserves_unselected_work() {
     std::fs::write(other.join("other"), "unselected bytes").unwrap();
     let daemon = crate::test_daemon_with_agents(&project, |agents| agents).unwrap();
     let db = rusqlite::Connection::open(project.join("project.db")).unwrap();
-    db.execute("INSERT INTO nodes(id,kind,name,ord) VALUES(1,'workstream','selected home',0),(6,'workstream','other home',1)",[]).unwrap();
-    db.execute("INSERT INTO nodes(id,kind,name,parent,ord) VALUES(2,'agent','selected live',1,0),(3,'agent','kept live',1,1),(4,'agent','kept unlanded',1,2),(5,'agent','selected worktree',NULL,2),(7,'agent','other worktree',6,0)",[]).unwrap();
+    db.execute("INSERT INTO nodes(id,kind,name,ord) VALUES(8,'group','outer',0),(6,'workstream','other home',1)",[]).unwrap();
+    db.execute("INSERT INTO nodes(id,kind,name,parent,ord) VALUES(1,'workstream','selected home',8,0),(2,'agent','selected live',1,0),(3,'agent','kept live',1,1),(4,'agent','kept unlanded',1,2),(5,'agent','selected worktree',NULL,2),(7,'agent','other worktree',6,0)",[]).unwrap();
     for (id, path, branch) in [
         ("5", &chosen, "chosen"),
         ("4", &unfinished, "unfinished"),
@@ -323,16 +327,16 @@ async fn u5690d_selection_removal_preserves_unselected_work() {
             .iter()
             .map(|n| n["id"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["3", "4", "6", "7"]
+        ["8", "3", "4", "6", "7"]
     );
     for id in ["3", "4"] {
-        assert!(
+        assert_eq!(
             tree.as_array()
                 .unwrap()
                 .iter()
                 .find(|n| n["id"] == id)
-                .unwrap()["parent"]
-                .is_null()
+                .unwrap()["parent"],
+            "8"
         );
     }
     assert_eq!(

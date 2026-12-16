@@ -183,7 +183,7 @@ const PrNeed = (props: { node: RailNode }) => {
 
 export const RailRowView = (props: {
   actions: RowActions; doorAction?: JSX.Element; onRetryRemoval: () => void;
-  topology: RailTopology; todos: { done: number; total: number }; selected: boolean;
+  topology: RailTopology; todos: { done: number; total: number }; marks: boolean; selected: boolean;
   row: NodeRow; rootDivider?: boolean; multiple: boolean; tabbable: boolean; branch: boolean;
   copyWith?: (feedback: ReturnType<typeof createCopyFeedback>) => () => void;
   editing: boolean; onEditing: (editing: boolean) => void; onToggle: () => void; onOpen: (id?: string) => void;
@@ -315,7 +315,7 @@ export const RailRowView = (props: {
     "data-multiple": multiple() ? "true" : undefined,
     "data-mode": isMode(props.row.node) ? "true" : undefined,
     "data-finished": finished() ? "true" : undefined,
-    "data-editing": String(props.editing), "aria-busy": pending(), "data-kind": kind() ?? undefined, "data-lifted": String(props.lifted),
+    "data-editing": String(props.editing), "aria-busy": pending(), "data-kind": kind() ?? undefined, "data-lifted": String(props.lifted), "data-marks": !isContainer() && props.marks ? "kept" : "none",
     style: { "--tree-depth": props.row.depth, "--indent": `calc(${props.row.depth} * var(--rail-step) + var(--rail-inset))` },
     onDblClick: (event: MouseEvent) => {
       if (!(event.target instanceof Element) || event.target.closest("button, input") || props.lifted) return;
@@ -372,11 +372,10 @@ export const RailRowView = (props: {
         <Show when={!isGroup()}>
           <ReportMark node={props.row.node} /><Show when={!isContainer()}><span class="action-slot" data-slot="todos"><PadsControl todos={props.todos} agent={props.row.node.id} /></span></Show><Show when={workstream()}><span class="action-slot" data-slot="needs"><PadNeedMark workstream={props.row.node.id} /></span></Show>
           <span class="action-slot" data-slot="changes"><Show when={!isContainer()}><ChangesIcon id={props.row.node.id} /></Show></span>
-          <RowIcons actions={props.actions}>{props.doorAction}</RowIcons>
         </Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
-      <RowAge since={doorStatus()?.since} />
+      <span class="row-end"><RowAge since={doorStatus()?.since} /><Show when={!isGroup()}><RowIcons actions={props.actions}>{props.doorAction}</RowIcons></Show></span>
     </p>
     <RenameMark object={props.row.node.id} />
   </TreeItem>;

@@ -184,6 +184,19 @@ impl Terminals {
         if self.core.lock().await.is_none() {
             return Ok(Default::default());
         }
+        #[cfg(not(feature = "test-support"))]
+        if self.core.lock().await.is_none() {
+            let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+            let tmpdir = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
+            if !core_session_may_exist(
+                self.core_bin.as_deref(),
+                home.as_deref(),
+                tmpdir.as_deref(),
+                &self.session,
+            ) {
+                return Ok(Default::default());
+            }
+        }
         self.reconcile_open(project, agents).await
     }
 
@@ -513,6 +526,32 @@ where
     }
 }
 
+#[cfg(any(not(feature = "test-support"), test))]
+fn core_session_may_exist(
+    core_bin: Option<&Path>,
+    home: Option<&Path>,
+    tmpdir: Option<&Path>,
+    session: &str,
+) -> bool {
+    if core_bin != Some(Path::new("herdr-core")) {
+        return true;
+    }
+    if tmpdir.is_some_and(|dir| dir.join("herdr-core-persist").exists()) {
+        return true;
+    }
+    let Some(home) = home.filter(|dir| !dir.as_os_str().is_empty()) else {
+        return true;
+    };
+    let config = home.join(".config/herdr-core/config.toml");
+    if config.exists() {
+        match std::fs::read_to_string(&config) {
+            Ok(body) if !body.contains("socket") => {}
+            _ => return true,
+        }
+    }
+    home.join(".local/state/herdr-core").join(session).exists()
+}
+
 #[cfg(test)]
 mod reopen_tests {
     use super::*;
@@ -552,5 +591,65 @@ mod reopen_tests {
         .await;
         assert!(out.is_err());
         assert_eq!(runs.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn mc52_empty_core_session_skips_open_reconcile() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let tmp = dir.path().join("tmp");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&tmp).unwrap();
+        let default = Some(Path::new("herdr-core"));
+
+        assert!(!core_session_may_exist(
+            default,
+            Some(&home),
+            Some(&tmp),
+            "roundup"
+        ));
+        assert!(core_session_may_exist(
+            Some(Path::new("/custom/core")),
+            Some(&home),
+            Some(&tmp),
+            "roundup"
+        ));
+        assert!(core_session_may_exist(default, None, Some(&tmp), "roundup"));
+
+        let config_dir = home.join(".config/herdr-core");
+        std::fs::create_dir_all(&config_dir).unwrap();
+        std::fs::write(config_dir.join("config.toml"), "notes = false\n").unwrap();
+        assert!(!core_session_may_exist(
+            default,
+            Some(&home),
+            Some(&tmp),
+            "roundup"
+        ));
+
+        std::fs::write(config_dir.join("config.toml"), "socket = \"/tmp/x.sock\"\n").unwrap();
+        assert!(core_session_may_exist(
+            default,
+            Some(&home),
+            Some(&tmp),
+            "roundup"
+        ));
+        std::fs::remove_file(config_dir.join("config.toml")).unwrap();
+
+        std::fs::write(tmp.join("herdr-core-persist"), "").unwrap();
+        assert!(core_session_may_exist(
+            default,
+            Some(&home),
+            Some(&tmp),
+            "roundup"
+        ));
+        std::fs::remove_file(tmp.join("herdr-core-persist")).unwrap();
+
+        std::fs::create_dir_all(home.join(".local/state/herdr-core/roundup")).unwrap();
+        assert!(core_session_may_exist(
+            default,
+            Some(&home),
+            Some(&tmp),
+            "roundup"
+        ));
     }
 }

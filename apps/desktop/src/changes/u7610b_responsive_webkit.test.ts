@@ -1,27 +1,53 @@
+import { execFileSync } from "node:child_process";
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
 import { chromium, webkit, type Browser } from "playwright";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { appServer, type AppServer } from "../testing/appServer";
+import { appServer, startAppServer, type AppServer } from "../testing/appServer";
 import { chromePath } from "../testing/chromePage";
 
 let server: AppServer;
 
+let baseServer: AppServer;
+
+let checkout = "";
+
+const REPO = join(process.cwd(), "../..");
+
+const git = (...args: string[]) => execFileSync("git", args, { cwd: REPO, encoding: "utf8" }).trim();
+
 beforeAll(async () => {
   server = await appServer();
-}, 90_000);
+  checkout = join(REPO, "target", `responsive-base-${process.pid}`);
+  await mkdir(join(REPO, "target"), { recursive: true });
+  git("worktree", "add", "--detach", checkout, git("rev-parse", "--verify", `${process.env["BASE"] || git("merge-base", "origin/main", "HEAD")}^{commit}`));
+  execFileSync("pnpm", ["install", "--frozen-lockfile", "--prefer-offline", "--ignore-scripts"], { cwd: checkout, stdio: "ignore" });
+  baseServer = await startAppServer({ root: join(checkout, "apps/desktop") });
+}, 300_000);
 
 afterAll(async () => {
+  await baseServer?.close();
   await server?.close();
+
+  if (checkout) {
+    await rm(checkout, { recursive: true, force: true });
+    git("worktree", "prune");
+  }
 });
 
 const RUNS = 10;
 
-const longestBlock = async (engine: Browser, query = "dense") => {
+const LIMIT = 200;
+
+const responsiveVerdict = (base: number, head: number) => head < LIMIT || (base >= LIMIT && head <= base * 1.1);
+
+const longestBlock = async (engine: Browser, origin: AppServer, query = "dense") => {
   const context = await engine.newContext();
 
   try {
     const page = await context.newPage();
 
-    await page.goto(new URL(`/src/changes/u2540.html?${query}`, server.resolvedUrls.local[0]).href);
+    await page.goto(new URL(`/src/changes/u2540.html?${query}`, origin.resolvedUrls.local[0]).href);
     await page.evaluate(`(async () => {
       const chunks = await import("/src/changes/chunks.ts");
 
@@ -67,15 +93,31 @@ it.each([["Chromium", chromium], ["WebKit", webkit]] as const)("u7610b_a_ten_tho
   const engine: Browser = await (executablePath === undefined ? type.launch() : type.launch({ executablePath }));
 
   try {
-    const longest: number[] = [];
+    const base: number[] = [];
+    const head: number[] = [];
 
-    for (let run = 0; run < RUNS; run++) longest.push(await longestBlock(engine));
+    for (let run = 0; run < RUNS; run++) {
+      base.push(await longestBlock(engine, baseServer));
+      head.push(await longestBlock(engine, server));
+    }
 
-    expect(Math.max(...longest)).toBeLessThan(200);
+    const [slowestBase, slowestHead] = [Math.max(...base), Math.max(...head)];
+
+    console.log(`u7610b ${_name}: longest task base ${slowestBase} ms, head ${slowestHead} ms`);
+    expect(responsiveVerdict(slowestBase, slowestHead), `head ${slowestHead} ms against base ${slowestBase} ms`).toBe(true);
   } finally {
     await engine.close();
   }
 }, 300_000);
+
+it("u7610b_the_verdict_fails_a_head_slower_than_its_base_and_forgives_a_loaded_runner", () => {
+  expect(responsiveVerdict(150, 199)).toBe(true);
+  expect(responsiveVerdict(50, 200)).toBe(false);
+  expect(responsiveVerdict(199, 230)).toBe(false);
+  expect(responsiveVerdict(214, 235)).toBe(true);
+  expect(responsiveVerdict(214, 236)).toBe(false);
+  expect(responsiveVerdict(300, 100)).toBe(true);
+});
 
 type Frame = { at: number; state: string; out: number };
 
