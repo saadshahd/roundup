@@ -1,0 +1,152 @@
+.turn-chrome {
+  position: absolute;
+  inset: 0;
+  z-index: var(--layer-tooltip);
+  pointer-events: none;
+  color: var(--terminal-foreground);
+  font-family: var(--font-ui);
+  font-size: var(--text-small);
+}
+
+.turn-chrome-header {
+  pointer-events: auto;
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  padding: var(--space-1) var(--space-2);
+  background: var(--terminal-background);
+  border-block-end: var(--hairline-width) solid var(--hairline);
+}
+
+.turn-chrome-command {
+  flex: 1;
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.turn-chrome-cwd {
+  flex: none;
+  overflow: hidden;
+  max-inline-size: 40%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-chip);
+  background: var(--hover);
+  color: var(--grey);
+  font-family: var(--mono);
+}
+
+.turn-chrome-status {
+  flex: none;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-pill);
+  color: var(--grey);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.turn-chrome-status[data-status="ok"] {
+  color: var(--terminal-green);
+}
+
+.turn-chrome-status[data-status="error"] {
+  color: var(--terminal-red);
+}
+
+.turn-chrome-status[data-status="running"] {
+  color: var(--terminal-blue);
+}
+
+.turn-chrome-button {
+  flex: none;
+  border: 0;
+  padding-block: 0;
+  padding-inline: var(--space-1);
+  border-radius: var(--radius-chip);
+  background: none;
+  color: var(--grey);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.turn-chrome-button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+
+.turn-chrome-minimap {
+  pointer-events: auto;
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  inline-size: var(--space-4);
+  box-sizing: border-box;
+  background: var(--terminal-background);
+  border-inline-start: var(--hairline-width) solid var(--hairline);
+}
+
+.turn-chrome-minimap-thumb {
+  position: absolute;
+  inset-inline: 0;
+  background: var(--terminal-foreground);
+  opacity: 0.12;
+  border-radius: var(--radius-scrollbar);
+  pointer-events: none;
+}
+
+.turn-chrome-minimap-turn {
+  position: absolute;
+  inset-inline: var(--space-1);
+  border: 0;
+  padding: 0;
+  border-radius: var(--radius-scrollbar);
+  background: var(--terminal-foreground);
+  opacity: 0.25;
+  cursor: pointer;
+  transition: opacity var(--duration-key);
+}
+
+.turn-chrome-minimap-turn[data-status="ok"] {
+  background: var(--terminal-green);
+}
+
+.turn-chrome-minimap-turn[data-status="error"] {
+  background: var(--terminal-red);
+}
+
+.turn-chrome-minimap-turn[data-status="running"] {
+  background: var(--terminal-blue);
+}
+
+.turn-chrome-minimap-turn[data-folded] {
+  opacity: 0.15;
+}
+
+.turn-chrome-minimap-turn:hover,
+.turn-chrome-minimap-turn:focus-visible {
+  opacity: 0.55;
+}
+
+.turn-chrome-minimap-tip {
+  position: absolute;
+  inset-inline-end: calc(var(--space-4) + var(--space-1));
+  z-index: var(--layer-tooltip);
+  padding-block: 0;
+  padding-inline: var(--space-2);
+  border: var(--hairline-width) solid var(--hairline);
+  border-radius: var(--radius-chip);
+  background: var(--terminal-background);
+  color: var(--terminal-foreground);
+  white-space: nowrap;
+  pointer-events: none;
+}
