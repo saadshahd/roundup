@@ -1,9 +1,13 @@
 #![allow(clippy::multiple_unsafe_ops_per_block)]
 
 mod effects;
+mod formatter;
 mod grid_ref;
+mod input;
 mod kitty;
 mod paste;
+mod render;
+mod search;
 mod selection;
 mod terminal;
 mod types;
@@ -12,6 +16,11 @@ pub use effects::{
     ClipboardLocation, ClipboardRead, ClipboardWrite, ClipboardWriteResult, ColorScheme, Effects,
     ProgramStatus, ProgramStatusKind, ProgramStatusState, PromptKind, SemanticPromptEvent,
     SemanticPromptKind, Terminator, UnknownKind, UnknownSequence,
+};
+pub use formatter::{
+    EXTRA_CHARSETS, EXTRA_CURSOR, EXTRA_HYPERLINK, EXTRA_KEYBOARD, EXTRA_KITTY_KEYBOARD,
+    EXTRA_MODES, EXTRA_PALETTE, EXTRA_PROTECTION, EXTRA_PWD, EXTRA_SCROLLING_REGION, EXTRA_STYLE,
+    EXTRA_TABSTOPS, EXTRAS_ALL, EXTRAS_NONE, Extras, Format, Formatter,
 };
 pub use ghostty_vt_sys::{
     GHOSTTY_KEY_A, GHOSTTY_KEY_C, GHOSTTY_KITTY_KEY_ALL, GHOSTTY_KITTY_KEY_DISABLED,
@@ -51,8 +60,17 @@ pub mod keys {
     };
 }
 pub use grid_ref::{GridRefCell, TrackedGridRef};
+pub use input::{
+    Key, KeyAction, KeyEncoder, KeyEvent, KittyKeyFlags, Mods, MouseAction, MouseButton,
+    MouseEncoder, MouseEvent, MouseFormat, OptionAsAlt, TrackingMode,
+};
 pub use kitty::{ImageFormat, KittyGraphicsRef, KittyImage, KittyPlacement};
 pub use paste::{Paste, PasteSource, encode as paste_encode, is_safe as paste_is_safe};
+pub use render::{
+    Cell, CellRef, Colors, Cursor, CursorStyle, Dirty, ImageLayer, ImagePlacement, ImageProtocol,
+    KittyPlacementKind, RenderState, Row, RowCellsIter, RowId, RowMeta,
+};
+pub use search::{Search, Status};
 pub use selection::Selection;
 pub use terminal::{CursorPos, ScrollViewport, Scrollbar, Terminal};
 pub use types::{
