@@ -1,3 +1,4 @@
+import { BusyButton } from "../ui/BusyButton";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { BoardElement } from "./excalidraw";
 import { actorColours } from "./excalidraw";
@@ -162,18 +163,18 @@ const BoardBody = (props: { entry: BoardOpen }) => {
         </ul>
         <AgentAsk label={copy.drawWith} field={copy.requestLabel} agents={agents()} preferred={session().agentAsked()} enabled onSend={draw} />
         <Show when={session().polished()}>
-          <button type="button" class="board-action" onClick={() => void session().undoPolish()}>{copy.undo}</button>
+          <BusyButton kind="quiet" class="board-action" busyLabel={copy.working} onClick={() => session().undoPolish()}>{copy.undo}</BusyButton>
         </Show>
         <span class="board-status" role="status" aria-live="polite" data-board-status>{session().notice()}</span>
       </header>
       <Show when={selection().length > 0}>
         <div class="board-selection" role="toolbar" aria-label={copy.selectionLabel}>
           <AgentAsk label={copy.askAbout} field={copy.questionLabel} agents={agents()} preferred={session().agentAsked()} enabled onSend={ask} />
-          <button type="button" class="board-action" disabled={agents().length === 0} onClick={() => {
+          <BusyButton kind="quiet" class="board-action" busyLabel={copy.working} disabled={agents().length === 0} onClick={() => {
             const agent = agents().find(node => node.id === session().agentAsked()) ?? agents()[0];
 
-            if (agent) void polish(agent);
-          }}>{copy.polish}</button>
+            return agent ? polish(agent) : undefined;
+          }}>{copy.polish}</BusyButton>
         </div>
       </Show>
       <div class="board-body" data-board-host ref={element => {

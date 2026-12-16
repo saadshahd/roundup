@@ -141,7 +141,7 @@ const agentPolishes = (fixture: BoardFixture) => {
   fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
 };
 
-it("sb12_polish_sends_the_selection_and_marks_it_in_presence", async () => {
+it("sb12_polish_sends_the_selection_and_marks_it_held", async () => {
   const fixture = await polishStart();
 
   expect(sentOf(fixture, 0).text).toContain("board.edit");
