@@ -154,6 +154,153 @@ impl Request {
     }
 }
 
+const FIT_QUESTION: &str = "Does any of these Workstreams fit this span?";
+const MOST_SPANS: usize = 5;
+
+impl Request {
+    #[must_use]
+    pub fn spans(&self) -> Vec<&str> {
+        let mut spans = Vec::new();
+        let (mut start, mut end, mut at) = (None, 0, 0);
+        for line in self.text.split_inclusive('\n') {
+            if line.trim().is_empty() {
+                if let Some(from) = start.take() {
+                    spans.extend(self.text.get(from..end));
+                }
+            } else {
+                start.get_or_insert(at);
+                end = at + line.trim_end_matches(['\n', '\r']).len();
+            }
+            at += line.len();
+        }
+        if let Some(from) = start {
+            spans.extend(self.text.get(from..end));
+        }
+        if spans.is_empty() || spans.len() > MOST_SPANS {
+            vec![self.text.as_str()]
+        } else {
+            spans
+        }
+    }
+
+    #[must_use]
+    pub fn decide_input(&self) -> serde_json::Value {
+        let options: Vec<_> = self
+            .workstreams
+            .iter()
+            .enumerate()
+            .map(|(index, stream)| {
+                serde_json::json!({
+                    "n": index + 1,
+                    "id": stream.id,
+                    "name": stream.name,
+                    "title": stream.title,
+                    "status": stream.status,
+                })
+            })
+            .collect();
+        let questions: Vec<_> = self
+            .spans()
+            .into_iter()
+            .enumerate()
+            .map(|(index, span)| {
+                serde_json::json!({
+                    "id": format!("span{index}"),
+                    "text": span,
+                    "choice": options,
+                    "yesno": FIT_QUESTION,
+                })
+            })
+            .collect();
+        serde_json::json!({ "questions": questions })
+    }
+
+    pub fn decided(&self, id: &str, answer: &serde_json::Value) -> Result<Vec<AskPart>, String> {
+        let answers = answer
+            .get("answers")
+            .and_then(serde_json::Value::as_array)
+            .ok_or("malformed answer")?;
+        let mut logged = false;
+        Ok(self
+            .spans()
+            .into_iter()
+            .enumerate()
+            .map(|(index, span)| {
+                let key = format!("span{index}");
+                let mine = answers
+                    .iter()
+                    .find(|each| each.get("id").and_then(serde_json::Value::as_str) == Some(&key));
+                let destination = self.judge(span, mine).unwrap_or_else(|cause| {
+                    if !logged {
+                        logged = true;
+                        log::warn!("agents: Ask {id}: {cause}");
+                    }
+                    Destination::Unclear {
+                        question: format!("Couldn't place this: {cause}"),
+                        candidates: vec![],
+                    }
+                });
+                AskPart::new(span, destination)
+            })
+            .collect())
+    }
+
+    fn judge(&self, span: &str, answer: Option<&serde_json::Value>) -> Result<Destination, String> {
+        let answer = answer.ok_or("no answer for the span")?;
+        let confidence = answer
+            .get("confidence")
+            .and_then(serde_json::Value::as_f64)
+            .filter(|value| (0.0..=1.0).contains(value))
+            .ok_or("answer holds no confidence")?;
+        if confidence <= 0.2 {
+            let title = span
+                .split_whitespace()
+                .take(6)
+                .collect::<Vec<_>>()
+                .join(" ");
+            Order::Work {
+                title: Some(title.clone()),
+                ask: "placement".into(),
+                done: None,
+                limits: vec![],
+            }
+            .validate_explicit()?;
+            if self.projects.len() > 1 {
+                return Err("no project for a new workstream".into());
+            }
+            return Ok(Destination::New { title });
+        }
+        if confidence < 0.8 {
+            return Err(format!("confidence {confidence} is between 0.2 and 0.8"));
+        }
+        let picks: Vec<f64> = answer
+            .get("probabilities")
+            .and_then(serde_json::Value::as_array)
+            .ok_or("answer holds no pick")?
+            .iter()
+            .map(|each| each.as_f64().filter(|p| (0.0..=1.0).contains(p)))
+            .collect::<Option<_>>()
+            .ok_or("malformed pick")?;
+        if picks.len() != self.workstreams.len() {
+            return Err("pick outside the choice".into());
+        }
+        let (best, chance) = picks
+            .iter()
+            .copied()
+            .enumerate()
+            .fold(
+                (0, 0.0),
+                |top, each| if each.1 > top.1 { each } else { top },
+            );
+        match self.workstreams.get(best) {
+            Some(stream) if chance >= 0.8 => Ok(Destination::Routed {
+                workstream: stream.id.clone(),
+            }),
+            _ => Err(format!("pick probability {chance} is below 0.8")),
+        }
+    }
+}
+
 #[async_trait]
 pub trait Placement: Send + Sync {
     /// One bounded call, with no Terminal effect. Implementations kill and reap before returning
