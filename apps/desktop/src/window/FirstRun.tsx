@@ -92,8 +92,8 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
         </ul>
       </Show>
       <div class="engine-facts">
-        <Show when={!showChecklist() && checks()?.claude}>{value => <p>{copy.claudeBinary(value().version, value().path)}</p>}</Show>
-        <Show when={opencode()?.value}>{value => <p>{copy.opencodeBinary(value().version, value().path)}</p>}</Show>
+        <Show when={!showChecklist() && checks()?.claude}>{value => <p class="engine-fact">{copy.claudeBinary(value().version, value().path)}</p>}</Show>
+        <Show when={opencode()?.value}>{value => <p class="engine-fact">{copy.opencodeBinary(value().version, value().path)}</p>}</Show>
       </div>
     </div>
   );

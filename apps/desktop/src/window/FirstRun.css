@@ -60,7 +60,7 @@
   font-family: var(--font-mono);
 }
 
-.choose-project .engine-facts p {
+.choose-project .engine-fact {
   margin: 0;
 }
 
