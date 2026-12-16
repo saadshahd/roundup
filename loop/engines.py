@@ -1,10 +1,20 @@
 #!/usr/bin/env python3
 """L23, L24: the model run a Builder job starts, and what it left: Claude Code, Codex or opencode, the token and
 account its commits use, the slots it runs in, and the step outputs the rest of the loop reads. Exit 4: GitHub could
-not be read or written."""
+not be read or written.
+
+With `CLAUDE_API` set, every Claude Code call runs on API credit with `ANTHROPIC_API_KEY`, and its value is the count of
+build and fix slots (`slot_count`); `--max-budget-usd` caps a call: `BUILD_BUDGET` for a build or fix, `READ_ONLY` for a
+review or critic. A build or fix starts on Codex with the user's ChatGPT login and falls back to Claude Code with the Max
+token when Codex did no work; neither App lends a workflow a token, so a run's commits name its engine's account and push
+with a Claude App token. A conflict fix resolves only the files git marked and runs their tests at a lower effort.
+opencode's read-only runs allow reading, searching, skills and shell, deny edit and webfetch, and set aside a checkout's
+own agent rules (`CHECKOUT_CONFIG`).
+"""
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import urllib.request
@@ -16,37 +26,33 @@ import event_line  # noqa: E402
 import image_tools  # noqa: E402
 import scorecard  # noqa: E402
 
-# L23: with the repository variable `CLAUDE_API` set, every Claude Code call runs on Claude API credit, signed in with the
-# secret `ANTHROPIC_API_KEY` instead of the Max token. `--max-budget-usd` caps a call in dollars: a build or fix run
-# `BUILD_BUDGET`; a review and a design critic hold their model, turns, budget and `--effort` in `READ_ONLY` (the critic
-# on Sonnet here, Opus on the Max token). The value of `CLAUDE_API` is the count of build and fix slots, which
-# `slot_count` reads in place of `CODEX_RUNS`.
 BUILD_BUDGET = 3
 READ_ONLY = {'review': ('claude-sonnet-5-5', 60, 1.5, 'medium'), 'critic': ('claude-sonnet-5-5', 80, 3, 'high')}
 BUILD_EFFORT = 'medium'
-# L23: the Codex `model_reasoning_effort` of a build or fix run (the Claude `BUILD_EFFORT`) and of a review or critic run.
 CODEX_BUILD_EFFORT = BUILD_EFFORT
-# L82: a conflict fix run resolves the files git marked and runs only their tests, so it thinks at a lower effort.
 CODEX_CONFLICT_EFFORT = 'low'
 CODEX_READ_ONLY_EFFORT = 'high'
 READ_ONLY_TOOLS = 'Bash,Read,Glob,Grep,Skill'
-# L23: where claude-code-action trades the job's OIDC token for a Claude App token (its `src/github/token.ts`), and the
-# rights `keep` asks for: a push, workflow files included, and a draft PR.
+READ_ONLY_PERMISSIONS = [
+    {'action': 'read', 'resource': '*', 'effect': 'allow'},
+    {'action': 'glob', 'resource': '*', 'effect': 'allow'},
+    {'action': 'grep', 'resource': '*', 'effect': 'allow'},
+    {'action': 'skill', 'resource': '*', 'effect': 'allow'},
+    {'action': 'shell', 'resource': '*', 'effect': 'allow'},
+    {'action': 'edit', 'resource': '*', 'effect': 'deny'},
+    {'action': 'webfetch', 'resource': '*', 'effect': 'deny'},
+]
+READ_ONLY_OPENCODE = {'review': 'OPENCODE_REVIEW_MODEL', 'critic': 'OPENCODE_CRITIC_MODEL'}
+CHECKOUT_CONFIG = ('opencode.json', 'opencode.jsonc', '.opencode')
 EXCHANGE = 'https://api.anthropic.com/api/github/github-app-token-exchange'
 AUDIENCE = 'claude-code-github-action'
 RIGHTS = {'contents': 'write', 'pull_requests': 'write', 'issues': 'write', 'workflows': 'write'}
-# L23: a build or fix run's token holds `keep`'s rights and reads CI evidence.
 RUN_RIGHTS = {**RIGHTS, 'actions': 'read', 'checks': 'read'}
-# L23: build and fix runs start on Codex with the user's ChatGPT login and fall back to Claude Code with the Max token when
-# it did no work. Neither App lends a workflow a token, so a run's commits name its engine's account and push with a Claude App
-# token.
 CLAUDE_MODEL = 'claude-sonnet-5-5'
 CODEX_MODEL = 'gpt-6.1-sol'
 CLAUDE_ACCOUNT = ('claude[bot]', '209825114+claude[bot]@users.noreply.github.com')
 CODEX_ACCOUNT = ('chatgpt-codex-connector[bot]', '199175422+chatgpt-codex-connector[bot]@users.noreply.github.com')
-# L23: the account a run on opencode's CLI commits as, and the event kinds of its `--format json` lines.
 OPENCODE_ACCOUNT = ('opencode[bot]', 'opencode[bot]@users.noreply.github.com')
-# The items of Codex's `--json` event lines that a tool use leaves.
 CODEX_TOOLS = {'command_execution', 'file_change', 'mcp_tool_call', 'web_search'}
 
 def tool_use(event):
@@ -116,7 +122,7 @@ def stream(command, prompt, events, env, account, rights=RUN_RIGHTS):
                       *event_line.parts(content), flush=True)
                 if event.get('type') == 'error':
                     why = message if isinstance(message, str) else (event.get('error') or {}).get('message')
-                    if isinstance(why, str):  # why Codex or opencode failed; no tool output
+                    if isinstance(why, str):
                         print(f'::error::{why}', flush=True)
     finally:
         if rights is not None:
@@ -226,6 +232,14 @@ def claude(prompt, model, schema, output, rights=RUN_RIGHTS, budget=BUILD_BUDGET
     return code
 
 
+def claude_read_only(who, prompt, schema, output):
+    """L24: run a review or design-critic prompt, `who`, on Claude Code's read-only model and tool set, holding no App
+    token."""
+    model, turns, budget, effort = READ_ONLY[who]
+    return claude(prompt, model, schema, output, rights=None, budget=budget, effort=effort,
+                  flags=('--max-turns', str(turns), '--allowedTools', READ_ONLY_TOOLS))
+
+
 def codex_directory():
     """The Codex state directory: retained for a boxd job, temporary on other runners."""
     return state_directory('codex')
@@ -242,7 +256,6 @@ def codex_home(login, home):
     auth = json.loads(login or '{}')
     if auth.get('auth_mode') != 'chatgpt' or not auth.get('tokens'):
         raise ValueError('CODEX_AUTH holds no ChatGPT login: seed the CODEX_AUTH_JSON secret with `codex login`')
-    # GitHub masks the whole secret, not each token inside it; stderr keeps the screen's stdout its verdict alone.
     for value in auth['tokens'].values():
         print(f'::add-mask::{value}', file=sys.stderr)
     home.mkdir(mode=0o700, exist_ok=True)
@@ -341,11 +354,44 @@ def log_opencode_usage(label, seen):
              f'cost ${cost:.4f}' if steps else f'usage of {label}: not reported')
 
 
-def opencode(prompt, model, schema, output, rights=RUN_RIGHTS):
+def opencode_read_only_model(who):
+    """The opencode model a read-only `who` run starts, from `OPENCODE_REVIEW_MODEL` or `OPENCODE_CRITIC_MODEL`: '' when
+    unset, and then the run stays on Claude Code."""
+    return os.environ.get(READ_ONLY_OPENCODE[who], '')
+
+
+def set_aside_config(held):
+    """Move the checkout's opencode config into `held` for a read-only run, so a PR's own rules cannot widen its
+    permissions: project config loads before `OPENCODE_CONFIG_CONTENT`, but its agent rules append after them. Returns
+    what moved, for `restore_config`."""
+    held.mkdir(parents=True, exist_ok=True)
+    moved = []
+    for name in CHECKOUT_CONFIG:
+        source = Path(name)
+        if source.exists() or source.is_symlink():
+            target = held / name
+            source.rename(target)
+            moved.append((source, target))
+    return moved
+
+
+def restore_config(moved):
+    """Put back what `set_aside_config` moved, even after a failed run: anything the run left at the same path goes
+    first."""
+    for source, target in moved:
+        if source.is_dir() and not source.is_symlink():
+            shutil.rmtree(source)
+        elif source.exists() or source.is_symlink():
+            source.unlink()
+        target.rename(source)
+
+
+def opencode(prompt, model, schema, output, rights=RUN_RIGHTS, read_only=False):
     """L23: run `prompt` on the opencode CLI's `model` in this checkout, answering the JSON Schema `schema` unless it is
     None: opencode takes no schema, so it is asked for one JSON value and its answer is read as one. Appends the step
     output `execution_file`, its event lines, before the run starts, and `structured_output`, its answer, and writes the
-    model beside them for `engine_model`. `rights` is as `stream` reads it. Logs its token use and cost. Returns
+    model beside them for `engine_model`. `rights` is as `stream` reads it. A `read_only` run gets
+    `READ_ONLY_PERMISSIONS` inline and the checkout's config set aside while it runs. Logs its token use and cost. Returns
     opencode's exit code."""
     home = opencode_directory()
     home.mkdir(mode=0o700, exist_ok=True)
@@ -355,13 +401,30 @@ def opencode(prompt, model, schema, output, rights=RUN_RIGHTS):
         out.write(f'execution_file={events}\n')
     if schema is not None:
         prompt = f'{prompt}\n\nAnswer with one JSON value only, matching this JSON Schema:\n{schema}'
-    code = stream(['opencode', 'run', '--format', 'json', '--archived', '--auto', '--model', model], prompt, events,
-                  {**os.environ, **deadline.BASH_LIMITS}, OPENCODE_ACCOUNT, rights)
+    env = {**os.environ, **deadline.BASH_LIMITS}
+    moved = []
+    if read_only:
+        env['OPENCODE_CONFIG_CONTENT'] = json.dumps({'permissions': READ_ONLY_PERMISSIONS})
+        moved = set_aside_config(home / 'checkout-config')
+    try:
+        code = stream(['opencode', 'run', '--format', 'json', '--archived', '--auto', '--model', model], prompt, events,
+                      env, OPENCODE_ACCOUNT, rights)
+    finally:
+        restore_config(moved)
     seen = scorecard.events(events.read_text())
     log_opencode_usage(model, seen)
     if schema is not None and (value := matching(answer_text(seen), schema)) is not None:
         answer_out(output, json.dumps(value))
     return code
+
+
+def opencode_read_only(who, prompt, schema, output):
+    """L24: run a review or design-critic prompt, `who`, on the opencode model its repository variable names, holding no
+    App token and only `READ_ONLY_PERMISSIONS`."""
+    model = opencode_read_only_model(who)
+    if not model:
+        raise SystemExit(f'::error::{READ_ONLY_OPENCODE[who]} is empty: the run has no opencode model')
+    return opencode(prompt, model, schema, output, rights=None, read_only=True)
 
 
 def engine_model(events):
@@ -391,15 +454,16 @@ def engine(prompt, schema, output, rights=RUN_RIGHTS, effort=CODEX_BUILD_EFFORT)
     setup failure such as a broken ChatGPT login, as `worked` reads it, so the checkout is untouched), on the other. With
     `CLAUDE_API` set Codex never starts: Claude Code runs on API credit at once. The ChatGPT login leaves the environment
     first, so another engine's shell never holds it. With `CODEX_ONLY` set there is no Claude Code: a Codex run that did
-    no work fails. An opencode engine runs only with a run's token (`rights`): it has no read-only tool set. `rights` is
-    as `stream` reads it; `effort` is Codex's reasoning effort. Returns the exit code of the run that was last."""
+    no work fails. An opencode engine runs here only with a run's token (`rights`); a read-only run starts it through
+    `opencode_read_only`. `rights` is as `stream` reads it; `effort` is Codex's reasoning effort. Returns the exit code of
+    the run that was last."""
     login = os.environ.pop('CODEX_AUTH', '')
     image_tools.sync_index()
 
     def codex_or_none():
         try:
             return codex(login, prompt, CODEX_MODEL, schema, output, rights, effort)
-        except ValueError as error:  # a broken login is a setup failure: no tool use, so the other engine runs
+        except ValueError as error:
             print(f'::error::Codex did not start: {error}')
             return 1
 
