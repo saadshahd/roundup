@@ -66,13 +66,34 @@ it("dcl2_permission_action_opens_requesting_terminal", async () => {
     agent("b", "needs-you", "permission", { parent: "w", name: "asker", terminal_id: "t-b" }),
   ]);
 
-  // The row shows the Daemon's state; the Door's own Kind stays idle.
-  expect(rowOf("payments").dataset.kind).toBe("needs-you");
+  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+  await waitFor(() => expect(rowOf("payments").dataset.kind).toBe("needs-you"));
 
   fireEvent.click(rowOf("asker"));
 
   expect(rail.selected()).toBe("b");
   expect(doorOf(rail.nodes.find(node => node.id === "b"))?.terminal_id).toBe("t-b");
+});
+
+it("u10290b_an_unfolded_workstream_shows_only_its_own_kind", async () => {
+  await mountRail([
+    door("w", "idle", "ready", { name: "payments", workstream_state: "needs-you" }),
+    agent("b", "needs-you", "permission", { parent: "w", name: "asker", terminal_id: "t-b" }),
+  ]);
+
+  expect(rowOf("payments").dataset.kind).toBe("idle");
+  expect(rowOf("asker").dataset.kind).toBe("needs-you");
+});
+
+it("u10290c_a_folded_workstream_rolls_up_child_needs_you", async () => {
+  await mountRail([
+    door("w", "idle", "ready", { name: "payments", workstream_state: "needs-you" }),
+    agent("b", "needs-you", "permission", { parent: "w", name: "asker", terminal_id: "t-b" }),
+  ]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
+
+  await waitFor(() => expect(rowOf("payments").dataset.kind).toBe("needs-you"));
 });
 
 it("dcl8_row_start_and_waiting_count_follow_stored_backlog", async () => {
