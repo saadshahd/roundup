@@ -36,7 +36,6 @@ export const labels = new Map([
 
 export const copy = {
   allow: "Allow",
-  next: "Next",
   quick: "Quick",
   deep: "Deep",
   alertAgentGone: "Agent is gone",
