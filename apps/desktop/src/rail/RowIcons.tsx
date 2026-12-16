@@ -28,7 +28,9 @@ const Slot = (props: { name: "restart" | "run" | "more"; children?: JSX.Element 
 export const RowIcons = (props: { actions: RowActions; children?: JSX.Element }) => {
   const own = () => props.actions.kind === "workstream" || props.actions.kind === "agent" ? props.actions : undefined;
 
-  return <span class="row-icons" role="group" aria-label={copy.rowActions}>
+  const any = () => !!(own()?.restart || props.children || (props.actions.kind === "agent" && (props.actions.stop || props.actions.play)));
+
+  return <span class="row-icons" data-actions={any() ? "" : undefined} role="group" aria-label={copy.rowActions}>
     <Slot name="restart"><Show when={own()?.restart}>{restart => <RowIcon name="rotate-cw" label={copy.restart} disabled={restart().pending} onClick={() => restart().run()} />}</Show></Slot>
     <Slot name="run">
       {props.children}

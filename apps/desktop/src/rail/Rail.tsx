@@ -261,7 +261,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     if (prompt !== undefined) keepDraft(String(prompt));
   };
 
-  const endCompose = () => setComposing(false);
 
   const { topology, sectionRows, rows, items, settleItems, branches, expanded, nodeRows, nodeIds, indexOf, treeRows, byKey, lifted, dropRules } = createRailTree(connected, unfolded, () => container());
 
@@ -568,7 +567,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       if (outcome.kind !== "applied" || latest?.status === "draft" && sameDestination(latest.destination, sent.destination)) return;
 
       if (outcome.result !== null) added(outcome.result);
-      endCompose();
+      setComposing(false);
     } finally {
       clearTimeout(slow);
       setAsking(false);
