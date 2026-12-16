@@ -35,6 +35,8 @@ mod approval_tests;
 #[cfg(test)]
 mod blocked_tests;
 #[cfg(test)]
+mod model_ids_tests;
+#[cfg(test)]
 mod receipt_tests;
 #[cfg(test)]
 mod tests;
