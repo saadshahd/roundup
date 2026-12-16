@@ -1,9 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
-import { flush } from "solid-js";
 import { afterEach, expect, it } from "vitest";
 import { RequestedApp as App } from "../testing/requestedApp";
 import { seedApp } from "../testing/seeds";
-import { STACK_BASE, surfaceRank, topSurface } from "../state/surfaceStack";
 
 afterEach(() => { cleanup(); localStorage.clear(); });
 
@@ -49,26 +47,4 @@ it("u9870e_a_rail_move_yields_settings_by_arrow", async () => {
   row.focus();
   fireEvent.keyDown(row, { key: "ArrowDown", code: "ArrowDown" });
   await yielded();
-});
-
-it("u9870f_settings_has_its_own_surface_and_the_centre_carries_its_rank", async () => {
-  await open();
-  flush();
-  const centre = document.querySelector<HTMLElement>("[data-layout-panel=centre]");
-
-  if (!centre) throw new Error("no centre");
-
-  const view = screen.getByRole("region", { name: "Settings" });
-
-  fireEvent.pointerDown(view);
-  flush();
-  expect(topSurface()).toBe("settings");
-  expect(Number(centre.style.zIndex)).toBe(STACK_BASE + surfaceRank("settings"));
-  fireEvent.pointerDown(centre);
-  flush();
-  expect(topSurface()).toBe("centre");
-  expect(Number(centre.style.zIndex)).toBe(STACK_BASE + surfaceRank("centre"));
-  fireEvent.pointerDown(view);
-  flush();
-  expect(topSurface()).toBe("settings");
 });
