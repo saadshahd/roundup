@@ -48,7 +48,6 @@ export const copy = {
   workstream: word.workstream,
   githubCi: word.githubCi,
   you: "You",
-  agent: word.agent,
   agents: `${word.agent}s`,
   defaultChoice: "Default",
   engine: "Engine",
