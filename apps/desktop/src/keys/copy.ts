@@ -5,6 +5,8 @@ const assignOrAsk = "Assign / Ask";
 const minimiseBubble = "Minimise Bubble";
 
 export const copy = {
+  /** @prose */
+  secondLiveOwner: (conflicts: string) => `${conflicts} has a second live owner.`,
   actionMethodUnknown: (method: string) => `The App accepts only action.list and action.run, not ${method}.`,
   bold: sharedCopy.bold,
   italic: sharedCopy.italic,

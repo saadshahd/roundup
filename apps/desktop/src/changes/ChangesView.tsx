@@ -1,3 +1,4 @@
+import { surfaceRank } from "../state/surfaceStack";
 import { createChunked, firstRows, rowCount } from "./mountChunks";
 import { firstScreenDrawn, mountDeferred, unmountDeferred } from "../state/viewHold";
 import { Icon } from "../ink/Icon";
@@ -552,5 +553,5 @@ export const ChangesView = () => {
     return node?.kind === "agent" ? { id: node.id, name: node.name } : null;
   }, { equals: (a, b) => a?.id === b?.id && a?.name === b?.name });
 
-  return <Show when={(hasView("changes") || unmountDeferred()) && !mountDeferred() ? agent() : null} keyed>{each => <Loading><Surface id={each.id} name={each.name} /></Loading>}</Show>;
+  return <Show when={(hasView("changes") || unmountDeferred()) && !mountDeferred() && surfaceRank("settings") === 0 ? agent() : null} keyed>{each => <Loading><Surface id={each.id} name={each.name} /></Loading>}</Show>;
 };

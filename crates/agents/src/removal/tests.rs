@@ -105,9 +105,15 @@ async fn a3342a_stopping_without_removal_keeps_the_last_call() {
 #[tokio::test]
 async fn a3342a_workstream_removal_prunes_only_its_agents() {
     let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
+    let outer = shared
+        .rail()
+        .insert(NodeKind::Group, "outer", None, None)
+        .unwrap()
+        .base
+        .id;
     let ws = shared
         .rail()
-        .insert(NodeKind::Workstream, "w", None, None)
+        .insert(NodeKind::Workstream, "w", Some(&outer), None)
         .unwrap()
         .base
         .id;
@@ -147,7 +153,10 @@ async fn a3342a_workstream_removal_prunes_only_its_agents() {
 
     assert!(removal.removed.iter().any(|item| item.id == finished));
     assert!(removal.kept.iter().any(|item| item.id == living));
-    assert_eq!(shared.node(&living).unwrap().parent, None);
+    assert_eq!(
+        shared.node(&living).unwrap().parent.as_deref(),
+        Some(outer.as_str())
+    );
     assert_eq!(
         shared.node(&survivor).unwrap().parent.as_deref(),
         Some(sibling.as_str())

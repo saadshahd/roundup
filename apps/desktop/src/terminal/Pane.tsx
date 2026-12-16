@@ -83,9 +83,32 @@ const emptyOutput = (node: RailNode) => isProvisional(node) ? { art: "meditating
 /** A launch's terminal preparation hides the empty view, except for the drawn Row, which has no Terminal to wait for. */
 const hidesEmptyOutput = (node: RailNode, preparing: boolean) => preparing && !isProvisional(node);
 
-export const Pane = (props: { notice?: string | null; retryNotice?: (() => void) | undefined; createEmulator?: EmulatorFactory | undefined; screensRef?: (screens: Screens) => void; observeTerminal?: ((id: string | null) => void) | undefined; openObject?: ((url: string, surface: string) => void) | undefined; over?: JSX.Element; /** LH6: the links header laid over the Terminal's top edge. */ header?: JSX.Element }) => {
+const refitWhileShown = (shown: () => HTMLElement | undefined, refit: () => void) => {
+  let shownBefore = false;
+
+  createEffect(shown, host => {
+    if (!host) return;
+
+    const resizeObserver = typeof ResizeObserver === "undefined" ? undefined : makeResizeObserver(refit);
+
+    resizeObserver?.observe(host);
+    const stop = makeEventListener(window, "resize", refit);
+
+    if (shownBefore) refit();
+
+    shownBefore = true;
+
+    return () => {
+      stop();
+      resizeObserver?.unobserve(host);
+    };
+  });
+};
+
+export const Pane = (props: { active?: () => boolean; notice?: string | null; retryNotice?: (() => void) | undefined; createEmulator?: EmulatorFactory | undefined; screensRef?: (screens: Screens) => void; observeTerminal?: ((id: string | null) => void) | undefined; openObject?: ((url: string, surface: string) => void) | undefined; over?: JSX.Element; /** LH6: the links header laid over the Terminal's top edge. */ header?: JSX.Element }) => {
   const connected = useConnectedProject();
   const { rail } = connected;
+  const active = () => props.active?.() ?? true;
   let fontSize: number | undefined;
   const createEmulator = untrack(() => props.createEmulator) ?? lazyXtermEmulators();
 
@@ -287,7 +310,7 @@ export const Pane = (props: { notice?: string | null; retryNotice?: (() => void)
     },
   })));
 
-  provideFocusTarget("pane.terminal", () => untrack(screen)?.querySelector<HTMLElement>("textarea, [tabindex]"));
+  if (!untrack(() => props.active)) provideFocusTarget("pane.terminal", () => untrack(screen)?.querySelector<HTMLElement>("textarea, [tabindex]"));
 
   // U162: the window's native File drop. The ring shows only while a drop would be taken.
   let body: HTMLElement | undefined;
@@ -295,9 +318,7 @@ export const Pane = (props: { notice?: string | null; retryNotice?: (() => void)
   const dropOver = createFileDrop(connected, () => screens, terminalId, () => body);
 
   // A Card appearing, growing or going changes the Terminal's room without a window resize.
-  const resizeObserver = typeof ResizeObserver === "undefined" ? undefined : makeResizeObserver(refitNextFrame);
-
-  makeEventListener(window, "resize", refitNextFrame);
+  refitWhileShown(createMemo(() => active() ? screen() : undefined), refitNextFrame);
   onCleanup(() => {
     if (pendingFrame !== null) cancelAnimationFrame(pendingFrame);
 
@@ -305,7 +326,7 @@ export const Pane = (props: { notice?: string | null; retryNotice?: (() => void)
   });
 
   return (
-    <div class="pane"><ChangesView />
+    <div class="pane"><Show when={active()}><ChangesView /></Show>
       <div class="pane-origin">
 
       <div
@@ -314,17 +335,17 @@ export const Pane = (props: { notice?: string | null; retryNotice?: (() => void)
           body = element;
         }}
       >
-        <div class="pane-screen" {...centreState(connected, selected())} ref={element => { setScreen(element); resizeObserver?.observe(element); }} />
-        <div class="pane-over">{props.over}</div><ReadOnlyMark selected={selected()} terminal={terminalId()} />{props.header}<PlayMarksHost connected={connected} selected={selected} screens={screens} screen={screen} /><StoppedBar selected={selected} /><WaitingCard selected={selected()} />
+        <div class="pane-screen" {...centreState(connected, selected())} ref={setScreen} />
+        <div class="pane-over"><Show when={active()}>{props.over}</Show></div><ReadOnlyMark selected={selected()} terminal={terminalId()} />{props.header}<Show when={active()}><PlayMarksHost connected={connected} selected={selected} screens={screens} screen={screen} /><StoppedBar selected={selected} /><WaitingCard selected={selected()} /></Show>
         <Show when={selected()?.kind === "agent" && !hidesEmptyOutput(selected()!, preparing()) && terminalId() === null && (notice() === null || notice()?.kind === "command")}>
           <EmptyState {...emptyOutput(selected()!)} />
         </Show>
-        <Show when={selected() === null && !["attention", "workstreams", "made", "map"].some(connected.hasView)}>
+        <Show when={active() && selected() === null && !["attention", "workstreams", "made", "map"].some(connected.hasView)}>
           <EmptyState art="strolling" {...{ title: copy.noSelectionTitle }} line={copy.noSelectionLine} actions={[
             { label: copy.newAgent, chord: CHORDS["agent.new"], run: () => captureActions(document.activeElement).find(action => action.value === "action:chord:⌘N")?.run() },
             { label: copy.ask, chord: CHORDS["ask.open"], run: () => captureActions(document.activeElement).find(action => action.value === "action:chord:⌘/")?.run() }, { label: copy.map, chord: CHORDS["map.open"], run: () => captureActions(document.activeElement).find(action => action.value === "action:chord:⇧⌘G")?.run() },
           ]} />
-        </Show><MapView />
+        </Show><Show when={active()}><MapView /></Show>
         <Show when={selected()?.kind === "group"}>
           <nav class="pane-group" aria-label={selected()!.name}><h3>{selected()!.name}</h3><div class="pane-group-children"><For each={siblingsOf(rail.topology(), selected()!.id)}>{child => <button type="button" class="word pane-action" onClick={() => rail.select(child.id)}>{child.name}</button>}</For></div></nav>
         </Show>
