@@ -2,6 +2,7 @@ import { copy as appCopy } from "./copy";
 import { showScrollbars } from "../scrollHover";
 import { layoutMoving } from "../resize/motion";
 import { makeEventListener } from "@solid-primitives/event-listener";
+import { debounce } from "@solid-primitives/scheduled";
 import { createRoot, createEffect, getOwner, onCleanup, runWithOwner, type Owner } from "solid-js";
 import { terminalType, followAppAppearance } from "../settings/preferences";
 import { DEFAULT_FONT_SIZE } from "./fontSize";
@@ -508,23 +509,16 @@ const createSwitchTracker = (cooldownMs: number) => {
 };
 
 const createWebglLoader = (load: () => void, isRecentPark: () => boolean) => {
-  let timer: ReturnType<typeof setTimeout> | null = null;
-
-  const cancel = () => {
-    if (timer === null) return;
-
-    clearTimeout(timer);
-    timer = null;
-  };
+  const defer = debounce(load, WEBGL_DEFER_MS);
 
   const attach = () => {
-    cancel();
+    defer.clear();
 
-    if (isRecentPark()) timer = setTimeout(() => { timer = null; load(); }, WEBGL_DEFER_MS);
+    if (isRecentPark()) defer();
     else load();
   };
 
-  return { attach, cancel };
+  return { attach, cancel: defer.clear };
 };
 
 /** The real emulators (xterm.js). WebGL is tried until the webview first refuses it, then every later Terminal goes straight to the DOM renderer. */
