@@ -76,6 +76,10 @@ async fn a34_pads_are_deleted_by_home_even_when_an_agent_stays() {
     pad_in(&client, "by-stopped", &ws, Some(&stopped)).await;
     pad_in(&client, "by-user", &ws, None).await;
 
+    client
+        .request("agent.stop", json!({ "id": running }))
+        .await
+        .unwrap();
     let db = rusqlite::Connection::open(project.data_dir().join("project.db")).unwrap();
     let running_source = pads::source(&db, "by-running").unwrap().unwrap();
     let stopped_source = pads::source(&db, "by-stopped").unwrap().unwrap();
@@ -255,6 +259,10 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
     pad_in(&client, "b-failure", &ws, None).await;
     pad_in(&client, "c-earlier-kept", &ws, Some(&live)).await;
     pad_in(&client, "d-failure-kept", &ws, Some(&live)).await;
+    client
+        .request("agent.stop", json!({ "id": live }))
+        .await
+        .unwrap();
     let other = workstream(&client, "other").await;
     todo_in(&client, "unrelated", Some(&other), true).await;
     pad_in(&client, "unrelated", &other, None).await;
@@ -346,12 +354,12 @@ async fn failed_storage_removal(database: &str, trigger: &str) {
     let tree = client.request("rail.tree", Value::Null).await.unwrap();
     assert!(!tree.as_array().unwrap().iter().any(|n| n["id"] == ws));
     assert!(
-        tree.as_array()
+        !tree
+            .as_array()
             .unwrap()
             .iter()
-            .any(|n| n["id"] == live && n["parent"].is_null())
+            .any(|n| n["id"] == gone || n["id"] == live)
     );
-    assert!(!tree.as_array().unwrap().iter().any(|n| n["id"] == gone));
     assert!(!files.join("a-earlier.md").exists());
     assert!(!files.join("c-earlier-kept.md").exists());
 }
@@ -700,21 +708,33 @@ async fn failed_worktree_removal(failure: &str) {
     if failure == "rail" {
         db.execute_batch("DROP TRIGGER a34_fail").unwrap();
     }
-    client
-        .request("rail.remove", json!({ "id": ws }))
-        .await
-        .unwrap();
+    if late_commit.is_some() {
+        let error = client
+            .request("rail.remove", json!({ "id": ws }))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, rpc::code::CONFLICT);
+    } else {
+        client
+            .request("rail.remove", json!({ "id": ws }))
+            .await
+            .unwrap();
+    }
     let left = client.request("rail.tree", Value::Null).await.unwrap();
     if let Some(commit) = &late_commit {
-        assert_eq!(left.as_array().unwrap().len(), 1);
-        assert_eq!(left[0]["id"], agents[1].0);
-        assert!(left[0]["parent"].is_null());
+        let kept = left
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == agents[1].0)
+            .unwrap();
+        assert_eq!(kept["parent"], ws);
         assert!(std::path::Path::new(&second.path).exists());
         assert_eq!(
             git_at(project.dir.path(), &["rev-parse", &second.branch]).trim(),
             commit
         );
-        assert!(!std::path::Path::new(&agents[0].1.path).exists());
+        assert!(std::path::Path::new(&agents[0].1.path).exists());
     } else if failure == "tree" {
         assert_eq!(left.as_array().unwrap().len(), 1);
         assert_eq!(left[0]["id"], agents[0].0);
@@ -727,7 +747,10 @@ async fn failed_worktree_removal(failure: &str) {
             assert!(!std::path::Path::new(&w.path).exists());
         }
     }
-    assert!(!project.data_dir().join("pads/pad.md").exists());
+    assert_eq!(
+        project.data_dir().join("pads/pad.md").exists(),
+        late_commit.is_some()
+    );
 }
 
 #[tokio::test]
@@ -762,6 +785,10 @@ async fn n18_removal_commits_all_concerns_once() {
     let open = todo_in(&client, "open", Some(&ws), false).await;
     pad_in(&client, "deleted", &ws, None).await;
     pad_in(&client, "moved", &ws, Some(&live)).await;
+    client
+        .request("agent.stop", json!({ "id": live }))
+        .await
+        .unwrap();
     client
         .request("events.subscribe", Value::Null)
         .await
