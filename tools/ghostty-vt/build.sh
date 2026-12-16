@@ -95,21 +95,25 @@ grep -q "Version: .*$short" "$pkgcfg" || {
     echo "built library reports $(sed -n 's/^Version: //p' "$pkgcfg"), expected the pinned commit $short" >&2
     exit 1
 }
-if [ "$(uname -s)" = Darwin ]; then
-    for f in "$prefix"/lib/libghostty-vt.*.*.*.dylib; do
-        case "${f##*/}" in
-            libghostty-vt.*.*.*.dylib) versioned=$f ;;
-        esac
-    done
-    deps=$(otool -L "$versioned" | tail -n +2 | awk '{print $1}' | grep -v '^@rpath/' | grep -v '^/usr/lib/' || true)
-    [ -z "$deps" ] || { echo "dylib depends on non-system libraries:" >&2; echo "$deps" >&2; exit 1; }
-    exports=$(nm -gU "$versioned" | awk '{print $3}' | sed 's/^_//' | grep -vc '^ghostty_' || true)
-else
-    deps=$(ldd "$prefix"/lib/libghostty-vt.so* 2>/dev/null | awk '{print $3}' | grep -v '^/lib' | grep -v '^/usr/lib' || true)
-    [ -z "$deps" ] || { echo "library depends on non-system libraries:" >&2; echo "$deps" >&2; exit 1; }
-    exports=$(nm -g --defined-only -D "$prefix"/lib/libghostty-vt.so* | awk '{print $3}' | sed 's/^_//' | grep -vc '^ghostty_' || true)
-fi
-[ "$exports" -eq 0 ] || { echo "library exports $exports non-ghostty symbols" >&2; exit 1; }
+case "$target" in
+    *apple-darwin)
+        for f in "$prefix"/lib/libghostty-vt.*.*.*.dylib; do
+            case "${f##*/}" in
+                libghostty-vt.*.*.*.dylib) versioned=$f ;;
+            esac
+        done
+        deps=$(otool -L "$versioned" | tail -n +2 | awk '{print $1}' | grep -v '^@rpath/' | grep -v '^/usr/lib/' || true)
+        [ -z "$deps" ] || { echo "dylib depends on non-system libraries:" >&2; echo "$deps" >&2; exit 1; }
+        names=$(nm -gU "$versioned" | awk '{print $3}' | sed 's/^_//')
+        ;;
+    *)
+        deps=$(ldd "$prefix"/lib/libghostty-vt.so* 2>/dev/null | awk '{print $3}' | grep -v '^/lib' | grep -v '^/usr/lib' || true)
+        [ -z "$deps" ] || { echo "library depends on non-system libraries:" >&2; echo "$deps" >&2; exit 1; }
+        names=$(nm -g --defined-only -D "$prefix"/lib/libghostty-vt.so* | awk '{print $3}' | sed 's/^_//')
+        ;;
+esac
+exports=$(printf '%s\n' "$names" | grep -v '^ghostty_' | grep -v '^$' | sort -u || true)
+[ -z "$exports" ] || { echo "library exports non-ghostty symbols:" >&2; echo "$exports" >&2; exit 1; }
 
 rm -rf "$staging"
 mkdir -p "$staging/lib"
