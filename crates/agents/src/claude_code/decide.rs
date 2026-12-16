@@ -17,12 +17,6 @@ pub(super) struct Ask<'a> {
     pub bound: Duration,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Mode {
-    On,
-    Shadow,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Point {
     StopJudge,
@@ -234,7 +228,7 @@ impl Decider {
         self
     }
 
-    pub(super) fn mode(&self, point: Point) -> Option<(Arc<dyn Provider>, Mode)> {
+    pub(super) fn routed(&self, point: Point) -> Option<(Arc<dyn Provider>, Mode)> {
         let provider = self
             .provider
             .clone()

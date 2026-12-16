@@ -118,7 +118,7 @@ impl Call {
 #[async_trait]
 impl Placement for Call {
     async fn call(&self, id: &str, request: &Request) -> Result<Vec<AskPart>, String> {
-        match self.decider.mode(super::Point::Placement) {
+        match self.decider.routed(super::Point::Placement) {
             None => self.rules(request).await,
             Some((provider, super::decide::Mode::On)) => {
                 request.decided(id, &Self::asked(&provider, request).await?)
