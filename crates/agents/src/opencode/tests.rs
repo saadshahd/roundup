@@ -868,6 +868,41 @@ fn oa10_hook_reads_and_cuts_valid_session_ids_and_rejects_malformed_ones() {
 }
 
 #[test]
+fn oa2_the_model_is_pinned_through_model_resolve_hook() {
+    let fx = fixture();
+    let hook = "ctx.session.hook(\"experimental.model.resolve\"";
+    let script = |request: &Request| {
+        launch_with(fx.var(), request).unwrap();
+        std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap()
+    };
+    let flash = script(&Request {
+        model: Some("opencode-go/glm-5.3-flash"),
+        ..fx.request()
+    });
+    assert!(flash.contains(hook));
+    assert!(flash.contains("const pin = { providerID: \"opencode-go\", id: \"glm-5.3-flash\" };"));
+    assert!(flash.contains("event.model = pin;"));
+    let nested = script(&Request {
+        model: Some("openrouter/z-ai/glm-5.3-flash"),
+        ..fx.request()
+    });
+    assert!(
+        nested.contains("const pin = { providerID: \"openrouter\", id: \"z-ai/glm-5.3-flash\" };")
+    );
+    let none = script(&Request {
+        model: None,
+        ..fx.request()
+    });
+    assert!(!none.contains(hook));
+    let resumed = script(&Request {
+        model: Some("opencode-go/glm-5.3-flash"),
+        resume: Some("ses_abc123"),
+        ..fx.request()
+    });
+    assert!(!resumed.contains(hook));
+}
+
+#[test]
 fn oa2_the_model_is_pinned_at_each_prompt_admission() {
     let fx = fixture();
     let flash = Request {

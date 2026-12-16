@@ -105,6 +105,11 @@ impl Shared {
                     }
                 }
             }
+            if door.parent.is_none() && !removal.kept.is_empty() {
+                return Err(RpcError::conflict(
+                    "Workstream still holds unfinished Agents and has no Workstream to hold them",
+                ));
+            }
             if let Some(worktree) = &door.worktree() {
                 worktrees.push(worktree::Worktree::from(worktree));
             }
