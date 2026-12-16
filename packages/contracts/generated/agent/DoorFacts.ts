@@ -28,6 +28,7 @@ export type DoorFacts = {
 	stray: agent$Stray.Stray[],
 	model: string | null,
 	effort: string | null,
+	route_reason?: string,
 	engine: string | null,
 	inbox?: agent$Inbox.Inbox,
 	tool_call?: agent$ToolCall.ToolCall,

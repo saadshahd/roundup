@@ -315,3 +315,25 @@ it("nj2_a_cross_project_arrival_sends_no_extra_resize", async () => {
   expect(countResizes(app.of("/other").calls)).toBe(0);
 });
 
+
+const dockClick = () => { window.dispatchEvent(new Event("dock-reopen")); flush(); };
+
+it("nj3_a_dock_click_on_a_background_app_runs_the_next_action", async () => {
+  const { connected } = await open();
+  connected().rail.select("home");
+  flush();
+
+  dockClick();
+
+  await waitFor(() => expect(document.querySelector('.rail-row[data-id="need"]')?.getAttribute("aria-selected")).toBe("true"));
+});
+
+it("nj3_a_dock_click_with_an_empty_queue_changes_no_selection", async () => {
+  const { connected } = await open(false, [workstream("home"), agent("watch", "idle", "ready", { parent: "home" })]);
+  connected().rail.select("watch");
+  flush();
+
+  dockClick();
+
+  expect(connected().rail.selected()).toBe("watch");
+});
