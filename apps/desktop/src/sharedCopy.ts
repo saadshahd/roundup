@@ -174,6 +174,7 @@ export const copy = {
   details: "Details",
   retrying: "Retrying…",
   saving: "Saving…",
+  send: "Send",
   sending: "Sending…",
   checking: "Checking…",
   waiting: "Waiting",

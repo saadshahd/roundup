@@ -102,7 +102,7 @@ export const resetBoardCanvas = () => {
 };
 
 export type SurfaceMount = {
-  sync(): void;
+  sync(fade?: boolean): void;
   selected(): BoardElement[];
   inView(): BoardElement[];
   exportSvg(elements: readonly BoardElement[]): Promise<string>;
@@ -121,6 +121,8 @@ export type SurfaceOptions = {
   onError(): void;
   library: BoardLibrary;
 };
+
+const FADE_MS = 300;
 
 const UI_OPTIONS = {
   canvasActions: {
@@ -153,6 +155,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
   let pointerDown = false;
   let gesture = false;
   let stale = false;
+  let fading = false;
   let current: readonly BoardElement[] = [];
   let synced = new Map<string, string>();
   let selection: readonly string[] = [];
@@ -173,16 +176,52 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
     stale = false;
   };
 
-  const pushScene = () => {
-    if (!apiHandle || !canvasApi || busy() || unsent().length > 0) {
+  const fadeScene = (handle: ExcalidrawHandle, gone: readonly BoardElement[], next: readonly BoardElement[], added: ReadonlySet<string>) => {
+    const started = performance.now();
+
+    const dim = (element: BoardElement, by: number): BoardElement => ({ ...element, opacity: (Number(element.opacity) || 100) * by, version: element.version + 1, versionNonce: (element.versionNonce ?? 0) + 1 });
+
+    const frame = (now: number) => {
+      if (disposed) return;
+
+      const progress = Math.min(1, (now - started) / FADE_MS);
+
+      if (progress >= 1) {
+        fading = false;
+        handle.updateScene({ elements: next });
+
+        return;
+      }
+
+      handle.updateScene({ elements: [...next.map(element => added.has(element.id) ? dim(element, progress) : element), ...gone.map(element => dim(element, 1 - progress))] });
+      requestAnimationFrame(frame);
+    };
+
+    fading = true;
+    requestAnimationFrame(frame);
+  };
+
+  const pushScene = (fade = false) => {
+    if (!apiHandle || !canvasApi || busy() || fading || unsent().length > 0) {
       stale = true;
 
       return;
     }
 
     const next = toElements(canvasApi);
+    const keep = new Set(next.map(element => element.id));
+    const had = new Set(current.map(element => element.id));
+    const gone = current.filter(element => !element.isDeleted && !keep.has(element.id));
+    const added = new Set(next.filter(element => !had.has(element.id)).map(element => element.id));
 
     show(next);
+
+    if (fade && (gone.length > 0 || added.size > 0) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      fadeScene(apiHandle, gone, next, added);
+
+      return;
+    }
+
     apiHandle.updateScene({ elements: next });
   };
 
@@ -219,7 +258,8 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
         if (!busy()) flush();
       },
       onChange: (elements, appState) => {
-        current = elements;
+        if (!fading) current = elements;
+
         gesture = drawing(appState);
 
         const ids = Object.entries(appState?.selectedElementIds ?? {}).filter(([, on]) => on).map(([id]) => id);
@@ -229,7 +269,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
           options.onSelect(ids);
         }
 
-        if (!busy()) flush();
+        if (!busy() && !fading) flush();
       },
     });
   };
@@ -254,7 +294,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
     });
 
   return {
-    sync: pushScene,
+    sync: fade => pushScene(fade),
     selected: () => current.filter(element => !element.isDeleted && selection.includes(element.id)),
     inView: () => current.filter(element => !element.isDeleted),
     exportSvg: elements => canvasApi ? canvasApi.exportSvg(elements) : Promise.resolve(""),

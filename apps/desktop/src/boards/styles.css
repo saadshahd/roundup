@@ -81,8 +81,15 @@
   background: var(--text);
 }
 
-.board-status {
+.board-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
   margin-inline-start: auto;
+  padding-inline-start: var(--space-3);
+}
+
+.board-status {
   font-size: var(--text-small);
   color: var(--grey);
   white-space: nowrap;
@@ -208,8 +215,6 @@
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-1) var(--space-4);
-  border: var(--hairline-width) solid var(--hairline);
-  background: var(--ground);
 }
 
 .board-action {
@@ -220,19 +225,4 @@
 .board-reason {
   font-size: var(--text-small);
   color: var(--grey);
-}
-
-@keyframes board-polish-in {
-  from { opacity: 0.35; }
-  to { opacity: 1; }
-}
-
-.board-body[data-polished="true"] {
-  animation: board-polish-in var(--duration-drawer) ease-out;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .board-body[data-polished="true"] {
-    animation: none;
-  }
 }

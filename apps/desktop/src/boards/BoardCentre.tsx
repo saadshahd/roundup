@@ -39,6 +39,8 @@ const BoardBody = (props: { entry: BoardOpen }) => {
   let acting = false;
   const [selection, setSelection] = createSignal<readonly string[]>([]);
 
+  const selectionShown = () => selection().length > 0;
+
   const nameOf = (id: string): string => id === "you" ? copy.you : agents().find(node => node.id === id)?.name ?? id;
 
   const close = () => {
@@ -71,9 +73,15 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     void active.load(() => surface?.sync());
     active.heartbeat(false);
 
+    const reload = () => {
+      const before = active.polished();
+
+      return active.load(() => surface?.sync(!before && active.polished()));
+    };
+
     const stopEvents = active.client.changed(home => {
       if (home === active.home) {
-        void active.load(() => surface?.sync());
+        void reload();
         void active.refreshPresence();
       }
     });
@@ -102,7 +110,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     return present.flatMap(actor => {
       const ids = actor.holding.filter(id => known.has(id));
 
-      return ids.length === 0 ? [] : [{ actor: actor.actor.id, name: nameOf(actor.actor.id), colour: colours.get(actor.actor.id) ?? "#fc6a3e", ids }];
+      return ids.length === 0 ? [] : [{ actor: actor.actor.id, name: nameOf(actor.actor.id), colour: colours.get(actor.actor.id) ?? "", ids }];
     });
   }, marks => surface?.highlight(marks));
 
@@ -161,15 +169,17 @@ const BoardBody = (props: { entry: BoardOpen }) => {
             )}
           </For>
         </ul>
-        <AgentAsk label={copy.drawWith} field={copy.requestLabel} agents={agents()} preferred={session().agentAsked()} enabled onSend={draw} />
-        <Show when={session().polished()}>
-          <BusyButton kind="quiet" class="board-action" busyLabel={copy.working} onClick={() => session().undoPolish()}>{copy.undo}</BusyButton>
-        </Show>
         <span class="board-status" role="status" aria-live="polite" data-board-status>{session().notice()}</span>
+        <div class="board-head-actions">
+          <AgentAsk label={copy.drawWith} field={copy.requestLabel} agents={agents()} preferred={session().agentAsked()} enabled onSend={draw} showReason={!selectionShown()} />
+          <Show when={session().polished()}>
+            <BusyButton kind="quiet" class="board-action" busyLabel={copy.working} onClick={() => session().undoPolish()}>{copy.undo}</BusyButton>
+          </Show>
+        </div>
       </header>
-      <Show when={selection().length > 0}>
+      <Show when={selectionShown()}>
         <div class="board-selection" role="toolbar" aria-label={copy.selectionLabel}>
-          <AgentAsk label={copy.askAbout} field={copy.questionLabel} agents={agents()} preferred={session().agentAsked()} enabled onSend={ask} />
+          <AgentAsk label={copy.askAbout} field={copy.questionLabel} agents={agents()} preferred={session().agentAsked()} enabled onSend={ask} showReason />
           <BusyButton kind="quiet" class="board-action" busyLabel={copy.working} disabled={agents().length === 0} onClick={() => {
             const agent = agents().find(node => node.id === session().agentAsked()) ?? agents()[0];
 
@@ -177,7 +187,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
           }}>{copy.polish}</BusyButton>
         </div>
       </Show>
-      <div class="board-body" data-board-host data-polished={session().polished() ? "true" : "false"} ref={element => {
+      <div class="board-body" data-board-host ref={element => {
         canvasHost = element;
       }} />
     </div>
