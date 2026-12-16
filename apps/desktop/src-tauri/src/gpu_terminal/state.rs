@@ -1,0 +1,182 @@
+use std::any::TypeId;
+use std::sync::{Arc, Mutex};
+
+use gpu_terminal_engine::{
+    EngineError, FontConfig, GpuTerminalManager, GpuTerminalSession, Rgba as EngineRgba,
+    ScrollPlace, SurfaceRect as EngineRect, ThemePalette as EngineTheme, default_theme_palette,
+};
+use native::gpu_surface::{
+    CursorRect, Rgba as NativeRgba, SurfaceError, SurfaceRect as NativeRect,
+    ThemePalette as NativeTheme,
+};
+use rpc::{RpcError, code};
+use tauri::Runtime;
+
+use super::render::RenderCoalescer;
+
+pub(super) fn map_surface_error(error: SurfaceError) -> RpcError {
+    RpcError::new(code::INTERNAL, error.to_string())
+}
+
+pub(super) fn map_engine_error(error: EngineError) -> RpcError {
+    match error {
+        EngineError::NotFound(id) => RpcError::new(
+            code::INVALID_PARAMS,
+            format!("GPU terminal `{id}` is not attached"),
+        ),
+        other => RpcError::new(code::INTERNAL, other.to_string()),
+    }
+}
+
+pub(super) fn engine_failure(operation: &'static str, error: &EngineError) {
+    let cause = match error {
+        EngineError::Vt(_) => "VT engine error",
+        EngineError::Render(_) => "GPU renderer error",
+        EngineError::NotFound(_) => "terminal session not found",
+        EngineError::LockPoisoned(_) => "terminal session lock poisoned",
+        EngineError::Encode(_) => "engine encode error",
+    };
+    let _ = crate::diagnostics::report(operation, cause);
+}
+
+pub(super) fn is_wry_runtime<R: Runtime>() -> bool {
+    TypeId::of::<R>() == TypeId::of::<tauri::Wry>()
+}
+
+pub(super) fn to_engine_rect(rect: NativeRect) -> EngineRect {
+    EngineRect {
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+    }
+}
+
+pub(super) fn to_engine_rgba(c: NativeRgba) -> EngineRgba {
+    EngineRgba {
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        a: c.a,
+    }
+}
+
+pub(super) fn to_native_rgba(c: EngineRgba) -> NativeRgba {
+    NativeRgba {
+        r: c.r,
+        g: c.g,
+        b: c.b,
+        a: c.a,
+    }
+}
+
+pub(super) fn to_engine_theme(theme: NativeTheme) -> EngineTheme {
+    let mut ansi = [EngineRgba {
+        r: 0,
+        g: 0,
+        b: 0,
+        a: 255,
+    }; 16];
+    for (dst, src) in ansi.iter_mut().zip(theme.ansi.iter()) {
+        *dst = to_engine_rgba(*src);
+    }
+    EngineTheme {
+        fg: to_engine_rgba(theme.fg),
+        bg: to_engine_rgba(theme.bg),
+        cursor: to_engine_rgba(theme.cursor),
+        selection_bg: to_engine_rgba(theme.selection_bg),
+        selection_fg: theme.selection_fg.map(to_engine_rgba),
+        ansi,
+    }
+}
+
+pub struct GpuTerminalState {
+    manager: Arc<GpuTerminalManager>,
+    renders: Arc<RenderCoalescer>,
+}
+
+impl Default for GpuTerminalState {
+    fn default() -> Self {
+        Self {
+            manager: Arc::new(GpuTerminalManager::new()),
+            renders: Arc::new(RenderCoalescer::default()),
+        }
+    }
+}
+
+impl GpuTerminalState {
+    pub(super) fn manager(&self) -> &Arc<GpuTerminalManager> {
+        &self.manager
+    }
+
+    pub(super) fn renders(&self) -> &Arc<RenderCoalescer> {
+        &self.renders
+    }
+
+    pub(super) fn ensure_session(
+        &self,
+        terminal_id: &str,
+        dpr: f64,
+    ) -> Result<Arc<Mutex<GpuTerminalSession>>, RpcError> {
+        if terminal_id.is_empty() {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                "terminal_id must not be empty",
+            ));
+        }
+        if let Some(existing) = self.manager.get(terminal_id) {
+            return Ok(existing);
+        }
+        let mut font = FontConfig::default();
+        if dpr.is_finite() && dpr > 0.0 {
+            font.dpr = dpr as f32;
+        }
+        self.manager
+            .create_headless(
+                terminal_id,
+                super::DEFAULT_COLS,
+                super::DEFAULT_ROWS,
+                font,
+                default_theme_palette(),
+            )
+            .map_err(map_engine_error)
+    }
+
+    pub(super) fn require_session(
+        &self,
+        terminal_id: &str,
+    ) -> Result<Arc<Mutex<GpuTerminalSession>>, RpcError> {
+        self.manager.get(terminal_id).ok_or_else(|| {
+            RpcError::new(
+                code::INVALID_PARAMS,
+                format!("GPU terminal `{terminal_id}` is not attached"),
+            )
+        })
+    }
+}
+
+pub(super) struct SessionSnapshot {
+    pub(super) selection: String,
+    pub(super) is_at_bottom: bool,
+    pub(super) scroll_place: Option<ScrollPlace>,
+    pub(super) cell_width_css: f64,
+    pub(super) cursor_rect: CursorRect,
+}
+
+pub(super) fn capture_snapshot(session: &GpuTerminalSession) -> SessionSnapshot {
+    let metrics = session.cell_metrics();
+    let dpr = f64::from(metrics.dpr).max(1.0);
+    let (cx, cy, cw, ch) = session.cursor_rect_css();
+    SessionSnapshot {
+        selection: session.selection(),
+        is_at_bottom: session.is_at_bottom(),
+        scroll_place: session.scroll_place(),
+        cell_width_css: f64::from(metrics.cell_width_px) / dpr,
+        cursor_rect: CursorRect {
+            x: cx,
+            y: cy,
+            width: cw,
+            height: ch,
+        },
+    }
+}
