@@ -433,7 +433,7 @@ async fn u10290a_a_door_that_relays_the_child_prompt_leaves_the_child_alone_wait
     .await;
     team.shows(&team.door, "idle", None).await;
     team.shows(&child, "needs-you", None).await;
-    assert_eq!(team.waiting().await, [child.id.clone()]);
+    assert_eq!(team.waiting().await, std::slice::from_ref(&child.id));
 }
 
 #[tokio::test]
