@@ -46,6 +46,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             "gpu_terminal_set_theme",
             "gpu_terminal_set_font",
             "gpu_terminal_focus",
+            "gpu_terminal_mouse",
             "gpu_terminal_scroll",
             "gpu_terminal_scroll_to_bottom",
             "gpu_terminal_find",

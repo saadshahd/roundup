@@ -1,23 +1,26 @@
-//! The 21 frozen `gpu-terminal` Tauri 2 IPC commands: attach/detach native Metal surfaces and
+//! The frozen `gpu-terminal` Tauri 2 IPC commands: attach/detach native Metal surfaces and
 //! drive the live `gpu-terminal-engine` sessions behind them.
 
 use std::collections::BTreeMap;
 
 use gpu_terminal_engine::{
-    PlayLineMatch, ScrollPlace, SerializedScreen, TerminalEngineEvent, TurnRow,
+    PlayLineMatch, ScrollPlace, SerializedScreen, Size, TerminalEngineEvent, TurnRow,
 };
 use native::gpu_surface::{
+    KeyModifiers, PointerButton, PointerEvent as NativePointerEvent,
+    PointerKind, ScrollEvent as NativeScrollEvent, SurfaceInputEvent,
     SurfaceRect as NativeRect, ThemePalette as NativeTheme, attach_webview_surface_with_wgpu,
     detach_webview_surface, set_webview_surface_background, set_webview_surface_focus,
     set_webview_surface_rect,
 };
 use rpc::{RpcError, code};
+use serde::Deserialize;
 use tauri::{Runtime, State, WebviewWindow};
 
 use crate::Unpoisoned;
 
 use super::events::emit_engine_events;
-use super::input::make_input_sink;
+use super::input::{dispatch_surface_input, make_input_sink};
 use super::render::schedule_render;
 use super::state::{
     GpuTerminalState, capture_snapshot, is_wry_runtime, map_engine_error, map_surface_error,
@@ -70,25 +73,26 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
     rect: NativeRect,
     dpr: f64,
     visible: bool,
-) -> Result<(), RpcError> {
+) -> Result<Size, RpcError> {
     let handle = state.require_session(&terminal_id)?;
     if is_wry_runtime::<R>() {
         set_webview_surface_rect(&window, terminal_id.clone(), rect, dpr, visible)
             .map_err(map_surface_error)?;
     }
-    {
+    let fitted = {
         let mut session = handle.lock().unpoisoned();
-        let _ = session
+        let fitted = session
             .set_rect(to_engine_rect(rect), dpr, visible)
             .map_err(map_engine_error)?;
         if !visible {
             let _ = session.set_focus(false);
         }
-    }
+        fitted
+    };
     if visible {
         schedule_render(&window, state.manager(), state.renders(), &terminal_id);
     }
-    Ok(())
+    Ok(fitted)
 }
 
 #[tauri::command(async)]
@@ -239,6 +243,104 @@ pub(crate) fn gpu_terminal_focus<R: Runtime>(
     };
     emit_engine_events(&window, &terminal_id, events, &snapshot);
     schedule_render(&window, state.manager(), state.renders(), &terminal_id);
+    Ok(())
+}
+
+/// One mouse/pointer event forwarded from the DOM hole over the native surface.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GpuMousePayload {
+    terminal_id: String,
+    /// `down`, `move`, `up`, or `scroll`.
+    action: String,
+    /// `MouseEvent.button`: 0 left, 1 middle, 2 right, 3+ back/forward, -1 on a move with none.
+    button: Option<isize>,
+    /// `MouseEvent.detail` click count for double/triple click selection.
+    click_count: Option<u32>,
+    /// Surface-local CSS pixels from the hole's top-left.
+    x: f64,
+    y: f64,
+    shift: bool,
+    control: bool,
+    option: bool,
+    command: bool,
+    /// Wheel deltas only, in DOM sign (positive scrolls down); converted to AppKit sign below.
+    delta_x: Option<f64>,
+    delta_y: Option<f64>,
+    precise: Option<bool>,
+}
+
+impl GpuMousePayload {
+    fn modifiers(&self) -> KeyModifiers {
+        KeyModifiers {
+            shift: self.shift,
+            control: self.control,
+            option: self.option,
+            command: self.command,
+            caps_lock: false,
+        }
+    }
+}
+
+#[tauri::command(async)]
+pub(crate) fn gpu_terminal_mouse<R: Runtime>(
+    window: WebviewWindow<R>,
+    state: State<'_, GpuTerminalState>,
+    mouse: GpuMousePayload,
+) -> Result<(), RpcError> {
+    if !(mouse.x.is_finite() && mouse.y.is_finite()) {
+        return Err(RpcError::new(
+            code::INVALID_PARAMS,
+            "mouse x and y must be finite",
+        ));
+    }
+    let event = match mouse.action.as_str() {
+        "down" | "up" | "move" => {
+            let kind = match mouse.action.as_str() {
+                "down" => PointerKind::Down,
+                "up" => PointerKind::Up,
+                _ => PointerKind::Moved,
+            };
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let button = match mouse.button {
+                Some(0) => PointerButton::Left,
+                Some(1) => PointerButton::Middle,
+                Some(2) => PointerButton::Right,
+                Some(other) if other >= 0 => PointerButton::Other(other),
+                Some(_) | None => PointerButton::Left,
+            };
+            SurfaceInputEvent::Pointer(NativePointerEvent {
+                kind,
+                button,
+                x: mouse.x,
+                y: mouse.y,
+                click_count: isize::try_from(mouse.click_count.unwrap_or(1)).unwrap_or(1),
+                modifiers: mouse.modifiers(),
+            })
+        }
+        "scroll" => SurfaceInputEvent::Scroll(NativeScrollEvent {
+            // AppKit scrolls up into history on positive deltas; the DOM scrolls down on them.
+            delta_x: -mouse.delta_x.unwrap_or_default(),
+            delta_y: -mouse.delta_y.unwrap_or_default(),
+            has_precise_scrolling_deltas: mouse.precise.unwrap_or(true),
+            x: mouse.x,
+            y: mouse.y,
+            modifiers: mouse.modifiers(),
+        }),
+        other => {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                format!("unknown gpu-terminal mouse action `{other}`"),
+            ));
+        }
+    };
+    dispatch_surface_input(
+        &window,
+        state.manager(),
+        state.renders(),
+        &mouse.terminal_id,
+        event,
+    );
     Ok(())
 }
 

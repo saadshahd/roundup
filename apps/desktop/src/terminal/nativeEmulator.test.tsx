@@ -10,7 +10,8 @@ import { ConnectedProjectContext } from "../state/connectedProject";
 import { info, terminal } from "../testing/nodes";
 import { ToastHost } from "../testing/toastHost";
 import { isGpuTerminalEnabled, lazyXtermEmulators } from "./lazyEmulator";
-import { createNativeGpuEmulators, parseRgba, themeToPalette } from "./nativeEmulator";
+import { createNativeGpuEmulators } from "./nativeEmulator";
+import { parseRgba, themeToPalette } from "./nativeProtocol";
 import { Pane } from "./Pane";
 import { connectFakeProject } from "./paneHarness";
 import type { Screens } from "./screens";
@@ -27,6 +28,13 @@ const setupMockIpc = () => {
     calls.push({ cmd, args });
 
     if (cmd === "plugin:gpu-terminal|gpu_terminal_find") return true;
+
+    if (cmd === "plugin:gpu-terminal|gpu_terminal_set_rect") {
+      // SAFETY: the emulator always invokes set_rect with a rect argument; the mock reads its size.
+      const rect = (args as { rect: { width: number; height: number } }).rect;
+
+      return { cols: Math.max(2, Math.floor(rect.width / 10)), rows: Math.max(1, Math.floor(rect.height / 20)) };
+    }
 
     if (cmd === "plugin:gpu-terminal|gpu_terminal_selection") return currentSelection;
 
@@ -72,6 +80,9 @@ const mockRect = (element: HTMLElement, rect: { x: number; y: number; width: num
 
 const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
 
+/** Queued `gpu-terminal` commands land one microtask after the attach resolves; this flushes them. */
+const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
 afterEach(() => {
   setResizeDragging(false);
   cleanup();
@@ -84,8 +95,12 @@ afterEach(() => {
 });
 
 describe("gpuTerminal runtime flag", () => {
-  it("defaults off and enables via window global or localStorage", () => {
+  it("defaults on for the trial and turns off via window global or localStorage", () => {
+    expect(isGpuTerminalEnabled()).toBe(true);
+
+    localStorage.setItem("roundup.gpuTerminal", "0");
     expect(isGpuTerminalEnabled()).toBe(false);
+    localStorage.removeItem("roundup.gpuTerminal");
 
     window.__ROUNDUP_GPU_TERMINAL__ = true;
     expect(isGpuTerminalEnabled()).toBe(true);
@@ -185,6 +200,7 @@ describe("NativeEmulator contract and events", () => {
 
     emulator.show(host, true);
     expect(host.dataset.gpuTerminal).toBe("true");
+    await settle();
     expect(ipc.forCmd("gpu_terminal_attach")).toHaveLength(1);
     expect(ipc.forCmd("gpu_terminal_set_theme")).toHaveLength(1);
     expect(ipc.forCmd("gpu_terminal_set_font")).toHaveLength(1);
@@ -196,9 +212,12 @@ describe("NativeEmulator contract and events", () => {
     expect(ipc.forCmd("gpu_terminal_write")[0]?.args).toEqual({ terminalId: "t-1", bytes: [65, 66] });
 
     emulator.setSize({ cols: 100, rows: 30 });
-    expect(ipc.forCmd("gpu_terminal_resize").at(-1)?.args).toEqual({ terminalId: "t-1", cols: 100, rows: 30 });
+    await settle();
+    // applyFit's proposal-driven resize may land after setSize's; both must be present.
+    expect(ipc.forCmd("gpu_terminal_resize").map(call => call.args)).toContainEqual({ terminalId: "t-1", cols: 100, rows: 30 });
 
     emulator.setFontSize(16);
+    await settle();
     expect(ipc.forCmd("gpu_terminal_set_font").at(-1)?.args).toMatchObject({ terminalId: "t-1", size: 16 });
 
     await saveAppSettings({ mode: "dark" });
@@ -227,21 +246,25 @@ describe("NativeEmulator contract and events", () => {
     await waitFor(() => expect(emulator.playLines?.(["just check"])).toEqual([{ row: 1, span: 1, command: "just check" }]));
 
     emulator.setPictures?.({ p1: "/tmp/pic.png" });
+    await settle();
     expect(ipc.forCmd("gpu_terminal_set_pictures")[0]?.args).toEqual({
       terminalId: "t-1",
       pictures: { p1: "/tmp/pic.png" },
     });
 
     emulator.paste("hello paste");
+    await settle();
     expect(ipc.forCmd("gpu_terminal_paste")[0]?.args).toEqual({ terminalId: "t-1", text: "hello paste" });
 
     emulator.restoreScroll?.({ line: 12, anchor: "cmd" });
+    await settle();
     expect(ipc.forCmd("gpu_terminal_restore_scroll")[0]?.args).toEqual({
       terminalId: "t-1",
       place: { line: 12, anchor: "cmd" },
     });
 
     emulator.reset();
+    await settle();
     expect(ipc.forCmd("gpu_terminal_reset")[0]?.args).toEqual({ terminalId: "t-1" });
 
     await emit("gpu-terminal:input", { terminalId: "t-1", bytes: [120], userInput: true });
@@ -266,14 +289,17 @@ describe("NativeEmulator contract and events", () => {
     expect(emulator.scrollRange?.()).toEqual({ visibleRows: 30, totalRows: 120 });
 
     emulator.scrollToBottom();
+    await settle();
     expect(emulator.isAtBottom()).toBe(true);
     expect(ipc.forCmd("gpu_terminal_scroll_to_bottom")).toHaveLength(1);
 
     emulator.park?.();
+    await settle();
     expect(host.dataset.gpuTerminal).toBeUndefined();
     expect(ipc.forCmd("gpu_terminal_set_rect").at(-1)?.args).toMatchObject({ terminalId: "t-1", visible: false });
 
     emulator.dispose();
+    await settle();
     expect(ipc.forCmd("gpu_terminal_detach")).toHaveLength(1);
     host.remove();
   });
@@ -317,6 +343,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     flush();
 
     await waitFor(() => expect(host.dataset.gpuTerminal).toBe("true"));
+    await settle();
     expect(ipc.forCmd("gpu_terminal_set_rect").at(-1)?.args).toEqual({
       terminalId: "t-a",
       rect: { x: 200, y: 38, width: 800, height: 600 },
@@ -385,6 +412,106 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     await waitFor(() => expect(host.dataset.gpuTerminal).toBeUndefined());
     expect(ipc.forCmd("gpu_terminal_set_rect").at(-1)?.args).toMatchObject({ visible: false });
     expect(screens).toBeDefined();
+  });
+
+  it("refits the grid from the engine's set_rect proposal, deferring while the layout moves", async () => {
+    const ipc = setupMockIpc();
+    const host = document.createElement("div");
+
+    document.body.append(host);
+
+    let rect = { x: 0, y: 0, width: 800, height: 600 };
+
+    mockRect(host, rect);
+
+    const emulator = createNativeGpuEmulators()("t-fit");
+    const resizes: unknown[] = [];
+
+    await emulator.ready;
+    emulator.onResize?.((size) => resizes.push(size));
+
+    emulator.show(host, false);
+    await waitFor(() => expect(ipc.forCmd("gpu_terminal_set_rect").length).toBeGreaterThan(0));
+
+    // The engine's crop_fit proposal for 800×600 becomes the grid; the PTY resize follows it.
+    await waitFor(() => expect(resizes).toEqual([{ cols: 80, rows: 30 }]));
+
+    // A plain window resize (no layout move) refits from the new proposal.
+    rect = { x: 0, y: 0, width: 1000, height: 600 };
+    mockRect(host, rect);
+    window.dispatchEvent(new Event("resize"));
+    await nextFrame();
+    await nextFrame();
+    await waitFor(() => expect(resizes.at(-1)).toEqual({ cols: 100, rows: 30 }));
+
+    // During a drag the grid keeps its size; Pane's refit-on-settle applies the last proposal.
+    setResizeDragging(true);
+    flush();
+    const movingResizes = resizes.length;
+
+    rect = { x: 0, y: 0, width: 680, height: 600 };
+    mockRect(host, rect);
+    window.dispatchEvent(new Event("resize"));
+    await nextFrame();
+    await nextFrame();
+    expect(ipc.forCmd("gpu_terminal_set_rect").at(-1)?.args).toMatchObject({ rect, visible: true });
+    expect(resizes.length).toBe(movingResizes);
+
+    setResizeDragging(false);
+    flush();
+    emulator.fit?.();
+    await waitFor(() => expect(resizes.at(-1)).toEqual({ cols: 68, rows: 30 }));
+
+    emulator.dispose();
+    host.remove();
+  });
+
+  it("forwards pointer and wheel over the hole to gpu_terminal_mouse", async () => {
+    const ipc = setupMockIpc();
+    const host = document.createElement("div");
+
+    document.body.append(host);
+    mockRect(host, { x: 100, y: 50, width: 600, height: 400 });
+
+    const emulator = createNativeGpuEmulators()("t-mouse");
+
+    await emulator.ready;
+    emulator.show(host, false);
+    await settle();
+
+    const surface = host.querySelector<HTMLElement>(".gpu-terminal-surface");
+
+    if (!surface) throw new Error("expected .gpu-terminal-surface");
+
+    mockRect(surface, { x: 100, y: 50, width: 600, height: 400 });
+
+    const down = new PointerEvent("pointerdown", { clientX: 130, clientY: 90, button: 0, detail: 1, bubbles: true });
+
+    surface.dispatchEvent(down);
+    surface.dispatchEvent(new PointerEvent("pointermove", { clientX: 150, clientY: 110, bubbles: true }));
+    // Moves are coalesced into one per frame; the up that follows a delivered move supersedes none.
+    await nextFrame();
+    surface.dispatchEvent(new PointerEvent("pointerup", { clientX: 150, clientY: 110, button: 0, bubbles: true }));
+
+    const wheel = new WheelEvent("wheel", { clientX: 150, clientY: 110, deltaX: 0, deltaY: 24, bubbles: true, cancelable: true });
+
+    surface.dispatchEvent(wheel);
+
+    await settle();
+
+    const mouse = ipc.forCmd("gpu_terminal_mouse").map(call => call.args);
+
+    expect(mouse).toContainEqual(expect.objectContaining({
+      terminalId: "t-mouse", action: "down", x: 30, y: 40, button: 0, clickCount: 1, shift: false, command: false,
+    }));
+    expect(mouse).toContainEqual(expect.objectContaining({ action: "move", x: 50, y: 60 }));
+    expect(mouse).toContainEqual(expect.objectContaining({ action: "up", x: 50, y: 60 }));
+    // The wheel reaches the native viewport in AppKit sign and the page never scrolls under the hole.
+    expect(mouse).toContainEqual(expect.objectContaining({ action: "scroll", x: 50, y: 60, deltaY: -24, precise: true }));
+    expect(wheel.defaultPrevented).toBe(true);
+
+    emulator.dispose();
+    host.remove();
   });
 
   it("supports Pane focus target and registerKeys chords (Cmd+F, Cmd+=, Cmd+0) in transparent-hole mode", async () => {

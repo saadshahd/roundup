@@ -86,7 +86,7 @@ export const Bubble = (props: {
   createEffect(() => props.preparing || !props.placed ? null : { id: id(), open: !place().min }, viewing => { if (viewing) untrack(() => props.screens.viewing(viewing.id, viewing.open)); });
 
   const mount = () => {
-    provideFocusTarget(`bubble.${id()}`, () => body?.querySelector<HTMLElement>("textarea"));
+    provideFocusTarget(`bubble.${id()}`, () => body?.querySelector<HTMLElement>("textarea, [tabindex]"));
     createEffect(createMemo(() => props.preparing ? null : id()), terminal => untrack(() => { if (terminal !== null && body) props.screens.resize(terminal, props.screens.show(terminal, body, false)); }));
 
     const watched = typeof ResizeObserver !== "undefined" ? makeResizeObserver(refitNextFrame) : undefined;

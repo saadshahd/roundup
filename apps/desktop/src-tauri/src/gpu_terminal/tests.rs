@@ -133,14 +133,21 @@ fn w2b_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() {
         ),
         Ok(Value::Null)
     );
-    assert_eq!(
-        invoke(
-            &window,
-            "gpu_terminal_set_rect",
-            json!({ "terminalId": "t1", "rect": rect, "dpr": 2.0, "visible": true })
-        ),
-        Ok(Value::Null)
+    let fitted = invoke(
+        &window,
+        "gpu_terminal_set_rect",
+        json!({ "terminalId": "t1", "rect": rect, "dpr": 2.0, "visible": true }),
     );
+    match fitted {
+        Ok(fitted) => {
+            assert!(
+                fitted["cols"].as_u64().is_some_and(|cols| cols >= 2)
+                    && fitted["rows"].as_u64().is_some_and(|rows| rows >= 1),
+                "set_rect returns the proposed grid, got {fitted}"
+            );
+        }
+        Err(err) => unreachable!("set_rect failed: {err}"),
+    }
     assert_eq!(
         invoke(
             &window,
@@ -382,6 +389,43 @@ fn w2b_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() {
             command_selector: None,
         }),
     );
+    // Backspace and Enter have no text commit: the engine's encoder must produce their bytes.
+    for (key_code, characters) in [(51u16, "\u{7f}"), (36, "\r")] {
+        dispatch_surface_input(
+            &window,
+            state.manager(),
+            state.renders(),
+            "t1",
+            SurfaceInputEvent::KeyDown(NativeKeyEvent {
+                key_code,
+                modifiers: KeyModifiers::default(),
+                characters: Some(characters.to_owned()),
+                characters_ignoring_modifiers: Some(characters.to_owned()),
+                is_repeat: false,
+                committed_text: None,
+                command_selector: None,
+            }),
+        );
+    }
+    // Option is Alt: ESC + the unmodified character, never the composed "∫".
+    dispatch_surface_input(
+        &window,
+        state.manager(),
+        state.renders(),
+        "t1",
+        SurfaceInputEvent::KeyDown(NativeKeyEvent {
+            key_code: 11, // kVK_ANSI_B
+            modifiers: KeyModifiers {
+                option: true,
+                ..KeyModifiers::default()
+            },
+            characters: Some("∫".to_owned()),
+            characters_ignoring_modifiers: Some("b".to_owned()),
+            is_repeat: false,
+            committed_text: None,
+            command_selector: None,
+        }),
+    );
     dispatch_surface_input(
         &window,
         state.manager(),
@@ -402,6 +446,20 @@ fn w2b_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() {
                 .iter()
                 .any(|ev| ev["bytes"] == json!([0x1bu8, b'\r'])),
             "expected Shift+Enter -> ESC CR in gpu-terminal:input: {inputs:?}"
+        );
+        assert!(
+            inputs.iter().any(|ev| ev["bytes"] == json!([0x7fu8])),
+            "expected Backspace -> DEL in gpu-terminal:input: {inputs:?}"
+        );
+        assert!(
+            inputs.iter().any(|ev| ev["bytes"] == json!([0x0du8])),
+            "expected Enter -> CR in gpu-terminal:input: {inputs:?}"
+        );
+        assert!(
+            inputs
+                .iter()
+                .any(|ev| ev["bytes"] == json!([0x1bu8, b'b'])),
+            "expected Option+B -> ESC b in gpu-terminal:input: {inputs:?}"
         );
         assert!(
             inputs

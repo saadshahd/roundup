@@ -119,7 +119,7 @@ declare global {
   }
 }
 
-/** Runtime opt-in for the native GPU terminal renderer; defaults off so xterm stays the default. */
+/** Runtime switch for the native GPU terminal renderer: on for the trial unless `roundup.gpuTerminal` is "0" (or a window global turns it on). */
 export const isGpuTerminalEnabled = (): boolean => {
   if (typeof window !== "undefined" && window.__ROUNDUP_GPU_TERMINAL__ === true) return true;
 

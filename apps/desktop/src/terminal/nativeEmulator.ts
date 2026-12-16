@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createRoot, getOwner, onCleanup, runWithOwner, untrack, type Owner } from "solid-js";
 import { logFailureAs } from "../app/log";
+import { copy as appCopy } from "./copy";
 import { layoutMoving } from "../resize/motion";
 import { appSettings, followAppAppearance, terminalType } from "../settings/preferences";
 import type { EmulatorFactory, ScrollPlace, ScrollRange, Size, ViewRows } from "./emulator";
@@ -12,233 +13,12 @@ import type { Printed } from "./links";
 import type { PlayLine } from "./playLines";
 import { terminalThemeFor, type TerminalTheme } from "./theme";
 import type { TurnRows } from "./turns";
-
-/** CSS pixels from the window's top-left corner for the native GPU terminal surface. */
-export type SurfaceRect = { x: number; y: number; width: number; height: number };
-
-/** 8-bit RGBA colour passed to the native GPU terminal renderer. */
-export type Rgba = { r: number; g: number; b: number; a: number };
-
-/** Frozen Wave 1 theme palette struct shared with the `gpu-terminal` Tauri plugin. */
-export type ThemePalette = {
-  fg: Rgba;
-  bg: Rgba;
-  cursor: Rgba;
-  selectionBg: Rgba;
-  selectionFg: Rgba | null;
-  ansi: [
-    Rgba, Rgba, Rgba, Rgba, Rgba, Rgba, Rgba, Rgba,
-    Rgba, Rgba, Rgba, Rgba, Rgba, Rgba, Rgba, Rgba,
-  ];
-};
-
-/** Serialized screen snapshot returned by `gpu_terminal_serialize`. */
-export type SerializedScreen = Size & { data: string };
-
-type FontConfig = { family: string; size: number; lineHeight: number };
-
-type RectState = { rect: SurfaceRect; dpr: number; visible: boolean };
-
-type NativeTurnRow = {
-  first: number;
-  last: number;
-  exit?: number | null;
-  cwd?: string | null;
-  command?: string | null;
-};
-
-type NativeCommandMap = {
-  gpu_terminal_attach: { args: { terminalId: string; rect: SurfaceRect; dpr: number }; result: void };
-  gpu_terminal_set_rect: { args: { terminalId: string; rect: SurfaceRect; dpr: number; visible: boolean }; result: void };
-  gpu_terminal_detach: { args: { terminalId: string }; result: void };
-  gpu_terminal_write: { args: { terminalId: string; bytes: number[] }; result: void };
-  gpu_terminal_resize: { args: { terminalId: string; cols: number; rows: number }; result: void };
-  gpu_terminal_set_theme: { args: { terminalId: string; theme: ThemePalette }; result: void };
-  gpu_terminal_set_font: { args: { terminalId: string; family: string; size: number; lineHeight: number }; result: void };
-  gpu_terminal_focus: { args: { terminalId: string; focused: boolean }; result: void };
-  gpu_terminal_scroll: { args: { terminalId: string; deltaLines: number }; result: void };
-  gpu_terminal_scroll_to_bottom: { args: { terminalId: string }; result: void };
-  gpu_terminal_find: { args: { terminalId: string; query: string; backwards: boolean }; result: boolean };
-  gpu_terminal_selection: { args: { terminalId: string }; result: string };
-  gpu_terminal_serialize: { args: { terminalId: string }; result: SerializedScreen };
-  gpu_terminal_turns: { args: { terminalId: string }; result: NativeTurnRow[] };
-  gpu_terminal_select_turn: { args: { terminalId: string; index: number; extend: boolean }; result: string };
-  gpu_terminal_play_lines: { args: { terminalId: string; printed: string[] }; result: PlayLine[] };
-  gpu_terminal_reset: { args: { terminalId: string }; result: void };
-  gpu_terminal_set_pictures: { args: { terminalId: string; pictures: Record<string, string> | null }; result: void };
-  gpu_terminal_paste: { args: { terminalId: string; text: string }; result: void };
-  gpu_terminal_scroll_place: { args: { terminalId: string }; result: ScrollPlace | null };
-  gpu_terminal_restore_scroll: { args: { terminalId: string; place: ScrollPlace }; result: void };
-};
-
-type NativeCommand = keyof NativeCommandMap;
-
-type InputPayload = {
-  terminalId?: string;
-  terminal_id?: string;
-  bytes: number[];
-  userInput?: boolean;
-  user_input?: boolean;
-};
-
-type LinkPayload = {
-  terminalId?: string;
-  terminal_id?: string;
-  kind?: "url" | "path";
-  url?: string;
-  path?: string;
-  line?: number | null;
-  printed?: Printed;
-};
-
-type FramePayload = {
-  terminalId?: string;
-  terminal_id?: string;
-  selection?: string;
-};
-
-type RowsPayload = {
-  terminalId?: string;
-  terminal_id?: string;
-  height: number;
-  count: number;
-  cursor: number | null;
-  cellWidth?: number;
-};
-
-type ScrollPayload = {
-  terminalId?: string;
-  terminal_id?: string;
-  isAtBottom?: boolean;
-  is_at_bottom?: boolean;
-  line?: number | null;
-  anchor?: string | null;
-  visibleRows?: number;
-  visible_rows?: number;
-  totalRows?: number;
-  total_rows?: number;
-};
-
-type FocusPayload = {
-  terminalId?: string;
-  terminal_id?: string;
-  focused: boolean;
-};
-
-const PLUGIN = "plugin:gpu-terminal|";
+import { PLUGIN, matchesTerminal, parseLinkPayload, themeToPalette, type FocusPayload, type FontConfig, type FramePayload, type InputPayload, type LinkPayload, type NativeCommand, type NativeCommandMap, type RectState, type RowsPayload, type ScrollPayload, type SerializedScreen, type SurfaceRect, type ThemePalette } from "./nativeProtocol";
 
 const DEFAULT_SIZE: Size = { cols: 80, rows: 24 };
 
-const FALLBACK_BG: Rgba = { r: 24, g: 24, b: 27, a: 255 };
-
-const FALLBACK_FG: Rgba = { r: 228, g: 228, b: 231, a: 255 };
-
-const FALLBACK_CURSOR: Rgba = { r: 228, g: 228, b: 231, a: 255 };
-
-const FALLBACK_SELECTION: Rgba = { r: 63, g: 63, b: 70, a: 255 };
 
 const encoder = new TextEncoder();
-
-const clampByte = (value: number): number => Math.max(0, Math.min(255, Math.round(value)));
-
-/** Parses CSS hex (`#rgb`, `#rgba`, `#rrggbb`, `#rrggbbaa`) or `rgb()`/`rgba()` into 8-bit RGBA. */
-export const parseRgba = (raw: string | undefined, fallback: Rgba): Rgba => {
-  const text = raw?.trim();
-
-  if (!text) return fallback;
-
-  if (text.startsWith("#")) {
-    const hex = text.slice(1);
-
-    if (hex.length === 3 || hex.length === 4) {
-      const r = Number.parseInt(hex.charAt(0) + hex.charAt(0), 16);
-      const g = Number.parseInt(hex.charAt(1) + hex.charAt(1), 16);
-      const b = Number.parseInt(hex.charAt(2) + hex.charAt(2), 16);
-      const a = hex.length === 4 ? Number.parseInt(hex.charAt(3) + hex.charAt(3), 16) : 255;
-
-      if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b) && !Number.isNaN(a)) return { r, g, b, a };
-    } else if (hex.length === 6 || hex.length === 8) {
-      const r = Number.parseInt(hex.slice(0, 2), 16);
-      const g = Number.parseInt(hex.slice(2, 4), 16);
-      const b = Number.parseInt(hex.slice(4, 6), 16);
-      const a = hex.length === 8 ? Number.parseInt(hex.slice(6, 8), 16) : 255;
-
-      if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b) && !Number.isNaN(a)) return { r, g, b, a };
-    }
-
-    return fallback;
-  }
-
-  const rgb = /^rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/i.exec(text);
-
-  if (!rgb) return fallback;
-
-  const r = Number.parseFloat(rgb[1] ?? "");
-  const g = Number.parseFloat(rgb[2] ?? "");
-  const b = Number.parseFloat(rgb[3] ?? "");
-  const alphaRaw = rgb[4];
-  let a = 255;
-
-  if (alphaRaw !== undefined) {
-    const parsedAlpha = Number.parseFloat(alphaRaw);
-
-    a = alphaRaw.endsWith("%") ? parsedAlpha * 2.55 : parsedAlpha * (parsedAlpha <= 1 ? 255 : 1);
-  }
-
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b) || Number.isNaN(a)) return fallback;
-
-  return { r: clampByte(r), g: clampByte(g), b: clampByte(b), a: clampByte(a) };
-};
-
-/** Converts the App's resolved `TerminalTheme` tokens into the native renderer's `ThemePalette`. */
-export const themeToPalette = (theme: TerminalTheme): ThemePalette => {
-  const fg = parseRgba(theme.foreground, FALLBACK_FG);
-  const bg = parseRgba(theme.background, FALLBACK_BG);
-  const cursor = parseRgba(theme.cursor, FALLBACK_CURSOR);
-  const selectionBg = parseRgba(theme.selectionBackground, FALLBACK_SELECTION);
-  const selectionFg = theme.selectionForeground ? parseRgba(theme.selectionForeground, fg) : null;
-
-  return {
-    fg,
-    bg,
-    cursor,
-    selectionBg,
-    selectionFg,
-    ansi: [
-      parseRgba(theme.black, bg),
-      parseRgba(theme.red, fg),
-      parseRgba(theme.green, fg),
-      parseRgba(theme.yellow, fg),
-      parseRgba(theme.blue, fg),
-      parseRgba(theme.magenta, fg),
-      parseRgba(theme.cyan, fg),
-      parseRgba(theme.white, fg),
-      parseRgba(theme.brightBlack, bg),
-      parseRgba(theme.brightRed, fg),
-      parseRgba(theme.brightGreen, fg),
-      parseRgba(theme.brightYellow, fg),
-      parseRgba(theme.brightBlue, fg),
-      parseRgba(theme.brightMagenta, fg),
-      parseRgba(theme.brightCyan, fg),
-      parseRgba(theme.brightWhite, fg),
-    ],
-  };
-};
-
-const matchesTerminal = (payload: { terminalId?: string; terminal_id?: string }, id: string): boolean =>
-  (payload.terminalId ?? payload.terminal_id) === id;
-
-const parseLinkPayload = (payload: LinkPayload): Printed | null => {
-  if (payload.printed) return payload.printed;
-
-  if (payload.kind === "url" && payload.url !== undefined) return { kind: "url", url: payload.url };
-
-  if (payload.kind === "path" && payload.path !== undefined) {
-    return { kind: "path", path: payload.path, line: payload.line ?? null };
-  }
-
-  return null;
-};
 
 const isElementHidden = (element: HTMLElement): boolean => {
   if (!element.isConnected || element.closest("[hidden], [inert]")) return true;
@@ -273,18 +53,11 @@ const sameRectState = (a: RectState | null, b: RectState): boolean =>
   && a.dpr === b.dpr
   && a.visible === b.visible;
 
-const callNative = <K extends NativeCommand>(
+const callNativeNow = <K extends NativeCommand>(
   command: K,
   args: NativeCommandMap[K]["args"],
 ): Promise<NativeCommandMap[K]["result"]> =>
   invoke<NativeCommandMap[K]["result"]>(`${PLUGIN}${command}`, args);
-
-const fireNative = <K extends NativeCommand>(
-  command: K,
-  args: NativeCommandMap[K]["args"],
-): void => {
-  void callNative(command, args).catch(logFailureAs(`gpu-terminal ${command}`, undefined));
-};
 
 /**
  * Native GPU terminal emulator backed by the `gpu-terminal` Tauri plugin (`libghostty-vt` + `wgpu`).
@@ -293,6 +66,21 @@ const fireNative = <K extends NativeCommand>(
  */
 export const createNativeGpuEmulators = (): EmulatorFactory => {
   return (initialId) => {
+    // Every command waits for the attach before it, so theme, font, rect and focus never reach a session that is not attached yet.
+    let attaching: Promise<unknown> = Promise.resolve();
+
+    const callNative = <K extends NativeCommand>(
+      command: K,
+      args: NativeCommandMap[K]["args"],
+    ): Promise<NativeCommandMap[K]["result"]> => attaching.then(() => callNativeNow(command, args));
+
+    const fireNative = <K extends NativeCommand>(
+      command: K,
+      args: NativeCommandMap[K]["args"],
+    ): void => {
+      void callNative(command, args).catch(logFailureAs(`gpu-terminal ${command}`, undefined));
+    };
+
     let id = initialId;
     let disposed = false;
     let attached = false;
@@ -317,6 +105,7 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
     let lastFindMatched = true;
     let lastSentRect: RectState | null = null;
     let lastSentFont: FontConfig | null = null;
+    let lastProposal: { size: Size; rect: RectState } | null = null;
 
     let rectFrame: number | null = null;
     let movingFrame: number | null = null;
@@ -392,6 +181,21 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
       return true;
     };
 
+    // The engine returns the grid its own crop_fit math proposes for the rect (with its framing
+    // padding and real rasterized cell metrics). The grid follows it, and the PTY resize follows
+    // the grid through `onResize` → `screens.resize`; a rect that changes while layoutMoving()
+    // defers to Pane's refit-on-settle (U389), so a drag resizes neither per frame.
+    const applyFit = (fitted: Size | null): void => {
+      if (disposed || !attached || !fitted || layoutMoving()) return;
+
+      if (fitted.cols === currentSize.cols && fitted.rows === currentSize.rows) return;
+
+      currentSize = { cols: fitted.cols, rows: fitted.rows };
+      fireNative("gpu_terminal_resize", { terminalId: id, cols: fitted.cols, rows: fitted.rows });
+
+      for (const listener of resizeListeners) listener({ ...currentSize });
+    };
+
     const syncRectNow = (force = false): void => {
       if (disposed || !attached) return;
 
@@ -403,7 +207,16 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
       if (!force && sameRectState(lastSentRect, next)) return;
 
       lastSentRect = next;
-      fireNative("gpu_terminal_set_rect", { terminalId: id, rect, dpr, visible });
+      void callNative("gpu_terminal_set_rect", { terminalId: id, rect, dpr, visible })
+        .then(fitted => {
+          if (disposed) return;
+
+          lastProposal = { size: fitted, rect: next };
+
+          // A newer rect may have gone out while this answer was in flight; its own answer wins.
+          if (sameRectState(lastSentRect, next)) applyFit(fitted);
+        })
+        .catch(logFailureAs("gpu-terminal gpu_terminal_set_rect", undefined));
     };
 
     const scheduleRectSync = (): void => {
@@ -608,15 +421,116 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
       if (host?.dataset.gpuTerminal === "true") delete host.dataset.gpuTerminal;
     };
 
+    // Mouse over the transparent hole: the WKWebView hit-tests every pixel, so the native view
+    // never sees AppKit mouse events; pointer and wheel are forwarded over IPC and the engine
+    // encodes them (selection, links, SGR mouse) from the same events the AppKit view would get.
+    const mouseMods = (event: PointerEvent | WheelEvent) => ({
+      shift: event.shiftKey,
+      control: event.ctrlKey,
+      option: event.altKey,
+      command: event.metaKey,
+    });
+
+    const surfacePoint = (event: PointerEvent | WheelEvent) => {
+      const box = surface.getBoundingClientRect();
+
+      return { x: event.clientX - box.left, y: event.clientY - box.top };
+    };
+
+    const sendMouse = (
+      action: "down" | "move" | "up" | "scroll",
+      event: PointerEvent | WheelEvent,
+      deltas?: { deltaX: number; deltaY: number },
+    ): void => {
+      if (disposed || !attached) return;
+
+      const point = surfacePoint(event);
+
+      fireNative("gpu_terminal_mouse", {
+        terminalId: id,
+        action,
+        button: action === "scroll" ? null : event.button,
+        clickCount: action === "scroll" ? null : event.detail,
+        x: point.x,
+        y: point.y,
+        ...mouseMods(event),
+        deltaX: deltas?.deltaX ?? null,
+        deltaY: deltas?.deltaY ?? null,
+        precise: deltas ? true : null,
+      });
+    };
+
+    let pendingMove: { event: PointerEvent } | null = null;
+    let moveFrame: number | null = null;
+
+    const cancelMove = (): void => {
+      if (moveFrame !== null) {
+        cancelAnimationFrame(moveFrame);
+        moveFrame = null;
+      }
+
+      pendingMove = null;
+    };
+
+    const queueMove = (event: PointerEvent): void => {
+      pendingMove = { event };
+
+      if (moveFrame === null) {
+        moveFrame = requestAnimationFrame(() => {
+          moveFrame = null;
+
+          if (pendingMove && !disposed) {
+            sendMouse("move", pendingMove.event);
+            pendingMove = null;
+          }
+        });
+      }
+    };
+
     within(() => {
       makeEventListener(window, "resize", scheduleRectSync);
-      makeEventListener(element, "pointerdown", () => {
-        if (!disposed) {
-          sentinel.focus({ preventScroll: true });
+      makeEventListener(element, "pointerdown", (event: PointerEvent) => {
+        if (disposed) return;
 
-          if (attached) fireNative("gpu_terminal_focus", { terminalId: id, focused: true });
+        cancelMove();
+        sentinel.focus({ preventScroll: true });
+
+        if (attached) fireNative("gpu_terminal_focus", { terminalId: id, focused: true });
+
+        sendMouse("down", event);
+
+        // Capture so a drag that leaves the hole keeps reporting moves until the button lifts.
+        try {
+          element.setPointerCapture(event.pointerId);
+        } catch {
+          // A pointer that is already gone cannot be captured; moves then follow the element only.
         }
       });
+      makeEventListener(element, "pointermove", queueMove);
+      makeEventListener(element, "pointerup", (event: PointerEvent) => {
+        if (disposed) return;
+
+        cancelMove();
+        sendMouse("up", event);
+
+        try {
+          element.releasePointerCapture(event.pointerId);
+        } catch {
+          // The capture may already be gone with the pointer.
+        }
+      });
+      makeEventListener(element, "pointercancel", (event: PointerEvent) => {
+        if (!disposed) sendMouse("up", event);
+      });
+      // listener-owner: the wheel belongs to the native viewport; the page must not scroll the pane under the hole.
+      makeEventListener(element, "wheel", (event: WheelEvent) => {
+        if (disposed) return;
+
+        event.preventDefault();
+
+        // AppKit scrolls up into history on positive deltas; the DOM scrolls down on them.
+        sendMouse("scroll", event, { deltaX: -event.deltaX, deltaY: -event.deltaY });
+      }, { passive: false });
       makeEventListener(sentinel, "focus", () => {
         if (!disposed && attached && !syncingFocusFromNative) {
           fireNative("gpu_terminal_focus", { terminalId: id, focused: true });
@@ -641,6 +555,9 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
         return [type.fontFamily, type.lineHeight] as const;
       }, () => {
         sendFont();
+        // New cell metrics change the grid the rect fits; this set_rect is queued after the
+        // set_font command, so the engine proposes with the new metrics.
+        syncRectNow(true);
       }, { defer: true });
 
       createEffect(layoutMoving, (moving) => {
@@ -659,18 +576,12 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
 
       if (rect.width <= 0 || rect.height <= 0) return { ...currentSize };
 
-      const cols = Math.max(2, Math.floor(rect.width / cellWidth));
-      const rows = Math.max(1, Math.floor(rect.height / cellHeight));
-
-      if (cols !== currentSize.cols || rows !== currentSize.rows) {
-        currentSize = { cols, rows };
-
-        if (attached) fireNative("gpu_terminal_resize", { terminalId: id, cols, rows });
-
-        for (const listener of resizeListeners) listener({ ...currentSize });
-      }
-
+      // The engine's own crop_fit math (framing padding, rasterized metrics) owns the grid: every
+      // set_rect answer is cached, and a settled refit applies the last proposal without a new IPC
+      // round trip. A rect that changed while layoutMoving() was deferred (U389) lands here.
       syncRectNow();
+
+      if (lastProposal && lastSentRect && sameRectState(lastProposal.rect, lastSentRect)) applyFit(lastProposal.size);
 
       return { ...currentSize };
     };
@@ -691,7 +602,9 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
 
       if (!attached) {
         attached = true;
-        fireNative("gpu_terminal_attach", { terminalId: id, rect, dpr });
+        lastProposal = null;
+        attaching = callNativeNow("gpu_terminal_attach", { terminalId: id, rect, dpr })
+          .catch(logFailureAs("gpu-terminal gpu_terminal_attach", undefined));
         sendTheme();
         sendFont(true);
       }
@@ -728,8 +641,44 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
 
     return {
       ready,
+      // A Terminal the user opens is fitted before it exists: measure the host by this view's cell size, and attach on the first `show` after `bind`.
+      prepare: async (prepared, settled = () => true, signal) => {
+        signal?.throwIfAborted();
+        await ready;
+        signal?.throwIfAborted();
+
+        return new Promise<Size>((resolve, reject) => {
+          let frame = 0;
+          const stop = () => { cancelAnimationFrame(frame); signal?.removeEventListener("abort", abort); };
+
+          const abort = () => { stop(); reject(signal?.reason ?? new Error(appCopy.terminalPreparationCancelled)); };
+
+          const measure = () => {
+            if (disposed || signal?.aborted || !prepared.isConnected) { abort();
+
+ return; }
+
+            if (settled() && (prepared.checkVisibility?.() ?? true) && prepared.clientWidth > 0 && prepared.clientHeight > 0) {
+              const cols = Math.max(2, Math.floor(prepared.clientWidth / cellWidth));
+              const rows = Math.max(1, Math.floor(prepared.clientHeight / cellHeight));
+              currentSize = { cols, rows };
+              stop();
+              resolve({ ...currentSize });
+
+              return;
+            }
+
+            frame = requestAnimationFrame(measure);
+          };
+
+          // listener-owner: the preparation promise listens to its own launch controller's abort.
+          signal?.addEventListener("abort", abort, { once: true });
+          frame = requestAnimationFrame(measure);
+        });
+      },
       bind: (next) => {
         id = next;
+        lastProposal = null;
         element.dataset.terminal = next;
       },
       write: (bytes, parsed) => {
@@ -751,6 +700,9 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
 
         fontSize = next;
         sendFont();
+        // New rasterized cell metrics change the grid the rect fits; this set_rect is queued after
+        // the set_font command, so the engine proposes with the new metrics.
+        syncRectNow(true);
       },
       reset: () => {
         atBottom = true;
@@ -916,7 +868,15 @@ export const createNativeGpuEmulators = (): EmulatorFactory => {
         if (disposed) return;
 
         disposed = true;
+        lastProposal = null;
         stopMovingLoop();
+
+        if (moveFrame !== null) {
+          cancelAnimationFrame(moveFrame);
+          moveFrame = null;
+        }
+
+        pendingMove = null;
 
         if (rectFrame !== null) {
           cancelAnimationFrame(rectFrame);

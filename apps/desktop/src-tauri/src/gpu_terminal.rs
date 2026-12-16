@@ -75,6 +75,7 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
             commands::gpu_terminal_set_theme,
             commands::gpu_terminal_set_font,
             commands::gpu_terminal_focus,
+            commands::gpu_terminal_mouse,
             commands::gpu_terminal_scroll,
             commands::gpu_terminal_scroll_to_bottom,
             commands::gpu_terminal_find,
