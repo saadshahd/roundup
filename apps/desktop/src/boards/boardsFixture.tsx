@@ -2,6 +2,7 @@ import { fireEvent, render, waitFor } from "@solidjs/testing-library";
 import { expect } from "vitest";
 import type { Actor } from "@contracts/Actor";
 import type { BoardItem } from "@contracts/board/BoardItem";
+import type { PresentActor } from "@contracts/board/PresentActor";
 import type { PresenceParams } from "@contracts/board/PresenceParams";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { connectProject, ConnectedProjectContext, type ConnectedProject } from "../state/connectedProject";
@@ -29,6 +30,7 @@ export type FakeBoard = {
   reads: number;
   edits: { home: string; expectedRevision: number; ops: CanvasOp[] }[];
   presence: PresenceParams[];
+  present: PresentActor[];
   library: unknown[];
 };
 
@@ -46,6 +48,7 @@ export const fakeBoard = (initial: BoardItem[] = []): FakeBoard => ({
   reads: 0,
   edits: [],
   presence: [],
+  present: [{ actor: { kind: "agent", id: "agy", parent: "home" }, holding: [], acting: null, age_ms: 0 }],
   library: [],
 });
 
@@ -104,6 +107,7 @@ export const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
 
     return null;
   },
+  "board.readPresence": () => ({ actors: structuredClone(board.present) }),
   "board.readLibrary": () => ({ libraryItems: structuredClone(board.library) }),
   "board.saveLibrary": (body: { libraryItems: unknown[] }) => {
     board.library = structuredClone(body.libraryItems);
@@ -112,7 +116,7 @@ export const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
   },
 });
 
-const railNodes = (): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME })]);
+const railNodes = (): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME }), agent("bex", "idle", "ready", { parent: HOME, name: "bex" }), agent("cal", "idle", "ready", { parent: HOME, name: "cal" })]);
 
 export const installFakeExcalidraw = (): FakeExcalidraw => {
   let latest: readonly BoardElement[] = [];

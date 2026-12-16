@@ -1,5 +1,7 @@
 import { bindSurface } from "../state/surfaceStack";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import { Tip } from "../ui/Tip";
+import { actorColours } from "./excalidraw";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
@@ -10,6 +12,8 @@ import { mountBoardSurface, type SurfaceMount } from "./surface";
 import "./styles.css";
 
 const HEARTBEAT_MS = 10_000;
+
+const PRESENT_MS = 30_000;
 
 const registerPull = () => {
   const connected = useConnectedProject();
@@ -36,6 +40,11 @@ const BoardBody = (props: { home: string }) => {
   let canvasHost: HTMLDivElement | undefined;
   let surface: SurfaceMount | undefined;
   let acting = false;
+
+  const presentIds = createMemo(() => new Set(session().present().filter(entry => entry.actor.kind === "agent" && (entry.age_ms <= PRESENT_MS || entry.acting)).map(entry => entry.actor.id)));
+  const here = createMemo(() => agents().filter(node => presentIds().has(node.id)));
+  const away = createMemo(() => agents().filter(node => !presentIds().has(node.id)));
+  const colours = createMemo(() => actorColours(document.documentElement, agents().map(node => node.id)));
 
   const nameOf = (id: string): string => id === "you" ? copy.you : agents().find(node => node.id === id)?.name ?? id;
 
@@ -67,12 +76,19 @@ const BoardBody = (props: { home: string }) => {
 
     void active.load(() => surface?.sync());
     active.heartbeat(false);
+    void active.refreshPresence();
 
     const stopEvents = active.client.changed(home => {
-      if (home === active.home) void active.load(() => surface?.sync());
+      if (home === active.home) {
+        void active.load(() => surface?.sync());
+        void active.refreshPresence();
+      }
     });
 
-    const beat = setInterval(() => active.heartbeat(acting), HEARTBEAT_MS);
+    const beat = setInterval(() => {
+      active.heartbeat(acting);
+      void active.refreshPresence();
+    }, HEARTBEAT_MS);
 
     return () => {
       stopEvents();
@@ -97,16 +113,21 @@ const BoardBody = (props: { home: string }) => {
         <ul class="board-actors" role="list">
           <li class="board-actor" data-actor="you">
             <span class="board-dot" aria-hidden="true" />
-            {copy.you}
+            <span class="board-actor-name">{copy.you}</span>
           </li>
-          <For each={agents()}>
+          <For each={here()}>
             {agent => (
               <li class="board-actor" data-actor={agent.id}>
-                <span class="board-dot" aria-hidden="true" />
-                {agent.name}
+                <Show when={colours().get(agent.id)}>{colour => <span class="board-dot" aria-hidden="true" style={{ background: colour() }} />}</Show>
+                <Tip kind="changing" text={agent.name}>{trigger => <span {...trigger()} class="board-actor-name" tabindex="0">{agent.name}</span>}</Tip>
               </li>
             )}
           </For>
+          <Show when={away().length > 0}>
+            <li class="board-actor" data-board-absent>
+              <Tip kind="changing" text={away().map(node => node.name).join(", ")}>{trigger => <span {...trigger()} class="board-actor-name" tabindex="0">{copy.absent(away().length)}</span>}</Tip>
+            </li>
+          </Show>
         </ul>
         <span class="board-status" role="status" aria-live="polite" data-board-status>{session().notice()}</span>
       </header>
