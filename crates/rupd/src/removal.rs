@@ -637,6 +637,16 @@ mod tests {
             .clone();
         let db = rusqlite::Connection::open(dir.path().join("project.db")).unwrap();
         db.execute(
+            "INSERT INTO nodes(kind,name,ord) SELECT 'group','outer',COUNT(*) FROM nodes",
+            [],
+        )
+        .unwrap();
+        db.execute(
+            "UPDATE nodes SET parent=last_insert_rowid() WHERE id=?1",
+            [r1.as_str().unwrap()],
+        )
+        .unwrap();
+        db.execute(
             "INSERT INTO nodes(kind,name,parent,ord) SELECT 'agent','kept',?1,COUNT(*) FROM nodes",
             [r1.as_str().unwrap()],
         )

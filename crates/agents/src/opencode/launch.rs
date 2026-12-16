@@ -279,7 +279,7 @@ fn major_version(program: &Path) -> Option<u32> {
 /// hook, which may repeat a prompt, so the plugin sends each text once. On 2.x the shared service
 /// ignores the launch's `model` config once it has run any session, and the TUI re-asserts its own
 /// selection before each prompt, so the hook pins the launch's model on every prompt admission,
-/// before the model resolves; the resolve hook cannot, because it may not change the provider.
+/// and the `experimental.model.resolve` hook pins it once more as the model resolves.
 fn plugin_script(
     rup: &str,
     id: AgentId,
@@ -296,6 +296,17 @@ fn plugin_script(
             format!("{{ providerID: {provider}, id: {model_id} }}")
         }
         None => "null".to_owned(),
+    };
+    let resolve = if pin == "null" {
+        String::new()
+    } else {
+        "\x20   let resolved = false;\n\
+             \x20   ctx.session.hook(\"experimental.model.resolve\", (event) => {\n\
+             \x20     if (resolved) return;\n\
+             \x20     resolved = true;\n\
+             \x20     event.model = pin;\n\
+             \x20   });\n"
+            .to_owned()
     };
     Ok(format!(
         "import {{ spawnSync }} from \"node:child_process\";\n\
@@ -334,6 +345,7 @@ fn plugin_script(
          \x20 id: \"roundup\",\n\
          \x20 setup(ctx) {{\n\
          \x20   const pin = {pin};\n\
+         {resolve}\
          \x20   ctx.session.hook(\"prompt\", async (event) => {{\n\
          \x20     if (pin && event?.sessionID) {{\n\
          \x20       try {{ await ctx.session.switchModel({{ sessionID: event.sessionID, model: pin }}); }} catch {{}}\n\
