@@ -827,6 +827,24 @@ pub mod test_support {
         .unwrap()
     }
 
+    pub fn daemon_with_messages_fault(
+        project: &Path,
+        data: &Path,
+        launcher: agents::claude_code::Launcher,
+        clock: impl Fn() -> i64 + Send + Sync + 'static,
+        fault: &str,
+    ) -> (Daemon, Watchers) {
+        assert!(data.is_absolute(), "test data directory must be absolute");
+        let observers = Observers {
+            messages_fault: Some(fault.to_owned()),
+            ..Observers::default()
+        };
+        Daemon::open_stores(project, data, observers, |own| {
+            own.with_launcher_for_test(launcher).with_clock(clock)
+        })
+        .unwrap()
+    }
+
     /// A Daemon over `data` whose links side call asks `model` instead of the vendor's, and the
     /// Bus its Agents emit on.
     pub fn daemon_with_links(
