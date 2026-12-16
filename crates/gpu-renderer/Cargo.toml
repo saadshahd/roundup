@@ -1,0 +1,18 @@
+[package]
+name = "gpu-renderer"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+bitflags = { version = "2", features = ["serde"] }
+bytemuck = "1"
+cosmic-text = { version = "0.19", features = ["shape-run-cache"] }
+etagere = "0.3"
+rustc-hash = "2"
+serde.workspace = true
+thiserror.workspace = true
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }
+
+[lints]
+workspace = true
