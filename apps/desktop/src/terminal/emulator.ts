@@ -883,7 +883,7 @@ export const createXtermEmulators = (
         terminal.resize(cols, rows);
 
         // Recreate after the snapshot resize so the old renderer never reads the reflowing buffer.
-        if (opened && renderer.kind === "dom") loadRenderer();
+        if (opened && renderer.kind === "dom") scheduleRenderer();
 
         if (opened) { terminal.refresh(0, terminal.rows - 1); syncViewport(terminal); }
       },
