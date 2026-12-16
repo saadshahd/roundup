@@ -747,6 +747,31 @@ async fn pa16_another_workstreams_door_is_refused_the_restore() {
     run.finish().await;
 }
 
+async fn stopped_child(run: &Run, name: &str) -> (String, String) {
+    let id = run.agent(name).await;
+    let path = run.node(&id).await["worktree"]["path"]
+        .as_str()
+        .expect("a Worktree")
+        .to_owned();
+    run.door_client
+        .request("agent.stop", json!({"id": id}))
+        .await
+        .unwrap();
+    (id, path)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl10306a_a_stopped_child_with_a_clean_pushed_worktree_is_cleared_with_a_restore_link() {
+    let run = Run::start().await;
+    let (id, _) = stopped_child(&run, "clean").await;
+    let result = run.clear(&[&id], &[]).await;
+    assert!(reasons(&result).is_empty(), "{result}");
+    assert!(!run.rail_ids().await.contains(&id));
+    let summary = result["summary"].as_str().unwrap();
+    assert!(summary.contains("Restore: roundup://"), "{summary}");
+    run.finish().await;
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn pa17_the_settled_note_gives_the_project_and_a_door_restores_with_only_the_note() {
     let run = Run::start().await;
@@ -772,6 +797,60 @@ async fn pa17_the_settled_note_gives_the_project_and_a_door_restores_with_only_t
     let mut names = run.pad_names().await;
     names.sort();
     assert_eq!(names, ["alpha", "beta"]);
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl10306b_a_stopped_child_whose_worktree_another_agent_adopted_is_cleared_and_the_worktree_stays()
+ {
+    let run = Run::start().await;
+    let (id, path) = stopped_child(&run, "handed").await;
+    std::fs::write(Path::new(&path).join("work.txt"), "unsaved").unwrap();
+    let adopter = run.agent("adopter").await;
+    rusqlite::Connection::open(run.dir.path().join("data/project.db"))
+        .unwrap()
+        .execute(
+            "UPDATE nodes SET worktree_path = ?1, worktree_branch = ?2, worktree_base = 'main',
+                    worktree_adopted = 1, worktree_state = 'ready' WHERE id = ?3",
+            rusqlite::params![path, "adopted", adopter.parse::<i64>().unwrap()],
+        )
+        .unwrap();
+    assert_eq!(run.node(&adopter).await["worktree"]["path"], path.as_str());
+    let result = run.clear(&[&id], &[]).await;
+    assert!(reasons(&result).is_empty(), "{result}");
+    assert!(!run.rail_ids().await.contains(&id));
+    assert!(Path::new(&path).join("work.txt").exists());
+    let summary = result["summary"].as_str().unwrap();
+    assert!(summary.contains("Restore: roundup://"), "{summary}");
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl10306c_a_stopped_child_with_uncommitted_changes_is_refused_as_dirty_worktree() {
+    let run = Run::start().await;
+    let (id, path) = stopped_child(&run, "dirty").await;
+    std::fs::write(Path::new(&path).join("work.txt"), "unsaved").unwrap();
+    let result = run.clear(&[&id], &[]).await;
+    assert_eq!(
+        reasons(&result),
+        [("dirty".to_owned(), "dirty_worktree".to_owned())]
+    );
+    assert!(run.rail_ids().await.contains(&id));
+    run.finish().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn scl10306d_a_stopped_child_with_an_unpushed_commit_is_refused_as_unlanded() {
+    let run = Run::start().await;
+    let (id, path) = stopped_child(&run, "ahead").await;
+    std::fs::write(Path::new(&path).join("work.txt"), "done").unwrap();
+    git(Path::new(&path), &["add", "-A"]);
+    git(Path::new(&path), &["commit", "-q", "-m", "work"]);
+    let result = run.clear(&[&id], &[]).await;
+    assert_eq!(
+        reasons(&result),
+        [("ahead".to_owned(), "unlanded".to_owned())]
+    );
     run.finish().await;
 }
 
