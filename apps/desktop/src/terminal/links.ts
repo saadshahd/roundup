@@ -62,6 +62,8 @@ const pathAt = (token: string): Printed | null => {
 
   if (!path || path === "/") return null;
 
+  if (path.includes("/") && path.split("/").every(part => /^\d+$/.test(part))) return null;
+
   if (!path.includes("/") && /@|^[A-Za-z][A-Za-z0-9+.-]*:/.test(path)) return null;
 
   if (!path.includes("/", path.startsWith("/") ? 1 : 0) && !EXTENSION.test(path) && !bareDomainUrl(path)) return null;
