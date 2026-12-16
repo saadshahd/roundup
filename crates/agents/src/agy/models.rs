@@ -13,7 +13,6 @@ static LISTING: crate::model_listing::Listing = crate::model_listing::Listing::n
 
 #[cfg(test)]
 thread_local! {
-    /// What the background read would have found, set by a test to stand in for it.
     pub(super) static TEST_READ: std::cell::RefCell<Option<Vec<(String, String)>>> =
         const { std::cell::RefCell::new(None) };
 }

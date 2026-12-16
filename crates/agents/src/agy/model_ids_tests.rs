@@ -1,4 +1,3 @@
-//! AY17: every id `agy models` prints is offered and spawns, Claude ids included.
 
 use super::tests::Setup;
 use super::*;
