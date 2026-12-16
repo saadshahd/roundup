@@ -34,7 +34,7 @@ import { ExtensionRow } from "./ExtensionRow";
 import { ancestorsOf, descendantsOf, isWorkstream, siblingsOf } from "../state/railTopology";
 import { RailRowView } from "./RailRow";
 import { ownedCount } from "../changes/owned";
-import { focusedRowId, keyedRowIdAt, ROW, rowIdAt, strandedRow, type RowActions } from "./rows";
+import { focusedRowId, keptMarks, keyedRowIdAt, ROW, rowIdAt, strandedRow, type RowActions } from "./rows";
 import { strandedRowKeys } from "./strandedKeys";
 import { SpawnPromptField } from "./SpawnPromptField";
 import type { RailNode } from "@contracts/agent/RailNode";
@@ -168,8 +168,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     }
   });
 
-  const [dialog, setDialog] = createSignal<RailDialog | null>(null);
-  const copied = new Map<string, ReturnType<typeof createCopyFeedback>>();
+  const [dialog, setDialog] = createSignal<RailDialog | null>(null); const copied = new Map<string, ReturnType<typeof createCopyFeedback>>();
 
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
@@ -262,15 +261,9 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   };
 
   const endCompose = () => setComposing(false);
-
   const { topology, sectionRows, rows, items, settleItems, branches, expanded, nodeRows, nodeIds, indexOf, treeRows, byKey, lifted, dropRules } = createRailTree(connected, unfolded, () => container());
 
-  const keepsMarks = createMemo(() => {
-    const parents = new Map(treeRows().map(row => [row.id, row.parent]));
-    const marked = new Set(treeRows().flatMap(row => todoCount(row.id).total > 0 || ownedCount(connected.owned.read(row.id)) > 0 ? [row.parent] : []));
-
-    return (id: string) => marked.has(parents.get(id) ?? null);
-  });
+  const keepsMarks = createMemo(() => keptMarks(treeRows(), id => todoCount(id).total > 0 || ownedCount(connected.owned.read(id)) > 0));
 
 
   /** U38: mounting follows the first tree answer; fetch failure takes precedence. */
