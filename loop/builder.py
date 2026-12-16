@@ -1062,9 +1062,9 @@ def main(args):
         case ['engine-read-only', schema]:
             return engines.engine(sys.stdin.read(), schema, os.environ['GITHUB_OUTPUT'], rights=None, effort=engines.CODEX_READ_ONLY_EFFORT)
         case ['claude-read-only', who, schema] if who in engines.READ_ONLY:
-            model, turns, budget, effort = engines.READ_ONLY[who]
-            return engines.claude(sys.stdin.read(), model, schema, os.environ['GITHUB_OUTPUT'], rights=None, budget=budget, effort=effort,
-                          flags=('--max-turns', str(turns), '--allowedTools', engines.READ_ONLY_TOOLS))
+            return engines.claude_read_only(who, sys.stdin.read(), schema, os.environ['GITHUB_OUTPUT'])
+        case ['opencode-read-only', who, schema] if who in engines.READ_ONLY:
+            return engines.opencode_read_only(who, sys.stdin.read(), schema, os.environ['GITHUB_OUTPUT'])
         case ['pick']:
             orders.after_rate_limit(lambda: pick(engines.slot_count()))
         case ['attach', branch]:
@@ -1096,7 +1096,7 @@ def main(args):
         case ['critic-post', pr, head, critic, ran, *measured] if pr.isdigit() and ran in ('true', 'false') and len(measured) < 2:
             return 0 if critic_post(int(pr), head, critic, sys.stdin.read(), ran == 'true', run_url, *measured) else 1
         case _:
-            print('usage: builder.py prompt [<role>] | worked <file> | measure <events> <prompt file> | engine [<schema>] | engine-conflict | engine-read-only <schema> | claude-read-only <review|critic> <schema> | keep <branch> [<issue>] | attach <branch> | unpark <pr> | pick | screen <branch> | '
+            print('usage: builder.py prompt [<role>] | worked <file> | measure <events> <prompt file> | engine [<schema>] | engine-conflict | engine-read-only <schema> | claude-read-only|opencode-read-only <review|critic> <schema> | keep <branch> [<issue>] | attach <branch> | unpark <pr> | pick | screen <branch> | '
                   'built <issue> <slug> <ran> '
                   '<verdict> [<row>] | fix-task <pr> <head> <cause> | fixed <pr> <cause> <ran> <verdict> <plumbing> [<row>] | review-task <pr> <head> | '
                   'review-post <pr> <head> <reviewer> <ran> [<row>] | critic-task <pr> <head> | critic-post <pr> <head> <critic> <ran> [<row>]',

@@ -1,8 +1,8 @@
 {
   "size": [
 
-    {"path": "loop/builder.py", "ceiling": 1404, "reason": "Historical hand-written file; freeze its measured ceiling rather than split unrelated code in a lint rollout."},
-    {"path": "loop/builder.test.py", "ceiling": 1562, "reason": "Historical hand-written file; freeze its measured ceiling rather than split unrelated code in a lint rollout."},
+    {"path": "loop/builder.py", "ceiling": 1113, "reason": "Historical hand-written file; freeze its measured ceiling rather than split unrelated code in a lint rollout."},
+    {"path": "loop/builder.test.py", "ceiling": 1315, "reason": "Historical hand-written file; freeze its measured ceiling rather than split unrelated code in a lint rollout."},
     {"path": "proofs/messages/PROOF.bend", "ceiling": 1630, "reason": "Historical hand-written file; freeze its measured ceiling rather than split unrelated code in a lint rollout."}
   ],
   "ast": [
@@ -220,7 +220,6 @@
     {"rule": "E741", "path": "loop/stall.py", "source": "             if builder.NEEDS_USER not in {l['name'] for l in i['labels']} and not orders.frozen(i)]", "detail": "58:59", "occurrence": 1, "location": "51:58", "reason": "Frozen loop Python; retain this exact diagnostic without changing loop machinery."},
     {"rule": "E731", "path": "loop/affected.py", "source": "    git = lambda *args: subprocess.run(['git', *args], cwd=ROOT, check=True, stdout=subprocess.PIPE, text=True).stdout", "detail": "5:119", "occurrence": 1, "location": "127:5", "reason": "Frozen loop Python; retain this exact diagnostic without changing loop machinery."},
     {"rule": "E741", "path": "loop/stall.py", "source": "              and builder.NEEDS_USER not in {l['name'] for l in p['labels']}]", "detail": "60:61", "occurrence": 1, "location": "54:60", "reason": "Frozen loop Python; retain this exact diagnostic without changing loop machinery."},
-    {"rule": "E731", "path": "loop/builder.test.py", "source": "        seen = lambda name: json.loads(Path(path, name).read_text()) if Path(path, name).exists() else None", "detail": "9:108", "occurrence": 1, "location": "340:9", "reason": "Frozen loop Python; retain this exact diagnostic without changing loop machinery."},
     {"rule": "F841", "path": "loop/builder.py", "source": "    pr, branch = current['number'], current['headRefName']", "detail": "9:15", "occurrence": 1, "location": "1135:9", "reason": "Frozen loop Python; retain this exact diagnostic without changing loop machinery."}
   ],
   "dependencies": [
@@ -1111,7 +1110,7 @@
     {"path": "apps/desktop/src/rail/attention.ts", "ceiling": 13, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/rail/collection.ts", "ceiling": 2, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/rail/copy.ts", "ceiling": 5, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "apps/desktop/src/rail/dcl_rows.test.tsx", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "apps/desktop/src/rail/dcl_rows.test.tsx", "ceiling": 3, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/rail/dialogs.tsx", "ceiling": 2, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/rail/doorState.ts", "ceiling": 2, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/rail/drag.ts", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
@@ -2413,8 +2412,8 @@
     {"path": "loop/app-data.py", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/app-data.test.py", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/author.sh", "ceiling": 2, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "loop/builder.py", "ceiling": 52, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "loop/builder.test.py", "ceiling": 24, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "loop/builder.py", "ceiling": 36, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "loop/builder.test.py", "ceiling": 22, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/cache-sweep.py", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/cache-sweep.test.py", "ceiling": 1, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/carry.py", "ceiling": 3, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
