@@ -192,3 +192,18 @@ fn ay12_mid_session_auth_marks_needs_you_and_persisting_startup_auth_escalates_a
         Some((Kind::NeedsYou, "Sign in required".into()))
     );
 }
+
+#[test]
+fn ww7_an_agy_permission_report_records_a_quick_ask_with_y_and_n() {
+    let mut adapter = fold();
+    let folded = adapter.observe(osc_observation(
+        "7501;state=blocked:kind=permission:msg=QXBwcm92ZSBSdW46IGdpdCBwdXNo",
+    ));
+    let record = folded.changed.unwrap().waiting.unwrap();
+    assert_eq!(record.weight, contracts::Weight::Quick);
+    assert_eq!(record.ask.as_deref(), Some("Approve Run: git push"));
+    assert_eq!(record.keys, Some(vec!["y".to_owned(), "n".to_owned()]));
+    let mut adapter = fold();
+    let folded = adapter.observe(osc_observation("7501;state=blocked:kind=permission"));
+    assert!(folded.changed.unwrap().waiting.unwrap().ask.is_none());
+}
