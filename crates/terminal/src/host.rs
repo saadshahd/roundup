@@ -123,6 +123,7 @@ pub(super) async fn feed(
     stream: herdr::Stream,
     relink: Option<Relink>,
     remote: Option<pictures::Fetch>,
+    recorder: &OnceLock<Mutex<recorder::Recording>>,
     screen: &Mutex<ScreenState>,
     output: &broadcast::Sender<Chunk>,
 ) -> Result<Option<i32>, Error> {
@@ -133,10 +134,9 @@ pub(super) async fn feed(
         relink,
         seam: reattach::Seam::default(),
     };
-    let recorder = OnceLock::new();
     while let Some(frame) = reader.frame().await {
         for cut in cutter.feed(&frame).await.chunks(READ_CHUNK) {
-            stream::publish(shared, number, slot, cut, &recorder, screen, output)?;
+            stream::publish(shared, number, slot, cut, recorder, screen, output)?;
         }
         if !shared.is_stopping(slot) {
             tokio::task::yield_now().await;
@@ -625,6 +625,7 @@ pub(crate) mod tests {
         let (output, out) = broadcast::channel(1 << 16);
         let (shared, mirror) = (terminals.shared.clone(), screen.clone());
         let code = tokio::spawn(async move {
+            let recorder = OnceLock::new();
             feed(
                 &shared,
                 1,
@@ -632,6 +633,7 @@ pub(crate) mod tests {
                 stream,
                 None,
                 None,
+                &recorder,
                 &mirror,
                 &output,
             )
@@ -694,7 +696,7 @@ pub(crate) mod tests {
             output::search(&b, "line 004321", 16384).unwrap().matches
         );
         let last = |s: &ScreenState| match &s.parser {
-            ScreenParser::Active(p) => p.screen().contents(),
+            ScreenParser::Active(p) => p.contents(),
             _ => String::new(),
         };
         assert!(last(&state).contains("line 005000 αβγ→🙂"));
@@ -716,6 +718,7 @@ pub(crate) mod tests {
         let (output, out) = broadcast::channel(1 << 16);
         let shared = terminals.shared.clone();
         let feeding = tokio::spawn(async move {
+            let recorder = OnceLock::new();
             feed(
                 &shared,
                 1,
@@ -723,6 +726,7 @@ pub(crate) mod tests {
                 stream,
                 None,
                 None,
+                &recorder,
                 &screen,
                 &output,
             )
@@ -753,7 +757,7 @@ pub(crate) mod tests {
         let ScreenParser::Active(parser) = &state.parser else {
             panic!("no parser");
         };
-        assert!(parser.screen().contents().starts_with("a🙂b"));
+        assert!(parser.contents().starts_with("a🙂b"));
     }
 
     #[tokio::test]
@@ -766,6 +770,7 @@ pub(crate) mod tests {
         let screen = Mutex::new(ScreenState::new(100, 30));
         let (output, _keep) = broadcast::channel(16);
         let shared = terminals.shared.clone();
+        let recorder = OnceLock::new();
         feed(
             &shared,
             7,
@@ -773,6 +778,7 @@ pub(crate) mod tests {
             stream,
             None,
             None,
+            &recorder,
             &screen,
             &output,
         )
