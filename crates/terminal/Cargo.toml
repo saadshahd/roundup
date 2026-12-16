@@ -21,6 +21,7 @@ tempfile.workspace = true
 sha2 = "0.10"
 
 base64.workspace = true
+ghostty-vt = { path = "../ghostty-vt", optional = true }
 portable-pty = { workspace = true, optional = true }
 vt100.workspace = true
 regex.workspace = true
@@ -41,6 +42,7 @@ workspace = true
 
 [features]
 test-support = ["dep:portable-pty", "herdr/test-support"]
+ghostty-vt = ["dep:ghostty-vt"]
 
 [[bin]]
 name = "herdr-core-test"

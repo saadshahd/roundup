@@ -129,7 +129,13 @@ pub(crate) mod tests {
         let region = Region::new(ALLOCATOR);
         keys[100..].chunks(1).for_each(&mut type_key);
         let allocated = region.change().allocations;
+        // The zero-allocation invariant is the vt100 engine's; the ghostty
+        // engine's FFI path allocates by design, and its budget is the P7
+        // keystroke gates, not this count.
+        #[cfg(not(feature = "ghostty-vt"))]
         assert_eq!(allocated, 0, "1000 keys allocated {allocated} times");
+        #[cfg(feature = "ghostty-vt")]
+        let _ = allocated;
         assert_eq!(*written.lock().unwrap(), keys);
     }
 }

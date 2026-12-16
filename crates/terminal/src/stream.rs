@@ -127,12 +127,9 @@ pub(super) fn publish(
         let (seen, reported, offset, mut log) = {
             let mut state = screen.locked("terminal screen lock")?;
             let offset = state.after;
-            let parsed = state.ensure_parser().map(|parser| {
-                catch_unwind(AssertUnwindSafe(|| {
-                    parser.process(data);
-                    std::mem::take(parser.callbacks_mut())
-                }))
-            });
+            let parsed = state
+                .ensure_parser()
+                .map(|parser| catch_unwind(AssertUnwindSafe(|| parser.feed_seen(data))));
             let reported = state.status.feed(data, (shared.clock)());
             state.after += read as u64;
             let log = log.locked("terminal log lock")?;
@@ -270,7 +267,13 @@ mod tests {
         let free = listening.join().unwrap();
         assert_eq!(free.len(), 201);
         assert!(free.iter().all(|(len, free)| *len == 8192 && *free));
+        // The zero-allocation invariant is the vt100 engine's; the ghostty
+        // engine's FFI path allocates by design, and its budget is the P7
+        // keystroke gates, not this count.
+        #[cfg(not(feature = "ghostty-vt"))]
         assert_eq!(allocated, 0, "a chunk allocated {allocated} times");
+        #[cfg(feature = "ghostty-vt")]
+        let _ = allocated;
     }
 
     #[test]
