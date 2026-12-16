@@ -178,3 +178,35 @@ async fn a23_an_earlier_attempts_signal_is_ignored_by_a_restarted_door() {
     assert_eq!(restarted.status().map(|s| s.kind), Some(Kind::Idle));
     assert!(restarted.terminal_id().is_some());
 }
+
+#[tokio::test]
+async fn ws10322b_a_stopped_opencode_door_resumes_its_session() {
+    let f = Fixture::running("sleep 30");
+    let workstream = f.workstream("team", None).await;
+    f.call("rail.startDoor", json!({"id": workstream}))
+        .await
+        .unwrap();
+    let payload = json!({
+        "type": "session.created",
+        "properties": {"sessionID": "ses_00000000000000000000000001"},
+    });
+    f.signal_payload(
+        &workstream,
+        &f.attempt(&workstream).await,
+        agents::cut_payload(&payload),
+    )
+    .await
+    .unwrap();
+    f.call("agent.stop", json!({"id": workstream}))
+        .await
+        .unwrap();
+
+    let door = f
+        .tree()
+        .await
+        .into_iter()
+        .find(|n| n.id == workstream)
+        .unwrap();
+
+    assert!(door.can_resume());
+}
