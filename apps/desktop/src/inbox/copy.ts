@@ -17,7 +17,7 @@ export const copy = {
   snooze: sharedCopy.snooze,
   unsnooze: sharedCopy.unsnooze,
   snoozed: sharedCopy.snoozed,
-  snoozedUntil: sharedCopy.snoozedUntil,
+  until: sharedCopy.until,
   retry: sharedCopy.retry,
   copy: sharedCopy.copy,
 } as const;

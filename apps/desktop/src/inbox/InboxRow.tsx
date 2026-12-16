@@ -64,7 +64,7 @@ export const InboxRow = (props: { rolled?: boolean; row: AgentRow; open: boolean
           <KindGlyph kind={status()?.kind ?? "idle"} />
           <span id={name} class="inbox-row-name">{entryName()}</span>
           <Show when={props.rolled}><span class="inbox-row-line">{step()}</span></Show>
-          <Show when={props.row.snoozed && snoozedAt() !== undefined}><span class="inbox-row-line">{copy.snoozedUntil(snoozedUntilText(snoozedAt()!, Date.now()))}</span></Show>
+          <Show when={props.row.snoozed && snoozedAt() !== undefined}><span class="inbox-row-line">{copy.until(snoozedUntilText(snoozedAt()!, Date.now()))}</span></Show>
         </Collapsible.Trigger>
         <div class="inbox-actions">{actions()}</div>
       </div>

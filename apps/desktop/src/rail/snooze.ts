@@ -16,7 +16,7 @@ export const snoozePresets = (now: number): { label: string; until: number }[] =
   return [
     { label: copy.snoozeInThreeHours, until: now + 3 * HOUR },
     { label: copy.snoozeTomorrow, until: tomorrow },
-    { label: copy.snoozeNextMonday, until: atNine(from, toMonday) },
+    { label: copy.snoozeNextMonday("09:00"), until: atNine(from, toMonday) },
   ];
 };
 
