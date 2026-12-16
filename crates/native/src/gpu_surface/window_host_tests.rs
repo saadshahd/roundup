@@ -1,0 +1,588 @@
+use std::cell::Cell;
+use std::sync::{Arc, Mutex};
+
+use objc2::runtime::NSObjectProtocol;
+use objc2::{AllocAnyThread, DefinedClass, MainThreadOnly, define_class};
+use objc2_app_kit::{
+    NSBackingStoreType, NSEvent, NSEventModifierFlags, NSEventType, NSTextInputClient,
+    NSVisualEffectView, NSWindowStyleMask,
+};
+use objc2_foundation::{NSAttributedString, NSRange, NSString};
+
+use super::super::ime_view::NOT_FOUND;
+use super::super::{ImePreedit, MAC_KEYCODE_LEFT_ARROW, SurfaceInputEvent};
+use super::*;
+
+#[derive(Default)]
+struct KeyWebviewState {
+    chords: Cell<usize>,
+}
+
+define_class!(
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[ivars = KeyWebviewState]
+    struct KeyWebview;
+
+    unsafe impl NSObjectProtocol for KeyWebview {}
+
+    impl KeyWebview {
+        #[unsafe(method(performKeyEquivalent:))]
+        fn perform(&self, _event: &NSEvent) -> bool {
+            self.ivars().chords.set(self.ivars().chords.get() + 1);
+            true
+        }
+    }
+);
+
+fn test_window(mtm: MainThreadMarker, width: f64, height: f64) -> Retained<NSWindow> {
+    // SAFETY: creates a plain offscreen NSWindow on the main thread for unit verification.
+    let window = unsafe {
+        NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(mtm),
+            NSRect::new(NSPoint::new(100.0, 200.0), NSSize::new(width, height)),
+            NSWindowStyleMask::Titled | NSWindowStyleMask::Closable,
+            NSBackingStoreType::Buffered,
+            false,
+        )
+    };
+    // SAFETY: test owns the window handle and releases it at scope exit.
+    unsafe { window.setReleasedWhenClosed(false) };
+    window
+}
+
+fn make_key_event(
+    window_number: isize,
+    flags: NSEventModifierFlags,
+    chars: &str,
+    chars_no_mods: &str,
+    key_code: u16,
+) -> Retained<NSEvent> {
+    let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+        NSEventType::KeyDown,
+        NSPoint::ZERO,
+        flags,
+        0.0,
+        window_number,
+        None,
+        &NSString::from_str(chars),
+        &NSString::from_str(chars_no_mods),
+        false,
+        key_code,
+    );
+    match event {
+        Some(e) => e,
+        None => unreachable!("NSEvent::keyEventWithType always succeeds for valid KeyDown"),
+    }
+}
+
+pub(crate) fn gt3_coordinate_flip_and_drawable_size_are_exact() {
+    let rect = SurfaceRect {
+        x: 240.0,
+        y: 48.0,
+        width: 800.0,
+        height: 600.0,
+    };
+    assert_eq!(
+        rect.to_appkit_rect(768.0, false),
+        (240.0, 120.0, 800.0, 600.0)
+    );
+    assert_eq!(
+        rect.to_appkit_rect(768.0, true),
+        (240.0, 48.0, 800.0, 600.0)
+    );
+    assert_eq!(rect.drawable_size(2.0), (1600.0, 1200.0));
+    assert_eq!(rect.drawable_size(0.0), (800.0, 600.0));
+    assert_eq!(
+        SurfaceRect {
+            x: f64::NAN,
+            y: 10.0,
+            width: -5.0,
+            height: 100.0
+        }
+        .drawable_size(2.0),
+        (0.0, 0.0)
+    );
+}
+
+pub(crate) fn gt3_surface_composites_below_webview_and_above_vibrancy() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 1000.0, 700.0);
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+
+    let vibrancy = NSVisualEffectView::new(mtm);
+    vibrancy.setFrame(content.bounds());
+    content.addSubview(&vibrancy);
+
+    let fake_webview = NSView::new(mtm);
+    fake_webview.setFrame(content.bounds());
+    content.addSubview(&fake_webview);
+
+    let rect = SurfaceRect {
+        x: 220.0,
+        y: 40.0,
+        width: 760.0,
+        height: 620.0,
+    };
+    let host = match GpuSurfaceHost::attach_to_window(
+        &window,
+        Some(&fake_webview),
+        rect,
+        2.0,
+        None,
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach_to_window failed: {err}"),
+    };
+
+    let subviews = content.subviews();
+    assert_eq!(subviews.len(), 3);
+    let vev_idx = subviews
+        .iter()
+        .position(|v| std::ptr::eq(Retained::as_ptr(&v), Retained::as_ptr(&vibrancy).cast()));
+    let gpu_idx = subviews
+        .iter()
+        .position(|v| std::ptr::eq(Retained::as_ptr(&v), host.ns_view_ptr().as_ptr().cast()));
+    let wv_idx = subviews
+        .iter()
+        .position(|v| std::ptr::eq(Retained::as_ptr(&v), Retained::as_ptr(&fake_webview)));
+    assert_eq!(vev_idx, Some(0), "NSVisualEffectView stays bottommost");
+    assert_eq!(
+        gpu_idx,
+        Some(1),
+        "GpuSurfaceView sits above vibrancy and below WKWebView"
+    );
+    assert_eq!(
+        wv_idx,
+        Some(2),
+        "WKWebView stays topmost so overlays paint above Metal"
+    );
+
+    let frame = host.view.frame();
+    assert_eq!(frame.origin.x, 220.0);
+    assert_eq!(frame.origin.y, 40.0);
+    assert_eq!(frame.size.width, 760.0);
+    assert_eq!(frame.size.height, 620.0);
+
+    let metrics = host.metrics();
+    assert_eq!(metrics.scale, 2.0);
+    assert_eq!(metrics.drawable_width, 1520.0);
+    assert_eq!(metrics.drawable_height, 1240.0);
+    assert!(metrics.visible);
+
+    let raw = match host.window_handle() {
+        Ok(h) => h.as_raw(),
+        Err(err) => unreachable!("window_handle failed: {err}"),
+    };
+    match raw {
+        RawWindowHandle::AppKit(appkit) => assert_eq!(appkit.ns_view, host.ns_view_ptr()),
+        other => unreachable!("expected AppKit handle, got {other:?}"),
+    }
+
+    let backing_layer = match host.view.layer() {
+        Some(layer) => layer,
+        None => unreachable!("wantsLayer=YES view always has a backing CAMetalLayer"),
+    };
+    assert!(std::ptr::eq(
+        Retained::as_ptr(&backing_layer).cast::<c_void>(),
+        host.metal_layer_ptr().as_ptr()
+    ));
+
+    assert!(
+        host.create_wgpu_surface().is_ok(),
+        "CAMetalLayer must produce a live wgpu::Surface"
+    );
+
+    host.set_background(Rgba {
+        r: 20,
+        g: 24,
+        b: 28,
+        a: 180,
+    });
+    assert!(!host.view.isOpaque());
+    assert!(!host.view.ivars().metal_layer.isOpaque());
+    host.set_background(Rgba {
+        r: 20,
+        g: 24,
+        b: 28,
+        a: 255,
+    });
+    assert!(host.view.isOpaque());
+    assert!(host.view.ivars().metal_layer.isOpaque());
+    assert!(
+        host.view.ivars().metal_layer.presentsWithTransaction(),
+        "CAMetalLayer must present with CoreAnimation transactions to prevent resize wave/flash"
+    );
+    assert_eq!(
+        host.view.ivars().metal_layer.contentsGravity().to_string(),
+        "topLeft",
+        "CAMetalLayer must anchor topLeft so resize never stretches existing text"
+    );
+
+    let bubble = match GpuSurfaceHost::attach_to_window(
+        &window,
+        Some(&fake_webview),
+        SurfaceRect {
+            x: 260.0,
+            y: 80.0,
+            width: 400.0,
+            height: 300.0,
+        },
+        2.0,
+        None,
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach bubble failed: {err}"),
+    };
+    let pos_of = |ptr: *const c_void| {
+        content
+            .subviews()
+            .iter()
+            .position(|v| std::ptr::eq(Retained::as_ptr(&v).cast::<c_void>(), ptr))
+    };
+    let main_ptr = host.ns_view_ptr().as_ptr();
+    let bubble_ptr = bubble.ns_view_ptr().as_ptr();
+    let wk_ptr = Retained::as_ptr(&fake_webview).cast::<c_void>();
+    assert!(pos_of(main_ptr) < pos_of(bubble_ptr));
+    assert_eq!(pos_of(bubble_ptr).map(|i| i + 1), pos_of(wk_ptr));
+
+    assert!(host.set_rect(rect, 2.0, true).is_ok());
+    assert!(pos_of(main_ptr) < pos_of(bubble_ptr));
+    assert_eq!(pos_of(bubble_ptr).map(|i| i + 1), pos_of(wk_ptr));
+
+    assert!(host.set_focused(true).unwrap_or(false));
+    assert!(pos_of(bubble_ptr) < pos_of(main_ptr));
+    assert_eq!(pos_of(main_ptr).map(|i| i + 1), pos_of(wk_ptr));
+    assert!(host.is_focused());
+
+    assert!(bubble.set_focused(true).unwrap_or(false));
+    assert!(pos_of(main_ptr) < pos_of(bubble_ptr));
+    assert_eq!(pos_of(bubble_ptr).map(|i| i + 1), pos_of(wk_ptr));
+    assert!(bubble.is_focused());
+
+    GpuSurfaceHost::with_layer_transaction(|| {
+        bubble.detach();
+    });
+    assert!(pos_of(bubble_ptr).is_none());
+    assert!(!bubble.is_focused());
+}
+
+pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 800.0, 600.0);
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+    let webview = KeyWebview::alloc(mtm).set_ivars(KeyWebviewState::default());
+    // SAFETY: `init` on an allocated NSView subclass with its ivars set.
+    let webview: Retained<KeyWebview> = unsafe { msg_send![super(webview), init] };
+    webview.setFrame(content.bounds());
+    content.addSubview(&webview);
+
+    let events: Arc<Mutex<Vec<SurfaceInputEvent>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink_events = Arc::clone(&events);
+    let sink: InputSink = Arc::new(move |ev| {
+        if let Ok(mut guard) = sink_events.lock() {
+            guard.push(ev);
+        }
+    });
+    let host = match GpuSurfaceHost::attach_to_window(
+        &window,
+        Some(&webview),
+        SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 600.0,
+            height: 400.0,
+        },
+        2.0,
+        Some(sink),
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach failed: {err}"),
+    };
+    assert!(host.set_focused(true).unwrap_or(false));
+
+    let take = || match events.lock() {
+        Ok(mut guard) => std::mem::take(&mut *guard),
+        Err(e) => std::mem::take(&mut *e.into_inner()),
+    };
+    let key_down = |code: u16, flags: NSEventModifierFlags, chars: &str, no_mods: &str| {
+        let ev = make_key_event(window.windowNumber(), flags, chars, no_mods, code);
+        host.view.keyDown(&ev);
+        take()
+    };
+    let only_key =
+        |recorded: Vec<SurfaceInputEvent>| match recorded.into_iter().find_map(|ev| match ev {
+            SurfaceInputEvent::KeyDown(key) => Some(key),
+            _ => None,
+        }) {
+            Some(key) => key,
+            None => unreachable!("expected one KeyDown"),
+        };
+
+    for (code, chars) in [
+        (51_u16, "\u{7f}"),
+        (36, "\r"),
+        (53, "\u{1b}"),
+        (48, "\t"),
+        (123, "\u{f702}"),
+    ] {
+        assert_eq!(
+            only_key(key_down(code, NSEventModifierFlags::empty(), chars, chars)).key_code,
+            code
+        );
+    }
+
+    let opt_b = only_key(key_down(11, NSEventModifierFlags::Option, "∫", "b"));
+    assert_eq!(opt_b.committed_text, None);
+    assert_eq!(opt_b.characters_ignoring_modifiers.as_deref(), Some("b"));
+
+    let cmd_backspace = take_with(&events, || {
+        let ev = make_key_event(
+            window.windowNumber(),
+            NSEventModifierFlags::Command,
+            "\u{7f}",
+            "\u{7f}",
+            51,
+        );
+        assert!(host.view.performKeyEquivalent(&ev));
+    });
+    assert!(matches!(
+        cmd_backspace.as_slice(),
+        [SurfaceInputEvent::KeyDown(_)]
+    ));
+
+    let cmd_k = make_key_event(
+        window.windowNumber(),
+        NSEventModifierFlags::Command,
+        "k",
+        "k",
+        40,
+    );
+    assert!(host.view.performKeyEquivalent(&cmd_k));
+    assert_eq!(webview.ivars().chords.get(), 0);
+    assert!(matches!(
+        take().as_slice(),
+        [SurfaceInputEvent::AppChord(key)] if key.key_code == 40 && key.modifiers.command
+    ));
+
+    let ctrl_cmd_j = make_key_event(
+        window.windowNumber(),
+        NSEventModifierFlags::Control | NSEventModifierFlags::Command,
+        "j",
+        "j",
+        38,
+    );
+    assert!(host.view.performKeyEquivalent(&ctrl_cmd_j));
+    assert_eq!(webview.ivars().chords.get(), 0);
+    assert!(matches!(
+        take().as_slice(),
+        [SurfaceInputEvent::AppChord(key)] if key.key_code == 38 && key.modifiers.control && key.modifiers.command
+    ));
+
+    let shift_cmd_bs = make_key_event(
+        window.windowNumber(),
+        NSEventModifierFlags::Shift | NSEventModifierFlags::Command,
+        "\u{7f}",
+        "\u{7f}",
+        51,
+    );
+    assert!(host.view.performKeyEquivalent(&shift_cmd_bs));
+    assert_eq!(webview.ivars().chords.get(), 0);
+    assert!(matches!(
+        take().as_slice(),
+        [SurfaceInputEvent::AppChord(key)] if key.key_code == 51 && key.modifiers.shift && key.modifiers.command
+    ));
+
+    host.set_reserved_chords(vec![ReservedChord {
+        key: "y".to_owned(),
+        shift: true,
+        control: true,
+        option: false,
+        command: false,
+    }]);
+    let ctrl_shift_y = make_key_event(
+        window.windowNumber(),
+        NSEventModifierFlags::Control | NSEventModifierFlags::Shift,
+        "Y",
+        "Y",
+        16,
+    );
+    assert!(host.view.performKeyEquivalent(&ctrl_shift_y));
+    assert_eq!(webview.ivars().chords.get(), 0);
+    assert!(matches!(
+        take().as_slice(),
+        [SurfaceInputEvent::AppChord(key)] if key.key_code == 16 && key.modifiers.control && key.modifiers.shift
+    ));
+}
+
+fn take_with<T>(
+    events: &Arc<Mutex<Vec<SurfaceInputEvent>>>,
+    run: impl FnOnce() -> T,
+) -> Vec<SurfaceInputEvent> {
+    run();
+    match events.lock() {
+        Ok(mut guard) => std::mem::take(&mut *guard),
+        Err(e) => std::mem::take(&mut *e.into_inner()),
+    }
+}
+
+pub(crate) fn gt4_ime_marked_text_cursor_rect_and_focus_handoff() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 800.0, 600.0);
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+    let fake_webview = NSView::new(mtm);
+    fake_webview.setFrame(content.bounds());
+    content.addSubview(&fake_webview);
+
+    let events: Arc<Mutex<Vec<SurfaceInputEvent>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink_events = Arc::clone(&events);
+    let sink: InputSink = Arc::new(move |ev| {
+        if let Ok(mut guard) = sink_events.lock() {
+            guard.push(ev);
+        }
+    });
+
+    let rect = SurfaceRect {
+        x: 100.0,
+        y: 50.0,
+        width: 600.0,
+        height: 400.0,
+    };
+    let host = match GpuSurfaceHost::attach_to_window(
+        &window,
+        Some(&fake_webview),
+        rect,
+        2.0,
+        Some(sink),
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach failed: {err}"),
+    };
+
+    let focused = match host.set_focused(true) {
+        Ok(f) => f,
+        Err(err) => unreachable!("set_focused(true) failed: {err}"),
+    };
+    assert!(focused);
+    assert!(host.is_focused());
+
+    host.set_cursor_rect(CursorRect {
+        x: 16.0,
+        y: 32.0,
+        width: 9.0,
+        height: 18.0,
+    });
+    // SAFETY: calling NSTextInputClient method on main thread with null out-range pointer.
+    let screen_rect = unsafe {
+        host.view
+            .firstRectForCharacterRange_actualRange(NSRange::new(0, 0), std::ptr::null_mut())
+    };
+    assert_eq!(screen_rect.size.width, 9.0);
+    assert_eq!(screen_rect.size.height, 18.0);
+
+    let marked = NSAttributedString::initWithString(
+        NSAttributedString::alloc(),
+        &NSString::from_str("にほん"),
+    );
+    // SAFETY: `marked` is a live NSAttributedString passed to NSTextInputClient on the main thread.
+    unsafe {
+        host.view.setMarkedText_selectedRange_replacementRange(
+            &marked,
+            NSRange::new(3, 0),
+            NSRange::new(NOT_FOUND, 0),
+        );
+    }
+    assert!(host.view.hasMarkedText());
+    assert_eq!(host.view.markedRange(), NSRange::new(0, 3));
+
+    let committed = NSString::from_str("日本");
+    // SAFETY: `committed` is a live NSString passed to NSTextInputClient on the main thread.
+    unsafe {
+        host.view
+            .insertText_replacementRange(&committed, NSRange::new(NOT_FOUND, 0));
+    }
+    assert!(!host.view.hasMarkedText());
+    assert_eq!(host.view.markedRange(), NSRange::new(NOT_FOUND, 0));
+
+    let stale_marked = NSString::from_str("かな");
+    // SAFETY: `stale_marked` is a live NSString on the main thread.
+    unsafe {
+        host.view.setMarkedText_selectedRange_replacementRange(
+            &stale_marked,
+            NSRange::new(2, 0),
+            NSRange::new(NOT_FOUND, 0),
+        );
+    }
+    assert!(host.view.hasMarkedText());
+
+    let cmd_k = make_key_event(
+        window.windowNumber(),
+        NSEventModifierFlags::Command,
+        "k",
+        "k",
+        40,
+    );
+    assert!(
+        host.view.performKeyEquivalent(&cmd_k),
+        "Cmd+K is forwarded as an AppChord to registerKeys"
+    );
+    let cmd_left = make_key_event(
+        window.windowNumber(),
+        NSEventModifierFlags::Command,
+        "",
+        "",
+        MAC_KEYCODE_LEFT_ARROW,
+    );
+    assert!(
+        host.view.performKeyEquivalent(&cmd_left),
+        "Cmd+Left Mac editing key stays in terminal"
+    );
+
+    if let Err(err) = host.set_rect(rect, 2.0, false) {
+        unreachable!("set_rect(visible=false) failed: {err}");
+    }
+    assert!(!host.is_focused());
+    assert!(!host.view.hasMarkedText());
+
+    let recorded = match events.lock() {
+        Ok(g) => g.clone(),
+        Err(e) => e.into_inner().clone(),
+    };
+    assert!(recorded.contains(&SurfaceInputEvent::FocusChanged { focused: true }));
+    assert!(
+        recorded.contains(&SurfaceInputEvent::ImePreedit(ImePreedit {
+            text: "にほん".to_owned(),
+            selected_start: 3,
+            selected_length: 0,
+        }))
+    );
+    assert!(recorded.contains(&SurfaceInputEvent::TextCommit {
+        text: "日本".to_owned(),
+    }));
+    assert!(
+        recorded
+            .iter()
+            .any(|ev| matches!(ev, SurfaceInputEvent::AppChord(_)))
+    );
+    assert!(recorded.iter().any(|ev| matches!(
+        ev,
+        SurfaceInputEvent::KeyDown(k) if k.key_code == MAC_KEYCODE_LEFT_ARROW
+    )));
+    assert!(recorded.contains(&SurfaceInputEvent::FocusChanged { focused: false }));
+}

@@ -216,6 +216,26 @@ pub(crate) mod tests {
                 "u4462_installed_and_tracked_menus_use_one_decoration",
                 crate::menu::tests::u4462_installed_and_tracked_menus_use_one_decoration,
             ),
+            #[cfg(all(feature = "gpu-terminal", target_os = "macos"))]
+            (
+                "gt3_coordinate_flip_and_drawable_size_are_exact",
+                crate::gpu_surface::tests::gt3_coordinate_flip_and_drawable_size_are_exact,
+            ),
+            #[cfg(all(feature = "gpu-terminal", target_os = "macos"))]
+            (
+                "gt3_surface_composites_below_webview_and_above_vibrancy",
+                crate::gpu_surface::tests::gt3_surface_composites_below_webview_and_above_vibrancy,
+            ),
+            #[cfg(all(feature = "gpu-terminal", target_os = "macos"))]
+            (
+                "gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview",
+                crate::gpu_surface::tests::gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview,
+            ),
+            #[cfg(all(feature = "gpu-terminal", target_os = "macos"))]
+            (
+                "gt4_ime_marked_text_cursor_rect_and_focus_handoff",
+                crate::gpu_surface::tests::gt4_ime_marked_text_cursor_rect_and_focus_handoff,
+            ),
         ];
         let args: Vec<_> = std::env::args().collect();
         if args.iter().any(|arg| arg == "--list") {
