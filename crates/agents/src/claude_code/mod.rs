@@ -866,6 +866,7 @@ impl ClaudeCode {
                 });
                 None
             }
+            Observation::ScreenAsked { .. } | Observation::Output => None,
         };
         (status, completion_changed)
     }
