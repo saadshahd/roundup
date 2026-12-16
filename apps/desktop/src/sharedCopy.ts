@@ -11,6 +11,7 @@ const failed = "Failed";
 
 const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", projectRoot: "Project root", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI" } as const;
 
+
 /** The time of day a line names, as 24-hour hours and minutes whatever the locale. */
 export const clockTime = new Intl.DateTimeFormat("en-GB", {
   hour: "2-digit", minute: "2-digit", hourCycle: "h23", numberingSystem: "latn",
@@ -47,6 +48,7 @@ export const copy = {
   workstream: word.workstream,
   githubCi: word.githubCi,
   you: "You",
+  agent: word.agent,
   agents: `${word.agent}s`,
   defaultChoice: "Default",
   engine: "Engine",
