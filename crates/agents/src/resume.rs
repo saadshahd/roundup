@@ -235,9 +235,17 @@ impl Agents {
             None => rail.conversation(crate::rail::agent_id(id)?)?,
         };
         let Some((conversation_id, saved_cwd)) = saved else {
-            return Err(RpcError::conflict(format!(
-                "{id} has no saved conversation"
-            )));
+            let opencode = rail.node(crate::rail::agent_id(id)?)?.engine().as_deref()
+                == Some(crate::opencode::engine().0);
+            return Err(RpcError::conflict(if opencode {
+                format!(
+                    "{id} has no saved conversation: OpenCode keeps no conversation to resume. \
+                     Its row and Worktree remain; start a new Agent with agent.spawn naming the \
+                     same Engine and Model"
+                )
+            } else {
+                format!("{id} has no saved conversation")
+            }));
         };
         let attempt = rail.allocate_attempt(crate::rail::agent_id(id)?)?;
         self.shared.events.observed.notify_waiters();

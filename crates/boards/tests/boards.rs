@@ -742,3 +742,110 @@ async fn sb9_placing_a_library_item_adds_its_elements_once() {
     }
     assert_eq!(rig.read(&placer, "r1").await, board);
 }
+
+#[tokio::test]
+async fn sb5_read_presence_returns_present_actors_with_age_and_expires_after_ttl() {
+    let rig = Rig::new();
+    heart(&rig, &Actor::user(), json!(["s1"]), json!("drawing")).await;
+
+    rig.clock.store(6_000, Ordering::SeqCst);
+    let r1 = rig
+        .ok(&Actor::user(), "board.readPresence", json!({"home": "r1"}))
+        .await;
+    assert_eq!(
+        r1["actors"],
+        json!([{
+            "actor": Actor::user(),
+            "holding": ["s1"],
+            "acting": "drawing",
+            "age_ms": 5_000,
+        }])
+    );
+    let r2 = rig
+        .ok(&Actor::user(), "board.readPresence", json!({"home": "r2"}))
+        .await;
+    assert_eq!(r2["actors"], json!([]));
+
+    rig.clock.store(1_000 + PRESENCE_TTL_MS, Ordering::SeqCst);
+    let expired = rig
+        .ok(&Actor::user(), "board.readPresence", json!({"home": "r1"}))
+        .await;
+    assert_eq!(expired["actors"], json!([]));
+}
+
+#[tokio::test]
+async fn sb5_an_agents_board_edit_counts_as_presence() {
+    let rig = Rig::new();
+    rig.add(&agent("a1"), item("s1", 1.0, 2.0)).await;
+
+    rig.clock.store(4_000, Ordering::SeqCst);
+    let present = rig
+        .ok(&Actor::user(), "board.readPresence", json!({"home": "r1"}))
+        .await;
+    assert_eq!(
+        present["actors"],
+        json!([{
+            "actor": agent("a1"),
+            "holding": [],
+            "age_ms": 3_000,
+        }])
+    );
+
+    let err = rig
+        .fail(
+            &agent("a2"),
+            "board.edit",
+            json!({"home": "r1", "expectedRevision": 1, "ops": [{"op": "add", "item": item("s2", 3.0, 4.0)}]}),
+        )
+        .await;
+    assert_eq!(err.code, code::CONFLICT);
+    let after_conflict = rig
+        .ok(&Actor::user(), "board.readPresence", json!({"home": "r1"}))
+        .await;
+    assert_eq!(after_conflict["actors"].as_array().unwrap().len(), 1);
+
+    heart(&rig, &Actor::user(), json!(["s1"]), json!("drawing")).await;
+    rig.add(&Actor::user(), item("s3", 5.0, 6.0)).await;
+    let with_user = rig
+        .ok(&Actor::user(), "board.readPresence", json!({"home": "r1"}))
+        .await;
+    let user = with_user["actors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|entry| entry["actor"] == json!(Actor::user()))
+        .unwrap();
+    assert_eq!(user["holding"], json!(["s1"]));
+    assert_eq!(user["acting"], json!("drawing"));
+
+    rig.clock.store(1_000 + PRESENCE_TTL_MS, Ordering::SeqCst);
+    let after_ttl = rig
+        .ok(&Actor::user(), "board.readPresence", json!({"home": "r1"}))
+        .await;
+    let actors = after_ttl["actors"].as_array().unwrap();
+    assert!(
+        actors
+            .iter()
+            .all(|entry| entry["actor"] != json!(agent("a1")))
+    );
+}
+
+#[tokio::test]
+async fn sb5_read_presence_is_ephemeral_and_writes_no_store_revision() {
+    let rig = Rig::new();
+    rig.add(&agent("a1"), item("s1", 1.0, 2.0)).await;
+    heart(&rig, &Actor::user(), json!([]), Value::Null).await;
+
+    let rev = rig.boards.revision();
+    let before = rig
+        .ok(&Actor::user(), "board.readPresence", json!({"home": "r1"}))
+        .await;
+    assert_eq!(before["actors"].as_array().unwrap().len(), 2);
+    assert_eq!(rig.boards.revision(), rev);
+
+    let reopened = rig.reopened();
+    let after = reopened
+        .ok(&Actor::user(), "board.readPresence", json!({"home": "r1"}))
+        .await;
+    assert_eq!(after["actors"], json!([]));
+}

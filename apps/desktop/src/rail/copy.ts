@@ -81,7 +81,7 @@ export const copy = {
   railDraftMissingTarget: "Unavailable target",
   deliverables: sharedCopy.deliverables,
   dismissError: "Dismiss error",
-  markDone: "Mark done",
+  markDone: sharedCopy.markDone,
   dismissalUnsaved: (agent: string) => `The dismissal for ${agent} did not save; it returns after reload.`,
   dismissedFailure: sharedCopy.dismissedFailure,
   retryStorage: sharedCopy.retryStorage,

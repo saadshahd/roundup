@@ -305,6 +305,108 @@ impl Shared {
         }
     }
 
+    fn keep_transcript(&self, id: &str, conversation: &str, cwd: &Path) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let (me, id, conversation, cwd) = (
+            self.me.clone(),
+            id.to_owned(),
+            conversation.to_owned(),
+            cwd.to_path_buf(),
+        );
+        runtime.spawn_blocking(move || {
+            let Some(shared) = me.upgrade() else {
+                return;
+            };
+            let mut moved = shared.read_transcript(&id, &conversation, &cwd);
+            let Some(key) = AgentId::parse(&id) else {
+                return;
+            };
+            let watch = {
+                let runs = shared.runs();
+                runs.get(&key)
+                    .and_then(|agent| agent.facts.transcript.as_ref())
+                    .filter(|transcript| transcript.watch.is_none())
+                    .map(|transcript| transcript.read.clone())
+            };
+            if let Some(read) = watch {
+                let (me, watched, conversation_at, cwd_at) = (
+                    shared.me.clone(),
+                    id.clone(),
+                    conversation.clone(),
+                    cwd.clone(),
+                );
+                let handle = shared.rail_view.launcher.watch_transcript(&read, move || {
+                    if let Some(shared) = me.upgrade()
+                        && shared.read_transcript(&watched, &conversation_at, &cwd_at)
+                    {
+                        shared.bus.emit(Actor::daemon(), EventData::RailChanged);
+                    }
+                });
+                if let Some(agent) = shared.runs().get_mut(&key)
+                    && let Some(transcript) = agent.facts.transcript.as_mut()
+                    && transcript.conversation == conversation
+                {
+                    transcript.watch = handle;
+                }
+                moved |= shared.read_transcript(&id, &conversation, &cwd);
+            }
+            if moved {
+                shared.bus.emit(Actor::daemon(), EventData::RailChanged);
+            }
+        });
+    }
+
+    fn read_transcript(&self, id: &str, conversation: &str, cwd: &Path) -> bool {
+        let Some(key) = AgentId::parse(id) else {
+            return false;
+        };
+        let mut work = {
+            let mut runs = self.runs();
+            let agent = runs.entry(key).or_insert_with(|| Agent {
+                slot: Slot::Gone,
+                facts: crate::agent::Facts::default(),
+            });
+            let transcript = agent.facts.transcript.get_or_insert_with(|| {
+                crate::claude_code::overview_cache::Transcript::new(conversation)
+            });
+            if transcript.conversation != conversation {
+                *transcript = crate::claude_code::overview_cache::Transcript::new(conversation);
+            }
+            if transcript.reading {
+                transcript.dirty = true;
+                return false;
+            }
+            transcript.reading = true;
+            transcript.dirty = false;
+            transcript.read.clone()
+        };
+        let mut moved = false;
+        loop {
+            moved |= self.rail_view.launcher.refresh_transcript(
+                &mut work,
+                cwd,
+                conversation,
+                crate::claude_code::overview_cache::LOOKUP_RETRY,
+            );
+            let mut runs = self.runs();
+            let Some(transcript) = runs
+                .get_mut(&key)
+                .and_then(|agent| agent.facts.transcript.as_mut())
+                .filter(|transcript| transcript.conversation == conversation)
+            else {
+                return moved;
+            };
+            transcript.read = work.clone();
+            if std::mem::take(&mut transcript.dirty) {
+                continue;
+            }
+            transcript.reading = false;
+            return moved;
+        }
+    }
+
     pub(super) fn runs(&self) -> RunsGuard<'_> {
         RunsGuard {
             guard: agent_lock(&self.runs).unwrap_or_else(std::sync::PoisonError::into_inner),
@@ -473,16 +575,13 @@ impl Shared {
             && !matches!(slot, Some(Slot::Running(run)) if run.closing())
             && let Some((conversation, cwd)) = rail.conversation(crate::rail::agent_id(id)?)?
         {
-            // RO2: the cache only; a task of its own reads the transcript and announces it.
-            door.overview = self.rail_view.launcher.cached_overview(&conversation);
-            let me = self.me.clone();
-            self.rail_view
-                .launcher
-                .keep_overview(Path::new(&cwd), &conversation, move || {
-                    if let Some(shared) = me.upgrade() {
-                        shared.bus.emit(Actor::daemon(), EventData::RailChanged);
-                    }
-                });
+            let transcript = entry.and_then(|agent| agent.facts.transcript.as_ref());
+            door.overview = transcript
+                .filter(|transcript| transcript.conversation == conversation)
+                .and_then(|transcript| transcript.read.overview().cloned());
+            if transcript.is_none_or(|transcript| transcript.wants_task(&conversation)) {
+                self.keep_transcript(id, &conversation, Path::new(&cwd));
+            }
         }
         // R3696c: a Workstream holds a channel, inbox, tool call or stray only while a
         // Door runs under its id.
@@ -878,32 +977,10 @@ impl Agents {
     }
 }
 
-/// O7: an explicit order, also parked to the ask cap.
-pub(super) fn valid_explicit_order(order: &Order) -> Result<(), RpcError> {
-    order
-        .validate_explicit()
-        .map_err(|message| RpcError::new(code::INVALID_PARAMS, message))
-}
-
-/// O1: an order of the right shape, or `INVALID_PARAMS`.
-pub(super) fn valid_order(order: &Order) -> Result<(), RpcError> {
-    order
-        .validate()
-        .map_err(|message| RpcError::new(code::INVALID_PARAMS, message))
-}
-
 #[cfg(test)]
 mod tests;
 
-/// U5531c: only native attention or error keeps a child shown; settled turns, questions and orders never do.
-pub(super) fn visibility_reason(node: &RailNode) -> Option<&'static str> {
-    visibility_protection(node.status().map(|s| s.kind))
-}
-
-pub(super) fn visibility_protection(kind: Option<Kind>) -> Option<&'static str> {
-    match kind {
-        Some(Kind::NeedsYou) => Some("native attention is active"),
-        Some(Kind::Error) => Some("error is active"),
-        _ => None,
-    }
-}
+mod order_checks;
+pub(crate) use order_checks::{
+    valid_explicit_order, valid_order, visibility_protection, visibility_reason,
+};

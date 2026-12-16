@@ -366,6 +366,22 @@ impl Agents {
             .guard_terminal_read(actor, terminal, owner, pane_readable)
     }
 
+    pub fn guard_terminal_close(&self, terminal: &str) -> Result<(), RpcError> {
+        let owner = self.shared.rail().tree()?.into_iter().find(|node| {
+            node.kind() == NodeKind::Agent && node.terminal_id().as_deref() == Some(terminal)
+        });
+        match owner {
+            Some(node) => Err(RpcError::new(
+                code::INVALID_PARAMS,
+                format!(
+                    "terminal {terminal} belongs to Agent {id}; stop it with `rup agent stop {id}`",
+                    id = node.id
+                ),
+            )),
+            None => Ok(()),
+        }
+    }
+
     /// B53: whether `actor` may ask the App to show Terminal `terminal`.
     pub fn guard_terminal_show(
         &self,

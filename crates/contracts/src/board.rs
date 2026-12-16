@@ -123,6 +123,32 @@ pub struct PresenceParams {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
+    description = "One Actor present on a Workstream's Board: its `actor`, any shapes its live gesture holds (`holding`), what it is doing (`acting`) and `age_ms`, the milliseconds since its last presence or Board edit."
+)]
+pub struct PresentActor {
+    pub actor: Actor,
+    #[serde(default)]
+    pub holding: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = Option<String>)]
+    pub acting: Option<String>,
+    #[schemars(
+        description = "Milliseconds since this Actor's last presence or Board edit; entries at or above 30 000 ms are absent."
+    )]
+    #[specta(type = specta_typescript::Number)]
+    pub age_ms: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "The Actors present on a Workstream's Board within the last 30 seconds. Presence is ephemeral and never stored."
+)]
+pub struct Presence {
+    pub actors: Vec<PresentActor>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
     description = "List the Board library. The library is the user's, the same on every Board; `home` changes nothing."
 )]
 pub struct LibraryParams {

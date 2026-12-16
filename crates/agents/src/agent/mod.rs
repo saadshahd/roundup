@@ -40,6 +40,7 @@ pub(crate) struct Facts {
     pub(crate) starts: crate::worktree::Starts,
     /// OSW1, SCW2: the listing and `last_write` when the running shell call started.
     pub(crate) before: Option<(crate::worktree::Before, u64)>,
+    pub(crate) transcript: Option<crate::claude_code::overview_cache::Transcript>,
 }
 
 struct Edit {

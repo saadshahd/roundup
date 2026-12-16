@@ -136,6 +136,10 @@ pub(crate) fn open_to_unjoined(method: &str) -> bool {
     matches!(method, "share.knock" | "share.prove")
 }
 
+pub(crate) fn closes_terminal(method: &str) -> bool {
+    method == "terminal.close"
+}
+
 /// The row of `method`, or `None` for a name the Daemon does not serve.
 pub(crate) fn policy(method: &str) -> Option<&'static Policy> {
     TABLE
@@ -217,6 +221,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("board.presence", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("board.read", Policy { gate: Gate::Workstream, serial: Serial::Yes, ..PLAIN }),
     ("board.readLibrary", Policy { gate: Gate::UserOnly, ..PLAIN }),
+    ("board.readPresence", Policy { gate: Gate::Workstream, ..PLAIN }),
     ("board.saveLibrary", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("config.read", Policy { actor: Actor::Caller, ..PLAIN }),
     ("daemon.busy", PLAIN),

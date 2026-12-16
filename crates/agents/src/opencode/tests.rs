@@ -1,6 +1,8 @@
 use super::*;
+use crate::claude_code::Permission;
 use crate::opencode::launch::{Request, launch_with};
 use crate::{AgentAdapter, Folded, Observation, Role, brief};
+use contracts::agent::PermissionMode;
 use contracts::{Kind, Status};
 use rpc::code;
 use std::ffi::OsString;
@@ -215,7 +217,8 @@ impl Fixture {
             mcp: true,
             role: Role::Agent,
             rup: &self.rup,
-            resume: false,
+            resume: None,
+            permission: Permission::Inherit,
             machine: None,
         }
     }
@@ -317,27 +320,88 @@ fn oa8_a_two_x_binary_gets_standalone_and_a_one_x_binary_does_not() {
 }
 
 #[test]
-fn oa2_a_saved_conversation_resume_is_refused_loudly() {
+fn oa2_a_machine_start_is_refused_loudly() {
     let fx = fixture();
-    for request in [
-        Request {
-            resume: true,
+    let request = Request {
+        machine: Some("box"),
+        ..fx.request()
+    };
+    let err = launch_with(fx.var(), &request).unwrap_err();
+    assert_eq!(err.code, code::CONFLICT);
+    assert!(err.message.contains("box"), "{}", err.message);
+    assert!(!fx.data.join("agents").exists());
+}
+
+#[test]
+fn oa10_launch_passes_session_flag_and_refuses_bad_ids() {
+    let fx = fixture();
+    for bad in ["", "not_ses", "--evil", "ses_bad space"] {
+        let request = Request {
+            resume: Some(bad),
             ..fx.request()
-        },
-        Request {
-            machine: Some("box"),
-            ..fx.request()
-        },
-    ] {
+        };
         let err = launch_with(fx.var(), &request).unwrap_err();
-        assert_eq!(err.code, code::CONFLICT);
-        assert!(
-            err.message.contains("no saved-conversation resume") || err.message.contains("box"),
-            "{}",
-            err.message
-        );
-        assert!(!fx.data.join("agents").exists());
+        assert_eq!(err.code, code::INVALID_PARAMS, "{bad:?}");
+        assert!(!fx.data.join("agents").exists(), "{bad:?}");
     }
+    let request = Request {
+        resume: Some("ses_abc123"),
+        ..fx.request()
+    };
+    let (argv, _) = launch_with(fx.var(), &request).unwrap();
+    assert_eq!(argv[2..], ["--standalone", "--session", "ses_abc123"]);
+    let plugin = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(plugin.contains("sessionID: event?.sessionID"));
+}
+
+#[test]
+fn oa11_each_permission_mode_sets_its_opencode_config_and_flags() {
+    let fx = fixture();
+    let run = |permission: Permission| {
+        let request = Request {
+            permission,
+            ..fx.request()
+        };
+        let (argv, env) = launch_with(fx.var(), &request).unwrap();
+        let config: serde_json::Value =
+            serde_json::from_str(&env["OPENCODE_CONFIG_CONTENT"]).unwrap();
+        (argv[2..].to_vec(), config)
+    };
+    let (argv, config) = run(Permission::Bypass);
+    assert_eq!(argv, ["--standalone"]);
+    assert_eq!(config["permission"], "allow");
+    assert!(config.get("default_agent").is_none());
+
+    let (argv, config) = run(Permission::Selected(PermissionMode::Auto));
+    assert_eq!(argv, ["--standalone", "--auto"]);
+    assert!(config.get("permission").is_none());
+
+    let (argv, config) = run(Permission::Selected(PermissionMode::AcceptEdits));
+    assert_eq!(argv, ["--standalone"]);
+    assert_eq!(config["permission"], serde_json::json!({"edit": "allow"}));
+
+    let (argv, config) = run(Permission::Selected(PermissionMode::Plan));
+    assert_eq!(argv, ["--standalone"]);
+    assert_eq!(config["default_agent"], "plan");
+    assert!(config.get("permission").is_none());
+
+    for unchanged in [
+        Permission::Selected(PermissionMode::Default),
+        Permission::Inherit,
+    ] {
+        let (argv, config) = run(unchanged);
+        assert_eq!(argv, ["--standalone"]);
+        assert!(config.get("permission").is_none());
+        assert!(config.get("default_agent").is_none());
+    }
+
+    std::fs::write(&fx.bin, "#!/bin/sh\necho opencode v1.16.2\n").unwrap();
+    let (argv, config) = run(Permission::Selected(PermissionMode::Auto));
+    assert!(argv.is_empty(), "{argv:?}");
+    assert!(config.get("permission").is_none());
+    let (argv, config) = run(Permission::Bypass);
+    assert!(argv.is_empty(), "{argv:?}");
+    assert_eq!(config["permission"], "allow");
 }
 
 #[test]
@@ -442,6 +506,124 @@ fn oa7_a_start_unpacks_moos_plugin_from_the_bundle_and_discard_removes_it() {
     launch_with(fx.var(), &fx.request()).unwrap();
     discard(&fx.data, "7").unwrap();
     assert!(!moo.exists());
+}
+
+#[test]
+fn oa7_user_installed_or_disabled_moo_omits_the_bundled_copy() {
+    let fx = fixture();
+    let dir_only = serde_json::json!([fx.data.join("agents/7.opencode").to_string_lossy()]);
+    let with_moo = serde_json::json!([
+        fx.data.join("agents/7.opencode").to_string_lossy(),
+        fx.data.join("agents/7.opencode/moo").to_string_lossy()
+    ]);
+    let moo_dir = fx.data.join("agents/7.opencode/moo");
+    let run = |extra: Vec<(&'static str, PathBuf)>, cwd: &Path| {
+        let bin = fx.bin.clone();
+        let var = move |name: &str| match name {
+            "ROUNDUP_OPENCODE_BIN" => Some(bin.clone().into()),
+            "PATH" => Some("/usr/bin".into()),
+            _ => extra
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, path)| path.clone().into()),
+        };
+        let req = Request {
+            cwd,
+            ..fx.request()
+        };
+        let (_, env) = launch_with(var, &req).unwrap();
+        let config: serde_json::Value =
+            serde_json::from_str(&env["OPENCODE_CONFIG_CONTENT"]).unwrap();
+        config["plugin"].clone()
+    };
+
+    let unrelated_xdg = fx.data.join("xdg-unrelated");
+    std::fs::create_dir_all(unrelated_xdg.join("opencode")).unwrap();
+    std::fs::write(
+        unrelated_xdg.join("opencode/opencode.json"),
+        r#"{"plugins":["opencode-acme-plugin","github:acme/moose#main","-opencode.provider.*"]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        run(vec![("XDG_CONFIG_HOME", unrelated_xdg)], &fx.cwd),
+        with_moo
+    );
+    assert!(moo_dir.is_dir());
+
+    let github_xdg = fx.data.join("xdg-github");
+    std::fs::create_dir_all(github_xdg.join("opencode")).unwrap();
+    std::fs::write(
+        github_xdg.join("opencode/opencode.json"),
+        r#"{"plugins":["github:saadshahd/moo.md#main"]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        run(vec![("XDG_CONFIG_HOME", github_xdg)], &fx.cwd),
+        dir_only
+    );
+    assert!(!moo_dir.exists());
+
+    let jsonc_home = fx.data.join("home-jsonc");
+    std::fs::create_dir_all(jsonc_home.join(".config/opencode")).unwrap();
+    std::fs::write(
+        jsonc_home.join(".config/opencode/opencode.jsonc"),
+        "{\n  // user moo\n  \"plugins\": [\n    { \"package\": \"github:saadshahd/moo.md#main\" },\n  ],\n}\n",
+    )
+    .unwrap();
+    assert_eq!(run(vec![("HOME", jsonc_home)], &fx.cwd), dir_only);
+
+    let disabled_xdg = fx.data.join("xdg-disabled");
+    std::fs::create_dir_all(disabled_xdg.join("opencode")).unwrap();
+    std::fs::write(
+        disabled_xdg.join("opencode/opencode.json"),
+        r#"{"plugins":["*", "-moo"]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        run(vec![("XDG_CONFIG_HOME", disabled_xdg)], &fx.cwd),
+        dir_only
+    );
+
+    let explicit_cfg = fx.data.join("explicit.json");
+    std::fs::write(
+        &explicit_cfg,
+        r#"{"plugin":[["github:saadshahd/moo.md",{}]]}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        run(vec![("OPENCODE_CONFIG", explicit_cfg)], &fx.cwd),
+        dir_only
+    );
+
+    let proj = fx.data.join("proj");
+    let local_moo = proj.join("local-moo");
+    let local_other = proj.join("local-other");
+    std::fs::create_dir_all(proj.join(".opencode")).unwrap();
+    std::fs::create_dir_all(&local_moo).unwrap();
+    std::fs::create_dir_all(&local_other).unwrap();
+    std::fs::write(local_moo.join("package.json"), r#"{"name":"moo.md"}"#).unwrap();
+    std::fs::write(local_other.join("package.json"), r#"{"name":"other"}"#).unwrap();
+    std::fs::write(
+        proj.join(".opencode/opencode.json"),
+        r#"{"plugins":["../local-other"]}"#,
+    )
+    .unwrap();
+    assert_eq!(run(vec![], &proj), with_moo);
+    std::fs::write(
+        proj.join(".opencode/opencode.json"),
+        r#"{"plugins":["../local-moo"]}"#,
+    )
+    .unwrap();
+    assert_eq!(run(vec![], &proj), dir_only);
+
+    let discovered = fx.data.join("discovered");
+    std::fs::create_dir_all(discovered.join(".opencode/plugins")).unwrap();
+    std::fs::write(
+        discovered.join(".opencode/plugins/custom.ts"),
+        r#"export default { id: "moo", setup() {} };"#,
+    )
+    .unwrap();
+    assert_eq!(run(vec![], &discovered), dir_only);
 }
 
 #[test]
@@ -637,4 +819,90 @@ fn scw1_the_tool_hooks_name_the_files_a_call_wrote_and_the_ends_of_a_shell_call(
     let mut failed = recorded[1].clone();
     failed["status"] = serde_json::json!("error");
     assert_eq!(writes(&failed), Writes::default());
+}
+
+#[test]
+fn oa10_hook_reads_and_cuts_valid_session_ids_and_rejects_malformed_ones() {
+    let chat = recorded(CHAT_MESSAGE);
+    let cut_chat = crate::hooks::cut_payload(&chat);
+    assert_eq!(
+        crate::hooks::see(&cut_chat).conversation,
+        Some("ses_00000000000000000000000001")
+    );
+    let created = recorded(SESSION_CREATED);
+    let cut_created = crate::hooks::cut_payload(&created);
+    assert_eq!(
+        crate::hooks::see(&cut_created).conversation,
+        Some("ses_00000000000000000000000001")
+    );
+    let ack = launch_ack("ses_abc123XYZ");
+    let seen = crate::hooks::see(&ack);
+    assert_eq!(seen.conversation, Some("ses_abc123XYZ"));
+    assert!(seen.session_start);
+    assert!(matches!(seen.source, Some(crate::Source::Resume)));
+    assert!(crate::registration::is_resume_ack(
+        &ack,
+        "ses_abc123XYZ",
+        false
+    ));
+    assert!(!crate::registration::is_resume_ack(
+        &ack,
+        "ses_other",
+        false
+    ));
+
+    for bad in [
+        "",
+        "ses_",
+        "not_a_session",
+        "--flag",
+        "ses_bad space",
+        "ses_bad/slash",
+        &format!("ses_{}", "a".repeat(61)),
+    ] {
+        let mut payload = chat.clone();
+        payload["input"]["sessionID"] = serde_json::json!(bad);
+        payload["output"]["message"]["sessionID"] = serde_json::json!(bad);
+        assert_eq!(see(&payload).unwrap().conversation, None, "{bad:?}");
+    }
+}
+
+#[test]
+fn oa2_the_model_is_pinned_at_each_prompt_admission() {
+    let fx = fixture();
+    let flash = Request {
+        model: Some("opencode-go/glm-5.3-flash"),
+        ..fx.request()
+    };
+    launch_with(fx.var(), &flash).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(source.contains("ctx.session.switchModel"));
+    assert!(source.contains("const pin = { providerID: \"opencode-go\", id: \"glm-5.3-flash\" };"));
+
+    let nested = Request {
+        model: Some("openrouter/z-ai/glm-5.3-flash"),
+        ..fx.request()
+    };
+    launch_with(fx.var(), &nested).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(
+        source.contains("const pin = { providerID: \"openrouter\", id: \"z-ai/glm-5.3-flash\" };")
+    );
+
+    let none = Request {
+        model: None,
+        ..fx.request()
+    };
+    launch_with(fx.var(), &none).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(source.contains("const pin = null;"));
+
+    let resumed = Request {
+        model: Some("opencode-go/glm-5.3-flash"),
+        resume: Some("ses_abc123"),
+        ..fx.request()
+    };
+    launch_with(fx.var(), &resumed).unwrap();
+    let source = std::fs::read_to_string(fx.data.join("agents/7.opencode/index.js")).unwrap();
+    assert!(source.contains("const pin = null;"));
 }

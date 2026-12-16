@@ -1,14 +1,39 @@
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createRoot } from "solid-js";
 import type { ILink, Terminal } from "@xterm/xterm";
+import { trackHyperlinks } from "./hyperlinks";
+import type { Core } from "./hyperlinks";
 import { createLinkProvider } from "./linkProvider";
 import type { Printed } from "./links";
 
 /** Leave enough time to cancel the first click when the user selects a word. */
 export const LINK_CLICK_MS = 500;
 
+const lineEnd = (terminal: Terminal, y: number) => {
+  const line = terminal.buffer.active.getLine(y - 1);
+
+  if (!line) return terminal.cols;
+
+  let end = terminal.cols;
+
+  while (end > 0) {
+    const cell = line.getCell(end - 1);
+    const chars = cell?.getChars() ?? "";
+
+    if (cell && (cell.getWidth() === 0 || (chars !== "" && chars !== " "))) break;
+    end--;
+  }
+
+  return end;
+};
+
 /** U365: own link gestures before mouse reports, retaining xterm's native selection elsewhere. */
-export const attachLinkGestures = (terminal: Terminal, host: HTMLElement, open: (printed: Printed) => void) => {
+export const attachLinkGestures = (plain: Terminal, host: HTMLElement, open: (printed: Printed) => void) => {
+  // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`; it registers its own OSC 8 link provider while constructing, which this module replaces.
+  const terminal = plain as Terminal & { _core: Core };
+
+  terminal._core._linkProviderService.linkProviders.length = 0;
+
   const provider = createLinkProvider(terminal, open);
   let pointer: { clientX: number; clientY: number } | null = null;
   let pressed: { x: number; y: number; cell: number; row: number; link: ILink; reporting: boolean; dragged: boolean } | null = null;
@@ -30,8 +55,13 @@ export const attachLinkGestures = (terminal: Terminal, host: HTMLElement, open: 
     return { x, row: row + terminal.buffer.active.viewportY };
   };
 
+  const hyperlinks = trackHyperlinks(terminal, open);
+
   const linkAt = (cell: { x: number; row: number } | null): ILink | undefined => {
     if (!cell) return undefined;
+    const hyperlink = hyperlinks.at(cell);
+
+    if (hyperlink !== undefined) return hyperlink ?? undefined;
     let found: ILink | undefined;
     provider.provideLinks(cell.row + 1, links => {
       found = links?.find(link => {
@@ -71,7 +101,7 @@ export const attachLinkGestures = (terminal: Terminal, host: HTMLElement, open: 
 
       if (row < 0 || row >= terminal.rows) continue;
       const x = y === link.range.start.y ? link.range.start.x - 1 : 0;
-      const end = y === link.range.end.y ? link.range.end.x : terminal.cols;
+      const end = y === link.range.end.y ? link.range.end.x : lineEnd(terminal, y);
       const mark = host.ownerDocument.createElement("div");
       mark.className = "target-underline";
       mark.setAttribute("aria-hidden", "true");
@@ -151,21 +181,16 @@ export const attachLinkGestures = (terminal: Terminal, host: HTMLElement, open: 
     const link = linkAt(cellAt(event));
 
     if (!link || link.text !== gesture.link.text) return;
+
+    if (/roundup:\/\//i.test(link.text)) return link.activate(event, link.text);
+
     pending = () => link.activate(event, link.text);
     timer = setTimeout(finish, LINK_CLICK_MS);
   };
 
   const leave = () => { pointer = null; refresh(); };
 
-  // AL3: an OSC 8 link shows its own text; xterm's linkHandler gives the address, activated by the same single-click rules.
-  terminal.options.linkHandler = {
-    allowNonHttpProtocols: true,
-    activate: (event, uri) => {
-      if (event.button !== 0 || event.detail !== 1 || event.ctrlKey || event.altKey || terminal.hasSelection()) return;
-      pending = () => open({ kind: "url", url: uri });
-      timer = setTimeout(finish, LINK_CLICK_MS);
-    },
-  };
+  const lose = () => { pointer = null; pressed = null; cancel(); refresh(); };
 
   // One root owns this attach's listeners.
   const stopListeners = createRoot(dispose => {
@@ -175,6 +200,10 @@ export const attachLinkGestures = (terminal: Terminal, host: HTMLElement, open: 
     const document = host.ownerDocument;
     makeEventListener(document, "mouseup", up, true);
     makeEventListener(document, "mousedown", nextPress, true);
+    makeEventListener(document, "visibilitychange", lose);
+    const view = document.defaultView;
+
+    if (view) makeEventListener(view, "blur", lose);
 
     return dispose;
   });
@@ -184,7 +213,6 @@ export const attachLinkGestures = (terminal: Terminal, host: HTMLElement, open: 
 
   return () => {
     cancel();
-    terminal.options.linkHandler = null;
     rendered.dispose();
 
     for (const mark of marks) mark.remove();
