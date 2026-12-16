@@ -46,7 +46,7 @@ fn word(value: &impl serde::Serialize) -> Result<String, StoreError> {
 /// Mode's `mode_prompt`: Project migrations only add (MG1), so the column keeps its first name.
 pub(super) const COLUMNS: &str = "SELECT id, kind, name, parent, ord, attempt, terminal_id,
                 worktree_path, worktree_branch, worktree_base, work, model, effort, engine,
-                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, card_asks FROM nodes";
+                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, card_asks, snoozed_until FROM nodes";
 
 /// One stored node, before live Agent facts are applied.
 pub(super) struct NodeRow {
@@ -72,6 +72,7 @@ pub(super) struct NodeRow {
     machine: Option<String>,
     ci: Option<CiLink>,
     card_asks: Option<Vec<contracts::agent::CardAsk>>,
+    snoozed_until: Option<i64>,
 }
 
 impl NodeRow {
@@ -131,6 +132,7 @@ impl NodeRow {
                 .get_ref(25)?
                 .as_str_or_null()?
                 .and_then(|json| serde_json::from_str(json).ok()),
+            snoozed_until: row.get(26)?,
         })
     }
 
@@ -188,6 +190,7 @@ impl NodeRow {
                 can_save_as_mode: false,
                 can_continue_here: false,
                 card_asks: self.card_asks,
+                snoozed_until: self.snoozed_until,
                 pr_need: None,
                 pr_number: None,
                 door: door(self.work),

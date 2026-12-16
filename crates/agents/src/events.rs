@@ -673,7 +673,16 @@ impl Shared {
                     rail.set_finished(id, finished)?;
                 }
             }
-            Effect::Publish(status) => self.publish_status(run, agent_facts, id, actor, status)?,
+            Effect::Publish(status) => {
+                if status.kind != contracts::Kind::NeedsYou
+                    && let Some(rail) = rail
+                    && let Some(agent) = crate::id::AgentId::parse(id)
+                    && rail.set_snoozed_until(agent, None)?
+                {
+                    self.bus.emit(Actor::daemon(), EventData::RailChanged);
+                }
+                self.publish_status(run, agent_facts, id, actor, status)?
+            }
             Effect::Name(name) => {
                 if let Some(rail) = rail {
                     self.name_from_prompt(rail, run, id, actor, name)?;

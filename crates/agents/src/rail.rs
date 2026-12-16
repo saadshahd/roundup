@@ -13,6 +13,7 @@ mod removal;
 mod report_hint;
 mod row;
 mod settings;
+mod snooze;
 mod view;
 use crate::id::AgentId;
 use error::StoreError;
@@ -48,6 +49,8 @@ pub struct Rail {
     reads: std::collections::BTreeMap<u32, bool>,
     /// A8666b: woken when a row's Card ask list changes, for the Daemon's one timer to read at once.
     card_changed: std::sync::Arc<tokio::sync::Notify>,
+    snooze_changed: std::sync::Arc<tokio::sync::Notify>,
+    snoozing: bool,
     pr_needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
 }
 
@@ -82,6 +85,8 @@ impl Rail {
             undelivered_rev: Arc::new(AtomicU64::new(0)),
             reads: Default::default(),
             card_changed: Default::default(),
+            snooze_changed: Default::default(),
+            snoozing: false,
             pr_needs: Default::default(),
         })
     }
@@ -846,27 +851,6 @@ impl Rail {
             return Err(StoreError::not_found(GONE_AGENT));
         }
         Ok(())
-    }
-
-    /// A5213: the permission mode the saved conversation's Attempt last ran in, beside A21's data.
-    pub fn save_conversation_yolo(&mut self, id: AgentId, yolo: bool) -> Result<(), StoreError> {
-        self.db.execute(
-            "UPDATE nodes SET conversation_yolo = ? WHERE id = ?",
-            params![yolo, id.get()],
-        )?;
-        Ok(())
-    }
-
-    /// A5213: whether the saved conversation last ran in YOLO.
-    pub fn conversation_yolo(&self, id: AgentId) -> Result<bool, StoreError> {
-        self.db
-            .query_row(
-                "SELECT conversation_yolo FROM nodes WHERE id = ?",
-                [id.get()],
-                |row| row.get(0),
-            )
-            .optional()?
-            .ok_or_else(|| StoreError::not_found(GONE_AGENT))
     }
 
     /// The saved conversation id and cwd (A21), if any.

@@ -2,6 +2,27 @@
 use super::*;
 
 impl Rail {
+    /// A5213: the permission mode the saved conversation's Attempt last ran in, beside A21's data.
+    pub fn save_conversation_yolo(&mut self, id: AgentId, yolo: bool) -> Result<(), StoreError> {
+        self.db.execute(
+            "UPDATE nodes SET conversation_yolo = ? WHERE id = ?",
+            params![yolo, id.get()],
+        )?;
+        Ok(())
+    }
+
+    /// A5213: whether the saved conversation last ran in YOLO.
+    pub fn conversation_yolo(&self, id: AgentId) -> Result<bool, StoreError> {
+        self.db
+            .query_row(
+                "SELECT conversation_yolo FROM nodes WHERE id = ?",
+                [id.get()],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| StoreError::not_found(GONE_AGENT))
+    }
+
     /// The Project's `worktrees` setting; `{on: false, check: null}` for a Project that never
     /// had it set (G1).
     pub fn get_worktrees(&self) -> Result<Worktrees, StoreError> {
