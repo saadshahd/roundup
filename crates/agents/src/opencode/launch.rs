@@ -300,14 +300,13 @@ fn plugin_script(
     let resolve = if pin == "null" {
         String::new()
     } else {
-        format!(
-            "\x20   let resolved = false;\n\
-             \x20   ctx.session.hook(\"experimental.model.resolve\", (event) => {{\n\
+        "\x20   let resolved = false;\n\
+             \x20   ctx.session.hook(\"experimental.model.resolve\", (event) => {\n\
              \x20     if (resolved) return;\n\
              \x20     resolved = true;\n\
              \x20     event.model = pin;\n\
-             \x20   }});\n"
-        )
+             \x20   });\n"
+            .to_owned()
     };
     Ok(format!(
         "import {{ spawnSync }} from \"node:child_process\";\n\
