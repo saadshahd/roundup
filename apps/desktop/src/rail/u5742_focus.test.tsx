@@ -110,15 +110,6 @@ it.each(["pointer", "enter"])("u5742c_switcher_choice_focuses_terminal_%s", asyn
   await provesChoice(m, "ann");
 });
 
-it.each(["direct", "leader"])("u5742c_attention_choice_focuses_terminal_%s", async choice => {
-  const m = await mount();
-  document.querySelector<HTMLElement>(".rail-row")!.focus();
-
-  if (choice === "leader") { key("k", { metaKey: true }); key("j"); }
-  else key("j", { metaKey: true, ctrlKey: true });
-  await provesChoice(m, "dee");
-});
-
 it("u5742c_overview_choice_focuses_terminal", async () => {
   const m = await mount();
 
@@ -204,12 +195,11 @@ it("u5742a_choice_closes_drawer_and_focuses_terminal", async () => {
   await provesChoice(m, "dee");
 });
 
-it.each(["click", "enter", "attention", "switcher", "native-alert"])("u5742d_choice_readiness_respects_newer_focus_%s", async path => {
+it.each(["click", "enter", "switcher", "native-alert"])("u5742d_choice_readiness_respects_newer_focus_%s", async path => {
   const m = await mount(undefined, true);
 
   if (path === "click") fireEvent.click(row("dee"));
   else if (path === "enter") { row("dee").focus(); key("Enter"); }
-  else if (path === "attention") key("j", { ctrlKey: true, metaKey: true });
   else if (path === "native-alert") m.root.clickStateAlert("dee");
   else {
     key("p", { metaKey: true, shiftKey: true });
