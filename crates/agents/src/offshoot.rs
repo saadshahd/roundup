@@ -52,6 +52,7 @@ impl Agents {
                 engine: engine.as_deref(),
                 model: model.as_deref(),
                 effort: effort.as_deref(),
+                route_reason: None,
                 mode_prompt: None,
                 pin: None,
                 machine: machine.as_deref(),

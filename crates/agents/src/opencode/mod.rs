@@ -10,7 +10,7 @@ mod user_moo;
 
 pub(crate) use hook::{cut, launch_ack, owns, see, writes};
 pub(crate) use launch::{Request, discard, launch};
-pub(crate) use models::{engine, models, why_short};
+pub(crate) use models::{engine, models, quota_headroom, why_short};
 
 pub(crate) use crate::program_fold::starting;
 

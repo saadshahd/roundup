@@ -451,6 +451,7 @@ impl Agents {
             engine: Some(request.pair.engine.as_str()),
             model: request.pair.model.as_deref(),
             effort: request.pair.effort.as_deref(),
+            route_reason: request.pair.route_reason.as_deref(),
             mode_prompt: request.mode_prompt.as_deref(),
             pin: request.pin.as_ref(),
             machine: request.machine.as_deref(),
