@@ -738,14 +738,17 @@ export const createXtermEmulators = (
     });
 
     let rendererTimer: ReturnType<typeof setTimeout> | null = null;
+
     const cancelRenderer = () => {
       if (rendererTimer !== null) {
         clearTimeout(rendererTimer);
         rendererTimer = null;
       }
     };
+
     const loadRenderer = () => {
       cancelRenderer();
+
       if (renderer.kind === "arabic" || disposed) return;
 
       if (renderer.kind === "parked") renderer = { kind: "dom" };
@@ -757,6 +760,7 @@ export const createXtermEmulators = (
 
       probe?.renderer(!webglDenied, id);
     };
+
     const scheduleRenderer = () => {
       cancelRenderer();
       rendererTimer = setTimeout(() => {
@@ -896,6 +900,7 @@ export const createXtermEmulators = (
       },
       park: () => {
         cancelRenderer();
+
         if (opened) renderer = leaveWebgl(terminal, renderer, "parked");
       },
       reset: () => terminal.write("\x1bc"),
