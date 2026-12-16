@@ -37,3 +37,10 @@ export type RowActions = {
   | { kind: "group" }
   | { kind: "agent"; restart?: { pending: boolean; run: () => void; menu: (click: MouseEvent) => void }; stop?: () => void; /** HU15: the Agent runs on GitHub CI, so its Stop cancels that run. */ ci?: boolean; play?: () => void }
 );
+
+export const keptMarks = (rows: readonly { id: string; parent: string | null }[], marked: (id: string) => boolean) => {
+  const parents = new Map(rows.map(row => [row.id, row.parent]));
+  const columns = new Set(rows.flatMap(row => (marked(row.id) ? [row.parent] : [])));
+
+  return (id: string) => columns.has(parents.get(id) ?? null);
+};

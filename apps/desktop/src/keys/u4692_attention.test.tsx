@@ -8,24 +8,24 @@ import { createFakeApp } from "../testing/fakeApp";
 import { storageIdle } from "../state/storage";
 import { agent, door, info, workstream } from "../testing/nodes";
 import { padHandlers, todoHandlers } from "../testing/stores";
-import { openPadsSearch } from "../testing/padsSearch";
 import { editShown } from "../pads/padsFixture";
 import { todo } from "../todos/testHarness";
 import { fakeEmulators } from "../terminal/paneHarness";
 import { showPadsSearch, showShelfTab } from "../testing/shelfTabs";
 import { appSettings } from "../settings/preferences";
-import { endLeader } from "./registry";
+import { endLeader } from "../keys/registry";
 import { openAsk } from "../ask/askFixture";
 
 // A save queued as the test ends lands after a clear that does not wait for it, and the next test starts with it.
 afterEach(async () => { cleanup(); endLeader(); await storageIdle(); localStorage.clear(); sessionStorage.clear(); });
 
-const press = (options: KeyboardEventInit = {}) => {
-  const event = new KeyboardEvent("keydown", { key: "j", code: "KeyJ", ctrlKey: true, metaKey: true, bubbles: true, cancelable: true, ...options });
-  document.activeElement!.dispatchEvent(event);
+const press = (options: { repeat?: boolean } = {}) => {
+  const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+  screen.getByRole("button", { name: /^◉ Next:/ }).dispatchEvent(click);
   flush();
+  void options;
 
-  return event;
+  return click;
 };
 
 const key = (code: string, options: KeyboardEventInit = {}) => {
@@ -56,7 +56,16 @@ const open = async (first = false, nodes = [
   Object.assign(daemon.handlers, todoHandlers({ todos: [todo(1, { title: "Work", home: "home" })] }, () => {}));
   Object.assign(daemon.handlers, padHandlers({ pads: [{ incarnation: "notes-1", name: "notes", text: draft, updated_at: 0, revision: 1, home: "home", creator: { kind: "user" as const, id: "you", parent: null }, visibility: "shown" as const }], history: [] }, () => {}));
 
-  if (other) app.of("/other").handlers["rail.tree"] = () => [agent("other-need", "needs-you", "Answer")];
+  if (other) {
+    const otherDaemon = app.of("/other");
+    const otherNodes = [agent("other-need", "needs-you", "Answer")];
+    otherDaemon.handlers["rail.tree"] = () => otherNodes;
+    otherDaemon.handlers["terminal.list"] = () => otherNodes.flatMap(node => node.terminal_id ? [info(node.terminal_id, { owner: node.id })] : []);
+    otherDaemon.handlers["terminal.snapshot"] = () => ({ cols: 80, rows: 24, after: 0, data: "" });
+    otherDaemon.handlers["terminal.resize"] = () => null;
+    otherDaemon.handlers["terminal.write"] = () => null;
+  }
+
   let connection: ConnectedProject | undefined;
   const emulators = fakeEmulators();
   render(() => <App app={app} reducedMotion={() => true} clock={() => 0} prepareIdle={value => { connection = value; value.showView("terminal-tabs"); }} createEmulator={id => {
@@ -105,7 +114,7 @@ const shelf = async () => {
   fireEvent.click(group);
 };
 
-it.each(["rail", "centre", "shelf", "triage", "pad", "drawer", "watch", "door", "shell"])("u4692_the_direct_chord_reaches_attention_from_each_focus_place: %s", async place => {
+it.each(["rail", "centre", "shelf", "triage", "pad", "drawer", "watch", "door", "shell"])("nj2_a_click_selects_the_head_from_each_focus_place: %s", async place => {
   const { daemon, connected } = await open();
   connected().rail.select("home");
   flush();
@@ -154,58 +163,31 @@ it.each(["rail", "centre", "shelf", "triage", "pad", "drawer", "watch", "door", 
   target.tabIndex = -1; target.focus();
   expect(document.activeElement).toBe(target);
 
-  expect(press().defaultPrevented).toBe(true);
+  press();
   expect(connected().rail.selected()).toBe("need");
   expect(document.querySelector('.rail-row[data-id="need"]')).not.toBeNull();
   await destination();
   expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
 });
 
-it("u4692_a_repeating_chord_jumps_once", async () => {
-  const { connected, daemon } = await open();
-  expect(press({ repeat: true }).defaultPrevented).toBe(true);
-  expect(connected().rail.selected()).toBeNull();
-  press(); await destination();
+it("nj2_order_and_wrap_hold_for_the_click_route", async () => {
+  await open(false, undefined, true);
+  const active = () => document.activeElement?.getAttribute("data-terminal");
+  const visited: (string | null | undefined)[] = [];
 
-  for (let i = 0; i < 20; i++) expect(press({ repeat: true }).defaultPrevented).toBe(true);
-  expect(connected().rail.selected()).toBe("need");
-  fireEvent.keyUp(document.activeElement!, { key: "j", code: "KeyJ", ctrlKey: true, metaKey: true });
-  flush();
-  press(); await destination("next");
-  expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
-});
-
-it("u4692_only_the_exact_physical_chord_jumps", async () => {
-  const { connected } = await open();
-
-  for (const options of [{ shiftKey: true }, { altKey: true }, { ctrlKey: false }, { metaKey: false }, { code: "KeyH" }]) {
-    press(options); expect(connected().rail.selected()).toBeNull();
+  for (let step = 0; step < 4; step++) {
+    const before = active();
+    press();
+    await waitFor(() => { expect(active()).toMatch(/^t-(need|next|other-need)$/); expect(active()).not.toBe(before); });
+    visited.push(active());
   }
 
-  press({ key: "J" }); await destination();
-  press({ key: "о" }); await destination("next");
+  expect(visited[0]).toBe("t-need");
+  expect(new Set(visited.slice(0, 3))).toEqual(new Set(["t-need", "t-next", "t-other-need"]));
+  expect(visited[3]).toBe(visited[0]);
 });
 
-it("u4692_project_switch_uses_only_current_attention", async () => {
-  const { connected } = await open(false, undefined, true);
-  press(); await destination();
-  fireEvent.click(screen.getByRole("tab", { name: /^other/ }));
-  await waitFor(() => expect(connected().project.path).toBe("/other"));
-  press(); await destination("other-need");
-  fireEvent.click(screen.getByRole("tab", { name: /^p / }));
-  await waitFor(() => expect(connected().project.path).toBe("/p"));
-  expect(connected().rail.selected()).toBe("need");
-  press(); await destination("next");
-});
-
-it("u4692_without_a_project_the_chord_does_nothing", async () => {
-  const { app } = await open(true);
-  const target = screen.getByRole("button", { name: "Choose Project…" }); target.focus();
-  press(); expect(document.activeElement).toBe(target);
-  expect(app.calls.filter(call => call.method === "terminal.write")).toEqual([]);
-});
-
-it.each(["help", "switcher", "capture", "recording"])("u4692_modal_layers_block_the_direct_jump: %s", async layer => {
+it.each(["help", "switcher", "capture", "recording"])("nj2_modal_layers_block_the_click: %s", async layer => {
   const { connected, daemon } = await open();
   await openAsk();
   fireEvent.input(screen.getByLabelText("Ask", { selector: '[role="textbox"]' }), { target: { value: draft } });
@@ -234,7 +216,6 @@ it.each(["help", "switcher", "capture", "recording"])("u4692_modal_layers_block_
 
   if (layer === "recording") {
     expect(appSettings().quickAdd).toBe(saved);
-    expect(document.querySelector('.settings-shortcut [aria-invalid=true]')).not.toBeNull();
   }
 
   key("Escape", { key: "Escape" });
@@ -244,7 +225,7 @@ it.each(["help", "switcher", "capture", "recording"])("u4692_modal_layers_block_
   expect(await screen.findByLabelText("Ask", { selector: '[role="textbox"]' })).toHaveProperty("value", draft);
 });
 
-it("u4692_jump_preserves_unsubmitted_input", async () => {
+it("nj2_a_click_focuses_the_terminal_and_writes_nothing", async () => {
   const { connected, daemon } = await open(false, [workstream("home"), agent("need", "needs-you", "Answer", { parent: "home" })]);
 
   connected().drafts.edit({ surface: "pads", object: "notes-1", recipient: null }, { originalName: "notes", source: draft, base: "saved", baseRevision: 1 }, null, "ordinary");
@@ -267,85 +248,92 @@ it("u4692_jump_preserves_unsubmitted_input", async () => {
   await screen.findByLabelText<HTMLElement>("Pad body", { selector: '[role="textbox"]' });
 
   expect(connected().drafts.list()).toEqual(original);
-  expect(daemon.calls.filter(call => ["ask.send", "message.send", "pad.write"].includes(call.method))).toEqual([]);
+  expect(daemon.calls.filter(call => ["terminal.write", "ask.send", "message.send", "pad.write"].includes(call.method))).toEqual([]);
 });
 
-it("u4692_rendered_direct_jump_and_discovery", async () => {
-  const { captureDir } = await import("../testing/captures");
+it("nj2_a_click_selects_the_head_switches_project_and_expands_ancestors", async () => {
+  const { app, daemon, connected } = await open(false, undefined, true);
+  connected().rail.select("home");
+  flush();
+  const nested = document.querySelector<HTMLElement>('.rail-row[data-id="nested"]')!;
+  fireEvent.click(within(nested).getByRole("button", { name: "Collapse" }));
+  flush();
 
-  if (!captureDir("U4692") && !captureDir("U4692a")) return;
-  const { openLane } = await import("../todos/laneBrowser");
-  const { join } = await import("node:path");
-  const { mkdirSync } = await import("node:fs");
-  const lane = await openLane(1512, "dark", "u4692");
-  const dir = captureDir("U4692")!;
-  mkdirSync(dir, { recursive: true });
+  const otherTab = screen.getByRole("tab", { name: /other/ });
+  fireEvent.click(otherTab);
+  await waitFor(() => expect(otherTab.getAttribute("aria-selected")).toBe("true"));
+  daemon.calls.length = 0;
 
-  try {
-    await lane.browser("record", "start", join(dir, "direct-jump.webm"));
-    await lane.browser("set", "media", "dark");
-    await lane.until("!!window.__fake && !!document.querySelector('.rail-row')");
-    await lane.evaluate(`window.__fake.setStatus('agent-3', 'error', 'Permission denied — choose a writable folder and retry')`);
-    await lane.evaluate(`(() => { document.querySelector('.rail-row').focus(); window.__fake.failNext(-32000, 'Permission denied — choose a writable folder and retry', 'agent.spawn'); })()`);
-    await lane.browser("press", "Meta+n");
-    await lane.until("document.body.textContent.includes('Permission denied — choose a writable folder and retry')");
-    await lane.capture("U4692", "before");
+  press();
 
-    for (const place of ["rail", "terminal", "shelf"]) {
-      await lane.evaluate(`(() => {
-        const target = ${place === "rail" ? "document.querySelector('.rail-row')" : place === "terminal" ? "document.querySelector('.xterm-helper-textarea')" : "document.querySelector('.todo-row-button') || document.querySelector('.shelf button')"};
-        if (!target) throw new Error('Missing ${place} focus target');
-        target.focus();
-      })()`);
-      await lane.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "j", code: "KeyJ", ctrlKey: true, metaKey: true, bubbles: true, cancelable: true }))`);
-      await lane.until("!!document.activeElement.closest('.pane-screen')");
-      expect(await lane.evaluate("!!document.querySelector('.rail-row[data-selected]')")).toBe(true);
-      await lane.capture("U4692", `from-${place}`);
-    }
+  await waitFor(() => expect(screen.getByRole("tab", { name: /\bp\b/ }).getAttribute("aria-selected")).toBe("true"));
+  expect(document.querySelector('.rail-row[data-id="need"]')?.getAttribute("aria-selected")).toBe("true");
+  await destination("need");
+  expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
+  expect(app.of("/other").calls.filter(call => call.method === "terminal.write")).toEqual([]);
+});
 
-    await lane.evaluate("document.querySelector('.rail-row').focus()");
-    await lane.browser("press", "?");
-    await lane.until("!!document.querySelector('.help')");
-    expect(await lane.evaluate("[...document.querySelectorAll('.help .key-chips')].some(el => el.textContent === '⌃⌘J')")).toBe(true);
-    await lane.capture("U4692a", "help");
-    await lane.browser("press", "Escape");
-    await lane.capture("U4692a", "hint");
-    await lane.browser("press", "Meta+k");
-    await lane.browser("press", "k");
-    await lane.until("!!document.querySelector('.switcher')");
-    await lane.browser("fill", ".switcher input", "Next needs you");
-    await lane.until(`!!document.querySelector('.switcher [data-value^="action:"]')`);
-    await lane.capture("U4692a", "switcher");
-  } finally { try { await lane.browser("record", "stop"); } finally { await lane.close(); } }
-}, 60_000);
+it("nj2_a_cross_project_arrival_sends_no_extra_resize", async () => {
+  const countResizes = (calls: { method: string }[]) => calls.filter(call => call.method === "terminal.resize").length;
 
-it("u4692a_rendered_hint_places", async () => {
-  const { captureDir } = await import("../testing/captures");
+  const measureSwitch = async () => {
+    const { app, daemon, connected } = await open(false, undefined, true);
+    connected().rail.select("need");
+    await destination("need");
+    const otherTab = screen.getByRole("tab", { name: /other/ });
+    fireEvent.click(otherTab);
+    await waitFor(() => expect(otherTab.getAttribute("aria-selected")).toBe("true"));
+    daemon.calls.length = 0;
+    app.of("/other").calls.length = 0;
 
-  if (!captureDir("U4692a")) return;
-  const { openLane } = await import("../todos/laneBrowser");
-  const lane = await openLane(1512, "dark", "u4692a");
+    fireEvent.click(screen.getByRole("tab", { name: /\bp\b/ }));
+    await destination("need");
+    const resizes = countResizes(daemon.calls);
+    cleanup();
+    await storageIdle();
+    localStorage.clear();
+    sessionStorage.clear();
 
-  try {
-    await lane.evaluate("window.__select(null)");
-    await lane.browser("click", "#shelf-tab-pads");
-    await lane.until("!!document.querySelector('.pads-count-line')");
-    await lane.evaluate(openPadsSearch);
-    await lane.until("!!document.querySelector('.pad-inset .pad-name')");
-    await lane.browser("focus", ".pad-inset .pad-name");
-    await lane.capture("U4692a", "shelf-pad");
-    await lane.browser("press", "Enter");
-    await lane.until("!!document.querySelector('.pad-body button')");
-    await lane.browser("focus", ".pad-body button");
-    await lane.capture("U4692a", "pad");
-    await lane.browser("focus", ".drawer .close");
-    await lane.capture("U4692a", "drawer");
-    await lane.browser("click", ".drawer .close");
-    await lane.browser("press", "Meta+t");
-    await lane.until("!!document.activeElement.closest('.bubble')");
-    await lane.capture("U4692a", "bubble");
-    await lane.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "j", code: "KeyJ", ctrlKey: true, metaKey: true, bubbles: true, cancelable: true }))`);
-    await lane.until("!!document.activeElement.closest('.pane-screen')");
-    expect(await lane.evaluate("!!document.querySelector('.rail-row[data-selected]')")).toBe(true);
-  } finally { await lane.close(); }
-}, 60_000);
+    return resizes;
+  };
+
+  const baseline = await measureSwitch();
+
+  const { app, daemon, connected } = await open(false, undefined, true);
+  connected().rail.select("need");
+  await destination("need");
+  const otherTab = screen.getByRole("tab", { name: /other/ });
+  fireEvent.click(otherTab);
+  await waitFor(() => expect(otherTab.getAttribute("aria-selected")).toBe("true"));
+  daemon.calls.length = 0;
+  app.of("/other").calls.length = 0;
+
+  press();
+  await destination("need");
+
+  expect(countResizes(daemon.calls)).toBe(baseline);
+  expect(countResizes(app.of("/other").calls)).toBe(0);
+});
+
+
+const dockClick = () => { window.dispatchEvent(new Event("dock-reopen")); flush(); };
+
+it("nj3_a_dock_click_on_a_background_app_runs_the_next_action", async () => {
+  const { connected } = await open();
+  connected().rail.select("home");
+  flush();
+
+  dockClick();
+
+  await waitFor(() => expect(document.querySelector('.rail-row[data-id="need"]')?.getAttribute("aria-selected")).toBe("true"));
+});
+
+it("nj3_a_dock_click_with_an_empty_queue_changes_no_selection", async () => {
+  const { connected } = await open(false, [workstream("home"), agent("watch", "idle", "ready", { parent: "home" })]);
+  connected().rail.select("watch");
+  flush();
+
+  dockClick();
+
+  expect(connected().rail.selected()).toBe("watch");
+});

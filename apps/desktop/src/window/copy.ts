@@ -39,7 +39,7 @@ const openProjectRetry = "Use Open Project to try again.";
 
 export const copy = {
   loadingProject: "Loading Project…",
-  projectMenuLabel: (name: string, fallback: string) => name === "agent.new-with-prompt" ? "New Agent with a Prompt…" : name === "attention.jump" ? "Jump to What Needs You" : name === "leader.changes" ? "Review Changes" : name === "project.choose-folder" ? "Open Folder…" : fallback,
+  projectMenuLabel: (name: string, fallback: string) => name === "agent.new-with-prompt" ? "New Agent with a Prompt…" : name === "leader.changes" ? "Review Changes" : name === "project.choose-folder" ? "Open Folder…" : fallback,
   openProjectRetry,
   openProjectFailed: "Opening failed",
   /** @prose */

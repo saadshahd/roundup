@@ -24,6 +24,30 @@ pub fn handle_run_event<R: Runtime>(app: &AppHandle<R>, event: &RunEvent) {
     if matches!(event, RunEvent::Exit) {
         app.state::<AppState>().close();
     }
+    #[cfg(target_os = "macos")]
+    if matches!(event, RunEvent::Reopen { .. }) {
+        dock_reopened(app);
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn dock_reopened<R: Runtime>(app: &AppHandle<R>) {
+    use tauri::Emitter;
+
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let frontmost = window.is_focused().unwrap_or(false);
+    if let Err(error) = window
+        .unminimize()
+        .and_then(|()| window.show())
+        .and_then(|()| window.set_focus())
+    {
+        diagnostics::report("bring the window forward", &error.to_string());
+    }
+    if !frontmost && let Err(error) = app.emit("dock-reopen", ()) {
+        diagnostics::report("forward the Dock click", &error.to_string());
+    }
 }
 
 pub fn run() -> Result<(), Box<dyn std::error::Error>> {
