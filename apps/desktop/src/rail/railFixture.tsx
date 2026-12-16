@@ -17,7 +17,6 @@ import { DrawerHost } from "../drawer/DrawerHost";
 import { Pane } from "../terminal/Pane";
 import { fakeEmulators } from "../terminal/paneHarness";
 import type { EmulatorFactory } from "../terminal/emulator";
-import { AttentionKey } from "./AttentionKey";
 import { createDockBadge } from "./DockBadge";
 import { attentionHolders } from "./attention";
 import { ProjectSettingsView } from "./ProjectSettings";
@@ -67,7 +66,6 @@ export const mountRail = async (
 
     return (
       <ToastHost><ConnectedProjectContext value={connected}>
-        <AttentionKey />
         <Rail />
         <Show when={neighbors.pane}>
           <Pane createEmulator={createEmulator} />

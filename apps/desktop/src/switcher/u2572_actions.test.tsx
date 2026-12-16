@@ -167,15 +167,6 @@ it.each([false, true])("u2572b_actions_share_key_behavior_in_the_opening_view: R
   expect(connected.rail.selected()).toBe("ops");
 });
 
-it.each([false, true])("u2572b_actions_share_key_behavior_in_the_opening_view: attention %s", async (byAction) => {
-  const { connected } = await mountSwitcher("ops");
-
-  if (byAction) { await show(); await chooseAction("Next needs you", "enter"); }
-  else leaderKey("KeyJ");
-  flush();
-  expect(connected.rail.selected()).toBe("cy");
-});
-
 it.each(["M", "W"])("u2572b_actions_share_key_behavior_in_the_opening_view: Bubble %s", async (key) => {
   const results: unknown[] = [];
 
@@ -208,7 +199,8 @@ it.each(["B", "⇧J"])("u2572b_actions_share_key_behavior_in_the_opening_view: A
     const beforeShelf = document.querySelector<HTMLElement>(".window")?.dataset.shelf;
 
     if (byAction) { await show(); await chooseAction(key === "B" ? "Resize the Bench" : "Needs you elsewhere", "enter"); }
-    else leaderKey("Key" + (key === "B" ? "B" : "J"), { shiftKey: key === "⇧J" });
+    else if (key === "B") leaderKey("KeyB");
+    else fireEvent.keyDown(document.activeElement ?? document.body, { code: "KeyJ", key: "J", metaKey: true, shiftKey: true });
 
     // U3721a: `B` steps the Bench from closed to the list, and from the open list to full.
     if (key === "B") await waitFor(() => expect(document.querySelector<HTMLElement>(".window")?.dataset[beforeShelf === "open" ? "shelfMaximised" : "shelf"]).toBe(beforeShelf === "open" ? "true" : "open"));
@@ -237,7 +229,7 @@ it.each(["rail", "pane", "bubble", "editor", "text"])("u2572c_actions_follow_ope
   await show();
 
   const expected = ["New Agent", "Agent with prompt", "New Workstream", "New Mode", ...(context === "editor" ? [] : ["New Terminal"]),
-    "Next needs you", ...(context === "rail" ? ["Rename"] : []), "Remove",
+    ...(context === "rail" ? ["Rename"] : []), "Remove",
     "Focus Ask bar", ...(context === "pane" ? ["Larger Terminal text", "Smaller Terminal text", "Reset text size", "Find…", "Run printed command"] : []), ...(["bubble", "editor"].includes(context) ? ["Minimise Bubble", "Close the Bubble"] : [])];
 
   expect(actionNames()).toEqual(expected);

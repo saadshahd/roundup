@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
-import { leaderKey } from "../keys/leaderFixture";
 import { agent, door, workstream, doorOf } from "../testing/nodes";
 import { copy } from "./copy";
 import { mountRail, railCallsTo, rowOf } from "./railFixture";
@@ -8,7 +7,7 @@ import { mountRail, railCallsTo, rowOf } from "./railFixture";
 afterEach(cleanup);
 
 it("dcl1_failure_reaches_agent_row_and_a_folded_workstream_row", async () => {
-  const { rail } = await mountRail([
+  await mountRail([
     door("w", "idle", "ready", { name: "payments", workstream_state: "idle" }),
     agent("a", "idle", "ready", { parent: "w", name: "helper", unreachable: "inbox write failed" }),
   ]);
@@ -70,7 +69,7 @@ it("dcl2_permission_action_opens_requesting_terminal", async () => {
   // The row shows the Daemon's state; the Door's own Kind stays idle.
   expect(rowOf("payments").dataset.kind).toBe("needs-you");
 
-  leaderKey("KeyJ");
+  fireEvent.click(rowOf("asker"));
 
   expect(rail.selected()).toBe("b");
   expect(doorOf(rail.nodes.find(node => node.id === "b"))?.terminal_id).toBe("t-b");
