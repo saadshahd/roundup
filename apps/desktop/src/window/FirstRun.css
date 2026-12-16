@@ -22,6 +22,7 @@
 }
 
 .choose-project .empty-state {
+  flex: none;
   padding-block-end: 0;
 }
 
