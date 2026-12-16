@@ -9,7 +9,6 @@ export type Dismissed = (item: RailNode | TerminalInfo) => boolean;
 
 const none: Dismissed = () => false;
 
-/** A node's Status; a Group has none. */
 export const statusOf = (node: RailNode): Status | null => isDoor(node) ? node.status : null;
 
 /** What counts toward attention: a node or Terminal, whose Status may be absent (a Group has none). */
@@ -47,16 +46,36 @@ export const byAttention = (a: { status: Status }, b: { status: Status }) =>
   || (a.status.kind === "needs-you" && b.status.kind === "needs-you" ? Number(isDeep(a.status)) - Number(isDeep(b.status)) : 0)
   || a.status.since - b.status.since;
 
+export type QueueSource = { path: string; name: string; nodes: readonly RailNode[]; terminals?: readonly TerminalInfo[] | undefined; dismissed?: Dismissed | undefined };
+
+export type QueueItem = { kind: "agent"; path: string; project: string; node: DoorNode; status: Status; weight: "quick" | "deep" };
+
+export type AttentionQueueItem =
+  | QueueItem
+  | { kind: "terminal"; path: string; project: string; terminal: TerminalInfo; status: Status; weight: "quick" | "deep" };
+
+export const queueEntries = (sources: readonly QueueSource[]): AttentionQueueItem[] =>
+  sources
+    .flatMap(({ path, name, nodes, terminals = [], dismissed = none }) =>
+      attentionList(nodes, terminals, dismissed).map((entry): AttentionQueueItem =>
+        entry.kind === "agent"
+          ? { kind: "agent", path, project: name, node: entry.node, status: entry.status, weight: isDeep(entry.status) ? "deep" : "quick" }
+          : { kind: "terminal", path, project: name, terminal: entry.terminal, status: entry.status, weight: isDeep(entry.status) ? "deep" : "quick" },
+      ),
+    )
+    .sort(byAttention);
+
 /** U7189: the entries of `attentionList`, most urgent first: Kind `error` before `needs-you`, Quick before Deep within `needs-you`, then the oldest Status. */
 export const attentionOrder = (nodes: readonly RailNode[], terminals: readonly TerminalInfo[], dismissed: Dismissed = none): AttentionEntry[] =>
-  attentionList(nodes, terminals, dismissed).sort(byAttention);
+  queueEntries([{ path: "", name: "", nodes, terminals, dismissed }]);
 
-/** The first Agent of `attentionOrder` when `selected` is not in it; otherwise the next, wrapping after the last. `null` when no Agent needs you; a Terminal opens from its row (U7189b). */
-export const nextAttention = (nodes: readonly RailNode[], selected: string | null, dismissed: Dismissed = none): RailNode | null => {
-  const order = attentionOrder(nodes, [], dismissed).flatMap((entry) => entry.kind === "agent" ? [entry.node] : []);
-  const at = order.findIndex((node) => node.id === selected);
+export const queueOrder = (sources: readonly QueueSource[]): QueueItem[] =>
+  queueEntries(sources).filter((entry): entry is QueueItem => entry.kind === "agent");
 
-  return order[(at + 1) % order.length] ?? null;
+export const nextInQueue = (queue: readonly QueueItem[], selected: { path: string | null; id: string | null }): QueueItem | null => {
+  const at = queue.findIndex((item) => item.path === selected.path && item.node.id === selected.id);
+
+  return queue[(at + 1) % queue.length] ?? null;
 };
 
 /** PS12, U7189: what counts toward attention in one Project: the nodes that may raise attention and their Terminals that need you, so the count, the Dock badge and Needs you agree. */

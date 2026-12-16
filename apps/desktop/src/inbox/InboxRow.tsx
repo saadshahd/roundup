@@ -60,7 +60,7 @@ export const InboxRow = (props: { rolled?: boolean; row: AgentRow; open: boolean
   return <li class="inbox-item" data-row={props.row.key} data-arrived={props.row.arrived ? "" : undefined}>
     <Collapsible.Root open={props.open} onOpenChange={props.toggle}>
       <div class="inbox-head">
-        <Collapsible.Trigger data-button="quiet" data-wrap={props.rolled ? "" : undefined} class="inbox-row" data-selected={String(props.selected)} data-rolled={props.rolled ? "" : undefined} data-overview-item={item()} ref={props.head}>
+        <Collapsible.Trigger data-button="quiet" class="inbox-row" data-selected={String(props.selected)} data-rolled={props.rolled ? "" : undefined} data-overview-item={item()} ref={props.head}>
           <KindGlyph kind={status()?.kind ?? "idle"} />
           <span id={name} class="inbox-row-name">{entryName()}</span>
           <Show when={props.rolled}><span class="inbox-row-line">{step()}</span></Show>
