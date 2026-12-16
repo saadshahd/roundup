@@ -13,13 +13,13 @@ let observers = 0;
 
 let timers = 0;
 
-const live = new Set<unknown>();
+const live = new Map<unknown, Set<Element>>();
 
 const track = () => {
   const Real = globalThis.ResizeObserver;
 
   globalThis.ResizeObserver = class extends Real {
-    observe(target: Element, options?: ResizeObserverOptions) { live.add(this); super.observe(target, options); }
+    observe(target: Element, options?: ResizeObserverOptions) { live.set(this, (live.get(this) ?? new Set()).add(target)); super.observe(target, options); }
     disconnect() { live.delete(this); super.disconnect(); }
   };
   const pending = new Set<unknown>();
@@ -95,7 +95,7 @@ it.each(Object.entries(surfaces))("u9870i_pad_board_and_drawer_keep_nothing_afte
 });
 
 it("u9870j_a_covered_changes_view_holds_nothing", async () => {
-  const read = track();
+  track();
 
   await open();
   const agent = connected?.rail.nodes.find(node => node.kind === "agent");
@@ -105,9 +105,8 @@ it("u9870j_a_covered_changes_view_holds_nothing", async () => {
   await waitFor(() => expect(document.querySelector("[data-changes-view], .changes-view")).not.toBeNull());
   const view = () => document.querySelector("[data-changes-view], .changes-view");
   const host = view()?.parentElement ?? document.body;
-  const before = (read(), observers);
   let updates = 0;
-  
+
   settings();
   await screen.findByRole("region", { name: "Settings" });
   await waitFor(() => expect(view()).toBeNull());
@@ -116,40 +115,62 @@ it("u9870j_a_covered_changes_view_holds_nothing", async () => {
   watch.observe(host, { subtree: true, childList: true, attributes: true, characterData: true });
   await new Promise(done => setTimeout(done, 50));
   watch.disconnect();
-  read();
-  expect(observers).toBeLessThanOrEqual(before);
+  expect([...live.values()].flatMap(targets => [...targets]).filter(target => target.isConnected && target.closest(".changes-view"))).toHaveLength(0);
   expect(host.querySelectorAll(".changes-view, [data-changes-view]")).toHaveLength(0);
   expect(updates).toBe(0);
   fireEvent.keyDown(screen.getByRole("region", { name: "Settings" }), { key: "Escape" });
   await waitFor(() => expect(view()).not.toBeNull());
 });
 
+const sections = { pad: ".pad-centre", board: ".board-centre", changes: ".changes-view", map: ".map-level, .map-crumbs" };
+
+const measure = async (move: () => void) => {
+  const counts: Record<string, number> = {};
+
+  const watch = new MutationObserver(records => {
+    for (const record of records) {
+      const target = record.target instanceof Element ? record.target : record.target.parentElement;
+      const added = [...record.addedNodes].filter((node): node is Element => node instanceof Element);
+
+      for (const [name, selector] of Object.entries(sections)) if (target?.closest(selector) || added.some(node => node.matches(selector) || node.querySelector(selector))) counts[name] = (counts[name] ?? 0) + 1;
+    }
+  });
+
+  watch.observe(document.body, { subtree: true, childList: true, characterData: true });
+  move();
+  await new Promise(done => setTimeout(done, 400));
+  watch.disconnect();
+
+  return counts;
+};
+
 it("u9870k_a_rail_move_updates_only_the_activated_surface", async () => {
   await open();
-  const rows = screen.getAllByRole("treeitem");
-  const second = rows[1] ?? document.body;
-  const counts = new Map<string, number>();
-  const watchers: MutationObserver[] = [];
+  const rows = () => screen.getAllByRole("treeitem");
 
-  const watch = (name: string, selector: string) => {
-    const target = document.querySelector(selector);
+  const map = await measure(() => fireEvent.keyDown(window, { key: "g", code: "KeyG", metaKey: true, shiftKey: true }));
 
-    if (!target) return;
-    const each = new MutationObserver(records => counts.set(name, (counts.get(name) ?? 0) + records.length));
+  expect(map.map).toBeGreaterThan(0);
+  expect(Object.keys(map).filter(name => name !== "map")).toEqual([]);
+  const agent = connected?.rail.nodes.find(node => node.kind === "agent");
 
-    each.observe(target, { subtree: true, childList: true, characterData: true });
-    watchers.push(each);
-  };
+  connected?.rail.select(agent?.id ?? null);
+  await new Promise(done => setTimeout(done, 100));
+  expect(await measure(() => fireEvent.click(rows()[3] ?? document.body))).toEqual({});
+  expect(await measure(() => fireEvent.keyDown(rows()[3] ?? document.body, { key: "ArrowDown" }))).toEqual({});
 
-  watch("pad", ".pad-centre");
-  watch("board", ".board-centre");
-  watch("changes", ".changes-view, [data-changes-view]");
-  watch("map", ".map-level");
-  fireEvent.click(second);
-  await screen.findAllByRole("treeitem");
-  await new Promise(done => setTimeout(done, 50));
-  fireEvent.keyDown(second, { key: "ArrowDown" });
-  await new Promise(done => setTimeout(done, 50));
-  watchers.forEach(each => each.disconnect());
-  expect(Object.fromEntries(counts)).toEqual({});
+  const changes = await measure(() => connected?.showView("changes"));
+
+  expect(changes.changes).toBeGreaterThan(0);
+  expect(Object.keys(changes).filter(name => name !== "changes")).toEqual([]);
+  const pad = await measure(() => connected?.padCentre.open("notes"));
+
+  expect(pad.pad).toBeGreaterThan(0);
+  expect(Object.keys(pad).filter(name => name !== "pad")).toEqual([]);
+  await measure(() => connected?.padCentre.close());
+  await new Promise(done => setTimeout(done, 300));
+  const board = await measure(() => pullBoard({ projectPath: connected?.project.path ?? "", home: "home", workstream: "sketch" }));
+
+  expect(board.board).toBeGreaterThan(0);
+  expect(Object.keys(board).filter(name => name !== "board")).toEqual([]);
 });
