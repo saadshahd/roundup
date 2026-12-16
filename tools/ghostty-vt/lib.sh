@@ -1,18 +1,11 @@
 # shellcheck shell=bash
-# Shared helpers for the libghostty-vt packaging scripts. Sourced by build.sh,
-# fetch.sh and the CI/dev paths; see README.md.
 
-# repo directory holding manifest.json (tools/ghostty-vt) and the repo root
-# beside it. ghostty_vt_root is used by build.sh's default staging dir; it is
-# invisible to shellcheck when only this file is checked.
 ghostty_vt_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck disable=SC2034
 ghostty_vt_root=$(cd "$ghostty_vt_dir/../.." && pwd)
 
 GHOSTTY_VT_CACHE_DIR=${GHOSTTY_VT_CACHE_DIR:-$HOME/.cache/roundup/ghostty-vt}
 
-# The host target triple used as a manifest key. zig's own triple is the zig
-# form (aarch64-macos); gvt_zig_target maps between the two.
 gvt_host_target() {
     case "$(uname -s)-$(uname -m)" in
         Darwin-arm64) echo aarch64-apple-darwin ;;
@@ -23,8 +16,6 @@ gvt_host_target() {
     esac
 }
 
-# zig's -Dtarget form for a manifest triple, or the empty string when it is
-# the host target (a native build keeps build.zig's own macos handling).
 gvt_zig_target() {
     target=$1
     case "$target" in
@@ -36,8 +27,6 @@ gvt_zig_target() {
     esac
 }
 
-# Manifest field reads go through python3 (std lib only), like the other
-# repo tooling.
 gvt_manifest() {
     python3 - "$ghostty_vt_dir/manifest.json" "$@" <<'PY'
 import json, sys
@@ -54,8 +43,6 @@ else:
 PY
 }
 
-# Print the staging file list as "path  sha256", matching SHA256SUMS format.
-# SHA256SUMS itself is excluded.
 gvt_write_shasums() {
     dir=$1
     python3 - "$dir" <<'PY'
@@ -72,8 +59,6 @@ for current, _dirs, files in os.walk(root):
 PY
 }
 
-# Verify a staged tree: layout, SHA256SUMS integrity, and that every pinned
-# artifact of <target> in the manifest matches. Prints what it verified.
 gvt_verify_staging() {
     dir=$1
     target=$2
@@ -94,13 +79,9 @@ gvt_verify_staging() {
     [ -e "$dylib" ] || { echo "missing $dylib" >&2; return 1; }
     [ -f "$static" ] || { echo "missing $static" >&2; return 1; }
 
-    # SHA256SUMS integrity: every staged file must match its recorded hash.
     (cd "$dir" && gvt_write_shasums "$dir" | diff -u "$dir/SHA256SUMS" - >/dev/null) \
         || { echo "SHA256SUMS does not match the staged files in $dir" >&2; return 1; }
 
-    # Pinned artifacts: manifest checksums must match what is staged. The
-    # python exit status is the verdict; the caller's if-condition turns
-    # set -e off inside the function, so propagate it explicitly.
     python3 - "$dir" "$target" "$ghostty_vt_dir/manifest.json" <<'PY' || return 1
 import hashlib, json, os, sys
 root, target, manifest = sys.argv[1], sys.argv[2], sys.argv[3]

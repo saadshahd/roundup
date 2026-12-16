@@ -26,7 +26,6 @@ from pathlib import Path
 
 DEFAULT_BASELINE_PATH = Path("target/gpu-terminal-verify/results.json")
 
-# Default xterm baseline anchors when a baseline JSON omits a field
 DEFAULT_XTERM_RSS_10X_MIB = 184.0
 
 GATES = {
@@ -99,7 +98,6 @@ def load_baseline(path: Path | None, engine: str = "xtermWebgl") -> dict[str, fl
 
     raw = json.loads(path.read_text(encoding="utf-8"))
 
-    # Case 1: webkit-term-bench results.json
     if engine in raw and isinstance(raw[engine], dict):
         eng = raw[engine]
         ks = eng.get("keystroke_total_ms")
@@ -114,7 +112,6 @@ def load_baseline(path: Path | None, engine: str = "xtermWebgl") -> dict[str, fl
             baseline["resize_reflow_10k_ms"] = float(eng["resize_reflow_10k_ms"])
         return baseline
 
-    # Case 2: roundup perf-keystroke JSON
     if isinstance(raw, dict) and "reports" in raw:
         summary = extract_perf_keystroke_summary(raw)
         key = "keystroke_flood_p95_ms" if summary["is_flood"] else "keystroke_idle_p95_ms"
@@ -123,7 +120,6 @@ def load_baseline(path: Path | None, engine: str = "xtermWebgl") -> dict[str, fl
             baseline["frame_time_120x40_p95_ms"] = summary["mean_frame_ms"]
         return baseline
 
-    # Case 3: flat metric dictionary
     for k in GATES:
         val = _finite_number(raw.get(k))
         if val is not None:
@@ -140,12 +136,10 @@ def normalize_native_metrics(
     metrics: dict[str, float] = {}
 
     if native_data:
-        # Support direct flat keys
         for k in GATES:
             val = _finite_number(native_data.get(k))
             if val is not None:
                 metrics[k] = val
-        # Support nested perf-keystroke objects inside native_data
         if isinstance(native_data.get("idle_keystroke"), dict) and "reports" in native_data["idle_keystroke"]:
             s = extract_perf_keystroke_summary(native_data["idle_keystroke"])
             metrics["keystroke_idle_p95_ms"] = s["p95_ms"]

@@ -29,7 +29,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-RUPD_CAP = 20_000_000  # docs/release-size.md, "Native release rupd"
+RUPD_CAP = 20_000_000
 DARWIN = sys.platform == "darwin"
 
 
@@ -65,16 +65,15 @@ def non_system_deps(binary):
         if DARWIN:
             resolved = name
         else:
-            # ldd prints "name => /path (addr)" or "/path (addr)".
             resolved = line.split()[2] if " => " in line else (line.split()[0] if line.split() else "")
         if not resolved:
             continue
         if resolved.startswith("@rpath/"):
-            continue  # resolved against LC_RPATH; audited separately
+            continue
         if resolved.startswith("/usr/lib/") or resolved.startswith("/System/Library/"):
             continue
         if resolved.startswith("/lib") and not resolved.startswith("/libexec"):
-            continue  # glibc loader and friends on Linux
+            continue
         bad.append(resolved)
     return bad
 
@@ -100,7 +99,6 @@ def stripped_copies(artifact, work):
 
 
 def smoke_program(work):
-    # Ghostty's c-vt-hello example, tightened to a boolean result.
     src = work / "smoke.c"
     src.write_text(
         r"""
@@ -253,8 +251,6 @@ def main():
         work = Path(tmp)
         report = {}
 
-        # 1. Pinned checksums, before any measurement: a corrupted or foreign
-        # artifact would break the strip tools below.
         mismatches = []
         for rel, want in pinned.items():
             path = staging / rel
@@ -264,7 +260,6 @@ def main():
         if mismatches:
             fail(f"staging files missing or mismatching the manifest: {mismatches[:5]}")
 
-        # 2. Sizes, raw and stripped, plus the header tree.
         report["sizes"] = {
             "dylib": {"raw": artifacts["dylib"].stat().st_size,
                       **stripped_copies(artifacts["dylib"], work)},
@@ -273,18 +268,14 @@ def main():
             "include_bytes": sum(p.stat().st_size for p in include.rglob("*") if p.is_file()),
         }
 
-        # 3. Dependency surface.
         report["dylib_non_system_deps"] = non_system_deps(artifacts["dylib"])
 
-        # 4. Symbol surface.
         names = exports(artifacts["dylib"])
         report["exported_symbols"] = {"count": len(names),
                                       "non_ghostty_prefix": [n for n in names if not n.startswith("ghostty_")]}
 
-        # 5. Real link cost: build and run the smoke program both ways.
         report["link"] = link_audit(staging, work)
 
-        # 6. rupd, when provided: cap and untouched-by-ghostty.
         if args.rupd:
             report["rupd"] = rupd_audit(args.rupd)
             if not report["rupd"]["within_cap"]:
@@ -292,11 +283,9 @@ def main():
             if report["rupd"]["links_libghostty_vt"]:
                 fail("rupd links libghostty-vt; the Daemon must stay out of this change")
 
-        # 7. App bundling, when provided.
         if args.app:
             report["app"] = app_audit(args.app)
 
-    # Final verdicts.
     if report["dylib_non_system_deps"]:
         fail(f"dylib depends on non-system libraries: {report['dylib_non_system_deps']}")
     stray = report["exported_symbols"]["non_ghostty_prefix"]

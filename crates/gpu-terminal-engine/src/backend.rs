@@ -1,5 +1,3 @@
-//! `GhosttyBackend`: fuses `ghostty_vt::Terminal` with `gpu_terminal_host` protocol state.
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -38,8 +36,6 @@ mod turns;
 
 const UNKNOWN_SEQ_MAX_BYTES: usize = 64 * 1024;
 const DEFAULT_SCROLLBACK_LINES: usize = 10_000;
-/// Cap scrollback byte budget alongside `DEFAULT_SCROLLBACK_LINES` so libghostty-vt's
-/// 10 KiB default does not evict turns after ~500 rows while keeping 10x RSS well below 100 MiB.
 const DEFAULT_SCROLLBACK_MAX_BYTES: usize = 8 * 1024 * 1024;
 
 struct SearchCursor {
@@ -47,7 +43,6 @@ struct SearchCursor {
     index: usize,
 }
 
-/// Safe Rust VT + protocol backend backed by `ghostty_vt::Terminal` and `gpu_terminal_host`.
 pub struct GhosttyBackend {
     terminal: Terminal,
     effects_bus: Arc<Mutex<EffectsBuffer>>,
@@ -78,24 +73,19 @@ pub struct GhosttyBackend {
 }
 
 impl GhosttyBackend {
-    /// Create a new `GhosttyBackend` with default scrollback (10,000 lines) and all Effects wired.
     pub fn new(cols: u16, rows: u16) -> Result<Self, EngineError> {
         Self::with_scrollback(cols, rows, Some(DEFAULT_SCROLLBACK_LINES))
     }
 
-    /// Create a new `GhosttyBackend` with an explicit scrollback line limit.
     pub fn with_scrollback(
         cols: u16,
         rows: u16,
         scrollback_lines: Option<usize>,
     ) -> Result<Self, EngineError> {
         let mut terminal = Terminal::new(cols.max(2), rows.max(1), scrollback_lines)?;
-        // libghostty-vt caps scrollback by bytes too (10 KiB default), which prunes
-        // deep history long before the line limit; 8 MiB keeps 10x RSS under 100 MiB.
         if scrollback_lines.is_none_or(|lines| lines > 0) {
             terminal.set_scrollback_bytes(DEFAULT_SCROLLBACK_MAX_BYTES)?;
         }
-        // Enable Unicode grapheme clustering so ZWJ emoji and combining marks stay intact.
         let _ = terminal.set_mode(Mode::GraphemeCluster, true);
 
         let effects_bus = Arc::new(Mutex::new(EffectsBuffer::default()));
@@ -141,40 +131,33 @@ impl GhosttyBackend {
         })
     }
 
-    /// Borrow the underlying `ghostty_vt::Terminal` (read-only).
     #[must_use]
     pub fn terminal(&self) -> &Terminal {
         &self.terminal
     }
 
-    /// Borrow a lightweight read-only `Screen` view over the terminal.
     pub(crate) fn screen_view(&self) -> TerminalScreenView<'_> {
         TerminalScreenView::new(&self.terminal)
     }
 
-    /// Mutably borrow the underlying `ghostty_vt::Terminal`.
     pub fn terminal_mut(&mut self) -> &mut Terminal {
         &mut self.terminal
     }
 
-    /// Configure a provider that answers OSC 52 `?` / OSC 5522 clipboard reads.
     pub fn set_clipboard_read_provider(&mut self, provider: Option<ClipboardReadProvider>) {
         if let Ok(mut guard) = self.effects_bus.lock() {
             guard.clipboard_read_provider = provider;
         }
     }
 
-    /// Configure the public-suffix list used for bare-domain link detection (U365b).
     pub fn set_suffix_source(&mut self, source: Box<dyn SuffixSource>) {
         self.suffix_source = source;
     }
 
-    /// Enable or disable `roundup://` object links (default: enabled).
     pub fn set_object_links(&mut self, enabled: bool) {
         self.object_links = enabled;
     }
 
-    /// Update cell and surface pixel dimensions for Kitty graphics and mouse encoding.
     pub fn set_pixel_geometry(
         &mut self,
         surface_width_px: u32,
@@ -188,60 +171,50 @@ impl GhosttyBackend {
         self.cell_height_px = cell_height_px.max(1);
     }
 
-    /// Current theme palette.
     #[must_use]
     pub fn theme(&self) -> &ThemePalette {
         &self.theme
     }
 
-    /// Current font configuration.
     #[must_use]
     pub fn font(&self) -> &FontConfig {
         &self.font
     }
 
-    /// Whether the terminal currently holds keyboard focus.
     #[must_use]
     pub fn is_focused(&self) -> bool {
         self.focused
     }
 
-    /// Latest window title set by OSC 0/2.
     #[must_use]
     pub fn title(&self) -> &str {
         &self.last_title
     }
 
-    /// Latest decoded working directory set by OSC 7.
     #[must_use]
     pub fn pwd(&self) -> &str {
         &self.last_pwd
     }
 
-    /// Latest program status set by OSC 7501.
     #[must_use]
     pub fn program_status(&self) -> Option<&ProgramStatusEvent> {
         self.last_status.as_ref()
     }
 
-    /// Latest clipboard write emitted by OSC 52 / OSC 5522.
     #[must_use]
     pub fn last_clipboard_write(&self) -> Option<&ClipboardWriteEvent> {
         self.last_clipboard_write.as_ref()
     }
 
-    /// Active OSC 7503 pictures table.
     #[must_use]
     pub fn pictures(&self) -> &Pictures {
         &self.pictures
     }
 
-    /// Replace the snapshot-restored OSC 7503 picture table (`U5984d`).
     pub fn set_pictures(&mut self, pictures: Option<&BTreeMap<String, String>>) {
         self.pictures.set_pictures(pictures);
     }
 
-    /// Full terminal reset (`RIS` + clear turns, pictures, selection, search cursor, scrollback view).
     pub fn reset(&mut self) {
         let _ = self.terminal.set_selection(None);
         self.terminal.vt_write(b"\x1bc");
@@ -257,42 +230,35 @@ impl GhosttyBackend {
         self.push_event(TerminalEngineEvent::Scroll(self.scroll_range()));
     }
 
-    /// Whether the viewport currently sits at the newest line (`viewport_y >= base_y`).
     #[must_use]
     pub fn is_at_bottom(&self) -> bool {
         self.viewport_y() >= self.base_y()
     }
 
-    /// Whether the running program has enabled any mouse tracking mode (`DECSET 1000/1002/1003`).
     #[must_use]
     pub fn is_mouse_tracking(&self) -> bool {
         self.terminal.mouse_tracking().unwrap_or(false)
     }
 
-    /// Resolve a picture id registered by OSC 7503.
     #[must_use]
     pub fn resolve_picture_path(&self, id: &str) -> Option<&str> {
         self.pictures.resolve_picture_path(id)
     }
 
-    /// Current selected turn row range, if a turn is selected.
     #[must_use]
     pub fn selected_turn_range(&self) -> Option<SelectRange> {
         self.selected_turn_range
     }
 
-    /// Drain all queued `TerminalEngineEvent`s produced since the last drain.
     pub fn drain_events(&mut self) -> Vec<TerminalEngineEvent> {
         std::mem::take(&mut self.pending_events)
     }
 
-    /// Write raw VT bytes and immediately return all resulting `TerminalEngineEvent`s.
     pub fn write_and_collect(&mut self, bytes: &[u8]) -> Vec<TerminalEngineEvent> {
         self.write(bytes);
         self.drain_events()
     }
 
-    /// Resize the grid (preserving pixel cell size for Kitty graphics & size reports).
     pub fn resize_grid(&mut self, cols: u16, rows: u16) -> Result<(), EngineError> {
         let c = cols.max(2);
         let r = rows.max(1);
@@ -303,13 +269,11 @@ impl GhosttyBackend {
         Ok(())
     }
 
-    /// Find matching printed command lines in the current viewport (U7889a).
     #[must_use]
     pub fn play_lines(&self, printed: &[String]) -> Vec<PlayLineMatch> {
         play_lines::play_lines(self, printed)
     }
 
-    /// Current scrolled-up viewport place, or `None` when pinned at the bottom (U9272a-c).
     #[must_use]
     pub fn scroll_place(&self) -> Option<ScrollPlace> {
         scroll_anchor::read_scroll_place(self.base_y(), self.viewport_y(), |row| {
@@ -317,7 +281,6 @@ impl GhosttyBackend {
         })
     }
 
-    /// Restore a saved scroll place by matching its anchor row text (U9272a-c).
     pub fn restore_scroll(&mut self, place: &ScrollPlace) -> Vec<TerminalEngineEvent> {
         let target =
             scroll_anchor::resolve_scroll_line(self.base_y(), place, |row| self.line_trimmed(row));
@@ -326,7 +289,6 @@ impl GhosttyBackend {
         self.drain_events()
     }
 
-    /// Current virtual scrollbar range in rows.
     #[must_use]
     pub fn scroll_range(&self) -> ScrollRange {
         if self.turns.has_folded_turns() {
@@ -352,7 +314,6 @@ impl GhosttyBackend {
         }
     }
 
-    /// Hit-test a printed URL, `roundup://` link, file path, or OSC 8 hyperlink at viewport `(col, row)`.
     #[must_use]
     pub fn link_at(&self, col: usize, row: usize) -> Option<PrintedLink> {
         let cols = self.cols();
@@ -361,7 +322,6 @@ impl GhosttyBackend {
             return None;
         }
 
-        // 1. Explicit OSC 8 hyperlink on the clicked cell takes priority.
         if let (Ok(x), Ok(y)) = (u16::try_from(col), u32::try_from(row))
             && let Ok(Some(uri)) = self
                 .terminal
@@ -371,7 +331,6 @@ impl GhosttyBackend {
             return Some(PrintedLink::Url { url: uri });
         }
 
-        // 2. Fallback to U365 printed link / file path detection across wrapped rows.
         let abs_row = self.viewport_y().saturating_add(row);
         let total = self.terminal.total_rows().unwrap_or(0);
         if abs_row >= total {
@@ -410,7 +369,6 @@ impl GhosttyBackend {
         )
     }
 
-    /// Encode a physical key event via `ghostty_vt::KeyEncoder` synced to current terminal modes.
     pub fn handle_key_event(
         &mut self,
         action: KeyAction,
@@ -438,7 +396,6 @@ impl GhosttyBackend {
         Ok(self.drain_events())
     }
 
-    /// Translate macOS editing keys (`U2242` and `U399` Shift+Enter) into input events.
     pub fn handle_mac_key(&mut self, event: MacKeyEvent) -> Vec<TerminalEngineEvent> {
         if let Some(bytes) = mac_keys::key_bytes(event) {
             self.push_event(TerminalEngineEvent::Input {
@@ -449,10 +406,6 @@ impl GhosttyBackend {
         self.drain_events()
     }
 
-    /// Handle a mouse event in surface-local physical pixels (after padding subtraction).
-    ///
-    /// When mouse tracking is enabled, encodes via `ghostty_vt::MouseEncoder`.
-    /// Otherwise, left clicks hit-test links and emit `TerminalEngineEvent::Link`.
     pub fn handle_mouse_event(
         &mut self,
         action: MouseAction,
@@ -504,7 +457,6 @@ impl GhosttyBackend {
         Ok(self.drain_events())
     }
 
-    /// Paste text into the terminal respecting bracketed paste / Kitty paste modes.
     pub fn paste(&mut self, text: &str) -> Result<Vec<TerminalEngineEvent>, EngineError> {
         if text.is_empty() {
             return Ok(Vec::new());
@@ -672,7 +624,6 @@ impl GhosttyBackend {
                 self.pictures.delete(rest);
             }
             _ => {
-                // Support shorthand `OSC 7503;id=1;cols=12;rows=4;alt=...` form used by verification fixtures.
                 let normalized = normalize_shorthand_osc_7503(&parts);
                 let refs: Vec<&str> = normalized.iter().map(String::as_str).collect();
                 let (_direct, advance) = self.pictures.place(&refs, cursor_row, cursor_col, cols);
@@ -710,8 +661,6 @@ impl TerminalBackend for GhosttyBackend {
             return;
         }
 
-        // Pause at every OSC terminator so OSC 133 turns and OSC 7503 pictures observe the
-        // exact live cursor position and screen text at that point in the VT stream.
         let mut offset = 0usize;
         while offset < bytes.len() {
             let Some(rest) = bytes.get(offset..) else {
@@ -749,7 +698,6 @@ impl TerminalBackend for GhosttyBackend {
                         self.last_status = Some(status.clone());
                         self.push_event(TerminalEngineEvent::ProgramStatus(status));
                     }
-                    // Check if any OSC remains in the tail; if not, flush tail at full SIMD speed.
                     if let Some(tail) = bytes.get(offset..)
                         && !tail.is_empty()
                         && !self.in_osc

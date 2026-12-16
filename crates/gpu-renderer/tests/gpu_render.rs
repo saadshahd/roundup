@@ -9,9 +9,6 @@ use gpu_renderer::{
     TurnGutterMark,
 };
 
-// The golden PNG is a render artifact for inspection, written under the test
-// binary's own target/tmp directory (`CARGO_TARGET_TMPDIR`), so the test runs
-// on any machine.
 fn golden_png_path() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("p3-golden.png")
 }
@@ -127,8 +124,6 @@ struct PixelRect {
     y1: u32,
 }
 
-/// Count how many pixels inside `rect` differ from `bg`,
-/// and how many distinct RGB colours appear in that region.
 fn region_stats(rgba: &[u8], img_w: u32, img_h: u32, rect: PixelRect, bg: Rgba) -> (usize, usize) {
     let mut non_bg = 0usize;
     let mut colors = std::collections::HashSet::new();
@@ -189,7 +184,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
         .map(|r| blank_row(cols, u64::from(r), &theme))
         .collect();
 
-    // Row 0: ANSI + truecolor RGB header
     if let Some(row) = rows_data.get_mut(0) {
         put_text(
             row,
@@ -207,7 +201,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
             theme.bg,
             CellFlags::ITALIC,
         );
-        // Truecolor RGB gradient word
         let rgb_label = "TRUECOLOR-RGB";
         for (i, ch) in rgb_label.chars().enumerate() {
             let r = (255usize.saturating_sub(i * 18)) as u8;
@@ -220,7 +213,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    // Row 2: Ligatures + styles
     if let Some(row) = rows_data.get_mut(2) {
         put_text(
             row,
@@ -233,7 +225,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
         put_text(row, 58, "DIM TEXT", theme.fg, theme.bg, CellFlags::DIM);
     }
 
-    // Row 4: Wide CJK characters
     if let Some(row) = rows_data.get_mut(4) {
         put_text(row, 2, "CJK:", theme.ansi[6], theme.bg, CellFlags::BOLD);
         let cjk = ["中", "文", "テ", "ス", "ト", "한", "글"];
@@ -250,7 +241,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    // Row 6: Arabic RTL run (u4649_arabic_runs)
     if let Some(row) = rows_data.get_mut(6) {
         put_text(
             row,
@@ -270,7 +260,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    // Row 8: Color emoji (single + ZWJ family sequence)
     if let Some(row) = rows_data.get_mut(8) {
         put_text(row, 2, "Emoji:", theme.ansi[1], theme.bg, CellFlags::BOLD);
         put_wide_grapheme(row, 10, "🚀", theme.fg, theme.bg, CellFlags::empty());
@@ -279,7 +268,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
         put_wide_grapheme(row, 19, "🔥", theme.fg, theme.bg, CellFlags::empty());
     }
 
-    // Rows 10..=12: Box drawing + block elements
     if let Some(row) = rows_data.get_mut(10) {
         put_text(
             row,
@@ -307,7 +295,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    // Row 14: Selection + Underlines (solid, double, curly, dotted, dashed) + strikethrough + inverse
     if let Some(row) = rows_data.get_mut(14) {
         put_text(
             row,
@@ -356,7 +343,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    // Row 16: Cursor over 'C' at col 12 + Kitty z < 0 underlay text at cols 26..42
     if let Some(row) = rows_data.get_mut(16) {
         put_text(
             row,
@@ -437,7 +423,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
 
     write_png(&golden_png_path(), width_px, height_px, &rgba)?;
 
-    // Verify every distinct region rendered non-background pixels:
     let regions: &[(&str, PixelRect, usize)] = &[
         (
             "turn_gutter_selected",
@@ -534,7 +519,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
-    // Verify Kitty image has rich colour diversity (gradient + border)
     let kitty_rect = cell_rect_px(
         50,
         14,
@@ -549,7 +533,6 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
         "kitty gradient image should contain many distinct colors, got {kitty_colors}"
     );
 
-    // Verify color emoji row rendered multi-colour RGBA bitmaps (not monochrome alpha masks)
     let emoji_rect = cell_rect_px(10, 8, 22, 9, metrics.cell_width_px, metrics.cell_height_px);
     let (_, emoji_colors) = region_stats(&rgba, width_px, height_px, emoji_rect, theme.bg);
     assert!(
@@ -632,7 +615,6 @@ fn benchmark_120x40_dirty_row_vs_full_frame() -> Result<(), Box<dyn std::error::
         }],
     };
 
-    // Warmup GPU pipelines, Metal shader cache, glyph atlas, and GPU clock frequency.
     for _ in 0..15 {
         renderer.render_to_offscreen(&snapshot)?;
     }
@@ -641,7 +623,6 @@ fn benchmark_120x40_dirty_row_vs_full_frame() -> Result<(), Box<dyn std::error::
         r.dirty = false;
     }
 
-    // Measure 40 iterations of single-row dirty incremental render (GPU offscreen)
     let iterations = 40usize;
     let mut single_dirty_ms = Vec::with_capacity(iterations);
     for i in 0..iterations {
@@ -667,7 +648,6 @@ fn benchmark_120x40_dirty_row_vs_full_frame() -> Result<(), Box<dyn std::error::
         }
     }
 
-    // Measure 20 iterations of full-frame dirty render (GPU offscreen)
     let full_iters = 20usize;
     let mut full_dirty_ms = Vec::with_capacity(full_iters);
     for i in 0..full_iters {
@@ -744,7 +724,6 @@ fn cell_metrics_retina_dpr_and_resize() -> Result<(), Box<dyn std::error::Error>
     let (cols, rows) = renderer.grid_size();
     assert!(cols >= 40 && rows >= 20);
 
-    // Invalid dimensions & font rejected without panic
     assert!(matches!(
         renderer.resize(0, 600, 2.0),
         Err(RenderError::InvalidDimensions { .. })
@@ -798,11 +777,9 @@ fn dirty_row_cache_invalidation_rules() -> Result<(), Box<dyn std::error::Error>
         gutter_marks: Vec::new(),
     };
 
-    // Frame 1: cold cache -> all 6 rows shaped
     renderer.render_to_offscreen(&snapshot)?;
     assert_eq!(renderer.last_frame_stats().rows_shaped, 6);
 
-    // Frame 2: nothing dirty, same row_ids -> 0 rows shaped, 6 reused
     for r in &mut snapshot.rows_data {
         r.dirty = false;
     }
@@ -810,7 +787,6 @@ fn dirty_row_cache_invalidation_rules() -> Result<(), Box<dyn std::error::Error>
     assert_eq!(renderer.last_frame_stats().rows_shaped, 0);
     assert_eq!(renderer.last_frame_stats().rows_reused, 6);
 
-    // Frame 3: change row_id on row 2 even with dirty=false -> shapes only row 2
     if let Some(r) = snapshot.rows_data.get_mut(2) {
         r.row_id = [99, 2];
     }
@@ -818,13 +794,11 @@ fn dirty_row_cache_invalidation_rules() -> Result<(), Box<dyn std::error::Error>
     assert_eq!(renderer.last_frame_stats().rows_shaped, 1);
     assert_eq!(renderer.last_frame_stats().rows_reused, 5);
 
-    // Frame 4: theme change -> invalidates and reshapes all 6 rows
     theme.bg = Rgba::rgb(10, 12, 18);
     snapshot.theme = theme.clone();
     renderer.render_to_offscreen(&snapshot)?;
     assert_eq!(renderer.last_frame_stats().rows_shaped, 6);
 
-    // Frame 5: font change -> invalidates and reshapes all 6 rows
     renderer.set_font(FontConfig {
         size_pt: 15.0,
         ..FontConfig::default()
@@ -861,13 +835,11 @@ fn empty_frame_cursor_styles_and_headless_surface_error() -> Result<(), Box<dyn 
         gutter_marks: Vec::new(),
     };
 
-    // Headless render_to_surface returns RenderError::NoSurface
     assert!(matches!(
         renderer.render_to_surface(&empty),
         Err(RenderError::NoSurface)
     ));
 
-    // Empty invisible-cursor frame equals solid theme.bg everywhere
     let blank_pixels = renderer.render_to_rgba(&empty)?;
     let full_rect = PixelRect {
         x0: 0,
@@ -878,7 +850,6 @@ fn empty_frame_cursor_styles_and_headless_surface_error() -> Result<(), Box<dyn 
     let (non_bg, _) = region_stats(&blank_pixels, 320, 160, full_rect, theme.bg);
     assert_eq!(non_bg, 0);
 
-    // Every visible cursor style renders pixels inside the cursor cell
     let m = renderer.cell_metrics();
     let cursor_rect = cell_rect_px(2, 1, 3, 2, m.cell_width_px, m.cell_height_px);
     for style in [

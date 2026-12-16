@@ -1,6 +1,3 @@
-//! `FrameBridge`: converts `ghostty_vt::RenderState` + Kitty graphics + Turn gutter marks
-//! into `gpu_renderer::FrameSnapshot` with minimal allocations and accurate `row_id` dirty tracking.
-
 use std::hash::{Hash, Hasher};
 
 use ghostty_vt::{
@@ -20,7 +17,6 @@ use crate::backend::GhosttyBackend;
 
 mod fold;
 
-/// Default dark theme palette matching `gpu-renderer`'s Catppuccin-inspired default.
 #[must_use]
 pub fn default_theme_palette() -> HostThemePalette {
     let rt = RenderThemePalette::default();
@@ -43,13 +39,11 @@ pub fn default_theme_palette() -> HostThemePalette {
     }
 }
 
-/// Convert `gpu_terminal_host::contract::Rgba` to `gpu_renderer::Rgba`.
 #[must_use]
 pub const fn to_renderer_rgba(c: HostRgba) -> RenderRgba {
     RenderRgba::new(c.r, c.g, c.b, c.a)
 }
 
-/// Convert `gpu_renderer::Rgba` to `gpu_terminal_host::contract::Rgba`.
 #[must_use]
 pub const fn from_renderer_rgba(c: RenderRgba) -> HostRgba {
     HostRgba {
@@ -60,7 +54,6 @@ pub const fn from_renderer_rgba(c: RenderRgba) -> HostRgba {
     }
 }
 
-/// Convert `gpu_terminal_host::contract::ThemePalette` to `gpu_renderer::ThemePalette`.
 #[must_use]
 pub fn to_renderer_theme(theme: &HostThemePalette) -> RenderThemePalette {
     let mut ansi = [RenderRgba::BLACK; 16];
@@ -86,9 +79,6 @@ struct CachedKittyRgba {
     image: KittyImage,
 }
 
-/// Bridges `ghostty_vt::RenderState` to `gpu_renderer::FrameSnapshot` while preserving
-/// real `RowId`s and per-row content fingerprints so `gpu-renderer`'s dirty-row cache skips
-/// reshaping unchanged rows even when `libghostty-vt` reports `Dirty::Full`.
 pub struct FrameBridge {
     render_state: RenderState,
     snapshot: FrameSnapshot,
@@ -102,7 +92,6 @@ pub struct FrameBridge {
 }
 
 impl FrameBridge {
-    /// Allocate a fresh `FrameBridge` backed by a reusable `ghostty_vt::RenderState`.
     pub fn new() -> Result<Self, EngineError> {
         Ok(Self {
             render_state: RenderState::new()?,
@@ -117,20 +106,17 @@ impl FrameBridge {
         })
     }
 
-    /// Borrow the most recently built `FrameSnapshot`.
     #[must_use]
     pub fn snapshot(&self) -> &FrameSnapshot {
         &self.snapshot
     }
 
-    /// Force the next `sync` to treat all rows as dirty (for example after surface re-attach).
     pub fn invalidate(&mut self) {
         self.prev_row_ids.clear();
         self.prev_row_hashes.clear();
         self.has_synced = false;
     }
 
-    /// Pull the latest terminal state into the reusable `FrameSnapshot` and return a borrow.
     pub fn sync(
         &mut self,
         backend: &mut GhosttyBackend,
@@ -153,8 +139,6 @@ impl FrameBridge {
             || self.prev_cols != cols
             || self.prev_rows != rows;
 
-        // Fast path: when libghostty-vt reports nothing changed and dimensions are unchanged,
-        // skip reading all cells while keeping cursor focus, theme, and turn gutter marks fresh.
         if !dims_changed && self.render_state.dirty() == Dirty::False {
             for row in &mut self.snapshot.rows_data {
                 row.dirty = false;
@@ -213,8 +197,6 @@ impl FrameBridge {
             };
 
             let raw_id = meta.id.bits();
-            // Fast path: when libghostty-vt reports this row is clean and its RowId matches
-            // our cached row at this viewport index, skip streaming all cells across FFI.
             if !dims_changed
                 && !meta.dirty
                 && !meta.id.is_none()
@@ -276,7 +258,6 @@ impl FrameBridge {
         })?;
         self.render_state.clean()?;
 
-        // Fill any trailing viewport rows not emitted by the iterator with blanks.
         for row_idx in seen_rows..row_count {
             if let Some(dst_row) = self.snapshot.rows_data.get_mut(row_idx) {
                 dst_row.cells.clear();
@@ -298,7 +279,6 @@ impl FrameBridge {
             }
         }
 
-        // Cursor state (render hollow block when unfocused for crisp focus feedback).
         let focused = backend.is_focused();
         self.snapshot.cursor = match vt_cursor {
             Some(c) => {
@@ -332,17 +312,12 @@ impl FrameBridge {
             },
         };
 
-        // Turn gutter marks from OSC 133 TurnTracker intersected with viewport.
         self.sync_gutter_marks(backend, rows, &render_theme);
 
-        // Kitty graphics images & placements.
         self.sync_kitty_graphics(backend, &vt_images, cell_metrics)?;
 
         self.snapshot.cols = cols;
         self.snapshot.rows = rows;
-        // Never blindly force-all on libghostty-vt's `Dirty::Full`: individual `row.dirty`
-        // flags and `row_id`s already reflect exact row changes, while `gpu-renderer` handles
-        // theme, font, column-count, and atlas invalidation itself.
         self.snapshot.dirty = dims_changed;
         self.snapshot.theme = render_theme;
 

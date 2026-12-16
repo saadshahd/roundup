@@ -1,6 +1,3 @@
-//! Turn view payloads: the sticky prompt header, the proportional minimap, and the
-//! turn summaries they render from.
-
 use ghostty_vt::Terminal;
 use serde::{Deserialize, Serialize};
 
@@ -12,8 +9,6 @@ use crate::events::ProgramStatusEvent;
 
 const COMMAND_PREVIEW_MAX_CHARS: usize = 64;
 
-/// Sticky prompt header payload shown when the viewport is scrolled inside a long turn
-/// whose prompt row scrolled above viewport row 0.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StickyTurnHeader {
     pub turn_index: usize,
@@ -28,7 +23,6 @@ pub struct StickyTurnHeader {
     pub end_row: usize,
 }
 
-/// Proportional minimap segment for a single turn.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MinimapTurn {
     pub turn_index: usize,
@@ -41,7 +35,6 @@ pub struct MinimapTurn {
     pub line_count: usize,
 }
 
-/// Proportional minimap geometry for the terminal scrollback and all tracked turns.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct TurnMinimap {
     pub total_rows: usize,
@@ -51,8 +44,6 @@ pub struct TurnMinimap {
 }
 
 impl SemanticTurnTracker {
-    /// Return a `StickyTurnHeader` when the viewport is scrolled inside a long turn whose
-    /// prompt row scrolled above viewport row 0.
     #[must_use]
     pub(crate) fn sticky_turn_header(
         &self,
@@ -67,7 +58,6 @@ impl SemanticTurnTracker {
                 resolve_visual_viewport_top(&projection, terminal, vp_rows, folded_scroll_offset);
             match projection.row_at(vis_vp_top)? {
                 VisualRow::Screen { screen_row } => screen_row,
-                // When row 0 is itself a folded turn bar, the prompt summary is already visible.
                 VisualRow::FoldedTurn { .. } => return None,
             }
         } else {
@@ -93,7 +83,6 @@ impl SemanticTurnTracker {
         None
     }
 
-    /// Compute proportional minimap geometry for all tracked turns and the live viewport thumb.
     #[must_use]
     pub(crate) fn turn_minimap(
         &self,

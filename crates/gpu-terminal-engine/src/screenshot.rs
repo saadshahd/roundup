@@ -1,25 +1,3 @@
-//! Instant headless Metal screenshots of any registered session.
-//!
-//! Captures render through one lazily-created, process-shared headless
-//! [`GpuTerminalRenderer`], so an unmounted background session is captured with
-//! zero WebView, zero OS window, and no per-call Metal device initialization.
-//! The captured session's own renderer, viewport place, grid, and event queue
-//! are left untouched: viewport moves for [`ScreenshotScope::AtScrollRow`] and
-//! [`ScreenshotScope::Turn`] apply to the VT state directly and are restored
-//! before the call returns, and any VT events they produce are drained and
-//! discarded, never surfaced to the host.
-//!
-//! The shared renderer lives in a module-level `Mutex` rather than a
-//! `GpuTerminalManager` field so sibling waves can merge their `manager.rs`
-//! method additions with zero conflicts; only one manager is expected per
-//! process, and the renderer reconfigures itself when the capture font differs
-//! from the previous capture.
-//!
-//! Taller turns are captured in stitched viewport tiles: each tile scrolls the
-//! VT viewport, renders the session grid at the shared renderer's tile height,
-//! and copies only the rows inside the turn into the output image, so tile
-//! seams align with the renderer's per-row pixel rounding.
-
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -32,62 +10,34 @@ use crate::frame_bridge::FrameBridge;
 use crate::manager::GpuTerminalManager;
 use crate::session::GpuTerminalSession;
 
-/// Default crisp framing padding, mirroring `session.rs` (`left`, `top`, CSS px).
 const DEFAULT_PADDING_LEFT_CSS: f32 = 6.0;
 const DEFAULT_PADDING_TOP_CSS: f32 = 3.0;
 
-/// Which part of a terminal to capture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScreenshotScope {
-    /// Exactly what the session's viewport shows right now.
     Viewport,
-    /// The grid-height window whose top sits on an absolute buffer row.
-    AtScrollRow {
-        /// Absolute buffer row (`0` = oldest scrollback row) for the top edge.
-        top_row: usize,
-    },
-    /// A specific OSC 133 turn, top-aligned; turns taller than the grid are
-    /// captured in stitched viewport tiles.
-    Turn {
-        /// Position in the terminal's turn list (oldest first).
-        turn_index: usize,
-    },
+    AtScrollRow { top_row: usize },
+    Turn { turn_index: usize },
 }
 
-/// Options for [`GpuTerminalManager::screenshot_png`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ScreenshotOptions {
-    /// What to frame.
     pub scope: ScreenshotScope,
-    /// Device pixel ratio for the capture (Retina uses `2.0`).
     pub dpr: f32,
-    /// Cap the capture height in physical pixels by trimming rows from the
-    /// bottom; `None` captures the whole scope.
     pub max_height_px: Option<u32>,
-    /// Draw the OSC 133 turn gutter bars along the left edge.
     pub include_gutter: bool,
 }
 
-/// One encoded PNG capture.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ScreenshotResult {
-    /// PNG-encoded bytes of the capture (RGB: the GPU readback's alpha is a
-    /// constant opaque 255, so it is dropped during the crop pass).
     pub png_bytes: Vec<u8>,
-    /// Physical image width in pixels.
     pub width_px: u32,
-    /// Physical image height in pixels.
     pub height_px: u32,
-    /// Terminal grid columns captured.
     pub cols: u16,
-    /// Terminal rows captured (`Turn` trims to `max_height_px`; `Viewport` and
-    /// `AtScrollRow` capture the full grid height).
     pub rows: u16,
-    /// Wall time from scope resolution to finished PNG encode, microseconds.
     pub render_us: u64,
 }
 
-/// Identity the shared renderer must hold to capture a given session.
 #[derive(Clone, Debug, PartialEq)]
 struct CaptureKey {
     font: FontConfig,
@@ -96,31 +46,18 @@ struct CaptureKey {
 struct SharedCapture {
     renderer: GpuTerminalRenderer,
     key: CaptureKey,
-    /// Per-terminal capture bridge, kept across captures so a warm capture of
-    /// the same terminal takes the `FrameBridge` clean fast path and the
-    /// renderer reuses its cached shaped rows instead of reshaping every row.
     capture_bridges: CaptureBridges,
 }
 
-/// Capture bridge keyed by the terminal it syncs; a terminal switch rebuilds.
 #[derive(Default)]
 struct CaptureBridges {
     terminal: Option<String>,
     bridge: Option<FrameBridge>,
 }
 
-/// Process-shared headless renderer slot; `Err` carries the device-creation
-/// failure so every later capture reports it instead of retrying Metal init.
 static SHARED_CAPTURE: Mutex<Option<Result<SharedCapture, String>>> = Mutex::new(None);
 
 impl GpuTerminalManager {
-    /// Capture a PNG of any registered session — mounted or background — with
-    /// no OS window, no WebView, and no per-call Metal device creation.
-    ///
-    /// The session's viewport place is restored exactly after
-    /// [`ScreenshotScope::AtScrollRow`] and [`ScreenshotScope::Turn`]
-    /// captures, and VT events from the temporary viewport moves are drained
-    /// and discarded rather than surfaced to the host.
     pub fn screenshot_png(
         &self,
         terminal_id: &str,
@@ -138,8 +75,6 @@ impl GpuTerminalManager {
         let font = capture_font(session.backend(), dpr);
 
         let saved_viewport = session.backend().viewport_y();
-        // Acquire the shared renderer, resolve the scope against its measured
-        // metrics, then render the plan's tiles.
         let (plan, mut result) = with_shared_capture(&font, |shared| {
             let metrics = shared.renderer.cell_metrics();
             let plan = resolve_scope(session.backend(), opts.scope, opts.max_height_px, metrics)?;
@@ -155,8 +90,6 @@ impl GpuTerminalManager {
             Ok((plan, result))
         })?;
 
-        // Restore the user's viewport place exactly; drain any events the
-        // temporary scroll produced so hosts never see them.
         if plan.restore_viewport {
             session
                 .backend_mut()
@@ -171,14 +104,9 @@ impl GpuTerminalManager {
     }
 }
 
-/// A resolved capture plan: which rows to show and whether the viewport must be
-/// restored afterwards.
 struct CapturePlan {
-    /// Absolute buffer row of the top edge of the capture.
     top_row: usize,
-    /// Total terminal rows the capture shows.
     rows_captured: usize,
-    /// `true` when the viewport was moved and must be restored.
     restore_viewport: bool,
 }
 
@@ -220,12 +148,10 @@ fn resolve_scope(
     }
 }
 
-/// Clamp a requested top row so a `grid_rows`-tall window stays inside the buffer.
 fn clamp_top(top_row: usize, grid_rows: usize, total: usize) -> usize {
     top_row.min(total.saturating_sub(grid_rows))
 }
 
-/// Turn span for `turn_index`, or `NotFound` when the index is out of range.
 fn turn_span(
     backend: &crate::backend::GhosttyBackend,
     turn_index: usize,
@@ -237,7 +163,6 @@ fn turn_span(
         .ok_or_else(|| EngineError::NotFound(format!("turn index {turn_index} out of range")))
 }
 
-/// Row budget implied by `max_height_px`, accounting for top and bottom padding.
 fn max_rows_for_height(max_height_px: Option<u32>, metrics: CellMetrics) -> Option<usize> {
     let max_height_px = max_height_px?;
     #[allow(clippy::cast_precision_loss)]
@@ -250,7 +175,6 @@ fn max_rows_for_height(max_height_px: Option<u32>, metrics: CellMetrics) -> Opti
     Some(rows.max(1))
 }
 
-/// Session font with the capture DPR applied.
 fn capture_font(backend: &crate::backend::GhosttyBackend, dpr: f32) -> FontConfig {
     let mut font = backend.font().clone();
     font.dpr = dpr;
@@ -265,10 +189,6 @@ fn sanitize_dpr(dpr: f32) -> f32 {
     }
 }
 
-/// Borrow (creating on first use) the process-shared headless Metal renderer,
-/// reconfiguring its font when the capture key differs from the last capture.
-/// All renderer access happens under the slot lock, so no non-`'static` borrow
-/// ever escapes it.
 fn with_shared_capture<R>(
     font: &FontConfig,
     f: impl FnOnce(&mut SharedCapture) -> Result<R, EngineError>,
@@ -276,8 +196,6 @@ fn with_shared_capture<R>(
     let mut slot = SHARED_CAPTURE
         .lock()
         .map_err(|e| EngineError::LockPoisoned(e.to_string()))?;
-    // Create the shared renderer on first use; a failure is sticky so later
-    // captures report it instead of retrying Metal device initialization.
     if slot.is_none() {
         match GpuTerminalRenderer::new_headless(1, 1, font.clone()) {
             Ok(renderer) => {
@@ -312,13 +230,11 @@ fn with_shared_capture<R>(
     if shared.key.font != *font {
         shared.renderer.set_font(font.clone())?;
         shared.key = CaptureKey { font: font.clone() };
-        // Cached shaped rows belong to the previous font.
         shared.capture_bridges = CaptureBridges::default();
     }
     f(shared)
 }
 
-/// Render the plan's tiles through the shared headless renderer and encode PNG.
 fn capture_tiles(
     terminal_id: &str,
     session: &mut GpuTerminalSession,
@@ -354,8 +270,6 @@ fn capture_tiles(
     let mut out_height = 0usize;
     let mut out_width = 0u32;
 
-    // Keep the capture bridge per terminal so warm captures take the clean
-    // fast path and the renderer reuses its cached shaped rows.
     if capture_bridges.terminal.as_deref() != Some(terminal_id) {
         *capture_bridges = CaptureBridges {
             terminal: Some(terminal_id.to_owned()),
@@ -374,8 +288,6 @@ fn capture_tiles(
             .top_row
             .saturating_add(produced)
             .min(total.saturating_sub(1));
-        // The viewport holds `grid_rows` rows; clamp the scroll target so the
-        // tile stays inside the buffer, then read the wanted band from it.
         let scroll_top = clamp_top(wanted_top, grid_rows, total);
         session
             .backend_mut()
@@ -394,8 +306,6 @@ fn capture_tiles(
         let (rw, rh) = renderer.viewport_px();
         out_width = out_width.max(rw);
 
-        // Copy whole wanted rows out of this tile's readback, keeping the
-        // renderer's own per-row pixel rounding so tile seams align exactly.
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let stride = (rw as usize).saturating_mul(4);
         if stride == 0 {
@@ -434,8 +344,6 @@ fn capture_tiles(
     if out.is_empty() {
         return Err(EngineError::Encode("empty capture".to_owned()));
     }
-    // Strip the readback's constant-opaque alpha channel in one pass: RGB
-    // shrinks the DEFLATE input (and the PNG) by a quarter with no visual loss.
     let pixels = out.as_chunks::<4>().0;
     let mut rgb: Vec<u8> = vec![0u8; pixels.len().saturating_mul(3)];
     {
@@ -458,15 +366,11 @@ fn capture_tiles(
     })
 }
 
-/// Encode packed RGB bytes as a PNG with fast compression settings.
 fn encode_png(width_px: u32, height_px: u32, rgb: &[u8]) -> Result<Vec<u8>, EngineError> {
     let mut encoded = Vec::new();
     let mut encoder = png::Encoder::new(&mut encoded, width_px, height_px);
     encoder.set_color(png::ColorType::Rgb);
     encoder.set_depth(png::BitDepth::Eight);
-    // `Compression::Fastest` pairs fdeflate's ultra-fast DEFLATE with Filter::Up,
-    // the combination the png crate documents as fastest with small output;
-    // `Compression::Fast` instead runs adaptive filtering, 5 filters per row.
     encoder.set_compression(png::Compression::Fastest);
     let mut writer = encoder
         .write_header()

@@ -1,13 +1,6 @@
-//! Shared, VT-agnostic data model for the native GPU terminal renderer.
-//!
-//! All types here are decoupled from `libghostty-vt` so upstream VT engines
-//! (such as P1) and native view hosts (such as P2 `NSView`) can plug directly
-//! into `GpuTerminalRenderer`.
-
 use bitflags::bitflags;
 use serde::{Deserialize, Serialize};
 
-/// 8-bit sRGB RGBA colour.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Rgba {
     pub r: u8,
@@ -31,7 +24,6 @@ impl Rgba {
         Self { r, g, b, a: 255 }
     }
 
-    /// Convert to normalized `[r, g, b, a]` floats in `0.0..=1.0`.
     #[must_use]
     pub fn to_f32_array(self) -> [f32; 4] {
         [
@@ -42,7 +34,6 @@ impl Rgba {
         ]
     }
 
-    /// Return a copy with its alpha channel scaled by `factor` (clamped to `0.0..=1.0`).
     #[must_use]
     pub fn with_alpha_scale(self, factor: f32) -> Self {
         let scaled = (f32::from(self.a) * factor.clamp(0.0, 1.0)).round();
@@ -52,7 +43,6 @@ impl Rgba {
     }
 }
 
-/// Physical/CSS rectangle for a host surface relative to window top-left.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct SurfaceRect {
     pub x: f64,
@@ -61,7 +51,6 @@ pub struct SurfaceRect {
     pub height: f64,
 }
 
-/// Terminal colour theme palette (shared Wave 1 contract).
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ThemePalette {
     pub fg: Rgba,
@@ -102,7 +91,6 @@ impl Default for ThemePalette {
     }
 }
 
-/// Font configuration for cell sizing and shaping.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct FontConfig {
     pub family: String,
@@ -126,7 +114,6 @@ impl Default for FontConfig {
     }
 }
 
-/// Measured cell geometry in physical device pixels.
 #[derive(Copy, Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct CellMetrics {
     pub cell_width_px: f32,
@@ -139,7 +126,6 @@ pub struct CellMetrics {
 }
 
 bitflags! {
-    /// Per-cell rendering attribute flags.
     #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
     pub struct CellFlags: u16 {
         const BOLD             = 1 << 0;
@@ -158,11 +144,6 @@ bitflags! {
     }
 }
 
-/// Allocation-light cell text storage.
-///
-/// Empty cells and single-codepoint cells allocate nothing on the heap; only
-/// multi-codepoint grapheme clusters (such as ZWJ emoji or combining accents)
-/// allocate a compact `Box<str>`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CellText {
     #[default]
@@ -172,7 +153,6 @@ pub enum CellText {
 }
 
 impl CellText {
-    /// Create from a single character (space or NUL maps to `Empty` when desired via `from_char`).
     #[must_use]
     pub fn from_char(ch: char) -> Self {
         if ch == '\0' {
@@ -182,7 +162,6 @@ impl CellText {
         }
     }
 
-    /// Create from any grapheme string without allocating for 0 or 1 codepoints.
     #[must_use]
     pub fn from_grapheme(text: &str) -> Self {
         let mut chars = text.chars();
@@ -194,7 +173,6 @@ impl CellText {
         }
     }
 
-    /// Borrow the text as `&str`, using `buf` for single characters.
     #[must_use]
     pub fn as_str<'a>(&'a self, buf: &'a mut [u8; 4]) -> &'a str {
         match self {
@@ -204,13 +182,11 @@ impl CellText {
         }
     }
 
-    /// Returns `true` if the cell has no visible character (empty or plain ASCII space).
     #[must_use]
     pub fn is_blank(&self) -> bool {
         matches!(self, Self::Empty | Self::Char(' '))
     }
 
-    /// Return the single character if this cell holds exactly one codepoint.
     #[must_use]
     pub fn single_char(&self) -> Option<char> {
         match self {
@@ -220,7 +196,6 @@ impl CellText {
     }
 }
 
-/// A single terminal grid cell.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct RenderCell {
     pub text: CellText,
@@ -277,7 +252,6 @@ impl RenderCell {
     }
 }
 
-/// One terminal row keyed by a stable 128-bit `row_id` for incremental caching.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RenderRow {
     pub row_id: [u64; 2],
@@ -285,7 +259,6 @@ pub struct RenderRow {
     pub cells: Vec<RenderCell>,
 }
 
-/// Cursor rendering shape.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum CursorStyle {
     #[default]
@@ -295,7 +268,6 @@ pub enum CursorStyle {
     Hollow,
 }
 
-/// Terminal cursor state for the current frame.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CursorState {
     pub col: u16,
@@ -305,7 +277,6 @@ pub struct CursorState {
     pub color: Rgba,
 }
 
-/// Kitty graphics protocol RGBA image payload.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KittyImage {
     pub id: u32,
@@ -314,7 +285,6 @@ pub struct KittyImage {
     pub rgba: Vec<u8>,
 }
 
-/// A Kitty graphics placement anchored in terminal cell coordinates.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KittyPlacement {
     pub image_id: u32,
@@ -323,11 +293,9 @@ pub struct KittyPlacement {
     pub cols: u16,
     pub rows: u16,
     pub z_index: i32,
-    /// Optional source crop `[x, y, width, height]` in source image pixels.
     pub src_rect: Option<[u32; 4]>,
 }
 
-/// A left-edge gutter bar marking a command Turn span.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TurnGutterMark {
     pub start_row: u16,
@@ -336,7 +304,6 @@ pub struct TurnGutterMark {
     pub selected: bool,
 }
 
-/// Complete immutable frame input passed to `GpuTerminalRenderer`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FrameSnapshot {
     pub cols: u16,
@@ -350,7 +317,6 @@ pub struct FrameSnapshot {
     pub gutter_marks: Vec<TurnGutterMark>,
 }
 
-/// Per-frame telemetry returned by `GpuTerminalRenderer::last_frame_stats`.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct FrameStats {
     pub rows_shaped: usize,

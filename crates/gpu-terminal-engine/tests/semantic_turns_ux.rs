@@ -8,8 +8,6 @@ use gpu_terminal_engine::{
     FontConfig, FrameSnapshot, GhosttyBackend, GpuTerminalSession, Screen, default_theme_palette,
 };
 
-// The inspection PNG lives in the test binary's own target/tmp directory
-// (`CARGO_TARGET_TMPDIR`), so the test runs on any machine.
 const FOLDED_PNG_PATH: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/w3-folded-turn.png");
 
 static GPU_TEST_LOCK: Mutex<()> = Mutex::new(());
@@ -145,7 +143,7 @@ fn w3_reflow_120_to_50_to_100_keeps_every_turn_anchor_and_output_exact()
             0 | 2 | 4 => Some(0),
             1 => Some(1),
             3 => Some(2),
-            _ => None, // Turn 5 stays running
+            _ => None,
         };
         let status_state = match t {
             1 => Some("error".to_owned()),
@@ -158,8 +156,6 @@ fn w3_reflow_120_to_50_to_100_keeps_every_turn_anchor_and_output_exact()
                 (t + 1) * 15
             )
         });
-        // 180 lines per turn -> 1,080+ total output lines across 6 turns, with 88-char lines
-        // that fit on 1 row at 120 cols, wrap to 2 rows at 50 cols, and unwrap at 100 cols.
         let mut lines = Vec::with_capacity(180);
         for i in 0..180usize {
             if i == 0 {
@@ -241,7 +237,6 @@ fn w3_reflow_120_to_50_to_100_keeps_every_turn_anchor_and_output_exact()
                 "cols={cols} turn {idx} program_status drifted"
             );
 
-            // Verify start_row literally sits on this turn's prompt line.
             let prompt_line = backend
                 .line_trimmed(turn.start_row)
                 .ok_or("missing start_row")?;
@@ -251,7 +246,6 @@ fn w3_reflow_120_to_50_to_100_keeps_every_turn_anchor_and_output_exact()
                 turn.start_row
             );
 
-            // Verify output_start_row literally sits on this turn's first output line.
             let out_start = turn.output_start_row.ok_or("missing output_start_row")?;
             let first_out_line = backend
                 .line_trimmed(out_start)
@@ -261,8 +255,6 @@ fn w3_reflow_120_to_50_to_100_keeps_every_turn_anchor_and_output_exact()
                 "cols={cols} turn {idx} output_start_row={out_start} drifted; line={first_out_line:?}"
             );
 
-            // Verify end_row literally sits on the tail of this turn's final output line
-            // (including the wrapped tail row at 50 cols!).
             let last_out_line = backend
                 .line_trimmed(turn.end_row)
                 .ok_or("missing end_row")?;
@@ -272,7 +264,6 @@ fn w3_reflow_120_to_50_to_100_keeps_every_turn_anchor_and_output_exact()
                 turn.end_row
             );
 
-            // Verify exact logical output extraction across reflow with ZERO drift.
             let expected_output = spec.lines.join("\n");
             let actual_output = backend
                 .copy_turn_output(idx)
@@ -283,7 +274,6 @@ fn w3_reflow_120_to_50_to_100_keeps_every_turn_anchor_and_output_exact()
             );
         }
 
-        // At 50 cols, lines wrapped heavily so total row span must exceed 120-col span.
         if cols == 50 {
             let t0 = turns.first().ok_or("missing t0")?;
             assert!(
@@ -292,7 +282,6 @@ fn w3_reflow_120_to_50_to_100_keeps_every_turn_anchor_and_output_exact()
                 t0.output_lines
             );
         }
-        // At 100 cols, lines unwrapped cleanly back to 180 output rows.
         if cols == 100 {
             let t0 = turns.first().ok_or("missing t0")?;
             assert_eq!(
@@ -314,7 +303,6 @@ fn w3_folded_turn_collapses_200_lines_to_one_summary_row_and_renders_metal_png()
     let mut session = GpuTerminalSession::new_headless(96, 22, default_font(), theme)?;
 
     let mut stream = Vec::new();
-    // Turn 0: short check (unfolded)
     emit_turn(
         &mut stream,
         Some("/Users/saad.shahd/repos/roundup"),
@@ -324,7 +312,6 @@ fn w3_folded_turn_collapses_200_lines_to_one_summary_row_and_renders_metal_png()
         &["    Finished `dev` profile in 0.42s".to_owned()],
         Some(0),
     );
-    // Turn 1: 200-line test suite output (will be folded to 1 crisp summary bar)
     let long_output: Vec<String> = (1..=200)
         .map(|i| format!("test semantic_turns::case_{i:03} ... \x1b[32mok\x1b[0m (0.{i:03}ms)"))
         .collect();
@@ -337,7 +324,6 @@ fn w3_folded_turn_collapses_200_lines_to_one_summary_row_and_renders_metal_png()
         &long_output,
         Some(0),
     );
-    // Turn 2: short git status (unfolded)
     emit_turn(
         &mut stream,
         Some("/Users/saad.shahd/repos/roundup"),
@@ -351,7 +337,6 @@ fn w3_folded_turn_collapses_200_lines_to_one_summary_row_and_renders_metal_png()
         ],
         Some(0),
     );
-    // Turn 3: failing lint check (unfolded, exit 1)
     emit_turn(
         &mut stream,
         Some("/Users/saad.shahd/repos/roundup"),
@@ -361,7 +346,6 @@ fn w3_folded_turn_collapses_200_lines_to_one_summary_row_and_renders_metal_png()
         &["\x1b[31merror\x1b[0m: unused variable `drift`".to_owned()],
         Some(1),
     );
-    // Live active prompt with cursor
     stream.extend_from_slice(
         b"\x1b]133;A\x07\x1b[32mdev@mac\x1b[0m:\x1b[34m~/roundup\x1b[0m$ \x1b]133;B\x07git diff --stat",
     );
@@ -370,7 +354,6 @@ fn w3_folded_turn_collapses_200_lines_to_one_summary_row_and_renders_metal_png()
     assert_eq!(session.semantic_turns().len(), 5);
     assert!(session.folded_turns().is_empty());
 
-    // Toggle fold on Turn 1 (200 lines) -> true; set_turn_folded round-trip.
     assert!(session.toggle_turn_fold(1));
     assert_eq!(session.folded_turns(), vec![1]);
     session.set_turn_folded(1, false);
@@ -378,15 +361,12 @@ fn w3_folded_turn_collapses_200_lines_to_one_summary_row_and_renders_metal_png()
     session.set_turn_folded(1, true);
     assert_eq!(session.folded_turns(), vec![1]);
 
-    // Render real Metal GPU frame with Turn 1 folded!
     let (rgba, stats, _) = session.render_frame_rgba()?;
     assert!(
         stats.glyph_instances > 100,
         "expected rich folded render: {stats:?}"
     );
 
-    // Verify exact FrameSnapshot projection:
-    // Turn 0 (2 rows) + Folded Turn 1 (1 summary row!) + Turn 2 (4 rows) + Turn 3 (2 rows) + Live prompt (1 row) = 10 rows!
     let snapshot = session.last_frame_snapshot();
     let rendered_lines: Vec<String> = (0..12).map(|r| snapshot_row_text(snapshot, r)).collect();
 
@@ -409,14 +389,12 @@ fn w3_folded_turn_collapses_200_lines_to_one_summary_row_and_renders_metal_png()
             && summary_line.contains("exit 0"),
         "expected crisp folded summary bar at row 2, got {summary_line:?}"
     );
-    // Row 3 must immediately be Turn 2 (confirming all 200 lines collapsed to 1 row!).
     assert!(
         rendered_lines
             .get(3)
             .is_some_and(|l| l.contains("git status --short")),
         "expected Turn 2 prompt immediately at row 3, got {rendered_lines:#?}"
     );
-    // Live active prompt and cursor must stay visible!
     assert!(
         rendered_lines.iter().any(|l| l.contains("git diff --stat")),
         "expected live active prompt visible in folded frame, got {rendered_lines:#?}"
@@ -426,7 +404,6 @@ fn w3_folded_turn_collapses_200_lines_to_one_summary_row_and_renders_metal_png()
         "expected live cursor visible in folded frame"
     );
 
-    // Verify the folded summary row has a distinct tinted background & 1-row gutter indicator.
     let summary_row = snapshot.rows_data.get(2).ok_or("missing summary row")?;
     let summary_bg = summary_row
         .cells
@@ -446,7 +423,6 @@ fn w3_folded_turn_collapses_200_lines_to_one_summary_row_and_renders_metal_png()
         snapshot.gutter_marks
     );
 
-    // Save real Metal PNG and verify via P7 image_diff.py inspect.
     let (w, h) = session.viewport_px();
     let png_path = Path::new(FOLDED_PNG_PATH);
     write_png(png_path, w, h, &rgba)?;
@@ -490,7 +466,6 @@ fn w3_sticky_prompt_header_tracks_scroll_position_and_clears_at_top()
 
     let _ = backend.write_and_collect(&stream);
 
-    // Jump to top (row 0 = Turn 0 prompt): prompt row is visible -> NO sticky header.
     assert!(backend.jump_to_turn(0));
     assert_eq!(backend.viewport_y(), 0);
     assert!(
@@ -498,7 +473,6 @@ fn w3_sticky_prompt_header_tracks_scroll_position_and_clears_at_top()
         "sticky header must be None when prompt row is visible at viewport row 0"
     );
 
-    // Scroll 30 lines down into Turn 0 -> StickyTurnHeader must match Turn 0 exactly.
     gpu_terminal_engine::TerminalBackend::scroll(&mut backend, 30);
     assert_eq!(backend.viewport_y(), 30);
     let sticky = backend
@@ -518,7 +492,6 @@ fn w3_sticky_prompt_header_tracks_scroll_position_and_clears_at_top()
         Some("done")
     );
 
-    // Scroll back to top -> clears sticky header.
     gpu_terminal_engine::TerminalBackend::scroll(&mut backend, -30);
     assert_eq!(backend.viewport_y(), 0);
     assert!(
@@ -526,8 +499,6 @@ fn w3_sticky_prompt_header_tracks_scroll_position_and_clears_at_top()
         "scrolling back to top must clear StickyTurnHeader"
     );
 
-    // Return to bottom so new streaming output stays in view, then start a live running 50-line turn
-    // with OSC 7501 working status; sticky header must show live running status.
     gpu_terminal_engine::TerminalBackend::scroll_to_bottom(&mut backend);
     let mut live_stream = Vec::new();
     let live_lines: Vec<String> = (1..=50)
@@ -574,7 +545,6 @@ fn w3_copy_turn_output_unwraps_soft_wrapped_lines_with_zero_trailing_spaces()
     let short_line = "rows: 42";
     let unicode_line = "status: ✓ all 3 checks passed — 日本語テスト";
 
-    // Turn 0: soft-wrapped SQL line + empty line + short line + unicode line
     emit_turn(
         &mut stream,
         Some("/db"),
@@ -589,9 +559,7 @@ fn w3_copy_turn_output_unwraps_soft_wrapped_lines_with_zero_trailing_spaces()
         ],
         Some(0),
     );
-    // Turn 1: empty output (C immediately followed by D;0)
     emit_turn(&mut stream, Some("/db"), "$ ", "true", None, &[], Some(0));
-    // Turn 2: running turn without trailing newline
     stream.extend_from_slice(
         b"\x1b]133;A\x07$ \x1b]133;B\x07tail -f log\r\n\x1b]133;C\x07partial-live-line",
     );
@@ -610,7 +578,6 @@ fn w3_copy_turn_output_unwraps_soft_wrapped_lines_with_zero_trailing_spaces()
     );
     assert_eq!(backend.copy_turn_output(99), None);
 
-    // Confirm zero trailing spaces on every line even after heavy narrowing to 32 cols and widening to 110 cols.
     for &(cols, rows) in &[(32u16, 20u16), (110u16, 20u16)] {
         backend.resize_grid(cols, rows)?;
         let out = backend
@@ -694,11 +661,9 @@ fn w3_turn_minimap_ratios_align_and_jump_to_turn_works_after_reflow()
 
     check_minimap(&backend, "120-cols")?;
 
-    // Heavy reflow: 120 -> 50 cols (every 95-char line wraps to 2 rows!).
     backend.resize_grid(50, 24)?;
     check_minimap(&backend, "50-cols-reflow")?;
 
-    // Jump directly to each turn after reflow and verify viewport lands on its exact prompt!
     for target in 0..4usize {
         assert!(
             backend.jump_to_turn(target),

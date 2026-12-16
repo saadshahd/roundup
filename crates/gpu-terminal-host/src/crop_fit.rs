@@ -1,13 +1,8 @@
-//! `cropFit.ts`: the grid a host proposes, with the blank columns and rows the program leaves at
-//! its left and top added back so the visible area still fits the host.
-
 use crate::contract::Size;
 
-/// The xterm FitAddon's own floors.
 const MINIMUM_COLS: i64 = 2;
 const MINIMUM_ROWS: i64 = 1;
 
-/// The padding the terminal element draws, which the fit subtracts from its host.
 #[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Padding {
     pub top: f64,
@@ -16,8 +11,6 @@ pub struct Padding {
     pub left: f64,
 }
 
-/// The grid the host's box proposes: `Math.max(min, Math.floor(available / cell))`, the scrollbar
-/// width coming off the width while scrollback is on, and `None` while no cell is measured.
 pub fn propose(
     host_width: f64,
     host_height: f64,
@@ -41,8 +34,6 @@ pub fn propose(
     })
 }
 
-/// `cropFit.propose`: the host proposal plus the crop, so the terminal grid grows by the blank
-/// margins the program leaves.
 pub fn propose_with_crop(
     host_width: f64,
     host_height: f64,
@@ -67,8 +58,6 @@ pub fn propose_with_crop(
     })
 }
 
-/// `cropFit.fit`: the grid to resize to. With no crop that is the host proposal; with a crop the
-/// proposal grows by it. `None` means nothing to do yet (no measured cell).
 pub fn fit(
     host_width: f64,
     host_height: f64,
@@ -117,7 +106,6 @@ mod tests {
             propose(800.0, 600.0, 10.0, 20.0, 0.0, NO_PADDING),
             Some(Size { cols: 80, rows: 30 })
         );
-        // A fractional leftover floors down.
         assert_eq!(
             propose(805.0, 605.0, 10.0, 20.0, 0.0, NO_PADDING),
             Some(Size { cols: 80, rows: 30 })
@@ -165,7 +153,6 @@ mod tests {
             propose_with_crop(800.0, 600.0, 10.0, 20.0, 0.0, NO_PADDING, crop),
             Some(Size { cols: 84, rows: 32 })
         );
-        // `fit` only grows the grid while a crop stands.
         assert_eq!(
             fit(800.0, 600.0, 10.0, 20.0, 0.0, NO_PADDING, crop),
             Some(Size { cols: 84, rows: 32 })

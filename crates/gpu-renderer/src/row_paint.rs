@@ -1,7 +1,3 @@
-//! Rect-instance emission for one terminal row: coalesced backgrounds,
-//! selection highlights, text decorations, turn gutter bars and the cursor,
-//! plus the cell colour resolution every emitter and the shaper share.
-
 use crate::box_drawing::{
     RECT_KIND_CURLY, RECT_KIND_DASHED, RECT_KIND_DOTTED, RECT_KIND_HOLLOW, RectInstance,
     solid_rect, styled_rect,
@@ -11,8 +7,6 @@ use crate::types::{
     TurnGutterMark,
 };
 
-/// Coalesce the row's non-default cell backgrounds, then the selection
-/// highlight overlay on top, into solid `RectInstance`s.
 pub(crate) fn emit_row_backgrounds(
     y_px: f32,
     row: &RenderRow,
@@ -23,7 +17,6 @@ pub(crate) fn emit_row_backgrounds(
 ) {
     let cell_w = metrics.cell_width_px;
     let cell_h = metrics.cell_height_px;
-    // Coalesce adjacent cells with identical non-default background colour.
     let mut active_bg: Option<(u16, u16, Rgba)> = None;
     for col_idx in 0..limit {
         let Some(cell) = row.cells.get(col_idx) else {
@@ -72,7 +65,6 @@ pub(crate) fn emit_row_backgrounds(
         ));
     }
 
-    // Coalesce selection highlights on top of cell backgrounds in Pass 1.
     let mut sel_run: Option<(u16, u16)> = None;
     for col_idx in 0..limit {
         let Some(cell) = row.cells.get(col_idx) else {
@@ -107,8 +99,6 @@ pub(crate) fn emit_row_backgrounds(
     }
 }
 
-/// Emit the cell's decorations: underlines (curly, double, dotted, dashed,
-/// plain) and strikethrough, as styled or solid rect instances.
 pub(crate) fn emit_cell_decorations(
     x_px: f32,
     y_px: f32,
@@ -171,7 +161,6 @@ pub(crate) fn emit_cell_decorations(
     }
 }
 
-/// Emit Pass 1 turn gutter vertical bars for all `gutter_marks`.
 pub fn emit_turn_gutter_marks(
     marks: &[TurnGutterMark],
     rows: u16,
@@ -202,7 +191,6 @@ pub fn emit_turn_gutter_marks(
     }
 }
 
-/// Emit Pass 2 cursor rect (`Block`, `Bar`, `Underline`, or `Hollow`).
 pub fn emit_cursor_rect(
     cursor: CursorState,
     cols: u16,
@@ -241,8 +229,6 @@ pub fn emit_cursor_rect(
     }
 }
 
-/// The cell's effective foreground and background, with inverse video,
-/// the selection foreground and dimming applied.
 pub(crate) fn resolve_cell_colors(cell: &RenderCell, theme: &ThemePalette) -> (Rgba, Rgba) {
     let (mut fg, bg) = if cell.flags.contains(CellFlags::INVERSE) {
         (cell.bg, cell.fg)

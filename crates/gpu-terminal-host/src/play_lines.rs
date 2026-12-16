@@ -1,7 +1,3 @@
-//! U7889a: the view's lines that equal a printed command, a wrapped long line as one, ported from
-//! `playLines.ts`. The commands come from the Agent's record, never from how the screen looks: a
-//! line that equals none, however it is coloured, gets nothing.
-
 use crate::contract::{PlayLineMatch, Screen};
 
 type Logical = (usize, usize, String);
@@ -9,7 +5,6 @@ type Logical = (usize, usize, String);
 fn spelled(text: &str, commands: &std::collections::HashSet<String>) -> Option<String> {
     let line = text.trim();
 
-    // An indent and a leading `$ ` are not part of the command.
     for candidate in [line, line.strip_prefix("$ ").unwrap_or(line)] {
         if !candidate.is_empty() && commands.contains(candidate) {
             return Some((*candidate).to_owned());
@@ -19,8 +14,6 @@ fn spelled(text: &str, commands: &std::collections::HashSet<String>) -> Option<S
     None
 }
 
-/// The view's rows grouped as the lines they wrap: first and last absolute row, and the text. A row
-/// that continues into the next fills the pane, so every row but the last keeps its trailing cells.
 fn logical_lines(screen: &dyn Screen) -> Vec<Logical> {
     let viewport_y = screen.viewport_y();
     let end = viewport_y + screen.rows();
@@ -49,8 +42,6 @@ fn logical_lines(screen: &dyn Screen) -> Vec<Logical> {
     logical
 }
 
-/// A line ending in `\` joins the next, as the record's command does; the longest chain that spells
-/// a command wins. Returns the chain's last line and the command it spells.
 fn chain(
     logical: &[Logical],
     at: usize,
@@ -63,7 +54,6 @@ fn chain(
     while let Some(line) = logical.get(to) {
         let text = line.2.trim();
         let open = text.ends_with('\\');
-        // The first line's leading `$ ` is already stripped by `spelled`; a joined line strips its own.
         let head = if to == at {
             text
         } else {
@@ -91,8 +81,6 @@ fn chain(
     best
 }
 
-/// The command the line at `at` starts, with the last logical line it runs to: a lone line's own
-/// spelling beats a chain's.
 fn resolve(
     logical: &[Logical],
     at: usize,
@@ -112,8 +100,6 @@ fn resolve(
     Some((command, up_to))
 }
 
-/// U7889a: the view's lines that equal one of `printed`, the commands an Agent printed; a wrapped
-/// line is one. A line whose match is unsure gets none.
 pub fn play_lines(screen: &dyn Screen, printed: &[String]) -> Vec<PlayLineMatch> {
     if printed.is_empty() {
         return Vec::new();
@@ -139,7 +125,6 @@ pub fn play_lines(screen: &dyn Screen, printed: &[String]) -> Vec<PlayLineMatch>
             .map_or(viewport_y, |line| line.0.max(viewport_y));
         let last = logical.get(up_to).map_or(0, |line| line.1);
 
-        // A negative span would draw nothing; the TypeScript hands one over and the view drops it.
         if last >= viewport_y && last >= top {
             found.push(PlayLineMatch {
                 row: top - viewport_y,
@@ -158,7 +143,6 @@ pub fn play_lines(screen: &dyn Screen, printed: &[String]) -> Vec<PlayLineMatch>
 mod tests {
     use super::*;
 
-    /// A viewport of 20-column rows; each entry is one row's text and whether it wraps into the next.
     struct View {
         rows: Vec<(String, bool)>,
         viewport_y: usize,
@@ -212,8 +196,6 @@ mod tests {
 
     const LONG: &str = "ls -la /usr/local/bin /usr/local/lib /opt/x";
 
-    /// Chunks each printed line into 20-column rows: a continuation row fills the pane, the last
-    /// row of a line keeps its own width, exactly as the pane's rows hold them.
     fn view(rows: &[&str]) -> View {
         let mut grid: Vec<(String, bool)> = Vec::new();
 
@@ -269,7 +251,6 @@ mod tests {
         ]);
         let found = matches(&screen, &["ollama run inkling-2-mini", "ls", LONG]);
 
-        // 25 and 43 columns wrap into 2 and 3 rows of the 20-column grid.
         assert_eq!(
             found,
             vec![
@@ -328,12 +309,10 @@ mod tests {
 
     #[test]
     fn u7889a_a_chain_that_ends_open_spells_nothing() {
-        // A chain whose last line never completes the command gets nothing.
         let screen = view(&["cargo build \\", "--rel"]);
 
         assert!(matches(&screen, &["cargo build --release"]).is_empty());
 
-        // A chain that joins through an empty line still spells, and its span runs to that line.
         let joined = view(&["cargo build \\", "--release \\"]);
 
         assert_eq!(
@@ -355,19 +334,20 @@ mod tests {
 
     #[test]
     fn u7889a_a_command_wrapping_above_the_view_gets_a_mark_on_its_visible_rows() {
-        // The command's first row sits above the viewport; its last row is still in view.
+        let command = "cargo build --release";
+        let (head, tail) = command.split_at(command.len() - 1);
         let screen = View {
             rows: vec![
-                ("cargo build --releas".to_owned(), false),
-                ("e".to_owned(), true),
+                (head.to_owned(), false),
+                (tail.to_owned(), true),
                 ("pad".to_owned(), false),
             ],
             viewport_y: 1,
         };
 
         assert_eq!(
-            matches(&screen, &["cargo build --release"]),
-            vec![(0, 1, "cargo build --release".to_owned())]
+            matches(&screen, &[command]),
+            vec![(0, 1, command.to_owned())]
         );
     }
 }

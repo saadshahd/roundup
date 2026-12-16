@@ -1,11 +1,7 @@
-//! High-level engine event types: program status (OSC 7501), clipboard writes
-//! (OSC 52 / OSC 5522), and the `TerminalEngineEvent` stream.
-
 use ghostty_vt::{ProgramStatus, ProgramStatusKind, ProgramStatusState};
 use gpu_terminal_host::contract::{PrintedLink, ScrollRange, TerminalEvent, ViewRows};
 use serde::{Deserialize, Serialize};
 
-/// Program status report parsed from OSC 7501.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProgramStatusEvent {
     pub state: String,
@@ -45,7 +41,6 @@ impl From<ProgramStatus> for ProgramStatusEvent {
     }
 }
 
-/// Clipboard write request raised by OSC 52 / OSC 5522.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClipboardWriteEvent {
     pub location: String,
@@ -53,7 +48,6 @@ pub struct ClipboardWriteEvent {
     pub data: Vec<u8>,
 }
 
-/// High-level events emitted by the native GPU terminal engine.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum TerminalEngineEvent {
     Input { bytes: Vec<u8>, user_input: bool },
@@ -69,7 +63,6 @@ pub enum TerminalEngineEvent {
 }
 
 impl TerminalEngineEvent {
-    /// Convert into a frozen Wave 1 `gpu_terminal_host::contract::TerminalEvent`, if applicable.
     #[must_use]
     pub fn to_host_event(&self) -> Option<TerminalEvent> {
         match self {

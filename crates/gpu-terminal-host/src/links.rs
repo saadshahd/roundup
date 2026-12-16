@@ -1,12 +1,5 @@
-//! U365: every web link and path in printed text, ported from `links.ts`, with `linkProvider.ts`'s
-//! wrapped-line cell mapping for hit-testing and `boxLink.ts`'s one-link opener policy.
-//!
-//! All ranges are char indices into the text they were found in, so one multi-unit glyph counts
-//! once, exactly as one grid cell does.
-
 use crate::contract::PrintedLink;
 
-/// U365: a recognised range, by char index into the text it was found in.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Found {
     pub start: usize,
@@ -14,15 +7,10 @@ pub struct Found {
     pub printed: PrintedLink,
 }
 
-/// The public-suffix gate of U365b. Recognition uses the printed text only: no remote request and
-/// no filesystem lookup. The bundled list lives in a webview chunk on the TypeScript path, so the
-/// desktop wiring supplies the source; the logic here is the same either way.
 pub trait SuffixSource: Send + Sync {
-    /// Whether the host's last label ends in an ICANN public suffix (private suffixes do not count).
     fn is_icann(&self, host: &str) -> bool;
 }
 
-/// A source that names no suffix: every bare-domain check fails, so only http(s) and real paths link.
 pub struct NoSuffixes;
 
 impl SuffixSource for NoSuffixes {
@@ -31,7 +19,6 @@ impl SuffixSource for NoSuffixes {
     }
 }
 
-/// Bundled Mozilla Public Suffix List (ICANN suffixes only, zero network/IO) via `psl`.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BundledSuffixes;
 
@@ -51,7 +38,6 @@ const TRAILING: [char; 6] = ['.', ',', ';', ')', '\'', '"'];
 
 const PATH_TRAILING: [char; 8] = ['.', ',', ';', ':', ')', '\'', '"', ']'];
 
-/// The character classes of the TypeScript scans: `\s` is Unicode whitespace plus the byte-order mark.
 fn is_space(c: char) -> bool {
     c == '\u{feff}' || c.is_whitespace()
 }
@@ -61,12 +47,10 @@ fn starts_with_ignore_case(text: &str, head: &str) -> bool {
         .is_some_and(|prefix| prefix.eq_ignore_ascii_case(head))
 }
 
-/// Trailing `[.,;)'"]+$` of a URL token, or `[.,;:)'"\]]+$` of a path token.
 fn strip_trailing<'a>(text: &'a str, trailing: &[char]) -> &'a str {
     text.trim_end_matches(trailing)
 }
 
-/// `^(.+?)(?::(\d+)(?::\d+)?)?$`: the shortest path whose remainder is `:line[:column]` or nothing.
 fn split_line(token: &str) -> Option<(&str, Option<u32>)> {
     for (at, _) in token.char_indices() {
         if let Some(line) = line_of(&token[at..]) {
@@ -74,12 +58,9 @@ fn split_line(token: &str) -> Option<(&str, Option<u32>)> {
         }
     }
 
-    // The empty remainder always matches, so the whole token is the path.
     Some((token, None))
 }
 
-/// `:(\d+)(?::\d+)?$`, or the empty remainder. A trailing `:` with no column after it is no match,
-/// so the path keeps it.
 fn line_of(rest: &str) -> Option<Option<u32>> {
     if rest.is_empty() {
         return Some(None);
@@ -98,7 +79,6 @@ fn line_of(rest: &str) -> Option<Option<u32>> {
     Some(Some(line.parse::<u32>().ok()?))
 }
 
-/// `\.[A-Za-z][A-Za-z0-9]*$`.
 fn has_extension(path: &str) -> bool {
     let Some((_, after)) = path.rsplit_once('.') else {
         return false;
@@ -112,7 +92,6 @@ fn has_extension(path: &str) -> bool {
         && units.all(|unit| unit.is_ascii_alphanumeric())
 }
 
-/// `^[A-Za-z][A-Za-z0-9+.-]*:`: a scheme prefix, `javascript:` included.
 pub fn has_scheme(token: &str) -> bool {
     let Some((head, _)) = token.split_once(':') else {
         return false;
@@ -126,7 +105,6 @@ pub fn has_scheme(token: &str) -> bool {
         && units.all(|unit| unit.is_ascii_alphanumeric() || matches!(unit, '+' | '.' | '-'))
 }
 
-/// `^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$`: one dot-separated label of a bare domain.
 fn is_label(label: &str) -> bool {
     let mut units = label.chars();
     let Some(first) = units.next() else {
@@ -145,8 +123,6 @@ fn is_label(label: &str) -> bool {
             .all(|unit| unit.is_ascii_alphanumeric() || unit == '-')
 }
 
-/// U365b: `https://` plus a printed token whose host has two or more labels and ends in an ICANN
-/// public suffix (through `suffixes`, no lookup); `None` otherwise.
 pub fn bare_domain_url(suffixes: &dyn SuffixSource, token: &str) -> Option<String> {
     if token
         .chars()
@@ -168,7 +144,6 @@ pub fn bare_domain_url(suffixes: &dyn SuffixSource, token: &str) -> Option<Strin
     suffixes.is_icann(host).then(|| format!("https://{token}"))
 }
 
-/// The `http(s)://` head of a token that wraps a `roundup://` link directly.
 fn wrapped_roundup_len(token: &str) -> Option<usize> {
     for head in ["http://", "https://"] {
         if starts_with_ignore_case(token, head)
@@ -185,8 +160,6 @@ fn wrapped_roundup_len(token: &str) -> Option<usize> {
     None
 }
 
-/// The URL a printed token names: `http(s)://`, or `roundup://` when object links are on, without
-/// its trailing punctuation.
 fn url_at(token: &str, object_links: bool) -> Option<String> {
     let web = |head: &str| {
         starts_with_ignore_case(token, head)
@@ -203,14 +176,12 @@ fn url_at(token: &str, object_links: bool) -> Option<String> {
     }
 }
 
-/// U365: every web link and path in `text`, by char range; a token that is neither is no link.
 pub fn find_targets(text: &str, object_links: bool, suffixes: &dyn SuffixSource) -> Vec<Found> {
     let units: Vec<char> = text.chars().collect();
     let mut found: Vec<Found> = Vec::new();
     let mut at = 0;
 
     while at < units.len() {
-        // A token is a run of non-space characters and `\ `-escaped spaces.
         let start = at;
         let mut end = at;
 
@@ -225,7 +196,6 @@ pub fn find_targets(text: &str, object_links: bool, suffixes: &dyn SuffixSource)
         }
 
         let mut whole: Vec<char> = units.get(start..end).unwrap_or_default().to_vec();
-        // Trailing `(?:\\ )+$` is not part of the token.
         while whole.get(whole.len().checked_sub(2).unwrap_or(usize::MAX)) == Some(&'\\')
             && whole.last() == Some(&' ')
         {
@@ -242,8 +212,6 @@ pub fn find_targets(text: &str, object_links: bool, suffixes: &dyn SuffixSource)
             .take_while(|unit| OPENERS.contains(unit))
             .count();
 
-        // A path with escaped spaces that does not start its own run is one target: the first
-        // non-space run only, and the scan continues past it.
         if whole.windows(2).any(|pair| pair == ['\\', ' ']) && whole.get(lead) != Some(&'/') {
             let run_end = whole
                 .iter()
@@ -259,7 +227,6 @@ pub fn find_targets(text: &str, object_links: bool, suffixes: &dyn SuffixSource)
 
         at = resume;
 
-        // An `https://`-wrapped roundup link is the roundup link it wraps.
         if let Some(head) = wrapped_roundup_len(&token) {
             if !object_links {
                 continue;
@@ -300,8 +267,6 @@ pub fn find_targets(text: &str, object_links: bool, suffixes: &dyn SuffixSource)
     found
 }
 
-/// U365: the printed path a token names, absolute or relative, with the line (and ignored column)
-/// it was printed with; an indent, a `$ `, a scheme or an email are not paths.
 fn path_at(token: &str, suffixes: &dyn SuffixSource) -> Option<PrintedLink> {
     let (raw, line) = split_line(token)?;
     let path = raw.replace("\\ ", " ");
@@ -314,7 +279,6 @@ fn path_at(token: &str, suffixes: &dyn SuffixSource) -> Option<PrintedLink> {
         return None;
     }
 
-    // A path with no directory component needs an extension or a bare domain to be one.
     let from = usize::from(path.starts_with('/'));
     let no_directory = !path.chars().skip(from).any(|unit| unit == '/');
 
@@ -325,8 +289,6 @@ fn path_at(token: &str, suffixes: &dyn SuffixSource) -> Option<PrintedLink> {
     Some(PrintedLink::Path { path, line })
 }
 
-/// The absolute path a printed path means: a relative one is joined to `base` (the Agent's
-/// Worktree, or the Project folder), `.` and `..` folded.
 pub fn absolute_path(path: &str, base: &str) -> String {
     if path == "~" || path.starts_with("~/") {
         return path.to_owned();
@@ -350,8 +312,6 @@ pub fn absolute_path(path: &str, base: &str) -> String {
     format!("/{}", parts.join("/"))
 }
 
-/// U6249c4: the absolute paths a printed path may mean, most likely first: against each of `bases`,
-/// then the home folder for a relative one.
 fn homes_of(path: &str, bases: &[&str]) -> Vec<String> {
     let mut homes: Vec<String> = Vec::new();
 
@@ -374,9 +334,6 @@ fn homes_of(path: &str, bases: &[&str]) -> Vec<String> {
     homes
 }
 
-/// U365b, U6249c4: the targets a printed path opens, in the order `openPrinted` tries them: against
-/// `bases` in order (the first is where it was printed), then the home folder; a bare domain that
-/// is missing opens as `https://` once, right after the first miss. A web link opens as itself.
 pub fn open_plan(
     printed: &PrintedLink,
     bases: &[&str],
@@ -401,8 +358,6 @@ pub fn open_plan(
     plan
 }
 
-/// DB2: a box's link opens as a link in a Terminal does: one web link, or one path with no scheme;
-/// any other address, `javascript:` included, does not open.
 pub fn box_link(link: &str, suffixes: &dyn SuffixSource) -> Option<PrintedLink> {
     let found = find_targets(link, false, suffixes);
     let [only] = found.as_slice() else {
@@ -420,14 +375,12 @@ pub fn box_link(link: &str, suffixes: &dyn SuffixSource) -> Option<PrintedLink> 
     Some(only.printed.clone())
 }
 
-/// One glyph of a grid row, as the engine's cell holds it: the char and the cell's column span.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GridCell {
     pub ch: char,
     pub width: u8,
 }
 
-/// One row of the grid: its absolute buffer row, whether it continues the row before it, and its cells.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GridRow {
     pub row: usize,
@@ -435,7 +388,6 @@ pub struct GridRow {
     pub cells: Vec<GridCell>,
 }
 
-/// The cell each char of a logical line came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CellRef {
     pub row: usize,
@@ -443,15 +395,12 @@ pub struct CellRef {
     pub width: u8,
 }
 
-/// One logical line: the rows a long line wrapped over, as text, with the cell each char came from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LogicalLine {
     pub text: String,
     pub cells: Vec<CellRef>,
 }
 
-/// The logical line the row `row` of `rows` belongs to, as `linkProvider.ts` builds it: it walks up
-/// over wrapped rows, skips a wide glyph's empty continuation cells and gives every char its cell.
 pub fn logical_line(rows: &[GridRow], row: usize) -> Option<LogicalLine> {
     let mut first = row;
 
@@ -488,8 +437,6 @@ pub fn logical_line(rows: &[GridRow], row: usize) -> Option<LogicalLine> {
     }
 }
 
-/// U365: the printed target under a click at (`col`, `row`) of the grid, column-exact: the link
-/// covers its whole span, its first row from its first cell and its last row to its last cell.
 pub fn link_at(
     line: &LogicalLine,
     cols: usize,
@@ -529,7 +476,6 @@ pub fn link_at(
 mod tests {
     use super::*;
 
-    /// A fake public-suffix list with the ICANN entries the fixtures print.
     struct FakeSuffixes;
 
     impl SuffixSource for FakeSuffixes {
@@ -537,7 +483,6 @@ mod tests {
             let labels: Vec<&str> = host.split('.').collect();
             let last = *labels.last().unwrap_or(&"");
 
-            // A two-label suffix such as gov.uk counts through its own rule; a private one does not.
             if matches!(last, "uk")
                 && labels.len() >= 3
                 && matches!(labels[labels.len() - 2], "gov" | "co")
@@ -677,7 +622,6 @@ mod tests {
                 url: "https://example.com/roundup://x".to_owned()
             }
         );
-        // Without object links the wrapped token is no link either.
         assert!(find_targets(wrapped, false, &SUFFIXES).is_empty());
     }
 
@@ -795,7 +739,6 @@ mod tests {
             &SUFFIXES,
         );
 
-        // The Worktree's copy first, then the bare domain's https form once, then the home folder.
         assert_eq!(
             plan,
             vec![
@@ -813,7 +756,6 @@ mod tests {
             ]
         );
 
-        // A path that is no bare domain tries only its homes.
         let plain = open_plan(
             &PrintedLink::Path {
                 path: "src/a.ts".to_owned(),
@@ -904,7 +846,6 @@ mod tests {
             cells: cells_of(text, 0, 1),
         };
 
-        // "go " is 3 chars; the URL runs from char 3 through char 21.
         assert_eq!(
             link_at(&line, 80, 4, 0, false, &SUFFIXES),
             Some(PrintedLink::Url {
@@ -923,7 +864,6 @@ mod tests {
 
     #[test]
     fn u365_wrapped_targets_open_from_each_row_and_wide_glyphs_hold_two_columns() {
-        // A 20-column grid: the long link starts on row 0 and ends on row 1.
         let rows = vec![
             GridRow {
                 row: 0,
@@ -948,12 +888,9 @@ mod tests {
                 url: "https://example.com/a/very/long/link".to_owned()
             })
         );
-        // One row up, the same columns hit too: the whole span is one link.
         assert!(link_at(&line, 20, 3, 0, false, &SUFFIXES).is_some());
-        // A column past the last cell of the last row misses.
         assert!(link_at(&line, 20, 16, 1, false, &SUFFIXES).is_none());
 
-        // A wide glyph's continuation cell is skipped and spans two columns.
         let wide = vec![GridRow {
             row: 5,
             wrapped: false,

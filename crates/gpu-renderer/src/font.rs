@@ -1,6 +1,3 @@
-//! Font configuration: validation, family resolution against the loaded
-//! system fonts, and the cell metrics one resolved family measures into.
-
 use cosmic_text::{Attrs, Buffer, Family, FontSystem, Metrics, Shaping, Weight, Wrap};
 
 use crate::error::RenderError;
@@ -23,8 +20,6 @@ pub(crate) fn validate_font(font: &FontConfig) -> Result<(), RenderError> {
     Ok(())
 }
 
-/// The first family among the requested name and the common terminal
-/// monospace fallbacks that the system font database actually carries.
 pub(crate) fn resolve_font_family(font_system: &FontSystem, requested: &str) -> Option<String> {
     let db = font_system.db();
     let candidates = [
@@ -51,8 +46,6 @@ pub(crate) fn resolve_font_family(font_system: &FontSystem, requested: &str) -> 
     None
 }
 
-/// Shape one reference glyph and read off the cell grid the family's advance
-/// width, baseline and decoration offsets measure into.
 pub(crate) fn measure_metrics(
     font_system: &mut FontSystem,
     font: &FontConfig,

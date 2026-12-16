@@ -1,7 +1,3 @@
-//! Turn wiring on `GhosttyBackend`: the public semantic-turn UX API over the reflow-safe
-//! `SemanticTurnTracker` anchors — snapshots, folding, sticky header, copy output,
-//! minimap, jump-to-turn, and turn selection.
-
 use ghostty_vt::{PointCoord, PointTag, ScrollViewport};
 use gpu_terminal_host::contract::{Screen, TurnRow};
 use gpu_terminal_host::turns::SelectRange;
@@ -13,19 +9,16 @@ use crate::turns_ux::projection::VisualProjection;
 use crate::turns_ux::view::{StickyTurnHeader, TurnMinimap};
 
 impl GhosttyBackend {
-    /// Return all tracked OSC 133 command turns, oldest first (reflow-safe via `TrackedGridRef`).
     #[must_use]
     pub fn turns(&self) -> Vec<TurnRow> {
         self.turns.rows(&self.terminal)
     }
 
-    /// Return rich reflow-safe snapshots of all tracked semantic turns.
     #[must_use]
     pub fn semantic_turns(&self) -> Vec<SemanticTurn> {
         self.turns.semantic_turns(&self.terminal)
     }
 
-    /// Toggle folded state for turn `turn_index`, returning its new folded state.
     pub fn toggle_turn_fold(&mut self, turn_index: usize) -> bool {
         let folded = self.turns.toggle_turn_fold(turn_index);
         self.clamp_folded_scroll();
@@ -33,41 +26,34 @@ impl GhosttyBackend {
         folded
     }
 
-    /// Explicitly set the folded state for turn `turn_index`.
     pub fn set_turn_folded(&mut self, turn_index: usize, folded: bool) {
         self.turns.set_turn_folded(turn_index, folded);
         self.clamp_folded_scroll();
         self.push_event(TerminalEngineEvent::Scroll(self.scroll_range()));
     }
 
-    /// Indices of all currently folded turns, in ascending order.
     #[must_use]
     pub fn folded_turns(&self) -> Vec<usize> {
         self.turns.folded_turns()
     }
 
-    /// Sticky prompt header when viewport row 0 is scrolled inside a long turn.
     #[must_use]
     pub fn sticky_turn_header(&self) -> Option<StickyTurnHeader> {
         self.turns
             .sticky_turn_header(&self.terminal, self.folded_scroll_offset)
     }
 
-    /// Extract exact unwrapped logical output text for turn `turn_index` between `C` and `D`
-    /// (or live cursor if still running).
     #[must_use]
     pub fn copy_turn_output(&self, turn_index: usize) -> Option<String> {
         self.turns.copy_turn_output(&self.terminal, turn_index)
     }
 
-    /// Proportional turn minimap and live viewport indicator.
     #[must_use]
     pub fn turn_minimap(&self) -> TurnMinimap {
         self.turns
             .turn_minimap(&self.terminal, self.folded_scroll_offset)
     }
 
-    /// Scroll the viewport directly to turn `turn_index`'s live `TrackedGridRef` row.
     pub fn jump_to_turn(&mut self, turn_index: usize) -> bool {
         let Some(start_row) = self.turns.turn_start_row(turn_index) else {
             return false;
@@ -118,7 +104,6 @@ impl GhosttyBackend {
         }
     }
 
-    /// Select Turn `index` (or extend from the anchor turn) and install it as active selection.
     pub fn select_turn(&mut self, index: usize, extend: bool) -> Option<SelectRange> {
         let range = self.turns.select_turn(index, extend, &self.terminal)?;
         let cols = self.terminal.cols().unwrap_or(80);

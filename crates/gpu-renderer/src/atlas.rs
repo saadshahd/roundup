@@ -1,6 +1,3 @@
-//! Dual dynamic shelf-packed GPU glyph atlas (`R8Unorm` alpha masks + `Rgba8Unorm` color emoji)
-//! built on `etagere::AtlasAllocator` and `cosmic-text`/`swash`.
-
 use cosmic_text::{CacheKey, FontSystem, SwashCache, SwashContent};
 use etagere::{BucketedAtlasAllocator, size2};
 use rustc_hash::FxHashMap;
@@ -12,8 +9,6 @@ const INITIAL_COLOR_ATLAS_SIZE: u32 = 512;
 const MAX_ATLAS_SIZE: u32 = 4096;
 const GLYPH_PADDING_PX: u32 = 1;
 
-/// GPU instance representation for `glyph_vs`:
-/// `[x, y, w, h, u0, v0, u1, v1, r, g, b, a, is_color]` (52 bytes, 4-byte aligned).
 pub type GlyphInstance = [f32; 13];
 
 #[must_use]
@@ -47,7 +42,6 @@ pub fn glyph_instance(
     ]
 }
 
-/// Cached placement of one rasterized glyph inside either atlas texture.
 #[derive(Copy, Clone, Debug)]
 pub enum CachedGlyph {
     Empty,
@@ -222,7 +216,6 @@ fn create_atlas_texture(
     })
 }
 
-/// Manages both the alpha-mask atlas and the RGBA colour-emoji atlas.
 pub struct GlyphAtlas {
     alpha: AtlasPlane,
     color: AtlasPlane,
@@ -316,7 +309,6 @@ impl GlyphAtlas {
         self.generation
     }
 
-    /// Look up or rasterize and upload `cache_key` into the appropriate GPU atlas.
     pub fn get_or_rasterize(
         &mut self,
         device: &wgpu::Device,

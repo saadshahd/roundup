@@ -1,13 +1,3 @@
-//! Reflow-safe Semantic Turn Engine backed by `ghostty_vt::TrackedGridRef`.
-//!
-//! Tracks OSC 133 (`A`, `B`, `C`, `D`), OSC 7 (`cwd`), and OSC 7501 program status
-//! with live `TrackedGridRef` anchors so every turn's coordinates and extracted output
-//! stay exact across scrollback growth, pruning, and arbitrary column reflow.
-//!
-//! The four deep semantic turn UX primitives live beside this core:
-//! `projection` (fold-aware viewport mapping), `view` (sticky header + minimap),
-//! and `text` (exact logical output extraction).
-
 use ghostty_vt::{
     PointCoord, PointTag, PromptKind, SemanticPromptEvent, SemanticPromptKind, Terminal,
     TrackedGridRef,
@@ -24,7 +14,6 @@ pub(crate) mod projection;
 mod text;
 pub(crate) mod view;
 
-/// Live resolved snapshot of a tracked semantic command turn.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SemanticTurn {
     pub turn_index: usize,
@@ -55,7 +44,6 @@ struct TrackedTurn {
     folded: bool,
 }
 
-/// Reflow-safe semantic turn tracker backed by `ghostty_vt::TrackedGridRef`.
 #[derive(Default)]
 pub struct SemanticTurnTracker {
     turns: Vec<TrackedTurn>,
@@ -70,15 +58,12 @@ impl SemanticTurnTracker {
         Self::default()
     }
 
-    /// Record an OSC 7 working directory update (`file://host/path`).
-    /// Non-`file://` URLs retain the previous working directory.
     pub fn record_osc7(&mut self, raw_pwd: &str) {
         if let Some(decoded) = directory_of(raw_pwd) {
             self.cwd = Some(decoded);
         }
     }
 
-    /// Record an OSC 7501 program status event onto the currently active (running) turn.
     pub fn record_program_status(&mut self, status: &ProgramStatusEvent) {
         let Some(turn) = self.open_turn_mut() else {
             return;
@@ -90,7 +75,6 @@ impl SemanticTurnTracker {
         }
     }
 
-    /// Apply a live OSC 133 `SemanticPromptEvent`, pinning `TrackedGridRef`s at the exact cursor.
     pub fn apply_semantic_prompt(&mut self, terminal: &Terminal, event: &SemanticPromptEvent) {
         self.prune_evicted();
         let Some((cur_x, cur_y)) = active_cursor_coord(terminal) else {
@@ -102,7 +86,6 @@ impl SemanticTurnTracker {
                 if event.prompt_kind != PromptKind::Primary {
                     return;
                 }
-                // A prompt printed while an earlier command is still running closes it without exit code.
                 if let Some(prev) = self.open_turn_mut() {
                     prev.command_end = terminal
                         .tracked_grid_ref(PointTag::Active, PointCoord { x: cur_x, y: cur_y })
@@ -174,7 +157,6 @@ impl SemanticTurnTracker {
         }
     }
 
-    /// Drop turns whose prompt anchor was evicted from scrollback history.
     pub fn prune_evicted(&mut self) {
         self.turns.retain(|t| {
             t.prompt_start.has_value() && t.prompt_start.point(PointTag::Screen).is_some()
@@ -186,7 +168,6 @@ impl SemanticTurnTracker {
         }
     }
 
-    /// Whether any live turn is currently folded.
     #[must_use]
     pub fn has_folded_turns(&self) -> bool {
         self.turns.iter().any(|t| {
@@ -196,7 +177,6 @@ impl SemanticTurnTracker {
         })
     }
 
-    /// Toggle folded state of turn `turn_index` and return its new folded state.
     pub fn toggle_turn_fold(&mut self, turn_index: usize) -> bool {
         self.prune_evicted();
         let Some(turn) = self.turns.get_mut(turn_index) else {
@@ -206,7 +186,6 @@ impl SemanticTurnTracker {
         turn.folded
     }
 
-    /// Explicitly set the folded state of turn `turn_index`.
     pub fn set_turn_folded(&mut self, turn_index: usize, folded: bool) {
         self.prune_evicted();
         if let Some(turn) = self.turns.get_mut(turn_index) {
@@ -214,7 +193,6 @@ impl SemanticTurnTracker {
         }
     }
 
-    /// Return sorted indices of all currently folded turns.
     #[must_use]
     pub fn folded_turns(&self) -> Vec<usize> {
         self.live_turns_iter()
@@ -223,7 +201,6 @@ impl SemanticTurnTracker {
             .collect()
     }
 
-    /// Wave 1/2A compatible `TurnRow` list resolved live from `TrackedGridRef`s.
     #[must_use]
     pub fn rows(&self, terminal: &Terminal) -> Vec<TurnRow> {
         self.semantic_turns(terminal)
@@ -238,7 +215,6 @@ impl SemanticTurnTracker {
             .collect()
     }
 
-    /// Rich live snapshots of all tracked turns, oldest first.
     #[must_use]
     pub fn semantic_turns(&self, terminal: &Terminal) -> Vec<SemanticTurn> {
         let cursor = screen_cursor_pos(terminal);
@@ -264,7 +240,6 @@ impl SemanticTurnTracker {
             .collect()
     }
 
-    /// Resolve a turn's live `start_row` (for `jump_to_turn`).
     #[must_use]
     pub fn turn_start_row(&self, turn_index: usize) -> Option<usize> {
         let turn = self.live_turns_iter().nth(turn_index)?;
@@ -272,7 +247,6 @@ impl SemanticTurnTracker {
         Some(pt.y as usize)
     }
 
-    /// Select Turn `index` (or extend from the anchor turn) using live `TrackedGridRef` rows.
     pub fn select_turn(
         &mut self,
         index: usize,

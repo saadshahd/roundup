@@ -1,9 +1,3 @@
-//! Wave 3 end-to-end: global scrollback search and instant headless Metal
-//! screenshots across background (never-mounted) sessions.
-//!
-//! Every session here is created headless and never attached to a surface, so
-//! all assertions prove the paths work with zero window and zero WebView.
-
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
@@ -16,24 +10,16 @@ use gpu_terminal_engine::{
 };
 use gpu_terminal_host::contract::{Rgba, Screen};
 
-/// Sample Retina screenshot of a background session, written for manual review
-/// into the test binary's own target/tmp directory (`CARGO_TARGET_TMPDIR`).
 const SAMPLE_PNG_PATH: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/w3-bg-screenshot.png");
 
 const COLS: u16 = 100;
 const ROWS: u16 = 30;
 const TURNS_PER_SESSION: usize = 12;
 const OUTPUT_LINES_PER_TURN: usize = 86;
-/// Output line index (0-based) carrying the needle; near the turn's end so the
-/// last turn's needle row lands inside the active viewport.
 const NEEDLE_LINE: usize = 80;
-/// Footer lines written after the last turn so its tail rows stay on screen.
 const FOOTER_LINES: usize = 20;
-/// Distinctive needle text planted once per turn.
 const NEEDLE_PREFIX: &str = "NEEDLE-W3";
 
-/// Serializes Metal GPU device creation and latency benchmarks within the test
-/// binary so plain `cargo test --release` produces contention-free timings.
 static GPU_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn repo_root() -> PathBuf {
@@ -43,9 +29,6 @@ fn repo_root() -> PathBuf {
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
-/// Latency budgets are release-build figures (`cargo test --release`); a dev
-/// build renders several times slower by construction, so they assert only
-/// when the binary is optimized.
 fn assert_under_budget(
     elapsed_us: u64,
     budget_us: u64,
@@ -77,9 +60,6 @@ fn dark_theme() -> ThemePalette {
     default_theme_palette()
 }
 
-/// Build one session's VT stream: `TURNS_PER_SESSION` OSC 133 command turns,
-/// each with a prompt line, `OUTPUT_LINES_PER_TURN` realistic agent output
-/// lines, and exactly one needle line, so hits are fully predictable.
 fn session_vt_stream(agent: usize) -> Vec<u8> {
     let mut stream = String::new();
     for turn in 0..TURNS_PER_SESSION {
@@ -100,7 +80,6 @@ fn session_vt_stream(agent: usize) -> Vec<u8> {
         }
         stream.push_str("\x1b]133;D;0\x07");
     }
-    // Footer prompt lines: keep the last turn's tail rows inside the viewport.
     for footer in 0..FOOTER_LINES {
         stream.push_str(&format!(
             "  agent-{agent:02} ready :: awaiting next task {footer:02}\r\n"
@@ -109,11 +88,8 @@ fn session_vt_stream(agent: usize) -> Vec<u8> {
     stream.into_bytes()
 }
 
-/// Per-session turn row spans, `(first, last)` per turn, oldest first.
 type TurnSpans = Vec<Vec<(usize, usize)>>;
 
-/// Build a manager with `count` background sessions (1,000+ lines each, zero
-/// surfaces) and return it with the per-session turn lists for assertions.
 fn build_background_sessions(
     count: usize,
 ) -> Result<(GpuTerminalManager, TurnSpans), Box<dyn std::error::Error>> {
@@ -139,17 +115,12 @@ fn build_background_sessions(
     Ok((manager, turn_spans))
 }
 
-// ---------------------------------------------------------------------------
-// Global search
-// ---------------------------------------------------------------------------
-
 #[test]
 fn global_search_finds_viewport_and_deep_scrollback_across_all_sessions()
 -> Result<(), Box<dyn std::error::Error>> {
     let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (manager, turn_spans) = build_background_sessions(10)?;
 
-    // No session ever mounted: search works on pure VT state.
     for id in manager.ids() {
         let has_surface = manager.with_session(&id, |s| s.has_surface())?;
         assert!(!has_surface, "session {id} must be background/unmounted");
@@ -162,8 +133,6 @@ fn global_search_finds_viewport_and_deep_scrollback_across_all_sessions()
         max_total: 0,
         terminal_ids: None,
     };
-    // Latency assertions take the minimum over repeated runs: CI machines run
-    // many agents, so a single sample only measures scheduler contention.
     let mut report = manager.search_all(&opts);
     let mut elapsed_us_min = report.elapsed_us;
     for _ in 0..4 {
@@ -180,11 +149,9 @@ fn global_search_finds_viewport_and_deep_scrollback_across_all_sessions()
     );
 
     assert_eq!(report.terminals_searched, 10);
-    // One planted needle per turn per session.
     assert_eq!(report.hits.len(), 10 * TURNS_PER_SESSION);
     assert_under_budget(elapsed_us_min, 10_000, "search_all, best of 5")?;
 
-    // Both active viewport and deep scrollback are covered.
     let scrollback_hits = report.hits.iter().filter(|h| h.is_scrollback).count();
     let screen_hits = report.hits.iter().filter(|h| !h.is_scrollback).count();
     assert!(scrollback_hits > 0, "expected deep-scrollback hits");
@@ -194,7 +161,6 @@ fn global_search_finds_viewport_and_deep_scrollback_across_all_sessions()
         screen_hits, scrollback_hits
     );
 
-    // Hits carry exact line context.
     for hit in &report.hits {
         assert!(
             hit.line_text.contains(NEEDLE_PREFIX),
@@ -214,7 +180,6 @@ fn global_search_finds_viewport_and_deep_scrollback_across_all_sessions()
         );
     }
 
-    // turn_index maps every hit into its turn's row span.
     for hit in &report.hits {
         let agent: usize = hit.terminal_id.get(6..8).unwrap_or("").parse()?;
         let spans = &turn_spans[agent];
@@ -233,8 +198,6 @@ fn global_search_finds_viewport_and_deep_scrollback_across_all_sessions()
         );
     }
 
-    // Deterministic order: terminals in sorted id order, newest row first
-    // within each terminal.
     let mut sorted_ids: Vec<String> = manager.ids();
     sorted_ids.sort();
     for (window, expected_id) in report.hits.chunks(TURNS_PER_SESSION).zip(&sorted_ids) {
@@ -256,7 +219,6 @@ fn global_search_respects_case_sensitivity_and_caps() -> Result<(), Box<dyn std:
     let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (manager, _) = build_background_sessions(10)?;
 
-    // Case-sensitive lowercase: no hits, but the terminals were still scanned.
     let sensitive_none = manager.search_all(&GlobalSearchOptions {
         query: "needle-w3".to_owned(),
         case_sensitive: true,
@@ -270,7 +232,6 @@ fn global_search_respects_case_sensitivity_and_caps() -> Result<(), Box<dyn std:
         sensitive_none.hits.first()
     );
 
-    // Case-insensitive lowercase: full count.
     let insensitive = manager.search_all(&GlobalSearchOptions {
         query: "needle-w3".to_owned(),
         case_sensitive: false,
@@ -301,7 +262,6 @@ fn global_search_respects_case_sensitivity_and_caps() -> Result<(), Box<dyn std:
         "search_all(case-insensitive), best of 5",
     )?;
 
-    // max_per_terminal caps each session and reports truncation.
     let per_terminal = manager.search_all(&GlobalSearchOptions {
         query: NEEDLE_PREFIX.to_owned(),
         case_sensitive: true,
@@ -314,7 +274,6 @@ fn global_search_respects_case_sensitivity_and_caps() -> Result<(), Box<dyn std:
     for chunk in per_terminal.hits.chunks(3) {
         assert_eq!(chunk.len(), 3);
     }
-    // Newest-first: each terminal keeps its three highest rows.
     let uncapped = manager.search_all(&GlobalSearchOptions {
         query: NEEDLE_PREFIX.to_owned(),
         case_sensitive: true,
@@ -340,7 +299,6 @@ fn global_search_respects_case_sensitivity_and_caps() -> Result<(), Box<dyn std:
         );
     }
 
-    // max_total caps the whole report.
     let total_capped = manager.search_all(&GlobalSearchOptions {
         query: NEEDLE_PREFIX.to_owned(),
         case_sensitive: true,
@@ -351,7 +309,6 @@ fn global_search_respects_case_sensitivity_and_caps() -> Result<(), Box<dyn std:
     assert_eq!(total_capped.hits.len(), 5);
     assert!(total_capped.truncated);
 
-    // terminal_ids restricts and orders the scan.
     let restricted = manager.search_all(&GlobalSearchOptions {
         query: NEEDLE_PREFIX.to_owned(),
         case_sensitive: true,
@@ -372,17 +329,12 @@ fn global_search_respects_case_sensitivity_and_caps() -> Result<(), Box<dyn std:
         .into_iter()
         .collect();
     assert_eq!(ids, vec!["agent-02", "agent-07"]);
-    // Requested order: agent-07's hits come first.
     assert_eq!(
         restricted.hits.first().map(|h| h.terminal_id.as_str()),
         Some("agent-07")
     );
     Ok(())
 }
-
-// ---------------------------------------------------------------------------
-// Instant headless screenshots
-// ---------------------------------------------------------------------------
 
 fn write_png_file(path: &Path, rgba: &[u8], width: u32, height: u32) -> Result<(), std::io::Error> {
     if let Some(parent) = path.parent() {
@@ -424,8 +376,6 @@ fn inspect_png_with_tool(
 
 fn decode_png_rgba(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), Box<dyn std::error::Error>> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    // Captures are RGB PNGs (the readback alpha is a constant 255); expand
-    // back to RGBA so assertions can address 4-byte pixels uniformly.
     decoder.set_transformations(png::Transformations::ALPHA);
     let mut reader = decoder.read_info()?;
     let size = reader
@@ -466,19 +416,15 @@ fn screenshot_png_captures_background_session_viewport_and_turn()
         a: 255,
     };
 
-    // --- Viewport scope: warm capture must stay under 15 ms. ---
     let viewport_opts = ScreenshotOptions {
         scope: ScreenshotScope::Viewport,
         dpr: 2.0,
         max_height_px: None,
         include_gutter: true,
     };
-    // Warm-up (also proves the shared renderer survives across calls).
     let warm = manager.screenshot_png("agent-00", &viewport_opts)?;
     assert!(!warm.png_bytes.is_empty());
     let cold_us = warm.render_us;
-    // Warm latency: minimum over 5 captures; CI machines run many agents, so a
-    // single sample only measures scheduler contention.
     let mut captured = manager.screenshot_png("agent-05", &viewport_opts)?;
     let mut warm_us_min = captured.render_us;
     for _ in 0..4 {
@@ -499,7 +445,6 @@ fn screenshot_png_captures_background_session_viewport_and_turn()
         "viewport capture must be non-blank (agent output on screen)"
     );
 
-    // Persist the sample Retina PNG for manual inspection.
     write_png_file(
         Path::new(SAMPLE_PNG_PATH),
         &rgba,
@@ -509,17 +454,15 @@ fn screenshot_png_captures_background_session_viewport_and_turn()
     let inspect = inspect_png_with_tool(Path::new(SAMPLE_PNG_PATH), 0.01)?;
     println!("image_diff inspect: {inspect}");
 
-    // --- Turn scope: single-tile capture of the last turn's top rows. ---
     let turn_opts = ScreenshotOptions {
         scope: ScreenshotScope::Turn {
             turn_index: TURNS_PER_SESSION - 1,
         },
         dpr: 2.0,
-        // Cap to a single tile so warm latency stays inside the budget.
         max_height_px: Some(900),
         include_gutter: true,
     };
-    let _ = manager.screenshot_png("agent-00", &turn_opts)?; // warm-up
+    let _ = manager.screenshot_png("agent-00", &turn_opts)?;
     let mut turn_shot = manager.screenshot_png("agent-03", &turn_opts)?;
     let mut turn_us_min = turn_shot.render_us;
     for _ in 0..4 {
@@ -547,7 +490,6 @@ fn screenshot_png_captures_background_session_viewport_and_turn()
     let turn_inspect = inspect_png_with_tool(&turn_path, 0.01)?;
     println!("image_diff inspect (turn): {turn_inspect}");
 
-    // --- AtScrollRow: deep scrollback capture restores the viewport place. ---
     let first_turn_row = turn_spans[1].first().copied().ok_or("agent-01 turns")?.0;
     let before = manager.with_session("agent-01", |s| {
         let b = s.backend();
@@ -561,7 +503,7 @@ fn screenshot_png_captures_background_session_viewport_and_turn()
         max_height_px: None,
         include_gutter: false,
     };
-    let _ = manager.screenshot_png("agent-01", &scroll_opts)?; // warm-up
+    let _ = manager.screenshot_png("agent-01", &scroll_opts)?;
     let scroll_shot = manager.screenshot_png("agent-01", &scroll_opts)?;
     println!(
         "screenshot_png(AtScrollRow): width={} height={} rows={} warm_us={}",
@@ -581,7 +523,6 @@ fn screenshot_png_captures_background_session_viewport_and_turn()
         "scrollback capture must be non-blank"
     );
 
-    // The viewport capture also stays valid after the scrolled captures.
     let mut post_us_min = u64::MAX;
     for _ in 0..3 {
         let post = manager.screenshot_png("agent-01", &viewport_opts)?;
@@ -600,7 +541,6 @@ fn screenshot_png_stitches_turns_taller_than_the_grid() -> Result<(), Box<dyn st
     let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (manager, _) = build_background_sessions(2)?;
 
-    // The last turn spans ~88 rows with a 30-row grid: two tiles get stitched.
     let opts = ScreenshotOptions {
         scope: ScreenshotScope::Turn {
             turn_index: TURNS_PER_SESSION - 1,
@@ -621,8 +561,6 @@ fn screenshot_png_stitches_turns_taller_than_the_grid() -> Result<(), Box<dyn st
     );
     let (w, h, rgba) = decode_png_rgba(&shot.png_bytes)?;
     assert_eq!((w, h), (shot.width_px, shot.height_px));
-    // Every stitched row band shows content: check the middle seam region
-    // around the tile boundary carries glyphs, not pure background.
     let bg = Rgba {
         r: 30,
         g: 30,

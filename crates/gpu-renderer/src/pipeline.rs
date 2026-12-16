@@ -1,5 +1,3 @@
-//! `wgpu` render pipelines, reusable dynamic instance buffers, and offscreen readback target.
-
 use std::marker::PhantomData;
 use std::mem::size_of;
 
@@ -13,10 +11,8 @@ use crate::types::Rgba;
 
 const SHADER_SOURCE: &str = include_str!("shaders.wgsl");
 
-/// Uniform payload matching `struct Uniforms` in `shaders.wgsl` (48 bytes).
 pub type UniformData = [f32; 12];
 
-/// Reusable GPU vertex/instance buffer that grows geometrically and avoids per-frame allocations.
 pub struct DynamicBuffer<T: Pod> {
     label: &'static str,
     buffer: wgpu::Buffer,
@@ -44,7 +40,6 @@ impl<T: Pod> DynamicBuffer<T> {
         }
     }
 
-    /// Writes `data` into the buffer through `queue.write_buffer`, growing it when needed.
     pub fn write(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, data: &[T]) {
         if data.is_empty() {
             self.len = 0;
@@ -81,7 +76,6 @@ impl<T: Pod> DynamicBuffer<T> {
     }
 }
 
-/// Offscreen RGBA8 render target + aligned CPU readback staging buffer.
 pub struct OffscreenTarget {
     width: u32,
     height: u32,
@@ -198,7 +192,6 @@ impl OffscreenTarget {
     }
 }
 
-/// Complete set of compiled `wgpu` pipelines and reusable buffers for a target texture format.
 pub struct GpuPipelines {
     format: wgpu::TextureFormat,
     uniform_buffer: wgpu::Buffer,
@@ -373,7 +366,6 @@ impl GpuPipelines {
         queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&data));
     }
 
-    /// Encode Pass 1 -> Pass 2 -> Pass 3 into a single render pass targeting `view`.
     pub fn encode_frame(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -400,7 +392,6 @@ impl GpuPipelines {
             multiview_mask: None,
         });
 
-        // Pass 1a: Kitty images with z < 0 (under cells)
         if !kitty.under_draws().is_empty() && !self.kitty_instance_buffer.is_empty() {
             pass.set_pipeline(&self.image_pipeline);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
@@ -416,7 +407,6 @@ impl GpuPipelines {
             }
         }
 
-        // Pass 1b: Cell backgrounds + selection highlights + turn gutter bars
         if !self.bg_buffer.is_empty() {
             pass.set_pipeline(&self.rect_pipeline);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
@@ -424,7 +414,6 @@ impl GpuPipelines {
             pass.draw(0..6, 0..self.bg_buffer.len());
         }
 
-        // Pass 2a: Block cursor base (drawn before glyph so text inside block cursor stays crisp)
         if !self.block_cursor_buffer.is_empty() {
             pass.set_pipeline(&self.rect_pipeline);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
@@ -432,7 +421,6 @@ impl GpuPipelines {
             pass.draw(0..6, 0..self.block_cursor_buffer.len());
         }
 
-        // Pass 2b: Box-drawing/block-elements + underline/curly/strikethrough decorations
         if !self.fg_rect_buffer.is_empty() {
             pass.set_pipeline(&self.rect_pipeline);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
@@ -440,7 +428,6 @@ impl GpuPipelines {
             pass.draw(0..6, 0..self.fg_rect_buffer.len());
         }
 
-        // Pass 2c: Instanced glyph atlas quads (alpha masks + RGBA color emoji)
         if !self.glyph_buffer.is_empty() {
             pass.set_pipeline(&self.glyph_pipeline);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
@@ -449,7 +436,6 @@ impl GpuPipelines {
             pass.draw(0..6, 0..self.glyph_buffer.len());
         }
 
-        // Pass 2d: Bar / Underline / Hollow cursor overlay
         if !self.cursor_rect_buffer.is_empty() {
             pass.set_pipeline(&self.rect_pipeline);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);
@@ -457,7 +443,6 @@ impl GpuPipelines {
             pass.draw(0..6, 0..self.cursor_rect_buffer.len());
         }
 
-        // Pass 3: Kitty images with z >= 0 (above cells)
         if !kitty.over_draws().is_empty() && !self.kitty_instance_buffer.is_empty() {
             pass.set_pipeline(&self.image_pipeline);
             pass.set_bind_group(0, &self.uniform_bind_group, &[]);

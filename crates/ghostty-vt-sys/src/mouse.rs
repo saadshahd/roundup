@@ -1,8 +1,4 @@
-//! Mouse event and mouse encoder types and functions.
-
 use std::ffi::c_void;
-
-// --- mouse/event.h ---
 
 pub type GhosttyMouseAction = i32;
 pub const GHOSTTY_MOUSE_ACTION_PRESS: GhosttyMouseAction = 0;
@@ -23,8 +19,6 @@ pub struct GhosttyMousePosition {
     pub x: f32,
     pub y: f32,
 }
-
-// --- mouse/encoder.h ---
 
 pub type GhosttyMouseTrackingMode = i32;
 pub const GHOSTTY_MOUSE_TRACKING_NONE: GhosttyMouseTrackingMode = 0;
@@ -62,7 +56,6 @@ pub const GHOSTTY_MOUSE_ENCODER_OPT_SIZE: GhosttyMouseEncoderOption = 3;
 pub const GHOSTTY_MOUSE_ENCODER_OPT_ANY_BUTTON_PRESSED: GhosttyMouseEncoderOption = 4;
 pub const GHOSTTY_MOUSE_ENCODER_OPT_TRACK_LAST_CELL: GhosttyMouseEncoderOption = 5;
 
-// mouse/event.h
 use crate::key::*;
 use crate::types::*;
 
@@ -89,7 +82,6 @@ unsafe extern "C" {
         event: GhosttyMouseEvent,
         position: GhosttyMousePosition,
     ) -> GhosttyResult;
-    // mouse/encoder.h
     pub fn ghostty_mouse_encoder_new(
         allocator: *const GhosttyAllocator,
         encoder: *mut GhosttyMouseEncoder,

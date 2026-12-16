@@ -1,8 +1,3 @@
-//! U2242 and U399: the macOS editing keys and `⇧⏎`, ported from `emulator.ts`. The bytes are the
-//! defaults of `ghostty +list-keybinds --default` on macOS plus xterm's own `⌥⌫` encoding; every
-//! other chord keeps the engine's own encoding.
-
-/// The keys this translator claims.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditingKey {
     Backspace,
@@ -11,7 +6,6 @@ pub enum EditingKey {
     Enter,
 }
 
-/// One keydown, as the platform reports it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyEvent {
     pub key: EditingKey,
@@ -19,24 +13,18 @@ pub struct KeyEvent {
     pub alt: bool,
     pub shift: bool,
     pub meta: bool,
-    /// IME composition: the composition owns the key.
     pub composing: bool,
 }
 
-/// The bytes a keydown sends, or `None` when the engine's own encoding applies. Only a bare `⇧⏎`
-/// and a bare `⌘` or `⌥` with ⌫, ← or → map; the handler claims a mapped key once, so the
-/// engine never also encodes it.
 pub fn key_bytes(event: KeyEvent) -> Option<&'static str> {
     if event.composing {
         return None;
     }
 
-    // U399: a bare `⇧⏎` sends the bytes `⌥⏎` sends, which Claude Code reads as a new line.
     if event.key == EditingKey::Enter && event.shift && !event.alt && !event.ctrl && !event.meta {
         return Some("\x1b\r");
     }
 
-    // U2242: exactly one of `⌘` or `⌥`, no `⌃` or `⇧`.
     if event.ctrl || event.shift || event.meta == event.alt {
         return None;
     }
@@ -110,7 +98,6 @@ mod tests {
 
     #[test]
     fn u2242_other_chords_keep_the_engine_s_encoding() {
-        // Unmodified keys, both modifiers at once, and `⌃` or `⇧` added.
         assert_eq!(key_bytes(BARE), None);
         assert_eq!(
             key_bytes(key(EditingKey::Backspace, true, false, true, false)),
@@ -128,7 +115,6 @@ mod tests {
             key_bytes(key(EditingKey::ArrowRight, false, true, false, false)),
             None
         );
-        // The engine's own keys stay its own.
         assert_eq!(
             key_bytes(key(EditingKey::Enter, false, false, false, false)),
             None
@@ -141,7 +127,6 @@ mod tests {
             key_bytes(key(EditingKey::Enter, false, false, false, true)),
             Some("\x1b\r")
         );
-        // The other chords send what they sent before.
         assert_eq!(
             key_bytes(key(EditingKey::Enter, true, false, false, true)),
             None

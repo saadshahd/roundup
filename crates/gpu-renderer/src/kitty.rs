@@ -1,12 +1,9 @@
-//! Kitty graphics GPU texture cache and z-ordered placement batcher.
-
 use std::hash::{Hash, Hasher};
 
 use rustc_hash::{FxHashMap, FxHashSet, FxHasher};
 
 use crate::types::{CellMetrics, KittyImage, KittyPlacement};
 
-/// GPU instance representation for `image_vs`: `[x, y, w, h, u0, v0, u1, v1]` (32 bytes).
 pub type ImageInstance = [f32; 8];
 
 struct CachedKittyTexture {
@@ -17,7 +14,6 @@ struct CachedKittyTexture {
     bind_group: wgpu::BindGroup,
 }
 
-/// Prepared Kitty placement draw record indexing into `KittyManager::instances`.
 #[derive(Copy, Clone, Debug)]
 pub struct KittyDraw {
     pub image_id: u32,
@@ -25,8 +21,6 @@ pub struct KittyDraw {
     pub z_index: i32,
 }
 
-/// Manages GPU textures for `KittyImage` payloads and builds Pass 1 (`z < 0`)
-/// and Pass 3 (`z >= 0`) placement draw lists.
 pub struct KittyManager {
     bind_group_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
@@ -60,7 +54,6 @@ impl KittyManager {
         }
     }
 
-    /// Synchronize GPU textures with `images` and build placement draw lists.
     pub fn prepare(
         &mut self,
         device: &wgpu::Device,
@@ -232,7 +225,6 @@ fn fingerprint_image(img: &KittyImage, len: usize) -> u64 {
     img.width.hash(&mut hasher);
     img.height.hash(&mut hasher);
     len.hash(&mut hasher);
-    // Hash all bytes for small textures or a strided sample for huge images.
     if let Some(slice) = img.rgba.get(..len) {
         if slice.len() <= 65_536 {
             slice.hash(&mut hasher);

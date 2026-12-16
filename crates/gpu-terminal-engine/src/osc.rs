@@ -1,7 +1,3 @@
-//! OSC and PTY-reply parsing helpers: escape-sequence classification for the
-//! VT write path, OSC 7501 fallback parsing, OSC 7503 shorthand
-//! normalization, and percent decoding.
-
 use gpu_terminal_host::daemon_replies::{self, Reply, TerminalQuery};
 
 use crate::events::ProgramStatusEvent;
@@ -17,8 +13,6 @@ pub(crate) fn contains_osc_introducer(bytes: &[u8]) -> bool {
     false
 }
 
-/// Filter `libghostty-vt` `write_pty` replies through `gpu_terminal_host::daemon_replies`
-/// so roundup never double-replies to DA1, XTVERSION, or OSC 10/11 queries.
 pub(crate) fn should_forward_pty_reply(bytes: &[u8]) -> bool {
     let Some(query) = classify_pty_reply(bytes) else {
         return true;
@@ -27,7 +21,6 @@ pub(crate) fn should_forward_pty_reply(bytes: &[u8]) -> bool {
 }
 
 fn classify_pty_reply(bytes: &[u8]) -> Option<TerminalQuery> {
-    // DA1 reply: `ESC [ ? <params> c`
     if bytes.starts_with(b"\x1b[?") && bytes.last() == Some(&b'c') {
         return Some(TerminalQuery::Csi {
             prefix: None,
@@ -35,7 +28,6 @@ fn classify_pty_reply(bytes: &[u8]) -> Option<TerminalQuery> {
             final_byte: 'c',
         });
     }
-    // XTVERSION reply: `ESC P > | ... ST`
     if bytes.starts_with(b"\x1bP>|") {
         return Some(TerminalQuery::Csi {
             prefix: Some('>'),
@@ -43,14 +35,12 @@ fn classify_pty_reply(bytes: &[u8]) -> Option<TerminalQuery> {
             final_byte: 'q',
         });
     }
-    // OSC 10 foreground color query reply: `ESC ] 10 ; ...`
     if bytes.starts_with(b"\x1b]10;") {
         return Some(TerminalQuery::Osc {
             code: 10,
             data: "?".to_owned(),
         });
     }
-    // OSC 11 background color query reply: `ESC ] 11 ; ...`
     if bytes.starts_with(b"\x1b]11;") {
         return Some(TerminalQuery::Osc {
             code: 11,
@@ -98,7 +88,6 @@ pub(crate) fn normalize_shorthand_osc_7503(parts: &[&str]) -> Vec<String> {
 }
 
 pub(crate) fn extract_fallback_osc_7501(slice: &[u8]) -> Option<ProgramStatusEvent> {
-    // Locate the trailing `ESC ] 7501;` (or 8-bit `0x9d 7501;`) in `slice`.
     let marker = b"7501;";
     let pos = slice.windows(marker.len()).rposition(|w| w == marker)?;
     let has_osc_intro = (pos >= 2 && slice.get(pos - 2..pos) == Some(b"\x1b]"))

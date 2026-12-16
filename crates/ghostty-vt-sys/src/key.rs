@@ -1,15 +1,10 @@
-//! Key event and key encoder types and functions.
-
 use std::ffi::c_void;
-
-// --- key/event.h ---
 
 pub type GhosttyKeyAction = i32;
 pub const GHOSTTY_KEY_ACTION_RELEASE: GhosttyKeyAction = 0;
 pub const GHOSTTY_KEY_ACTION_PRESS: GhosttyKeyAction = 1;
 pub const GHOSTTY_KEY_ACTION_REPEAT: GhosttyKeyAction = 2;
 
-/// The key data from a Windows key event.
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
 pub struct GhosttyKeyEventWin32 {
@@ -210,8 +205,6 @@ pub const GHOSTTY_KEY_COPY: GhosttyKey = 173;
 pub const GHOSTTY_KEY_CUT: GhosttyKey = 174;
 pub const GHOSTTY_KEY_PASTE: GhosttyKey = 175;
 
-// --- key/encoder.h ---
-
 pub type GhosttyKittyKeyFlags = u8;
 pub const GHOSTTY_KITTY_KEY_DISABLED: GhosttyKittyKeyFlags = 0;
 pub const GHOSTTY_KITTY_KEY_DISAMBIGUATE: GhosttyKittyKeyFlags = 1 << 0;
@@ -243,7 +236,6 @@ pub const GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT: GhosttyKeyEncoderOption =
 pub const GHOSTTY_KEY_ENCODER_OPT_BACKARROW_KEY_MODE: GhosttyKeyEncoderOption = 8;
 pub const GHOSTTY_KEY_ENCODER_OPT_WIN32_INPUT: GhosttyKeyEncoderOption = 9;
 
-// key/event.h
 use crate::types::*;
 
 unsafe extern "C" {
@@ -272,7 +264,6 @@ unsafe extern "C" {
         event: GhosttyKeyEvent,
         codepoint: u32,
     ) -> GhosttyResult;
-    // key/encoder.h
     pub fn ghostty_key_encoder_new(
         allocator: *const GhosttyAllocator,
         encoder: *mut GhosttyKeyEncoder,

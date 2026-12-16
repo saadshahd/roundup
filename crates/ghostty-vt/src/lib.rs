@@ -1,20 +1,3 @@
-//! Safe, idiomatic Rust wrapper over libghostty-vt.
-//!
-//! [`Terminal`] is the entry point: write VT data in with
-//! [`Terminal::vt_write`], read the screen incrementally with
-//! [`RenderState`], and register the effects a running program asks for with
-//! [`Terminal::set_effects`]. Find bar, selection and copy-out live in
-//! [`Search`], [`Selection`] and [`Formatter`]; key, mouse and paste input
-//! encode through [`KeyEncoder`], [`MouseEncoder`] and
-//! [`Terminal::paste`].
-//!
-//! The underlying library is loaded at link time from the directory in
-//! `GHOSTTY_VT_LIB_DIR` (see `crates/ghostty-vt-sys`). Test it with:
-//!
-//! ```sh
-//! GHOSTTY_VT_LIB_DIR=…/zig-out/lib cargo test -p ghostty-vt
-//! ```
-
 #![allow(clippy::multiple_unsafe_ops_per_block)]
 
 mod effects;
@@ -47,7 +30,6 @@ pub use ghostty_vt_sys::{
     GHOSTTY_MODS_NUM_LOCK, GHOSTTY_MODS_SHIFT, GHOSTTY_MODS_SUPER,
 };
 
-/// Re-exported physical key and modifier constants from `libghostty-vt`.
 pub mod keys {
     pub use ghostty_vt_sys::{
         GHOSTTY_KEY_A, GHOSTTY_KEY_ARROW_DOWN, GHOSTTY_KEY_ARROW_LEFT, GHOSTTY_KEY_ARROW_RIGHT,

@@ -1,12 +1,7 @@
-//! Paste request types and functions.
-
-// --- paste.h ---
-
 pub type GhosttyPasteSource = i32;
 pub const GHOSTTY_PASTE_SOURCE_CLIPBOARD: GhosttyPasteSource = 0;
 pub const GHOSTTY_PASTE_SOURCE_TEXT: GhosttyPasteSource = 1;
 
-/// A paste request for `ghostty_terminal_paste`.
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyPaste {
@@ -19,7 +14,6 @@ pub struct GhosttyPaste {
     pub allow_unsafe: bool,
 }
 
-// paste.h
 use crate::terminal::*;
 use crate::types::GhosttyMimeReader;
 use crate::types::*;

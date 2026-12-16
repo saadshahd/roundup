@@ -1,8 +1,4 @@
-//! Terminal point types and grid references (snapshot and tracked).
-
 use std::ffi::c_void;
-
-// --- point.h ---
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -32,8 +28,6 @@ pub struct GhosttyPoint {
     pub value: GhosttyPointValue,
 }
 
-// --- grid_ref.h / grid_ref_tracked.h ---
-
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct GhosttyGridRef {
@@ -42,7 +36,6 @@ pub struct GhosttyGridRef {
     pub y: u16,
 }
 
-// grid_ref.h
 use crate::screen::*;
 use crate::style::*;
 use crate::types::*;
@@ -72,7 +65,6 @@ unsafe extern "C" {
         ref_: *const GhosttyGridRef,
         out_style: *mut GhosttyStyle,
     ) -> GhosttyResult;
-    // grid_ref_tracked.h
     pub fn ghostty_tracked_grid_ref_free(ref_: GhosttyTrackedGridRef);
     pub safe fn ghostty_tracked_grid_ref_has_value(ref_: GhosttyTrackedGridRef) -> bool;
     pub fn ghostty_tracked_grid_ref_point(

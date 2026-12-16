@@ -28,7 +28,7 @@ BEL = "\x07"
 ST = "\x1b\\"
 APC = "\x1b_"
 
-DEFAULT_FLOOD_BYTES = 2 * 1024 * 1024  # 2 MiB exact
+DEFAULT_FLOOD_BYTES = 2 * 1024 * 1024
 DEFAULT_SCROLLBACK_LINES = 10_000
 
 
@@ -59,7 +59,6 @@ def ligatures_and_styles() -> bytes:
         f"{CSI}1m=== 256-COLOR PALETTE ==={CSI}0m\r\n",
     ]
 
-    # 256-color foreground + background sweep (16 per row)
     for row in range(16):
         cells: list[str] = []
         for col in range(16):
@@ -127,18 +126,13 @@ def unicode_bidi_emoji() -> bytes:
 def osc_protocol() -> bytes:
     """OSC 133 A/B/C/D turns, OSC 7 PWD, OSC 0 title, OSC 7501 status, OSC 7503 picture, OSC 52 copy, links."""
     clip_b64 = base64.b64encode(b"roundup-gpu-copy").decode("ascii")
-    # 1x1 RGB pixel (3 bytes = 0x20, 0x80, 0xFF) encoded in base64 for Kitty graphics APC
     kitty_pixel_b64 = base64.b64encode(bytes([0x20, 0x80, 0xFF])).decode("ascii")
 
     out: list[str] = [
         f"{CSI}0m{CSI}2J{CSI}H",
-        # OSC 0: Window title
         f"{OSC}0;roundup-gpu-verify{BEL}",
-        # OSC 7: Current working directory
         f"{OSC}7;file://localhost/tmp/roundup-verify{BEL}",
-        # OSC 7501: roundup agent/terminal status
         f"{OSC}7501;state=working;label=GPU%20verify{BEL}",
-        # OSC 133 Turn 1 (exit 0)
         f"{OSC}133;A{BEL}",
         f"{CSI}32muser@mac{CSI}0m:{CSI}34m/tmp/roundup-verify{CSI}0m$ ",
         f"{OSC}133;B{BEL}",
@@ -146,7 +140,6 @@ def osc_protocol() -> bytes:
         f"{OSC}133;C{BEL}",
         "roundup-osc-turn-1\r\n",
         f"{OSC}133;D;0{BEL}",
-        # OSC 133 Turn 2 (exit 1)
         f"{OSC}133;A{BEL}",
         f"{CSI}32muser@mac{CSI}0m:{CSI}34m/tmp/roundup-verify{CSI}0m$ ",
         f"{OSC}133;B{BEL}",
@@ -154,12 +147,9 @@ def osc_protocol() -> bytes:
         f"{OSC}133;C{BEL}",
         "command exited with status 1\r\n",
         f"{OSC}133;D;1{BEL}",
-        # OSC 7503: Kitty picture placement / roundup image marker + Kitty graphics APC
         f"{OSC}7503;id=1;cols=12;rows=4;alt=gpu-verify-probe{BEL}",
         f"{APC}Ga=T,f=24,s=1,v=1,q=2;{kitty_pixel_b64}{ST}\r\n",
-        # OSC 52: Clipboard copy
         f"{OSC}52;c;{clip_b64}{BEL}",
-        # Links (plain + OSC 8 explicit hyperlink)
         f"{CSI}1m=== LINKS ==={CSI}0m\r\n",
         "App link:   roundup://agent/275?project=meta-harness\r\n",
         "HTTPS link: https://example.com/roundup/gpu-terminal?ref=verify#top\r\n",
@@ -220,7 +210,6 @@ def flood_and_tui(
     buf = bytearray()
     buf.extend(f"{CSI}0m{CSI}2J{CSI}H".encode("ascii"))
 
-    # Phase 1: 10,000 scrollback lines
     for i in range(1, scrollback_lines + 1):
         color = 31 + (i % 6)
         buf.extend(
@@ -230,24 +219,19 @@ def flood_and_tui(
 
     trailer = f"{CSI}0m\r\n".encode("ascii")
 
-    # Phase 2: synchronized-update TUI frames until near target_bytes
     frame_idx = 0
     while True:
         frame = _tui_frame(frame_idx)
-        # Reserve space for trailer + optional exact-size padding line
         if len(buf) + len(frame) + len(trailer) + 64 > target_bytes:
             break
         buf.extend(frame)
         frame_idx += 1
 
-    # Ensure at least one synchronized frame even for small custom target_bytes
     if frame_idx == 0:
         buf.extend(_tui_frame(0))
 
-    # Pad cleanly to exact target_bytes if below target_bytes
     remaining = target_bytes - len(buf) - len(trailer)
     if remaining > 0:
-        # Emit a valid synchronized-update padding frame of exact length if possible
         prefix = f"{CSI}?2026h{CSI}H".encode("ascii")
         suffix = f"{CSI}?2026l".encode("ascii")
         if remaining >= len(prefix) + len(suffix):
@@ -298,7 +282,6 @@ def validate_vt_stream(data: bytes) -> dict:
 
         nxt = data[i + 1]
         if nxt == ord("["):
-            # CSI: ESC [ <param 0x30-0x3F>* <intermediate 0x20-0x2F>* <final 0x40-0x7E>
             j = i + 2
             while j < n and 0x30 <= data[j] <= 0x3F:
                 j += 1
@@ -315,7 +298,6 @@ def validate_vt_stream(data: bytes) -> dict:
             csi_count += 1
             i = j + 1
         elif nxt == ord("]"):
-            # OSC: terminated by BEL (0x07) or ST (ESC \)
             j = i + 2
             terminated = False
             while j < n:
@@ -334,7 +316,6 @@ def validate_vt_stream(data: bytes) -> dict:
             osc_count += 1
             i = j
         elif nxt in (ord("_"), ord("P")):
-            # APC (ESC _) or DCS (ESC P): terminated by ST (ESC \)
             j = i + 2
             terminated = False
             while j + 1 < n:
@@ -349,7 +330,6 @@ def validate_vt_stream(data: bytes) -> dict:
             apc_count += 1
             i = j
         elif 0x20 <= nxt <= 0x7E:
-            # 2-byte ESC sequence
             i += 2
         else:
             errors.append(f"invalid ESC follower 0x{nxt:02x} at byte {i}")

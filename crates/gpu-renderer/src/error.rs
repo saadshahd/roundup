@@ -1,8 +1,5 @@
-//! Error types for `gpu-renderer`.
-
 use thiserror::Error;
 
-/// Errors returned by `GpuTerminalRenderer`.
 #[derive(Debug, Error)]
 pub enum RenderError {
     #[error("no compatible GPU adapter available: {0}")]

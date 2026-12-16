@@ -1,12 +1,5 @@
-//! Crisp geometric rectangle emitter for Unicode Box Drawing (`U+2500..=U+257F`),
-//! Block Elements (`U+2580..=U+259F`), and Powerline chevrons (`U+E0B0..=U+E0B3`).
-//!
-//! Emitting pixel-aligned rectangles directly into Pass 2 guarantees seamless
-//! joins across adjacent cells at every DPI without glyph-edge seams.
-
 use crate::types::Rgba;
 
-/// GPU instance representation for `rect_vs` (`[x, y, w, h, r, g, b, a, kind, stroke, phase, origin_x]`).
 pub type RectInstance = [f32; 12];
 
 pub const RECT_KIND_SOLID: f32 = 0.0;
@@ -55,8 +48,6 @@ enum Weight {
     Double,
 }
 
-/// Returns `true` if `ch` was emitted as geometric rectangles into `out`.
-/// Returns `false` if the caller should fall back to font glyph shaping.
 pub fn emit_geometric_cell(
     ch: char,
     rect: [f32; 4],
@@ -78,8 +69,6 @@ pub fn emit_geometric_cell(
     false
 }
 
-/// Emit crisp analytic Powerline right/left filled & hairline chevrons (`U+E0B0..=U+E0B3`)
-/// directly into the GPU rect shader so prompts stay razor-sharp without a Nerd Font installed.
 #[allow(clippy::too_many_arguments)]
 fn emit_powerline(
     ch: char,
@@ -118,7 +107,6 @@ fn emit_block_element(
     let bh = (h - hh).max(1.0);
 
     match ch {
-        // Upper half / lower eighths
         '▀' => out.push(solid_rect(x, y, w, hh, fg)),
         '▁' => emit_lower_fraction(x, y, w, h, 1.0 / 8.0, fg, out),
         '▂' => emit_lower_fraction(x, y, w, h, 2.0 / 8.0, fg, out),
@@ -128,7 +116,6 @@ fn emit_block_element(
         '▆' => emit_lower_fraction(x, y, w, h, 6.0 / 8.0, fg, out),
         '▇' => emit_lower_fraction(x, y, w, h, 7.0 / 8.0, fg, out),
         '█' => out.push(solid_rect(x, y, w, h, fg)),
-        // Left eighths
         '▉' => emit_left_fraction(x, y, w, h, 7.0 / 8.0, fg, out),
         '▊' => emit_left_fraction(x, y, w, h, 6.0 / 8.0, fg, out),
         '▋' => emit_left_fraction(x, y, w, h, 5.0 / 8.0, fg, out),
@@ -136,19 +123,15 @@ fn emit_block_element(
         '▍' => emit_left_fraction(x, y, w, h, 3.0 / 8.0, fg, out),
         '▎' => emit_left_fraction(x, y, w, h, 2.0 / 8.0, fg, out),
         '▏' => emit_left_fraction(x, y, w, h, 1.0 / 8.0, fg, out),
-        // Right half
         '▐' => out.push(solid_rect(x + hw, y, rw, h, fg)),
-        // Shades
         '░' => out.push(solid_rect(x, y, w, h, fg.with_alpha_scale(0.25))),
         '▒' => out.push(solid_rect(x, y, w, h, fg.with_alpha_scale(0.50))),
         '▓' => out.push(solid_rect(x, y, w, h, fg.with_alpha_scale(0.75))),
-        // Upper eighth / right eighth
         '▔' => out.push(solid_rect(x, y, w, (h / 8.0).round().max(1.0), fg)),
         '▕' => {
             let bw = (w / 8.0).round().max(1.0);
             out.push(solid_rect(x + w - bw, y, bw, h, fg));
         }
-        // Quadrants
         '▖' => out.push(solid_rect(x, y + hh, hw, bh, fg)),
         '▗' => out.push(solid_rect(x + hw, y + hh, rw, bh, fg)),
         '▘' => out.push(solid_rect(x, y, hw, hh, fg)),
@@ -208,7 +191,6 @@ fn emit_left_fraction(
     out.push(solid_rect(x, y, bw, h, fg));
 }
 
-/// Map standard Unicode box-drawing characters to `(up, right, down, left)` arm weights.
 fn box_arms(ch: char) -> Option<(Weight, Weight, Weight, Weight)> {
     use Weight::{Double as D, Heavy as H, Light as L, None as N};
     let arms = match ch {
@@ -348,7 +330,6 @@ fn emit_box_arms(
     let center_v = stroke_for(up).max(stroke_for(down)).max(light);
     let center_h = stroke_for(left).max(stroke_for(right)).max(light);
 
-    // Helper for single arms meeting cleanly at the cell center.
     let v_half_h = (center_h * 0.5).floor();
     let h_half_v = (center_v * 0.5).floor();
 

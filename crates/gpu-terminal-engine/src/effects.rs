@@ -1,6 +1,3 @@
-//! `ghostty_vt::Effects` hook wiring and the shared `EffectsBuffer` the
-//! callbacks write into and `GhosttyBackend` drains from.
-
 use std::sync::{Arc, Mutex};
 
 use ghostty_vt::{

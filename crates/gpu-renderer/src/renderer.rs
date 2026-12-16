@@ -1,5 +1,3 @@
-//! `GpuTerminalRenderer`: top-level safe GPU terminal renderer with dirty-row caching.
-
 use crate::atlas::{GlyphAtlas, GlyphInstance};
 use crate::box_drawing::RectInstance;
 use crate::error::RenderError;
@@ -16,10 +14,6 @@ struct SurfaceState {
     config: wgpu::SurfaceConfiguration,
 }
 
-/// Native GPU terminal renderer powered by `wgpu` + `cosmic-text` + `swash`.
-///
-/// Supports both windowed `wgpu::Surface` presentation and headless offscreen
-/// `wgpu::Texture` rendering with dirty-row incremental shaping keyed by `row_id`.
 pub struct GpuTerminalRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
@@ -33,13 +27,11 @@ pub struct GpuTerminalRenderer {
     width_px: u32,
     height_px: u32,
     padding_px: [f32; 2],
-    // Dirty-row cache state
     row_cache: Vec<CachedRow>,
     cached_theme: Option<ThemePalette>,
     cached_cols: u16,
     cached_atlas_gen: u64,
     cache_invalidated: bool,
-    // Reusable staging buffers to avoid per-frame allocations
     staging_bg: Vec<RectInstance>,
     staging_block_cursor: Vec<RectInstance>,
     staging_fg_rects: Vec<RectInstance>,
@@ -49,7 +41,6 @@ pub struct GpuTerminalRenderer {
 }
 
 impl GpuTerminalRenderer {
-    /// Create a headless GPU renderer backed by an offscreen `Rgba8Unorm` texture.
     pub fn new_headless(
         width_px: u32,
         height_px: u32,
@@ -100,7 +91,6 @@ impl GpuTerminalRenderer {
         })
     }
 
-    /// Create a windowed GPU renderer from any safe `wgpu::SurfaceTarget<'static>`.
     pub fn new_for_surface(
         target: impl Into<wgpu::SurfaceTarget<'static>>,
         width_px: u32,
@@ -115,10 +105,6 @@ impl GpuTerminalRenderer {
         Self::new_with_surface(instance, surface, width_px, height_px, font)
     }
 
-    /// Create a windowed GPU renderer from a caller-owned `wgpu::Instance` and `wgpu::Surface<'static>`.
-    ///
-    /// Keeps `gpu-renderer` 100% safe Rust even when a platform host (such as `crates/native`)
-    /// constructs the `wgpu::Surface` from an `NSView` handle.
     pub fn new_with_surface(
         instance: wgpu::Instance,
         surface: wgpu::Surface<'static>,
@@ -193,7 +179,6 @@ impl GpuTerminalRenderer {
         })
     }
 
-    /// Resize the render target and update device pixel ratio (re-measuring font metrics if `dpr` changed).
     pub fn resize(&mut self, width_px: u32, height_px: u32, dpr: f32) -> Result<(), RenderError> {
         validate_dimensions(width_px, height_px, dpr)?;
         let dpr_changed = (self.shaper.font_config().dpr - dpr).abs() >= f32::EPSILON;
@@ -219,29 +204,22 @@ impl GpuTerminalRenderer {
         Ok(())
     }
 
-    /// Update font configuration, re-measure cell metrics, and invalidate cached rows.
     pub fn set_font(&mut self, font: FontConfig) -> Result<(), RenderError> {
         self.shaper.set_font(font)?;
         self.cache_invalidated = true;
         Ok(())
     }
 
-    /// Current measured cell geometry in physical device pixels.
     #[must_use]
     pub fn cell_metrics(&self) -> CellMetrics {
         self.shaper.metrics()
     }
 
-    /// Current target dimensions in physical device pixels.
     #[must_use]
     pub fn viewport_px(&self) -> (u32, u32) {
         (self.width_px, self.height_px)
     }
 
-    /// Set optional top-left inset padding in physical pixels (default `(0.0, 0.0)`).
-    ///
-    /// Shifts all terminal cells, cursors, gutters, and Kitty placements cleanly on the GPU
-    /// without invalidating the shaped row cache.
     pub fn set_padding_px(&mut self, left_px: f32, top_px: f32) {
         let left = if left_px.is_finite() {
             left_px.max(0.0)
@@ -256,13 +234,11 @@ impl GpuTerminalRenderer {
         self.padding_px = [left, top];
     }
 
-    /// Current top-left inset padding in physical pixels.
     #[must_use]
     pub fn padding_px(&self) -> (f32, f32) {
         (self.padding_px[0], self.padding_px[1])
     }
 
-    /// Compute the maximum `(cols, rows)` grid that fits cleanly in the current viewport.
     #[must_use]
     pub fn grid_size(&self) -> (u16, u16) {
         let m = self.shaper.metrics();
@@ -277,13 +253,11 @@ impl GpuTerminalRenderer {
         (cols, rows)
     }
 
-    /// Stats recorded for the most recent rendered frame.
     #[must_use]
     pub fn last_frame_stats(&self) -> FrameStats {
         self.last_stats
     }
 
-    /// Render `snapshot` and present to the attached `wgpu::Surface`.
     pub fn render_to_surface(&mut self, snapshot: &FrameSnapshot) -> Result<(), RenderError> {
         if self.surface.is_none() {
             return Err(RenderError::NoSurface);
@@ -340,14 +314,11 @@ impl GpuTerminalRenderer {
         Ok(())
     }
 
-    /// Render `snapshot` to the offscreen GPU texture and wait for GPU completion without CPU readback.
     pub fn render_to_offscreen(&mut self, snapshot: &FrameSnapshot) -> Result<(), RenderError> {
         self.render_to_offscreen_async(snapshot)?;
         self.wait_idle()
     }
 
-    /// Encode and submit `snapshot` to the offscreen GPU texture without blocking on a
-    /// synchronous GPU pipeline drain (mirrors `render_to_surface` frame submission).
     pub fn render_to_offscreen_async(
         &mut self,
         snapshot: &FrameSnapshot,
@@ -384,7 +355,6 @@ impl GpuTerminalRenderer {
         Ok(())
     }
 
-    /// Block until all previously submitted GPU work completes.
     pub fn wait_idle(&self) -> Result<(), RenderError> {
         self.device
             .poll(wgpu::PollType::wait_indefinitely())
@@ -392,7 +362,6 @@ impl GpuTerminalRenderer {
         Ok(())
     }
 
-    /// Render `snapshot` to the offscreen GPU texture and read back packed `width_px * height_px * 4` RGBA8 bytes.
     pub fn render_to_rgba(&mut self, snapshot: &FrameSnapshot) -> Result<Vec<u8>, RenderError> {
         self.prepare_frame(snapshot)?;
         self.ensure_offscreen_resources();
@@ -499,7 +468,6 @@ impl GpuTerminalRenderer {
             }
         }
 
-        // If the atlas overflowed and cleared mid-frame, rebuild all rows so UVs stay consistent.
         if self.atlas.generation() != gen_before {
             rows_shaped = 0;
             rows_reused = 0;
@@ -530,7 +498,6 @@ impl GpuTerminalRenderer {
         self.cached_atlas_gen = self.atlas.generation();
         self.cache_invalidated = false;
 
-        // Assemble staging instance arrays from cached rows.
         self.staging_bg.clear();
         self.staging_fg_rects.clear();
         self.staging_glyphs.clear();
@@ -543,7 +510,6 @@ impl GpuTerminalRenderer {
             self.staging_glyphs.extend_from_slice(&cached.glyphs);
         }
 
-        // Pass 1: turn gutter marks.
         emit_turn_gutter_marks(
             &snapshot.gutter_marks,
             snapshot.rows,
@@ -551,7 +517,6 @@ impl GpuTerminalRenderer {
             &mut self.staging_bg,
         );
 
-        // Pass 2: cursor rect (Block goes beneath glyph; Bar/Underline/Hollow go on top).
         if snapshot.cursor.visible && snapshot.cursor.style == CursorStyle::Block {
             emit_cursor_rect(
                 snapshot.cursor,
@@ -571,7 +536,6 @@ impl GpuTerminalRenderer {
             );
         }
 
-        // Pass 1 (z < 0) and Pass 3 (z >= 0): Kitty graphics textures and placements.
         self.kitty.prepare(
             &self.device,
             &self.queue,

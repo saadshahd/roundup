@@ -1,7 +1,3 @@
-//! Kitty's `rowcolumn-diacritics.txt` (297 code points, from kovidgoyal/kitty gen/), ported from
-//! `pictureDiacritics.ts`: the n-th entry names row or column n of a U+10EEEE placeholder cell.
-
-/// The code points, ascending, index = row or column.
 pub(crate) const CODE_POINTS: [u32; 297] = [
     773, 781, 782, 784, 786, 829, 830, 831, 838, 842, 843, 844, 848, 849, 850, 855, 859, 867, 868,
     869, 870, 871, 872, 873, 874, 875, 876, 877, 878, 879, 1155, 1156, 1157, 1158, 1159, 1426,
@@ -25,7 +21,6 @@ pub(crate) const CODE_POINTS: [u32; 297] = [
     119177, 119210, 119211, 119212, 119213, 119362, 119363, 119364,
 ];
 
-/// The n-th entry of the table, as `DIACRITICS.get(point)` reads it.
 pub fn index_of(point: char) -> Option<u16> {
     CODE_POINTS
         .binary_search(&(point as u32))

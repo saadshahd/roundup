@@ -11,15 +11,10 @@ use gpu_terminal_engine::{
     default_theme_palette,
 };
 
-// Render artifacts for manual inspection live in the test binary's own
-// target/tmp directory (`CARGO_TARGET_TMPDIR`), so the tests run on any
-// machine.
 fn renders_dir() -> &'static str {
     concat!(env!("CARGO_TARGET_TMPDIR"), "/w2a-renders")
 }
 
-/// Serializes Metal GPU device creation, RSS sampling, and latency benchmarks within the test
-/// binary so plain `cargo test --release` produces deterministic, contention-free timings.
 static GPU_TEST_LOCK: Mutex<()> = Mutex::new(());
 
 fn repo_root() -> PathBuf {
@@ -176,7 +171,6 @@ fn e2e_ligatures_and_styles_vt_renders_crisp_png() -> Result<(), Box<dyn std::er
     );
 
     let (w, h) = session.viewport_px();
-    // Verify top framing padding keeps pixel row y=0 clean background (row 0 never touches y=0).
     let mut top_row_non_bg = 0usize;
     for x in 0..w {
         let off = (x as usize) * 4;
@@ -247,7 +241,6 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
         GpuTerminalSession::new_headless(96, 22, default_font(), default_theme_palette())?;
     let events = session.write(&vt_bytes);
 
-    // 1. OSC 0 title
     assert_eq!(session.title(), "roundup-gpu-verify");
     assert!(
         events
@@ -255,7 +248,6 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
             .any(|e| matches!(e, TerminalEngineEvent::Title(t) if t == "roundup-gpu-verify"))
     );
 
-    // 2. OSC 7 PWD
     assert_eq!(session.pwd(), "/tmp/roundup-verify");
     assert!(
         events
@@ -263,7 +255,6 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
             .any(|e| matches!(e, TerminalEngineEvent::Pwd(p) if p == "/tmp/roundup-verify"))
     );
 
-    // 3. OSC 133 turns (2 complete turns: exit 0 and exit 1)
     let turns = session.turns();
     assert_eq!(turns.len(), 2, "expected 2 OSC 133 turns, got {turns:?}");
     let t0 = turns.first().ok_or("missing turn 0")?;
@@ -276,7 +267,6 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
     assert_eq!(t1.cwd.as_deref(), Some("/tmp/roundup-verify"));
     assert_eq!(t1.command.as_deref(), Some("false"));
 
-    // Select turn 0, then extend across turn 1
     let sel0 = session.select_turn(0, false);
     assert!(sel0.is_some());
     let sel0_text = session.selection();
@@ -292,7 +282,6 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
         "unexpected extended turn selection: {sel_ext_text:?}"
     );
 
-    // 4. OSC 7501 program status (both fixture format and native libghostty-vt colon format)
     let status_events: Vec<_> = events
         .iter()
         .filter_map(|e| match e {
@@ -315,7 +304,6 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
         Some("idle")
     );
 
-    // Also verify native libghostty-vt colon-delimited OSC 7501 callback path directly.
     let native_status_ev = session
         .write(b"\x1b]7501;state=blocked:kind=permission:app=roundup:progress=50:msg=QXBwbHk/\x07");
     assert!(native_status_ev.iter().any(|e| matches!(
@@ -328,7 +316,6 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
                 && s.message == "Apply?"
     )));
 
-    // 5. OSC 7503 picture resolution (both osc_protocol.vt probe and roundup standard format)
     assert_eq!(
         session.resolve_picture_path("1"),
         Some("gpu-verify-probe"),
@@ -337,13 +324,11 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
     let _ = session.write(b"\x1b]7503;picture;i=u42;p=u1;path=/p/diagram.png;U=1;c=40;r=6\x07");
     assert_eq!(session.resolve_picture_path("u42"), Some("/p/diagram.png"));
 
-    // 6. OSC 52 clipboard write
     let clip = session
         .last_clipboard_write()
         .ok_or("expected OSC 52 clipboard write")?;
     assert_eq!(clip.data, b"roundup-gpu-copy");
 
-    // 7. Link detection: roundup://, HTTPS, absolute file:line:col, relative file:line:col, OSC 8
     let mut found_roundup = false;
     let mut found_https = false;
     let mut found_abs_file = false;
@@ -415,7 +400,6 @@ fn e2e_osc_protocol_vt_end_to_end_and_png() -> Result<(), Box<dyn std::error::Er
     assert!(found_rel_file, "relative file:line:col link not detected");
     assert!(found_osc8, "OSC 8 hyperlink not detected");
 
-    // 8. Render PNG with turn gutter marks + Kitty APC pixel image + selection
     let (rgba, stats, _) = session.render_frame_rgba()?;
     assert!(
         stats.kitty_draws >= 1,
@@ -441,7 +425,6 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
     let mut session =
         GpuTerminalSession::new_headless(80, 24, default_font(), default_theme_palette())?;
 
-    // Suppressed queries: DA1, XTVERSION, OSC 10 ?, OSC 11 ?
     let suppressed = session.write(b"\x1b[c\x1b[>q\x1b]10;?\x07\x1b]11;?\x07");
     let pty_inputs: Vec<_> = suppressed
         .iter()
@@ -452,7 +435,6 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
         "DA1/XTVERSION/OSC 10/11 replies must be suppressed, got {pty_inputs:?}"
     );
 
-    // Forwarded query: CSI ?996n color scheme (Dark -> 997;1, Light -> 997;2)
     let dark_ev = session.write(b"\x1b[?996n");
     let dark_bytes: Vec<u8> = dark_ev
         .iter()
@@ -490,7 +472,6 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
         String::from_utf8_lossy(&light_bytes)
     );
 
-    // Forwarded query: DSR cursor position report (CSI 6 n)
     let dsr_ev = session.write(b"\x1b[6n");
     assert!(dsr_ev.iter().any(|e| matches!(
         e,
@@ -500,7 +481,6 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
         } if bytes == b"\x1b[1;1R"
     )));
 
-    // Mac editing keys (U2242 & U399)
     let shift_enter = session.handle_mac_key(MacKeyEvent {
         key: EditingKey::Enter,
         ctrl: false,
@@ -533,7 +513,6 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
         }]
     );
 
-    // Physical key encoder (Ctrl+C -> 0x03)
     let ctrl_c = session.handle_key_event(
         KeyAction::Press,
         ghostty_vt::GHOSTTY_KEY_C,
@@ -549,7 +528,6 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
         }]
     );
 
-    // Bracketed paste
     let _ = session.write(b"\x1b[?2004h");
     let pasted = session.paste("hello world")?;
     assert_eq!(
@@ -560,7 +538,6 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
         }]
     );
 
-    // Mouse left-click on printed link when mouse tracking is OFF
     let _ = session.write(b"\x1b[2J\x1b[Hvisit https://example.com/ok now\r\n");
     let metrics = session.cell_metrics();
     let click_x = 12.0 + 10.0 * metrics.cell_width_px;
@@ -579,7 +556,6 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
         })]
     );
 
-    // Bare-domain link detection via bundled Mozilla Public Suffix List (ICANN only).
     let _ = session.write(b"bare example.com?y=1 and foo.notatld?x=1\r\n");
     assert_eq!(
         session.link_at(8, 1),
@@ -590,7 +566,6 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
     );
     assert_eq!(session.link_at(28, 1), None);
 
-    // Mouse SGR encoding when mouse tracking is ON (?1000h + ?1006h)
     let _ = session.write(b"\x1b[?1000h\x1b[?1006h");
     let mouse_ev = session.handle_mouse_event(
         MouseAction::Press,
@@ -625,13 +600,11 @@ fn e2e_search_scroll_play_lines_serialize_and_manager() -> Result<(), Box<dyn st
         }
         let _ = session.write(b"$ cargo test -p gpu-terminal-engine\r\n");
 
-        // Search forward/backward + selection
         assert!(session.find("needle", true));
         assert_eq!(session.selection(), "needle");
         assert!(session.find("needle", true));
         assert_eq!(session.selection(), "needle");
 
-        // Scroll anchor save & restore
         let _ = session.scroll(-10);
         let place = session.scroll_place();
         assert!(
@@ -646,11 +619,9 @@ fn e2e_search_scroll_play_lines_serialize_and_manager() -> Result<(), Box<dyn st
         }
         let _ = session.scroll_to_bottom();
 
-        // Play lines
         let matches = session.play_lines(&["cargo test -p gpu-terminal-engine".to_owned()]);
         assert_eq!(matches.len(), 1);
 
-        // Serialize + replay into fresh session
         let serialized = session.serialize();
         assert_eq!(serialized.cols, 80);
         assert_eq!(serialized.rows, 10);
@@ -660,7 +631,6 @@ fn e2e_search_scroll_play_lines_serialize_and_manager() -> Result<(), Box<dyn st
                 .contains("cargo test -p gpu-terminal-engine")
         );
 
-        // set_rect + set_focus with mode 1004
         let _ = session.write(b"\x1b[?1004h");
         let focus_out = session.set_focus(false);
         assert!(focus_out.iter().any(|e| matches!(
@@ -704,8 +674,6 @@ fn e2e_dirty_row_cache_skips_unchanged_rows_on_keystroke() -> Result<(), Box<dyn
     assert_eq!(first_stats.rows_shaped, 40);
     assert_eq!(first_stats.rows_reused, 0);
 
-    // Single keystroke changes only the cursor's row; FrameBridge passes real RowIds and
-    // per-row hashes so gpu-renderer reuses 39/40 rows despite libghostty-vt Dirty::Full.
     let _ = session.write(b"x");
     let (second_stats, _) = session.render_frame()?;
     assert!(
@@ -734,11 +702,9 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
     let mut session =
         GpuTerminalSession::new_headless(120, 40, default_font(), default_theme_palette())?;
 
-    // Warm up Metal pipelines + glyph atlas.
     let _ = session.write(b"warmup -> => !==\r\n");
     let _ = session.render_frame()?;
 
-    // 1. Full 2 MiB flood_and_tui.vt throughput (VT write + RenderState + Metal GPU render).
     let flood_start = Instant::now();
     let _ = session.write(&flood_bytes);
     let _ = session.render_frame()?;
@@ -746,23 +712,17 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
     let throughput_mib_s =
         (flood_bytes.len() as f64 / (1024.0 * 1024.0)) / (flood_total_ms / 1000.0).max(1e-6);
 
-    // 2. 10k scrollback resize / reflow latency (120x40 -> 80x24 -> 120x40).
     let reflow_start = Instant::now();
     session.resize(80, 24)?;
     let resize_reflow_10k_ms = reflow_start.elapsed().as_secs_f64() * 1000.0;
     session.resize(120, 40)?;
     let _ = session.render_frame()?;
 
-    // The P7 gates are release-build figures (`cargo test --release`); a dev
-    // build renders several times slower by construction, so the timed
-    // sections and the strict gate check run only when the binary is
-    // optimized.
     if cfg!(debug_assertions) {
         println!("dev build: the P7 strict gates assert under --release only");
         return Ok(());
     }
 
-    // 3. Idle single-keystroke full-pipeline p50 / p95 / p99 (VT write + RenderState + Metal GPU).
     let mut idle_samples_ms = Vec::with_capacity(60);
     for i in 0..60u8 {
         let ch = [b'a' + (i % 26)];
@@ -776,8 +736,6 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
     let idle_p95 = percentile(&idle_samples_ms, 0.95);
     let idle_p99 = percentile(&idle_samples_ms, 0.99);
 
-    // 4. Flood keystroke full-pipeline p50 / p95 / p99 + 120x40 TUI frame time p95 under
-    //    synchronized-update (?2026h ... ?2026l) TUI frames from flood_and_tui.vt.
     let sync_end = b"\x1b[?2026l";
     let mut tui_frames: Vec<&[u8]> = Vec::new();
     let mut scan = 0usize;
@@ -790,7 +748,6 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
         };
         let frame_end = scan.saturating_add(rel_end).saturating_add(sync_end.len());
         if let Some(frame) = flood_bytes.get(scan..frame_end) {
-            // Skip the initial scrollback prefix attached to frame 0 so we measure pure TUI frames.
             if !tui_frames.is_empty() || frame.len() < 32 * 1024 {
                 tui_frames.push(frame);
             } else if let Some(sync_start) = frame.windows(8).rposition(|w| w == b"\x1b[?2026h")
@@ -810,7 +767,6 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
         tui_frames.len()
     );
 
-    // Warm up the TUI layout and let Apple Silicon frequency/P-core scheduling settle.
     for frame in tui_frames.iter().cycle().take(20) {
         let _ = session.write(frame);
         let _ = session.render_frame()?;
@@ -844,7 +800,6 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
     let frame_120x40_sync_p50 = percentile(&frame_120x40_sync_samples_ms, 0.50);
     let frame_120x40_sync_p95 = percentile(&frame_120x40_sync_samples_ms, 0.95);
 
-    // 5. 10x filled terminal sessions RSS delta (10,000 scrollback lines each).
     let rss_before_kib = process_rss_kib()?;
     let mut ten_backends = Vec::with_capacity(10);
     let scroll_sample = flood_bytes
@@ -859,7 +814,6 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
     let rss_10x_filled_mib = (rss_after_kib.saturating_sub(rss_before_kib) as f64) / 1024.0;
     drop(ten_backends);
 
-    // Write structured JSON report for P7 bench_compare.py --strict.
     let report = serde_json::json!({
         "keystroke_idle_p50_ms": (idle_p50 * 1000.0).round() / 1000.0,
         "keystroke_idle_p95_ms": (idle_p95 * 1000.0).round() / 1000.0,
@@ -883,7 +837,6 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
     let bench_json_path = Path::new(renders_dir()).join("w2a-bench.json");
     std::fs::write(&bench_json_path, serde_json::to_string_pretty(&report)?)?;
 
-    // Validate strictly against P7 bench_compare.py --strict.
     let bench_script = repo_root().join("tools/gpu-terminal-verify/bench_compare.py");
     let output = Command::new("python3")
         .arg(&bench_script)

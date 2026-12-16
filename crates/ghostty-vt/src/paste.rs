@@ -1,5 +1,3 @@
-//! Paste into a terminal, and validate and encode paste data.
-
 use std::mem::size_of;
 use std::ptr;
 
@@ -9,36 +7,22 @@ use crate::effects::ClipboardLocation;
 use crate::terminal::Terminal;
 use crate::types::{Error, result};
 
-/// Why a paste happened.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum PasteSource {
-    /// The user pasted from a clipboard: keybind, menu, middle click.
     Clipboard,
-    /// Text inserted some other way: IME commit, drag and drop, scripted
-    /// input. Always written as text, never as a paste event.
     Text,
 }
 
-/// A paste of text or clipboard contents into a terminal.
-///
-/// Build one with [`Paste::text`] and pass it to
-/// [`Terminal::paste`](crate::Terminal::paste).
 #[derive(Clone, Debug)]
 pub struct Paste {
     pub location: ClipboardLocation,
     pub source: PasteSource,
-    /// MIME types of the available representations, preferred first. A text
-    /// paste uses the first text representation; a paste event lists all.
     pub mimes: Vec<String>,
-    /// The bytes of the first text representation.
     pub data: Vec<u8>,
-    /// Whether text that could inject commands may be pasted without
-    /// confirmation.
     pub allow_unsafe: bool,
 }
 
 impl Paste {
-    /// A clipboard paste of plain text.
     pub fn text(text: impl Into<Vec<u8>>) -> Self {
         Self {
             location: ClipboardLocation::Standard,
@@ -68,8 +52,6 @@ impl Paste {
             })
             .collect();
 
-        // The reader's userdata must outlive the call; the paste data lives
-        // in `self`, which outlives the call by construction.
         let raw = ffi::GhosttyPaste {
             size: size_of::<ffi::GhosttyPaste>(),
             location,
@@ -90,9 +72,6 @@ impl Paste {
     }
 }
 
-/// SAFETY: `userdata` is a borrowed `&Paste` valid for the call; the writer
-/// receives the whole representation in one write, which the io contract
-/// allows.
 unsafe extern "C" fn read_mime(
     userdata: *mut std::ffi::c_void,
     _mime: ffi::GhosttyString,
@@ -106,22 +85,14 @@ unsafe extern "C" fn read_mime(
     unsafe { (writer.write)(writer.userdata, paste.data.as_ptr(), paste.data.len()) }
 }
 
-/// Whether paste data is safe to paste: no line terminators, no bracketed
-/// paste end sequence.
 pub fn is_safe(data: &[u8]) -> bool {
     // SAFETY: the data is borrowed for the call.
     ffi::ghostty_paste_is_safe(data.as_ptr().cast(), data.len())
 }
 
-/// Encode paste data for writing to the terminal pty: strips unsafe control
-/// bytes, and wraps in bracketed paste framing when `bracketed` is set.
-///
-/// The input is modified in place by the encoder, so a copy is encoded.
 pub fn encode(data: Vec<u8>, bracketed: bool) -> Result<Vec<u8>, Error> {
     let mut data = data;
     let mut needed: usize = 0;
-    // Query the size first: the encoder may modify `data` even on
-    // OUT_OF_SPACE, and re-encoding modified data gives the same result.
     // SAFETY: `data` is an owned, mutable buffer for the call.
     let mut code = unsafe {
         ffi::ghostty_paste_encode(

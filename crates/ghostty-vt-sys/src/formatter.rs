@@ -1,8 +1,4 @@
-//! Formatter types and functions.
-
 use std::ffi::c_void;
-
-// --- formatter.h ---
 
 pub type GhosttyFormatterFormat = i32;
 pub const GHOSTTY_FORMATTER_FORMAT_PLAIN: GhosttyFormatterFormat = 0;
@@ -33,7 +29,6 @@ pub const GHOSTTY_FORMATTER_OPT_TRIM: GhosttyFormatterOption = 3;
 pub const GHOSTTY_FORMATTER_OPT_SELECTION: GhosttyFormatterOption = 4;
 pub const GHOSTTY_FORMATTER_OPT_EXTRAS: GhosttyFormatterOption = 5;
 
-// formatter.h
 use crate::types::*;
 
 unsafe extern "C" {

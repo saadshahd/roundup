@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Zero-dependency PNG pixel-region verifier, overlay occlusion checker, and SSIM/PSNR comparator.
 
-Supports 8-bit & 16-bit non-interlaced PNGs (Grayscale, RGB, Indexed/Palette, Gray+Alpha, RGBA)
-with all 5 PNG scanline filters. Produces structured JSON reports and optional visual diff PNGs.
+Supports 8-bit & 16-bit non-interlaced PNG files (Grayscale, RGB, Indexed/Palette, Gray+Alpha, RGBA)
+with all 5 PNG scanline filters. Produces structured JSON reports and optional visual diff PNG files.
 
 Usage:
     python3 tools/gpu-terminal-verify/image_diff.py inspect shot.png --rect 0,0,800,600
@@ -31,7 +31,7 @@ class Image:
 
     width: int
     height: int
-    rgba: bytearray  # length == width * height * 4
+    rgba: bytearray
 
     def crop(self, rect: tuple[int, int, int, int]) -> Image:
         x, y, w, h = rect
@@ -55,7 +55,7 @@ class Image:
         return (self.rgba[off], self.rgba[off + 1], self.rgba[off + 2], self.rgba[off + 3])
 
 
-def _paeth(a: int, b: int, c: int) -> int:
+def _predictor(a: int, b: int, c: int) -> int:
     p = a + b - c
     pa = abs(p - a)
     pb = abs(p - b)
@@ -102,7 +102,7 @@ def _unfilter_scanlines(raw: bytes, width: int, height: int, bpp: int) -> bytear
                 left = out[row_off + i - bpp] if i >= bpp else 0
                 up = out[prev_off + i] if row > 0 else 0
                 up_left = out[prev_off + i - bpp] if (row > 0 and i >= bpp) else 0
-                out[row_off + i] = (raw[src_idx + i] + _paeth(left, up, up_left)) & 0xFF
+                out[row_off + i] = (raw[src_idx + i] + _predictor(left, up, up_left)) & 0xFF
         else:
             raise ValueError(f"unsupported PNG filter type {ftype} at row {row}")
         src_idx += stride
@@ -126,7 +126,7 @@ def read_png(path: str | Path) -> Image:
         length, ctype = struct.unpack(">I4s", data[pos : pos + 8])
         pos += 8
         chunk = data[pos : pos + length]
-        pos += length + 4  # skip CRC
+        pos += length + 4
         if ctype == b"IHDR":
             width, height, bit_depth, color_type, _comp, _filt, interlace = struct.unpack(
                 ">IIBBBBB", chunk
@@ -141,7 +141,7 @@ def read_png(path: str | Path) -> Image:
             break
 
     if interlace != 0:
-        raise ValueError("interlaced (Adam7) PNGs are not supported")
+        raise ValueError("interlaced (Adam7) PNG files are not supported")
     if bit_depth not in (8, 16):
         raise ValueError(f"unsupported PNG bit depth: {bit_depth}")
 
@@ -194,7 +194,6 @@ def read_png(path: str | Path) -> Image:
             rgba[d + 2] = palette[p + 2]
             rgba[d + 3] = trns[idx] if (trns is not None and idx < len(trns)) else 255
     else:
-        # 16-bit: take high byte (MSB) of each channel
         for i in range(total):
             s = i * bpp
             d = i * 4
@@ -233,7 +232,7 @@ def write_png(path: str | Path, img: Image) -> None:
     dst = memoryview(raw)
     for row in range(img.height):
         d_off = row * (stride + 1)
-        dst[d_off] = 0  # Filter None
+        dst[d_off] = 0
         s_off = row * stride
         dst[d_off + 1 : d_off + 1 + stride] = src[s_off : s_off + stride]
 
@@ -305,7 +304,6 @@ def region_stats(
             or abs(b - bg_b) > blank_tolerance
         ):
             non_blank += 1
-        # Quantize to 16-level buckets (4 bits per channel) for dominant color clustering
         buckets[((r >> 4) << 4, (g >> 4) << 4, (b >> 4) << 4)] += 1
 
     mean_r = sum_r / total
@@ -510,7 +508,6 @@ def check_overlay_occlusion(
         diff_out=diff_out,
         channel_tolerance=channel_tolerance,
     )
-    # Count changed pixels outside overlay_rect
     ox, oy, ow, oh = overlay_rect
     ox2, oy2 = ox + ow, oy + oh
     outside_total = base.width * base.height - ow * oh

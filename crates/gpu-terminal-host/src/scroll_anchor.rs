@@ -1,12 +1,5 @@
-//! U9272a–e: the scrolled-up viewport place and the scrollbar range, ported from `emulator.ts`.
-//!
-//! A saved place keeps the row the viewport sat on and that row's text as the anchor; a rebuilt
-//! buffer resolves the row closest to it whose text matches again.
-
 use crate::contract::{ScrollPlace, ScrollRange};
 
-/// U9272a–c: reads the current scrolled-up viewport place, or `None` while at the newest line.
-/// `line` reads one absolute buffer row's text, right-trimmed.
 pub fn read_scroll_place(
     base_y: usize,
     viewport_y: usize,
@@ -22,8 +15,6 @@ pub fn read_scroll_place(
     })
 }
 
-/// U9272a–c: finds the restored row closest to `place.line` that matches `place.anchor`, or row 0
-/// if the anchor was trimmed from the top.
 pub fn resolve_scroll_line(
     base_y: usize,
     place: &ScrollPlace,
@@ -54,8 +45,6 @@ pub fn resolve_scroll_line(
     best.unwrap_or(0)
 }
 
-/// U9272d–e: the virtual scrollbar range in rows, as the viewport's scrollable element holds it.
-/// Without a measured cell there is no range yet.
 pub fn scroll_range(cell_height: f64, height: f64, scroll_height: f64) -> ScrollRange {
     if cell_height <= 0.0 {
         return ScrollRange {
@@ -74,7 +63,6 @@ pub fn scroll_range(cell_height: f64, height: f64, scroll_height: f64) -> Scroll
 mod tests {
     use super::*;
 
-    /// A buffer of named rows, right-trimmed.
     struct Buffer {
         rows: Vec<String>,
         base_y: usize,
@@ -97,12 +85,10 @@ mod tests {
     fn u9272a_a_scrolled_up_view_reports_its_place_with_its_anchor() {
         let screen = buffer(&["one", "two", "three", "four", "five"], 3);
 
-        // At the newest line there is no place.
         assert_eq!(
             read_scroll_place(screen.base_y, 3, |row| screen.line(row)),
             None
         );
-        // Scrolled up, the place names the row and its text.
         assert_eq!(
             read_scroll_place(screen.base_y, 1, |row| screen.line(row)),
             Some(ScrollPlace {
@@ -120,13 +106,11 @@ mod tests {
             anchor: "two".to_owned(),
         };
 
-        // The clamped row matches, so it stands.
         assert_eq!(
             resolve_scroll_line(screen.base_y, &place, |row| screen.line(row)),
             3
         );
 
-        // The anchor moved: the closest row with the same text wins.
         let moved = ScrollPlace {
             line: 3,
             anchor: "one".to_owned(),
@@ -137,7 +121,6 @@ mod tests {
             0
         );
 
-        // An anchor trimmed from the top restores row 0.
         let gone = ScrollPlace {
             line: 2,
             anchor: "lost".to_owned(),
@@ -147,7 +130,6 @@ mod tests {
             resolve_scroll_line(screen.base_y, &gone, |row| screen.line(row)),
             0
         );
-        // An empty anchor keeps the clamped row.
         let empty = ScrollPlace {
             line: 2,
             anchor: String::new(),
@@ -175,7 +157,6 @@ mod tests {
                 total_rows: 0
             }
         );
-        // A fraction rounds, as the pane's pixel heights do.
         assert_eq!(
             scroll_range(19.5, 199.0, 1_996.0),
             ScrollRange {
@@ -187,7 +168,6 @@ mod tests {
 
     #[test]
     fn u9272c_a_released_terminal_restores_its_place_through_a_rebuilt_buffer() {
-        // The buffer the release kept, and the rebuilt one after a snapshot.
         let rebuilt = buffer(&["new", "kept", "after"], 1);
         let place = ScrollPlace {
             line: 1,

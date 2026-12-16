@@ -1,14 +1,8 @@
-//! U5984: the Daemon's `OSC 7503` payload, ported from `pictures.ts`: which picture id names which
-//! file path, the direct placements a program asked for at the cursor, and the placeholder-cell
-//! runs (`U+10EEEE` + row/column diacritics) a picture covers. The renderer draws the slices.
-
 use crate::diacritics::index_of;
 use std::collections::BTreeMap;
 
-/// Kitty's placeholder glyph: the base character of every picture cell.
 pub const PLACEHOLDER: char = '\u{10EEEE}';
 
-/// A picture id's file path, and the whole size a transmit declared (`U=1` with `c` and `r`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Known {
     pub path: String,
@@ -16,7 +10,6 @@ pub struct Known {
     pub rows: Option<usize>,
 }
 
-/// A direct placement: `a=T` or `a=p` with `c`×`r` cells at the cursor, one per id and placement.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Direct {
     pub seq: usize,
@@ -29,15 +22,12 @@ pub struct Direct {
     pub path: String,
 }
 
-/// What one `OSC 7503 ; picture` placement does to the cursor: the Kitty spec moves it past a
-/// placement unless `C=1` — down `rows - 1` lines, then right of its last column, clamped to the grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CursorAdvance {
     pub down_rows: usize,
     pub to_col: usize,
 }
 
-/// The picture table one Terminal holds: known ids, direct placements and the sweep sequence.
 #[derive(Default)]
 pub struct Pictures {
     known: BTreeMap<String, Known>,
@@ -45,7 +35,6 @@ pub struct Pictures {
     sequence: usize,
 }
 
-/// The `key=value` fields of one OSC 7503 body, first value wins, as `fields()` keeps them.
 fn fields<'a>(parts: &[&'a str]) -> BTreeMap<&'a str, &'a str> {
     parts
         .iter()
@@ -62,8 +51,6 @@ impl Pictures {
         Self::default()
     }
 
-    /// U5984b–e: one `picture` body. Returns the new direct placement and the cursor move it asks
-    /// for; a transmit that only declares size or path places nothing.
     pub fn place(
         &mut self,
         parts: &[&str],
@@ -111,7 +98,6 @@ impl Pictures {
         }
 
         let place = keys.get("p").copied().unwrap_or("0").to_owned();
-        // One placement per id and placement key: the newer replaces the older.
         self.forget(|direct| direct.id != id || direct.place != place);
         self.sequence += 1;
 
@@ -125,7 +111,6 @@ impl Pictures {
             height,
             path: entry.path,
         };
-        // C=1 keeps the cursor; otherwise it moves past the placement, clamped to the grid.
         let advance = if keys.get("C") == Some(&"1") {
             None
         } else {
@@ -140,7 +125,6 @@ impl Pictures {
         (Some(direct), advance)
     }
 
-    /// One `delete` body: `d=a`/`A` all, `d=i`/`I` one id, optionally one placement of it.
     pub fn delete(&mut self, parts: &[&str]) {
         let keys = fields(parts);
 
@@ -172,9 +156,6 @@ impl Pictures {
         self.directs.retain(keep);
     }
 
-    /// U5984d: a snapshot lists the pictures its screen still references, picture id to file path,
-    /// before the snapshot is written. Direct placements go, the engine re-finds the rest through
-    /// the screen's placeholder cells.
     pub fn set_pictures(&mut self, pictures: Option<&BTreeMap<String, String>>) {
         self.forget(|_| false);
         self.known = pictures
@@ -195,25 +176,19 @@ impl Pictures {
             .unwrap_or_default();
     }
 
-    /// U5984d: the file path a picture id names, from the table a snapshot restored or the stream
-    /// filled.
     pub fn resolve_picture_path(&self, id: &str) -> Option<&str> {
         self.known.get(id).map(|entry| entry.path.as_str())
     }
 
-    /// The direct placements the renderer still holds (a sweep or a delete removed the rest).
     pub fn directs(&self) -> &[Direct] {
         &self.directs
     }
 
-    /// The known picture table, id to path and whole size.
     pub fn known(&self) -> impl Iterator<Item = (&str, &Known)> {
         self.known.iter().map(|(id, entry)| (id.as_str(), entry))
     }
 }
 
-/// A decoded placeholder cell: the picture id (the foreground colour, with the third diacritic's
-/// high bits), and the row and column the cell's diacritics name.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PictureMark {
     pub id: String,
@@ -221,8 +196,6 @@ pub struct PictureMark {
     pub col: Option<u16>,
 }
 
-/// The mark of one placeholder cell's chars, as `markOf` reads it: the glyph is the placeholder and
-/// the diacritics after it name row, then column, then the id's high bits.
 pub fn mark_of(chars: &str, fg_colour: u32) -> PictureMark {
     let mut row = None;
     let mut col = None;
@@ -237,7 +210,6 @@ pub fn mark_of(chars: &str, fg_colour: u32) -> PictureMark {
         }
     }
 
-    // `(high * 2 ** 24 + colour) >>> 0`.
     let id = high
         .wrapping_mul(1 << 24)
         .wrapping_add(fg_colour)
@@ -246,7 +218,6 @@ pub fn mark_of(chars: &str, fg_colour: u32) -> PictureMark {
     PictureMark { id, row, col }
 }
 
-/// One run of consecutive placeholder cells that shows one part of one picture.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Run {
     pub line: usize,
@@ -257,8 +228,6 @@ pub struct Run {
     pub col: u16,
 }
 
-/// The glyph of a placeholder paints up to two cells right of its own: how many of the two cells
-/// after a run are blank, and so covered with the picture's decoration (program text there stays).
 pub fn spill_cells(cells: &[Option<&str>], cols: usize, run: &Run) -> usize {
     let mut blank = 0;
 
@@ -274,14 +243,11 @@ pub fn spill_cells(cells: &[Option<&str>], cols: usize, run: &Run) -> usize {
     blank
 }
 
-/// U5984b: the placeholder runs of one buffer line: consecutive cells with one image id whose
-/// column diacritics count up on one row diacritic.
 pub fn runs_on_line<F>(line: usize, cols: usize, cell_at: F) -> Vec<Run>
 where
     F: Fn(usize) -> Option<(String, Option<u32>)>,
 {
     let mut runs: Vec<Run> = Vec::new();
-    // The open run, as its index into `runs`: `extend` mutates the run the list already holds.
     let mut open: Option<usize> = None;
 
     for x in 0..cols {
@@ -305,7 +271,6 @@ where
 
         let mark = mark_of(&chars, fg.unwrap_or(0));
         let opened = open.and_then(|at| runs.get(at));
-        // A markless cell continues the run's part; an open run joins when id, row and column agree.
         let run_row = mark.row.unwrap_or_else(|| opened.map_or(0, |run| run.row));
         let run_col = mark
             .col
@@ -339,7 +304,6 @@ mod tests {
     use super::*;
     use crate::diacritics::CODE_POINTS;
 
-    /// Builds a line's cells from `(chars, fg)` pairs so `runs_on_line` can read them.
     fn line_of_cells(cells: &[(String, u32)]) -> impl Fn(usize) -> Option<(String, Option<u32>)> {
         let cells: Vec<(String, Option<u32>)> = cells
             .iter()
@@ -349,17 +313,14 @@ mod tests {
         move |x| cells.get(x).cloned()
     }
 
-    /// The diacritic that names row `n` in the tests.
     fn row_mark(n: u16) -> char {
         char::from_u32(CODE_POINTS[usize::from(n)]).unwrap_or(PLACEHOLDER)
     }
 
-    /// The diacritic that names column `n` in the tests.
     fn column_mark(n: u16) -> char {
         char::from_u32(CODE_POINTS[usize::from(n)]).unwrap_or(PLACEHOLDER)
     }
 
-    /// The chars of one placeholder cell naming row `row`, column `col`.
     fn placeholder(row: u16, col: u16) -> String {
         let mut chars = String::new();
 
@@ -389,7 +350,6 @@ mod tests {
                 .map(|(id, entry)| (id, (entry.cols, entry.rows))),
             Some(("u1", (Some(60), Some(5))))
         );
-        // `U=1` is a size declaration only: no direct placement and no cursor move.
         assert!(pictures.directs().is_empty());
     }
 
@@ -414,7 +374,6 @@ mod tests {
                 path: "/p/pet.png".to_owned()
             })
         );
-        // The cursor moves past the placement: 4 rows down, right of the last column.
         assert_eq!(
             advance,
             Some(CursorAdvance {
@@ -453,7 +412,6 @@ mod tests {
             Some((2, 2, 1))
         );
 
-        // Another placement key holds beside it.
         pictures.place(&["a=T", "i=N", "p=u2", "c=9", "r=5"], 0, 0, 80);
 
         assert_eq!(pictures.directs().len(), 2);
@@ -467,13 +425,11 @@ mod tests {
         pictures.place(&["a=T", "i=N", "p=u1", "c=9", "r=5"], 0, 0, 80);
         pictures.place(&["i=M", "path=/p/other.png"], 0, 0, 80);
 
-        // One placement of one id goes; with a `p` key the id's path stays.
         pictures.delete(&["d=I", "i=N", "p=u1"]);
         assert!(pictures.directs().is_empty());
         assert_eq!(pictures.resolve_picture_path("N"), Some("/p/pet.png"));
         assert_eq!(pictures.resolve_picture_path("M"), Some("/p/other.png"));
 
-        // Without a `p` key the whole id goes, placements and path.
         pictures.place(&["a=T", "i=N", "p=u1", "c=9", "r=5"], 0, 0, 80);
         pictures.delete(&["d=I", "i=N"]);
         assert_eq!(pictures.directs().len(), 0);
@@ -510,7 +466,6 @@ mod tests {
         ];
         let runs = runs_on_line(4, 5, line_of_cells(&cells));
 
-        // One 3-wide run of picture 100, then a new run where the id repeats.
         assert_eq!(runs.len(), 2);
         assert_eq!(
             runs[0],
@@ -535,7 +490,6 @@ mod tests {
             }
         );
 
-        // A run's markless cells join it: id, row and column must agree.
         let joined = vec![
             (placeholder(2, 0), 7u32),
             (PLACEHOLDER.to_string(), 7),
@@ -567,7 +521,6 @@ mod tests {
 
         let mark = mark_of(&chars, 41);
 
-        // high * 2^24 + colour.
         assert_eq!(mark.id, ((3u32 * (1 << 24)) + 41).to_string());
         assert_eq!(mark.row, Some(1));
         assert_eq!(mark.col, Some(2));
@@ -583,7 +536,6 @@ mod tests {
             row: 0,
             col: 0,
         };
-        // Two blanks right of the run, then program text: the spill covers two cells only.
         let cells: Vec<Option<&str>> =
             vec![Some(""), Some(""), Some(""), Some(""), Some("x"), None];
 

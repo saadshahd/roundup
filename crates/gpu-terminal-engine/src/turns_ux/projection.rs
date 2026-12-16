@@ -1,16 +1,12 @@
-//! Fold-aware viewport projection: the compact row mapping that collapses folded turns
-//! into single summary rows, plus the live screen-coordinate resolution of tracked anchors.
-
 use ghostty_vt::{PointTag, Terminal};
 
 use super::{SemanticTurn, SemanticTurnTracker, TrackedTurn};
 
-/// One row in the folded-aware visual viewport.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum VisualRow {
-    /// Physical terminal buffer row at absolute `PointTag::Screen` row index.
-    Screen { screen_row: usize },
-    /// Single collapsed summary bar for a folded turn.
+    Screen {
+        screen_row: usize,
+    },
     FoldedTurn {
         turn_id: u64,
         turn_index: usize,
@@ -72,7 +68,6 @@ impl VisualSegment {
     }
 }
 
-/// Compact O(#turns) mapping between physical `Screen` rows and folded visual rows.
 #[derive(Clone, Debug)]
 pub(crate) struct VisualProjection {
     segments: Vec<VisualSegment>,
@@ -90,7 +85,6 @@ impl VisualProjection {
         self.has_folds
     }
 
-    /// Resolve a visual row index into either a physical `Screen` row or a folded summary bar.
     pub(crate) fn row_at(&self, vis_row: usize) -> Option<VisualRow> {
         if vis_row >= self.total_visual_rows {
             return None;
@@ -141,7 +135,6 @@ impl VisualProjection {
         }
     }
 
-    /// Map a physical `Screen` row to its visual row (folded turns collapse to their summary row).
     pub(crate) fn phys_to_vis(&self, phys_row: usize) -> usize {
         if self.segments.is_empty() {
             return phys_row.min(self.total_visual_rows);
@@ -167,7 +160,6 @@ impl VisualProjection {
         }
     }
 
-    /// Map a visual row to a representative physical `Screen` row.
     pub(crate) fn vis_to_phys(&self, vis_row: usize) -> usize {
         match self.row_at(vis_row) {
             Some(VisualRow::Screen { screen_row }) => screen_row,
@@ -176,7 +168,6 @@ impl VisualProjection {
         }
     }
 
-    /// Visual row span `(first_vis, last_vis)` inclusive for a resolved turn.
     pub(crate) fn turn_visual_span(&self, turn: &SemanticTurn) -> (usize, usize) {
         let first = self.phys_to_vis(turn.start_row);
         if turn.folded {
@@ -199,7 +190,6 @@ pub(super) struct ResolvedTurnBounds {
 }
 
 impl SemanticTurnTracker {
-    /// Build a compact `VisualProjection` collapsing folded turns into single summary rows.
     pub(crate) fn visual_projection(&self, terminal: &Terminal) -> VisualProjection {
         let total_physical_rows = effective_physical_rows(terminal);
         let cursor = screen_cursor_pos(terminal);
@@ -249,7 +239,6 @@ impl SemanticTurnTracker {
                 .min(total_physical_rows.saturating_sub(1));
 
             if clamped_start < phys_cursor {
-                // Skip overlapping fold range defensively.
                 continue;
             }
             if clamped_start > phys_cursor {
@@ -296,7 +285,6 @@ impl SemanticTurnTracker {
     }
 }
 
-/// Resolve the top visual row index when one or more turns are folded.
 pub(crate) fn resolve_visual_viewport_top(
     projection: &VisualProjection,
     terminal: &Terminal,

@@ -1,14 +1,8 @@
-//! Lightweight read-only `Screen` view over `&Terminal` so `Turns`, scroll
-//! anchors, and play-line matching can inspect screen rows without borrowing
-//! all of `GhosttyBackend`.
-
 use ghostty_vt::{CursorPos, PointCoord, PointTag, Terminal, Wide};
 use gpu_terminal_host::contract::Screen;
 
 use crate::backend::GhosttyBackend;
 
-/// Lightweight read-only `Screen` view over `&Terminal` so `Turns` can inspect screen rows
-/// without borrowing all of `GhosttyBackend`.
 pub(crate) struct TerminalScreenView<'a> {
     terminal: &'a Terminal,
 }

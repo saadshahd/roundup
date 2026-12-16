@@ -1,20 +1,12 @@
-//! U514: the shell's OSC 133 marks as Turns, ported from `turns.ts`.
-//!
-//! The engine keeps the rows a mark sits on (its markers follow scrollback and reflow); this module
-//! owns the A/B/C/D state machine around them: when a command starts and ends, what it printed and
-//! which rows it spans.
-
 use crate::contract::{Screen, TurnRow};
 
 struct Typing {
-    /// The absolute row the prompt ended on (`B`).
     at: usize,
     column: usize,
 }
 
 struct Turn {
     start: usize,
-    /// The absolute row after the output, or `None` while the command still runs.
     end: Option<usize>,
     end_column: usize,
     exit: Option<i64>,
@@ -22,26 +14,20 @@ struct Turn {
     command: Option<String>,
 }
 
-/// The Turns a Terminal's OSC 133 marks drew, oldest first.
 #[derive(Default)]
 pub struct Turns {
     turns: Vec<Turn>,
     cwd: Option<String>,
     typing: Option<Typing>,
-    /// The Turn last selected on its own, an index into `turns` (`extend` selection anchors on it).
     anchor: Option<usize>,
 }
 
-/// The rows a selection covers: absolute buffer rows, first and last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SelectRange {
     pub first_row: usize,
     pub last_row: usize,
 }
 
-/// The directory an `OSC 7` names (`file://host/path`), or `None` when it is not one. `new URL`
-/// accepts only an absolute URL, keeps the path's percent-encoding and never fails silently: a
-/// failed `decodeURIComponent` throws, which the TypeScript catches into `null`.
 pub fn directory_of(data: &str) -> Option<String> {
     let parsed = url::Url::parse(data).ok()?;
 
@@ -56,13 +42,11 @@ pub fn directory_of(data: &str) -> Option<String> {
 }
 
 fn exit_of(value: Option<&str>) -> Option<i64> {
-    // `Number("")` and a missing value are `null`; anything unparsable is `NaN`, null in JSON too.
     value
         .filter(|text| !text.is_empty())
         .and_then(|text| text.parse::<i64>().ok())
 }
 
-/// The text from the end of the prompt to the cursor, where the command starts running.
 fn command_text(screen: &dyn Screen, row: usize, column: usize) -> Option<String> {
     let (last, cursor_col) = screen.cursor();
     let mut lines: Vec<String> = Vec::new();
@@ -90,14 +74,12 @@ impl Turns {
         Self::default()
     }
 
-    /// A turn whose end has not come yet.
     fn open(&self) -> Option<usize> {
         let at = self.turns.len().checked_sub(1)?;
 
         self.turns.get(at)?.end.is_none().then_some(at)
     }
 
-    /// The row after the output, as `turns.ts` reads it live from the cursor.
     fn last_row(&self, turn: &Turn, cursor_row: usize, cursor_col: usize) -> usize {
         match turn.end {
             None => turn.start.max(if cursor_col == 0 {
@@ -113,15 +95,12 @@ impl Turns {
         }
     }
 
-    /// Handles one `OSC 133` body, `kind[;value]`, against the screen as it stands. The reply is the
-    /// claim the handler makes: `true` consumes the mark, as `turns.ts` does.
     pub fn osc133(&mut self, data: &str, screen: &dyn Screen) -> bool {
         let (kind, value) = data.split_once(';').unwrap_or((data, ""));
         let (row, column) = screen.cursor();
 
         match kind {
             "A" => {
-                // A prompt printed while a command is "running" ends it without an exit code.
                 if let Some(previous) = self.open().and_then(|at| self.turns.get_mut(at)) {
                     previous.end = Some(row);
                     previous.end_column = column;
@@ -159,21 +138,18 @@ impl Turns {
                     turn.exit = exit_of(Some(value));
                 }
             }
-            // An unknown mark is consumed and does nothing, as the disposed marker of `turns.ts`.
             _ => {}
         }
 
         true
     }
 
-    /// An `OSC 7` names the directory; one that is not a `file://` form keeps the last one.
     pub fn osc7(&mut self, data: &str) -> bool {
         self.cwd = directory_of(data).or_else(|| self.cwd.take());
 
         true
     }
 
-    /// U514: the Turns oldest first, the last row read against the live cursor.
     pub fn rows(&self, screen: &dyn Screen) -> Vec<TurnRow> {
         let (cursor_row, cursor_col) = screen.cursor();
 
@@ -189,8 +165,6 @@ impl Turns {
             .collect()
     }
 
-    /// U514: selects Turn `index`'s rows; with `extend`, from the Turn last selected through it, in
-    /// order. The caller selects whole lines between the two absolute rows.
     pub fn select_turn(
         &mut self,
         index: usize,
@@ -222,8 +196,6 @@ impl Turns {
         })
     }
 
-    /// Drops the Turns whose prompt row has scrolled out of the buffer, as a disposed marker does.
-    /// The anchor keeps the Turn it named when that Turn survives.
     pub fn trim(&mut self, first_row: usize) {
         let anchor_start = self
             .anchor
@@ -241,7 +213,6 @@ impl Turns {
 mod tests {
     use super::*;
 
-    /// A screen of absolute rows, with the cursor the marks run against.
     struct FakeScreen {
         lines: Vec<String>,
         cursor_row: usize,
@@ -298,8 +269,6 @@ mod tests {
         screen: FakeScreen,
     }
 
-    /// Drives one command through the marks the fixture of `u514_turns.test.ts` prints:
-    /// `A`, prompt `$ `, `B`, the command and its line break, `C`, the output, then `D`.
     fn command(
         marked: &mut Marked,
         start_row: usize,
@@ -367,7 +336,6 @@ mod tests {
         command(&mut marked, 3, "false", &["no"], Some(1), Some("/other"));
         command(&mut marked, 5, "sleep 9", &[], None, Some("/other"));
 
-        // The still-running turn's last row is the row before its empty cursor column.
         assert_eq!(
             rows(&marked),
             vec![
@@ -410,7 +378,6 @@ mod tests {
         command(&mut marked, 0, "sleep 9", &[], None, Some("/work"));
         marked.screen.cursor_row = 3;
         marked.screen.cursor_col = 0;
-        // A second A closes the first turn with no D mark.
         marked.turns.osc133("A", &marked.screen);
 
         assert_eq!(
@@ -495,7 +462,6 @@ mod tests {
             })
         );
 
-        // Extending back to the middle keeps the first Turn as the anchor.
         let back = marked.turns.select_turn(1, true, &marked.screen);
         assert_eq!(
             back,
@@ -544,7 +510,6 @@ mod tests {
         marked.turns.trim(1);
 
         assert_eq!(rows(&marked).len(), 1);
-        // The anchor turn is gone, so the next plain selection starts fresh.
         let next = marked.turns.select_turn(0, true, &marked.screen);
         assert_eq!(
             next,

@@ -1,8 +1,4 @@
-//! Terminal cell style types.
-
 use crate::types::*;
-
-// --- style.h ---
 
 pub type GhosttyStyleId = u16;
 
@@ -39,7 +35,6 @@ pub const GHOSTTY_STYLE_FLAG_OVERLINE: GhosttyStyleFlags = 1 << 7;
 pub const GHOSTTY_STYLE_UNDERLINE_SHIFT: u16 = 8;
 pub const GHOSTTY_STYLE_UNDERLINE_MASK: GhosttyStyleFlags = 0x7 << GHOSTTY_STYLE_UNDERLINE_SHIFT;
 
-/// Underline styles (GhosttySgrUnderline values, see sgr.h).
 pub type GhosttySgrUnderline = i32;
 pub const GHOSTTY_SGR_UNDERLINE_NONE: GhosttySgrUnderline = 0;
 pub const GHOSTTY_SGR_UNDERLINE_SINGLE: GhosttySgrUnderline = 1;

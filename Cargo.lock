@@ -2046,7 +2046,6 @@ name = "ghostty-vt"
 version = "0.0.0"
 dependencies = [
  "ghostty-vt-sys",
- "thiserror 2.0.21",
 ]
 
 [[package]]

@@ -1,12 +1,3 @@
-//! Shared by `crates/ghostty-vt-sys/build.rs` and `crates/ghostty-vt/build.rs`
-//! via `#[path]`. Locates the libghostty-vt library directory.
-//!
-//! Resolution order:
-//! 1. `GHOSTTY_VT_LIB_DIR` — directory containing `libghostty-vt.dylib`
-//!    (macOS) or `libghostty-vt.so` / `.a` (Linux).
-//! 2. A `zig-out/lib` directory beside this crate, beside `crates/`, or at
-//!    the workspace root (a build produced there is picked up automatically).
-
 use std::env;
 use std::path::PathBuf;
 
@@ -34,12 +25,6 @@ pub fn resolve_lib_dir() -> Option<PathBuf> {
         .find(|dir| dir.join("libghostty-vt.dylib").is_file())
 }
 
-/// Emit the link directives one crate needs to find and load libghostty-vt.
-///
-/// `link_search` is needed once per graph (the `-sys` crate); the rpath must
-/// be emitted by every package whose tests or binaries load the library,
-/// because `cargo:rustc-link-arg` from a build script applies only to its own
-/// package.
 pub fn emit(link_search: bool, rpath: bool) {
     println!("cargo:rerun-if-env-changed={ENV_LIB_DIR}");
     println!("cargo:rerun-if-env-changed={ENV_INCLUDE_DIR}");

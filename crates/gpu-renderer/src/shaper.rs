@@ -1,6 +1,3 @@
-//! Terminal row shaping (`cosmic-text` + `harfrust` + `unicode-bidi`) into
-//! per-row GPU glyph and rect instances, with shaped-run and ASCII caches.
-
 use cosmic_text::{
     Attrs, Buffer, CacheKey, Family, FontSystem, Metrics, Shaping, Style, Weight, Wrap,
 };
@@ -13,7 +10,6 @@ use crate::font::{measure_metrics, resolve_font_family, validate_font};
 use crate::row_paint::{emit_cell_decorations, emit_row_backgrounds, resolve_cell_colors};
 use crate::types::{CellFlags, CellMetrics, FontConfig, RenderCell, RenderRow, Rgba, ThemePalette};
 
-/// Pre-built GPU instances for one cached terminal row.
 #[derive(Clone, Debug, Default)]
 pub struct CachedRow {
     pub row_id: [u64; 2],
@@ -39,7 +35,6 @@ struct CachedShapedRun {
 
 const MAX_SHAPED_RUN_CACHE: usize = 1024;
 
-/// Reusable shaping engine holding the `cosmic-text` `FontSystem` and scratch buffers.
 pub struct RowShaper {
     font_system: FontSystem,
     font_config: FontConfig,
@@ -48,9 +43,7 @@ pub struct RowShaper {
     shape_buffer: Buffer,
     run_text: String,
     run_byte_cols: Vec<(usize, u16, Rgba)>,
-    /// Pre-shaped `CacheKey` lookup for printable ASCII `0x21..=0x7e` across 4 `(bold, italic)` styles.
     ascii_keys: [[Option<Option<CacheKey>>; 94]; 4],
-    /// Shaped-run cache for ligatures, combining clusters, and repeated BiDi/non-ASCII runs.
     run_cache: FxHashMap<(String, bool, bool), CachedShapedRun>,
 }
 
@@ -120,8 +113,6 @@ impl RowShaper {
         self.set_font(updated)
     }
 
-    /// Shape a single terminal row into `out`, populating backgrounds, decorations,
-    /// box-drawing primitives, and rasterized glyph atlas quads.
     #[allow(clippy::too_many_arguments)]
     pub fn shape_row(
         &mut self,
@@ -144,11 +135,8 @@ impl RowShaper {
         let y_px = f32::from(row_index) * cell_h;
         let limit = usize::from(cols).min(row.cells.len());
 
-        // 1. Coalesce non-default cell backgrounds + emit selection highlight overlay.
         emit_row_backgrounds(y_px, row, limit, theme, self.metrics, &mut out.bg_rects);
 
-        // 2. Emit per-cell decorations (underlines, curly, double, dotted, dashed, strikethrough)
-        //    across every cell before grouping into text runs.
         for col_idx in 0..limit {
             let Some(cell) = row.cells.get(col_idx) else {
                 break;
@@ -176,7 +164,6 @@ impl RowShaper {
             );
         }
 
-        // 3. Emit box-drawing / block-element geometry and shape text runs.
         let mut col_idx = 0usize;
         while col_idx < limit {
             let Some(cell) = row.cells.get(col_idx) else {
@@ -211,13 +198,11 @@ impl RowShaper {
                 continue;
             }
 
-            // Skip blank cells quickly.
             if cell.text.is_blank() {
                 col_idx += 1;
                 continue;
             }
 
-            // Wide cell or multi-codepoint emoji cluster: shape individually and fit into its box.
             let is_wide = cell.flags.contains(CellFlags::WIDE) || cell_looks_wide(cell);
             if is_wide {
                 self.shape_single_wide_cell(
@@ -235,9 +220,6 @@ impl RowShaper {
                 continue;
             }
 
-            // Collect a contiguous run of narrow text cells sharing bold/italic style.
-            // Include single spaces inside an RTL run so Arabic phrases like "مرحبا بالعالم"
-            // shape as a single BiDi paragraph.
             let run_bold = cell.flags.contains(CellFlags::BOLD);
             let run_italic = cell.flags.contains(CellFlags::ITALIC);
             let run_start_col = col_u16;
@@ -265,7 +247,6 @@ impl RowShaper {
                     break;
                 }
                 if c.text.is_blank() {
-                    // Keep an interior space if we are inside an RTL run and the next cell is also RTL.
                     let keep_rtl_space =
                         has_rtl && row.cells.get(run_end_idx + 1).is_some_and(cell_has_rtl);
                     if !keep_rtl_space {
@@ -356,7 +337,6 @@ impl RowShaper {
                     let gw = width as f32;
                     let gh = height as f32;
                     if is_color {
-                        // Fit color emoji cleanly inside the 2-column cell box while preserving aspect ratio.
                         let pad = self.metrics.dpr.max(1.0);
                         let max_w = (box_w - pad).max(1.0);
                         let max_h = (cell_h - pad).max(1.0);
@@ -424,8 +404,6 @@ impl RowShaper {
             return Ok(());
         }
 
-        // Fast path for plain printable ASCII runs with no consecutive ligature-forming punctuation:
-        // avoids HarfBuzz + BiDi shaping while reusing the exact cosmic-text CacheKey & atlas entry.
         if !has_rtl && is_ascii_fast_path(self.run_text.as_bytes()) {
             return self.emit_ascii_fast_run(
                 cells,
@@ -487,7 +465,6 @@ impl RowShaper {
         let run_span_w = (cells.len() as f32) * cell_w;
 
         let shaped_w = shaped.line_w.max(1.0);
-        // For RTL/Arabic runs, preserve HarfBuzz/BiDi connected cursor positions inside the run span.
         let rtl_x_scale = if has_rtl && shaped_w > run_span_w {
             run_span_w / shaped_w
         } else {

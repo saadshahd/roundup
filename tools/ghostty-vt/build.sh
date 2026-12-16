@@ -1,21 +1,4 @@
 #!/usr/bin/env bash
-# Builds libghostty-vt from the pinned Ghostty commit and stages a clean
-# install tree (include/, lib/, LICENSE, SHA256SUMS).
-# Usage: build.sh [staging-dir]
-#
-# The staging dir defaults to target/ghostty-vt/staging-<target> in the
-# repository. Environment:
-#   GHOSTTY_VT_TARGET   target triple from manifest.json (default: host)
-#   GHOSTTY_VT_SOURCE   path to an existing Ghostty checkout at the pinned
-#                       commit; without it, the commit is fetched into the
-#                       cache dir
-#   GHOSTTY_VT_ZIG      path to a zig 0.17.x binary; without it, the pinned
-#                       zig tarball is downloaded and checksum-verified
-#   GHOSTTY_VT_CACHE_DIR  cache dir (default ~/.cache/roundup/ghostty-vt)
-#
-# On success prints GHOSTTY_VT_LIB_DIR and GHOSTTY_VT_INCLUDE_DIR.
-# build.zig's own package fetch (deps.files.ghostty.org, hash-pinned in
-# build.zig.zon at the pinned commit) is the only other network access.
 set -euo pipefail
 
 # shellcheck source=lib.sh
@@ -30,8 +13,6 @@ commit=$(gvt_manifest source commit)
 zig_version=$(gvt_manifest toolchain zig)
 short=$(gvt_manifest source commit_short)
 
-# Zig 0.17.x: the pinned patch version or a newer one (libghostty-vt accepts
-# any 0.17.x, see PACKAGING-LIBGHOSTTY.md).
 resolve_zig() {
     if [ -n "${GHOSTTY_VT_ZIG:-}" ]; then
         echo "$GHOSTTY_VT_ZIG"
@@ -96,19 +77,15 @@ prefix=$(mktemp -d)
 global_cache=$cache/build-cache-$target
 mkdir -p "$global_cache" "$prefix"
 
-# $ghostty_vt_dir is assigned in lib.sh; shellcheck cannot follow the source.
 # shellcheck disable=SC2154
 flags=$(python3 -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["build_flags"]))' "$ghostty_vt_dir/manifest.json")
-# A native build keeps build.zig's own target handling; a cross build pins it.
 target_flags=""
 host=$(gvt_host_target)
 [ "$target" = "$host" ] || target_flags="-Dtarget=$zig_target"
 
-# Intentional word splitting: build_flags is a list of zig -D options.
 # shellcheck disable=SC2086
 (cd "$src" && ZIG_GLOBAL_CACHE_DIR="$global_cache" "$zig" build --prefix "$prefix" $flags $target_flags) 1>&2
 
-# Build sanity checks before staging.
 pkgcfg=$prefix/lib/pkgconfig/libghostty-vt.pc
 [ -f "$pkgcfg" ] || { echo "build installed no pkg-config file" >&2; exit 1; }
 grep -q "Version: .*$short" "$pkgcfg" || {
@@ -131,9 +108,6 @@ else
 fi
 [ "$exports" -eq 0 ] || { echo "library exports $exports non-ghostty symbols" >&2; exit 1; }
 
-# Clean staging tree. Symlinks (libghostty-vt.dylib -> .1.dylib -> .1.1.1.dylib)
-# carry the SONAME lookup; cp -R keeps them. The build's pkgconfig and CMake
-# files name the build prefix (a temp dir), so they are not shipped.
 rm -rf "$staging"
 mkdir -p "$staging/lib"
 cp -R "$prefix/include" "$staging/include"
@@ -142,9 +116,6 @@ rm -rf "$staging/lib/pkgconfig" "$staging/lib/cmake"
 cp "$src/LICENSE" "$staging/LICENSE"
 (cd "$staging" && gvt_write_shasums "$staging" > SHA256SUMS)
 
-# The pinned artifacts come from the verified local build. A rebuild that
-# matches them byte for byte is recorded; a mismatch only warns here —
-# fetch.sh is what refuses to hand out a tree that misses the manifest.
 if [ "$target" = "$host" ]; then
     if gvt_verify_staging "$staging" "$target" >/dev/null 2>&1; then
         echo "reproduced the pinned artifacts for $target byte for byte" >&2

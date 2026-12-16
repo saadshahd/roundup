@@ -1,9 +1,3 @@
-//! Native GPU terminal renderer powered by `wgpu`, `cosmic-text`, and `swash`.
-//!
-//! This crate is intentionally decoupled from `libghostty-vt` via the clean
-//! snapshot data model in [`types`] so VT engines and platform surface hosts
-//! can integrate independently.
-
 mod atlas;
 mod box_drawing;
 mod error;

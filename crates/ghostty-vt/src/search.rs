@@ -1,5 +1,3 @@
-//! Search terminal contents, including scrollback.
-
 use std::marker::PhantomData;
 use std::ptr;
 
@@ -8,20 +6,13 @@ use ghostty_vt_sys as ffi;
 use crate::types::{Error, error, result};
 use crate::{Selection, Terminal};
 
-/// Progress state of a search.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Status {
-    /// `tick` can make progress without terminal access.
     Running,
-    /// Blocked until the next `feed`.
     FeedRequired,
-    /// Caught up with the terminal as of the last feed.
     Complete,
 }
 
-/// A search bound to a terminal, covering the active area and scrollback.
-///
-/// The search borrows the terminal, which it never frees.
 pub struct Search<'t> {
     raw: ffi::GhosttySearch,
     _t: PhantomData<&'t mut Terminal>,
@@ -42,9 +33,6 @@ impl<'t> Search<'t> {
         })
     }
 
-    /// Set the needle. `None` or empty clears it and returns the search to
-    /// idle. Matching is byte-exact except ASCII letters, which compare
-    /// case-insensitively.
     pub fn set_needle(&mut self, needle: Option<&[u8]>) -> Result<(), Error> {
         let raw = needle.map(|n| ffi::GhosttyString {
             ptr: n.as_ptr(),
@@ -58,7 +46,6 @@ impl<'t> Search<'t> {
         result(unsafe { ffi::ghostty_search_set(self.raw, ffi::GHOSTTY_SEARCH_OPT_NEEDLE, value) })
     }
 
-    /// Feed and tick until the search is caught up with the terminal.
     pub fn run(&mut self) -> Result<(), Error> {
         // SAFETY: the search handle is live.
         result(unsafe { ffi::ghostty_search_run(self.raw) })
@@ -81,7 +68,6 @@ impl<'t> Search<'t> {
         })
     }
 
-    /// Total matches found so far on the active screen.
     pub fn total_matches(&self) -> Result<usize, Error> {
         let mut v: usize = 0;
         // SAFETY: `out` points to a size_t, the documented output type.
@@ -95,7 +81,6 @@ impl<'t> Search<'t> {
         Ok(v)
     }
 
-    /// Index of the selected match, 0 being the newest.
     pub fn selected_index(&self) -> Result<Option<usize>, Error> {
         let mut v: usize = 0;
         // SAFETY: `out` points to a size_t, the documented output type.
@@ -112,7 +97,6 @@ impl<'t> Search<'t> {
         }
     }
 
-    /// The selected match snapshot.
     pub fn selected_match(&self) -> Result<Option<Selection>, Error> {
         let mut raw = ffi::GhosttySelection {
             start: ffi::GhosttyGridRef {
@@ -141,14 +125,10 @@ impl<'t> Search<'t> {
         }
     }
 
-    /// Select the next match, toward older content. `None` when there are
-    /// no matches.
     pub fn select_next(&mut self) -> Result<Option<Selection>, Error> {
         self.select(ffi::ghostty_search_select_next)
     }
 
-    /// Select the previous match, toward newer content. `None` when there
-    /// are no matches.
     pub fn select_prev(&mut self) -> Result<Option<Selection>, Error> {
         self.select(ffi::ghostty_search_select_prev)
     }

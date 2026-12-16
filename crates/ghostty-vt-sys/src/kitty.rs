@@ -1,8 +1,4 @@
-//! Kitty graphics protocol types and functions.
-
 use std::ffi::c_void;
-
-// --- kitty_graphics.h ---
 
 pub type GhosttyKittyGraphicsData = i32;
 pub const GHOSTTY_KITTY_GRAPHICS_DATA_INVALID: GhosttyKittyGraphicsData = 0;
@@ -54,7 +50,6 @@ pub const GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_PIXELS: GhosttyKittyGraphicsImageDat
 pub const GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_EXPECTED_LEN: GhosttyKittyGraphicsImageData = 8;
 pub const GHOSTTY_KITTY_GRAPHICS_IMAGE_DATA_GENERATION: GhosttyKittyGraphicsImageData = 9;
 
-// kitty_graphics.h
 use crate::types::*;
 
 unsafe extern "C" {

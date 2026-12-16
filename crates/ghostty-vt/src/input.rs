@@ -1,5 +1,3 @@
-//! Input encoders: key and mouse events into terminal escape sequences.
-
 use std::mem::size_of;
 use std::ptr;
 
@@ -8,14 +6,10 @@ use ghostty_vt_sys as ffi;
 use crate::terminal::Terminal;
 use crate::types::{Error, result};
 
-/// Physical key codes, layout-independent, from the W3C UI Events
-/// KeyboardEvent code standard.
 pub use ffi::GhosttyKey as Key;
 
-/// Keyboard modifier bitmask.
 pub type Mods = ffi::GhosttyMods;
 
-/// Key action.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum KeyAction {
     Release,
@@ -23,10 +17,8 @@ pub enum KeyAction {
     Repeat,
 }
 
-/// Kitty keyboard protocol flags.
 pub type KittyKeyFlags = ffi::GhosttyKittyKeyFlags;
 
-/// A key event: physical key, modifiers and generated text.
 pub struct KeyEvent {
     raw: ffi::GhosttyKeyEvent,
 }
@@ -85,8 +77,6 @@ impl KeyEvent {
         self
     }
 
-    /// Set the UTF-8 text the key generated; must stay unmodified until the
-    /// event is dropped or the text is set again.
     pub fn text(&mut self, text: &str) -> &mut Self {
         let raw = ffi::GhosttyString {
             ptr: text.as_bytes().as_ptr(),
@@ -105,8 +95,6 @@ impl Drop for KeyEvent {
     }
 }
 
-/// Encodes key events into terminal escape sequences, following the
-/// terminal's modes when synced with [`KeyEncoder::set_from_terminal`].
 pub struct KeyEncoder {
     raw: ffi::GhosttyKeyEncoder,
 }
@@ -130,7 +118,6 @@ impl KeyEncoder {
         Ok(Self { raw })
     }
 
-    /// Set Kitty keyboard protocol flags.
     pub fn kitty_flags(&mut self, flags: KittyKeyFlags) -> Result<(), Error> {
         self.set(
             ffi::GHOSTTY_KEY_ENCODER_OPT_KITTY_FLAGS,
@@ -148,13 +135,11 @@ impl KeyEncoder {
         result(unsafe { ffi::ghostty_key_encoder_set(self.raw, option, value) })
     }
 
-    /// Sync encoder options from a terminal's current state.
     pub fn set_from_terminal(&mut self, terminal: &Terminal) -> Result<(), Error> {
         // SAFETY: both handles are live.
         result(unsafe { ffi::ghostty_key_encoder_set_from_terminal(self.raw, terminal.handle) })
     }
 
-    /// Encode a key event. Empty output is normal (modifier-only presses).
     pub fn encode(&mut self, event: &KeyEvent) -> Result<Vec<u8>, Error> {
         encode_buf(|buf, len, written| {
             // SAFETY: buf/len/written describe an owned, mutable buffer.
@@ -170,7 +155,6 @@ impl Drop for KeyEncoder {
     }
 }
 
-/// Encode through the standard query/retry buffer contract.
 pub(crate) fn encode_buf(
     call: impl Fn(*mut u8, usize, *mut usize) -> ffi::GhosttyResult,
 ) -> Result<Vec<u8>, Error> {
@@ -190,7 +174,6 @@ pub(crate) fn encode_buf(
     Ok(Vec::new())
 }
 
-/// Mouse event action.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MouseAction {
     Press,
@@ -198,7 +181,6 @@ pub enum MouseAction {
     Motion,
 }
 
-/// Mouse button identity.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MouseButton {
     Left,
@@ -208,7 +190,6 @@ pub enum MouseButton {
     Five,
 }
 
-/// Mouse tracking mode.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TrackingMode {
     None,
@@ -218,7 +199,6 @@ pub enum TrackingMode {
     Any,
 }
 
-/// Mouse output format.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MouseFormat {
     X10,
@@ -228,7 +208,6 @@ pub enum MouseFormat {
     SgrPixels,
 }
 
-/// A normalized mouse event.
 pub struct MouseEvent {
     raw: ffi::GhosttyMouseEvent,
 }
@@ -288,7 +267,6 @@ impl MouseEvent {
         self
     }
 
-    /// Set the event position in surface-space pixels.
     pub fn position(&mut self, x: f32, y: f32) -> &mut Self {
         let raw = ffi::GhosttyMousePosition { x, y };
         // SAFETY: the handle is live.
@@ -304,8 +282,6 @@ impl Drop for MouseEvent {
     }
 }
 
-/// Encodes mouse events into terminal escape sequences, following the
-/// terminal's modes when synced with [`MouseEncoder::set_from_terminal`].
 pub struct MouseEncoder {
     raw: ffi::GhosttyMouseEncoder,
 }
@@ -329,13 +305,11 @@ impl MouseEncoder {
         Ok(Self { raw })
     }
 
-    /// Sync tracking mode and output format from terminal state.
     pub fn set_from_terminal(&mut self, terminal: &Terminal) -> Result<(), Error> {
         // SAFETY: both handles are live.
         result(unsafe { ffi::ghostty_mouse_encoder_set_from_terminal(self.raw, terminal.handle) })
     }
 
-    /// Override the tracking mode, ignoring terminal state.
     pub fn tracking(&mut self, mode: TrackingMode) -> Result<(), Error> {
         let raw = match mode {
             TrackingMode::None => ffi::GHOSTTY_MOUSE_TRACKING_NONE,
@@ -354,7 +328,6 @@ impl MouseEncoder {
         })
     }
 
-    /// Override the output format, ignoring terminal state.
     pub fn format(&mut self, format: MouseFormat) -> Result<(), Error> {
         let raw = match format {
             MouseFormat::X10 => ffi::GHOSTTY_MOUSE_FORMAT_X10,
@@ -373,7 +346,6 @@ impl MouseEncoder {
         })
     }
 
-    /// Set the rendered geometry used to convert positions into coordinates.
     pub fn size(
         &mut self,
         screen_width: u32,
@@ -402,7 +374,6 @@ impl MouseEncoder {
         })
     }
 
-    /// Encode a mouse event. Empty output is normal.
     pub fn encode(&mut self, event: &MouseEvent) -> Result<Vec<u8>, Error> {
         encode_buf(|buf, len, written| {
             // SAFETY: buf/len/written describe an owned, mutable buffer.

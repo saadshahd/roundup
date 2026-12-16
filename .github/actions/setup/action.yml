@@ -300,12 +300,6 @@ runs:
         until [ -s "$RUNNER_TEMP/apt.status" ]; do sleep 1; done
         cat "$RUNNER_TEMP/apt.log"
         [ "$(cat "$RUNNER_TEMP/apt.status")" = 0 ]
-    # The gpu-terminal crates link the pinned libghostty-vt at build time and their tests render through wgpu: the
-    # lanes that build them stage the library (a checksum-pinned build of the manifest's commit, cached) and, on
-    # Linux, install the software Vulkan driver the headless adapter request falls back to. The directories land in
-    # GITHUB_ENV before the job's cargo steps. `fetch.sh` verifies the staging tree against manifest.json's pinned
-    # artifacts where they exist (aarch64 macOS); Linux has none pinned yet, so its build rests on build.sh's own
-    # sanity checks (no non-system dependencies, ghostty_ exports only).
     - if: inputs.ghostty-vt == 'true'
       uses: actions/cache@v5
       with:

@@ -1,5 +1,3 @@
-//! `GpuTerminalManager`: thread-safe multi-terminal registry keyed by `terminal_id`.
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -9,24 +7,17 @@ use gpu_terminal_host::contract::ThemePalette;
 use crate::EngineError;
 use crate::session::GpuTerminalSession;
 
-/// Thread-safe registry of live [`GpuTerminalSession`] instances keyed by `terminal_id`.
-///
-/// Designed for Tauri managed state (`app.manage(GpuTerminalManager::new())`):
-/// the outer `RwLock` allows concurrent access to independent terminals while each
-/// session carries its own fine-grained `Mutex`.
 #[derive(Default)]
 pub struct GpuTerminalManager {
     sessions: RwLock<HashMap<String, Arc<Mutex<GpuTerminalSession>>>>,
 }
 
 impl GpuTerminalManager {
-    /// Create an empty registry.
     #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Register an existing session under `terminal_id`, replacing any prior entry.
     pub fn insert(
         &self,
         terminal_id: impl Into<String>,
@@ -42,7 +33,6 @@ impl GpuTerminalManager {
         Ok(entry)
     }
 
-    /// Create and register a new headless session under `terminal_id`.
     pub fn create_headless(
         &self,
         terminal_id: impl Into<String>,
@@ -55,7 +45,6 @@ impl GpuTerminalManager {
         self.insert(terminal_id, session)
     }
 
-    /// Look up a session handle by `terminal_id`.
     #[must_use]
     pub fn get(&self, terminal_id: &str) -> Option<Arc<Mutex<GpuTerminalSession>>> {
         self.sessions
@@ -64,7 +53,6 @@ impl GpuTerminalManager {
             .and_then(|map| map.get(terminal_id).cloned())
     }
 
-    /// Run a closure with exclusive mutable access to the named session.
     pub fn with_session<R>(
         &self,
         terminal_id: &str,
@@ -79,7 +67,6 @@ impl GpuTerminalManager {
         Ok(f(&mut guard))
     }
 
-    /// Remove and return a session by `terminal_id`.
     pub fn remove(
         &self,
         terminal_id: &str,
@@ -91,7 +78,6 @@ impl GpuTerminalManager {
         Ok(map.remove(terminal_id))
     }
 
-    /// Return all currently registered terminal IDs.
     #[must_use]
     pub fn ids(&self) -> Vec<String> {
         self.sessions
@@ -100,13 +86,11 @@ impl GpuTerminalManager {
             .unwrap_or_default()
     }
 
-    /// Number of active sessions in the registry.
     #[must_use]
     pub fn len(&self) -> usize {
         self.sessions.read().map(|map| map.len()).unwrap_or(0)
     }
 
-    /// Whether the registry holds no sessions.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0

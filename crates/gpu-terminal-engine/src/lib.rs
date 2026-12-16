@@ -1,12 +1,3 @@
-//! End-to-end native GPU terminal engine fusing:
-//!
-//! - `ghostty-vt` (SIMD VT state, scrollback, reflow, search, selection, Kitty graphics, effects)
-//! - `gpu-terminal-host` (roundup protocol parity: OSC 133 turns, OSC 7503 pictures, U365 links,
-//!   play lines, Mac keys, scroll anchors, query reply suppression)
-//! - `gpu-renderer` (`wgpu` Metal/Vulkan GPU renderer with `row_id`-keyed dirty-row shaping)
-//!
-//! This crate is 100% safe Rust (`unsafe_code = "forbid"` via workspace lints).
-
 mod backend;
 mod effects;
 mod events;
@@ -46,7 +37,6 @@ pub use gpu_terminal_host::mac_keys::{EditingKey, KeyEvent as MacKeyEvent};
 pub use gpu_terminal_host::pictures::Pictures;
 pub use gpu_terminal_host::turns::SelectRange;
 
-/// Errors raised by the native GPU terminal engine.
 #[derive(Debug, Error)]
 pub enum EngineError {
     #[error("vt error: {0}")]

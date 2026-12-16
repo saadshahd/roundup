@@ -440,6 +440,11 @@
     "data": "Edits copied sources in a temporary directory; names rupd files only.",
     "kind": "reference"
   },
+  "tools/ghostty-vt/audit.py": {
+    "cleanup": "Its smoke program and strip copies live in a TemporaryDirectory removed on exit; it starts no Daemon.",
+    "data": "Measures a caller-supplied rupd binary against the release-size cap and checks it does not link libghostty-vt; no separate built-Daemon launch.",
+    "kind": "reference"
+  },
   "tools/method-policy/guard.sh": {
     "cleanup": "Reads source files only; starts no process.",
     "data": "Greps committed rupd sources for method-name comparisons; no Daemon launch.",

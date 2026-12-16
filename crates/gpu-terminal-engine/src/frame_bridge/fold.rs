@@ -1,7 +1,3 @@
-//! Folded-turn frame projection: the folded-aware viewport sync that renders one crisp
-//! summary bar per folded turn, captures the needed physical rows in minimal `RenderState`
-//! windows, and projects cursor, gutter marks, and Kitty graphics into visual rows.
-
 use std::hash::{Hash, Hasher};
 
 use ghostty_vt::{CursorStyle as VtCursorStyle, Rgb as VtRgb, ScrollViewport};
@@ -85,7 +81,6 @@ impl FrameBridge {
 
         let mut captured_vis_rows = vec![false; row_count];
 
-        // 1. Capture any needed physical rows already inside the current viewport.
         self.capture_viewport_rows(
             saved_vp_y,
             row_count,
@@ -99,8 +94,6 @@ impl FrameBridge {
             &mut captured_vis_rows,
         )?;
 
-        // 2. Collect remaining uncaptured physical rows (typically pulled into view from scrollback
-        //    above a folded turn) and fetch them in minimal RenderState windows.
         let mut missing_screen_rows: Vec<usize> = needed_screen_rows
             .iter()
             .filter_map(|(&screen_row, vis_indices)| {
@@ -141,7 +134,6 @@ impl FrameBridge {
                 }
             }
 
-            // Restore exact terminal viewport state.
             if was_active {
                 let _ = backend
                     .terminal_mut()
@@ -155,7 +147,6 @@ impl FrameBridge {
         }
         self.render_state.clean()?;
 
-        // 3. Populate folded summary bars and any trailing blank rows.
         for (vis_idx, vrow) in visible_rows.iter().enumerate() {
             match vrow {
                 Some(VisualRow::FoldedTurn {
@@ -215,7 +206,6 @@ impl FrameBridge {
             }
         }
 
-        // 4. Project cursor position onto the visual viewport.
         let focused = backend.is_focused();
         let (cursor_abs_row, cursor_col) = backend.cursor();
         let projected_cursor_row = visible_rows.iter().position(|v| {
@@ -269,10 +259,8 @@ impl FrameBridge {
             },
         };
 
-        // 5. Project turn gutter marks into visual viewport coordinates.
         self.sync_folded_gutter_marks(backend, &projection, vis_vp_top, rows, &render_theme);
 
-        // 6. Sync Kitty graphics placements (skipping placements belonging to hidden folded rows).
         self.sync_kitty_graphics(backend, &vt_images, cell_metrics)?;
 
         self.snapshot.cols = cols;
@@ -460,9 +448,6 @@ fn fold_bar_background(theme: &RenderThemePalette) -> RenderRgba {
     blend_rgba(lifted, accent, 0.08)
 }
 
-/// Render one crisp folded-turn summary bar:
-/// ` ▸ [command] · 200 lines hidden · exit 0`
-/// with subtle fold-bar tint across the entire row width.
 fn fill_folded_summary_row(
     cells: &mut Vec<RenderCell>,
     col_count: usize,
@@ -516,7 +501,6 @@ fn fill_folded_summary_row(
         (None, false) => String::new(),
     };
 
-    // Reserve space for prefix ` ▸ ` (3 cols) + hidden_part + status_part + 1 trailing space.
     let suffix_len = hidden_part.chars().count() + status_part.chars().count();
     let max_cmd_chars = col_count.saturating_sub(suffix_len.saturating_add(4));
     let cmd_display = if cmd_clean.chars().count() > max_cmd_chars && max_cmd_chars > 1 {

@@ -1,14 +1,9 @@
-//! Logical turn text extraction: exact unwrapped output read between tracked anchors,
-//! joining soft-wrapped rows and stripping trailing blank-cell padding.
-
 use ghostty_vt::{PointCoord, PointTag, Terminal, Wide};
 
 use super::SemanticTurnTracker;
 use super::projection::{resolve_turn_bounds, screen_cursor_pos};
 
 impl SemanticTurnTracker {
-    /// Extract exact unwrapped logical text between the turn's `C` (output start) and `D`
-    /// (command end, or live cursor if still running) tracked refs.
     #[must_use]
     pub(crate) fn copy_turn_output(
         &self,
@@ -72,9 +67,6 @@ pub(super) fn extract_command_text(
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-/// Extract unwrapped logical UTF-8 text from `(start_x, start_y)` through `last_row`
-/// (up to `last_col_exclusive` or end-of-line), joining soft-wrapped continuation rows
-/// cleanly and stripping trailing blank-cell padding on hard line ends.
 fn extract_logical_range(
     terminal: &Terminal,
     start_row: usize,
