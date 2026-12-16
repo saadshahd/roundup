@@ -123,6 +123,13 @@ export const settingsEntries = ({
       description: hint,
     })),
     {
+      id: "gpuTerminal",
+      page: copy.settingsTerminal,
+      group: copy.groupExperimental,
+      label: copy.gpuTerminal,
+      description: copy.gpuTerminalHint,
+    },
+    {
       id: "codeEditor",
       page: copy.settingsEditor,
       group: copy.settingsEditor,
