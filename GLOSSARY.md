@@ -178,6 +178,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Scrim | same | — |
 | Resize edge | same | — |
 | Inbox | same | — |
+| Snooze (`agent.snooze`, `agent.unsnooze`, `Agent.snoozed_until`: the time until which a `needs-you` ask is left out of the counts) | Snooze | — |
 | Drawer | same | — |
 | Switcher | same | — |
 | Search (`search.find`, `FindParams`, `Found`, `SearchHit`, `SearchKind`, `opens`) | Text matches | — |
@@ -504,7 +505,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Placement request (`placement::Request`, `EarlierAsk`) | same | — |
 | Placed part (`PlacedPart`, `PlaceParams`, `ProjectTree`, `ask.place`) | same | — |
 | Placement call (`PlacementCall`, `Agents::placement_call`) | same | — |
-| Decider (`Decider`, `Point`, `Toggles`, `Provider`: the one seam every typed model call asks; the stop judge, Placement and the start screen are its decision points, each off by default with a shadow mode that writes `decide.log`) | same | — |
+| Decider (`Decider`, `Point`, `Toggles`, `Provider`: the one seam every typed model call asks; the stop judge, Placement, the start screen and the screen-ask are its decision points, each off by default with a shadow mode that writes `decide.log`) | same | — |
 | Decide frame (`decide`, `decided`, `Question`, `Answer`, `Capability::Decide`: ED1, ED4; rupd writes typed Choice, Score and yes/no questions to an Extension granted `decide`, which answers each with its probabilities and a `confidence`) | same | — |
 | Ask guess (`ask::guess`, `ask::Guess`, `ask.guess`, `GuessCall`, `Agents::guess_call`) | same | — |
 | Deliverable | Made | — |

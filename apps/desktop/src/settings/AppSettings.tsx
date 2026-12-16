@@ -10,6 +10,7 @@ import { Icon } from "../ink/Icon";
 import { dismissable } from "../ink/recovery";
 import { createMessageToast } from "../ink/messageToast";
 import { registerKeys } from "../keys/registry";
+import { yieldToRail } from "./railYield";
 import { Combobox } from "../ui/Combobox";
 import { Tabs } from "../ui/Tabs";
 import { Field } from "../ui/Field";
@@ -109,7 +110,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
   const back = () => { setForward(true); close(); };
 
-  createEffect(() => props.navigation?.(), () => { setForward(false); }, { defer: true });
+  yieldToRail(props, view, () => setForward(false));
 
   /** U7208f: a named page shows whether Settings is closed, open on another page or showing a search. */
   const show = (page?: AppSettingsPage | null) => {
