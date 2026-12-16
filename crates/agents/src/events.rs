@@ -241,22 +241,6 @@ impl Shared {
             })
     }
 
-    fn start_screen(&self, id: &str) -> Option<Vec<String>> {
-        let terminal = match self.runs().slot(id) {
-            Some(Slot::Running(run))
-                if !run.ended()
-                    && run.view().status_source == crate::StatusSource::HooksUntilPrompt =>
-            {
-                run.terminal_id().to_owned()
-            }
-            _ => return None,
-        };
-        self.terminals
-            .read_screen(&terminal, None)
-            .ok()
-            .map(|screen| screen.lines)
-    }
-
     /// PS9.2, AY7: Terminal `terminal`'s program status reaches the Agent running in it when its
     /// Adapter opts into `Observation::Program`; hooked Claude Code keeps only its Signals (PS9.1).
     pub(super) fn observe_program(
