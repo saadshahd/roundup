@@ -1,3 +1,4 @@
+import { copy } from "./copy";
 import type { RailNode } from "@contracts/agent/RailNode";
 import type { PadRow } from "@contracts/pad/PadRow";
 import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
@@ -12,9 +13,9 @@ const clean = (text: string | null | undefined): string => (text ?? "").replace(
 
 const PERMISSION = /^(?:Approve\s+)?([A-Za-z][\w-]*):\s+(.+)$/;
 
-const SHELL = new Set(["Bash", "Shell", "shell", "bash", "exec_command", "local_shell"]);
+const SHELL = new Set<string>(copy.shellTools);
 
-const FILE_VERB = new Map(Object.entries({ Edit: "Edit files", MultiEdit: "Edit files", Write: "Write files", NotebookEdit: "Edit files", Read: "Read files", Glob: "Search files", Grep: "Search files", WebFetch: "Fetch a page", WebSearch: "Search the web" }));
+const FILE_VERB = new Map(Object.entries(copy.askVerbs));
 
 const WRAPPERS = new Set(["sudo", "env", "command", "time", "nohup"]);
 
@@ -37,10 +38,10 @@ export const summarizeAsk = (ask: string): string => {
   if (SHELL.has(tool)) {
     const words = leadingWords(detail);
 
-    return words.length ? `Run ${words.join(", ")}` : "Run a command";
+    return words.length ? copy.askRun(words.join(", ")) : copy.askRunCommand;
   }
 
-  return FILE_VERB.get(tool) ?? `Use ${tool === "McpTool" ? detail.replace(/^.*\//, "") : tool}`;
+  return FILE_VERB.get(tool) ?? copy.askUse(tool === "McpTool" ? detail.replace(/^.*\//, "") : tool);
 };
 
 export const waitingAsk = (agent: Extract<RailNode, { kind: "agent" }>, terminals: readonly TerminalInfo[], pads: readonly PadRow[]): string => {
