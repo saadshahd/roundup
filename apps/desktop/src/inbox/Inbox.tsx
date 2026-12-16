@@ -103,6 +103,8 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
   });
 
   const slots = createMemo(() => rollUp(groups(), rail.nodes));
+  const slotById = createMemo(() => new Map(slots().map(each => [each.id, each])));
+  const groupById = createMemo(() => new Map(groups().map(each => [each.id, each])));
 
   const byKey = createMemo(() => new Map(model().map(each => [each.key, each])));
   const needsCount = () => model().length + threads().length + userTodos().length;
@@ -249,11 +251,11 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     <Show when={selectedText() !== ""}><div class="inbox-title"><CopyButton app={app} class="word inbox-copy" text={selectedText()} onSuccess={() => setCopyFailure(null)} onFailure={error => setCopyFailure(copy.copyDraftFailure(plainFailure(error)))}>{copy.copy}</CopyButton></div></Show>
     <p class="inbox-count" aria-live="polite" aria-atomic="true" data-empty={String(needsCount() === 0)}>{needsCount() > 0 ? copy.needYou(needsCount()) : ""}</p>
     <Show when={loaded() && needsCount() === 0 && !failure() && !copyFailure()}><p class="overview-quiet">{copy.inboxEmpty}</p></Show>
-    <For each={slots().map(each => each.id)}>{id => <Show when={slots().find(each => each.id === id)?.roll} fallback={<div class="inbox-group" data-agent={id}><ul class="inbox-list">
+    <For each={slots().map(each => each.id)}>{id => <Show when={slotById().get(id)?.roll} fallback={<div class="inbox-group" data-agent={id}><ul class="inbox-list">
       {agentRow(id)}
-      <For each={groups().find(group => group.id === id)?.threads ?? []}>{commentRow}</For>
-    </ul></div>}>{ids => <div class="inbox-group" data-rollup={slots().find(each => each.id === id)?.workstream} role="group" aria-label={slots().find(each => each.id === id)?.name}><ul class="inbox-list">
-      <For each={ids()}>{member => <>{agentRow(member, true)}<For each={groups().find(group => group.id === member)?.threads ?? []}>{commentRow}</For></>}</For>
+      <For each={groupById().get(id)?.threads ?? []}>{commentRow}</For>
+    </ul></div>}>{ids => <div class="inbox-group" data-rollup={slotById().get(id)?.workstream} role="group" aria-labelledby={`rollup-${id}`}><p id={`rollup-${id}`} class="inbox-group-head">{slotById().get(id)?.name}</p><ul class="inbox-list">
+      <For each={ids()}>{member => <>{agentRow(member, true)}<For each={groupById().get(member)?.threads ?? []}>{commentRow}</For></>}</For>
     </ul></div>}</Show>}</For>
     <Show when={userTodos().length > 0}><div class="inbox-group" data-todos><ul class="inbox-list"><For each={userTodos()}>{userTodoRow}</For></ul></div></Show>
   </section>;

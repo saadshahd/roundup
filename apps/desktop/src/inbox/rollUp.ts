@@ -14,12 +14,16 @@ const workstreamOf = (nodes: readonly RailNode[], id: string): string | null => 
 };
 
 export const rollUp = (groups: readonly Group[], nodes: readonly RailNode[]): Slot[] => {
-  const asking = (group: Group) => group.node?.status?.kind === "needs-you" ? workstreamOf(nodes, group.id) : null;
+  const asked = new Map(groups.map(group => [group.id, group.node?.status?.kind === "needs-you" ? workstreamOf(nodes, group.id) : null]));
+  const members = new Map<string, string[]>();
+
+  for (const [id, workstream] of asked) if (workstream) members.set(workstream, [...members.get(workstream) ?? [], id]);
+
   const rolled = new Set<string>();
 
   return groups.flatMap((group): Slot[] => {
-    const workstream = asking(group);
-    const ids = groups.flatMap(each => asking(each) === workstream ? [each.id] : []);
+    const workstream = asked.get(group.id) ?? null;
+    const ids = workstream ? members.get(workstream) ?? [] : [];
 
     if (!workstream || ids.length < 2) return [{ id: group.id }];
 
