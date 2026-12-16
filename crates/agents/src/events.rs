@@ -5,7 +5,6 @@ use crate::agent::{self, fold};
 use crate::tool_git::ToolGit;
 
 impl Observation {
-    /// The word a log line names this Observation by; a Signal by its vendor event.
     fn name(&self) -> &str {
         match self {
             Self::Signal(payload) => crate::hooks::see(payload).name,
@@ -64,7 +63,6 @@ impl Drop for State {
 pub type InboxObserver = Arc<dyn Fn(&str, &[u32]) + Send + Sync>;
 
 type ReadCursor = (PathBuf, Arc<Mutex<u64>>);
-
 /// Told an Agent's id and its transcript path.
 pub(super) type GrownObserver = Arc<dyn Fn(&str, &Path) + Send + Sync>;
 

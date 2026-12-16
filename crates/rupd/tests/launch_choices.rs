@@ -29,6 +29,7 @@ impl Run {
                     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
                         .join("../rup/tests/e2e/fake_claude.py"),
                 )
+                .env("ROUNDUP_OPENCODE_BIN", dir.path().join("opencode"))
                 .env("ROUNDUP_SIDECAR_DIR", dir.path().join("unused-sidecar"))
                 .env("CLAUDE_CONFIG_DIR", dir.path().join("config"))
                 .env("FAKE_CLAUDE_LAUNCH_LOG", dir.path().join("launches"));
@@ -344,4 +345,58 @@ async fn u3802_an_agent_names_a_listed_engine_for_each_start() {
         .await
         .unwrap_err();
     assert_eq!(error.code, rpc::code::INVALID_PARAMS);
+}
+
+#[tokio::test]
+async fn ar1_a_spawn_on_auto_records_its_route_reason() {
+    let run = Run::start().await;
+    let stub = run.dir.path().join("opencode");
+    std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
+    std::fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let door = run
+        .user
+        .request("rail.createWorkstream", json!({"name":"work"}))
+        .await
+        .unwrap();
+    run.user
+        .request("rail.startDoor", json!({"id":door["id"]}))
+        .await
+        .unwrap();
+    run.node(&door["id"]).await;
+    let agent = Client::connect(&run._daemon.socket).await.unwrap();
+    agent
+        .request(
+            "daemon.identify",
+            json!({"actor":{"kind":"agent","id":door["id"]}}),
+        )
+        .await
+        .unwrap();
+    let order = json!({"kind":"work","title":"Read repository","ask":"Read repository","done":"Report findings","limits":["Read only"]});
+    let routed = agent
+        .request(
+            "agent.spawn",
+            json!({"cwd":run.dir.path(), "engine":"auto", "role":"job", "order":order}),
+        )
+        .await
+        .unwrap();
+    let named = agent
+        .request(
+            "agent.spawn",
+            json!({"cwd":run.dir.path(), "engine":"claude-code", "role":"job", "order":order}),
+        )
+        .await
+        .unwrap();
+    let tree = run.user.request("rail.tree", json!({})).await.unwrap();
+    let find = |id: &Value| {
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .find(|n| n["id"] == *id)
+            .unwrap()
+            .clone()
+    };
+    let (routed, named) = (find(&routed["id"]), find(&named["id"]));
+    assert!(!routed["route_reason"].as_str().unwrap().is_empty());
+    assert!(!routed["route_reason"].as_str().unwrap().contains('%'));
+    assert!(named["route_reason"].is_null(), "{named}");
 }

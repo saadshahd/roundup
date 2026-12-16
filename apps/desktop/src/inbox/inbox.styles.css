@@ -5,6 +5,7 @@
 /* With no count the live line stays in the page for a screen reader but holds no blank line. */
 .inbox-count[data-empty="true"] { position: absolute; inline-size: var(--hairline-width); block-size: var(--hairline-width); overflow: hidden; clip-path: inset(50%); }
 .inbox-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.inbox-group-head { margin: 0; padding-inline: var(--space-2); font-size: var(--text-small); color: var(--grey); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .inbox-item { display: block; }
 .inbox-item[data-arrived] { animation: inbox-arrive var(--duration-todo) var(--easing-out); }
 .inbox-head { display: flex; align-items: center; gap: var(--space-2); }
@@ -26,7 +27,10 @@
 .inbox-body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1) 0 var(--space-2) var(--space-5); }
 .inbox-step { margin: 0; }
 .inbox-comment { width: 100%; }
-.inbox-row-line { min-width: 0; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-row-line { min-width: 0; color: var(--grey); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-row[data-rolled] { align-items: flex-start; flex-wrap: wrap; flex-shrink: 1; white-space: normal; min-height: 0; line-height: calc(var(--text-body) * 18 / 13); padding-block: var(--space-1); gap: var(--space-2); }
+.inbox-row[data-rolled] .inbox-row-name { flex: 1 1 0; min-width: 0; max-width: none; overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
+.inbox-row[data-rolled] .inbox-row-line { flex: 0 0 100%; box-sizing: border-box; padding-inline-start: calc(var(--space-3) + var(--space-2)); font-family: var(--font-ui); overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; }
 @keyframes inbox-arrive { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
  .inbox-item[data-arrived] { animation-name: none; animation-duration: var(--duration-instant); }

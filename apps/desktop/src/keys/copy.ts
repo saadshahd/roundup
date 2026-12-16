@@ -5,6 +5,8 @@ const assignOrAsk = "Assign / Ask";
 const minimiseBubble = "Minimise Bubble";
 
 export const copy = {
+  /** @prose */
+  secondLiveOwner: (conflicts: string) => `${conflicts} has a second live owner.`,
   actionMethodUnknown: (method: string) => `The App accepts only action.list and action.run, not ${method}.`,
   bold: sharedCopy.bold,
   italic: sharedCopy.italic,
@@ -46,7 +48,6 @@ export const copy = {
   toggleTheFocusedShelfRowSelection: "Toggle row selection",
   selectARangeOfShelfRows: "Select row range",
   deleteSelectedShelfRowsCancelSelection: "Delete rows / deselect",
-  jumpToWhatNeedsYou: "Next needs you",
   newAgent: sharedCopy.newAgent,
   newAgentWithAPrompt: sharedCopy.newAgentWithAPrompt,
   newTerminal: sharedCopy.newTerminal,
@@ -57,8 +58,6 @@ export const copy = {
   closeTheBubble: "Close the Bubble",
   remove: sharedCopy.remove,
   leaderPanel: sharedCopy.pressAKey,
-  leaderShortNeedsYou: sharedCopy.needsYou,
-  leaderShortAnotherProject: "Other Project",
   leaderShortRow: "Row",
   leaderAssignOrAsk: assignOrAsk,
   leaderShortAssignOrAsk: assignOrAsk,

@@ -228,6 +228,34 @@ impl Decider {
         self
     }
 
+    pub(super) fn routed(&self, point: Point) -> Option<(Arc<dyn Provider>, Mode)> {
+        let provider = self
+            .provider
+            .clone()
+            .or_else(|| self.slot.0.get().cloned())?;
+        let toggles = provider.toggles().unwrap_or(self.toggles);
+        let mode = if toggles.on(point) {
+            Mode::On
+        } else if toggles.shadow(point) {
+            Mode::Shadow
+        } else {
+            return None;
+        };
+        Some((provider, mode))
+    }
+
+    pub(super) fn record(
+        &self,
+        provider: &Arc<dyn Provider>,
+        point: Point,
+        rules: &str,
+        answer: &str,
+    ) {
+        if let Some(log) = provider.log().or_else(|| self.log.clone()) {
+            append(&log, point, rules, answer);
+        }
+    }
+
     pub(super) async fn run<T: DeserializeOwned>(
         &self,
         point: Option<Point>,
@@ -465,7 +493,7 @@ mod tests {
             Ok(match point {
                 Point::StopJudge => serde_json::json!({"question": "which?", "confidence": 0.9}),
                 Point::Placement => {
-                    serde_json::json!({"parts": [{"kind": "new", "title": "T", "text": "x", "project": "p"}], "confidence": 0.9})
+                    serde_json::json!({"answers": [{"id": "span0", "confidence": 0.1, "probabilities": []}]})
                 }
                 Point::StartScreen | Point::ScreenAsk => {
                     serde_json::json!({"text": "next", "confidence": 0.9})

@@ -71,7 +71,8 @@ it("u7205g_every_row_kind_uses_the_trailing_column", async () => {
     const row = itemOf(name);
 
     expect(row.querySelectorAll(".row-age")).toHaveLength(1);
-    expect(find(row, ".line").lastElementChild?.classList.contains("row-age")).toBe(true);
+    expect(find(row, ".line").lastElementChild?.classList.contains("row-end")).toBe(true);
+    expect(find(row, ".row-end").querySelectorAll(".row-age")).toHaveLength(1);
     expect(find(row, ".row-age").textContent?.endsWith("m")).toBe(true);
   }
 });
@@ -92,7 +93,8 @@ it("u7205a_u7205g_every_row_kind_holds_one_line_with_its_reasons_in_the_tooltip"
 
     expect(row.querySelectorAll(".line"), name).toHaveLength(1);
     expect(row.querySelector(".message-body, .failure-line, [data-failure], .row-status"), name).toBeNull();
-    expect(find(row, ".line").lastElementChild?.classList.contains("row-age"), name).toBe(true);
+    expect(find(row, ".line").lastElementChild?.classList.contains("row-end"), name).toBe(true);
+    expect(find(row, ".row-end").querySelectorAll(".row-age"), name).toHaveLength(1);
   }
 
   expect(find(itemOf("stopped"), ".row-state [role=img]").getAttribute("aria-label")).toContain("Door stopped · 3 waiting");

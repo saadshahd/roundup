@@ -12,7 +12,6 @@ import { createNow, DisplayClockContext } from "../state/clock";
 import { ToastHost } from "../testing/toastHost";
 import { Bubbles } from "../bubbles/Bubbles";
 import { AskBar } from "../ask/AskBar";
-import { AttentionKey } from "../rail/AttentionKey";
 import { Rail } from "../rail/Rail";
 import { ConnectedProjectContext, connectProject } from "../state/connectedProject";
 import { createFakeApp } from "../testing/fakeApp";
@@ -71,7 +70,6 @@ export const mountSwitcher = async (selected: string | null = null, tree: RailNo
 
     return (
       <ToastHost><DisplayClockContext value={createNow(() => Date.now()).subscribe}><ConnectedProjectContext value={connected}>
-        <AttentionKey />
         <AskBar />
         <Rail />
         <div class="centre-stack">
