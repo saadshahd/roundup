@@ -588,3 +588,333 @@ async fn u6271a_an_unclear_project_asks_back() {
         );
     }
 }
+
+mod a10181 {
+    use super::*;
+    use agents::claude_code::{Decider, Launcher, Point, Provider, Toggles};
+    use serde_json::{Value, json};
+    use std::{os::unix::fs::PermissionsExt, sync::Arc, time::Duration};
+
+    struct Fake {
+        answer: Result<Value, String>,
+        seen: Mutex<Vec<(Point, Value)>>,
+    }
+
+    #[async_trait]
+    impl Provider for Fake {
+        async fn answer(
+            &self,
+            point: Point,
+            _: &str,
+            _: &str,
+            input: &[u8],
+            _: Duration,
+        ) -> Result<Value, String> {
+            self.seen
+                .lock()
+                .unwrap()
+                .push((point, serde_json::from_slice(input).unwrap()));
+            self.answer.clone()
+        }
+    }
+
+    fn fake(answer: Result<Value, String>) -> Arc<Fake> {
+        Arc::new(Fake {
+            answer,
+            seen: Mutex::new(vec![]),
+        })
+    }
+
+    fn call(
+        dir: &std::path::Path,
+        fake: &Arc<Fake>,
+        toggles: Toggles,
+    ) -> agents::claude_code::PlacementCall {
+        let bin = dir.join("claude");
+        std::fs::write(
+            &bin,
+            "#!/bin/sh\ncat >/dev/null\nprintf '{\"structured_output\":{\"parts\":[{\"kind\":\"new\",\"title\":\"Rules\",\"text\":\"one\"}]}}'\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        Launcher::new(
+            bin.to_str().unwrap(),
+            dir.join("config"),
+            dir.join("rup"),
+            None,
+        )
+        .placement()
+        .with_decider(Decider::default().with_provider(
+            fake.clone(),
+            toggles,
+            dir.join("decide.log"),
+        ))
+    }
+
+    fn on() -> Toggles {
+        Toggles {
+            placement: true,
+            ..Toggles::default()
+        }
+    }
+
+    fn request(text: &str) -> Request {
+        Request::new(
+            text.into(),
+            vec![],
+            vec![stream("a", "Alpha"), stream("b", "Beta")],
+        )
+    }
+
+    async fn placed(answer: Value, text: &str) -> Vec<AskPart> {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = fake(Ok(answer));
+        place(
+            &call(dir.path(), &fake, on()),
+            "id",
+            &request(text),
+            |_, _| {},
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn a10181a_a_placement_sends_one_decide_request_with_a_choice_per_span() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = fake(Ok(json!({"answers": []})));
+        let text = "fix the build\nnow\n\nwrite docs";
+        place(
+            &call(dir.path(), &fake, on()),
+            "id",
+            &request(text),
+            |_, _| {},
+        )
+        .await;
+        let seen = fake.seen.lock().unwrap();
+        assert_eq!(seen.len(), 1);
+        let questions = seen[0].1["questions"].as_array().unwrap();
+        assert_eq!(questions.len(), 2);
+        assert_eq!(questions[0]["text"], "fix the build\nnow");
+        for question in questions {
+            let options = question["choice"].as_array().unwrap();
+            assert_eq!(options.len(), 2);
+            assert_eq!(options[0]["n"], 1);
+            assert_eq!(options[1]["id"], "b");
+        }
+        assert!(!seen[0].1.to_string().contains("earlier"));
+    }
+
+    #[test]
+    fn a10181a_the_spans_are_checked_slices_split_by_code() {
+        let held = request("one\ntwo\n\n\nthree  \n");
+        let spans = held.spans();
+        assert_eq!(spans, vec!["one\ntwo", "three  "]);
+        let many = "a\n\nb\n\nc\n\nd\n\ne\n\nf";
+        assert_eq!(request(many).spans(), vec![many]);
+        assert_eq!(request("   ").spans(), vec!["   "]);
+    }
+
+    #[tokio::test]
+    async fn a10181a_a_token_rule_asks_no_provider() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = fake(Ok(json!({"answers": []})));
+        let _ = call(dir.path(), &fake, Toggles::default())
+            .call("id", &request("x"))
+            .await;
+        assert!(fake.seen.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a10181b_a_confident_fit_routes_to_the_picked_workstream() {
+        let parts = placed(
+            json!({"answers": [{"id": "span0", "confidence": 0.9, "probabilities": [0.05, 0.9]}]}),
+            "fix it",
+        )
+        .await;
+        assert_eq!(
+            parts,
+            vec![part(
+                "fix it",
+                Destination::Routed {
+                    workstream: "b".into()
+                }
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn a10181b_a_confident_no_fit_is_new() {
+        let parts = placed(
+            json!({"answers": [{"id": "span0", "confidence": 0.1, "probabilities": [0.5, 0.5]}]}),
+            "one two three four five six seven",
+        )
+        .await;
+        assert_eq!(
+            parts,
+            vec![part(
+                "one two three four five six seven",
+                Destination::New {
+                    title: "one two three four five six".into()
+                }
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn a10181b_a_middle_band_or_failed_answer_is_unclear() {
+        for answer in [
+            json!({"answers": [{"id": "span0", "confidence": 0.5, "probabilities": [0.0, 0.9]}]}),
+            json!({"answers": [{"id": "span0", "confidence": 0.9, "probabilities": [0.5, 0.5]}]}),
+            json!({"answers": []}),
+            json!({"nope": 1}),
+        ] {
+            let parts = placed(answer, "fix it").await;
+            assert!(matches!(
+                parts.as_slice(),
+                [AskPart { text, destination: Destination::Unclear { candidates, .. }, .. }]
+                    if text == "fix it" && candidates.is_empty()
+            ));
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let down = fake(Err("down".into()));
+        let parts = place(
+            &call(dir.path(), &down, on()),
+            "id",
+            &request("fix it"),
+            |_, _| {},
+        )
+        .await;
+        assert!(matches!(
+            parts.as_slice(),
+            [AskPart {
+                destination: Destination::Unclear { .. },
+                ..
+            }]
+        ));
+    }
+
+    struct Hang;
+
+    #[async_trait]
+    impl Provider for Hang {
+        async fn answer(
+            &self,
+            _: Point,
+            _: &str,
+            _: &str,
+            _: &[u8],
+            _: Duration,
+        ) -> Result<Value, String> {
+            std::future::pending().await
+        }
+    }
+
+    fn each_unclear(parts: &[AskPart]) {
+        let texts: Vec<_> = parts.iter().map(|part| part.text.as_str()).collect();
+        assert_eq!(texts, ["one", "two", "three"]);
+        for part in parts {
+            assert!(matches!(
+                &part.destination,
+                Destination::Unclear { candidates, .. } if candidates.is_empty()
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn a10181d_a_provider_error_makes_one_unclear_part_per_span() {
+        let dir = tempfile::tempdir().unwrap();
+        let down = fake(Err("down".into()));
+        let parts = place(
+            &call(dir.path(), &down, on()),
+            "id",
+            &request("one\n\ntwo\n\nthree"),
+            |_, _| {},
+        )
+        .await;
+        each_unclear(&parts);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a10181d_a_provider_timeout_makes_one_unclear_part_per_span() {
+        let dir = tempfile::tempdir().unwrap();
+        let placement = call(dir.path(), &fake(Ok(json!({}))), on()).with_decider(
+            Decider::default().with_provider(Arc::new(Hang), on(), dir.path().join("decide.log")),
+        );
+        let parts = place(&placement, "id", &request("one\n\ntwo\n\nthree"), |_, _| {}).await;
+        each_unclear(&parts);
+    }
+
+    #[tokio::test]
+    async fn a10181b_a_pick_outside_the_choice_is_unclear() {
+        let parts = placed(
+            json!({"answers": [{"id": "span0", "confidence": 0.9, "probabilities": [0.0, 0.0, 0.9]}]}),
+            "fix it",
+        )
+        .await;
+        assert!(matches!(
+            parts.as_slice(),
+            [AskPart {
+                destination: Destination::Unclear { .. },
+                ..
+            }]
+        ));
+    }
+
+    #[tokio::test]
+    async fn a10181c_shadow_mode_logs_both_and_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = fake(Ok(
+            json!({"answers": [{"id": "span0", "confidence": 0.9, "probabilities": [0.9, 0.0]}]}),
+        ));
+        let shadow = Toggles {
+            placement_shadow: true,
+            ..Toggles::default()
+        };
+        let parts = place(
+            &call(dir.path(), &fake, shadow),
+            "id",
+            &request("one"),
+            |_, _| {},
+        )
+        .await;
+        assert_eq!(
+            parts,
+            vec![part(
+                "one",
+                Destination::New {
+                    title: "Rules".into()
+                }
+            )]
+        );
+        assert_eq!(fake.seen.lock().unwrap().len(), 1);
+        let log = std::fs::read_to_string(dir.path().join("decide.log")).unwrap();
+        assert_eq!(log.lines().count(), 1);
+        assert!(
+            log.contains("placement") && log.contains("Rules") && log.contains("probabilities")
+        );
+    }
+
+    #[tokio::test]
+    async fn a10181c_a_toggle_off_leaves_a39_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = fake(Ok(json!({"answers": []})));
+        let parts = place(
+            &call(dir.path(), &fake, Toggles::default()),
+            "id",
+            &request("one"),
+            |_, _| {},
+        )
+        .await;
+        assert_eq!(
+            parts,
+            vec![part(
+                "one",
+                Destination::New {
+                    title: "Rules".into()
+                }
+            )]
+        );
+        assert!(fake.seen.lock().unwrap().is_empty());
+        assert!(!dir.path().join("decide.log").exists());
+    }
+}
