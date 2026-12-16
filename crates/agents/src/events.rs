@@ -5,7 +5,6 @@ use crate::agent::{self, fold};
 use crate::tool_git::ToolGit;
 
 impl Observation {
-    /// The word a log line names this Observation by; a Signal by its vendor event.
     fn name(&self) -> &str {
         match self {
             Self::Signal(payload) => crate::hooks::see(payload).name,

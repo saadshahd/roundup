@@ -47,3 +47,11 @@ fn configured(file: &Path) -> Option<String> {
 pub(crate) fn efforts() -> &'static [(&'static str, &'static str)] {
     &EFFORTS
 }
+
+pub(crate) fn quota_headroom() -> crate::auto_route::QuotaHeadroom {
+    crate::auto_route::QuotaHeadroom {
+        remaining_pct: 100.0,
+        resets_at: i64::MAX,
+        cost_weight: 2.0,
+    }
+}

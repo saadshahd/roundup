@@ -66,7 +66,7 @@ export type Screens = {
 export { HIDDEN_RELEASE_MS };
 
 /** U8892c: at most this many emulators live at once. */
-export const MAX_LIVE_EMULATORS = 10;
+export const MAX_LIVE_EMULATORS = 3;
 
 type View = { atBottom: Accessor<boolean>; setAtBottom: (value: boolean) => void; rows: Accessor<ViewRows | null>; setRows: (rows: ViewRows | null) => void; scroll: ScrollPlace | null };
 
