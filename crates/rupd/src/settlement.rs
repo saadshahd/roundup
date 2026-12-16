@@ -52,7 +52,21 @@ impl Settlements {
         let db = self.0.lock();
         db.execute_batch(include_str!(
             "../../storage/migrations/project/0050-door-settlement.sql"
+        ))?;
+        db.execute_batch(include_str!(
+            "../../storage/migrations/project/0098-door-settlement-pass.sql"
         ))
+    }
+
+    fn pass_at(&self, door: &str) -> Option<i64> {
+        let db = self.0.lock();
+        db.query_row(
+            "SELECT pass_at FROM door_settlement WHERE door = ?1",
+            [door],
+            |row| row.get(0),
+        )
+        .ok()
+        .flatten()
     }
 
     fn row(&self, door: &str) -> rusqlite::Result<(Option<String>, Option<String>)> {
@@ -75,9 +89,11 @@ impl Settlements {
     ) -> rusqlite::Result<()> {
         let db = self.0.lock();
         db.execute(
-            "INSERT INTO door_settlement (door, settled, publishing) VALUES (?1, ?2, ?3)
-             ON CONFLICT(door) DO UPDATE SET settled = ?2, publishing = ?3",
-            rusqlite::params![door, settled, publishing],
+            "INSERT INTO door_settlement (door, settled, publishing, pass_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(door) DO UPDATE SET settled = ?2,
+               pass_at = CASE WHEN publishing IS ?3 THEN pass_at ELSE ?4 END,
+               publishing = ?3",
+            rusqlite::params![door, settled, publishing, provenance::now_ms()],
         )
         .map(drop)
     }
@@ -109,7 +125,11 @@ enum DueKind {
     /// Open Jobs with no report of their current Attempt block settlement until the Door decides.
     Stop(Vec<String>),
     /// Every child is settled; `sent` is true when a crashed pass already sent the note.
-    Settled { sent: bool, asks: Vec<String> },
+    Settled {
+        sent: bool,
+        retry: bool,
+        asks: Vec<String>,
+    },
 }
 
 /// A Door whose children changed and now rest: the marker to answer and which note to send.
@@ -297,6 +317,7 @@ pub(crate) async fn settle_doors(
                 asks,
                 sent: publishing.as_deref() == Some(&marker)
                     && state.has_settled_note(&door.id, &marker),
+                retry: publishing.as_deref() == Some(&marker),
             },
             door: door.id.clone(),
             marker,
@@ -326,7 +347,7 @@ pub(crate) async fn settle_doors(
                     log::warn!("stop note for {door} not sent: {err}");
                 }
             }
-            DueKind::Settled { sent, asks } => {
+            DueKind::Settled { sent, retry, asks } => {
                 if !sent {
                     // Written before the note, so a crash after sending finds the note by its token.
                     let settled = match store.row(&door) {
@@ -341,11 +362,12 @@ pub(crate) async fn settle_doors(
                         continue;
                     }
                     let at = provenance::now_ms();
-                    let cleared = reader
-                        .settle_pads(&door, at)
-                        .map(|settled| settled.cleared)
-                        .unwrap_or_default();
-                    let body = settled_body(&marker, &asks, &cleared);
+                    let mut settled = reader.settle_pads(&door, at);
+                    if retry && settled.as_ref().is_none_or(|s| s.cleared.is_empty()) {
+                        let since = store.pass_at(&door).unwrap_or(i64::MAX);
+                        settled = reader.last_settle_pads(&door, since).or(settled);
+                    }
+                    let body = settled_body(&marker, &asks, settled.as_ref());
                     let reply = reader
                         .call::<Message>(
                             "message",
@@ -372,15 +394,17 @@ pub(crate) async fn settle_doors(
 }
 
 /// DCL6, DCL6b: the settled note; with Card asks it lays the summary out by them.
-fn settled_body(marker: &str, asks: &[String], cleared: &[contracts::pad::ClearedPad]) -> String {
+fn settled_body(marker: &str, asks: &[String], settled: Option<&pads::Settled>) -> String {
     let body = settled_summary(marker, asks);
-    if cleared.is_empty() {
+    let Some(settled) = settled.filter(|settled| !settled.cleared.is_empty()) else {
         return body;
-    }
+    };
+    let cleared = &settled.cleared;
     format!(
-        "{body}\nCleared {} Pads: {}. Keep what the next round needs with pad_keep, or bring one \
+        "{body}\nCleared {} Pads in project {}: {}. Keep what the next round needs with pad_keep, or bring one \
          back with pad_restore.",
         cleared.len(),
+        settled.project,
         cleared
             .iter()
             .map(|pad| format!("{} ({})", pad.name, pad.operation))

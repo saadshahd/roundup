@@ -81,6 +81,13 @@ impl Messages {
                 "a Message cannot be sent to its own sender",
             ));
         }
+        if ctx.actor == Actor::daemon()
+            && p.kind == MessageKind::Note
+            && wake.is_none()
+            && !matches!(payload, Payload::Digest { .. })
+        {
+            (self.inner.fault)("daemon_note")?;
+        }
         let receiver_status = self.resolve_receiver(&p.to).await?;
         if p.body.is_empty() || p.body.len() > MAX_BODY_BYTES {
             return Err(Error::invalid_params(format!(
