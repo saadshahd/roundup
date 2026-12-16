@@ -12,12 +12,14 @@ export const copy = {
   drawWith: "Draw with…",
   undo: "Undo polish",
   send: "Send it",
-  noAgent: "No Agent in this Workstream",
+  /** @prose */
+  noAgent: "No Agent in this Workstream is free.",
   questionLabel: "Your question",
   requestLabel: "Your request",
   agentLabel: "Choose Agent",
   selectionLabel: "Selection",
-  noReply: (name: string) => `No reply from ${name}`,
+  /** @prose */
+  noReply: (name: string) => `No reply from ${name} came back.`,
   polishRefused: (name: string) => `${name} did not change the selection.`,
   working: "Working…",
   promptBody: (home: string, revision: number, ids: string, scene: string, svg: string) =>

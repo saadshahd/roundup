@@ -39,7 +39,7 @@ export const AgentAsk = (props: Props) => {
 
   return (
     <div class="board-ask">
-      <button type="button" class="board-action" disabled={!props.enabled || props.agents.length === 0} aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>{props.label}</button>
+      <button type="button" class="board-action" data-button="quiet" disabled={!props.enabled || props.agents.length === 0} aria-expanded={open() ? "true" : "false"} onClick={() => setOpen(!open())}>{props.label}</button>
       <Show when={props.agents.length === 0}><span class="board-reason">{copy.noAgent}</span></Show>
       <Show when={open() && props.enabled && agent()}>
         <form class="board-ask-form" onSubmit={send}>
@@ -49,7 +49,7 @@ export const AgentAsk = (props: Props) => {
           <Field.Root>
             <Field.Input aria-label={props.field} value={text()} onInput={event => setText(event.currentTarget.value)} />
           </Field.Root>
-          <button type="submit" class="board-action">{copy.send}</button>
+          <button type="submit" class="board-action" data-button="primary">{copy.send}</button>
         </form>
       </Show>
     </div>

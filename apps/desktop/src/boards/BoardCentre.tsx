@@ -177,7 +177,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
           }}>{copy.polish}</BusyButton>
         </div>
       </Show>
-      <div class="board-body" data-board-host ref={element => {
+      <div class="board-body" data-board-host data-polished={session().polished() ? "true" : "false"} ref={element => {
         canvasHost = element;
       }} />
     </div>
