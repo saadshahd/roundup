@@ -65,10 +65,6 @@ const GIT_READ: [&str; 14] = [
     "cat-file",
     "merge-base",
 ];
-const PYTHON_FORBIDDEN: [&str; 14] = [
-    "open(", "write", "unlink", "remove", "rmtree", "rmdir", "system", "popen", "urllib",
-    "requests", "socket", "push", "delete", "reset",
-];
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Authority {
@@ -315,15 +311,6 @@ fn segment_tier(rules: &Rules, cwd: &Path, words: &[String]) -> Tier {
 fn python(rest: &[&str]) -> Tier {
     match rest {
         ["packages/lint/scan.py", ..] => Tier::Auto,
-        ["-c", code] => {
-            let lower = code.to_lowercase();
-            let listing = lower.contains("worktree") || lower.contains("branch");
-            if listing && PYTHON_FORBIDDEN.iter().all(|word| !lower.contains(word)) {
-                Tier::Auto
-            } else {
-                Tier::Outward
-            }
-        }
         _ => Tier::Outward,
     }
 }

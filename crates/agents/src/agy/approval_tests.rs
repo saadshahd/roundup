@@ -74,7 +74,7 @@ fn ay16_the_pre_tool_use_hook_registers_on_every_tool_with_mcp_off() {
 
 #[test]
 fn ay16_routine_reads_edits_and_local_checks_auto_approve() {
-    for at in [4, 5, 8, 9, 18] {
+    for at in [4, 5, 8, 18] {
         assert_eq!(
             decision(&rules(false, false), &recorded(at)),
             Settlement::Approve,
@@ -118,7 +118,7 @@ fn ay16_an_order_authorized_outward_call_auto_approves() {
 
 #[test]
 fn ay16_an_outward_call_outside_the_order_asks_the_door_and_never_the_user() {
-    for at in [11, 16] {
+    for at in [9, 11, 16] {
         let settled = decision(&rules(false, false), &recorded(at));
         assert!(matches!(settled, Settlement::AskDoor(_)), "{at}");
     }
