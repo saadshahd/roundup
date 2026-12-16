@@ -258,6 +258,14 @@ fn generate() -> Project {
     db.execute_batch("COMMIT").unwrap();
     db.pragma_update(None, "wal_checkpoint", "TRUNCATE")
         .unwrap();
+    // The fixture is gigabytes in the page cache (the db opens with `synchronous = OFF`); flush it now so its writeback does not stall the Daemon, and the samples, after the start.
+    assert!(
+        std::process::Command::new("sync")
+            .status()
+            .unwrap()
+            .success(),
+        "sync flushes the fixture"
+    );
     fixture
 }
 
