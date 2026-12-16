@@ -11,10 +11,10 @@ import "./snooze.css";
 
 type Target = { id: string; anchor: HTMLElement };
 
-/** NSZ1: the picker of one Agent's snooze: three presets and a typed time. */
 export const SnoozePicker = (props: { target: Target | null; choose: (id: string, until: number) => void; close: () => void; now?: () => number }) =>
   <Show when={props.target} keyed>{target => {
     const now = () => props.now?.() ?? Date.now();
+    const choose = untrack(() => props.choose);
     const [typed, setTyped] = createSignal(localInput(now() + 3_600_000));
     const until = () => typedUntil(typed(), now());
 
@@ -25,7 +25,7 @@ export const SnoozePicker = (props: { target: Target | null; choose: (id: string
 
     const pick = (at: number) => {
       close();
-      queueMicrotask(() => props.choose(target.id, at));
+      queueMicrotask(() => choose(target.id, at));
     };
 
     const confirm = () => {
@@ -46,7 +46,6 @@ export const SnoozePicker = (props: { target: Target | null; choose: (id: string
     </Popover.Root>;
   }}</Show>;
 
-/** NSZ1, NSZ2d: the open picker and the two calls; a refused call reports its message through `onFailure`. */
 export const createSnooze = ({ app, rail, daemonExit }: Pick<ConnectedProject, "app" | "rail" | "daemonExit">, onFailure: (message: string, id: string) => void, rowElement: (id: string) => HTMLElement | undefined) => {
   const [target, setTarget] = createSignal<Target | null>(null);
 
