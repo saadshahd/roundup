@@ -121,7 +121,10 @@ impl Placement for Call {
         match self.decider.routed(super::Point::Placement) {
             None => self.rules(request).await,
             Some((provider, super::decide::Mode::On)) => {
-                request.decided(id, &Self::asked(&provider, request).await?)
+                match Self::asked(&provider, request).await {
+                    Ok(answer) => request.decided(id, &answer),
+                    Err(cause) => Ok(request.unclear_each(id, &cause)),
+                }
             }
             Some((provider, super::decide::Mode::Shadow)) => {
                 let own = self.rules(request).await;
