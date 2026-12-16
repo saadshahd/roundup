@@ -13,7 +13,7 @@ export const copy = {
   undo: "Undo polish",
   send: sharedCopy.send,
   /** @prose */
-  noAgent: "This Workstream has no Agent.",
+  noAgent: "No Agent in this Workstream is available.",
   questionLabel: "Your question",
   requestLabel: "Your request",
   noMatch: sharedCopy.noMatch,
