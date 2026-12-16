@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 /// How long `rup context` waits for the Daemon: inside the 5 s Claude Code gives a hook.
 const CONTEXT_DEADLINE: Duration = Duration::from_secs(4);
 
+mod agy_approve;
 mod ci_setup;
 mod cli;
 mod machine;
@@ -65,9 +66,7 @@ async fn main() -> ExitCode {
         ["signal", agent_id] if !agent_id.starts_with('-') => signal(agent_id),
         // Exit 2 would tell Claude Code to block its tool call or prompt; `signal` fails only with 1.
         ["signal", ..] => Err("usage: rup signal <agent-id>".into()),
-        ["agy-approve"] => agy_approve(false),
-        ["agy-approve", "--door"] => agy_approve(true),
-        ["agy-approve", ..] => Err("usage: rup agy-approve [--door]".into()),
+        ["agy-approve", ref flags @ ..] => agy_approve::run(flags).await,
         ["context", agent_id] if !agent_id.starts_with('-') => return context(agent_id).await,
         // As for `signal`: only exit 1, never 2.
         ["context", ..] => Err("usage: rup context <agent-id>".into()),
@@ -170,19 +169,6 @@ fn signal(agent_id: &str) -> Result<(), String> {
     })
     .map(drop)
     .map_err(|err| format!("cannot spool the report: {err}"))
-}
-
-/// AY11: agy runs this as an Agent's PreToolUse hook; it prints the decision for the one MCP call
-/// on stdin.
-fn agy_approve(door: bool) -> Result<(), String> {
-    let mut input = String::new();
-    std::io::stdin()
-        .read_to_string(&mut input)
-        .map_err(|err| format!("cannot read the payload: {err}"))?;
-    let payload: Value =
-        serde_json::from_str(&input).map_err(|err| format!("the payload is not JSON: {err}"))?;
-    println!("{}", agents::agy_decision(door, &payload));
-    Ok(())
 }
 
 /// E3: Claude Code runs this as the Agent's second `SessionStart` hook. It prints what the Daemon's
