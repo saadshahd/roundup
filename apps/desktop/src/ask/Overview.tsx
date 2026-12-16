@@ -7,7 +7,7 @@ import { createCut } from "../ink/Tip";
 import { KindGlyph, LABELS } from "../ink/KindGlyph";
 import { errorCause, Line } from "../ink/FailureLine";
 import { useConnectedProject } from "../state/connectedProject";
-import { attentionOrder } from "../rail/attention";
+import { queueOrder } from "../rail/attention";
 import { descendantsOf, resolvedWorkstream, siblingsOf } from "../state/railTopology";
 import { Tip } from "../ui/Tip";
 import type { RailNode } from "@contracts/agent/RailNode";
@@ -15,8 +15,8 @@ import { isDoor, type DoorNode } from "../state/doorNode";
 import { ToolCallLine } from "./ToolCallLine";
 
 export const ProjectOverview = () => {
-  const { rail, hasView, hideView } = useConnectedProject();
-  const attention = createMemo(() => attentionOrder(rail.nodes, [], rail.dismissed).flatMap(entry => entry.kind === "agent" ? [entry.node] : []));
+  const { project, rail, hasView, hideView } = useConnectedProject();
+  const attention = createMemo(() => queueOrder([{ path: project.path, name: project.name, nodes: rail.nodes, dismissed: rail.dismissed }]).map(item => item.node));
   const workstreams = createMemo(() => siblingsOf(rail.nodes, null).flatMap((node) => [node, ...descendantsOf(rail.nodes, node.id)]).filter((node) => node.kind === "workstream"));
   const under = (id: string | null) => attention().filter((node) => node.id !== id && resolvedWorkstream(rail.nodes, node.id) === id);
 

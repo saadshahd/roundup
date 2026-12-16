@@ -16,7 +16,7 @@ import {
   untrack,
 } from "solid-js";
 import { applyRef } from "@solidjs/web";
-import { CHORDS, LEADER } from "../keys/chords";
+import { CHORDS } from "../keys/chords";
 import { registerKeys } from "../keys/registry";
 import { strandedTabKeys } from "./strandedTabs";
 import { CloseDialog } from "./CloseDialog";
@@ -395,7 +395,7 @@ export const Strip = (props: {
   tabs: StripTab[];
   active: string | null;
   onSelect: (path: string) => void;
-  /** A click on a Tab mark, and leader `⇧J`: that Project opens and its most urgent Agent is selected (U181). */
+  /** A click on a Tab mark, and `⇧⌘J`: that Project opens and its most urgent Agent is selected (U181). */
   onMark: (path: string) => void;
   onRename: (path: string, name: string, base?: string) => ReturnType<ProjectsState["rename"]>;
   onClose: (path: string) => void | Promise<void>;
@@ -426,7 +426,7 @@ export const Strip = (props: {
       a.length === b.length && a.every((path, at) => path === b[at]),
   });
 
-  // U186: leader `⇧J` marks the next Project that needs you, or this one; the webview takes it wherever focus is. U186b: direct `⇧⌘J` runs the same action.
+  // U186b: `⇧⌘J` marks the next Project that needs you, or this one; the webview takes it wherever focus is.
   const otherProject = () => ({
     available: () =>
       !asking() &&
@@ -447,7 +447,6 @@ export const Strip = (props: {
     },
   });
 
-  registerKeys({ kind: "leader" }, [{ action: LEADER["leader.attention-other-project"], capture: otherProject }]);
   registerKeys({ kind: "app" }, [{ action: CHORDS["attention.other-project"], capture: otherProject }]);
 
   registerKeys(

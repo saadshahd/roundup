@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { openTabs, path, tab } from "../header/stripFixture";
 import { agent, event, info, workstream } from "../testing/nodes";
 import type { FakeApp } from "../testing/fakeApp";
-import { nextAttention } from "./attention";
+import { nextInQueue, queueOrder } from "./attention";
 import { appSettings, saveAppSettings } from "../settings/preferences";
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.restoreAllMocks(); });
@@ -95,6 +95,8 @@ it("u7189d_jump_visits_the_agents_on_the_list_and_skips_the_ones_the_menu_bar_do
     workstream("unstarted", { status: blocked }),
   ];
 
-  expect([null, "e", "a"].map(selected => nextAttention(nodes, selected)?.id)).toEqual(["e", "a", "e"]);
-  expect(nextAttention([], null)).toBeNull();
+  const queue = queueOrder([{ path: "/p", name: "p", nodes, dismissed: () => false }]);
+
+  expect([null, "e", "a"].map(id => nextInQueue(queue, { path: "/p", id })?.node.id)).toEqual(["e", "a", "e"]);
+  expect(nextInQueue([], { path: null, id: null })).toBeNull();
 });
