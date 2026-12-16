@@ -127,7 +127,6 @@ mod tests {
     use std::ffi::OsString;
     use std::os::unix::fs::PermissionsExt;
 
-    /// AY17: a read that answers after 3 s, past the old 2 s bound, still lists its id.
     #[test]
     fn ay17_a_read_that_outlasts_two_seconds_still_lists_its_ids() {
         let dir = std::env::temp_dir().join(format!("ay17-{}", std::process::id()));
