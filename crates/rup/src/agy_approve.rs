@@ -42,10 +42,11 @@ pub async fn run(args: &[&str]) -> Result<(), String> {
     } else {
         context(&agent).await
     };
-    if let Some(context) = &context {
-        if let Some(order) = &context.this.order {
-            rules.authority = agents::AgyAuthority::of_order(order);
-        }
+    if let Some(order) = context
+        .as_ref()
+        .and_then(|context| context.this.order.as_ref())
+    {
+        rules.authority = agents::AgyAuthority::of_order(order);
     }
     let settled = agents::agy_decision(&rules, &payload);
     let door = context
@@ -87,7 +88,10 @@ async fn ask(agent: &str, door: &str, call: &str) -> Result<Value, String> {
         )
         .await
         .map_err(|err| err.to_string())?;
-    let asked = sent["id"].as_u64().ok_or("the question has no id")?;
+    let asked = sent
+        .get("id")
+        .and_then(|id| id.as_u64())
+        .ok_or("the question has no id")?;
     let waiting = async {
         loop {
             let listed = client
