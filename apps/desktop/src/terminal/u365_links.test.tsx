@@ -442,13 +442,17 @@ describe("u365e headless live cells", () => {
     expect(hits(jumped, 0).filter(link => link !== undefined)).toEqual([]);
     expect(hits(jumped, 1).filter(link => link !== undefined)).toEqual([]);
     expect(jumped.hyperlinks.at({ x: 9, row: 2 })?.range).toEqual({ start: { x: 10, y: 3 }, end: { x: 13, y: 3 } });
-
-    const refused = await drive(30, "\x1b]8;;file:///etc/passwd\x1b\\file:///etc/passwd\x1b]8;;\x1b\\");
-
-    expect(refused.hyperlinks.at({ x: 2, row: 0 })).toBeNull();
   });
 
-  it("u365e_a_wrapped_link_is_one_range_trimmed_to_live_cells", async () => {
+  it("u365e_a_disallowed_scheme_stays_plain", async () => {
+    for (const uri of ["file:///etc/passwd", "javascript:alert(1)"]) {
+      const refused = await drive(30, `\x1b]8;;${uri}\x1b\\https://a.io/x\x1b]8;;\x1b\\`);
+
+      expect(refused.hyperlinks.at({ x: 2, row: 0 }), uri).toBeNull();
+    }
+  });
+
+  it("u365g_a_wrapped_underline_stops_at_the_last_cell", async () => {
     const run = await drive(10, `${OPEN}abcdefghijklmno${CLOSE}`);
 
     expect(run.hyperlinks.at({ x: 2, row: 1 })?.range).toEqual({ start: { x: 1, y: 1 }, end: { x: 5, y: 2 } });
@@ -462,7 +466,7 @@ describe("u365g live ranges", () => {
     for (const text of ["/1/2", "1/2/", "src/a.ts", "legislation.gov.uk"]) expect(printed(text), text).toEqual([text]);
   });
 
-  it("u365g_a_table_row_has_no_box_range", async () => {
+  it("u365g_boxed_and_table_ranges_stay_on_their_row", async () => {
     opened = [];
     const terminal = await written(30, "│ a/b.ts │ c │");
     const found = await links(terminal, 1);
@@ -472,6 +476,54 @@ describe("u365g live ranges", () => {
 });
 
 describe("u365h link provider guard", () => {
+  it("u365h_the_link_providers_hold_on_every_screen_history", async () => {
+    const OPEN = "\x1b]8;;https://example.com/a\x1b\\";
+    const CLOSE = "\x1b]8;;\x1b\\";
+
+    const histories = [
+      `${OPEN}two words${CLOSE}\x1b[2J`,
+      `${OPEN}two words${CLOSE}\x1b[H\x1b[K`,
+      `${OPEN}two words${CLOSE}\x1b[Hxxxxxxxxxxxxxxxxxxx`,
+      `${OPEN}two words${CLOSE}\x1b[?1049h\x1b[2J\x1b[?1049l`,
+      `${OPEN}two words${CLOSE}\x1bc`,
+      `${OPEN}\x1b[3;10Hhere${CLOSE}`,
+      `${OPEN}abcdefghijklmno${CLOSE}`,
+      `${OPEN}unclosed\r\n\r\nplain`,
+      "\x1b]8;;file:///x\x1b\\file\x1b]8;;\x1b\\ │ a │ b │ 1/2",
+    ];
+
+    const started = performance.now();
+
+    for (const [index, history] of histories.entries()) {
+      const term = new Terminal({ cols: 10, rows: 6, allowProposedApi: true });
+
+      await new Promise<void>(done => term.write(history, done));
+
+      // SAFETY: pinned xterm 6.1 keeps per-cell OSC 8 state on `_core`.
+      const hyperlinks = trackHyperlinks(term as Terminal & { _core: Core }, () => {});
+
+      for (let row = 0; row < term.rows; row++) {
+        for (let x = 0; x < term.cols; x++) {
+          const link = hyperlinks.at({ x, row });
+
+          if (!link) continue;
+          const { start, end } = link.range;
+
+          expect(start.x).toBeGreaterThanOrEqual(1);
+          expect(end.x).toBeLessThanOrEqual(term.cols);
+          expect(term.buffer.active.getLine(start.y - 1)?.getCell(start.x - 1)?.getChars().trim()).not.toBe("");
+          expect(term.buffer.active.getLine(end.y - 1)?.getCell(end.x - 1)?.getChars().trim()).not.toBe("");
+        }
+      }
+
+      const vacated = [0, 1, 2, 4].includes(index) ? Array.from({ length: term.cols }, (_, x) => hyperlinks.at({ x, row: 0 })) : [];
+
+      expect(vacated.filter(Boolean), `history ${index}`).toEqual([]);
+    }
+
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+
   it("u365h_no_shadow_cache_or_second_link_owner", () => {
     const sources = import.meta.glob<string>("./*.{ts,tsx}", { query: "?raw", import: "default", eager: true });
 
