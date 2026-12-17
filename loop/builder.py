@@ -1096,7 +1096,7 @@ def main(args):
         case ['critic-post', pr, head, critic, ran, *measured] if pr.isdigit() and ran in ('true', 'false') and len(measured) < 2:
             return 0 if critic_post(int(pr), head, critic, sys.stdin.read(), ran == 'true', run_url, *measured) else 1
         case _:
-            print('usage: builder.py prompt [<role>] | worked <file> | measure <events> <prompt file> | engine [<schema>] | engine-conflict | engine-read-only <schema> | claude-read-only|opencode-read-only <review|critic> <schema> | keep <branch> [<issue>] | attach <branch> | unpark <pr> | pick | screen <branch> | '
+            print('usage: builder.py prompt [<role>] | worked <file> | measure <events> <prompt file> | engine [<schema>] | engine-conflict | engine-read-only <schema> | claude-read-only|opencode-read-only <review|critic|triage> <schema> | keep <branch> [<issue>] | attach <branch> | unpark <pr> | pick | screen <branch> | '
                   'built <issue> <slug> <ran> '
                   '<verdict> [<row>] | fix-task <pr> <head> <cause> | fixed <pr> <cause> <ran> <verdict> <plumbing> [<row>] | review-task <pr> <head> | '
                   'review-post <pr> <head> <reviewer> <ran> [<row>] | critic-task <pr> <head> | critic-post <pr> <head> <critic> <ran> [<row>]',

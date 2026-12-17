@@ -128,7 +128,7 @@ it("u5239c_the_lookup_runs_nothing_and_saves_nothing", async () => {
 it("u5239d_a_chord_a_terminal_needs_is_refused", async () => {
   const { view } = await mount();
 
-  for (const [code, mods, label] of [["KeyV", { metaKey: true }, "⌘V"], ["KeyY", { ctrlKey: true }, "⌃Y"], ["KeyY", { altKey: true, metaKey: true }, "⌥⌘Y"]] as const) {
+  for (const [code, mods, label] of [["KeyV", { metaKey: true }, "⌘V"], ["KeyY", { ctrlKey: true }, "⌃Y"], ["KeyY", { altKey: true, metaKey: true }, "⌥⌘Y"], ["KeyJ", { ctrlKey: true, metaKey: true }, "⌃⌘J"]] as const) {
     fireEvent.click(rowOf(view, "terminal.new"));
     press(code, mods);
     expect(await screen.findByText(copy.shortcutTerminal(label))).toBeTruthy();

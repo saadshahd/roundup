@@ -1,6 +1,6 @@
-# The Board surface (SB1 to SB13)
+# The Board surface (SB1 to SB14)
 
-Module: `apps/desktop/src/boards` (the webview). Ids: SB1 to SB13. The Board mounts `@excalidraw/excalidraw` (already bundled for Pads) over the Project centre screen and syncs its scene with the Daemon's `board.read`, `board.edit`, `board.presence` and `board.changed` contract (#10005).
+Module: `apps/desktop/src/boards` (the webview). Ids: SB1 to SB14. The Board mounts `@excalidraw/excalidraw` (already bundled for Pads) over the Project centre screen and syncs its scene with the Daemon's `board.read`, `board.edit`, `board.presence` and `board.changed` contract (#10005).
 
 **SB1 ⌘S pulls the Board over the centre, and it persists per Workstream.** Given an open Project with a Workstream selected, pressing `⌘S` from any focus context opens the Board over the centre as the Workstream's Board row on the Rail (SB10): its header names the Board, the Workstream and who is present (SB7), and `board.read { home }` loads the Workstream's items into Excalidraw. Pressing `⌘S` again or `Esc` closes it; reopening restores the Board's items from the Daemon. Tests (`sb1_`): `sb1_a_key_pull_opens_the_board_over_the_centre`, `sb1_the_board_persists_between_pulls`.
 
@@ -56,3 +56,14 @@ Tests (`sb12_`): `sb12_polish_sends_the_selection_and_marks_it_held`, `sb12_the_
 - What the Agent draws appears through `board.changed` (SB5) owned by that Agent, in its colour (SB7), and never moves or deletes an element it does not own.
 - The request is empty-checked: an empty request sends nothing.
 Tests (`sb13_`): `sb13_draw_with_sends_the_request_and_the_scene_to_the_agent`, `sb13_an_empty_request_sends_nothing`, `sb13_what_the_agent_draws_appears_owned_by_it`.
+
+**SB14 A centred tab at the top of the centre pane drags the Board open and shut.** Prototype A (Tab) of the three Board handle prototypes; B (Lip) and C (Drawer) are dropped. Given an open Project with a Workstream, the Board covers the whole centre pane less 24 px at the top, where the tab sits: a small centred tab holding a chevron and one dot per Agent present on the Board (SB7), none when none is present. The chevron points down while the Board is shut and up while it is open. The close rule below is SB10's single close path: it applies whatever Rail item the Board opened on and adds no second one. Then:
+- With the Board shut, the tab shows at the top centre. Clicking it or pressing `⌘S` (the `board.pull` chord of `apps/desktop/src/keys/chords.ts`; no `⌃S`) opens the Board and turns the chevron.
+- Dragging the tab down or up moves the Board with the pointer 1:1 while its offset is between shut and open. Past either end the Board moves at 0.3 of the pointer distance beyond the end, and returns to that end on release.
+- On release the Board's speed over the last 100 ms of pointer moves decides: at or above 0.5 px/ms it opens when moving down and shuts when moving up; below it, it settles to the nearer end by position. A pointer still for the last 100 ms counts as 0 px/ms.
+- Grabbing the Board while it animates stops the animation and continues the drag from the offset it has.
+- With `prefers-reduced-motion: reduce`, open, shut and release set the end state at once with no animation.
+- With the Board open on Rail item X, selecting any other Rail item closes it, and selecting X again does not reopen it.
+- The tab shows a dot per Agent present on the Board (SB7) and none when none is present.
+- SB1 to SB13 stay green.
+Tests (`sb14_`): `sb14_the_tab_opens_and_shuts_the_board_by_click_and_cmd_s`, `sb14_a_drag_tracks_the_pointer_and_rubber_bands_past_an_end`, `sb14_release_speed_over_100ms_decides_and_a_pause_settles_by_position`, `sb14_grabbing_mid_animation_continues_from_the_current_offset`, `sb14_reduced_motion_jumps_to_the_end_state`, `sb14_selecting_another_rail_item_closes_and_selecting_it_again_does_not_reopen`, `sb14_the_tab_shows_a_dot_per_present_agent`. The tab's look, the 24 px band and the chevron turn are policy, judged by the design critic.
