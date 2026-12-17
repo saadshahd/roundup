@@ -37,7 +37,7 @@ it("u5562c_code_colours_render", { retry: 0, timeout: 90000 }, async () => {
   }
 
   expect(await evaluate("document.querySelector('pre code').textContent.includes('const answer')")).toBe(true);
-  await browser("click", ".pad-back");
+  await browser("click", ".pad-spine");
   await settle();
   expect(await evaluate("window.__fake.app.calls.filter(call => call.method === 'pad.write').length")).toBe(0);
 });
@@ -63,7 +63,7 @@ it("u5562a_insert_each_callout", { retry: 0, timeout: 180000 }, async () => {
     if (kind === "TIP" || kind === "WARNING") await browser("press", "Enter");
     else await browser("click", ".milkdown-slash-menu li[data-index]");
     await browser("keyboard", "type", "Inserted body");
-    await browser("click", ".pad-back");
+    await browser("click", ".pad-spine");
     await settle();
     const writes = await evaluate<{ params: { text: string } }[]>("window.__fake.app.calls.filter(call => call.method === 'pad.write')");
     const final = writes.filter(write => write.params.text.includes("Inserted body"));
@@ -155,7 +155,7 @@ it("u5562b_selection_colour_and_highlight_in_the_real_editor", { retry: 0, timeo
   await browser("click", 'button[aria-label="Highlight"]');
   expect(await evaluate("document.querySelector('.ProseMirror mark')")).toBeNull();
   expect(await evaluate('document.querySelector(\'button[aria-label="Highlight"]\').getAttribute("aria-pressed")')).toBe("false");
-  await browser("click", ".pad-back");
+  await browser("click", ".pad-spine");
   await settle();
   expect(await evaluate("window.__fake.app.calls.filter(call => call.method === 'pad.write').at(-1).params.text")).toBe("before **word** after");
 

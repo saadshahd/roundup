@@ -902,18 +902,3 @@ li[aria-selected="true"] svg {
 
 .pads-cleared button { flex: none; }
 
-.pad-keep-line { flex: 1; min-width: 0; }
-
-.pad-keep button { flex: none; }
-
-.pad-keep {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  box-sizing: border-box;
-  width: 100%;
-  max-width: var(--pad-reading-width, var(--reading-width));
-  margin: 0 auto;
-  padding: var(--space-2) var(--reading-gutter);
-  color: var(--grey);
-}
