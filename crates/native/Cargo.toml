@@ -25,8 +25,10 @@ app = [
     "dep:objc2-user-notifications",
 ]
 idle-perf = ["app"]
+gpu-terminal = ["app", "dep:gpu-terminal-host", "dep:objc2-quartz-core"]
 
 [dependencies]
+gpu-terminal-host = { path = "../gpu-terminal-host", optional = true }
 tauri = { version = "2", default-features = false, features = ["wry", "tray-icon"], optional = true }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
@@ -41,6 +43,7 @@ muda = { version = "=0.20.0", default-features = false, optional = true }
 objc2 = { version = "0.6", optional = true }
 objc2-app-kit = { version = "0.3", optional = true }
 objc2-foundation = { version = "0.3", features = ["block2"], optional = true }
+objc2-quartz-core = { version = "0.3", optional = true }
 block2 = "0.6"
 objc2-user-notifications = { version = "0.3", optional = true }
 dispatch2 = { version = "0.3", default-features = false, features = ["std", "block2"] }
