@@ -452,7 +452,7 @@ async fn ar1_a_project_role_saved_on_auto_routes_a_spawn_naming_no_engine() {
     run.user
         .request(
             "project.setModels",
-            json!({"roles":[{"role":"job","engine":"auto","model":null,"effort":null}]}),
+            json!({"roles":[{"role":"subagent","engine":"auto","model":null,"effort":null}]}),
         )
         .await
         .unwrap();

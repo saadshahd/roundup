@@ -297,8 +297,6 @@ pub fn check_listed(
     Ok(())
 }
 
-/// `project.setModels`: every role is a known Role once, and every id is one the Role's Engine
-/// lists.
 pub fn role_is_auto(project: &ProjectModels, role: Role) -> bool {
     project
         .roles
@@ -306,6 +304,8 @@ pub fn role_is_auto(project: &ProjectModels, role: Role) -> bool {
         .any(|entry| entry.role == role.id() && entry.engine.as_deref() == Some(AUTO))
 }
 
+/// `project.setModels`: every role is a known Role once, and every id is one the Role's Engine
+/// lists.
 pub fn check_settings(settings: &ProjectModels) -> Result<(), RpcError> {
     let mut seen = Vec::new();
     for entry in &settings.roles {
