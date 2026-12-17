@@ -11,11 +11,13 @@ const ASKS = /^asks:\s*/;
 
 const clean = (text: string | null | undefined): string => (text ?? "").replace(DIRECTION, "").replace(/\s+/g, " ").trim();
 
-const PERMISSION = /^(?:Approve\s+)?([A-Za-z][\w-]*):\s+(.+)$/;
+const PERMISSION = /^(Approve\s+)?([A-Za-z][\w-]*):\s+(.+)$/;
 
 const SHELL = new Set<string>(copy.shellTools);
 
 const FILE_VERB = new Map(Object.entries(copy.askVerbs));
+
+const TOOLS = new Set<string>([...SHELL, ...FILE_VERB.keys(), copy.mcpTool]);
 
 const WRAPPERS = new Set(["sudo", "env", "command", "time", "nohup"]);
 
@@ -33,7 +35,9 @@ export const summarizeAsk = (ask: string): string => {
   const match = PERMISSION.exec(ask);
 
   if (!match) return ask;
-  const [, tool = "", detail = ""] = match;
+  const [, approve, tool = "", detail = ""] = match;
+
+  if (!approve && !TOOLS.has(tool)) return ask;
 
   if (SHELL.has(tool)) {
     const words = leadingWords(detail);
