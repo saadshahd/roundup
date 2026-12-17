@@ -19,6 +19,8 @@ mod slots;
 mod snapshot;
 mod stream;
 pub use stream::InputEnded;
+#[cfg(feature = "ghostty-vt")]
+mod ghostty_screen;
 mod recorder;
 mod scheme;
 mod screen;
@@ -521,8 +523,7 @@ impl Terminals {
             let keep = SNAPSHOT_SCROLLBACK.min(SNAPSHOT_MAX_HISTORY_CELLS / usize::from(cols));
             state.scrollback_rows = keep;
             if let ScreenParser::Active(parser) = &mut state.parser {
-                parser.screen_mut().set_size(rows, cols);
-                parser.screen_mut().set_scrollback_len(keep);
+                parser.resize(rows, cols, keep);
             }
         } else {
             state.snapshot_available = false;
@@ -559,8 +560,8 @@ impl Terminals {
         let parser = state
             .ensure_parser()
             .ok_or_else(|| Error::internal("terminal screen parser stopped"))?;
-        let (rows, cols) = parser.screen().size();
-        let shown = parser.screen().rows(0, cols).collect();
+        let (rows, cols) = parser.size();
+        let shown = parser.rows();
         Ok(output::screen(cols, rows, offset, shown, cap))
     }
 

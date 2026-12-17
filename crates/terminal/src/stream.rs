@@ -127,12 +127,9 @@ pub(super) fn publish(
         let (seen, reported, offset, mut log) = {
             let mut state = screen.locked("terminal screen lock")?;
             let offset = state.after;
-            let parsed = state.ensure_parser().map(|parser| {
-                catch_unwind(AssertUnwindSafe(|| {
-                    parser.process(data);
-                    std::mem::take(parser.callbacks_mut())
-                }))
-            });
+            let parsed = state
+                .ensure_parser()
+                .map(|parser| catch_unwind(AssertUnwindSafe(|| parser.process(data))));
             let reported = state.status.feed(data, (shared.clock)());
             state.after += read as u64;
             let log = log.locked("terminal log lock")?;
