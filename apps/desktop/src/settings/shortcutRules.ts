@@ -5,7 +5,7 @@ import { appSettings, storedSettings } from "./preferences";
 const fallbackQuickAdd = "alt+meta+KeyT";
 
 /** U5239d: the only chords a focused Terminal leaves to the App (U2241); every other `⌃`, `⌥` or `⌘` chord is the Terminal's. */
-const appScope = () => new Set(["meta+KeyN", "meta+shift+KeyN", "meta+KeyS", "meta+KeyT", "meta+KeyK", "meta+shift+KeyP", "meta+Slash", "meta+Comma", "ctrl+meta+KeyJ", "meta+KeyB", "meta+shift+KeyT", fallbackQuickAdd, appSettings().quickAdd]);
+const appScope = () => new Set(["meta+KeyN", "meta+shift+KeyN", "meta+KeyS", "meta+KeyT", "meta+KeyK", "meta+shift+KeyP", "meta+Slash", "meta+Comma", "meta+KeyB", "meta+shift+KeyT", fallbackQuickAdd, appSettings().quickAdd]);
 
 const RESERVED = () => new Map([["meta+KeyQ", copy.quitApp], ["meta+KeyH", copy.hideApp], ["meta+Space", copy.spotlight], ["meta+Tab", copy.switchApps]]);
 

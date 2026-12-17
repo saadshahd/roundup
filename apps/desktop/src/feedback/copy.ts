@@ -11,7 +11,7 @@ export const copy = {
   needsText: "Write what happened first.",
   noCommit: "no commit",
   unknown: "unknown",
-  send: "Send",
+  send: sharedCopy.send,
   sending: sharedCopy.sending,
   close: sharedCopy.close,
   /** @prose */

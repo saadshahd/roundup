@@ -1,0 +1,20 @@
+[package]
+name = "ghostty-vt"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+ghostty-vt-sys = { path = "../ghostty-vt-sys" }
+
+[lints.rust]
+unsafe_code = "allow"
+unused = { level = "deny", priority = -1 }
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+indexing_slicing = "deny"
+print_stderr = "deny"

@@ -5,6 +5,7 @@ import type { BoardItem } from "@contracts/board/BoardItem";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createBoardClient, type BoardClient } from "./client";
 import { copy } from "./copy";
+import { createPolish } from "./polish";
 import { diffElements, type BoardElement, type CanvasOp } from "./excalidraw";
 
 export type BoardSession = {
@@ -15,33 +16,56 @@ export type BoardSession = {
   notice: Accessor<string>;
   say(text: string): void;
   load(onItems?: (items: readonly BoardItem[]) => void): Promise<void>;
-  applyElements(changed: readonly BoardElement[], user: string, nameOf: (id: string) => string, resync: () => void): Promise<void>;
+  applyElements(
+    changed: readonly BoardElement[],
+    user: string,
+    nameOf: (id: string) => string,
+    resync: () => void,
+  ): Promise<void>;
   heartbeat(acting: boolean): void;
+  agentAsked: Accessor<string | null>;
+  answering: Accessor<readonly PresentActor[]>;
+  polished: Accessor<boolean>;
+  prompt(agent: string, text: string): Promise<boolean>;
+  startPolish(
+    agent: string,
+    name: string,
+    rough: readonly BoardItem[],
+    text: string,
+  ): Promise<void>;
+  undoPolish(): Promise<void>;
   present: Accessor<readonly PresentActor[]>;
   refreshPresence(): Promise<void>;
 };
 
 const byProject = new WeakMap<ConnectedProject, Map<string, BoardSession>>();
 
-const applyLocally = (items: readonly BoardItem[], ops: readonly CanvasOp[], user: string): BoardItem[] => {
-  const next = items.map(item => ({ ...item }));
+const applyLocally = (
+  items: readonly BoardItem[],
+  ops: readonly CanvasOp[],
+  user: string,
+): BoardItem[] => {
+  const next = items.map((item) => ({ ...item }));
 
   for (const op of ops) {
     if (op.op === "add") {
-      next.push({ ...op.item, owner: op.item.owner ?? { kind: "user", id: user, parent: null } });
+      next.push({
+        ...op.item,
+        owner: op.item.owner ?? { kind: "user", id: user, parent: null },
+      });
 
       continue;
     }
 
     if (op.op === "delete") {
-      const at = next.findIndex(item => item.id === op.id);
+      const at = next.findIndex((item) => item.id === op.id);
 
       if (at >= 0) next.splice(at, 1);
 
       continue;
     }
 
-    const found = next.find(item => item.id === op.id);
+    const found = next.find((item) => item.id === op.id);
 
     if (!found) continue;
 
@@ -58,13 +82,18 @@ const applyLocally = (items: readonly BoardItem[], ops: readonly CanvasOp[], use
   return next;
 };
 
-const makeSession = (connected: ConnectedProject, home: string): BoardSession => {
+const makeSession = (
+  connected: ConnectedProject,
+  home: string,
+): BoardSession => {
   const client = createBoardClient(connected.app, connected.events);
   const [notice, setNotice] = createSignal("");
   const [present, setPresent] = createSignal<readonly PresentActor[]>([]);
   let items: BoardItem[] = [];
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const [agentAsked, setAgentAsked] = createSignal<string | null>(null);
+  const [answering, setAnswering] = createSignal<readonly PresentActor[]>([]);
 
   const say = (text: string) => {
     setNotice(text);
@@ -83,15 +112,41 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
 
       items = board.items;
       revision = board.revision;
+      polish.settle(items);
       onItems?.(items);
     } catch {
       say(copy.editFailed);
     }
   };
 
+  const refreshPresence = async () => {
+    try {
+      const { actors } = await client.readPresence({ home });
+
+      setPresent(actors);
+      setAnswering(
+        actors.filter(
+          (actor) =>
+            actor.actor.kind === "agent" &&
+            actor.acting === "answering" &&
+            actor.holding.length > 0,
+        ),
+      );
+
+      polish.presence(actors);
+    } catch {
+      setPresent([]);
+      setAnswering([]);
+    }
+  };
+
   const sendEdit = async (ops: CanvasOp[]) => {
     try {
-      const result = await client.edit({ home, expectedRevision: revision, ops });
+      const result = await client.edit({
+        home,
+        expectedRevision: revision,
+        ops,
+      });
 
       revision = result.revision;
     } catch {
@@ -100,7 +155,11 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
 
         revision = fresh.revision;
 
-        const retry = await client.edit({ home, expectedRevision: revision, ops });
+        const retry = await client.edit({
+          home,
+          expectedRevision: revision,
+          ops,
+        });
 
         revision = retry.revision;
       } catch {
@@ -126,33 +185,65 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
 
     if (ops.length === 0) return;
 
-    const lockedCount = ops.filter(op => op.op === "lock").length;
-    const unlockedCount = ops.filter(op => op.op === "unlock").length;
+    const lockedCount = ops.filter((op) => op.op === "lock").length;
+    const unlockedCount = ops.filter((op) => op.op === "unlock").length;
 
     if (lockedCount > 0) say(copy.keptLocked(lockedCount));
     else if (unlockedCount > 0) say(copy.releasedLock);
 
+    polish.clearUndo();
     items = applyLocally(items, ops, user);
     await sendEdit(ops);
   };
 
   const heartbeat = (acting: boolean) => {
-    void client.presence({ home, holding: [], acting: acting ? "drawing" : null }).catch(() => {
-      say(copy.editFailed);
-    });
+    void client
+      .presence({
+        home,
+        holding: polish.hold()?.ids ?? [],
+        acting: polish.hold()?.acting ?? (acting ? "drawing" : null),
+      })
+      .catch(() => {
+        say(copy.editFailed);
+      });
   };
 
-  const refreshPresence = async () => {
+  const prompt = async (agent: string, text: string) => {
     try {
-      setPresent((await client.readPresence({ home })).actors);
+      await connected.app.rpc("agent.prompt", { id: agent, text });
+      setAgentAsked(agent);
+
+      return true;
     } catch {
-      setPresent([]);
+      say(copy.editFailed);
+
+      return false;
     }
   };
+
+  const polish = createPolish({
+    client,
+    home,
+    say,
+    items: () => items,
+    prompt,
+    heartbeat: () => heartbeat(false),
+    send: async (ops) => {
+      items = applyLocally(items, ops, "you");
+      await sendEdit(ops);
+    },
+    reload: () => load(),
+  });
 
   return {
     home,
     client,
+    agentAsked,
+    answering,
+    polished: polish.polished,
+    prompt,
+    startPolish: polish.start,
+    undoPolish: polish.undo,
     items: () => items,
     revision: () => revision,
     notice,
@@ -165,7 +256,10 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
   };
 };
 
-export const boardSession = (connected: ConnectedProject, home: string): BoardSession => {
+export const boardSession = (
+  connected: ConnectedProject,
+  home: string,
+): BoardSession => {
   let map = byProject.get(connected);
 
   if (!map) {
