@@ -132,6 +132,18 @@ fn e2e_gt13_kitty_image_placement_renders() -> Result<(), Box<dyn std::error::Er
     let placement = &frame.placements[0];
     assert_eq!(placement.image_id, 7);
     assert_eq!((placement.cols, placement.rows), (4, 2));
+    let apc = bytes
+        .windows(3)
+        .position(|w| w == b"\x1b_G")
+        .ok_or("fixture has a Kitty graphics sequence")?;
+    let mut before = GhosttyBackend::new(Size { cols: 80, rows: 24 }, dark_theme())?;
+    before.write(&bytes[..apc]);
+    let cursor = before.frame()?.cursor;
+    assert_eq!(
+        (placement.col, placement.row),
+        (cursor.col, cursor.row),
+        "placement sits at the cursor cell where the sequence arrived"
+    );
     let (col, row) = (usize::from(placement.col), usize::from(placement.row));
 
     let Some(mut session) = session(80, 24)? else {
