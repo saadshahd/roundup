@@ -375,6 +375,11 @@
     "data": "A TempDir socket served by an in-test listener; no Daemon launch and no fallback data resolver.",
     "kind": "reference"
   },
+  "crates/rup/tests/i20.rs": {
+    "cleanup": "Serves the Daemon in process on a TempDir socket; the rup binary it starts is killed on drop.",
+    "data": "Daemon::open receives an explicit .roundup path inside the test's TempDir; HOME is the same TempDir.",
+    "kind": "reference"
+  },
   "crates/rup/tests/e2e.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
