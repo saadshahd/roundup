@@ -196,7 +196,7 @@ describe("u3789a connected browser rows", () => {
 
         await browser("press", "Enter");
         await until(`document.querySelector('${surface}[data-open=true]')`);
-        await browser("click", kind === "pad" ? ".pad-back" : ".drawer .close");
+        await browser("click", kind === "pad" ? ".pad-spine" : ".drawer .close");
         await until(`!document.querySelector('${surface}[data-open=true]')`);
         await browser("focus", row);
 
@@ -211,7 +211,7 @@ describe("u3789a connected browser rows", () => {
         await browser("focus", renamedRow);
         await browser("press", "Enter");
         await until(`document.querySelector('${surface}[data-open=true]')`);
-        await browser("click", kind === "pad" ? ".pad-back" : ".drawer .close");
+        await browser("click", kind === "pad" ? ".pad-spine" : ".drawer .close");
         await until(`!document.querySelector('${surface}[data-open=true]')`);
         await browser("reload");
         await until("document.querySelector('.shelf-tabs')");

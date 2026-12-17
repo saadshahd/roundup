@@ -95,7 +95,7 @@ describe("u7158 keys land where you think you're typing", () => {
       fireEvent.dblClick(await listRow("[data-pad]"));
       await waitFor(() => expect(document.querySelector('.pad-centre[data-open="true"]')).not.toBeNull());
       await waitFor(() => expect(document.activeElement?.closest(".pad-centre")).not.toBeNull());
-      document.querySelector<HTMLElement>(".pad-back")?.focus();
+      document.querySelector<HTMLElement>(".pad-spine")?.focus();
       await userEvent.keyboard("{Escape}");
     }],
     ["closing Settings", async () => {

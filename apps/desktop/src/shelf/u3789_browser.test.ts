@@ -242,7 +242,7 @@ it.skipIf(!captureDir("U4908") && !ageCaptures().length).each([true, false].flat
         if (kind === "pads") await browser("eval", "import('/src/pads/PadRichEditor.tsx').then(() => true)");
 
         await shot("U4908", stage, `${prefix}-opened`);
-        await browser("click", kind === "pads" ? ".pad-back" : ".drawer[data-open=true] .close");
+        await browser("click", kind === "pads" ? ".pad-spine" : ".drawer[data-open=true] .close");
         await wait(`!document.querySelector('${layer}[data-open=true]')`);
         await browser("click", ".shelf-add");
         await wait("document.querySelector('.entry-field')");
