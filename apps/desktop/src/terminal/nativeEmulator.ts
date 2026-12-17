@@ -1,5 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
-import type { UnlistenFn } from "@tauri-apps/api/event";
+import { invokeTauri as invoke, type UnlistenFn } from "../app/tauri";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { createEffect, createRoot, getOwner, onCleanup, runWithOwner, untrack, type Owner } from "solid-js";
 import { logFailureAs } from "../app/log";

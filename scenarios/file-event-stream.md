@@ -1,6 +1,6 @@
 # File-event stream
 
-Module: `crates/agents` and `crates/rupd`, one new stream module owning the Daemon's file watching. Ids: FE8927a–FE8927f. Work order: [#8927](https://github.com/saadshahd/roundup/issues/8927). Terms: Daemon, Agent, Project, Worktree, Adopted Worktree (`GLOSSARY.md`). Principles: P10 (idle cost).
+Module: `crates/agents` and `crates/rupd`, one new stream module owning the Daemon's file watching. Ids: FE8927a–FE8927f, FE8927h. Work order: [#8927](https://github.com/saadshahd/roundup/issues/8927). Terms: Daemon, Agent, Project, Worktree, Adopted Worktree (`GLOSSARY.md`). Principles: P10 (idle cost).
 
 These clauses move file watching from one `notify` watcher per owner to one stream per Daemon. Owner behaviour is unchanged: git, overview and transcript state keep their own readers and move onto the stream in #8928 and #8929. No public RPC or contract changes. The test names below are implementation acceptance, not claims that tests exist.
 
@@ -20,6 +20,8 @@ These clauses move file watching from one `notify` watcher per owner to one stre
 **FE8927e A rescan flag re-reads one folder.** Given the stream reports "rescan this folder" for a folder, when it routes that event, then only the owner of that folder's prefix receives a rescan for that folder; every other owner receives nothing and no other folder is read. Test: `fe8927e_rescan_reaches_only_the_folders_owner`.
 
 **FE8927f No watcher exists outside the stream.** Given the source tree, when the lint test scans `crates/`, then no file outside the stream module creates a `notify::` watcher, and the six sites of Check 1 no longer do; a failure names the path. With 10 idle Agents over 30 minutes, the Daemon and the children it starts stay under 0.1% of one core, the herdr-core holder and launcher are measured and recorded beside it with no bar of their own, and all of them together stay under 1% of one core, measured as process CPU-time deltas over elapsed time, never `ps` %CPU or `rup busy` alone (decided by the owner on 2026-12-09, #9260; policy: measured on the user's Mac and recorded on #8927, since no Linux observer sees FSEvents). Test: `fe8927f_no_notify_watcher_outside_the_stream_module`, a source scan.
+
+**FE8927h Registering and dropping a handle return at once and the owner is told when its watch is armed.** Given an owner registers a prefix while the OS is slow to arm the watch, when `register` is called, then it returns without waiting for the OS, and once the watch is armed the owner receives one rescan of its prefix, since the path may have changed before the watch existed. Dropping a handle waits for the OS no more than registering does, and an owner whose handle was dropped receives no rescan. Test: `fe8927h_an_owner_is_told_to_rescan_once_its_watch_is_armed`, on a fake backend whose watch blocks until released (policy: the request-path hang of SW10496a, where a spawn's digest waited on a watch of up to 10 s).
 
 ## Not
 

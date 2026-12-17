@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 
 /// How many routed events pass between writes of the last event id.
@@ -67,11 +68,20 @@ enum Op {
     Unwatch(PathBuf),
 }
 
+enum Job {
+    Arm {
+        prefix: PathBuf,
+        serial: u64,
+        deliver: Deliver,
+    },
+    Apply(Vec<(Deliver, PathBuf)>),
+}
+
 struct Inner {
     backend: Box<dyn Backend>,
+    arming: Sender<Job>,
     table: Mutex<Table>,
-    /// Serialises backend calls. The OS watcher answers a watch or unwatch from its event thread,
-    /// which is also the thread that routes events, so no backend call may run under `table`.
+    /// Serialises backend calls, which never run under `table`.
     applying: Mutex<()>,
     store: Option<PathBuf>,
     serial: AtomicU64,
@@ -80,6 +90,18 @@ struct Inner {
 }
 
 pub struct Stream(Arc<Inner>);
+
+/// `deliver` without the arm's rescan, for an owner that has read its state since registering.
+pub fn after_arming(
+    deliver: impl Fn(&Change) + Send + Sync + 'static,
+) -> impl Fn(&Change) + Send + Sync + 'static {
+    let armed = std::sync::atomic::AtomicBool::new(false);
+    move |change| {
+        if armed.swap(true, Ordering::Relaxed) {
+            deliver(change);
+        }
+    }
+}
 
 /// Keeps a prefix registered; dropping it removes the prefix and its watch.
 pub struct Handle {
@@ -95,8 +117,10 @@ impl Stream {
             .as_ref()
             .and_then(|file| std::fs::read_to_string(file).ok())
             .and_then(|text| text.trim().parse::<u64>().ok());
+        let (arming, jobs) = std::sync::mpsc::channel();
         let inner = Arc::new(Inner {
             backend,
+            arming,
             table: Mutex::default(),
             applying: Mutex::new(()),
             store,
@@ -105,6 +129,8 @@ impl Stream {
             routed: AtomicU64::new(0),
         });
         let weak = Arc::downgrade(&inner);
+        let applier = weak.clone();
+        std::thread::spawn(move || apply_jobs(&applier, &jobs));
         let sink: Sink = Arc::new(move |raw| {
             if let Some(inner) = Weak::upgrade(&weak) {
                 inner.route(raw);
@@ -122,7 +148,7 @@ impl Stream {
     }
 
     /// Routes changes at or below `prefix` (as `scope` says) to `deliver`. Registrations of the
-    /// very same prefix share its changes.
+    /// very same prefix share its changes; it returns at once and rescans the owner once armed.
     pub fn register(
         &self,
         prefix: &Path,
@@ -132,9 +158,10 @@ impl Stream {
         let prefix = real(prefix);
         let serial = self.0.serial.fetch_add(1, Ordering::Relaxed);
         let mut table = self.0.table.lock().unwrap_or_else(|e| e.into_inner());
+        let deliver: Deliver = Arc::new(deliver);
         let owner = Owner {
             scope,
-            deliver: Arc::new(deliver),
+            deliver: Arc::clone(&deliver),
         };
         table
             .owners
@@ -143,12 +170,53 @@ impl Stream {
             .push((serial, owner));
         self.0.rewatch(&mut table);
         drop(table);
-        self.0.apply();
-        self.0.settle();
+        let _ = self.0.arming.send(Job::Arm {
+            prefix: prefix.clone(),
+            serial,
+            deliver,
+        });
         Handle {
             inner: Arc::clone(&self.0),
             prefix,
             serial,
+        }
+    }
+}
+
+fn apply_jobs(stream: &Weak<Inner>, jobs: &Receiver<Job>) {
+    for job in jobs {
+        let Some(inner) = stream.upgrade() else {
+            return;
+        };
+        inner.apply();
+        inner.settle();
+        let (prefix, serial, deliver) = match job {
+            Job::Arm {
+                prefix,
+                serial,
+                deliver,
+            } => (prefix, serial, deliver),
+            Job::Apply(rescans) => {
+                drop(inner);
+                for (deliver, path) in rescans {
+                    deliver(&Change { path, rescan: true });
+                }
+                continue;
+            }
+        };
+        let live = {
+            let table = inner.table.lock().unwrap_or_else(|e| e.into_inner());
+            table
+                .owners
+                .get(&prefix)
+                .is_some_and(|owners| owners.iter().any(|(live, _)| *live == serial))
+        };
+        drop(inner);
+        if live {
+            deliver(&Change {
+                path: prefix,
+                rescan: true,
+            });
         }
     }
 }
@@ -164,7 +232,7 @@ impl Drop for Handle {
         }
         self.inner.rewatch(&mut table);
         drop(table);
-        self.inner.apply();
+        let _ = self.inner.arming.send(Job::Apply(Vec::new()));
     }
 }
 
@@ -222,19 +290,8 @@ impl Inner {
         table.active = wanted;
     }
 
-    /// Runs the planned backend calls in plan order, never under `table`; a slow watch (R5220) leaves an async worker's tasks to another thread.
+    /// Runs the planned backend calls in plan order, never under `table`.
     fn apply(&self) {
-        let on_worker = tokio::runtime::Handle::try_current().is_ok_and(|handle| {
-            handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread
-        });
-        if on_worker {
-            tokio::task::block_in_place(|| self.apply_planned());
-        } else {
-            self.apply_planned();
-        }
-    }
-
-    fn apply_planned(&self) {
         let _turn = self.applying.lock().unwrap_or_else(|e| e.into_inner());
         loop {
             let ops =
@@ -341,11 +398,7 @@ impl Inner {
                 .collect();
             (owner_of(&table, &raw.path), rescans)
         };
-        self.apply();
-        for (deliver, path) in rescans {
-            deliver(&Change { path, rescan: true });
-        }
-        self.settle();
+        let _ = self.arming.send(Job::Apply(rescans));
         if target.is_empty() {
             return;
         }
@@ -585,15 +638,47 @@ mod tests {
         (fake, stream)
     }
 
-    type Seen = Arc<Mutex<Vec<(PathBuf, bool)>>>;
+    #[derive(Default)]
+    struct Told {
+        changes: Mutex<Vec<(PathBuf, bool)>>,
+        more: std::sync::Condvar,
+    }
+
+    impl Told {
+        fn lock(&self) -> std::sync::MutexGuard<'_, Vec<(PathBuf, bool)>> {
+            self.changes.lock().unwrap()
+        }
+    }
+
+    type Seen = Arc<Told>;
+
+    fn wait_for(seen: &Seen, count: usize) {
+        let (live, timeout) = seen
+            .more
+            .wait_timeout_while(seen.lock(), std::time::Duration::from_secs(5), |live| {
+                live.len() < count
+            })
+            .unwrap();
+        assert!(
+            !timeout.timed_out(),
+            "owner told {} of {count} changes",
+            live.len()
+        );
+    }
 
     fn owner(stream: &Stream, prefix: &Path, scope: Scope) -> (Handle, Seen) {
+        let (handle, seen) = register_unarmed(stream, prefix, scope);
+        wait_for(&seen, 1);
+        seen.lock().clear();
+        (handle, seen)
+    }
+
+    fn register_unarmed(stream: &Stream, prefix: &Path, scope: Scope) -> (Handle, Seen) {
         let seen = Seen::default();
         let sink = Arc::clone(&seen);
         let handle = stream.register(prefix, scope, move |change| {
-            sink.lock()
-                .unwrap()
-                .push((change.path.clone(), change.rescan));
+            sink.lock().push((change.path.clone(), change.rescan));
+            sink.more.notify_all();
         });
         (handle, seen)
     }
@@ -612,20 +697,26 @@ mod tests {
             .build()
             .unwrap();
         let started = std::time::Instant::now();
-        runtime.block_on(async move {
+        let (armed, told) = std::sync::mpsc::channel();
+        let handle = runtime.block_on(async move {
             let watching = tokio::spawn(async move {
-                let _handle = stream.register(&root, Scope::Tree, |_| {});
+                stream.register(&root, Scope::Tree, move |_| {
+                    let _ = armed.send(());
+                })
             });
             tokio::task::yield_now().await;
             let other = tokio::spawn(async move { release.send(()).unwrap() });
             other.await.unwrap();
-            watching.await.unwrap();
+            watching.await.unwrap()
         });
         assert!(
             started.elapsed() < std::time::Duration::from_secs(4),
             "another task waited {:?} on the watch",
             started.elapsed()
         );
+        told.recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        drop(handle);
     }
 
     #[test]
@@ -657,7 +748,7 @@ mod tests {
             fake.send(&root.join(format!("wt{n}/src/lib.rs")), false, None);
         }
         for (n, (_, seen)) in owners.iter().enumerate() {
-            let seen = seen.lock().unwrap();
+            let seen = seen.lock();
             assert_eq!(seen.len(), 1);
             assert!(seen[0].0.starts_with(root.join(format!("wt{n}"))));
         }
@@ -677,12 +768,12 @@ mod tests {
             false,
             None,
         );
-        assert_eq!(inner.lock().unwrap().len(), 1);
-        assert_eq!(outer.lock().unwrap().len(), 1);
+        assert_eq!(inner.lock().len(), 1);
+        assert_eq!(outer.lock().len(), 1);
         drop(inner_handle);
         fake.send(&root.join("wt/a"), false, None);
-        assert_eq!(inner.lock().unwrap().len(), 1);
-        assert_eq!(outer.lock().unwrap().len(), 2);
+        assert_eq!(inner.lock().len(), 1);
+        assert_eq!(outer.lock().len(), 2);
         assert_eq!(fake.started.load(Ordering::SeqCst), 1);
     }
 
@@ -724,10 +815,10 @@ mod tests {
         }
         fake.send(&root.join("web/node_modules/x/index.js"), false, None);
         fake.send(&root.join(".git/objects/ab/cdef"), false, None);
-        assert!(seen.lock().unwrap().is_empty());
+        assert!(seen.lock().is_empty());
         fake.send(&root.join(".git/HEAD"), false, None);
         fake.send(&root.join(".git/refs/heads/main"), false, None);
-        assert_eq!(seen.lock().unwrap().len(), 2);
+        assert_eq!(seen.lock().len(), 2);
     }
 
     #[test]
@@ -740,12 +831,13 @@ mod tests {
         fake.send(&root.join("a"), false, Some(41));
         fake.send(&root.join("b"), false, Some(42));
         drop(handle);
+        first.0.persist();
         drop(first);
         let (fake, second) = stream(true, Some(store));
         assert_eq!(*fake.since.lock().unwrap(), Some(Some(42)));
         let (_handle, seen) = owner(&second, &root, Scope::Tree);
         fake.send(&root.join("c"), false, Some(43));
-        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(seen.lock().len(), 1);
         assert_eq!(fake.crawls.load(Ordering::SeqCst), 0);
     }
 
@@ -758,7 +850,7 @@ mod tests {
         assert_eq!(*fake.since.lock().unwrap(), Some(Some(7)));
         let (_handle, seen) = owner(&stream, dir.path(), Scope::Tree);
         fake.send(&dir.path().canonicalize().unwrap().join("a"), false, None);
-        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(seen.lock().len(), 1);
         assert_eq!(fake.crawls.load(Ordering::SeqCst), 0);
     }
 
@@ -769,8 +861,9 @@ mod tests {
         let queue = root.join("a/b");
         let (fake, stream) = stream(false, None);
         *fake.makes.lock().unwrap() = Some(queue.clone());
-        let (_owner, seen) = owner(&stream, &queue, Scope::Folder);
-        assert_eq!(*seen.lock().unwrap(), [(queue.clone(), true)]);
+        let (_owner, seen) = register_unarmed(&stream, &queue, Scope::Folder);
+        wait_for(&seen, 2);
+        assert_eq!(*seen.lock(), [(queue.clone(), true), (queue.clone(), true)]);
         assert_eq!(fake.watched.lock().unwrap().last(), Some(&queue));
     }
 
@@ -782,8 +875,23 @@ mod tests {
         let (_a, a) = owner(&stream, &root.join("a"), Scope::Tree);
         let (_b, b) = owner(&stream, &root.join("b"), Scope::Tree);
         fake.send(&root.join("a/sub"), true, None);
-        assert_eq!(*a.lock().unwrap(), [(root.join("a/sub"), true)]);
-        assert!(b.lock().unwrap().is_empty());
+        assert_eq!(*a.lock(), [(root.join("a/sub"), true)]);
+        assert!(b.lock().is_empty());
+    }
+
+    #[test]
+    fn fe8927h_an_owner_is_told_to_rescan_once_its_watch_is_armed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let (fake, stream) = stream(false, None);
+        let (release, slow) = std::sync::mpsc::channel();
+        *fake.slow.lock().unwrap() = Some(slow);
+        let (_handle, seen) = register_unarmed(&stream, &root, Scope::Tree);
+        assert!(seen.lock().is_empty());
+        release.send(()).unwrap();
+        wait_for(&seen, 1);
+        assert_eq!(*seen.lock(), [(root.clone(), true)]);
+        assert_eq!(fake.watched.lock().unwrap().as_slice(), [root]);
     }
 
     #[test]
