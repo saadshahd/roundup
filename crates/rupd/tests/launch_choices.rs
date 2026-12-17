@@ -422,6 +422,9 @@ fn priced(value: &Value, path: &str, found: &mut Vec<String>) {
 #[tokio::test]
 async fn ar4_no_rpc_result_carries_a_price_or_token_count() {
     let run = Run::start().await;
+    let stub = run.dir.path().join("opencode");
+    std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
+    std::fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
     let door = run
         .user
         .request("rail.createWorkstream", json!({"name":"work"}))
