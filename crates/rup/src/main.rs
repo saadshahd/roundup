@@ -40,7 +40,16 @@ async fn main() -> ExitCode {
         }
         rest.next();
     }
-    let command: Vec<&str> = rest.collect();
+    let mut command: Vec<&str> = rest.collect();
+    if let [first, .., "--json"] = command[..]
+        && matches!(
+            first,
+            "ping" | "busy" | "mcp" | "signal" | "context" | "agy-approve"
+        )
+    {
+        options.json = true;
+        command.pop();
+    }
     if options.json
         && matches!(
             command.first(),
