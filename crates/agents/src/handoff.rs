@@ -201,6 +201,46 @@ impl Agents {
         note: &str,
         briefing: bool,
     ) -> Result<RailNode, RpcError> {
+        self.pickup(ctx, id, pad, note, briefing, false).await
+    }
+
+    pub async fn start_reroute(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        pad: &str,
+        note: &str,
+    ) -> Result<RailNode, RpcError> {
+        self.pickup(ctx, id, pad, note, false, true).await
+    }
+
+    pub fn note_quota_exhausted(
+        &self,
+        id: &str,
+        until: i64,
+    ) -> Result<Option<(String, String)>, RpcError> {
+        let node = self.shared.node(id)?;
+        let (Some(engine), Some(model), Some(_)) =
+            (node.engine(), node.model(), node.route_reason())
+        else {
+            return Ok(None);
+        };
+        let class = auto_route::WorkClass::Fix.name();
+        let mut rail = self.shared.rail();
+        rail.mark_exhausted(&engine, &model, until)?;
+        rail.record_outcome(&engine, &model, class, false)?;
+        Ok(Some((engine, model)))
+    }
+
+    async fn pickup(
+        &self,
+        ctx: &Ctx,
+        id: &str,
+        pad: &str,
+        note: &str,
+        briefing: bool,
+        reroute: bool,
+    ) -> Result<RailNode, RpcError> {
         let node = self.pickable(id)?;
         let order = node.work();
         let role = self.shared.rail().role(crate::rail::agent_id(id)?)?;
@@ -239,8 +279,9 @@ impl Agents {
             "parent": node.parent,
             "order": order,
             "prompt": order.is_none().then_some(&details),
-            "model": node.model(),
-            "effort": node.effort(),
+            "engine": reroute.then_some(models::AUTO),
+            "model": node.model().filter(|_| !reroute),
+            "effort": node.effort().filter(|_| !reroute),
         }))
         .map_err(RpcError::internal)?;
         let fresh = self.spawn_in(ctx, params, Some(&takes)).await?;
