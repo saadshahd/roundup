@@ -33,7 +33,7 @@ export const EarlierVersions = (props: { updates: Updates }) => {
           <Show when={props.updates.picked() === row.version}><StateMark text={progressLine(props.updates.progress())} busy /></Show>
         </div>
       )}</For>
-      <Show when={(list()?.length ?? 0) > shown()}><BusyButton class="settings-earlier-more" kind="quiet" busyLabel={copy.looking} onClick={() => setShown(count => count + MORE)}>{copy.showMore}</BusyButton></Show>
+      <Show when={(list()?.length ?? 0) > shown()}><button type="button" data-button="quiet" class="settings-earlier-more" onClick={() => setShown(count => count + MORE)}>{copy.showMore}</button></Show>
       <Dialog.Root open={asked() !== null} onOpenChange={details => { if (!details.open) setAsked(null); }}>
         <Dialog.Content class="app-dialog-form">
           <Dialog.Title>{copy.goBackTitle(asked() ?? "")}</Dialog.Title>
