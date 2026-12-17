@@ -398,8 +398,6 @@ impl Rail {
         Ok(rows)
     }
 
-    /// TS16: every first delivery whose prompt has no receipt yet: `prepared`, or `uncertain` with no
-    /// cause once its prompt is typed and waits to be taken, as Rail id.
     pub(super) fn owing_first_instructions(&self) -> Result<Vec<String>, StoreError> {
         let mut query = self.db.prepare(
             "SELECT DISTINCT r.agent FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
