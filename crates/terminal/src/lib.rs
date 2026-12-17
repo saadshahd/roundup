@@ -1,4 +1,5 @@
 mod contract_handlers;
+mod core_tmpdir;
 mod error;
 use error::Locked;
 pub use error::{Error, FileError};
