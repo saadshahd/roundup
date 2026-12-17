@@ -72,6 +72,8 @@ fn terminal_write_fields(mut fields: Vec<Field>) -> Vec<Field> {
         required: false,
         positional,
         doc: doc.into(),
+        sample: None,
+        object: false,
     };
     fields.splice(
         at..at,
@@ -114,6 +116,8 @@ fn specs(door: bool) -> Vec<Spec> {
                     required: false,
                     positional: false,
                     doc: "Keep streaming Events as they are saved, after the saved ones.".into(),
+                    sample: None,
+                    object: false,
                 });
             }
             if offer.method == "terminal.write" {
@@ -126,6 +130,8 @@ fn specs(door: bool) -> Vec<Spec> {
                     required: false,
                     positional: false,
                     doc: "Print only the names.".into(),
+                    sample: None,
+                    object: false,
                 });
             }
             if offer.method == "agent.wake" {
@@ -192,9 +198,12 @@ fn arg_for(field: &Field) -> Arg {
     let flag = field.flag();
     let help = match (&field.kind, field.positional) {
         (Kind::Text(_) | Kind::Array(_), true) => field.doc.clone(),
-        _ => format!("{} ({})", field.doc, type_name(&field.kind))
-            .trim()
-            .to_owned(),
+        _ => match &field.sample {
+            Some(sample) => format!("{} (JSON, e.g. {sample})", field.doc),
+            None => format!("{} ({})", field.doc, type_name(&field.kind)),
+        }
+        .trim()
+        .to_owned(),
     };
     let arg = Arg::new(field.name.clone())
         .value_name(flag.clone())
@@ -715,6 +724,16 @@ async fn call(spec: &Spec, leaf: &ArgMatches, matches: &ArgMatches) -> ExitCode 
         Ok(arguments) => arguments,
         Err(Usage(why)) => return bad_usage(&why),
     };
+    if let Some(why) = help::wrong_shape(spec, &arguments) {
+        return fail(
+            spec,
+            &Failure::Rpc(RpcError {
+                code: rpc::code::INVALID_PARAMS,
+                message: format!("invalid params: {why}"),
+                data: None,
+            }),
+        );
+    }
     let agent = leaf
         .get_one::<String>("agent")
         .cloned()
