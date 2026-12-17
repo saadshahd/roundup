@@ -30,6 +30,8 @@ impl Run {
                         .join("../rup/tests/e2e/fake_claude.py"),
                 )
                 .env("ROUNDUP_OPENCODE_BIN", dir.path().join("opencode"))
+                .env("ROUNDUP_CODEX_BIN", dir.path().join("codex"))
+                .env("ROUNDUP_AGY_BIN", dir.path().join("agy"))
                 .env("ROUNDUP_SIDECAR_DIR", dir.path().join("unused-sidecar"))
                 .env("CLAUDE_CONFIG_DIR", dir.path().join("config"))
                 .env("FAKE_CLAUDE_LAUNCH_LOG", dir.path().join("launches"));
@@ -409,10 +411,12 @@ struct Auto {
 impl Auto {
     async fn start() -> Self {
         let run = Run::start().await;
-        let stub = run.dir.path().join("opencode");
-        std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
-        std::fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755))
-            .unwrap();
+        for name in ["opencode", "codex", "agy"] {
+            let stub = run.dir.path().join(name);
+            std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
+            std::fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
         let ws = run
             .user
             .request("rail.createWorkstream", json!({"name":"work"}))
