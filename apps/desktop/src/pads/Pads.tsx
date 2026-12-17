@@ -39,7 +39,7 @@ import { shownPads } from "./shownPads";
 import { shelfScope } from "../shelf/scope";
 import { ScopeAction } from "../shelf/ScopeAction";
 import { createDraftField } from "../state/draftField";
-import { padTitle } from "./padTitle";
+import { padTitle } from "./padCutTitle";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { usePadList } from "./padList";
 import { PadClearedLines } from "./PadClearedLines";

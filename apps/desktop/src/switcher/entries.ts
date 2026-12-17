@@ -1,4 +1,4 @@
-import { padTitle } from "../pads/padTitle";
+import { padTitle } from "../pads/padCutTitle";
 import { isDoor } from "../state/doorNode";
 import { single } from "fuzzysort";
 import type { RailNode } from "@contracts/agent/RailNode";
