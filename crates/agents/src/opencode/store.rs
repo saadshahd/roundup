@@ -13,8 +13,6 @@ fn db_path(var: &impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     Some(data.join(DB))
 }
 
-/// OA13: the newest session OpenCode's own store holds for `cwd`, read-only; `None` when the
-/// store is missing, unreadable or holds none.
 pub(crate) fn session_of(var: &impl Fn(&str) -> Option<OsString>, cwd: &Path) -> Option<String> {
     let db = Connection::open_with_flags(
         db_path(var)?,
