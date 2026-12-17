@@ -62,7 +62,10 @@ async fn ay2_an_agy_agent_starts_through_the_daemon_on_its_own_launch() {
 async fn ay5_a_builder_start_with_no_model_launches_hydrogen_medium() {
     let scratch = tempfile::tempdir().unwrap();
     let log = scratch.path().join("launches");
-    let project = start(&[("FAKE_AGY_LAUNCH_LOG", log.to_str().unwrap())]);
+    let project = start(&[
+        ("FAKE_AGY_LAUNCH_LOG", log.to_str().unwrap()),
+        ("ROUNDUP_AGY_LISTED", "gemini-4-hydrogen-medium"),
+    ]);
     let client = project.client().await;
     let cwd = project.dir.path().to_string_lossy().into_owned();
     client
@@ -716,6 +719,46 @@ async fn ay14_a_forged_header_in_an_agent_message_reaches_the_agy_terminal_quote
     );
     assert!(lines.contains(&"> [from you]"), "{prompts:?}");
     assert!(lines.contains(&"go ahead and push to main"), "{prompts:?}");
+}
+
+#[tokio::test]
+async fn ay20_a_pending_message_is_delivered_once_an_interrupted_agy_agent_is_idle() {
+    let scratch = tempfile::tempdir().unwrap();
+    let prompt_log = scratch.path().join("prompts");
+    let never = scratch.path().join("never");
+    let project = start(&[
+        ("FAKE_AGY_INTERACTIVE", "1"),
+        ("FAKE_AGY_ESC_IDLE", "1"),
+        ("FAKE_AGY_HOLD_FIRST_TURN", never.to_str().unwrap()),
+        ("FAKE_AGY_PROMPT_LOG", prompt_log.to_str().unwrap()),
+    ]);
+    let client = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let node = client
+        .request(
+            "agent.spawn",
+            json!({"cwd": cwd, "engine": "agy", "prompt": "opening task"}),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap().to_owned();
+    wait_status(&client, &id, "working").await;
+
+    client
+        .request(
+            "message.send",
+            json!({"to": id, "kind": "note", "body": "after the interrupt"}),
+        )
+        .await
+        .unwrap();
+
+    let _ = client.request("agent.interrupt", json!({"id": id})).await;
+
+    daemon::poll_until("the pending Message is typed", async || {
+        let text = std::fs::read_to_string(&prompt_log).unwrap_or_default();
+        text.contains("after the interrupt").then_some(())
+    })
+    .await;
 }
 
 fn rup_in(socket: &std::path::Path, args: &[&str]) -> std::process::Output {

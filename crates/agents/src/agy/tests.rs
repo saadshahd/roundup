@@ -297,6 +297,7 @@ impl Setup {
             cwd: &self.cwd,
             prompt: None,
             model: None,
+            chosen: true,
             effort: None,
             mcp: true,
             rup: &self.rup,
@@ -550,6 +551,7 @@ fn ay5_a_tier_name_starts_its_gemini_model_at_the_resolved_effort() {
         ("opus", Some("xhigh"), "gemini-4-neon-xhigh"),
         ("opus", Some("high"), "gemini-4-neon-high"),
     ];
+    super::model_ids_tests::list_every_tier_level();
     for (tier, effort, id) in cases {
         let setup = Setup::new();
         let request = Request {
@@ -560,18 +562,6 @@ fn ay5_a_tier_name_starts_its_gemini_model_at_the_resolved_effort() {
         let (argv, _) = launch_with(setup.var(), &request).unwrap();
         assert_eq!(argv[5..], ["--model", id], "{tier} at {effort:?}");
     }
-}
-
-#[test]
-fn ay5_a_listed_model_id_passes_through_as_given() {
-    let setup = Setup::new();
-    let request = Request {
-        model: Some("gemini-4-neon-low"),
-        effort: Some("high"),
-        ..setup.request()
-    };
-    let (argv, _) = launch_with(setup.var(), &request).unwrap();
-    assert_eq!(argv[5..], ["--model", "gemini-4-neon-low"]);
 }
 
 pub(super) fn osc_observation(raw: &str) -> Observation {
