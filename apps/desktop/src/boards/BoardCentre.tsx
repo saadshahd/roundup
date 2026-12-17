@@ -118,7 +118,7 @@ const BoardBody = (props: { home: string }) => {
           <For each={here()}>
             {agent => (
               <li class="board-actor" data-actor={agent.id}>
-                <Show when={colours().get(agent.id)}>{colour => <span class="board-dot" aria-hidden="true" style={{ background: colour() }} />}</Show>
+                <Show when={colours().get(agent.id)}>{colour => <span class="board-dot" aria-hidden="true" style={{ "--accent": colour() }} />}</Show>
                 <Tip kind="changing" text={agent.name}>{trigger => <span {...trigger()} class="board-actor-name" tabindex="0">{agent.name}</span>}</Tip>
               </li>
             )}
