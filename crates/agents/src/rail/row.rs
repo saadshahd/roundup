@@ -46,7 +46,7 @@ fn word(value: &impl serde::Serialize) -> Result<String, StoreError> {
 /// Mode's `mode_prompt`: Project migrations only add (MG1), so the column keeps its first name.
 pub(super) const COLUMNS: &str = "SELECT id, kind, name, parent, ord, attempt, terminal_id,
                 worktree_path, worktree_branch, worktree_base, work, model, effort, engine,
-                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, card_asks, route_reason, snoozed_until FROM nodes";
+                conversation_id, conversation_cwd, auto, finished, opening_prompt, alert_level, start_attribution, visibility, machine, worktree_adopted, ci, card_asks, route_reason, snoozed_until, later FROM nodes";
 
 /// One stored node, before live Agent facts are applied.
 pub(super) struct NodeRow {
@@ -74,6 +74,7 @@ pub(super) struct NodeRow {
     card_asks: Option<Vec<contracts::agent::CardAsk>>,
     route_reason: Option<String>,
     snoozed_until: Option<i64>,
+    later: bool,
 }
 
 impl NodeRow {
@@ -135,6 +136,7 @@ impl NodeRow {
                 .and_then(|json| serde_json::from_str(json).ok()),
             route_reason: row.get(26)?,
             snoozed_until: row.get(27)?,
+            later: row.get(28)?,
         })
     }
 
@@ -146,6 +148,7 @@ impl NodeRow {
             order: self.order,
             visibility: self.visibility,
             alert_level: self.alert_level,
+            later: self.later,
         };
         let attempt = Ordinal::new(self.attempt).or_else(|| self.ci.is_some().then(Ordinal::first));
         let door = |work| DoorFacts {
