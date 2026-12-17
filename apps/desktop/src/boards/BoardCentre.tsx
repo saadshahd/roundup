@@ -1,22 +1,18 @@
-import { BusyButton } from "../ui/BusyButton";
-import type { RailNode } from "@contracts/agent/RailNode";
-import type { BoardElement } from "./excalidraw";
 import { actorColours } from "./excalidraw";
 import { bindSurface } from "../state/surfaceStack";
-import { Tip } from "../ui/Tip";
 import {
   createEffect,
   createMemo,
   createSignal,
-  For,
   onCleanup,
   Show,
 } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
-import { AgentAsk } from "./AgentAsk";
-import { askPrompt, drawPrompt, polishPrompt } from "./prompts";
+import { BoardHead } from "./BoardHead";
+import { highlightMarks, presenceOf } from "./marks";
+import { boardActions } from "./actions";
 import { copy } from "./copy";
 import {
   agentsOf,
@@ -31,8 +27,6 @@ import { mountBoardSurface, type SurfaceMount } from "./surface";
 import "./styles.css";
 
 const HEARTBEAT_MS = 10_000;
-
-const PRESENT_MS = 30_000;
 
 const registerPull = () => {
   const connected = useConnectedProject();
@@ -72,27 +66,12 @@ const BoardBody = (props: { entry: BoardOpen }) => {
 
   const selectionShown = () => selection().length > 0;
 
-  const presentIds = createMemo(
-    () =>
-      new Set(
-        session()
-          .present()
-          .filter(
-            (entry) =>
-              entry.actor.kind === "agent" &&
-              (entry.age_ms <= PRESENT_MS || entry.acting),
-          )
-          .map((entry) => entry.actor.id),
-      ),
+  const presence = createMemo(() =>
+    presenceOf(session().present(), agents()),
   );
 
-  const here = createMemo(() =>
-    agents().filter((node) => presentIds().has(node.id)),
-  );
-
-  const away = createMemo(() =>
-    agents().filter((node) => !presentIds().has(node.id)),
-  );
+  const here = () => presence().here;
+  const away = () => presence().away;
 
   const colours = createMemo(() =>
     actorColours(
@@ -172,80 +151,15 @@ const BoardBody = (props: { entry: BoardOpen }) => {
   );
 
   createEffect(
-    () => {
-      const present = session().answering();
-      const nodes = agents();
-
-      const known = new Set(
-        session()
-          .items()
-          .map((item) => item.id),
-      );
-
-      const colours = actorColours(
-        document.documentElement,
-        nodes.map((node) => node.id),
-      );
-
-      return present.flatMap((actor) => {
-        const ids = actor.holding.filter((id) => known.has(id));
-
-        return ids.length === 0
-          ? []
-          : [
-              {
-                actor: actor.actor.id,
-                name: nameOf(actor.actor.id),
-                colour: colours.get(actor.actor.id) ?? "",
-                ids,
-              },
-            ];
-      });
-    },
+    () => highlightMarks(session(), agents(), nameOf),
     (marks) => surface?.highlight(marks),
   );
 
-  const scope = async (elements: readonly BoardElement[]) => ({
-    home: props.entry.home,
-    revision: session().revision(),
-    elements,
-    svg: (await surface?.exportSvg(elements)) ?? "",
+  const { ask, polish, draw } = boardActions({
+    home: () => props.entry.home,
+    session,
+    surface: () => surface,
   });
-
-  const ask = async (agent: RailNode, question: string) => {
-    const elements = surface?.selected() ?? [];
-
-    await session().prompt(
-      agent.id,
-      askPrompt(question, await scope(elements)),
-    );
-  };
-
-  const polish = async (agent: RailNode) => {
-    const elements = surface?.selected() ?? [];
-
-    const rough = session()
-      .items()
-      .filter((item) => elements.some((element) => element.id === item.id));
-
-    await session().startPolish(
-      agent.id,
-      agent.name,
-      rough,
-      polishPrompt(await scope(elements)),
-    );
-  };
-
-  const draw = (agent: RailNode, request: string) =>
-    session().prompt(
-      agent.id,
-      drawPrompt(
-        request,
-        props.entry.home,
-        session().revision(),
-        surface?.inView() ?? [],
-      ),
-    );
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (
@@ -268,118 +182,18 @@ const BoardBody = (props: { entry: BoardOpen }) => {
 
   return (
     <div class="board-inner" onKeyDown={onKeyDown}>
-      <header class="board-head">
-        <span class="board-name">{copy.board}</span>
-        <Show when={props.entry.workstream}>
-          {(name) => <span class="board-workstream">{name()}</span>}
-        </Show>
-        <ul class="board-actors" role="list">
-          <li class="board-actor" data-actor="you">
-            <span class="board-dot" aria-hidden="true" />
-            <span class="board-actor-name">{copy.you}</span>
-          </li>
-          <For each={here()}>
-            {(agent) => (
-              <li class="board-actor" data-actor={agent.id}>
-                <Show when={colours().get(agent.id)}>
-                  {(colour) => (
-                    <span
-                      class="board-dot"
-                      aria-hidden="true"
-                      style={{ "--accent": colour() }}
-                    />
-                  )}
-                </Show>
-                <Tip kind="changing" text={agent.name}>
-                  {(trigger) => (
-                    <span {...trigger()} class="board-actor-name" tabindex="0">
-                      {agent.name}
-                    </span>
-                  )}
-                </Tip>
-              </li>
-            )}
-          </For>
-          <Show when={away().length > 0}>
-            <li class="board-actor" data-board-absent>
-              <Tip
-                kind="changing"
-                text={away()
-                  .map((node) => node.name)
-                  .join(", ")}
-              >
-                {(trigger) => (
-                  <span {...trigger()} class="board-actor-name" tabindex="0">
-                    {copy.absent(away().length)}
-                  </span>
-                )}
-              </Tip>
-            </li>
-          </Show>
-        </ul>
-        <span
-          class="board-status"
-          role="status"
-          aria-live="polite"
-          data-board-status
-        >
-          {session().notice()}
-        </span>
-        <div class="board-head-actions">
-          <Show when={selectionShown()}>
-            <div
-              class="board-selection"
-              role="toolbar"
-              aria-label={copy.selectionLabel}
-            >
-              <AgentAsk
-                label={copy.askAbout}
-                field={copy.questionLabel}
-                agents={agents()}
-                preferred={session().agentAsked()}
-                enabled
-                onSend={ask}
-                showReason
-              />
-              <BusyButton
-                kind="quiet"
-                class="board-action"
-                busyLabel={copy.working}
-                disabled={agents().length === 0}
-                onClick={() => {
-                  const agent =
-                    agents().find(
-                      (node) => node.id === session().agentAsked(),
-                    ) ?? agents()[0];
-
-                  return agent ? polish(agent) : undefined;
-                }}
-              >
-                {copy.polish}
-              </BusyButton>
-            </div>
-          </Show>
-          <AgentAsk
-            label={copy.drawWith}
-            field={copy.requestLabel}
-            agents={agents()}
-            preferred={session().agentAsked()}
-            enabled
-            onSend={draw}
-            showReason={!selectionShown()}
-          />
-          <Show when={session().polished()}>
-            <BusyButton
-              kind="quiet"
-              class="board-action"
-              busyLabel={copy.working}
-              onClick={() => session().undoPolish()}
-            >
-              {copy.undo}
-            </BusyButton>
-          </Show>
-        </div>
-      </header>
+      <BoardHead
+        entry={props.entry}
+        session={session()}
+        agents={agents()}
+        here={here()}
+        away={away()}
+        colours={colours()}
+        selectionShown={selectionShown()}
+        ask={ask}
+        polish={polish}
+        draw={draw}
+      />
       <div
         class="board-body"
         data-board-host

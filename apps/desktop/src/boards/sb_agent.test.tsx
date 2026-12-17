@@ -320,12 +320,12 @@ it("sb12_presence_cleared_before_the_board_read_still_offers_undo", async () => 
 
   let answer: () => void = () => {};
 
-  const held = new Promise<void>((resolve) => {
+  const pending = new Promise<void>((resolve) => {
     answer = resolve;
   });
 
   fixture.app.handlers["board.read"] = async (params) => {
-    await held;
+    await pending;
 
     return read(params);
   };
