@@ -339,6 +339,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
     for (const id of branches()) {
       const section = [...sections, laterBand].find(section => `section:${section.id}` === id);
+
       if (section) setBandOpen(rail, section.id, open.has(id));
       else if (id.startsWith("fold:")) {
         const parent = id.slice(5);

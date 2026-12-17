@@ -253,7 +253,7 @@ export const copy = {
   moveTo: sharedCopy.moveTo,
   snooze: sharedCopy.snooze,
   unsnooze: sharedCopy.unsnooze,
-  later: "Later",
+  laterHead: "LATER",
   moveToLater: "Move to Later",
   moveBackFromLater: "Move back from Later",
   snoozeUntil: "Until",

@@ -680,4 +680,4 @@
 .rail-later-mount { flex: none; max-height: calc(var(--space-6) * 6); overflow-y: auto; overscroll-behavior: contain; }
 .rail-section.rail-later { background: var(--surface); border-top: var(--hairline-width) solid var(--hairline); }
 .rail-section.rail-later::before { content: none; }
-.section-count { margin-inline-start: auto; padding-inline: var(--space-2); border-radius: var(--radius-pill); background: var(--hover); color: var(--grey); font-variant-numeric: tabular-nums; }
+.section-count { color: var(--grey); font-variant-numeric: tabular-nums; }

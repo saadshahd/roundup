@@ -28,7 +28,7 @@ export const setBandOpen = (rail: Pick<RailState, "setSectionOpen">, id: BandId,
 
 export const laterCount = (tree: RailTopology): number => tree.nodes.filter((node, at) => node.parent === null && tree.deferred[at]).length;
 
-export const laterBand = { id: "later" as const, label: copy.later, icon: "clock" as const };
+export const laterBand = { id: "later" as const, label: copy.laterHead, icon: "clock" as const };
 
 type Built = { basis: object; items: TreeItemData[]; shown: ReadonlySet<string> };
 
