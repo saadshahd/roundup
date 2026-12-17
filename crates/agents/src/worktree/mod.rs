@@ -66,6 +66,10 @@ impl From<&contracts::agent::Worktree> for Worktree {
 /// How long an App-facing operation's `git` commands may take together.
 const BOUND: Duration = Duration::from_secs(3);
 
+pub const SPAWN_WORKTREE_BOUND: Duration = Duration::from_secs(20);
+
+const SPAWN_STEP_BOUND: Duration = Duration::from_secs(28);
+
 /// Runs one Project's `git`, one command at a time: `git worktree add` and the rest take the
 /// repository's locks, and two Agents provisioned at once would otherwise fail on `index.lock`.
 #[derive(Clone)]
@@ -81,6 +85,9 @@ pub struct Git {
     busy: Arc<Mutex<Vec<PathBuf>>>,
     deadline: Option<Instant>,
     bound: Duration,
+    spawn_bound: Duration,
+    spawn_step_bound: Duration,
+    step_end: Option<Instant>,
     forked: Arc<std::sync::atomic::AtomicBool>,
     brought: Arc<RwLock<(Vec<String>, Vec<PathBuf>)>>,
     /// MC30: the Machine the Project's folder is on; `None` is this Mac.
@@ -129,6 +136,15 @@ impl Git {
             busy: Arc::new(Mutex::new(Vec::new())),
             deadline: None,
             bound: BOUND,
+            spawn_bound: crate::events::bound_from_env(
+                "ROUNDUP_SPAWN_WORKTREE_BOUND_MS",
+                SPAWN_WORKTREE_BOUND,
+            ),
+            spawn_step_bound: crate::events::bound_from_env(
+                "ROUNDUP_SPAWN_STEP_BOUND_MS",
+                SPAWN_STEP_BOUND,
+            ),
+            step_end: None,
             forked: Arc::default(),
             brought: Arc::default(),
             machine: Arc::default(),
@@ -176,6 +192,12 @@ impl Git {
         self
     }
 
+    pub fn with_spawn_bounds(mut self, planning: Duration, step: Duration) -> Self {
+        self.spawn_bound = planning;
+        self.spawn_step_bound = step;
+        self
+    }
+
     // Optional collection must never queue local git reads behind its own IO.
     pub(super) fn reader(&self) -> Self {
         Self {
@@ -198,9 +220,23 @@ impl Git {
         }
     }
 
+    pub(crate) fn for_spawn_step(&self) -> Self {
+        let now = Instant::now();
+        Self {
+            deadline: Some(now + self.spawn_bound),
+            step_end: Some(now + self.spawn_step_bound),
+            ..self.clone()
+        }
+    }
+
     /// G2a: a bounded operation's fresh budget for the steps after a command that ran past it.
-    fn renewed(&self) -> Self {
-        if self.deadline.is_some() {
+    pub(crate) fn renewed(&self) -> Self {
+        if let Some(end) = self.step_end {
+            Self {
+                deadline: Some(end),
+                ..self.clone()
+            }
+        } else if self.deadline.is_some() {
             self.bounded()
         } else {
             self.clone()

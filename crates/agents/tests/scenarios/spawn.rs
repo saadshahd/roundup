@@ -1,9 +1,13 @@
+use std::path::Path;
+
+use agents::worktree::Git;
 use contracts::Kind;
 use contracts::agent::NodeKind;
 use rpc::code;
 use serde_json::{Value, json};
 
 use crate::common::{Fixture, PATIENCE, hold_starts, release, status_of, until_file};
+use crate::worktrees::{git_state, set_worktrees, wrapped_git};
 
 #[tokio::test]
 async fn a4_spawn_runs_claude_with_the_agents_settings_and_lists_an_agent() {
@@ -765,4 +769,84 @@ mod pin {
         let f = f.reopen();
         assert_eq!(checks(&f, &child).await, drifted);
     }
+}
+
+fn slow_plan_git(dir: &Path, seconds: u32) -> Git {
+    wrapped_git(
+        dir,
+        &format!(
+            "if [ \"$1\" = rev-parse ] && [ \"$2\" = HEAD ]; then sleep {seconds}; fi\nexec \"$REAL\" \"$@\""
+        ),
+    )
+}
+
+#[tokio::test]
+async fn sw10496b_a_slow_git_inside_the_spawn_bound_still_starts_the_agent() {
+    let wrapper = tempfile::tempdir().unwrap();
+    let git = slow_plan_git(wrapper.path(), 2)
+        .with_bound(std::time::Duration::from_secs(1))
+        .with_spawn_bounds(
+            std::time::Duration::from_secs(6),
+            std::time::Duration::from_secs(9),
+        );
+    let f = Fixture::in_git_project("sleep 30", git);
+    set_worktrees(&f, true, None).await;
+
+    let node = f.spawn(None, None).await.unwrap();
+
+    assert!(Path::new(&node.worktree().unwrap().path).is_dir());
+}
+
+#[tokio::test]
+async fn sw10496b_git_past_the_spawn_bound_fails_cleanly() {
+    let wrapper = tempfile::tempdir().unwrap();
+    let git = slow_plan_git(wrapper.path(), 3)
+        .with_bound(std::time::Duration::from_secs(1))
+        .with_spawn_bounds(
+            std::time::Duration::from_secs(2),
+            std::time::Duration::from_secs(4),
+        );
+    let f = Fixture::in_git_project("sleep 30", git);
+    set_worktrees(&f, true, None).await;
+    let before = git_state(f.dir.path());
+
+    let err = f.spawn(None, None).await.unwrap_err();
+
+    assert_eq!(err.code, code::INTERNAL);
+    assert!(
+        err.message.starts_with("worktree_failed"),
+        "{}",
+        err.message
+    );
+    assert!(f.tree().await.is_empty());
+    assert_eq!(git_state(f.dir.path()), before);
+    assert!(!f.dir.path().join(".roundup/worktrees/agent-1").exists());
+}
+
+#[tokio::test]
+async fn sw10496b_slow_planning_then_a_busy_checkout_stays_within_the_call_bound() {
+    let wrapper = tempfile::tempdir().unwrap();
+    let git = wrapped_git(
+        wrapper.path(),
+        "if [ \"$1\" = rev-parse ] && [ \"$2\" = HEAD ]; then sleep 1; fi\nif [ \"$1\" = worktree ] && [ \"$2\" = add ]; then\n\"$REAL\" \"$@\" || exit $?\nfor i in $(seq 1 100); do sleep 0.2; echo \"$i\" >> \"$3/.slow\"; done\nrm \"$3/.slow\"\nexit 0\nfi\nexec \"$REAL\" \"$@\"",
+    )
+    .with_bound(std::time::Duration::from_secs(1))
+    .with_spawn_bounds(
+        std::time::Duration::from_secs(3),
+        std::time::Duration::from_secs(5),
+    );
+    let f = Fixture::in_git_project("sleep 30", git);
+    set_worktrees(&f, true, None).await;
+    let began = std::time::Instant::now();
+
+    let outcome = f.spawn(None, None).await;
+
+    let elapsed = began.elapsed();
+    let err = outcome.unwrap_err();
+    assert!(elapsed < std::time::Duration::from_secs(8), "{elapsed:?}");
+    assert!(
+        err.message.starts_with("worktree_failed"),
+        "{}",
+        err.message
+    );
 }

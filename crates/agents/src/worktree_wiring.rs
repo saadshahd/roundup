@@ -173,8 +173,8 @@ impl Agents {
         self.shared
             .rail()
             .resource_node(crate::rail::agent_id(id)?)?;
-        let (git, plan_project, plan_id) =
-            (self.shared.git.bounded(), project.clone(), id.to_owned());
+        let step = self.shared.git.for_spawn_step();
+        let (git, plan_project, plan_id) = (step.clone(), project.clone(), id.to_owned());
         let branch = branch.map(str::to_owned);
         let planning = std::time::Instant::now();
         let mut plan = tokio::task::spawn_blocking(move || {
@@ -197,7 +197,7 @@ impl Agents {
             }
             return Err(err.into());
         }
-        let (git, provisioning_plan) = (self.shared.git.bounded(), plan.clone());
+        let (git, provisioning_plan) = (step.clone(), plan.clone());
         let taken = spare.clone();
         let made = match tokio::task::spawn_blocking(move || match &taken {
             Some(spare) => git.provision_from(&project, &provisioning_plan, spare),
@@ -216,11 +216,8 @@ impl Agents {
                 if let Some(spare) = &spare {
                     self.shared.consume_spare(spare);
                 }
-                let (git, recovery_project, recovery_plan) = (
-                    self.shared.git.bounded(),
-                    self.project_dir().to_owned(),
-                    plan.clone(),
-                );
+                let (git, recovery_project, recovery_plan) =
+                    (step.renewed(), self.project_dir().to_owned(), plan.clone());
                 if tokio::task::spawn_blocking(move || {
                     git.recover(&recovery_project, &recovery_plan)
                 })
