@@ -1,15 +1,23 @@
+pub mod backend;
+mod effects;
 mod events;
+pub mod frame_bridge;
+pub mod osc;
+pub mod screen_view;
+pub mod theme;
 pub mod turns_ux;
 
 use thiserror::Error;
 
+pub use backend::GhosttyBackend;
 pub use events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
+pub use frame_bridge::FrameBridge;
 pub use turns_ux::SemanticTurn;
 pub use turns_ux::view::{MinimapTurn, StickyTurnHeader, TurnMinimap};
 
 pub use ghostty_vt::{
-    ClipboardLocation, Key, KeyAction, Mods, MouseAction, MouseButton, ProgramStatusKind,
-    ProgramStatusState, keys,
+    ClipboardLocation, GHOSTTY_MODS_SUPER, Key, KeyAction, Mods, MouseAction, MouseButton,
+    ProgramStatusKind, ProgramStatusState, keys,
 };
 pub use gpu_renderer::{CellMetrics, FontConfig, FrameSnapshot, FrameStats, RenderError};
 pub use gpu_terminal_host::contract::{
