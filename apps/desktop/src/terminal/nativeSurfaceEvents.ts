@@ -1,4 +1,4 @@
-import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import { listenTauri as listen, type UnlistenFn } from "../app/tauri";
 import type { ScrollPlace, ScrollRange, ViewRows } from "./emulator";
 import type { Printed } from "./links";
 import { matchesTerminal, parseLinkPayload, type AppChordPayload, type FocusPayload, type FramePayload, type InputPayload, type LinkPayload, type RowsPayload, type ScrollPayload } from "./nativeProtocol";
