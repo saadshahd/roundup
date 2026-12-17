@@ -1,6 +1,21 @@
 use super::*;
 
 impl Rail {
+    pub(super) fn carry_instructions(
+        &mut self,
+        agent: AgentId,
+        from: &str,
+        to: &str,
+    ) -> Result<(), StoreError> {
+        self.db.execute(
+            "UPDATE instruction_deliveries SET attempt=?1 WHERE attempt=?2 AND state='submitted'
+             AND revision IN (SELECT revision FROM instruction_revisions WHERE agent=?3)",
+            params![to, from, agent.to_string()],
+        )?;
+        self.undelivered_rev.fetch_add(1, Ordering::Release);
+        Ok(())
+    }
+
     pub(crate) fn prepare_hinted(
         &mut self,
         agent: AgentId,

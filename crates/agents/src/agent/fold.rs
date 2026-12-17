@@ -160,7 +160,7 @@ pub(crate) fn decide(
     if run.view().finished != was.finished {
         effects.push(Effect::SaveFinished(run.view().finished));
     }
-    effects.extend(changed.map(Effect::Publish));
+    effects.extend(changed.filter(|_| !run.relaunching()).map(Effect::Publish));
     if run.view().unclear != was.unclear {
         effects.extend(run.view().unclear.clone().map(Effect::Judge));
     }

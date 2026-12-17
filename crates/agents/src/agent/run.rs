@@ -367,6 +367,7 @@ pub(crate) struct Run {
     terminal_id: String,
     /// A8473e: who is ending this run, known before its program's exit says so.
     end_hint: Option<(EndedBy, Option<String>)>,
+    relaunching: bool,
     /// A8473e: the cause of the end this run folded; every end publishes one.
     end: Option<RunEnd>,
     /// A21: the effective working directory this launch runs in, after Worktree mapping; saved
@@ -406,6 +407,7 @@ impl Run {
             named: if named { Naming::Settled } else { Naming::Open },
             terminal_id,
             end_hint: None,
+            relaunching: false,
             end: None,
             cwd,
         }
@@ -609,6 +611,14 @@ impl Run {
     /// A8473e: `by` is ending this run; the first cause named stands.
     pub(crate) fn note_end(&mut self, by: EndedBy, cause: Option<String>) {
         self.end_hint.get_or_insert((by, cause));
+    }
+
+    pub(crate) fn note_relaunch(&mut self) {
+        self.relaunching = true;
+    }
+
+    pub(crate) fn relaunching(&self) -> bool {
+        self.relaunching
     }
 
     pub(crate) fn end(&self) -> Option<&RunEnd> {

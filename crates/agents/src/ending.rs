@@ -216,6 +216,11 @@ impl Shared {
             .await
     }
 
+    pub(super) async fn stop_for_relaunch(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
+        self.end_with(actor, id, Ending::Relaunch, RailPublication::Immediate)
+            .await
+    }
+
     /// G5: stop the Agent and delete its node, Worktree directory and branch whatever their
     /// state.
     pub(super) async fn discard(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
@@ -245,7 +250,10 @@ impl Shared {
         ending: Ending,
         publication: RailPublication,
     ) -> Result<(), RpcError> {
-        let remove = !matches!(ending, Ending::Stop | Ending::Idle | Ending::StopForRemoval);
+        let remove = !matches!(
+            ending,
+            Ending::Stop | Ending::Relaunch | Ending::Idle | Ending::StopForRemoval
+        );
         let (terminal_id, worktree) = {
             let rail = self.rail();
             let mut node = rail.node(crate::rail::agent_id(id)?)?;
@@ -309,6 +317,9 @@ impl Shared {
         {
             if ending == Ending::Idle {
                 run.note_end(contracts::agent::EndedBy::Idle, None);
+            }
+            if ending == Ending::Relaunch {
+                run.note_relaunch();
             }
             self.apply(None, run, facts, id, &actor, Observation::Stopped, None)?;
             run.end().map(|end| (run.attempt().to_owned(), end.clone()))
@@ -560,6 +571,7 @@ pub(super) enum RailPublication {
 pub(super) enum Ending {
     /// Stop the program; the node stays on the Rail.
     Stop,
+    Relaunch,
     /// ISE8838a: stop a reported idle Job's program; its End cause is `idle`.
     Idle,
     /// A34: stop without publishing a Rail change before coordinated removal commits.

@@ -341,3 +341,44 @@ async fn lc8_a_missing_extra_relaunches_with_resume_and_snapshot_off() {
             .any(|pair| pair[0] == "--plugin-dir" && pair[1].ends_with("zzplug-install"))
     );
 }
+
+#[tokio::test]
+async fn lc30_a_relaunch_for_extras_sends_no_ended_fact() {
+    let run = run();
+    run.known_extras();
+    let user = run.project.client().await;
+    let parent = run.spawn(&user, json!({})).await.unwrap();
+    run.idle(&user, &parent.id).await;
+    let door = as_agent(&run.project, &parent).await;
+    let child = run
+        .spawn(&door, json!({ "scout": true, "role": "job" }))
+        .await
+        .unwrap();
+    run.idle(&user, &child.id).await;
+    daemon::poll_until("the session id to reach the Daemon", async || {
+        let added = door
+            .request(
+                "agent.extras_add",
+                json!({ "id": child.id, "extras": { "plugins": ["zzplug"] } }),
+            )
+            .await;
+        match added {
+            Ok(_) => Some(()),
+            Err(err) if err.code == code::CONFLICT => None,
+            Err(err) => panic!("{err}"),
+        }
+    })
+    .await;
+    let after = rail_tree(&user)
+        .await
+        .into_iter()
+        .find(|node| node.id == child.id)
+        .unwrap();
+    assert!(
+        !after
+            .status()
+            .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error)),
+        "{:?}",
+        after.status()
+    );
+}
