@@ -637,19 +637,34 @@ mod tests {
         (fake, stream)
     }
 
-    type Seen = Arc<Mutex<Vec<(PathBuf, bool)>>>;
+    /// The changes an owner was told, and a signal for each new one.
+    #[derive(Default)]
+    struct Told {
+        changes: Mutex<Vec<(PathBuf, bool)>>,
+        more: std::sync::Condvar,
+    }
+
+    impl Told {
+        fn lock(&self) -> std::sync::MutexGuard<'_, Vec<(PathBuf, bool)>> {
+            self.changes.lock().unwrap()
+        }
+    }
+
+    type Seen = Arc<Told>;
 
     /// Waits until `seen` holds `count` changes: owners are told once their watch is armed.
     fn wait_for(seen: &Seen, count: usize) {
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while seen.lock().unwrap().len() < count {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "owner told {} of {count} changes",
-                seen.lock().unwrap().len()
-            );
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
+        let (held, timeout) = seen
+            .more
+            .wait_timeout_while(seen.lock(), std::time::Duration::from_secs(5), |held| {
+                held.len() < count
+            })
+            .unwrap();
+        assert!(
+            !timeout.timed_out(),
+            "owner told {} of {count} changes",
+            held.len()
+        );
     }
 
     /// Registers an owner, waits for its watch to be armed (the rescan of FE8927h), and forgets
@@ -657,7 +672,7 @@ mod tests {
     fn owner(stream: &Stream, prefix: &Path, scope: Scope) -> (Handle, Seen) {
         let (handle, seen) = register_unarmed(stream, prefix, scope);
         wait_for(&seen, 1);
-        seen.lock().unwrap().clear();
+        seen.lock().clear();
         (handle, seen)
     }
 
@@ -665,9 +680,8 @@ mod tests {
         let seen = Seen::default();
         let sink = Arc::clone(&seen);
         let handle = stream.register(prefix, scope, move |change| {
-            sink.lock()
-                .unwrap()
-                .push((change.path.clone(), change.rescan));
+            sink.lock().push((change.path.clone(), change.rescan));
+            sink.more.notify_all();
         });
         (handle, seen)
     }
@@ -738,7 +752,7 @@ mod tests {
             fake.send(&root.join(format!("wt{n}/src/lib.rs")), false, None);
         }
         for (n, (_, seen)) in owners.iter().enumerate() {
-            let seen = seen.lock().unwrap();
+            let seen = seen.lock();
             assert_eq!(seen.len(), 1);
             assert!(seen[0].0.starts_with(root.join(format!("wt{n}"))));
         }
@@ -758,12 +772,12 @@ mod tests {
             false,
             None,
         );
-        assert_eq!(inner.lock().unwrap().len(), 1);
-        assert_eq!(outer.lock().unwrap().len(), 1);
+        assert_eq!(inner.lock().len(), 1);
+        assert_eq!(outer.lock().len(), 1);
         drop(inner_handle);
         fake.send(&root.join("wt/a"), false, None);
-        assert_eq!(inner.lock().unwrap().len(), 1);
-        assert_eq!(outer.lock().unwrap().len(), 2);
+        assert_eq!(inner.lock().len(), 1);
+        assert_eq!(outer.lock().len(), 2);
         assert_eq!(fake.started.load(Ordering::SeqCst), 1);
     }
 
@@ -805,10 +819,10 @@ mod tests {
         }
         fake.send(&root.join("web/node_modules/x/index.js"), false, None);
         fake.send(&root.join(".git/objects/ab/cdef"), false, None);
-        assert!(seen.lock().unwrap().is_empty());
+        assert!(seen.lock().is_empty());
         fake.send(&root.join(".git/HEAD"), false, None);
         fake.send(&root.join(".git/refs/heads/main"), false, None);
-        assert_eq!(seen.lock().unwrap().len(), 2);
+        assert_eq!(seen.lock().len(), 2);
     }
 
     #[test]
@@ -821,18 +835,13 @@ mod tests {
         fake.send(&root.join("a"), false, Some(41));
         fake.send(&root.join("b"), false, Some(42));
         drop(handle);
+        first.0.persist();
         drop(first);
-        // The worker may hold the stream a moment longer; it stores the id when the last holder lets go.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !store.exists() {
-            assert!(std::time::Instant::now() < deadline, "no stored event id");
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
         let (fake, second) = stream(true, Some(store));
         assert_eq!(*fake.since.lock().unwrap(), Some(Some(42)));
         let (_handle, seen) = owner(&second, &root, Scope::Tree);
         fake.send(&root.join("c"), false, Some(43));
-        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(seen.lock().len(), 1);
         assert_eq!(fake.crawls.load(Ordering::SeqCst), 0);
     }
 
@@ -845,7 +854,7 @@ mod tests {
         assert_eq!(*fake.since.lock().unwrap(), Some(Some(7)));
         let (_handle, seen) = owner(&stream, dir.path(), Scope::Tree);
         fake.send(&dir.path().canonicalize().unwrap().join("a"), false, None);
-        assert_eq!(seen.lock().unwrap().len(), 1);
+        assert_eq!(seen.lock().len(), 1);
         assert_eq!(fake.crawls.load(Ordering::SeqCst), 0);
     }
 
@@ -859,10 +868,7 @@ mod tests {
         let (_owner, seen) = register_unarmed(&stream, &queue, Scope::Folder);
         // One rescan for the folder made in the gap, one for the armed watch (FE8927h).
         wait_for(&seen, 2);
-        assert_eq!(
-            *seen.lock().unwrap(),
-            [(queue.clone(), true), (queue.clone(), true)]
-        );
+        assert_eq!(*seen.lock(), [(queue.clone(), true), (queue.clone(), true)]);
         assert_eq!(fake.watched.lock().unwrap().last(), Some(&queue));
     }
 
@@ -874,8 +880,8 @@ mod tests {
         let (_a, a) = owner(&stream, &root.join("a"), Scope::Tree);
         let (_b, b) = owner(&stream, &root.join("b"), Scope::Tree);
         fake.send(&root.join("a/sub"), true, None);
-        assert_eq!(*a.lock().unwrap(), [(root.join("a/sub"), true)]);
-        assert!(b.lock().unwrap().is_empty());
+        assert_eq!(*a.lock(), [(root.join("a/sub"), true)]);
+        assert!(b.lock().is_empty());
     }
 
     #[test]
@@ -887,10 +893,10 @@ mod tests {
         *fake.slow.lock().unwrap() = Some(slow);
         let (_handle, seen) = register_unarmed(&stream, &root, Scope::Tree);
         // The slow watch holds the arming thread, yet register has returned.
-        assert!(seen.lock().unwrap().is_empty());
+        assert!(seen.lock().is_empty());
         release.send(()).unwrap();
         wait_for(&seen, 1);
-        assert_eq!(*seen.lock().unwrap(), [(root.clone(), true)]);
+        assert_eq!(*seen.lock(), [(root.clone(), true)]);
         assert_eq!(fake.watched.lock().unwrap().as_slice(), [root]);
     }
 
