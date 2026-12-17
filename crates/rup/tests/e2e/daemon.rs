@@ -544,15 +544,15 @@ pub fn start_real(fixture: &str, env: &[(&str, &str)]) -> Project {
     std::fs::create_dir(&home).unwrap();
     aimock::configure(&dir.path().join("claude-config"), dir.path());
     let claude = aimock::routed_claude(dir.path());
-    let mut launch = vec![
+    let mut vars = vec![
         ("ROUNDUP_CLAUDE_BIN", claude.to_str().unwrap()),
         ("HOME", home.to_str().unwrap()),
         ("CLAUDE_CODE_OAUTH_TOKEN", ""),
         ("AIMOCK_URL", model.url.as_str()),
         ("ROUNDUP_CHANNEL_WAIT", "on"),
     ];
-    launch.extend_from_slice(env);
-    let mut project = launch(dir, tempfile::tempdir().unwrap(), &launch, true);
+    vars.extend_from_slice(env);
+    let mut project = launch(dir, tempfile::tempdir().unwrap(), &vars, true);
     project.model = Some(model);
     project
 }
