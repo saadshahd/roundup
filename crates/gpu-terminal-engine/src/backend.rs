@@ -1,12 +1,18 @@
+use std::collections::BTreeMap;
+
 use ghostty_vt::{
     EXTRAS_ALL, Formatter, Key, KeyAction, KeyEncoder, KeyEvent, Mods, MouseAction, MouseButton,
-    MouseEncoder, MouseEvent, Paste, Search, Terminal,
+    MouseEncoder, MouseEvent, OptionAsAlt, Paste, PointCoord, PointTag, ScrollViewport, Search,
+    Terminal,
 };
 use gpu_terminal_host::contract::{
-    Screen, ScrollRange, SerializedScreen, Size, TerminalBackend, TerminalEvent, ThemePalette,
-    TurnRow,
+    PrintedLink, Screen, ScrollPlace, ScrollRange, SerializedScreen, Size, TerminalBackend,
+    TerminalEvent, ThemePalette, TurnRow,
 };
+use gpu_terminal_host::links::{self, BundledSuffixes, GridCell, GridRow, SuffixSource};
 use gpu_terminal_host::mac_keys::{self, KeyEvent as MacKeyEvent};
+use gpu_terminal_host::pictures::Pictures;
+use gpu_terminal_host::scroll_anchor;
 use gpu_terminal_host::turns::SelectRange;
 
 use crate::effects::{self, SchemeFlag, Signal, SignalQueue};
@@ -34,12 +40,18 @@ pub struct GhosttyBackend {
     view: ScreenView,
     bridge: FrameBridge,
     tracker: SemanticTurnTracker,
+    pictures: Pictures,
     queue: SignalQueue,
     scheme: SchemeFlag,
     encoder: KeyEncoder,
     mouse: MouseEncoder,
     theme: ThemePalette,
     focused: bool,
+    geometry: MouseGeometry,
+    padding_px: [u32; 4],
+    select_anchor: Option<PointCoord>,
+    select_dragged: bool,
+    suffixes: Box<dyn SuffixSource>,
     events: Vec<TerminalEngineEvent>,
     sink: Option<Box<dyn FnMut(TerminalEvent) + Send>>,
 }
@@ -57,12 +69,23 @@ impl GhosttyBackend {
             view: ScreenView::new(terminal),
             bridge: FrameBridge::new()?,
             tracker: SemanticTurnTracker::new(),
+            pictures: Pictures::new(),
             queue,
             scheme,
             encoder: KeyEncoder::new()?,
             mouse: MouseEncoder::new()?,
             theme,
             focused: true,
+            geometry: MouseGeometry {
+                screen_width: u32::from(size.cols.max(1)) * CELL_WIDTH_PX,
+                screen_height: u32::from(size.rows.max(1)) * CELL_HEIGHT_PX,
+                cell_width: CELL_WIDTH_PX,
+                cell_height: CELL_HEIGHT_PX,
+            },
+            padding_px: [0; 4],
+            select_anchor: None,
+            select_dragged: false,
+            suffixes: Box::new(BundledSuffixes),
             events: Vec::new(),
             sink: None,
         })
@@ -82,11 +105,15 @@ impl GhosttyBackend {
     }
 
     fn settle(&mut self) {
+        self.settle_replies(false);
+    }
+
+    fn settle_replies(&mut self, reply_is_user_input: bool) {
         for signal in self.queue.drain() {
             match signal {
                 Signal::Reply(bytes) => {
-                    if osc::forwards_reply(&bytes) {
-                        self.emit_input(bytes, false);
+                    if reply_is_user_input || osc::forwards_reply(&bytes) {
+                        self.emit_input(bytes, reply_is_user_input);
                     }
                 }
                 Signal::Title(title) => self.emit(TerminalEngineEvent::Title(title)),
@@ -188,9 +215,292 @@ impl GhosttyBackend {
     }
 
     pub fn paste(&mut self, text: &str) -> Result<bool, EngineError> {
+        if text.is_empty() {
+            return Ok(true);
+        }
         let accepted = self.view.terminal_mut().paste(&Paste::text(text))?;
-        self.settle();
+        self.settle_replies(true);
         Ok(accepted)
+    }
+
+    pub(crate) fn theme(&self) -> &ThemePalette {
+        &self.theme
+    }
+
+    pub(crate) fn set_pixel_geometry(&mut self, geometry: MouseGeometry) {
+        self.geometry = geometry;
+        if let (Ok(cols), Ok(rows)) = (self.view.terminal().cols(), self.view.terminal().rows()) {
+            let _ = self.view.terminal_mut().resize(
+                cols,
+                rows,
+                geometry.cell_width.max(1),
+                geometry.cell_height.max(1),
+            );
+        }
+    }
+
+    pub(crate) fn set_padding_px(&mut self, left: u32, top: u32, right: u32, bottom: u32) {
+        self.padding_px = [left, top, right, bottom];
+    }
+
+    pub(crate) fn reset(&mut self) {
+        let _ = self.view.terminal_mut().set_selection(None);
+        self.view.terminal_mut().vt_write(b"\x1bc");
+        let _ = self
+            .view
+            .terminal_mut()
+            .scroll_viewport(ScrollViewport::Bottom);
+        self.tracker = SemanticTurnTracker::new();
+        self.pictures = Pictures::new();
+        self.select_anchor = None;
+        self.select_dragged = false;
+        self.settle();
+        self.emit_scroll();
+        self.emit(TerminalEngineEvent::Frame);
+    }
+
+    pub(crate) fn is_at_bottom(&self) -> bool {
+        self.view.viewport_y() >= self.view.base_y()
+    }
+
+    pub(crate) fn is_mouse_tracking(&self) -> bool {
+        self.view.terminal().mouse_tracking().unwrap_or(false)
+    }
+
+    pub(crate) fn scroll_place(&self) -> Option<ScrollPlace> {
+        scroll_anchor::read_scroll_place(self.view.base_y(), self.view.viewport_y(), |row| {
+            self.view.line_trimmed(row)
+        })
+    }
+
+    pub(crate) fn restore_scroll(&mut self, place: &ScrollPlace) {
+        let target = scroll_anchor::resolve_scroll_line(self.view.base_y(), place, |row| {
+            self.view.line_trimmed(row)
+        });
+        let _ = self
+            .view
+            .terminal_mut()
+            .scroll_viewport(ScrollViewport::Row(target));
+        self.emit_scroll();
+        self.emit(TerminalEngineEvent::Frame);
+    }
+
+    pub(crate) fn set_pictures(&mut self, pictures: Option<&BTreeMap<String, String>>) {
+        self.pictures.set_pictures(pictures);
+    }
+
+    pub(crate) fn resolve_picture_path(&self, id: &str) -> Option<&str> {
+        self.pictures.resolve_picture_path(id)
+    }
+
+    pub(crate) fn handle_key_event(
+        &mut self,
+        action: KeyAction,
+        key: Key,
+        mods: Mods,
+        text: Option<&str>,
+        unshifted_codepoint: Option<u32>,
+    ) -> Result<Vec<TerminalEngineEvent>, EngineError> {
+        self.encoder.set_from_terminal(self.view.terminal())?;
+        self.encoder.macos_option_as_alt(OptionAsAlt::True)?;
+        let mut event = KeyEvent::new()?;
+        event.action(action).key(key).mods(mods);
+        if let Some(cp) = unshifted_codepoint {
+            event.unshifted_codepoint(cp);
+        }
+        if let Some(text) = text {
+            event.text(text);
+        }
+        let bytes = self.encoder.encode(&event)?;
+        self.emit_input(bytes, true);
+        Ok(self.drain_events())
+    }
+
+    pub(crate) fn handle_mouse_event(
+        &mut self,
+        action: MouseAction,
+        button: Option<MouseButton>,
+        mods: Mods,
+        x_px: f32,
+        y_px: f32,
+    ) -> Result<Vec<TerminalEngineEvent>, EngineError> {
+        if self.is_mouse_tracking() {
+            self.mouse.set_from_terminal(self.view.terminal())?;
+            let [left, top, right, bottom] = self.padding_px;
+            self.mouse.size_with_padding(
+                self.geometry.screen_width,
+                self.geometry.screen_height,
+                self.geometry.cell_width.max(1),
+                self.geometry.cell_height.max(1),
+                top,
+                bottom,
+                right,
+                left,
+            )?;
+            let any_pressed = match action {
+                MouseAction::Press => {
+                    button.is_some()
+                        && !matches!(button, Some(MouseButton::Four | MouseButton::Five))
+                }
+                MouseAction::Motion => button.is_some(),
+                MouseAction::Release => false,
+            };
+            self.mouse.any_button_pressed(any_pressed)?;
+            let mut event = MouseEvent::new()?;
+            event.action(action).mods(mods).position(x_px, y_px);
+            match button {
+                Some(btn) => event.button(btn),
+                None => event.no_button(),
+            };
+            let bytes = self.mouse.encode(&event)?;
+            self.emit_input(bytes, true);
+            return Ok(self.drain_events());
+        }
+
+        let term_x = x_px - (self.padding_px[0] as f32);
+        let term_y = y_px - (self.padding_px[1] as f32);
+        if action == MouseAction::Press
+            && button == Some(MouseButton::Left)
+            && term_x >= 0.0
+            && term_y >= 0.0
+        {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let col = (term_x / (self.geometry.cell_width.max(1) as f32)).floor() as usize;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let row = (term_y / (self.geometry.cell_height.max(1) as f32)).floor() as usize;
+            if let Some(printed) = self.link_at(col, row) {
+                self.emit(TerminalEngineEvent::Link(printed));
+            }
+        }
+        Ok(self.drain_events())
+    }
+
+    pub(crate) fn begin_selection(&mut self, x_px: f32, y_px: f32, click_count: isize) {
+        if self.is_mouse_tracking() {
+            return;
+        }
+        let Some(coord) = self.viewport_coord(x_px, y_px) else {
+            return;
+        };
+        self.select_dragged = false;
+        let selection = match click_count {
+            2 => self
+                .view
+                .terminal()
+                .select_word_at(PointTag::Screen, coord)
+                .ok()
+                .flatten(),
+            3 => self
+                .view
+                .terminal()
+                .select_line_at(PointTag::Screen, coord)
+                .ok()
+                .flatten(),
+            _ => {
+                self.select_anchor = Some(coord);
+                let _ = self.view.terminal_mut().set_selection(None);
+                None
+            }
+        };
+        if let Some(selection) = selection {
+            let _ = self.view.terminal_mut().set_selection(Some(&selection));
+        }
+    }
+
+    pub(crate) fn extend_selection(&mut self, x_px: f32, y_px: f32) {
+        let Some(anchor) = self.select_anchor else {
+            return;
+        };
+        let Some(coord) = self.viewport_coord(x_px, y_px) else {
+            return;
+        };
+        if !self.select_dragged && coord == anchor {
+            return;
+        }
+        self.select_dragged = true;
+        if let Ok(selection) = self.view.terminal().select_range(
+            PointTag::Screen,
+            anchor,
+            PointTag::Screen,
+            coord,
+            false,
+        ) {
+            let _ = self.view.terminal_mut().set_selection(Some(&selection));
+        }
+    }
+
+    pub(crate) fn end_selection(&mut self) {
+        self.select_anchor = None;
+        self.select_dragged = false;
+    }
+
+    fn viewport_coord(&self, x_px: f32, y_px: f32) -> Option<PointCoord> {
+        let cols = self.view.cols();
+        let rows = self.view.rows();
+        let term_x = x_px - (self.padding_px[0] as f32);
+        let term_y = y_px - (self.padding_px[1] as f32);
+        if term_x < 0.0 || term_y < 0.0 || cols == 0 || rows == 0 {
+            return None;
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let col =
+            ((term_x / (self.geometry.cell_width.max(1) as f32)).floor() as usize).min(cols - 1);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let row =
+            ((term_y / (self.geometry.cell_height.max(1) as f32)).floor() as usize).min(rows - 1);
+        Some(PointCoord {
+            x: u16::try_from(col).unwrap_or(u16::MAX),
+            y: u32::try_from(self.view.viewport_y().saturating_add(row)).unwrap_or(u32::MAX),
+        })
+    }
+
+    fn link_at(&self, col: usize, row: usize) -> Option<PrintedLink> {
+        let cols = self.view.cols();
+        let rows = self.view.rows();
+        if col >= cols || row >= rows {
+            return None;
+        }
+        if let (Ok(x), Ok(y)) = (u16::try_from(col), u32::try_from(row))
+            && let Ok(Some(uri)) = self
+                .view
+                .terminal()
+                .hyperlink_at(PointTag::Viewport, PointCoord { x, y })
+            && !uri.is_empty()
+        {
+            return Some(PrintedLink::Url { url: uri });
+        }
+        let abs_row = self.view.viewport_y().saturating_add(row);
+        let mut start = abs_row;
+        while start > 0 && self.view.is_wrapped(start) {
+            start -= 1;
+        }
+        let total = self.view.terminal().total_rows().unwrap_or(0);
+        let mut end = abs_row;
+        while end + 1 < total && self.view.is_wrapped(end + 1) {
+            end += 1;
+        }
+        let mut grid_rows = Vec::with_capacity(end.saturating_sub(start) + 1);
+        for r in start..=end {
+            let line = self.view.line_full(r).unwrap_or_default();
+            let mut cells: Vec<GridCell> = line
+                .chars()
+                .take(cols)
+                .map(|ch| GridCell { ch, width: 1 })
+                .collect();
+            cells.resize(cols, GridCell { ch: ' ', width: 1 });
+            grid_rows.push(GridRow {
+                row: r,
+                wrapped: r > start && self.view.is_wrapped(r),
+                cells,
+            });
+        }
+        let local_row = abs_row.saturating_sub(start);
+        let logical = links::logical_line(&grid_rows, local_row)?;
+        links::link_at(&logical, cols, col, abs_row, true, self.suffixes.as_ref())
+    }
+
+    pub(crate) fn invalidate_bridge(&mut self) {
+        self.bridge.invalidate();
     }
 
     pub fn toggle_turn_fold(&mut self, turn_index: usize) -> bool {
@@ -198,8 +508,24 @@ impl GhosttyBackend {
     }
 
     pub fn select_turn(&mut self, index: usize, extend: bool) -> Option<SelectRange> {
-        self.tracker
-            .select_turn(index, extend, self.view.terminal())
+        let range = self
+            .tracker
+            .select_turn(index, extend, self.view.terminal())?;
+        let cols = self.view.terminal().cols().unwrap_or(80);
+        let end_x = cols.saturating_sub(1);
+        if let (Ok(start_y), Ok(end_y)) = (
+            u32::try_from(range.first_row),
+            u32::try_from(range.last_row),
+        ) && let Ok(sel) = self.view.terminal().select_range(
+            PointTag::Screen,
+            PointCoord { x: 0, y: start_y },
+            PointTag::Screen,
+            PointCoord { x: end_x, y: end_y },
+            false,
+        ) {
+            let _ = self.view.terminal_mut().set_selection(Some(&sel));
+        }
+        Some(range)
     }
 
     pub fn tracker(&self) -> &SemanticTurnTracker {
