@@ -48,7 +48,7 @@ impl Shared {
                 let reason = if scope == RemoveScope::All {
                     None
                 } else {
-                    self.keep_reason(&node).await?
+                    self.keep_reason(&node, false).await?
                 };
                 judged.push((node, reason));
             }
@@ -86,7 +86,7 @@ impl Shared {
             // G5: rejudge after every stop completes, before any file or row changes.
             for (node, reason) in &mut judged {
                 if scope == RemoveScope::This && reason.is_none() {
-                    *reason = self.keep_reason(node).await?;
+                    *reason = self.keep_reason(node, false).await?;
                 }
             }
             let mut removal = Removal::default();
@@ -225,10 +225,12 @@ impl Shared {
     pub(super) async fn keep_reason(
         &self,
         node: &RailNode,
+        moving: bool,
     ) -> Result<Option<KeptReason>, RpcError> {
-        let finished = node
-            .status()
-            .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error));
+        let finished = moving
+            || node
+                .status()
+                .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error));
         if !finished {
             return Ok(Some(KeptReason::Running));
         }
@@ -376,6 +378,7 @@ impl Agents {
         for target in &ids {
             shared.guard_reach(&actor, target, false)?;
         }
+        let moving = deferred && operation == MOVED_OPERATION;
         let tree = shared.tree()?;
         let mut removal = Removal {
             selection: if ids.len() > 1 {
@@ -401,7 +404,7 @@ impl Agents {
             collect_below(&tree, target, &mut below);
             if node.kind() == NodeKind::Workstream {
                 for child in below.iter().filter(|n| n.kind() == NodeKind::Agent) {
-                    if let Some(reason) = shared.keep_reason(child).await? {
+                    if let Some(reason) = shared.keep_reason(child, moving).await? {
                         removal.kept.push(kept_agent(child, reason));
                     } else {
                         removal.removed.push(RemovedItem {
@@ -494,6 +497,8 @@ impl Agents {
         }).await.map_err(RpcError::internal)?
     }
 }
+
+pub const MOVED_OPERATION: &str = "moved";
 
 fn release_all(shared: &Shared, ends: &[DeferredEnd]) {
     for end in ends.iter().filter(|e| e.closing) {
