@@ -372,3 +372,53 @@
   max-width: none;
   object-fit: fill;
 }
+
+.pane-screen[data-gpu-terminal="true"],
+.pane:has(.pane-screen[data-gpu-terminal="true"]),
+.pane-origin:has(.pane-screen[data-gpu-terminal="true"]),
+.pane-body:has(.pane-screen[data-gpu-terminal="true"]),
+.centre:has(.pane-screen[data-gpu-terminal="true"]),
+.centre-stack:has(.pane-screen[data-gpu-terminal="true"]),
+.columns:has(.pane-screen[data-gpu-terminal="true"]),
+.window:has(.pane-screen[data-gpu-terminal="true"]),
+:root:has(.pane-screen[data-gpu-terminal="true"]) {
+  background: var(--transparent);
+}
+
+.pane-body:has(.pane-screen[data-gpu-terminal="true"]) .pane-over {
+  background-color: var(--terminal-background);
+}
+
+.pane-body:has(.pane-screen[data-gpu-terminal="true"]) :is(.empty-state, .pane-group) {
+  background-color: var(--ground);
+}
+
+.centre-stack:has(.pane-screen[data-gpu-terminal="true"]) .resource-strip {
+  background-color: var(--ground);
+}
+
+.gpu-terminal-host {
+  position: relative;
+  height: 100%;
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  background: var(--transparent);
+}
+
+.pane-screen .gpu-terminal-host {
+  padding-top: var(--terminal-inset);
+}
+
+.gpu-terminal-surface {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--transparent);
+}
+
+.gpu-terminal-sentinel {
+  position: absolute;
+  inset: 0;
+  outline: none;
+  background: var(--transparent);
+}

@@ -69,6 +69,37 @@
   background-color: var(--terminal-background);
 }
 
+.bubble-body[data-gpu-terminal="true"] {
+  background: var(--transparent);
+}
+
+.bubble:has(.bubble-body[data-gpu-terminal="true"]) {
+  background-color: var(--transparent);
+  isolation: auto;
+}
+
+.bubble:has(.bubble-body[data-gpu-terminal="true"]) .bubble-header {
+  background-color: var(--surface);
+}
+
+:root:has(.bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]),
+:root:has(.bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]) :is(.window, .columns, .centre, .centre-stack) {
+  background: var(--transparent);
+}
+
+:root:has(.bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]):not(:has(.pane-screen[data-gpu-terminal="true"])) .project-center-area {
+  background-color: var(--ground);
+}
+
+:root:has(.bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]) .resource-strip {
+  background-color: var(--ground);
+}
+
+.centre-stack[data-gpu-bubble-cutout="true"] .project-center-area,
+.centre-stack[data-gpu-bubble-cutout="true"]::before {
+  clip-path: var(--gpu-bubble-cutout);
+}
+
 /* U371: an overlay Shelf floats over the pane's trailing edge, so a bubble's pane ends where the Shelf begins; a reserved Shelf is its own column and the pane is already narrower. */
 .window[data-shelf="open"][data-shelf-mode="overlay"] .bubbles {
   right: max(var(--length-zero), calc(var(--shelf-span) - var(--space-4)));

@@ -105,6 +105,23 @@ const refitWhileShown = (shown: () => HTMLElement | undefined, refit: () => void
   });
 };
 
+const isPaneGpuCovered = (
+  connected: ReturnType<typeof useConnectedProject>,
+  selected: RailNode | null,
+  hasDoor: boolean,
+  viewOpening: boolean,
+  preparing: boolean,
+  terminalId: string | null,
+  notice: { kind: string } | null,
+): boolean =>
+  connected.hasView("changes")
+  || connected.hasView("map")
+  || hasDoor
+  || selected?.kind === "group"
+  || selected === null
+  || viewOpening
+  || (selected.kind === "agent" && !hidesEmptyOutput(selected, preparing) && terminalId === null && (notice === null || notice.kind === "command"));
+
 export const Pane = (props: { active?: () => boolean; notice?: string | null; retryNotice?: (() => void) | undefined; createEmulator?: EmulatorFactory | undefined; screensRef?: (screens: Screens) => void; observeTerminal?: ((id: string | null) => void) | undefined; openObject?: ((url: string, surface: string) => void) | undefined; over?: JSX.Element; /** LH6: the links header laid over the Terminal's top edge. */ header?: JSX.Element }) => {
   const connected = useConnectedProject();
   const { rail } = connected;
@@ -228,7 +245,7 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     if (!host || preparing || opening) return;
 
     if (id === null) {
-      host.replaceChildren();
+      host.replaceChildren(); delete host.dataset.gpuTerminal;
 
       return;
     }
@@ -335,7 +352,7 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
           body = element;
         }}
       >
-        <div class="pane-screen" {...centreState(connected, selected())} ref={setScreen} />
+        <div class="pane-screen" {...centreState(connected, selected())} data-gpu-covered={isPaneGpuCovered(connected, selected(), doorState() !== null, viewOpening(), preparing(), terminalId(), notice()) ? "true" : undefined} ref={setScreen} />
         <div class="pane-over"><Show when={active()}>{props.over}</Show></div><ReadOnlyMark selected={selected()} terminal={terminalId()} />{props.header}<Show when={active()}><PlayMarksHost connected={connected} selected={selected} screens={screens} screen={screen} /><StoppedBar selected={selected} /><WaitingCard selected={selected()} /></Show>
         <Show when={selected()?.kind === "agent" && !hidesEmptyOutput(selected()!, preparing()) && terminalId() === null && (notice() === null || notice()?.kind === "command")}>
           <EmptyState {...emptyOutput(selected()!)} />
