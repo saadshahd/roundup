@@ -4,7 +4,9 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { revealTerminal } from "../bubbles/places";
 import { modalOpen } from "../keys/registry";
 import type { ConnectedProject } from "../state/connectedProject";
-import { nextInQueue, queueEntries, type QueueItem } from "./attention";
+import { failureOf } from "../app/failureOf";
+import { markDoneOf, nextInQueue, queueEntries, type QueueItem } from "./attention";
+import { snoozePresets } from "./snooze";
 
 type Tabs = {
   tabs: () => readonly { project: { path: string; name: string } }[];
@@ -58,20 +60,47 @@ export const createNextAction = (props: {
     if (rail) queueMicrotask(() => revealTerminal(rail, path, terminal));
   };
 
-  const goNext = () => {
-    if (modalOpen()) return;
+  /** NJ2, NQB2: the Next slot's arrival; does nothing while a modal layer is open. */
+  const pick = (item: QueueItem) => {
+    if (!modalOpen()) arrive(item.path, item.node.id);
+  };
 
+  /** NQB2: the queued Agent now selected in the active Project, if any. */
+  const current = createMemo(() => {
     const active = props.projects.active();
+    const id = active ? (props.connectionOf(active)?.rail.selected() ?? null) : null;
 
-    const item = nextInQueue(queue(), {
-      path: active,
-      id: active ? (props.connectionOf(active)?.rail.selected() ?? null) : null,
+    return queue().find((item) => item.path === active && item.node.id === id) ?? null;
+  });
+
+  const goNext = () => {
+    const at = current();
+    const item = nextInQueue(queue(), { path: at?.path ?? null, id: at?.node.id ?? null });
+
+    if (item) pick(item);
+  };
+
+  /** NQB1: off the queue until the Agent's next ask, through the dismissed set Mark done uses (U7915d, U7915e). */
+  const dismiss = (item: QueueItem) => props.connectionOf(item.path)?.rail.dismiss(item.node);
+
+  const done = (item: QueueItem) => {
+    const rail = props.connectionOf(item.path)?.rail;
+
+    return rail ? markDoneOf(rail, item.node) : undefined;
+  };
+
+  /** NQB1: the Snooze picker's 3-hour preset in one move; a refused call shows on the Agent's row. */
+  const snooze = (item: QueueItem) => {
+    const connection = props.connectionOf(item.path);
+    const until = snoozePresets(Date.now())[0]?.until;
+
+    if (!connection || until === undefined) return;
+    void failureOf(() => connection.app.rpc("agent.snooze", { id: item.node.id, until })).then((message) => {
+      if (message !== null) connection.rail.commandFailure.show(message, item.node.id);
     });
-
-    if (item) arrive(item.path, item.node.id);
   };
 
   onCleanup(untrack(() => props.app.onDockReopen(() => untrack(goNext))));
 
-  return { entries, queue, arrive, openTerminal, goNext };
+  return { entries, queue, current, arrive, pick, openTerminal, goNext, dismiss, done, snooze };
 };
