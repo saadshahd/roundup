@@ -70,6 +70,10 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     agentsOf(connected.rail.nodes, props.entry.home),
   );
 
+  const askable = createMemo(() =>
+    agents().filter((node) => isRunning(node, connected.rail.exitOf(node))),
+  );
+
   const opener =
     document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -199,7 +203,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
       <BoardHead
         entry={props.entry}
         session={session()}
-        agents={agents()}
+        agents={askable()}
         here={here()}
         away={away()}
         colours={colours()}

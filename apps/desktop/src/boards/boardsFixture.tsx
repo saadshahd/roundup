@@ -118,7 +118,9 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
   },
 });
 
-const railNodes = (withAgent = true): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), ...(withAgent ? [agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME }), agent("bex", "idle", "ready", { parent: HOME, name: "bex" }), agent("cal", "idle", "ready", { parent: HOME, name: "cal" })] : [])]);
+export const STOPPED_NAME = "dun";
+
+const railNodes = (withAgent = true, stopped = false): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), ...(withAgent ? [agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME }), agent("bex", "idle", "ready", { parent: HOME, name: "bex" }), agent("cal", "idle", "ready", { parent: HOME, name: "cal" })] : []), ...(stopped ? [agent("dun", "done", "terminal gone", { parent: HOME, name: STOPPED_NAME, terminal_id: null })] : [])]);
 
 export const installFakeExcalidraw = (): FakeExcalidraw => {
   let latest: readonly BoardElement[] = [];
@@ -178,11 +180,11 @@ export type BoardFixture = {
   open(): void;
 };
 
-export const boardFixture = async (board: FakeBoard = fakeBoard(), withAgent = true): Promise<BoardFixture> => {
+export const boardFixture = async (board: FakeBoard = fakeBoard(), withAgent = true, stopped = false): Promise<BoardFixture> => {
   const excalidraw = installFakeExcalidraw();
   const app = createFakeApp();
 
-  app.handlers["rail.tree"] = () => railNodes(withAgent);
+  app.handlers["rail.tree"] = () => railNodes(withAgent, stopped);
   Object.assign(app.handlers, boardHandlers(board, app));
 
   const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
