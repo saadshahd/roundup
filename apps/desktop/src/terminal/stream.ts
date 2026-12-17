@@ -1,4 +1,4 @@
-import { isNotFound } from "../app/seam";
+import { RpcError } from "../app/seam";
 import type { OutputMessage, OutputSubscription } from "../app/seam";
 import { logFailure } from "../app/log";
 import { refusedForNoId } from "./callId";
@@ -13,6 +13,10 @@ import { restoreScrollback } from "./scrollback";
 import type { Watches } from "./watch";
 import { VIEWED, type Handles } from "./handles";
 import { isDoor } from "../state/doorNode";
+
+const NOT_FOUND_CODE = -32001;
+
+const isNotFound = (thrown: Error): boolean => thrown instanceof RpcError && thrown.code === NOT_FOUND_CODE;
 
 const reportAttachFailure = (failures: Failures, id: string, thrown: Error, retry: () => void): void => {
   if (isNotFound(thrown)) {

@@ -424,10 +424,6 @@ export const outcomeOf = (thrown: unknown): "failed" | "unknown" =>
   thrown instanceof RpcError && refusals.has(thrown.code) ? "failed" : "unknown";
 
 
-export const NOT_FOUND_CODE = -32001;
-
-export const isNotFound = (thrown: Error): boolean => thrown instanceof RpcError && thrown.code === NOT_FOUND_CODE;
-
 /** U6249b: foreign reads retry 4 times, waiting 250 ms doubling to 4 s, randomised; no caller can change the retry budget.
  * Normalize TypeError because p-retry otherwise retries only network TypeErrors.
  */
@@ -441,4 +437,4 @@ export const retryRead = <T>(read: () => Promise<T>): Promise<T> => pRetry(async
 
     throw new RpcError(INTERNAL_CODE, String(thrown));
   }
-}, { retries: 4, minTimeout: 250, maxTimeout: 4000, factor: 2, randomize: true, shouldRetry: ({ error }) => !isNotFound(error) });
+}, { retries: 4, minTimeout: 250, maxTimeout: 4000, factor: 2, randomize: true });
