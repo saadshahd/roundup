@@ -22,6 +22,7 @@ import { InboxRow } from "./InboxRow";
 import { rollUp } from "./rollUp";
 import type { AgentRow, RowActions } from "./InboxRow";
 import { sectionsOf, type CommentThread } from "./rows";
+import { createInboxSnooze, SnoozedSection } from "./snoozed";
 import { nameOf, revealTerminal } from "../bubbles/places";
 import { statusText } from "../terminal/programStatus";
 import { agentCommentLine } from "../todos/agentCommentLine";
@@ -102,11 +103,13 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     });
   });
 
+  const snoozing = createInboxSnooze((key, message) => fail(key, message), () => root);
+
   const slots = createMemo(() => rollUp(groups(), rail.nodes));
   const slotById = createMemo(() => new Map(slots().map(each => [each.id, each])));
   const groupById = createMemo(() => new Map(groups().map(each => [each.id, each])));
 
-  const byKey = createMemo(() => new Map(model().map(each => [each.key, each])));
+  const byKey = createMemo(() => new Map([...model(), ...snoozing.rows()].map(each => [each.key, each])));
   const needsCount = () => model().length + threads().length + userTodos().length;
 
   // U3742: a comment names its Agent as the Rail does, or "an Agent" once it is gone, never by its id.
@@ -120,7 +123,7 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
     ...group.node ? [{ value: `a:${group.node.id}`, label: group.node.name }] : [],
     ...group.terminal ? [{ value: `a:${group.id}`, label: nameOf(group.terminal) }] : [],
     ...group.threads.map(thread => ({ value: threadKey(thread), label: copy.inboxRow(authorName(thread.latest.author), thread.title) })),
-  ]).concat(userTodos().map(row => ({ value: `t:${row.id}`, label: row.title }))).filter(row => {
+  ]).concat(userTodos().map(row => ({ value: `t:${row.id}`, label: row.title })), snoozing.rows().flatMap(row => row.node ? [{ value: row.key, label: row.node.name }] : [])).filter(row => {
     const head = heads.get(row.value);
 
     return head && !head.closest("[hidden], [inert], [disabled], [aria-disabled=true]");
@@ -165,6 +168,7 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
   };
 
   const actions: RowActions = {
+    ...snoozing.actions,
     retry: (row) => void (async () => {
       const { node } = row;
 
@@ -258,6 +262,7 @@ export const Inbox = (props: { state?: ReturnType<typeof createInbox> }) => {
       <For each={ids()}>{member => <>{agentRow(member, true)}<For each={groupById().get(member)?.threads ?? []}>{commentRow}</For></>}</For>
     </ul></div>}</Show>}</For>
     <Show when={userTodos().length > 0}><div class="inbox-group" data-todos><ul class="inbox-list"><For each={userTodos()}>{userTodoRow}</For></ul></div></Show>
+    <SnoozedSection snoozing={snoozing} agentRow={id => agentRow(id)} />
   </section>;
 };
 

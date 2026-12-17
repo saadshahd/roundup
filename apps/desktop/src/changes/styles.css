@@ -161,7 +161,7 @@
 .module-file .diff-reader { flex: none; }
 .module-file .diff-reader[data-waiting] { flex: 1; gap: 0; }
 .diff-waiting { flex: 1; background: var(--diff-code-ground); }
-.module-file .mounted-line { padding-inline: var(--space-3); }
+.module-file .mounted-line, .module-file .image-pane, .module-file .note-group { padding-inline: var(--space-3); }
 .module-file .diff-content { flex: none; overflow: visible; }
 .changes-listing { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
 .changes-tree { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding-inline-end: var(--space-2); }

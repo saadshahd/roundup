@@ -11,6 +11,7 @@ const elementSchema = v.looseObject({
   versionNonce: v.optional(v.number()),
   isDeleted: v.optional(v.boolean()),
   locked: v.optional(v.boolean()),
+  text: v.optional(v.string()),
   x: v.number(),
   y: v.number(),
 });
