@@ -86,7 +86,7 @@ const width = 1280;
       await batch(
         ["open", `${real.base}/harness.html?view=workstreams&items=1&tabs=1&daemon=1&seed=first-run`],
         ["set", "viewport", String(width), "800"],
-        ["wait", "--fn", `document.querySelector('.choose-project')?.textContent.includes(${JSON.stringify(windowCopy.openAFolderToStart)})`]
+        ["wait", "--fn", `document.querySelector('.choose-project')?.textContent.includes(${JSON.stringify(windowCopy.chooseFolder)})`]
       );
       expect((await browser("eval", "document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length")).result).toBe(0);
       await browser("eval", `(() => {
@@ -165,7 +165,7 @@ it(`u463_cancel_keeps_first_run_and_the_next_choice_opens_the_project ${width} k
     await batch(
       ["open", `${real.base}/harness.html?view=workstreams&tabs=1&daemon=1&seed=first-run`],
       ["set", "viewport", String(width), "800"],
-      ["wait", "--fn", `document.querySelector('.choose-project')?.textContent.includes(${JSON.stringify(windowCopy.openAFolderToStart)})`]
+      ["wait", "--fn", `document.querySelector('.choose-project')?.textContent.includes(${JSON.stringify(windowCopy.chooseFolder)})`]
     );
     expect((await browser("eval", "document.querySelectorAll('[role=tablist][aria-label=Projects] [role=tab]').length")).result).toBe(0);
 
@@ -175,7 +175,7 @@ it(`u463_cancel_keeps_first_run_and_the_next_choice_opens_the_project ${width} k
     expect((await browser("eval", "document.querySelectorAll('.project-tab [role=tab]').length")).result).toBe(0);
     expect(await app.rpc("rail.tree", null)).toEqual([]);
     expect(await app.rpc("terminal.list", null)).toEqual([]);
-    await wait(`document.querySelector('.choose-project')?.textContent.includes(${JSON.stringify(windowCopy.openAFolderToStart)})`);
+    await wait(`document.querySelector('.choose-project')?.textContent.includes(${JSON.stringify(windowCopy.chooseFolder)})`);
     await activate('[aria-label="Centre"] .empty-state button');
     await wait(`!!document.querySelector('[aria-label="Create"]')`);
     expect((await browser("eval", "document.querySelector('.project-tab[data-path]').dataset.path")).result).toBe(real.dir);
