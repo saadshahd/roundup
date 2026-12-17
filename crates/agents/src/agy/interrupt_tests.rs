@@ -33,3 +33,16 @@ fn ay20_an_idle_report_without_an_interrupt_leaves_a_working_agy_agent_working()
     signal(&mut adapter, recorded("PreInvocation"));
     assert!(adapter.observe(idle_report()).changed.is_none());
 }
+
+#[test]
+fn ay20_an_idle_terminal_after_a_restart_that_lost_the_hook_makes_a_restored_working_agent_idle() {
+    let mut adapter = fold();
+    let mut working = match idle_report() {
+        Observation::Program { status, .. } => status,
+        _ => unreachable!(),
+    };
+    working.kind = Kind::Working;
+    working.label = "working".into();
+    adapter.observe(Observation::Restored(working));
+    assert_eq!(kind(&adapter.observe(idle_report())), Some(Kind::Idle));
+}

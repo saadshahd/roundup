@@ -20,6 +20,8 @@ hook payloads are the ones recorded from a real session (`crates/agents/src/agy/
                       for the bytes that reached stdin in the following second.
   FAKE_AGY_REPORT_LOG (SD4): after the first `Stop`, files a report with `rup message report`
                       through FAKE_AGY_RUP and logs its exit code and stderr as one JSON line.
+  FAKE_AGY_ESC_IDLE=1 (AY20): while the first turn is held, an Escape on stdin ends the turn with no
+                      `Stop`: the Terminal reports `state=idle` and nothing else.
   FAKE_AGY_INTERACTIVE=1 (AY8-AY10): fires `SessionStart`, runs `--prompt-interactive` through
                       `PreInvocation` -> `Stop` (pausing before `Stop` while `FAKE_AGY_HOLD_FIRST_TURN`
                       names a file that does not yet exist), and accepts typed prompts on stdin,
@@ -198,18 +200,30 @@ if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
             }
         )
         hold_file = os.environ.get("FAKE_AGY_HOLD_FIRST_TURN")
+        interrupted = False
         if hold_file:
+            import select
+
             while not os.path.exists(hold_file):
-                time.sleep(0.02)
-        fire_hook(
-            {
-                "hookEventName": "Stop",
-                "conversationId": conv_id,
-                "cwd": cwd,
-                "fullyIdle": True,
-                "terminationReason": "COMPLETED",
-            }
-        )
+                if os.environ.get("FAKE_AGY_ESC_IDLE") == "1":
+                    ready, _, _ = select.select([0], [], [], 0.02)
+                    if ready and b"\x1b" in os.read(0, 4096):
+                        sys.stdout.write("\x1b]7501;state=idle:app=antigravity\x07")
+                        sys.stdout.flush()
+                        interrupted = True
+                        break
+                else:
+                    time.sleep(0.02)
+        if not interrupted:
+            fire_hook(
+                {
+                    "hookEventName": "Stop",
+                    "conversationId": conv_id,
+                    "cwd": cwd,
+                    "fullyIdle": True,
+                    "terminationReason": "COMPLETED",
+                }
+            )
     report_log = os.environ.get("FAKE_AGY_REPORT_LOG")
     if report_log:
         file_report(report_log)

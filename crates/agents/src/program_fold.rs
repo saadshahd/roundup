@@ -280,6 +280,7 @@ impl ProgramFold {
             }
             Observation::Restored(status) => {
                 self.worked = true;
+                self.interrupted = status.kind == Kind::Working;
                 self.status = Some(Status {
                     finished: self.finished.to_string(),
                     ..status
