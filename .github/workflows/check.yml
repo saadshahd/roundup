@@ -948,6 +948,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       DEV_VERSION: 0.1.0-dev.${{ github.run_number }}
@@ -967,6 +968,9 @@ jobs:
           path: bundles/bundle-stable/
           if-no-files-found: error
           retention-days: 90
+      # U10408h: the version list names every alpha release that exists, with no promote.
+      - name: Version list
+        run: python3 tools/release/promote.py versions
 
   # DF7078h: a skipped main-only job on a push whose lanes succeeded fails the run, naming the job. Nothing needs this job.
   main-guard:
