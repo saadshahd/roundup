@@ -19,11 +19,12 @@ const blanks = (selector: string) => read<string[]>(`new Promise(resolve => { wi
   const context = copy.getContext('2d');
   context.drawImage(canvas, 0, 0);
   const scale = canvas.width / box.width;
+  const bg = context.getImageData(Math.floor(cw * scale), Math.floor((${ROWS.length} + 1) * ch * scale), 1, 1).data;
   const missing = [];
   for (let row = 0; row < ${ROWS.length}; row++) for (let col = 0; col < 16; col++) {
     const data = context.getImageData(Math.floor(col * cw * scale), Math.floor(row * ch * scale), Math.floor(cw * scale), Math.floor(ch * scale)).data;
     let ink = false;
-    for (let i = 4; i < data.length && !ink; i += 4) ink = data[i] !== data[0] || data[i + 1] !== data[1] || data[i + 2] !== data[2];
+    for (let i = 0; i < data.length && !ink; i += 4) ink = data[i] !== bg[0] || data[i + 1] !== bg[1] || data[i + 2] !== bg[2];
     if (!ink) missing.push(row + ',' + col);
   }
   resolve(missing);
