@@ -467,6 +467,7 @@ impl Shared {
                 }
             }
         };
+        drop(rail);
         if let Some(actor) = agy_signal {
             self.set_channel(actor, id, attempt, Channel::Up);
         }
