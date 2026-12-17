@@ -69,9 +69,6 @@ pub fn keep_no_spares(data: &Path, project: &Path) {
     std::fs::write(folder.join("spare.json"), r#"{"count": 0}"#).unwrap();
 }
 
-/// The core's `TMPDIR`, holding the persist marker. The Terminals host swaps a `TMPDIR` over 60 bytes for a
-/// marker-less private one (LT10494), so a long folder under `data` would end the core's persistence; a short
-/// link to it keeps the marker reachable. A restart over the same `data` finds the link already made.
 fn persisted_core_tmp(data: &Path) -> PathBuf {
     let folder = data.join("core-tmp");
     std::fs::create_dir_all(&folder).unwrap();
