@@ -798,7 +798,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
       <RailDialogs dialog={dialog} close={() => setDialog(null)} menu={menu} rowElement={rowElement} />
       <RailConfirm menu={menu} rowElement={rowElement} />
-      <RailFooter laterMount={setLaterMount} retained={retained} asking={asking} canSpawn={canSpawn} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
+      <RailFooter laterMount={setLaterMount} later={sectionRows().some(each => each.id === "later")} retained={retained} asking={asking} canSpawn={canSpawn} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
     </>
   );
 };

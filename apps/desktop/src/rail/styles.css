@@ -678,6 +678,7 @@
 .asks-hand::after { content: ""; position: absolute; inset-block-start: 50%; inset-inline-start: 50%; translate: -50% -50%; inline-size: max(100%, var(--line)); block-size: var(--line); }
 
 .rail-later-mount { flex: none; max-height: calc(var(--space-6) * 6); overflow-y: auto; overscroll-behavior: contain; }
+.rail-later-mount.rail-tree { font-family: var(--font-ui); }
 .rail-section.rail-later { background: var(--surface); border-top: var(--hairline-width) solid var(--hairline); }
 .rail-section.rail-later::before { content: none; }
 .section-count { color: var(--grey); font-variant-numeric: tabular-nums; }
