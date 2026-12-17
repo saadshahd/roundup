@@ -53,12 +53,8 @@ pub(super) fn parse(output: &str) -> Option<Vec<(String, String)>> {
     (!models.is_empty()).then_some(models)
 }
 
-pub(crate) fn quota_headroom() -> crate::auto_route::QuotaHeadroom {
-    crate::auto_route::QuotaHeadroom {
-        remaining_pct: 100.0,
-        resets_at: i64::MAX,
-        cost_weight: 1.0,
-    }
+pub(crate) fn quota_headroom() -> crate::auto_route::Reading {
+    crate::auto_route::Reading::unknown(1.0)
 }
 
 #[cfg(test)]

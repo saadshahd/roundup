@@ -117,7 +117,7 @@ pub const AUTO: &str = "auto";
 pub(crate) fn auto_candidates(only: impl Fn(&str) -> bool) -> Vec<auto_route::Candidate> {
     let mut out = Vec::new();
     for offer in list().engines.into_iter().filter(|offer| only(&offer.id)) {
-        let headroom = if offer.id == agy::engine().0 {
+        let reading = if offer.id == agy::engine().0 {
             agy::quota_headroom()
         } else if offer.id == codex::engine().0 {
             codex::quota_headroom()
@@ -139,8 +139,8 @@ pub(crate) fn auto_candidates(only: impl Fn(&str) -> bool) -> Vec<auto_route::Ca
                 model: model.id.clone(),
                 effort: effort.clone(),
                 tier: auto_route::Tier::Subscription,
-                headroom,
-                burn_ratio: 1.0,
+                headroom: reading.headroom,
+                burn_ratio: reading.burn_ratio,
                 outcomes: auto_route::Outcomes::default(),
             });
         }
