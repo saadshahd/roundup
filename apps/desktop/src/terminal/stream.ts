@@ -1,4 +1,6 @@
+import { isNotFound } from "../app/seam";
 import type { OutputMessage, OutputSubscription } from "../app/seam";
+import { logFailure } from "../app/log";
 import { refusedForNoId } from "./callId";
 import type { ConnectedProject } from "../state/connectedProject";
 import { fromBase64 } from "./base64";
@@ -11,6 +13,16 @@ import { restoreScrollback } from "./scrollback";
 import type { Watches } from "./watch";
 import { VIEWED, type Handles } from "./handles";
 import { isDoor } from "../state/doorNode";
+
+const reportAttachFailure = (failures: Failures, id: string, thrown: Error, retry: () => void): void => {
+  if (isNotFound(thrown)) {
+    logFailure("terminal output", thrown);
+
+    return;
+  }
+
+  failures.set(id, "output", appCopy.terminalOutputStopped(thrown.message), { started: true, retry });
+};
 
 /** Bytes buffered for one Terminal while its screen is fetched; past this the oldest go and the screen is fetched again. */
 const MAX_BUFFERED_BYTES = 1_048_576;
@@ -362,11 +374,8 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
       if (!isOpen(stream)) return;
 
-      failures.set(id, "output", appCopy.terminalOutputStopped(thrown.message), {
-        started: true,
-        retry: () => {
-          if (isOpen(stream)) void attach(id, holder, stream);
-        },
+      reportAttachFailure(failures, id, thrown, () => {
+        if (isOpen(stream)) void attach(id, holder, stream);
       });
     }
 
