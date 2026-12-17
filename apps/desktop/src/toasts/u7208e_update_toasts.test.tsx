@@ -127,6 +127,24 @@ it("u7208e_a_told_version_stays_told_across_looks_and_launches", async () => {
   );
 });
 
+it("u10408g_the_toast_raises_once_per_version_after_going_back", async () => {
+  const app = createFakeApp();
+
+  app.updateFacts = { ...NONE, roundup: { version: "0.4.0", ready: "0.5.0" } };
+
+  const { notified, names } = launch(app);
+
+  await waitFor(() => expect(names()).toEqual([said(sharedCopy.roundup, "0.5.0")]));
+
+  app.emitUpdates({ ...NONE, roundup: { version: "0.3.0", ready: null } });
+  app.emitUpdates({ ...NONE, roundup: { version: "0.3.0", ready: "0.5.0" } });
+  expect(notified).toHaveLength(1);
+
+  app.emitUpdates({ ...NONE, roundup: { version: "0.3.0", ready: "0.6.0" } });
+  await waitFor(() => expect(names().at(-1)).toBe(said(sharedCopy.roundup, "0.6.0")));
+  expect(notified).toHaveLength(2);
+});
+
 it("u7208g_a_version_found_by_the_button_is_told_once", async () => {
   const app = createFakeApp();
   let updates!: ReturnType<typeof createUpdates>;
