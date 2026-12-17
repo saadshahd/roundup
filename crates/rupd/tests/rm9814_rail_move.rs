@@ -691,3 +691,98 @@ async fn rm9814f_a_moved_door_keeps_its_status() {
         .unwrap();
     assert_eq!(named(&tree(&b).await, "team").unwrap()["status"], status_a);
 }
+
+fn saved_for(config: &Path, cwd: &Path) -> std::path::PathBuf {
+    let folder: String = std::fs::canonicalize(cwd)
+        .unwrap()
+        .to_string_lossy()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    config
+        .join("projects")
+        .join(folder)
+        .join(format!("{SESSION}.jsonl"))
+}
+
+async fn sharing_one_config() -> (Run, Run, Value, std::path::PathBuf) {
+    let a = Run::start_with(repository).await;
+    let config = a.dir.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let shared = config.clone();
+    let b = Run::start_with(move |dir| {
+        repository(dir);
+        std::os::unix::fs::symlink(&shared, dir.join("config")).unwrap();
+    })
+    .await;
+    let door = team(&a, false).await;
+    let source = saved_for(&config, a.dir.path());
+    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+    std::fs::rename(
+        config.join(format!("projects/-fixture/{SESSION}.jsonl")),
+        &source,
+    )
+    .unwrap();
+    (a, b, door, source)
+}
+
+#[tokio::test]
+async fn rm9814i_a_move_between_projects_sharing_a_claude_config_carries_the_conversation() {
+    let (a, b, door, source) = sharing_one_config().await;
+    let config = a.dir.path().join("config");
+
+    move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+    let target = saved_for(&config, b.dir.path());
+    assert!(target.is_file(), "B holds the conversation");
+    assert!(source.is_file(), "A keeps its copy until the move commits");
+    for name in ["first", "second"] {
+        let id = named(&tree(&a).await, name).unwrap()["id"].clone();
+        a.user
+            .request("agent.stop", json!({"id": id}))
+            .await
+            .unwrap();
+    }
+
+    a.user
+        .request(
+            "rail.remove",
+            json!({"id": door["id"], "operation": "moved"}),
+        )
+        .await
+        .unwrap();
+    assert!(!source.exists(), "A gave its copy up");
+    assert!(target.is_file(), "B's copy stays");
+}
+
+#[tokio::test]
+async fn rm9814i_a_conversation_saved_elsewhere_refuses_the_move_and_says_why() {
+    let (a, b, door, source) = sharing_one_config().await;
+    let mut bundle = a
+        .user
+        .request("rail.moveToProject", json!({"id": door["id"]}))
+        .await
+        .unwrap();
+    for node in bundle["nodes"].as_array_mut().unwrap().iter_mut().skip(2) {
+        node["conversation"] = Value::Null;
+    }
+    let stray = a
+        .dir
+        .path()
+        .join(format!("config/projects/-elsewhere/{SESSION}.jsonl"));
+    std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
+    std::fs::copy(&source, &stray).unwrap();
+
+    let error = b
+        .user
+        .request("rail.moveFromProject", bundle)
+        .await
+        .unwrap_err();
+
+    assert_eq!(error.code, rpc::code::INVALID_PARAMS, "{error:?}");
+    assert!(
+        error.message.contains("already saved in another Project"),
+        "{error:?}"
+    );
+}

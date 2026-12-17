@@ -44,7 +44,7 @@ it("rm9814a_the_rail_shows_the_move_in_the_target_project", async () => {
   await waitFor(() => expect(screen.queryAllByRole("treeitem")).toHaveLength(0));
   expect(mounted.app.of("/b").calls.map(call => call.method)).toContain("rail.moveFromProject");
   expect(mounted.app.calls.filter(call => call.method === "rail.moveToProject").map(call => call.params)).toEqual([{ id: "w" }]);
-  expect(mounted.app.calls.filter(call => call.method === "rail.remove").map(call => call.params)).toEqual([{ id: "w", operation: "moved" }]);
+  expect(mounted.app.calls.filter(call => call.method === "rail.remove").map(call => call.params)).toEqual([{ id: "w", operation: expect.stringMatching(/^moved-/) }]);
 });
 
 it("rm9814e_the_rail_shows_the_reason_and_keeps_the_rows", async () => {
@@ -91,11 +91,26 @@ it("rm9814h_a_failed_source_remove_rolls_back_the_target", async () => {
   const target = await failedRemove(false);
 
   await waitFor(() => expect(screen.getByText(new RegExp(copy.moveFailed("team")))).toBeTruthy());
-  expect(target.calls.filter(call => call.method === "rail.remove").map(call => call.params)).toEqual([{ id: "w", operation: "moved" }, { id: "w2", scope: "all" }]);
+  expect(target.calls.filter(call => call.method === "rail.remove").map(call => call.params)).toEqual([{ id: "w", operation: expect.stringMatching(/^moved-/) }, { id: "w2", scope: "all" }]);
 });
 
 it("rm9814h_a_failed_rollback_says_the_item_is_in_both_projects", async () => {
   await failedRemove(true);
 
   await waitFor(() => expect(screen.getByText(/both Projects, p and b/)).toBeTruthy());
+});
+
+it("rm9814i_each_move_removes_its_source_under_its_own_key", async () => {
+  const mounted = await mountWithTarget();
+
+  mounted.app.handlers["rail.remove"] = () => ({ removed: [], kept: [], deletion: null });
+  mounted.app.of("/b").handlers["rail.moveFromProject"] = () => moved;
+  await mounted.rail.settled();
+
+  await chooseAction(mounted.app, "team", "b");
+  await chooseAction(mounted.app, "team", "b");
+
+  await waitFor(() => expect(mounted.app.calls.filter(call => call.method === "rail.remove")).toHaveLength(2));
+  const keys = mounted.app.calls.filter(call => call.method === "rail.remove").map(call => JSON.stringify(call.params));
+  expect(new Set(keys).size).toBe(2);
 });

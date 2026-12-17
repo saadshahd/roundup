@@ -22,7 +22,7 @@ export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: 
   const moved = await to.rpc("rail.moveFromProject", { ...bundle, nodes });
 
   try {
-    await applied(() => from.rpc("rail.remove", { id, operation: "moved" }));
+    await applied(() => from.rpc("rail.remove", { id, operation: `moved-${crypto.randomUUID()}` }));
   } catch (error) {
     const root = moved.ids.find(pair => pair.from === id)?.to;
     const whole = bundle.nodes.some(entry => entry.node.id === id && entry.node.kind === "workstream");

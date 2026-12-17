@@ -87,6 +87,8 @@ struct Found {
     #[serde(default)]
     found: Option<bool>,
     #[serde(default)]
+    released: Option<bool>,
+    #[serde(default)]
     error: Option<String>,
     #[serde(default)]
     commands: Vec<contracts::agent::SessionCommand>,
@@ -123,7 +125,7 @@ impl Running {
             ))
         })?;
         match found.error {
-            Some(error) => Err(RpcError::not_accepted(format!(
+            Some(error) => Err(RpcError::conflict(format!(
                 "the Claude Agent SDK refused the listing: {error}; update roundup and Claude Code"
             ))),
             None => Ok(found),
@@ -170,7 +172,7 @@ impl Running {
 }
 
 fn too_slow() -> RpcError {
-    RpcError::not_accepted("listing took too long; Refresh to try again")
+    RpcError::unknown_outcome("listing took too long; Refresh to try again")
 }
 
 impl Sidecar {
@@ -215,6 +217,20 @@ impl Sidecar {
             .await;
         running.finish().await;
         Ok(found?.path.is_some())
+    }
+
+    pub(super) async fn release(
+        &self,
+        config: &Path,
+        id: &str,
+        dir: &Path,
+    ) -> Result<bool, RpcError> {
+        let mut running = self.start(config, Instant::now() + BUDGET).await?;
+        let found = running
+            .ask(&json!({"op": "release", "sessionId": id, "dir": dir}))
+            .await;
+        running.finish().await;
+        Ok(found?.released.unwrap_or(false))
     }
 
     /// HU34: the `/` commands and skills of the session `cwd` and `settings` start, from the SDK's
