@@ -548,3 +548,21 @@ async fn x16_a_read_emits_no_event_and_the_digest_holds_no_terminal_text() {
     assert!(quiet.try_recv().is_err(), "a read emitted a Terminal event");
     terminals.kill(&spawned.id).await.unwrap();
 }
+
+#[tokio::test]
+async fn i18_read_before_the_buffer_reports_truncated_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let (terminals, _) = open(&dir);
+    let id = finished(&dir, &terminals, "seq 1 400000").await;
+    let early = terminals.read(&read(&id, 0, None)).unwrap();
+    let kept = early
+        .truncated_before
+        .expect("the first bytes were evicted");
+    assert!(kept > 0);
+    assert_eq!(early.from, kept);
+    let inside = terminals.read(&read(&id, kept, None)).unwrap();
+    assert_eq!(inside.from, kept);
+    assert_eq!(inside.truncated_before, None);
+    let value = serde_json::to_value(&inside).unwrap();
+    assert!(value.get("truncated_before").is_none());
+}

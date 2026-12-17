@@ -33,7 +33,7 @@ describe("u2 first run", () => {
 
     fireEvent.click(await screen.findByText("Choose Project…"));
 
-    expect(await screen.findByText(windowCopy.openAFolderToStart)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: windowCopy.chooseFolder })).toBeTruthy();
   });
 
   it("u2_an_app_that_already_has_a_project_shows_it_without_a_chooser", async () => {
@@ -75,7 +75,6 @@ describe("u2 first run", () => {
     fireEvent.click(await screen.findByText("Choose Project…"));
 
     expect(await screen.findByText(failure.message, { selector: ".ink" })).toBeTruthy();
-    expect(screen.queryByText(windowCopy.openAFolderToStart)).toBeNull();
   });
 
   it("u2_a_failed_open_project_is_the_only_ink_in_the_window", async () => {

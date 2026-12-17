@@ -74,7 +74,6 @@ export const copy = {
   ghAuthCommand: "gh auth login",
   todoUndo: sharedCopy.todoUndo,
   redo: sharedCopy.redo,
-  openAFolderToStart: "Choose a Project",
   chooseFolder: sharedCopy.chooseFolder,
   emptyTodosLine: sharedCopy.emptyTodosLine,
   emptyPadsLine: sharedCopy.emptyPadsLine,

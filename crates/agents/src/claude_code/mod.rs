@@ -896,6 +896,7 @@ impl ClaudeCode {
             unclear: self.unclear.clone(),
             commands: Arc::clone(&self.commands),
             commands_asked: self.commands_asked,
+            reads_screen: false,
         }
     }
 }

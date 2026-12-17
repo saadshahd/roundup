@@ -115,6 +115,10 @@ pub(crate) struct Window {
 }
 
 impl Window {
+    pub(crate) fn start(&self) -> u64 {
+        self.start
+    }
+
     fn each_line(&self, sink: &mut dyn FnMut(Line) -> ControlFlow<()>) {
         if self.from >= self.end {
             return;
@@ -465,6 +469,7 @@ pub(crate) fn read(window: &Window, cap: usize) -> Read {
         next,
         text,
         truncated,
+        truncated_before: None,
     }
 }
 

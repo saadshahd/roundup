@@ -3,7 +3,8 @@ import "./FirstRun.css";
 import { createMemo, createSignal, For, onSettled, refresh, Show } from "solid-js";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { registerKeys } from "../keys/registry";
-import { CHORDS } from "../keys/chords";
+import { ariaChord, CHORDS } from "../keys/chords";
+import { KeyChip } from "../keys/KeyChip";
 import { EmptyState } from "../ink/EmptyState";
 import type { App } from "../app/seam";
 import { copy } from "./copy";
@@ -84,8 +85,7 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
         </ul>
         <BusyButton kind="quiet" busyLabel={copy.checking} busy={running()} onClick={() => check()}>{copy.checkAgain}</BusyButton>
       </section>}</Show>
-      <Show when={!props.failure}><EmptyState art="strolling" {...{ title: copy.openAFolderToStart }} actions={[{ label: copy.chooseFolder, chord: CHORDS["project.choose-folder"], run: props.onChoose }]} /></Show>
-      <Show when={props.failure}><button data-button="primary" type="button" onClick={() => props.onChoose()}>{copy.chooseFolder}</button></Show>
+      <button class="choose-project-action" data-button="primary" type="button" aria-label={copy.chooseFolder} aria-keyshortcuts={ariaChord(CHORDS["project.choose-folder"])} onClick={() => props.onChoose()}>{copy.chooseFolder}<KeyChip keys={CHORDS["project.choose-folder"].keys} /></button>
       <Show when={recent()?.paths.length}>
         <ul class="recent-projects" aria-label={copy.recentFolders}>
           <For each={recent()?.paths.slice(0, 5)}>{path => <li><button class="recent-project" data-button="quiet" type="button" aria-label={path} onClick={() => props.onOpen(path)}><span class="recent-project-name">{pathLeaf(path)}</span><span class="recent-project-path">{withHomeAsTilde(path)}</span></button></li>}</For>
