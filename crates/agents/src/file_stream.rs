@@ -193,15 +193,15 @@ fn apply_jobs(stream: &Weak<Inner>, jobs: &Receiver<Job>) {
                 continue;
             }
         };
-        let held = {
+        let live = {
             let table = inner.table.lock().unwrap_or_else(|e| e.into_inner());
             table
                 .owners
                 .get(&prefix)
-                .is_some_and(|owners| owners.iter().any(|(held, _)| *held == serial))
+                .is_some_and(|owners| owners.iter().any(|(live, _)| *live == serial))
         };
         drop(inner);
-        if held {
+        if live {
             deliver(&Change {
                 path: prefix,
                 rescan: true,
@@ -642,16 +642,16 @@ mod tests {
     type Seen = Arc<Told>;
 
     fn wait_for(seen: &Seen, count: usize) {
-        let (held, timeout) = seen
+        let (live, timeout) = seen
             .more
-            .wait_timeout_while(seen.lock(), std::time::Duration::from_secs(5), |held| {
-                held.len() < count
+            .wait_timeout_while(seen.lock(), std::time::Duration::from_secs(5), |live| {
+                live.len() < count
             })
             .unwrap();
         assert!(
             !timeout.timed_out(),
             "owner told {} of {count} changes",
-            held.len()
+            live.len()
         );
     }
 
