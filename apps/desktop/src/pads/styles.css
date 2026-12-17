@@ -742,7 +742,6 @@ li[aria-selected="true"] svg {
   color: var(--grey);
 }
 
-/* A Pad row with a caption grows to hold it, so the caption sits under its own title and never over the next row. */
 .shelf-row.pad-inset:has(.pads-row-meta, .pads-need-meta) {
   grid-template-rows: auto;
 }
