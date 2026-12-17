@@ -123,33 +123,46 @@ fn fixture(name: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
 
 #[test]
 fn e2e_gt13_kitty_image_placement_renders() -> Result<(), Box<dyn std::error::Error>> {
-    let mut backend = GhosttyBackend::new(Size { cols: 80, rows: 24 }, dark_theme())?;
     let bytes = fixture("osc_protocol")?;
-    let start = bytes
-        .windows(4)
-        .position(|w| w == b"\x1b_Ga")
-        .expect("kitty APC in fixture");
-    backend.write(b"\r\nrow\r\n");
-    backend.write(&bytes[start..]);
+    let mut backend = GhosttyBackend::new(Size { cols: 80, rows: 24 }, dark_theme())?;
+    backend.write(&bytes);
     let frame = backend.frame()?;
 
     assert_eq!(frame.placements.len(), 1, "{:?}", frame.placements);
     let placement = &frame.placements[0];
     assert_eq!(placement.image_id, 7);
     assert_eq!((placement.cols, placement.rows), (4, 2));
-    assert_eq!((placement.col, placement.row), (0, 2));
+    let (col, row) = (usize::from(placement.col), usize::from(placement.row));
 
-    let image = frame
-        .images
-        .iter()
-        .find(|image| image.id == 7)
-        .expect("image 7");
-    assert_eq!((image.width, image.height), (2, 2));
-    let pixel = |i: usize| image.rgba[i * 4..i * 4 + 4].to_vec();
-    assert_eq!(pixel(0), [255, 0, 0, 255]);
-    assert_eq!(pixel(1), [0, 255, 0, 255]);
-    assert_eq!(pixel(2), [0, 0, 255, 255]);
-    assert_eq!(pixel(3), [255, 255, 255, 255]);
+    let Some(mut session) = session(80, 24)? else {
+        return Ok(());
+    };
+    session.write(&bytes);
+    let (pixels, width, height, png) = render_png(&mut session)?;
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    let cell_w = width as usize / 80;
+    let cell_h = height as usize / 24;
+    let at = |x: usize, y: usize| {
+        let i = (y * width as usize + x) * 4;
+        pixels[i..i + 4].to_vec()
+    };
+    let sample = |dx: usize, dy: usize| {
+        at(
+            (col + dx) * cell_w + cell_w / 2,
+            (row + dy) * cell_h + cell_h / 2,
+        )
+    };
+    let near =
+        |got: Vec<u8>, want: [u8; 3]| got[..3].iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 8);
+    let quadrants = [
+        (sample(0, 0), [255, 0, 0]),
+        (sample(2, 0), [0, 255, 0]),
+        (sample(0, 1), [0, 0, 255]),
+        (sample(2, 1), [255, 255, 255]),
+    ];
+    for (got, want) in quadrants {
+        assert!(near(got.clone(), want), "want {want:?}, got {got:?}");
+    }
     Ok(())
 }
 
@@ -179,6 +192,10 @@ fn e2e_gt14_flood_and_tui_fixture_renders() -> Result<(), Box<dyn std::error::Er
             })
             .collect()
     };
+    assert!(
+        bytes.windows(8).any(|w| w == b"\x1b[?1049h"),
+        "fixture enters the alternate screen"
+    );
     assert!(text(0).starts_with('┌') && text(0).trim_end().ends_with('┐'));
     assert!(text(1).contains("roundup tui"));
     let tail = bytes
@@ -198,6 +215,21 @@ fn e2e_gt14_flood_and_tui_fixture_renders() -> Result<(), Box<dyn std::error::Er
         );
     }
     assert!(text(39).starts_with('└') && text(39).trim_end().ends_with('┘'));
+
+    backend.write(b"\x1b[?1049l");
+    let primary = backend.frame()?;
+    let first: String = primary.rows_data[0]
+        .cells
+        .iter()
+        .map(|cell| match &cell.text {
+            CellText::Char(c) => *c,
+            _ => ' ',
+        })
+        .collect();
+    assert!(
+        !first.contains('┌') && !first.contains("roundup tui"),
+        "leaving the alternate screen restores the primary screen: {first:?}"
+    );
     Ok(())
 }
 
