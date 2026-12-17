@@ -175,6 +175,11 @@ fn lc30_a_relaunched_job_reports_its_instruction() {
     let second = rail.allocate_attempt(agent).unwrap();
     rail.carry_instructions(agent, first.as_str(), second.as_str())
         .unwrap();
-    let held = rail.instructions(agent, "p").unwrap();
-    assert!(held.deliveries.iter().all(|d| d.attempt == second.as_str()));
+    let carried = rail.instructions(agent, "p").unwrap();
+    assert!(
+        carried
+            .deliveries
+            .iter()
+            .all(|d| d.attempt == second.as_str())
+    );
 }

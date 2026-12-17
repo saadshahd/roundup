@@ -1,7 +1,7 @@
 use super::*;
 
 impl Rail {
-    pub(super) fn carry_instructions(
+    pub(crate) fn carry_instructions(
         &mut self,
         agent: AgentId,
         from: &str,

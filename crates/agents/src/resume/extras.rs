@@ -1,7 +1,7 @@
 use super::*;
 
 impl Agents {
-    pub(super) async fn add_extras(
+    pub(crate) async fn add_extras(
         &self,
         ctx: &Ctx,
         ExtrasAddParams { id, extras }: ExtrasAddParams,
