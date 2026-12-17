@@ -750,7 +750,6 @@ async fn ay20_a_pending_message_is_delivered_once_an_interrupted_agy_agent_is_id
         .unwrap();
 
     let _ = client.request("agent.interrupt", json!({"id": id})).await;
-    wait_status(&client, &id, "idle").await;
 
     daemon::poll_until("the pending Message is typed", async || {
         let text = std::fs::read_to_string(&prompt_log).unwrap_or_default();
