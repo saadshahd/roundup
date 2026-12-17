@@ -8,6 +8,24 @@ const ROWS = Array.from({ length: 10 }, (_, row) => Array.from({ length: 16 }, (
 
 const OUTPUT = `\x1b[2J\x1b[H${ROWS.join("\r\n")}`;
 
+const HOLD_FONTS = `(() => {
+  const load = document.fonts.load.bind(document.fonts);
+  window.__fontLoadsPending = 0;
+  window.__fontLoadsDone = 0;
+  const held = new Promise(resolve => { window.__releaseFonts = resolve; });
+  document.fonts.load = (...args) => {
+    window.__fontLoadsPending++;
+    return held.then(() => load(...args)).finally(() => { window.__fontLoadsDone++; });
+  };
+})()`;
+
+const release = async () => {
+  await browser("eval", "window.__releaseFonts()");
+  await browser("wait", "--fn", "window.__fontLoadsPending > 0 && window.__fontLoadsDone === window.__fontLoadsPending");
+  await browser("eval", "document.fonts.ready.then(() => { window.__fontsReady = true; })");
+  await browser("wait", "--fn", "window.__fontsReady === true");
+};
+
 const blanks = (selector: string) => read<string[]>(`new Promise(resolve => { window.__emu.redraw(); requestAnimationFrame(() => {
   const screen = document.querySelector(${JSON.stringify(selector)});
   const { cols, rows } = window.__emu.serialize();
@@ -39,14 +57,24 @@ const sample = (selector: string) => read<string>(`new Promise(resolve => { wind
 })})`);
 
 it("u10454a_box_drawing_written_before_the_font_is_ready_draws_every_cell", async () => {
-  const selector = await placement("agent", false, OUTPUT, false, "webgl");
+  const selector = await placement("agent", false, OUTPUT, false, "webgl", HOLD_FONTS);
 
   await browser("set", "media", "dark");
-  await browser("eval", "document.fonts.ready.then(() => { window.__fontsReady = true; })");
-  await browser("wait", "--fn", "window.__fontsReady === true");
+  await release();
 
   // oxlint-disable-next-line anti-slop/no-new-web-assertions
   expect(await blanks(selector)).toEqual([]);
+}, 90_000);
+
+it("u10454c_the_font_load_is_pending_while_the_rows_are_written", async () => {
+  await placement("agent", false, OUTPUT, false, "webgl", HOLD_FONTS);
+
+  // oxlint-disable-next-line anti-slop/no-new-web-assertions
+  expect(await read<number[]>("[window.__fontLoadsPending, window.__fontLoadsDone]")).toEqual([expect.any(Number), 0]);
+  // oxlint-disable-next-line anti-slop/no-new-web-assertions
+  expect(await read<number>("window.__fontLoadsPending")).toBeGreaterThan(0);
+
+  await release();
 }, 90_000);
 
 it("u10454b_a_resize_paints_the_same_box_drawing_pixels", async () => {
