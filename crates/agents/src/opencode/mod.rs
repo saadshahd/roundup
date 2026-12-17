@@ -6,13 +6,33 @@
 mod hook;
 mod launch;
 mod models;
+mod store;
 mod user_moo;
 
 pub(crate) use hook::{cut, launch_ack, owns, see, writes};
 pub(crate) use launch::{Request, discard, launch};
 pub(crate) use models::{engine, models, quota_headroom, why_short};
 
-pub(crate) use crate::program_fold::starting;
+pub(crate) use store::session_of;
 
+use contracts::Kind;
+
+const LOST: &str = "Connection lost";
+
+fn lost_server(lines: &[String]) -> Option<(Kind, String)> {
+    lines
+        .iter()
+        .any(|line| line.contains(LOST))
+        .then(|| (Kind::Error, "Lost the OpenCode server".to_owned()))
+}
+
+pub(crate) fn starting(
+    clock: impl Fn() -> i64 + Send + 'static,
+) -> (Box<dyn crate::AgentAdapter + Send>, crate::View) {
+    crate::program_fold::starting_reading_screen(clock, lost_server)
+}
+
+#[cfg(test)]
+mod store_tests;
 #[cfg(test)]
 mod tests;

@@ -168,13 +168,14 @@ def work_issue(issue):
 
 
 def approvals(issues):
-    """The numbers of the open Issues among `issues` that a loop App filed and the user approved with a thumbs-up, in one call.
-    A reaction's author is GitHub's own record, so no loop App can forge the user's."""
+    """The numbers of the open Issues among `issues` that a loop App filed and the user or triage approved with a
+    thumbs-up, in one call. A reaction's author is GitHub's own record, so `claude[bot]` cannot self-approve."""
     numbers = [issue['number'] for issue in issues if issue['state'] == 'open' and filer(issue) in APPS]
     found = graphql(' '.join(f'i{n}:issue(number:{n}){{reactions(content:THUMBS_UP,last:100){{nodes{{user{{login}}}}}}}}'
                              for n in numbers)) if numbers else {}
+    approvers = {OWNER, BOT, BOT.removesuffix('[bot]')}
     return {n for n in numbers
-            if any((reaction['user'] or {}).get('login') == OWNER for reaction in found[f'i{n}']['reactions']['nodes'])}
+            if any((reaction['user'] or {}).get('login') in approvers for reaction in found[f'i{n}']['reactions']['nodes'])}
 
 
 def released(issues, dependencies, approved):
