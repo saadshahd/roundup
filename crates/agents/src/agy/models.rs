@@ -11,9 +11,19 @@ const BUILTIN: [(&str, &str); 1] = [("gemini-4-hydrogen-high", "Gemini 4 Hydroge
 #[cfg(not(any(test, feature = "test-support")))]
 static LISTING: crate::model_listing::Listing = crate::model_listing::Listing::new();
 
+#[cfg(test)]
+thread_local! {
+    pub(super) static TEST_READ: std::cell::RefCell<Option<Vec<(String, String)>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 /// AY1: the Models offered. Never reads the vendor on the caller's path: the first call starts
 /// the one background read, and a call before it ends sees the built-in list.
 pub(crate) fn models() -> Vec<(String, String)> {
+    #[cfg(test)]
+    if let Some(read) = TEST_READ.with(|read| read.borrow().clone()) {
+        return read;
+    }
     #[cfg(not(any(test, feature = "test-support")))]
     if let Some(read) = LISTING.discovered(super::launch::env_bin, parse) {
         return read;
