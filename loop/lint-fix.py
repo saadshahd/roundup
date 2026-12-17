@@ -47,9 +47,11 @@ def main(branch, sha):
             'issue', 'list', '--state', 'open', '--search', '"Red main: pre" in:title', '--json', 'title')):
         print('an open Red main Issue already repairs main', file=sys.stderr)
         return 3
-    # A push to a merged or closed PR's branch would bring the deleted branch back.
-    if not fixes_main and not orders.gh('pr', 'list', '--head', branch, '--state', 'open', '--json', 'number'):
-        print(f'no open PR holds {branch}', file=sys.stderr)
+    # A push to a merged, closed, or non-main-base PR's branch would recreate it or touch a stacked PR.
+    if not fixes_main and not any(
+            pr.get('baseRefName', 'main') == 'main'
+            for pr in orders.gh('pr', 'list', '--head', branch, '--state', 'open', '--json', 'number,baseRefName')):
+        print(f'no open main-based PR holds {branch}', file=sys.stderr)
         return 3
     target = f'{MAIN_BRANCHES}{sha[:7]}' if fixes_main else branch
     if not commit(target):

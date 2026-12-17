@@ -38,6 +38,8 @@ jobs:
         if: ${{ !cancelled() }}
       - run: python3 loop/builder.test.py
         if: ${{ !cancelled() }}
+      - run: python3 loop/engines.test.py
+        if: ${{ !cancelled() }}
       - run: python3 loop/push.test.py
         if: ${{ !cancelled() }}
       - run: python3 loop/lint-fix.test.py

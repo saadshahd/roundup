@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """L82, L120: merge `main` into a Builder branch, or restore what a merge lost, with no model run."""
+import json
 import os
 import subprocess
 import sys
@@ -14,12 +15,27 @@ GENERATED = ('packages/contracts/generated/',)
 REGENERATE = ('cargo', 'test', '--quiet', '-p', 'contracts')
 
 
-def merge_main(regenerate=REGENERATE):
+def base_branch(pr=None):
+    """The PR's target base branch when `pr` or `$PR` is given, else 'main'."""
+    number = pr or os.environ.get('PR', '')
+    if not number:
+        return 'main'
+    view = subprocess.run(['gh', 'pr', 'view', str(number), '--json', 'baseRefName'], text=True, capture_output=True)
+    if view.returncode:
+        return 'main'
+    return (json.loads(view.stdout) or {}).get('baseRefName') or 'main'
+
+
+def merge_main(regenerate=REGENERATE, pr=None):
     """L82: merge `origin/main` into the checked-out branch and commit it when git merged it cleanly or every conflicted
     path is GENERATED: take main's side, run `regenerate`, and require no conflict marker and no change from a second run.
     The merge then passes `rules.sh merge-loss`, restoring the files it lists (`restore_merge_loss`) when it does not.
+    Skips any PR whose base is not `main`.
     Returns whether it committed; any other conflict, a failed `regenerate`, a merge that keeps losing work or a changed second
     run leaves the branch as it was."""
+    if (target := base_branch(pr)) != 'main':
+        print(f'merge-main: PR base is {target}, not main; skipped', file=sys.stderr)
+        return False
     start = git('rev-parse', 'HEAD').stdout.strip()
 
     def undo(why):

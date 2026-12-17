@@ -468,7 +468,7 @@ def engine(prompt, schema, output, rights=RUN_RIGHTS, effort=CODEX_BUILD_EFFORT)
             return 1
 
     engines = {'OpenCode': (lambda: opencode(prompt, opencode_model(), schema, output, rights), opencode_directory() / 'events.jsonl'),
-               'Claude Code': (lambda: claude(prompt, CLAUDE_MODEL, schema, output), Path(os.environ['RUNNER_TEMP']) / 'claude' / 'events.jsonl'),
+               'Claude Code': (lambda: claude(prompt, CLAUDE_MODEL, schema, output, rights=rights, effort=effort), Path(os.environ['RUNNER_TEMP']) / 'claude' / 'events.jsonl'),
                'Codex': (codex_or_none, codex_directory() / 'events.jsonl')}
     order = [name for name in engine_order() if rights is not None or name != 'OpenCode']
     code = engines[order[0]][0]()

@@ -261,6 +261,9 @@ jobs:
       # L82: a parked PR whose `main` moved gets the same merge, then `unpark` below; no model starts.
       - id: resolve
         if: needs.task.outputs.cause == 'conflict' || needs.task.outputs.cause == 'parked'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ needs.task.outputs.pr }}
         run: |
           resolved=false
           if python3 "$RUNNER_TEMP/main/loop/merge_main.py" merge; then resolved=true; fi

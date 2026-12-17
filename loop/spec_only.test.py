@@ -38,6 +38,15 @@ class SpecOnlyPr(unittest.TestCase):
     def test_l125_a_path_that_only_contains_scenarios_is_code(self):
         self.assertIsNone(spec_only.violation(['apps/scenarios/a.md'], 'Closes #1'))
 
+    def test_l125_a_scenarios_only_pr_closing_mode_specify_passes_and_mixed_names_non_specify(self):
+        def check(_repo, number):
+            return number == '10475'
+
+        self.assertIsNone(spec_only.violation(self.PR_8124_FILES, 'Scenarios: SB14\nCloses #10475\n', check))
+        message = spec_only.violation(self.PR_8124_FILES, 'Closes #10475\nFixes #8081\n', check)
+        self.assertIn('#8081', message)
+        self.assertNotIn('#10475', message)
+
 
 if __name__ == '__main__':
     unittest.main()
