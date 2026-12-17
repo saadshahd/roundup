@@ -348,7 +348,7 @@ impl FrameBridge {
         Ok(FrameSnapshot {
             cols,
             rows,
-            dirty: dirty_level != Dirty::False || folded,
+            dirty: dirty_level == Dirty::Full || folded,
             theme: theme.clone(),
             rows_data,
             cursor: cursor_state,

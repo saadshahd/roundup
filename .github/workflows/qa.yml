@@ -126,8 +126,30 @@ jobs:
           path: loop/out/qa/
           if-no-files-found: error
 
+  report:
+    needs: [sweep]
+    if: always() && needs.sweep.result == 'failure' && !inputs.boxd-smoke
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        continue-on-error: true
+        with:
+          name: qa-sweep-${{ github.run_id }}
+          path: ${{ runner.temp }}/qa-sweep
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 loop/qa_issue.py "$RUNNER_TEMP/qa-sweep" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
   summary:
-    needs: [smoke, sweep]
+    needs: [smoke, sweep, report]
     if: always()
     permissions: {}
     uses: ./.github/workflows/summary.yml

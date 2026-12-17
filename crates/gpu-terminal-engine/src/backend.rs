@@ -1,5 +1,6 @@
 use ghostty_vt::{
-    EXTRAS_ALL, Formatter, Key, KeyAction, KeyEncoder, KeyEvent, Mods, Paste, Search, Terminal,
+    EXTRAS_ALL, Formatter, Key, KeyAction, KeyEncoder, KeyEvent, Mods, MouseAction, MouseButton,
+    MouseEncoder, MouseEvent, Paste, Search, Terminal,
 };
 use gpu_terminal_host::contract::{
     Screen, ScrollRange, SerializedScreen, Size, TerminalBackend, TerminalEvent, ThemePalette,
@@ -17,6 +18,14 @@ use crate::{EngineError, FrameSnapshot, osc, theme};
 const UNKNOWN_MAX_BYTES: usize = 4096;
 const SCROLLBACK_LINES: usize = 10_000;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MouseGeometry {
+    pub screen_width: u32,
+    pub screen_height: u32,
+    pub cell_width: u32,
+    pub cell_height: u32,
+}
+
 pub struct GhosttyBackend {
     view: ScreenView,
     bridge: FrameBridge,
@@ -24,6 +33,7 @@ pub struct GhosttyBackend {
     queue: SignalQueue,
     scheme: SchemeFlag,
     encoder: KeyEncoder,
+    mouse: MouseEncoder,
     theme: ThemePalette,
     focused: bool,
     events: Vec<TerminalEngineEvent>,
@@ -44,6 +54,7 @@ impl GhosttyBackend {
             queue,
             scheme,
             encoder: KeyEncoder::new()?,
+            mouse: MouseEncoder::new()?,
             theme,
             focused: true,
             events: Vec::new(),
@@ -121,6 +132,36 @@ impl GhosttyBackend {
             event.text(text);
         }
         let bytes = self.encoder.encode(&event)?;
+        let sent = !bytes.is_empty();
+        self.emit_input(bytes, true);
+        Ok(sent)
+    }
+
+    pub fn mouse_input(
+        &mut self,
+        action: MouseAction,
+        button: Option<MouseButton>,
+        mods: Mods,
+        position: (f32, f32),
+        geometry: MouseGeometry,
+    ) -> Result<bool, EngineError> {
+        self.mouse.set_from_terminal(self.view.terminal())?;
+        self.mouse.size(
+            geometry.screen_width,
+            geometry.screen_height,
+            geometry.cell_width,
+            geometry.cell_height,
+        )?;
+        let mut event = MouseEvent::new()?;
+        event
+            .action(action)
+            .mods(mods)
+            .position(position.0, position.1);
+        match button {
+            Some(button) => event.button(button),
+            None => event.no_button(),
+        };
+        let bytes = self.mouse.encode(&event)?;
         let sent = !bytes.is_empty();
         self.emit_input(bytes, true);
         Ok(sent)

@@ -2,16 +2,20 @@ pub mod backend;
 mod effects;
 mod events;
 pub mod frame_bridge;
+mod manager;
 pub mod osc;
 pub mod screen_view;
+mod session;
 pub mod theme;
 pub mod turns_ux;
 
 use thiserror::Error;
 
-pub use backend::GhosttyBackend;
+pub use backend::{GhosttyBackend, MouseGeometry};
 pub use events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
 pub use frame_bridge::FrameBridge;
+pub use manager::GpuTerminalManager;
+pub use session::GpuTerminalSession;
 pub use turns_ux::SemanticTurn;
 pub use turns_ux::view::{MinimapTurn, StickyTurnHeader, TurnMinimap};
 

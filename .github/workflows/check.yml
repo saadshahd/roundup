@@ -63,7 +63,7 @@ jobs:
       reason: ${{ steps.base.outputs.reason }}
       daemon_key: ${{ steps.daemon-key.outputs.key }}
       daemon_hit: ${{ steps.daemon-cache.outputs.cache-hit }}
-    permissions: { contents: read, actions: read, checks: write }
+    permissions: { contents: read, actions: read, checks: write, issues: read }
     steps:
       - uses: actions/checkout@v5
         with:
@@ -108,7 +108,9 @@ jobs:
       - name: L82 merge of main with no model
         run: '[ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/merge_main.py loop/merge_main.test.py || python3 loop/app-data.py python3 loop/merge_main.test.py'
       - if: github.event_name == 'pull_request'
-        env: { PR_BODY: '${{ github.event.pull_request.body }}' }
+        env:
+          PR_BODY: '${{ github.event.pull_request.body }}'
+          GH_TOKEN: '${{ github.token }}'
         run: |
           [ -n "$BASE" ] && git diff --quiet "$BASE" -- loop/spec_only.py loop/spec_only.test.py || python3 loop/app-data.py python3 loop/spec_only.test.py
           python3 loop/app-data.py python3 loop/spec_only.py "$BASE"
@@ -176,7 +178,7 @@ jobs:
     needs: plan
     if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
     # CI7295b reads this run's step times.
-    permissions: { contents: read, actions: read, checks: write }
+    permissions: { contents: read, actions: read, checks: write, issues: read }
     env:
       CARGO_TARGET_DIR: target
       BASE: >-
@@ -367,7 +369,7 @@ jobs:
     needs: plan
     if: ${{ !github.event.pull_request.draft && (needs.plan.outputs.rust == 'true' || needs.plan.outputs.ping == 'true') }}
     # CI7297d: the lane ends within 300 s; CI7295b reads this run's step times.
-    permissions: { contents: read, actions: read, checks: write }
+    permissions: { contents: read, actions: read, checks: write, issues: read }
     runs-on: macos-latest
     timeout-minutes: 35
     steps:
@@ -423,7 +425,7 @@ jobs:
     needs: plan
     if: ${{ !github.event.pull_request.draft && needs.plan.outputs.rust == 'true' }}
     # CI7295b reads this run's step times.
-    permissions: { contents: read, actions: read, checks: write }
+    permissions: { contents: read, actions: read, checks: write, issues: read }
     env:
       BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || needs.plan.outputs.base }}
     runs-on: macos-latest
@@ -629,7 +631,7 @@ jobs:
     needs: [plan, daemon]
     if: ${{ !cancelled() && !github.event.pull_request.draft && needs.plan.result == 'success' && needs.plan.outputs.web == 'true' && contains(fromJSON('["success","skipped"]'), needs.daemon.result) }}
     # CI7295b reads this run's step times.
-    permissions: { contents: read, actions: read, checks: write }
+    permissions: { contents: read, actions: read, checks: write, issues: read }
     env:
       CARGO_TARGET_DIR: target
       BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || needs.plan.outputs.base }}
