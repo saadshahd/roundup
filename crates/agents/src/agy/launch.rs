@@ -49,6 +49,7 @@ pub(crate) struct Request<'a> {
     /// The opening prompt, when one is owed.
     pub prompt: Option<&'a str>,
     pub model: Option<&'a str>,
+    pub chosen: bool,
     /// The Effort roundup resolved; AY5 turns it into the level of a tier's Gemini id.
     pub effort: Option<&'a str>,
     /// M2219: whether the `roundup` MCP server is configured.
@@ -178,11 +179,11 @@ pub(super) fn launch_with(
         Permission::Selected(PermissionMode::Plan) => argv.extend(["--mode".into(), "plan".into()]),
         Permission::Selected(PermissionMode::Default) | Permission::Inherit => {}
     }
-    if let Some(model) = request.model {
-        argv.extend([
-            "--model".to_owned(),
-            super::models::launch_model(model, request.effort),
-        ]);
+    if let Some(model) = request
+        .model
+        .and_then(|model| super::models::launch_model(model, request.effort, request.chosen))
+    {
+        argv.extend(["--model".to_owned(), model]);
     }
     if let Some(conversation) = request.resume {
         argv.extend(["--conversation".to_owned(), conversation.to_owned()]);
