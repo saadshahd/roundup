@@ -53,6 +53,8 @@ elif args[:2] == ["release", "upload"]:
         if os.path.exists(f):
             data["releases"][args[2]][os.path.basename(f)] = base64.b64encode(open(f, "rb").read()).decode()
     save()
+elif args[:2] == ["release", "list"]:
+    print(json.dumps([{"tagName": t, "publishedAt": "2026-01-01T00:00:00Z"} for t in data["releases"]]))
 elif args[:2] == ["release", "view"]:
     print(json.dumps({"assets": [{"name": n} for n in data["releases"][args[2]]]}))
 elif args[:2] == ["release", "download"]:
@@ -310,6 +312,34 @@ class Promote(Harness):
         self.db["artifacts"][0]["expired"] = True
         self.save()
         self.assertEqual(self.promote("0.1.0-dev.7").returncode, 0)
+
+
+class Versions(Harness):
+    def versions(self):
+        return json.loads(base64.b64decode(self.load()["releases"]["alpha"]["versions.json"]))
+
+    def test_u10408a_promote_writes_versions_json_and_backfills_existing_releases(self):
+        archive = "roundup_0.1.0-alpha.5_aarch64.app.tar.gz"
+        self.db["releases"]["v0.1.0-alpha.5"] = {archive: b64(b"old"), archive + ".sig": b64(b"SIG5\n")}
+        self.save()
+        self.artifact(7)
+        self.assertEqual(self.promote("0.1.0-dev.7").returncode, 0)
+        listed = self.versions()
+        self.assertEqual([e["version"] for e in listed], ["0.1.0-alpha.7", "0.1.0-alpha.5"])
+        new, old = listed
+        self.assertEqual(
+            new["url"], "https://github.com/o/r/releases/download/v0.1.0-alpha.7/roundup_0.1.0-alpha.7_aarch64.app.tar.gz"
+        )
+        self.assertEqual(new["feed"], "https://github.com/o/r/releases/download/v0.1.0-alpha.7/latest.json")
+        self.assertGreater(new["schema"], 0)
+        self.assertEqual(old["schema"], 0, "a version never recorded is refused")
+        released = self.load()["releases"]
+        feed = json.loads(base64.b64decode(released["v0.1.0-alpha.5"]["latest.json"]))
+        self.assertEqual(feed["version"], "0.1.0-alpha.5")
+        self.assertEqual(feed["platforms"]["darwin-aarch64"]["signature"], "SIG5")
+        self.assertEqual(json.loads(base64.b64decode(released["v0.1.0-alpha.7"]["latest.json"]))["version"], "0.1.0-alpha.7")
+        self.assertEqual(self.promote("0.1.0-dev.7").returncode, 0)
+        self.assertEqual(self.versions(), listed, "a repeat keeps the same list")
 
 
 class Symbolize(unittest.TestCase):

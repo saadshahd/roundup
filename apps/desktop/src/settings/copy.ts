@@ -135,6 +135,21 @@ export const copy = {
   updateCore: "Update herdr-core",
   updateDownloading: (downloaded: number, total: number | null) => total === null ? "Downloading…" : `Downloading ${Math.round(downloaded / 1e6)} of ${Math.round(total / 1e6)} MB`,
   updateInstalling: "Installing…",
+  earlierVersions: "Earlier versions",
+  looking: "Looking…",
+  noEarlierVersions: "No earlier versions.",
+  earlierFailed: "Couldn't read the version list. Try again.",
+  dataNewer: "Your data is newer than this version.",
+  install: "Install",
+  showMore: "Show more",
+  earlierDate: (iso: string) => {
+    const day = new Date(iso);
+
+    return day.toLocaleDateString(undefined, { month: "short", day: "numeric", year: day.getUTCFullYear() === new Date().getFullYear() ? undefined : "numeric", timeZone: "UTC" });
+  },
+  goBack: "Go back",
+  goBackTitle: (version: string) => `Go back to ${version}?`,
+  goBackBody: "Your Agents keep running through it. roundup reopens on the older version.",
   updateName: sharedCopy.updateName,
   updateNotFound: "Not found",
   updateReady: (version: string, keeps: string) => `${version} is ready. Your ${keeps} keep running through it.`,

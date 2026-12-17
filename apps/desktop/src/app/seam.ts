@@ -40,6 +40,10 @@ export type UpdateProgress = v.InferOutput<typeof updateProgressSchema>;
 
 export type UpdateFacts = v.InferOutput<typeof updateFactsSchema>;
 
+export const earlierVersionsSchema = v.array(v.object({ version: v.string(), date: v.string(), dataNewer: v.boolean() }));
+
+export type EarlierVersion = v.InferOutput<typeof earlierVersionsSchema>[number];
+
 /** U7208f: the page `open-app-settings` names; no payload opens App Settings as it was. */
 export const appSettingsPageSchema = v.nullish(v.literal("updates"));
 
@@ -143,6 +147,8 @@ export const SEAM_COMMANDS = [
   "exit_for_update",
   "updates",
   "install_update",
+  "earlier_versions",
+  "install_earlier_version",
   "update_core",
   "check_updates",
   "look_for_updates",
@@ -333,6 +339,8 @@ export type App = {
   lookForUpdates(on: boolean): Promise<void>;
   /** U7208b: installs the ready roundup version, leaves every Daemon and relaunches. Rejects with the cause, changing nothing, when it cannot. */
   installUpdate(): Promise<void>;
+  earlierVersions(): Promise<EarlierVersion[]>;
+  installEarlierVersion(version: string): Promise<void>;
   /** U7208c: runs `herdr-core update` and resolves the facts it left. Rejects with the last line the program printed when it fails. */
   updateCore(): Promise<UpdateFacts>;
   /** U7208b: how far `installUpdate` has come, as the updater reports it. */

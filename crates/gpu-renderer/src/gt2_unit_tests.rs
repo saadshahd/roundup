@@ -3,11 +3,11 @@ use std::future::Future;
 use std::pin::pin;
 use std::task::{Context, Poll, Waker};
 
-use gpu_renderer::atlas::GlyphAtlas;
-use gpu_renderer::kitty::KittyManager;
-use gpu_renderer::row_paint::{emit_cursor_rect, emit_turn_gutter_marks};
-use gpu_renderer::shaper::{CachedRow, RowShaper};
-use gpu_renderer::{
+use crate::atlas::GlyphAtlas;
+use crate::kitty::KittyManager;
+use crate::row_paint::{emit_cursor_rect, emit_turn_gutter_marks};
+use crate::shaper::{CachedRow, RowShaper};
+use crate::{
     CellFlags, CellMetrics, CursorState, CursorStyle, FontConfig, KittyImage, KittyPlacement,
     RenderCell, RenderRow, Rgba, ThemePalette, TurnGutterMark,
 };
