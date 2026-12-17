@@ -62,8 +62,10 @@
   min-height: 0;
 }
 
-.board-frame[data-open="true"] .board-head {
-  padding-inline-start: calc(var(--space-4) + var(--space-6) + var(--space-2));
+.board-frame[data-open="true"] .board-head::before {
+  content: "";
+  flex: none;
+  width: var(--space-6);
 }
 
 .board-head {
@@ -264,7 +266,12 @@
 
 .board-ask-form .app-select-trigger {
   width: auto;
+  height: var(--space-6);
   white-space: nowrap;
+}
+
+.board-ask-form .board-action {
+  color: var(--accent);
 }
 
 .board-ask-form [data-slot="field"] {
