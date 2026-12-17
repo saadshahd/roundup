@@ -106,7 +106,6 @@ it("choice_picker_is_never_fixed_to_the_width_of_its_trigger", () => {
   const sheet = readFileSync(`${import.meta.dirname}/Combobox.css`, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const rule = sheet.match(/\.app-popover\.choice-picker\s*\{([^}]*)\}/)?.[1] ?? "";
 
-  // A quiet trigger is as narrow as its caption; a popup of that width wraps every Agent name.
   expect(rule).not.toMatch(/(^|[\s;])width:\s*var\(--anchor-width\)/);
   expect(rule).toMatch(/min-width:\s*var\(--anchor-width\)/);
 });
