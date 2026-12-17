@@ -436,9 +436,9 @@ p {
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
 }
 
-/* U409: the Shelf lies wholly under an open Drawer, so once the slide ends it leaves the tab order; closing shows it at once. */
+/* U409: the Shelf lies wholly under an open Drawer, so once the slide ends it leaves the tab order; closing shows it at once. U4698a: a Pad or Board filled in the centre covers a maximised Shelf the same way, so the strip under the item, beside the Rail actions bar, shows no Shelf row. */
 .window:has(.drawer[data-open="true"]:not([data-fill="true"])) .shelf,
-.window[data-shelf-maximised="true"]:has(.drawer[data-open="true"]) .shelf {
+.window[data-shelf-maximised="true"]:has(.drawer[data-open="true"], .pad-centre[data-open="true"], .board-centre[data-open="true"]) .shelf {
   visibility: hidden;
   transition: transform var(--slide-duration) var(--easing-out), visibility var(--slide-duration) linear;
 }
