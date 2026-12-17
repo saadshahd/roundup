@@ -216,10 +216,6 @@ impl GhosttyBackend {
         self.view.terminal_mut()
     }
 
-    pub(crate) fn theme(&self) -> &ThemePalette {
-        &self.theme
-    }
-
     pub fn frame(&mut self) -> Result<FrameSnapshot, EngineError> {
         let theme = theme::renderer_theme(&self.theme);
         self.bridge
