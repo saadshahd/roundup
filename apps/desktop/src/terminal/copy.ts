@@ -8,6 +8,7 @@ const run = (command: string) => `Run ${command}`;
 
 export const copy = {
   shellTools: ["Bash", "Shell", "shell", "bash", "exec_command", "local_shell"],
+  mcpTool: "McpTool",
   askVerbs: { Edit: editFiles, MultiEdit: editFiles, Write: "Write files", NotebookEdit: editFiles, Read: "Read files", Glob: searchFiles, Grep: searchFiles, WebFetch: "Fetch a page", WebSearch: "Search the web" },
   askRun: run,
   askRunCommand: "Run a command",
