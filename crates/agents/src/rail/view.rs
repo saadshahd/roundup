@@ -303,10 +303,10 @@ mod tests {
             })
             .sum();
         log::warn!("forty Workstreams: {steps} SQLite instructions");
-        // Start attribution, the Machine, the adopted flag, the CI link, the Engine and the pin checks each add
+        // Start attribution, the Machine, the adopted flag, the CI link, the Engine, the pin checks and Later each add
         // one projected column: one instruction per row.
         assert!(
-            steps <= 1250,
+            steps <= 1300,
             "Rail read executed {steps} SQLite instructions for forty Workstreams"
         );
     }

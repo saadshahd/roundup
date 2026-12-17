@@ -216,6 +216,12 @@ pub struct NodeBase {
     #[serde(default)]
     #[specta(optional)]
     pub alert_level: AlertLevel,
+    #[schemars(
+        description = "RLT1: the user moved this root node into Later; it keeps its subtree, its order and its Agents running."
+    )]
+    #[serde(default)]
+    #[specta(optional)]
+    pub later: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
