@@ -323,12 +323,12 @@ impl Shared {
         state: WorktreeState,
         fold: Option<Arc<Mutex<Fold>>>,
     ) {
-        self.hold_worktree_on(file_stream::shared(), id, record, state, fold);
+        self.hold_worktree_on(None, id, record, state, fold);
     }
 
     pub(super) fn hold_worktree_on(
         &self,
-        stream: &Stream,
+        stream: Option<&Stream>,
         id: &str,
         record: contracts::agent::Worktree,
         state: WorktreeState,
@@ -336,6 +336,10 @@ impl Shared {
     ) {
         let Some(me) = self.me.upgrade() else {
             return;
+        };
+        let stream = match stream {
+            Some(stream) => stream,
+            None => file_stream::shared(),
         };
         let watches = me.watch_worktree(stream, id, &record);
         self.worktree_holds.refs.get_or_init(|| me.watch_refs());

@@ -942,7 +942,7 @@ async fn wa10647a_change_before_the_root_watch_arms_is_marked() {
         );
         fixture
             .shared
-            .hold_worktree_on(&stream, id, kept.record, kept.state, kept.fold);
+            .hold_worktree_on(Some(&stream), id, kept.record, kept.state, kept.fold);
         stream
     };
     let _changed = rehold(0, Some("armed-late"));
