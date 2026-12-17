@@ -70,7 +70,7 @@ export const Tip = (props: TipKind & {
   disabled?: boolean;
   children: (trigger: Trigger, focus: Pick<TriggerProps, "onFocusIn" | "onFocusOut" | "aria-describedby">) => JSX.Element;
 }) => {
-  const [open, setOpen] = createSignal(false);
+  const [open, setOpen] = createSignal(false, { ownedWrite: true });
 
   const retired = () => {
     if (props.kind !== "fixed") return false;
