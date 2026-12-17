@@ -12,10 +12,10 @@ const HOLD_FONTS = `(() => {
   const load = document.fonts.load.bind(document.fonts);
   window.__fontLoadsPending = 0;
   window.__fontLoadsDone = 0;
-  const held = new Promise(resolve => { window.__releaseFonts = resolve; });
+  const gate = new Promise(resolve => { window.__releaseFonts = resolve; });
   document.fonts.load = (...args) => {
     window.__fontLoadsPending++;
-    return held.then(() => load(...args)).finally(() => { window.__fontLoadsDone++; });
+    return gate.then(() => load(...args)).finally(() => { window.__fontLoadsDone++; });
   };
 })()`;
 
