@@ -40,7 +40,6 @@ export type UpdateProgress = v.InferOutput<typeof updateProgressSchema>;
 
 export type UpdateFacts = v.InferOutput<typeof updateFactsSchema>;
 
-/** U10408a: one earlier Stable version `earlier_versions` answers, newest first. `date` is `YYYY-MM-DD`; `dataNewer` is true when the App's data is ahead of that build (U10408f). */
 export const earlierVersionsSchema = v.array(v.object({ version: v.string(), date: v.string(), dataNewer: v.boolean() }));
 
 export type EarlierVersion = v.InferOutput<typeof earlierVersionsSchema>[number];
@@ -340,9 +339,7 @@ export type App = {
   lookForUpdates(on: boolean): Promise<void>;
   /** U7208b: installs the ready roundup version, leaves every Daemon and relaunches. Rejects with the cause, changing nothing, when it cannot. */
   installUpdate(): Promise<void>;
-  /** U10408a: the Stable versions older than the installed one, newest first. Rejects naming the failure when the list cannot be read. */
   earlierVersions(): Promise<EarlierVersion[]>;
-  /** U10408d: installs exactly `version` as `installUpdate` does, leaves every Daemon and relaunches. Rejects as `installUpdate` does, and with `INTERNAL` `data_newer` for a version whose build is older than the App's data (U10408f). */
   installEarlierVersion(version: string): Promise<void>;
   /** U7208c: runs `herdr-core update` and resolves the facts it left. Rejects with the last line the program printed when it fails. */
   updateCore(): Promise<UpdateFacts>;

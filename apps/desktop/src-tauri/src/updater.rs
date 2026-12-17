@@ -185,8 +185,6 @@ pub(crate) async fn install<R: Runtime>(app: &AppHandle<R>) -> Result<(), String
     leave_and_restart(app, install).await
 }
 
-/// U10408d: installs exactly `version` from its own signed feed, leaves every Daemon, then relaunches.
-/// Only this call accepts a version older than the running one; `look` and `install` never do.
 pub(crate) async fn install_version<R: Runtime>(
     app: &AppHandle<R>,
     version: &str,
@@ -222,7 +220,6 @@ pub(crate) async fn install_version<R: Runtime>(
     leave_and_restart(app, install).await
 }
 
-/// Runs `install`, leaves every Daemon once it has succeeded, then relaunches; a failure says why.
 async fn leave_and_restart<R: Runtime>(
     app: &AppHandle<R>,
     install: impl Future<Output = Result<(), String>>,

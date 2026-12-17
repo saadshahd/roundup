@@ -30,18 +30,12 @@ export type Updates = {
   dismissCheck(): void;
   /** Reads both feeds now; the facts arrive as `updates-changed`. A second call while one runs does nothing. */
   check(): Promise<void>;
-  /** U10408a: the earlier Stable versions the App last listed, `null` until the first read ends. */
   earlier: Accessor<EarlierVersion[] | null>;
-  /** U10408b: a list read is running. */
   reading: Accessor<boolean>;
-  /** U10408b: whether the last list read failed, until the next read or Dismiss. */
   earlierFailed: Accessor<boolean>;
   dismissEarlier(): void;
-  /** U10408a: reads the list; a second call while one runs does nothing. A failure keeps the last list. */
   readEarlier(): Promise<void>;
-  /** U10408e: the version being installed from the list, `null` when none is. */
   picked: Accessor<string | null>;
-  /** U10408d: installs exactly `version`, as `update("roundup")` installs the ready one; a second call while any install runs does nothing. */
   pick(version: string): Promise<void>;
   /** U7208h: whether `Look for updates` is On. */
   looking: Accessor<boolean>;

@@ -148,7 +148,6 @@ export type FakeApp = AppSeam & {
   updateLooks: boolean[];
   updateCheckFailure: RpcError | null;
   updateCheckFacts: UpdateFacts | null;
-  /** U10408: what `earlier_versions` answers, its calls so far and what it rejects with while set; the `install_earlier_version` versions picked and what each rejects with while set. Both stay pending while `updateGate` is set. */
   earlier: EarlierVersion[];
   earlierReads: number;
   earlierFailure: RpcError | null;

@@ -1,7 +1,5 @@
-//! U10408: the commands behind Settings › Updates › Earlier versions.
 use super::*;
 
-/// The versions the feed lists, each with a feed of its own offering exactly it and an unsigned package.
 const LISTED: [&str; 5] = [
     "0.1.1",
     "0.1.0-alpha.3",
@@ -10,8 +8,6 @@ const LISTED: [&str; 5] = [
     "0.1.0-alpha.2",
 ];
 
-/// Serves `versions.json` and `/feed/<version>.json` for each of `LISTED`, whose schema is `schema(version)`;
-/// the URL of the Stable build's `latest.json` and every path asked.
 fn serve_versions(schema: impl Fn(&str) -> usize) -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());

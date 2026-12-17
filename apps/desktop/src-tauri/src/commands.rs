@@ -169,7 +169,6 @@ async fn install_update<R: Runtime>(app: AppHandle<R>) -> Result<(), RpcError> {
         .map_err(|why| RpcError::new(rpc::code::INTERNAL, why))
 }
 
-/// U10408a: the Stable versions older than the installed one, newest first.
 #[tauri::command]
 async fn earlier_versions<R: Runtime>(
     app: AppHandle<R>,
@@ -180,7 +179,6 @@ async fn earlier_versions<R: Runtime>(
     })
 }
 
-/// U10408d: installs one earlier version, leaves every Daemon, then relaunches.
 #[tauri::command]
 async fn install_earlier_version<R: Runtime>(
     app: AppHandle<R>,

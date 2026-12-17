@@ -11,7 +11,6 @@ const MORE = 10;
 
 const dateOf = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
 
-/** U10408a: the Stable versions older than the installed one, five rows then ten more per press, each with the button that installs it after a confirm (U10408c). */
 export const EarlierVersions = (props: { updates: Updates }) => {
   const [shown, setShown] = createSignal(FIRST);
   const [asked, setAsked] = createSignal<string | null>(null);

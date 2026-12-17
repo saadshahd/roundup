@@ -1,5 +1,3 @@
-//! U10408: the Stable versions older than the installed one, read from `versions.json` beside the
-//! alpha feed, and the install of one of them. The hourly look and `Update roundup` never offer one.
 
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -7,18 +5,14 @@ use tauri::{AppHandle, Manager, Runtime, Url};
 
 use crate::{AppState, Channel, core_update, updater};
 
-/// One row of the list the page shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Earlier {
     pub version: String,
     pub date: String,
-    /// The version's data is newer than what it reads: it cannot be installed (U10408f).
     pub data_newer: bool,
 }
 
-/// What `versions.json` holds per version: its bundle, the signed feed that offers exactly it, and
-/// the schema of the data it reads.
 #[derive(Deserialize)]
 struct Entry {
     version: String,
@@ -27,7 +21,6 @@ struct Entry {
     schema: usize,
 }
 
-/// The updater's own feed with `latest.json` swapped for `versions.json`.
 fn versions_url<R: Runtime>(app: &AppHandle<R>) -> Option<Url> {
     let plugins = &app.config().plugins.0;
     let feed = plugins.get("updater")?["endpoints"].get(0)?.as_str()?;
@@ -35,7 +28,6 @@ fn versions_url<R: Runtime>(app: &AppHandle<R>) -> Option<Url> {
     Url::parse(&format!("{base}versions.json")).ok()
 }
 
-/// The entries older than the running version, newest first, with each one's data check.
 async fn entries<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<(Version, Entry)>, String> {
     let known = app.state::<AppState>().config().channel == Channel::Stable;
     let Some(url) = versions_url(app).filter(|_| known) else {
@@ -56,7 +48,6 @@ async fn entries<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<(Version, Entry)>
     Ok(older)
 }
 
-/// U10408a: the versions older than the installed one, newest first.
 pub(crate) async fn list<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Earlier>, String> {
     let schema = storage::migrations().len();
     Ok(entries(app)
@@ -70,7 +61,6 @@ pub(crate) async fn list<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<Earlier>,
         .collect())
 }
 
-/// U10408d: installs `version`, and nothing else; refuses one that reads older data (U10408f).
 pub(crate) async fn install<R: Runtime>(app: &AppHandle<R>, version: &str) -> Result<(), String> {
     let (_, entry) = entries(app)
         .await?
