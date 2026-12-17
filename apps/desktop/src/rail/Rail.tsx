@@ -12,7 +12,8 @@ import { type createCopyFeedback } from "../ui/CopyButton";
 import * as v from "valibot";
 import { copy } from "./copy";
 import { createEffect, createMemo, createRoot, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
-import { Portal, type JSX } from "@solidjs/web";
+import { Dock } from "./Dock";
+import { clearFailureOnClick } from "./clearFailureOnClick";
 import { holdingPlace } from "../ui/holdPlace";
 import { StatusNote } from "../ink/MountedLine";
 import { SectionHead } from "../ink/SectionHead";
@@ -338,7 +339,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
     for (const id of branches()) {
       const section = [...sections, laterBand].find(section => `section:${section.id}` === id);
-
       if (section) setBandOpen(rail, section.id, open.has(id));
       else if (id.startsWith("fold:")) {
         const parent = id.slice(5);
@@ -599,17 +599,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const canSpawn = () => !rail.workstreamCreating() && !rail.doorPending(rail.selected() ?? "") && daemonExit() === null;
 
-  makeEventListener(document, "click", (event: MouseEvent) => {
-    const recoversSpawn = failure.message()?.startsWith(`${copy.newAgent}: `);
-    const usesRecovery = event.target instanceof Element && event.target.closest(".rail-command-notice, .rail-actions");
-
-    if (!failure.retry() || recoversSpawn && !usesRecovery) {
-      failure.clear();
-      rail.clearWorkstreamFailure();
-    }
-
-    rail.clearStorageFailure();
-  }, { capture: true });
+  clearFailureOnClick(rail);
 
   /** U32, U33: `⌘N` adds an Agent or returns to the open field; `⇧⌘N` opens the field. A kept key acts once. U31, U56, U358: the row menu acts on a focused row only; the keys of a control inside a row are its own. */
   registerKeys({ kind: "app" }, [
@@ -667,14 +657,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   });
 
   const holdScroll = holdingPlace();
-
   const [laterMount, setLaterMount] = createSignal<HTMLElement>();
-
-  const Dock = (dock: { mount?: HTMLElement; children?: JSX.Element }) => {
-    const mount = createMemo(() => dock.mount);
-
-    return <Show when={mount()} fallback={dock.children}>{target => <Portal mount={target()}>{dock.children}</Portal>}</Show>;
-  };
 
   return (
     <>

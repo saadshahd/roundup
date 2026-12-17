@@ -677,7 +677,7 @@
 .asks-hand { all: unset; position: relative; flex: none; cursor: pointer; font-size: var(--text-small); color: var(--grey); white-space: nowrap; }
 .asks-hand::after { content: ""; position: absolute; inset-block-start: 50%; inset-inline-start: 50%; translate: -50% -50%; inline-size: max(100%, var(--line)); block-size: var(--line); }
 
-.rail-later-mount { flex: none; max-height: calc(var(--space-6) * 6); overflow-y: auto; }
+.rail-later-mount { flex: none; max-height: calc(var(--space-6) * 6); overflow-y: auto; overscroll-behavior: contain; }
 .rail-section.rail-later { background: var(--surface); border-top: var(--hairline-width) solid var(--hairline); }
 .rail-section.rail-later::before { content: none; }
 .section-count { margin-inline-start: auto; padding-inline: var(--space-2); border-radius: var(--radius-pill); background: var(--hover); color: var(--grey); font-variant-numeric: tabular-nums; }
