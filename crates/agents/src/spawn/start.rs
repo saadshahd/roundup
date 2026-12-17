@@ -132,9 +132,8 @@ impl Agents {
         let (data, id_text, cwd_path) = (self.dir.clone(), id.to_owned(), cwd.to_owned());
         let (attempt_text, resume_id) = (attempt.to_string(), resume.map(str::to_owned));
         let (prompt, machine) = (prompt.map(str::to_owned), node.machine());
-        let (model, effort) = (node.model(), node.effort());
+        let (model, effort, rup) = (node.model(), node.effort(), self.launcher.rup().to_owned());
         let extra_dirs = Launcher::load_extra_dirs(&self.dir, id)?;
-        let rup = self.launcher.rup().to_owned();
         let role = match node.kind() {
             NodeKind::Workstream => Role::Door,
             _ => Role::Agent,
