@@ -378,18 +378,12 @@ impl Rail {
     }
 
     /// U7951a: every first delivery still `prepared`, as Rail id, Attempt and start time.
-    pub fn diag_rows(&self) -> String {
-        let mut q = self.db.prepare("SELECT d.id,r.agent,d.attempt,d.state,d.first,d.started FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision").unwrap();
-        let rows: Vec<String> = q.query_map([], |r| Ok(format!("{:?}", (r.get::<_,i64>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,i64>(4)?, r.get::<_,Option<i64>>(5)?)))).unwrap().map(|x| x.unwrap()).collect();
-        rows.join(";")
-    }
-
     pub(super) fn prepared_first_instructions(
         &self,
     ) -> Result<Vec<(String, String, i64)>, StoreError> {
         let mut query = self.db.prepare(
             "SELECT r.agent,d.attempt,d.started FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
-             WHERE d.first=1 AND d.state='prepared' AND d.started IS NOT NULL ORDER BY d.id",
+             WHERE d.first=1 AND (d.state='prepared' OR (d.state='uncertain' AND d.cause IS NULL)) AND d.started IS NOT NULL ORDER BY d.id",
         )?;
         let rows = query
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
@@ -483,7 +477,6 @@ impl Rail {
         state: contracts::agent::InstructionState,
     ) -> Result<(), StoreError> {
         let state = serde_json::to_value(state)?;
-        { use std::io::Write; let _ = writeln!(std::fs::OpenOptions::new().create(true).append(true).open("/tmp/wakediag.txt").unwrap(), "STATE {delivery} {state} {:?}", std::time::SystemTime::now()); }
         self.db.execute(
             "UPDATE instruction_deliveries SET state=?, cause=NULL WHERE id=?",
             params![state.as_str(), delivery],

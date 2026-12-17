@@ -231,7 +231,6 @@ impl Waker {
                 && !(status.status.kind == Kind::NeedsYou && pending_to.contains(&status.id))
                 && !wake.finished.contains(&status.id)
             {
-                { use std::io::Write; let _ = writeln!(std::fs::OpenOptions::new().create(true).append(true).open("/tmp/wakediag.txt").unwrap(), "EVENT {:?} {:?} owing={:?} seq={:?} wakeseen={}", std::time::SystemTime::now(), status.status, owing, event.seq, wake.seen); }
                 wake.finished.push(status.id.clone());
             }
         }
@@ -240,7 +239,6 @@ impl Waker {
             let finished =
                 kind_of(nodes, &id).is_none() || finished_of(nodes, &id, &owing, &pending_to);
             if finished && !wake.finished.contains(&id) {
-                { use std::io::Write; let _ = writeln!(std::fs::OpenOptions::new().create(true).append(true).open("/tmp/wakediag.txt").unwrap(), "NODE {:?} owing={:?} rows={} ids={:?} t={:?}", kind_of(nodes,&id), owing, self.agents.diag_rows(), wake.ids, std::time::SystemTime::now()); }
                 wake.finished.push(id);
             }
         }
