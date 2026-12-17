@@ -1,6 +1,53 @@
-/* U414, U7192: the Toaster positions the stack at the window's top right, below the window bar; its wrapper holds no box. */
-.toasts {
-  display: contents;
+/* UNL1: the notice line keeps its place in the window bar with or without a card, so nothing moves when a notice comes or goes. The slot is the anchor the stack sits on; `+N` keeps its width. */
+.notice-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  height: var(--space-5);
+  margin-inline: var(--space-2);
+}
+
+.notice-line-slot {
+  anchor-name: --notice-line;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.notice-line-more {
+  flex: none;
+  min-width: 4ch;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+/* UNL1: folded, the front card is one line cut with an ellipsis and the cards behind it are hidden, so none peeks out over content. */
+.app-toasts:not([data-expanded]) .app-toast[data-slot="toast"] {
+  --y: var(--length-zero);
+  --scale: 1;
+  height: 100%;
+}
+
+.app-toasts:not([data-expanded]) .app-toast:not([data-front]) {
+  visibility: hidden;
+}
+
+.app-toasts:not([data-expanded]) :is(.app-toast-clip, .app-toast-action, .app-toast-body, .undo-toast, .message-body) {
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  height: 100%;
+  min-height: 0;
+  padding-block: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.app-toasts:not([data-expanded]) :is([data-slot="toast-title"], [data-slot="toast-description"], .ink) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* U7310d: a card's message wraps whole beside its actions; the card sets its height. */
