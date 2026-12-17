@@ -328,8 +328,8 @@ print(json.dumps({'todo':todo,'pad':pad}))
     await app.rpc("pad.move", { name: pad.name, home: home.id });
     const url = `${real.base}/harness.html?view=workstreams&items=1&daemon=1&seed=first-run`;
     await lane.browser("open", url);
-    await lane.until("!!document.querySelector('[aria-label=Centre] .empty-state button')");
-    await lane.browser("click", "[aria-label=Centre] .empty-state button");
+    await lane.until("!!document.querySelector('[aria-label=Centre] .choose-project-action')");
+    await lane.browser("click", "[aria-label=Centre] .choose-project-action");
     await lane.until(`!!document.querySelector('.rail-row[data-id="${home.id}"]')`);
 
     const selectHome = async () => {
@@ -379,8 +379,8 @@ print(json.dumps({'todo':todo,'pad':pad}))
     // The served harness refuses native Project close; unloading ends this App connection.
     await lane.browser("open", "about:blank");
     await lane.browser("open", url);
-    await lane.until("document.querySelectorAll('.project-tab').length === 0 && !!document.querySelector('[aria-label=Centre] .empty-state button')");
-    await lane.browser("click", "[aria-label=Centre] .empty-state button");
+    await lane.until("document.querySelectorAll('.project-tab').length === 0 && !!document.querySelector('[aria-label=Centre] .choose-project-action')");
+    await lane.browser("click", "[aria-label=Centre] .choose-project-action");
     await lane.until(`!!document.querySelector('.rail-row[data-id="${home.id}"]')`);
     await selectHome();
     await openTodo();
