@@ -398,7 +398,7 @@ it("sb13_escape_in_the_field_clears_the_text_and_a_second_one_shuts_the_board", 
 it("sb13_the_agent_picker_offers_only_running_agents", async () => {
   await openWith([item("a", 0)], true, true);
 
-  const trigger = document.querySelector<HTMLButtonElement>(`button[aria-label="${copy.agentLabel}"]`);
+  const trigger = document.querySelector<HTMLButtonElement>("form.board-ask-form .app-select-trigger");
 
   if (!trigger) throw new Error("no picker");
 
