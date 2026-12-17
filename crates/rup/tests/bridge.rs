@@ -28,6 +28,8 @@ struct Net {
     paused: watch::Sender<bool>,
     epoch: watch::Sender<usize>,
     acks: AtomicUsize,
+    dropped: AtomicUsize,
+    restarts: watch::Sender<usize>,
     applied: Mutex<Vec<String>>,
 }
 
@@ -38,6 +40,8 @@ impl Net {
             paused: watch::channel(false).0,
             epoch: watch::channel(0).0,
             acks: AtomicUsize::new(0),
+            dropped: AtomicUsize::new(0),
+            restarts: watch::channel(0).0,
             applied: Mutex::new(Vec::new()),
         }
     }
@@ -58,7 +62,15 @@ fn fake_rupd(socket: &Path, net: Arc<Net>, marks: bool) {
         loop {
             let (stream, _) = listener.accept().await.unwrap();
             let (net, held) = (Arc::clone(&net), Arc::clone(&held));
-            tokio::spawn(async move {
+            let restarted = net.restarts.subscribe();
+            let born = *restarted.borrow();
+            let gone = {
+                let mut restarted = restarted;
+                async move {
+                    let _ = restarted.wait_for(|restarts| *restarts != born).await;
+                }
+            };
+            let conn = async move {
                 let (read, mut write) = stream.into_split();
                 let mut lines = BufReader::new(read).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
@@ -76,6 +88,9 @@ fn fake_rupd(socket: &Path, net: Arc<Net>, marks: bool) {
                     let reply = json!({"jsonrpc": "2.0", "id": request["id"], "result": null});
                     let _ = write.write_all(format!("{reply}\n").as_bytes()).await;
                 }
+            };
+            tokio::spawn(async move {
+                tokio::select! { () = conn => {}, () = gone => {} }
             });
         }
     });
@@ -107,6 +122,7 @@ fn dial(relay: std::path::PathBuf, net: Arc<Net>) -> Bridges {
                     }
                     let ack = line.contains("\"ack\"");
                     if ack && up_net.acks.fetch_add(1, Ordering::SeqCst) % 7 == 6 {
+                        up_net.dropped.fetch_add(1, Ordering::SeqCst);
                         up_net.cut_links();
                         return;
                     }
@@ -184,7 +200,7 @@ fn report(dir: &Path) -> Child {
     child
 }
 
-async fn run(marks: bool, fault: impl AsyncFnOnce(&Net)) -> Vec<String> {
+async fn run(marks: bool, fault: impl AsyncFnOnce(&Net)) -> (Vec<String>, Arc<Net>) {
     let mut fault = Some(fault);
     let dir = tempfile::tempdir().unwrap();
     let net = Arc::new(Net::new());
@@ -220,7 +236,8 @@ async fn run(marks: bool, fault: impl AsyncFnOnce(&Net)) -> Vec<String> {
     tokio::time::sleep(Duration::from_secs(1)).await;
     relay.kill().unwrap();
     relay.wait().unwrap();
-    net.applied.lock().unwrap().clone()
+    let applied = net.applied.lock().unwrap().clone();
+    (applied, net)
 }
 
 fn expected() -> Vec<String> {
@@ -236,12 +253,12 @@ async fn cut(net: &Net) {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mc24_link_killed_loses_none_doubles_none() {
-    assert_eq!(run(true, async |net| cut(net).await).await, expected());
+    assert_eq!(run(true, async |net| cut(net).await).await.0, expected());
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mc24_link_paused_loses_none_doubles_none() {
-    let applied = run(true, async |net| {
+    let (applied, _) = run(true, async |net| {
         net.paused.send_replace(true);
         tokio::time::sleep(Duration::from_millis(400)).await;
         net.paused.send_replace(false);
@@ -252,10 +269,29 @@ async fn mc24_link_paused_loses_none_doubles_none() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn mc24_the_harness_sees_a_double_without_the_mark() {
-    let applied = run(false, async |net| cut(net).await).await;
+    let (applied, _) = run(false, async |net| cut(net).await).await;
     assert!(applied.len() > REPORTS, "{} applied", applied.len());
     let mut seen = applied.clone();
     seen.sort();
     seen.dedup();
     assert_eq!(seen.len(), REPORTS, "none lost");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mc24_a_lost_ack_doubles_none() {
+    let (applied, net) = run(true, async |_| {}).await;
+    assert_eq!(applied, expected());
+    let dropped = net.dropped.load(Ordering::SeqCst);
+    assert!(dropped >= 14, "{dropped} acks dropped");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mc24_rupd_restart_mid_run_loses_none_doubles_none() {
+    let (applied, net) = run(true, async |net| {
+        net.restarts.send_modify(|restarts| *restarts += 1);
+        cut(net).await;
+    })
+    .await;
+    assert_eq!(applied, expected());
+    assert_eq!(*net.restarts.borrow(), 1, "rupd restarted once");
 }
