@@ -400,3 +400,78 @@ async fn ar1_a_spawn_on_auto_records_its_route_reason() {
     assert!(!routed["route_reason"].as_str().unwrap().contains('%'));
     assert!(named["route_reason"].is_null(), "{named}");
 }
+
+fn priced(value: &Value, path: &str, found: &mut Vec<String>) {
+    const KEYS: [&str; 6] = ["price", "cost", "usd", "dollar", "token", "remaining_pct"];
+    match value {
+        Value::Object(map) => {
+            for (key, inner) in map {
+                let lower = key.to_lowercase();
+                if KEYS.iter().any(|k| lower.contains(k)) {
+                    found.push(format!("{path}.{key}"));
+                }
+                priced(inner, &format!("{path}.{key}"), found);
+            }
+        }
+        Value::Array(items) => items.iter().for_each(|i| priced(i, path, found)),
+        Value::String(text) if text.contains('$') => found.push(format!("{path}={text}")),
+        _ => {}
+    }
+}
+
+#[tokio::test]
+async fn ar4_no_rpc_result_carries_a_price_or_token_count() {
+    let run = Run::start().await;
+    let door = run
+        .user
+        .request("rail.createWorkstream", json!({"name":"work"}))
+        .await
+        .unwrap();
+    run.user
+        .request("rail.startDoor", json!({"id":door["id"]}))
+        .await
+        .unwrap();
+    run.node(&door["id"]).await;
+    let agent = Client::connect(&run._daemon.socket).await.unwrap();
+    agent
+        .request(
+            "daemon.identify",
+            json!({"actor":{"kind":"agent","id":door["id"]}}),
+        )
+        .await
+        .unwrap();
+    let order = json!({"kind":"work","title":"Read repository","ask":"Read repository","done":"Report findings","limits":["Read only"]});
+    let spawned = agent
+        .request(
+            "agent.spawn",
+            json!({"cwd":run.dir.path(), "engine":"auto", "role":"job", "order":order}),
+        )
+        .await
+        .unwrap();
+    let tree = run.user.request("rail.tree", json!({})).await.unwrap();
+    let mut found = Vec::new();
+    priced(&spawned, "spawn", &mut found);
+    priced(&tree, "tree", &mut found);
+    assert!(found.is_empty(), "{found:?}");
+}
+
+#[test]
+fn ar4_an_idle_daemon_starts_no_headroom_poll() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut stack = vec![src];
+    while let Some(dir) = stack.pop() {
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "rs") {
+                let text = std::fs::read_to_string(&path).unwrap();
+                assert!(
+                    !text.contains("quota_headroom") && !text.contains("route_auto"),
+                    "{} reads headroom outside a launch",
+                    path.display()
+                );
+            }
+        }
+    }
+}
