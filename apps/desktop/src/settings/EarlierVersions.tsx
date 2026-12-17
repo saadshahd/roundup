@@ -19,11 +19,13 @@ export const EarlierVersions = (props: { updates: Updates }) => {
   createEffect(() => props.updates.facts()?.roundup?.version, () => { void props.updates.readEarlier(); });
 
   return (
-    <div class="settings-field settings-field-stacked settings-earlier" role="group" aria-label={copy.earlierVersions}>
-      <span class="settings-field-caption">{copy.earlierVersions}</span>
-      <StateMark text={props.updates.reading() && copy.looking} busy={props.updates.reading()} />
-      <Show when={!props.updates.reading() && list()?.length === 0}><span class="settings-hint">{copy.noEarlierVersions}</span></Show>
-      <For each={list()?.slice(0, shown())}>{row => (
+    <div class="settings-earlier" role="group" aria-label={copy.earlierVersions}>
+      <div class="settings-field settings-field-stacked">
+        <span class="settings-field-caption">{copy.earlierVersions}</span>
+        <Show when={props.updates.reading()}><StateMark text={copy.looking} busy /></Show>
+        <Show when={!props.updates.reading() && list()?.length === 0}><span class="settings-hint">{copy.noEarlierVersions}</span></Show>
+      </div>
+      <For each={props.updates.reading() ? [] : list()?.slice(0, shown())}>{row => (
         <div class="settings-field settings-update" role="group" aria-label={copy.updateName(copy.roundup, row.version)}>
           <span class="settings-field-caption">{copy.updateName(copy.roundup, row.version)}</span>
           <span class="settings-hint">{row.dataNewer ? copy.dataNewer : copy.earlierDate(row.date)}</span>

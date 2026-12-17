@@ -411,6 +411,8 @@
 /* U7208a: an update row's button sits on the name's line at the right and its state line takes the row's width; the footnote sits under the rows. */
 .settings-update .settings-hint { grid-column: 1 / -1; }
 .settings-update .settings-update-button { grid-column: 2; grid-row: 1; justify-self: end; }
+.settings-earlier { display: contents; }
+.settings-update { grid-template-rows: 1.625rem auto; }
 .settings-earlier-more { justify-self: start; }
 .settings-footnote { margin: var(--space-2) var(--space-4) 0; }
 /* U7157d: the reset button sits in the row's right-hand column. */
