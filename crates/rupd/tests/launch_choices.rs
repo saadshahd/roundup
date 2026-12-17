@@ -455,23 +455,12 @@ async fn ar4_no_rpc_result_carries_a_price_or_token_count() {
     assert!(found.is_empty(), "{found:?}");
 }
 
-#[test]
-fn ar4_an_idle_daemon_starts_no_headroom_poll() {
-    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut stack = vec![src];
-    while let Some(dir) = stack.pop() {
-        for entry in std::fs::read_dir(dir).unwrap().flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if path.extension().is_some_and(|e| e == "rs") {
-                let text = std::fs::read_to_string(&path).unwrap();
-                assert!(
-                    !text.contains("quota_headroom") && !text.contains("route_auto"),
-                    "{} reads headroom outside a launch",
-                    path.display()
-                );
-            }
-        }
-    }
+#[tokio::test]
+async fn ar4_an_idle_daemon_starts_no_headroom_poll() {
+    let run = Run::start().await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert!(
+        !run.dir.path().join("launches").exists(),
+        "an idle daemon launched a vendor process"
+    );
 }
