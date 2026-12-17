@@ -9,7 +9,7 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import { failureOf } from "../../app/failureOf";
 import { applying } from "../../app/pending";
 import type { AppSeam } from "../../app/seam";
-import type { ExitState, RailState } from "../../state/rail";
+import { isRunning, type ExitState, type RailState } from "../../state/rail";
 import type { QueueView } from "../../state/queue";
 import type { createPhoneView } from "../../state/phone";
 import { goesLine, staysLine, judgeRemoval } from "./removal";
@@ -21,7 +21,7 @@ import { contextMenu, linkEntries } from "../../ui/contextMenu";
 import type { MenuEntry } from "../../ui/contextMenu";
 import { offered } from "./entries";
 import { createModeRestart } from "./modeRestart";
-import { createAgentRestart, isRunning } from "./agentRestart";
+import { createAgentRestart } from "./agentRestart";
 import type { Candidate } from "./entries";
 
 /** Runs as the rows leave; what it returns, if anything, undoes it when the removal fails and the rows return. */

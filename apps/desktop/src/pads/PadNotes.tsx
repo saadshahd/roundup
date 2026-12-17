@@ -9,7 +9,7 @@ import { createSessionCommands } from "../state/sessionCommands";
 import { createSlashField } from "../ask/slashField";
 import { createMessageToasts } from "../ink/messageToast";
 import { useConnectedProject } from "../state/connectedProject";
-import { isRunning } from "../rail/menu/agentRestart";
+import { isRunning } from "../state/rail";
 import { copy } from "./copy";
 import { lastWriter, padNotesOf } from "./unsentNotes";
 import type { NoteSend, PadNote } from "./unsentNotes";

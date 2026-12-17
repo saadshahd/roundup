@@ -22,7 +22,7 @@ import {
 } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import { createPageVisible } from "../window/focus";
-import { isRunning } from "../rail/menu/agentRestart";
+import { isRunning } from "../state/rail";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
 import { BoardHead } from "./BoardHead";
