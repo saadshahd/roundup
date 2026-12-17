@@ -69,6 +69,23 @@ pub fn keep_no_spares(data: &Path, project: &Path) {
     std::fs::write(folder.join("spare.json"), r#"{"count": 0}"#).unwrap();
 }
 
+/// The core's `TMPDIR`, holding the persist marker. The Terminals host swaps a `TMPDIR` over 60 bytes for a
+/// marker-less private one (LT10494), so a long folder under `data` would end the core's persistence; a short
+/// link to it keeps the marker reachable. A restart over the same `data` finds the link already made.
+fn persisted_core_tmp(data: &Path) -> PathBuf {
+    let folder = data.join("core-tmp");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("herdr-core-persist"), "").unwrap();
+    let name = data.file_name().unwrap().to_string_lossy();
+    let link = Path::new("/tmp").join(format!("rc{}", name.trim_start_matches(".tmp")));
+    match std::os::unix::fs::symlink(&folder, &link) {
+        Ok(()) => {}
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {}
+        Err(err) => panic!("link {}: {err}", link.display()),
+    }
+    link
+}
+
 pub fn start_in(dir: tempfile::TempDir, data: tempfile::TempDir, fake: &[(&str, &str)]) -> Project {
     launch(dir, data, fake, false)
 }
@@ -100,12 +117,8 @@ fn launch(
         rupd.display()
     );
     let sidecar = data.path().join("sidecar");
-    let core_tmp = data.path().join("core-tmp");
     let persist = fake.iter().any(|(key, _)| *key == CORE_PERSIST);
-    if persist {
-        std::fs::create_dir_all(&core_tmp).unwrap();
-        std::fs::write(core_tmp.join("herdr-core-persist"), "").unwrap();
-    }
+    let core_tmp = persist.then(|| persisted_core_tmp(data.path()));
     if packaged.is_none() {
         let bundled = Command::new("bash")
             .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/sidecar/bundle.sh"))
@@ -148,8 +161,8 @@ fn launch(
             .env("ROUNDUP_CHANNEL_WAIT", "off")
             .envs(fake.iter().copied())
             .env("ROUNDUP_DATA_DIR", data.path());
-        if persist {
-            command.env("TMPDIR", &core_tmp);
+        if let Some(core_tmp) = &core_tmp {
+            command.env("TMPDIR", core_tmp);
         }
         if notify_bound {
             command
