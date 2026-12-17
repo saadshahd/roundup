@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import type { Accessor } from "solid-js";
+import type { PresentActor } from "@contracts/board/PresentActor";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createBoardClient, type BoardClient } from "./client";
@@ -16,6 +17,8 @@ export type BoardSession = {
   load(onItems?: (items: readonly BoardItem[]) => void): Promise<void>;
   applyElements(changed: readonly BoardElement[], user: string, nameOf: (id: string) => string, resync: () => void): Promise<void>;
   heartbeat(acting: boolean): void;
+  present: Accessor<readonly PresentActor[]>;
+  refreshPresence(): Promise<void>;
 };
 
 const byProject = new WeakMap<ConnectedProject, Map<string, BoardSession>>();
@@ -58,6 +61,7 @@ const applyLocally = (items: readonly BoardItem[], ops: readonly CanvasOp[], use
 const makeSession = (connected: ConnectedProject, home: string): BoardSession => {
   const client = createBoardClient(connected.app, connected.events);
   const [notice, setNotice] = createSignal("");
+  const [present, setPresent] = createSignal<readonly PresentActor[]>([]);
   let items: BoardItem[] = [];
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -138,6 +142,14 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
     });
   };
 
+  const refreshPresence = async () => {
+    try {
+      setPresent((await client.readPresence({ home })).actors);
+    } catch {
+      setPresent([]);
+    }
+  };
+
   return {
     home,
     client,
@@ -148,6 +160,8 @@ const makeSession = (connected: ConnectedProject, home: string): BoardSession =>
     load,
     applyElements,
     heartbeat,
+    present,
+    refreshPresence,
   };
 };
 
