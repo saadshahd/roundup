@@ -54,6 +54,8 @@ jobs:
         if: ${{ !cancelled() }}
       - run: python3 loop/triage.test.py
         if: ${{ !cancelled() }}
+      - run: python3 loop/qa_issue.test.py
+        if: ${{ !cancelled() }}
       - name: Select boxd regressions
         id: boxd-changes
         if: ${{ !cancelled() }}
