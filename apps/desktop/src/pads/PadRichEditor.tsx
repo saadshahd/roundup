@@ -98,7 +98,6 @@ const roundupLinkSchema = linkSchema.extendSchema((prev) => (ctx) => {
   };
 });
 
-/** PA21: the address the WebView loads for an image a Pad names: a local file (an absolute path or a `file:` URL) through the asset protocol, any other address as written. */
 const imageAddress = (src: string): string => {
   if (src.startsWith("/")) return pictureUrl(src);
   const file = /^file:/i.test(src) && URL.canParse(src) ? new URL(src) : null;
@@ -106,7 +105,6 @@ const imageAddress = (src: string): string => {
   return file ? pictureUrl(decodeURIComponent(file.pathname)) : src;
 };
 
-/** PA21: an image with no title loads, and keeps the address as written in `data-pad-src`, so a copy or paste of it stores that address, never the loaded one. */
 const roundupImageSchema = imageSchema.extendSchema((prev) => (ctx) => {
   const base = prev(ctx);
 
@@ -121,7 +119,6 @@ const roundupImageSchema = imageSchema.extendSchema((prev) => (ctx) => {
         return attrs && written !== null ? { ...attrs, src: written } : attrs;
       },
     })),
-    // Milkdown hands a title-less image's `null` title to an attribute that must be a string, which throws and drops the Pad's text.
     parseMarkdown: {
       ...base.parseMarkdown,
       runner: (state, node, type) => {
