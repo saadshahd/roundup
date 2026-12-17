@@ -24,7 +24,6 @@ pub(super) struct Field {
     /// A positional argument; any other field is `--<name>` in kebab-case.
     pub(super) positional: bool,
     pub(super) doc: String,
-    /// A value of the field's schema, printed in its help; `object` when the schema asks for one.
     pub(super) sample: Option<String>,
     pub(super) object: bool,
 }
@@ -151,7 +150,6 @@ fn is_object(node: &Value, root: &Value) -> bool {
     }
 }
 
-/// I10569a: a JSON value that satisfies a schema node, named by its property for the one sample worth a word.
 pub(super) fn sample_of(node: &Value, root: &Value, name: &str) -> Value {
     let node = resolve(node, root);
     if let Some(rest) = variants(node, root) {

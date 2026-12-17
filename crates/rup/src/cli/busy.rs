@@ -1,6 +1,5 @@
 use serde_json::Value;
 
-/// HD8493c: the rows of `daemon.busy`, busiest first, ties by name.
 pub(super) fn busy_rows(result: &Value) -> Vec<&Value> {
     let mut rows: Vec<&Value> = result.as_array().into_iter().flatten().collect();
     fn key(row: &Value) -> (f64, &str) {
@@ -16,7 +15,6 @@ pub(super) fn busy_rows(result: &Value) -> Vec<&Value> {
     rows
 }
 
-/// HD8493c: `rup busy`: one row per method or pass, busiest first, or the same rows as JSON.
 pub fn print_busy(result: &Value, json: bool) {
     if json {
         println!(
@@ -28,7 +26,6 @@ pub fn print_busy(result: &Value, json: bool) {
     print!("{}", busy_table(result));
 }
 
-/// HD8493g: the text table; its time column says it is wall-clock, waits included.
 pub(super) fn busy_table(result: &Value) -> String {
     let mut table = format!(
         "{:>12}  {:>12}  {:>8}  {:8}  name\n",

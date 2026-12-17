@@ -140,7 +140,6 @@ pub(super) fn example(spec: &Spec) -> String {
     line
 }
 
-/// I10569a, I10569b: a flag whose schema is an object, given another JSON kind, names the shape it takes.
 pub(super) fn wrong_shape(
     spec: &Spec,
     arguments: &serde_json::Map<String, serde_json::Value>,

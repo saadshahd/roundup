@@ -78,23 +78,18 @@ pub fn locked(queue: &Path) -> io::Result<fs::File> {
     Ok(lock)
 }
 
-/// AY18: an exclusive lock on `file`, or `TimedOut` after a bound short of a hook's: a holder that
-/// is slow or away must never hold a hook past its timeout.
 pub fn lock_within(file: &fs::File) -> io::Result<()> {
-    let deadline = std::time::Instant::now() + LOCK_BOUND;
-    loop {
-        match flock(file, FlockOperation::NonBlockingLockExclusive) {
-            Err(rustix::io::Errno::WOULDBLOCK) if std::time::Instant::now() < deadline => {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-            Err(rustix::io::Errno::WOULDBLOCK) => {
-                return Err(io::Error::new(
-                    io::ErrorKind::TimedOut,
-                    "the Spool is locked",
-                ));
-            }
-            other => return other.map_err(io::Error::from),
-        }
+    let waiter = file.try_clone()?;
+    let (sent, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sent.send(flock(&waiter, FlockOperation::LockExclusive));
+    });
+    match answer.recv_timeout(LOCK_BOUND) {
+        Ok(locked) => locked.map_err(io::Error::from),
+        Err(_) => Err(io::Error::new(
+            io::ErrorKind::TimedOut,
+            "the Spool is locked",
+        )),
     }
 }
 
