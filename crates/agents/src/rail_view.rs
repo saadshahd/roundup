@@ -493,6 +493,13 @@ impl Shared {
             _ => None,
         };
         let live = match slot {
+            Some(Slot::Running(run)) if run.relaunching() => Some(Status {
+                kind: Kind::Working,
+                label: "starting".into(),
+                since: run.view().status.as_ref().map_or(0, |status| status.since),
+                finished: finished.to_string(),
+                waiting: None,
+            }),
             Some(Slot::Running(run)) => run.view().status.as_ref().map(|status| {
                 shown_status(
                     status,
@@ -548,7 +555,7 @@ impl Shared {
         }
         // A22: exited (no live process, and no start in flight), with A21 data to resume.
         let exited = match slot {
-            Some(Slot::Running(run)) => run.ended(),
+            Some(Slot::Running(run)) => run.ended() && !run.relaunching(),
             Some(
                 Slot::Starting { .. }
                 | Slot::Resuming { .. }

@@ -31,12 +31,6 @@ impl Agents {
         }
         lean.extras = claude_code::extras::merged(&lean.extras, &extras);
         lean.fresh_brief = true;
-        let before = self
-            .shared
-            .rail()
-            .node(crate::rail::agent_id(&id)?)?
-            .attempt()
-            .map(|attempt| attempt.as_str().to_owned());
         if live {
             self.shared
                 .stop_for_relaunch(ctx.actor.clone(), &id)
@@ -44,19 +38,19 @@ impl Agents {
         }
         Launcher::save_lean(&self.dir, &id, &lean)?;
         if live {
-            self.resume_saved(
-                ctx,
-                &id,
-                RESUME_ACK_BOUND,
-                self.launcher.selected_permission_mode(&id),
-                self.default_terminal_size(),
-            )
-            .await?;
-            let mut rail = self.shared.rail();
-            let agent = crate::rail::agent_id(&id)?;
-            if let (Some(from), Some(to)) = (before, rail.node(agent)?.attempt()) {
-                rail.carry_instructions(agent, &from, to.as_str())?;
+            let resumed = self
+                .resume_saved(
+                    ctx,
+                    &id,
+                    RESUME_ACK_BOUND,
+                    self.launcher.selected_permission_mode(&id),
+                    self.default_terminal_size(),
+                )
+                .await;
+            if resumed.is_err() {
+                self.shared.abandon_relaunch(&id);
             }
+            resumed?;
         }
         ctx.emit(EventData::RailChanged);
         self.shared.node(&id)

@@ -221,6 +221,12 @@ impl Shared {
             .await
     }
 
+    pub(super) fn abandon_relaunch(&self, id: &str) {
+        if let Some(Slot::Running(run)) = self.runs().slot_mut(id) {
+            run.note_relaunch(false);
+        }
+    }
+
     /// G5: stop the Agent and delete its node, Worktree directory and branch whatever their
     /// state.
     pub(super) async fn discard(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
@@ -319,7 +325,7 @@ impl Shared {
                 run.note_end(contracts::agent::EndedBy::Idle, None);
             }
             if ending == Ending::Relaunch {
-                run.note_relaunch();
+                run.note_relaunch(true);
             }
             self.apply(None, run, facts, id, &actor, Observation::Stopped, None)?;
             run.end().map(|end| (run.attempt().to_owned(), end.clone()))

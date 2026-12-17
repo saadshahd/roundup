@@ -613,8 +613,8 @@ impl Run {
         self.end_hint.get_or_insert((by, cause));
     }
 
-    pub(crate) fn note_relaunch(&mut self) {
-        self.relaunching = true;
+    pub(crate) fn note_relaunch(&mut self, relaunching: bool) {
+        self.relaunching = relaunching;
     }
 
     pub(crate) fn relaunching(&self) -> bool {

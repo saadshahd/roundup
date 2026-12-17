@@ -342,43 +342,222 @@ async fn lc8_a_missing_extra_relaunches_with_resume_and_snapshot_off() {
     );
 }
 
-#[tokio::test]
-async fn lc30_a_relaunch_for_extras_sends_no_ended_fact() {
-    let run = run();
+const HELD_REPORT: &str = r#"
+import json,os,socket,sys,time
+id=os.environ['ROUNDUP_AGENT']
+while not os.path.exists(sys.argv[1]):time.sleep(.02)
+s=socket.socket(socket.AF_UNIX);s.settimeout(10);s.connect(os.environ['RUPD_SOCKET']);f=s.makefile('rb')
+n=0
+def wire(method,p):
+ global n
+ n+=1;s.sendall((json.dumps({'jsonrpc':'2.0','id':n,'method':method,'params':p})+'\n').encode())
+ while True:
+  r=json.loads(f.readline())
+  if r.get('id')==n:return r
+wire('daemon.identify',{'actor':{'kind':'agent','id':id,'parent':None}})
+ins=wire('agent.instructions',{'id':id})['result']
+ds=[d for d in ins['deliveries'] if d['state']=='submitted']
+if not ds:sys.exit(0)
+r=wire('message.report',{'project':ins['project'],'id':id,'key':'out','delivery':ds[-1]['id'],'target':{'id':'out','revision':'v1'},'result':'Done.','next':'','state':'reported','check':{'kind':'unsupported','source':'none'}})
+open(sys.argv[2],'w').write(json.dumps(r))
+"#;
+
+struct Relaunched {
+    run: Run,
+    user: Client,
+    door: Client,
+    door_id: String,
+    child: RailNode,
+    go: PathBuf,
+    reported: PathBuf,
+    hold: PathBuf,
+}
+
+async fn relaunch_job() -> Relaunched {
+    let out = tempfile::tempdir().unwrap().keep();
+    let (go, reported, hold) = (out.join("go"), out.join("reported"), out.join("hold"));
+    let launches = out.join("launches");
+    let prompts = out.join("prompts");
+    let process = json!(["python3", "-c", HELD_REPORT, go, reported]).to_string();
+    let project = start(&[
+        ("FAKE_CLAUDE_LAUNCH_LOG", launches.to_str().unwrap()),
+        ("FAKE_CLAUDE_PROMPT_LOG", prompts.to_str().unwrap()),
+        ("FAKE_CLAUDE_CHILD_PROCESS", &process),
+        ("FAKE_CLAUDE_SESSION_HOLD", hold.to_str().unwrap()),
+    ]);
+    let run = Run {
+        project,
+        log: launches,
+    };
     run.known_extras();
     let user = run.project.client().await;
-    let parent = run.spawn(&user, json!({})).await.unwrap();
-    run.idle(&user, &parent.id).await;
-    let door = as_agent(&run.project, &parent).await;
+    let door_id = user
+        .request(
+            "rail.createWorkstream",
+            json!({"name": "team", "parent": null, "order": {"kind": "work", "ask": "Coordinate", "limits": []}}),
+        )
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    user.request("rail.startDoor", json!({"id": door_id}))
+        .await
+        .unwrap();
+    run.idle(&user, &door_id).await;
+    let door_node = rail_tree(&user)
+        .await
+        .into_iter()
+        .find(|node| node.id == door_id)
+        .unwrap();
+    let door = as_agent(&run.project, &door_node).await;
     let child = run
-        .spawn(&door, json!({ "scout": true, "role": "job" }))
+        .spawn(
+            &door,
+            json!({"scout": true, "role": "job", "parent": door_id, "name": "sub",
+                "order": {"kind": "work", "ask": "Fix login", "limits": []}}),
+        )
         .await
         .unwrap();
     run.idle(&user, &child.id).await;
-    daemon::poll_until("the session id to reach the Daemon", async || {
-        let added = door
+    for i in 0..2 {
+        let todo = user
             .request(
-                "agent.extras_add",
-                json!({ "id": child.id, "extras": { "plugins": ["zzplug"] } }),
+                "todo.create",
+                json!({"title": format!("owned {i}"),
+                    "owner": {"kind": "agent", "id": child.id, "parent": door_id}}),
             )
-            .await;
-        match added {
-            Ok(_) => Some(()),
-            Err(err) if err.code == code::CONFLICT => None,
-            Err(err) => panic!("{err}"),
-        }
+            .await
+            .unwrap();
+        user.request("todo.move", json!({"id": todo["id"], "home": door_id}))
+            .await
+            .unwrap();
+    }
+    Relaunched {
+        run,
+        user,
+        door,
+        door_id,
+        child,
+        go,
+        reported,
+        hold,
+    }
+}
+
+impl Relaunched {
+    async fn add_extras(&self) {
+        daemon::poll_until("the session id to reach the Daemon", async || {
+            let added = self
+                .door
+                .request(
+                    "agent.extras_add",
+                    json!({ "id": self.child.id, "extras": { "plugins": ["zzplug"] } }),
+                )
+                .await;
+            match added {
+                Ok(_) => Some(()),
+                Err(err) if err.code == code::CONFLICT => None,
+                Err(err) => panic!("{err}"),
+            }
+        })
+        .await;
+    }
+
+    async fn door_facts(&self, tag: &str) -> Vec<String> {
+        self.user
+            .request("todo.create", json!({"title": "pass"}))
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        self.user
+            .request("message.list", json!({"to": self.door_id}))
+            .await
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|m| m["body"].as_str())
+            .filter(|body| body.starts_with(tag))
+            .map(str::to_owned)
+            .collect()
+    }
+}
+
+#[tokio::test]
+async fn lc30_a_relaunched_job_reports_its_instruction() {
+    let job = relaunch_job().await;
+    std::fs::write(&job.hold, "").unwrap();
+    job.add_extras().await;
+    job.run.idle(&job.user, &job.child.id).await;
+    std::fs::write(&job.go, "").unwrap();
+    daemon::poll_until("the relaunched child's report", async || {
+        std::fs::read_to_string(&job.reported).ok()
     })
     .await;
-    let after = rail_tree(&user)
+    let answer: Value =
+        serde_json::from_str(&std::fs::read_to_string(&job.reported).unwrap()).unwrap();
+    assert!(answer.get("error").is_none(), "{answer}");
+    assert_eq!(answer["result"]["request"]["key"], "out", "{answer}");
+}
+
+#[tokio::test]
+async fn lc30_a_relaunch_for_extras_sends_no_ended_fact() {
+    let job = relaunch_job().await;
+    std::fs::write(&job.hold, "").unwrap();
+    job.add_extras().await;
+    job.run.idle(&job.user, &job.child.id).await;
+    let ended = job.door_facts("[ended]").await;
+    assert!(ended.is_empty(), "{ended:?}");
+    let todos = job.user.request("todo.list", Value::Null).await.unwrap();
+    let open = todos
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|todo| todo["owner"]["id"] == job.child.id.as_str() && todo["done"] != true)
+        .count();
+    assert_eq!(open, 2, "{todos}");
+}
+
+#[tokio::test]
+async fn lc30_a_relaunched_child_answers_resume_and_prompt_from_its_new_attempt() {
+    let job = relaunch_job().await;
+    let before = job.child.attempt().map(|a| a.as_str().to_owned());
+    let adding = job.add_extras();
+    let meanwhile = async {
+        job.run.launches_after(3).await;
+        let resume = job
+            .user
+            .request("agent.resume", json!({"id": job.child.id}))
+            .await
+            .unwrap_err();
+        assert_eq!(resume.code, code::CONFLICT, "{resume}");
+        let prompt = job
+            .user
+            .request("agent.prompt", json!({"id": job.child.id, "text": "go on"}))
+            .await
+            .unwrap_err();
+        assert!(prompt.message.contains("Working, not idle"), "{prompt}");
+        std::fs::write(&job.hold, "").unwrap();
+    };
+    tokio::join!(adding, meanwhile);
+    job.run.idle(&job.user, &job.child.id).await;
+    let after = rail_tree(&job.user)
         .await
         .into_iter()
-        .find(|node| node.id == child.id)
+        .find(|node| node.id == job.child.id)
         .unwrap();
-    assert!(
-        !after
-            .status()
-            .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error)),
-        "{:?}",
-        after.status()
-    );
+    assert_ne!(after.attempt().map(|a| a.as_str().to_owned()), before);
+    assert!(after.status().is_some_and(|s| s.kind == Kind::Idle));
+    let again = job
+        .user
+        .request("agent.resume", json!({"id": job.child.id}))
+        .await
+        .unwrap_err();
+    assert_eq!(again.code, code::CONFLICT, "{again}");
+    job.user
+        .request("agent.prompt", json!({"id": job.child.id, "text": "go on"}))
+        .await
+        .unwrap();
+    assert_eq!(job.run.launches().len(), 3);
 }

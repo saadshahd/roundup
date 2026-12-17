@@ -197,7 +197,14 @@ impl Agents {
                 format!("{id} has no saved conversation")
             }));
         };
+        let relaunched = match runs.slot(id) {
+            Some(Slot::Running(run)) if run.relaunching() => Some(run.attempt().to_owned()),
+            _ => None,
+        };
         let attempt = rail.allocate_attempt(crate::rail::agent_id(id)?)?;
+        if let Some(from) = relaunched {
+            rail.carry_instructions(crate::rail::agent_id(id)?, &from, attempt.as_str())?;
+        }
         self.shared.events.observed.notify_waiters();
         let old = match runs.take(id) {
             Some(Slot::Running(run)) => Some(Box::new(run)),

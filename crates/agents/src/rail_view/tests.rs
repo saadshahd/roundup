@@ -162,24 +162,3 @@ fn ms1_prepare_instruction_drops_the_superseded_refused_prompt() {
     drop(rail);
     assert!(shared.undelivered_prompts().is_empty());
 }
-
-#[test]
-fn lc30_a_relaunched_job_reports_its_instruction() {
-    let (_dir, _, shared) = shared_over_temp_dir(Arc::new(|| 0));
-    let (id, delivery) = refused_first_prompt(&shared);
-    let mut rail = shared.rail();
-    let agent = crate::rail::agent_id(&id).unwrap();
-    rail.instruction_state(&delivery, contracts::agent::InstructionState::Submitted)
-        .unwrap();
-    let first = rail.node(agent).unwrap().attempt().unwrap();
-    let second = rail.allocate_attempt(agent).unwrap();
-    rail.carry_instructions(agent, first.as_str(), second.as_str())
-        .unwrap();
-    let carried = rail.instructions(agent, "p").unwrap();
-    assert!(
-        carried
-            .deliveries
-            .iter()
-            .all(|d| d.attempt == second.as_str())
-    );
-}
