@@ -73,6 +73,7 @@ impl Daemon {
             }
         }
         if let Some(operation) = p.operation {
+            let sessions = self.agents.claude_sessions_below(&p.ids)?;
             let homes: Vec<_> = tree
                 .iter()
                 .filter(|n| p.ids.contains(&n.id) && n.kind() == NodeKind::Workstream)
@@ -134,6 +135,7 @@ impl Daemon {
             if let Some(deferred) = deferred.filter(|_| ends) {
                 self.finish_deferred(actor, &operation, deferred).await;
             }
+            self.agents.release_shared_copies(sessions).await;
             return rpc::reply(&removal);
         }
         let mut result = Removal::default();

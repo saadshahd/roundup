@@ -493,6 +493,7 @@ impl Shared {
             _ => None,
         };
         let live = match slot {
+            Some(Slot::Running(run)) if run.relaunching() => Some(run.relaunch_status(finished)),
             Some(Slot::Running(run)) => run.view().status.as_ref().map(|status| {
                 shown_status(
                     status,
@@ -548,7 +549,7 @@ impl Shared {
         }
         // A22: exited (no live process, and no start in flight), with A21 data to resume.
         let exited = match slot {
-            Some(Slot::Running(run)) => run.ended(),
+            Some(Slot::Running(run)) => run.ended() && !run.relaunching(),
             Some(
                 Slot::Starting { .. }
                 | Slot::Resuming { .. }
@@ -677,9 +678,8 @@ impl Agents {
         Ok(self
             .shared
             .rail()
-            .prepared_first_instructions()?
+            .owing_first_instructions()?
             .into_iter()
-            .map(|(agent, ..)| agent)
             .collect())
     }
 

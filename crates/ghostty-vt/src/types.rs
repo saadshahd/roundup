@@ -29,6 +29,16 @@ pub enum StyleColor {
     Rgb(Rgb),
 }
 
+impl StyleColor {
+    pub(crate) unsafe fn from_raw(raw: ffi::GhosttyStyleColor) -> Option<Self> {
+        match raw.tag {
+            ffi::GHOSTTY_STYLE_COLOR_PALETTE => Some(Self::Palette(unsafe { raw.value.palette })),
+            ffi::GHOSTTY_STYLE_COLOR_RGB => Some(Self::Rgb(unsafe { raw.value.rgb }.into())),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Style {
     pub bold: bool,
@@ -65,6 +75,32 @@ impl From<i32> for UnderlineStyle {
             ffi::GHOSTTY_SGR_UNDERLINE_DOTTED => Self::Dotted,
             ffi::GHOSTTY_SGR_UNDERLINE_DASHED => Self::Dashed,
             _ => Self::None,
+        }
+    }
+}
+
+impl Style {
+    pub(crate) fn from_raw(raw: ffi::GhosttyStyle) -> Self {
+        let flags = raw.flags;
+        let underline =
+            (flags & ffi::GHOSTTY_STYLE_UNDERLINE_MASK) >> ffi::GHOSTTY_STYLE_UNDERLINE_SHIFT;
+        // SAFETY: the tag selects the union arm; documented in style.h.
+        Self {
+            bold: flags & ffi::GHOSTTY_STYLE_FLAG_BOLD != 0,
+            italic: flags & ffi::GHOSTTY_STYLE_FLAG_ITALIC != 0,
+            faint: flags & ffi::GHOSTTY_STYLE_FLAG_FAINT != 0,
+            blink: flags & ffi::GHOSTTY_STYLE_FLAG_BLINK != 0,
+            inverse: flags & ffi::GHOSTTY_STYLE_FLAG_INVERSE != 0,
+            invisible: flags & ffi::GHOSTTY_STYLE_FLAG_INVISIBLE != 0,
+            strikethrough: flags & ffi::GHOSTTY_STYLE_FLAG_STRIKETHROUGH != 0,
+            overline: flags & ffi::GHOSTTY_STYLE_FLAG_OVERLINE != 0,
+            underline: UnderlineStyle::from(underline as i32),
+            // SAFETY: the tag selects the union arm; documented in style.h.
+            fg: unsafe { StyleColor::from_raw(raw.fg_color) },
+            // SAFETY: the tag selects the union arm; documented in style.h.
+            bg: unsafe { StyleColor::from_raw(raw.bg_color) },
+            // SAFETY: the tag selects the union arm; documented in style.h.
+            underline_color: unsafe { StyleColor::from_raw(raw.underline_color) },
         }
     }
 }

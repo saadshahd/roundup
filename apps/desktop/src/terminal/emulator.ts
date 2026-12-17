@@ -870,10 +870,10 @@ export const createXtermEmulators = (
       signal?.throwIfAborted();
 
       return new Promise<Size>((resolve, reject) => {
-        let observed = false;
-        let frame = 0;
+        let observed = false, frame = 0;
         const observer = new ResizeObserver(() => { observed = true; });
-        const stop = () => { observer.disconnect(); cancelAnimationFrame(frame); signal?.removeEventListener("abort", abort); };
+        const timer = setInterval(() => { observed = true; cancelAnimationFrame(frame); fit(); }, 100);
+        const stop = () => { observer.disconnect(); cancelAnimationFrame(frame); clearInterval(timer); signal?.removeEventListener("abort", abort); };
 
         const abort = () => { stop(); reject(signal?.reason ?? new Error(appCopy.terminalPreparationCancelled)); };
 
