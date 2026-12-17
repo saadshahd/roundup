@@ -1,0 +1,87 @@
+{
+  "$comment": "Pinned inputs for libghostty-vt packaging. tools/ghostty-vt/build.sh, fetch.sh and audit.py read this file; see README.md. `artifacts` values are SHA-256 of the staging-relative file, exactly as SHA256SUMS records them.",
+  "library": "libghostty-vt",
+  "version": "1.1.1-dev",
+  "license": "MIT",
+  "source": {
+    "repository": "https://github.com/ghostty-org/ghostty",
+    "commit": "c390e717dcda5a6ea85895c5bb3de9b768de85f2",
+    "commit_short": "c390e71",
+    "build_zig_doc": "https://github.com/ghostty-org/ghostty/blob/c390e717dcda5a6ea85895c5bb3de9b768de85f2/PACKAGING-LIBGHOSTTY.md"
+  },
+  "toolchain": {
+    "zig": "0.17.1",
+    "downloads": {
+      "aarch64-apple-darwin": {
+        "url": "https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz",
+        "sha256": "75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d"
+      },
+      "x86_64-apple-darwin": {
+        "url": "https://ziglang.org/download/0.17.1/zig-x86_64-macos-0.17.1.tar.xz",
+        "sha256": "9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7"
+      },
+      "x86_64-unknown-linux-gnu": {
+        "url": "https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz",
+        "sha256": "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a"
+      },
+      "aarch64-unknown-linux-gnu": {
+        "url": "https://ziglang.org/download/0.17.1/zig-aarch64-linux-0.17.1.tar.xz",
+        "sha256": "a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795"
+      }
+    }
+  },
+  "build_flags": ["-Demit-lib-vt", "-Doptimize=ReleaseFast", "-Dsimd=true"],
+  "targets": {
+    "aarch64-apple-darwin": {
+      "status": "verified-local-build",
+      "artifacts": {
+        "lib/libghostty-vt.1.1.1.dylib": "fadc5c8bed21981651f4db97ebdfd698c2bad82c1cda3634a007cf21b1f89800",
+        "lib/libghostty-vt.a": "fb062b9e49ac7ca10f7c2cc331d4c8fb5b68e685d80447e262728123618ee2a9",
+        "include/ghostty/vt.h": "46d95f98dcd73a883fdd7846a627ab1bbed405507a7867b6028728c6290d910b",
+        "include/ghostty/vt/allocator.h": "af1a215712f4fe4a8144837142b307c584e231bf639a5e1f92b13f47814e74a3",
+        "include/ghostty/vt/build_info.h": "440539a7e05c53e4749bff00ce6d2a4ae3aa8e736db21bab783e99a176c857ac",
+        "include/ghostty/vt/color_scheme.h": "9f4688a63f7fdbfaa379314b030c1c6b8c1c8e72570b18a3cd7865c7875e5527",
+        "include/ghostty/vt/color.h": "3afe15f5e2b68b37c460e548470a60be2c510d4ef995f855d57ceaebb7aa8b53",
+        "include/ghostty/vt/device.h": "5c3e2bd5ae2b54470b6b9c2acc23ac5483c495a1d47906ffc3cb1301a798faa5",
+        "include/ghostty/vt/focus.h": "10a964de585b4267f706b4e1dc33a8097094f739cc9a08961ccda4735f01d9d9",
+        "include/ghostty/vt/formatter.h": "6d78c553fbdaaba7958c4c393de9c262a06ac251a63891f67fadc579e33d6085",
+        "include/ghostty/vt/grid_ref_tracked.h": "57cdc4f349de150a944d4dd7b6f17bf604b15d8368563102f577253098482e5a",
+        "include/ghostty/vt/grid_ref.h": "3618e00e9d1637481b0662f327b5363783d6fcc0f1fbd16fc6e0a32247198d31",
+        "include/ghostty/vt/io.h": "276b27886d563ca3f3006eabefd6d2d6b21d3a791f4e5bff3242ac95c9e03dd4",
+        "include/ghostty/vt/key.h": "abd51ebd2eea8ea053f68dfa26759ded280466da6970189d94855a3fd4c343a0",
+        "include/ghostty/vt/key/encoder.h": "7ff68df66ecc1200026e7af27d45130c0d2830044c0b873391f3cdd0bc96f944",
+        "include/ghostty/vt/key/event.h": "6a15e1dd0769416718ae3419d000a9e60bcbd9f7a36aee5c333b6680e35492b4",
+        "include/ghostty/vt/kitty_graphics.h": "6e2fd91d7b390f65a8aece3ed8104d53e28a07a91f1e254e05f9c1a535da0ae0",
+        "include/ghostty/vt/modes.h": "e3a1b78e65d5bd03ac32c519265d3dda1ca2b635fdf783b1d4c05ec9afee964f",
+        "include/ghostty/vt/mouse.h": "7b9cd231878d3959de9b7d2762b3531c1dcf858dd5ffe95125283ab96342ef3c",
+        "include/ghostty/vt/mouse/encoder.h": "a13880ad9d53912324bfd41c2a46ca3ca6a4914ccc892321d8f233818fe4c0fe",
+        "include/ghostty/vt/mouse/event.h": "8b2006dc2f82701db2998966733b87167f3664dbf8c44b1559722e7e03979216",
+        "include/ghostty/vt/osc.h": "b5aa3d38426f013b0c0c9935aa4d456956d89461043925d181a2770951b50f84",
+        "include/ghostty/vt/paste.h": "844127fef490443117b3bebc18bb0405f703c4379fa6c9f029d310807ae74db5",
+        "include/ghostty/vt/point.h": "c7e0803840253812a889424997225d47f4fa33c405804f151f38662daca9f332",
+        "include/ghostty/vt/render.h": "6a8776ab477083230041c41078d6c26e2050c209d14921557b8f96f6ec4c1bed",
+        "include/ghostty/vt/screen.h": "5b1c2f644d5648f5039112a532314be17c4db40b4de5e1af0c4b66d511a07261",
+        "include/ghostty/vt/search.h": "c6f77f31e2b3b6a5fef0fef0bd0026a8b69fb7dc438ea6e45930295634ec97d8",
+        "include/ghostty/vt/selection.h": "d8e8b718350a0d2f044dc9bb61479ea669627052c779d64a6cd52e1ed17126e8",
+        "include/ghostty/vt/sgr.h": "9c7f489a07360ec466a9888b487a1bd3527779427a96e0434ab40e42f607662e",
+        "include/ghostty/vt/size_report.h": "2f2670b38a35c46ec90533716afc8d7da8cf530583ca3d3126b20aba53409117",
+        "include/ghostty/vt/snapshot.h": "06458be017740d0a3637f090b07097179bdf97fc4b12f7fe5e21690712f97790",
+        "include/ghostty/vt/style.h": "6d7ddf28df06bfa2c8a60689928d02ebb0639b6161df9249cf224a0215a1f5c6",
+        "include/ghostty/vt/sys.h": "075dfb3f05c5a96bec1e37beada45ee5c73d08ee52f88228dceb7798ede6114c",
+        "include/ghostty/vt/terminal.h": "c75dec238d8086bb06b96efe3f70fab4db41f72fac34e0b373121fc71df792af",
+        "include/ghostty/vt/types.h": "0839958c8d4c967d6d8a0f89b963e4623b89e9c2206dae8ed0bbd9b3bc1c5415",
+        "include/ghostty/vt/unicode.h": "2bbffab612cc2deedd67d49dfce1661670aed3a8627bcf671b5cf38e33db850a",
+        "include/ghostty/vt/version.h": "f71335eaf9e9c0722bf943c24e09daf566da4c1a7aac11a05654cfb876ed944c",
+        "include/ghostty/vt/wasm.h": "af256558795c9675dbec5b76af924c2b2e78c5aacede2fc0affdfedad1980096"
+      }
+    },
+    "x86_64-apple-darwin": {
+      "status": "not-built",
+      "artifacts": {}
+    },
+    "x86_64-unknown-linux-gnu": {
+      "status": "not-built",
+      "artifacts": {}
+    }
+  }
+}
