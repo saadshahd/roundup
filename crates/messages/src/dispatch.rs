@@ -116,6 +116,19 @@ impl Messages {
 }
 
 impl Messages {
+    pub fn unread_by(&self, agent: &str) -> Result<Vec<Message>, Error> {
+        let mut dropped = self.store()?.list()?;
+        dropped.retain(|m| {
+            m.to == agent
+                && (m.status == contracts::message::MessageStatus::Pending
+                    || (m.status == contracts::message::MessageStatus::Dropped
+                        && m.reason == Some(contracts::message::Reason::ReceiverGone)))
+        });
+        Ok(dropped)
+    }
+}
+
+impl Messages {
     pub fn find(&self, id: u32) -> Result<Option<Message>, Error> {
         self.store()?.get(id)
     }

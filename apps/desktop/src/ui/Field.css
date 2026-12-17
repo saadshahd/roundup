@@ -75,7 +75,7 @@
 .note-form textarea:focus-visible,
 .app-combobox-input:focus-visible {
   outline: var(--stroke-width) solid var(--disabled);
-  outline-offset: var(--stroke-width);
+  outline-offset: calc(var(--hairline-width) * -1);
 }
 
 .app-select-trigger:focus-visible,
@@ -83,7 +83,7 @@
 .app-switch-track:focus-visible,
 .app-radio-mark:focus-visible {
   outline: var(--stroke-width) solid var(--accent);
-  outline-offset: var(--stroke-width);
+  outline-offset: calc(var(--hairline-width) * -1);
 }
 
 [data-slot="field"] [data-slot="input"][type="number"],
