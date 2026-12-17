@@ -503,6 +503,31 @@ async fn m13_a_full_log_read_through_mcp_is_capped() {
 }
 
 #[tokio::test]
+async fn i18_mcp_terminal_read_reports_truncated_before() {
+    let project = start(&[]);
+    let user = project.client().await;
+    let rail = rail(&project, &user).await;
+    let as_a = client_as(&project, actor(ActorKind::Agent, &rail.a)).await;
+    let run = m13_run(&as_a, &rail.a, "seq 1 400000; sleep 30").await;
+    let mut shim = Shim::start(&project, &rail.a).await;
+    m13_until_read(&mut shim, &run, "1\n").await;
+    let mut read = shim
+        .call("terminal_read", json!({ "id": run, "after": 0 }))
+        .await;
+    for _ in 0..200 {
+        if read.get("truncated_before").is_some() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        read = shim
+            .call("terminal_read", json!({ "id": run, "after": 0 }))
+            .await;
+    }
+    let kept = read["truncated_before"].as_u64().expect("evicted bytes");
+    assert_eq!(read["from"].as_u64(), Some(kept));
+}
+
+#[tokio::test]
 async fn d8_sampling_sends_the_agent_nothing_and_changes_nothing() {
     let scratch = tempfile::tempdir().unwrap();
     let input = scratch.path().join("typed");

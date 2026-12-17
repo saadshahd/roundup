@@ -204,3 +204,20 @@ async fn i18_the_cli_prints_truncated_before_beside_next() {
         err(&output)
     );
 }
+
+#[tokio::test]
+async fn i18_read_inside_the_buffer_has_no_truncated_before() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("read.sock");
+    let read = json!({"from":90,"next":120,"text":"x","truncated":false});
+    let _seen = stand_in(&socket, vec![("terminal.read", read)]);
+    let output = on(&socket)
+        .rup(&["terminal", "read", "3", "--after", "90"])
+        .await;
+    assert_eq!(code(&output), 0, "{}", err(&output));
+    assert!(
+        !err(&output).contains("truncated_before"),
+        "{}",
+        err(&output)
+    );
+}
