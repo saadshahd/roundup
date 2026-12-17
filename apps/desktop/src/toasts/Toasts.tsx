@@ -11,7 +11,6 @@ export const Toasts = (props: { queue: ToastQueue }) => {
   const [open, setOpen] = createSignal(false, { ownedWrite: true });
   const behind = () => Math.max(0, props.queue.toast.count() - 1);
 
-  // The rest closes with its last card, so the next notice starts folded.
   createEffect(behind, (count) => { if (count === 0) setOpen(false); });
 
   return (

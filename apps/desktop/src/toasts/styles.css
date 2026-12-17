@@ -22,7 +22,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* UNL1: folded, the front card is one line cut with an ellipsis and the cards behind it are hidden, so none peeks out over content. */
 .app-toasts:not([data-expanded]) .app-toast[data-slot="toast"] {
   --y: var(--length-zero);
   --scale: 1;

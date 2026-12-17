@@ -18,7 +18,6 @@ const settle = async () => {
   await vi.advanceTimersToNextFrame();
 };
 
-/** One Agent changes one of the user's Todos per card, so each card is its own. */
 const raise = async (
   app: Awaited<ReturnType<typeof mountToasts>>["app"],
   count: number,
@@ -40,10 +39,8 @@ const found = <T,>(element: T | null): T => {
   return element;
 };
 
-/** Whether the stack shows opened. */
 const opened = () => found(document.querySelector(".app-toasts")).hasAttribute("data-expanded");
 
-/** The button that opens the rest; it shows only with cards behind the front one. */
 const more = () => document.querySelector<HTMLButtonElement>(".notice-line button[aria-expanded]");
 
 beforeEach(() => vi.useFakeTimers());

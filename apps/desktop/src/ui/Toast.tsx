@@ -23,7 +23,6 @@ export function createToast(policy: {
   onDismiss?: (id: string) => void;
 }) {
   const store = createToaster<JSX.Element>({ duration: DURATION });
-  // The store notifies from inside the region's own computations, so the count accepts an owned write.
   const [count, setCount] = createSignal(0, { ownedWrite: true });
 
   onCleanup(store.subscribe(() => setCount(store.toasts().length)));
@@ -38,7 +37,6 @@ export function createToast(policy: {
 
   return {
     store,
-    /** How many cards the store holds. */
     count,
     newestFirst: policy.newestFirst,
     show(card: Card) {

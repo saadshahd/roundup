@@ -166,7 +166,6 @@
   user-select: none;
 }
 
-/* UNL1: the notice line's column, left of Next; it keeps its width with no notice. */
 .notice-slot {
   grid-column: 4;
   min-width: 0;

@@ -1,4 +1,3 @@
-/* UNL1: the stack sits on the notice line's slot in the window bar; folded, it is that one line, and open, its cards hang under it. */
 .app-toasts {
   position: fixed;
   position-anchor: --notice-line;
