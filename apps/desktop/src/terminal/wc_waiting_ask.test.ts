@@ -48,4 +48,13 @@ describe("wc the ask", () => {
     expect(waitingAsk(waiting("asks: label"), [program("Approve McpTool: probemcp_probemcp/probe_ping")], [])).toBe("Use probe_ping");
     expect(ask("Should I bypass: merge?")).toBe("Should I bypass: merge?");
   });
+
+  it("wc8_a_word_colon_ask_that_is_no_permission_request_shows_unchanged", () => {
+    const ask = (text: string) => waitingAsk(withRecord({ weight: "quick", ask: text }), [], []);
+
+    expect(ask("Warning: tests failed, continue?")).toBe("Warning: tests failed, continue?");
+    expect(ask("Note: pick one")).toBe("Note: pick one");
+    expect(ask("Approve Warning: x")).toBe("Use Warning");
+    expect(ask("WebFetch: https://a.b")).toBe("Fetch a page");
+  });
 });
