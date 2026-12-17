@@ -2,7 +2,8 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-li
 import { flush } from "solid-js";
 import { afterEach, expect, it, vi } from "vitest";
 import { AGENT, openPad, openShelf, padOf } from "./padsFixture";
-import { USER } from "../testing/nodes";
+import { agent, USER } from "../testing/nodes";
+import { withScopeRow } from "../testing/showEverything";
 import type { FakeApp } from "../testing/fakeApp";
 import { padNotesOf } from "./unsentNotes";
 import type { ConnectedProject } from "../state/connectedProject";
@@ -97,6 +98,20 @@ it("u7705b_a_user_or_departed_last_writer_asks_for_a_receiver", async () => {
   fireEvent.click(await screen.findByRole("option", { name: "auth-refactor" }));
   await waitFor(() => expect(sends(app)).toHaveLength(1));
   expect(sends(app)[0]?.params).toMatchObject({ to: AGENT.id });
+});
+
+it("u7705b_the_receiver_picker_lists_only_running_agents", async () => {
+  const shelf = await openShelf([padOf("plan", AGENT, "hello world")], true, false, "/p", { wrap: app => {
+    app.handlers["rail.tree"] = () => withScopeRow([agent(AGENT.id, "idle", "ready", { name: "auth-refactor" }), agent("dun", "done", "terminal gone", { name: "dun", terminal_id: null })]);
+  } });
+
+  shelf.state.history = [touch(USER)];
+  const field = await openPad("plan");
+
+  await addNote(field, "who gets this");
+  fireEvent.click(await screen.findByRole("button", { name: /Send note to/ }));
+  await screen.findByRole("option", { name: "auth-refactor" });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
 });
 
 it("u7705c_an_unsent_note_survives_closing_the_drawer", async () => {

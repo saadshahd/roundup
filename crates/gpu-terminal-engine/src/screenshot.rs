@@ -295,11 +295,7 @@ fn capture_tiles(
             .scroll_viewport(ScrollViewport::Row(scroll_top))
             .map_err(EngineError::Vt)?;
 
-        let snapshot = {
-            let b = session.backend();
-            let theme = crate::theme::renderer_theme(b.theme());
-            bridge.snapshot(b.terminal(), &theme, b.tracker())?
-        };
+        let snapshot = session.backend_mut().frame_with(bridge)?;
         let rgba = if opts.include_gutter {
             renderer.render_to_rgba(&snapshot)?
         } else {

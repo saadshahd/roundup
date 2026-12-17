@@ -34,6 +34,8 @@ const USER_MANIFESTS: [&str; 5] = [
     "gemini-extension.json",
 ];
 
+pub(super) const CLI_FALLBACK: &str = "\n\nIf no `roundup` tools are listed, run each as a command in your shell: `agent_context` is `rup agent context`, `message_list` is `rup message list`, `agent_digest` is `rup agent digest`, `agent_spawn` is `rup agent spawn`, `todo_create` is `rup todo create`, `pad_create` is `rup pad create`, and so on for every tool; `rup help` lists them. If `rup` reports that the sandbox denied the socket, run it outside the sandbox.\n";
+
 /// The events whose hooks move an Agent's Kind (AY3).
 const EVENTS: [&str; 3] = ["SessionStart", "PreInvocation", "Stop"];
 
@@ -47,6 +49,7 @@ pub(crate) struct Request<'a> {
     /// The opening prompt, when one is owed.
     pub prompt: Option<&'a str>,
     pub model: Option<&'a str>,
+    pub chosen: bool,
     /// The Effort roundup resolved; AY5 turns it into the level of a tier's Gemini id.
     pub effort: Option<&'a str>,
     /// M2219: whether the `roundup` MCP server is configured.
@@ -176,11 +179,11 @@ pub(super) fn launch_with(
         Permission::Selected(PermissionMode::Plan) => argv.extend(["--mode".into(), "plan".into()]),
         Permission::Selected(PermissionMode::Default) | Permission::Inherit => {}
     }
-    if let Some(model) = request.model {
-        argv.extend([
-            "--model".to_owned(),
-            super::models::launch_model(model, request.effort),
-        ]);
+    if let Some(model) = request
+        .model
+        .and_then(|model| super::models::launch_model(model, request.effort, request.chosen))
+    {
+        argv.extend(["--model".to_owned(), model]);
     }
     if let Some(conversation) = request.resume {
         argv.extend(["--conversation".to_owned(), conversation.to_owned()]);
@@ -234,7 +237,7 @@ fn write_launch_files(
     // fail the Agent's turn.
     let handler = json!([{
         "type": "command",
-        "command": format!("ROUNDUP_ATTEMPT={attempt} {rup} signal {id_arg}; echo '{{}}'"),
+        "command": format!("ROUNDUP_ATTEMPT={attempt} {rup} signal {id_arg} 2>/dev/null; echo '{{}}'"),
         "timeout": 5,
     }]);
     let mut hooks: serde_json::Map<String, Value> = EVENTS
@@ -271,8 +274,9 @@ fn write_launch_files(
     replace_text(
         &root.join("rules").join("roundup.md"),
         &format!(
-            "---\ntrigger: always_on\n---\n{}",
-            brief::text(request.role, request.mcp)
+            "---\ntrigger: always_on\n---\n{}{}",
+            brief::text(request.role, request.mcp),
+            if request.mcp { CLI_FALLBACK } else { "" }
         ),
     )
     .map_err(RpcError::internal)?;
