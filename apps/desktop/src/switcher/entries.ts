@@ -1,3 +1,4 @@
+import { padTitle } from "../pads/padTitle";
 import { isDoor } from "../state/doorNode";
 import { single } from "fuzzysort";
 import type { RailNode } from "@contracts/agent/RailNode";
@@ -73,7 +74,7 @@ export const itemsMatching = (nodes: readonly RailNode[], todos: readonly TodoRo
 
   return [
     ...todos.flatMap((todo): Entry[] => (!todo.done && contains(todo.title, needle) ? [{ value: `todo:${todo.id}`, label: todo.title, kind: "todo", todo, owner: owner(todo.home) }] : [])),
-    ...pads.flatMap((pad): Entry[] => (contains(pad.name, needle) ? [{ value: `pad:${pad.incarnation}`, label: pad.name, kind: "pad", pad, owner: owner(pad.home) }] : [])),
+    ...pads.flatMap((pad): Entry[] => (contains(padTitle(pad, nodes), needle) || contains(pad.name, needle) ? [{ value: `pad:${pad.incarnation}`, label: padTitle(pad, nodes), kind: "pad", pad, owner: owner(pad.home) }] : [])),
   ];
 };
 

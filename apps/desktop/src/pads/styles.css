@@ -714,9 +714,17 @@ li[aria-selected="true"] svg {
   flex-direction: column;
 }
 
-/* PW10: the bottom edge fades while more of the step lies below. */
+/* PW10, PV6: the bottom edge fades while more of the step lies below, the top edge while more lies above. */
 .walk-body[data-more] {
   mask-image: linear-gradient(to bottom, var(--ground) calc(100% - var(--space-6)), var(--transparent));
+}
+
+.walk-body[data-above] {
+  mask-image: linear-gradient(to bottom, var(--transparent), var(--ground) var(--space-6));
+}
+
+.walk-body[data-more][data-above] {
+  mask-image: linear-gradient(to bottom, var(--transparent), var(--ground) var(--space-6), var(--ground) calc(100% - var(--space-6)), var(--transparent));
 }
 
 /* PA5, PA6: every line of the Pads tab that is not a Pad row starts its text where a row's title starts (D8, D12): a glyph in the rows' glyph column, text at --row-text-inset. */
