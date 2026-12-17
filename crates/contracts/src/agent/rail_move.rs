@@ -15,6 +15,7 @@ pub struct MoveToProjectParams {
 pub struct MovedConversation {
     pub session: String,
     pub records: String,
+    pub source: String,
     #[serde(default)]
     #[specta(optional)]
     pub yolo: bool,
