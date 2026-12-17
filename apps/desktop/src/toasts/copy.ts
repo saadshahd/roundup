@@ -5,7 +5,7 @@ export const copy = {
   needsYou: sharedCopy.needsYou,
   toastLine: (value1: CopyValue, value2: CopyValue) => `${value1}: ${value2}`,
   toastsRegion: sharedCopy.updates,
-  noticesMore: (value1: CopyValue) => `+${value1}`,
+  noticesMore: sharedCopy.plus,
   noticesMoreLabel: (value1: CopyValue) => `Show ${value1} more`,
   toastOverflow: (value1: CopyValue) => `And ${value1} more`,
   undo: sharedCopy.todoUndo,
