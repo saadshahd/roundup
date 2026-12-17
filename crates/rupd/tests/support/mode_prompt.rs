@@ -3,7 +3,11 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 
 async fn mode(prompt: &str) -> Run {
-    let mut run = Run::start().await;
+    mode_with(prompt, |_| {}).await
+}
+
+async fn mode_with(prompt: &str, prepare: impl FnOnce(&std::path::Path)) -> Run {
+    let mut run = Run::start_with(prepare).await;
     run.user
         .request("agent.stop", json!({"id":run.child}))
         .await
@@ -258,10 +262,28 @@ async fn a4452c_unknown_input_outcome_never_retypes_on_retry() {
 }
 
 #[tokio::test]
+async fn a10614_a_slow_session_start_completes_the_restart() {
+    let prompt = "  /compose slow\nKeep spacing  ";
+    let mut run = mode_with(prompt, |dir| {
+        std::fs::write(dir.join("first-prompt-bound-ms"), "6000").unwrap();
+    })
+    .await;
+    std::fs::write(run.dir.path().join("session-start-delay"), "3").unwrap();
+    let node = restart(&mut run, "slow-start").await.unwrap();
+    assert!(node["attempt"].is_string(), "{node}");
+    let expected = format!("\x1b[200~{prompt}\x1b[201~\r").into_bytes();
+    assert_eq!(recorded_bytes(&run).await, expected);
+    run.finish().await;
+}
+
+#[tokio::test]
 async fn a4665_failed_start_retries_same_request() {
     for missing_start in [false, true] {
         let prompt = "  /compose original\nKeep spacing  ";
-        let mut run = mode(prompt).await;
+        let mut run = mode_with(prompt, |dir| {
+            std::fs::write(dir.join("first-prompt-bound-ms"), "2000").unwrap();
+        })
+        .await;
         let launches = run.dir.path().join(format!("launches-{}.jsonl", run.child));
         let launched = || -> Vec<Value> {
             std::fs::read_to_string(&launches)
@@ -302,7 +324,7 @@ async fn a4665_failed_start_retries_same_request() {
             assert!(
                 error
                     .message
-                    .contains("Mode Agent did not start a session within 15s"),
+                    .contains("Mode Agent did not start a session within 2s"),
                 "{error}"
             );
         } else {
