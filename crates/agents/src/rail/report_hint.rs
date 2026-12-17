@@ -1,5 +1,15 @@
 use super::*;
 
+const TARGET: &str = r#"{"id":"<what you changed>","revision":"<its revision>"}"#;
+const STATE: &str = r#""reported""#;
+const CHECK: &str = r#"{"kind":"unsupported","source":"<what you checked>"}"#;
+
+fn hint_text(delivery: &str) -> String {
+    format!(
+        "When done, call `message_report` with `key`: \"report-{delivery}\" and `delivery`: \"{delivery}\"; leave `output` out unless you published a Deliverable. Pass `target`: {TARGET}, `state`: {STATE} and `check`: {CHECK}. Then end."
+    )
+}
+
 impl Rail {
     pub(crate) fn carry_instructions(
         &mut self,
@@ -41,9 +51,7 @@ impl Rail {
             [delivery],
             |row| row.get(0),
         )?;
-        let hint = format!(
-            "When done, call `message_report` with `key`: \"report-{delivery}\" and `delivery`: \"{delivery}\"; leave `output` out unless you published a Deliverable. Then end."
-        );
+        let hint = hint_text(delivery);
         let text = match text.rfind("\n\nPinned: ") {
             Some(at) => format!("{}\n\n{hint}{}", &text[..at], &text[at..]),
             None => format!("{text}\n\n{hint}"),
@@ -53,5 +61,26 @@ impl Rail {
             params![text, delivery],
         )?;
         Ok(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn i10569b_the_report_hint_examples_pass_the_schema() {
+        let hint = hint_text("7");
+        for example in [TARGET, STATE, CHECK] {
+            assert!(hint.contains(example), "{hint}");
+        }
+        let params = serde_json::json!({
+            "project": "p", "id": "me", "key": "report-7", "delivery": "7",
+            "result": "r", "next": "n",
+            "target": serde_json::from_str::<serde_json::Value>(TARGET).unwrap(),
+            "state": serde_json::from_str::<serde_json::Value>(STATE).unwrap(),
+            "check": serde_json::from_str::<serde_json::Value>(CHECK).unwrap(),
+        });
+        serde_json::from_value::<contracts::message::ReportParams>(params).unwrap();
     }
 }

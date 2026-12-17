@@ -14,6 +14,7 @@ pub(crate) const NO_RECEIPT: &str = "no receipt after four writes";
 pub(crate) const AWAITING_INPUT: &str = "held until the user's first input in this Attempt";
 pub(crate) const INBOX_NOT_READY: &str = "held until the receiver's inbox is ready";
 pub(crate) const RECEIVER_BUSY: &str = "the receiver is busy; written when it is idle";
+pub(crate) const NO_CHANNEL: &str = "no Channel";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
 
 pub(crate) fn waiting_reason(
@@ -36,6 +37,13 @@ pub(crate) fn hold(inner: &Inner, ids: &[u32], reason: Option<&'static str>) {
             Some(reason) => waiting.insert(*id, reason),
             None => waiting.remove(id),
         };
+    }
+}
+
+pub(crate) fn hold_for(inner: &Inner, ids: &[u32], cause: String) {
+    let mut waiting = lock(&inner.waiting);
+    for id in ids {
+        waiting.insert(*id, cause.clone());
     }
 }
 

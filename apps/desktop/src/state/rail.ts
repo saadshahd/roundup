@@ -32,6 +32,9 @@ const doorFailureOf = (error: Error, attempt: string | null) => ({ message: door
 /** How an exited node's program ended: with a code, by a signal, or unknown because the node has no Terminal. */
 export type ExitState = { kind: "code"; code: number } | { kind: "signal" } | { kind: "unknown" };
 
+export const isRunning = (node: RailNode, exit: ExitState | null) =>
+  isDoor(node) && exit === null && (node.kind === "agent" ? true : node.status?.kind !== "done");
+
 const isTerminal = (item: RailNode | TerminalInfo): item is TerminalInfo => "incarnation" in item;
 
 /** U5151c, U7915: one failure, or a `needs-you` marked done, bound to its Attempt and Status revision. U7189: a Terminal's status, bound to the Terminal and the time its Kind last changed, so a new status needs the owner again. */

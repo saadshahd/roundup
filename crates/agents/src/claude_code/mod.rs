@@ -61,7 +61,7 @@ pub use launch::{
     ExtensionSkills, Folders, INTENT_MISSING, Launcher, Request, STATE_EVENTS, settings_marker,
 };
 pub(crate) use models::quota_headroom;
-pub use models::{LaunchFacts, Lean, Permission, efforts, engines, models};
+pub use models::{LaunchFacts, Lean, Permission, efforts, engines, models, quota_exhausted};
 pub use profiles::{PROFILES, Profile, SCOUT_TOOLS, SCOUT_TOOLS_NO_MCP, profile};
 pub use skills::{BANNED, skill_body, skills};
 pub use status_label::transient_cause;
