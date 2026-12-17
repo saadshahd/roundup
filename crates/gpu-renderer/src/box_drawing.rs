@@ -409,7 +409,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn powerline_chevrons_emit_geometric_instances() {
+    fn gt2_powerline_and_box_drawing_emit_geometric_instances() {
         let cases = [
             ('\u{E0B0}', RECT_KIND_PL_RIGHT_SOLID),
             ('\u{E0B1}', RECT_KIND_PL_RIGHT_LINE),
@@ -429,6 +429,17 @@ mod tests {
             let inst = out.first().copied();
             assert_eq!(inst.and_then(|r| r.get(8).copied()), Some(expected_kind));
             assert_eq!(inst.and_then(|r| r.get(9).copied()), Some(2.0));
+        }
+        for box_ch in ['─', '│', '┌', '┘'] {
+            let mut box_out = Vec::new();
+            assert!(emit_geometric_cell(
+                box_ch,
+                [0.0, 0.0, 16.0, 34.0],
+                2.0,
+                Rgba::WHITE,
+                &mut box_out
+            ));
+            assert!(!box_out.is_empty());
         }
         let mut plain = Vec::new();
         assert!(!emit_geometric_cell(
