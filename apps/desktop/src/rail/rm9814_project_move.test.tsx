@@ -132,7 +132,7 @@ it("rm9814h_a_failed_rollback_says_the_item_is_in_both_projects", async () => {
   await waitFor(() => expect(screen.getByText(/both Projects, p and b/)).toBeTruthy());
 });
 
-it("rm9814k_each_move_removes_its_source_under_its_own_key", async () => {
+it("rm9814l_each_move_removes_its_source_under_its_own_key", async () => {
   const mounted = await mountWithTarget();
 
   mounted.app.handlers["rail.remove"] = () => ({ removed: [], kept: [], deletion: null });
