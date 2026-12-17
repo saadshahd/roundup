@@ -179,7 +179,16 @@ fn e2e_gt14_flood_and_tui_fixture_renders() -> Result<(), Box<dyn std::error::Er
     };
     assert!(text(0).starts_with('┌') && text(0).trim_end().ends_with('┐'));
     assert!(text(1).contains("roundup tui"));
-    for row in 1..39 {
+    let tail = bytes
+        .iter()
+        .rposition(|&b| b == 0x1b)
+        .map_or(0, |at| bytes[at..].iter().filter(|&&b| b == b'x').count());
+    let painted: usize = (0..40)
+        .map(|row| text(row).chars().filter(|&c| c == 'x').count())
+        .sum();
+    assert_eq!(painted, tail, "every padding byte reached the grid");
+    let overwritten = tail.saturating_sub(118).div_ceil(120) + 1;
+    for row in std::iter::once(1).chain(2 + overwritten..39) {
         let line = text(row);
         assert!(
             line.starts_with('│') && line.trim_end().ends_with('│'),
@@ -187,6 +196,5 @@ fn e2e_gt14_flood_and_tui_fixture_renders() -> Result<(), Box<dyn std::error::Er
         );
     }
     assert!(text(39).starts_with('└') && text(39).trim_end().ends_with('┘'));
-    assert!(text(2).contains("xxx"), "final padding bytes arrived");
     Ok(())
 }

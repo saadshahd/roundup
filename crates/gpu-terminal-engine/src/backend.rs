@@ -162,7 +162,7 @@ impl GhosttyBackend {
     pub fn frame(&mut self) -> Result<FrameSnapshot, EngineError> {
         let theme = theme::renderer_theme(&self.theme);
         self.bridge
-            .snapshot(self.view.terminal(), &theme, &self.tracker)
+            .snapshot(self.view.terminal_mut(), &theme, &self.tracker)
     }
 
     pub fn drain_events(&mut self) -> Vec<TerminalEngineEvent> {
