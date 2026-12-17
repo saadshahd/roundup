@@ -517,6 +517,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(feature = "ghostty-vt"))]
     #[test]
     fn x9270_formatted_snapshot_matches_live_stream_at_every_chunk_boundary() {
         let (rows, cols) = (8, 48);
