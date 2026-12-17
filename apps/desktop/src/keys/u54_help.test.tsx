@@ -91,7 +91,9 @@ const MODS = [
 const CODES = [..."ABCDEFGHIJKLMOPQRSTUVWXYZ"].map((letter) => `Key${letter}`).concat([..."0123456789"].map((digit) => `Digit${digit}`), ["BracketLeft", "BracketRight", "Period", "Comma", "Backspace", "Backslash", "Slash", "KeyN"]);
 
 /** Every modified press that something in the webview binds, by `preventDefault`, from a Rail row outside any Terminal. */
-const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[] = MODS, codes: string[] = CODES): Promise<string[]> => {
+const MODAL_PRESSES = ["meta+shift+KeyF", "meta+shift+KeyM", "meta+shift+KeyP", "alt+meta+KeyT"];
+
+const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[] = MODS, codes: string[] = CODES, skip: readonly string[] = []): Promise<string[]> => {
   const bound: string[] = [];
 
   for (const mods of modSets) {
@@ -100,6 +102,8 @@ const boundPresses = async (from: Element, modSets: readonly KeyboardEventInit[]
 
       const key = keyOf(code);
       const press = new KeyboardEvent("keydown", { key, code, bubbles: true, cancelable: true, ...mods });
+
+      if (skip.includes(pressOf(press))) continue;
 
       from.dispatchEvent(press);
       // `⌘K` arms the leader, which would take every later probe.
@@ -238,7 +242,7 @@ describe("u54 keyboard help", () => {
     expect(help()).not.toBeNull();
   });
 
-  it("u480_u54_help_stays_in_step_with_the_chords_bound_in_the_webview", async () => {
+  const openInTeam = async () => {
     await open("Saved Mode prompt");
     fireEvent.click(rowOf("team"));
     await waitFor(() => expect(document.querySelector('.rail-actions [aria-label="Create"]')).not.toBeNull());
@@ -246,14 +250,35 @@ describe("u54 keyboard help", () => {
     loadChunksOnIdle(run => run());
     await waitFor(() => expect(chunkImports()["map.project"]).toBeGreaterThan(0));
     await new Promise(resolve => setTimeout(resolve, 50));
+  };
+
+  it("u480_u54_help_stays_in_step_with_the_chords_bound_in_the_webview", async () => {
+    await openInTeam();
 
     const listed = CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inRail && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort();
     // Arrow keys are probed for `⌘` alone: the Terminal tabs bind them with other modifiers too (U2230).
     const outsideTerminal = document.querySelector<HTMLElement>(".rail-tree")!;
     outsideTerminal.focus();
-    const bound = [...new Set([...(await boundPresses(outsideTerminal)), ...(await boundPresses(outsideTerminal, [{ metaKey: true }], ["ArrowUp", "ArrowDown"])), ...(await boundPresses(outsideTerminal, [{ altKey: true, metaKey: true }], ["KeyN", "KeyT"]))])].sort();
+    const bound = [...new Set([...(await boundPresses(outsideTerminal, MODS, CODES, MODAL_PRESSES)), ...(await boundPresses(outsideTerminal, [{ metaKey: true }], ["ArrowUp", "ArrowDown"])), ...(await boundPresses(outsideTerminal, [{ altKey: true, metaKey: true }], ["KeyN"]))])].sort();
+
+    expect(bound).toEqual(listed.filter((press) => !MODAL_PRESSES.includes(press)));
+  });
+
+  it("u480_u54_help_stays_in_step_with_the_modal_chords_bound_in_the_webview", async () => {
+    await openInTeam();
+
+    const listed = CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inRail && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).filter((press) => MODAL_PRESSES.includes(press)).sort();
+    const outsideTerminal = document.querySelector<HTMLElement>(".rail-tree")!;
+    outsideTerminal.focus();
+    const bound = [...(await boundPresses(outsideTerminal, [{ metaKey: true, shiftKey: true }], ["KeyF", "KeyM", "KeyP"])), ...(await boundPresses(outsideTerminal, [{ altKey: true, metaKey: true }], ["KeyT"]))].sort();
 
     expect(bound).toEqual(listed);
+  });
+
+  it("u480_u54_rail_chords_complete_the_help_inventory", async () => {
+    await openInTeam();
+
+    const listed = CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inRail && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort();
 
     const row = rowOf("team");
 
@@ -313,7 +338,7 @@ describe("u54 keyboard help", () => {
 
     await waitFor(() => expect(forwardBinds()).toBe(true));
     const railBound = [...new Set([...railPresses, ...railOnly])].sort();
-    expect([...new Set([...bound, ...railBound])].sort()).toEqual(CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort());
+    expect([...new Set([...listed, ...railBound])].sort()).toEqual(CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort());
   });
 
 });

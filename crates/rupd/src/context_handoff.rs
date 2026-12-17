@@ -32,6 +32,29 @@ impl ContextWatch {
     }
 }
 
+#[derive(Clone)]
+struct Reports {
+    rail: Arc<dyn agents::RailRead>,
+    sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
+}
+
+impl Reports {
+    fn reported(&self, id: &str) -> bool {
+        let attempt = self
+            .rail
+            .tree()
+            .ok()
+            .and_then(|nodes| nodes.into_iter().find(|n| n.id == id))
+            .and_then(|n| n.attempt().map(|a| a.to_string()));
+        let (Some(attempt), Some(messages)) = (attempt, self.sender.get()) else {
+            return false;
+        };
+        messages
+            .result_reports(id)
+            .is_ok_and(|reports| reports.iter().any(|r| r.attempt == attempt))
+    }
+}
+
 enum Handed {
     Unchanged,
     Started,
@@ -88,6 +111,13 @@ impl Daemon {
         if !stop || !over || !self.agents.live_agent(id) {
             return;
         }
+        let reports = Reports {
+            rail: Arc::clone(&self.rail),
+            sender: Arc::clone(&self.sender),
+        };
+        if reports.reported(id) {
+            return;
+        }
         if !self.context.handing.lock().insert(id.to_owned()) {
             return;
         }
@@ -97,7 +127,7 @@ impl Daemon {
         };
         let (id, watch) = (id.to_owned(), Arc::clone(&self.context));
         tokio::spawn(async move {
-            match day.hand_off(&id).await {
+            match day.hand_off(&id, &reports).await {
                 Handed::Started => {
                     watch.used.lock().remove(&id);
                     watch.handing.lock().remove(&id);
@@ -115,7 +145,7 @@ impl Day {
     /// Asks `id` for its note, and once it is written stops `id` and starts its replacement.
     /// `Unchanged` when no note came within `NOTE_WAIT_MS`; `Failed` when no start succeeded within
     /// `START_WINDOW_MS` of the stop.
-    async fn hand_off(mut self, id: &str) -> Handed {
+    async fn hand_off(mut self, id: &str, reports: &Reports) -> Handed {
         self.ask(id).await;
         let due = self.agents.now() + NOTE_WAIT_MS;
         let pad = format!("note-{id}");
@@ -134,11 +164,17 @@ impl Day {
                 return Handed::Unchanged;
             }
         }
+        if reports.reported(id) {
+            return Handed::Unchanged;
+        }
         if self.call("agent.stop", json!({"id": id})).await.is_err() {
             return Handed::Unchanged;
         }
         let end = self.agents.now() + START_WINDOW_MS;
         loop {
+            if reports.reported(id) {
+                return Handed::Unchanged;
+            }
             let started = self.start_fresh(id, &pad).await;
             let err = match started {
                 Ok(()) => return Handed::Started,

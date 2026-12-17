@@ -1,4 +1,5 @@
 import { createSignal, type Accessor } from "solid-js";
+import type { Events } from "../app/events";
 import { captureFocus } from "../keys/focus";
 
 export type PadCentreOpen = {
@@ -17,9 +18,14 @@ export type PadCentreState = {
   shutDown(): void;
 };
 
-export const createPadCentre = (door: () => string | null): PadCentreState => {
+export const createPadCentre = (door: () => string | null, events: Pick<Events, "subscribe">): PadCentreState => {
   const [current, setCurrent] = createSignal<PadCentreOpen | null>(null);
   const [shut, setShut] = createSignal<PadCentreOpen | null>(null);
+
+  events.subscribe((event) => {
+    if (event.name === "pad.renamed") setShut(previous => previous?.name === event.data.previous_name ? { ...previous, name: event.data.name } : previous);
+    else if (event.name === "pad.deleted") setShut(previous => previous?.name === event.data.name ? null : previous);
+  });
 
   return {
     current,

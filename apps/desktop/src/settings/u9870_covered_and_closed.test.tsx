@@ -161,7 +161,7 @@ const moves = {
   arrow: (row: HTMLElement | undefined) => { row?.focus(); fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowDown" }); fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" }); },
 };
 
-it.each(["map", "changes", "pad", "board"] as const)("u9870k_a_rail_move_updates_only_the_activated_surface_%s", async kind => {
+it.each(["map", "pad", "board"] as const)("u9870k_a_rail_move_updates_only_the_activated_surface_%s", async kind => {
   await open();
   const rows = () => [...document.querySelectorAll<HTMLElement>(".rail-row[data-id]")];
 
@@ -169,9 +169,8 @@ it.each(["map", "changes", "pad", "board"] as const)("u9870k_a_rail_move_updates
 
   expect(arrived[kind]).toBeGreaterThan(0);
   expect(others(arrived, kind)).toEqual([]);
-  const railMoves = kind === "changes" ? [] : [moves.click, moves.arrow];
 
-  for (const move of railMoves) {
+  for (const move of [moves.click, moves.arrow]) {
     await measure(reach[kind]);
     await new Promise(done => setTimeout(done, 300));
     const target = rows().find(row => row.dataset.id !== connected?.rail.selected());
@@ -180,4 +179,28 @@ it.each(["map", "changes", "pad", "board"] as const)("u9870k_a_rail_move_updates
     expect(moved.pane).toBeGreaterThan(0);
     expect(others(moved, "pane").filter(name => name !== kind)).toEqual([]);
   }
+});
+
+it.each(["click", "arrow"] as const)("u9870l_a_left_surface_stops_updating_%s", async how => {
+  const app = seedApp("agents-10", Date.now()).app;
+  const file = (path: string) => ({ path, status: "modified" as const, line: 1, counts: null, blob: null });
+  let files = [file("a.ts")];
+
+  app.handlers["agent.ownedChanges"] = () => ({ groups: [{ repo: "/p/work", checkout: "/p/work", branch: "work", base: "main", files }] });
+  render(() => <App app={app} initialShelfOpen={false} reducedMotion={() => true} clock={Date.now} prepareIdle={each => { connected = each; }} />);
+  await screen.findAllByRole("treeitem");
+  const agent = connected?.rail.nodes.find(node => node.kind === "agent");
+
+  connected?.rail.select(agent?.id ?? null);
+  connected?.showView("changes");
+  await waitFor(() => expect(document.querySelector(".changes-view")).not.toBeNull());
+  const target = [...document.querySelectorAll<HTMLElement>(".rail-row[data-id]")].find(row => row.dataset.id !== agent?.id);
+  const moved = await measure(() => moves[how](target));
+
+  expect(moved.pane).toBeGreaterThan(0);
+  expect(connected?.rail.selected()).not.toBe(agent?.id);
+  expect(document.querySelector(".changes-view")).toBeNull();
+  const pushed = await measure(() => { files = [file("a.ts"), file("b.ts")]; void connected?.owned.refresh(agent?.id ?? ""); });
+
+  expect(pushed.changes ?? 0).toBe(0);
 });

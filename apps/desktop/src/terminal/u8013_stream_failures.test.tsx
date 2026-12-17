@@ -78,3 +78,30 @@ it("u8013a_a_failure_of_a_shown_terminal_still_shows_a_notice", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   await screen.findByRole("alert", { name: /attach refused/ });
 });
+
+it("u10556a_a_missing_terminal_only_logs", async () => {
+  const lines = logged();
+  const { app, connected, emulators } = await mountPane([node("a")], [info("t-a")]);
+
+  app.outputFailure = new RpcError(-32001, "not found: terminal 15");
+
+  connected.rail.select("a");
+  flush();
+  await vi.waitFor(() => expect(lines.some(line => line.includes("not found: terminal 15"))).toBe(true));
+  expect(lines.filter(line => line.includes("not found: terminal 15"))).toHaveLength(1);
+  expect(notices("alert")).toHaveLength(0);
+  expect(screen.queryByText(/Terminal output stopped/)).toBeNull();
+  expect(emulators.get("t-a")?.written ?? []).toHaveLength(0);
+});
+
+it("u10556a_another_attach_failure_still_shows_a_notice", async () => {
+  const { app, connected } = await mountPane([node("a")], [info("t-a")]);
+
+  app.outputFailure = new RpcError(-32603, "channel refused");
+
+  connected.rail.select("a");
+  flush();
+  await screen.findByRole("alert", { name: /channel refused/ }, { timeout: 15000 });
+  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  await screen.findByRole("alert", { name: /channel refused/ }, { timeout: 15000 });
+}, 40000);
