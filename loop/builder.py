@@ -405,7 +405,7 @@ def repairs(prs, now, taken=frozenset(), main=''):
     no build job and which no fix run holds (`taken`, as `codex_slots` reads it)."""
     due = []
     for pr in prs:
-        if not pr['headRefName'].startswith('build/') or pr['isCrossRepository']:
+        if not pr['headRefName'].startswith('build/') or pr['isCrossRepository'] or pr.get('baseRefName', 'main') != 'main':
             continue
         if pr['isDraft'] and (held := parked(pr)):
             if orders.field(held, 'Main', '') != main:
@@ -470,7 +470,7 @@ def pick(most):
     """Start the fix runs open Builder PRs need, ready PRs before drafts, while any of `most` Codex slots is free; rerun
     review runs that did no model work; then print the build matrix for the slots left as JSON."""
     prs = orders.gh('pr', 'list', '--state', 'open', '--limit', '200', '--json',
-                    'number,headRefName,headRefOid,isDraft,isCrossRepository,mergeable,body,statusCheckRollup')
+                    'number,headRefName,baseRefName,headRefOid,isDraft,isCrossRepository,mergeable,body,statusCheckRollup')
     taken, free = codex_slots(most, fixing())
     main = main_head() if any(pr['isDraft'] and parked(pr) for pr in prs) else ''
     due = repairs(sorted(prs, key=lambda pr: pr['isDraft']), time.time(), taken, main)
@@ -642,7 +642,7 @@ def strike(issue, why):
 
 def view(pr):
     return orders.gh('pr', 'view', str(pr), '--json',
-                     'number,url,state,createdAt,headRefOid,headRefName,isDraft,isCrossRepository,body,statusCheckRollup')
+                     'number,url,state,createdAt,headRefOid,headRefName,baseRefName,isDraft,isCrossRepository,body,statusCheckRollup')
 
 
 def started(attempt):
@@ -763,7 +763,7 @@ def fix_task(pr, head, cause, run_id=0, output=None):
     `rules` cause there, or used its ATTEMPTS since it was last reopened. A plumbing cause (L82) is exempt from ATTEMPTS and writes `plumbing=true`
     to the step output file `output`, so its run posts no attempt."""
     current = view(pr)
-    if current['state'] != 'OPEN' or current['headRefOid'] != head or not current['headRefName'].startswith('build/'):
+    if current['state'] != 'OPEN' or current['headRefOid'] != head or not current['headRefName'].startswith('build/') or current.get('baseRefName', 'main') != 'main':
         return None
     held = parked(current) if current['isDraft'] else ''
     if (cause == 'parked') != bool(held) or (held and orders.field(held, 'Main', '') == main_head()):

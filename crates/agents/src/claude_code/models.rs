@@ -136,12 +136,8 @@ impl super::Launcher {
     }
 }
 
-pub(crate) fn quota_headroom() -> crate::auto_route::QuotaHeadroom {
-    crate::auto_route::QuotaHeadroom {
-        remaining_pct: 100.0,
-        resets_at: i64::MAX,
-        cost_weight: 3.0,
-    }
+pub(crate) fn quota_headroom() -> crate::auto_route::Reading {
+    crate::auto_route::Reading::unknown(3.0)
 }
 
 const WINDOW_MS: i64 = 5 * 60 * 60 * 1000;

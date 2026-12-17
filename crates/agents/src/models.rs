@@ -126,7 +126,7 @@ pub(crate) fn auto_candidates(
 ) -> Vec<auto_route::Candidate> {
     let mut out = Vec::new();
     for offer in list().engines.into_iter().filter(|offer| only(&offer.id)) {
-        let headroom = if offer.id == agy::engine().0 {
+        let reading = if offer.id == agy::engine().0 {
             agy::quota_headroom()
         } else if offer.id == codex::engine().0 {
             codex::quota_headroom()
@@ -144,7 +144,7 @@ pub(crate) fn auto_candidates(
             .unwrap_or_default();
         for model in &offer.models {
             let key = (offer.id.clone(), model.id.clone());
-            let mut headroom = headroom;
+            let mut headroom = reading.headroom;
             if let Some(until) = history.exhausted.get(&key) {
                 headroom.remaining_pct = 0.0;
                 headroom.resets_at = *until;
@@ -155,7 +155,7 @@ pub(crate) fn auto_candidates(
                 effort: effort.clone(),
                 tier: auto_route::Tier::Subscription,
                 headroom,
-                burn_ratio: 1.0,
+                burn_ratio: reading.burn_ratio,
                 outcomes: history.outcomes.get(&key).copied().unwrap_or_default(),
             });
         }

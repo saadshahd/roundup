@@ -9,6 +9,7 @@ import {
   AGENT_ID,
   AGENT_NAME,
   HOME,
+  STOPPED_NAME,
   USER_ACTOR,
   boardFixture,
   fakeBoard,
@@ -45,8 +46,9 @@ const item = (id: string, x: number, owner = USER_ACTOR): BoardItem => ({
 const openWith = async (
   items: BoardItem[],
   withAgent = true,
+  stopped = false,
 ): Promise<BoardFixture> => {
-  const fixture = await boardFixture(fakeBoard(items), withAgent);
+  const fixture = await boardFixture(fakeBoard(items), withAgent, stopped);
 
   fixture.open();
   await waitForOpen();
@@ -410,4 +412,23 @@ it("sb13_escape_in_the_request_field_closes_only_the_form", async () => {
   );
   expect(document.querySelector(".board-ask-form")).toBeNull();
   expect(document.querySelector(".board-inner")).not.toBeNull();
+});
+
+it("sb13_the_agent_picker_offers_only_running_agents", async () => {
+  await openWith([item("a", 0)], true, true);
+
+  press(copy.drawWith);
+
+  const trigger = document.querySelector<HTMLButtonElement>(`button[aria-label="${copy.agentLabel}"]`);
+
+  if (!trigger) throw new Error("no picker");
+
+  fireEvent.click(trigger);
+
+  await waitFor(() => expect(document.querySelectorAll(".app-combobox-item").length).toBeGreaterThan(0));
+
+  const names = [...document.querySelectorAll(".app-combobox-item")].map((row) => row.textContent);
+
+  expect(names).toEqual([AGENT_NAME, "bex", "cal"]);
+  expect(names).not.toContain(STOPPED_NAME);
 });
