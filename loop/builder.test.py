@@ -704,9 +704,10 @@ class Keep(unittest.TestCase):
 
 class Fix(unittest.TestCase):
     def test_l82_a_fix_task_needs_the_same_open_builder_head(self):
-        for view in (pr(headRefOid='b' * 40), pr(state='CLOSED'), pr(headRefName='stock-loop')):
+        for view in (pr(headRefOid='b' * 40), pr(state='CLOSED'), pr(headRefName='stock-loop'), pr(baseRefName='build/parent')):
             with GitHub(view=view):
                 self.assertIsNone(builder.fix_task(9, HEAD, 'check'))
+        self.assertEqual(builder.repairs([pr(number=9, baseRefName='build/parent', mergeable='CONFLICTING')], 0), [])
 
     def test_l82_the_fourth_cause_hands_the_pr_to_its_issue_and_asks_nobody(self):
         attempts = [note(f'<!-- fix-attempt -->\nFix run https://github.com/o/r/actions/runs/{n} answered `{"review" if n == 1 else "check"}`.', ago=300 - n * 100) for n in (1, 2, 3)]
@@ -741,8 +742,7 @@ class Fix(unittest.TestCase):
         self.assertTrue(github.flagged())
 
     def test_l82_a_pr_out_of_fix_runs_whose_head_review_and_critic_approved_is_revived_at_most_once(self):
-        attempts = [note(f'<!-- fix-attempt -->\nFix run https://github.com/o/r/actions/runs/{n} answered `check`.',
-                         ago=300 - n * 50) for n in (1, 2, 3)]
+        attempts = [note(f'<!-- fix-attempt -->\nFix run https://github.com/o/r/actions/runs/{n} answered `check`.', ago=300 - n * 50) for n in (1, 2, 3)]
         view = pr(url='https://github.com/o/r/pull/9', body='Refs #5\nScenarios: U1\n', commits=[], statusCheckRollup=FAILED)
         review, critic = note(f'VERDICT: approve\nHead: {HEAD}\n\nok', ago=120), note(f'CRITIC: approve\nHead: {HEAD}\n\nok', ago=110)
         for files, verdicts in (((), [review]), (UI, [review, critic])):

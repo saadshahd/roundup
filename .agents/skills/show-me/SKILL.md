@@ -4,7 +4,7 @@ description: Help the user understand the current topic visually with concise di
 disable-model-invocation: true
 ---
 
-Help the user understand the current topic of conversation visually. Skip the preamble and keep prose brief. Pick the smallest view that makes the key point clear.
+Help the user understand the current topic visually with the smallest view that makes the key point clear (for PR bodies and terminal replies, follow `AGENTS.md` and `.agents/data/pr.md`; never write HTML files or invoke `open`). Skip the preamble and keep prose brief.
 
 - Show logic or an algorithm as pseudocode:
 
@@ -44,17 +44,7 @@ src/
 └── transport/      # sends API requests
 ```
 
-- Show component interaction, control flow, or data flow with Mermaid:
-
-```mermaid
-sequenceDiagram
-    participant User
-    participant UI
-    participant Daemon
-    User->>UI: choose command
-    UI->>Daemon: send expanded prompt
-    Daemon-->>UI: stream result
-```
+- For a table comparing options or states side by side, use a compact Markdown table.
 
 - Use `diff` when the point is what changes and the surrounding shape already exists. Match the diff shape to the topic.
 
@@ -113,12 +103,6 @@ function expandSkill(command: string): string {
   const skillName = command.slice(1)
   return `use the ${skillName} skill`
 }
-```
-
-- For a visual UI, layout, state comparison, or concept too dense for Mermaid, write one focused HTML file — a diagram, an infographic, or a short slide deck, whichever fits the point. Match the product's colors, type, spacing, and components; use real labels and data; support desktop and mobile. Then open it for the user:
-
-```
-Bash(open path/to/show-me-{description}.html)
 ```
 
 ### guidance

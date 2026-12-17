@@ -48,15 +48,25 @@ gvt_write_shasums() {
     python3 - "$dir" <<'PY'
 import hashlib, os, sys
 root = sys.argv[1]
+rows = []
 for current, _dirs, files in os.walk(root):
-    for name in sorted(files):
+    for name in files:
         path = os.path.join(current, name)
         rel = os.path.relpath(path, root)
         if rel == "SHA256SUMS":
             continue
-        digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
-        print(f"{rel}  {digest}")
+        with open(path, "rb") as f:
+            digest = hashlib.sha256(f.read()).hexdigest()
+        rows.append(f"{rel}  {digest}")
+for row in sorted(rows):
+    print(row)
 PY
+}
+
+gvt_check_shasums() {
+    dir=$1
+    (cd "$dir" && diff -u <(LC_ALL=C sort "$dir/SHA256SUMS") <(gvt_write_shasums "$dir" | LC_ALL=C sort) >/dev/null) \
+        || { echo "SHA256SUMS does not match the staged files in $dir" >&2; return 1; }
 }
 
 gvt_verify_staging() {
@@ -79,8 +89,7 @@ gvt_verify_staging() {
     [ -e "$dylib" ] || { echo "missing $dylib" >&2; return 1; }
     [ -f "$static" ] || { echo "missing $static" >&2; return 1; }
 
-    (cd "$dir" && gvt_write_shasums "$dir" | diff -u "$dir/SHA256SUMS" - >/dev/null) \
-        || { echo "SHA256SUMS does not match the staged files in $dir" >&2; return 1; }
+    gvt_check_shasums "$dir" || return 1
 
     python3 - "$dir" "$target" "$ghostty_vt_dir/manifest.json" <<'PY' || return 1
 import hashlib, json, os, sys
@@ -119,8 +128,7 @@ gvt_verify_ci_staging() {
     [ -e "$dylib" ] || { echo "missing $dylib" >&2; return 1; }
     [ -f "$static" ] || { echo "missing $static" >&2; return 1; }
 
-    (cd "$dir" && gvt_write_shasums "$dir" | diff -u "$dir/SHA256SUMS" - >/dev/null) \
-        || { echo "SHA256SUMS does not match the staged files in $dir" >&2; return 1; }
+    gvt_check_shasums "$dir" || return 1
 
     python3 - "$dir" "$ghostty_vt_dir/manifest.json" <<'PY' || return 1
 import hashlib, json, os, sys

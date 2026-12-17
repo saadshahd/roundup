@@ -12,3 +12,4 @@ These hold in the Claude Code session the user talks to, not in loop runs.
 
 - Mac observation of the App window (`flag:needs-mac`; on the user's Mac, never in a loop run): use `trycua/cua`; run `cua-driver --version` first
 - Perf climb (one metric, keep or undo each step, locked observer): use `Bil0000/Hill-Climb`; run `python3 skills/hill-climb/scripts/climb.py status` first
+- Offline prompt and model-routing eval (before changing `.agents/` or model tiers): use `promptfoo/promptfoo`; run `promptfoo --version` first
