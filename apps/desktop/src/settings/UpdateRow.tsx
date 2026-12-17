@@ -2,6 +2,7 @@ import { Show } from "solid-js";
 import { Switch } from "../ui/Switch";
 import { BusyButton } from "../ui/BusyButton";
 import { StateMark } from "../ink/StateMark";
+import type { UpdateProgress } from "../app/seam";
 import type { Program, Updates } from "../state/updates";
 import { copy } from "./copy";
 import { kindOf } from "./machineFailure";
@@ -31,6 +32,8 @@ export const updateFailure = (updates: Updates, program: Program) => {
 };
 
 /** U7208a: one program's name and version, whether a newer one is ready, and the button that updates it. Its download progress shows below, in one line. */
+export const progressLine = (now: UpdateProgress | null) => now === null ? null : now.stage === "installing" ? copy.updateInstalling : copy.updateDownloading(now.downloaded, now.total);
+
 export const UpdateRow = (props: { program: Program; updates: Updates }) => {
   const own = () => shown[props.program];
 
@@ -43,13 +46,7 @@ export const UpdateRow = (props: { program: Program; updates: Updates }) => {
   };
 
   /** U7208b: how far the roundup download has got, shown on the row's line while it runs. */
-  const progress = () => {
-    const now = props.program === "roundup" ? props.updates.progress() : null;
-
-    if (!now) return null;
-
-    return now.stage === "installing" ? copy.updateInstalling : copy.updateDownloading(now.downloaded, now.total);
-  };
+  const progress = () => progressLine(props.program === "roundup" ? props.updates.progress() : null);
 
   const state = () => {
     const ready = row()?.ready;

@@ -1,4 +1,3 @@
-
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager, Runtime, Url};
@@ -36,8 +35,8 @@ async fn entries<R: Runtime>(app: &AppHandle<R>) -> Result<Vec<(Version, Entry)>
     let body = core_update::get(url.as_str())
         .await
         .map_err(|_| "the version list could not be read".to_owned())?;
-    let all: Vec<Entry> = serde_json::from_slice(&body)
-        .map_err(|_| "the version list is not one".to_owned())?;
+    let all: Vec<Entry> =
+        serde_json::from_slice(&body).map_err(|_| "the version list is not one".to_owned())?;
     let installed = app.package_info().version.clone();
     let mut older: Vec<(Version, Entry)> = all
         .into_iter()

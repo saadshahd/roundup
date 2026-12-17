@@ -74,7 +74,13 @@ fn listed(schema: impl Fn(&str) -> usize) -> (Stable, Arc<Mutex<Vec<String>>>) {
 #[test]
 fn u10408a_the_list_command_reads_versions_json_and_drops_installed_and_newer() {
     let data = storage::migrations().len();
-    let (stable, asked) = listed(|version| if version.ends_with("alpha.1") { data - 1 } else { data });
+    let (stable, asked) = listed(|version| {
+        if version.ends_with("alpha.1") {
+            data - 1
+        } else {
+            data
+        }
+    });
 
     let list = invoke(&stable.webview, "earlier_versions", json!({})).unwrap();
 
@@ -82,7 +88,12 @@ fn u10408a_the_list_command_reads_versions_json_and_drops_installed_and_newer() 
         .as_array()
         .unwrap()
         .iter()
-        .map(|row| (row["version"].as_str().unwrap(), row["dataNewer"].as_bool().unwrap()))
+        .map(|row| {
+            (
+                row["version"].as_str().unwrap(),
+                row["dataNewer"].as_bool().unwrap(),
+            )
+        })
         .collect();
     assert_eq!(
         shown,
@@ -111,7 +122,11 @@ fn u10408d_the_pick_fetches_that_exact_older_versions_feed_and_bundle() {
 
     assert_eq!(
         asked.lock().unwrap().clone(),
-        ["/versions.json", "/feed/0.1.0-alpha.2.json", "/0.1.0-alpha.2"]
+        [
+            "/versions.json",
+            "/feed/0.1.0-alpha.2.json",
+            "/0.1.0-alpha.2"
+        ]
     );
     assert_eq!(error["message"], SIGNATURE);
 }
@@ -152,7 +167,13 @@ fn u10408d_the_hourly_look_and_update_roundup_never_offer_an_older_version() {
 #[test]
 fn u10408f_the_install_command_refuses_a_version_below_the_data_schema() {
     let data = storage::migrations().len();
-    let (stable, asked) = listed(|version| if version.ends_with("alpha.1") { data - 1 } else { data });
+    let (stable, asked) = listed(|version| {
+        if version.ends_with("alpha.1") {
+            data - 1
+        } else {
+            data
+        }
+    });
     asked.lock().unwrap().clear();
 
     let error = invoke(

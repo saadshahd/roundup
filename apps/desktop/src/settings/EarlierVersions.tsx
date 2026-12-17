@@ -4,6 +4,7 @@ import { Dialog } from "../ui/Dialog";
 import { StateMark } from "../ink/StateMark";
 import type { Updates } from "../state/updates";
 import { copy } from "./copy";
+import { progressLine } from "./UpdateRow";
 
 const FIRST = 5;
 
@@ -31,7 +32,7 @@ export const EarlierVersions = (props: { updates: Updates }) => {
           <Show when={!row.dataNewer}>
             <BusyButton class="settings-update-button" kind="quiet" busyLabel={copy.updating} busy={props.updates.picked() === row.version} disabled={busy() && props.updates.picked() !== row.version} onClick={() => setAsked(row.version)}>{copy.install}</BusyButton>
           </Show>
-          <Show when={props.updates.picked() === row.version}><StateMark text={copy.updateProgress(props.updates.progress())} busy /></Show>
+          <Show when={props.updates.picked() === row.version}><StateMark text={progressLine(props.updates.progress())} busy /></Show>
         </div>
       )}</For>
       <Show when={(list()?.length ?? 0) > shown()}><BusyButton kind="quiet" busyLabel={copy.looking} onClick={() => setShown(count => count + MORE)}>{copy.showMore}</BusyButton></Show>

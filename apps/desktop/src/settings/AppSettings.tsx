@@ -419,8 +419,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       <Tabs.Content value="Updates"><SettingsGroup name={copy.settingsUpdates} action={<BusyButton kind="icon" aria-label={copy.checkForUpdates} busyLabel={copy.checkingForUpdates} busy={updates.checking()} onClick={() => updates.check()}><Icon name="rotate-cw" /></BusyButton>}>
         <Show when={updates.facts()}>{controls.lookForUpdates()}</Show>
         <Show when={updates.facts()?.roundup}>{controls.updateRoundup()}</Show>
-        <Show when={updates.facts()}>{controls.updateCore()}</Show>
-        <Show when={updates.facts()?.roundup}><EarlierVersions updates={updates} /></Show>
+        <Show when={updates.facts()}>{controls.updateCore()}</Show><Show when={updates.facts()?.roundup}><EarlierVersions updates={updates} /></Show>
       </SettingsGroup>
       </Tabs.Content>
       <Tabs.Content value="Alerts"><SettingsGroup name={copy.settingsAlerts}>
