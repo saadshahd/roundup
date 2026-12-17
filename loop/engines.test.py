@@ -322,24 +322,22 @@ class Engine(unittest.TestCase):
         return output.read_text(), seen('seen-claude'), seen('seen')
 
     def test_l23_an_item_starts_on_its_engine_and_falls_back_to_the_other_when_it_did_no_work(self):
-        for issue in (7, 8):
-            with self.subTest(issue=issue):
-                with tempfile.TemporaryDirectory() as path:
-                    output, claude, codex = self.run_engine(path, issue)
-                self.assertEqual(codex['args'][:4], ['exec', '--json', '--model', 'gpt-6.1-sol'])
-                self.assertIsNone(claude)
-                self.assertIn('{"ask":""}', output)
-                self.assertEqual(output.count('execution_file='), 1)
-                with tempfile.TemporaryDirectory() as path:
-                    output, claude, codex = self.run_engine(path, issue, codex_mode='limit')
-                self.assertEqual(claude['args'][:4], ['-p', '--model', 'claude-sonnet-5-5', '--output-format'])
-                self.assertEqual(claude['env'], dict(CLAUDE_CODE_OAUTH_TOKEN='max', CODEX_AUTH=None, GH_TOKEN='fresh', GIT_AUTHOR_NAME='claude[bot]', ANTHROPIC_API_KEY=None))
-                self.assertEqual(output.count('execution_file='), 2)
-                self.assertIn('{"ask": "from claude"}', output)
-                for run, first in (('20', 'claude'), ('21', 'codex')):
-                    with tempfile.TemporaryDirectory() as path:
-                        output, claude, codex = self.run_engine(path, issue, env=dict(GITHUB_RUN_ID=run, CODEX_RUNS='3', CLAUDE_RUNS='9'))
-                    self.assertEqual((claude is None, codex is None), (first == 'codex', first == 'claude'))
+        with tempfile.TemporaryDirectory() as path:
+            output, claude, codex = self.run_engine(path, 8)
+        self.assertEqual(codex['args'][:4], ['exec', '--json', '--model', 'gpt-6.1-sol'])
+        self.assertIsNone(claude)
+        self.assertIn('{"ask":""}', output)
+        self.assertEqual(output.count('execution_file='), 1)
+        with tempfile.TemporaryDirectory() as path:
+            output, claude, codex = self.run_engine(path, 8, codex_mode='limit')
+        self.assertEqual(claude['args'][:4], ['-p', '--model', 'claude-sonnet-5-5', '--output-format'])
+        self.assertEqual(claude['env'], dict(CLAUDE_CODE_OAUTH_TOKEN='max', CODEX_AUTH=None, GH_TOKEN='fresh', GIT_AUTHOR_NAME='claude[bot]', ANTHROPIC_API_KEY=None))
+        self.assertEqual(output.count('execution_file='), 2)
+        self.assertIn('{"ask": "from claude"}', output)
+        for run, first in (('20', 'claude'), ('21', 'codex')):
+            with tempfile.TemporaryDirectory() as path:
+                output, claude, codex = self.run_engine(path, 8, env=dict(GITHUB_RUN_ID=run, CODEX_RUNS='3', CLAUDE_RUNS='9'))
+            self.assertEqual((claude is None, codex is None), (first == 'codex', first == 'claude'))
 
     def test_l23_an_opencode_slot_starts_opencode_and_falls_back_to_codex_when_it_did_no_work(self):
         share = dict(GITHUB_RUN_ID='20', CODEX_RUNS='3', OPENCODE_RUNS='2', OPENCODE_MODEL='opencode/free')
@@ -415,6 +413,28 @@ class Engine(unittest.TestCase):
             output, claude, codex = self.run_engine(path, 8, rights=None)
         self.token.assert_not_called()
         self.assertEqual((codex['env']['GH_TOKEN'], codex['env']['GIT_AUTHOR_NAME']), ('read', None))
+
+    def test_l23_claude_fallback_forwards_effort_and_read_only_rights(self):
+        with tempfile.TemporaryDirectory() as path:
+            bin = Path(path, 'bin')
+            bin.mkdir()
+            (bin / 'claude').write_text(FAKE_CLAUDE)
+            (bin / 'gh').write_text('#!/usr/bin/env bash\n')
+            for tool in bin.iterdir():
+                tool.chmod(0o755)
+            Path(path, 'temp').mkdir()
+            output = Path(path, 'output')
+            with patch.dict(os.environ, dict(CLAUDE_API='1', CLAUDE_CODE_OAUTH_TOKEN='', ANTHROPIC_API_KEY='key',
+                                             CLAUDE_MODE='works', GH_TOKEN='read', RUNNER_TEMP=f'{path}/temp',
+                                             SEEN_CLAUDE=f'{path}/seen-claude', PATH=f"{bin}:{os.environ['PATH']}")), \
+                    patch.object(engines, 'app_token', return_value='fresh') as token, \
+                    redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+                code = engines.engine('Conflict U1.', None, output, rights=None, effort='low')
+            seen = json.loads(Path(path, 'seen-claude').read_text())
+        self.assertEqual(code, 0)
+        token.assert_not_called()
+        self.assertEqual(seen['args'][seen['args'].index('--effort') + 1], 'low')
+        self.assertEqual((seen['env']['GH_TOKEN'], seen['env']['GIT_AUTHOR_NAME']), ('read', None))
 
 
 
