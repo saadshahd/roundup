@@ -50,14 +50,16 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
 
     if (!stayed) return;
 
-    captureFocus()(() => {
+    const move = captureFocus();
+
+    queueMicrotask(() => move(() => {
       const target = opener?.isConnected ? opener : region?.querySelector<HTMLElement>('.todo-row-button, .pad-name, [data-id][role="treeitem"]') ?? region;
 
       if (focusCentre() || !target?.isConnected) return;
 
       if (target === region && !target.hasAttribute("tabindex")) target.tabIndex = -1;
       target.focus({ preventScroll: true });
-    });
+    }));
   });
 
   return (
