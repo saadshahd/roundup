@@ -94,6 +94,8 @@ export type Emulator = {
   /** Gives the keyboard back to the emulator. */
   focus(): void;
   blur?(): void;
+  isFocused?(): boolean;
+  onFocusChange?(listener: (focused: boolean) => void): void;
   /** The size that fills the current host, or the snapshot grid while `ready` is pending. */
   fit(): Size;
   /** IP7168d: draws the screen now, past xterm's pause for a Terminal outside the viewport; a Pane shown again calls it so its first frame holds what arrived while it was hidden, which xterm's observer would draw a task later. */

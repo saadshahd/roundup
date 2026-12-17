@@ -94,8 +94,8 @@ type Holder = {
   restoreToken: number;
 };
 
-const trackFocus = (holder: { focused: boolean }, host: HTMLElement, id: string, owner: Owner | null, stopClipboard: () => void): (() => void) => {
-  holder.focused = false;
+const trackFocus = (holder: { focused: boolean; emulator: Emulator }, host: HTMLElement, id: string, owner: Owner | null, stopClipboard: () => void): (() => void) => {
+  holder.focused = holder.emulator.isFocused?.() === true;
 
   const stopFocus = runWithOwner(owner, () => createRoot(dispose => {
     makeEventListener(host, "focusin", (event: FocusEvent) => {
@@ -104,7 +104,11 @@ const trackFocus = (holder: { focused: boolean }, host: HTMLElement, id: string,
       holder.focused = target instanceof HTMLElement && target.closest<HTMLElement>("[data-terminal]")?.dataset.terminal === id
         && !target.closest("[hidden], [inert]");
     });
-    makeEventListener(host, "focusout", () => { holder.focused = false; });
+    makeEventListener(host, "focusout", (event: FocusEvent) => {
+      if (event.relatedTarget === null && holder.emulator.isFocused?.()) return;
+
+      holder.focused = false;
+    });
 
     return dispose;
   }));
@@ -192,6 +196,28 @@ const bindScroll = (holder: Holder, view: View): void => {
   });
 };
 
+const isHolderFocused = (holder: Holder | undefined, id: string): boolean => !!holder && (
+  focusedIn(holder.host, id)
+  || (!!holder.host?.isConnected && !holder.host.closest("[hidden], [inert]") && holder.emulator.isFocused?.() === true)
+);
+
+const bindHolderEvents = (
+  holder: Holder,
+  id: string,
+  view: View,
+  setRows: (next: ViewRows) => void,
+  open: (id: string, printed: Parameters<Parameters<Emulator["onLink"]>[0]>[0]) => Promise<void>,
+  onInput: (bytes: Uint8Array, userInput?: boolean) => void,
+): void => {
+  const { emulator } = holder;
+
+  bindScroll(holder, view);
+  emulator.onLink((printed) => void open(id, printed));
+  emulator.onRows?.(next => setRows(next));
+  emulator.onFocusChange?.((focused) => { if (holder.host) holder.focused = focused; });
+  emulator.onInput(onInput);
+};
+
 export const createScreens = (connected: ConnectedProject, createEmulator: EmulatorFactory, openObject?: (url: string, surface: string) => void): Screens => {
   const { app, rail, daemonExit } = connected;
   const emulatorOwner = getOwner(), writing = emulatorOwner ? useContext(WritingContext) : null;
@@ -249,7 +275,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     if (forget && !handles.flag(id, PRESENT)) handles.drop(id);
   };
 
-  const isFocused = (id: string): boolean => !disposed && focusedIn(holders.get(id)?.host, id);
+  const isFocused = (id: string): boolean => !disposed && isHolderFocused(holders.get(id), id);
 
   const holderFor = (id: string, prepared?: Emulator): Holder => {
     const known = holders.get(id);
@@ -270,10 +296,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
       scrollPlace: () => view.scroll, syncScroll: () => {}, restoringScroll: false, restoreToken: 0,
     };
 
-    bindScroll(holder, view);
-    emulator.onLink((printed) => void open(id, printed));
-    emulator.onRows?.(next => setRows(next));
-    emulator.onInput((bytes, userInput = true) => {
+    bindHolderEvents(holder, id, view, setRows, open, (bytes, userInput = true) => {
       if ((userInput && !holders.get(id)?.focused) || exited(id) || daemonExit() !== null || readOnlyIn(rail.nodes, id)) return;
 
       if (userInput) { holder.returnToBottom(); writing?.typed(bytes); }
