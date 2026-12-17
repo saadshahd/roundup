@@ -27,11 +27,19 @@ const tab = () => {
 const progress = () =>
   Number.parseFloat(document.querySelector<HTMLElement>(".board-frame")?.style.getPropertyValue("--board-progress") ?? "NaN");
 
-const pointer = (type: "pointerdown" | "pointermove" | "pointerup", y: number, t: number) => {
+const lip = () => {
+  const found = document.querySelector<HTMLElement>(".board-lip");
+
+  if (found === null) throw new Error("no board lip");
+
+  return found;
+};
+
+const pointer = (type: "pointerdown" | "pointermove" | "pointerup", y: number, t: number, target = tab()) => {
   const event = new MouseEvent(type, { clientY: y, button: 0, bubbles: true });
 
   Object.defineProperty(event, "timeStamp", { value: t });
-  tab().dispatchEvent(event);
+  target.dispatchEvent(event);
 };
 
 const shutFixture = () => boardFixture(fakeBoard());
@@ -144,4 +152,26 @@ it("sb14_the_tab_shows_a_dot_per_present_agent", async () => {
   await fireEvent.click(tab());
   await waitFor(() => expect(centre()).toBeNull());
   await waitFor(() => expect(tab().querySelectorAll("[data-tab-dot]")).toHaveLength(0));
+});
+
+it("sb14_dragging_the_bottom_grip_up_moves_the_board_edge_and_a_flick_shuts_it", async () => {
+  await shutFixture();
+
+  await fireEvent.click(tab());
+  await waitForOpen();
+  await waitFor(() => expect(progress()).toBe(1));
+
+  pointer("pointerdown", HEIGHT, 0, lip());
+  pointer("pointermove", HEIGHT - 100, 500, lip());
+  await waitFor(() => expect(progress()).toBeCloseTo((HEIGHT - 100) / HEIGHT));
+  pointer("pointerup", HEIGHT - 100, 1000, lip());
+  await waitFor(() => expect(progress()).toBe(1));
+  expect(centre()).not.toBeNull();
+
+  pointer("pointerdown", HEIGHT, 2000, lip());
+  pointer("pointermove", HEIGHT - 20, 2020, lip());
+  pointer("pointermove", HEIGHT - 100, 2060, lip());
+  pointer("pointerup", HEIGHT - 120, 2080, lip());
+  await waitFor(() => expect(centre()).toBeNull());
+  await waitFor(() => expect(progress()).toBe(0));
 });
