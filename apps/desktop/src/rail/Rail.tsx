@@ -12,6 +12,7 @@ import { type createCopyFeedback } from "../ui/CopyButton";
 import * as v from "valibot";
 import { copy } from "./copy";
 import { createEffect, createMemo, createRoot, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
+import { Portal, type JSX } from "@solidjs/web";
 import { holdingPlace } from "../ui/holdPlace";
 import { StatusNote } from "../ink/MountedLine";
 import { SectionHead } from "../ink/SectionHead";
@@ -667,6 +668,14 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const holdScroll = holdingPlace();
 
+  const [laterMount, setLaterMount] = createSignal<HTMLElement>();
+
+  const Dock = (dock: { mount?: HTMLElement; children?: JSX.Element }) => {
+    const mount = createMemo(() => dock.mount);
+
+    return <Show when={mount()} fallback={dock.children}>{target => <Portal mount={target()}>{dock.children}</Portal>}</Show>;
+  };
+
   return (
     <>
     <MovePicker replacement={rowElement} target={moveAgent.target()} destinations={moveAgent.destinations()} close={moveAgent.close} choose={(id, parent) => { void moveAgent.move({ id, parent, index: siblingsOf(topology(), parent).length }); }} /><SnoozePicker target={snoozer.target()} close={snoozer.close} choose={(id, until) => { void snoozer.snooze(id, until); }} />
@@ -711,6 +720,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         value={selected()} onValueChange={chooseRows}
       >
         <For each={[...sections, laterBand]}>{section => <Show when={sectionRows().find(each => each.id === section.id)}>
+          <Dock mount={section.id === "later" ? laterMount() : undefined}>
           <div class={section.id === "later" ? "rail-section rail-later" : "rail-section"} role="group" aria-label={section.label}>
             <SectionHead icon={section.icon} label={section.label} count={section.id === "later" ? laterCount(topology()) : undefined} disclosure={{ value: `section:${section.id}`, open: bandOpen(rail, section.id), setOpen: open => setBandOpen(rail, section.id, open) }} />
         <For each={sectionRows().find(each => each.id === section.id)?.rows.map(row => row.key) ?? []}>
@@ -795,6 +805,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
           )}
         </For>
           </div>
+          </Dock>
         </Show>}</For>
       </AppTree>
       </Sortable.Root>
@@ -803,7 +814,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
       <RailDialogs dialog={dialog} close={() => setDialog(null)} menu={menu} rowElement={rowElement} />
       <RailConfirm menu={menu} rowElement={rowElement} />
-      <RailFooter retained={retained} asking={asking} canSpawn={canSpawn} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
+      <RailFooter laterMount={setLaterMount} retained={retained} asking={asking} canSpawn={canSpawn} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
     </>
   );
 };

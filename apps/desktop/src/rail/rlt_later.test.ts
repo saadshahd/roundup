@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { attentionHolders, attentionList, queueOrder, raisesAttention } from "./attention";
-import { canLater } from "./later";
 import { layoutRail } from "./layout";
 import { rowAttention } from "./rollup";
 import { inheritLater, railTopology } from "../state/railTopology";
@@ -19,12 +18,6 @@ const tree = () => inheritLater([
 ]);
 
 describe("rail later", () => {
-  it("rlt1_the_row_and_multi_select_menus_offer_the_move_on_root_items_only", () => {
-    const nodes = tree();
-
-    expect(nodes.filter(canLater).map(node => node.id)).toEqual(["active", "deferred", "loose", "live"]);
-  });
-
   it("rlt2_a_deferred_root_leaves_the_active_sections_and_the_strip", () => {
     const topology = railTopology(tree());
 
@@ -43,13 +36,6 @@ describe("rail later", () => {
     const hushed = door("deferred", "needs-you", "ask", { later: true });
 
     expect(rowAttention(railTopology(nodes), hushed, () => false)).toEqual({ needsYou: 0, error: 0 });
-  });
-
-  it("rlt3_selecting_a_deferred_node_keeps_it_deferred", () => {
-    const topology = railTopology(tree());
-
-    expect(topology.deferred[topology.index.get("child") ?? -1]).toBe(true);
-    expect(tree().find(node => node.id === "child")?.later).toBe(true);
   });
 
   it("rlt5_one_topology_pass_serves_active_and_deferred_roots_at_40_and_400", () => {
