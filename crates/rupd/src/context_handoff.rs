@@ -22,6 +22,16 @@ pub(crate) struct ContextWatch {
     handing: parking_lot::Mutex<HashSet<String>>,
 }
 
+impl ContextWatch {
+    pub(crate) fn try_hand(&self, id: &str) -> bool {
+        self.handing.lock().insert(id.to_owned())
+    }
+
+    pub(crate) fn release(&self, id: &str) {
+        self.handing.lock().remove(id);
+    }
+}
+
 #[derive(Clone)]
 struct Reports {
     rail: Arc<dyn agents::RailRead>,
