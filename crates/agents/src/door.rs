@@ -160,8 +160,14 @@ impl Agents {
         )
     }
 
-    pub fn mode_start_bound(&self, id: &str) -> std::time::Duration {
-        if self.signalless(id) {
+    pub fn mode_start_bound(&self, id: &str, engine: Option<&str>) -> std::time::Duration {
+        let named = engine.map(|engine| {
+            matches!(
+                crate::models::adapter(Some(engine)),
+                Ok(crate::models::Adapter::Codex)
+            )
+        });
+        if named.unwrap_or_else(|| self.signalless(id)) {
             std::time::Duration::from_secs(15)
         } else {
             crate::events::bound_from_env(

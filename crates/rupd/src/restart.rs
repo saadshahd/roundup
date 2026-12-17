@@ -72,7 +72,7 @@ impl Daemon {
             .session_restart(&p.id, &key)?
             .ok_or_else(|| RpcError::conflict("restart not reserved"))?;
         if matches!(state, SessionRestart::Reserved) {
-            let bound = self.agents.mode_start_bound(&p.id);
+            let bound = self.agents.mode_start_bound(&p.id, p.engine.as_deref());
             self.agents
                 .stop_before_restart(actor.clone(), &p.id)
                 .await?;
