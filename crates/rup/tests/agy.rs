@@ -79,10 +79,7 @@ async fn ay5_a_builder_start_with_no_model_launches_hydrogen_medium() {
     })
     .await;
     let argv = launch["argv"].as_array().unwrap();
-    assert_eq!(
-        argv[4..6],
-        [json!("--model"), json!("gemini-4-hydrogen-medium")]
-    );
+    assert_eq!(argv[4..], [json!("--prompt-interactive=fix it")]);
 }
 
 #[tokio::test]

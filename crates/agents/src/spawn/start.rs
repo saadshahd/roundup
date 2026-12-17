@@ -41,9 +41,10 @@ impl Agents {
             node.machine().as_deref(),
             Arc::clone(&self.shared.terminals),
         );
-        let role = match node.kind() {
-            NodeKind::Workstream => Role::Door,
-            _ => Role::Agent,
+        let role = if node.kind() == NodeKind::Workstream {
+            Role::Door
+        } else {
+            Role::Agent
         };
         let pair = LaunchFacts {
             naming_guide: self.shared.wiring.naming()?.guide,
@@ -132,12 +133,13 @@ impl Agents {
         let (data, id_text, cwd_path) = (self.dir.clone(), id.to_owned(), cwd.to_owned());
         let (attempt_text, resume_id) = (attempt.to_string(), resume.map(str::to_owned));
         let (prompt, machine) = (prompt.map(str::to_owned), node.machine());
-        let (model, effort) = (node.model(), node.effort());
+        let (model, effort, chosen) = (node.model(), node.effort(), node.route_reason().is_none());
         let extra_dirs = Launcher::load_extra_dirs(&self.dir, id)?;
         let rup = self.launcher.rup().to_owned();
-        let role = match node.kind() {
-            NodeKind::Workstream => Role::Door,
-            _ => Role::Agent,
+        let role = if node.kind() == NodeKind::Workstream {
+            Role::Door
+        } else {
+            Role::Agent
         };
         let (argv, env) = tokio::task::spawn_blocking(move || {
             if adapter == models::Adapter::Agy {
@@ -149,6 +151,7 @@ impl Agents {
                     prompt: prompt.as_deref(),
                     model: model.as_deref(),
                     effort: effort.as_deref(),
+                    chosen,
                     mcp,
                     rup: &rup,
                     resume: resume_id.as_deref(),

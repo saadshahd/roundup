@@ -83,6 +83,30 @@ pub(crate) fn is_family_level(model: &str) -> bool {
         })
 }
 
+/// AY21: whether the read of `agy models` has ended and listed `id`; the built-in stand-in never
+/// counts.
+fn is_listed(id: &str) -> bool {
+    #[cfg(test)]
+    if let Some(read) = TEST_READ.with(|read| read.borrow().clone()) {
+        return read.iter().any(|(listed, _)| listed == id);
+    }
+    #[cfg(not(any(test, feature = "test-support")))]
+    if let Some(read) = LISTING.discovered(super::launch::env_bin, parse) {
+        return read.iter().any(|(listed, _)| listed == id);
+    }
+    let _ = id;
+    false
+}
+
+/// AY21: the `--model` a launch carries, or none. A tier name, and a built-in id nobody chose
+/// (`chosen` false), ride only once the read listed the id; any other id passes as given (AY15).
+pub(super) fn model_arg(model: &str, effort: Option<&str>, chosen: bool) -> Option<String> {
+    let id = launch_model(model, effort);
+    let guessed =
+        is_tier(model) || (!chosen && BUILTIN.iter().any(|&(built_in, _)| built_in == id));
+    (!guessed || is_listed(&id)).then_some(id)
+}
+
 /// AY5: the id `--model` carries: a tier name becomes its Gemini id with the level of `effort`
 /// (the nearest lower one the family lists, `medium` when none was resolved); any other id
 /// passes through as given.

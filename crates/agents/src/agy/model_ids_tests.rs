@@ -45,3 +45,70 @@ fn ay17_a_listed_claude_id_spawns_with_that_model_on_the_argv() {
         err.message
     );
 }
+
+#[test]
+fn ay5_a_tier_name_starts_its_gemini_model_at_the_resolved_effort() {
+    let cases = [
+        ("sonnet", Some("medium"), "gemini-4-hydrogen-medium"),
+        ("sonnet", Some("xhigh"), "gemini-4-hydrogen-high"),
+        ("haiku", Some("low"), "gemini-3.8-flash-low"),
+        ("haiku", None, "gemini-3.8-flash-medium"),
+        ("opus", Some("xhigh"), "gemini-4-neon-xhigh"),
+        ("opus", Some("high"), "gemini-4-neon-high"),
+    ];
+    let listing: Vec<(String, String)> = cases
+        .iter()
+        .map(|&(_, _, id)| (id.to_owned(), id.to_owned()))
+        .collect();
+    models::TEST_READ.with(|read| *read.borrow_mut() = Some(listing));
+    for (tier, effort, id) in cases {
+        let setup = Setup::new();
+        let request = Request {
+            model: Some(tier),
+            effort,
+            ..setup.request()
+        };
+        let (argv, _) = launch_with(setup.var(), &request).unwrap();
+        assert_eq!(argv[5..], ["--model", id], "{tier} at {effort:?}");
+    }
+    models::TEST_READ.with(|read| *read.borrow_mut() = None);
+}
+
+fn model_argv(model: &str, effort: Option<&str>, chosen: bool) -> Vec<String> {
+    let setup = Setup::new();
+    let request = Request {
+        model: Some(model),
+        effort,
+        chosen,
+        ..setup.request()
+    };
+    launch_with(setup.var(), &request).unwrap().0
+}
+
+#[test]
+fn ay21_an_unlisted_built_in_id_launches_without_model() {
+    let argv = model_argv("gemini-4-hydrogen-high", None, false);
+    assert!(!argv.iter().any(|arg| arg == "--model"), "{argv:?}");
+}
+
+#[test]
+fn ay21_a_listed_id_launches_with_model_as_given() {
+    models::TEST_READ.with(|read| {
+        *read.borrow_mut() = Some(vec![("gemini-4-hydrogen-high".into(), "High".into())]);
+    });
+    let argv = model_argv("gemini-4-hydrogen-high", None, false);
+    models::TEST_READ.with(|read| *read.borrow_mut() = None);
+    assert_eq!(argv[5..], ["--model", "gemini-4-hydrogen-high"]);
+}
+
+#[test]
+fn ay21_a_tier_name_without_a_listed_id_launches_without_model() {
+    let argv = model_argv("sonnet", Some("medium"), true);
+    assert!(!argv.iter().any(|arg| arg == "--model"), "{argv:?}");
+}
+
+#[test]
+fn ay21_a_user_chosen_built_in_id_still_launches_with_model() {
+    let argv = model_argv("gemini-4-hydrogen-high", None, true);
+    assert_eq!(argv[5..], ["--model", "gemini-4-hydrogen-high"]);
+}
