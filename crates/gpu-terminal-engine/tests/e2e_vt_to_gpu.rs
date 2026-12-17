@@ -76,3 +76,33 @@ fn e2e_daemon_reply_suppression_color_scheme_and_input_encoding()
     assert_eq!(inputs(backend.drain_events()), vec![b"\x15".to_vec()]);
     Ok(())
 }
+
+#[test]
+fn e2e_backend_commit_paste_and_turn_fold_selection() -> Result<(), Box<dyn std::error::Error>> {
+    let mut backend = GhosttyBackend::new(Size { cols: 40, rows: 8 }, dark_theme())?;
+
+    backend.commit_text("é");
+    assert_eq!(
+        inputs(backend.drain_events()),
+        vec!["é".as_bytes().to_vec()]
+    );
+
+    backend.write(b"\x1b[?2004h");
+    backend.drain_events();
+    assert!(backend.paste("ab")?);
+    assert_eq!(
+        inputs(backend.drain_events()).concat(),
+        b"\x1b[200~ab\x1b[201~".to_vec()
+    );
+
+    for command in ["echo one", "echo two"] {
+        backend.write(b"\x1b]133;A\x07$ \x1b]133;B\x07");
+        backend.write(command.as_bytes());
+        backend.write(b"\r\n\x1b]133;C\x07out\r\n\x1b]133;D;0\x07");
+    }
+    assert!(!backend.tracker().has_folded_turns());
+    assert!(backend.select_turn(0, false).is_some());
+    assert!(backend.toggle_turn_fold(0));
+    assert_eq!(backend.tracker().folded_turns(), vec![0]);
+    Ok(())
+}
