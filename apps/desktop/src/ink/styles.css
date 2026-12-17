@@ -232,7 +232,7 @@ p.ink[data-kind="notice"] {
   gap: var(--space-3);
 }
 
-:is(.choose-project, .shelf-area, .note-recovery):has(.empty-state) {
+:is(.shelf-area, .note-recovery):has(.empty-state) {
   position: relative;
 }
 
