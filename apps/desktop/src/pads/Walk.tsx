@@ -214,7 +214,7 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
 
   const bare = () => steps.length === 1 && !props.linked;
   const [side, setSide] = createSignal<"left" | "right" | null>(null);
-  const [focused, setFocused] = createSignal<"left" | "right" | null>(null);
+  const [focused, setFocused] = createSignal<"left" | "right" | null>(null, { ownedWrite: true });
 
   const onTextLine = (event: MouseEvent, target: Element) => {
     if (!body?.contains(target) || target === body) return false;
