@@ -404,6 +404,7 @@ pub(crate) fn hooked_working(
 }
 
 /// The spawn seam: the adapter of a program that has just started, and its first view.
+#[cfg(feature = "test-support")]
 pub(crate) fn starting(
     clock: impl Fn() -> i64 + Send + 'static,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
