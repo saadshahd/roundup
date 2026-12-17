@@ -8,7 +8,8 @@ import { Menu } from "../ui/Menu";
 import { DrawerExpandContext } from "../drawer/DrawerHost";
 import { registerKeys } from "../keys/registry";
 import { CHORDS, chordsOf } from "../keys/chords";
-import { clearTextInCurrentBlockCommand, toggleStrongCommand, toggleEmphasisCommand, toggleInlineCodeCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInOrderedListCommand, createCodeBlockCommand, linkAttr, linkSchema } from "@milkdown/kit/preset/commonmark";
+import { clearTextInCurrentBlockCommand, toggleStrongCommand, toggleEmphasisCommand, toggleInlineCodeCommand, wrapInBlockquoteCommand, wrapInBulletListCommand, wrapInOrderedListCommand, createCodeBlockCommand, imageSchema, linkAttr, linkSchema } from "@milkdown/kit/preset/commonmark";
+import { pictureUrl } from "../app/tauri";
 import { captureFocus } from "../keys/focus";
 import { createMessageToast } from "../ink/messageToast";
 import { copy } from "./copy";
@@ -97,9 +98,49 @@ const roundupLinkSchema = linkSchema.extendSchema((prev) => (ctx) => {
   };
 });
 
-const roundupLinks = (crepe: CrepeBuilder): CrepeBuilder => {
+/** PA21: the address the WebView loads for an image a Pad names: a local file (an absolute path or a `file:` URL) through the asset protocol, any other address as written. */
+const imageAddress = (src: string): string => {
+  if (src.startsWith("/")) return pictureUrl(src);
+  const file = /^file:/i.test(src) && URL.canParse(src) ? new URL(src) : null;
+
+  return file ? pictureUrl(decodeURIComponent(file.pathname)) : src;
+};
+
+/** PA21: an image with no title loads, and keeps the address as written in `data-pad-src`, so a copy or paste of it stores that address, never the loaded one. */
+const roundupImageSchema = imageSchema.extendSchema((prev) => (ctx) => {
+  const base = prev(ctx);
+
+  return {
+    ...base,
+    parseDOM: (base.parseDOM ?? []).map((rule) => ({
+      ...rule,
+      getAttrs: (dom: HTMLElement) => {
+        const attrs = rule.getAttrs?.(dom) ?? null;
+        const written = dom.getAttribute("data-pad-src");
+
+        return attrs && written !== null ? { ...attrs, src: written } : attrs;
+      },
+    })),
+    // Milkdown hands a title-less image's `null` title to an attribute that must be a string, which throws and drops the Pad's text.
+    parseMarkdown: {
+      ...base.parseMarkdown,
+      runner: (state, node, type) => {
+        state.addNode(type, { src: String(node.url ?? ""), alt: String(node.alt ?? ""), title: String(node.title ?? "") });
+      },
+    },
+    toDOM: (node) => {
+      const src = String(node.attrs.src ?? "");
+
+      return ["img", { ...node.attrs, src: imageAddress(src), "data-pad-src": src }];
+    },
+  };
+});
+
+const roundupAddresses = (crepe: CrepeBuilder): CrepeBuilder => {
   void crepe.editor.remove(linkSchema);
   crepe.editor.use(roundupLinkSchema);
+  void crepe.editor.remove(imageSchema);
+  crepe.editor.use(roundupImageSchema);
 
   return crepe;
 };
@@ -358,7 +399,7 @@ function MountedEditor(props: EditorProps & { remount: (() => void) | undefined 
       },
     } as BlockEditFeatureConfig;
 
-    crepe = roundupLinks(indentOnlyInCode(tableWidths(new CrepeBuilder({
+    crepe = roundupAddresses(indentOnlyInCode(tableWidths(new CrepeBuilder({
       root: host,
       // The text this mount began with: reading a ternary prop here would make a memo after setup, which Solid 2 refuses.
       defaultValue: original,
