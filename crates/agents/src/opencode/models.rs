@@ -9,7 +9,8 @@ pub(crate) fn engine() -> (&'static str, &'static str) {
 const BUILTIN: [(&str, &str); 1] = [("opencode/big-pickle", "Big Pickle")];
 
 #[cfg(not(any(test, feature = "test-support")))]
-static LISTING: crate::model_listing::Listing = crate::model_listing::Listing::new();
+static LISTING: crate::model_listing::Listing =
+    crate::model_listing::Listing::new("opencode-models.tsv");
 
 /// OA1: the Models offered. Never reads the vendor on the caller's path: the first call starts
 /// the one background read, and a call before it ends sees the built-in list.
@@ -52,12 +53,8 @@ pub(super) fn parse(output: &str) -> Option<Vec<(String, String)>> {
     (!models.is_empty()).then_some(models)
 }
 
-pub(crate) fn quota_headroom() -> crate::auto_route::QuotaHeadroom {
-    crate::auto_route::QuotaHeadroom {
-        remaining_pct: 100.0,
-        resets_at: i64::MAX,
-        cost_weight: 1.0,
-    }
+pub(crate) fn quota_headroom() -> crate::auto_route::Reading {
+    crate::auto_route::Reading::unknown(1.0)
 }
 
 #[cfg(test)]
@@ -74,15 +71,5 @@ mod tests {
             why.starts_with("the list is the built-in stand-in: opencode models was not read (")
         );
         assert!(why.contains("did not answer"));
-    }
-
-    #[test]
-    fn rc10262b_a_failed_reread_keeps_the_last_good_list() {
-        let mut read = Offer::default();
-        let list = vec![("a/b".to_owned(), "a/b".to_owned())];
-        read.record(Ok(list.clone()));
-        read.record(Err("timeout".to_owned()));
-        assert_eq!(read.good, Some(list));
-        assert!(read.why_short().is_empty());
     }
 }

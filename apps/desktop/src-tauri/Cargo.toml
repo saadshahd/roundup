@@ -26,6 +26,7 @@ provenance = { path = "../../../crates/provenance" }
 rpc = { path = "../../../crates/rpc" }
 rupd = { path = "../../../crates/rupd" }
 semver = "1"
+storage = { path = "../../../crates/storage" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = ["protocol-asset", "macos-private-api", "tray-icon"] }

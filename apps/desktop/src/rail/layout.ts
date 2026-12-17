@@ -53,7 +53,7 @@ const mostUrgent = (nodes: readonly RailNode[], members: readonly number[]): Kin
 };
 
 /** Rows in tree order, with eligible Workstream children behind one reversible idle branch. */
-export const layoutRail = (source: RailSource, view: RailView, section?: RailSection): RailRow[] => {
+export const layoutRail = (source: RailSource, view: RailView, section?: RailSection | "later"): RailRow[] => {
   const tree = indexed(source);
 
   const rows: RailRow[] = [];
@@ -70,7 +70,7 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
     for (let child = tree.starts[parent + 1]!; child < tree.starts[parent + 2]!; child += 1) {
       const at = tree.children[child]!;
 
-      if (parent === -1 && section !== undefined && tree.section[at] !== section) continue;
+      if (parent === -1 && section !== undefined && (tree.deferred[at] ? "later" : tree.section[at]) !== section) continue;
       const node = tree.nodes[at]!;
       const foldId = canFold ? foldIdOf(node, parentId, view) : null;
       const lifted = node.id === view.selected && !view.unfolded.has(foldId);

@@ -30,6 +30,7 @@ import { PhoneSettings } from "./PhoneSettings";
 import { SharingSettings } from "./SharingSettings";
 import { settingsEntries } from "./entries";
 import { markControls } from "./place";
+import { EarlierVersions } from "./EarlierVersions";
 import { LookForUpdates, UpdateRow, updateFailure } from "./UpdateRow";
 import { SettingsGroup, SettingsResults, SettingsShell } from "./SettingsShell";
 import { type ConnectedProject } from "../state/connectedProject";
@@ -337,7 +338,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
 
   for (const { name } of numericFields) createMessageToast({ started: true, get message() { return numericFailure()[name]; }, dismiss: () => setNumericFailure(previous => ({ ...previous, [name]: null })) });
 
-  for (const program of ["roundup", "core", "check"] as const) createMessageToast({ started: true, get message() { return program === "check" ? (updates.checkFailed() ? copy.updateCheckFailed : null) : updateFailure(updates, program); }, dismiss: () => program === "check" ? updates.dismissCheck() : updates.dismiss(program) });
+  for (const program of ["roundup", "core", "check", "earlier"] as const) createMessageToast({ started: true, get message() { return program === "check" ? (updates.checkFailed() ? copy.updateCheckFailed : null) : program === "earlier" ? (updates.earlierFailed() ? copy.earlierFailed : null) : updateFailure(updates, program); }, dismiss: () => program === "check" ? updates.dismissCheck() : program === "earlier" ? updates.dismissEarlier() : updates.dismiss(program) });
 
   const entries = (path: string | null = viewed()) => settingsEntries({ project: props.project, viewed: () => path, updates, numericFields });
   const { query, setQuery, searching, results } = createSettingsSearch(entries, { setProject: setNamed, setSection, show: () => show() });
@@ -418,7 +419,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       <Tabs.Content value="Updates"><SettingsGroup name={copy.settingsUpdates} action={<BusyButton kind="icon" aria-label={copy.checkForUpdates} busyLabel={copy.checkingForUpdates} busy={updates.checking()} onClick={() => updates.check()}><Icon name="rotate-cw" /></BusyButton>}>
         <Show when={updates.facts()}>{controls.lookForUpdates()}</Show>
         <Show when={updates.facts()?.roundup}>{controls.updateRoundup()}</Show>
-        <Show when={updates.facts()}>{controls.updateCore()}</Show>
+        <Show when={updates.facts()}>{controls.updateCore()}</Show><Show when={updates.facts()?.roundup}><EarlierVersions updates={updates} /></Show>
       </SettingsGroup>
       </Tabs.Content>
       <Tabs.Content value="Alerts"><SettingsGroup name={copy.settingsAlerts}>

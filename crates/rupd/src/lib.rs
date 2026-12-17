@@ -97,6 +97,7 @@ mod u6243_tests;
 mod u9569_tests;
 
 mod kill;
+mod quota_route;
 mod resume_turn;
 mod rewind;
 mod search;
@@ -691,6 +692,23 @@ fn test_daemon_with_agents(
     clippy::indexing_slicing
 )]
 pub mod test_support {
+    pub fn record_report(daemon: &super::Daemon, id: &str, attempt: &str) {
+        let report = serde_json::from_value(serde_json::json!({
+            "order_revision": null, "report": "", "attempt": attempt, "home": null,
+            "author": {"kind":"agent","id":id,"parent":null},
+            "request": {"project":"p","id":id,"key":"k","delivery":"1",
+                "target":{"id":"t","revision":"1"},"output":{"project":"p","id":"d"},
+                "result":"done","next":"","state":"reported",
+                "check":{"kind":"unsupported","source":"s"}},
+            "instruction": {"revision":"1","agent":id,"workstream":null,"kind":"message","message":1,"text":"t"},
+            "publication": {"project":"p","id":"d","maker":{"kind":"agent","id":id,"parent":null},
+                "maker_name":"m","home":null,"title":"t","published_at":0,
+                "target":{"kind":"file","path":"x","revision":1,"length":1,"sha256":"s"}},
+        }))
+        .unwrap();
+        daemon.sender.get().unwrap().record_result(report).unwrap();
+    }
+
     use super::*;
 
     /// TF8931e: serve in-memory Terminal output on `socket` as binary frames; see `output::serve_memory`.

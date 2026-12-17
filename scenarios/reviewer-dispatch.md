@@ -1,0 +1,28 @@
+# A review dispatch survives a slow model list, a bare verdict call and a finished Codex reviewer (RD10550)
+
+Module: `crates/agents` (`model_listing.rs`, `opencode/`, `codex/`, resume), `crates/rup` (`mcp/agent_tools.rs`) and `crates/rupd`. Ids: RD10550a, RD10550b, RD10550c, RD10550d. Work order: [#10550](https://github.com/saadshahd/roundup/issues/10550). Terms: Agent, Job, Rail, Resume, Terminal, Status (`GLOSSARY.md`). Principles: P7, P9, P11. Adds no RPC method.
+
+## Checks on main
+
+1. `crates/agents/src/model_listing.rs`, `Offer::record`: a failed read after a good one keeps the good list.
+2. `scenarios/codex.md`, **CA2**: a Codex start that continues a saved conversation is refused; **CA8**: a stop without a done report is idle.
+3. `scenarios/stopped-reviewer-row.md`, **SRR10252b**: a prompt to a stopped reviewer by name resumes it.
+4. `scenarios/agent-turn-status.md`: an Agent's Kind comes from its Status.
+
+**RD10550a a slow OpenCode model read keeps the last good list.** Given `models.list` read the OpenCode list once (a good read), when a later read of `opencode models` does not answer within its bound, then the OpenCode offer still holds the last good list and a configured Model in it is accepted by `agent.spawn`, never `INVALID_PARAMS`. Given a read that has never succeeded and has timed out, then the next `models.list` after the retry gap starts another read instead of keeping the built-in stand-in for the life of the process, and the last good list is kept in the data folder so a Daemon restart offers it before its own read ends. Tests: `rd10550a_a_timed_out_reread_keeps_the_last_good_list`, `rd10550a_a_failed_first_read_is_retried_after_the_gap`, `rd10550a_the_last_good_list_is_offered_after_a_restart` in `crates/agents/src/model_listing.rs`.
+
+**RD10550b the check-report help shows the verdict object.** Given the `agent_check_report` tool listing, then its description names the shape of one verdict, `{"fact":1,"kind":"held"}`, with `note` for `drifted` and `clashed`, so a caller need not guess it. Tests: `rd10550b_the_check_report_help_shows_the_verdict_object` in `crates/rup/src/mcp/tests.rs`.
+
+**RD10550c a finished Codex reviewer keeps its session id.** Amends CA2's refusal of a saved-conversation resume. Given a Codex Agent whose turn ended `done` (or that stopped, CA8), then the session id its Terminal's Codex printed is saved with the row (A21 data), `can_resume` is true, and a resume starts `codex resume <session id>` in the saved folder with the same `-c` overrides as CA2, delivering the new prompt once. A Codex Agent that never reported a session id still refuses a resume with CA2's reason. Tests: `rd10550c_a_done_codex_agent_saves_its_session_id`, `rd10550c_a_codex_resume_names_the_saved_session`, `rd10550c_a_codex_agent_without_a_session_id_still_refuses_resume` in `crates/agents/src/codex/tests.rs`.
+
+**RD10550d the terminal state and the conversation state are told apart.** Given an Agent whose Terminal process is running but whose Status is `done`, when `agent.prompt` reaches it, then the prompt is delivered as a new turn, never `BUSY` "Done, not idle"; given a `done` Agent whose program has exited, `agent.resume` and `agent.stop` answer from the saved conversation: resume succeeds when A21 data exists, and `CONFLICT` says "its program is still running" only for a live program and "no saved conversation" only when A21 data is absent, never one for the other. Tests: `rd10550d_a_prompt_to_a_done_agent_with_a_live_terminal_starts_a_turn`, `rd10550d_a_resume_conflict_names_the_state_that_holds` in `crates/agents/tests/scenarios/`.
+
+## Observer
+
+Cheap Rust tests only (fake `opencode`, fake `codex`, no network). Mac observation: none; the user reports what they meet on a real review dispatch.
+
+## Policy
+
+Scope is the files named in `Module:` plus `GLOSSARY.md` for any new name. The retry gap and the persisted list are data, not contract shape. No test starts a real `opencode` or `codex`.
+
+Reuse (rule 9): the reused patterns are `model_listing.rs` and the `opencode/` and `codex/` modules; the implementing PR carries the `Reuse:` section.

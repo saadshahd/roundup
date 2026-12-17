@@ -57,8 +57,8 @@ it("u5690b_selection_menu_has_group_then_remove_all", async () => {
   const { app } = await mountRail(nodes());
   await select("e", "a", "c");
   fireEvent.contextMenu(rowOf("c"));
-  expect(menuProbe.shown?.map(item => item.id)).toEqual(["group", "remove-selection"]);
-  expect(menuProbe.shown?.[1]?.shortcut).toBe("⇧⌘⌫");
+  expect(menuProbe.shown?.map(item => item.id)).toEqual(["move-to-later", "group", "remove-selection"]);
+  expect(menuProbe.shown?.[2]?.shortcut).toBe("⇧⌘⌫");
   await app.closeMenu();
 });
 
@@ -154,7 +154,7 @@ it.each(["context", "control", "keyboard"])("u5690a_range_selection_and_outside_
     if (gesture === "control") fireEvent.click(rowOf("c"));
   }
 
-  expect(app.shownMenus.at(-1)?.items.map(item => item.id)).toEqual(["group", "remove-selection"]);
+  expect(app.shownMenus.at(-1)?.items.map(item => item.id)).toEqual(["move-to-later", "group", "remove-selection"]);
   expect(selected()).toEqual(["b", "c", "d"]);
   await app.closeMenu();
   fireEvent.contextMenu(rowOf("e"));

@@ -1,0 +1,16 @@
+[package]
+name = "gpu-terminal-engine"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+ghostty-vt = { path = "../ghostty-vt" }
+gpu-renderer = { path = "../gpu-renderer" }
+gpu-terminal-host = { path = "../gpu-terminal-host" }
+png = "0.18"
+serde.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

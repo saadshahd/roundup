@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use crate::common::Fixture;
 
-async fn set_worktrees(f: &Fixture, on: bool, check: Option<&str>) {
+pub(crate) async fn set_worktrees(f: &Fixture, on: bool, check: Option<&str>) {
     f.call("project.setWorktrees", json!({"on": on, "check": check}))
         .await
         .unwrap();
@@ -49,7 +49,7 @@ fn git_output(project: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
-fn git_state(project: &Path) -> (String, String) {
+pub(crate) fn git_state(project: &Path) -> (String, String) {
     (
         git_output(project, &["branch", "--list"]),
         git_output(project, &["worktree", "list"]),
@@ -70,7 +70,7 @@ fn real_git() -> String {
     .to_owned()
 }
 
-fn wrapped_git(dir: &Path, script: &str) -> Git {
+pub(crate) fn wrapped_git(dir: &Path, script: &str) -> Git {
     let wrapper = dir.join("git");
     std::fs::write(
         &wrapper,

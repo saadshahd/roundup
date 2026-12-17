@@ -9,7 +9,8 @@ pub(crate) fn engine() -> (&'static str, &'static str) {
 const BUILTIN: [(&str, &str); 1] = [("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)")];
 
 #[cfg(not(any(test, feature = "test-support")))]
-static LISTING: crate::model_listing::Listing = crate::model_listing::Listing::new();
+static LISTING: crate::model_listing::Listing =
+    crate::model_listing::Listing::new("agy-models.tsv");
 
 #[cfg(test)]
 thread_local! {
@@ -99,10 +100,6 @@ pub(super) fn launch_model(model: &str, effort: Option<&str>) -> String {
     format!("{family}-{level}")
 }
 
-pub(crate) fn quota_headroom() -> crate::auto_route::QuotaHeadroom {
-    crate::auto_route::QuotaHeadroom {
-        remaining_pct: 100.0,
-        resets_at: i64::MAX,
-        cost_weight: 3.0,
-    }
+pub(crate) fn quota_headroom() -> crate::auto_route::Reading {
+    crate::auto_route::Reading::unknown(3.0)
 }

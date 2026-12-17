@@ -141,6 +141,7 @@ impl Daemon {
                     Entry::Routed => {
                         if row.after == After::AgentSignal {
                             self.watch_context(&params);
+                            self.watch_quota(&params);
                         }
                         let routed = match self.report_once(conn, method, params).await {
                             Ok(Report::Ack(ack)) => Ok(ack),

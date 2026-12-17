@@ -8,6 +8,7 @@ import { Icon } from "./Icon";
 export const SectionHead = (props: {
   icon: ComponentProps<typeof Icon>["name"];
   label: string;
+  count?: number | undefined;
   disclosure?: { value: string; open: boolean; setOpen(open: boolean): void };
 }) => (
   <Show when={props.disclosure} fallback={<div class="section-head"><Icon name={props.icon} /><span>{props.label}</span></div>}>
@@ -26,6 +27,7 @@ export const SectionHead = (props: {
       disclosure().setOpen(event.key === "ArrowRight");
     }}>
       <Icon name={props.icon} /><span>{props.label}</span>
+      <Show when={props.count !== undefined}><span class="section-count" aria-hidden="true">{props.count}</span></Show>
       <TreeItemIndicator><Icon name="right" /></TreeItemIndicator>
     </TreeItem></div>}
   </Show>

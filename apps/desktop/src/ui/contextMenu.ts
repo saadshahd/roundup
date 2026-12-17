@@ -52,7 +52,7 @@ const groups = [
   ["complete"],
   ["folder", "editor", "send", "copy-link", "copy"],
   ["rename", "alerts", "no-phone-access", "clear", "mode-prompt", "assign", "make-yours", "move", "move-up", "move-down", "make-workstream", "save-as-mode", "share"],
-  ["add"],
+  ["add", "move-to-later", "move-back-from-later"],
   ["remove", "delete", "close"],
 ];
 

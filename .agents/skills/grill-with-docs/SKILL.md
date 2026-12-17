@@ -4,4 +4,7 @@ description: A relentless interview to sharpen a plan or design, which also crea
 disable-model-invocation: true
 ---
 
-Call the Skill tool twice, for "grilling" and "domain-modeling".
+Resolve open design questions before writing scenarios, and capture domain language (`GLOSSARY.md`) and non-obvious decisions (`docs/adr/`).
+
+1. Walk each branch of the behavior (states, failure paths, edge inputs, seams) until no ambiguity remains. In an interactive session, ask the user one question at a time; in a CI loop run, resolve from `GLOSSARY.md`, `PRINCIPLES.md`, and existing scenarios (stopping only on an unresolved product decision).
+2. Invoke `domain-modeling` whenever new code terms, user labels, or architectural trade-offs surface.

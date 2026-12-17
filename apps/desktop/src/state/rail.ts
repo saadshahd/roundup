@@ -17,7 +17,7 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { attemptAfter, doorAttempt, doorTerminalId, isDoor, type DoorNode } from "./doorNode";
 import { applyDerived } from "./railDerived";
 import { defaultWorkstreamName } from "./defaultName";
-import { ancestorsOf, isFoldable, isWorkstream, railTopology, type RailTopology } from "./railTopology";
+import { ancestorsOf, inheritLater, isFoldable, isWorkstream, railTopology, type RailTopology } from "./railTopology";
 import type { RailSection, RailStorage, ResumptionStorage } from "./railStorage";
 import { handleEvent, type EventHandlers, type Events } from "../app/events";
 import { plainFailure } from "../app/refusalCopy";
@@ -372,7 +372,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   const [exitsDrawn, setExitsDrawn] = createSignal<ReadonlyMap<string, { exit: ExitState | null }>>(new Map());
 
   // Solid tracks membership and structural fields, including reconciled in-place edits. Status, selection, disclosure, questions and clocks never enter this memo.
-  const view = createMemo(() => shownOver(model.tree, pending()));
+  const view = createMemo(() => inheritLater(shownOver(model.tree, pending())));
 
   const topology = createMemo(() => railTopology(view()));
 
@@ -414,6 +414,8 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   /** Opens the Workstreams above `id`, and returns the set the Rail now holds collapsed. */
   const reveal = (id: string | null): ReadonlySet<string> => {
     const above = new Set(id === null ? [] : untrack(() => ancestorsOf(topology(), id)));
+
+    if (untrack(() => topology().deferred[topology().index.get(id ?? "") ?? -1] === true)) saveViewer({ later: true });
 
     return setCollapsed((closed) => id === null ? closed : new Set([...closed].filter((workstream) => !above.has(workstream))));
   };
@@ -794,10 +796,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     restored,
     collapsed,
     closedSections,
-    setSectionOpen: (section, open) => {
-      if (closedSections().has(section) !== open) return;
-      saveViewer({ sections: [...closedSections()].filter(each => each !== section).concat(open ? [] : [section]) });
-    },
+    setSectionOpen: (section, open) => { if (closedSections().has(section) === open) saveViewer({ sections: [...closedSections()].filter(each => each !== section).concat(open ? [] : [section]) }); },
     storageFailure,
     clearStorageFailure: () => setStorageFailure(null),
     toggleCollapsed: (id) => {

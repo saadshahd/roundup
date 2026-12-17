@@ -7,8 +7,8 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
-use crate::Seen;
 use crate::hooks::{Shell, Writes};
+use crate::{Seen, Source};
 
 /// An event word or turn id.
 const SHORT: usize = 64;
@@ -17,6 +17,7 @@ const PROMPT: usize = 1024;
 const PATH: usize = 1024;
 const PATCH: usize = 64 * 1024;
 const APPLY_PATCH: &str = "apply_patch";
+const LAUNCH_MARK: &str = "roundupLaunch";
 const SHELL: &str = "Bash";
 const PATCH_HEADS: [&str; 4] = [
     "*** Add File: ",
@@ -41,15 +42,16 @@ pub(crate) fn see(payload: &Value) -> Option<Seen<'_>> {
         return None;
     }
     let name = text(payload, "hook_event_name")?;
+    let resumed = text(payload, LAUNCH_MARK) == Some("resume");
     Some(Seen {
         name,
         prompt: text(payload, "prompt")
             .filter(|_| name == "UserPromptSubmit")
             .filter(|prompt| !prompt.is_empty()),
         turn_start: name == "UserPromptSubmit",
-        session_start: false,
-        conversation: None,
-        source: None,
+        session_start: resumed,
+        conversation: text(payload, "session_id").filter(|id| crate::id::is_uuid(id)),
+        source: resumed.then_some(Source::Resume),
         transcript: None,
     })
 }
@@ -60,6 +62,7 @@ pub(crate) fn cut(payload: &Value) -> Value {
     for (field, max) in [
         ("hook_event_name", SHORT),
         ("turn_id", SHORT),
+        ("session_id", SHORT),
         ("prompt", PROMPT),
         ("tool_name", SHORT),
     ] {
@@ -87,6 +90,15 @@ pub(crate) fn cut(payload: &Value) -> Value {
         kept.insert("tool_input".to_owned(), json!({ "command": heads }));
     }
     Value::Object(kept)
+}
+
+pub(crate) fn launch_ack(conversation: &str) -> Value {
+    json!({
+        "hook_event_name": "SessionStart",
+        "turn_id": "launch",
+        "session_id": conversation,
+        LAUNCH_MARK: "resume",
+    })
 }
 
 fn patch_command(payload: &Value) -> Option<&str> {

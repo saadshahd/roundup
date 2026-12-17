@@ -5,7 +5,6 @@ import type { App } from "../app/seam";
 import type { RailState } from "../state/rail";
 import { resolvedWorkstream } from "../state/railTopology";
 import { copy } from "./copy";
-import { MarkDoneCheck } from "./MarkDoneCheck";
 
 /** U449–U451: the Project strip and selected Workstream share the native window bar. */
 export const WindowBar = (props: {
@@ -77,7 +76,6 @@ export const WindowBar = (props: {
       if (event.button === 0 && empty(event.target)) void action(event.detail === 2 ? "zoom" : "drag");
     }}>
       <div class="traffic-lights" aria-hidden="true" />
-      <MarkDoneCheck rail={props.rail} />
       {props.children}
       {props.shelf}
       <div class="next-slot">{props.next}</div>

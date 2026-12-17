@@ -177,5 +177,54 @@ class TriagePostTests(unittest.TestCase):
         self.assertIn('L118', writes[1][3])
 
 
+class TriageNextTests(unittest.TestCase):
+    def run_next(self, items, reactions=None, comments=None):
+        reactions = reactions or {}
+        comments = comments or {}
+
+        def fake_gh(*args):
+            if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues?state=open'):
+                return [items]
+            if args[0] == 'api' and args[1] == 'graphql':
+                return {'data': {'repository': {
+                    f'i{item["number"]}': {'reactions': {'nodes': reactions.get(item['number'], [])}}
+                    for item in items if item['state'] == 'open' and item['user']['login'] in orders.APPS
+                }}}
+            for item in items:
+                n = item['number']
+                if args[0] == 'api' and args[1].startswith(f'repos/{{owner}}/{{repo}}/issues/{n}/comments'):
+                    return [comments.get(n, [])]
+            raise AssertionError(f'unexpected gh call: {args}')
+
+        with patch.object(orders, 'gh', side_effect=fake_gh):
+            return triage.next_issue()
+
+    def test_l34_next_picks_oldest_eligible_bot_issue_and_skips_ineligible(self):
+        items = [
+            bot_issue(number=1, login='saadshahd'),
+            bot_issue(number=2, login='claude[bot]', labels=('flag:needs-user',)),
+            bot_issue(number=3, login='github-actions[bot]', labels=('flag:needs-mac',)),
+            bot_issue(number=4, login='claude[bot]'),
+            bot_issue(number=5, login='github-actions[bot]'),
+            bot_issue(number=7, login='github-actions[bot]'),
+            bot_issue(number=6, login='claude[bot]'),
+        ]
+        reactions = {4: [{'user': {'login': 'saadshahd'}}]}
+        comments = {
+            5: [{'user': {'login': 'github-actions[bot]'}, 'body': '<!-- triage:approve -->\nok', 'created_at': stamp(60)}],
+        }
+        self.assertEqual(self.run_next(items, reactions=reactions, comments=comments), 6)
+
+    def test_l34_next_exits_3_when_no_eligible_issue(self):
+        items = [
+            bot_issue(number=1, login='saadshahd'),
+            bot_issue(number=2, login='claude[bot]', labels=('flag:needs-user',)),
+        ]
+        self.assertIsNone(self.run_next(items))
+        with patch.object(triage, 'next_issue', return_value=None):
+            self.assertEqual(triage.main(['next']), 3)
+            self.assertEqual(triage.main(['task', '', '/tmp/unused-answer.txt']), 3)
+
+
 if __name__ == '__main__':
     unittest.main()

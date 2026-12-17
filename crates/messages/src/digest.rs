@@ -517,12 +517,19 @@ pub fn push_body(entry: &DigestEntry) -> String {
     format!("[digest] {}", entry_text(entry))
 }
 
+const STARTING: &str = "starting";
+
 fn compare_pair(
     book: &mut Book,
     meta: NodeRef<'_>,
     child: NodeRef<'_>,
     from: &impl View,
 ) -> Option<Push> {
+    let starting = !child.is_end()
+        && child.terminal_id.is_none()
+        && child
+            .status
+            .is_some_and(|status| status.kind == Kind::Working && status.label == STARTING);
     let key = (meta.id.to_owned(), child.id.to_owned());
     let after = book.named.get(&key).copied();
     let (entry, newest) = entry(child, meta.id, from, after, false);
@@ -546,15 +553,19 @@ fn compare_pair(
     let question_turn = from
         .completed_of(child.id)
         .is_some_and(|(_, started, _, _)| question_since(child, from, *started));
-    let moved = book.told.get(&key).is_none_or(|was| {
-        (was.entry.kind != now.entry.kind
-            && !is_flip(was, &now)
-            && !attention
-            && !(question_turn && matches!(now.entry.kind, Kind::Idle | Kind::Working)))
-            || (now.completed.is_some() && was.completed != now.completed)
-            || was.entry.todos != now.entry.todos
-            || (!entry.pads.is_empty() && now.pads > was.pads)
-    });
+    let moved = book.told.get(&key).map_or(
+        !starting || now.entry.todos > 0 || !entry.pads.is_empty(),
+        |was| {
+            (was.entry.kind != now.entry.kind
+                && !starting
+                && !is_flip(was, &now)
+                && !attention
+                && !(question_turn && matches!(now.entry.kind, Kind::Idle | Kind::Working)))
+                || (!starting && now.completed.is_some() && was.completed != now.completed)
+                || was.entry.todos != now.entry.todos
+                || (!entry.pads.is_empty() && now.pads > was.pads)
+        },
+    );
     if !moved
         && attention
         && book

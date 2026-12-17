@@ -70,6 +70,7 @@ export const copy = {
   terminalRestoreFailed: (cause: string) => `Could not restore Terminal output.\n${cause}`,
   openFailed: (target: string) => `Opening ${target} failed.\nClick the link again to retry.`,
   terminalOutputStopped: (cause: string) => `Terminal output stopped.\n${cause}`,
+  outputAttachLog: "terminal output",
   /** @prose */
   /** @prose */
   terminalZoomNotKept: (cause: string) => `Terminal text size not kept: ${cause}`,

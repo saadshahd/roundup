@@ -163,6 +163,7 @@ impl State {
         launcher: Launcher,
         undelivered_rev: Arc<AtomicU64>,
     ) -> Self {
+        crate::model_listing::keep_in(&data_dir);
         Self {
             statuses: Default::default(),
             moved: AtomicU64::new(0),

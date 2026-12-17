@@ -12,6 +12,8 @@ import { type createCopyFeedback } from "../ui/CopyButton";
 import * as v from "valibot";
 import { copy } from "./copy";
 import { createEffect, createMemo, createRoot, createSignal, flush, For, onCleanup, Show, untrack } from "solid-js";
+import { Dock } from "./Dock";
+import { clearFailureOnClick } from "./clearFailureOnClick";
 import { holdingPlace } from "../ui/holdPlace";
 import { StatusNote } from "../ink/MountedLine";
 import { SectionHead } from "../ink/SectionHead";
@@ -46,7 +48,8 @@ import { createRailDrag } from "./drag";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { afterElseBefore } from "../keys/survivor";
 import { RailToggle } from "./RailToggle";
-import { createRailTree, sameList, sections } from "./railTree";
+import { bandOpen, createRailTree, laterBand, laterCount, sameList, sections, setBandOpen } from "./railTree";
+import { laterEntry } from "./later";
 import { RailFooter } from "./RailFooter";
 import { StartMachine } from "./StartMachine";
 import { createLaunch, railCommand } from "./railCommands";
@@ -188,7 +191,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       return offered([
         { when: node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node), id: "dismiss", label: copy.dismissError, run: () => { rail.dismiss(node); } },
         { when: markDoneOf(rail, node).offered(), id: "mark-done", label: copy.markDone, run: markDoneOf(rail, node).run },
-        { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) }, snoozeItem(snoozer, node),
+        { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) }, snoozeItem(snoozer, node), ...laterEntry(app, rail, [node]),
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
@@ -335,9 +338,9 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
     const open = new Set(expandedValue);
 
     for (const id of branches()) {
-      const section = sections.find(section => `section:${section.id}` === id);
+      const section = [...sections, laterBand].find(section => `section:${section.id}` === id);
 
-      if (section) rail.setSectionOpen(section.id, open.has(id));
+      if (section) setBandOpen(rail, section.id, open.has(id));
       else if (id.startsWith("fold:")) {
         const parent = id.slice(5);
 
@@ -393,7 +396,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         setSelected([group.id]);
         setEditingName(group.id);
       } },
-      { id: "remove-selection", label: copy.removeAll, shortcut: "⇧⌘⌫", run: () => removeSelection(chosen) },
+      ...laterEntry(app, rail, chosen), { id: "remove-selection", label: copy.removeAll, shortcut: "⇧⌘⌫", run: () => removeSelection(chosen) },
     ], x, y);
   };
 
@@ -597,17 +600,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const canSpawn = () => !rail.workstreamCreating() && !rail.doorPending(rail.selected() ?? "") && daemonExit() === null;
 
-  makeEventListener(document, "click", (event: MouseEvent) => {
-    const recoversSpawn = failure.message()?.startsWith(`${copy.newAgent}: `);
-    const usesRecovery = event.target instanceof Element && event.target.closest(".rail-command-notice, .rail-actions");
-
-    if (!failure.retry() || recoversSpawn && !usesRecovery) {
-      failure.clear();
-      rail.clearWorkstreamFailure();
-    }
-
-    rail.clearStorageFailure();
-  }, { capture: true });
+  clearFailureOnClick(rail);
 
   /** U32, U33: `⌘N` adds an Agent or returns to the open field; `⇧⌘N` opens the field. A kept key acts once. U31, U56, U358: the row menu acts on a focused row only; the keys of a control inside a row are its own. */
   registerKeys({ kind: "app" }, [
@@ -665,6 +658,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   });
 
   const holdScroll = holdingPlace();
+  const [laterMount, setLaterMount] = createSignal<HTMLElement>();
 
   return (
     <>
@@ -709,9 +703,10 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         expanded={expanded()} onExpandedChange={applyExpanded}
         value={selected()} onValueChange={chooseRows}
       >
-        <For each={sections}>{section => <Show when={sectionRows().find(each => each.id === section.id)}>
-          <div class="rail-section" role="group" aria-label={section.label}>
-            <SectionHead icon={section.icon} label={section.label} disclosure={{ value: `section:${section.id}`, open: !rail.closedSections().has(section.id), setOpen: open => rail.setSectionOpen(section.id, open) }} />
+        <For each={[...sections, laterBand]}>{section => <Show when={sectionRows().find(each => each.id === section.id)}>
+          <Dock mount={section.id === "later" ? laterMount() : undefined}>
+          <div class={section.id === "later" ? "rail-section rail-later" : "rail-section"} role="group" aria-label={section.label}>
+            <SectionHead icon={section.icon} label={section.label} count={section.id === "later" ? laterCount(topology()) : undefined} disclosure={{ value: `section:${section.id}`, open: bandOpen(rail, section.id), setOpen: open => setBandOpen(rail, section.id, open) }} />
         <For each={sectionRows().find(each => each.id === section.id)?.rows.map(row => row.key) ?? []}>
           {(key) => (
             <Show when={byKey().get(key)}>
@@ -794,6 +789,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
           )}
         </For>
           </div>
+          </Dock>
         </Show>}</For>
       </AppTree>
       </Sortable.Root>
@@ -802,7 +798,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
       <RailDialogs dialog={dialog} close={() => setDialog(null)} menu={menu} rowElement={rowElement} />
       <RailConfirm menu={menu} rowElement={rowElement} />
-      <RailFooter retained={retained} asking={asking} canSpawn={canSpawn} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
+      <RailFooter laterMount={setLaterMount} later={sectionRows().some(each => each.id === "later")} retained={retained} asking={asking} canSpawn={canSpawn} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
     </>
   );
 };

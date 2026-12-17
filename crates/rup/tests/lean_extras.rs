@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use contracts::agent::RailNode;
-use contracts::{Actor, ActorKind, IdentifyParams, Kind};
+use contracts::{Actor, ActorKind, IdentifyParams, Kind, Status};
 use daemon::{Project, rail_tree, start};
 use rpc::{Client, code};
 use serde_json::{Value, json};
@@ -73,19 +73,52 @@ impl Run {
     }
 
     async fn idle(&self, client: &Client, id: &str) {
+        self.status_when(client, id, |s| s.kind == Kind::Idle, "never went idle")
+            .await;
+    }
+
+    async fn finished_first_turn(&self, client: &Client, id: &str) {
+        self.status_when(
+            client,
+            id,
+            |s| s.kind == Kind::Idle && s.finished != "0",
+            "never finished its first turn",
+        )
+        .await;
+    }
+
+    async fn starting(&self, client: &Client, id: &str) {
+        self.status_when(
+            client,
+            id,
+            |s| s.label == "starting",
+            "never showed its new Attempt starting",
+        )
+        .await;
+    }
+
+    async fn status_when(
+        &self,
+        client: &Client,
+        id: &str,
+        want: impl Fn(&Status) -> bool,
+        failure: &str,
+    ) {
         let deadline = Instant::now() + BOUND;
+        let mut last = None;
         while Instant::now() < deadline {
             let node = rail_tree(client)
                 .await
                 .into_iter()
                 .find(|node| node.id == id)
                 .unwrap();
-            if node.status().is_some_and(|s| s.kind == Kind::Idle) {
+            if node.status().is_some_and(&want) {
                 return;
             }
+            last = node.status().cloned();
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("{id} never went idle");
+        panic!("{id} {failure}; last status {last:?}");
     }
 
     fn known_extras(&self) {
@@ -419,7 +452,7 @@ async fn relaunch_job() -> Relaunched {
         )
         .await
         .unwrap();
-    run.idle(&user, &child.id).await;
+    run.finished_first_turn(&user, &child.id).await;
     for i in 0..2 {
         let todo = user
             .request(
@@ -526,6 +559,7 @@ async fn lc30_a_relaunched_child_answers_resume_and_prompt_from_its_new_attempt(
     let adding = job.add_extras();
     let meanwhile = async {
         job.run.launches_after(3).await;
+        job.run.starting(&job.user, &job.child.id).await;
         let resume = job
             .user
             .request("agent.resume", json!({"id": job.child.id}))

@@ -9,7 +9,7 @@ import { open, save } from "@tauri-apps/plugin-dialog";
 import * as v from "valibot";
 import type { Event as DaemonEvent } from "@contracts/Event";
 import { methodNotFoundMessage } from "./contractMatch";
-import { actionRequestSchema, appSettingsPageSchema, updateFactsSchema, updateProgressSchema, stateAlertClickedSchema, daemonExitedSchema, INTERNAL_CODE, listedProjectSchema, projectSchema, retryRead, rpcFailureSchema, RpcError } from "./seam";
+import { actionRequestSchema, appSettingsPageSchema, updateFactsSchema, earlierVersionsSchema, updateProgressSchema, stateAlertClickedSchema, daemonExitedSchema, INTERNAL_CODE, listedProjectSchema, projectSchema, retryRead, rpcFailureSchema, RpcError } from "./seam";
 import { copy } from "./copy";
 import type { App, ForkListed, CaptureAction, CaptureState, OutputMessage, Unsubscribe } from "./seam";
 
@@ -62,6 +62,8 @@ const updateCommands = {
   checkUpdates: () => command<void>("check_updates", {}),
   lookForUpdates: (on: boolean) => command<void>("look_for_updates", { on }),
   installUpdate: () => command<void>("install_update", {}),
+  earlierVersions: () => parsedCommand(earlierVersionsSchema, "earlier_versions", {}),
+  installEarlierVersion: (version: string) => command<void>("install_earlier_version", { version }),
 };
 
 /**

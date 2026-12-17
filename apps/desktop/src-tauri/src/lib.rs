@@ -6,6 +6,7 @@ mod config;
 mod core_update;
 mod daemon;
 mod diagnostics;
+mod earlier;
 mod error;
 mod facts;
 mod feedback;

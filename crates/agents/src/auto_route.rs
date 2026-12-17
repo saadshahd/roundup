@@ -7,6 +7,15 @@ pub(crate) enum WorkClass {
 }
 
 impl WorkClass {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Door => "door",
+            Self::Scout => "scout",
+            Self::JobBuild => "job_build",
+            Self::Fix => "fix",
+        }
+    }
+
     fn reserve_floor(self) -> f64 {
         match self {
             Self::Door => 0.0,
@@ -29,6 +38,55 @@ pub(crate) struct QuotaHeadroom {
     pub remaining_pct: f64,
     pub resets_at: i64,
     pub cost_weight: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Window {
+    pub used_pct: f64,
+    pub resets_at: i64,
+    pub window_secs: i64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Reading {
+    pub headroom: QuotaHeadroom,
+    pub burn_ratio: f64,
+}
+
+impl Reading {
+    pub(crate) fn unknown(cost_weight: f64) -> Self {
+        Self {
+            headroom: QuotaHeadroom {
+                remaining_pct: 100.0,
+                resets_at: i64::MAX,
+                cost_weight,
+            },
+            burn_ratio: 1.0,
+        }
+    }
+
+    pub(crate) fn from_windows(windows: &[Window], now: i64, cost_weight: f64) -> Self {
+        let mut reading = Self::unknown(cost_weight);
+        let mut worst_used = 0.0_f64;
+        let mut earliest_reset = i64::MAX;
+        for w in windows {
+            let used = w.used_pct.clamp(0.0, 100.0);
+            let elapsed = if w.window_secs > 0 {
+                1.0 - ((w.resets_at - now) as f64 / w.window_secs as f64).clamp(0.0, 1.0)
+            } else {
+                1.0
+            };
+            let burn = used / 100.0 / elapsed.max(0.05);
+            reading.burn_ratio = reading.burn_ratio.max(burn);
+            if used >= worst_used {
+                worst_used = used;
+                earliest_reset = w.resets_at;
+            }
+        }
+        reading.headroom.remaining_pct = 100.0 - worst_used;
+        reading.headroom.resets_at = earliest_reset;
+        reading
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +186,23 @@ mod tests {
             burn_ratio: burn,
             outcomes: Outcomes { passes, runs: 10 },
         }
+    }
+
+    #[test]
+    fn ar2_a_window_burning_faster_than_its_elapsed_share_raises_the_burn_ratio() {
+        let w = Window {
+            used_pct: 60.0,
+            resets_at: 1_000 + 500,
+            window_secs: 1_000,
+        };
+        let r = Reading::from_windows(&[w], 1_000, 2.0);
+        assert!((r.headroom.remaining_pct - 40.0).abs() < 1e-9);
+        assert!((r.burn_ratio - 1.2).abs() < 1e-9);
+        assert_eq!(r.headroom.resets_at, 1_500);
+        assert_eq!(
+            Reading::from_windows(&[], 1_000, 2.0),
+            Reading::unknown(2.0)
+        );
     }
 
     #[test]
