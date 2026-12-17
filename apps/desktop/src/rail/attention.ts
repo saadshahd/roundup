@@ -15,7 +15,7 @@ export const statusOf = (node: RailNode): Status | null => isDoor(node) ? node.s
 export type Holder = { status?: Status | null; alert_level?: RailNode["alert_level"] };
 
 /** U5502, U7189: whether a node may raise attention at all: a Door that is not Quiet and, for a Workstream, has had an Attempt. */
-export const raisesAttention = (node: RailNode): node is DoorNode => isDoor(node) && node.alert_level !== "quiet" && !(node.kind === "workstream" && node.attempt === null);
+export const raisesAttention = (node: RailNode): node is DoorNode => isDoor(node) && node.later !== true && node.alert_level !== "quiet" && !(node.kind === "workstream" && node.attempt === null);
 
 /** U7189: one thing that needs the user: an Agent or Door, or a Terminal no node holds as its pane, whose program reported `needs-you` or `error`. */
 export type AttentionEntry = { kind: "agent"; node: DoorNode; status: Status } | { kind: "terminal"; terminal: TerminalInfo; status: Status };

@@ -4,19 +4,31 @@ import type { TreeItemData } from "@ui-sdk/solid/tree";
 import type { RailNode as ProjectNode } from "@contracts/agent/RailNode";
 import { KIND_ICON } from "../ink/kindIcon";
 import type { ConnectedProject } from "../state/connectedProject";
+import { saveViewer, viewer } from "../resize/viewer";
 import { easingOut, reorderMs, translateOf } from "../ui/reorderMotion";
 import { branchesOf, railItems } from "./collection";
 import { copy } from "./copy";
 import { foldIdOf, layoutRail, type NodeRow, type RailRow } from "./layout";
-import { isWorkstream } from "../state/railTopology";
+import { isWorkstream, type RailTopology } from "../state/railTopology";
 import { placeable, type PlaceNode } from "./placement";
 import type { RailSection } from "../state/railStorage";
+import type { RailState } from "../state/rail";
 
 export const sections: { id: RailSection; label: string; icon: typeof KIND_ICON[keyof typeof KIND_ICON] }[] = [
   { id: "workstreams", label: copy.workstreamsHead, icon: KIND_ICON.workstream },
   { id: "modes", label: copy.modesHead, icon: KIND_ICON.mode },
   { id: "agents", label: copy.agentsHead, icon: KIND_ICON.agent },
 ];
+
+type BandId = RailSection | "later";
+
+export const bandOpen = (rail: Pick<RailState, "closedSections">, id: BandId): boolean => id === "later" ? viewer().later : !rail.closedSections().has(id);
+
+export const setBandOpen = (rail: Pick<RailState, "setSectionOpen">, id: BandId, open: boolean) => id === "later" ? saveViewer({ later: open }) : rail.setSectionOpen(id, open);
+
+export const laterCount = (tree: RailTopology): number => tree.nodes.filter((node, at) => node.parent === null && tree.deferred[at]).length;
+
+export const laterBand = { id: "later" as const, label: copy.later, icon: "clock" as const };
 
 type Built = { basis: object; items: TreeItemData[]; shown: ReadonlySet<string> };
 
@@ -90,7 +102,13 @@ export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<R
   const keepDrawn = createLiftMotion(container, lifted);
   const collapsed = rail.collapsed;
   const topology = rail.topology;
-  const presentSections = createMemo(() => sections.filter(section => topology().section.includes(section.id)));
+  const hasDeferred = createMemo(() => topology().deferred.includes(true));
+
+  const presentSections = createMemo((): { id: BandId; label: string; icon: (typeof sections)[number]["icon"] | "clock" }[] => {
+    const active = topology().section.filter((_, at) => !topology().deferred[at]);
+
+    return [...sections.filter(section => active.includes(section.id)), ...(hasDeferred() ? [laterBand] : [])];
+  });
 
   /** U3800d: a row the move left as it was keeps its object, so the view built from it does not run again. */
   const stable = (previous: Map<string, RailRow> | undefined, row: RailRow): RailRow => {
@@ -99,9 +117,9 @@ export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<R
     return kept && sameRow(kept, row) ? kept : row;
   };
 
-  const sectionRows = createMemo<{ id: RailSection; label: string; icon: (typeof sections)[number]["icon"]; rows: RailRow[] }[]>(() => presentSections().map(section => ({
+  const sectionRows = createMemo<{ id: BandId; label: string; icon: (typeof sections)[number]["icon"] | "clock"; rows: RailRow[] }[]>(() => presentSections().map(section => ({
     ...section,
-    rows: rail.closedSections().has(section.id) ? [] : layoutRail(topology(), { collapsed: lifted() === null ? collapsed() : new Set([...collapsed(), lifted()!]), unfolded: unfolded(), now: now(), selected: rail.selected() }, section.id),
+    rows: !bandOpen(rail, section.id) ? [] : layoutRail(topology(), { collapsed: lifted() === null ? collapsed() : new Set([...collapsed(), lifted()!]), unfolded: unfolded(), now: now(), selected: rail.selected() }, section.id),
   })));
 
   const rows = createMemo<RailRow[]>(previous => {
@@ -177,6 +195,7 @@ export const createRailTree = (connected: ConnectedProject, unfolded: Accessor<R
   const branches = createMemo<ReadonlySet<string>>(() => new Set(branchesOf(items())));
 
   const expanded = createMemo<string[]>(() => branchesOf(items()).filter(id => {
+    if (id === "section:later") return viewer().later;
     const section = sections.find(section => `section:${section.id}` === id);
 
     return section ? !rail.closedSections().has(section.id) : id.startsWith("fold:") ? unfolded().has(id.slice(5)) : !collapsed().has(id);

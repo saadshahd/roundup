@@ -36,23 +36,40 @@ export const railTopology = (source: readonly RailNode[]) => {
   for (let at = 1; at < starts.length; at += 1) starts[at]! += starts[at - 1]!;
 
   const section: RailSection[] = [];
+  const deferred: boolean[] = [];
 
-  const visit = (at: number, rootSection: RailSection) => {
+  const visit = (at: number, rootSection: RailSection, later: boolean) => {
     section[at] = rootSection;
+    deferred[at] = later;
 
-    for (let child = starts[at + 1]!; child < starts[at + 2]!; child += 1) visit(children[child]!, rootSection);
+    for (let child = starts[at + 1]!; child < starts[at + 2]!; child += 1) visit(children[child]!, rootSection, later);
   };
 
   for (let root = 0; root < starts[1]!; root += 1) {
     const at = children[root]!;
     const node = nodes[at]!;
-    visit(at, node.kind === "extension" ? "modes" : node.kind !== "agent" ? "workstreams" : node.mode_prompt?.trim() ? "modes" : "agents");
+    visit(at, node.kind === "extension" ? "modes" : node.kind !== "agent" ? "workstreams" : node.mode_prompt?.trim() ? "modes" : "agents", node.later === true && node.kind !== "extension");
   }
 
-  return { nodes, index, parent, children, starts, section };
+  return { nodes, index, parent, children, starts, section, deferred };
 };
 
 export type RailTopology = ReturnType<typeof railTopology>;
+
+export const inheritLater = (nodes: readonly RailNode[]): readonly RailNode[] => {
+  if (!nodes.some(node => node.later === true)) return nodes;
+  const byId = new Map(nodes.map(node => [node.id, node]));
+
+  const deferred = (node: RailNode): boolean => {
+    let at: RailNode | undefined = node;
+
+    while (at !== undefined && at.parent !== null) at = byId.get(at.parent);
+
+    return at !== undefined && at.later === true && at.kind !== "extension";
+  };
+
+  return nodes.map(node => node.later !== true && node.parent !== null && deferred(node) ? { ...node, later: true } : node);
+};
 
 export const isWorkstream = (node: RailNode): boolean => node.kind === "workstream";
 
