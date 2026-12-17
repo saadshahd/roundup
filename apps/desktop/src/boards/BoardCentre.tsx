@@ -310,7 +310,7 @@ const BoardTabButton = (props: {
     >
       <Icon name="down" />
     </span>
-    <For each={props.here}>
+    <For each={props.open ? [] : props.here}>
       {(agent) => (
         <span
           class="board-dot"
@@ -428,12 +428,13 @@ export const BoardCentre = () => {
   const connected = useConnectedProject();
   const shown = () => boardOpen();
   const [host, setHost] = createSignal<HTMLElement>();
+  const [frame, setFrame] = createSignal<HTMLElement>();
   const [progress, setProgress] = createSignal(0, { ownedWrite: true });
   const at = () => untrack(progress);
   let motion: { stop(): void } | undefined;
 
   registerPull();
-  bindSurface({ id: "board", element: host, open: () => shown() !== null });
+  bindSurface({ id: "board", element: frame, open: () => shown() !== null });
 
   const place = createMemo(() =>
     homeOf(connected.rail.nodes, connected.rail.selected()),
@@ -539,7 +540,12 @@ export const BoardCentre = () => {
   });
 
   return (
-    <div class="board-frame" data-open={String(shown() !== null)}>
+    <div
+      class="board-frame"
+      ref={setFrame}
+      data-open={String(shown() !== null)}
+      style={{ "--board-progress": String(progress()) }}
+    >
       <BoardTabButton
         open={shown() !== null}
         progress={progress}
@@ -556,7 +562,6 @@ export const BoardCentre = () => {
         tabindex={-1}
         aria-label={copy.board}
         data-open={String(shown() !== null)}
-        style={{ "--board-progress": String(progress()) }}
         inert={shown() === null}
       >
         <Show when={shown()} keyed>
