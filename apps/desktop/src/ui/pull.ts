@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import { animate } from "motion";
+import { durationMs, easingOutCurve } from "./reorderMotion";
 
 export const PULL_FAST = 0.5;
 
@@ -8,8 +9,6 @@ export const PULL_WINDOW = 100;
 export const PULL_RESIST = 0.3;
 
 export const PULL_SLOP = 4;
-
-const PULL_SECONDS = 0.25;
 
 type Sample = { x: number; at: number };
 
@@ -44,7 +43,7 @@ export const createPull = (options: PullOptions) => {
 
   const reset = () => { stop(); grab = undefined; setPosition(null); };
 
-  const go = (shut: boolean, extent: number) => {
+  const go = (shut: boolean, extent: number, key = false) => {
     const to = shut ? extent : 0;
     const from = position() ?? (options.shut() ? extent : 0);
 
@@ -58,7 +57,7 @@ export const createPull = (options: PullOptions) => {
       return;
     }
 
-    motion = animate(from, to, { duration: PULL_SECONDS, ease: [0.22, 1, 0.36, 1], onUpdate: setPosition, onComplete: done });
+    motion = animate(from, to, { duration: durationMs(key ? "--duration-key" : "--duration-drawer") / 1000, ease: easingOutCurve(), onUpdate: setPosition, onComplete: done });
   };
 
   return {
@@ -104,7 +103,7 @@ export const createPull = (options: PullOptions) => {
 
       go(shutsOn(position() ?? lifted.from, lifted.extent, speedOver(lifted.samples, options.now())), lifted.extent);
     },
-    press: (extent: number) => {
+    press: (extent: number, key = false) => {
       if (dragged) {
         dragged = false;
 
@@ -114,12 +113,12 @@ export const createPull = (options: PullOptions) => {
       if (options.shut()) {
         setPosition(extent);
         options.begin();
-        go(false, extent);
+        go(false, extent, key);
 
         return;
       }
 
-      go(true, extent);
+      go(true, extent, key);
     },
   };
 };

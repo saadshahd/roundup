@@ -38,21 +38,18 @@
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-3) 0;
-  border: var(--hairline-width) solid var(--hairline);
-  border-inline-end: 0;
-  border-radius: var(--radius-control) 0 0 var(--radius-control);
+  border: 0;
   background: var(--ground);
   color: var(--grey);
   font: inherit;
   font-size: var(--text-small);
-  cursor: grab;
+  cursor: pointer;
   touch-action: none;
   pointer-events: auto;
   transform: translateX(calc(var(--pull) * (100cqw - var(--spine-width))));
 }
 
 .pad-spine:hover { color: var(--text); }
-.pad-spine:active { cursor: grabbing; }
 .pad-spine .icon { flex: none; transform: rotate(calc(var(--pull) * 180deg)); }
 
 .pad-spine-name {
@@ -104,7 +101,7 @@
   margin: 0;
   padding: 0 var(--space-2);
   block-size: var(--space-5);
-  border: var(--hairline-width) solid var(--hairline);
+  border: 0;
   border-radius: var(--radius-pill);
   background: none;
   color: var(--grey);
@@ -116,7 +113,6 @@
 .pad-keep-chip:hover { color: var(--text); }
 
 .pad-keep-chip[data-kept="true"] {
-  border-color: var(--accent);
   background: var(--tag-wash-quick);
   color: var(--accent);
 }
@@ -124,5 +120,5 @@
 .pad-keep-mark { display: inline-grid; place-items: center; }
 .pad-keep-bookmark, .pad-keep-x { grid-area: 1 / 1; display: inline-flex; }
 .pad-keep-x { opacity: 0; }
-.pad-keep-chip:hover .pad-keep-x { opacity: 1; }
-.pad-keep-chip:hover .pad-keep-bookmark { opacity: 0; }
+.pad-keep-chip[data-kept="true"]:hover .pad-keep-x { opacity: 1; }
+.pad-keep-chip[data-kept="true"]:hover .pad-keep-bookmark { opacity: 0; }

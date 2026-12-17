@@ -112,7 +112,7 @@ export const PadCentre = () => {
     return extent() > 0 ? position / extent() : 0;
   };
 
-  bindSurface({ id: "pad", element: host, open: () => open() !== null });
+  bindSurface({ id: "pad", element: frame, open: () => open() !== null });
 
   createEffect(() => [host(), open() !== null && fraction() === 0] as const, ([element, covering]) => {
     const window = element?.closest<HTMLElement>(".window");
@@ -133,7 +133,7 @@ export const PadCentre = () => {
       </section>
       <Show when={pad() !== null}>
         <button type="button" class="pad-spine" ref={setSpine} aria-expanded={open() !== null ? "true" : "false"}
-          onPointerDown={pull.down} onPointerMove={pull.move} onPointerUp={pull.up} onPointerCancel={pull.up} onClick={() => pull.press(extent())}>
+          onPointerDown={pull.down} onPointerMove={pull.move} onPointerUp={pull.up} onPointerCancel={pull.up} onClick={event => pull.press(extent(), event.detail === 0)}>
           <Icon name="right" />
           <span class="pad-spine-name">{pad()?.name}</span>
         </button>
