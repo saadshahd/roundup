@@ -81,7 +81,7 @@ impl Daemon {
                 .restart_mode(
                     &self.ctx(actor.clone()),
                     &p,
-                    std::time::Duration::from_secs(15),
+                    self.agents.mode_start_bound(&p.id),
                 )
                 .await
             {
