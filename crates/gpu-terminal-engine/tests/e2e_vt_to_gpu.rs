@@ -106,3 +106,88 @@ fn e2e_backend_commit_paste_and_turn_fold_selection() -> Result<(), Box<dyn std:
     assert_eq!(backend.tracker().folded_turns(), vec![0]);
     Ok(())
 }
+
+fn fixture(name: &str) -> Vec<u8> {
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tools/gpu-terminal-verify/fixtures.py"
+    );
+    let out = std::process::Command::new("python3")
+        .args([script, "--stdout", name])
+        .output()
+        .expect("fixtures.py runs");
+    assert!(out.status.success(), "fixtures.py {name} failed");
+    out.stdout
+}
+
+#[test]
+fn e2e_gt13_kitty_image_placement_renders() -> Result<(), Box<dyn std::error::Error>> {
+    let mut backend = GhosttyBackend::new(Size { cols: 80, rows: 24 }, dark_theme())?;
+    let bytes = fixture("osc_protocol");
+    let start = bytes
+        .windows(4)
+        .position(|w| w == b"\x1b_Ga")
+        .expect("kitty APC in fixture");
+    backend.write(b"\r\nrow\r\n");
+    backend.write(&bytes[start..]);
+    let frame = backend.frame()?;
+
+    assert_eq!(frame.placements.len(), 1, "{:?}", frame.placements);
+    let placement = &frame.placements[0];
+    assert_eq!(placement.image_id, 7);
+    assert_eq!((placement.cols, placement.rows), (4, 2));
+    assert_eq!((placement.col, placement.row), (0, 2));
+
+    let image = frame
+        .images
+        .iter()
+        .find(|image| image.id == 7)
+        .expect("image 7");
+    assert_eq!((image.width, image.height), (2, 2));
+    let pixel = |i: usize| image.rgba[i * 4..i * 4 + 4].to_vec();
+    assert_eq!(pixel(0), [255, 0, 0, 255]);
+    assert_eq!(pixel(1), [0, 255, 0, 255]);
+    assert_eq!(pixel(2), [0, 0, 255, 255]);
+    assert_eq!(pixel(3), [255, 255, 255, 255]);
+    Ok(())
+}
+
+#[test]
+fn e2e_gt14_flood_and_tui_fixture_renders() -> Result<(), Box<dyn std::error::Error>> {
+    let mut backend = GhosttyBackend::new(
+        Size {
+            cols: 120,
+            rows: 40,
+        },
+        dark_theme(),
+    )?;
+    let bytes = fixture("flood_and_tui");
+    assert_eq!(bytes.len(), 2 * 1024 * 1024);
+    for chunk in bytes.chunks(16 * 1024) {
+        backend.write(chunk);
+    }
+    let frame = backend.frame()?;
+
+    let text = |row: usize| -> String {
+        frame.rows_data[row]
+            .cells
+            .iter()
+            .map(|cell| match &cell.text {
+                CellText::Char(c) => *c,
+                _ => ' ',
+            })
+            .collect()
+    };
+    assert!(text(0).starts_with('┌') && text(0).trim_end().ends_with('┐'));
+    assert!(text(1).contains("roundup tui"));
+    for row in 1..39 {
+        let line = text(row);
+        assert!(
+            line.starts_with('│') && line.trim_end().ends_with('│'),
+            "row {row}"
+        );
+    }
+    assert!(text(39).starts_with('└') && text(39).trim_end().ends_with('┘'));
+    assert!(text(2).contains("xxx"), "final padding bytes arrived");
+    Ok(())
+}
