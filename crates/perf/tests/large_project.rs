@@ -27,6 +27,7 @@ const EVENTS: usize = 9_000;
 const CALLS: usize = 25;
 const BASELINE_MULTIPLE: f64 = 20.0;
 const TIMEOUT: Duration = Duration::from_secs(10);
+const WARM_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Every allowlisted read whose params are `()`, the App's start and click reads that name no id.
 const SAMPLED: [&str; 15] = [
@@ -357,7 +358,7 @@ async fn measure(
         .expect("a Workstream in the Rail")["id"]
         .clone();
     for method in SAMPLED {
-        let _ = tokio::time::timeout(TIMEOUT, client.request(method, Value::Null)).await;
+        let _ = tokio::time::timeout(WARM_TIMEOUT, client.request(method, Value::Null)).await;
     }
     let stop = Arc::new(AtomicBool::new(false));
     let mut loads = Vec::new();
