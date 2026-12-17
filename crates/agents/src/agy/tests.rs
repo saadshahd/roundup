@@ -214,7 +214,7 @@ fn ay4_the_fold_sites_dispatch_to_agy() {
     assert_eq!(adapter(Some("agy")).unwrap(), Adapter::Agy);
     assert!(Adapter::Agy.starting(|| 0).1.status_source.is_hooked());
     assert!(Adapter::Agy.delivers_prompt() && Adapter::Agy.launch_ack(CONVERSATION).is_some());
-    assert!(Adapter::Codex.launch_ack(CONVERSATION).is_none());
+    assert!(Adapter::Codex.launch_ack(CONVERSATION).is_some());
     assert!(Adapter::ClaudeCode.launch_ack(CONVERSATION).is_none());
 }
 

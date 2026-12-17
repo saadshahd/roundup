@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::io::Read;
 use std::process::Stdio;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How long the vendor's `models` command may run before it is killed.
 const BOUND: Duration = Duration::from_secs(10);
@@ -42,44 +42,137 @@ impl Offer {
     }
 }
 
+const RETRY_GAP: Duration = Duration::from_secs(30);
+const REFRESH_GAP: Duration = Duration::from_secs(600);
+
+static SAVE_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+pub(crate) fn keep_in(dir: &std::path::Path) {
+    let _ = SAVE_DIR.set(dir.to_path_buf());
+}
+
+fn parse_saved(text: &str) -> Option<Models> {
+    let models: Models = text
+        .lines()
+        .filter_map(|line| line.split_once('\t'))
+        .map(|(id, label)| (id.to_owned(), label.to_owned()))
+        .collect();
+    (!models.is_empty()).then_some(models)
+}
+
+fn render_saved(models: &Models) -> String {
+    models
+        .iter()
+        .map(|(id, label)| format!("{id}\t{label}\n"))
+        .collect()
+}
+
+pub(crate) fn save(path: &std::path::Path, models: &Models) {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(path, render_saved(models));
+}
+
+pub(crate) fn load(path: &std::path::Path) -> Option<Models> {
+    parse_saved(&std::fs::read_to_string(path).ok()?)
+}
+
+pub(crate) fn due(
+    in_flight: bool,
+    since_last: Option<Duration>,
+    has_good: bool,
+    gap: (Duration, Duration),
+) -> bool {
+    if in_flight {
+        return false;
+    }
+    match since_last {
+        None => true,
+        Some(elapsed) => elapsed >= if has_good { gap.1 } else { gap.0 },
+    }
+}
+
+#[derive(Default)]
+struct Run {
+    in_flight: bool,
+    last: Option<Instant>,
+    loaded: bool,
+}
+
 pub(crate) struct Listing {
     models: Mutex<Offer>,
-    started: Mutex<bool>,
+    run: Mutex<Run>,
+    file: &'static str,
 }
 
 impl Listing {
-    pub(crate) const fn new() -> Self {
+    pub(crate) const fn new(file: &'static str) -> Self {
         Self {
             models: Mutex::new(Offer {
                 good: None,
                 failure: None,
             }),
-            started: Mutex::new(false),
+            run: Mutex::new(Run {
+                in_flight: false,
+                last: None,
+                loaded: false,
+            }),
+            file,
         }
     }
 
-    /// The list the background read found, once it has ended and named something. The first
-    /// call starts the read: `bin` names the program and
-    /// `parse` turns its `models` output into the list, `None` when it names nothing.
+    /// The last good list; a call starts a read when none runs and the gap has passed.
     pub(crate) fn discovered(
         &'static self,
         bin: fn() -> OsString,
         parse: fn(&str) -> Option<Models>,
     ) -> Option<Models> {
-        let mut started = self
-            .started
+        let saved = SAVE_DIR.get().map(|dir| dir.join(self.file));
+        let mut run = self
+            .run
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !*started {
-            *started = true;
+        if !run.loaded {
+            if let Some(kept) = saved.as_deref().and_then(load) {
+                let mut offer = self
+                    .models
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                offer.good.get_or_insert(kept);
+            }
+            run.loaded = saved.is_some();
+        }
+        let has_good = self
+            .models
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .good
+            .is_some();
+        if due(
+            run.in_flight,
+            run.last.map(|at| at.elapsed()),
+            has_good,
+            (RETRY_GAP, REFRESH_GAP),
+        ) {
+            run.in_flight = true;
+            run.last = Some(Instant::now());
             std::thread::spawn(move || {
-                let read = run(&bin(), parse);
+                let read = run_read(&bin(), parse);
+                if let (Ok(models), Some(path)) = (&read, &saved) {
+                    save(path, models);
+                }
                 self.models
                     .lock()
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .record(read);
+                self.run
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .in_flight = false;
             });
         }
+        drop(run);
         self.models
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -95,7 +188,7 @@ impl Listing {
     }
 }
 
-fn run(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Result<Models, String> {
+fn run_read(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Result<Models, String> {
     let mut child = rpc::busy::command(bin)
         .arg("models")
         .stdin(Stdio::null())
@@ -119,4 +212,42 @@ fn run(bin: &OsString, parse: fn(&str) -> Option<Models>) -> Result<Models, Stri
     let _ = child.wait();
     let text = text.ok_or_else(|| format!("it did not answer within {}s", BOUND.as_secs()))?;
     parse(&text).ok_or_else(|| "it listed no Model".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const GAP: (Duration, Duration) = (Duration::from_secs(30), Duration::from_secs(600));
+
+    #[test]
+    fn rd10550a_a_timed_out_reread_keeps_the_last_good_list() {
+        let mut offer = Offer::default();
+        let list = vec![("a/b".to_owned(), "a/b".to_owned())];
+        offer.record(Ok(list.clone()));
+        offer.record(Err("it did not answer within 10s".to_owned()));
+        assert_eq!(offer.good, Some(list));
+        assert!(offer.why_short().is_empty());
+    }
+
+    #[test]
+    fn rd10550a_a_failed_first_read_is_retried_after_the_gap() {
+        let soon = Some(Duration::from_secs(5));
+        let later = Some(Duration::from_secs(31));
+        assert!(due(false, None, false, GAP));
+        assert!(!due(false, soon, false, GAP));
+        assert!(due(false, later, false, GAP));
+        assert!(!due(true, later, false, GAP));
+        assert!(!due(false, later, true, GAP));
+    }
+
+    #[test]
+    fn rd10550a_the_last_good_list_is_offered_after_a_restart() {
+        let dir = std::env::temp_dir().join(format!("rd10550a-{}", std::process::id()));
+        let path = dir.join("opencode-models.tsv");
+        let list = vec![("a/b".to_owned(), "A B".to_owned())];
+        save(&path, &list);
+        assert_eq!(load(&path), Some(list));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

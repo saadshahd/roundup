@@ -8,7 +8,7 @@ mod launch;
 mod models;
 
 pub(crate) use crate::program_fold::starting_stop_idle as starting;
-pub(crate) use hook::{cut, owns, see, writes};
+pub(crate) use hook::{cut, launch_ack, owns, see, writes};
 pub(crate) use launch::{Request, discard, launch};
 pub(crate) use models::{efforts, engine, models, quota_headroom};
 

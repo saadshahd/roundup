@@ -269,7 +269,7 @@ impl Fixture {
             mcp: false,
             role: Role::Agent,
             rup: &self.rup,
-            resume: false,
+            resume: None,
             machine: None,
         }
     }
@@ -406,26 +406,55 @@ fn ca2_codex_home_is_never_set() {
 }
 
 #[test]
-fn ca2_a_saved_conversation_resume_is_refused_loudly() {
+fn ca2_a_machine_launch_is_refused_loudly() {
     let fx = fixture();
-    for request in [
-        Request {
-            resume: true,
-            ..fx.request()
-        },
-        Request {
-            machine: Some("box"),
-            ..fx.request()
-        },
-    ] {
-        let err = launch_with(fx.var(), &request).unwrap_err();
-        assert_eq!(err.code, code::CONFLICT);
-        assert!(
-            err.message.contains("no saved-conversation resume") || err.message.contains("box"),
-            "{}",
-            err.message
-        );
-    }
+    let request = Request {
+        machine: Some("box"),
+        ..fx.request()
+    };
+    let err = launch_with(fx.var(), &request).unwrap_err();
+    assert_eq!(err.code, code::CONFLICT);
+    assert!(err.message.contains("box"), "{}", err.message);
+}
+
+const SESSION: &str = "01960000-0000-7000-8000-000000000001";
+
+#[test]
+fn rd10550c_a_done_codex_agent_saves_its_session_id() {
+    let payload = crate::codex::cut(&recorded("UserPromptSubmit"));
+    assert_eq!(crate::hooks::see(&payload).conversation, Some(SESSION));
+}
+
+#[test]
+fn rd10550c_a_codex_resume_names_the_saved_session() {
+    let fx = fixture();
+    let request = Request {
+        resume: Some(SESSION),
+        prompt: Some("go on"),
+        ..fx.request()
+    };
+    let (argv, _) = launch_with(fx.var(), &request).unwrap();
+    assert_eq!(argv[1..3], ["resume", SESSION]);
+    assert!(
+        argv.contains(&"--cd".to_owned())
+            && argv
+                .iter()
+                .any(|a| a.starts_with("model_instructions")
+                    || a.starts_with("developer_instructions"))
+    );
+    assert_eq!(argv.iter().filter(|a| *a == "go on").count(), 1);
+    let ack = crate::codex::launch_ack(SESSION);
+    assert!(crate::registration::is_resume_ack(&ack, SESSION, false));
+}
+
+#[test]
+fn rd10550c_a_codex_agent_without_a_session_id_still_refuses_resume() {
+    let mut payload = recorded("UserPromptSubmit");
+    payload.as_object_mut().unwrap().remove("session_id");
+    assert_eq!(
+        crate::hooks::see(&crate::codex::cut(&payload)).conversation,
+        None
+    );
 }
 
 #[test]
@@ -552,13 +581,13 @@ fn a9254b_codex_hook_reads_only_user_prompt_submit_and_cuts_extra_fields() {
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(keys, ["hook_event_name", "turn_id", "prompt"]);
+    assert_eq!(keys, ["hook_event_name", "turn_id", "session_id", "prompt"]);
     let seen = crate::hooks::see(&cut);
     assert_eq!(seen.name, "UserPromptSubmit");
     assert_eq!(seen.prompt, Some("Fix the refresh race in token.ts"));
     assert!(seen.turn_start);
     assert!(!seen.session_start);
-    assert!(seen.conversation.is_none() && seen.transcript.is_none());
+    assert!(seen.conversation.is_some() && seen.transcript.is_none());
 
     let mut empty = payload.clone();
     empty["prompt"] = serde_json::json!("");

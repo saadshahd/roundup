@@ -51,6 +51,7 @@ mod ra_call_paths;
 mod rail;
 mod rail_later;
 mod rb8811;
+mod rd10550d;
 mod remove;
 pub(crate) mod resume;
 mod rm9142;

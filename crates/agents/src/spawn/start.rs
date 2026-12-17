@@ -170,7 +170,7 @@ impl Agents {
                     mcp,
                     role,
                     rup: &rup,
-                    resume: resume_id.is_some(),
+                    resume: resume_id.as_deref(),
                     machine: machine.as_deref(),
                 });
             }

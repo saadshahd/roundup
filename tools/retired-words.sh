@@ -17,6 +17,7 @@ import re
 import sys
 
 alert_tokens = {
+    "crates/rup/src/mcp/tests.rs": {"held"},
     "apps/desktop/src/sharedCopy.ts": {"held"},
     "apps/desktop/src/rail/RailFooter.tsx": {"held", "held-content", "held-line", "held-row"},
     "apps/desktop/src/rail/copy.ts": {"held", "held:"},
