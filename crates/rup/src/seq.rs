@@ -5,8 +5,6 @@
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
-use rustix::fs::{FlockOperation, flock};
-
 pub(crate) use rpc::spool::root;
 
 /// The next `seq` of `agent`, from 1, increasing by 1, and the report id `<agent>:<seq>`.
@@ -27,7 +25,7 @@ fn next_in(root: &std::path::Path, agent: &str) -> io::Result<String> {
         .truncate(false)
         .open(dir.join(agent))?;
     // Two hooks of one Agent never read the same number.
-    flock(&file, FlockOperation::LockExclusive)?;
+    rpc::spool::lock_within(&file)?;
     let seq = last(&mut file)? + 1;
     file.set_len(0)?;
     file.seek(SeekFrom::Start(0))?;

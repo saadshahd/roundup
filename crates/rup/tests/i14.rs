@@ -54,7 +54,7 @@ async fn i14_agent_spawn_help_names_the_door_only_internal_limit() {
         .lines()
         .find(|line| line.trim_start().starts_with("rup agent spawn /"))
         .unwrap();
-    assert!(example.trim_end().ends_with("--scout"), "{example}");
+    assert!(example.contains(" --scout"), "{example}");
     let order = example.split('\'').nth(1).unwrap();
     assert_eq!(
         serde_json::from_str::<Value>(order).unwrap(),

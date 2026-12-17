@@ -180,7 +180,7 @@ impl Waker {
         )?;
         let id = wake.id;
         let replay = self.replay(&wake);
-        self.decide(&mut gate, wake, &replay, &nodes).await;
+        self.decide(&mut gate, wake, &replay, &nodes, false).await;
         let fired = self.messages.wake(id)?.is_none();
         drop(gate);
         if !fired {
@@ -213,6 +213,7 @@ impl Waker {
         mut wake: messages::wake::Wake,
         events: &[Event],
         nodes: &[RailNode],
+        live: bool,
     ) -> Option<Fired> {
         let before = (wake.finished.clone(), wake.seen);
         let owing = self.agents.owing_first_turn().unwrap_or_default();
@@ -229,6 +230,7 @@ impl Waker {
                 && messages::wake::finished(status.status.kind)
                 && !(status.status.kind == Kind::Idle && owing.contains(&status.id))
                 && !(status.status.kind == Kind::NeedsYou && pending_to.contains(&status.id))
+                && !(live && kind_of(nodes, &status.id) == Some(Kind::Working))
                 && !wake.finished.contains(&status.id)
             {
                 wake.finished.push(status.id.clone());
@@ -383,7 +385,11 @@ impl Waker {
         }
         let id = wake.id;
         let replay = self.replay(&wake);
-        if self.decide(gate, wake, &replay, nodes).await.is_some() {
+        if self
+            .decide(gate, wake, &replay, nodes, false)
+            .await
+            .is_some()
+        {
             return true;
         }
         match self.messages.wake(id) {
@@ -511,7 +517,7 @@ impl Waker {
             }
             let replay = self.replay(&wake);
             if self
-                .decide(&mut gate, wake, &replay, &nodes)
+                .decide(&mut gate, wake, &replay, &nodes, false)
                 .await
                 .is_none()
                 && due_at.is_none()
@@ -557,7 +563,7 @@ impl Waker {
                 continue;
             }
             fired.extend(
-                self.decide(&mut gate, wake, std::slice::from_ref(&event), &nodes)
+                self.decide(&mut gate, wake, std::slice::from_ref(&event), &nodes, true)
                     .await,
             );
         }
