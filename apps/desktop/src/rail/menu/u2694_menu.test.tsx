@@ -46,7 +46,7 @@ describe("u2694 the Rail's system menu", () => {
 
     open("g");
 
-    expect(app.menuLabels()).toEqual([copy.startDoor, copy.openFolder, copy.openInEditor, copy.alerts, copy.noPhoneAccess, copy.shareMenu, copy.addMenu, copy.remove]);
+    expect(app.menuLabels()).toEqual([copy.startDoor, copy.openFolder, copy.openInEditor, copy.alerts, copy.noPhoneAccess, copy.shareMenu, copy.addMenu, copy.moveToLater, copy.remove]);
 
   });
 
@@ -81,7 +81,7 @@ describe("u2694 the Rail's system menu", () => {
 
     open("w");
 
-    expect(app.menuLabels()).toEqual([...(!running ? [copy.startDoor] : []), ...actions, copy.openFolder, copy.openInEditor, copy.copyLink, copy.rename, copy.alerts, copy.noPhoneAccess, copy.shareMenu, copy.addMenu, copy.remove]);
+    expect(app.menuLabels()).toEqual([...(!running ? [copy.startDoor] : []), ...actions, copy.openFolder, copy.openInEditor, copy.copyLink, copy.rename, copy.alerts, copy.noPhoneAccess, copy.shareMenu, copy.addMenu, copy.moveToLater, copy.remove]);
   });
 
   it("u7190_the_agent_row_menu_has_no_work_progress", async () => {
@@ -369,7 +369,7 @@ it("u3515d_exhausted_targets_preserve_picker_policy_and_native_omission", async 
 it.each([
   {
     name: "Workstream row",
-    expected: [["yolo", "2"], ["stop", "2"], ["folder", "4"], ["editor", "4"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "6"], ["remove", "7"]],
+    expected: [["yolo", "2"], ["stop", "2"], ["folder", "4"], ["editor", "4"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "6"], ["move-to-later", "6"], ["remove", "7"]],
     receivers: ["a"],
     mount: async () => {
       const { app } = await mountRail([door("w", "idle", "ready"), agent("a", "idle", "ready")]);
@@ -379,7 +379,7 @@ it.each([
   },
   {
     name: "Agent row",
-    expected: [["yolo", "2"], ["hand-off", "2"], ["stop", "2"], ["folder", "4"], ["editor", "4"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["no-phone-access", "5"], ["make-workstream", "5"], ["save-as-mode", "5"], ["remove", "7"]],
+    expected: [["yolo", "2"], ["hand-off", "2"], ["stop", "2"], ["folder", "4"], ["editor", "4"], ["send", "4"], ["copy-link", "4"], ["rename", "5"], ["alerts", "5"], ["no-phone-access", "5"], ["make-workstream", "5"], ["save-as-mode", "5"], ["move-to-later", "6"], ["remove", "7"]],
     receivers: ["b"],
     mount: async () => {
       const { app } = await mountRail([agent("a", "idle", "ready", { can_make_workstream: true, can_save_as_mode: true }), agent("b", "idle", "ready", { order: 1 })]);
@@ -389,7 +389,7 @@ it.each([
   },
   {
     name: "Queued Workstream row",
-    expected: [["start-now", "1"], ["dequeue", "1"], ["move-up", "1"], ["move-down", "1"], ["folder", "4"], ["editor", "4"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "6"], ["remove", "7"]],
+    expected: [["start-now", "1"], ["dequeue", "1"], ["move-up", "1"], ["move-down", "1"], ["folder", "4"], ["editor", "4"], ["alerts", "5"], ["no-phone-access", "5"], ["share", "5"], ["add", "6"], ["move-to-later", "6"], ["remove", "7"]],
     receivers: [],
     mount: async () => {
       const { app, connected } = await mountRail([workstream("first"), workstream("middle", { order: 1 }), workstream("last", { order: 2 })]);

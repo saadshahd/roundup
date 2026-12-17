@@ -18,6 +18,7 @@ const schema = storageSchema("roundup:viewer", v.object({
   surfaces: v.optional(v.fallback(v.record(v.string(), v.boolean()), {}), {}),
   /** The Rail's collapsed head-groups. */
   sections: v.optional(v.fallback(v.array(v.picklist(["workstreams", "modes", "agents"])), []), []),
+  later: v.optional(v.fallback(v.boolean(), false), false),
 }));
 
 export type Viewer = v.InferOutput<typeof schema>;
