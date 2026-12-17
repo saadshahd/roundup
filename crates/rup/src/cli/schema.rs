@@ -145,7 +145,7 @@ fn variants<'a>(node: &'a Value, root: &'a Value) -> Option<Vec<&'a Value>> {
 
 fn is_object(node: &Value, root: &Value) -> bool {
     match variants(node, root) {
-        Some(rest) => rest.first().is_some_and(|first| is_object(first, root)),
+        Some(rest) => !rest.is_empty() && rest.iter().all(|branch| is_object(branch, root)),
         None => resolve(node, root).get("properties").is_some(),
     }
 }
