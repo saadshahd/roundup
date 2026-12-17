@@ -97,8 +97,6 @@ impl vt100::Callbacks for Seen {
     }
 }
 
-/// The parser's screen as bytes a fresh emulator can read, then go on with the bytes after it.
-/// A read that ended inside an escape sequence or a UTF-8 character leaves that part pending; it ends the snapshot.
 pub(super) fn formatted_snapshot<CB: vt100::Callbacks>(
     parser: &vt100::Parser<CB>,
 ) -> Result<Vec<u8>, Error> {
@@ -444,7 +442,6 @@ mod tests {
         chunks
     }
 
-    /// X9270b: a PTY read can end inside an escape sequence or a UTF-8 character.
     #[test]
     fn x9270b_snapshot_cut_inside_a_sequence_loses_no_byte() {
         let (rows, cols) = (6, 40);
