@@ -375,23 +375,19 @@ impl Shared {
                     .map(|dir| PathBuf::from(dir.trim()))
             });
         let (me, mark_id, files) = (Arc::downgrade(self), id.to_owned(), root.clone());
-        let mut watches = vec![stream.register(
-            &root,
-            Scope::Tree,
-            file_stream::after_arming(move |change| {
-                if counts(&files, &change.path)
-                    && let Some(me) = me.upgrade()
-                {
-                    me.worktree_holds.mark(&mark_id, |changes| {
-                        if change.rescan {
-                            changes.rescan = true;
-                        } else {
-                            changes.paths.insert(change.path.clone());
-                        }
-                    });
-                }
-            }),
-        )];
+        let mut watches = vec![stream.register(&root, Scope::Tree, move |change| {
+            if counts(&files, &change.path)
+                && let Some(me) = me.upgrade()
+            {
+                me.worktree_holds.mark(&mark_id, |changes| {
+                    if change.rescan {
+                        changes.rescan = true;
+                    } else {
+                        changes.paths.insert(change.path.clone());
+                    }
+                });
+            }
+        })];
         if let Some(gitdir) = gitdir {
             let (me, mark_id, dir) = (Arc::downgrade(self), id.to_owned(), gitdir.clone());
             watches.push(stream.register(&gitdir, Scope::Folder, move |change| {
