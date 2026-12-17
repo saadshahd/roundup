@@ -475,7 +475,7 @@ p {
   margin: 0;
 }
 
-/* U3800b: the one file target under the pointer (a Rail row, a Project tab, or the Terminal pane or Bubble as it reports `drop-over`) takes the drop look of a Sortable slot, a dashed --accent edge inside its rectangle; other targets paint nothing, and no size changes (U5, U46). RM9814a: another Project's tab under a held Rail row takes the same look. */
+/* U3800b: the one file target under the pointer (a Rail row, a Project tab, or the Terminal pane or Bubble as it reports `drop-over`) takes the drop look of a Sortable slot, a dashed --accent edge inside its rectangle; other targets paint nothing, and no size changes (U5, U46). RM9814a: another Project's tab under a dragged Rail row takes the same look. */
 .project-tab[data-drop="hover"]::after,
 .project-tab[data-drop-target]::after,
 .pane-body.drop-over::after,
