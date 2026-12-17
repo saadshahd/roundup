@@ -238,7 +238,7 @@ describe("u54 keyboard help", () => {
     expect(help()).not.toBeNull();
   });
 
-  it("u480_u54_help_stays_in_step_with_the_chords_bound_in_the_webview", async () => {
+  const openInTeam = async () => {
     await open("Saved Mode prompt");
     fireEvent.click(rowOf("team"));
     await waitFor(() => expect(document.querySelector('.rail-actions [aria-label="Create"]')).not.toBeNull());
@@ -246,6 +246,10 @@ describe("u54 keyboard help", () => {
     loadChunksOnIdle(run => run());
     await waitFor(() => expect(chunkImports()["map.project"]).toBeGreaterThan(0));
     await new Promise(resolve => setTimeout(resolve, 50));
+  };
+
+  it("u480_u54_help_stays_in_step_with_the_chords_bound_in_the_webview", async () => {
+    await openInTeam();
 
     const listed = CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inRail && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort();
     // Arrow keys are probed for `⌘` alone: the Terminal tabs bind them with other modifiers too (U2230).
@@ -254,6 +258,12 @@ describe("u54 keyboard help", () => {
     const bound = [...new Set([...(await boundPresses(outsideTerminal)), ...(await boundPresses(outsideTerminal, [{ metaKey: true }], ["ArrowUp", "ArrowDown"])), ...(await boundPresses(outsideTerminal, [{ altKey: true, metaKey: true }], ["KeyN", "KeyT"]))])].sort();
 
     expect(bound).toEqual(listed);
+  });
+
+  it("u480_u54_rail_chords_complete_the_help_inventory", async () => {
+    await openInTeam();
+
+    const listed = CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inRail && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort();
 
     const row = rowOf("team");
 
@@ -313,7 +323,7 @@ describe("u54 keyboard help", () => {
 
     await waitFor(() => expect(forwardBinds()).toBe(true));
     const railBound = [...new Set([...railPresses, ...railOnly])].sort();
-    expect([...new Set([...bound, ...railBound])].sort()).toEqual(CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort());
+    expect([...new Set([...listed, ...railBound])].sort()).toEqual(CHORD_ROWS.filter((chord) => !chord.inFirstRun && !chord.inTerminals && !chord.inShelf && !chord.ownsEscape && !chord.inEditor).flatMap((chord) => chord.presses).sort());
   });
 
 });
