@@ -148,6 +148,7 @@ impl Agents {
                     cwd: &cwd_path,
                     prompt: prompt.as_deref(),
                     model: model.as_deref(),
+                    chosen: model.as_deref().is_some_and(|model| !agy::is_tier(model)),
                     effort: effort.as_deref(),
                     mcp,
                     rup: &rup,

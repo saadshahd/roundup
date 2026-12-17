@@ -62,7 +62,10 @@ async fn ay2_an_agy_agent_starts_through_the_daemon_on_its_own_launch() {
 async fn ay5_a_builder_start_with_no_model_launches_hydrogen_medium() {
     let scratch = tempfile::tempdir().unwrap();
     let log = scratch.path().join("launches");
-    let project = start(&[("FAKE_AGY_LAUNCH_LOG", log.to_str().unwrap())]);
+    let project = start(&[
+        ("FAKE_AGY_LAUNCH_LOG", log.to_str().unwrap()),
+        ("ROUNDUP_AGY_LISTED", "gemini-4-hydrogen-medium"),
+    ]);
     let client = project.client().await;
     let cwd = project.dir.path().to_string_lossy().into_owned();
     client
