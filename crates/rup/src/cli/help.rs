@@ -59,6 +59,17 @@ const ORDER_KINDS: &str =
 
 const INTERNAL_LIMIT: &str = "Only a Door may start an internal child (`visibility` `internal`); any other caller leaves visibility at its default. The engines and models `--engine` and `--model` take come from `rup models list`.";
 
+fn scout_engines() -> String {
+    let engines = agents::claude_code::engines()
+        .iter()
+        .map(|(id, _)| *id)
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!(
+        "`--scout` runs on {engines} only; with no `--engine` it uses the Project's default engine, not the parent's."
+    )
+}
+
 pub(super) fn describe(spec: &Spec, description: &mut String) {
     if spec.is_door_only() {
         description.push_str(" Only a Door has this command.");
@@ -68,6 +79,8 @@ pub(super) fn describe(spec: &Spec, description: &mut String) {
         description.push_str(ORDER_KINDS);
         description.push(' ');
         description.push_str(INTERNAL_LIMIT);
+        description.push(' ');
+        description.push_str(&scout_engines());
     }
 }
 
