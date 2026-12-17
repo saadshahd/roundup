@@ -2,8 +2,8 @@
 import json
 import sys
 
-MAIN_JOBS = ["cache", "mac-package", "cache-sweep", "bundle", "publish"]
-UPSTREAM = {"publish": "bundle"}
+MAIN_JOBS = ["cache", "mac-package", "cache-sweep", "bundle-build", "bundle", "publish"]
+UPSTREAM = {"bundle": "bundle-build", "publish": "bundle"}
 
 
 def skipped(needs):

@@ -88,13 +88,19 @@ export const doubleAt = async (at: { x: number; y: number }) => {
   await wait("window.__doubleClicked === true");
 };
 
-export const placement = async (where: "agent" | "door" | "user" | "bubble", mac = false, text = "alpha bravo charlie ".repeat(256), items = false, renderer = "dom") => {
-  await app(false, mac, items || !!process.env.ROUNDUP_CAPTURES, renderer);
-
+const openTerminal = async (where: "agent" | "door" | "user" | "bubble") => {
   if (where === "bubble" || where === "user") {
     if (where === "bubble") await selectRow("payments");
     await browser("click", ".terminal-new");
   } else await selectRow(where === "agent" ? "migrate" : "payments");
+};
+
+export const placement = async (where: "agent" | "door" | "user" | "bubble", mac = false, text = "alpha bravo charlie ".repeat(256), items = false, renderer = "dom", beforeMount?: string) => {
+  await app(false, mac, items || !!process.env.ROUNDUP_CAPTURES, renderer);
+
+  if (beforeMount) await browser("eval", beforeMount);
+
+  await openTerminal(where);
 
   const selector = where === "bubble" || where === "user" ? ".bubble:not([hidden]) .xterm-screen" : ".pane-screen .xterm-screen";
 

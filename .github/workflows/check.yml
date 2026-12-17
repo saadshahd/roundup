@@ -544,6 +544,34 @@ jobs:
           retention-days: 30
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac-package' } }
 
+  bundle-build:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 50
+    permissions: { contents: read }
+    steps:
+      - uses: actions/checkout@v5
+        with: { fetch-depth: 2, sparse-checkout-cone-mode: false, sparse-checkout: "/*\n!/crates/perf/evidence/" }
+      - uses: ./.github/actions/setup
+        with: { cache-key: release, vendored-cache: release, node-cache: 'true' }
+      - name: Build unsigned dev and stable update archives
+        env: { APP_BUNDLE_UPDATER: '1', RUN_NUMBER: '${{ github.run_number }}' }
+        run: |
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          for channel in dev stable; do
+            if [ "$channel" = stable ]; then export APP_BUNDLE_BUILT=1; fi
+            rm -f target/"$triple"/release/bundle/macos/*.app.tar.gz*
+            just app-bundle "$channel" "$RUN_NUMBER"
+            version=$([ "$channel" = dev ] && echo "0.1.0-dev.$RUN_NUMBER" || echo "0.1.0-alpha.$RUN_NUMBER")
+            name="roundup-${channel}_${version}_aarch64.app.tar.gz"
+            out="unsigned-bundles/$channel"
+            mkdir -p "$out"
+            python3 tools/release/symbolize.py pack target/"$triple"/release "$out"
+            cp target/"$triple"/release/bundle/macos/*.app.tar.gz "$out/$name"
+          done
+      - uses: actions/upload-artifact@v6
+        with: { name: unsigned-bundles, path: unsigned-bundles/, if-no-files-found: error, retention-days: 1 }
+
   # T7295: the web lanes' `rupd`, `rup` and test core, built once per Rust source tree and cached under that tree's hash. A PR that changes no Rust restores the build `main` saved,
   # so no web lane installs a toolchain or compiles (154 s of each lane's setup in run 43959571073); a PR that changes Rust builds once here, not once per lane.
   daemon:
@@ -878,42 +906,27 @@ jobs:
         run: |
           jq -e --arg event "$EVENT" 'map_values(.result) | ., (.plan == "success" and all(to_entries[]; .value == "success" or (.value == "skipped" and (.key == "first" or .key == "daemon" or ($event | IN("pull_request", "push", "schedule")) or ($event == "workflow_dispatch" and (.key == "mac-package" or .key == "cache" or .key == "cache-sweep"))))))' <<<"$NEEDS"
 
-  # DF7078a-c: a green push to `main` builds both flavours on one warm macOS runner (reusing binaries/sidecar/tailcat), signed with the repo secrets.
+  # DF7078a-c: a green push to `main` signs the unsigned archives built by `bundle-build` and records provenance, using 0 macOS runner slots.
   bundle:
-    needs: [lanes, check]
-    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.lanes.result == 'success' && needs.check.result == 'success' }}
-    runs-on: macos-latest
-    timeout-minutes: 50
-    permissions:
-      id-token: write
-      attestations: write
-    env:
-      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      RUN_NUMBER: ${{ github.run_number }}
+    needs: [lanes, check, bundle-build]
+    if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.lanes.result == 'success' && needs.check.result == 'success' && needs.bundle-build.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions: { id-token: write, attestations: write }
+    env: { TAURI_SIGNING_PRIVATE_KEY: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}', TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}', RUN_NUMBER: '${{ github.run_number }}' }
     steps:
-      - uses: actions/checkout@v5
-        with:
-          sparse-checkout-cone-mode: false
-          sparse-checkout: |
-            /*
-            !/crates/perf/evidence/
-      - uses: ./.github/actions/setup
-        with: { cache-key: release, vendored-cache: release, node-cache: 'true' }
-      - name: Build and sign dev and stable bundles
+      - uses: actions/download-artifact@v6
+        with: { name: unsigned-bundles, path: unsigned-bundles }
+      - name: Sign dev and stable bundles
         run: |
-          triple=$(rustc -vV | sed -n 's/^host: //p')
           for channel in dev stable; do
-            if [ "$channel" = stable ]; then export APP_BUNDLE_BUILT=1; fi
-            rm -f target/"$triple"/release/bundle/macos/*.app.tar.gz*
-            just app-bundle "$channel" "$RUN_NUMBER"
-            version=$([ "$channel" = dev ] && echo "0.1.0-dev.$RUN_NUMBER" || echo "0.1.0-alpha.$RUN_NUMBER")
-            name="roundup-${channel}_${version}_aarch64.app.tar.gz"
             out="bundle-$channel"
             mkdir -p "$out"
-            python3 tools/release/symbolize.py pack target/"$triple"/release "$out"
-            cp target/"$triple"/release/bundle/macos/*.app.tar.gz "$out/$name"
-            cp target/"$triple"/release/bundle/macos/*.app.tar.gz.sig "$out/$name.sig"
+            cp unsigned-bundles/"$channel"/* "$out/"
+            for archive in "$out"/*.app.tar.gz; do
+              npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri signer sign "$archive"
+              test -s "$archive.sig"
+            done
           done
       - uses: actions/attest@v4
         with:
@@ -923,17 +936,9 @@ jobs:
             bundle-stable/*.app.tar.gz
             bundle-stable/*.app.tar.gz.sig
       - uses: actions/upload-artifact@v6
-        with:
-          name: bundle-dev
-          path: bundle-dev/
-          if-no-files-found: error
-          retention-days: 1
+        with: { name: bundle-dev, path: bundle-dev/, if-no-files-found: error, retention-days: 1 }
       - uses: actions/upload-artifact@v6
-        with:
-          name: bundle-stable
-          path: bundle-stable/
-          if-no-files-found: error
-          retention-days: 1
+        with: { name: bundle-stable, path: bundle-stable/, if-no-files-found: error, retention-days: 1 }
 
   # DF7078b/c: the Dev feed first, then the Stable artifact for promote. A failed publish leaves `check` as it was.
   publish:
@@ -965,7 +970,7 @@ jobs:
 
   # DF7078h: a skipped main-only job on a push whose lanes succeeded fails the run, naming the job. Nothing needs this job.
   main-guard:
-    needs: [lanes, cache, mac-package, cache-sweep, bundle, publish]
+    needs: [lanes, cache, mac-package, cache-sweep, bundle-build, bundle, publish]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     steps:
