@@ -698,7 +698,7 @@ fn set(names: &[&str]) -> std::collections::BTreeSet<String> {
     names.iter().map(|n| (*n).to_owned()).collect()
 }
 
-const BASE: [&str; 7] = [
+const BASE: [&str; 8] = [
     "id",
     "kind",
     "name",
@@ -706,6 +706,7 @@ const BASE: [&str; 7] = [
     "order",
     "visibility",
     "alert_level",
+    "later",
 ];
 
 const DOOR: [&str; 12] = [

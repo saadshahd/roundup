@@ -132,7 +132,7 @@ async function resolve(request) {
 
 async function destination(request) {
   const create = storageCapability('roundupCreateDestination');
-  const path = await create(request.sessionId, request.dir);
+  const path = await create(request.sessionId, request.dir, request.source);
 
   const current = revision(await stat(path, { bigint: true }));
 
@@ -141,6 +141,12 @@ async function destination(request) {
   if (request.prepare) await unlink(path);
 
   return { sdk, path, revision: current };
+}
+
+async function release(request) {
+  const releaseCopy = storageCapability('roundupReleaseCopy');
+
+  return { sdk, released: await releaseCopy(request.sessionId, request.dir) };
 }
 
 // The initialize handshake alone describes the folder's commands: no prompt is ever sent.
@@ -175,7 +181,7 @@ async function commands(request) {
   }
 }
 
-const ops = { commands, list, read, snapshot, destination, resolve };
+const ops = { commands, list, read, snapshot, destination, release, resolve };
 
 for await (const line of createInterface({ input: process.stdin })) {
   if (!line.trim()) continue;

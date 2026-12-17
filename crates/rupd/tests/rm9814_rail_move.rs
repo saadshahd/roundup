@@ -368,7 +368,7 @@ async fn rm9814e_a_failed_move_leaves_the_source_and_the_target_as_they_were() {
     broken_row["nodes"][1]["node"]["parent"] = json!("999999");
     let mut broken_conversation = bundle.clone();
     broken_conversation["nodes"][2]["conversation"] =
-        json!({"session":"not-a-session","records":"{}\n"});
+        json!({"session":"not-a-session","records":"{}\n","source":""});
     for broken in [broken_row, broken_conversation] {
         let failed = b.user.request("rail.moveFromProject", broken).await;
         assert!(failed.is_err());
@@ -690,4 +690,134 @@ async fn rm9814f_a_moved_door_keeps_its_status() {
         .await
         .unwrap();
     assert_eq!(named(&tree(&b).await, "team").unwrap()["status"], status_a);
+}
+
+fn saved_for(config: &Path, cwd: &Path) -> std::path::PathBuf {
+    let folder: String = std::fs::canonicalize(cwd)
+        .unwrap()
+        .to_string_lossy()
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
+        .collect();
+    config
+        .join("projects")
+        .join(folder)
+        .join(format!("{SESSION}.jsonl"))
+}
+
+async fn sharing_one_config() -> (Run, Run, Value, std::path::PathBuf) {
+    let a = Run::start_with(repository).await;
+    let config = a.dir.path().join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let shared = config.clone();
+    let b = Run::start_with(move |dir| {
+        repository(dir);
+        std::os::unix::fs::symlink(&shared, dir.join("config")).unwrap();
+    })
+    .await;
+    let door = team(&a, false).await;
+    let source = saved_for(&config, a.dir.path());
+    std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+    std::fs::rename(
+        config.join(format!("projects/-fixture/{SESSION}.jsonl")),
+        &source,
+    )
+    .unwrap();
+    (a, b, door, source)
+}
+
+#[tokio::test]
+async fn rm9814i_a_conversation_moves_between_projects_sharing_one_config_folder() {
+    let (a, b, door, source) = sharing_one_config().await;
+    let config = a.dir.path().join("config");
+
+    let old_first = named(&tree(&a).await, "first").unwrap()["id"].clone();
+    let moved = move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+    let target = saved_for(&config, b.dir.path());
+    assert!(target.is_file(), "B holds the conversation");
+    assert!(source.is_file(), "A keeps its copy until the move commits");
+    for name in ["first", "second"] {
+        let id = named(&tree(&a).await, name).unwrap()["id"].clone();
+        a.user
+            .request("agent.stop", json!({"id": id}))
+            .await
+            .unwrap();
+    }
+
+    a.user
+        .request(
+            "rail.remove",
+            json!({"id": door["id"], "operation": "moved"}),
+        )
+        .await
+        .unwrap();
+    assert!(!source.exists(), "A gave its copy up");
+    assert!(target.is_file(), "B's copy stays");
+    let first = moved["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|id| id["from"] == old_first)
+        .unwrap()["to"]
+        .clone();
+    let resumed = b
+        .user
+        .request("agent.resume", json!({"id": first}))
+        .await
+        .unwrap();
+    assert!(resumed["terminal_id"].is_string(), "{resumed}");
+}
+
+#[tokio::test]
+async fn rm9814i_a_rolled_back_move_leaves_the_source_conversation_as_it_was() {
+    let (a, b, door, source) = sharing_one_config().await;
+    let before = std::fs::read(&source).unwrap();
+    let mut bundle = a
+        .user
+        .request("rail.moveToProject", json!({"id": door["id"]}))
+        .await
+        .unwrap();
+    bundle["nodes"][2]["conversation"] =
+        json!({"session":"not-a-session","records":"{}\n","source":""});
+
+    let failed = b.user.request("rail.moveFromProject", bundle).await;
+
+    assert!(failed.is_err());
+    assert_eq!(std::fs::read(&source).unwrap(), before);
+    let config = a.dir.path().join("config");
+    assert!(!saved_for(&config, b.dir.path()).exists(), "B kept a copy");
+}
+
+#[tokio::test]
+async fn rm9814k_a_moved_running_agent_leaves_the_source_rail() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+
+    let removal = a
+        .user
+        .request(
+            "rail.remove",
+            json!({"id": door["id"], "operation": "moved"}),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(removal["kept"], json!([]), "{removal:#?}");
+    let left = tree(&a).await;
+    for name in ["team", "first", "second"] {
+        assert!(
+            named(&left, name).is_none(),
+            "{name} stayed in A: {left:#?}"
+        );
+    }
+    let in_b = tree(&b).await;
+    for name in ["team", "first", "second"] {
+        assert!(named(&in_b, name).is_some(), "{name} missing in B");
+    }
 }

@@ -51,6 +51,11 @@ impl Agents {
                 if written && let Some((session, records)) = self.saved_conversation(&node.id)? {
                     let records = String::from_utf8(records)
                         .map_err(|_| plain("A conversation could not be read."))?;
+                    let source = self
+                        .launcher
+                        .conversation_path(self.project_dir(), &session)?
+                        .to_string_lossy()
+                        .into_owned();
                     let yolo = self
                         .shared
                         .rail()
@@ -58,6 +63,7 @@ impl Agents {
                     moved.conversation = Some(MovedConversation {
                         session,
                         records,
+                        source,
                         yolo,
                     });
                 }
@@ -224,11 +230,22 @@ impl Agents {
             }
         }
         if let Some(conversation) = &item.conversation {
-            self.place_conversation(
-                &folder,
-                &conversation.session,
-                conversation.records.as_bytes(),
-            )?;
+            let placed = self
+                .launcher
+                .place_moved_conversation(
+                    &folder,
+                    &conversation.session,
+                    conversation.records.as_bytes(),
+                    std::path::Path::new(&conversation.source),
+                )
+                .map_err(|error| match error.code {
+                    rpc::code::CONFLICT => plain(format!(
+                        "{}'s conversation is already saved in another Project.",
+                        item.node.name
+                    )),
+                    _ => error,
+                })?;
+            made.transcripts.push(placed);
             let mut rail = self.shared.rail();
             let id = rail::agent_id(to)?;
             rail.save_conversation(id, &conversation.session, &folder.to_string_lossy())?;
@@ -286,6 +303,11 @@ impl Agents {
     async fn undo_moved_in(&self, made: Made) {
         let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
         let worktrees = made.worktrees;
+        for transcript in &made.transcripts {
+            if let Err(error) = std::fs::remove_file(transcript) {
+                log::warn!("agents: could not undo a moved conversation: {error}");
+            }
+        }
         let _ = tokio::task::spawn_blocking(move || {
             for worktree in worktrees {
                 let _ = git.drop_saved(&project, &worktree.agent_key());
@@ -307,8 +329,54 @@ impl Agents {
     }
 }
 
+impl Agents {
+    pub fn claude_sessions_below(
+        &self,
+        ids: &[String],
+    ) -> Result<Vec<(String, String, std::path::PathBuf)>, RpcError> {
+        let tree = self.shared.tree()?;
+        let mut nodes = Vec::new();
+        for id in ids {
+            nodes.extend(tree.iter().filter(|node| &node.id == id).cloned());
+            collect_below(&tree, id, &mut nodes);
+        }
+        let rail = self.shared.rail();
+        let mut sessions = Vec::new();
+        for node in nodes {
+            let claude =
+                models::adapter(node.engine().as_deref()).ok() == Some(models::Adapter::ClaudeCode);
+            if node.kind() == NodeKind::Agent
+                && claude
+                && let Some((session, cwd)) = rail.conversation(rail::agent_id(&node.id)?)?
+            {
+                sessions.push((node.id.clone(), session, std::path::PathBuf::from(cwd)));
+            }
+        }
+        Ok(sessions)
+    }
+
+    pub async fn release_shared_copies(&self, sessions: Vec<(String, String, std::path::PathBuf)>) {
+        let on_rail: Vec<String> = match self.shared.tree() {
+            Ok(tree) => tree.iter().map(|node| node.id.clone()).collect(),
+            Err(error) => {
+                log::warn!("agents: kept moved conversations' old copies: {error}");
+                return;
+            }
+        };
+        for (_, session, cwd) in sessions
+            .into_iter()
+            .filter(|(agent, _, _)| !on_rail.contains(agent))
+        {
+            if let Err(error) = self.launcher.release_copy(&cwd, &session).await {
+                log::warn!("agents: could not give up a moved conversation's old copy: {error}");
+            }
+        }
+    }
+}
+
 #[derive(Default)]
 struct Made {
     ids: Vec<MovedId>,
     worktrees: Vec<worktree::Worktree>,
+    transcripts: Vec<std::path::PathBuf>,
 }
