@@ -1,0 +1,74 @@
+use crate::call_it_a_day::Day;
+use crate::*;
+use serde_json::Value;
+
+impl Daemon {
+    pub(crate) fn watch_quota(&self, params: &Value) {
+        let (Some(id), Some(payload)) = (
+            params.get("id").and_then(Value::as_str),
+            params.get("payload"),
+        ) else {
+            return;
+        };
+        let Some(until) = agents::claude_code::quota_exhausted(payload, self.agents.now()) else {
+            return;
+        };
+        if !self.context.try_hand(id) {
+            return;
+        }
+        let Ok(day) = self.day() else {
+            self.context.release(id);
+            return;
+        };
+        let (id, watch) = (id.to_owned(), Arc::clone(&self.context));
+        tokio::spawn(async move {
+            if let Err(err) = day.reroute(&id, until).await {
+                log::warn!("rupd: quota hand-off of {id}: {}", err.message);
+            }
+            watch.release(&id);
+        });
+    }
+}
+
+impl Day {
+    async fn reroute(&self, id: &str, until: i64) -> Result<(), RpcError> {
+        let Some((engine, model)) = self.agents.note_quota_exhausted(id, until)? else {
+            return Ok(());
+        };
+        let pad = format!("note-{id}");
+        let read = self
+            .reader
+            .call::<contracts::pad::Pad>("pad", "pad.read", json!({"name": pad}), Actor::user())
+            .await;
+        let note = match read {
+            Ok(note) => note,
+            Err(err) if err.code == rpc::code::NOT_FOUND => {
+                let text = format!(
+                    "Stopped at: {engine} {model} reached its limit, and ran no more.\n\
+                     Next step: read the work order and what the worktree holds, then continue.\n\
+                     Open questions: none.\n\
+                     Decisions: none."
+                );
+                self.reader
+                    .call(
+                        "pad",
+                        "pad.create",
+                        json!({"name": pad, "text": text}),
+                        Actor::user(),
+                    )
+                    .await?
+            }
+            Err(err) => return Err(err),
+        };
+        self.call("agent.stop", json!({"id": id})).await?;
+        let ctx = Ctx {
+            actor: Actor::user(),
+            bus: self.bus.clone(),
+            touches: self.touches(),
+        };
+        self.agents
+            .start_reroute(&ctx, id, &pad, &note.text)
+            .await
+            .map(drop)
+    }
+}
