@@ -77,12 +77,18 @@
 
 .app-popover.choice-picker {
   box-sizing: border-box;
-  width: var(--anchor-width);
+  width: max-content;
+  min-width: var(--anchor-width);
+  max-width: min(calc(var(--space-5) * 14), 100vw);
   padding: var(--space-1);
 }
 
 .choice-picker .app-combobox-input {
   box-sizing: border-box;
+}
+
+.choice-picker .app-combobox-input:focus-visible {
+  outline-offset: calc(var(--stroke-width) * -1);
 }
 
 .app-combobox-item[data-collection-value] {
