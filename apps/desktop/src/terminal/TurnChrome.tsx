@@ -1,6 +1,8 @@
 import { For, Show, createMemo, createSignal, onCleanup } from "solid-js";
 import { debounce } from "@solid-primitives/scheduled";
 import { durationMs } from "../ui/reorderMotion";
+import { BusyButton } from "../ui/BusyButton";
+import { copy } from "./copy";
 import "./turnChrome.css";
 
 
@@ -45,14 +47,14 @@ const statusOf = (turn: { exitCode: number | null; running: boolean }): TurnStat
   turn.running ? "running" : turn.exitCode === 0 ? "ok" : "error";
 
 const statusWord = (turn: { exitCode: number | null; running: boolean }): string | null => {
-  if (turn.running) return "running";
+  if (turn.running) return copy.turnRunning;
 
-  return turn.exitCode === null ? null : `exit ${turn.exitCode}`;
+  return turn.exitCode === null ? null : copy.turnExit(turn.exitCode);
 };
 
 const pct = (ratio: number): string => `${(Math.min(Math.max(ratio, 0), 1) * 100).toFixed(4)}%`;
 
-const segmentName = (turn: MinimapTurn): string => `${turn.commandPreview} · ${turn.lineCount} lines`;
+const segmentName = (turn: MinimapTurn): string => copy.turnSegment(turn.commandPreview, turn.lineCount);
 
 export const TurnChrome = (props: TurnChromeProps) => {
   const [hovered, setHovered] = createSignal<number | null>(null, { ownedWrite: true });
@@ -78,35 +80,36 @@ export const TurnChrome = (props: TurnChromeProps) => {
     <div class="turn-chrome">
       <Show when={props.sticky()}>
         {(turn) => (
-          <div class="turn-chrome-header" role="group" aria-label="Turn command header" data-folded={turn().folded ? "true" : undefined}>
-            <span class="turn-chrome-command">{turn().command ?? "command"}</span>
+          <div class="turn-chrome-header" role="group" aria-label={copy.turnHeader} data-folded={turn().folded ? "true" : undefined}>
+            <span class="turn-chrome-command">{turn().command ?? copy.turnCommand}</span>
             <Show when={turn().cwd}>
               <span class="turn-chrome-cwd">{turn().cwd}</span>
             </Show>
             <Show when={statusWord(turn())}>
               <span class="turn-chrome-status" data-status={statusOf(turn())}>{statusWord(turn())}</span>
             </Show>
-            <button
-              type="button"
+            <BusyButton
+              kind="quiet"
               class="turn-chrome-button"
-              onClick={() => { void copyOutput(turn().turnIndex); }}
+              busyLabel={copy.turnCopying}
+              onClick={() => copyOutput(turn().turnIndex)}
             >
-              {copied() ? "Copied" : "Copy output"}
-            </button>
+              {copied() ? copy.turnCopied : copy.turnCopyOutput}
+            </BusyButton>
             <button
               type="button"
               class="turn-chrome-button"
               aria-pressed={turn().folded ? "true" : "false"}
               onClick={() => props.onToggleFold(turn().turnIndex)}
             >
-              {turn().folded ? "Expand" : "Fold"}
+              {turn().folded ? copy.turnExpand : copy.turnFold}
             </button>
           </div>
         )}
       </Show>
       <Show when={props.minimap()}>
         {(map) => (
-          <nav class="turn-chrome-minimap" aria-label="Turn minimap">
+          <nav class="turn-chrome-minimap" aria-label={copy.turnMinimap}>
             <div
               class="turn-chrome-minimap-thumb"
               aria-hidden="true"
