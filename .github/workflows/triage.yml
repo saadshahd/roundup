@@ -1,9 +1,6 @@
 name: triage
-run-name: Triage #${{ github.event.issue.number || inputs.issue }}
+run-name: 'Triage #${{ github.event.issue.number || inputs.issue }}'
 
-# L34: Sonnet CI judge for newly opened/reopened bot-filed Issues (`claude[bot]` or `github-actions[bot]`).
-# `triage-run` runs read-only; only `post` holds `issues: write` and `actions: write`.
-# L118 frozen loop Issues and approvals past 10/hour fast-path to `user` without calling a model.
 on:
   issues:
     types: [opened, reopened]
@@ -21,7 +18,6 @@ concurrency:
 permissions:
   contents: read
 
-# L98: bash -eo pipefail, so a failure left of a pipe fails the step.
 defaults:
   run:
     shell: bash
@@ -56,7 +52,6 @@ jobs:
           if [ -s "$RUNNER_TEMP/task.md" ]; then
             GITHUB_OUTPUT="$RUNNER_TEMP/prompt.txt" python3 loop/builder.py prompt triage <"$RUNNER_TEMP/task.md"
           fi
-      # Prompt and fast-path answers travel as artifacts so GitHub secret-masking never drops JSON outputs.
       - uses: actions/upload-artifact@v6
         if: steps.task.outputs.mode == 'run'
         with:
