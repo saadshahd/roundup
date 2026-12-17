@@ -511,18 +511,10 @@ async fn i18_mcp_terminal_read_reports_truncated_before() {
     let run = m13_run(&as_a, &rail.a, "seq 1 400000; sleep 30").await;
     let mut shim = Shim::start(&project, &rail.a).await;
     m13_until_read(&mut shim, &run, "1\n").await;
-    let mut read = shim
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let read = shim
         .call("terminal_read", json!({ "id": run, "after": 0 }))
         .await;
-    for _ in 0..200 {
-        if read.get("truncated_before").is_some() {
-            break;
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        read = shim
-            .call("terminal_read", json!({ "id": run, "after": 0 }))
-            .await;
-    }
     let kept = read["truncated_before"].as_u64().expect("evicted bytes");
     assert_eq!(read["from"].as_u64(), Some(kept));
 }
