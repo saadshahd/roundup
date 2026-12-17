@@ -526,6 +526,7 @@ fn compare_pair(
     from: &impl View,
 ) -> Option<Push> {
     let starting = !child.is_end()
+        && child.terminal_id.is_none()
         && child
             .status
             .is_some_and(|status| status.kind == Kind::Working && status.label == STARTING);
