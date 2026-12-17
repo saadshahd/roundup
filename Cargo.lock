@@ -2227,6 +2227,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpu-terminal-engine"
+version = "0.0.0"
+dependencies = [
+ "ghostty-vt",
+ "gpu-renderer",
+ "gpu-terminal-host",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "gpu-terminal-host"
 version = "0.0.0"
 dependencies = [
