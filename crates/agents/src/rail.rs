@@ -378,6 +378,12 @@ impl Rail {
     }
 
     /// U7951a: every first delivery still `prepared`, as Rail id, Attempt and start time.
+    pub fn diag_rows(&self) -> String {
+        let mut q = self.db.prepare("SELECT d.id,r.agent,d.attempt,d.state,d.first,d.started FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision").unwrap();
+        let rows: Vec<String> = q.query_map([], |r| Ok(format!("{:?}", (r.get::<_,i64>(0)?, r.get::<_,String>(1)?, r.get::<_,String>(2)?, r.get::<_,String>(3)?, r.get::<_,i64>(4)?, r.get::<_,Option<i64>>(5)?)))).unwrap().map(|x| x.unwrap()).collect();
+        rows.join(";")
+    }
+
     pub(super) fn prepared_first_instructions(
         &self,
     ) -> Result<Vec<(String, String, i64)>, StoreError> {

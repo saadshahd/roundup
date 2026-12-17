@@ -663,6 +663,8 @@ impl Agents {
 
     /// TS16: the Agents whose first prompt has no receipt yet, so an `idle` they show is the
     /// start-up prompt, not the end of a turn.
+    pub fn diag_rows(&self) -> String { self.shared.rail().diag_rows() }
+
     pub fn owing_first_turn(&self) -> Result<std::collections::HashSet<String>, RpcError> {
         Ok(self
             .shared

@@ -240,7 +240,7 @@ impl Waker {
             let finished =
                 kind_of(nodes, &id).is_none() || finished_of(nodes, &id, &owing, &pending_to);
             if finished && !wake.finished.contains(&id) {
-                { use std::io::Write; let _ = writeln!(std::fs::OpenOptions::new().create(true).append(true).open("/tmp/wakediag.txt").unwrap(), "NODE {:?} owing={:?}", kind_of(nodes,&id), owing); }
+                { use std::io::Write; let _ = writeln!(std::fs::OpenOptions::new().create(true).append(true).open("/tmp/wakediag.txt").unwrap(), "NODE {:?} owing={:?} rows={} ids={:?} t={:?}", kind_of(nodes,&id), owing, self.agents.diag_rows(), wake.ids, std::time::SystemTime::now()); }
                 wake.finished.push(id);
             }
         }
