@@ -50,7 +50,7 @@ import { createRailTree, sameList, sections } from "./railTree";
 import { RailFooter } from "./RailFooter";
 import { StartMachine } from "./StartMachine";
 import { createLaunch, railCommand } from "./railCommands";
-import { moveTargets } from "./moveTargets";
+import { moveTargets, projectTabDrop } from "./moveTargets";
 import { markDoneOf } from "./attention";
 import { hasConversation, isDoor } from "../state/doorNode";
 import { createDraftField } from "../state/draftField";
@@ -153,6 +153,7 @@ const guardCtrlClick = (element: HTMLElement, settleItems: () => void) => {
 export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: { collapsed: boolean; onToggle: () => void } } = {}) => {
   const connected = useConnectedProject();
   const { app, project, rail, daemonExit } = connected;
+  const otherProjects = moveTargets(connected.routing, { app, path: project.path, name: project.name, rail });
 
   const todoCount = createAgentPads();
   const [unfolded, setUnfolded] = createSignal<ReadonlySet<string | null>>(new Set());
@@ -202,7 +203,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         { when: actions.kind === "workstream" && rail.exitOf(node) !== null && !connected.queue.entryOf(node.id), id: "start", label: rail.doorRetryable(node.id) ? copy.retryDoor : copy.startDoor, enabled: !rail.launching(node.id), run: () => { failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(node.id); } },
       ]);
     },
-    feedback: id => copied.get(id), projects: moveTargets(connected.routing, { app, path: project.path, name: project.name, rail }),
+    feedback: id => copied.get(id), projects: otherProjects,
     known: () => knownTodos.isLoaded() && !knownTodos.failure() && knownPads.loaded() && !knownPads.failure() ? { todos: knownTodos.all(), pads: knownPads.pads() } : null,
   });
 
@@ -685,8 +686,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         <Show when={connected.machines.names().length > 0}><StartMachine machines={connected.machines} /></Show>
       </Show>
       <Sortable.Root
-        class="rail-sortable"
-        ids={nodeIds()}
+        class="rail-sortable" ids={nodeIds()} external={projectTabDrop(otherProjects, id => rail.nodes.find(node => node.id === id))}
         tree={{
           rows: treeRows(),
           indent: railStep(),

@@ -1,9 +1,12 @@
 import { cleanup, screen, waitFor } from "@solidjs/testing-library";
-import { afterEach, expect, it } from "vitest";
+import { createRoot } from "solid-js";
+import { afterEach, expect, it, vi } from "vitest";
+import { provideFocusTarget } from "../keys/focus";
 import { RpcError } from "../app/seam";
 import { agent, workstream } from "../testing/nodes";
 import { chooseAction, mountRail, rowOf } from "./railFixture";
 import { copy } from "./copy";
+import { moveTargets, projectTabDrop } from "./moveTargets";
 
 afterEach(cleanup);
 
@@ -20,8 +23,37 @@ const mountWithTarget = async () => {
 
   mounted.app.handlers["rail.moveToProject"] = () => bundle;
 
-  return mounted;
+  return { ...mounted, routing };
 };
+
+const projectTab = (path: string, left: number) => createRoot(() => {
+  const tab = document.body.appendChild(document.createElement("div"));
+
+  vi.spyOn(tab, "getBoundingClientRect").mockReturnValue(new DOMRect(left, 0, 100, 30));
+  provideFocusTarget(`project.tab.${path}`, tab);
+});
+
+it("rm9814a_a_row_dropped_on_another_projects_tab_moves_there", async () => {
+  const mounted = await mountWithTarget();
+
+  mounted.app.of("/b").handlers["rail.moveFromProject"] = () => moved;
+  mounted.app.handlers["rail.remove"] = () => ({ removed: [], kept: [], deletion: null });
+  await mounted.rail.settled();
+  projectTab("/p", 0);
+  projectTab("/b", 100);
+
+  const drop = projectTabDrop(moveTargets(mounted.routing, { app: mounted.app, path: "/p", name: "p", rail: mounted.rail }), id => mounted.rail.nodes.find(node => node.id === id));
+
+  expect(drop.target("w", 50, 10)).toBeNull();
+  const target = drop.target("w", 150, 10);
+
+  expect(target?.project.path).toBe("/b");
+
+  if (target) drop.onDropOutside("w", target);
+
+  await waitFor(() => expect(mounted.app.of("/b").calls.map(call => call.method)).toContain("rail.moveFromProject"));
+  expect(mounted.app.calls.filter(call => call.method === "rail.moveToProject").map(call => call.params)).toEqual([{ id: "w" }]);
+});
 
 it("rm9814a_the_rail_shows_the_move_in_the_target_project", async () => {
   const gone = new Set<string>();
@@ -100,7 +132,7 @@ it("rm9814h_a_failed_rollback_says_the_item_is_in_both_projects", async () => {
   await waitFor(() => expect(screen.getByText(/both Projects, p and b/)).toBeTruthy());
 });
 
-it("rm9814i_each_move_removes_its_source_under_its_own_key", async () => {
+it("rm9814k_each_move_removes_its_source_under_its_own_key", async () => {
   const mounted = await mountWithTarget();
 
   mounted.app.handlers["rail.remove"] = () => ({ removed: [], kept: [], deletion: null });
@@ -113,4 +145,19 @@ it("rm9814i_each_move_removes_its_source_under_its_own_key", async () => {
   await waitFor(() => expect(mounted.app.calls.filter(call => call.method === "rail.remove")).toHaveLength(2));
   const keys = mounted.app.calls.filter(call => call.method === "rail.remove").map(call => JSON.stringify(call.params));
   expect(new Set(keys).size).toBe(2);
+});
+
+it("rm9814j_the_app_reads_a_storage_refusal_as_not_moved", async () => {
+  const mounted = await mountWithTarget();
+
+  mounted.app.of("/b").handlers["rail.moveFromProject"] = () => {
+    throw new RpcError(-32003, "kid's conversation is saved twice");
+  };
+
+  await mounted.rail.settled();
+  await chooseAction(mounted.app, "team", "b");
+
+  await screen.findByText(new RegExp(`${copy.moveFailed("team")}.*kid's conversation is saved twice`));
+  expect(screen.queryByText(/Delivery is unconfirmed/)).toBeNull();
+  expect(rowOf("team")).toBeTruthy();
 });

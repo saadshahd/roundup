@@ -368,7 +368,7 @@ async fn rm9814e_a_failed_move_leaves_the_source_and_the_target_as_they_were() {
     broken_row["nodes"][1]["node"]["parent"] = json!("999999");
     let mut broken_conversation = bundle.clone();
     broken_conversation["nodes"][2]["conversation"] =
-        json!({"session":"not-a-session","records":"{}\n"});
+        json!({"session":"not-a-session","records":"{}\n","source":""});
     for broken in [broken_row, broken_conversation] {
         let failed = b.user.request("rail.moveFromProject", broken).await;
         assert!(failed.is_err());
@@ -727,11 +727,12 @@ async fn sharing_one_config() -> (Run, Run, Value, std::path::PathBuf) {
 }
 
 #[tokio::test]
-async fn rm9814i_a_move_between_projects_sharing_a_claude_config_carries_the_conversation() {
+async fn rm9814i_a_conversation_moves_between_projects_sharing_one_config_folder() {
     let (a, b, door, source) = sharing_one_config().await;
     let config = a.dir.path().join("config");
 
-    move_across(&a, &b, door["id"].as_str().unwrap())
+    let old_first = named(&tree(&a).await, "first").unwrap()["id"].clone();
+    let moved = move_across(&a, &b, door["id"].as_str().unwrap())
         .await
         .unwrap();
     let target = saved_for(&config, b.dir.path());
@@ -754,35 +755,37 @@ async fn rm9814i_a_move_between_projects_sharing_a_claude_config_carries_the_con
         .unwrap();
     assert!(!source.exists(), "A gave its copy up");
     assert!(target.is_file(), "B's copy stays");
+    let first = moved["ids"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|id| id["from"] == old_first)
+        .unwrap()["to"]
+        .clone();
+    let resumed = b
+        .user
+        .request("agent.resume", json!({"id": first}))
+        .await
+        .unwrap();
+    assert!(resumed["terminal_id"].is_string(), "{resumed}");
 }
 
 #[tokio::test]
-async fn rm9814i_a_conversation_saved_elsewhere_refuses_the_move_and_says_why() {
+async fn rm9814i_a_rolled_back_move_leaves_the_source_conversation_as_it_was() {
     let (a, b, door, source) = sharing_one_config().await;
+    let before = std::fs::read(&source).unwrap();
     let mut bundle = a
         .user
         .request("rail.moveToProject", json!({"id": door["id"]}))
         .await
         .unwrap();
-    for node in bundle["nodes"].as_array_mut().unwrap().iter_mut().skip(2) {
-        node["conversation"] = Value::Null;
-    }
-    let stray = a
-        .dir
-        .path()
-        .join(format!("config/projects/-elsewhere/{SESSION}.jsonl"));
-    std::fs::create_dir_all(stray.parent().unwrap()).unwrap();
-    std::fs::copy(&source, &stray).unwrap();
+    bundle["nodes"][2]["conversation"] =
+        json!({"session":"not-a-session","records":"{}\n","source":""});
 
-    let error = b
-        .user
-        .request("rail.moveFromProject", bundle)
-        .await
-        .unwrap_err();
+    let failed = b.user.request("rail.moveFromProject", bundle).await;
 
-    assert_eq!(error.code, rpc::code::INVALID_PARAMS, "{error:?}");
-    assert!(
-        error.message.contains("already saved in another Project"),
-        "{error:?}"
-    );
+    assert!(failed.is_err());
+    assert_eq!(std::fs::read(&source).unwrap(), before);
+    let config = a.dir.path().join("config");
+    assert!(!saved_for(&config, b.dir.path()).exists(), "B kept a copy");
 }

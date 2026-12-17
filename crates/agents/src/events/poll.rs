@@ -5,7 +5,8 @@ impl Shared {
         let terminal = match self.runs().slot(id) {
             Some(Slot::Running(run))
                 if !run.ended()
-                    && run.view().status_source == crate::StatusSource::HooksUntilPrompt =>
+                    && (run.view().status_source == crate::StatusSource::HooksUntilPrompt
+                        || run.view().reads_screen) =>
             {
                 run.terminal_id().to_owned()
             }
