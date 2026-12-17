@@ -62,6 +62,7 @@ mod sac;
 mod scw_shared_checkout;
 mod sf8878;
 mod signal;
+mod snooze;
 mod spawn;
 mod srr10252;
 mod start_attribution;

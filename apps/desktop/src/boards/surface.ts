@@ -5,10 +5,13 @@ import { actorColours, itemToElement, versionOf } from "./excalidraw";
 import type { BoardElement, ShownElement } from "./excalidraw";
 
 type ExcalidrawHandle = {
-  updateScene(scene: { elements?: readonly BoardElement[] }): void;
+  updateScene(scene: { elements?: readonly BoardElement[]; collaborators?: Map<string, Highlight> }): void;
 };
 
+type Highlight = { username: string; selectedElementIds: Record<string, boolean>; color: { background: string; stroke: string } };
+
 export type CanvasGesture = {
+  selectedElementIds?: Record<string, boolean>;
   newElement?: unknown;
   multiElement?: unknown;
   editingTextElement?: unknown;
@@ -41,6 +44,7 @@ type MountedRoot = {
 type BoardCanvasApi = {
   mount(host: HTMLElement): MountedRoot;
   restoreElements(elements: readonly ShownElement[]): BoardElement[];
+  exportSvg(elements: readonly BoardElement[]): Promise<string>;
 };
 
 const bundledCanvas = async (): Promise<BoardCanvasApi> => {
@@ -78,6 +82,12 @@ const bundledCanvas = async (): Promise<BoardCanvasApi> => {
     },
     // SAFETY: Excalidraw's restore takes any stored element JSON and returns full elements, each with an id and a version.
     restoreElements: elements => module.restoreElements(elements as never, null) as never,
+    exportSvg: async elements => {
+      // SAFETY: BoardElement is the element JSON Excalidraw itself produced.
+      const svg = await module.exportToSvg({ elements: elements as never, appState: { exportBackground: false }, files: null });
+
+      return svg.outerHTML;
+    },
   };
 };
 
@@ -92,7 +102,11 @@ export const resetBoardCanvas = () => {
 };
 
 export type SurfaceMount = {
-  sync(): void;
+  sync(fade?: boolean): void;
+  selected(): BoardElement[];
+  inView(): BoardElement[];
+  exportSvg(elements: readonly BoardElement[]): Promise<string>;
+  highlight(marks: readonly { actor: string; name: string; colour: string; ids: readonly string[] }[]): void;
   dispose(): void;
 };
 
@@ -103,9 +117,12 @@ export type SurfaceOptions = {
   items(): readonly BoardItem[];
   onElements(changed: readonly BoardElement[]): void;
   onGesture(active: boolean): void;
+  onSelect(ids: readonly string[]): void;
   onError(): void;
   library: BoardLibrary;
 };
+
+const FADE_MS = 300;
 
 const UI_OPTIONS = {
   canvasActions: {
@@ -138,8 +155,10 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
   let pointerDown = false;
   let gesture = false;
   let stale = false;
+  let fading = false;
   let current: readonly BoardElement[] = [];
   let synced = new Map<string, string>();
+  let selection: readonly string[] = [];
 
   const busy = () => pointerDown || gesture;
 
@@ -157,16 +176,52 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
     stale = false;
   };
 
-  const pushScene = () => {
-    if (!apiHandle || !canvasApi || busy() || unsent().length > 0) {
+  const fadeScene = (handle: ExcalidrawHandle, gone: readonly BoardElement[], next: readonly BoardElement[], added: ReadonlySet<string>) => {
+    const started = performance.now();
+
+    const dim = (element: BoardElement, by: number): BoardElement => ({ ...element, opacity: (Number(element.opacity) || 100) * by, version: element.version + 1, versionNonce: (element.versionNonce ?? 0) + 1 });
+
+    const frame = (now: number) => {
+      if (disposed) return;
+
+      const progress = Math.min(1, (now - started) / FADE_MS);
+
+      if (progress >= 1) {
+        fading = false;
+        handle.updateScene({ elements: next });
+
+        return;
+      }
+
+      handle.updateScene({ elements: [...next.map(element => added.has(element.id) ? dim(element, progress) : element), ...gone.map(element => dim(element, 1 - progress))] });
+      requestAnimationFrame(frame);
+    };
+
+    fading = true;
+    requestAnimationFrame(frame);
+  };
+
+  const pushScene = (fade = false) => {
+    if (!apiHandle || !canvasApi || busy() || fading || unsent().length > 0) {
       stale = true;
 
       return;
     }
 
     const next = toElements(canvasApi);
+    const keep = new Set(next.map(element => element.id));
+    const had = new Set(current.map(element => element.id));
+    const gone = current.filter(element => !element.isDeleted && !keep.has(element.id));
+    const added = new Set(next.filter(element => !had.has(element.id)).map(element => element.id));
 
     show(next);
+
+    if (fade && (gone.length > 0 || added.size > 0) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      fadeScene(apiHandle, gone, next, added);
+
+      return;
+    }
+
     apiHandle.updateScene({ elements: next });
   };
 
@@ -203,10 +258,18 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
         if (!busy()) flush();
       },
       onChange: (elements, appState) => {
-        current = elements;
+        if (!fading) current = elements;
+
         gesture = drawing(appState);
 
-        if (!busy()) flush();
+        const ids = Object.entries(appState?.selectedElementIds ?? {}).filter(([, on]) => on).map(([id]) => id);
+
+        if (ids.join() !== selection.join()) {
+          selection = ids;
+          options.onSelect(ids);
+        }
+
+        if (!busy() && !fading) flush();
       },
     });
   };
@@ -231,7 +294,19 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
     });
 
   return {
-    sync: pushScene,
+    sync: fade => pushScene(fade),
+    selected: () => current.filter(element => !element.isDeleted && selection.includes(element.id)),
+    inView: () => current.filter(element => !element.isDeleted),
+    exportSvg: elements => canvasApi ? canvasApi.exportSvg(elements) : Promise.resolve(""),
+    highlight: marks => {
+      apiHandle?.updateScene({
+        collaborators: new Map(marks.map(mark => [mark.actor, {
+          username: mark.name,
+          selectedElementIds: Object.fromEntries(mark.ids.map(id => [id, true])),
+          color: { background: mark.colour, stroke: mark.colour },
+        }])),
+      });
+    },
     dispose: () => {
       disposed = true;
       stopAppearance?.();
