@@ -2,6 +2,25 @@
 use super::*;
 
 impl Rail {
+    pub fn save_conversation_yolo(&mut self, id: AgentId, yolo: bool) -> Result<(), StoreError> {
+        self.db.execute(
+            "UPDATE nodes SET conversation_yolo = ? WHERE id = ?",
+            params![yolo, id.get()],
+        )?;
+        Ok(())
+    }
+
+    pub fn conversation_yolo(&self, id: AgentId) -> Result<bool, StoreError> {
+        self.db
+            .query_row(
+                "SELECT conversation_yolo FROM nodes WHERE id = ?",
+                [id.get()],
+                |row| row.get(0),
+            )
+            .optional()?
+            .ok_or_else(|| StoreError::not_found(GONE_AGENT))
+    }
+
     /// The Project's `worktrees` setting; `{on: false, check: null}` for a Project that never
     /// had it set (G1).
     pub fn get_worktrees(&self) -> Result<Worktrees, StoreError> {

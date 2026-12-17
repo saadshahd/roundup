@@ -62,6 +62,7 @@ Key source overrides the preset to instant, except a key-started panel size chan
 | Right-edge grip, lifted row and landing slot / drag hold | Direct manipulation / none | No floating label; rows make room in proportion to the pointer, and returns, cancels and refusals move from the drawn place on `--duration-reorder` / `--easing-out`; keyboard/reduced motion instant | Escape/outside cancels and returns focus to the initiating grip; the drop shows at release; on commit M5; no outline | U3010c M6; #3540 |
 | Glyph / Kind change | State indication / crossfade | 150 ms; opacity | Latest Kind wins; old glyph inert | U3010c M9; U446 amended |
 | Working Glyph / at rest | State indication / turning arc | Existing 960 ms linear cycle; transform | Stop on Kind change, disposal or reduced motion | U446; U3010c/d M9/M10 |
+| Rail row Glyph / a snoozed ask returns | State indication / one pulse | `--duration-return` 400 ms; transform scale 1→1.25→1 | Cancelled by disposal; none under reduced motion; no sound, alert or Toast (P3) | NSZ2a |
 | Other five Kinds, Rail leaf fold, hover, restored state / all | Immediate state / none | 0 | No arrival pulse, shake or timed hover | U446/U405/U112; U3010a |
 | Copy control / acknowledged clipboard write | Feedback / own label | 1.5 s label lifetime, instant label replacement | Per-control deadline restarts; reject shows cause; cleanup cancels stale timers | U3010c M8 |
 

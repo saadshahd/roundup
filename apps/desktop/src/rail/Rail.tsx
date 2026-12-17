@@ -3,6 +3,8 @@ import { FoldContent } from "../ui/FoldRow";
 import { usePadList } from "../pads/padList";
 import { createAgentPads } from "./pads/AgentPads";
 import { createMove, MovePicker } from "./MovePicker";
+import { createSnooze, SnoozePicker } from "./SnoozePicker";
+import { snoozeItem } from "./snooze";
 import { EmptyRail } from "./EmptyRail";
 import { failureOf } from "../app/failureOf";
 import { captureFocus, provideFocusTarget, returnFocus } from "../keys/focus";
@@ -48,7 +50,7 @@ import { createRailTree, sameList, sections } from "./railTree";
 import { RailFooter } from "./RailFooter";
 import { StartMachine } from "./StartMachine";
 import { createLaunch, railCommand } from "./railCommands";
-import { moveTargets } from "./moveTargets";
+import { moveTargets, projectTabDrop } from "./moveTargets";
 import { markDoneOf } from "./attention";
 import { hasConversation, isDoor } from "../state/doorNode";
 import { createDraftField } from "../state/draftField";
@@ -151,6 +153,7 @@ const guardCtrlClick = (element: HTMLElement, settleItems: () => void) => {
 export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: { collapsed: boolean; onToggle: () => void } } = {}) => {
   const connected = useConnectedProject();
   const { app, project, rail, daemonExit } = connected;
+  const otherProjects = moveTargets(connected.routing, { app, path: project.path, name: project.name, rail });
 
   const todoCount = createAgentPads();
   const [unfolded, setUnfolded] = createSignal<ReadonlySet<string | null>>(new Set());
@@ -173,7 +176,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
-  const moveAgent = createMove(connected, id => rowElement(id));
+  const moveAgent = createMove(connected, id => rowElement(id)); const snoozer = createSnooze(connected, (message, id) => failure.show(message, id, "rail", null, false, null), id => rowElement(id));
   const knownTodos = useTodoList(), knownPads = usePadList();
 
   const menu = createRailMenu({
@@ -185,7 +188,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       return offered([
         { when: node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node), id: "dismiss", label: copy.dismissError, run: () => { rail.dismiss(node); } },
         { when: markDoneOf(rail, node).offered(), id: "mark-done", label: copy.markDone, run: markDoneOf(rail, node).run },
-        { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) },
+        { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) }, snoozeItem(snoozer, node),
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
@@ -200,7 +203,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         { when: actions.kind === "workstream" && rail.exitOf(node) !== null && !connected.queue.entryOf(node.id), id: "start", label: rail.doorRetryable(node.id) ? copy.retryDoor : copy.startDoor, enabled: !rail.launching(node.id), run: () => { failure.clear(); rail.clearWorkstreamFailure(); void rail.startDoor(node.id); } },
       ]);
     },
-    feedback: id => copied.get(id), projects: moveTargets(connected.routing, { app, path: project.path, name: project.name, rail }),
+    feedback: id => copied.get(id), projects: otherProjects,
     known: () => knownTodos.isLoaded() && !knownTodos.failure() && knownPads.loaded() && !knownPads.failure() ? { todos: knownTodos.all(), pads: knownPads.pads() } : null,
   });
 
@@ -665,7 +668,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   return (
     <>
-    <MovePicker replacement={rowElement} target={moveAgent.target()} destinations={moveAgent.destinations()} close={moveAgent.close} choose={(id, parent) => { void moveAgent.move({ id, parent, index: siblingsOf(topology(), parent).length }); }} />
+    <MovePicker replacement={rowElement} target={moveAgent.target()} destinations={moveAgent.destinations()} close={moveAgent.close} choose={(id, parent) => { void moveAgent.move({ id, parent, index: siblingsOf(topology(), parent).length }); }} /><SnoozePicker target={snoozer.target()} close={snoozer.close} choose={(id, until) => { void snoozer.snooze(id, until); }} />
     <Show when={isEmpty()}><EmptyRail onNew={() => captureActions(document.activeElement).find(action => action.value === "action:chord:⌘N")?.run()} onWorkstream={() => captureActions(document.activeElement).find(action => action.value === "action:chord:⇧⌘N")?.run()} available={canSpawn()} /></Show>
     <div class="rail-scroll" ref={holdScroll}>
     <div class="rail-tree" data-history-region="rail" tabindex="-1" ref={setContainer}>
@@ -683,8 +686,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
         <Show when={connected.machines.names().length > 0}><StartMachine machines={connected.machines} /></Show>
       </Show>
       <Sortable.Root
-        class="rail-sortable"
-        ids={nodeIds()}
+        class="rail-sortable" ids={nodeIds()} external={projectTabDrop(otherProjects, id => rail.nodes.find(node => node.id === id))}
         tree={{
           rows: treeRows(),
           indent: railStep(),
