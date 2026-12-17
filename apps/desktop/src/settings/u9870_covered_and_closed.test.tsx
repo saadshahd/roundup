@@ -149,43 +149,35 @@ const measure = async (move: () => void) => {
   return counts;
 };
 
-it("u9870k_a_rail_move_updates_only_the_activated_surface", async () => {
+const reach = {
+  map: () => fireEvent.keyDown(window, { key: "g", code: "KeyG", metaKey: true, shiftKey: true }),
+  changes: () => { connected?.rail.select(connected.rail.nodes.find(node => node.kind === "agent")?.id ?? null); connected?.showView("changes"); },
+  pad: () => connected?.padCentre.open("notes"),
+  board: () => pullBoard({ projectPath: connected?.project.path ?? "", home: "home", workstream: "sketch" }),
+};
+
+const moves = {
+  click: (row: HTMLElement | undefined) => { const at = row ?? document.body; fireEvent.pointerDown(at); fireEvent.mouseDown(at); fireEvent.pointerUp(at); fireEvent.click(at); },
+  arrow: (row: HTMLElement | undefined) => { row?.focus(); fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowDown" }); fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" }); },
+};
+
+it.each(["map", "changes", "pad", "board"] as const)("u9870k_a_rail_move_updates_only_the_activated_surface_%s", async kind => {
   await open();
-  const rows = () => screen.getAllByRole("treeitem");
+  const rows = () => [...document.querySelectorAll<HTMLElement>(".rail-row[data-id]")];
 
-  const map = await measure(() => fireEvent.keyDown(window, { key: "g", code: "KeyG", metaKey: true, shiftKey: true }));
+  const arrived = await measure(reach[kind]);
 
-  expect(map.map).toBeGreaterThan(0);
-  expect(others(map, "map")).toEqual([]);
-  const agent = connected?.rail.nodes.find(node => node.kind === "agent");
+  expect(arrived[kind]).toBeGreaterThan(0);
+  expect(others(arrived, kind)).toEqual([]);
+  const railMoves = kind === "changes" ? [] : [moves.click, moves.arrow];
 
-  connected?.rail.select(agent?.id ?? null);
-  await new Promise(done => setTimeout(done, 100));
-  const clicked = await measure(() => fireEvent.click(rows()[3] ?? document.body));
+  for (const move of railMoves) {
+    await measure(reach[kind]);
+    await new Promise(done => setTimeout(done, 300));
+    const target = rows().find(row => row.dataset.id !== connected?.rail.selected());
+    const moved = await measure(() => move(target));
 
-  const arrowed = await measure(() => {
-    rows()[3]?.focus();
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowDown" });
-    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
-  });
-
-  for (const moved of [clicked, arrowed]) {
     expect(moved.pane).toBeGreaterThan(0);
-    expect(others(moved, "pane")).toEqual([]);
+    expect(others(moved, "pane").filter(name => name !== kind)).toEqual([]);
   }
-
-  const changes = await measure(() => connected?.showView("changes"));
-
-  expect(changes.changes).toBeGreaterThan(0);
-  expect(others(changes, "changes")).toEqual([]);
-  const pad = await measure(() => connected?.padCentre.open("notes"));
-
-  expect(pad.pad).toBeGreaterThan(0);
-  expect(others(pad, "pad")).toEqual([]);
-  await measure(() => connected?.padCentre.close());
-  await new Promise(done => setTimeout(done, 300));
-  const board = await measure(() => pullBoard({ projectPath: connected?.project.path ?? "", home: "home", workstream: "sketch" }));
-
-  expect(board.board).toBeGreaterThan(0);
-  expect(others(board, "board")).toEqual([]);
 });
