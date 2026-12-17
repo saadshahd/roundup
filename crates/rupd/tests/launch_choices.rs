@@ -445,6 +445,47 @@ async fn ar1_a_door_role_saved_on_auto_routes_a_start_naming_no_engine() {
     assert!(!node["route_reason"].as_str().unwrap().is_empty(), "{node}");
 }
 
+#[tokio::test]
+async fn ar1_a_project_role_saved_on_auto_routes_a_spawn_naming_no_engine() {
+    let run = Run::start().await;
+    stub_opencode(&run).await;
+    run.user
+        .request(
+            "project.setModels",
+            json!({"roles":[{"role":"job","engine":"auto","model":null,"effort":null}]}),
+        )
+        .await
+        .unwrap();
+    let door = run
+        .user
+        .request("rail.createWorkstream", json!({"name":"work"}))
+        .await
+        .unwrap();
+    run.user
+        .request("rail.startDoor", json!({"id":door["id"]}))
+        .await
+        .unwrap();
+    run.node(&door["id"]).await;
+    let agent = Client::connect(&run._daemon.socket).await.unwrap();
+    agent
+        .request(
+            "daemon.identify",
+            json!({"actor":{"kind":"agent","id":door["id"]}}),
+        )
+        .await
+        .unwrap();
+    let order = json!({"kind":"work","title":"Read repository","ask":"Read repository","done":"Report findings","limits":["Read only"]});
+    let spawned = agent
+        .request(
+            "agent.spawn",
+            json!({"cwd":run.dir.path(), "role":"job", "order":order}),
+        )
+        .await
+        .unwrap();
+    let node = node_of(&run, &spawned["id"]).await;
+    assert!(!node["route_reason"].as_str().unwrap().is_empty(), "{node}");
+}
+
 struct Auto {
     run: Run,
     door: Client,
