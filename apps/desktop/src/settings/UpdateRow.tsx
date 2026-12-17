@@ -73,6 +73,7 @@ export const UpdateRow = (props: { program: Program; updates: Updates }) => {
           kind="quiet"
           busyLabel={copy.updating}
           busy={props.updates.running(props.program)}
+          disabled={props.updates.picked() !== null}
           onClick={() => props.updates.update(props.program)}
         >
           {own().button}
