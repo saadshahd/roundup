@@ -30,6 +30,8 @@ impl Run {
                         .join("../rup/tests/e2e/fake_claude.py"),
                 )
                 .env("ROUNDUP_OPENCODE_BIN", dir.path().join("opencode"))
+                .env("ROUNDUP_CODEX_BIN", dir.path().join("codex"))
+                .env("ROUNDUP_AGY_BIN", dir.path().join("agy"))
                 .env("ROUNDUP_SIDECAR_DIR", dir.path().join("unused-sidecar"))
                 .env("CLAUDE_CONFIG_DIR", dir.path().join("config"))
                 .env("FAKE_CLAUDE_LAUNCH_LOG", dir.path().join("launches"));
@@ -399,6 +401,160 @@ async fn ar1_a_spawn_on_auto_records_its_route_reason() {
     assert!(!routed["route_reason"].as_str().unwrap().is_empty());
     assert!(!routed["route_reason"].as_str().unwrap().contains('%'));
     assert!(named["route_reason"].is_null(), "{named}");
+}
+
+struct Auto {
+    run: Run,
+    door: Client,
+}
+
+impl Auto {
+    async fn start() -> Self {
+        let run = Run::start().await;
+        for name in ["opencode", "codex", "agy"] {
+            let stub = run.dir.path().join(name);
+            std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
+            std::fs::set_permissions(&stub, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+        }
+        let ws = run
+            .user
+            .request("rail.createWorkstream", json!({"name":"work"}))
+            .await
+            .unwrap();
+        run.user
+            .request("rail.startDoor", json!({"id":ws["id"]}))
+            .await
+            .unwrap();
+        run.node(&ws["id"]).await;
+        let door = Client::connect(&run._daemon.socket).await.unwrap();
+        door.request(
+            "daemon.identify",
+            json!({"actor":{"kind":"agent","id":ws["id"]}}),
+        )
+        .await
+        .unwrap();
+        Self { run, door }
+    }
+
+    async fn spawn(&self, engine: &str) -> Value {
+        let order = json!({"kind":"work","title":"Read repository","ask":"Read repository","done":"Report findings","limits":["Read only"]});
+        let spawned = self
+            .door
+            .request(
+                "agent.spawn",
+                json!({"cwd":self.run.dir.path(), "engine":engine, "role":"job", "order":order}),
+            )
+            .await
+            .unwrap();
+        self.tree()
+            .await
+            .into_iter()
+            .find(|n| n["id"] == spawned["id"])
+            .unwrap()
+    }
+
+    async fn tree(&self) -> Vec<Value> {
+        let tree = self.run.user.request("rail.tree", json!({})).await.unwrap();
+        tree.as_array().unwrap().clone()
+    }
+
+    async fn exhaust(&self, node: &Value, resets_at: i64) {
+        self.run
+            .user
+            .request(
+                "agent.signal",
+                json!({"id":node["id"],"attempt":node["attempt"],"payload":{
+                    "hook_event_name":"UserPromptSubmit"}}),
+            )
+            .await
+            .unwrap();
+        self.run
+            .user
+            .request(
+                "agent.signal",
+                json!({"id":node["id"],"attempt":node["attempt"],"payload":{
+                    "hook_event_name":"StopFailure","error":"rate_limit","resets_at":resets_at}}),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn replacement(&self, old: &Value) -> Value {
+        let mut watcher = Client::connect(&self.run._daemon.socket).await.unwrap();
+        watcher
+            .request("events.subscribe", Value::Null)
+            .await
+            .unwrap();
+        tokio::time::timeout(Duration::from_secs(20), async {
+            loop {
+                let tree = self.tree().await;
+                let gone = tree.iter().all(|n| n["id"] != old["id"]);
+                let fresh = tree.iter().find(|n| {
+                    n["id"] != old["id"] && n["route_reason"].is_string() && n["engine"].is_string()
+                });
+                if let (true, Some(fresh)) = (gone, fresh) {
+                    return fresh.clone();
+                }
+                watcher.next_event().await.expect("the Daemon stays up");
+            }
+        })
+        .await
+        .expect("the exhausted Agent is replaced")
+    }
+}
+
+const RESETS_AT: i64 = 4_102_444_800_000;
+
+fn pair(node: &Value) -> (Value, Value) {
+    (node["engine"].clone(), node["model"].clone())
+}
+
+#[tokio::test]
+async fn ar3_quota_exhausted_marks_the_pair_until_resets_at() {
+    let auto = Auto::start().await;
+    let first = auto.spawn("auto").await;
+    auto.exhaust(&first, RESETS_AT).await;
+    let second = auto.replacement(&first).await;
+    assert_ne!(pair(&second), pair(&first));
+    let third = auto.spawn("auto").await;
+    assert_ne!(pair(&third), pair(&first));
+}
+
+#[tokio::test]
+async fn ar3_the_next_candidate_resumes_from_the_pad_note_with_a_new_route_reason() {
+    let auto = Auto::start().await;
+    let first = auto.spawn("auto").await;
+    auto.exhaust(&first, RESETS_AT).await;
+    let second = auto.replacement(&first).await;
+    assert_ne!(second["route_reason"], first["route_reason"]);
+    let note = auto
+        .run
+        .user
+        .request(
+            "pad.read",
+            json!({"name": format!("note-{}", first["id"].as_str().unwrap())}),
+        )
+        .await
+        .unwrap();
+    assert!(note["text"].as_str().unwrap().contains("Next step"));
+    assert_eq!(second["parent"], first["parent"]);
+}
+
+#[tokio::test]
+async fn ar3_an_explicit_agent_is_not_rerouted() {
+    let auto = Auto::start().await;
+    let named = auto.spawn("claude-code").await;
+    auto.exhaust(&named, RESETS_AT).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let tree = auto.tree().await;
+    let still = tree.iter().find(|n| n["id"] == named["id"]).unwrap();
+    assert!(still["route_reason"].is_null());
+    assert_eq!(
+        tree.iter().filter(|n| n["kind"] == "agent").count(),
+        1,
+        "{tree:?}"
+    );
 }
 
 fn priced(value: &Value, path: &str, found: &mut Vec<String>) {
