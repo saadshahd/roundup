@@ -95,6 +95,7 @@ pub(crate) struct ProgramFold {
     record: Option<WaitingRecord>,
     /// Whether this Attempt has reached `Kind::Working` (or was restored after restart).
     worked: bool,
+    interrupted: bool,
     /// Deferred transition waiting for `Observation::Tick` at `deferred.at`.
     deferred: Option<Deferred>,
     model_needs: Option<Status>,
@@ -114,6 +115,7 @@ impl ProgramFold {
             status: None,
             record: None,
             worked: false,
+            interrupted: false,
             deferred: None,
             model_needs: None,
             ending: Ending::Running,
@@ -139,6 +141,7 @@ impl ProgramFold {
         }
         self.deferred = None;
         self.model_needs = None;
+        self.interrupted = false;
         if kind == Kind::Working {
             self.worked = true;
         }
@@ -264,6 +267,10 @@ impl ProgramFold {
                 self.settle(prior.kind, prior.label, false)
             }
             Observation::Delivered => self.delivered(),
+            Observation::Interrupted => {
+                self.interrupted = true;
+                None
+            }
             Observation::Finished(finished) => {
                 self.finished = finished;
                 if let Some(status) = &mut self.status {
@@ -273,6 +280,7 @@ impl ProgramFold {
             }
             Observation::Restored(status) => {
                 self.worked = true;
+                self.interrupted = status.kind == Kind::Working;
                 self.status = Some(Status {
                     finished: self.finished.to_string(),
                     ..status
@@ -289,6 +297,13 @@ impl ProgramFold {
         blocked: Option<terminal::BlockedKind>,
     ) -> Option<Status> {
         self.record = permission_record(&status, blocked);
+        let working = self
+            .status
+            .as_ref()
+            .is_some_and(|s| s.kind == Kind::Working);
+        if self.interrupted && self.reader.is_some() && working && status.kind == Kind::Idle {
+            return self.settle(Kind::Idle, "idle".into(), false);
+        }
         if let Some(read) = self.program_reader {
             let current = self.status.as_ref().map(|s| s.kind);
             match read(current, self.worked, status, blocked) {

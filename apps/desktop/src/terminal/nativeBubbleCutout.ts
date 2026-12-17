@@ -29,7 +29,9 @@ const syncBubbleCutout = (): void => {
     const bottom = Math.max(top, Math.round(rect.y + rect.height - base.y));
 
     if (right > left && bottom > top) {
-      holes.push(`${left}px ${top}px, ${right}px ${top}px, ${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px, 0 0`);
+      const point = (x: number, y: number) => `${x}px ${y}px`;
+
+      holes.push([point(left, top), point(right, top), point(right, bottom), point(left, bottom), point(left, top), "0 0"].join(", "));
     }
   }
 

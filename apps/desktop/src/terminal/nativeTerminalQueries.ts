@@ -1,4 +1,5 @@
 import { logFailureAs } from "../app/log";
+import { copy } from "./copy";
 import type { ScrollPlace, ScrollRange, Size, ViewRows } from "./emulator";
 import type { PlayLine } from "./playLines";
 import type { TurnRows } from "./turns";
@@ -36,7 +37,7 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
     if (!state.disposed) {
       void state.caller.call("gpu_terminal_serialize", { terminalId: state.id })
         .then((screen) => { if (!state.disposed && screen) state.cachedSerialized = screen; })
-        .catch(logFailureAs("gpu-terminal gpu_terminal_serialize", undefined));
+        .catch(logFailureAs(copy.gpuTerminalLog("gpu_terminal_serialize"), undefined));
     }
 
     return state.cachedSerialized ?? { ...state.currentSize, data: "" };
@@ -45,7 +46,7 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
     if (!state.disposed) {
       void state.caller.call("gpu_terminal_selection", { terminalId: state.id })
         .then((text) => { if (!state.disposed) state.cachedSelection = text; })
-        .catch(logFailureAs("gpu-terminal gpu_terminal_selection", undefined));
+        .catch(logFailureAs(copy.gpuTerminalLog("gpu_terminal_selection"), undefined));
     }
 
     return state.cachedSelection;
@@ -61,7 +62,7 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
             state.lastFindMatched = matched;
           }
         })
-        .catch(logFailureAs("gpu-terminal gpu_terminal_find", undefined));
+        .catch(logFailureAs(copy.gpuTerminalLog("gpu_terminal_find"), undefined));
     }
 
     return state.lastFindQuery === query ? state.lastFindMatched : true;
@@ -80,7 +81,7 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
             }));
           }
         })
-        .catch(logFailureAs("gpu-terminal gpu_terminal_turns", undefined));
+        .catch(logFailureAs(copy.gpuTerminalLog("gpu_terminal_turns"), undefined));
     }
 
     return state.cachedTurns;
@@ -100,7 +101,7 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
             for (const listener of state.frameListeners) listener();
           }
         })
-        .catch(logFailureAs("gpu-terminal gpu_terminal_play_lines", undefined));
+        .catch(logFailureAs(copy.gpuTerminalLog("gpu_terminal_play_lines"), undefined));
     }
 
     return state.cachedPlayLines;
@@ -110,7 +111,7 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
 
     void state.caller.call("gpu_terminal_select_turn", { terminalId: state.id, index, extend })
       .then((text) => { if (!state.disposed) state.cachedSelection = text; })
-      .catch(logFailureAs("gpu-terminal gpu_terminal_select_turn", undefined));
+      .catch(logFailureAs(copy.gpuTerminalLog("gpu_terminal_select_turn"), undefined));
   },
   paste: (text: string): void => {
     if (state.disposed || text === "") return;
@@ -133,7 +134,7 @@ export const buildNativeScrollMethods = (state: NativeQueryHost) => ({
     if (!state.disposed && state.attached && !state.atBottom && state.lastScrollPlace === null) {
       void state.caller.call("gpu_terminal_scroll_place", { terminalId: state.id })
         .then((place) => { if (!state.disposed) state.lastScrollPlace = place; })
-        .catch(logFailureAs("gpu-terminal gpu_terminal_scroll_place", undefined));
+        .catch(logFailureAs(copy.gpuTerminalLog("gpu_terminal_scroll_place"), undefined));
     }
 
     return state.lastScrollPlace;

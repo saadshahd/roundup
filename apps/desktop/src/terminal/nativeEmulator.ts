@@ -72,7 +72,7 @@ const createNativeDom = (id: string) => {
   sentinel.className = "gpu-terminal-sentinel";
   sentinel.tabIndex = 0;
   sentinel.setAttribute("role", "textbox");
-  sentinel.setAttribute("aria-label", "Terminal");
+  sentinel.setAttribute("aria-label", appCopy.terminal);
 
   surface.append(sentinel);
   element.append(surface);
@@ -288,7 +288,7 @@ const sendNativeFocusCommand = (state: NativeState, focused: boolean, onBlurSett
   const settled = onBlurSettled ? sent.then(onBlurSettled) : sent;
 
   void settled
-    .catch(logFailureAs("gpu-terminal gpu_terminal_focus", undefined))
+    .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_focus"), undefined))
     .finally(() => { state.focusCommandsInFlight = Math.max(0, state.focusCommandsInFlight - 1); });
 };
 
@@ -330,7 +330,7 @@ const syncRectNow = (state: NativeState, force = false): void => {
         sendNativeFocusCommand(state, true);
       }
     })
-    .catch(logFailureAs("gpu-terminal gpu_terminal_set_rect", undefined))
+    .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_set_rect"), undefined))
     .finally(() => {
       state.rectInFlight = false;
 
@@ -692,7 +692,7 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true): Si
     state.lastProposal = null;
     state.hasFitted = false;
     void state.caller.call("gpu_terminal_attach", { terminalId: state.id, rect, dpr })
-      .catch(logFailureAs("gpu-terminal gpu_terminal_attach", undefined));
+      .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_attach"), undefined));
     state.probe?.renderer(true, state.id);
     sendTheme(state);
     sendFont(state, true);
@@ -784,7 +784,7 @@ const writeNative = (state: NativeState, bytes: Uint8Array, parsed?: () => void)
 
   state.writesInFlight += 1;
   void state.caller.call("gpu_terminal_write", { terminalId: state.id, bytes: Array.from(bytes) })
-    .catch(logFailureAs("gpu-terminal gpu_terminal_write", undefined))
+    .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_write"), undefined))
     .finally(() => {
       state.writesInFlight = Math.max(0, state.writesInFlight - 1);
 
