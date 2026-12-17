@@ -135,7 +135,7 @@ fn build_background_sessions(
 }
 
 #[test]
-fn gt7_global_search_finds_viewport_and_deep_scrollback_across_all_sessions()
+fn gt15_global_search_finds_viewport_and_deep_scrollback_across_all_sessions()
 -> Result<(), Box<dyn std::error::Error>> {
     let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (manager, turn_spans) = build_background_sessions(10)?;
@@ -231,8 +231,8 @@ fn gt7_global_search_finds_viewport_and_deep_scrollback_across_all_sessions()
 }
 
 #[test]
-fn gt7_global_search_respects_case_sensitivity_and_caps() -> Result<(), Box<dyn std::error::Error>>
-{
+fn gt15_global_search_respects_case_sensitivity_caps_and_empty_query()
+-> Result<(), Box<dyn std::error::Error>> {
     let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (manager, _) = build_background_sessions(10)?;
 
@@ -350,6 +350,16 @@ fn gt7_global_search_respects_case_sensitivity_and_caps() -> Result<(), Box<dyn 
         restricted.hits.first().map(|h| h.terminal_id.as_str()),
         Some("agent-07")
     );
+    let empty = manager.search_all(&GlobalSearchOptions {
+        query: String::new(),
+        case_sensitive: false,
+        max_per_terminal: 0,
+        max_total: 0,
+        terminal_ids: None,
+    });
+    assert!(empty.hits.is_empty());
+    assert!(!empty.truncated);
+    assert_eq!(empty.terminals_searched, 10);
     Ok(())
 }
 
@@ -384,7 +394,7 @@ fn non_blank_fraction(rgba: &[u8], bg: Rgba) -> f64 {
 }
 
 #[test]
-fn gt2_screenshot_png_captures_background_session_viewport_and_turn()
+fn gt16_screenshot_png_captures_background_session_viewport_and_turn()
 -> Result<(), Box<dyn std::error::Error>> {
     let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (manager, turn_spans) = build_background_sessions(10)?;
@@ -506,8 +516,8 @@ fn gt2_screenshot_png_captures_background_session_viewport_and_turn()
 }
 
 #[test]
-fn gt2_screenshot_png_stitches_turns_taller_than_the_grid() -> Result<(), Box<dyn std::error::Error>>
-{
+fn gt16_screenshot_png_stitches_turns_taller_than_the_grid()
+-> Result<(), Box<dyn std::error::Error>> {
     let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let (manager, _) = build_background_sessions(2)?;
 
@@ -546,7 +556,7 @@ fn gt2_screenshot_png_stitches_turns_taller_than_the_grid() -> Result<(), Box<dy
 }
 
 #[test]
-fn gt2_screenshot_png_reports_clean_errors_for_unknown_targets()
+fn gt16_screenshot_png_reports_clean_errors_for_unknown_targets()
 -> Result<(), Box<dyn std::error::Error>> {
     let _guard = GPU_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let manager = GpuTerminalManager::new();

@@ -150,6 +150,12 @@ fn scan_terminal(
     let Some(handle) = handle else {
         return empty;
     };
+    if opts.query.is_empty() {
+        return ScanResult {
+            searched: true,
+            ..empty
+        };
+    }
     let Ok(session) = handle.lock() else {
         return empty;
     };
