@@ -51,7 +51,6 @@ pub(crate) struct Request<'a> {
     pub model: Option<&'a str>,
     /// The Effort roundup resolved; AY5 turns it into the level of a tier's Gemini id.
     pub effort: Option<&'a str>,
-    /// AY21: whether the user picked `model`; a Model the loop's routing picked is not.
     pub chosen: bool,
     /// M2219: whether the `roundup` MCP server is configured.
     pub mcp: bool,

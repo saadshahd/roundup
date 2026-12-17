@@ -83,8 +83,6 @@ pub(crate) fn is_family_level(model: &str) -> bool {
         })
 }
 
-/// AY21: whether the read of `agy models` has ended and listed `id`; the built-in stand-in never
-/// counts.
 fn is_listed(id: &str) -> bool {
     #[cfg(test)]
     if let Some(read) = TEST_READ.with(|read| read.borrow().clone()) {
@@ -98,8 +96,6 @@ fn is_listed(id: &str) -> bool {
     false
 }
 
-/// AY21: the `--model` a launch carries, or none. A tier name, and a built-in id nobody chose
-/// (`chosen` false), ride only once the read listed the id; any other id passes as given (AY15).
 pub(super) fn model_arg(model: &str, effort: Option<&str>, chosen: bool) -> Option<String> {
     let id = launch_model(model, effort);
     let guessed =
