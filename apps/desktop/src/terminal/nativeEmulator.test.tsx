@@ -102,7 +102,7 @@ afterEach(() => {
 });
 
 describe("gpuTerminal runtime flag", () => {
-  it("defaults off and enables via window global or localStorage", () => {
+  it("gt8_defaults_off: defaults off and enables via window global or localStorage", () => {
     expect(isGpuTerminalEnabled()).toBe(false);
 
     window.__ROUNDUP_GPU_TERMINAL__ = true;
@@ -113,7 +113,7 @@ describe("gpuTerminal runtime flag", () => {
     expect(isGpuTerminalEnabled()).toBe(true);
   });
 
-  it("lazyXtermEmulators loads NativeEmulator when flag is enabled", async () => {
+  it("gt8_flag_loads_native: lazyXtermEmulators loads NativeEmulator when flag is enabled", async () => {
     const ipc = setupMockIpc();
 
     window.__ROUNDUP_GPU_TERMINAL__ = true;
@@ -135,7 +135,7 @@ describe("gpuTerminal runtime flag", () => {
 });
 
 describe("NativeEmulator contract and events", () => {
-  it("parses CSS colors and converts TerminalTheme into ThemePalette", () => {
+  it("gt8_theme: parses CSS colors and converts TerminalTheme into ThemePalette", () => {
     const fallback = { r: 1, g: 2, b: 3, a: 255 };
 
     expect(parseRgba("#abc", fallback)).toEqual({ r: 170, g: 187, b: 204, a: 255 });
@@ -178,7 +178,7 @@ describe("NativeEmulator contract and events", () => {
     expect(palette.ansi[15]).toEqual({ r: 255, g: 255, b: 255, a: 255 });
   });
 
-  it("implements write, resize, font, theme, find, selection, serialize, turns, playLines, scroll, park, and dispose", async () => {
+  it("gt8_contract: implements write, resize, font, theme, find, selection, serialize, turns, playLines, scroll, park, and dispose", async () => {
     const ipc = setupMockIpc();
     const host = document.createElement("div");
 
@@ -308,7 +308,7 @@ describe("NativeEmulator contract and events", () => {
 });
 
 describe("NativeEmulator geometry sync and Pane integration", () => {
-  it("coalesces resize bursts, tracks DPR and layoutMoving, and hides behind overlays", async () => {
+  it("gt3_geometry: coalesces resize bursts, tracks DPR and layoutMoving, and hides behind overlays", async () => {
     const ipc = setupMockIpc();
 
     vi.stubGlobal("devicePixelRatio", 2);
@@ -411,7 +411,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     expect(screens).toBeDefined();
   });
 
-  it("refits the grid from the engine's set_rect proposal, deferring while the layout moves", async () => {
+  it("gt3_refit: refits the grid from the engine's set_rect proposal, deferring while the layout moves", async () => {
     const ipc = setupMockIpc();
     const host = document.createElement("div");
 
@@ -460,7 +460,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     host.remove();
   });
 
-  it("forwards pointer and wheel over the hole to gpu_terminal_mouse", async () => {
+  it("gt3_pointer: forwards pointer and wheel over the hole to gpu_terminal_mouse", async () => {
     const ipc = setupMockIpc();
     const host = document.createElement("div");
 
@@ -518,7 +518,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     host.remove();
   });
 
-  it("keeps focus and delivers userInput when WKWebView blurs sentinel to GpuSurfaceView, and unfocuses when focus moves inside the webview", async () => {
+  it("gt3_focus_handoff: keeps focus and delivers userInput when WKWebView blurs sentinel to GpuSurfaceView, and unfocuses when focus moves inside the webview", async () => {
     const ipc = setupMockIpc();
 
     vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
@@ -572,7 +572,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     await waitFor(() => expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-a", focused: false }));
   });
 
-  it("subtracts pane padding, top inset, and engine framing padding in prepare(), and omits pane top inset for bubbles", async () => {
+  it("gt3_prepare: subtracts pane padding, top inset, and engine framing padding in prepare(), and omits pane top inset for bubbles", async () => {
     setupMockIpc();
 
     const paneHost = document.createElement("div");
@@ -610,7 +610,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     bubbleHost.remove();
   });
 
-  it("preserves host transparent-hole flag across rail switches and serializes reset before write", async () => {
+  it("gt8_rail_switch: preserves host transparent-hole flag across rail switches and serializes reset before write", async () => {
     const order: string[] = [];
     let releaseReset!: () => void;
 
@@ -664,7 +664,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     host.remove();
   });
 
-  it("debounces continuous non-moving window resize proposals until resize settles", async () => {
+  it("gt3_resize: debounces continuous non-moving window resize proposals until resize settles", async () => {
     const ipc = setupMockIpc();
     const host = document.createElement("div");
 
@@ -696,7 +696,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     host.remove();
   });
 
-  it("re-sends gpu_terminal_focus when a focused bubble surface transitions from hidden to visible", async () => {
+  it("gt3_bubble_focus: re-sends gpu_terminal_focus when a focused bubble surface transitions from hidden to visible", async () => {
     const ipc = setupMockIpc();
     const bubble = document.createElement("section");
 
@@ -730,7 +730,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     bubble.remove();
   });
 
-  it("supports Pane focus target and registerKeys chords (Cmd+F, Cmd+=, Cmd+0) in transparent-hole mode", async () => {
+  it("gt4_chords: supports Pane focus target and registerKeys chords (Cmd+F, Cmd+=, Cmd+0) in transparent-hole mode", async () => {
     const ipc = setupMockIpc();
 
     vi.stubGlobal("matchMedia", () => ({ matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {} }));
