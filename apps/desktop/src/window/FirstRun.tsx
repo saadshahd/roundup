@@ -85,7 +85,7 @@ export const ChooseProject = (props: { app: App; failure: string | null; onOpen:
         </ul>
         <BusyButton kind="quiet" busyLabel={copy.checking} busy={running()} onClick={() => check()}>{copy.checkAgain}</BusyButton>
       </section>}</Show>
-      <button data-button="primary" type="button" aria-label={copy.chooseFolder} aria-keyshortcuts={ariaChord(CHORDS["project.choose-folder"])} onClick={() => props.onChoose()}>{copy.chooseFolder}<KeyChip keys={CHORDS["project.choose-folder"].keys} /></button>
+      <button class="choose-project-action" data-button="primary" type="button" aria-label={copy.chooseFolder} aria-keyshortcuts={ariaChord(CHORDS["project.choose-folder"])} onClick={() => props.onChoose()}>{copy.chooseFolder}<KeyChip keys={CHORDS["project.choose-folder"].keys} /></button>
       <Show when={recent()?.paths.length}>
         <ul class="recent-projects" aria-label={copy.recentFolders}>
           <For each={recent()?.paths.slice(0, 5)}>{path => <li><button class="recent-project" data-button="quiet" type="button" aria-label={path} onClick={() => props.onOpen(path)}><span class="recent-project-name">{pathLeaf(path)}</span><span class="recent-project-path">{withHomeAsTilde(path)}</span></button></li>}</For>

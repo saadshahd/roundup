@@ -21,7 +21,7 @@
   overscroll-behavior: contain;
 }
 
-.choose-project > [data-button="primary"] {
+.choose-project-action {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
