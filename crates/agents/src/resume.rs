@@ -6,6 +6,7 @@ use crate::id::AgentId;
 
 mod ack_timeout;
 mod extras;
+mod opencode_store;
 
 /// How one A22 resume runs: how long it waits for the ack and what it continues.
 pub(super) struct Resumption<'a> {
@@ -183,6 +184,10 @@ impl Agents {
         let saved = match conversation {
             Some((id, cwd)) => Some(((*id).to_owned(), (*cwd).to_owned())),
             None => rail.conversation(crate::rail::agent_id(id)?)?,
+        };
+        let saved = match saved {
+            Some(saved) => Some(saved),
+            None => Self::opencode_store_session(&mut rail, &runs, id)?,
         };
         let Some((conversation_id, saved_cwd)) = saved else {
             let opencode = rail.node(crate::rail::agent_id(id)?)?.engine().as_deref()
