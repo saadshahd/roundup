@@ -9,6 +9,7 @@ import {
   AGENT_ID,
   AGENT_NAME,
   HOME,
+  STOPPED_NAME,
   USER_ACTOR,
   boardFixture,
   fakeBoard,
@@ -45,8 +46,9 @@ const item = (id: string, x: number, owner = USER_ACTOR): BoardItem => ({
 const openWith = async (
   items: BoardItem[],
   withAgent = true,
+  stopped = false,
 ): Promise<BoardFixture> => {
-  const fixture = await boardFixture(fakeBoard(items), withAgent);
+  const fixture = await boardFixture(fakeBoard(items), withAgent, stopped);
 
   fixture.open();
   await waitForOpen();
@@ -102,9 +104,9 @@ const seenIds = (map: Map<string, unknown>, actor: string): string => {
 const prompts = (fixture: BoardFixture) =>
   fixture.app.calls.filter((call) => String(call.method) === "agent.prompt");
 
-const submit = (label: string, text: string) => {
+const submit = (text: string) => {
   const input = document.querySelector<HTMLInputElement>(
-    `input[aria-label="${label}"]`,
+    `input[aria-label="${copy.composerLabel}"]`,
   );
 
   const form = document.querySelector("form.board-ask-form");
@@ -115,23 +117,12 @@ const submit = (label: string, text: string) => {
   fireEvent.submit(form);
 };
 
-it("sb11_the_selection_menu_offers_ask_about_this_only_with_a_selection", async () => {
-  const fixture = await openWith([item("a", 0)]);
-
-  expect(button(copy.askAbout)).toBeUndefined();
-  select(fixture, "a");
-  await waitFor(() => expect(button(copy.askAbout)).toBeDefined());
-  select(fixture);
-  await waitFor(() => expect(button(copy.askAbout)).toBeUndefined());
-});
-
 it("sb11_ask_sends_the_svg_and_scene_json_of_the_selection_to_the_agent", async () => {
   const fixture = await openWith([item("a", 0), item("b", 200, AGENT_ACTOR)]);
 
   select(fixture, "a");
-  await waitFor(() => expect(button(copy.askAbout)).toBeDefined());
-  press(copy.askAbout);
-  submit(copy.questionLabel, "what is this?");
+  await waitFor(() => expect(button(copy.polish)).toBeDefined());
+  submit("what is this?");
 
   await waitFor(() => expect(prompts(fixture)).toHaveLength(1));
 
@@ -184,13 +175,11 @@ it("sb11_the_answers_element_ids_are_highlighted_on_the_canvas", async () => {
   await waitFor(() => expect(seen.mock.calls.at(-1)?.[0]?.size).toBe(0));
 });
 
-it("sb11_a_workstream_without_agents_disables_ask", async () => {
-  const fixture = await openWith([item("a", 0)], false);
+it("sb11_a_workstream_without_agents_offers_no_composer", async () => {
+  await openWith([item("a", 0)], false);
 
-  select(fixture, "a");
-  await waitFor(() => expect(button(copy.askAbout)).toBeDefined());
-  expect(button(copy.askAbout)?.disabled).toBe(true);
   expect(document.body.textContent).toContain(copy.noAgent);
+  expect(document.querySelector(`input[aria-label="${copy.composerLabel}"]`)).toBeNull();
 });
 
 const polishStart = async () => {
@@ -350,8 +339,7 @@ it("sb12_presence_cleared_before_the_board_read_still_offers_undo", async () => 
 it("sb13_draw_with_sends_the_request_and_the_scene_to_the_agent", async () => {
   const fixture = await openWith([item("a", 0)]);
 
-  press(copy.drawWith);
-  submit(copy.requestLabel, "draw a cat");
+  submit("draw a cat");
 
   await waitFor(() => expect(prompts(fixture)).toHaveLength(1));
 
@@ -367,8 +355,7 @@ it("sb13_draw_with_sends_the_request_and_the_scene_to_the_agent", async () => {
 it("sb13_an_empty_request_sends_nothing", async () => {
   const fixture = await openWith([item("a", 0)]);
 
-  press(copy.drawWith);
-  submit(copy.requestLabel, "   ");
+  submit("   ");
   expect(prompts(fixture)).toHaveLength(0);
 });
 
@@ -395,19 +382,32 @@ it("sb13_what_the_agent_draws_appears_owned_by_it", async () => {
   );
 });
 
-it("sb13_escape_in_the_request_field_closes_only_the_form", async () => {
+it("sb13_escape_in_the_field_clears_the_text_and_a_second_one_shuts_the_board", async () => {
   await openWith([item("a", 0)]);
 
-  press(copy.drawWith);
+  const field = () => document.querySelector<HTMLInputElement>(`input[aria-label="${copy.composerLabel}"]`);
 
-  await waitFor(() =>
-    expect(document.querySelector(".board-ask-form")).not.toBeNull(),
-  );
-  fireEvent.keyDown(
-    document.querySelector(`input[aria-label="${copy.requestLabel}"]`) ??
-      document.body,
-    { key: "Escape" },
-  );
-  expect(document.querySelector(".board-ask-form")).toBeNull();
+  fireEvent.input(field() ?? document.body, { target: { value: "draw a cat" } });
+  fireEvent.keyDown(field() ?? document.body, { key: "Escape" });
+  expect(field()?.value).toBe("");
   expect(document.querySelector(".board-inner")).not.toBeNull();
+  fireEvent.keyDown(field() ?? document.body, { key: "Escape" });
+  expect(document.querySelector(".board-inner")).toBeNull();
+});
+
+it("sb13_the_agent_picker_offers_only_running_agents", async () => {
+  await openWith([item("a", 0)], true, true);
+
+  const trigger = document.querySelector<HTMLButtonElement>("form.board-ask-form .app-select-trigger");
+
+  if (!trigger) throw new Error("no picker");
+
+  fireEvent.click(trigger);
+
+  await waitFor(() => expect(document.querySelectorAll(".app-combobox-item").length).toBeGreaterThan(0));
+
+  const names = [...document.querySelectorAll(".app-combobox-item")].map((row) => row.textContent);
+
+  expect(names).toEqual([AGENT_NAME, "bex", "cal"]);
+  expect(names).not.toContain(STOPPED_NAME);
 });

@@ -22,6 +22,16 @@ pub(crate) struct ContextWatch {
     handing: parking_lot::Mutex<HashSet<String>>,
 }
 
+impl ContextWatch {
+    pub(crate) fn try_hand(&self, id: &str) -> bool {
+        self.handing.lock().insert(id.to_owned())
+    }
+
+    pub(crate) fn release(&self, id: &str) {
+        self.handing.lock().remove(id);
+    }
+}
+
 #[derive(Clone)]
 struct Reports {
     rail: Arc<dyn agents::RailRead>,
@@ -29,13 +39,15 @@ struct Reports {
 }
 
 impl Reports {
-    fn reported(&self, id: &str) -> bool {
-        let attempt = self
-            .rail
+    fn attempt(&self, id: &str) -> Option<String> {
+        self.rail
             .tree()
             .ok()
             .and_then(|nodes| nodes.into_iter().find(|n| n.id == id))
-            .and_then(|n| n.attempt().map(|a| a.to_string()));
+            .and_then(|n| n.attempt().map(|a| a.to_string()))
+    }
+
+    fn reported(&self, id: &str, attempt: Option<&str>) -> bool {
         let (Some(attempt), Some(messages)) = (attempt, self.sender.get()) else {
             return false;
         };
@@ -43,6 +55,24 @@ impl Reports {
             .result_reports(id)
             .is_ok_and(|reports| reports.iter().any(|r| r.attempt == attempt))
     }
+}
+
+pub(crate) fn reported(
+    rail: &Arc<dyn agents::RailRead>,
+    sender: Option<&Arc<messages::Messages>>,
+    id: &str,
+) -> bool {
+    let attempt = rail
+        .tree()
+        .ok()
+        .and_then(|nodes| nodes.into_iter().find(|n| n.id == id))
+        .and_then(|n| n.attempt().map(|a| a.to_string()));
+    let (Some(attempt), Some(messages)) = (attempt, sender) else {
+        return false;
+    };
+    messages
+        .result_reports(id)
+        .is_ok_and(|reports| reports.iter().any(|r| r.attempt == attempt))
 }
 
 enum Handed {
@@ -105,7 +135,7 @@ impl Daemon {
             rail: Arc::clone(&self.rail),
             sender: Arc::clone(&self.sender),
         };
-        if reports.reported(id) {
+        if reports.reported(id, reports.attempt(id).as_deref()) {
             return;
         }
         if !self.context.handing.lock().insert(id.to_owned()) {
@@ -154,7 +184,8 @@ impl Day {
                 return Handed::Unchanged;
             }
         }
-        if reports.reported(id) {
+        let attempt = reports.attempt(id);
+        if reports.reported(id, attempt.as_deref()) {
             return Handed::Unchanged;
         }
         if self.call("agent.stop", json!({"id": id})).await.is_err() {
@@ -162,10 +193,10 @@ impl Day {
         }
         let end = self.agents.now() + START_WINDOW_MS;
         loop {
-            if reports.reported(id) {
+            if reports.reported(id, attempt.as_deref()) {
                 return Handed::Unchanged;
             }
-            let started = self.start_fresh(id, &pad).await;
+            let started = self.start_fresh(id, &pad, reports.sender.get()).await;
             let err = match started {
                 Ok(()) => return Handed::Started,
                 Err(err) => err,
@@ -183,7 +214,12 @@ impl Day {
         Handed::Failed
     }
 
-    async fn start_fresh(&self, id: &str, pad: &str) -> Result<(), RpcError> {
+    async fn start_fresh(
+        &self,
+        id: &str,
+        pad: &str,
+        sender: Option<&Arc<messages::Messages>>,
+    ) -> Result<(), RpcError> {
         let note: contracts::pad::Pad = self
             .reader
             .call("pad", "pad.read", json!({"name": pad}), Actor::user())
@@ -194,7 +230,13 @@ impl Day {
             touches: self.touches(),
         };
         self.agents
-            .start_pickup(&ctx, id, pad, &note.text, false)
+            .start_pickup(
+                &ctx,
+                id,
+                pad,
+                &crate::handoff::with_unread(sender, id, note.text),
+                false,
+            )
             .await
             .map(drop)
     }

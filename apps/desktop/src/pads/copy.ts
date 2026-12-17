@@ -2,6 +2,7 @@ import { copy as sharedCopy, type CopyValue } from "../sharedCopy";
 
 export const copy = {
   back: "Back",
+  pickupNote: (agent: string) => `Pickup note · ${agent}`,
   needPick: "pick",
   needRead: "read",
   needDone: "done",

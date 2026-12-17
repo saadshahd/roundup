@@ -39,6 +39,8 @@ import { shownPads } from "./shownPads";
 import { shelfScope } from "../shelf/scope";
 import { ScopeAction } from "../shelf/ScopeAction";
 import { createDraftField } from "../state/draftField";
+import { padTitle } from "./padCutTitle";
+import type { RailNode } from "@contracts/agent/RailNode";
 import { usePadList } from "./padList";
 import { PadClearedLines } from "./PadClearedLines";
 import { usePadRead } from "./padRead";
@@ -167,7 +169,7 @@ export const Pads = () => {
   const needing = createMemo(() => shown().filter(pad => pad.need).toSorted((a, b) => b.need!.at - a.need!.at));
   const others = createMemo(() => shown().filter(pad => !pad.need).toSorted((a, b) => b.updated_at - a.updated_at));
   const homeName = (pad: PadRow) => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === pad.home)?.name ?? connected.project.name;
-  const search = createPadSearch(others, homeName);
+  const search = createPadSearch(others, homeName, () => connected.rail.nodes);
   const walked = () => search.searching() ? search.found() : [];
 
   const selection = createSelection(() => walked().map((pad) => pad.incarnation), () => connected.rail.selected() ?? "overview", incarnation => document.querySelector<HTMLButtonElement>(`.pads-tab [data-incarnation="${CSS.escape(incarnation)}"] .pad-name`));
@@ -281,16 +283,20 @@ export const Pads = () => {
   );
 };
 
-const ForYouRow = (props: { pad: PadRow; home: string; open: () => void }) => (
+const ForYouRow = (props: { pad: PadRow; home: string; open: () => void }) => {
+  const rail = useConnectedProject().rail;
+
+  return (
   <ShelfRow class="pad-inset" role="listitem" glyph={<Icon name={PAD_ICON} />}>
     <div class="pad-row-head">
       <button type="button" class="pad-name" data-pad-need={props.pad.name} onClick={() => props.open()}>
-        <span class="shelf-title">{props.pad.name}</span>
+        <span class="shelf-title">{padTitle(props.pad, rail.nodes)}</span>
       </button>
     </div>
     <span class="pads-need-meta"><span class="pads-need-kind">{props.pad.need!.kind}</span> <span>{copy.needWhere(props.pad.need!.why, props.home)}</span></span>
   </ShelfRow>
-);
+  );
+};
 
 const ForYou = (props: { needing: Accessor<readonly PadRow[]>; homeName: (pad: PadRow) => string; open: (pad: PadRow) => void }) => (
   <section class="pads-for-you" aria-label={copy.forYou}>
@@ -304,14 +310,14 @@ const ForYou = (props: { needing: Accessor<readonly PadRow[]>; homeName: (pad: P
 );
 
 /** The query and the matches among the Pads that need nothing; the field and rows show only while searching. */
-const createPadSearch = (others: Accessor<readonly PadRow[]>, homeName: (pad: PadRow) => string) => {
+const createPadSearch = (others: Accessor<readonly PadRow[]>, homeName: (pad: PadRow) => string, nodes: Accessor<readonly RailNode[]>) => {
   const [searching, setSearching] = createSignal(false);
   const [query, setQuery] = createSignal("");
 
   const found = createMemo(() => {
     const needle = query().trim().toLowerCase();
 
-    return needle === "" ? others() : others().filter(pad => pad.name.toLowerCase().includes(needle) || homeName(pad).toLowerCase().includes(needle));
+    return needle === "" ? others() : others().filter(pad => pad.name.toLowerCase().includes(needle) || padTitle(pad, nodes()).toLowerCase().includes(needle) || homeName(pad).toLowerCase().includes(needle));
   });
 
   const close = () => { setSearching(false); setQuery(""); };
@@ -472,7 +478,7 @@ const PadRow = (props: Parameters<typeof PadRows>[0] & { pad: PadRow; isSelected
               onClick={(event) => { if (!props.bulk.pending()) props.selection.click(pad.incarnation, event); row?.focus(); }}
 
             >
-              <span {...nameCut.attrs()} class="shelf-title" onDblClick={event => { event.stopPropagation(); rename(); }}>{copied.copied() ? copy.copied : asked() ?? pad.name}</span>
+              <span {...nameCut.attrs()} class="shelf-title" onDblClick={event => { event.stopPropagation(); rename(); }}>{copied.copied() ? copy.copied : asked() ?? padTitle(pad, connected.rail.nodes)}</span>
             </button>
             </Show>
             <Show when={!editing()}>

@@ -60,7 +60,17 @@ export const copy = {
   conversationBar: "Saved conversation",
   conversationId: (id: string) => `Conversation ${id.slice(0, 8)}…`,
   copy: sharedCopy.copy,
+  copying: sharedCopy.copying,
   copied: sharedCopy.copied,
+  turnHeader: "Turn command header",
+  turnCommandFallback: "command",
+  turnRunning: "running",
+  turnExit: (code: number) => `exit ${code}`,
+  turnCopyOutput: "Copy output",
+  turnFold: "Fold",
+  turnUnfold: "Unfold",
+  turnMinimap: "Turn minimap",
+  turnSegment: (command: string, lines: number) => `${command} · ${lines} lines`,
   fork: "Fork",
   forking: "Forking…",
   restart: sharedCopy.restart,
@@ -90,4 +100,7 @@ export const copy = {
   /** @prose */
   unstartedLog: (kind: string) => `Terminal ${kind} failed without a user start`,
   openLinkLog: "open link failed",
+  terminal: sharedCopy.terminal,
+  /** @prose */
+  gpuTerminalLog: (command: string) => `Terminal ${command} failed.`,
 } as const;

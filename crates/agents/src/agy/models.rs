@@ -83,12 +83,28 @@ pub(crate) fn is_family_level(model: &str) -> bool {
         })
 }
 
+fn is_listed(id: &str) -> bool {
+    #[cfg(test)]
+    return TEST_READ.with(|read| {
+        read.borrow()
+            .as_ref()
+            .is_some_and(|read| read.iter().any(|(own, _)| own == id))
+    });
+    #[cfg(all(feature = "test-support", not(test)))]
+    return std::env::var("ROUNDUP_AGY_LISTED")
+        .is_ok_and(|listed| listed.split(',').any(|own| own == id));
+    #[cfg(not(any(test, feature = "test-support")))]
+    LISTING
+        .discovered(super::launch::env_bin, parse)
+        .is_some_and(|read| read.iter().any(|(own, _)| own == id))
+}
+
 /// AY5: the id `--model` carries: a tier name becomes its Gemini id with the level of `effort`
 /// (the nearest lower one the family lists, `medium` when none was resolved); any other id
 /// passes through as given.
-pub(super) fn launch_model(model: &str, effort: Option<&str>) -> String {
+pub(super) fn launch_model(model: &str, effort: Option<&str>, chosen: bool) -> Option<String> {
     let Some((family, has_xhigh)) = family(model) else {
-        return model.to_owned();
+        return (chosen || is_listed(model)).then(|| model.to_owned());
     };
     let level = match effort {
         Some("low") => "low",
@@ -97,13 +113,10 @@ pub(super) fn launch_model(model: &str, effort: Option<&str>) -> String {
         Some("xhigh") => "high",
         _ => "medium",
     };
-    format!("{family}-{level}")
+    let id = format!("{family}-{level}");
+    is_listed(&id).then_some(id)
 }
 
-pub(crate) fn quota_headroom() -> crate::auto_route::QuotaHeadroom {
-    crate::auto_route::QuotaHeadroom {
-        remaining_pct: 100.0,
-        resets_at: i64::MAX,
-        cost_weight: 3.0,
-    }
+pub(crate) fn quota_headroom() -> crate::auto_route::Reading {
+    crate::auto_route::Reading::unknown(3.0)
 }

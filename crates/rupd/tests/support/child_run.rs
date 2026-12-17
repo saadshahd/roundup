@@ -59,6 +59,7 @@ if os.path.isfile(launches):
 with open(launches, 'a') as out:
     out.write(json.dumps({'pid':os.getpid(), 'live':live, 'argv':sys.argv[1:]}) + '\n')
 if not os.path.isfile('missing-session-start'):
+    if os.path.isfile('session-start-delay'): time.sleep(float(open('session-start-delay').read()))
     hook('SessionStart', {'session_id':'00000000-0000-4000-8000-000000000006','source':'resume' if '--resume' in sys.argv else 'startup'})
 # B50: Claude Code listens on its messaging socket, lists its session with a token, records each
 # message it takes up in its transcript and takes a turn on it.
@@ -353,6 +354,11 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                     std::fs::read_to_string(project.join("channel-deadline-ms"))
                         .ok()
                         .map(|ms| ("ROUNDUP_CHANNEL_DEADLINE_MS", ms)),
+                )
+                .envs(
+                    std::fs::read_to_string(project.join("first-prompt-bound-ms"))
+                        .ok()
+                        .map(|ms| ("ROUNDUP_FIRST_PROMPT_BOUND_MS", ms)),
                 )
                 .env("RUPD_TERMINAL_INPUT_GATE", project.join("input-gate"))
                 .env("ROUNDUP_DATA_DIR", data)

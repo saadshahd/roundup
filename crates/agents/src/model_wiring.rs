@@ -30,7 +30,8 @@ impl Agents {
         effort: Option<String>,
         only: impl Fn(&str) -> bool,
     ) -> Result<models::Resolved, RpcError> {
-        let routed = models::route_auto(class, only)?;
+        let history = self.shared.rail().route_history(class.name(), self.now())?;
+        let routed = models::route_auto(class, only, &history)?;
         let mut pair = self.choose(
             Role::Agent,
             Some(routed.engine),

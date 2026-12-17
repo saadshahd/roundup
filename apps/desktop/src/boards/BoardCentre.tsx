@@ -22,7 +22,7 @@ import {
 } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
 import { createPageVisible } from "../window/focus";
-import { isRunning } from "../rail/menu/agentRestart";
+import { isRunning } from "../state/rail";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
 import { BoardHead } from "./BoardHead";
@@ -68,6 +68,10 @@ const BoardBody = (props: { entry: BoardOpen }) => {
 
   const agents = createMemo(() =>
     agentsOf(connected.rail.nodes, props.entry.home),
+  );
+
+  const askable = createMemo(() =>
+    agents().filter((node) => isRunning(node, connected.rail.exitOf(node))),
   );
 
   const opener =
@@ -199,7 +203,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
       <BoardHead
         entry={props.entry}
         session={session()}
-        agents={agents()}
+        agents={askable()}
         here={here()}
         away={away()}
         colours={colours()}
@@ -306,7 +310,7 @@ const BoardTabButton = (props: {
     >
       <Icon name="down" />
     </span>
-    <For each={props.here}>
+    <For each={props.open ? [] : props.here}>
       {(agent) => (
         <span
           class="board-dot"
@@ -424,12 +428,13 @@ export const BoardCentre = () => {
   const connected = useConnectedProject();
   const shown = () => boardOpen();
   const [host, setHost] = createSignal<HTMLElement>();
+  const [frame, setFrame] = createSignal<HTMLElement>();
   const [progress, setProgress] = createSignal(0, { ownedWrite: true });
   const at = () => untrack(progress);
   let motion: { stop(): void } | undefined;
 
   registerPull();
-  bindSurface({ id: "board", element: host, open: () => shown() !== null });
+  bindSurface({ id: "board", element: frame, open: () => shown() !== null });
 
   const place = createMemo(() =>
     homeOf(connected.rail.nodes, connected.rail.selected()),
@@ -535,7 +540,12 @@ export const BoardCentre = () => {
   });
 
   return (
-    <div class="board-frame" data-open={String(shown() !== null)}>
+    <div
+      class="board-frame"
+      ref={setFrame}
+      data-open={String(shown() !== null)}
+      style={{ "--board-progress": String(progress()) }}
+    >
       <BoardTabButton
         open={shown() !== null}
         progress={progress}
@@ -552,7 +562,6 @@ export const BoardCentre = () => {
         tabindex={-1}
         aria-label={copy.board}
         data-open={String(shown() !== null)}
-        style={{ "--board-progress": String(progress()) }}
         inert={shown() === null}
       >
         <Show when={shown()} keyed>
