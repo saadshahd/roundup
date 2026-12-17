@@ -143,6 +143,7 @@ fn gt12_manager_holds_ten_filled_sessions_and_reflows_on_resize()
         manager.with_session("t3", |_| ()),
         Err(EngineError::NotFound(_))
     ));
+    assert!(!manager.is_empty()?);
     assert_eq!(manager.len()?, 9);
     Ok(())
 }

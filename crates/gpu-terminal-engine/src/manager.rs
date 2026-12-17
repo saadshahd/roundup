@@ -62,4 +62,8 @@ impl GpuTerminalManager {
             .map_err(|e| EngineError::LockPoisoned(e.to_string()))?
             .len())
     }
+
+    pub fn is_empty(&self) -> Result<bool, EngineError> {
+        Ok(self.len()? == 0)
+    }
 }
