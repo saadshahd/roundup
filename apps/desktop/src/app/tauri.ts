@@ -334,3 +334,7 @@ export const followMaterial = async (root: HTMLElement): Promise<() => void> => 
 
   return () => { release(); root.removeAttribute("data-native-material"); };
 };
+
+export { invoke as invokeTauri } from "@tauri-apps/api/core";
+
+export { listen as listenTauri, type UnlistenFn } from "@tauri-apps/api/event";
