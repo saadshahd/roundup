@@ -741,18 +741,15 @@ async fn ay20_a_pending_message_is_delivered_once_an_interrupted_agy_agent_is_id
     let id = node["id"].as_str().unwrap().to_owned();
     wait_status(&client, &id, "working").await;
 
-    let sent = client
+    client
         .request(
             "message.send",
             json!({"to": id, "kind": "note", "body": "after the interrupt"}),
         )
-        .await;
-    eprintln!("SENT {sent:?}");
+        .await
+        .unwrap();
 
-    let r = client.request("agent.interrupt", json!({"id": id})).await;
-    eprintln!("INTERRUPT {r:?}");
-    tokio::time::sleep(std::time::Duration::from_secs(3)).await;
-    eprintln!("TREE {:?}", daemon::rail_tree(&client).await);
+    let _ = client.request("agent.interrupt", json!({"id": id})).await;
 
     daemon::poll_until("the pending Message is typed", async || {
         let text = std::fs::read_to_string(&prompt_log).unwrap_or_default();
