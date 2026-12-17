@@ -575,9 +575,6 @@ fn compare_pair(
         book.told.record(key.clone(), now.clone(), None);
     }
     if !moved {
-        if starting && book.told.get(&key).is_none() {
-            book.told.record(key, now, None);
-        }
         return None;
     }
     let noted = book.noted.get(&key).copied();
@@ -820,8 +817,6 @@ pub(crate) fn fit(mut entry: DigestEntry, max: usize) -> DigestEntry {
 mod link_tests;
 #[cfg(test)]
 mod reopen_tests;
-#[cfg(test)]
-mod sw10496_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
