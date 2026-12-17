@@ -8,6 +8,7 @@ import { createShelfFrame } from "../shelf/frame";
 import { captureFocus, focusCentre } from "../keys/focus";
 import { activationSource } from "../keys/registry";
 import { registerKeys } from "../keys/registry";
+import { keepsEscape } from "../keys/stranded";
 import { IconButton } from "../ui/IconButton";
 import { copy } from "./copy";
 import { ConnectedProjectContext } from "../state/connectedProject";
@@ -190,7 +191,7 @@ export const DrawerHost = (props: { drawer: DrawerState; reducedMotion: Accessor
 
   registerKeys({ kind: "layer", element: panel, active: isOpen, modal: false }, [{
     chords: ["Escape"],
-    when: (press) => !surfaceOpen() && !(press.target instanceof Element && press.target.closest('input, textarea, [contenteditable], .xterm, .pane-screen, [role=menu], [role=menuitem]')),
+    when: (press) => !surfaceOpen() && !keepsEscape(press.target),
     run: () => { captureFocus(true); props.drawer.close("key"); },
   }, {
     action: CHORDS["shelf.maximise"],

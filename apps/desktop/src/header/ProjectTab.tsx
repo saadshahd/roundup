@@ -16,6 +16,7 @@ import { contextMenu, openOnRelease } from "../ui/contextMenu";
 import type { MenuEntry } from "../ui/contextMenu";
 import type { App } from "../app/seam";
 import { modalOpen, registerKeys } from "../keys/registry";
+import { provideFocusTarget } from "../keys/focus";
 import { CHORDS, TAB_CLOSE, ariaChord } from "../keys/chords";
 import { MARKS, markOf, nameParts } from "./tab";
 import { PROJECT_ALERTS, type ProjectAlerts } from "../state/projectAlerts";
@@ -169,6 +170,8 @@ export const ProjectTab = (props: {
   const mark = () => markOf(props.tab);
   const parts = createMemo(() => nameParts(props.tab.name));
   const path = untrack(() => props.tab.path);
+
+  provideFocusTarget(`project.tab.${path}`, () => wrap);
   const drafts = headerDrafts(useContext(ProjectDraftsContext)?.(path), path);
   const destination = Object.freeze({ surface: "header", object: path, recipient: null });
   createEffect(createMemo(() => editing() !== null), open => open && drafts ? drafts.editor(destination) : undefined);

@@ -1,9 +1,12 @@
 import { cleanup, screen, waitFor } from "@solidjs/testing-library";
-import { afterEach, expect, it } from "vitest";
+import { createRoot } from "solid-js";
+import { afterEach, expect, it, vi } from "vitest";
+import { provideFocusTarget } from "../keys/focus";
 import { RpcError } from "../app/seam";
 import { agent, workstream } from "../testing/nodes";
 import { chooseAction, mountRail, rowOf } from "./railFixture";
 import { copy } from "./copy";
+import { moveTargets, projectTabDrop } from "./moveTargets";
 
 afterEach(cleanup);
 
@@ -20,8 +23,37 @@ const mountWithTarget = async () => {
 
   mounted.app.handlers["rail.moveToProject"] = () => bundle;
 
-  return mounted;
+  return { ...mounted, routing };
 };
+
+const projectTab = (path: string, left: number) => createRoot(() => {
+  const tab = document.body.appendChild(document.createElement("div"));
+
+  vi.spyOn(tab, "getBoundingClientRect").mockReturnValue(new DOMRect(left, 0, 100, 30));
+  provideFocusTarget(`project.tab.${path}`, tab);
+});
+
+it("rm9814a_a_row_dropped_on_another_projects_tab_moves_there", async () => {
+  const mounted = await mountWithTarget();
+
+  mounted.app.of("/b").handlers["rail.moveFromProject"] = () => moved;
+  mounted.app.handlers["rail.remove"] = () => ({ removed: [], kept: [], deletion: null });
+  await mounted.rail.settled();
+  projectTab("/p", 0);
+  projectTab("/b", 100);
+
+  const drop = projectTabDrop(moveTargets(mounted.routing, { app: mounted.app, path: "/p", name: "p", rail: mounted.rail }), id => mounted.rail.nodes.find(node => node.id === id));
+
+  expect(drop.target("w", 50, 10)).toBeNull();
+  const target = drop.target("w", 150, 10);
+
+  expect(target?.project.path).toBe("/b");
+
+  if (target) drop.onDropOutside("w", target);
+
+  await waitFor(() => expect(mounted.app.of("/b").calls.map(call => call.method)).toContain("rail.moveFromProject"));
+  expect(mounted.app.calls.filter(call => call.method === "rail.moveToProject").map(call => call.params)).toEqual([{ id: "w" }]);
+});
 
 it("rm9814a_the_rail_shows_the_move_in_the_target_project", async () => {
   const gone = new Set<string>();

@@ -388,26 +388,28 @@ def helpers(args, meta, root):
     """T7188c: `build` when the helper binaries must be built before the tests that the `cargo nextest run` arguments `args`
     select run, else `skip`: when they select every test, or the source of a selected target, or of a library of a workspace
     crate it depends on, reads a helper (`HELPERS`). `-p`, `--lib`, `--bin` and `--test` select; other arguments do not."""
-    packages, wanted = set(), set()
+    packages, wanted, all_packages = set(), set(), False
     words = iter(args)
     for word in words:
         option, _, value = word.partition('=')
-        if option in ('--workspace', '--all', '--exclude'):
+        if option == '--exclude':
             return 'build'
-        if option in ('-p', '--package'):
+        if option in ('--workspace', '--all'):
+            all_packages = True
+        elif option in ('-p', '--package'):
             packages.add(value or next(words, ''))
         elif option in ('--test', '--bin'):
             wanted.add((option, value or next(words, '')))
         elif option == '--lib':
             wanted.add(('--lib',))
-    if not packages and not wanted:
+    if not wanted and (all_packages or not packages):
         return 'build'
     members = workspace(meta)
-    selected = (packages or set(members)) & set(members)
+    selected = (set(members) if all_packages or not packages else packages) & set(members)
     targets = test_targets(meta, root)
-    files = {file for crate, flags, held in targets if crate in selected and (not wanted or flags in wanted)
-             for file in held}
-    libraries = set(selected)
+    matched = [(crate, held) for crate, flags, held in targets if crate in selected and (not wanted or flags in wanted)]
+    files = {file for _, held in matched for file in held}
+    libraries = {crate for crate, _ in matched}
     while more := {dep for crate in libraries for dep in members[crate][1]} - libraries:
         libraries |= more
     files |= {file for crate, flags, held in targets if crate in libraries and flags == ('--lib',) for file in held}
@@ -494,7 +496,11 @@ def lane_args(profile, changed, meta, root, features):
                    for line in lines if line[1] == crate and (len(line) == 2 or tuple(line[2:]) == flags)}
     if not chosen:
         return None
-    if helpers([word for line in selection(sorted(chosen)) for word in line.split()], meta, root) == 'build':
+
+    def command():
+        return ['--workspace', *(word for flags in sorted({flags for _, flags in chosen}) for word in flags)]
+
+    if helpers(command(), meta, root) == 'build':
         size = {(crate, flags): sum((root / file).stat().st_size for file in files) for crate, flags, files in targets}
         for helper in HELPER_CRATES:
             # `--test <name>` builds every crate's test of that name: an anchor's name is the workspace's only one.
@@ -502,7 +508,7 @@ def lane_args(profile, changed, meta, root, features):
             tests = [target for target in size if target[0] == helper and target[1][0] == '--test' and names.count(target[1][1]) == 1]
             if tests and not chosen & set(tests):
                 chosen.add(min(tests, key=lambda target: (size[target], target)))
-    return ' '.join(['--workspace', *sorted({' '.join(flags) for _, flags in chosen})])
+    return ' '.join(command())
 
 
 def changed_since(base):

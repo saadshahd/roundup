@@ -274,6 +274,16 @@ class RustLane(Fixture):
             )
             self.assertEqual(self.lane("binary_id(=beta::spawn)"), "--workspace --test spawn --test two")
 
+    def test_ci7295g_workspace_lib_builds_helpers_when_an_isolated_crate_changes(self):
+        with patch.object(affected, "HELPER_CRATES", ("alpha",)):
+            self.assertEqual(
+                self.lane(
+                    "not (binary_id(=alpha::one) | binary_id(=alpha::two) | binary_id(=alpha::solo))",
+                    ["crates/plain/src/lib.rs"],
+                ),
+                "--workspace --lib --test quiet --test solo",
+            )
+
     def test_ci7295g_a_target_missing_its_required_features_builds_in_no_lane(self):
         self.meta["packages"][1]["targets"][0]["required-features"] = ["export"]
         self.assertIsNone(self.lane("binary_id(=beta::bin/beta)"))
