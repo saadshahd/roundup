@@ -245,7 +245,6 @@ pub(crate) async fn deliver_typed(
     at: store::Binding,
     pick: Pick,
 ) -> Result<(), Error> {
-    eprintln!("DBGTYPED");
     failure::forget_settled(inner)?;
     let notes = load_typed_queue(inner, agent, at, pick)?;
     if notes.is_empty() {
@@ -301,9 +300,7 @@ pub(crate) async fn deliver_typed(
         failure::hold(inner, &typed_ids, Some(failure::NO_CHANNEL));
         return Ok(());
     }
-    let dbg = inbox.prompt(agent, &text).await;
-    eprintln!("DBGPROMPT {dbg:?}");
-    match dbg {
+    match inbox.prompt(agent, &text).await {
         Ok(()) => {
             confirm_ids(inner, agent, &typed_ids);
             for note in &notes {
