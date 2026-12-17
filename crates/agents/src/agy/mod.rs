@@ -41,6 +41,8 @@ mod model_ids_tests;
 #[cfg(test)]
 mod receipt_tests;
 #[cfg(test)]
+mod sandbox_tests;
+#[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tool_hooks_tests;

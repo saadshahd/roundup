@@ -22,6 +22,8 @@ hook payloads are the ones recorded from a real session (`crates/agents/src/agy/
                       through FAKE_AGY_RUP and logs its exit code and stderr as one JSON line.
   FAKE_AGY_ESC_IDLE=1 (AY20): while the first turn is held, an Escape on stdin ends the turn with no
                       `Stop`: the Terminal reports `state=idle` and nothing else.
+  FAKE_AGY_SKIP_PRE_INVOCATION=1 (AY19): the opening turn fires no `PreInvocation`, as a long tool call
+                      before the first model call fires none.
   FAKE_AGY_INTERACTIVE=1 (AY8-AY10): fires `SessionStart`, runs `--prompt-interactive` through
                       `PreInvocation` -> `Stop` (pausing before `Stop` while `FAKE_AGY_HOLD_FIRST_TURN`
                       names a file that does not yet exist), and accepts typed prompts on stdin,
@@ -191,14 +193,15 @@ if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
         }
     )
     if opening is not None:
-        fire_hook(
-            {
-                "hookEventName": "PreInvocation",
-                "conversationId": conv_id,
-                "cwd": cwd,
-                "lastUserInput": opening,
-            }
-        )
+        if os.environ.get("FAKE_AGY_SKIP_PRE_INVOCATION") != "1":
+            fire_hook(
+                {
+                    "hookEventName": "PreInvocation",
+                    "conversationId": conv_id,
+                    "cwd": cwd,
+                    "lastUserInput": opening,
+                }
+            )
         hold_file = os.environ.get("FAKE_AGY_HOLD_FIRST_TURN")
         interrupted = False
         if hold_file:

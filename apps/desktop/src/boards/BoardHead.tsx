@@ -75,48 +75,32 @@ export const BoardHead = (props: {
       {props.session.notice()}
     </span>
     <div class="board-head-actions">
-      <Show when={props.selectionShown}>
-        <div
-          class="board-selection"
-          role="toolbar"
-          aria-label={copy.selectionLabel}
-        >
-          <AgentAsk
-            label={copy.askAbout}
-            field={copy.questionLabel}
-            agents={props.agents}
-            preferred={props.session.agentAsked()}
-            enabled
-            onSend={props.ask}
-            showReason
-          />
-          <BusyButton
-            kind="quiet"
-            class="board-action"
-            busyLabel={copy.working}
-            disabled={props.agents.length === 0}
-            onClick={() => {
-              const agent =
-                props.agents.find(
-                  (node) => node.id === props.session.agentAsked(),
-                ) ?? props.agents[0];
-
-              return agent ? props.polish(agent) : undefined;
-            }}
-          >
-            {copy.polish}
-          </BusyButton>
-        </div>
-      </Show>
       <AgentAsk
-        label={copy.drawWith}
-        field={copy.requestLabel}
+        field={copy.composerLabel}
         agents={props.agents}
         preferred={props.session.agentAsked()}
-        enabled
-        onSend={props.draw}
-        showReason={!props.selectionShown}
+        onSend={(agent, text) =>
+          props.selectionShown ? props.ask(agent, text) : props.draw(agent, text)
+        }
       />
+      <Show when={props.selectionShown}>
+        <BusyButton
+          kind="quiet"
+          class="board-action"
+          busyLabel={copy.working}
+          disabled={props.agents.length === 0}
+          onClick={() => {
+            const agent =
+              props.agents.find(
+                (node) => node.id === props.session.agentAsked(),
+              ) ?? props.agents[0];
+
+            return agent ? props.polish(agent) : undefined;
+          }}
+        >
+          {copy.polish}
+        </BusyButton>
+      </Show>
       <Show when={props.session.polished()}>
         <BusyButton
           kind="quiet"

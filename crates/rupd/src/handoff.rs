@@ -113,8 +113,9 @@ impl Daemon {
             }
             read => read?,
         };
+        let text = with_unread(self.sender.get(), id, note.text);
         self.agents
-            .start_pickup(&self.ctx(actor.clone()), id, &pad, &note.text, briefing)
+            .start_pickup(&self.ctx(actor.clone()), id, &pad, &text, briefing)
             .await
     }
 
@@ -157,6 +158,10 @@ impl Daemon {
         }
     }
 
+    fn reported(&self, id: &str) -> bool {
+        crate::context_handoff::reported(&self.rail, self.sender.get(), id)
+    }
+
     /// PU4: PU2 once for each exited Agent with a note under `scope`; a failure stops no other.
     async fn pick_up_scope(&self, actor: &Actor, scope: &str) -> Result<PickedUp, RpcError> {
         let rail = self.rail().await?;
@@ -181,7 +186,7 @@ impl Daemon {
             .iter()
             .filter(|n| n.kind() == NodeKind::Agent && under(n))
         {
-            if self.agents.pickable(&node.id).is_err() {
+            if self.agents.pickable(&node.id).is_err() || self.reported(&node.id) {
                 continue;
             }
             let noted = self
@@ -207,4 +212,25 @@ impl Daemon {
         }
         Ok(done)
     }
+}
+
+pub(crate) fn with_unread(
+    messages: Option<&Arc<messages::Messages>>,
+    id: &str,
+    mut note: String,
+) -> String {
+    let unread = messages
+        .and_then(|messages| messages.unread_by(id).ok())
+        .unwrap_or_default();
+    if unread.is_empty() {
+        return note;
+    }
+    note.push_str("\n\nReplies the earlier Agent never read:");
+    for message in unread {
+        note.push_str(&format!(
+            "\n- {:?} {} ({:?}): {}",
+            message.from.kind, message.from.id, message.kind, message.body
+        ));
+    }
+    note
 }

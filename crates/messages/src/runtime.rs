@@ -5,24 +5,24 @@ use provenance::now_ms;
 pub(crate) struct IdSet(fixedbitset::FixedBitSet);
 
 #[derive(Default)]
-pub(crate) struct IdLabels(Vec<Option<&'static str>>);
+pub(crate) struct IdLabels(Vec<Option<std::borrow::Cow<'static, str>>>);
 
 impl IdLabels {
-    pub(crate) fn get(&self, id: &u32) -> Option<&'static str> {
-        self.0.get(*id as usize).copied().flatten()
+    pub(crate) fn get(&self, id: &u32) -> Option<&str> {
+        self.0.get(*id as usize)?.as_deref()
     }
 
     pub(crate) fn contains_key(&self, id: &u32) -> bool {
         self.get(id).is_some()
     }
 
-    pub(crate) fn insert(&mut self, id: u32, label: &'static str) {
+    pub(crate) fn insert(&mut self, id: u32, label: impl Into<std::borrow::Cow<'static, str>>) {
         let at = id as usize;
         if self.0.len() <= at {
             self.0.resize(at + 1, None);
         }
         if let Some(cell) = self.0.get_mut(at) {
-            *cell = Some(label);
+            *cell = Some(label.into());
         }
     }
 
