@@ -180,6 +180,12 @@ if replay_path:
 if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
     conv_id = str(uuid.uuid4())
     cwd = os.getcwd()
+    if os.environ.get("FAKE_AGY_ESC_IDLE") == "1":
+        import termios
+        import tty
+
+        tty.setcbreak(0, termios.TCSANOW)
+        open("/tmp/ay20dbg","a").write("cbreak\n")
     time.sleep(int(os.environ.get("FAKE_AGY_START_DELAY_MS", "0")) / 1000)
     opening = next(
         (arg.split("=", 1)[1] for arg in argv if arg.startswith("--prompt-interactive=")),
@@ -206,14 +212,15 @@ if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
         interrupted = False
         if hold_file:
             import select
-
             if os.environ.get("FAKE_AGY_ESC_IDLE") == "1":
                 sys.stdout.write("\x1b]7501;state=working:app=antigravity\x07")
                 sys.stdout.flush()
             while not os.path.exists(hold_file):
                 if os.environ.get("FAKE_AGY_ESC_IDLE") == "1":
                     ready, _, _ = select.select([0], [], [], 0.02)
-                    if ready and b"\x1b" in os.read(0, 4096):
+                    if ready:
+                        d = os.read(0, 4096); open("/tmp/ay20dbg","a").write(repr(d)+"\n")
+                    if ready and b"\x1b" in d:
                         sys.stdout.write("\x1b]7501;state=idle:app=antigravity\x07")
                         sys.stdout.flush()
                         interrupted = True
@@ -239,6 +246,7 @@ if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
     in_paste = False
     while True:
         chunk = os.read(0, 4096)
+        open("/tmp/ay20dbg","a").write("main "+repr(chunk)+"\n")
         if not chunk:
             break
         buf += chunk.decode("utf-8", errors="replace")
@@ -268,6 +276,7 @@ if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
             buf = buf[sub + 1 :]
             if not text:
                 continue
+            open("/tmp/ay20dbg","a").write("text %r %r\n" % (text, prompt_log))
             if prompt_log:
                 with open(prompt_log, "a") as out:
                     out.write(json.dumps(text) + "\n")
