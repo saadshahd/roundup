@@ -2,5 +2,6 @@
 export type MovedConversation = {
 	session: string,
 	records: string,
+	source: string,
 	yolo?: boolean,
 };

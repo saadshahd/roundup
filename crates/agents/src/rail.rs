@@ -398,6 +398,17 @@ impl Rail {
         Ok(rows)
     }
 
+    pub(super) fn owing_first_instructions(&self) -> Result<Vec<String>, StoreError> {
+        let mut query = self.db.prepare(
+            "SELECT DISTINCT r.agent FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
+             WHERE d.first=1 AND (d.state='prepared' OR (d.state='uncertain' AND d.cause IS NULL)) AND d.started IS NOT NULL",
+        )?;
+        let rows = query
+            .query_map([], |row| row.get(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
     /// U7946a: past `FIRST_PROMPT_BOUND` a first delivery still `prepared` has no receipt, so it is
     /// `uncertain` with `cause`; the inbox write still lands on a late `SessionStart`, and its
     /// receipt makes the delivery `submitted` and clears the cause. Returns whether it changed.

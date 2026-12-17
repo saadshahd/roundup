@@ -2034,6 +2034,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gpu-terminal-host"
+version = "0.0.0"
+dependencies = [
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "gtk"
 version = "0.18.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"

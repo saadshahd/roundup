@@ -76,7 +76,7 @@ const interior = (selector: string) => document.querySelectorAll(`${selector} > 
 
 const surfaces = {
   pad: { selector: ".pad-centre", open: () => connected?.padCentre.open("notes"), close: () => connected?.padCentre.close() },
-  board: { selector: ".board-centre", open: () => pullBoard({ projectPath: connected?.project.path ?? "", home: "home", workstream: "sketch" }), close: () => closeBoard() },
+  board: { selector: ".board-centre", open: () => pullBoard({ projectPath: connected?.project.path ?? "", home: "home", workstream: "sketch", railItem: connected?.rail.selected() ?? null }), close: () => closeBoard() },
   drawer: { selector: ".drawer", open: () => connected?.drawer.open(() => <p>item</p>, "key", { kind: "todo", project: connected?.project.path ?? "" }), close: () => connected?.drawer.close("key") },
 };
 
@@ -153,7 +153,7 @@ const reach = {
   map: () => fireEvent.keyDown(window, { key: "g", code: "KeyG", metaKey: true, shiftKey: true }),
   changes: () => { connected?.rail.select(connected.rail.nodes.find(node => node.kind === "agent")?.id ?? null); connected?.showView("changes"); },
   pad: () => connected?.padCentre.open("notes"),
-  board: () => pullBoard({ projectPath: connected?.project.path ?? "", home: "home", workstream: "sketch" }),
+  board: () => pullBoard({ projectPath: connected?.project.path ?? "", home: "home", workstream: "sketch", railItem: connected?.rail.selected() ?? null }),
 };
 
 const moves = {
