@@ -349,6 +349,11 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                         .ok()
                         .map(|ms| ("ROUNDUP_FIRST_NOTE_GRACE_MS", ms)),
                 )
+                .envs(
+                    std::fs::read_to_string(project.join("channel-deadline-ms"))
+                        .ok()
+                        .map(|ms| ("ROUNDUP_CHANNEL_DEADLINE_MS", ms)),
+                )
                 .env("RUPD_TERMINAL_INPUT_GATE", project.join("input-gate"))
                 .env("ROUNDUP_DATA_DIR", data)
                 .env("ROUNDUP_CLAUDE_BIN", project.join("claude"))

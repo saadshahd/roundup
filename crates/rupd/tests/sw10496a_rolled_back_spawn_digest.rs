@@ -35,6 +35,8 @@ fn repository(dir: &Path) {
         .status()
         .unwrap();
     assert!(bundled.success());
+    // The fake `claude` opens no Channel, so a spawn's first note waits out this deadline.
+    std::fs::write(dir.join("channel-deadline-ms"), "2000").unwrap();
     git(dir, &["init", "-q", "-b", "main"]);
     git(dir, &["add", "-A"]);
     git(dir, &["commit", "-q", "-m", "seed"]);

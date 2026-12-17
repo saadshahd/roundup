@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex, OnceLock, RwLock, Weak};
 
 /// How many routed events pass between writes of the last event id.
@@ -67,8 +68,22 @@ enum Op {
     Unwatch(PathBuf),
 }
 
+/// Work for the thread that applies backend calls, so no caller waits on the OS.
+enum Job {
+    /// A registration whose watch is planned: apply it, then tell its owner to rescan.
+    Arm {
+        prefix: PathBuf,
+        serial: u64,
+        deliver: Deliver,
+    },
+    /// Planned calls to apply, and roots that now exist whose owners must read them once.
+    Apply(Vec<(Deliver, PathBuf)>),
+}
+
 struct Inner {
     backend: Box<dyn Backend>,
+    /// Hands each registration to the one thread that arms watches (see `Stream::register`).
+    arming: Sender<Job>,
     table: Mutex<Table>,
     /// Serialises backend calls. The OS watcher answers a watch or unwatch from its event thread,
     /// which is also the thread that routes events, so no backend call may run under `table`.
@@ -95,8 +110,10 @@ impl Stream {
             .as_ref()
             .and_then(|file| std::fs::read_to_string(file).ok())
             .and_then(|text| text.trim().parse::<u64>().ok());
+        let (arming, jobs) = std::sync::mpsc::channel();
         let inner = Arc::new(Inner {
             backend,
+            arming,
             table: Mutex::default(),
             applying: Mutex::new(()),
             store,
@@ -105,6 +122,8 @@ impl Stream {
             routed: AtomicU64::new(0),
         });
         let weak = Arc::downgrade(&inner);
+        let applier = weak.clone();
+        std::thread::spawn(move || apply_jobs(&applier, &jobs));
         let sink: Sink = Arc::new(move |raw| {
             if let Some(inner) = Weak::upgrade(&weak) {
                 inner.route(raw);
@@ -122,7 +141,10 @@ impl Stream {
     }
 
     /// Routes changes at or below `prefix` (as `scope` says) to `deliver`. Registrations of the
-    /// very same prefix share its changes.
+    /// very same prefix share its changes. It returns at once: arming the OS watch can take
+    /// seconds on a busy Mac, and callers run it inside requests. One thread arms the watches,
+    /// then sends this owner a rescan of `prefix`, since the path may have changed before the
+    /// watch was armed.
     pub fn register(
         &self,
         prefix: &Path,
@@ -132,9 +154,10 @@ impl Stream {
         let prefix = real(prefix);
         let serial = self.0.serial.fetch_add(1, Ordering::Relaxed);
         let mut table = self.0.table.lock().unwrap_or_else(|e| e.into_inner());
+        let deliver: Deliver = Arc::new(deliver);
         let owner = Owner {
             scope,
-            deliver: Arc::new(deliver),
+            deliver: Arc::clone(&deliver),
         };
         table
             .owners
@@ -143,12 +166,55 @@ impl Stream {
             .push((serial, owner));
         self.0.rewatch(&mut table);
         drop(table);
-        self.0.apply();
-        self.0.settle();
+        let _ = self.0.arming.send(Job::Arm {
+            prefix: prefix.clone(),
+            serial,
+            deliver,
+        });
         Handle {
             inner: Arc::clone(&self.0),
             prefix,
             serial,
+        }
+    }
+}
+
+/// Applies the planned backend calls of each job in turn, then sends a registration's owner a
+/// rescan, unless its handle was dropped meanwhile. Ends when the stream does.
+fn apply_jobs(stream: &Weak<Inner>, jobs: &Receiver<Job>) {
+    for job in jobs {
+        let Some(inner) = stream.upgrade() else {
+            return;
+        };
+        inner.apply();
+        inner.settle();
+        let (prefix, serial, deliver) = match job {
+            Job::Arm {
+                prefix,
+                serial,
+                deliver,
+            } => (prefix, serial, deliver),
+            Job::Apply(rescans) => {
+                drop(inner);
+                for (deliver, path) in rescans {
+                    deliver(&Change { path, rescan: true });
+                }
+                continue;
+            }
+        };
+        let held = {
+            let table = inner.table.lock().unwrap_or_else(|e| e.into_inner());
+            table
+                .owners
+                .get(&prefix)
+                .is_some_and(|owners| owners.iter().any(|(held, _)| *held == serial))
+        };
+        drop(inner);
+        if held {
+            deliver(&Change {
+                path: prefix,
+                rescan: true,
+            });
         }
     }
 }
@@ -164,7 +230,7 @@ impl Drop for Handle {
         }
         self.inner.rewatch(&mut table);
         drop(table);
-        self.inner.apply();
+        let _ = self.inner.arming.send(Job::Apply(Vec::new()));
     }
 }
 
@@ -222,19 +288,8 @@ impl Inner {
         table.active = wanted;
     }
 
-    /// Runs the planned backend calls in plan order, never under `table`; a slow watch (R5220) leaves an async worker's tasks to another thread.
+    /// Runs the planned backend calls in plan order, never under `table`.
     fn apply(&self) {
-        let on_worker = tokio::runtime::Handle::try_current().is_ok_and(|handle| {
-            handle.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread
-        });
-        if on_worker {
-            tokio::task::block_in_place(|| self.apply_planned());
-        } else {
-            self.apply_planned();
-        }
-    }
-
-    fn apply_planned(&self) {
         let _turn = self.applying.lock().unwrap_or_else(|e| e.into_inner());
         loop {
             let ops =
@@ -341,11 +396,8 @@ impl Inner {
                 .collect();
             (owner_of(&table, &raw.path), rescans)
         };
-        self.apply();
-        for (deliver, path) in rescans {
-            deliver(&Change { path, rescan: true });
-        }
-        self.settle();
+        // Arming waits on the OS, and this thread routes every event: the worker does it.
+        let _ = self.arming.send(Job::Apply(rescans));
         if target.is_empty() {
             return;
         }
@@ -587,7 +639,29 @@ mod tests {
 
     type Seen = Arc<Mutex<Vec<(PathBuf, bool)>>>;
 
+    /// Waits until `seen` holds `count` changes: owners are told once their watch is armed.
+    fn wait_for(seen: &Seen, count: usize) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while seen.lock().unwrap().len() < count {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "owner told {} of {count} changes",
+                seen.lock().unwrap().len()
+            );
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
+    /// Registers an owner, waits for its watch to be armed (the rescan of FE8927h), and forgets
+    /// that rescan: `seen` then holds only what the test sends.
     fn owner(stream: &Stream, prefix: &Path, scope: Scope) -> (Handle, Seen) {
+        let (handle, seen) = register_unarmed(stream, prefix, scope);
+        wait_for(&seen, 1);
+        seen.lock().unwrap().clear();
+        (handle, seen)
+    }
+
+    fn register_unarmed(stream: &Stream, prefix: &Path, scope: Scope) -> (Handle, Seen) {
         let seen = Seen::default();
         let sink = Arc::clone(&seen);
         let handle = stream.register(prefix, scope, move |change| {
@@ -612,20 +686,27 @@ mod tests {
             .build()
             .unwrap();
         let started = std::time::Instant::now();
-        runtime.block_on(async move {
+        let (armed, told) = std::sync::mpsc::channel();
+        let handle = runtime.block_on(async move {
             let watching = tokio::spawn(async move {
-                let _handle = stream.register(&root, Scope::Tree, |_| {});
+                stream.register(&root, Scope::Tree, move |_| {
+                    let _ = armed.send(());
+                })
             });
             tokio::task::yield_now().await;
             let other = tokio::spawn(async move { release.send(()).unwrap() });
             other.await.unwrap();
-            watching.await.unwrap();
+            watching.await.unwrap()
         });
         assert!(
             started.elapsed() < std::time::Duration::from_secs(4),
             "another task waited {:?} on the watch",
             started.elapsed()
         );
+        // The watch is armed on its own thread; the handle stays until the owner is told.
+        told.recv_timeout(std::time::Duration::from_secs(5))
+            .unwrap();
+        drop(handle);
     }
 
     #[test]
@@ -741,6 +822,12 @@ mod tests {
         fake.send(&root.join("b"), false, Some(42));
         drop(handle);
         drop(first);
+        // The worker may hold the stream a moment longer; it stores the id when the last holder lets go.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while !store.exists() {
+            assert!(std::time::Instant::now() < deadline, "no stored event id");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         let (fake, second) = stream(true, Some(store));
         assert_eq!(*fake.since.lock().unwrap(), Some(Some(42)));
         let (_handle, seen) = owner(&second, &root, Scope::Tree);
@@ -769,8 +856,13 @@ mod tests {
         let queue = root.join("a/b");
         let (fake, stream) = stream(false, None);
         *fake.makes.lock().unwrap() = Some(queue.clone());
-        let (_owner, seen) = owner(&stream, &queue, Scope::Folder);
-        assert_eq!(*seen.lock().unwrap(), [(queue.clone(), true)]);
+        let (_owner, seen) = register_unarmed(&stream, &queue, Scope::Folder);
+        // One rescan for the folder made in the gap, one for the armed watch (FE8927h).
+        wait_for(&seen, 2);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            [(queue.clone(), true), (queue.clone(), true)]
+        );
         assert_eq!(fake.watched.lock().unwrap().last(), Some(&queue));
     }
 
@@ -784,6 +876,22 @@ mod tests {
         fake.send(&root.join("a/sub"), true, None);
         assert_eq!(*a.lock().unwrap(), [(root.join("a/sub"), true)]);
         assert!(b.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn fe8927h_an_owner_is_told_to_rescan_once_its_watch_is_armed() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let (fake, stream) = stream(false, None);
+        let (release, slow) = std::sync::mpsc::channel();
+        *fake.slow.lock().unwrap() = Some(slow);
+        let (_handle, seen) = register_unarmed(&stream, &root, Scope::Tree);
+        // The slow watch holds the arming thread, yet register has returned.
+        assert!(seen.lock().unwrap().is_empty());
+        release.send(()).unwrap();
+        wait_for(&seen, 1);
+        assert_eq!(*seen.lock().unwrap(), [(root.clone(), true)]);
+        assert_eq!(fake.watched.lock().unwrap().as_slice(), [root]);
     }
 
     #[test]

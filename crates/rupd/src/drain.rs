@@ -17,6 +17,14 @@ const POLL: Duration = Duration::from_millis(100);
 /// dropped event.
 const REPAIR: Duration = Duration::from_secs(30);
 
+/// How long after the Spool last held an item the Daemon reads the queue every `ACTIVE_POLL`: a
+/// hook that spools while the OS watch is rearming raises no event, and the next line follows
+/// within seconds of the last.
+const ACTIVE_FOR: Duration = Duration::from_secs(60);
+
+/// How often an active Spool's queue is read when no event arrives; one readdir.
+const ACTIVE_POLL: Duration = Duration::from_secs(1);
+
 static SCANS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// How many times a queue folder was read since the process started.
@@ -155,7 +163,7 @@ pub async fn drain_once(root: &Path, socket: &Path) -> usize {
 /// its first item appears and never joined with another's, so one Agent's slow answer holds only
 /// its own items. An Agent whose worker could not finish is tried again after `RETRY`, then ever less
 /// often (`Backoff`). The queue is
-/// read when its folder changes, while a worker runs, when a retry falls due and every `REPAIR`.
+/// read when its folder changes, while a worker runs, when a retry falls due every `REPAIR`, and every `ACTIVE_POLL` for `ACTIVE_FOR` after an item.
 pub async fn run(root: PathBuf, socket: PathBuf) {
     run_on(root, socket, true).await;
 }
@@ -182,6 +190,7 @@ async fn run_on(root: PathBuf, socket: PathBuf, watch: bool) {
     let mut workers: HashMap<String, DrainRun> = HashMap::new();
     let mut backoff = Backoff::default();
     let mut last_expiry: Option<Instant> = None;
+    let mut active_until = tokio::time::Instant::now() + ACTIVE_FOR;
     loop {
         if last_expiry.is_none_or(|at| at.elapsed() >= EXPIRY_PASS) {
             last_expiry = Some(Instant::now());
@@ -192,13 +201,22 @@ async fn run_on(root: PathBuf, socket: PathBuf, watch: bool) {
             .await;
         }
         tick(&queue, &socket, &mut workers, &mut backoff).await;
+        let now = Instant::now();
+        if !workers.is_empty() {
+            active_until = tokio::time::Instant::now() + ACTIVE_FOR;
+        }
         let wait = if !workers.is_empty() {
             POLL
         } else {
+            let idle = if watch && tokio::time::Instant::now() < active_until {
+                ACTIVE_POLL
+            } else {
+                REPAIR
+            };
             backoff
-                .next_due(Instant::now())
-                .map_or(REPAIR, |at| at.saturating_duration_since(Instant::now()))
-                .min(REPAIR)
+                .next_due(now)
+                .map_or(idle, |at| at.saturating_duration_since(now))
+                .min(idle)
         };
         tokio::select! {
             _ = changed.recv() => while changed.try_recv().is_ok() {},
