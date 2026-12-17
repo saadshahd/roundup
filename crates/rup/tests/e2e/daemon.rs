@@ -305,7 +305,6 @@ impl Project {
         subscribe(self.client().await).await
     }
 
-    /// The App's own connection: attested, then subscribed.
     pub async fn app_subscribed(&self) -> Client {
         subscribe(self.app().await).await
     }
