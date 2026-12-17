@@ -5,8 +5,8 @@ license.workspace = true
 version.workspace = true
 
 [features]
-ghostty-vt = ["terminal/ghostty-vt"]
 test-support = ["agents/test-support", "terminal/test-support"]
+ghostty-vt = ["terminal/ghostty-vt"]
 
 [dependencies]
 log = { version = "0.4", features = ["std"] }

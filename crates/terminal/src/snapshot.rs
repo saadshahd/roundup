@@ -18,7 +18,7 @@ impl Terminals {
             .ensure_parser()
             .ok_or_else(|| Error::internal("terminal screen parser stopped"))?;
         let (rows, cols) = parser.size();
-        let data = parser.snapshot()?;
+        let data = parser.formatted_snapshot()?;
         let pictures = self.pictures_in(id, &state)?;
         Ok(Snapshot {
             cols,

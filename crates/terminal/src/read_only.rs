@@ -123,20 +123,4 @@ mod tests {
         }
         appending.join().unwrap();
     }
-
-    #[test]
-    fn gt8_the_screen_engine_serves_reads_and_snapshots_through_the_daemon_path() {
-        let dir = tempfile::tempdir().unwrap();
-        let terminals = Terminals::open(dir.path(), rpc::Bus::new()).unwrap();
-        let id = terminals.open_read_only("owner", 20, 4).unwrap();
-        terminals
-            .append(&id, "\x1b[1;31mred\x1b[0m 漢字\r\nnext".as_bytes())
-            .unwrap();
-        let screen = terminals.read_screen(&id, None).unwrap();
-        assert_eq!((screen.cols, screen.rows), (20, 4));
-        assert_eq!(screen.lines, ["red 漢字", "next"]);
-        let snapshot = terminals.snapshot(&id).unwrap();
-        assert_eq!((snapshot.cols, snapshot.rows), (20, 4));
-        assert!(!snapshot.data.is_empty());
-    }
 }

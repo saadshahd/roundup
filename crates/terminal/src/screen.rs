@@ -14,24 +14,16 @@ pub(super) struct ScreenState {
     pub(super) unpublished: pictures::Unpublished,
 }
 
-pub(super) enum ScreenParser {
-    Pending,
-    Active(Box<ScreenEngine>),
-    Failed,
-}
-
 #[cfg(feature = "ghostty-vt")]
-pub(super) type ScreenEngine = ghostty_screen::Engine;
-#[cfg(not(feature = "ghostty-vt"))]
-pub(super) type ScreenEngine = Vt100Engine;
+pub(super) type ScreenEngine = screen_ghostty::GhosttyScreen;
 
 #[cfg(not(feature = "ghostty-vt"))]
-pub(super) struct Vt100Engine(vt100::Parser<Seen>);
+pub(super) struct ScreenEngine(vt100::Parser<Seen>);
 
 #[cfg(not(feature = "ghostty-vt"))]
-impl Vt100Engine {
-    pub(super) fn new(rows: u16, cols: u16, scrollback: usize) -> Option<Self> {
-        Some(Self(vt100::Parser::new_with_callbacks(
+impl ScreenEngine {
+    pub(super) fn new(rows: u16, cols: u16, scrollback: usize) -> Result<Self, Error> {
+        Ok(Self(vt100::Parser::new_with_callbacks(
             rows,
             cols,
             scrollback,
@@ -39,13 +31,27 @@ impl Vt100Engine {
         )))
     }
 
-    pub(super) fn feed(&mut self, data: &[u8]) -> Seen {
+    pub(super) fn size(&self) -> (u16, u16) {
+        self.0.screen().size()
+    }
+
+    pub(super) fn feed_seen(&mut self, data: &[u8]) -> Seen {
         self.0.process(data);
         std::mem::take(self.0.callbacks_mut())
     }
 
-    pub(super) fn size(&self) -> (u16, u16) {
-        self.0.screen().size()
+    pub(super) fn feed(&mut self, data: &[u8]) {
+        self.0.process(data);
+    }
+
+    pub(super) fn resize(&mut self, rows: u16, cols: u16, keep: usize) {
+        self.0.screen_mut().set_size(rows, cols);
+        self.0.screen_mut().set_scrollback_len(keep);
+    }
+
+    pub(super) fn visible_rows(&self) -> Vec<String> {
+        let (_, cols) = self.0.screen().size();
+        self.0.screen().rows(0, cols).collect()
     }
 
     #[cfg(test)]
@@ -53,19 +59,15 @@ impl Vt100Engine {
         self.0.screen().contents()
     }
 
-    pub(super) fn rows(&self) -> Vec<String> {
-        let (_, cols) = self.size();
-        self.0.screen().rows(0, cols).collect()
-    }
-
-    pub(super) fn resize(&mut self, rows: u16, cols: u16, scrollback: usize) {
-        self.0.screen_mut().set_size(rows, cols);
-        self.0.screen_mut().set_scrollback_len(scrollback);
-    }
-
-    pub(super) fn snapshot(&self) -> Result<Vec<u8>, Error> {
+    pub(super) fn formatted_snapshot(&self) -> Result<Vec<u8>, Error> {
         formatted_snapshot(self.0.screen())
     }
+}
+
+pub(super) enum ScreenParser {
+    Pending,
+    Active(Box<ScreenEngine>),
+    Failed,
 }
 
 impl ScreenState {
@@ -98,10 +100,13 @@ impl ScreenState {
             } else {
                 (TITLE_ROWS, TITLE_COLS, 0)
             };
-            self.parser = match ScreenEngine::new(rows, cols, scrollback) {
-                Some(engine) => ScreenParser::Active(Box::new(engine)),
-                None => ScreenParser::Failed,
-            };
+            match ScreenEngine::new(rows, cols, scrollback) {
+                Ok(engine) => self.parser = ScreenParser::Active(Box::new(engine)),
+                Err(err) => {
+                    log::error!("terminal screen parser failed to initialize: {err}");
+                    self.parser = ScreenParser::Failed;
+                }
+            }
         }
         match &mut self.parser {
             ScreenParser::Active(parser) => Some(parser),
@@ -490,8 +495,8 @@ mod tests {
         chunks
     }
 
-    #[test]
     #[cfg(not(feature = "ghostty-vt"))]
+    #[test]
     fn x9270_formatted_snapshot_matches_live_stream_at_every_chunk_boundary() {
         let (rows, cols) = (8, 48);
         for seed in [0x9270_u32, 0x51a7_u32] {

@@ -19,11 +19,11 @@ mod slots;
 mod snapshot;
 mod stream;
 pub use stream::InputEnded;
-#[cfg(feature = "ghostty-vt")]
-mod ghostty_screen;
 mod recorder;
 mod scheme;
 mod screen;
+#[cfg(feature = "ghostty-vt")]
+mod screen_ghostty;
 mod spawn;
 pub use spawn::Adopted;
 mod status;
@@ -561,7 +561,7 @@ impl Terminals {
             .ensure_parser()
             .ok_or_else(|| Error::internal("terminal screen parser stopped"))?;
         let (rows, cols) = parser.size();
-        let shown = parser.rows();
+        let shown = parser.visible_rows();
         Ok(output::screen(cols, rows, offset, shown, cap))
     }
 

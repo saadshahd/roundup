@@ -147,7 +147,7 @@ async fn sw10496a_a_failed_worktree_spawn_pushes_no_working_digest() {
 }
 
 #[tokio::test]
-async fn sw10496a_a_successful_spawn_still_pushes_its_digest() {
+async fn sw10639a_a_successful_spawn_digest_arrives_without_the_channel_deadline() {
     let run = Run::start_with(repository).await;
     let (caller, door) = parent(&run).await;
 
