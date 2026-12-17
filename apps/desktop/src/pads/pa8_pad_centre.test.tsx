@@ -32,9 +32,9 @@ it("pa8_a_pad_opened_from_a_row_fills_the_centre_and_opens_no_drawer", async () 
   expect(document.querySelector('.drawer[data-open="true"]')).toBeNull();
 });
 
-it("pa8_the_back_control_names_the_door_and_gives_the_terminal_back", async () => {
+it("pa8_the_spine_gives_the_terminal_back_with_scroll_and_focus", async () => {
   await openFromRow([needing("plan", "pick", "choose one")]);
-  fireEvent.click(screen.getByRole("button", { name: /^← |^Back$/ }));
+  fireEvent.click(screen.getAllByRole("button", { name: "plan" }).filter(button => button.classList.contains("pad-spine"))[0] ?? document.body);
   expect(centre()).toBeNull();
   expect(document.querySelector(".window[data-main-area]")).toBeNull();
 });

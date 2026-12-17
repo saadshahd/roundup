@@ -173,7 +173,7 @@ it.skipIf(typographyOutputs.length > 0 || Boolean(captureDir("U5705"))).each([[1
     await capture(`conflict-${viewportWidth}`);
   }
 
-  await browser("click", ".pad-back");
+  await browser("click", ".pad-spine");
   await settle();
 
   if (captureDir("U5560a") && !baseline) {
@@ -403,7 +403,7 @@ it.skipIf(typographyOutputs.length === 0)("u5574b_empty_document_remains_editabl
   })()`);
   await browser("wait", "--fn", "[...document.querySelectorAll('.pad-body button')].some(button => button.textContent === 'Keep mine')");
   await save("dense-conflict");
-  await browser("click", ".pad-back");
+  await browser("click", ".pad-spine");
   await settle();
   await evaluate(`(async () => { await window.__fake.app.rpc('pad.create', {name:'empty-rhythm',text:''}); return true; })()`);
   await evaluate(openPadsSearch);
@@ -505,7 +505,7 @@ it.skipIf(!todoWidthOutput)("u5705_observe_nonempty_todo_and_pad_reading_columns
   await browser("wait", "--fn", "document.body.textContent.includes('disk is full')");
   await evaluate("document.querySelector('.pad-editor').scrollTop = 0; true");
   await save("pad-save-rejected");
-  await browser("click", ".pad-back");
+  await browser("click", ".pad-spine");
   await settle();
   await openTodo();
   await save("todo-after-pad");
@@ -557,7 +557,7 @@ it.each(["plus", "slash"].flatMap(entry => [false, true].map(afterPad => ({ entr
       await browser("wait", ".milkdown-slash-menu[data-show=true] li[data-index]");
       await browser("press", "Escape");
       await settle();
-      await browser("click", ".pad-back");
+      await browser("click", ".pad-spine");
       await settle();
     }
 

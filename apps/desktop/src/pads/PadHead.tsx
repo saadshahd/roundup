@@ -10,6 +10,7 @@ import { PadChangesAction, type Changes } from "./PadChanges";
 export const PadHead = (props: {
   above?: JSX.Element;
   below?: JSX.Element;
+  keep?: JSX.Element;
   heading: JSX.Element;
   reading: boolean;
   deleted: boolean;
@@ -23,7 +24,7 @@ export const PadHead = (props: {
   <header class="pad-head">
     {props.above}
     <div class="pad-head-row">
-      <span class="pad-head-title">{props.heading}</span>
+      <span class="pad-head-title">{props.heading}{props.keep}</span>
       <div class="pad-actions">
         <IconButton style={wholeWord} aria-label={copy.exportMd} onClick={props.onExport}><Icon name="export" /></IconButton>
         <PadChangesAction changes={props.changes} />

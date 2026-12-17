@@ -1,32 +1,34 @@
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 import { failureOf } from "../app/failureOf";
 import { Icon } from "../ink/Icon";
 import { useConnectedProject } from "../state/connectedProject";
-import { BusyButton } from "../ui/BusyButton";
+import { Tip } from "../ui/Tip";
 import { copy } from "./copy";
 import { usePadList } from "./padList";
 
 export const PadKeep = (props: { name: string; home: string | null; kept: boolean; onFailure: (message: string) => void }) => {
   const connected = useConnectedProject();
   const list = usePadList();
+  const [busy, setBusy] = createSignal(false);
   const kept = () => list.pads().find(pad => pad.name === props.name)?.kept ?? props.kept;
   const workstream = () => connected.rail.nodes.find(node => node.kind === "workstream" && node.id === props.home)?.name ?? connected.project.name;
 
-  const set = async (name: string, value: boolean, onFailure: (message: string) => void) => {
-    const message = await failureOf(async () => { await connected.app.rpc("pad.keep", { name, kept: value }); });
+  const set = async (value: boolean) => {
+    setBusy(true);
 
-    if (message !== null) onFailure(copy.failed(value ? copy.keep : copy.unkeep, message));
+    const message = await failureOf(async () => { await connected.app.rpc("pad.keep", { name: props.name, kept: value }); });
+
+    setBusy(false);
+
+    if (message !== null) props.onFailure(copy.failed(value ? copy.keep : copy.unkeep, message));
   };
 
   return (
-    <div class="pad-keep">
-      <Show when={kept()} fallback={<>
-        <span class="pad-keep-line">{props.home === null ? copy.leavesUnopened : copy.leavesWhenSettles(workstream())}</span>
-        <BusyButton kind="quiet" busyLabel={copy.keeping} onClick={() => set(props.name, true, props.onFailure)}>{copy.keep}</BusyButton>
-      </>}>
-        <span class="pad-keep-line">{copy.kept}</span>
-        <BusyButton kind="icon" aria-label={copy.unkeep} busyLabel={copy.unkeeping} onClick={() => set(props.name, false, props.onFailure)}><Icon name="x" /></BusyButton>
-      </Show>
-    </div>
+    <Tip kind="changing" text={props.home === null ? copy.leavesUnopened : copy.leavesWhenSettles(workstream())} disabled={kept()}>{trigger =>
+      <button {...trigger()} type="button" class="pad-keep-chip" data-kept={String(kept())} aria-pressed={kept() ? "true" : "false"} disabled={busy()} onClick={() => void set(!kept())}>
+        <span class="pad-keep-mark"><Icon name="bookmark" filled={kept()} /><Show when={kept()}><Icon name="x" /></Show></span>
+        {kept() ? copy.kept : copy.keep}
+      </button>
+    }</Tip>
   );
 };

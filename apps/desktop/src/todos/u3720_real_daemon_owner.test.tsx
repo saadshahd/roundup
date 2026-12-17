@@ -374,7 +374,7 @@ print(json.dumps({'todo':todo,'pad':pad}))
     await lane.until("window.getSelection()?.toString() === document.querySelector('.pad-centre .ProseMirror')?.textContent");
     await lane.browser("type", ".pad-centre .ProseMirror", "Reviewed release notes");
     await expect.poll(async () => (await app.rpc("pad.read", { name: pad.name })).text).toBe("Reviewed release notes");
-    await lane.browser("click", ".pad-back");
+    await lane.browser("click", ".pad-spine");
     await lane.until("!document.querySelector('.pad-centre[data-open=true]')");
     // The served harness refuses native Project close; unloading ends this App connection.
     await lane.browser("open", "about:blank");
