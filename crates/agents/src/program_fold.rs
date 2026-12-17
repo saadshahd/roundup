@@ -23,6 +23,8 @@ enum Ending {
 /// new.
 pub(crate) type Reader = fn(Option<Kind>, &Value) -> Option<(Kind, String)>;
 
+pub(crate) type ScreenReader = fn(&[String]) -> Option<(Kind, String)>;
+
 /// What a hooked Adapter's program-status reader asks `ProgramFold` to do.
 pub(crate) enum ProgramAction {
     /// Leave Status unchanged and clear any deferred transition.
@@ -88,6 +90,7 @@ pub(crate) struct ProgramFold {
     reader: Option<Reader>,
     /// Optional filter for Terminal program status alongside hook Signals (AY7, AY12).
     program_reader: Option<ProgramReader>,
+    screen_reader: Option<ScreenReader>,
     status: Option<Status>,
     record: Option<WaitingRecord>,
     /// Whether this Attempt has reached `Kind::Working` (or was restored after restart).
@@ -107,6 +110,7 @@ impl ProgramFold {
         Self {
             reader: None,
             program_reader: None,
+            screen_reader: None,
             status: None,
             record: None,
             worked: false,
@@ -251,6 +255,10 @@ impl ProgramFold {
                 }
                 next
             }
+            Observation::Screen(lines) if self.ending == Ending::Running => {
+                let (kind, label) = self.screen_reader.and_then(|read| read(&lines))?;
+                self.settle(kind, label, false)
+            }
             Observation::Output if self.ending == Ending::Running => {
                 let prior = self.model_needs.take()?;
                 self.settle(prior.kind, prior.label, false)
@@ -347,6 +355,7 @@ impl ProgramFold {
             commands: Arc::default(),
             // No session-commands handshake exists to ask for.
             commands_asked: true,
+            reads_screen: self.screen_reader.is_some(),
         }
     }
 }
@@ -399,6 +408,16 @@ pub(crate) fn starting(
     clock: impl Fn() -> i64 + Send + 'static,
 ) -> (Box<dyn AgentAdapter + Send>, View) {
     let adapter = ProgramFold::starting(clock);
+    let view = adapter.view();
+    (Box::new(adapter), view)
+}
+
+pub(crate) fn starting_reading_screen(
+    clock: impl Fn() -> i64 + Send + 'static,
+    read: ScreenReader,
+) -> (Box<dyn AgentAdapter + Send>, View) {
+    let mut adapter = ProgramFold::starting(clock);
+    adapter.screen_reader = Some(read);
     let view = adapter.view();
     (Box::new(adapter), view)
 }
