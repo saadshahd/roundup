@@ -20,6 +20,8 @@ hook payloads are the ones recorded from a real session (`crates/agents/src/agy/
                       for the bytes that reached stdin in the following second.
   FAKE_AGY_REPORT_LOG (SD4): after the first `Stop`, files a report with `rup message report`
                       through FAKE_AGY_RUP and logs its exit code and stderr as one JSON line.
+  FAKE_AGY_ESC_IDLE=1 (AY20): while the first turn is held, an Escape on stdin ends the turn with no
+                      `Stop`: the Terminal reports `state=idle` and nothing else.
   FAKE_AGY_SKIP_PRE_INVOCATION=1 (AY19): the opening turn fires no `PreInvocation`, as a long tool call
                       before the first model call fires none.
   FAKE_AGY_INTERACTIVE=1 (AY8-AY10): fires `SessionStart`, runs `--prompt-interactive` through
@@ -178,6 +180,11 @@ if replay_path:
 if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
     conv_id = str(uuid.uuid4())
     cwd = os.getcwd()
+    if os.environ.get("FAKE_AGY_ESC_IDLE") == "1":
+        import termios
+        import tty
+
+        tty.setcbreak(0, termios.TCSANOW)
     time.sleep(int(os.environ.get("FAKE_AGY_START_DELAY_MS", "0")) / 1000)
     opening = next(
         (arg.split("=", 1)[1] for arg in argv if arg.startswith("--prompt-interactive=")),
@@ -201,18 +208,33 @@ if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
                 }
             )
         hold_file = os.environ.get("FAKE_AGY_HOLD_FIRST_TURN")
+        interrupted = False
         if hold_file:
+            import select
+
+            if os.environ.get("FAKE_AGY_ESC_IDLE") == "1":
+                sys.stdout.write("\x1b]7501;state=working:app=antigravity\x07")
+                sys.stdout.flush()
             while not os.path.exists(hold_file):
-                time.sleep(0.02)
-        fire_hook(
-            {
-                "hookEventName": "Stop",
-                "conversationId": conv_id,
-                "cwd": cwd,
-                "fullyIdle": True,
-                "terminationReason": "COMPLETED",
-            }
-        )
+                if os.environ.get("FAKE_AGY_ESC_IDLE") == "1":
+                    ready, _, _ = select.select([0], [], [], 0.02)
+                    if ready and b"\x1b" in os.read(0, 4096):
+                        sys.stdout.write("\x1b]7501;state=idle:app=antigravity\x07")
+                        sys.stdout.flush()
+                        interrupted = True
+                        break
+                else:
+                    time.sleep(0.02)
+        if not interrupted:
+            fire_hook(
+                {
+                    "hookEventName": "Stop",
+                    "conversationId": conv_id,
+                    "cwd": cwd,
+                    "fullyIdle": True,
+                    "terminationReason": "COMPLETED",
+                }
+            )
     report_log = os.environ.get("FAKE_AGY_REPORT_LOG")
     if report_log:
         file_report(report_log)
