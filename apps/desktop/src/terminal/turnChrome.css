@@ -66,24 +66,6 @@
   color: var(--terminal-blue);
 }
 
-.turn-chrome-button {
-  flex: none;
-  border: 0;
-  padding-block: 0;
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-chip);
-  background: none;
-  color: var(--grey);
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.turn-chrome-button:hover {
-  background: var(--hover);
-  color: var(--text);
-}
-
 .turn-chrome-minimap {
   pointer-events: auto;
   position: absolute;
@@ -98,8 +80,7 @@
 .turn-chrome-minimap-thumb {
   position: absolute;
   inset-inline: 0;
-  background: var(--terminal-foreground);
-  opacity: 0.12;
+  background: var(--scrollbar-thumb);
   border-radius: var(--radius-scrollbar);
   pointer-events: none;
 }
@@ -107,46 +88,32 @@
 .turn-chrome-minimap-turn {
   position: absolute;
   inset-inline: var(--space-1);
+  min-height: var(--space-2);
+  min-block-size: var(--space-2);
   border: 0;
   padding: 0;
   border-radius: var(--radius-scrollbar);
-  background: var(--terminal-foreground);
-  opacity: 0.25;
+  background-color: var(--scrollbar-thumb);
   cursor: pointer;
   transition: opacity var(--duration-key);
 }
 
 .turn-chrome-minimap-turn[data-status="ok"] {
-  background: var(--terminal-green);
+  background-color: var(--terminal-green);
 }
 
 .turn-chrome-minimap-turn[data-status="error"] {
-  background: var(--terminal-red);
+  background-color: var(--terminal-red);
 }
 
 .turn-chrome-minimap-turn[data-status="running"] {
-  background: var(--terminal-blue);
+  background-color: var(--terminal-blue);
 }
 
 .turn-chrome-minimap-turn[data-folded] {
-  opacity: 0.15;
+  opacity: var(--press-opacity);
 }
 
-.turn-chrome-minimap-turn:hover,
-.turn-chrome-minimap-turn:focus-visible {
-  opacity: 0.55;
-}
-
-.turn-chrome-minimap-tip {
-  position: absolute;
-  inset-inline-end: calc(var(--space-4) + var(--space-1));
-  z-index: var(--layer-tooltip);
-  padding-block: 0;
-  padding-inline: var(--space-2);
-  border: var(--hairline-width) solid var(--hairline);
-  border-radius: var(--radius-chip);
-  background: var(--terminal-background);
-  color: var(--terminal-foreground);
-  white-space: nowrap;
-  pointer-events: none;
+.turn-chrome-minimap-turn:is(:hover, :focus-visible) {
+  background-color: var(--text);
 }
