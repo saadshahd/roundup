@@ -735,7 +735,7 @@ fn ay18_rup_names_the_denied_socket_once_and_exits_1() {
     let dir = tempfile::tempdir().unwrap();
     let locked = dir.path().join("sandbox");
     std::fs::create_dir(&locked).unwrap();
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0)).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o0)).unwrap();
     if std::fs::read_dir(&locked).is_ok() {
         return;
     }

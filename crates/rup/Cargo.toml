@@ -12,7 +12,6 @@ contracts = { path = "../contracts" }
 getrandom = "0.3"
 rmcp = { version = "3.9.0", default-features = false, features = ["server", "transport-io", "elicitation"] }
 rpc = { path = "../rpc" }
-rustix = { version = "1", features = ["fs"] }
 schemars = "1"
 serde_json.workspace = true
 strsim.workspace = true
