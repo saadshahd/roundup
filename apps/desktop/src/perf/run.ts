@@ -2,6 +2,7 @@ import type { App, AppSeam } from "../app/seam";
 import type { Calibration, Exchange } from "./calibration";
 import { toBase64 } from "../terminal/base64";
 import { createRecorder } from "./recorder";
+import { createNativeGpuEmulators } from "../terminal/nativeEmulator";
 import type { Emulator } from "../terminal/emulator";
 import { PATIENCE_MS, WARMUP_KEYS, typeKeys } from "./keystrokes";
 import type { HopSummary, Summary } from "./keystrokes";
@@ -102,15 +103,24 @@ type PerfReport =
       calibration: Calibration;
       keys: number;
       patience_ms: number;
-      renderer: "webgl" | "dom";
+      renderer: "webgl" | "dom" | "gpu";
       frame_ms: number;
       timer_resolution_ms: number;
       device_pixel_ratio: number;
       user_agent: string;
     } & Partial<{ switcher_open_p95_ms: number; switch_p95_ms: number; switcher_open: Series; switch: Series }>);
 
-/** Follow the browser's cancellation rule: xterm can send the key on keydown, so forcing keypress would write the same identity twice. */
-export const press = (textarea: HTMLTextAreaElement) => {
+export const INPUT = "textarea.xterm-helper-textarea, .gpu-terminal-sentinel";
+
+/** The native surface takes the synthetic keydown alone (`attachNativeSurfaceInput`); xterm follows the browser's cancellation rule: it can send the key on keydown, so forcing keypress would write the same identity twice. */
+export const press = (target: HTMLElement) => {
+  if (!(target instanceof HTMLTextAreaElement)) {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key: "a", code: "KeyA", keyCode: 65, bubbles: true, cancelable: true }));
+
+    return;
+  }
+
+  const textarea = target;
   const down = new KeyboardEvent("keydown", { key: "a", code: "KeyA", keyCode: 65, bubbles: true, cancelable: true });
 
   if (textarea.dispatchEvent(down)) {
@@ -145,7 +155,7 @@ export const reportTerminal = <E extends Pick<Emulator, "write">>(create: (id: s
     /** K3 types into the same Terminal as the report; an Agent can already have an xterm input earlier in the document. */
     input: () => [...document.querySelectorAll<HTMLElement>(".bubble[data-bubble]")]
       .find((bubble) => bubble.dataset.bubble === target)
-      ?.querySelector<HTMLTextAreaElement>("textarea.xterm-helper-textarea") ?? null,
+      ?.querySelector<HTMLElement>(INPUT) ?? null,
     createEmulator: (id: string): E => {
       const emulator = create(id);
       const decoder = new TextDecoder();
@@ -215,7 +225,7 @@ const readyTerminal = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typ
 };
 
 /** Creates the measurement Workstream, waits out Agent focus, then binds live and retained readiness to its one shell. */
-export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typeof reportTerminal>, beforeMeasure?: (input: HTMLTextAreaElement) => Promise<void>): Promise<HTMLTextAreaElement> => {
+export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnType<typeof reportTerminal>, beforeMeasure?: (input: HTMLElement) => Promise<void>): Promise<HTMLElement> => {
   const create = await appears(
     () => [...document.querySelectorAll("button")].find((button) => ["Create", "New Workstream"].includes(button.getAttribute("aria-label") ?? "") && button.getAttribute("aria-disabled") !== "true") ?? null,
     "the new Workstream button",
@@ -231,7 +241,7 @@ export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnT
   await appears(() => document.querySelector('[role="treeitem"][aria-selected="true"]'), "the new Workstream's selected row");
   // Agent focus folds a shell bubble and pauses its parsing; open the shell only after that input exists.
   await appears(
-    () => [...document.querySelectorAll("textarea.xterm-helper-textarea")].find((input) => !input.closest(".bubble[data-bubble]")) ?? null,
+    () => [...document.querySelectorAll(INPUT)].find((input) => !input.closest(".bubble[data-bubble]")) ?? null,
     "the new Workstream's Agent input",
   );
 
@@ -242,13 +252,13 @@ export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnT
 
     const fresh = () => [...document.querySelectorAll<HTMLElement>(".bubble[data-bubble]")].filter((bubble) => !existing.has(bubble.dataset.bubble));
 
-    await appears(() => fresh()[0]?.querySelector<HTMLTextAreaElement>("textarea.xterm-helper-textarea") ?? null, "the shell Terminal's input");
+    await appears(() => fresh()[0]?.querySelector<HTMLElement>(INPUT) ?? null, "the shell Terminal's input");
 
     // A Terminal still opening wears a placeholder key, and its bubble is replaced when `terminal.open` answers: only a listed id is one the Daemon accepts.
     const listed = async () => {
       for (;;) {
         const ids = new Set((await app.rpc("terminal.list", null)).map((terminal) => terminal.id));
-        const input = fresh().find((bubble) => ids.has(bubble.dataset.bubble!))?.querySelector<HTMLTextAreaElement>("textarea.xterm-helper-textarea");
+        const input = fresh().find((bubble) => ids.has(bubble.dataset.bubble!))?.querySelector<HTMLElement>(INPUT);
 
         if (input) return input;
 
@@ -277,7 +287,7 @@ type FloodEvidence = { id: string; command: string; opened: boolean; samples: { 
 /** A producer is silent only when a full window passes with no new bytes; two samples a few ms apart prove nothing. */
 const SILENCE_WINDOW_MS = 500;
 
-export const startFlood = async (app: Pick<AppSeam, "rpc">, input: HTMLTextAreaElement, retain: (evidence: FloodEvidence) => void = () => {}) => {
+export const startFlood = async (app: Pick<AppSeam, "rpc">, input: HTMLElement, retain: (evidence: FloodEvidence) => void = () => {}) => {
   const id = input.closest<HTMLElement>("[data-bubble]")!.dataset.bubble!;
   const evidence: FloodEvidence = { id, command: "/usr/bin/yes roundup-flood", opened: true, samples: [], bytes: 0, bytes_per_second: 0, interval_ms: 0 };
 
@@ -333,9 +343,9 @@ export const startFlood = async (app: Pick<AppSeam, "rpc">, input: HTMLTextAreaE
  * The keystroke run of `scenarios/perf.md` (K1 to K3): in a build made with `VITE_ROUNDUP_PERF`, `start` opens a Terminal, types
  * into it and writes one `PERF <json>` line through that Terminal, where `crates/perf` reads it from `terminal.output`.
  */
-export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "idle", cwd = "") => {
+export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "idle", cwd = "", gpu = false) => {
   const run = crypto.randomUUID();
-  const recorder = createRecorder(() => performance.now(), run, () => terminal.target());
+  const recorder = createRecorder(() => performance.now(), run, () => terminal.target(), undefined, gpu ? createNativeGpuEmulators : undefined);
   const { probe } = recorder;
   const terminal = reportTerminal(recorder.createEmulator);
 
@@ -372,6 +382,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
       probe,
       sleep,
       random: Math.random,
+      target: () => document.querySelector<HTMLElement>(".gpu-terminal-sentinel:focus") ?? document.body,
       until: (find, ms) => new Promise<void>((resolve) => {
         const watch = new MutationObserver(() => find() && settle());
         const timer = setTimeout(() => settle(), ms);
@@ -435,7 +446,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
       ...switcher,
       keys: KEYS,
       patience_ms: PATIENCE_MS,
-      renderer: recorder.webgl() ? "webgl" : "dom",
+      renderer: recorder.gpu ? "gpu" : recorder.webgl() ? "webgl" : "dom",
       frame_ms: frame,
       timer_resolution_ms: timerResolution,
       device_pixel_ratio: window.devicePixelRatio,

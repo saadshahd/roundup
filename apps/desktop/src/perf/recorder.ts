@@ -5,15 +5,15 @@ import type { ProjectCalls } from "../app/seam";
 import type { WriteParams } from "@contracts/terminal/WriteParams";
 import { fromBase64 } from "../terminal/base64";
 import { createXtermEmulators } from "../terminal/emulator";
-import type { RendererAddon } from "../terminal/emulator";
+import type { EchoProbe, EmulatorFactory, RendererAddon } from "../terminal/emulator";
 import { createKeystrokeProbe } from "./keystrokes";
 
 /** The production observation wiring, shared by the native run and window-free proofs. */
-export const createRecorder = (now: () => number, run: string, target: () => string | null, renderer?: () => RendererAddon) => {
+export const createRecorder = (now: () => number, run: string, target: () => string | null, renderer?: () => RendererAddon, gpu?: (probe: EchoProbe) => EmulatorFactory) => {
   const probe = createKeystrokeProbe(now, "a", target, run);
   let webgl: boolean | null = null;
 
-  const createEmulator = createXtermEmulators({
+  const echo: EchoProbe = {
     input: probe.input,
     frame: probe.frame,
     encoding: probe.encoding,
@@ -22,7 +22,9 @@ export const createRecorder = (now: () => number, run: string, target: () => str
     written: probe.written,
     rendered: probe.rendered,
     renderer: used => { webgl = used; },
-  }, renderer);
+  };
+
+  const createEmulator = gpu ? gpu(echo) : createXtermEmulators(echo, renderer);
 
   const traced = <T extends Pick<ProjectCalls, "rpc">>(calls: T): T => ({
     ...calls,
@@ -48,5 +50,5 @@ export const createRecorder = (now: () => number, run: string, target: () => str
     return { ...probe.summary(skip), hops: probe.hops(skip), calibration, hop_uncertainty_ms: calibration.uncertainty_ms };
   };
 
-  return { probe, createEmulator, traced, report, webgl: () => webgl };
+  return { probe, createEmulator, traced, report, webgl: () => webgl, gpu: gpu !== undefined };
 };

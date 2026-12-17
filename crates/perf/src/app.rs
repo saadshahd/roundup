@@ -174,6 +174,7 @@ pub async fn run<T>(
         .env("ROUNDUP_RUPD_BIN", std::path::absolute(&wrapper)?)
         .env("ROUNDUP_RUP_BIN", daemon.with_file_name("rup"))
         .env("ROUNDUP_CLAUDE_BIN", &claude)
+        .env("ROUNDUP_PERF_FAKE_CLAUDE", &claude)
         .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
         .env("ROUNDUP_DATA_DIR", &data)
         .stdout(Stdio::from(std::fs::File::create(
@@ -195,15 +196,7 @@ pub async fn run<T>(
     let status = format!("{:?}", child.try_wait());
     let collection_error = result.as_ref().err().map(ToString::to_string);
     let result = launch::finish(dir, &mut child, true, result).await;
-    let _ = std::process::Command::new("herdr-core")
-        .env_clear()
-        .env("HOME", &home)
-        .env("HC_SESSION", &session)
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-        .args(["server", "stop"])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    launch::stop_core(&home, &session);
     if let Some(logs) = evidence {
         std::fs::write(
             logs.join("lifecycle.json"),

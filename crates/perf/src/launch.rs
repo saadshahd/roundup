@@ -23,16 +23,20 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        let _ = std::process::Command::new("herdr-core")
-            .env_clear()
-            .env("HOME", self.home.path())
-            .env("HC_SESSION", &self.session)
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .args(["server", "stop"])
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status();
+        stop_core(self.home.path(), &self.session);
     }
+}
+
+pub(crate) fn stop_core(home: &Path, session: impl AsRef<std::ffi::OsStr>) {
+    let _ = std::process::Command::new("herdr-core")
+        .env_clear()
+        .env("HOME", home)
+        .env("HC_SESSION", session)
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .args(["server", "stop"])
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status();
 }
 
 pub(crate) fn daemon(rupd: &Path, project: &Path) -> io::Result<(Command, Scratch)> {

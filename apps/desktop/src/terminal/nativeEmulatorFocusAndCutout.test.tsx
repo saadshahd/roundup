@@ -5,6 +5,8 @@ import { cleanup } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { registerBubbleCutoutStack } from "./nativeBubbleCutout";
 import { createNativeGpuEmulators } from "./nativeEmulator";
+import { createRecorder } from "../perf/recorder";
+import { press } from "../perf/run";
 
 type RecordedCall = { cmd: string; args: InvokeArgs | undefined };
 
@@ -167,4 +169,37 @@ describe("NativeEmulator bubble cutout, focus handoff, and perf keystroke probe"
     host.remove();
   });
 
+  it("gt10_press_sentinel: a synthetic keydown on the sentinel reaches the probe once, carries the run's marker to the input listeners and never types a printable key twice", async () => {
+    setupMockIpc();
+
+    const recorder = createRecorder(() => 1, "run", () => "t-press", undefined, createNativeGpuEmulators);
+    const emulator = recorder.createEmulator("t-press");
+    const host = document.createElement("div");
+
+    mockRect(host, { x: 0, y: 0, width: 800, height: 600 });
+    document.body.append(host);
+    await emulator.ready;
+    emulator.show(host, false);
+    await settle();
+
+    const sentinel = host.querySelector<HTMLElement>(".gpu-terminal-sentinel");
+
+    if (!sentinel) throw new Error("expected .gpu-terminal-sentinel");
+
+    const sent: string[] = [];
+    const keypresses: Event[] = [];
+
+    emulator.onInput((bytes) => sent.push(new TextDecoder().decode(bytes)));
+    // listener-owner: test-local sentinel removed at end of test.
+    sentinel.addEventListener("keypress", (event) => keypresses.push(event));
+
+    void recorder.probe.keydown();
+    press(sentinel);
+
+    expect(sent).toEqual([expect.stringMatching(/^\x1b\]777;run-0\x07a$/)]);
+    expect(keypresses).toEqual([]);
+
+    emulator.dispose();
+    host.remove();
+  });
 });
