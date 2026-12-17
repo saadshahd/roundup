@@ -9,7 +9,7 @@
 .resource-strip {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: auto auto minmax(0, 1fr);
   grid-template-rows: var(--line);
   flex: none;
   box-sizing: border-box;

@@ -11,6 +11,7 @@ mod placement;
 mod queue;
 mod removal;
 mod report_hint;
+mod route;
 mod row;
 mod settings;
 mod snooze;
