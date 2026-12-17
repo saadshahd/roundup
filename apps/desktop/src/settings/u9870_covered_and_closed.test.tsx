@@ -118,14 +118,16 @@ it("u9870j_a_covered_changes_view_holds_nothing", async () => {
   watch.observe(host, { subtree: true, childList: true, attributes: true, characterData: true });
   await new Promise(done => setTimeout(done, 50));
   watch.disconnect();
-  expect([...live.values()].flatMap(targets => [...targets]).filter(target => target.isConnected && target.closest(".changes-view"))).toHaveLength(0);
+  expect([...live.values()].flatMap(targets => [...targets]).filter(target => target.closest(".changes-view"))).toHaveLength(0);
   expect(host.querySelectorAll(".changes-view, [data-changes-view]")).toHaveLength(0);
   expect(updates).toBe(0);
   fireEvent.keyDown(screen.getByRole("region", { name: "Settings" }), { key: "Escape" });
   await waitFor(() => expect(view()).not.toBeNull());
 });
 
-const sections = { pad: ".pad-centre", board: ".board-centre", changes: ".changes-view", map: ".map-level, .map-crumbs" };
+const sections = { pad: ".pad-centre", board: ".board-centre", changes: ".changes-view", pane: ".pane-body, .pane-screen, .project-center-content, .hint-line, .links-header", map: ".map-level, .map-crumbs" };
+
+const others = (counts: Record<string, number>, own: string) => Object.keys(counts).filter(name => name !== own && name !== "pane");
 
 const measure = async (move: () => void) => {
   const counts: Record<string, number> = {};
@@ -154,26 +156,36 @@ it("u9870k_a_rail_move_updates_only_the_activated_surface", async () => {
   const map = await measure(() => fireEvent.keyDown(window, { key: "g", code: "KeyG", metaKey: true, shiftKey: true }));
 
   expect(map.map).toBeGreaterThan(0);
-  expect(Object.keys(map).filter(name => name !== "map")).toEqual([]);
+  expect(others(map, "map")).toEqual([]);
   const agent = connected?.rail.nodes.find(node => node.kind === "agent");
 
   connected?.rail.select(agent?.id ?? null);
   await new Promise(done => setTimeout(done, 100));
-  expect(await measure(() => fireEvent.click(rows()[3] ?? document.body))).toEqual({});
-  expect(await measure(() => fireEvent.keyDown(rows()[3] ?? document.body, { key: "ArrowDown" }))).toEqual({});
+  const clicked = await measure(() => fireEvent.click(rows()[3] ?? document.body));
+
+  const arrowed = await measure(() => {
+    rows()[3]?.focus();
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "ArrowDown" });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Enter" });
+  });
+
+  for (const moved of [clicked, arrowed]) {
+    expect(moved.pane).toBeGreaterThan(0);
+    expect(others(moved, "pane")).toEqual([]);
+  }
 
   const changes = await measure(() => connected?.showView("changes"));
 
   expect(changes.changes).toBeGreaterThan(0);
-  expect(Object.keys(changes).filter(name => name !== "changes")).toEqual([]);
+  expect(others(changes, "changes")).toEqual([]);
   const pad = await measure(() => connected?.padCentre.open("notes"));
 
   expect(pad.pad).toBeGreaterThan(0);
-  expect(Object.keys(pad).filter(name => name !== "pad")).toEqual([]);
+  expect(others(pad, "pad")).toEqual([]);
   await measure(() => connected?.padCentre.close());
   await new Promise(done => setTimeout(done, 300));
   const board = await measure(() => pullBoard({ projectPath: connected?.project.path ?? "", home: "home", workstream: "sketch" }));
 
   expect(board.board).toBeGreaterThan(0);
-  expect(Object.keys(board).filter(name => name !== "board")).toEqual([]);
+  expect(others(board, "board")).toEqual([]);
 });
