@@ -114,7 +114,16 @@ pub struct Resolved {
 
 pub const AUTO: &str = "auto";
 
-pub(crate) fn auto_candidates(only: impl Fn(&str) -> bool) -> Vec<auto_route::Candidate> {
+#[derive(Clone, Debug, Default)]
+pub(crate) struct History {
+    pub exhausted: std::collections::HashMap<(String, String), i64>,
+    pub outcomes: std::collections::HashMap<(String, String), auto_route::Outcomes>,
+}
+
+pub(crate) fn auto_candidates(
+    only: impl Fn(&str) -> bool,
+    history: &History,
+) -> Vec<auto_route::Candidate> {
     let mut out = Vec::new();
     for offer in list().engines.into_iter().filter(|offer| only(&offer.id)) {
         let headroom = if offer.id == agy::engine().0 {
@@ -134,6 +143,12 @@ pub(crate) fn auto_candidates(only: impl Fn(&str) -> bool) -> Vec<auto_route::Ca
             .map(|choice| choice.id.clone())
             .unwrap_or_default();
         for model in &offer.models {
+            let key = (offer.id.clone(), model.id.clone());
+            let mut headroom = headroom;
+            if let Some(until) = history.exhausted.get(&key) {
+                headroom.remaining_pct = 0.0;
+                headroom.resets_at = *until;
+            }
             out.push(auto_route::Candidate {
                 engine: offer.id.clone(),
                 model: model.id.clone(),
@@ -141,7 +156,7 @@ pub(crate) fn auto_candidates(only: impl Fn(&str) -> bool) -> Vec<auto_route::Ca
                 tier: auto_route::Tier::Subscription,
                 headroom,
                 burn_ratio: 1.0,
-                outcomes: auto_route::Outcomes::default(),
+                outcomes: history.outcomes.get(&key).copied().unwrap_or_default(),
             });
         }
     }
@@ -151,8 +166,9 @@ pub(crate) fn auto_candidates(only: impl Fn(&str) -> bool) -> Vec<auto_route::Ca
 pub(crate) fn route_auto(
     class: auto_route::WorkClass,
     only: impl Fn(&str) -> bool,
+    history: &History,
 ) -> Result<Resolved, RpcError> {
-    let candidates = auto_candidates(only);
+    let candidates = auto_candidates(only, history);
     match auto_route::auto_route(class, &candidates) {
         Ok(routed) => {
             let pick = candidates
@@ -412,7 +428,7 @@ mod tests {
 
     #[test]
     fn ar1_route_auto_returns_a_route_reason() {
-        let routed = route_auto(auto_route::WorkClass::Fix, |_| true).unwrap();
+        let routed = route_auto(auto_route::WorkClass::Fix, |_| true, &History::default()).unwrap();
         assert!(routed.model.is_some());
         let reason = routed.route_reason.unwrap();
         assert!(reason.contains(&routed.engine));
@@ -423,9 +439,10 @@ mod tests {
     #[test]
     fn ar2_a_scout_routes_only_among_the_engines_it_may_run_on() {
         let capable = |id: &str| claude_code::engines().iter().any(|(own, _)| *own == id);
-        let routed = route_auto(auto_route::WorkClass::Scout, capable).unwrap();
+        let routed =
+            route_auto(auto_route::WorkClass::Scout, capable, &History::default()).unwrap();
         assert!(capable(&routed.engine));
-        assert!(route_auto(auto_route::WorkClass::Scout, |_| false).is_err());
+        assert!(route_auto(auto_route::WorkClass::Scout, |_| false, &History::default()).is_err());
     }
 
     #[test]

@@ -144,6 +144,13 @@ pub(crate) fn quota_headroom() -> crate::auto_route::QuotaHeadroom {
     }
 }
 
+const WINDOW_MS: i64 = 5 * 60 * 60 * 1000;
+
+pub fn quota_exhausted(payload: &serde_json::Value, now: i64) -> Option<i64> {
+    (payload["hook_event_name"] == "StopFailure" && payload["error"] == "rate_limit")
+        .then(|| payload["resets_at"].as_i64().unwrap_or(now + WINDOW_MS))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
