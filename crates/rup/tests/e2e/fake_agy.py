@@ -207,6 +207,9 @@ if os.environ.get("FAKE_AGY_INTERACTIVE") == "1":
         if hold_file:
             import select
 
+            if os.environ.get("FAKE_AGY_ESC_IDLE") == "1":
+                sys.stdout.write("\x1b]7501;state=working:app=antigravity\x07")
+                sys.stdout.flush()
             while not os.path.exists(hold_file):
                 if os.environ.get("FAKE_AGY_ESC_IDLE") == "1":
                     ready, _, _ = select.select([0], [], [], 0.02)
