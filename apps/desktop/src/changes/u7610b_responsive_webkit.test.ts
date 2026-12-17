@@ -39,7 +39,7 @@ const RUNS = 10;
 
 const LIMIT = 200;
 
-const typical = (runs: readonly number[]) => [...runs].sort((a, b) => a - b)[Math.floor(runs.length / 2)];
+const typical = (runs: readonly number[]) => [...runs].sort((a, b) => a - b).at(Math.floor(runs.length / 2)) ?? 0;
 
 const responsiveVerdict = (base: number, head: number) => head < LIMIT || (base >= LIMIT && head <= base * 1.1);
 
