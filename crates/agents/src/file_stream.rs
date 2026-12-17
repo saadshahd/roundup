@@ -81,8 +81,7 @@ struct Inner {
     backend: Box<dyn Backend>,
     arming: Sender<Job>,
     table: Mutex<Table>,
-    /// Serialises backend calls. The OS watcher answers a watch or unwatch from its event thread,
-    /// which is also the thread that routes events, so no backend call may run under `table`.
+    /// Serialises backend calls, which never run under `table`.
     applying: Mutex<()>,
     store: Option<PathBuf>,
     serial: AtomicU64,
@@ -91,6 +90,18 @@ struct Inner {
 }
 
 pub struct Stream(Arc<Inner>);
+
+/// `deliver` without the arm's rescan, for an owner that has read its state since registering.
+pub fn after_arming(
+    deliver: impl Fn(&Change) + Send + Sync + 'static,
+) -> impl Fn(&Change) + Send + Sync + 'static {
+    let armed = std::sync::atomic::AtomicBool::new(false);
+    move |change| {
+        if armed.swap(true, Ordering::Relaxed) {
+            deliver(change);
+        }
+    }
+}
 
 /// Keeps a prefix registered; dropping it removes the prefix and its watch.
 pub struct Handle {

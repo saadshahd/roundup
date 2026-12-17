@@ -406,15 +406,12 @@ impl Shared {
         };
         let logs = self.project_dir.join(logs);
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-        let armed = std::sync::atomic::AtomicBool::new(false);
         let handle = crate::file_stream::shared().register(
             &logs,
             crate::file_stream::Scope::Folder,
-            move |_| {
-                if armed.swap(true, std::sync::atomic::Ordering::Relaxed) {
-                    let _ = tx.send(());
-                }
-            },
+            crate::file_stream::after_arming(move |_| {
+                let _ = tx.send(());
+            }),
         );
         *self.spares.watch.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
         let shared = self.me.clone();
