@@ -579,7 +579,12 @@ fn t_key_encoder_macos_option_as_alt() {
         .mods(ghostty_vt::GHOSTTY_MODS_ALT)
         .text("∫")
         .unshifted_codepoint(u32::from('b'));
-    assert_eq!(encoder.encode(&opt_b).unwrap(), b"\x1bb");
+    let expected: &[u8] = if cfg!(target_os = "macos") {
+        b"\x1bb"
+    } else {
+        "\x1b∫".as_bytes()
+    };
+    assert_eq!(encoder.encode(&opt_b).unwrap(), expected);
 
     let mut opt_enter = KeyEvent::new().unwrap();
     opt_enter
