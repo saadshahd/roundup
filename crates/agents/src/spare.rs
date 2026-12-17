@@ -411,7 +411,6 @@ impl Shared {
             &logs,
             crate::file_stream::Scope::Folder,
             move |_| {
-                // The first call is the arm's rescan; `keep_spares` fills right after.
                 if armed.swap(true, std::sync::atomic::Ordering::Relaxed) {
                     let _ = tx.send(());
                 }

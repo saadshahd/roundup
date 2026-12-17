@@ -68,21 +68,17 @@ enum Op {
     Unwatch(PathBuf),
 }
 
-/// Work for the thread that applies backend calls, so no caller waits on the OS.
 enum Job {
-    /// A registration whose watch is planned: apply it, then tell its owner to rescan.
     Arm {
         prefix: PathBuf,
         serial: u64,
         deliver: Deliver,
     },
-    /// Planned calls to apply, and roots that now exist whose owners must read them once.
     Apply(Vec<(Deliver, PathBuf)>),
 }
 
 struct Inner {
     backend: Box<dyn Backend>,
-    /// Hands each registration to the one thread that arms watches (see `Stream::register`).
     arming: Sender<Job>,
     table: Mutex<Table>,
     /// Serialises backend calls. The OS watcher answers a watch or unwatch from its event thread,
@@ -141,10 +137,7 @@ impl Stream {
     }
 
     /// Routes changes at or below `prefix` (as `scope` says) to `deliver`. Registrations of the
-    /// very same prefix share its changes. It returns at once: arming the OS watch can take
-    /// seconds on a busy Mac, and callers run it inside requests. One thread arms the watches,
-    /// then sends this owner a rescan of `prefix`, since the path may have changed before the
-    /// watch was armed.
+    /// very same prefix share its changes; it returns at once and rescans the owner once armed.
     pub fn register(
         &self,
         prefix: &Path,
@@ -179,8 +172,6 @@ impl Stream {
     }
 }
 
-/// Applies the planned backend calls of each job in turn, then sends a registration's owner a
-/// rescan, unless its handle was dropped meanwhile. Ends when the stream does.
 fn apply_jobs(stream: &Weak<Inner>, jobs: &Receiver<Job>) {
     for job in jobs {
         let Some(inner) = stream.upgrade() else {
@@ -396,7 +387,6 @@ impl Inner {
                 .collect();
             (owner_of(&table, &raw.path), rescans)
         };
-        // Arming waits on the OS, and this thread routes every event: the worker does it.
         let _ = self.arming.send(Job::Apply(rescans));
         if target.is_empty() {
             return;
@@ -637,7 +627,6 @@ mod tests {
         (fake, stream)
     }
 
-    /// The changes an owner was told, and a signal for each new one.
     #[derive(Default)]
     struct Told {
         changes: Mutex<Vec<(PathBuf, bool)>>,
@@ -652,7 +641,6 @@ mod tests {
 
     type Seen = Arc<Told>;
 
-    /// Waits until `seen` holds `count` changes: owners are told once their watch is armed.
     fn wait_for(seen: &Seen, count: usize) {
         let (held, timeout) = seen
             .more
@@ -667,8 +655,6 @@ mod tests {
         );
     }
 
-    /// Registers an owner, waits for its watch to be armed (the rescan of FE8927h), and forgets
-    /// that rescan: `seen` then holds only what the test sends.
     fn owner(stream: &Stream, prefix: &Path, scope: Scope) -> (Handle, Seen) {
         let (handle, seen) = register_unarmed(stream, prefix, scope);
         wait_for(&seen, 1);
@@ -717,7 +703,6 @@ mod tests {
             "another task waited {:?} on the watch",
             started.elapsed()
         );
-        // The watch is armed on its own thread; the handle stays until the owner is told.
         told.recv_timeout(std::time::Duration::from_secs(5))
             .unwrap();
         drop(handle);
@@ -866,7 +851,6 @@ mod tests {
         let (fake, stream) = stream(false, None);
         *fake.makes.lock().unwrap() = Some(queue.clone());
         let (_owner, seen) = register_unarmed(&stream, &queue, Scope::Folder);
-        // One rescan for the folder made in the gap, one for the armed watch (FE8927h).
         wait_for(&seen, 2);
         assert_eq!(*seen.lock(), [(queue.clone(), true), (queue.clone(), true)]);
         assert_eq!(fake.watched.lock().unwrap().last(), Some(&queue));
@@ -892,7 +876,6 @@ mod tests {
         let (release, slow) = std::sync::mpsc::channel();
         *fake.slow.lock().unwrap() = Some(slow);
         let (_handle, seen) = register_unarmed(&stream, &root, Scope::Tree);
-        // The slow watch holds the arming thread, yet register has returned.
         assert!(seen.lock().is_empty());
         release.send(()).unwrap();
         wait_for(&seen, 1);

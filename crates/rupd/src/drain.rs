@@ -17,12 +17,8 @@ const POLL: Duration = Duration::from_millis(100);
 /// dropped event.
 const REPAIR: Duration = Duration::from_secs(30);
 
-/// How long after the Spool last held an item the Daemon reads the queue every `ACTIVE_POLL`: a
-/// hook that spools while the OS watch is rearming raises no event, and the next line follows
-/// within seconds of the last.
 const ACTIVE_FOR: Duration = Duration::from_secs(60);
 
-/// How often an active Spool's queue is read when no event arrives; one readdir.
 const ACTIVE_POLL: Duration = Duration::from_secs(1);
 
 static SCANS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
