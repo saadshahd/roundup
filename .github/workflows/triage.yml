@@ -1,0 +1,172 @@
+name: triage
+run-name: 'Triage #${{ github.event.issue.number || inputs.issue }}'
+
+on:
+  issues:
+    types: [opened, reopened]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to triage
+        required: true
+        type: string
+
+concurrency:
+  group: triage-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  task:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      contains(fromJSON('["claude[bot]", "github-actions[bot]"]'), github.event.issue.user.login)
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      issue: ${{ steps.task.outputs.issue }}
+      mode: ${{ steps.task.outputs.mode }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - id: task
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number || inputs.issue }}
+        run: |
+          code=0
+          python3 loop/triage.py task "$ISSUE" "$RUNNER_TEMP/answer.txt" >"$RUNNER_TEMP/task.md" || code=$?
+          [ "$code" != 3 ] || exit 0
+          [ "$code" = 0 ] || exit "$code"
+          echo "issue=$ISSUE" >>"$GITHUB_OUTPUT"
+          if [ -s "$RUNNER_TEMP/task.md" ]; then
+            GITHUB_OUTPUT="$RUNNER_TEMP/prompt.txt" python3 loop/builder.py prompt triage <"$RUNNER_TEMP/task.md"
+          fi
+      - uses: actions/upload-artifact@v6
+        if: steps.task.outputs.mode == 'run'
+        with:
+          name: prompt
+          path: ${{ runner.temp }}/prompt.txt
+          overwrite: true
+      - uses: actions/upload-artifact@v6
+        if: steps.task.outputs.mode == 'fast'
+        with:
+          name: answer
+          path: ${{ runner.temp }}/answer.txt
+          overwrite: true
+
+  triage-run:
+    needs: task
+    if: needs.task.outputs.mode == 'run'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    outputs:
+      ran: ${{ steps.ran.outputs.ran }}
+    env:
+      CLAUDE_API: ${{ vars.CLAUDE_API }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: prompt
+          path: ${{ runner.temp }}/prompt
+      - id: prompt
+        run: cat "$RUNNER_TEMP/prompt/prompt.txt" >>"$GITHUB_OUTPUT"
+      - id: claude
+        if: vars.CODEX_ONLY == '' && vars.CLAUDE_API == ''
+        uses: anthropics/claude-code-action@v1
+        with:
+          prompt: ${{ steps.prompt.outputs.prompt }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: claude,github-actions
+          claude_args: >-
+            --model claude-sonnet-5-5
+            --max-turns 30
+            --allowedTools Bash,Read,Glob,Grep,Skill
+            --json-schema '{"type":"object","properties":{"verdict":{"enum":["approve","reject","user"]},"reason":{"type":"string"},"duplicate_of":{"type":"integer"}},"required":["verdict","reason"],"additionalProperties":false}'
+      - name: Install Codex
+        if: vars.CODEX_ONLY != '' && vars.CLAUDE_API == ''
+        run: npm install -g @openai/codex@0.161.0
+      - id: codex
+        if: vars.CODEX_ONLY != '' && vars.CLAUDE_API == ''
+        env:
+          CODEX_ONLY: ${{ vars.CODEX_ONLY }}
+          CODEX_AUTH: ${{ secrets.CODEX_AUTH_JSON }}
+          GH_TOKEN: ${{ github.token }}
+          PROMPT: ${{ steps.prompt.outputs.prompt }}
+        run: printf '%s' "$PROMPT" | python3 loop/builder.py engine-read-only '{"type":"object","properties":{"verdict":{"enum":["approve","reject","user"]},"reason":{"type":"string"},"duplicate_of":{"type":"integer"}},"required":["verdict","reason"],"additionalProperties":false}'
+      - name: Install Claude Code
+        if: vars.CLAUDE_API != ''
+        run: |
+          curl -fsSL https://claude.ai/install.sh | bash -s -- 2.1.296
+          echo "$HOME/.local/bin" >>"$GITHUB_PATH"
+      - id: api
+        if: vars.CLAUDE_API != ''
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          PROMPT: ${{ steps.prompt.outputs.prompt }}
+        run: printf '%s' "$PROMPT" | python3 loop/builder.py claude-read-only triage '{"type":"object","properties":{"verdict":{"enum":["approve","reject","user"]},"reason":{"type":"string"},"duplicate_of":{"type":"integer"}},"required":["verdict","reason"],"additionalProperties":false}'
+      - name: Keep the answer
+        if: always()
+        env:
+          ANSWER: ${{ steps.claude.outputs.structured_output || steps.codex.outputs.structured_output || steps.api.outputs.structured_output }}
+        run: printf '%s' "$ANSWER" >"$RUNNER_TEMP/answer.txt"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: answer
+          path: ${{ runner.temp }}/answer.txt
+          overwrite: true
+      - id: ran
+        if: always()
+        env:
+          EXECUTION_FILE: ${{ steps.claude.outputs.execution_file || steps.codex.outputs.execution_file || steps.api.outputs.execution_file }}
+        run: |
+          ran=false
+          if python3 loop/builder.py worked "$EXECUTION_FILE"; then ran=true; fi
+          echo "ran=$ran" >>"$GITHUB_OUTPUT"
+
+  post:
+    needs: [task, triage-run]
+    if: ${{ !cancelled() && needs.task.outputs.issue != '' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        continue-on-error: true
+        with:
+          name: answer
+          path: ${{ runner.temp }}/answer
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ needs.task.outputs.issue }}
+          RAN: ${{ needs.task.outputs.mode == 'fast' && 'true' || needs.triage-run.outputs.ran || 'false' }}
+        run: |
+          { cat "$RUNNER_TEMP/answer/answer.txt" 2>/dev/null || true; } | python3 loop/triage.py post "$ISSUE" "$RAN"

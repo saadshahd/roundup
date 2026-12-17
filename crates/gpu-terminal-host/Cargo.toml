@@ -1,0 +1,16 @@
+[package]
+name = "gpu-terminal-host"
+edition.workspace = true
+license.workspace = true
+version.workspace = true
+
+[dependencies]
+serde.workspace = true
+percent-encoding = "2"
+url = "2"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -57,7 +57,7 @@ pub(super) const ORDER_EXAMPLE: &str = r#"{"kind":"work","ask":"<text>","limits"
 const ORDER_KINDS: &str =
     "The order's `kind` is `work` (with `ask` and `limits`) or `clarification` (with `question`).";
 
-const INTERNAL_LIMIT: &str = "Only a Door may start an internal child (`visibility` `internal`); any other caller leaves visibility at its default.";
+const INTERNAL_LIMIT: &str = "Only a Door may start an internal child (`visibility` `internal`); any other caller leaves visibility at its default. The engines and models `--engine` and `--model` take come from `rup models list`.";
 
 pub(super) fn describe(spec: &Spec, description: &mut String) {
     if spec.is_door_only() {

@@ -238,3 +238,133 @@ async fn oa10_opencode_saves_session_and_resumes_through_the_daemon() {
     );
     assert!(third["config"].get("permission").is_none());
 }
+
+fn seed_store(data: &std::path::Path, directory: &str, session: &str) {
+    let dir = data.join("opencode");
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = rusqlite::Connection::open(dir.join("opencode.db")).unwrap();
+    db.execute(
+        "CREATE TABLE session_v2 (id TEXT, directory TEXT, time_updated INTEGER)",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO session_v2 VALUES (?1, ?2, 9)",
+        rusqlite::params![session, directory],
+    )
+    .unwrap();
+}
+
+async fn spawn_and_launch_dir(
+    project: &daemon::Project,
+    log: &std::path::Path,
+) -> (rpc::Client, String, String) {
+    let client = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let node = client
+        .request("agent.spawn", json!({"cwd": cwd, "engine": "opencode"}))
+        .await
+        .unwrap();
+    let launched: Value = daemon::poll_until("a recorded OpenCode launch", async || {
+        let text = std::fs::read_to_string(log).unwrap_or_default();
+        Some(serde_json::from_str::<Value>(text.lines().next()?).unwrap())
+    })
+    .await;
+    let dir = launched["argv"][0].as_str().unwrap().to_owned();
+    (client, node["id"].as_str().unwrap().to_owned(), dir)
+}
+
+async fn resumed_argv(client: &rpc::Client, id: &str, log: &std::path::Path) -> Value {
+    client
+        .request("agent.resume", json!({"id": id, "mode": "normal"}))
+        .await
+        .unwrap();
+    daemon::poll_until("the resume launch", async || {
+        let text = std::fs::read_to_string(log).unwrap_or_default();
+        Some(serde_json::from_str::<Value>(text.lines().nth(1)?).unwrap())
+    })
+    .await["argv"]
+        .clone()
+}
+
+#[tokio::test]
+async fn oa13_a_stopped_adopted_agent_resumes_through_the_daemon() {
+    let scratch = tempfile::tempdir().unwrap();
+    let log = scratch.path().join("launches");
+    let data = scratch.path().join("xdg");
+    let project = start(&[
+        ("FAKE_OPENCODE_LAUNCH_LOG", log.to_str().unwrap()),
+        ("XDG_DATA_HOME", data.to_str().unwrap()),
+    ]);
+    let (client, id, dir) = spawn_and_launch_dir(&project, &log).await;
+    seed_store(&data, &dir, "ses_fromstore0001");
+    client
+        .request("agent.stop", json!({"id": id}))
+        .await
+        .unwrap();
+
+    let argv = resumed_argv(&client, &id, &log).await;
+    assert_eq!(
+        argv.as_array().unwrap()[1..],
+        [
+            json!("--standalone"),
+            json!("--session"),
+            json!("ses_fromstore0001")
+        ]
+    );
+}
+
+#[tokio::test]
+async fn oa12_an_agent_that_lost_its_server_resumes_the_same_session() {
+    let scratch = tempfile::tempdir().unwrap();
+    let log = scratch.path().join("launches");
+    let data = scratch.path().join("xdg");
+    let project = start(&[
+        ("FAKE_OPENCODE_LAUNCH_LOG", log.to_str().unwrap()),
+        ("XDG_DATA_HOME", data.to_str().unwrap()),
+    ]);
+    let (client, id, dir) = spawn_and_launch_dir(&project, &log).await;
+    let attempt = client.request("rail.tree", Value::Null).await.unwrap();
+    let attempt = attempt
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|node| node["id"] == id)
+        .unwrap()["attempt"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    client
+        .request(
+            "agent.signal",
+            json!({
+                "id": id,
+                "attempt": attempt,
+                "payload": {
+                    "type": "chat.message",
+                    "input": { "sessionID": "ses_fromhook00001" },
+                    "output": {
+                        "message": { "role": "user" },
+                        "parts": [{ "type": "text", "text": "go" }]
+                    }
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    seed_store(&data, &dir, "ses_newerinstore01");
+    client
+        .request("agent.stop", json!({"id": id}))
+        .await
+        .unwrap();
+
+    let argv = resumed_argv(&client, &id, &log).await;
+    assert_eq!(
+        argv.as_array().unwrap()[1..],
+        [
+            json!("--standalone"),
+            json!("--session"),
+            json!("ses_fromhook00001")
+        ]
+    );
+}

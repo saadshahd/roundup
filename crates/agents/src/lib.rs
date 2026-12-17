@@ -264,6 +264,7 @@ pub struct View {
     pub(crate) commands: Arc<Vec<contracts::agent::SessionCommand>>,
     /// HU37: the handshake already ran for this session and no push came since.
     pub(crate) commands_asked: bool,
+    pub(crate) reads_screen: bool,
 }
 
 /// Turns one vendor's program into an Agent's Status. It emits `error`, `needs-you`, `working`,

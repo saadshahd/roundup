@@ -6,6 +6,7 @@ export type BoardOpen = {
   projectPath: string;
   home: string;
   workstream: string | null;
+  railItem: string | null;
 };
 
 const [current, setCurrent] = createSignal<BoardOpen | null>(null);
@@ -16,8 +17,8 @@ export const pullBoard = (entry: BoardOpen): void => {
   setCurrent(asked => asked !== null && asked.projectPath === entry.projectPath && asked.home === entry.home ? null : entry);
 };
 
-export const pullWorkstream = (entry: BoardPlace & { projectPath: string }): void => {
-  if (entry.home !== null) pullBoard({ projectPath: entry.projectPath, home: entry.home, workstream: entry.workstream });
+export const pullWorkstream = (entry: BoardPlace & { projectPath: string; railItem: string | null }): void => {
+  if (entry.home !== null) pullBoard({ projectPath: entry.projectPath, home: entry.home, workstream: entry.workstream, railItem: entry.railItem });
 };
 
 export const closeBoard = (): void => {

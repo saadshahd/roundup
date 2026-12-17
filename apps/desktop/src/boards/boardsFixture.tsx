@@ -202,7 +202,7 @@ export const boardFixture = async (board: FakeBoard = fakeBoard(), withAgent = t
     connected,
     excalidraw,
     open: () => {
-      pullBoard({ projectPath: "/p", home: HOME, workstream: "sketch" });
+      pullBoard({ projectPath: "/p", home: HOME, workstream: "sketch", railItem: HOME });
     },
   };
 };

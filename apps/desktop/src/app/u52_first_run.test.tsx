@@ -56,3 +56,42 @@ it("u8334_an_absent_opencode_names_what_to_install", async () => {
   render(() => <RequestedApp app={app} reducedMotion={() => true} clock={() => 0} />);
   expect(await screen.findByText(windowCopy.opencodeNotFound, { selector: ".ink" })).toBeTruthy();
 });
+
+it("u52_the_column_holds_the_action_then_recent_rows_then_engine_lines", async () => {
+  const { app } = seedApp("first-run", 0);
+  app.recentProjects = async () => ["/repos/one"];
+  app.claudeBinary = async () => ({ path: "/fake/claude", version: "9.8.7" });
+  render(() => <RequestedApp app={app} reducedMotion={() => true} clock={() => 0} />);
+  const action = await screen.findByRole("button", { name: windowCopy.chooseFolder });
+  const row = await screen.findByRole("button", { name: "/repos/one" });
+  const claude = await screen.findByText(/^claude 9.8.7/);
+  const before = (a: Node, b: Node) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  expect(before(action, row)).toBe(true);
+  expect(before(row, claude)).toBe(true);
+  const column = action.closest(".choose-project");
+
+  if (!(column instanceof HTMLElement)) throw new Error("The column is missing");
+  expect(within(column).queryByRole("heading")).toBeNull();
+});
+
+it("u52_a_recent_row_shows_folder_name_over_a_tilde_path_with_the_full_path_as_its_name", async () => {
+  const { app } = seedApp("first-run", 0);
+  app.recentProjects = async () => ["/Users/ada/code/payments-api"];
+  render(() => <RequestedApp app={app} reducedMotion={() => true} clock={() => 0} />);
+  const row = await screen.findByRole("button", { name: "/Users/ada/code/payments-api" });
+
+  expect(Array.from(row.querySelectorAll("span"), span => span.textContent)).toEqual(["payments-api", "~/code/payments-api"]);
+});
+
+it("u52_engine_lines_show_the_dotted_version_and_tilde_path_only", async () => {
+  const { app } = seedApp("first-run", 0);
+  app.claudeBinary = async () => ({ path: "/Users/ada/.local/bin/claude", version: "2.1.3 (Claude Code)" });
+  app.opencodeBinary = async () => ({ path: "/Users/ada/bin/opencode", version: "opencode v1.2.3" });
+  render(() => <RequestedApp app={app} reducedMotion={() => true} clock={() => 0} />);
+
+  const lines = () => Array.from(document.querySelectorAll(".engine-fact"), line => line.textContent);
+
+  await waitFor(() => expect(lines()).toHaveLength(2));
+  expect(lines()).toEqual([windowCopy.claudeBinary("2.1.3", "~/.local/bin/claude"), windowCopy.opencodeBinary("1.2.3", "~/bin/opencode")]);
+});

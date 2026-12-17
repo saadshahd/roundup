@@ -87,6 +87,8 @@ struct Found {
     #[serde(default)]
     found: Option<bool>,
     #[serde(default)]
+    released: Option<bool>,
+    #[serde(default)]
     error: Option<String>,
     #[serde(default)]
     commands: Vec<contracts::agent::SessionCommand>,
@@ -123,7 +125,7 @@ impl Running {
             ))
         })?;
         match found.error {
-            Some(error) => Err(RpcError::not_accepted(format!(
+            Some(error) => Err(RpcError::conflict(format!(
                 "the Claude Agent SDK refused the listing: {error}; update roundup and Claude Code"
             ))),
             None => Ok(found),
@@ -170,7 +172,7 @@ impl Running {
 }
 
 fn too_slow() -> RpcError {
-    RpcError::not_accepted("listing took too long; Refresh to try again")
+    RpcError::unknown_outcome("listing took too long; Refresh to try again")
 }
 
 impl Sidecar {
@@ -215,6 +217,20 @@ impl Sidecar {
             .await;
         running.finish().await;
         Ok(found?.path.is_some())
+    }
+
+    pub(super) async fn release(
+        &self,
+        config: &Path,
+        id: &str,
+        dir: &Path,
+    ) -> Result<bool, RpcError> {
+        let mut running = self.start(config, Instant::now() + BUDGET).await?;
+        let found = running
+            .ask(&json!({"op": "release", "sessionId": id, "dir": dir}))
+            .await;
+        running.finish().await;
+        Ok(found?.released.unwrap_or(false))
     }
 
     /// HU34: the `/` commands and skills of the session `cwd` and `settings` start, from the SDK's
@@ -337,7 +353,7 @@ async fn live_rows(
         ))
     })?;
     let incompatible = |why: String| {
-        RpcError::not_accepted(format!(
+        RpcError::conflict(format!(
             "`{bin} agents --json` is not usable ({why}); update Claude Code"
         ))
     };
@@ -858,6 +874,43 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
 
     use super::Sidecar;
+
+    fn script(dir: &std::path::Path, name: &str, body: &str) -> std::path::PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        path
+    }
+
+    #[tokio::test]
+    async fn rm9814j_a_sidecar_storage_refusal_is_not_not_accepted() {
+        let dir = tempfile::tempdir().unwrap();
+        script(
+            dir.path(),
+            "node",
+            r#"read line; echo '{"sdk":"0.3.309","error":"SDK storage unavailable: Saved identity already exists"}'"#,
+        );
+        std::fs::write(dir.path().join("list.mjs"), "").unwrap();
+        let sidecar = Sidecar {
+            dir: dir.path().to_owned(),
+        };
+        let refused = sidecar
+            .saved(dir.path(), "11111111-1111-1111-1111-111111111111")
+            .await
+            .unwrap_err();
+        let claude = script(dir.path(), "claude", "exit 3");
+        let unusable = super::live_rows(
+            claude.to_str().unwrap(),
+            dir.path(),
+            tokio::time::Instant::now() + std::time::Duration::from_secs(10),
+        )
+        .await
+        .unwrap_err();
+
+        for error in [refused, unusable] {
+            assert_eq!(error.code, rpc::code::CONFLICT, "{error:?}");
+        }
+    }
 
     #[tokio::test]
     async fn u3523f_a_sidecar_that_stops_early_reports_its_cause() {

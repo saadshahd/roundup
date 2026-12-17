@@ -436,9 +436,9 @@ p {
   grid-template-columns: var(--rail-width) minmax(0, 1fr);
 }
 
-/* U409: the Shelf lies wholly under an open Drawer, so once the slide ends it leaves the tab order; closing shows it at once. */
+/* U409: the Shelf lies wholly under an open Drawer, so once the slide ends it leaves the tab order; closing shows it at once. PA8: a Pad or Board in the centre covers a maximised Shelf the same way. */
 .window:has(.drawer[data-open="true"]:not([data-fill="true"])) .shelf,
-.window[data-shelf-maximised="true"]:has(.drawer[data-open="true"]) .shelf {
+.window[data-shelf-maximised="true"]:has(.drawer[data-open="true"], .pad-centre[data-open="true"], .board-centre[data-open="true"]) .shelf {
   visibility: hidden;
   transition: transform var(--slide-duration) var(--easing-out), visibility var(--slide-duration) linear;
 }
@@ -475,8 +475,9 @@ p {
   margin: 0;
 }
 
-/* U3800b: the one file target under the pointer (a Rail row, a Project tab, or the Terminal pane or Bubble as it reports `drop-over`) takes the drop look of a Sortable slot, a dashed --accent edge inside its rectangle; other targets paint nothing, and no size changes (U5, U46). */
+/* U3800b: the one file target under the pointer (a Rail row, a Project tab, or the Terminal pane or Bubble as it reports `drop-over`) takes the drop look of a Sortable slot, a dashed --accent edge inside its rectangle; other targets paint nothing, and no size changes (U5, U46). RM9814a: another Project's tab under a dragged Rail row takes the same look. */
 .project-tab[data-drop="hover"]::after,
+.project-tab[data-drop-target]::after,
 .pane-body.drop-over::after,
 .bubble-body.drop-over::after,
 .rail-row[data-drop="hover"]::after {
@@ -488,6 +489,7 @@ p {
 }
 
 .project-tab[data-drop],
+.project-tab[data-drop-target],
 .rail-row[data-drop] {
   position: relative;
 }

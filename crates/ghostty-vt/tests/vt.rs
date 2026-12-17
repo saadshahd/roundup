@@ -2,10 +2,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use ghostty_vt::{
-    ClipboardLocation, ClipboardWriteResult, ColorScheme, Effects, Mode, Paste, PointTag,
-    ProgramStatusState, SemanticPromptKind, Terminal, Terminator, UnknownKind, paste_encode,
-    paste_is_safe,
+    ClipboardLocation, ClipboardWriteResult, ColorScheme, Dirty, EXTRAS_NONE, Effects, Format,
+    Formatter, GHOSTTY_KEY_A, GHOSTTY_KEY_C, GHOSTTY_MODS_CTRL, KeyEncoder, KeyEvent, MouseEncoder,
+    MouseFormat, Paste, ProgramStatusState, RenderState, Search, SemanticPromptKind, Terminator,
+    TrackingMode, UnknownKind, Wide, paste_encode, paste_is_safe,
 };
+use ghostty_vt::{Mode, MouseAction, MouseButton, PointTag, Rgb, Terminal};
 
 #[allow(clippy::unwrap_used)]
 fn terminal() -> Terminal {
@@ -16,6 +18,54 @@ type SemanticEvents = std::rc::Rc<std::cell::RefCell<Vec<(SemanticPromptKind, Op
 
 fn write(t: &mut Terminal, s: &str) {
     t.vt_write(s.as_bytes());
+}
+
+#[test]
+fn t_render_ascii_and_rgb_sgr() {
+    let mut t = terminal();
+    write(&mut t, "Hello, \x1b[31mred\x1b[0m");
+    write(&mut t, "\r\n\x1b[38;2;10;20;30mtruecolor");
+
+    let mut state = RenderState::new().unwrap();
+    state.update(&t).unwrap();
+    assert_eq!(state.dirty(), Dirty::Full);
+
+    let rows = state.rows().unwrap();
+    let colors = state.colors().unwrap();
+    let cells = &rows[0].cells;
+    let text: String = cells.iter().map(|c| c.text.as_str()).collect::<String>();
+    assert_eq!(text, "Hello, red");
+    assert_eq!(cells[0].fg, None);
+    assert_eq!(cells[7].fg, Some(colors.palette[1]));
+
+    let cells2 = &rows[1].cells;
+    assert_eq!(cells2[0].fg, Some(Rgb::new(10, 20, 30)));
+}
+
+#[test]
+fn t_render_wide_cjk_and_zwj_graphemes() {
+    let mut t = terminal();
+    t.set_mode(Mode::GraphemeCluster, true).unwrap();
+    write(&mut t, "漢字\r\n👨‍👩‍👧");
+
+    let mut state = RenderState::new().unwrap();
+    state.update(&t).unwrap();
+    let rows = state.rows().unwrap();
+
+    let row0: String = rows[0].cells.iter().map(|c| c.text.as_str()).collect();
+    assert_eq!(row0, "漢字");
+    assert_eq!(rows[0].cells[0].wide, Wide::Wide);
+    assert_eq!(rows[0].cells[1].wide, Wide::SpacerTail);
+    assert_eq!(rows[0].cells[2].wide, Wide::Wide);
+    assert_eq!(rows[0].cells[3].wide, Wide::SpacerTail);
+
+    let family = rows[1]
+        .cells
+        .iter()
+        .find(|c| c.graphemes > 1)
+        .expect("ZWJ cluster cell");
+    assert_eq!(family.graphemes, 5);
+    assert!(family.text.contains('\u{200D}'));
 }
 
 #[test]
@@ -31,6 +81,28 @@ fn t_render_cursor_after_write() {
     let cursor = t.cursor().unwrap();
     assert_eq!(cursor.x, 4);
     assert_eq!(cursor.y, 1);
+}
+
+#[test]
+fn t_render_dirty_and_row_flags() {
+    let mut t = terminal();
+    let mut state = RenderState::new().unwrap();
+    state.update(&t).unwrap();
+    assert_eq!(state.dirty(), Dirty::Full);
+    let ids: Vec<_> = state.rows().unwrap().iter().map(|r| r.id).collect();
+
+    write(&mut t, "x");
+    state.update(&t).unwrap();
+    assert_eq!(state.dirty(), Dirty::Full);
+    let rows = state.rows().unwrap();
+    assert!(rows.iter().all(|r| r.dirty));
+    assert_eq!(rows[0].viewport_y, 0);
+    assert_eq!(rows[1].id, ids[1]);
+    assert_eq!(rows[5].id, ids[5]);
+
+    state.clean().unwrap();
+    assert_eq!(state.dirty(), Dirty::False);
+    assert!(state.rows().unwrap().iter().all(|r| !r.dirty));
 }
 
 #[test]
@@ -257,6 +329,109 @@ fn t_tracked_grid_ref_follows_scrollback() {
 }
 
 #[test]
+fn t_search_finds_matches_and_selects() {
+    let mut t = terminal();
+    write(&mut t, "foo bar foo\r\nbaz bar");
+
+    let mut search = Search::new(&mut t).unwrap();
+    search.set_needle(Some(b"BAR")).unwrap();
+    search.run().unwrap();
+    assert_eq!(search.status().unwrap(), ghostty_vt::Status::Complete);
+    assert_eq!(search.total_matches().unwrap(), 2);
+
+    let sel = search.select_next().unwrap().expect("match selected");
+    assert_eq!(search.selected_index().unwrap(), Some(0));
+    assert!(!sel.rectangle());
+    drop(search);
+    let coord = t
+        .cell_at(PointTag::Active, ghostty_vt::PointCoord { x: 4, y: 1 })
+        .unwrap();
+    assert_eq!(char::from_u32(coord.codepoint), Some('b'));
+}
+
+#[test]
+fn t_selection_word_and_row_range() {
+    let mut t = terminal();
+    write(&mut t, "foo bar foo");
+
+    let sel = t
+        .select_word(ghostty_vt::PointCoord { x: 4, y: 0 })
+        .unwrap()
+        .expect("word selection");
+    t.set_selection(Some(&sel)).unwrap();
+
+    let state = RenderState::new().unwrap();
+    let mut state = state;
+    state.update(&t).unwrap();
+    let rows = state.rows().unwrap();
+    assert_eq!(rows[0].selection, Some((4, 6)));
+    assert!(rows[0].cells[4].selected);
+    assert!(!rows[0].cells[3].selected);
+}
+
+#[test]
+fn t_formatter_plain_and_vt_round_trip() {
+    let mut t = terminal();
+    write(&mut t, "hello \x1b[32mgreen\x1b[0m\r\nworld");
+
+    let mut fmt = Formatter::new(&t).unwrap();
+    fmt.set_format(Format::Plain).unwrap();
+    let plain = fmt.format().unwrap();
+    assert_eq!(String::from_utf8_lossy(&plain), "hello green\nworld");
+
+    fmt.set_format(Format::Vt).unwrap();
+    fmt.set_extras(EXTRAS_NONE).unwrap();
+    let vt = fmt.format().unwrap();
+    let mut t2 = terminal();
+    t2.vt_write(&vt);
+    let mut fmt2 = Formatter::new(&t2).unwrap();
+    fmt2.set_format(Format::Plain).unwrap();
+    fmt2.set_unwrap(false).unwrap();
+    fmt2.set_trim(true).unwrap();
+    assert_eq!(fmt2.format().unwrap(), plain);
+}
+
+#[test]
+fn t_key_encoder_ctrl_c() {
+    let mut event = KeyEvent::new().unwrap();
+    event
+        .action(ghostty_vt::KeyAction::Press)
+        .key(GHOSTTY_KEY_C)
+        .mods(GHOSTTY_MODS_CTRL);
+    let mut encoder = KeyEncoder::new().unwrap();
+    let encoded = encoder.encode(&event).unwrap();
+    assert_eq!(encoded, vec![0x03]);
+}
+
+#[test]
+fn t_key_encoder_kitty_and_text() {
+    let mut event = KeyEvent::new().unwrap();
+    event
+        .action(ghostty_vt::KeyAction::Press)
+        .key(GHOSTTY_KEY_A);
+    event.text("a").unshifted_codepoint(0x61);
+    let mut encoder = KeyEncoder::new().unwrap();
+    encoder
+        .kitty_flags(ghostty_vt::GHOSTTY_KITTY_KEY_DISAMBIGUATE)
+        .unwrap();
+    let encoded = encoder.encode(&event).unwrap();
+    assert_eq!(encoded, b"a");
+}
+
+#[test]
+fn t_mouse_encoder_sgr_press() {
+    let mut event = ghostty_vt::MouseEvent::new().unwrap();
+    event.action(MouseAction::Press).button(MouseButton::Left);
+    event.position(15.0, 25.0);
+    let mut encoder = MouseEncoder::new().unwrap();
+    encoder.tracking(TrackingMode::Normal).unwrap();
+    encoder.format(MouseFormat::Sgr).unwrap();
+    encoder.size(800, 600, 10, 20).unwrap();
+    let encoded = encoder.encode(&event).unwrap();
+    assert_eq!(encoded, b"\x1b[<0;2;2M".to_vec());
+}
+
+#[test]
 fn t_paste_safety_and_encoding() {
     assert!(paste_is_safe(b"plain text"));
     assert!(!paste_is_safe(b"line one\nline two"));
@@ -366,4 +541,119 @@ fn t_resize_and_screen_switch() {
     assert_eq!(t.active_screen().unwrap(), ghostty_vt::Screen::Alternate);
     write(&mut t, "\x1b[?1049l");
     assert_eq!(t.active_screen().unwrap(), ghostty_vt::Screen::Primary);
+}
+
+#[test]
+fn t_mouse_tracking_mode_report() {
+    let mut t = terminal();
+    assert!(!t.mouse_tracking().unwrap());
+    write(&mut t, "\x1b[?1000h");
+    assert!(t.mouse_tracking().unwrap());
+    assert!(t.mode(Mode::MouseEventNormal).unwrap());
+
+    let mut encoder = MouseEncoder::new().unwrap();
+    encoder.set_from_terminal(&t).unwrap();
+    encoder.format(MouseFormat::Sgr).unwrap();
+    encoder.size(400, 200, 10, 20).unwrap();
+    let mut event = ghostty_vt::MouseEvent::new().unwrap();
+    event
+        .action(MouseAction::Motion)
+        .no_button()
+        .position(0.0, 0.0);
+    assert!(encoder.encode(&event).unwrap().is_empty());
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn t_key_encoder_macos_option_as_alt() {
+    let t = terminal();
+    let mut encoder = KeyEncoder::new().unwrap();
+    encoder.set_from_terminal(&t).unwrap();
+    encoder
+        .macos_option_as_alt(ghostty_vt::OptionAsAlt::True)
+        .unwrap();
+
+    let mut opt_b = KeyEvent::new().unwrap();
+    opt_b
+        .action(ghostty_vt::KeyAction::Press)
+        .key(ghostty_vt::keys::GHOSTTY_KEY_B)
+        .mods(ghostty_vt::GHOSTTY_MODS_ALT)
+        .text("∫")
+        .unshifted_codepoint(u32::from('b'));
+    assert_eq!(encoder.encode(&opt_b).unwrap(), b"\x1bb");
+
+    let mut opt_enter = KeyEvent::new().unwrap();
+    opt_enter
+        .action(ghostty_vt::KeyAction::Press)
+        .key(ghostty_vt::keys::GHOSTTY_KEY_ENTER)
+        .mods(ghostty_vt::GHOSTTY_MODS_ALT);
+    assert_eq!(encoder.encode(&opt_enter).unwrap(), b"\x1b\r");
+
+    let mut opt_tab = KeyEvent::new().unwrap();
+    opt_tab
+        .action(ghostty_vt::KeyAction::Press)
+        .key(ghostty_vt::keys::GHOSTTY_KEY_TAB)
+        .mods(ghostty_vt::GHOSTTY_MODS_ALT);
+    assert_eq!(encoder.encode(&opt_tab).unwrap(), b"\x1b\t");
+
+    let mut opt_up = KeyEvent::new().unwrap();
+    opt_up
+        .action(ghostty_vt::KeyAction::Press)
+        .key(ghostty_vt::keys::GHOSTTY_KEY_ARROW_UP)
+        .mods(ghostty_vt::GHOSTTY_MODS_ALT);
+    assert_eq!(encoder.encode(&opt_up).unwrap(), b"\x1b[1;3A");
+
+    let mut opt_del = KeyEvent::new().unwrap();
+    opt_del
+        .action(ghostty_vt::KeyAction::Press)
+        .key(ghostty_vt::keys::GHOSTTY_KEY_DELETE)
+        .mods(ghostty_vt::GHOSTTY_MODS_ALT);
+    assert_eq!(encoder.encode(&opt_del).unwrap(), b"\x1b[3;3~");
+
+    let mut opt_shift_left = KeyEvent::new().unwrap();
+    opt_shift_left
+        .action(ghostty_vt::KeyAction::Press)
+        .key(ghostty_vt::keys::GHOSTTY_KEY_ARROW_LEFT)
+        .mods(ghostty_vt::GHOSTTY_MODS_ALT | ghostty_vt::GHOSTTY_MODS_SHIFT);
+    assert_eq!(encoder.encode(&opt_shift_left).unwrap(), b"\x1b[1;4D");
+}
+
+#[test]
+fn t_mouse_encoder_padding_and_drag_tracking() {
+    let mut encoder = MouseEncoder::new().unwrap();
+    encoder.tracking(TrackingMode::Button).unwrap();
+    encoder.format(MouseFormat::Sgr).unwrap();
+    encoder.track_last_cell(true).unwrap();
+    encoder
+        .size_with_padding(824, 612, 10, 20, 6, 6, 12, 12)
+        .unwrap();
+
+    encoder.any_button_pressed(true).unwrap();
+    let mut press = ghostty_vt::MouseEvent::new().unwrap();
+    press
+        .action(MouseAction::Press)
+        .button(MouseButton::Left)
+        .position(27.0, 31.0);
+    assert_eq!(encoder.encode(&press).unwrap(), b"\x1b[<0;2;2M");
+
+    let mut same_cell = ghostty_vt::MouseEvent::new().unwrap();
+    same_cell
+        .action(MouseAction::Motion)
+        .button(MouseButton::Left)
+        .position(28.0, 32.0);
+    assert!(encoder.encode(&same_cell).unwrap().is_empty());
+
+    let mut next_cell = ghostty_vt::MouseEvent::new().unwrap();
+    next_cell
+        .action(MouseAction::Motion)
+        .button(MouseButton::Left)
+        .position(37.0, 31.0);
+    assert_eq!(encoder.encode(&next_cell).unwrap(), b"\x1b[<32;3;2M");
+
+    let mut outside = ghostty_vt::MouseEvent::new().unwrap();
+    outside
+        .action(MouseAction::Motion)
+        .button(MouseButton::Left)
+        .position(-5.0, 31.0);
+    assert_eq!(encoder.encode(&outside).unwrap(), b"\x1b[<32;1;2M");
 }

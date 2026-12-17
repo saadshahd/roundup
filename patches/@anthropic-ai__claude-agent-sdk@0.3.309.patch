@@ -1,23 +1,25 @@
 diff --git a/sdk.d.ts b/sdk.d.ts
-index 78408081519fe5b09e02bd99d0aa66b2894de5a2..8b84d9ec500e923a28ecad1d4b7831cb9eedae7a 100644
+index 78408081519fe5b09e02bd99d0aa66b2894de5a2..e698dca098c8490de8b3fc8e33e3b2d3d3d18fc5 100644
 --- a/sdk.d.ts
 +++ b/sdk.d.ts
-@@ -1,3 +1,10 @@
+@@ -1,3 +1,12 @@
 +/** roundup 0.3.309 extension: unique local source, independent of recorded cwd.
 + * Throws on absent/duplicate identity or failed storage lookup. No Model call. */
 +export declare function roundupResolveSession(sessionId: string): Promise<string>;
 +/** Exclusively reserve an empty local destination using SDK path authority.
 + * Caller owns filling/cleaning up the returned file; existing files are never overwritten. */
-+export declare function roundupCreateDestination(sessionId: string, directory: string): Promise<string>;
++export declare function roundupCreateDestination(sessionId: string, directory: string, source?: string): Promise<string>;
++/** Delete the copy under `directory` when another holder keeps the identity; `false` when it is the only one. */
++export declare function roundupReleaseCopy(sessionId: string, directory: string): Promise<boolean>;
 +
  import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
  import type { BetaRawMessageStreamEvent } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
  import type { BetaUsage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
 diff --git a/sdk.mjs b/sdk.mjs
-index 4223ff5c49973ee3f195264c61b3b918ca9bf533..6843ed2dba97ed5a3a9e3a27f4853d26e716039b 100644
+index 4223ff5c49973ee3f195264c61b3b918ca9bf533..8ae79bf51a1ed422f85271eea58d3a682a67154c 100644
 --- a/sdk.mjs
 +++ b/sdk.mjs
-@@ -3,6 +3,49 @@
+@@ -3,6 +3,68 @@
  
  // Version: 0.3.309
  
@@ -51,16 +53,35 @@ index 4223ff5c49973ee3f195264c61b3b918ca9bf533..6843ed2dba97ed5a3a9e3a27f4853d26
 +  return matches[0];
 +}
 +
-+export async function roundupCreateDestination(sessionId, directory) {
++export async function roundupCreateDestination(sessionId, directory, source) {
 +  if (!Be(sessionId)) throw new Error('Invalid sessionId (must be a UUID)');
 +  if (typeof directory !== 'string' || !l9e(directory)) throw new Error('Destination requires an absolute Project directory');
-+  if ((await roundupSources(sessionId)).length) throw new Error(`Saved identity already exists: ${sessionId}`);
++  // A move's own source may hold the identity until the move commits; any other holder refuses.
++  // Compare real paths: two Projects may reach one config folder by different paths.
++  const { realpath } = await import('node:fs/promises');
++  const real = (path) => realpath(path).catch(() => path);
++  const own = typeof source === 'string' ? await real(source) : undefined;
++  for (const held of await roundupSources(sessionId)) {
++    if ((await real(held)) !== own) throw new Error(`Saved identity already exists: ${sessionId}`);
++  }
 +  // Use the same SDK path builder as local transcript writes, including long hashes.
 +  const projectDir = fl(Cv(directory));
 +  await hD(projectDir, { recursive: true });
 +  const path = ds(projectDir, `${sessionId}.jsonl`);
 +  const handle = await P9e(path, 'wx', 0o600);
 +  try { return path; } finally { await handle.close(); }
++}
++
++export async function roundupReleaseCopy(sessionId, directory) {
++  if (!Be(sessionId)) throw new Error('Invalid sessionId (must be a UUID)');
++  if (typeof directory !== 'string' || !l9e(directory)) throw new Error('Release requires an absolute Project directory');
++  const path = ds(fl(Cv(directory)), `${sessionId}.jsonl`);
++  const holders = await roundupSources(sessionId);
++  // Only a second holder makes this copy redundant; a sole copy is never deleted.
++  if (holders.length < 2 || !holders.includes(path)) return false;
++  const { unlink } = await import('node:fs/promises');
++  await unlink(path);
++  return true;
 +}
 +
 +
