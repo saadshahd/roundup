@@ -17,6 +17,8 @@ use crate::turns_ux::SemanticTurnTracker;
 use crate::{EngineError, FrameSnapshot, osc, theme};
 
 const UNKNOWN_MAX_BYTES: usize = 4096;
+const CELL_WIDTH_PX: u32 = 8;
+const CELL_HEIGHT_PX: u32 = 16;
 const SCROLLBACK_LINES: usize = 10_000;
 const SCROLLBACK_MAX_BYTES: usize = 8 * 1024 * 1024;
 
@@ -46,6 +48,7 @@ impl GhosttyBackend {
     pub fn new(size: Size, theme: ThemePalette) -> Result<Self, EngineError> {
         let mut terminal = Terminal::new(size.cols, size.rows, Some(SCROLLBACK_LINES))?;
         terminal.set_scrollback_bytes(SCROLLBACK_MAX_BYTES)?;
+        terminal.resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX)?;
         let queue = SignalQueue::default();
         let scheme = SchemeFlag::new(theme::color_scheme(&theme));
         terminal.set_effects(effects::build(&queue, &scheme), UNKNOWN_MAX_BYTES)?;
@@ -216,14 +219,18 @@ impl GhosttyBackend {
         self.view.terminal_mut()
     }
 
-    pub(crate) fn theme(&self) -> &ThemePalette {
-        &self.theme
-    }
-
     pub fn frame(&mut self) -> Result<FrameSnapshot, EngineError> {
         let theme = theme::renderer_theme(&self.theme);
         self.bridge
-            .snapshot(self.view.terminal(), &theme, &self.tracker)
+            .snapshot(self.view.terminal_mut(), &theme, &self.tracker)
+    }
+
+    pub(crate) fn frame_with(
+        &mut self,
+        bridge: &mut FrameBridge,
+    ) -> Result<FrameSnapshot, EngineError> {
+        let theme = theme::renderer_theme(&self.theme);
+        bridge.snapshot(self.view.terminal_mut(), &theme, &self.tracker)
     }
 
     pub fn drain_events(&mut self) -> Vec<TerminalEngineEvent> {
@@ -256,7 +263,10 @@ impl TerminalBackend for GhosttyBackend {
     }
 
     fn resize(&mut self, size: Size) {
-        let _ = self.view.terminal_mut().resize(size.cols, size.rows, 0, 0);
+        let _ =
+            self.view
+                .terminal_mut()
+                .resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX);
         self.settle();
         self.emit(TerminalEngineEvent::Frame);
     }
