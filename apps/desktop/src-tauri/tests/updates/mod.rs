@@ -3,6 +3,7 @@ use super::*;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::sync::Mutex;
+mod earlier;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A `herdr-core` on a `PATH` of its own, so its script uses shell built-ins only: `--version` prints

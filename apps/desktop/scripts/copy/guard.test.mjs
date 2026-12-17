@@ -131,6 +131,10 @@ it.each([
   expect(rules(fixture(entries))).toContain(diagnostic);
 });
 
+it("u471_copy_guard_accepts_a_leading_no_as_a_negated_sentence", () => {
+  expect(rules(fixture('/** @prose */ message: "No earlier versions."'))).not.toContain("fragment");
+});
+
 it("u471_copy_guard_keeps_control_labels_short_even_when_marked_as_prose", () => {
   const files = fixture('/** @prose */ message: "Open this selected Agent."');
   files["app/view.ts"] = 'import {copy} from "./copy"; export const view = <button>{copy.message}</button>;';

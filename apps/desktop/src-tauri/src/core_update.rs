@@ -104,7 +104,7 @@ async fn run(config: &Config, args: &[&str], bound: Duration) -> Result<Output, 
 
 /// The platform's `curl` makes the one GET, as herdr-core's own installer does: the user's
 /// proxies and certificates apply, redirects are followed, and a non-success status fails.
-async fn get(url: &str) -> Result<Vec<u8>, String> {
+pub(crate) async fn get(url: &str) -> Result<Vec<u8>, String> {
     let mut child = Command::new("curl")
         .args([
             "-q",

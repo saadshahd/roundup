@@ -6,6 +6,8 @@ pub const NO_TOOL: &[&str] = &[
     "exit_for_update",
     "updates",
     "install_update",
+    "earlier_versions",
+    "install_earlier_version",
     "update_core",
     "check_updates",
     "look_for_updates",

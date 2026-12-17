@@ -8,7 +8,7 @@ import { OWN_CONTRACT } from "../app/contractMatch";
 import * as v from "valibot";
 import { RpcError, appSettingsPageSchema } from "../app/seam";
 import { menuProbe, probeQuestion, probeRemovalQuestion, questionProbe } from "./menuProbe";
-import type { ActionRequest, ActionReply, ProjectCalls, AppSeam, RemovalQuestion, RemovalAnswer, NativeOpen, NativeQuestion, DaemonExit, DaemonExited, FileDrop, MenuItem, OpenTarget, EditorChoice, UpdateFacts, UpdateProgress, OutputMessage, PastedImage, Project, StateAlert, MenuBar, MenuBarAction } from "../app/seam";
+import type { ActionRequest, ActionReply, ProjectCalls, AppSeam, RemovalQuestion, RemovalAnswer, NativeOpen, NativeQuestion, DaemonExit, DaemonExited, FileDrop, MenuItem, OpenTarget, EditorChoice, UpdateFacts, EarlierVersion, UpdateProgress, OutputMessage, PastedImage, Project, StateAlert, MenuBar, MenuBarAction } from "../app/seam";
 
 const CONFLICT = -32003;
 
@@ -148,6 +148,11 @@ export type FakeApp = AppSeam & {
   updateLooks: boolean[];
   updateCheckFailure: RpcError | null;
   updateCheckFacts: UpdateFacts | null;
+  earlier: EarlierVersion[];
+  earlierReads: number;
+  earlierFailure: RpcError | null;
+  earlierInstalls: string[];
+  earlierInstallFailure: RpcError | null;
   updateInstalls: number;
   updateInstallFailure: RpcError | null;
   coreUpdates: number;
@@ -284,6 +289,11 @@ export const createFakeApp = (): FakeApp => {
     updateLooks: [],
     updateCheckFailure: null,
     updateCheckFacts: null,
+    earlier: [],
+    earlierReads: 0,
+    earlierFailure: null,
+    earlierInstalls: [],
+    earlierInstallFailure: null,
     updateInstalls: 0,
     updateGate: null,
     emitUpdateProgress: (progress) => { for (const listener of progressListeners) listener(progress); },
@@ -569,6 +579,20 @@ export const createFakeApp = (): FakeApp => {
       await app.updateGate;
 
       if (app.updateInstallFailure) throw app.updateInstallFailure;
+    },
+    earlierVersions: async () => {
+      app.earlierReads += 1;
+      await app.updateGate;
+
+      if (app.earlierFailure) throw app.earlierFailure;
+
+      return app.earlier;
+    },
+    installEarlierVersion: async (version) => {
+      app.earlierInstalls.push(version);
+      await app.updateGate;
+
+      if (app.earlierInstallFailure) throw app.earlierInstallFailure;
     },
     updateCore: async () => {
       app.coreUpdates += 1;
