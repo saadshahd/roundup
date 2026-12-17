@@ -100,4 +100,7 @@ export const copy = {
   /** @prose */
   unstartedLog: (kind: string) => `Terminal ${kind} failed without a user start`,
   openLinkLog: "open link failed",
+  terminal: sharedCopy.terminal,
+  /** @prose */
+  gpuTerminalLog: (command: string) => `Terminal ${command} failed.`,
 } as const;
