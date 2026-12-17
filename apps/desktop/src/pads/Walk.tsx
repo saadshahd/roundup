@@ -96,6 +96,7 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
   const [folded, setFolded] = createSignal(false);
   const [listOpen, setListOpen] = createSignal(false);
   const [more, setMore] = createSignal(false);
+  const [above, setAbove] = createSignal(false);
 
   // PW10: the fade shows while more of the step lies below the scroll position.
   // The editor's own surface scrolls inside the body; before it mounts the body is the scroller.
@@ -105,6 +106,7 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
     const el = scroller();
 
     setMore(!!el && el.scrollHeight - el.scrollTop - el.clientHeight > 1);
+    setAbove(!!el && el.scrollTop > 1);
   };
 
   createEventListener(bodyEl, "scroll", measure, { capture: true });
@@ -265,7 +267,7 @@ export const Walk = (props: { name: string; /** PK10: the Pad's Home, where a bl
             <h2 class="walk-title"><Marks marks={stepAt(index()).marks} /></h2>
             <Show when={index() === last}><Arrow at="right" finish label={copy.walkFinish} keyName="Enter" shown onFocus={setFocused} onPress={next} /></Show>
           </header></Show>
-          <div class="walk-body pad-body" ref={el => { body = el; setBodyEl(el); }} data-more={more() ? "" : undefined}>
+          <div class="walk-body pad-body" ref={el => { body = el; setBodyEl(el); }} data-more={more() ? "" : undefined} data-above={above() ? "" : undefined}>
             <DrawerExpandContext value={null}><Loading>
               <PadRichEditor label={props.name} source={{ name: props.name, home: props.home ?? null, pad: true }} text={stepAt(index()).text} readonly onChange={() => {}} onText={() => {}} onBlur={() => {}} onReady={ready => { editor = ready; ready.setText(stepAt(index()).text); queueMicrotask(measure); }} />
             </Loading></DrawerExpandContext>

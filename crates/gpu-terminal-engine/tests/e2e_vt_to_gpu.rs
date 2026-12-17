@@ -109,6 +109,142 @@ fn e2e_backend_commit_paste_and_turn_fold_selection() -> Result<(), Box<dyn std:
     Ok(())
 }
 
+fn fixture(name: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tools/gpu-terminal-verify/fixtures.py"
+    );
+    let out = std::process::Command::new("python3")
+        .args([script, "--stdout", name])
+        .output()?;
+    assert!(out.status.success(), "fixtures.py {name} failed");
+    Ok(out.stdout)
+}
+
+#[test]
+fn e2e_gt13_kitty_image_placement_renders() -> Result<(), Box<dyn std::error::Error>> {
+    let bytes = fixture("osc_protocol")?;
+    let mut backend = GhosttyBackend::new(Size { cols: 80, rows: 24 }, dark_theme())?;
+    backend.write(&bytes);
+    let frame = backend.frame()?;
+
+    assert_eq!(frame.placements.len(), 1, "{:?}", frame.placements);
+    let placement = &frame.placements[0];
+    assert_eq!(placement.image_id, 7);
+    assert_eq!((placement.cols, placement.rows), (4, 2));
+    let apc = bytes
+        .windows(3)
+        .position(|w| w == b"\x1b_G")
+        .ok_or("fixture has a Kitty graphics sequence")?;
+    let mut before = GhosttyBackend::new(Size { cols: 80, rows: 24 }, dark_theme())?;
+    before.write(&bytes[..apc]);
+    let cursor = before.frame()?.cursor;
+    assert_eq!(
+        (placement.col, placement.row),
+        (cursor.col, cursor.row),
+        "placement sits at the cursor cell where the sequence arrived"
+    );
+    let (col, row) = (usize::from(placement.col), usize::from(placement.row));
+
+    let Some(mut session) = session(80, 24)? else {
+        return Ok(());
+    };
+    session.write(&bytes);
+    let (pixels, width, height, png) = render_png(&mut session)?;
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    let cell_w = width as usize / 80;
+    let cell_h = height as usize / 24;
+    let at = |x: usize, y: usize| {
+        let i = (y * width as usize + x) * 4;
+        pixels[i..i + 4].to_vec()
+    };
+    let sample = |dx: usize, dy: usize| {
+        at(
+            (col + dx) * cell_w + cell_w / 2,
+            (row + dy) * cell_h + cell_h / 2,
+        )
+    };
+    let near =
+        |got: Vec<u8>, want: [u8; 3]| got[..3].iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 8);
+    let quadrants = [
+        (sample(0, 0), [255, 0, 0]),
+        (sample(3, 0), [0, 255, 0]),
+        (sample(0, 1), [0, 0, 255]),
+        (sample(3, 1), [255, 255, 255]),
+    ];
+    for (got, want) in quadrants {
+        assert!(near(got.clone(), want), "want {want:?}, got {got:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn e2e_gt14_flood_and_tui_fixture_renders() -> Result<(), Box<dyn std::error::Error>> {
+    let mut backend = GhosttyBackend::new(
+        Size {
+            cols: 120,
+            rows: 40,
+        },
+        dark_theme(),
+    )?;
+    let bytes = fixture("flood_and_tui")?;
+    assert_eq!(bytes.len(), 2 * 1024 * 1024);
+    for chunk in bytes.chunks(16 * 1024) {
+        backend.write(chunk);
+    }
+    let frame = backend.frame()?;
+
+    let text = |row: usize| -> String {
+        frame.rows_data[row]
+            .cells
+            .iter()
+            .map(|cell| match &cell.text {
+                CellText::Char(c) => *c,
+                _ => ' ',
+            })
+            .collect()
+    };
+    assert!(
+        bytes.windows(8).any(|w| w == b"\x1b[?1049h"),
+        "fixture enters the alternate screen"
+    );
+    assert!(text(0).starts_with('┌') && text(0).trim_end().ends_with('┐'));
+    assert!(text(1).contains("roundup tui"));
+    let tail = bytes
+        .iter()
+        .rposition(|&b| b == 0x1b)
+        .map_or(0, |at| bytes[at..].iter().filter(|&&b| b == b'x').count());
+    let painted: usize = (0..40)
+        .map(|row| text(row).chars().filter(|&c| c == 'x').count())
+        .sum();
+    assert_eq!(painted, tail, "every padding byte reached the grid");
+    let overwritten = tail.saturating_sub(118).div_ceil(120) + 1;
+    for row in std::iter::once(1).chain(2 + overwritten..39) {
+        let line = text(row);
+        assert!(
+            line.starts_with('│') && line.trim_end().ends_with('│'),
+            "row {row}"
+        );
+    }
+    assert!(text(39).starts_with('└') && text(39).trim_end().ends_with('┘'));
+
+    backend.write(b"\x1b[?1049l");
+    let primary = backend.frame()?;
+    let first: String = primary.rows_data[0]
+        .cells
+        .iter()
+        .map(|cell| match &cell.text {
+            CellText::Char(c) => *c,
+            _ => ' ',
+        })
+        .collect();
+    assert!(
+        !first.contains('┌') && !first.contains("roundup tui"),
+        "leaving the alternate screen restores the primary screen: {first:?}"
+    );
+    Ok(())
+}
+
 fn session(cols: u16, rows: u16) -> Result<Option<GpuTerminalSession>, EngineError> {
     match GpuTerminalSession::new_headless(Size { cols, rows }, FontConfig::default(), dark_theme())
     {

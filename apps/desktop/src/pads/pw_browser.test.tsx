@@ -623,3 +623,27 @@ it("ty3_a_toy_in_a_walk_step_keeps_the_walk_open_and_sends_no_finish", async () 
   expect(walkEl()).not.toBeNull();
   expect(await step()).toEqual([1, 2]);
 });
+
+it("pv6_a_scrolled_step_marks_more_above_and_clears_at_the_top", async () => {
+  const m = await mount();
+  m.click("notes");
+  const walk = await shown();
+  const frame = walk.querySelector<HTMLElement>(".walk-body");
+  const body = frame?.querySelector<HTMLElement>(".pad-editor") ?? frame;
+
+  if (!frame || !body) throw new Error("no step body");
+
+  const scrolled = (scrollTop: number) => {
+    Object.defineProperty(body, "scrollHeight", { configurable: true, value: 900 });
+    Object.defineProperty(body, "clientHeight", { configurable: true, value: 300 });
+    Object.defineProperty(body, "scrollTop", { configurable: true, writable: true, value: scrollTop });
+    fireEvent.scroll(body);
+  };
+
+  scrolled(0);
+  await waitFor(() => expect(frame.hasAttribute("data-above")).toBe(false));
+  scrolled(200);
+  await waitFor(() => expect(frame.hasAttribute("data-above")).toBe(true));
+  scrolled(0);
+  await waitFor(() => expect(frame.hasAttribute("data-above")).toBe(false));
+});
