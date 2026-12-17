@@ -60,6 +60,7 @@ import type { SetVisibilityParams as agent_SetVisibilityParams } from "./agent/S
 import type { SignalOutcome as agent_SignalOutcome } from "./agent/SignalOutcome";
 import type { SignalParams as agent_SignalParams } from "./agent/SignalParams";
 import type { Skills as agent_Skills } from "./agent/Skills";
+import type { SnoozeParams as agent_SnoozeParams } from "./agent/SnoozeParams";
 import type { SpawnParams as agent_SpawnParams } from "./agent/SpawnParams";
 import type { SpawnPrompt as agent_SpawnPrompt } from "./agent/SpawnPrompt";
 import type { Spots as agent_Spots } from "./agent/Spots";
@@ -353,6 +354,8 @@ export type RpcMethods = {
   "agent.makeWorkstream": { params: agent_NodeId; result: agent_RailNode };
   "agent.saveAsMode": { params: agent_SaveAsModeParams; result: agent_RailNode };
   "rail.setAlertLevel": { params: agent_SetAlertLevelParams; result: null };
+  "agent.snooze": { params: agent_SnoozeParams; result: agent_RailNode };
+  "agent.unsnooze": { params: agent_NodeId; result: agent_RailNode };
   "agent.setModel": { params: agent_SetModelParams; result: agent_RailNode };
   "todo.create": { params: todo_CreateParams; result: todo_Todo };
   "todo.get": { params: todo_TodoId; result: todo_Todo };

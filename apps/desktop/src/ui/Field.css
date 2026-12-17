@@ -119,3 +119,7 @@
   letter-spacing: inherit;
   field-sizing: content;
 }
+
+[data-slot="field"] [data-slot="input"][type="datetime-local"] {
+  cursor: pointer;
+}
