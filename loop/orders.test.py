@@ -250,8 +250,9 @@ class Orders(unittest.TestCase):
         self.assertEqual({row['issue']: row['state'] for row in rows}, {1: 'waiting', 2: 'waiting', 3: 'ready', 4: 'waiting', 5: 'waiting'})
         self.assertEqual(rows[3]['reason'], "filed by a loop App; waits for the user's thumbs-up")
 
-    def test_l34_only_the_user_s_thumbs_up_releases_a_loop_app_s_issue(self):
-        for who, state in (('saadshahd', 'ready'), ('stranger', 'waiting')):
+    def test_l34_only_the_user_or_triage_bot_thumbs_up_releases_a_loop_app_s_issue(self):
+        for who, state in (('saadshahd', 'ready'), ('github-actions[bot]', 'ready'), ('github-actions', 'ready'),
+                           ('claude[bot]', 'waiting'), ('claude', 'waiting'), ('stranger', 'waiting')):
             with self.subTest(thumbs_up_by=who):
                 rows, _ = self.read_with([issue(user=dict(login='claude[bot]'))], reactions={1: [dict(user=dict(login=who))]})
                 self.assertEqual(rows[0]['state'], state)

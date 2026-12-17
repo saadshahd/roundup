@@ -27,7 +27,11 @@ import image_tools  # noqa: E402
 import scorecard  # noqa: E402
 
 BUILD_BUDGET = 3
-READ_ONLY = {'review': ('claude-sonnet-5-5', 60, 1.5, 'medium'), 'critic': ('claude-sonnet-5-5', 80, 3, 'high')}
+READ_ONLY = {
+    'review': ('claude-sonnet-5-5', 60, 1.5, 'medium'),
+    'critic': ('claude-sonnet-5-5', 80, 3, 'high'),
+    'triage': ('claude-sonnet-5-5', 30, 0.75, 'medium'),
+}
 BUILD_EFFORT = 'medium'
 CODEX_BUILD_EFFORT = BUILD_EFFORT
 CODEX_CONFLICT_EFFORT = 'low'
