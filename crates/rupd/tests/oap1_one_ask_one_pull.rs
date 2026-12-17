@@ -235,6 +235,16 @@ impl Team {
         );
     }
 
+    async fn waiting(&self) -> Vec<String> {
+        let tree = self.run.user.request("rail.tree", ()).await.unwrap();
+        tree.as_array()
+            .unwrap()
+            .iter()
+            .filter(|node| node["status"]["kind"] == "needs-you")
+            .map(|node| node["id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
     async fn messages(&self) -> String {
         let list = self
             .run
@@ -408,6 +418,22 @@ async fn oap1_a_native_dialog_echoed_by_the_door_is_the_child_ask() {
         .await;
     team.shows(&team.door, "idle", None).await;
     team.shows(&child, "needs-you", None).await;
+}
+
+#[tokio::test]
+async fn u10290a_a_door_that_relays_the_child_prompt_leaves_the_child_alone_waiting() {
+    let team = Team::start().await;
+    let child = team.spawn("c", &team.door).await;
+    team.dialog(&child).await;
+    team.told(&team.door, &[&child]).await;
+    team.turn(
+        &team.door,
+        "Approve the Python script that lists git worktrees and branches in that Terminal?",
+    )
+    .await;
+    team.shows(&team.door, "idle", None).await;
+    team.shows(&child, "needs-you", None).await;
+    assert_eq!(team.waiting().await, std::slice::from_ref(&child.id));
 }
 
 #[tokio::test]
