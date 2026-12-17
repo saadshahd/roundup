@@ -59,7 +59,11 @@ impl Agents {
                     .into_iter()
                     .find(|entry| entry.role == Role::Agent.id())
                     .and_then(|entry| entry.engine);
-                role_engine.or(parent)
+                if scout {
+                    role_engine.or_else(|| Some(models::current()))
+                } else {
+                    role_engine.or(parent)
+                }
             }
         };
         if scout
