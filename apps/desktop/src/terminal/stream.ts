@@ -20,7 +20,7 @@ const isNotFound = (thrown: Error): boolean => thrown instanceof RpcError && thr
 
 const reportAttachFailure = (failures: Failures, id: string, thrown: Error, retry: () => void): void => {
   if (isNotFound(thrown)) {
-    logFailure("terminal output", thrown);
+    logFailure(appCopy.outputAttachLog, thrown);
 
     return;
   }
