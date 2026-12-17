@@ -2,6 +2,8 @@ mod atlas;
 mod box_drawing;
 mod error;
 mod font;
+#[cfg(test)]
+mod gt2_unit_tests;
 mod kitty;
 mod pipeline;
 mod renderer;

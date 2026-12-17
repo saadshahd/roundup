@@ -159,7 +159,7 @@ fn cell_rect_px(col0: u16, row0: u16, col1: u16, row1: u16, cell_w: f32, cell_h:
 }
 
 #[test]
-fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
+fn gt2_golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
     let cols: u16 = 80;
     let rows: u16 = 24;
     let font = FontConfig {
@@ -548,7 +548,7 @@ fn golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 #[test]
-fn benchmark_120x40_dirty_row_vs_full_frame() -> Result<(), Box<dyn std::error::Error>> {
+fn gt2_benchmark_120x40_dirty_row_vs_full_frame() -> Result<(), Box<dyn std::error::Error>> {
     let cols: u16 = 120;
     let rows: u16 = 40;
     let font = FontConfig {
@@ -690,7 +690,7 @@ fn benchmark_120x40_dirty_row_vs_full_frame() -> Result<(), Box<dyn std::error::
 }
 
 #[test]
-fn cell_metrics_retina_dpr_and_resize() -> Result<(), Box<dyn std::error::Error>> {
+fn gt2_cell_metrics_retina_dpr_and_resize() -> Result<(), Box<dyn std::error::Error>> {
     let font_1x = FontConfig {
         family: "Menlo".to_owned(),
         size_pt: 14.0,
@@ -744,7 +744,7 @@ fn cell_metrics_retina_dpr_and_resize() -> Result<(), Box<dyn std::error::Error>
 }
 
 #[test]
-fn dirty_row_cache_invalidation_rules() -> Result<(), Box<dyn std::error::Error>> {
+fn gt2_dirty_row_cache_invalidation_rules() -> Result<(), Box<dyn std::error::Error>> {
     let cols: u16 = 40;
     let rows: u16 = 6;
     let mut renderer = GpuTerminalRenderer::new_headless(640, 320, FontConfig::default())?;
@@ -812,8 +812,8 @@ fn dirty_row_cache_invalidation_rules() -> Result<(), Box<dyn std::error::Error>
 }
 
 #[test]
-fn empty_frame_cursor_styles_and_headless_surface_error() -> Result<(), Box<dyn std::error::Error>>
-{
+fn gt2_empty_frame_cursor_styles_and_headless_surface_error()
+-> Result<(), Box<dyn std::error::Error>> {
     let mut renderer = GpuTerminalRenderer::new_headless(320, 160, FontConfig::default())?;
     let theme = ThemePalette::default();
 

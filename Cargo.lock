@@ -2215,6 +2215,7 @@ name = "gpu-renderer"
 version = "0.0.0"
 dependencies = [
  "bitflags 2.13.2",
+ "bytemuck",
  "cosmic-text",
  "etagere",
  "png 0.18.1",
