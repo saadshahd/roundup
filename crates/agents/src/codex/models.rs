@@ -59,9 +59,19 @@ pub(super) fn quota_headroom_with(
     var: impl Fn(&str) -> Option<OsString>,
     now: i64,
 ) -> crate::auto_route::Reading {
-    let windows = codex_home(&var)
+    let windows: Vec<_> = codex_home(&var)
         .and_then(|home| newest_rate_limits(&home.join("sessions")))
-        .unwrap_or_default();
+        .unwrap_or_default()
+        .into_iter()
+        .map(|window| crate::auto_route::Window {
+            used_pct: if window.resets_at < now {
+                0.0
+            } else {
+                window.used_pct
+            },
+            ..window
+        })
+        .collect();
     crate::auto_route::Reading::from_windows(&windows, now, COST_WEIGHT)
 }
 
@@ -120,5 +130,27 @@ mod tests {
         assert!(reading.burn_ratio > 1.0);
         let none = quota_headroom_with(|_| None, 0);
         assert!((none.headroom.remaining_pct - 100.0).abs() < 1e-9);
+    }
+
+    fn headroom_at(now: i64) -> crate::auto_route::Reading {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("sessions/2026/12/17");
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = r#"{"payload":{"rate_limits":{"primary":{"used_percent":90.0,"window_minutes":300,"resets_at":10800},"secondary":{"used_percent":10.0,"window_minutes":10080,"resets_at":600000}}}}"#;
+        std::fs::write(dir.join("rollout-a.jsonl"), format!("{line}\n")).unwrap();
+        let var = |name: &str| (name == "CODEX_HOME").then(|| home.path().as_os_str().to_owned());
+        quota_headroom_with(var, now)
+    }
+
+    #[test]
+    fn ar5_a_codex_window_that_has_reset_counts_as_zero_used() {
+        let reading = headroom_at(600001);
+        assert!((reading.headroom.remaining_pct - 100.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn ar5_a_codex_window_not_yet_reset_keeps_its_used_percent() {
+        let reading = headroom_at(10800);
+        assert!((reading.headroom.remaining_pct - 10.0).abs() < 1e-9);
     }
 }
