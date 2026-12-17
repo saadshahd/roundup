@@ -6,7 +6,6 @@ version.workspace = true
 
 [dependencies]
 bitflags = { version = "2", features = ["serde"] }
-bytemuck = "1"
 cosmic-text = { version = "0.19", features = ["shape-run-cache"] }
 etagere = "0.3"
 rustc-hash = "2"
