@@ -57,23 +57,59 @@ async fn child(
 }
 
 #[tokio::test]
-async fn lc29_a_job_with_no_engine_keeps_the_parents_engine() {
+async fn i19_a_non_scout_still_inherits_the_parent_engine() {
     let (project, parent, _) = codex_parent().await;
     let node = child(&project, &parent, json!({})).await.unwrap();
     assert_eq!(node.engine().as_deref(), Some("codex"));
 }
 
+async fn set_agent_engine(project: &Project, engine: &str) {
+    project
+        .client()
+        .await
+        .request(
+            "project.setModels",
+            json!({ "roles": [{ "role": "subagent", "engine": engine, "model": null, "effort": null }] }),
+        )
+        .await
+        .unwrap();
+}
+
 #[tokio::test]
-async fn lc29_a_scout_the_engine_cannot_run_is_refused_naming_it() {
+async fn i19_a_scout_with_no_engine_starts_on_the_project_default() {
     let (project, parent, _) = codex_parent().await;
+    set_agent_engine(&project, "claude-code").await;
+    let node = child(&project, &parent, json!({ "scout": true }))
+        .await
+        .unwrap();
+    assert_eq!(node.engine().as_deref(), Some("claude-code"));
+}
+
+#[tokio::test]
+async fn i19_a_scout_on_an_incapable_default_names_capable_engines() {
+    let (project, parent, _) = codex_parent().await;
+    set_agent_engine(&project, "codex").await;
     let before = daemon::rail_tree(&parent).await.len();
     let refused = child(&project, &parent, json!({ "scout": true }))
         .await
         .unwrap_err();
     assert_eq!(refused.code, code::INVALID_PARAMS);
-    assert!(refused.message.contains("codex") && refused.message.contains("scout"));
-    assert!(refused.message.contains("claude-code"));
+    assert!(refused.message.contains("codex") && refused.message.contains("claude-code"));
     assert_eq!(daemon::rail_tree(&parent).await.len(), before);
+}
+
+#[tokio::test]
+async fn i19_a_scout_on_an_explicit_incapable_engine_names_capable_engines() {
+    let (project, parent, _) = codex_parent().await;
+    let refused = child(
+        &project,
+        &parent,
+        json!({ "scout": true, "engine": "codex" }),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(refused.code, code::INVALID_PARAMS);
+    assert!(refused.message.contains("codex") && refused.message.contains("claude-code"));
 }
 
 #[tokio::test]

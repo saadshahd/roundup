@@ -173,6 +173,7 @@
   --duration-press: 100ms;
   --duration-reduced: 150ms;
   --duration-working: 960ms;
+  --duration-return: 400ms;
   --easing-working: cubic-bezier(0, 0, 1, 1);
   --easing-glyph-in: cubic-bezier(0, 0, 0.58, 1);
   --easing-glyph-out: cubic-bezier(0.42, 0, 1, 1);
@@ -603,7 +604,7 @@ button, diffs-container {
 }
 
 /* U3512b: one recipe for web modals, anchored panels and the movable Terminal Bubble. */
-:is(.app-dialog, .app-menu, .app-popover, .app-select-list, .bubble, .terminal-find, .milkdown-slash-menu, .top-bar-heading-dropdown, .link-preview, .link-edit, .cell-handle .button-group) {
+:is(.app-dialog, .app-menu, .app-popover, .app-select-list, .board-selection, .bubble, .terminal-find, .milkdown-slash-menu, .top-bar-heading-dropdown, .link-preview, .link-edit, .cell-handle .button-group) {
   color: var(--text);
   background-color: var(--surface);
   border: 0;

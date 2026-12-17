@@ -20,6 +20,9 @@ export const raisesAttention = (node: RailNode): node is DoorNode => isDoor(node
 /** U7189: one thing that needs the user: an Agent or Door, or a Terminal no node holds as its pane, whose program reported `needs-you` or `error`. */
 export type AttentionEntry = { kind: "agent"; node: DoorNode; status: Status } | { kind: "terminal"; terminal: TerminalInfo; status: Status };
 
+export const isSnoozed = (node: RailNode, now: number = Date.now()): boolean =>
+  node.kind === "agent" && node.status?.kind === "needs-you" && node.snoozed_until !== undefined && node.snoozed_until > now;
+
 /** Whether a Status needs the user: Kind `needs-you` or `error`. */
 const isUrgent = (status: Status | null | undefined): status is Status => status?.kind === "error" || status?.kind === "needs-you";
 
@@ -31,7 +34,7 @@ export const attentionList = (nodes: readonly RailNode[], terminals: readonly Te
   const panes = new Set(nodes.flatMap((node) => !isDoor(node) || node.terminal_id === null ? [] : [node.terminal_id]));
 
   return [
-    ...nodes.flatMap((node): AttentionEntry[] => raisesAttention(node) && isUrgent(node.status) && !dismissed(node) ? [{ kind: "agent", node, status: node.status }] : []),
+    ...nodes.flatMap((node): AttentionEntry[] => raisesAttention(node) && isUrgent(node.status) && !dismissed(node) && !isSnoozed(node) ? [{ kind: "agent", node, status: node.status }] : []),
     ...terminals.flatMap((terminal): AttentionEntry[] => !panes.has(terminal.id) && isUrgent(terminal.status) && !dismissed(terminal) ? [{ kind: "terminal", terminal, status: terminal.status }] : []),
   ];
 };
@@ -77,7 +80,7 @@ export const nextInQueue = (queue: readonly QueueItem[], selected: { path: strin
 
 /** PS12, U7189: what counts toward attention in one Project: the nodes that may raise attention and their Terminals that need you, so the count, the Dock badge and Needs you agree. */
 export const attentionHolders = (nodes: readonly RailNode[], terminals: readonly TerminalInfo[], dismissed: Dismissed = none): Holder[] => [
-  ...nodes.filter((node) => raisesAttention(node) && !dismissed(node)),
+  ...nodes.filter((node) => raisesAttention(node) && !dismissed(node) && !isSnoozed(node)),
   ...attentionList(nodes, terminals, dismissed).flatMap((entry) => entry.kind === "terminal" ? [entry.terminal] : []),
 ];
 
