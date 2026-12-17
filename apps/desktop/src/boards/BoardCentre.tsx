@@ -530,7 +530,7 @@ export const BoardCentre = () => {
     <div class="board-frame" data-open={String(shown() !== null)}>
       <BoardTabButton
         open={shown() !== null}
-        progress={at}
+        progress={progress}
         here={tab.here()}
         colours={tab.colours()}
         onPointerDown={drag.onPointerDown}
