@@ -134,13 +134,14 @@ async fn sw10496a_a_failed_worktree_spawn_pushes_no_working_digest() {
         err.message
     );
     let until = Instant::now() + Duration::from_secs(4);
+    let mut ticks = tokio::time::interval(Duration::from_millis(50));
     while Instant::now() < until {
+        ticks.tick().await;
         let digests = told(&run, &door).await;
         assert!(
             digests.iter().all(|body| !body.contains("doomed")),
             "{digests:?}"
         );
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
 
@@ -153,7 +154,9 @@ async fn sw10496a_a_successful_spawn_still_pushes_its_digest() {
 
     start_door(&run, &door).await;
     let until = Instant::now() + child_run::BOUND;
+    let mut ticks = tokio::time::interval(Duration::from_millis(50));
     loop {
+        ticks.tick().await;
         if told(&run, &door)
             .await
             .iter()
@@ -166,6 +169,5 @@ async fn sw10496a_a_successful_spawn_still_pushes_its_digest() {
             "no digest names the spawn: {:?}",
             told(&run, &door).await
         );
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
