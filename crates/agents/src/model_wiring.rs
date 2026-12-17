@@ -10,6 +10,13 @@ impl Agents {
         model: Option<String>,
         effort: Option<String>,
     ) -> Result<models::Resolved, RpcError> {
+        // AR1: a Project role set to `auto` routes the launches that name no Engine.
+        let engine = match engine {
+            None => {
+                models::role_is_auto(&self.project_models()?, role).then(|| models::AUTO.to_owned())
+            }
+            named => named,
+        };
         if engine.as_deref() == Some(models::AUTO) {
             let class = match role {
                 Role::Door => auto_route::WorkClass::Door,
