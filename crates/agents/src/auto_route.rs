@@ -7,6 +7,15 @@ pub(crate) enum WorkClass {
 }
 
 impl WorkClass {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Door => "door",
+            Self::Scout => "scout",
+            Self::JobBuild => "job_build",
+            Self::Fix => "fix",
+        }
+    }
+
     fn reserve_floor(self) -> f64 {
         match self {
             Self::Door => 0.0,
