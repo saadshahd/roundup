@@ -9,4 +9,5 @@ export type NodeBase = {
 	order: number,
 	visibility?: agent$RailVisibility.RailVisibility,
 	alert_level?: agent$AlertLevel.AlertLevel,
+	later?: boolean,
 };

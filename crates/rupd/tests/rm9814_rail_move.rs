@@ -789,3 +789,35 @@ async fn rm9814i_a_rolled_back_move_leaves_the_source_conversation_as_it_was() {
     let config = a.dir.path().join("config");
     assert!(!saved_for(&config, b.dir.path()).exists(), "B kept a copy");
 }
+
+#[tokio::test]
+async fn rm9814k_a_moved_running_agent_leaves_the_source_rail() {
+    let a = Run::start_with(repository).await;
+    let b = Run::start_with(repository).await;
+    let door = team(&a, false).await;
+    move_across(&a, &b, door["id"].as_str().unwrap())
+        .await
+        .unwrap();
+
+    let removal = a
+        .user
+        .request(
+            "rail.remove",
+            json!({"id": door["id"], "operation": "moved"}),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(removal["kept"], json!([]), "{removal:#?}");
+    let left = tree(&a).await;
+    for name in ["team", "first", "second"] {
+        assert!(
+            named(&left, name).is_none(),
+            "{name} stayed in A: {left:#?}"
+        );
+    }
+    let in_b = tree(&b).await;
+    for name in ["team", "first", "second"] {
+        assert!(named(&in_b, name).is_some(), "{name} missing in B");
+    }
+}

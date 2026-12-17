@@ -63,6 +63,7 @@
     Method { name: "agent.resume", params: "agent_ResumeParams", result: "agent_RailNode" },
     Method { name: "agent.makeWorkstream", params: "agent_NodeId", result: "agent_RailNode" },
     Method { name: "agent.saveAsMode", params: "agent_SaveAsModeParams", result: "agent_RailNode" },
+    Method { name: "rail.setLater", params: "agent_SetLaterParams", result: "null" },
     Method { name: "rail.setAlertLevel", params: "agent_SetAlertLevelParams", result: "null" },
     Method { name: "agent.snooze", params: "agent_SnoozeParams", result: "agent_RailNode" },
     Method { name: "agent.unsnooze", params: "agent_NodeId", result: "agent_RailNode" },

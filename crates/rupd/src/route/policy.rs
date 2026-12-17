@@ -343,6 +343,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("rail.rename", Policy { actor: Actor::Caller, observed: true, inputs: Inputs::Id, ..PLAIN }),
     ("rail.restore", Policy { actor: Actor::Caller, serial: Serial::Yes, ..PLAIN }),
     ("rail.setAlertLevel", Policy { actor: Actor::Caller, ..PLAIN }),
+    ("rail.setLater", Policy { actor: Actor::Caller, ..PLAIN }),
     ("rail.startDoor", Policy { observes: true, inputs: Inputs::StartDoor, ..PLAIN }),
     ("rail.tree", Policy { entry: Entry::Rail, ..PLAIN }),
     ("route.list", PLAIN),

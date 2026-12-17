@@ -54,6 +54,7 @@ import type { SaveAsModeParams as agent_SaveAsModeParams } from "./agent/SaveAsM
 import type { ScanSpots as agent_ScanSpots } from "./agent/ScanSpots";
 import type { SessionCommands as agent_SessionCommands } from "./agent/SessionCommands";
 import type { SetAlertLevelParams as agent_SetAlertLevelParams } from "./agent/SetAlertLevelParams";
+import type { SetLaterParams as agent_SetLaterParams } from "./agent/SetLaterParams";
 import type { SetModelParams as agent_SetModelParams } from "./agent/SetModelParams";
 import type { SetOrderParams as agent_SetOrderParams } from "./agent/SetOrderParams";
 import type { SetVisibilityParams as agent_SetVisibilityParams } from "./agent/SetVisibilityParams";
@@ -353,6 +354,7 @@ export type RpcMethods = {
   "agent.resume": { params: agent_ResumeParams; result: agent_RailNode };
   "agent.makeWorkstream": { params: agent_NodeId; result: agent_RailNode };
   "agent.saveAsMode": { params: agent_SaveAsModeParams; result: agent_RailNode };
+  "rail.setLater": { params: agent_SetLaterParams; result: null };
   "rail.setAlertLevel": { params: agent_SetAlertLevelParams; result: null };
   "agent.snooze": { params: agent_SnoozeParams; result: agent_RailNode };
   "agent.unsnooze": { params: agent_NodeId; result: agent_RailNode };
