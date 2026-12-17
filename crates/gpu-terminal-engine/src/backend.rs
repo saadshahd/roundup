@@ -211,6 +211,18 @@ impl GhosttyBackend {
     }
 }
 
+impl GhosttyBackend {
+    pub fn plain_text(&self) -> String {
+        Formatter::new(self.view.terminal())
+            .and_then(|mut formatter| {
+                formatter.set_format(ghostty_vt::Format::Plain)?;
+                formatter.format()
+            })
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .unwrap_or_default()
+    }
+}
+
 impl TerminalBackend for GhosttyBackend {
     fn write(&mut self, bytes: &[u8]) {
         let mut rest = bytes;

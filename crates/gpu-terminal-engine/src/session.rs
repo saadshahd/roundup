@@ -122,6 +122,11 @@ impl GpuTerminalSession {
         self.backend.serialize()
     }
 
+    #[must_use]
+    pub fn plain_text(&self) -> String {
+        self.backend.plain_text()
+    }
+
     pub fn drain_events(&mut self) -> Vec<TerminalEngineEvent> {
         self.backend.drain_events()
     }
