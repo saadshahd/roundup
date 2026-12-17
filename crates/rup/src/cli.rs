@@ -649,7 +649,13 @@ async fn connect(actor: &Actor) -> Result<rpc::Client, Failure> {
     let handshake = async {
         let client = rpc::Client::connect(&socket)
             .await
-            .map_err(|err| gone(&shown, err))?;
+            .map_err(|err| match err.kind() {
+                std::io::ErrorKind::PermissionDenied => gone(
+                    &shown,
+                    "the sandbox denied the socket (Operation not permitted)",
+                ),
+                _ => gone(&shown, err),
+            })?;
         crate::machine::identify(&client, actor)
             .await
             .map_err(Failure::Rpc)?;

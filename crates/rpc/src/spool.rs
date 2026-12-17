@@ -74,9 +74,31 @@ pub fn locked(queue: &Path) -> io::Result<fs::File> {
         .truncate(false)
         .write(true)
         .open(queue.join("spool.lock"))?;
-    flock(&lock, FlockOperation::LockExclusive)?;
+    lock_within(&lock)?;
     Ok(lock)
 }
+
+/// AY18: an exclusive lock on `file`, or `TimedOut` after a bound short of a hook's: a holder that
+/// is slow or away must never hold a hook past its timeout.
+pub fn lock_within(file: &fs::File) -> io::Result<()> {
+    let deadline = std::time::Instant::now() + LOCK_BOUND;
+    loop {
+        match flock(file, FlockOperation::NonBlockingLockExclusive) {
+            Err(rustix::io::Errno::WOULDBLOCK) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Err(rustix::io::Errno::WOULDBLOCK) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "the Spool is locked",
+                ));
+            }
+            other => return other.map_err(io::Error::from),
+        }
+    }
+}
+
+const LOCK_BOUND: std::time::Duration = std::time::Duration::from_millis(400);
 
 /// Queue `line` as item `id`, fsynced before it is visible.
 pub fn append(queue: &Path, id: &str, line: &str) -> io::Result<()> {
