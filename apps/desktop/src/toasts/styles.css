@@ -43,7 +43,7 @@
   white-space: nowrap;
 }
 
-.app-toasts:not([data-expanded]) :is([data-slot="toast-title"], [data-slot="toast-description"], .ink) {
+.app-toasts:not([data-expanded]) :is([data-slot="toast-title"], [data-slot="toast-description"], .ink, p.ink[role="alert"]) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
