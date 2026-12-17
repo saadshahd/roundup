@@ -477,6 +477,7 @@ impl Rail {
         state: contracts::agent::InstructionState,
     ) -> Result<(), StoreError> {
         let state = serde_json::to_value(state)?;
+        { use std::io::Write; let _ = writeln!(std::fs::OpenOptions::new().create(true).append(true).open("/tmp/wakediag.txt").unwrap(), "STATE {delivery} {state} {:?}", std::time::SystemTime::now()); }
         self.db.execute(
             "UPDATE instruction_deliveries SET state=?, cause=NULL WHERE id=?",
             params![state.as_str(), delivery],
