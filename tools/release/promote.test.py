@@ -314,6 +314,83 @@ class Promote(Harness):
         self.assertEqual(self.promote("0.1.0-dev.7").returncode, 0)
 
 
+class PromoteLatest(Harness):
+    def set_feed(self, tag, version):
+        self.db["releases"][tag] = {"latest.json": b64(json.dumps({"version": version}).encode())}
+        self.save()
+
+    def fake_soak(self, exit_code=0):
+        soak = self.root / "bin" / "fake-soak"
+        soak.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os, pathlib, sys\n"
+            "log = pathlib.Path(os.environ['FAKE_STATE']) / 'soak.log'\n"
+            "with log.open('a') as f: f.write(' '.join(sys.argv[1:]) + '\\n')\n"
+            f"sys.exit({exit_code})\n"
+        )
+        soak.chmod(0o755)
+        return str(soak)
+
+    def soak_calls(self):
+        log = self.state / "soak.log"
+        return log.read_text().splitlines() if log.exists() else []
+
+    def test_df7078j_dry_run_prints_versions_and_mutates_nothing(self):
+        self.set_feed("dev", "0.1.0-dev.9")
+        self.set_feed("alpha", "0.1.0-alpha.7")
+        self.artifact(9)
+        before = self.load()
+        result = self.run_script("promote.py", "--latest", "--soak", "--dry-run", ROUNDUP_SOAK=self.fake_soak(1))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("0.1.0-dev.9", result.stdout)
+        self.assertIn("0.1.0-alpha.7", result.stdout)
+        self.assertIn("stable-0.1.0-dev.9", result.stdout)
+        self.assertEqual(self.soak_calls(), [])
+        self.assertEqual(self.load(), before)
+
+    def test_df7078j_matching_alpha_exits_0_without_soak_or_mutation(self):
+        self.set_feed("dev", "0.1.0-dev.9")
+        self.set_feed("alpha", "0.1.0-alpha.9")
+        before = self.load()
+        result = self.run_script("promote.py", "--latest", "--soak", ROUNDUP_SOAK=self.fake_soak(1))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("0.1.0-alpha.9", result.stdout)
+        self.assertEqual(self.soak_calls(), [])
+        self.assertEqual(self.load(), before)
+
+    def test_df7078j_soak_failure_aborts_without_creating_or_uploading(self):
+        self.set_feed("dev", "0.1.0-dev.9")
+        self.artifact(9)
+        for code in (1, 2):
+            with self.subTest(code=code):
+                before = self.load()
+                result = self.run_script(
+                    "promote.py", "--latest", "--soak", "--seconds", "30", ROUNDUP_SOAK=self.fake_soak(code)
+                )
+                self.assertEqual(result.returncode, code)
+                self.assertEqual(self.load(), before)
+                self.assertEqual(
+                    [c for c in self.calls() if c.startswith(("release create", "release upload"))],
+                    [],
+                )
+        self.assertEqual(self.soak_calls(), ["--seconds 30.0", "--seconds 30.0"])
+
+    def test_df7078j_soak_pass_promotes_latest_dev_to_alpha(self):
+        self.set_feed("dev", "0.1.0-dev.9")
+        self.set_feed("alpha", "0.1.0-alpha.7")
+        self.artifact(9, b"latest-bytes")
+        result = self.run_script("promote.py", "--latest", "--soak", ROUNDUP_SOAK=self.fake_soak(0))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.soak_calls(), [""])
+        self.assertEqual(self.alpha_feed()["version"], "0.1.0-alpha.9")
+        name = "roundup_0.1.0-alpha.9_aarch64.app.tar.gz"
+        self.assertEqual(base64.b64decode(self.load()["releases"]["v0.1.0-alpha.9"][name]), b"latest-bytes")
+
+    def test_df7078j_missing_dev_feed_exits_3(self):
+        result = self.run_script("promote.py", "--latest", "--dry-run")
+        self.assertEqual(result.returncode, 3)
+
+
 class Versions(Harness):
     def versions(self):
         return json.loads(base64.b64decode(self.load()["releases"]["alpha"]["versions.json"]))
