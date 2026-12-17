@@ -1,0 +1,560 @@
+#![deny(clippy::undocumented_unsafe_blocks)]
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::ffi::c_void;
+use std::ptr::NonNull;
+use std::sync::mpsc;
+
+use objc2::rc::{Retained, Weak};
+use objc2::runtime::AnyClass;
+use objc2::{DefinedClass, MainThreadMarker, Message, msg_send};
+use objc2_app_kit::{NSColor, NSView, NSWindow, NSWindowOrderingMode};
+use objc2_foundation::{NSPoint, NSRect, NSSize};
+use objc2_quartz_core::CATransaction;
+use raw_window_handle::{
+    AppKitDisplayHandle, AppKitWindowHandle, DisplayHandle, HandleError, HasDisplayHandle,
+    HasWindowHandle, RawDisplayHandle, RawWindowHandle, WindowHandle,
+};
+
+use super::ime_view::GpuSurfaceView;
+use super::{
+    CursorRect, InputSink, ReservedChord, Rgba, SurfaceError, SurfaceMetrics, SurfaceRect,
+    sanitize_scale,
+};
+
+fn is_kind_of(view: &NSView, class_name: &std::ffi::CStr) -> bool {
+    let Some(class) = AnyClass::get(class_name) else {
+        return false;
+    };
+    // SAFETY: `isKindOfClass:` is an NSObject selector; `class` is a valid Obj-C class.
+    unsafe { msg_send![view, isKindOfClass: class] }
+}
+
+fn find_wk_webview(content: &NSView) -> Option<Retained<NSView>> {
+    content
+        .subviews()
+        .into_iter()
+        .find(|subview| is_kind_of(subview, c"WKWebView"))
+}
+
+fn find_topmost_visual_effect(content: &NSView) -> Option<Retained<NSView>> {
+    content
+        .subviews()
+        .into_iter()
+        .filter(|subview| is_kind_of(subview, c"NSVisualEffectView"))
+        .last()
+}
+
+pub struct GpuSurfaceHost {
+    view: Retained<GpuSurfaceView>,
+    last_rect: Cell<SurfaceRect>,
+    last_scale: Cell<f64>,
+    _mtm: MainThreadMarker,
+}
+
+impl GpuSurfaceHost {
+    pub fn attach_to_window(
+        window: &NSWindow,
+        webview: Option<&NSView>,
+        rect: SurfaceRect,
+        dpr: f64,
+        on_input: Option<InputSink>,
+        mtm: MainThreadMarker,
+    ) -> Result<Self, SurfaceError> {
+        let content = window
+            .contentView()
+            .ok_or(SurfaceError::MissingContentView)?;
+        let view = GpuSurfaceView::new(mtm, on_input);
+        let target_webview = webview
+            .map(Message::retain)
+            .or_else(|| find_wk_webview(&content));
+
+        *view.ivars().webview.borrow_mut() = target_webview.as_ref().map(Weak::from_retained);
+
+        if let Some(ref wk) = target_webview {
+            content.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Below, Some(wk));
+        } else if let Some(vev) = find_topmost_visual_effect(&content) {
+            content.addSubview_positioned_relativeTo(
+                &view,
+                NSWindowOrderingMode::Above,
+                Some(&vev),
+            );
+        } else {
+            content.addSubview(&view);
+        }
+
+        let host = Self {
+            view,
+            last_rect: Cell::new(rect),
+            last_scale: Cell::new(sanitize_scale(dpr)),
+            _mtm: mtm,
+        };
+        host.set_rect(rect, dpr, true)?;
+        Ok(host)
+    }
+
+    pub fn set_rect(&self, rect: SurfaceRect, dpr: f64, visible: bool) -> Result<(), SurfaceError> {
+        // SAFETY: `superview` is read on the main thread while `self.view` is live.
+        let parent = unsafe { self.view.superview() }.ok_or(SurfaceError::MissingWindow)?;
+        let was_hidden = self.view.isHidden();
+
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        self.apply_rect_in_transaction(&parent, rect, dpr, visible);
+        CATransaction::commit();
+
+        if !visible {
+            self.view.restore_webview_focus();
+        }
+        let promote = visible && (was_hidden || self.view.is_first_responder());
+        self.ensure_z_order(&parent, promote);
+        Ok(())
+    }
+
+    fn apply_rect_in_transaction(
+        &self,
+        parent: &NSView,
+        rect: SurfaceRect,
+        dpr: f64,
+        visible: bool,
+    ) {
+        let parent_bounds = parent.bounds();
+        let (x, y, width, height) =
+            rect.to_appkit_rect(parent_bounds.size.height, parent.isFlipped());
+        let fallback_scale = self
+            .view
+            .window()
+            .map(|window| window.backingScaleFactor())
+            .unwrap_or(1.0);
+        let effective_scale = if dpr.is_finite() && dpr > 0.0 {
+            sanitize_scale(dpr)
+        } else {
+            sanitize_scale(fallback_scale)
+        };
+        let (px_w, px_h) = rect.drawable_size(effective_scale);
+
+        self.view
+            .setFrame(NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)));
+        self.view.setHidden(!visible);
+
+        let metal = &self.view.ivars().metal_layer;
+        if (metal.contentsScale() - effective_scale).abs() >= f64::EPSILON {
+            metal.setContentsScale(effective_scale);
+        }
+        if visible && px_w > 0.0 && px_h > 0.0 {
+            let cur = metal.drawableSize();
+            if (cur.width - px_w).abs() >= 0.5 || (cur.height - px_h).abs() >= 0.5 {
+                metal.setDrawableSize(NSSize::new(px_w, px_h));
+            }
+        }
+
+        self.last_rect.set(rect);
+        self.last_scale.set(effective_scale);
+    }
+
+    pub fn with_layer_transaction<T>(f: impl FnOnce() -> T) -> T {
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        let out = f();
+        CATransaction::commit();
+        CATransaction::flush();
+        out
+    }
+
+    pub fn sync_webview_rect_with_transaction<R, F, T>(
+        webview: &tauri::WebviewWindow<R>,
+        terminal_id: String,
+        rect: SurfaceRect,
+        dpr: f64,
+        visible: bool,
+        on_resize: F,
+    ) -> Result<T, SurfaceError>
+    where
+        R: tauri::Runtime,
+        F: FnOnce() -> T + Send + 'static,
+        T: Send + 'static,
+    {
+        run_on_main_sync(webview, move |_mtm| {
+            let (parent, was_hidden) = SURFACES.with(|surfaces| {
+                let map = surfaces.borrow();
+                let host = map
+                    .get(&terminal_id)
+                    .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
+                // SAFETY: `superview` is read on the main thread while `host.view` is live.
+                let parent = unsafe { host.view.superview() }.ok_or(SurfaceError::MissingWindow)?;
+                let was_hidden = host.view.isHidden();
+                Ok::<_, SurfaceError>((parent, was_hidden))
+            })?;
+
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
+            SURFACES.with(|surfaces| {
+                if let Some(host) = surfaces.borrow().get(&terminal_id) {
+                    host.apply_rect_in_transaction(&parent, rect, dpr, visible);
+                }
+            });
+            let result = on_resize();
+            CATransaction::commit();
+
+            SURFACES.with(|surfaces| {
+                if let Some(host) = surfaces.borrow().get(&terminal_id) {
+                    if !visible {
+                        host.view.restore_webview_focus();
+                    }
+                    let promote = visible && (was_hidden || host.view.is_first_responder());
+                    host.ensure_z_order(&parent, promote);
+                }
+            });
+
+            Ok(result)
+        })
+    }
+
+    pub fn set_webview_reserved_chords<R: tauri::Runtime>(
+        webview: &tauri::WebviewWindow<R>,
+        terminal_id: String,
+        chords: Vec<ReservedChord>,
+    ) -> Result<(), SurfaceError> {
+        run_on_main_sync(webview, move |_mtm| {
+            SURFACES.with(|surfaces| {
+                let map = surfaces.borrow();
+                let host = map
+                    .get(&terminal_id)
+                    .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
+                host.set_reserved_chords(chords);
+                Ok(())
+            })
+        })
+    }
+
+    pub fn set_background(&self, bg: Rgba) {
+        let opaque = bg.is_opaque();
+        self.view.ivars().opaque.set(opaque);
+        let (r, g, b, a) = bg.to_srgb_f64();
+        let color = NSColor::colorWithSRGBRed_green_blue_alpha(r, g, b, a);
+        let cg_color = color.CGColor();
+
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        let metal = &self.view.ivars().metal_layer;
+        metal.setOpaque(opaque);
+        // SAFETY: `setBackgroundColor:` retains the `CGColorRef` returned by `NSColor.CGColor`.
+        unsafe {
+            let _: () = msg_send![&**metal, setBackgroundColor: &*cg_color];
+        }
+        CATransaction::commit();
+    }
+
+    pub fn set_cursor_rect(&self, cursor: CursorRect) {
+        self.view.ivars().cursor_rect.set(cursor);
+    }
+
+    pub fn set_reserved_chords(&self, chords: Vec<ReservedChord>) {
+        *self.view.ivars().reserved_chords.borrow_mut() = chords;
+    }
+
+    pub fn set_focused(&self, focused: bool) -> Result<bool, SurfaceError> {
+        let window = self.view.window().ok_or(SurfaceError::MissingWindow)?;
+        if focused {
+            if self.view.isHidden() {
+                return Ok(false);
+            }
+            // SAFETY: `superview` is read on the main thread while `self.view` is live.
+            if let Some(parent) = unsafe { self.view.superview() } {
+                self.ensure_z_order(&parent, true);
+            }
+            Ok(window.makeFirstResponder(Some(&self.view)))
+        } else {
+            self.view.restore_webview_focus();
+            Ok(false)
+        }
+    }
+
+    pub fn is_focused(&self) -> bool {
+        self.view.is_first_responder()
+    }
+
+    pub fn ns_view_ptr(&self) -> NonNull<c_void> {
+        NonNull::from(&*self.view).cast::<c_void>()
+    }
+
+    pub fn metal_layer_ptr(&self) -> NonNull<c_void> {
+        NonNull::from(&*self.view.ivars().metal_layer).cast::<c_void>()
+    }
+
+    pub fn create_wgpu_surface(
+        &self,
+    ) -> Result<(wgpu::Instance, wgpu::Surface<'static>), SurfaceError> {
+        let instance = wgpu::Instance::default();
+        let layer_ptr = self.metal_layer_ptr().as_ptr();
+        // SAFETY: `self.view.ivars().metal_layer` is a live `CAMetalLayer` owned by `self.view`
+        // on the main thread, and `wgpu-hal` retains it before returning the `wgpu::Surface`.
+        let surface = unsafe {
+            instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(layer_ptr))
+        }
+        .map_err(|error| SurfaceError::Tauri(format!("wgpu surface creation failed: {error}")))?;
+        Ok((instance, surface))
+    }
+
+    pub fn metrics(&self) -> SurfaceMetrics {
+        let drawable = self.view.ivars().metal_layer.drawableSize();
+        SurfaceMetrics {
+            frame: self.last_rect.get(),
+            drawable_width: drawable.width,
+            drawable_height: drawable.height,
+            scale: self.view.ivars().metal_layer.contentsScale(),
+            visible: !self.view.isHidden(),
+            focused: self.view.is_first_responder(),
+        }
+    }
+
+    pub fn detach(&self) {
+        self.view.restore_webview_focus();
+        self.view.removeFromSuperview();
+    }
+
+    fn ensure_z_order(&self, parent: &NSView, raise_above_siblings: bool) {
+        let Some(wk) = self
+            .view
+            .ivars()
+            .webview
+            .borrow()
+            .as_ref()
+            .and_then(Weak::load)
+            .or_else(|| find_wk_webview(parent))
+        else {
+            return;
+        };
+        let subviews = parent.subviews();
+        let self_idx = subviews.iter().position(|sub| {
+            std::ptr::eq(Retained::as_ptr(&sub), self.ns_view_ptr().as_ptr().cast())
+        });
+        let wk_idx = subviews
+            .iter()
+            .position(|sub| std::ptr::eq(Retained::as_ptr(&sub), Retained::as_ptr(&wk)));
+        if let (Some(si), Some(wi)) = (self_idx, wk_idx) {
+            let needs_reorder = if raise_above_siblings {
+                si + 1 != wi
+            } else {
+                si > wi
+            };
+            if needs_reorder {
+                parent.addSubview_positioned_relativeTo(
+                    &self.view,
+                    NSWindowOrderingMode::Below,
+                    Some(&wk),
+                );
+            }
+        }
+    }
+}
+
+impl Drop for GpuSurfaceHost {
+    fn drop(&mut self) {
+        self.detach();
+    }
+}
+
+impl HasWindowHandle for GpuSurfaceHost {
+    fn window_handle(&self) -> Result<WindowHandle<'_>, HandleError> {
+        let handle = AppKitWindowHandle::new(self.ns_view_ptr());
+        // SAFETY: `self.view` is retained for the entire lifetime of `self`.
+        Ok(unsafe { WindowHandle::borrow_raw(RawWindowHandle::AppKit(handle)) })
+    }
+}
+
+impl HasDisplayHandle for GpuSurfaceHost {
+    fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
+        let handle = AppKitDisplayHandle::new();
+        // SAFETY: `AppKitDisplayHandle` is a unit marker valid for the main thread's display.
+        Ok(unsafe { DisplayHandle::borrow_raw(RawDisplayHandle::AppKit(handle)) })
+    }
+}
+
+thread_local! {
+    static SURFACES: RefCell<HashMap<String, GpuSurfaceHost>> = RefCell::new(HashMap::new());
+}
+
+fn run_on_main_sync<R, F, T>(window: &tauri::WebviewWindow<R>, f: F) -> Result<T, SurfaceError>
+where
+    R: tauri::Runtime,
+    F: FnOnce(MainThreadMarker) -> Result<T, SurfaceError> + Send + 'static,
+    T: Send + 'static,
+{
+    if let Some(mtm) = MainThreadMarker::new() {
+        return f(mtm);
+    }
+    let (tx, rx) = mpsc::sync_channel(1);
+    window
+        .run_on_main_thread(move || {
+            let result = match MainThreadMarker::new() {
+                Some(mtm) => f(mtm),
+                None => Err(SurfaceError::OffMainThread),
+            };
+            let _ = tx.send(result);
+        })
+        .map_err(|error| SurfaceError::Tauri(error.to_string()))?;
+    rx.recv()
+        .map_err(|error| SurfaceError::Tauri(error.to_string()))?
+}
+
+pub fn attach_webview_surface<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    terminal_id: String,
+    rect: SurfaceRect,
+    dpr: f64,
+    on_input: Option<InputSink>,
+) -> Result<SurfaceMetrics, SurfaceError> {
+    let (metrics, _instance, _surface) =
+        attach_webview_surface_with_wgpu(webview, terminal_id, rect, dpr, on_input)?;
+    Ok(metrics)
+}
+
+pub fn attach_webview_surface_with_wgpu<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    terminal_id: String,
+    rect: SurfaceRect,
+    dpr: f64,
+    on_input: Option<InputSink>,
+) -> Result<(SurfaceMetrics, wgpu::Instance, wgpu::Surface<'static>), SurfaceError> {
+    let handle = webview.clone();
+    let (tx, rx) = mpsc::sync_channel(1);
+    webview
+        .with_webview(move |platform| {
+            let result = (|| {
+                let mtm = MainThreadMarker::new().ok_or(SurfaceError::OffMainThread)?;
+                let ns_window_ptr = handle
+                    .ns_window()
+                    .map_err(|error| SurfaceError::Tauri(error.to_string()))?;
+                if ns_window_ptr.is_null() {
+                    return Err(SurfaceError::InvalidHandle);
+                }
+                let raw_wk = platform.inner().cast::<NSView>();
+                let wk_retained = if raw_wk.is_null() {
+                    None
+                } else {
+                    // SAFETY: Tauri's `with_webview` supplies a live `WKWebView` (NSView subclass) on the main thread.
+                    unsafe { Retained::retain(raw_wk) }
+                };
+                // SAFETY: `ns_window_ptr` was validated non-null and belongs to `handle` on the main thread.
+                let window = unsafe { &*ns_window_ptr.cast::<NSWindow>() };
+                let host = GpuSurfaceHost::attach_to_window(
+                    window,
+                    wk_retained.as_deref(),
+                    rect,
+                    dpr,
+                    on_input,
+                    mtm,
+                )?;
+                let metrics = host.metrics();
+                let (instance, surface) = host.create_wgpu_surface()?;
+                SURFACES.with(|surfaces| {
+                    surfaces.borrow_mut().insert(terminal_id, host);
+                });
+                Ok((metrics, instance, surface))
+            })();
+            let _ = tx.send(result);
+        })
+        .map_err(|error| SurfaceError::Tauri(error.to_string()))?;
+    rx.recv()
+        .map_err(|error| SurfaceError::Tauri(error.to_string()))?
+}
+
+pub fn set_webview_surface_rect<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    terminal_id: String,
+    rect: SurfaceRect,
+    dpr: f64,
+    visible: bool,
+) -> Result<SurfaceMetrics, SurfaceError> {
+    run_on_main_sync(webview, move |_mtm| {
+        SURFACES.with(|surfaces| {
+            let map = surfaces.borrow();
+            let host = map
+                .get(&terminal_id)
+                .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
+            host.set_rect(rect, dpr, visible)?;
+            Ok(host.metrics())
+        })
+    })
+}
+
+pub fn set_webview_surface_background<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    terminal_id: String,
+    bg: Rgba,
+) -> Result<(), SurfaceError> {
+    run_on_main_sync(webview, move |_mtm| {
+        SURFACES.with(|surfaces| {
+            let map = surfaces.borrow();
+            let host = map
+                .get(&terminal_id)
+                .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
+            host.set_background(bg);
+            Ok(())
+        })
+    })
+}
+
+pub fn set_webview_surface_cursor<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    terminal_id: String,
+    cursor: CursorRect,
+) -> Result<(), SurfaceError> {
+    run_on_main_sync(webview, move |_mtm| {
+        SURFACES.with(|surfaces| {
+            let map = surfaces.borrow();
+            let host = map
+                .get(&terminal_id)
+                .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
+            host.set_cursor_rect(cursor);
+            Ok(())
+        })
+    })
+}
+
+pub fn set_webview_surface_focus<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    terminal_id: String,
+    focused: bool,
+) -> Result<bool, SurfaceError> {
+    run_on_main_sync(webview, move |_mtm| {
+        SURFACES.with(|surfaces| {
+            let map = surfaces.borrow();
+            let host = map
+                .get(&terminal_id)
+                .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
+            host.set_focused(focused)
+        })
+    })
+}
+
+pub fn detach_webview_surface<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    terminal_id: String,
+) -> Result<bool, SurfaceError> {
+    run_on_main_sync(webview, move |_mtm| {
+        Ok(SURFACES.with(|surfaces| surfaces.borrow_mut().remove(&terminal_id).is_some()))
+    })
+}
+
+pub fn with_surface_host<T>(
+    terminal_id: &str,
+    f: impl FnOnce(&GpuSurfaceHost) -> T,
+) -> Result<T, SurfaceError> {
+    if MainThreadMarker::new().is_none() {
+        return Err(SurfaceError::OffMainThread);
+    }
+    SURFACES.with(|surfaces| {
+        let map = surfaces.borrow();
+        let host = map
+            .get(terminal_id)
+            .ok_or_else(|| SurfaceError::NotFound(terminal_id.to_owned()))?;
+        Ok(f(host))
+    })
+}
+
+#[cfg(test)]
+#[path = "window_host_tests.rs"]
+pub(crate) mod tests;
