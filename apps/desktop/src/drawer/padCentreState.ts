@@ -13,17 +13,29 @@ export type PadCentreState = {
   current: Accessor<PadCentreOpen | null>;
   open(name: string, options?: { heading?: string | undefined; onLateFailure?: (message: string) => void; onFailureCleared?: () => void }): void;
   close(): void;
+  shut: Accessor<PadCentreOpen | null>;
+  shutDown(): void;
 };
 
 export const createPadCentre = (door: () => string | null): PadCentreState => {
   const [current, setCurrent] = createSignal<PadCentreOpen | null>(null);
+  const [shut, setShut] = createSignal<PadCentreOpen | null>(null);
 
   return {
     current,
     open: (name, options = {}) => {
       captureFocus(true);
+      setShut(null);
       setCurrent(previous => ({ name, door: previous?.door ?? door(), ...options }));
     },
-    close: () => { setCurrent(null); },
+    close: () => { setShut(null); setCurrent(null); },
+    shut,
+    shutDown: () => {
+      const open = current();
+
+      if (open === null) return;
+      setShut(open);
+      setCurrent(null);
+    },
   };
 };

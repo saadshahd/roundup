@@ -105,7 +105,7 @@ it("pa9_a_kept_pad_shows_kept_and_unkeeps", async () => {
   const { app } = await openShelf([{ ...padOf("record", AGENT, "text"), home: AGENT.id, kept: true }]);
 
   await openWalk("record");
-  fireEvent.click(await screen.findByRole("button", { name: "Unkeep" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Kept" }));
 
   await waitFor(() => expect(app.calls.filter(call => call.method === "pad.keep").map(call => call.params)).toEqual([{ name: "record", kept: false }]));
   app.emit({ actor: AGENT, name: "pad.changed", data: { name: "record" } });
@@ -119,7 +119,7 @@ it("pa9_an_unkept_pad_shows_keep_and_its_leave_line", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Keep" }));
   await waitFor(() => expect(app.calls.some(call => call.method === "pad.keep")).toBe(true));
   app.emit({ actor: AGENT, name: "pad.changed", data: { name: "in-ws" } });
-  await screen.findByRole("button", { name: "Unkeep" });
+  await screen.findByRole("button", { name: "Kept" });
 });
 
 it("pa12_a_cleared_line_shows_the_count_and_undo_restores_every_pad", async () => {

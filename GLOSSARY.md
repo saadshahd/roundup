@@ -67,7 +67,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | FloatingLine (`ink/FloatingLine.tsx`) | none | — |
 | Terminal owner (`terminal::TerminalOwner`, `Terminals::serve_owner`, `Terminals::attach_owner`, `Terminals::with_terminal_owner`, `Terminals::terminal_owners`) | same | — |
 | Update exit (`exit_for_update`, `updater`, `Offered`) | Update available | — |
-| Updates (`updates`, `install_update`, `update_core`, `check_updates`, `look_for_updates`, event `updates-changed`, `Updates`, `core_update`, `roundup:updates-told`: the versions of roundup and herdr-core and which are ready) | Updates | — |
+| Updates (`updates`, `install_update`, `earlier_versions`, `install_earlier_version`, `update_core`, `check_updates`, `look_for_updates`, event `updates-changed`, `Updates`, `core_update`, `roundup:updates-told`: the versions of roundup and herdr-core and which are ready) | Updates | — |
 | Cached rows (`Connection::with_cached_rows`) | same | — |
 | Bubble | same | overlay, popup |
 | Bubble focus (`closeFocused`) | none | — |
@@ -208,6 +208,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Pad visibility (`Pad.visibility`, `pad.setVisibility`, `pad_setVisibility`, `SetVisibilityParams` in `contracts::pad`; the value is a `RailVisibility`) | shown, internal | — |
 | Pad need (`PadNeed`, `PadNeedKind`, `Pad.need`, `PadRow.need`, `pad.need`, `pad_need`, `NeedParams`; what an Agent wants of the user on a Pad: `pick` or `read`, with a `why`) | none ("Ask" is the Ask bar's) | `For you` is its user label |
 | Pad kept (`Pad.kept`, `PadRow.kept`, `pad.keep`, `pad_keep`, `KeepParams`; a Pad no automatic clear removes) | none | `Keep` / `Kept` |
+| Pad spine (`pad-spine`, `padCentre.shut`, `shutDown`, `createPull` in `ui/pull.ts`; the narrow named edge of the Pad that shuts, opens and drags it, PA8b) | handle, grip | — |
 | Pad source (`PadSource`, `source`) | same | — |
 | Pad incarnation (`incarnation`, `expectedIncarnation`, `expected_incarnation`) | same | — |
 | Pad rename (`pad.rename`, `RenameParams`, `new_name`, `newName`, `PadRenamed`, `previous_name`) | same | — |

@@ -1,7 +1,7 @@
 import { createContext, createEffect, createSignal, onCleanup, untrack, useContext } from "solid-js";
 import type { Accessor } from "solid-js";
 import { appSettings } from "../settings/preferences";
-import type { App, AppSettingsPage, UpdateFacts, UpdateProgress } from "../app/seam";
+import type { App, AppSettingsPage, EarlierVersion, UpdateFacts, UpdateProgress } from "../app/seam";
 
 /** U7208: the two programs an update row names. */
 export const PROGRAMS = ["roundup", "core"] as const;
@@ -30,6 +30,13 @@ export type Updates = {
   dismissCheck(): void;
   /** Reads both feeds now; the facts arrive as `updates-changed`. A second call while one runs does nothing. */
   check(): Promise<void>;
+  earlier: Accessor<EarlierVersion[] | null>;
+  reading: Accessor<boolean>;
+  earlierFailed: Accessor<boolean>;
+  dismissEarlier(): void;
+  readEarlier(): Promise<void>;
+  picked: Accessor<string | null>;
+  pick(version: string): Promise<void>;
   /** U7208h: whether `Look for updates` is On. */
   looking: Accessor<boolean>;
   /** U7208e: asks Settings to show its Updates page. */
@@ -47,6 +54,11 @@ export const createUpdates = (app: App, looking: Accessor<boolean> = () => appSe
   const [failures, setFailures] = createSignal<
     Partial<Record<Program, string>>
   >({});
+
+  const [earlier, setEarlier] = createSignal<EarlierVersion[] | null>(null);
+  const [reading, setReading] = createSignal(false);
+  const [earlierFailed, setEarlierFailed] = createSignal(false);
+  const [picked, setPicked] = createSignal<string | null>(null);
 
   const [checking, setChecking] = createSignal(false);
   const [checkFailed, setCheckFailed] = createSignal(false);
@@ -93,6 +105,44 @@ export const createUpdates = (app: App, looking: Accessor<boolean> = () => appSe
         setChecking(false);
       }
     },
+    earlier,
+    reading,
+    earlierFailed,
+    dismissEarlier: () => setEarlierFailed(false),
+    readEarlier: async () => {
+      if (untrack(reading)) return;
+
+      setEarlierFailed(false);
+      setReading(true);
+
+      try {
+        setEarlier(await app.earlierVersions());
+      } catch (cause) {
+        if (!(cause instanceof Error)) throw cause;
+
+        setEarlierFailed(true);
+      } finally {
+        setReading(false);
+      }
+    },
+    picked,
+    pick: async (version) => {
+      if (picked() !== null || running().has("roundup")) return;
+
+      clear("roundup");
+      setPicked(version);
+
+      try {
+        await app.installEarlierVersion(version);
+      } catch (cause) {
+        if (!(cause instanceof Error)) throw cause;
+
+        setFailures((previous) => ({ ...previous, roundup: cause.message }));
+      } finally {
+        setProgress(null);
+        setPicked(null);
+      }
+    },
     looking,
     show: () => shows.forEach((listener) => listener("updates")),
     onShow: (listener) => {
@@ -101,7 +151,7 @@ export const createUpdates = (app: App, looking: Accessor<boolean> = () => appSe
       return () => shows.delete(listener);
     },
     update: async (program) => {
-      if (running().has(program)) return;
+      if (running().has(program) || picked() !== null) return;
 
       clear(program);
       setRunning((previous) => new Set(previous).add(program));
@@ -124,7 +174,7 @@ export const createUpdates = (app: App, looking: Accessor<boolean> = () => appSe
 };
 
 /** What Settings shows when nothing provides the facts: no rows. */
-const unknown: Updates = { facts: () => null, progress: () => null, running: () => false, failure: () => null, dismiss: () => {}, checking: () => false, checkFailed: () => false, looking: () => true, dismissCheck: () => {}, check: async () => {}, update: async () => {}, show: () => {}, onShow: () => () => {} };
+const unknown: Updates = { facts: () => null, progress: () => null, running: () => false, failure: () => null, dismiss: () => {}, earlier: () => null, reading: () => false, earlierFailed: () => false, dismissEarlier: () => {}, readEarlier: async () => {}, picked: () => null, pick: async () => {}, checking: () => false, checkFailed: () => false, looking: () => true, dismissCheck: () => {}, check: async () => {}, update: async () => {}, show: () => {}, onShow: () => () => {} };
 
 const UpdatesContext = createContext<Updates>(unknown);
 

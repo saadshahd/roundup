@@ -51,6 +51,11 @@ def keep_symbols(folder):
     return kept
 
 
+def data_schema():
+    """U10408f: how many migrations the checkout's Project database has, the head's ten and each added file."""
+    return 10 + len(list((pathlib.Path(__file__).resolve().parents[2] / "crates/storage/migrations/project").glob("*.sql")))
+
+
 def write_alpha(version, repo, tag, bundle, sig):
     if not release_exists("alpha"):
         feeds.gh("release", "create", "alpha", "--title", "alpha", "--notes", "The alpha feed: latest.json names the promoted build.", "--prerelease")
@@ -58,6 +63,44 @@ def write_alpha(version, repo, tag, bundle, sig):
         latest = pathlib.Path(work) / "latest.json"
         feeds.write_feed(latest, version, repo, tag, bundle, sig)
         feeds.gh("release", "upload", "alpha", str(latest), "--clobber")
+        feeds.gh("release", "upload", tag, str(latest), "--clobber")
+    write_versions(repo, version, data_schema())
+
+
+def write_versions(repo, current, schema):
+    """U10408a: `versions.json` on the alpha release lists every alpha release, newest first, each with its own signed
+    `latest.json` (written here for a release that has none). A version's schema is kept from the last file; one never
+    recorded is 0, which the App refuses to install."""
+    with tempfile.TemporaryDirectory() as work:
+        work = pathlib.Path(work)
+        feeds.gh("release", "download", "alpha", "-p", "versions.json", "-D", str(work / "last"), "--clobber", check=False)
+        last = work / "last" / "versions.json"
+        known = {e["version"]: e["schema"] for e in json.loads(last.read_text())} if last.is_file() else {}
+        entries = []
+        for release in json.loads(feeds.gh("release", "list", "--json", "tagName,publishedAt", "--limit", "1000")):
+            found = re.fullmatch(r"v(0\.1\.0-alpha\.([1-9][0-9]*))", release["tagName"])
+            if not found:
+                continue
+            version, tag = found.group(1), release["tagName"]
+            names = [a["name"] for a in json.loads(feeds.gh("release", "view", tag, "--json", "assets"))["assets"]]
+            if tag != f"v{current}" and "latest.json" not in names:
+                bundle, sig = read_back(tag, work / tag)
+                feeds.write_feed(work / tag / "latest.json", version, repo, tag, bundle, sig)
+                feeds.gh("release", "upload", tag, str(work / tag / "latest.json"))
+                names.append(bundle.name)
+            archive = next(n for n in names if n.endswith(".app.tar.gz"))
+            entries.append({
+                "n": int(found.group(2)),
+                "version": version,
+                "date": release["publishedAt"],
+                "url": feeds.asset_url(repo, tag, archive),
+                "feed": feeds.asset_url(repo, tag, "latest.json"),
+                "schema": schema if version == current else known.get(version, 0),
+            })
+        entries.sort(key=lambda e: -e["n"])
+        out = work / "versions.json"
+        out.write_text(json.dumps([{k: v for k, v in e.items() if k != "n"} for e in entries], indent=2) + "\n")
+        feeds.gh("release", "upload", "alpha", str(out), "--clobber")
 
 
 def main(argv):

@@ -391,7 +391,7 @@ const PadBody = (props: {
   const remove = (source: ActivationSource) =>
     act(async () => {
       const focus = captureFocus();
-      const close = document.activeElement?.closest(".drawer, .pad-centre")?.querySelector<HTMLElement>(".close, .pad-back");
+      const close = document.activeElement?.closest(".drawer, .pad-centre")?.querySelector<HTMLElement>(".close, .pad-spine");
       saveAfterPause.clear();
       cycle.send({ kind: "skipped" });
       const failures = await connected.drafts.undo.removePads([{ name, incarnation: destination.object }], `pad:${destination.object}`);
@@ -499,6 +499,7 @@ const PadBody = (props: {
       reading={reading()} deleted={deleted()} changes={changes}
       deleteBlocked={connected.drafts.undo.pending() || connected.drafts.undo.uncertain()}
       onExport={() => void exportToFile()} onDelete={() => { actionFailure.clear(); void remove("key"); }} onEdit={edit} onDone={() => done()} above={props.above} below={props.below}
+      keep={<Show when={!deleted()}><PadKeep name={name} home={props.initial.home} kept={props.initial.kept ?? false} onFailure={message => actionFailure.show(message)} /></Show>}
       heading={<Show when={reading()} fallback={<PadTitle name={name} incarnation={destination.object} onRenamed={props.surface.reopen} locked={deleted()} reload={list.reload} returnFocus={() => editor?.focus()} fail={message => { if (message === null) actionFailure.clear(); else actionFailure.show(message); }} />}><PadReadName name={name} /></Show>}
     />
   );
@@ -523,7 +524,6 @@ const PadBody = (props: {
           }}
         />
       </Loading></Show></PadChangesView>
-      <Show when={!deleted()}><PadKeep name={name} home={props.initial.home} kept={props.initial.kept ?? false} onFailure={message => actionFailure.show(message)} /></Show>
       <PadNotes name={name} revision={() => originalRevision} selection={selected} restoreFocus={() => editor?.focus()} />
     </div>
   );

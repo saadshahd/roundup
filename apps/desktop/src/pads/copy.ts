@@ -2,7 +2,6 @@ import { copy as sharedCopy, type CopyValue } from "../sharedCopy";
 
 export const copy = {
   back: "Back",
-  backTo: (door: string) => `← ${door}`,
   needPick: "pick",
   needRead: "read",
   needDone: "done",
@@ -67,8 +66,6 @@ export const copy = {
   notRestored: (count: number) => `Could not restore ${count}.`,
   undo: sharedCopy.todoUndo,
   undoing: "Undoing…",
-  keeping: "Keeping…",
-  unkeeping: "Unkeeping…",
   padDeleted: (name: string) => `Pad ${name} was deleted`,
   padSourceMappingFailed: "Pad not saved: edited blocks did not match the source.",
   padRenameVersionMissing: "Pad not renamed: its version was not read.",

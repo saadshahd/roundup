@@ -228,6 +228,8 @@ export const createServedApp = (base: string, choice?: () => "choose" | "cancel"
     checkUpdates: async () => {},
     lookForUpdates: async () => {},
     installUpdate: async () => {},
+    earlierVersions: async () => [],
+    installEarlierVersion: async () => {},
     updateCore: async () => ({ roundup: null, core: null }),
     onUpdatesChanged: () => () => {},
     onUpdateProgress: () => () => {},

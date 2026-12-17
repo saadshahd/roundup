@@ -169,7 +169,7 @@ it("p2544e_reopen_saved_agent_work", async () => {
     await expect.poll(() => app.rpc("pad.read", { name: "agent-work" }), { timeout: 30_000 }).toMatchObject({ text: expected, revision: 2 });
 
     expect(await app.rpc("pad.read", { name: "agent-work" })).toMatchObject({ text: expected, revision: 2 });
-    await browser("click", ".pad-back");
+    await browser("click", ".pad-spine");
     await browser("wait", "--fn", "!document.querySelector('.pad-body')");
     await browser("focus", ".pad-name");
     await browser("press", "F2");
