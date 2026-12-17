@@ -60,7 +60,8 @@ impl Adapter {
         match self {
             Self::Agy => Some(agy::launch_ack(conversation)),
             Self::OpenCode => Some(opencode::launch_ack(conversation)),
-            Self::ClaudeCode | Self::Codex => None,
+            Self::Codex => Some(codex::launch_ack(conversation)),
+            Self::ClaudeCode => None,
         }
     }
 

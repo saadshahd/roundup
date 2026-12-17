@@ -901,3 +901,21 @@ fn p9a_rup_makes_a_key_when_none_is_given() {
         assert_eq!(given["operation"], "mine");
     }
 }
+
+#[tokio::test]
+async fn rd10550b_the_check_report_help_shows_the_verdict_object() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("fake.sock");
+    let _requests = fake_daemon(&socket, &["daemon.identify", "agent.channelUp"]);
+    let shim = spawn_shim(&socket).await;
+    let tools = shim.client.list_all_tools().await.unwrap();
+    let description = tools
+        .iter()
+        .find(|t| t.name == "agent_check_report")
+        .and_then(|t| t.description.clone())
+        .unwrap_or_default();
+    assert!(
+        description.contains(r#"{"fact":1,"kind":"held"}"#) && description.contains(r#""note""#),
+        "{description}"
+    );
+}

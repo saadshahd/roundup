@@ -264,7 +264,9 @@ impl Agents {
                 return Err(RpcError::conflict(format!("{id} is stopping")));
             }
             Some(Slot::Running(run)) if !run.ended() && !explicit => {
-                return Err(RpcError::conflict(format!("{id} is running")));
+                return Err(RpcError::conflict(format!(
+                    "{id}'s program is still running"
+                )));
             }
             None | Some(Slot::Running(_) | Slot::Gone) => {}
         }

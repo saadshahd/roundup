@@ -56,8 +56,8 @@ pub(crate) struct Request<'a> {
     pub mcp: bool,
     pub role: Role,
     pub rup: &'a Path,
-    /// This launch would continue a saved conversation.
-    pub resume: bool,
+    /// The saved session this launch would continue.
+    pub resume: Option<&'a str>,
     pub machine: Option<&'a str>,
 }
 
@@ -97,10 +97,10 @@ pub(super) fn launch_with(
             "the Codex Adapter cannot start on machine {machine}: its login and rup are this Mac's own"
         )));
     }
-    if request.resume {
-        return Err(RpcError::conflict(
-            "the Codex Adapter has no saved-conversation resume yet",
-        ));
+    if let Some(session) = request.resume
+        && !crate::id::is_uuid(session)
+    {
+        return Err(invalid(format!("{session:?} is not a session id")));
     }
     let id = AgentId::parse(request.id)
         .ok_or_else(|| invalid(format!("{:?} is not a node id", request.id)))?;
@@ -127,11 +127,11 @@ pub(super) fn launch_with(
         .to_str()
         .ok_or_else(|| RpcError::internal("rup path is not UTF-8"))?;
     let rup_quoted = try_quote(rup_text).map_err(RpcError::internal)?;
-    let mut argv = vec![
-        program.to_string_lossy().into_owned(),
-        "--cd".to_owned(),
-        cwd.to_string_lossy().into_owned(),
-    ];
+    let mut argv = vec![program.to_string_lossy().into_owned()];
+    if let Some(session) = request.resume {
+        argv.extend(["resume".to_owned(), session.to_owned()]);
+    }
+    argv.extend(["--cd".to_owned(), cwd.to_string_lossy().into_owned()]);
     let socket = rpc::socket_path().ok();
     let mut set = |setting: String| argv.extend(["-c".to_owned(), setting]);
     // A value is TOML, and a JSON string or array of strings is one.

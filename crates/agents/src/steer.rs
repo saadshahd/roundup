@@ -525,14 +525,14 @@ impl Shared {
                 // An idle Signal can precede the first Steer's task resuming from its ack.
                 // Subscribe under the admission lock so Busy cannot miss the final wake-up.
                 if ahead
-                    && matches!(kind, Kind::Idle | Kind::Error)
+                    && matches!(kind, Kind::Idle | Kind::Error | Kind::Done)
                     && run.first().acknowledged()
                     && let Some(completion) = run.first().subscribe()
                 {
                     completion
                 } else {
                     if ahead
-                        || !(matches!(kind, Kind::Idle | Kind::Error) || answers_text)
+                        || !(matches!(kind, Kind::Idle | Kind::Error | Kind::Done) || answers_text)
                         || run
                             .steer()
                             .is_some_and(|steer| !steer.submitted.is_closed())
