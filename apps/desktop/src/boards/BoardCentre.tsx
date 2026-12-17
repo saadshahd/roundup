@@ -21,6 +21,8 @@ import {
   untrack,
 } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
+import { createPageVisible } from "../window/focus";
+import { isRunning } from "../rail/menu/agentRestart";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
 import { BoardHead } from "./BoardHead";
@@ -249,10 +251,16 @@ const useTabPresence = (
     ),
   );
 
+  const visible = createPageVisible();
+
+  const live = createMemo(
+    () => visible() && connected.daemonExit() === null && tabAgents().some((node) => isRunning(node, null)),
+  );
+
   createEffect(
-    () => [tabSession(), shut()] as const,
-    ([session, shut]) => {
-      if (session === null || !shut) return;
+    () => [tabSession(), shut(), live()] as const,
+    ([session, shut, awake]) => {
+      if (session === null || !shut || !awake) return;
 
       void session.refreshPresence();
 
