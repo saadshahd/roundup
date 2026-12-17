@@ -8,7 +8,6 @@ const ROWS = Array.from({ length: 10 }, (_, row) => Array.from({ length: 16 }, (
 
 const OUTPUT = `\x1b[2J\x1b[H${ROWS.join("\r\n")}`;
 
-/** The cells holding no ink: every pixel of the cell equals its first pixel. */
 const blanks = (selector: string) => read<string[]>(`new Promise(resolve => { window.__emu.redraw(); requestAnimationFrame(() => {
   const screen = document.querySelector(${JSON.stringify(selector)});
   const { cols, rows } = window.__emu.serialize();
@@ -45,7 +44,6 @@ it("u10454a_box_drawing_written_before_the_font_is_ready_draws_every_cell", asyn
   await browser("eval", "document.fonts.ready.then(() => { window.__fontsReady = true; })");
   await browser("wait", "--fn", "window.__fontsReady === true");
 
-  // U10454a commissions this painted-cell assertion.
   // oxlint-disable-next-line anti-slop/no-new-web-assertions
   expect(await blanks(selector)).toEqual([]);
 }, 90_000);
