@@ -67,7 +67,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | FloatingLine (`ink/FloatingLine.tsx`) | none | — |
 | Terminal owner (`terminal::TerminalOwner`, `Terminals::serve_owner`, `Terminals::attach_owner`, `Terminals::with_terminal_owner`, `Terminals::terminal_owners`) | same | — |
 | Update exit (`exit_for_update`, `updater`, `Offered`) | Update available | — |
-| Updates (`updates`, `install_update`, `update_core`, `check_updates`, `look_for_updates`, event `updates-changed`, `Updates`, `core_update`, `roundup:updates-told`: the versions of roundup and herdr-core and which are ready) | Updates | — |
+| Updates (`updates`, `install_update`, `earlier_versions`, `install_earlier_version`, `update_core`, `check_updates`, `look_for_updates`, event `updates-changed`, `Updates`, `core_update`, `roundup:updates-told`: the versions of roundup and herdr-core and which are ready) | Updates | — |
 | Cached rows (`Connection::with_cached_rows`) | same | — |
 | Bubble | same | overlay, popup |
 | Bubble focus (`closeFocused`) | none | — |

@@ -34,6 +34,8 @@ pub(crate) fn invoke_handler<R: Runtime>()
         check_updates,
         look_for_updates,
         install_update,
+        earlier_versions,
+        install_earlier_version,
         update_core,
         fork_branch,
         fork_colour,
@@ -163,6 +165,28 @@ async fn look_for_updates<R: Runtime>(app: AppHandle<R>, on: bool) -> Result<(),
 #[tauri::command]
 async fn install_update<R: Runtime>(app: AppHandle<R>) -> Result<(), RpcError> {
     updater::install(&app)
+        .await
+        .map_err(|why| RpcError::new(rpc::code::INTERNAL, why))
+}
+
+/// U10408a: the Stable versions older than the installed one, newest first.
+#[tauri::command]
+async fn earlier_versions<R: Runtime>(
+    app: AppHandle<R>,
+) -> Result<Vec<crate::earlier::Earlier>, RpcError> {
+    crate::earlier::list(&app).await.map_err(|why| {
+        crate::diagnostics::report("read the earlier versions", &why);
+        RpcError::new(rpc::code::INTERNAL, why)
+    })
+}
+
+/// U10408d: installs one earlier version, leaves every Daemon, then relaunches.
+#[tauri::command]
+async fn install_earlier_version<R: Runtime>(
+    app: AppHandle<R>,
+    version: String,
+) -> Result<(), RpcError> {
+    crate::earlier::install(&app, &version)
         .await
         .map_err(|why| RpcError::new(rpc::code::INTERNAL, why))
 }

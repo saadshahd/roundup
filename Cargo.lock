@@ -1123,6 +1123,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "storage",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
