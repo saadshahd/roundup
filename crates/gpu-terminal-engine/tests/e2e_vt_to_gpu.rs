@@ -107,23 +107,22 @@ fn e2e_backend_commit_paste_and_turn_fold_selection() -> Result<(), Box<dyn std:
     Ok(())
 }
 
-fn fixture(name: &str) -> Vec<u8> {
+fn fixture(name: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
     let script = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../tools/gpu-terminal-verify/fixtures.py"
     );
     let out = std::process::Command::new("python3")
         .args([script, "--stdout", name])
-        .output()
-        .expect("fixtures.py runs");
+        .output()?;
     assert!(out.status.success(), "fixtures.py {name} failed");
-    out.stdout
+    Ok(out.stdout)
 }
 
 #[test]
 fn e2e_gt13_kitty_image_placement_renders() -> Result<(), Box<dyn std::error::Error>> {
     let mut backend = GhosttyBackend::new(Size { cols: 80, rows: 24 }, dark_theme())?;
-    let bytes = fixture("osc_protocol");
+    let bytes = fixture("osc_protocol")?;
     let start = bytes
         .windows(4)
         .position(|w| w == b"\x1b_Ga")
@@ -161,7 +160,7 @@ fn e2e_gt14_flood_and_tui_fixture_renders() -> Result<(), Box<dyn std::error::Er
         },
         dark_theme(),
     )?;
-    let bytes = fixture("flood_and_tui");
+    let bytes = fixture("flood_and_tui")?;
     assert_eq!(bytes.len(), 2 * 1024 * 1024);
     for chunk in bytes.chunks(16 * 1024) {
         backend.write(chunk);
