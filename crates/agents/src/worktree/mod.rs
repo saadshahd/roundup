@@ -136,8 +136,14 @@ impl Git {
             busy: Arc::new(Mutex::new(Vec::new())),
             deadline: None,
             bound: BOUND,
-            spawn_bound: SPAWN_WORKTREE_BOUND,
-            spawn_step_bound: SPAWN_STEP_BOUND,
+            spawn_bound: crate::events::bound_from_env(
+                "ROUNDUP_SPAWN_WORKTREE_BOUND_MS",
+                SPAWN_WORKTREE_BOUND,
+            ),
+            spawn_step_bound: crate::events::bound_from_env(
+                "ROUNDUP_SPAWN_STEP_BOUND_MS",
+                SPAWN_STEP_BOUND,
+            ),
             step_end: None,
             forked: Arc::default(),
             brought: Arc::default(),

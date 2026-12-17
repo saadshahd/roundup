@@ -434,7 +434,7 @@ fn worktree_git_fixture(command: &str) -> Fixture {
         "build rupd before running the App observer"
     );
     let fx = Fixture::new(
-        "echo $$ > '{dir}/daemon-pid'\nexport PATH='{dir}/git-bin':\"$PATH\"\nexport CLAUDE_CONFIG_DIR='{dir}/claude-config'\nexport ROUNDUP_CLAUDE_BIN='{dir}/fake-claude'\nexec '{dir}/rupd-isolated' \"$@\"",
+        "echo $$ > '{dir}/daemon-pid'\nexport PATH='{dir}/git-bin':\"$PATH\"\nexport CLAUDE_CONFIG_DIR='{dir}/claude-config'\nexport ROUNDUP_CLAUDE_BIN='{dir}/fake-claude'\nexport ROUNDUP_SPAWN_WORKTREE_BOUND_MS=4000\nexport ROUNDUP_SPAWN_STEP_BOUND_MS=5000\nexec '{dir}/rupd-isolated' \"$@\"",
     );
     isolated_rupd::isolated_rupd(
         fx.dir.path(),
