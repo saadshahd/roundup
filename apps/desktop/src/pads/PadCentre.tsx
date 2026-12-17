@@ -13,6 +13,7 @@ import { usePadList } from "./padList";
 import type { PadCentreOpen } from "../drawer/padCentreState";
 import { createPull } from "../ui/pull";
 import { Icon } from "../ink/Icon";
+import { Tip } from "../ui/Tip";
 import "./centre.css";
 
 const needChip = (need: PadNeed | undefined) => need ? need.kind === "pick" ? copy.needPick : copy.needRead : copy.needDone;
@@ -89,6 +90,8 @@ export const PadCentre = () => {
   const [host, setHost] = createSignal<HTMLElement>();
   const [frame, setFrame] = createSignal<HTMLElement>();
   const [spine, setSpine] = createSignal<HTMLElement>();
+  const padList = usePadList();
+  const need = () => padList.pads().find(row => row.name === pad()?.name)?.need;
   const extent = () => Math.max(0, (frame()?.clientWidth ?? 0) - (spine()?.offsetWidth ?? 0));
 
   const pull = createPull({
@@ -132,11 +135,13 @@ export const PadCentre = () => {
         <Show when={open()} keyed>{current => <PadCentreBody open={current} host={host} frame={frame} shut={pull.reset} />}</Show>
       </section>
       <Show when={pad() !== null}>
-        <button type="button" class="pad-spine" ref={setSpine} aria-expanded={open() !== null ? "true" : "false"}
-          onPointerDown={pull.down} onPointerMove={pull.move} onPointerUp={pull.up} onPointerCancel={pull.up} onClick={event => pull.press(extent(), event.detail === 0)}>
-          <Icon name="right" />
-          <span class="pad-spine-name">{pad()?.name}</span>
-        </button>
+        <Tip kind="changing" text={pad()?.name ?? ""}>{trigger => (
+          <button {...trigger({ ref: setSpine, onPointerDown: pull.down, onPointerMove: pull.move, onPointerUp: pull.up, onPointerCancel: pull.up, onClick: event => pull.press(extent(), event.detail === 0) })}
+            type="button" class="pad-spine" aria-label={pad()?.name} aria-expanded={open() !== null ? "true" : "false"}>
+            <Icon name="right" />
+            <span class="pad-spine-mark"><Icon name="sticky-note" /><Show when={need()}><span class="pad-spine-need" data-pad-spine-need aria-hidden="true" /></Show></span>
+          </button>
+        )}</Tip>
       </Show>
     </div>
   );
