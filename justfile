@@ -353,6 +353,9 @@ app-bundle channel="source" n="":
 promote dev_version:
     python3 tools/release/promote.py {{quote(dev_version)}}
 
+promote-latest *args:
+    python3 tools/release/promote.py --latest --soak {{args}}
+
 # CB8787h: read the CPU time of the App and every rupd for 30 min; exit 1 above the Bar, 2 when a process vanished. `--build` allows the 5% of a `cargo build`.
 soak *args:
     python3 tools/release/soak.py {{args}}
