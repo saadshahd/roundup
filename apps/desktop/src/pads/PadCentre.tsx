@@ -34,14 +34,14 @@ const NeedBar = (props: { name: string }) => {
   );
 };
 
-const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | undefined; shut: () => void }) => {
+const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | undefined; frame: () => HTMLElement | undefined; shut: () => void }) => {
   const connected = useConnectedProject();
   const list = usePadList();
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
   const region = opener?.closest<HTMLElement>("[data-history-region]") ?? null;
   const leave = () => { connected.padCentre.close(); props.shut(); };
 
-  registerKeys({ kind: "layer", element: () => props.host(), active: () => true, modal: false }, [{
+  registerKeys({ kind: "layer", element: () => props.frame(), active: () => true, modal: false }, [{
     chords: ["Escape"],
     when: press => !surfaceOpen() && !keepsEscape(press.target),
     run: () => { captureFocus(true); props.shut(); connected.padCentre.shutDown(); },
@@ -49,7 +49,7 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
 
   onCleanup(() => {
     const active = document.activeElement;
-    const stayed = !active || active === document.body || props.host()?.contains(active);
+    const stayed = !active || active === document.body || props.frame()?.contains(active);
 
     if (!stayed) return;
 
@@ -129,7 +129,7 @@ export const PadCentre = () => {
   return (
     <div class="pad-frame" ref={setFrame} data-shown={String(pad() !== null)} style={{ "--pull": fraction() }}>
       <section class="pad-centre" ref={setHost} aria-label={open()?.name ?? ""} data-open={String(open() !== null)} data-moving={String(fraction() > 0)} inert={open() === null}>
-        <Show when={open()} keyed>{current => <PadCentreBody open={current} host={host} shut={pull.reset} />}</Show>
+        <Show when={open()} keyed>{current => <PadCentreBody open={current} host={host} frame={frame} shut={pull.reset} />}</Show>
       </section>
       <Show when={pad() !== null}>
         <button type="button" class="pad-spine" ref={setSpine} aria-expanded={open() !== null ? "true" : "false"}

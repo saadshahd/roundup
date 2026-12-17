@@ -28,7 +28,7 @@ export const PadKeep = (props: { name: string; home: string | null; kept: boolea
 
   return (
     <Tip kind="changing" text={props.home === null ? copy.leavesUnopened : copy.leavesWhenSettles(workstream())} disabled={kept()}>{trigger =>
-      <button {...trigger()} type="button" class="pad-keep-chip" data-kept={String(kept())} aria-pressed={kept() ? "true" : "false"} disabled={busy()} onClick={() => void set(!kept())}>
+      <button {...trigger()} type="button" class="pad-keep-chip" data-kept={String(kept())} aria-pressed={kept() ? "true" : "false"} disabled={busy()} onClick={() => set(!kept())}>
         <span class="pad-keep-mark"><span class="pad-keep-bookmark"><Icon name="bookmark" filled={kept()} /></span><Show when={kept()}><span class="pad-keep-x"><Icon name="x" /></span></Show></span>
         {kept() ? copy.kept : copy.keep}
       </button>
