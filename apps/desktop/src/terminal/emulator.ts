@@ -872,17 +872,19 @@ export const createXtermEmulators = (
       return new Promise<Size>((resolve, reject) => {
         let observed = false;
         let frame = 0;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let done = false;
         const observer = new ResizeObserver(() => { observed = true; });
-        const stop = () => { observer.disconnect(); cancelAnimationFrame(frame); signal?.removeEventListener("abort", abort); };
+        const stop = () => { done = true; observer.disconnect(); cancelAnimationFrame(frame); clearTimeout(timer); signal?.removeEventListener("abort", abort); };
 
         const abort = () => { stop(); reject(signal?.reason ?? new Error(appCopy.terminalPreparationCancelled)); };
 
-        const fit = () => {
+        const fit = (framed = true) => {
           if (disposed || signal?.aborted || !host.isConnected) { abort();
 
  return; }
 
-          if (observed && settled() && host.checkVisibility() && host.clientWidth > 0 && host.clientHeight > 0) {
+          if ((observed || !framed) && settled() && host.checkVisibility() && host.clientWidth > 0 && host.clientHeight > 0) {
             const fitted = size();
 
             if (fitted.cols > 0 && fitted.rows > 0) { stop(); resolve(fitted);
@@ -890,12 +892,19 @@ export const createXtermEmulators = (
  return; }
           }
 
-          frame = requestAnimationFrame(fit);
+          if (framed) frame = requestAnimationFrame(() => fit());
+        };
+
+        const tick = () => {
+          fit(false);
+
+          if (!done) timer = setTimeout(tick, 100);
         };
 
         observer.observe(host);
         signal?.addEventListener("abort", abort, { once: true });
-        frame = requestAnimationFrame(fit);
+        frame = requestAnimationFrame(() => fit());
+        timer = setTimeout(tick, 100);
       });
     };
 
