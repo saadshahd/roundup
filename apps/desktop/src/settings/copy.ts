@@ -142,6 +142,11 @@ export const copy = {
   dataNewer: "Your data is newer than this version.",
   install: "Install",
   showMore: "Show more",
+  earlierDate: (iso: string) => {
+    const day = new Date(iso);
+
+    return day.toLocaleDateString(undefined, { month: "short", day: "numeric", year: day.getUTCFullYear() === new Date().getFullYear() ? undefined : "numeric", timeZone: "UTC" });
+  },
   goBack: "Go back",
   goBackTitle: (version: string) => `Go back to ${version}?`,
   goBackBody: "Your Agents keep running through it. roundup reopens on the older version.",

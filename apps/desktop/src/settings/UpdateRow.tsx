@@ -46,7 +46,7 @@ export const UpdateRow = (props: { program: Program; updates: Updates }) => {
   };
 
   /** U7208b: how far the roundup download has got, shown on the row's line while it runs. */
-  const progress = () => progressLine(props.program === "roundup" ? props.updates.progress() : null);
+  const progress = () => progressLine(props.program === "roundup" && props.updates.picked() === null ? props.updates.progress() : null);
 
   const state = () => {
     const ready = row()?.ready;
