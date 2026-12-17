@@ -7,6 +7,7 @@ import { isDoor } from "../state/doorNode";
 import { useConnectedProject } from "../state/connectedProject";
 import "../keys/styles.css";
 import { copy } from "./copy";
+import { SnoozedLine } from "./SnoozedLine";
 import { logFailureAs } from "../app/log";
 import { requestFeedback } from "../feedbackRequest";
 import { BusyButton } from "../ui/BusyButton";
@@ -377,6 +378,6 @@ export const RailRowView = (props: {
       </span>
       <span class="row-end"><RowAge since={doorStatus()?.since} /><Show when={!isGroup()}><RowIcons actions={props.actions}>{props.doorAction}</RowIcons></Show></span>
     </p>
-    <RenameMark object={props.row.node.id} />
+    <SnoozedLine node={props.row.node} asking={doorStatus()?.kind === "needs-you"} row={() => element} /><RenameMark object={props.row.node.id} />
   </TreeItem>;
 };

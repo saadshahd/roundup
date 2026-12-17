@@ -178,6 +178,7 @@ export const copy = {
   details: "Details",
   retrying: "Retrying…",
   saving: "Saving…",
+  send: "Send",
   sending: "Sending…",
   checking: "Checking…",
   waiting: "Waiting",
@@ -271,6 +272,8 @@ export const copy = {
   comma: ", ",
   unreadResult: "Unread result",
   moveTo: "Move to…",
+  snooze: "Snooze",
+  unsnooze: "Unsnooze",
   inlineCodeAction: "Inline code",
   rpcFailure: (code: number): string => new Map<number, string>([
   [-32700, "The request could not be read. Try again."], [-32601, "This action is unavailable. Check for an update."],

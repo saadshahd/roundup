@@ -251,6 +251,13 @@ export const copy = {
   group: "Group",
   removeSelectionQuestion: "Remove selected rows?",
   moveTo: sharedCopy.moveTo,
+  snooze: sharedCopy.snooze,
+  unsnooze: sharedCopy.unsnooze,
+  snoozeUntil: "Until",
+  snoozeInThreeHours: "In 3 hours",
+  snoozeTomorrow: "Tomorrow 09:00",
+  snoozeNextMonday: (time: string) => `Next Monday ${time}`,
+  snoozedUntil: (time: string) => `Snoozed until ${time}`,
   moveToProject: "Move to Project",
   moveFailed: (name: string) => `Not moved: ${name}`,
 } as const;

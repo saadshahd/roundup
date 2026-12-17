@@ -42,6 +42,7 @@ alert_tokens = {
         "held", "u6239a_the_held_tab_is_under_the_pointer",
         "u6554a_held_tab_is_opaque_and_on_top", "u6554b_every_held_row_is_opaque_and_on_top_",
     },
+    "apps/desktop/src/boards/sb_agent.test.tsx": {"sb12_polish_sends_the_selection_and_marks_it_held"},
     "apps/desktop/src/toasts/watch.tsx": {"held"},
     "apps/desktop/src/toasts/u5501_levels.test.tsx": {"held"},
     "apps/desktop/src/toasts/u8668_writing.test.tsx": {"held", "u8668c_held_alerts_come_at_once_one_per_agent_for_the_current_state"},
