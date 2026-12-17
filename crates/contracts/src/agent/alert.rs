@@ -10,6 +10,13 @@ pub enum AlertLevel {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "RLT1: root nodes to move into Later, or back out of it.")]
+pub struct SetLaterParams {
+    pub ids: Vec<String>,
+    pub later: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[schemars(
     description = "One Agent, or every current Agent recursively inside a Workstream, including its Door."
 )]

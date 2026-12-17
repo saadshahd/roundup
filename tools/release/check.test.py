@@ -219,12 +219,19 @@ class Publish(unittest.TestCase):
         self.assertIn("contents: write", all_jobs["publish"])
         self.assertRegex(text.split("\njobs:\n")[0], r"(?m)^permissions:\n  contents: read$")
         gate = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
-        for name in ["bundle", "publish"]:
+        for name in ["bundle-build", "bundle", "publish"]:
             self.assertIn(gate, all_jobs[name], name)
+        for name in ["bundle", "publish"]:
             self.assertIn("!cancelled()", all_jobs[name], name)
-        self.assertTrue(set(LANES + ["check", "bundle"]) <= reaches(all_jobs, "publish"))
+        self.assertEqual(needs(all_jobs["bundle-build"]), [])
+        self.assertIn("macos-latest", all_jobs["bundle-build"])
+        self.assertNotIn("TAURI_SIGNING_PRIVATE_KEY", all_jobs["bundle-build"])
+        self.assertIn("ubuntu-24.04", all_jobs["bundle"])
+        self.assertIn("TAURI_SIGNING_PRIVATE_KEY", all_jobs["bundle"])
+        self.assertTrue(set(LANES + ["check", "bundle-build", "bundle"]) <= reaches(all_jobs, "publish"))
         self.assertNotIn("publish", reaches(all_jobs, "check"))
         self.assertNotIn("bundle", reaches(all_jobs, "check"))
+        self.assertNotIn("bundle-build", reaches(all_jobs, "check"))
 
     def test_df7078a_no_step_outside_publish_names_gh_release(self):
         for name, body in jobs().items():
@@ -255,13 +262,15 @@ class Publish(unittest.TestCase):
         def needs(**results):
             return {name: {"result": result} for name, result in results.items()}
 
-        ok = dict(lanes="success", cache="success", bundle="success", publish="success")
+        ok = {"lanes": "success", "cache": "success", "bundle-build": "success", "bundle": "success", "publish": "success"}
         self.assertEqual(main_jobs.skipped(needs(**ok)), [])
+        self.assertEqual(main_jobs.skipped(needs(**{**ok, "bundle-build": "skipped", "bundle": "skipped", "publish": "skipped"})), ["bundle-build"])
+        self.assertEqual(main_jobs.skipped(needs(**{**ok, "bundle-build": "failure", "bundle": "skipped", "publish": "skipped"})), [])
         self.assertEqual(main_jobs.skipped(needs(**{**ok, "bundle": "skipped", "publish": "skipped"})), ["bundle"])
         self.assertEqual(main_jobs.skipped(needs(**{**ok, "publish": "skipped"})), ["publish"])
-        self.assertEqual(main_jobs.skipped(needs(**{**ok, "lanes": "failure", "bundle": "skipped"})), [])
+        self.assertEqual(main_jobs.skipped(needs(**{**ok, "lanes": "failure", "bundle-build": "skipped", "bundle": "skipped"})), [])
         self.assertEqual(main_jobs.skipped(needs(**{**ok, "bundle": "failure", "publish": "skipped"})), [])
-        self.assertTrue(main_jobs.MAIN_JOBS and {"bundle", "publish", "cache-sweep", "mac-package", "cache"} == set(main_jobs.MAIN_JOBS))
+        self.assertTrue(main_jobs.MAIN_JOBS and {"bundle-build", "bundle", "publish", "cache-sweep", "mac-package", "cache"} == set(main_jobs.MAIN_JOBS))
         self.assertIn("main-guard", jobs())
         self.assertNotIn("main-guard", reaches(jobs(), "check"))
 

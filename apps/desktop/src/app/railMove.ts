@@ -21,9 +21,7 @@ export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: 
 
   const moved = await to.rpc("rail.moveFromProject", { ...bundle, nodes });
 
-  try {
-    await applied(() => from.rpc("rail.remove", { id, operation: "moved" }));
-  } catch (error) {
+  const undo = async (error: Error): Promise<never> => {
     const root = moved.ids.find(pair => pair.from === id)?.to;
     const whole = bundle.nodes.some(entry => entry.node.id === id && entry.node.kind === "workstream");
 
@@ -36,7 +34,19 @@ export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: 
     }
 
     throw error;
+  };
+
+  let removal;
+
+  try {
+    removal = await applied(() => from.rpc("rail.remove", { id, operation: `moved-${crypto.randomUUID()}` }));
+  } catch (error) {
+    return undo(error instanceof Error ? error : new Error(String(error)));
   }
+
+  const running = removal?.kept.find(item => item.reason === "running");
+
+  if (running) return undo(new RpcError(-32602, copy.stopFirst(running.name)));
 
   return moved;
 };

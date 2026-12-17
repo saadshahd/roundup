@@ -44,7 +44,8 @@ export const loadEffectiveFont = async (terminal: Pick<Terminal, "options">, sto
 };
 
 /** xterm caches cell metrics at open. Changing its public font option remeasures the loaded face. */
-export const remeasure = (terminal: Pick<Terminal, "options">, family = terminal.options.fontFamily ?? terminalTokens.family): void => {
+export const remeasure = (terminal: Pick<Terminal, "options" | "clearTextureAtlas">, family = terminal.options.fontFamily ?? terminalTokens.family): void => {
   terminal.options.fontFamily = terminalTokens.mono;
   terminal.options.fontFamily = family;
+  terminal.clearTextureAtlas();
 };

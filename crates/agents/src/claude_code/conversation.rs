@@ -81,7 +81,7 @@ impl RetainedCopy {
 }
 
 impl Launcher {
-    pub(super) fn conversation_path(&self, cwd: &Path, id: &str) -> Result<PathBuf, RpcError> {
+    pub(crate) fn conversation_path(&self, cwd: &Path, id: &str) -> Result<PathBuf, RpcError> {
         if !is_uuid(id) {
             return Err(RpcError::internal("invalid saved conversation id"));
         }
@@ -123,11 +123,40 @@ impl Launcher {
         id: &str,
         bytes: &[u8],
     ) -> Result<PathBuf, RpcError> {
-        let path = self.storage_path(
-            serde_json::json!({"op":"destination", "sessionId":id, "dir":cwd, "prepare":true}),
-        )?;
+        self.place(cwd, id, bytes, None)
+    }
+
+    pub fn place_moved_conversation(
+        &self,
+        cwd: &Path,
+        id: &str,
+        bytes: &[u8],
+        source: &Path,
+    ) -> Result<PathBuf, RpcError> {
+        self.place(cwd, id, bytes, Some(source))
+    }
+
+    fn place(
+        &self,
+        cwd: &Path,
+        id: &str,
+        bytes: &[u8],
+        source: Option<&Path>,
+    ) -> Result<PathBuf, RpcError> {
+        let path = self.storage_path(serde_json::json!(
+            {"op":"destination", "sessionId":id, "dir":cwd, "prepare":true, "source":source}
+        ))?;
         std::fs::write(&path, bytes).map_err(|error| io_error(&path, error))?;
         Ok(path)
+    }
+
+    pub async fn release_copy(&self, cwd: &Path, id: &str) -> Result<bool, RpcError> {
+        if !is_uuid(id) {
+            return Err(RpcError::internal("invalid saved conversation id"));
+        }
+        self.sidecar()?
+            .release(&self.conversation_dir, id, cwd)
+            .await
     }
 
     #[cfg(any(test, feature = "test-support"))]

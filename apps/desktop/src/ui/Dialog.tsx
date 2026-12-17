@@ -58,7 +58,7 @@ export const createFloatingControl = (
   element: Accessor<HTMLElement | undefined> = () => undefined,
 ) => {
   const owner = useContext(Ownership);
-  const [local, setLocal] = createSignal(() => props.defaultOpen ?? false);
+  const [local, setLocal] = createSignal(() => props.defaultOpen ?? false, { ownedWrite: true });
   const [dismissed, setDismissed] = createSignal(false, { ownedWrite: true });
   const requested = () => props.open ?? local();
 

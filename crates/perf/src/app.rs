@@ -1,7 +1,11 @@
 //! Run-owned App profile, fake vendor and child cleanup shared by native observers.
 use crate::launch;
 use crate::webview::failure;
-use std::{io, path::Path, process::Stdio};
+use std::{
+    io,
+    path::{Path, PathBuf},
+    process::Stdio,
+};
 use tokio::process::Command;
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Workload {
@@ -39,10 +43,22 @@ os.execlp("cat", "cat")
 "#;
 
 /// Every perf-created Workstream, including the keystroke run's, uses this fake vendor; no model call.
-const FAKE_CLAUDE: &str = concat!(
-    env!("CARGO_MANIFEST_DIR"),
-    "/../rup/tests/e2e/fake_claude.py"
-);
+const FAKE_CLAUDE: &[u8] = include_bytes!("../../rup/tests/e2e/fake_claude.py");
+
+fn stage_claude(dir: &Path) -> io::Result<PathBuf> {
+    let script = dir.join("fake_claude.py");
+    std::fs::write(&script, FAKE_CLAUDE)?;
+    let claude = dir.join("claude");
+    std::fs::write(
+        &claude,
+        format!(
+            "#!/bin/sh\nexec python3 {} \"$@\"\n",
+            shlex::try_quote(&script.to_string_lossy()).map_err(io::Error::other)?
+        ),
+    )?;
+
+    Ok(claude)
+}
 
 /// The frame run's program: the Terminal stream of `docs/motion.md`, 64 lines of 128 bytes with CRLF every 125 ms (64 KiB/s), and whatever is written to the tty echoed back for the report.
 // One writer owns stdout: a background cat could splice a stream burst into a large JSON line.
@@ -109,14 +125,7 @@ pub async fn run<T>(
         std::os::unix::fs::PermissionsExt::from_mode(0o755),
     )?;
 
-    let claude = dir.path().join("claude");
-    std::fs::write(
-        &claude,
-        format!(
-            "#!/bin/sh\nexec python3 {} \"$@\"\n",
-            shlex::try_quote(FAKE_CLAUDE).map_err(io::Error::other)?
-        ),
-    )?;
+    let claude = stage_claude(dir.path())?;
     if workload == Workload::Idle {
         let wrapper = std::fs::read_to_string(&claude)?;
         std::fs::write(
@@ -219,4 +228,20 @@ pub fn daemon_script(data: &Path, daemon: &Path, log: &Path) -> io::Result<Strin
         "#!/bin/sh\nexport ROUNDUP_DATA_DIR={}\nexec {} \"$@\" 2>>{}\n",
         data?, daemon?, log?,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sp9_fake_vendor_is_staged_in_the_run_dir() {
+        let dir = tempfile::tempdir().unwrap();
+        let claude = stage_claude(dir.path()).unwrap();
+        let wrapper = std::fs::read_to_string(&claude).unwrap();
+        let script = dir.path().join("fake_claude.py");
+        assert!(wrapper.contains(script.to_str().unwrap()));
+        assert!(!wrapper.contains(env!("CARGO_MANIFEST_DIR")));
+        assert_eq!(std::fs::read(&script).unwrap(), FAKE_CLAUDE);
+    }
 }

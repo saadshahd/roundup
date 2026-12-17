@@ -49,6 +49,7 @@ mod ps9;
 mod r8883;
 mod ra_call_paths;
 mod rail;
+mod rail_later;
 mod rb8811;
 mod remove;
 pub(crate) mod resume;

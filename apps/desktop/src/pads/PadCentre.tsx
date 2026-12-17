@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-j
 import type { PadNeed } from "@contracts/pad/PadNeed";
 import { focusCentre, captureFocus } from "../keys/focus";
 import { registerKeys } from "../keys/registry";
+import { keepsEscape } from "../keys/stranded";
 import { surfaceOpen } from "../ui/openSurfaces";
 import { useConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
@@ -10,6 +11,8 @@ import { DrawerMaximisedContext } from "../drawer/DrawerHost";
 import { PadDrawer } from "./PadDrawer";
 import { usePadList } from "./padList";
 import type { PadCentreOpen } from "../drawer/padCentreState";
+import { createPull } from "../ui/pull";
+import { Icon } from "../ink/Icon";
 import "./centre.css";
 
 const needChip = (need: PadNeed | undefined) => need ? need.kind === "pick" ? copy.needPick : copy.needRead : copy.needDone;
@@ -31,22 +34,22 @@ const NeedBar = (props: { name: string }) => {
   );
 };
 
-const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | undefined }) => {
+const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | undefined; frame: () => HTMLElement | undefined; shut: () => void }) => {
   const connected = useConnectedProject();
   const list = usePadList();
   const opener = document.activeElement instanceof HTMLElement ? document.activeElement : undefined;
   const region = opener?.closest<HTMLElement>("[data-history-region]") ?? null;
-  const leave = () => connected.padCentre.close();
+  const leave = () => { connected.padCentre.close(); props.shut(); };
 
-  registerKeys({ kind: "layer", element: () => props.host(), active: () => true, modal: false }, [{
+  registerKeys({ kind: "layer", element: () => props.frame(), active: () => true, modal: false }, [{
     chords: ["Escape"],
-    when: press => !surfaceOpen() && !(press.target instanceof Element && press.target.closest('input, textarea, [contenteditable], .xterm, .pane-screen, [role=menu], [role=menuitem]')),
-    run: () => { captureFocus(true); leave(); },
+    when: press => !surfaceOpen() && !keepsEscape(press.target),
+    run: () => { captureFocus(true); props.shut(); connected.padCentre.shutDown(); },
   }]);
 
   onCleanup(() => {
     const active = document.activeElement;
-    const stayed = !active || active === document.body || props.host()?.contains(active);
+    const stayed = !active || active === document.body || props.frame()?.contains(active);
 
     if (!stayed) return;
 
@@ -57,6 +60,10 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
 
       if (target === region && !target.hasAttribute("tabindex")) target.tabIndex = -1;
       target.focus({ preventScroll: true });
+
+      if (document.activeElement === target) return;
+
+      queueMicrotask(() => { if (document.activeElement === document.body && target.isConnected) target.focus({ preventScroll: true }); });
     });
   });
 
@@ -68,11 +75,6 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
       pads={list.pads}
       onLateFailure={props.open.onLateFailure ?? (() => {})}
       onFailureCleared={props.open.onFailureCleared}
-      above={
-        <button type="button" class="pad-back" onClick={leave}>
-          {props.open.door === null ? copy.back : copy.backTo(props.open.door)}
-        </button>
-      }
       below={<NeedBar name={props.open.name} />}
       surface={{ close: leave, reopen: name => connected.padCentre.open(name, { heading: undefined }) }}
     />
@@ -83,25 +85,59 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
 export const PadCentre = () => {
   const connected = useConnectedProject();
   const open = () => connected.padCentre.current();
+  const pad = () => open() ?? connected.padCentre.shut();
   const [host, setHost] = createSignal<HTMLElement>();
+  const [frame, setFrame] = createSignal<HTMLElement>();
+  const [spine, setSpine] = createSignal<HTMLElement>();
+  const extent = () => Math.max(0, (frame()?.clientWidth ?? 0) - (spine()?.offsetWidth ?? 0));
 
-  bindSurface({ id: "pad", element: host, open: () => open() !== null });
+  const pull = createPull({
+    extent,
+    shut: () => open() === null,
+    reduced: connected.reducedMotion,
+    now: () => performance.now(),
+    begin: () => {
+      const shut = connected.padCentre.shut();
 
-  createEffect(() => [host(), open() !== null] as const, ([element, shown]) => {
+      if (shut) connected.padCentre.open(shut.name, { heading: undefined });
+    },
+    settle: shut => { if (shut) connected.padCentre.shutDown(); },
+  });
+
+  const fraction = () => {
+    const position = pull.position();
+
+    if (position === null) return open() === null ? 1 : 0;
+
+    return extent() > 0 ? position / extent() : 0;
+  };
+
+  bindSurface({ id: "pad", element: frame, open: () => open() !== null });
+
+  createEffect(() => [host(), open() !== null && fraction() === 0] as const, ([element, covering]) => {
     const window = element?.closest<HTMLElement>(".window");
 
-    if (shown) window?.setAttribute("data-main-area", "true");
+    if (covering) window?.setAttribute("data-main-area", "true");
 
     return () => window?.removeAttribute("data-main-area");
   });
 
   createEffect(() => connected.rail.selected(), (id, previous) => {
-    if (id != null && id !== previous) connected.padCentre.close();
+    if (id != null && id !== previous) { pull.reset(); connected.padCentre.close(); }
   }, { defer: true });
 
   return (
-    <section class="pad-centre" ref={setHost} aria-label={open()?.name ?? ""} data-open={String(open() !== null)} inert={open() === null}>
-      <Show when={open()} keyed>{current => <PadCentreBody open={current} host={host} />}</Show>
-    </section>
+    <div class="pad-frame" ref={setFrame} data-shown={String(pad() !== null)} style={{ "--pull": fraction() }}>
+      <section class="pad-centre" ref={setHost} aria-label={open()?.name ?? ""} data-open={String(open() !== null)} data-moving={String(fraction() > 0)} inert={open() === null}>
+        <Show when={open()} keyed>{current => <PadCentreBody open={current} host={host} frame={frame} shut={pull.reset} />}</Show>
+      </section>
+      <Show when={pad() !== null}>
+        <button type="button" class="pad-spine" ref={setSpine} aria-expanded={open() !== null ? "true" : "false"}
+          onPointerDown={pull.down} onPointerMove={pull.move} onPointerUp={pull.up} onPointerCancel={pull.up} onClick={event => pull.press(extent(), event.detail === 0)}>
+          <Icon name="right" />
+          <span class="pad-spine-name">{pad()?.name}</span>
+        </button>
+      </Show>
+    </div>
   );
 };

@@ -124,11 +124,15 @@ class Stall(unittest.TestCase):
             with self.subTest(issue=issue):
                 self.assertEqual(self.go(GitHub(merged_ago=HOUR * 4, issues=[issue])).writes, [])
 
-    def test_l94_a_loop_app_s_issue_is_waiting_work_only_with_the_user_s_thumbs_up(self):
+    def test_l94_a_loop_app_s_issue_is_waiting_work_only_with_the_user_or_triage_thumbs_up(self):
         app = dict(READY, user=dict(login='claude[bot]'))
         self.assertEqual(self.go(GitHub(merged_ago=HOUR * 4, issues=[app])).writes, [])
-        approved = GitHub(merged_ago=HOUR * 4, issues=[app], reactions={7: [dict(user=dict(login='saadshahd'))]})
-        self.assertTrue(self.go(approved).writes)
+        self.assertEqual(self.go(GitHub(merged_ago=HOUR * 4, issues=[app],
+                                        reactions={7: [dict(user=dict(login='claude[bot]'))]})).writes, [])
+        for approver in ('saadshahd', 'github-actions[bot]'):
+            with self.subTest(approver=approver):
+                approved = GitHub(merged_ago=HOUR * 4, issues=[app], reactions={7: [dict(user=dict(login=approver))]})
+                self.assertTrue(self.go(approved).writes)
 
     def test_l94_a_cross_repository_pr_is_not_waiting_work(self):
         pr = dict(BUILD_PR, isCrossRepository=True)
