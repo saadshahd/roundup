@@ -137,7 +137,7 @@ export const copy = {
   updateInstalling: "Installing…",
   earlierVersions: "Earlier versions",
   looking: "Looking…",
-  noEarlierVersions: "No earlier versions",
+  noEarlierVersions: "No earlier versions exist.",
   earlierFailed: "Couldn't read the version list. Try again.",
   dataNewer: "Your data is newer than this version.",
   install: "Install",

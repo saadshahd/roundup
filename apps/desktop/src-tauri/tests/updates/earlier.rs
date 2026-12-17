@@ -8,7 +8,10 @@ const LISTED: [&str; 5] = [
     "0.1.0-alpha.2",
 ];
 
-fn serve_versions(schema: impl Fn(&str) -> usize) -> (String, Arc<Mutex<Vec<String>>>) {
+fn serve_versions(
+    schema: impl Fn(&str) -> usize,
+    offer: Option<&'static str>,
+) -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let list: Vec<Value> = LISTED
@@ -36,7 +39,19 @@ fn serve_versions(schema: impl Fn(&str) -> usize) -> (String, Arc<Mutex<Vec<Stri
             kept.lock().unwrap().push(path.to_owned());
             let (status, body) = match path {
                 "/versions.json" => ("200 OK", json!(list).to_string().into_bytes()),
-                "/latest.json" => ("204 No Content", Vec::new()),
+                "/latest.json" => match offer {
+                    Some(version) => (
+                        "200 OK",
+                        json!({
+                            "version": version,
+                            "url": format!("{served}/{version}"),
+                            "signature": "not a signature",
+                        })
+                        .to_string()
+                        .into_bytes(),
+                    ),
+                    None => ("204 No Content", Vec::new()),
+                },
                 _ => match path
                     .strip_prefix("/feed/")
                     .and_then(|name| name.strip_suffix(".json"))
@@ -67,7 +82,7 @@ fn serve_versions(schema: impl Fn(&str) -> usize) -> (String, Arc<Mutex<Vec<Stri
 
 fn listed(schema: impl Fn(&str) -> usize) -> (Stable, Arc<Mutex<Vec<String>>>) {
     let mut fx = Fixture::new(SERVE_AND_WAIT);
-    let (url, asked) = serve_versions(schema);
+    let (url, asked) = serve_versions(schema, None);
     (stable_app(&mut fx, &url), asked)
 }
 
@@ -202,4 +217,36 @@ fn u10408a_a_version_not_in_the_list_installs_nothing() {
 
     assert_eq!(error["code"], code::INTERNAL);
     assert_eq!(asked.lock().unwrap().clone(), ["/versions.json"]);
+}
+
+#[test]
+fn u10408g_after_going_back_update_roundup_offers_the_newest_and_installs_nothing_alone() {
+    let data = storage::migrations().len();
+    let mut fx = Fixture::new(SERVE_AND_WAIT);
+    let (url, asked) = serve_versions(|_| data, Some("99.0.0"));
+    let stable = stable_app(&mut fx, &url);
+    assert_eq!(stable.launch["roundup"]["ready"], "99.0.0");
+
+    let error = invoke(
+        &stable.webview,
+        "install_earlier_version",
+        json!({"version": "0.1.0-alpha.2"}),
+    )
+    .unwrap_err();
+    assert_eq!(error["message"], SIGNATURE);
+
+    let facts = invoke(&stable.webview, "updates", json!({})).unwrap();
+    assert_eq!(
+        facts["roundup"]["ready"], "99.0.0",
+        "going back leaves the newest version offered"
+    );
+    assert!(
+        !asked.lock().unwrap().contains(&"/99.0.0".to_owned()),
+        "nothing fetched the newest bundle alone"
+    );
+
+    asked.lock().unwrap().clear();
+    let error = invoke(&stable.webview, "install_update", json!({})).unwrap_err();
+    assert_eq!(error["message"], SIGNATURE);
+    assert_eq!(asked.lock().unwrap().clone(), ["/latest.json", "/99.0.0"]);
 }

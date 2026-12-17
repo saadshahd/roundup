@@ -412,6 +412,7 @@
 .settings-update .settings-hint { grid-column: 1 / -1; }
 .settings-update .settings-update-button { grid-column: 2; grid-row: 1; justify-self: end; }
 .settings-earlier-more { justify-self: start; }
+.settings-earlier .settings-update { margin-inline: calc(-1 * var(--space-4)); }
 .settings-footnote { margin: var(--space-2) var(--space-4) 0; }
 /* U7157d: the reset button sits in the row's right-hand column. */
 .settings-field .settings-reset-button { justify-self: end; }
