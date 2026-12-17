@@ -11,6 +11,7 @@ gpu-terminal-host = { path = "../gpu-terminal-host" }
 png = "0.18"
 serde.workspace = true
 thiserror.workspace = true
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }
 
 [lints]
 workspace = true
