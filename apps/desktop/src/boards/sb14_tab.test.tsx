@@ -95,12 +95,12 @@ it("sb14_grabbing_mid_animation_continues_from_the_current_offset", async () => 
 
   pointer("pointerdown", 100, 0);
   await waitFor(() => expect(progress()).toBeLessThan(1));
-  const held = progress();
+  const grabbed = progress();
 
   await new Promise(resolve => setTimeout(resolve, 100));
-  expect(progress()).toBeCloseTo(held, 5);
+  expect(progress()).toBeCloseTo(grabbed, 5);
   pointer("pointermove", 140, 50);
-  await waitFor(() => expect(progress()).toBeCloseTo(held + 40 / HEIGHT));
+  await waitFor(() => expect(progress()).toBeCloseTo(grabbed + 40 / HEIGHT));
   pointer("pointerup", 140, 3000);
 });
 
