@@ -114,6 +114,8 @@ impl Git {
         let deadline = self.deadline.map(|end| {
             if read {
                 end
+            } else if let (Some(step_end), Some(_)) = (self.step_end, folder) {
+                (Instant::now() + self.bound).min(step_end)
             } else {
                 end.max(Instant::now() + self.bound)
             }
