@@ -949,6 +949,13 @@ async fn ay22_a_child_wake_resumes_an_idle_agy_door_with_no_channel_up() {
     let user = project.client().await;
     let cwd = project.dir.path().to_string_lossy().into_owned();
     let (door, door_client) = start_door_client(&project, &user).await;
+    daemon::signal(
+        &user,
+        &door,
+        json!({"hookEventName": "Stop", "conversationId": "door-conversation", "cwd": cwd,
+            "fullyIdle": true, "terminationReason": "COMPLETED"}),
+    )
+    .await;
     wait_status(&user, &door, "idle").await;
     let child = door_client
         .request(
