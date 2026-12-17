@@ -299,7 +299,7 @@ app-bundle-cargo:
 app-bundle-binaries: app-bundle-web app-bundle-cargo
 
 # S1/A12a: assemble a host-architecture macOS App with Tauri. Ordinary Cargo builds use no bundle inputs.
-# CH7077f: `just app-bundle stable <n>` builds Stable 0.1.0-alpha.<n>, `just app-bundle dev <n>` Dev 0.1.0-dev.<n>; with TAURI_SIGNING_PRIVATE_KEY set it also signs the update archive.
+# CH7077f: `just app-bundle stable <n>` builds Stable 0.1.0-alpha.<n>, `just app-bundle dev <n>` Dev 0.1.0-dev.<n>; with TAURI_SIGNING_PRIVATE_KEY set it also signs the update archive, and APP_BUNDLE_UPDATER=1 writes an unsigned update archive.
 app-bundle channel="source" n="":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -313,7 +313,7 @@ app-bundle channel="source" n="":
     if [ {{quote(channel)}} != source ] && ! [[ {{quote(n)}} =~ ^[1-9][0-9]*$ ]]; then
         echo "{{channel}} needs its build number, a positive integer" >&2; exit 2
     fi
-    if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
+    if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ] || [ -n "${APP_BUNDLE_UPDATER:-}" ]; then
         overlay+=(--config '{"bundle":{"createUpdaterArtifacts":true}}')
     fi
     [ "$(uname -s)" = Darwin ] || { echo "app-bundle requires macOS" >&2; exit 2; }
