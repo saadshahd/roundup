@@ -412,7 +412,7 @@
 .settings-update .settings-hint { grid-column: 1 / -1; }
 .settings-update .settings-update-button { grid-column: 2; grid-row: 1; justify-self: end; }
 .settings-earlier { display: contents; }
-.settings-rows .settings-earlier > .settings-field:first-child { border-top: var(--hairline-width) solid var(--hairline); }
+.settings-earlier-heading { border-top: var(--hairline-width) solid var(--hairline); }
 .settings-update { grid-template-rows: 1.625rem auto; }
 .settings-earlier-more { justify-self: start; }
 .settings-footnote { margin: var(--space-2) var(--space-4) 0; }

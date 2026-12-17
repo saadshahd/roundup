@@ -20,7 +20,7 @@ export const EarlierVersions = (props: { updates: Updates }) => {
 
   return (
     <div class="settings-earlier" role="group" aria-label={copy.earlierVersions}>
-      <div class="settings-field settings-field-stacked">
+      <div class="settings-field settings-field-stacked settings-earlier-heading">
         <span class="settings-field-caption">{copy.earlierVersions}</span>
         <Show when={props.updates.reading()}><StateMark text={copy.looking} busy /></Show>
         <Show when={!props.updates.reading() && list()?.length === 0}><span class="settings-hint">{copy.noEarlierVersions}</span></Show>
