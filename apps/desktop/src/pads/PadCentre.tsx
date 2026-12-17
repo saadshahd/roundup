@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-j
 import type { PadNeed } from "@contracts/pad/PadNeed";
 import { focusCentre, captureFocus } from "../keys/focus";
 import { registerKeys } from "../keys/registry";
+import { keepsEscape } from "../keys/stranded";
 import { surfaceOpen } from "../ui/openSurfaces";
 import { useConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
@@ -40,7 +41,7 @@ const PadCentreBody = (props: { open: PadCentreOpen; host: () => HTMLElement | u
 
   registerKeys({ kind: "layer", element: () => props.host(), active: () => true, modal: false }, [{
     chords: ["Escape"],
-    when: press => !surfaceOpen() && !(press.target instanceof Element && press.target.closest('input, textarea, [contenteditable], .xterm, .pane-screen, [role=menu], [role=menuitem]')),
+    when: press => !surfaceOpen() && !keepsEscape(press.target),
     run: () => { captureFocus(true); leave(); },
   }]);
 

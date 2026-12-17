@@ -3,3 +3,7 @@ export const strandedFocus = (event: KeyboardEvent, surface?: string): boolean =
   && (event.target === document.body || surface !== undefined && event.target.closest(surface) !== null)
   && !event.target.closest("input, textarea, select, [contenteditable], .todo-blocker, .drawer, [role=dialog], [role=alertdialog], [role=menu]")
   && !document.querySelector('.drawer[data-open="true"], [role=dialog], [role=alertdialog], [role=menu]');
+
+/** Whether `target` handles Escape itself (a field, a Terminal or a menu), so a layer around it must not close on that press. */
+export const keepsEscape = (target: EventTarget | null): boolean => target instanceof Element
+  && target.closest("input, textarea, [contenteditable], .xterm, .pane-screen, [role=menu], [role=menuitem]") !== null;
