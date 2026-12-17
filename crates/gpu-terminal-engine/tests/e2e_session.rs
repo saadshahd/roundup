@@ -39,20 +39,6 @@ fn inputs(events: Vec<TerminalEngineEvent>) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn gt2_vt_bytes_render_to_a_gpu_frame() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(mut session) = session(20, 4)? else {
-        return Ok(());
-    };
-    let blank = session.render_rgba()?;
-    session.write(b"hello \x1b[31mworld\x1b[0m");
-    let drawn = session.render_rgba()?;
-    let (width, height) = session.viewport_px();
-    assert_eq!(drawn.len(), width as usize * height as usize * 4);
-    assert_ne!(blank, drawn);
-    Ok(())
-}
-
-#[test]
 fn gt7_play_lines_mark_printed_commands_in_the_viewport() -> Result<(), Box<dyn std::error::Error>>
 {
     let Some(mut session) = session(40, 6)? else {

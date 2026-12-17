@@ -1,13 +1,13 @@
 use ghostty_vt::{Key, KeyAction, Mods, MouseAction, MouseButton};
 use gpu_renderer::{CellMetrics, FontConfig, FrameStats, GpuTerminalRenderer};
 use gpu_terminal_host::contract::{
-    PlayLineMatch, Screen, SerializedScreen, Size, TerminalBackend, ThemePalette,
+    PlayLineMatch, SerializedScreen, Size, TerminalBackend, ThemePalette,
 };
 use gpu_terminal_host::play_lines;
 
+use crate::EngineError;
 use crate::backend::{GhosttyBackend, MouseGeometry};
 use crate::events::TerminalEngineEvent;
-use crate::{EngineError, FrameSnapshot};
 
 pub struct GpuTerminalSession {
     backend: GhosttyBackend,
@@ -97,10 +97,6 @@ impl GpuTerminalSession {
         play_lines::play_lines(self.backend.screen(), &self.printed)
     }
 
-    pub fn snapshot(&mut self) -> Result<FrameSnapshot, EngineError> {
-        self.backend.frame()
-    }
-
     pub fn render_rgba(&mut self) -> Result<Vec<u8>, EngineError> {
         let snapshot = self.backend.frame()?;
         Ok(self.renderer.render_to_rgba(&snapshot)?)
@@ -119,11 +115,6 @@ impl GpuTerminalSession {
     #[must_use]
     pub fn size(&self) -> Size {
         self.size
-    }
-
-    #[must_use]
-    pub fn screen(&self) -> &dyn Screen {
-        self.backend.screen()
     }
 
     #[must_use]
