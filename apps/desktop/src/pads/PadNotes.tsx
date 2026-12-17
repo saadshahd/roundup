@@ -9,6 +9,7 @@ import { createSessionCommands } from "../state/sessionCommands";
 import { createSlashField } from "../ask/slashField";
 import { createMessageToasts } from "../ink/messageToast";
 import { useConnectedProject } from "../state/connectedProject";
+import { isRunning } from "../state/rail";
 import { copy } from "./copy";
 import { lastWriter, padNotesOf } from "./unsentNotes";
 import type { NoteSend, PadNote } from "./unsentNotes";
@@ -27,8 +28,8 @@ export const PadNotes = (props: { name: string; revision: () => number; selectio
   // The field anchors to the selection as it stood when the note began.
   let anchor: DOMRect | undefined;
 
-  // HU32: a CI Agent whose Project has the note switch off takes no note, so no picker offers it.
-  const agents = () => connected.rail.nodes.filter(node => node.kind === "agent" && node.takes_notes !== false);
+  // HU32: a CI Agent whose Project has the note switch off takes no note, so no picker offers it. U68: a stopped Agent takes none either.
+  const agents = () => connected.rail.nodes.filter(node => node.kind === "agent" && node.takes_notes !== false && isRunning(node, connected.rail.exitOf(node)));
 
   const receiver = () => {
     const actor = writer();
