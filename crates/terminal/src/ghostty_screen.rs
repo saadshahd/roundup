@@ -52,7 +52,7 @@ impl Engine {
         })
     }
 
-    pub(super) fn process(&mut self, data: &[u8]) -> Seen {
+    pub(super) fn feed(&mut self, data: &[u8]) -> Seen {
         self.terminal.vt_write(data);
         let mut seen = Seen::default();
         if let Ok(mut pending) = self.pending.lock() {
@@ -230,16 +230,16 @@ mod tests {
         let chunks = stream();
         let mut reference = Engine::new(8, 40, 1000).unwrap();
         chunks.iter().for_each(|chunk| {
-            reference.process(chunk);
+            reference.feed(chunk);
         });
         let mut prefix = Engine::new(8, 40, 1000).unwrap();
         for cut in 0..=chunks.len() {
             if let Some(chunk) = cut.checked_sub(1).and_then(|at| chunks.get(at)) {
-                prefix.process(chunk);
+                prefix.feed(chunk);
             }
             let snapshot = prefix.snapshot().unwrap();
             let mut restored = Engine::new(8, 40, 1000).unwrap();
-            restored.process(&snapshot);
+            restored.feed(&snapshot);
             assert_eq!(restored.size(), prefix.size(), "cut {cut} size");
             assert_eq!(restored.rows(), prefix.rows(), "cut {cut} rows");
             assert_eq!(modes(&restored), modes(&prefix), "cut {cut} modes");
@@ -257,7 +257,7 @@ mod tests {
                 continue;
             }
             for tail in chunks.iter().skip(cut) {
-                restored.process(tail);
+                restored.feed(tail);
             }
             assert_eq!(restored.rows(), reference.rows(), "cut {cut} final rows");
             assert_eq!(
@@ -272,7 +272,7 @@ mod tests {
     fn gt1_the_screen_keeps_wide_graphemes_and_bounded_scrollback() {
         let mut engine = Engine::new(3, 10, 5).unwrap();
         for line in 0..5000 {
-            engine.process(format!("{:02}漢👨‍👩‍👧\r\n", line % 100).as_bytes());
+            engine.feed(format!("{:02}漢👨‍👩‍👧\r\n", line % 100).as_bytes());
         }
         assert_eq!(engine.rows()[1], "99漢👨‍👩‍👧");
         let history = plain(&engine);
@@ -285,7 +285,7 @@ mod tests {
     fn gt1_queries_reach_the_daemon_as_requests_and_nothing_else() {
         let mut engine = Engine::new(24, 80, 0).unwrap();
         let seen = engine
-            .process(b"\x1b]0;one\x07\x1b[c\x1b]10;?\x07\x1b]11;?\x1b\\\x1b[?996n\x1b[6n\x1b[>q");
+            .feed(b"\x1b]0;one\x07\x1b[c\x1b]10;?\x07\x1b]11;?\x1b\\\x1b[?996n\x1b[6n\x1b[>q");
         assert_eq!(seen.titles, ["one"]);
         assert_eq!(
             seen.requests,
@@ -297,11 +297,11 @@ mod tests {
             ]
         );
         assert_eq!(
-            engine.process(b"\x1b[?2031h").requests,
+            engine.feed(b"\x1b[?2031h").requests,
             [Request::Notices(true)]
         );
         assert_eq!(
-            engine.process(b"\x1b[?2031l").requests,
+            engine.feed(b"\x1b[?2031l").requests,
             [Request::Notices(false)]
         );
     }

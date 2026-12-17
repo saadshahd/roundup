@@ -129,7 +129,7 @@ pub(super) fn publish(
             let offset = state.after;
             let parsed = state
                 .ensure_parser()
-                .map(|parser| catch_unwind(AssertUnwindSafe(|| parser.process(data))));
+                .map(|parser| catch_unwind(AssertUnwindSafe(|| parser.feed(data))));
             let reported = state.status.feed(data, (shared.clock)());
             state.after += read as u64;
             let log = log.locked("terminal log lock")?;

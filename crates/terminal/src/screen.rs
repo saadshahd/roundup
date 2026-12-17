@@ -39,7 +39,7 @@ impl Vt100Engine {
         )))
     }
 
-    pub(super) fn process(&mut self, data: &[u8]) -> Seen {
+    pub(super) fn feed(&mut self, data: &[u8]) -> Seen {
         self.0.process(data);
         std::mem::take(self.0.callbacks_mut())
     }
