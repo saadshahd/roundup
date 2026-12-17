@@ -12,6 +12,7 @@ use crate::events::TerminalEngineEvent;
 pub struct GpuTerminalSession {
     backend: GhosttyBackend,
     renderer: GpuTerminalRenderer,
+    font: FontConfig,
     size: Size,
     printed: Vec<String>,
 }
@@ -30,13 +31,14 @@ impl GpuTerminalSession {
         font: FontConfig,
         theme: ThemePalette,
     ) -> Result<Self, EngineError> {
-        let mut renderer = GpuTerminalRenderer::new_headless(64, 64, font)?;
+        let mut renderer = GpuTerminalRenderer::new_headless(64, 64, font.clone())?;
         let metrics = renderer.cell_metrics();
         let (width, height) = pixels(size, metrics);
         renderer.resize(width, height, metrics.dpr)?;
         Ok(Self {
             backend: GhosttyBackend::new(size, theme)?,
             renderer,
+            font,
             size,
             printed: Vec::new(),
         })
@@ -124,5 +126,18 @@ impl GpuTerminalSession {
 
     pub fn drain_events(&mut self) -> Vec<TerminalEngineEvent> {
         self.backend.drain_events()
+    }
+
+    #[must_use]
+    pub fn backend(&self) -> &GhosttyBackend {
+        &self.backend
+    }
+
+    pub(crate) fn backend_mut(&mut self) -> &mut GhosttyBackend {
+        &mut self.backend
+    }
+
+    pub(crate) fn font(&self) -> &FontConfig {
+        &self.font
     }
 }

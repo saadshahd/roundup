@@ -607,3 +607,77 @@ async fn b9990a_the_wake_fires_once_when_the_message_is_delivered_while_needs_yo
 async fn b9990a_the_wake_fires_once_when_the_message_is_dropped_while_needs_you() {
     b9990a_leave_pending_while_needs_you(false).await;
 }
+
+#[tokio::test(start_paused = true)]
+async fn ay19_a_wake_never_fires_idle_while_the_child_is_working() {
+    let dir = tempfile::tempdir().unwrap();
+    let origin = tokio::time::Instant::now();
+    let clock: messages::Clock = Arc::new(move || 1_000_000 + origin.elapsed().as_millis() as i64);
+    let (daemon, _watchers, state, messages) =
+        crate::test_support::reply_daemon_with(dir.path(), false, clock, Arc::new(|_| Ok(())));
+    {
+        let mut nodes = state.nodes.lock();
+        nodes.clear();
+        nodes.push(working_node("1", "waiter", 1_000_000));
+        nodes.push(working_node("2", "alpha", 1_000_000));
+    }
+    let waker = waker_of(&daemon, &messages);
+    let task = tokio::spawn(waker.clone().run(daemon.bus.subscribe()));
+    settle().await;
+    let waiter = Actor {
+        kind: ActorKind::Agent,
+        id: "1".into(),
+        parent: None,
+    };
+    let asked = waker
+        .ask(
+            &waiter,
+            WakeParams {
+                ids: vec!["2".into()],
+                any: Some(true),
+                within: Some(15),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!asked.fired);
+    assert_eq!(asked.why.as_deref(), Some("already working"));
+
+    daemon.bus.emit(
+        Actor::daemon(),
+        EventData::AgentStatus(Box::new(contracts::agent::StatusEvent {
+            ended: false,
+            end: None,
+            id: "2".into(),
+            attempt: contracts::agent::Ordinal::first(),
+            status_revision: contracts::agent::Ordinal::parse("2").unwrap(),
+            status: contracts::Status {
+                kind: Kind::Idle,
+                label: "idle".into(),
+                since: 1_000_001,
+                finished: "1".into(),
+                waiting: None,
+            },
+        })),
+    );
+    settle().await;
+    tokio::time::advance(Duration::from_secs(15 * 60)).await;
+    settle().await;
+
+    let notes: Vec<contracts::message::Message> = daemon
+        .reader()
+        .call(
+            "message",
+            "message.list",
+            serde_json::json!({"to": "1"}),
+            Actor::daemon(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        notes.iter().all(|note| !note.body.contains("is idle")),
+        "{notes:?}"
+    );
+
+    task.abort();
+}

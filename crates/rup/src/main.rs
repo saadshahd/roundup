@@ -177,7 +177,10 @@ fn signal(agent_id: &str) -> Result<(), String> {
         })
     })
     .map(drop)
-    .map_err(|err| format!("cannot spool the report: {err}"))
+    .or_else(|err| match err.kind() {
+        std::io::ErrorKind::TimedOut => Ok(()),
+        _ => Err(format!("cannot spool the report: {err}")),
+    })
 }
 
 /// E3: Claude Code runs this as the Agent's second `SessionStart` hook. It prints what the Daemon's
