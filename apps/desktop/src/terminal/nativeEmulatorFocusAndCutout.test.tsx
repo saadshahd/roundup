@@ -67,7 +67,7 @@ afterEach(() => {
 });
 
 describe("NativeEmulator bubble cutout, focus handoff, and perf keystroke probe", () => {
-  it("sets and clears --gpu-bubble-cutout on .centre-stack for visible GPU Bubbles", async () => {
+  it("gt3_bubble_cutout: sets and clears --gpu-bubble-cutout on .centre-stack for visible GPU Bubbles", async () => {
     setupMockIpc();
 
     const stack = document.createElement("div");
@@ -109,7 +109,7 @@ describe("NativeEmulator bubble cutout, focus handoff, and perf keystroke probe"
     stack.remove();
   });
 
-  it("transfers native focus on sentinel.focus() even without a DOM focus event and orders probe.written before probe.rendered", async () => {
+  it("gt4_sentinel_focus: transfers native focus on sentinel.focus() even without a DOM focus event and orders probe.written before probe.rendered", async () => {
     const events: string[] = [];
     let resolveWrite: (() => void) | undefined;
 
