@@ -378,7 +378,7 @@ impl Agents {
         for target in &ids {
             shared.guard_reach(&actor, target, false)?;
         }
-        let moving = deferred && operation == MOVED_OPERATION;
+        let moving = deferred && operation.starts_with(MOVED_OPERATION);
         let tree = shared.tree()?;
         let mut removal = Removal {
             selection: if ids.len() > 1 {

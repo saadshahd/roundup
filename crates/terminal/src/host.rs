@@ -178,7 +178,12 @@ fn core_vars(scratch: Option<&std::path::Path>) -> BTreeMap<String, String> {
 
 #[cfg(feature = "test-support")]
 fn kept_programs_tmp(scratch: Option<&std::path::Path>) -> Option<(String, String)> {
-    let dir = scratch.filter(|dir| dir.join("herdr-core-persist").exists())?;
+    let process = std::env::var_os("TMPDIR").map(std::path::PathBuf::from);
+    let dir = scratch
+        .map(std::path::Path::to_path_buf)
+        .into_iter()
+        .chain(process)
+        .find(|dir| dir.join("herdr-core-persist").exists())?;
     Some(("TMPDIR".to_owned(), dir.to_string_lossy().into_owned()))
 }
 

@@ -39,7 +39,7 @@ export const moveAcross = async (from: AppSeam, to: AppSeam, id: string, names: 
   let removal;
 
   try {
-    removal = await applied(() => from.rpc("rail.remove", { id, operation: "moved" }));
+    removal = await applied(() => from.rpc("rail.remove", { id, operation: `moved-${crypto.randomUUID()}` }));
   } catch (error) {
     return undo(error instanceof Error ? error : new Error(String(error)));
   }
