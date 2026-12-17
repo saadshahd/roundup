@@ -234,7 +234,6 @@ pub fn list() -> ModelList {
         models: choices(agy::models()),
         efforts: Vec::new(),
     };
-    // AR1: `auto` is last, so it is never the Daemon's current Adapter, and offers no Model or Effort.
     let auto = EngineOffer {
         id: AUTO.to_owned(),
         label: "Automatic".to_owned(),
@@ -300,7 +299,6 @@ pub fn check_listed(
 
 /// `project.setModels`: every role is a known Role once, and every id is one the Role's Engine
 /// lists.
-/// AR1: whether the Project saved `auto` as `role`'s Engine.
 pub fn role_is_auto(project: &ProjectModels, role: Role) -> bool {
     project
         .roles
