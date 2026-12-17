@@ -271,7 +271,7 @@ def main(argv):
         return promote_latest(*parsed)
     match = len(argv) == 2 and re.fullmatch(r"0\.1\.0-dev\.([1-9][0-9]*)", argv[1])
     if not match:
-        print("usage: promote.py 0.1.0-dev.<n>", file=sys.stderr)
+        print("usage: promote.py 0.1.0-dev.<n> | versions", file=sys.stderr)
         return 2
     return promote_version(argv[1], match.group(1))
 
