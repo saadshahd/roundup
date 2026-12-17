@@ -585,7 +585,10 @@ impl Terminals {
                 .unwrap_or(0)
         });
         let window = state.log.locked("terminal log lock")?.from(start)?;
-        let read = output::read(&window, cap);
+        let mut read = output::read(&window, cap);
+        if after.is_some_and(|after| after < window.start()) {
+            read.truncated_before = Some(window.start());
+        }
         if let Some(reader) = reader {
             state.cursors.insert(reader.to_owned(), read.next);
         }

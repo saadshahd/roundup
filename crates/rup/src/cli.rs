@@ -19,6 +19,8 @@ mod data;
 mod describe;
 mod extension;
 mod help;
+mod models;
+mod plain;
 mod schema;
 pub use help::help_text;
 use help::{example, first_sentence, help, usage_error};
@@ -359,6 +361,9 @@ pub async fn run(args: Vec<String>) -> ExitCode {
     if let Some(rest) = data::command(&args) {
         return data::run(&rest).await;
     }
+    if let Some(rest) = models::command(&args) {
+        return models::run(&rest).await;
+    }
     let tree_specs = specs(true);
     let mut root = tree(&tree_specs);
     if let Some((first, rest)) = args.split_first()
@@ -451,6 +456,10 @@ impl Input {
     }
 }
 
+fn bare_name(raw: &str) -> bool {
+    !raw.starts_with(['{', '[', '"', '@']) && !matches!(raw, "null" | "-")
+}
+
 fn value_of(
     kind: &Kind,
     name: &str,
@@ -477,6 +486,7 @@ fn value_of(
                         Usage(format!("--{name} cannot read {file}: {err}"))
                     })?)?)
                 }
+                None if name == "owner" && bare_name(raw) => Some(Value::String(raw.clone())),
                 None => Some(json(&input.text(raw)?)?),
             },
             None => None,
@@ -802,31 +812,7 @@ fn print_result(method: &str, params: &Value, result: &Value, json: bool) {
         return;
     }
     match method {
-        "terminal.read" => {
-            print!("{}", result["text"].as_str().unwrap_or_default());
-            eprintln!("next: {}", result["next"]);
-            if result["truncated"] == true {
-                eprintln!("truncated");
-            }
-        }
-        "terminal.screen" => {
-            for row in result["lines"].as_array().into_iter().flatten() {
-                println!("{}", line(row));
-            }
-            eprintln!("next: {}", result["offset"]);
-            if result["truncated"] == true {
-                eprintln!("truncated");
-            }
-        }
-        "terminal.search" => {
-            for found in result["matches"].as_array().into_iter().flatten() {
-                println!("{}: {}", found["offset"], line(&found["text"]));
-            }
-            eprintln!("next: {}", result["next"]);
-            if result["truncated"] == true {
-                eprintln!("truncated");
-            }
-        }
+        "terminal.read" | "terminal.screen" | "terminal.search" => plain::terminal(method, result),
         "api.list" => {
             let quiet = params["quiet"] == true;
             for found in result["methods"].as_array().into_iter().flatten() {
