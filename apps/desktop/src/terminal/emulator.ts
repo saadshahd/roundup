@@ -870,21 +870,19 @@ export const createXtermEmulators = (
       signal?.throwIfAborted();
 
       return new Promise<Size>((resolve, reject) => {
-        let observed = false;
-        let frame = 0;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        let done = false;
+        let observed = false, frame = 0;
         const observer = new ResizeObserver(() => { observed = true; });
-        const stop = () => { done = true; observer.disconnect(); cancelAnimationFrame(frame); clearTimeout(timer); signal?.removeEventListener("abort", abort); };
+        const timer = setInterval(() => { observed = true; cancelAnimationFrame(frame); fit(); }, 100);
+        const stop = () => { observer.disconnect(); cancelAnimationFrame(frame); clearInterval(timer); signal?.removeEventListener("abort", abort); };
 
         const abort = () => { stop(); reject(signal?.reason ?? new Error(appCopy.terminalPreparationCancelled)); };
 
-        const fit = (framed = true) => {
+        const fit = () => {
           if (disposed || signal?.aborted || !host.isConnected) { abort();
 
  return; }
 
-          if ((observed || !framed) && settled() && host.checkVisibility() && host.clientWidth > 0 && host.clientHeight > 0) {
+          if (observed && settled() && host.checkVisibility() && host.clientWidth > 0 && host.clientHeight > 0) {
             const fitted = size();
 
             if (fitted.cols > 0 && fitted.rows > 0) { stop(); resolve(fitted);
@@ -892,19 +890,12 @@ export const createXtermEmulators = (
  return; }
           }
 
-          if (framed) frame = requestAnimationFrame(() => fit());
-        };
-
-        const tick = () => {
-          fit(false);
-
-          if (!done) timer = setTimeout(tick, 100);
+          frame = requestAnimationFrame(fit);
         };
 
         observer.observe(host);
         signal?.addEventListener("abort", abort, { once: true });
-        frame = requestAnimationFrame(() => fit());
-        timer = setTimeout(tick, 100);
+        frame = requestAnimationFrame(fit);
       });
     };
 
