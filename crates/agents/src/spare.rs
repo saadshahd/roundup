@@ -409,9 +409,9 @@ impl Shared {
         let handle = crate::file_stream::shared().register(
             &logs,
             crate::file_stream::Scope::Folder,
-            move |_| {
+            crate::file_stream::after_arming(move |_| {
                 let _ = tx.send(());
-            },
+            }),
         );
         *self.spares.watch.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);
         let shared = self.me.clone();
