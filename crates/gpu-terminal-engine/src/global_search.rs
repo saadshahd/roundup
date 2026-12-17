@@ -66,8 +66,7 @@ mod tests {
     use super::*;
     use crate::{GhosttyBackend, Size, TerminalBackend};
 
-    #[test]
-    fn t7_search_reads_screen_text_not_escape_bytes() {
+    fn backend() -> GhosttyBackend {
         let size = Size { cols: 40, rows: 6 };
         let color = crate::Rgba {
             r: 20,
@@ -83,7 +82,12 @@ mod tests {
             selection_fg: None,
             ansi: [color; 16],
         };
-        let mut backend = GhosttyBackend::new(size, theme).expect("backend");
+        GhosttyBackend::new(size, theme).expect("backend")
+    }
+
+    #[test]
+    fn t15_search_reads_screen_text_not_escape_bytes() {
+        let mut backend = backend();
         backend.write("Nee\x1b[1mdle \x1b[31mred\x1b[0m İ needle\r\nm 1\r\n".as_bytes());
         let text = backend.plain_text();
         let found: Vec<_> = search_text("a", &text, "NEEDLE")
@@ -94,5 +98,19 @@ mod tests {
         assert!(search_text("a", &text, "\x1b").is_empty());
         assert!(search_text("a", &text, "").is_empty());
         assert_eq!(search_text("a", &text, "1").len(), 1);
+    }
+
+    #[test]
+    fn t15_search_spans_backends_with_char_ranges() {
+        let (mut a, mut b) = (backend(), backend());
+        a.write("héllo Needle\r\nnone\r\n".as_bytes());
+        b.write(b"x needle needle\r\n");
+        let mut hits = search_text("a", &a.plain_text(), "NEEDLE");
+        hits.extend(search_text("b", &b.plain_text(), "NEEDLE"));
+        let found: Vec<_> = hits
+            .iter()
+            .map(|h| (h.terminal_id.as_str(), h.line, h.start, h.end))
+            .collect();
+        assert_eq!(found, [("a", 0, 6, 12), ("b", 0, 2, 8), ("b", 0, 9, 15)]);
     }
 }

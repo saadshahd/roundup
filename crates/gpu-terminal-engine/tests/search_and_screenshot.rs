@@ -30,7 +30,7 @@ fn session() -> Result<Option<GpuTerminalSession>, EngineError> {
 }
 
 #[test]
-fn t7_global_search_spans_terminals_with_char_ranges() -> Result<(), Box<dyn std::error::Error>> {
+fn t15_global_search_spans_terminals() -> Result<(), Box<dyn std::error::Error>> {
     let (Some(mut a), Some(mut b)) = (session()?, session()?) else {
         return Ok(());
     };
@@ -55,7 +55,7 @@ fn t7_global_search_spans_terminals_with_char_ranges() -> Result<(), Box<dyn std
 }
 
 #[test]
-fn t2_screenshot_png_decodes_to_the_rendered_frame() -> Result<(), Box<dyn std::error::Error>> {
+fn t16_screenshot_png_decodes_to_the_rendered_frame() -> Result<(), Box<dyn std::error::Error>> {
     let Some(mut session) = session()? else {
         return Ok(());
     };

@@ -17,6 +17,7 @@ use crate::{EngineError, FrameSnapshot, osc, theme};
 
 const UNKNOWN_MAX_BYTES: usize = 4096;
 const SCROLLBACK_LINES: usize = 10_000;
+const SCROLLBACK_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MouseGeometry {
@@ -43,6 +44,7 @@ pub struct GhosttyBackend {
 impl GhosttyBackend {
     pub fn new(size: Size, theme: ThemePalette) -> Result<Self, EngineError> {
         let mut terminal = Terminal::new(size.cols, size.rows, Some(SCROLLBACK_LINES))?;
+        terminal.set_scrollback_bytes(SCROLLBACK_BYTES)?;
         let queue = SignalQueue::default();
         let scheme = SchemeFlag::new(theme::color_scheme(&theme));
         terminal.set_effects(effects::build(&queue, &scheme), UNKNOWN_MAX_BYTES)?;
