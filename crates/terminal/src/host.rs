@@ -164,15 +164,16 @@ pub(super) fn core_command(
 }
 
 fn core_vars(scratch: Option<&std::path::Path>) -> BTreeMap<String, String> {
-    [
-        "PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TMPDIR",
-    ]
-    .into_iter()
-    .filter_map(|name| Some((name.to_owned(), std::env::var(name).ok()?)))
-    .chain(test_vars())
-    .chain(scratch.map(|dir| ("HOME".to_owned(), dir.to_string_lossy().into_owned())))
-    .chain(kept_programs_tmp(scratch))
-    .collect()
+    ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL"]
+        .into_iter()
+        .filter_map(|name| Some((name.to_owned(), std::env::var(name).ok()?)))
+        .chain(crate::core_tmpdir::core_tmpdir(
+            std::env::var("TMPDIR").ok(),
+        ))
+        .chain(test_vars())
+        .chain(scratch.map(|dir| ("HOME".to_owned(), dir.to_string_lossy().into_owned())))
+        .chain(kept_programs_tmp(scratch))
+        .collect()
 }
 
 #[cfg(feature = "test-support")]

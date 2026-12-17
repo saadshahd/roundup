@@ -280,6 +280,12 @@ pub struct Read {
     pub next: u64,
     pub text: String,
     pub truncated: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(
+        description = "I18: the earliest offset the log still holds, present when `after` was older than it."
+    )]
+    #[specta(type = Option<specta_typescript::Number>)]
+    pub truncated_before: Option<u64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]

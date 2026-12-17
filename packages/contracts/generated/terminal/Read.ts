@@ -4,4 +4,5 @@ export type Read = {
 	next: number,
 	text: string,
 	truncated: boolean,
+	truncated_before?: number | null,
 };
