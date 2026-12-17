@@ -88,10 +88,10 @@ class ReportFindingsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             existing_fp = qa_issue.fingerprint('todo at 1280×400: closed Drawer remains on-screen')
             findings = [
-                'todo at 1280×400: closed Drawer remains on-screen',  # matches marker
-                'pad at 1280×400: Rail moved',  # matches title
+                'todo at 1280×400: closed Drawer remains on-screen',
+                'pad at 1280×400: Rail moved',
                 'workspace at 1280×400: Shelf hidden',
-                'workspace at 1280×400: Shelf hidden',  # duplicate within same sweep
+                'workspace at 1280×400: Shelf hidden',
                 'todo at 1280×800: Terminal visible',
                 'pad at 1280×800: Drawer outside viewport',
                 'pad at 1280×800: fourth unique finding should be capped',
