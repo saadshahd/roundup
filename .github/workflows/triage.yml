@@ -1,18 +1,23 @@
 name: triage
-run-name: 'Triage #${{ github.event.issue.number || inputs.issue }}'
+run-name: "${{ (github.event.issue.number || inputs.issue) && format('Triage #{0}', github.event.issue.number || inputs.issue) || 'Triage sweep' }}"
 
 on:
   issues:
     types: [opened, reopened]
+  workflow_run:
+    workflows: [review, build, fix, qa]
+    types: [completed]
+  schedule:
+    - cron: '*/30 * * * *'
   workflow_dispatch:
     inputs:
       issue:
         description: Issue number to triage
-        required: true
+        required: false
         type: string
 
 concurrency:
-  group: triage-${{ github.event.issue.number || inputs.issue }}
+  group: triage-${{ github.event.issue.number || inputs.issue || 'sweep' }}
   cancel-in-progress: false
 
 permissions:
@@ -26,6 +31,8 @@ jobs:
   task:
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'workflow_run' ||
+      github.event_name == 'schedule' ||
       contains(fromJSON('["claude[bot]", "github-actions[bot]"]'), github.event.issue.user.login)
     runs-on: ubuntu-24.04
     permissions:
@@ -48,7 +55,6 @@ jobs:
           python3 loop/triage.py task "$ISSUE" "$RUNNER_TEMP/answer.txt" >"$RUNNER_TEMP/task.md" || code=$?
           [ "$code" != 3 ] || exit 0
           [ "$code" = 0 ] || exit "$code"
-          echo "issue=$ISSUE" >>"$GITHUB_OUTPUT"
           if [ -s "$RUNNER_TEMP/task.md" ]; then
             GITHUB_OUTPUT="$RUNNER_TEMP/prompt.txt" python3 loop/builder.py prompt triage <"$RUNNER_TEMP/task.md"
           fi
@@ -170,3 +176,10 @@ jobs:
           RAN: ${{ needs.task.outputs.mode == 'fast' && 'true' || needs.triage-run.outputs.ran || 'false' }}
         run: |
           { cat "$RUNNER_TEMP/answer/answer.txt" 2>/dev/null || true; } | python3 loop/triage.py post "$ISSUE" "$RAN"
+          code=0
+          nxt=$(python3 loop/triage.py next) || code=$?
+          if [ "$code" = 0 ] && [ -n "$nxt" ]; then
+            gh workflow run triage.yml --ref main -f "issue=$nxt"
+          elif [ "$code" != 0 ] && [ "$code" != 3 ]; then
+            exit "$code"
+          fi

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """L34: Sonnet CI judge for bot-filed Issues (`claude[bot]` / `github-actions[bot]`).
-Exit 3 from `task`: nothing to triage. Exit 4: GitHub could not be read or written."""
+Exit 3 from `task` or `next`: nothing to triage. Exit 4: GitHub could not be read or written."""
 import json
 import os
 import subprocess
@@ -49,6 +49,23 @@ def recent_approvals(now=None):
 def already_triaged(number):
     """Whether `number` already has a `<!-- triage:...` comment from `github-actions[bot]`."""
     return bool(orders.marked(number, PREFIX))
+
+
+def next_issue():
+    """Return the oldest open bot-filed Issue not yet approved, held by `WAITS`, or triaged; else None."""
+    issues = orders.rest_issues('state=open')
+    candidates = sorted(
+        (i for i in issues if i.get('state') == 'open' and orders.filer(i) in orders.APPS and not orders.waits(i)),
+        key=lambda i: i['number'],
+    )
+    if not candidates:
+        return None
+    approved = orders.approvals(candidates)
+    for issue in candidates:
+        number = issue['number']
+        if number not in approved and not already_triaged(number):
+            return number
+    return None
 
 
 def open_issue_titles(exclude):
@@ -160,10 +177,22 @@ def triage_post(number, answer, ran):
 
 def main(args):
     match args:
-        case ['task', issue, answer_out] if issue.isdigit():
-            mode, payload = triage_task(int(issue))
+        case ['next']:
+            number = next_issue()
+            if number is None:
+                return 3
+            print(number)
+            return 0
+        case ['task', issue, answer_out] if issue == '' or issue.isdigit():
+            number = int(issue) if issue else next_issue()
+            if number is None:
+                return 3
+            mode, payload = triage_task(number)
             if mode == 'skip':
                 return 3
+            if out := os.environ.get('GITHUB_OUTPUT'):
+                with open(out, 'a') as fh:
+                    fh.write(f'issue={number}\n')
             if mode == 'fast':
                 Path(answer_out).write_text(json.dumps(payload))
                 if out := os.environ.get('GITHUB_OUTPUT'):
@@ -179,7 +208,7 @@ def main(args):
             triage_post(int(issue), sys.stdin.read(), ran == 'true')
             return 0
         case _:
-            print('usage: triage.py task <issue> <answer-file> | post <issue> <ran>', file=sys.stderr)
+            print('usage: triage.py next | task <issue> <answer-file> | post <issue> <ran>', file=sys.stderr)
             return 2
 
 
