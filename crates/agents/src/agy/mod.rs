@@ -4,7 +4,7 @@
 //! Outside this module an id, a variable and a payload key are opaque.
 
 mod approval;
-mod hook;
+pub(crate) mod hook;
 mod launch;
 mod models;
 
@@ -34,6 +34,8 @@ pub(crate) fn starting_prompted(
 mod approval_tests;
 #[cfg(test)]
 mod blocked_tests;
+#[cfg(test)]
+mod channel_tests;
 #[cfg(test)]
 mod interrupt_tests;
 #[cfg(test)]

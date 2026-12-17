@@ -898,3 +898,83 @@ async fn ay19_a_wake_never_fires_idle_while_the_child_is_working() {
     })
     .await;
 }
+
+#[tokio::test]
+async fn ay22_a_message_to_an_agy_agent_with_a_signal_and_no_mcp_is_typed_and_delivered() {
+    let scratch = tempfile::tempdir().unwrap();
+    let prompt_log = scratch.path().join("prompts");
+    let project = start(&[
+        ("FAKE_AGY_INTERACTIVE", "1"),
+        ("FAKE_AGY_PROMPT_LOG", prompt_log.to_str().unwrap()),
+        ("ROUNDUP_CHANNEL_DEADLINE_MS", "100"),
+    ]);
+    let client = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let node = client
+        .request(
+            "agent.spawn",
+            json!({"cwd": cwd, "engine": "agy", "prompt": "opening task"}),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap().to_owned();
+    wait_status(&client, &id, "idle").await;
+    tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+    assert_eq!(rail_node(&client, &id).await["channel"], "up");
+
+    let sent = client
+        .request(
+            "message.send",
+            json!({"to": id, "kind": "note", "body": "no mcp note"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sent["status"], "delivered", "{sent}");
+    assert!(
+        std::fs::read_to_string(&prompt_log)
+            .unwrap()
+            .contains("no mcp note")
+    );
+}
+
+#[tokio::test]
+async fn ay22_a_child_wake_resumes_an_idle_agy_door_with_no_channel_up() {
+    let scratch = tempfile::tempdir().unwrap();
+    let prompt_log = scratch.path().join("prompts");
+    let project = start(&[
+        ("FAKE_AGY_INTERACTIVE", "1"),
+        ("FAKE_AGY_PROMPT_LOG", prompt_log.to_str().unwrap()),
+        ("ROUNDUP_CHANNEL_DEADLINE_MS", "100"),
+    ]);
+    let user = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let (door, door_client) = start_door_client(&project, &user).await;
+    wait_status(&user, &door, "idle").await;
+    let child = door_client
+        .request(
+            "agent.spawn",
+            json!({
+                "name": "agy-worker",
+                "cwd": cwd,
+                "engine": "agy",
+                "role": "job",
+                "order": {"kind": "work", "ask": "check the parser", "limits": []}
+            }),
+        )
+        .await
+        .unwrap();
+    let child_id = child["id"].as_str().unwrap().to_owned();
+    wait_status(&user, &child_id, "idle").await;
+    door_client
+        .request("agent.wake", json!({"ids": [child_id], "any": true}))
+        .await
+        .unwrap();
+    daemon::poll_until("the wake is typed into the Door", async || {
+        std::fs::read_to_string(&prompt_log)
+            .ok()
+            .filter(|log| log.contains("[wake]"))
+            .map(|_| ())
+    })
+    .await;
+    assert_eq!(rail_node(&user, &door).await["channel"], "up");
+}

@@ -371,6 +371,9 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
+        let agy_signal =
+            matches!(&observation, Observation::Signal(payload) if agy::hook::owns(payload))
+                .then(|| actor.clone());
         // Git runs before `runs` and `rail` are locked: both gate every Terminal write.
         let tool_git = match &observation {
             Observation::Signal(payload) => self.read_tool_git(id, payload),
@@ -464,6 +467,9 @@ impl Shared {
                 }
             }
         };
+        if let Some(actor) = agy_signal {
+            self.set_channel(actor, id, attempt, Channel::Up);
+        }
         if let Some(prompt) = prompt {
             self.steer_first_prompt(id, attempt, prompt);
         }
