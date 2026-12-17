@@ -108,6 +108,7 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
 
     return null;
   },
+  "agent.prompt": (_params: { id: string; text: string }) => null,
   "board.readPresence": () => ({ actors: structuredClone(board.present) }),
   "board.readLibrary": () => ({ libraryItems: structuredClone(board.library) }),
   "board.saveLibrary": (body: { libraryItems: unknown[] }) => {
@@ -117,7 +118,7 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
   },
 });
 
-const railNodes = (): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME }), agent("bex", "idle", "ready", { parent: HOME, name: "bex" }), agent("cal", "idle", "ready", { parent: HOME, name: "cal" })]);
+const railNodes = (withAgent = true): RailNode[] => withScopeRow([workstream(HOME, { name: "sketch" }), ...(withAgent ? [agent(AGENT_ID, "idle", "ready", { parent: HOME, name: AGENT_NAME }), agent("bex", "idle", "ready", { parent: HOME, name: "bex" }), agent("cal", "idle", "ready", { parent: HOME, name: "cal" })] : [])]);
 
 export const installFakeExcalidraw = (): FakeExcalidraw => {
   let latest: readonly BoardElement[] = [];
@@ -160,6 +161,7 @@ export const installFakeExcalidraw = (): FakeExcalidraw => {
         },
       };
     },
+    exportSvg: async elements => `<svg data-count="${elements.length}"></svg>`,
     restoreElements: elements => elements.map(element => ({ version: 1, x: 0, y: 0, type: "rectangle", ...structuredClone(element) })),
   }));
 
@@ -176,11 +178,11 @@ export type BoardFixture = {
   open(): void;
 };
 
-export const boardFixture = async (board: FakeBoard = fakeBoard()): Promise<BoardFixture> => {
+export const boardFixture = async (board: FakeBoard = fakeBoard(), withAgent = true): Promise<BoardFixture> => {
   const excalidraw = installFakeExcalidraw();
   const app = createFakeApp();
 
-  app.handlers["rail.tree"] = () => railNodes();
+  app.handlers["rail.tree"] = () => railNodes(withAgent);
   Object.assign(app.handlers, boardHandlers(board, app));
 
   const connected = await connectProject(app, { name: "p", path: "/p" }, () => false, () => 0);
