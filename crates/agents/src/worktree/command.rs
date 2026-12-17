@@ -149,7 +149,9 @@ impl Git {
             return rpc::busy::output_with_stdin(&mut command).map_err(|err| err.to_string());
         };
         rpc::busy::counted(&mut command, |command| {
-            let cap = Instant::now() + CHANGING_CAP;
+            let cap = self.step_end.map_or(Instant::now() + CHANGING_CAP, |end| {
+                end.min(Instant::now() + CHANGING_CAP)
+            });
             let mut watch = folder.map(|folder| (folder, size_of(folder), Instant::now()));
             // Files avoid pipe backpressure and inherited hook pipes keeping collection alive.
             let mut stdout = tempfile::tempfile().map_err(|err| err.to_string())?;

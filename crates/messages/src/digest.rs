@@ -517,12 +517,20 @@ pub fn push_body(entry: &DigestEntry) -> String {
     format!("[digest] {}", entry_text(entry))
 }
 
+const STARTING: &str = "starting";
+
 fn compare_pair(
     book: &mut Book,
     meta: NodeRef<'_>,
     child: NodeRef<'_>,
     from: &impl View,
 ) -> Option<Push> {
+    if child
+        .status
+        .is_some_and(|status| status.kind == Kind::Working && status.label == STARTING)
+    {
+        return None;
+    }
     let key = (meta.id.to_owned(), child.id.to_owned());
     let after = book.named.get(&key).copied();
     let (entry, newest) = entry(child, meta.id, from, after, false);
@@ -807,6 +815,8 @@ pub(crate) fn fit(mut entry: DigestEntry, max: usize) -> DigestEntry {
 mod link_tests;
 #[cfg(test)]
 mod reopen_tests;
+#[cfg(test)]
+mod sw10496_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
