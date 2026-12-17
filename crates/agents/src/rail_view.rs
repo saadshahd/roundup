@@ -677,9 +677,8 @@ impl Agents {
         Ok(self
             .shared
             .rail()
-            .prepared_first_instructions()?
+            .owing_first_instructions()?
             .into_iter()
-            .map(|(agent, ..)| agent)
             .collect())
     }
 

@@ -390,10 +390,23 @@ impl Rail {
     ) -> Result<Vec<(String, String, i64)>, StoreError> {
         let mut query = self.db.prepare(
             "SELECT r.agent,d.attempt,d.started FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
-             WHERE d.first=1 AND (d.state='prepared' OR (d.state='uncertain' AND d.cause IS NULL)) AND d.started IS NOT NULL ORDER BY d.id",
+             WHERE d.first=1 AND d.state='prepared' AND d.started IS NOT NULL ORDER BY d.id",
         )?;
         let rows = query
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    /// TS16: every first delivery whose prompt has no receipt yet: `prepared`, or `uncertain` with no
+    /// cause once its prompt is typed and waits to be taken, as Rail id.
+    pub(super) fn owing_first_instructions(&self) -> Result<Vec<String>, StoreError> {
+        let mut query = self.db.prepare(
+            "SELECT DISTINCT r.agent FROM instruction_deliveries d JOIN instruction_revisions r ON r.revision=d.revision
+             WHERE d.first=1 AND (d.state='prepared' OR (d.state='uncertain' AND d.cause IS NULL)) AND d.started IS NOT NULL",
+        )?;
+        let rows = query
+            .query_map([], |row| row.get(0))?
             .collect::<Result<Vec<_>, _>>()?;
         Ok(rows)
     }
