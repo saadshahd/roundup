@@ -195,8 +195,7 @@ async fn serve_bridge(stream: UnixStream, root: PathBuf, link: Shared) {
     }
 }
 
-/// MC23: send the next report in Spool order; an unacked report holds back its Agent's later ones.
-/// An ack calls this at once, so a drain runs at the link's pace, not one report per tick.
+/// MC23: send the next report in Spool order, holding back an unacked Agent's later ones.
 async fn send_next(
     write: &mut tokio::net::unix::OwnedWriteHalf,
     root: &Path,
