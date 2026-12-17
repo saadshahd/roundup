@@ -908,3 +908,62 @@ async fn nr10_public_evidence_names_an_unusable_gh() {
         json!({"state":"unavailable","stale":false,"checks":[]})
     );
 }
+
+struct Arming {
+    write: Mutex<Option<PathBuf>>,
+}
+
+impl crate::file_stream::Backend for Arming {
+    fn start(&self, _since: Option<u64>, _sink: crate::file_stream::Sink) -> bool {
+        false
+    }
+    fn watch(&self, _path: &Path, _recursive: bool) -> std::io::Result<()> {
+        if let Some(file) = self.write.lock().unwrap().take() {
+            std::fs::write(file, "x")?;
+        }
+        Ok(())
+    }
+    fn unwatch(&self, _path: &Path) {}
+}
+
+#[tokio::test(start_paused = true)]
+async fn wa10647a_change_before_the_root_watch_arms_is_marked() {
+    let fixture = Fixture::new(2, no_pull(), false).await;
+    let holds = &fixture.shared.worktree_holds;
+    let rehold = |index: usize, write: Option<&str>| {
+        let id = &fixture.ids[index];
+        let kept = holds.kept.lock().unwrap().remove(id).unwrap();
+        let root = PathBuf::from(&kept.record.path);
+        let stream = crate::file_stream::Stream::new(
+            Box::new(Arming {
+                write: Mutex::new(write.map(|name| root.join(name))),
+            }),
+            None,
+        );
+        fixture
+            .shared
+            .hold_worktree_on(Some(&stream), id, kept.record, kept.state, kept.fold);
+        stream
+    };
+    let _changed = rehold(0, Some("armed-late"));
+    let _quiet = rehold(1, None);
+    let before = status_calls();
+    spin(Duration::from_millis(1000)).await;
+    assert!(
+        fixture
+            .agents
+            .worktree_state(&fixture.ids[0], false)
+            .await
+            .unwrap()
+            .dirty
+    );
+    assert!(
+        !fixture
+            .agents
+            .worktree_state(&fixture.ids[1], false)
+            .await
+            .unwrap()
+            .dirty
+    );
+    assert_eq!(status_calls() - before, 0);
+}
