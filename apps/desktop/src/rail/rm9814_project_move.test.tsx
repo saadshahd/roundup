@@ -33,7 +33,6 @@ const projectTab = (path: string, left: number) => createRoot(() => {
   provideFocusTarget(`project.tab.${path}`, tab);
 });
 
-// Hit-test inputs stand in for the pointer: jsdom has no layout, so the release point is given in tab coordinates.
 it("rm9814a_a_row_dropped_on_another_projects_tab_moves_there", async () => {
   const mounted = await mountWithTarget();
 

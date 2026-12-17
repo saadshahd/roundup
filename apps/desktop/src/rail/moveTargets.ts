@@ -23,7 +23,6 @@ export const moveTargets = (routing: AskRouting | undefined, from: { app: AppSea
 
 type MoveTarget = ReturnType<ReturnType<typeof moveTargets>>[number];
 
-/** RM9814a: a Rail row released on another open Project's tab moves there as the menu's Move to Project does; its own tab, or no tab, takes nothing. */
 export const projectTabDrop = (targets: () => readonly MoveTarget[], node: (id: string) => { id: string; name: string } | undefined) => ({
   target: (_id: string, x: number, y: number) => {
     for (const project of targets()) {
