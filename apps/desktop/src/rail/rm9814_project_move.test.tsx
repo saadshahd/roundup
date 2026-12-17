@@ -132,6 +132,27 @@ it("rm9814h_a_failed_rollback_says_the_item_is_in_both_projects", async () => {
   await waitFor(() => expect(screen.getByText(/both Projects, p and b/)).toBeTruthy());
 });
 
+it("rm9814k_a_running_agent_that_stays_refuses_the_move", async () => {
+  const mounted = await mountWithTarget();
+  const target = mounted.app.of("/b");
+
+  mounted.app.handlers["rail.moveToProject"] = () => ({ ...bundle, nodes: [{ node: workstream("team", { id: "w" }) }] });
+  let removes = 0;
+
+  target.handlers["rail.moveFromProject"] = () => ({ ...moved, ids: [{ from: "w", to: "w2" }] });
+  target.handlers["rail.remove"] = () => {
+    removes += 1;
+
+    return { removed: [], kept: removes === 1 ? [{ id: "a1", kind: "agent", name: "first", reason: "running" }] : [], deletion: null };
+  };
+
+  await mounted.rail.settled();
+  await chooseAction(mounted.app, "team", "b");
+
+  await screen.findByText(/Not moved: team.*stop first first/);
+  expect(target.calls.filter(call => call.method === "rail.remove").map(call => call.params)).toEqual([{ id: "w", operation: expect.stringMatching(/^moved-/) }, { id: "w2", scope: "all" }]);
+});
+
 it("rm9814l_each_move_removes_its_source_under_its_own_key", async () => {
   const mounted = await mountWithTarget();
 
