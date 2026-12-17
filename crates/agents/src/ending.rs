@@ -196,6 +196,55 @@ impl Shared {
         });
     }
 
+    pub(super) fn resume_snoozing(&self) {
+        if self.rail().begin_scan() {
+            self.start_snoozing();
+        }
+    }
+
+    pub(super) fn start_snoozing(&self) {
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let mut rail = self.rail();
+        if rail.snoozing || rail.next_snooze().ok().flatten().is_none() {
+            return;
+        }
+        rail.snoozing = true;
+        let changed = rail.snooze_changed();
+        drop(rail);
+        let me = self.me.clone();
+        runtime.spawn(async move {
+            loop {
+                let Some(shared) = me.upgrade() else { break };
+                let next = {
+                    let mut rail = shared.rail();
+                    let next = rail.next_snooze().ok().flatten();
+                    if next.is_none() {
+                        rail.snoozing = false;
+                    }
+                    next
+                };
+                let Some(at) = next else { break };
+                let wait = u64::try_from(at - (shared.clock)()).unwrap_or(0);
+                if wait == 0 {
+                    shared.return_snoozed();
+                    continue;
+                }
+                drop(shared);
+                let _ = tokio::time::timeout(Duration::from_millis(wait), changed.notified()).await;
+            }
+        });
+    }
+
+    pub(super) fn return_snoozed(&self) {
+        let now = (self.clock)();
+        let back = self.rail().expire_snoozes(now).unwrap_or(false);
+        if back {
+            self.bus.emit(Actor::daemon(), EventData::RailChanged);
+        }
+    }
+
     /// A21: stop a Terminal in the background, for a failure that must not block the caller
     /// (`observe`'s own `Err` return) and has no actor to attribute a `rail.changed` to.
     pub(super) fn spawn_kill(&self, terminal_id: String) {
