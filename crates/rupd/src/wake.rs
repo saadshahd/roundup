@@ -229,6 +229,7 @@ impl Waker {
                 && messages::wake::finished(status.status.kind)
                 && !(status.status.kind == Kind::Idle && owing.contains(&status.id))
                 && !(status.status.kind == Kind::NeedsYou && pending_to.contains(&status.id))
+                && kind_of(nodes, &status.id) != Some(Kind::Working)
                 && !wake.finished.contains(&status.id)
             {
                 wake.finished.push(status.id.clone());

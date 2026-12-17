@@ -789,3 +789,69 @@ fn ay18_signal_exits_within_a_second_with_an_unwritable_spool() {
     );
     assert!(output.status.success() && output.stdout.is_empty() && output.stderr.is_empty());
 }
+
+#[tokio::test]
+async fn ay19_a_wake_never_fires_idle_while_the_child_is_working() {
+    let scratch = tempfile::tempdir().unwrap();
+    let trigger = scratch.path().join("finish-turn");
+    let project = start(&[
+        ("FAKE_AGY_INTERACTIVE", "1"),
+        ("FAKE_AGY_SKIP_PRE_INVOCATION", "1"),
+        ("FAKE_AGY_HOLD_FIRST_TURN", trigger.to_str().unwrap()),
+        ("ROUNDUP_FIRST_PROMPT_BOUND_MS", "400"),
+    ]);
+    let user = project.client().await;
+    let cwd = project.dir.path().to_string_lossy().into_owned();
+    let (door, door_client) = start_door_client(&project, &user).await;
+    let child = door_client
+        .request(
+            "agent.spawn",
+            json!({
+                "name": "agy-quiet",
+                "cwd": cwd,
+                "engine": "agy",
+                "role": "job",
+                "order": {"kind": "work", "ask": "a long first tool call", "limits": []}
+            }),
+        )
+        .await
+        .unwrap();
+    let child_id = child["id"].as_str().unwrap().to_owned();
+
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    let node = rail_node(&user, &child_id).await;
+    assert_eq!(node["status"]["kind"], "working", "{node}");
+    let wake = door_client
+        .request("agent.wake", json!({"ids": [child_id], "any": true}))
+        .await
+        .unwrap();
+    assert_eq!(wake["fired"], false, "{wake}");
+    assert_eq!(wake["why"], "already working", "{wake}");
+    let before = user
+        .request("message.list", json!({"to": door}))
+        .await
+        .unwrap();
+    assert!(
+        before
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|msg| !msg["body"].as_str().unwrap().contains("[wake]")),
+        "{before}"
+    );
+
+    std::fs::write(&trigger, "go").unwrap();
+    wait_status(&user, &child_id, "idle").await;
+    daemon::poll_until("wake note reaches the Door on Stop", async || {
+        let list = user
+            .request("message.list", json!({"to": door}))
+            .await
+            .unwrap();
+        list.as_array()
+            .unwrap()
+            .iter()
+            .any(|msg| msg["body"].as_str().is_some_and(|b| b.contains("[wake]")))
+            .then_some(())
+    })
+    .await;
+}
