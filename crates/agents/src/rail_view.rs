@@ -493,13 +493,7 @@ impl Shared {
             _ => None,
         };
         let live = match slot {
-            Some(Slot::Running(run)) if run.relaunching() => Some(Status {
-                kind: Kind::Working,
-                label: "starting".into(),
-                since: run.view().status.as_ref().map_or(0, |status| status.since),
-                finished: finished.to_string(),
-                waiting: None,
-            }),
+            Some(Slot::Running(run)) if run.relaunching() => Some(run.relaunch_status(finished)),
             Some(Slot::Running(run)) => run.view().status.as_ref().map(|status| {
                 shown_status(
                     status,

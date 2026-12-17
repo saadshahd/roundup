@@ -621,6 +621,17 @@ impl Run {
         self.relaunching
     }
 
+    pub(crate) fn relaunch_status(&self, finished: impl ToString) -> Status {
+        let since = self.view().status.as_ref().map_or(0, |status| status.since);
+        Status {
+            kind: Kind::Working,
+            label: "starting".into(),
+            since,
+            finished: finished.to_string(),
+            waiting: None,
+        }
+    }
+
     pub(crate) fn end(&self) -> Option<&RunEnd> {
         self.end.as_ref()
     }
