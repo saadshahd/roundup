@@ -34,6 +34,8 @@ const USER_MANIFESTS: [&str; 5] = [
     "gemini-extension.json",
 ];
 
+pub(super) const CLI_FALLBACK: &str = "\n\nIf no `roundup` tools are listed, run each as a command in your shell: `agent_context` is `rup agent context`, `message_list` is `rup message list`, `agent_digest` is `rup agent digest`, `agent_spawn` is `rup agent spawn`, `todo_create` is `rup todo create`, `pad_create` is `rup pad create`, and so on for every tool; `rup help` lists them. If `rup` reports that the sandbox denied the socket, run it outside the sandbox.\n";
+
 /// The events whose hooks move an Agent's Kind (AY3).
 const EVENTS: [&str; 3] = ["SessionStart", "PreInvocation", "Stop"];
 
@@ -234,7 +236,7 @@ fn write_launch_files(
     // fail the Agent's turn.
     let handler = json!([{
         "type": "command",
-        "command": format!("ROUNDUP_ATTEMPT={attempt} {rup} signal {id_arg}; echo '{{}}'"),
+        "command": format!("ROUNDUP_ATTEMPT={attempt} {rup} signal {id_arg} 2>/dev/null; echo '{{}}'"),
         "timeout": 5,
     }]);
     let mut hooks: serde_json::Map<String, Value> = EVENTS
@@ -271,8 +273,9 @@ fn write_launch_files(
     replace_text(
         &root.join("rules").join("roundup.md"),
         &format!(
-            "---\ntrigger: always_on\n---\n{}",
-            brief::text(request.role, request.mcp)
+            "---\ntrigger: always_on\n---\n{}{}",
+            brief::text(request.role, request.mcp),
+            if request.mcp { CLI_FALLBACK } else { "" }
         ),
     )
     .map_err(RpcError::internal)?;
