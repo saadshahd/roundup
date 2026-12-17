@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use contracts::agent::RailNode;
-use contracts::{Actor, ActorKind, IdentifyParams, Kind};
+use contracts::{Actor, ActorKind, IdentifyParams, Kind, Status};
 use daemon::{Project, rail_tree, start};
 use rpc::{Client, code};
 use serde_json::{Value, json};
@@ -73,22 +73,27 @@ impl Run {
     }
 
     async fn idle(&self, client: &Client, id: &str) {
-        let deadline = Instant::now() + BOUND;
-        while Instant::now() < deadline {
-            let node = rail_tree(client)
-                .await
-                .into_iter()
-                .find(|node| node.id == id)
-                .unwrap();
-            if node.status().is_some_and(|s| s.kind == Kind::Idle) {
-                return;
-            }
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-        panic!("{id} never went idle");
+        self.status_when(client, id, |s| s.kind == Kind::Idle, "never went idle")
+            .await;
     }
 
     async fn starting(&self, client: &Client, id: &str) {
+        self.status_when(
+            client,
+            id,
+            |s| s.label == "starting",
+            "never showed its new Attempt starting",
+        )
+        .await;
+    }
+
+    async fn status_when(
+        &self,
+        client: &Client,
+        id: &str,
+        want: impl Fn(&Status) -> bool,
+        failure: &str,
+    ) {
         let deadline = Instant::now() + BOUND;
         while Instant::now() < deadline {
             let node = rail_tree(client)
@@ -96,12 +101,12 @@ impl Run {
                 .into_iter()
                 .find(|node| node.id == id)
                 .unwrap();
-            if node.status().is_some_and(|s| s.label == "starting") {
+            if node.status().is_some_and(&want) {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
-        panic!("{id} never showed its new Attempt starting");
+        panic!("{id} {failure}");
     }
 
     fn known_extras(&self) {
