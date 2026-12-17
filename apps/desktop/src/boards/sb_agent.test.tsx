@@ -4,7 +4,20 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import { copy } from "./copy";
 import type { BoardElement } from "./excalidraw";
-import { AGENT_ACTOR, AGENT_ID, AGENT_NAME, HOME, USER_ACTOR, boardFixture, fakeBoard, opsOf, status, uninstallFakeExcalidraw, waitForOpen, type BoardFixture } from "./boardsFixture";
+import {
+  AGENT_ACTOR,
+  AGENT_ID,
+  AGENT_NAME,
+  HOME,
+  USER_ACTOR,
+  boardFixture,
+  fakeBoard,
+  opsOf,
+  status,
+  uninstallFakeExcalidraw,
+  waitForOpen,
+  type BoardFixture,
+} from "./boardsFixture";
 
 afterEach(() => {
   cleanup();
@@ -12,24 +25,47 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-const rectElement = (id: string, x: number): BoardElement => ({ id, type: "rectangle", version: 1, versionNonce: 1, x, y: 10, width: 80, height: 50 });
+const rectElement = (id: string, x: number): BoardElement => ({
+  id,
+  type: "rectangle",
+  version: 1,
+  versionNonce: 1,
+  x,
+  y: 10,
+  width: 80,
+  height: 50,
+});
 
-const item = (id: string, x: number, owner = USER_ACTOR): BoardItem => ({ id, owner, element: rectElement(id, x) });
+const item = (id: string, x: number, owner = USER_ACTOR): BoardItem => ({
+  id,
+  owner,
+  element: rectElement(id, x),
+});
 
-const openWith = async (items: BoardItem[], withAgent = true): Promise<BoardFixture> => {
+const openWith = async (
+  items: BoardItem[],
+  withAgent = true,
+): Promise<BoardFixture> => {
   const fixture = await boardFixture(fakeBoard(items), withAgent);
 
   fixture.open();
   await waitForOpen();
-  await waitFor(() => expect(fixture.excalidraw.elements()).toHaveLength(items.length));
+  await waitFor(() =>
+    expect(fixture.excalidraw.elements()).toHaveLength(items.length),
+  );
 
   return fixture;
 };
 
 const select = (fixture: BoardFixture, ...ids: string[]) =>
-  fixture.excalidraw.emitChange(fixture.excalidraw.elements(), { selectedElementIds: Object.fromEntries(ids.map(id => [id, true])) });
+  fixture.excalidraw.emitChange(fixture.excalidraw.elements(), {
+    selectedElementIds: Object.fromEntries(ids.map((id) => [id, true])),
+  });
 
-const button = (name: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find(each => each.textContent === name);
+const button = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (each) => each.textContent === name,
+  );
 
 const press = (name: string) => {
   const found = button(name);
@@ -42,7 +78,9 @@ const press = (name: string) => {
 type Sent = { id: string; text: string };
 
 const sentOf = (fixture: BoardFixture, at: number): Sent => {
-  const call = fixture.app.calls.filter(each => String(each.method) === "agent.prompt")[at];
+  const call = fixture.app.calls.filter(
+    (each) => String(each.method) === "agent.prompt",
+  )[at];
 
   if (!call) throw new Error("no prompt sent");
 
@@ -50,15 +88,25 @@ const sentOf = (fixture: BoardFixture, at: number): Sent => {
 };
 
 const seenIds = (map: Map<string, unknown>, actor: string): string => {
-  const parsed = v.parse(v.map(v.string(), v.object({ selectedElementIds: v.record(v.string(), v.boolean()) })), map);
+  const parsed = v.parse(
+    v.map(
+      v.string(),
+      v.object({ selectedElementIds: v.record(v.string(), v.boolean()) }),
+    ),
+    map,
+  );
 
   return Object.keys(parsed.get(actor)?.selectedElementIds ?? {}).join();
 };
 
-const prompts = (fixture: BoardFixture) => fixture.app.calls.filter(call => String(call.method) === "agent.prompt");
+const prompts = (fixture: BoardFixture) =>
+  fixture.app.calls.filter((call) => String(call.method) === "agent.prompt");
 
 const submit = (label: string, text: string) => {
-  const input = document.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+  const input = document.querySelector<HTMLInputElement>(
+    `input[aria-label="${label}"]`,
+  );
+
   const form = document.querySelector("form.board-ask-form");
 
   if (!input || !form) throw new Error("no form");
@@ -102,16 +150,37 @@ it("sb11_the_answers_element_ids_are_highlighted_on_the_canvas", async () => {
   const fixture = await openWith([item("a", 0)]);
   const seen = vi.fn();
 
-  fixture.excalidraw.props()?.excalidrawAPI({ updateScene: scene => seen(scene.collaborators) });
-  fixture.board.present = [{ actor: AGENT_ACTOR, holding: ["a", "ghost"], acting: "answering", age_ms: 10 }];
-  fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
+  fixture.excalidraw
+    .props()
+    ?.excalidrawAPI({ updateScene: (scene) => seen(scene.collaborators) });
+  fixture.board.present = [
+    {
+      actor: AGENT_ACTOR,
+      holding: ["a", "ghost"],
+      acting: "answering",
+      age_ms: 10,
+    },
+  ];
+  fixture.app.emit({
+    actor: USER_ACTOR,
+    name: "board.changed",
+    data: { home: HOME },
+  });
 
   await waitFor(() => {
-    expect(seen.mock.calls.some(call => call[0] !== undefined && seenIds(call[0], AGENT_ID) === "a")).toBe(true);
+    expect(
+      seen.mock.calls.some(
+        (call) => call[0] !== undefined && seenIds(call[0], AGENT_ID) === "a",
+      ),
+    ).toBe(true);
   });
 
   fixture.board.present = [];
-  fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
+  fixture.app.emit({
+    actor: USER_ACTOR,
+    name: "board.changed",
+    data: { home: HOME },
+  });
   await waitFor(() => expect(seen.mock.calls.at(-1)?.[0]?.size).toBe(0));
 });
 
@@ -138,7 +207,11 @@ const polishStart = async () => {
 const agentPolishes = (fixture: BoardFixture) => {
   fixture.board.items = [item("c1", 0, AGENT_ACTOR)];
   fixture.board.revision += 1;
-  fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
+  fixture.app.emit({
+    actor: USER_ACTOR,
+    name: "board.changed",
+    data: { home: HOME },
+  });
 };
 
 it("sb12_polish_sends_the_selection_and_marks_it_held", async () => {
@@ -146,14 +219,23 @@ it("sb12_polish_sends_the_selection_and_marks_it_held", async () => {
 
   expect(sentOf(fixture, 0).text).toContain("board.edit");
   expect(sentOf(fixture, 0).text).toContain('acting: "polishing"');
-  expect(fixture.board.presence.at(-1)).toMatchObject({ home: HOME, holding: ["r1", "r2"], acting: "polishing" });
+  expect(fixture.board.presence.at(-1)).toMatchObject({
+    home: HOME,
+    holding: ["r1", "r2"],
+    acting: "polishing",
+  });
 });
 
 it("sb12_the_clean_version_replaces_the_rough_one_in_one_revision", async () => {
   const fixture = await polishStart();
 
   agentPolishes(fixture);
-  await waitFor(() => expect(fixture.board.presence.at(-1)).toMatchObject({ holding: [], acting: null }));
+  await waitFor(() =>
+    expect(fixture.board.presence.at(-1)).toMatchObject({
+      holding: [],
+      acting: null,
+    }),
+  );
   expect(button(copy.undo)).toBeDefined();
 });
 
@@ -165,7 +247,9 @@ it("sb12_undo_restores_the_rough_version_in_one_step", async () => {
   press(copy.undo);
 
   await waitFor(() => expect(fixture.board.edits).toHaveLength(1));
-  expect(fixture.board.edits.flatMap(edit => edit.ops).map(op => op.op)).toEqual(["delete", "add", "add"]);
+  expect(
+    fixture.board.edits.flatMap((edit) => edit.ops).map((op) => op.op),
+  ).toEqual(["delete", "add", "add"]);
   expect(opsOf(fixture, "delete")).toEqual([{ op: "delete", id: "c1" }]);
   expect(button(copy.undo)).toBeUndefined();
 });
@@ -177,23 +261,90 @@ it("sb12_a_refused_or_unanswered_polish_leaves_the_selection", async () => {
 
   await vi.advanceTimersByTimeAsync(120_000);
   expect(status()).toBe(copy.noReply(AGENT_NAME));
-  expect(fixture.board.items.map(each => each.id)).toEqual(["r1", "r2"]);
+  expect(fixture.board.items.map((each) => each.id)).toEqual(["r1", "r2"]);
   expect(fixture.board.edits).toHaveLength(0);
 });
 
 it("sb12_a_refused_polish_names_the_refusal_and_keeps_the_selection", async () => {
   const fixture = await polishStart();
-  const changed = () => fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
 
-  fixture.board.present = [{ actor: AGENT_ACTOR, holding: ["r1", "r2"], acting: "polishing", age_ms: 10 }];
+  const changed = () =>
+    fixture.app.emit({
+      actor: USER_ACTOR,
+      name: "board.changed",
+      data: { home: HOME },
+    });
+
+  fixture.board.present = [
+    {
+      actor: AGENT_ACTOR,
+      holding: ["r1", "r2"],
+      acting: "polishing",
+      age_ms: 10,
+    },
+  ];
   changed();
   await waitFor(() => expect(fixture.board.presence.length).toBeGreaterThan(0));
   fixture.board.present = [];
   changed();
 
   await waitFor(() => expect(status()).toBe(copy.polishRefused(AGENT_NAME)));
-  expect(fixture.board.items.map(each => each.id)).toEqual(["r1", "r2"]);
+  expect(fixture.board.items.map((each) => each.id)).toEqual(["r1", "r2"]);
   expect(fixture.board.edits).toHaveLength(0);
+});
+
+it("sb12_presence_cleared_before_the_board_read_still_offers_undo", async () => {
+  const fixture = await polishStart();
+
+  const changed = () =>
+    fixture.app.emit({
+      actor: USER_ACTOR,
+      name: "board.changed",
+      data: { home: HOME },
+    });
+
+  fixture.board.present = [
+    {
+      actor: AGENT_ACTOR,
+      holding: ["r1", "r2"],
+      acting: "polishing",
+      age_ms: 10,
+    },
+  ];
+  changed();
+  await waitFor(() => expect(fixture.board.presence.length).toBeGreaterThan(0));
+
+  const read = fixture.app.handlers["board.read"];
+
+  if (!read) throw new Error("no board.read handler");
+
+  let answer: () => void = () => {};
+
+  const held = new Promise<void>((resolve) => {
+    answer = resolve;
+  });
+
+  fixture.app.handlers["board.read"] = async (params) => {
+    await held;
+
+    return read(params);
+  };
+
+  fixture.board.items = [item("c1", 0, AGENT_ACTOR)];
+  fixture.board.revision += 1;
+  fixture.board.present = [];
+  changed();
+  await waitFor(() =>
+    expect(
+      fixture.app.calls.filter(
+        (call) => String(call.method) === "board.readPresence",
+      ).length,
+    ).toBeGreaterThan(2),
+  );
+  answer();
+
+  await waitFor(() => expect(button(copy.undo)).toBeDefined());
+  expect(status()).not.toBe(copy.polishRefused(AGENT_NAME));
 });
 
 it("sb13_draw_with_sends_the_request_and_the_scene_to_the_agent", async () => {
@@ -225,9 +376,23 @@ it("sb13_what_the_agent_draws_appears_owned_by_it", async () => {
   const fixture = await openWith([item("a", 0)]);
 
   fixture.board.items.push(item("n", 300, AGENT_ACTOR));
-  fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
-  await waitFor(() => expect(fixture.excalidraw.elements().some(element => element.id === "n")).toBe(true));
-  expect(fixture.excalidraw.elements().find(element => element.id === "n")?.strokeColor).not.toBe(fixture.excalidraw.elements().find(element => element.id === "a")?.strokeColor);
+  fixture.app.emit({
+    actor: USER_ACTOR,
+    name: "board.changed",
+    data: { home: HOME },
+  });
+  await waitFor(() =>
+    expect(
+      fixture.excalidraw.elements().some((element) => element.id === "n"),
+    ).toBe(true),
+  );
+  expect(
+    fixture.excalidraw.elements().find((element) => element.id === "n")
+      ?.strokeColor,
+  ).not.toBe(
+    fixture.excalidraw.elements().find((element) => element.id === "a")
+      ?.strokeColor,
+  );
 });
 
 it("sb13_escape_in_the_request_field_closes_only_the_form", async () => {
@@ -235,8 +400,14 @@ it("sb13_escape_in_the_request_field_closes_only_the_form", async () => {
 
   press(copy.drawWith);
 
-  await waitFor(() => expect(document.querySelector(".board-ask-form")).not.toBeNull());
-  fireEvent.keyDown(document.querySelector(`input[aria-label="${copy.requestLabel}"]`) ?? document.body, { key: "Escape" });
+  await waitFor(() =>
+    expect(document.querySelector(".board-ask-form")).not.toBeNull(),
+  );
+  fireEvent.keyDown(
+    document.querySelector(`input[aria-label="${copy.requestLabel}"]`) ??
+      document.body,
+    { key: "Escape" },
+  );
   expect(document.querySelector(".board-ask-form")).toBeNull();
   expect(document.querySelector(".board-inner")).not.toBeNull();
 });

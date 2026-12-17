@@ -16,19 +16,31 @@ type Deps = {
   prompt(agent: string, text: string): Promise<boolean>;
   heartbeat(): void;
   send(ops: CanvasOp[]): Promise<void>;
+  reload(): Promise<void>;
 };
 
 export type Polish = {
   polished: Accessor<boolean>;
   hold(): { ids: string[]; acting: string } | null;
-  start(agent: string, name: string, rough: readonly BoardItem[], text: string): Promise<void>;
+  start(
+    agent: string,
+    name: string,
+    rough: readonly BoardItem[],
+    text: string,
+  ): Promise<void>;
   settle(loaded: readonly BoardItem[]): void;
   presence(actors: readonly PresentActor[]): void;
   undo(): Promise<void>;
   clearUndo(): void;
 };
 
-type Pending = { agent: string; name: string; rough: BoardItem[]; seen: boolean; stop(): void };
+type Pending = {
+  agent: string;
+  name: string;
+  rough: BoardItem[];
+  seen: boolean;
+  stop(): void;
+};
 
 const YOU = { kind: "user" as const, id: "you", parent: null };
 
@@ -47,7 +59,9 @@ export const createPolish = (deps: Deps): Polish => {
     pending?.stop();
     pending = null;
     hold = null;
-    void deps.client.presence({ home: deps.home, holding: [], acting: null }).catch(() => deps.say(copy.editFailed));
+    void deps.client
+      .presence({ home: deps.home, holding: [], acting: null })
+      .catch(() => deps.say(copy.editFailed));
   };
 
   return {
@@ -57,10 +71,10 @@ export const createPolish = (deps: Deps): Polish => {
     start: async (agent, name, rough, text) => {
       release();
       clearUndo();
-      hold = { ids: rough.map(item => item.id), acting: "polishing" };
+      hold = { ids: rough.map((item) => item.id), acting: "polishing" };
       deps.heartbeat();
 
-      if (!await deps.prompt(agent, text)) {
+      if (!(await deps.prompt(agent, text))) {
         release();
 
         return;
@@ -73,34 +87,54 @@ export const createPolish = (deps: Deps): Polish => {
         deps.say(copy.noReply(name));
       }, POLISH_MS);
 
-      pending = { agent, name, rough: [...rough], seen: false, stop: () => clearTimeout(wait) };
+      pending = {
+        agent,
+        name,
+        rough: [...rough],
+        seen: false,
+        stop: () => clearTimeout(wait),
+      };
     },
-    settle: loaded => {
+    settle: (loaded) => {
       if (!pending) return;
 
-      const ids = new Set(loaded.map(item => item.id));
-      const known = new Set(pending.rough.map(item => item.id));
+      const ids = new Set(loaded.map((item) => item.id));
+      const known = new Set(pending.rough.map((item) => item.id));
       const agent = pending.agent;
-      const clean = loaded.flatMap(item => !known.has(item.id) && item.owner?.id === agent ? [item.id] : []);
 
-      if (pending.rough.every(item => !ids.has(item.id)) && clean.length > 0) {
+      const clean = loaded.flatMap((item) =>
+        !known.has(item.id) && item.owner?.id === agent ? [item.id] : [],
+      );
+
+      if (
+        pending.rough.every((item) => !ids.has(item.id)) &&
+        clean.length > 0
+      ) {
         undo = { rough: pending.rough, clean };
         setPolished(true);
         release();
       }
     },
-    presence: actors => {
+    presence: (actors) => {
       if (!pending) return;
 
       const agent = pending.agent;
 
-      if (actors.some(actor => actor.actor.id === agent && actor.acting === "polishing")) {
+      if (
+        actors.some(
+          (actor) => actor.actor.id === agent && actor.acting === "polishing",
+        )
+      ) {
         pending.seen = true;
       } else if (pending.seen) {
-        const name = pending.name;
+        const ended = pending;
 
-        release();
-        deps.say(copy.polishRefused(name));
+        void deps.reload().then(() => {
+          if (pending !== ended) return;
+
+          release();
+          deps.say(copy.polishRefused(ended.name));
+        });
       }
     },
     undo: async () => {
@@ -109,7 +143,13 @@ export const createPolish = (deps: Deps): Polish => {
       const { rough, clean } = undo;
 
       clearUndo();
-      await deps.send([...clean.map(id => ({ op: "delete" as const, id })), ...rough.map(item => ({ op: "add" as const, item: { ...item, owner: YOU } }))]);
+      await deps.send([
+        ...clean.map((id) => ({ op: "delete" as const, id })),
+        ...rough.map((item) => ({
+          op: "add" as const,
+          item: { ...item, owner: YOU },
+        })),
+      ]);
     },
   };
 };
