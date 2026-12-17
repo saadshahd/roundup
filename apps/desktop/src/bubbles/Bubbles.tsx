@@ -292,7 +292,7 @@ export const Bubbles = (props: {
     const focus = captureFocus(true);
     const place = { ...placeOf(id), min: wasMin };
 
-    if (place.min) show(id);
+    if (place.min) { show(id); flush(); }
     else setPlace(id, { ...place, min: true });
     const revision = generation;
 
@@ -704,7 +704,7 @@ export const Bubbles = (props: {
     if (id === null || !shown().some((terminal) => terminal.id === id)) return;
 
     const focus = captureFocus(true);
-    show(id);
+    show(id); flush();
     queueMicrotask(() => focus(() => focusItem(id)));
   };
 

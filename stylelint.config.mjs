@@ -12,7 +12,7 @@ const noFocusRing = stylelint.createPlugin(focusRingRule, () => (root, result) =
         declaration.parent?.type === 'rule' && declaration.parent.selector.split(/,\s*\n/).every(selector =>
           /(?:\[data-slot="field"\]|\.app-(?:select-trigger|combobox-input|checkbox|switch|radio|dialog-form)|\.(?:import-prompt|note-form|field-frame|field-inline))/.test(selector))) return;
 
-    if (root.source?.input.file?.endsWith('/apps/desktop/src/ui/Field.css') && declaration.prop === 'outline-offset' && declaration.value === 'var(--stroke-width)') return;
+    if (root.source?.input.file?.endsWith('/apps/desktop/src/ui/Field.css') && declaration.prop === 'outline-offset' && declaration.value === 'calc(var(--hairline-width) * -1)') return;
 
     // U7424a: a heading's fold mark in a Pad or Todo body takes the same ring.
     if (root.source?.input.file?.endsWith('/apps/desktop/src/pads/editor.css') &&

@@ -549,17 +549,34 @@ details[data-pad-agents] input {
   vertical-align: baseline;
 }
 
-/* U7310a: in the maximised Drawer a heading's fold mark hangs in the gutter, so the heading's text keeps the column edge: the heading's first line starts one mark and gap early. */
-[data-maximised="true"] {
+/* U7310a, PV8: where a heading's fold mark hangs in the gutter, the mark leaves the line, so every heading's text keeps the column edge with or without a mark. */
+:is([data-maximised="true"], .walk-body) {
   --pad-heading-hang: calc((var(--space-3) + var(--space-2)) * -1);
 }
 
 :is(h1, h2, h3, h4, h5, h6):has(> details[data-pad-heading]) {
-  text-indent: var(--pad-heading-hang, var(--length-zero));
+  position: relative;
 }
 
-details[data-pad-heading] {
-  text-indent: var(--length-zero);
+:is([data-maximised="true"], .walk-body) details[data-pad-heading] {
+  position: absolute;
+  inset-inline-start: var(--pad-heading-hang);
+  margin-inline-end: var(--length-zero);
+}
+
+:is(th, td) code {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
+.milkdown table.children:has(col):has(code) {
+  table-layout: auto;
+}
+
+:is(h1, h2, h3, h4, h5, h6) code:not(.pad-code) {
+  font-size: var(--pad-text-small);
+  line-height: inherit;
+  vertical-align: baseline;
 }
 
 /* PV1: a heading's fold mark is a chevron, shown on the heading's hover or focus and kept while it is folded; it turns to point down as the fold opens. */

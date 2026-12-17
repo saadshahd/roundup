@@ -105,14 +105,21 @@ pub(super) fn example(spec: &Spec) -> String {
         return "rup pad append-section notes Plan Added --expected-revision 1".into();
     }
     if spec.offered.method == "agent.spawn" {
+        let extras = spec
+            .fields
+            .iter()
+            .find(|field| field.name == "extras")
+            .and_then(|field| field.sample.as_deref())
+            .map_or_else(String::new, |sample| format!(" --extras '{sample}'"));
         return format!(
-            "rup agent spawn /path/to/folder --role job --order '{ORDER_EXAMPLE}' --scout"
+            "rup agent spawn /path/to/folder --role job --order '{ORDER_EXAMPLE}' --scout{extras}"
         );
     }
     if spec.is_stream() {
         return format!("{} --after 12 --follow --json", invocation(spec));
     }
     let mut line = invocation(spec);
+    let flags = spec.fields.iter().filter(|f| f.required && !f.positional);
     for field in spec.fields.iter().filter(|f| f.positional) {
         let sample = match (&field.kind, field.name.as_str()) {
             (Kind::Array(_), "ids") => "3 4 --any".to_owned(),
@@ -125,7 +132,39 @@ pub(super) fn example(spec: &Spec) -> String {
         line.push(' ');
         line.push_str(&sample);
     }
+    for field in flags {
+        if let Some(sample) = &field.sample {
+            line.push_str(&format!(" --{} '{sample}'", field.flag()));
+        }
+    }
     line
+}
+
+pub(super) fn wrong_shape(
+    spec: &Spec,
+    arguments: &serde_json::Map<String, serde_json::Value>,
+) -> Option<String> {
+    spec.fields
+        .iter()
+        .filter(|field| field.object)
+        .find_map(|field| {
+            let given = match arguments.get(&field.name)? {
+                serde_json::Value::Object(_) | serde_json::Value::Null => return None,
+                serde_json::Value::Array(_) => "an array",
+                serde_json::Value::String(_) => "a string",
+                serde_json::Value::Number(_) => "a number",
+                serde_json::Value::Bool(_) => "a boolean",
+            };
+            let mut sample: serde_json::Value =
+                serde_json::from_str(field.sample.as_deref()?).ok()?;
+            if let Some(keys) = sample.as_object_mut() {
+                keys.retain(|_, value| value.as_array().is_none_or(|list| !list.is_empty()));
+            }
+            Some(format!(
+                "--{} takes an object such as {sample}, not {given}",
+                field.flag()
+            ))
+        })
 }
 
 const EXAMPLES: &str = "  rup pad read notes

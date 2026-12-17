@@ -1,8 +1,10 @@
 use ghostty_vt::{
-    EXTRAS_ALL, Formatter, Key, KeyAction, KeyEncoder, KeyEvent, Mods, Paste, Search, Terminal,
+    EXTRAS_ALL, Formatter, Key, KeyAction, KeyEncoder, KeyEvent, Mods, MouseAction, MouseButton,
+    MouseEncoder, MouseEvent, Paste, Search, Terminal,
 };
 use gpu_terminal_host::contract::{
     Screen, ScrollRange, SerializedScreen, Size, TerminalBackend, TerminalEvent, ThemePalette,
+    TurnRow,
 };
 use gpu_terminal_host::mac_keys::{self, KeyEvent as MacKeyEvent};
 use gpu_terminal_host::turns::SelectRange;
@@ -15,7 +17,18 @@ use crate::turns_ux::SemanticTurnTracker;
 use crate::{EngineError, FrameSnapshot, osc, theme};
 
 const UNKNOWN_MAX_BYTES: usize = 4096;
+const CELL_WIDTH_PX: u32 = 8;
+const CELL_HEIGHT_PX: u32 = 16;
 const SCROLLBACK_LINES: usize = 10_000;
+const SCROLLBACK_MAX_BYTES: usize = 8 * 1024 * 1024;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MouseGeometry {
+    pub screen_width: u32,
+    pub screen_height: u32,
+    pub cell_width: u32,
+    pub cell_height: u32,
+}
 
 pub struct GhosttyBackend {
     view: ScreenView,
@@ -24,6 +37,7 @@ pub struct GhosttyBackend {
     queue: SignalQueue,
     scheme: SchemeFlag,
     encoder: KeyEncoder,
+    mouse: MouseEncoder,
     theme: ThemePalette,
     focused: bool,
     events: Vec<TerminalEngineEvent>,
@@ -33,6 +47,8 @@ pub struct GhosttyBackend {
 impl GhosttyBackend {
     pub fn new(size: Size, theme: ThemePalette) -> Result<Self, EngineError> {
         let mut terminal = Terminal::new(size.cols, size.rows, Some(SCROLLBACK_LINES))?;
+        terminal.set_scrollback_bytes(SCROLLBACK_MAX_BYTES)?;
+        terminal.resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX)?;
         let queue = SignalQueue::default();
         let scheme = SchemeFlag::new(theme::color_scheme(&theme));
         terminal.set_effects(effects::build(&queue, &scheme), UNKNOWN_MAX_BYTES)?;
@@ -44,6 +60,7 @@ impl GhosttyBackend {
             queue,
             scheme,
             encoder: KeyEncoder::new()?,
+            mouse: MouseEncoder::new()?,
             theme,
             focused: true,
             events: Vec::new(),
@@ -126,6 +143,36 @@ impl GhosttyBackend {
         Ok(sent)
     }
 
+    pub fn mouse_input(
+        &mut self,
+        action: MouseAction,
+        button: Option<MouseButton>,
+        mods: Mods,
+        position: (f32, f32),
+        geometry: MouseGeometry,
+    ) -> Result<bool, EngineError> {
+        self.mouse.set_from_terminal(self.view.terminal())?;
+        self.mouse.size(
+            geometry.screen_width,
+            geometry.screen_height,
+            geometry.cell_width,
+            geometry.cell_height,
+        )?;
+        let mut event = MouseEvent::new()?;
+        event
+            .action(action)
+            .mods(mods)
+            .position(position.0, position.1);
+        match button {
+            Some(button) => event.button(button),
+            None => event.no_button(),
+        };
+        let bytes = self.mouse.encode(&event)?;
+        let sent = !bytes.is_empty();
+        self.emit_input(bytes, true);
+        Ok(sent)
+    }
+
     pub fn editing_key(&mut self, event: MacKeyEvent) -> bool {
         match mac_keys::key_bytes(event) {
             Some(bytes) => {
@@ -159,10 +206,31 @@ impl GhosttyBackend {
         &self.tracker
     }
 
+    #[must_use]
+    pub fn turns(&self) -> Vec<TurnRow> {
+        self.tracker.rows(self.view.terminal())
+    }
+
+    pub(crate) fn terminal(&self) -> &Terminal {
+        self.view.terminal()
+    }
+
+    pub(crate) fn terminal_mut(&mut self) -> &mut Terminal {
+        self.view.terminal_mut()
+    }
+
     pub fn frame(&mut self) -> Result<FrameSnapshot, EngineError> {
         let theme = theme::renderer_theme(&self.theme);
         self.bridge
-            .snapshot(self.view.terminal(), &theme, &self.tracker)
+            .snapshot(self.view.terminal_mut(), &theme, &self.tracker)
+    }
+
+    pub(crate) fn frame_with(
+        &mut self,
+        bridge: &mut FrameBridge,
+    ) -> Result<FrameSnapshot, EngineError> {
+        let theme = theme::renderer_theme(&self.theme);
+        bridge.snapshot(self.view.terminal_mut(), &theme, &self.tracker)
     }
 
     pub fn drain_events(&mut self) -> Vec<TerminalEngineEvent> {
@@ -195,7 +263,10 @@ impl TerminalBackend for GhosttyBackend {
     }
 
     fn resize(&mut self, size: Size) {
-        let _ = self.view.terminal_mut().resize(size.cols, size.rows, 0, 0);
+        let _ =
+            self.view
+                .terminal_mut()
+                .resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX);
         self.settle();
         self.emit(TerminalEngineEvent::Frame);
     }

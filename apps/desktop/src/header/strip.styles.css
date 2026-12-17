@@ -158,8 +158,7 @@
   /* D8: the one border width, named once for the tab boxes and the edges; the bar's own rule sits at its bottom edge (flat-tab.styles.css). */
   --rule: var(--hairline-width);
   display: grid;
-  --mark-slot: var(--space-6);
-  grid-template-columns: calc(var(--space-5) * 5) var(--mark-slot) minmax(0, 1fr) auto calc(28ch + var(--space-5));
+  grid-template-columns: calc(var(--space-5) * 5) minmax(0, 1fr) auto calc(28ch + var(--space-5));
   align-items: center;
   height: 100%;
   padding-inline: var(--space-2);
@@ -168,7 +167,7 @@
 }
 
 .next-slot {
-  grid-column: 5;
+  grid-column: 4;
   display: flex;
   justify-content: flex-end;
   align-items: center;
@@ -198,9 +197,9 @@
 
 .traffic-lights { grid-column: 1; grid-row: 1; height: 100%; }
 
-.window-bar .strip { grid-column: 3; overflow: clip; }
+.window-bar .strip { grid-column: 2; overflow: clip; }
 
-.mark-done-slot { grid-column: 2; grid-row: 1; display: flex; justify-content: center; }
+.mark-done-slot { display: flex; justify-content: center; }
 .mark-done-slot [data-button="icon"] { color: var(--disabled); }
 .mark-done-slot [data-button="icon"][data-lit] { color: var(--amber); }
 

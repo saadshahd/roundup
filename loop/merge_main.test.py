@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 import importlib.util
+import os
 import subprocess
 import tempfile
 import unittest
 from contextlib import chdir
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('merge_main', ROOT / 'loop/merge_main.py')
@@ -99,6 +101,18 @@ class Generated(unittest.TestCase):
                 after = subprocess.run(['git', 'status', '--porcelain'], cwd=root, text=True, capture_output=True).stdout
                 head = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, text=True, capture_output=True).stdout
                 self.assertEqual((head, after), (before, ''))
+
+    def test_l82_a_non_main_base_pr_is_skipped_and_left_untouched(self):
+        root = self.conflict()
+        before = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, text=True, capture_output=True).stdout
+        bin = root / 'bin'
+        bin.mkdir()
+        (bin / 'gh').write_text('#!/usr/bin/env bash\necho \'{"baseRefName":"build/parent"}\'\n')
+        (bin / 'gh').chmod(0o755)
+        with chdir(root), patch.dict(os.environ, {'PR': '9', 'PATH': f"{bin}:{os.environ['PATH']}"}):
+            self.assertFalse(merge_main.merge_main(self.REGENERATE))
+        after = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=root, text=True, capture_output=True).stdout
+        self.assertEqual(after, before)
 
 
 class MergeLoss(unittest.TestCase):

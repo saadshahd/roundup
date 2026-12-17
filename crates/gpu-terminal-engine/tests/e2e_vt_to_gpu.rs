@@ -1,8 +1,10 @@
 use gpu_renderer::CellText;
 use gpu_terminal_engine::{
-    EditingKey, GhosttyBackend, KeyAction, MacKeyEvent, Rgba, Size, TerminalBackend,
-    TerminalEngineEvent, ThemePalette, keys,
+    EditingKey, EngineError, FontConfig, GhosttyBackend, GpuTerminalManager, GpuTerminalSession,
+    KeyAction, MacKeyEvent, RenderError, Rgba, Size, TerminalBackend, TerminalEngineEvent,
+    ThemePalette, keys,
 };
+use std::time::Instant;
 
 fn dark_theme() -> ThemePalette {
     let color = |v: u8| Rgba {
@@ -104,5 +106,371 @@ fn e2e_backend_commit_paste_and_turn_fold_selection() -> Result<(), Box<dyn std:
     assert!(backend.select_turn(0, false).is_some());
     assert!(backend.toggle_turn_fold(0));
     assert_eq!(backend.tracker().folded_turns(), vec![0]);
+    Ok(())
+}
+
+fn fixture(name: &str) -> Result<Vec<u8>, Box<dyn std::error::Error>> {
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tools/gpu-terminal-verify/fixtures.py"
+    );
+    let out = std::process::Command::new("python3")
+        .args([script, "--stdout", name])
+        .output()?;
+    assert!(out.status.success(), "fixtures.py {name} failed");
+    Ok(out.stdout)
+}
+
+#[test]
+fn e2e_gt13_kitty_image_placement_renders() -> Result<(), Box<dyn std::error::Error>> {
+    let bytes = fixture("osc_protocol")?;
+    let mut backend = GhosttyBackend::new(Size { cols: 80, rows: 24 }, dark_theme())?;
+    backend.write(&bytes);
+    let frame = backend.frame()?;
+
+    assert_eq!(frame.placements.len(), 1, "{:?}", frame.placements);
+    let placement = &frame.placements[0];
+    assert_eq!(placement.image_id, 7);
+    assert_eq!((placement.cols, placement.rows), (4, 2));
+    let apc = bytes
+        .windows(3)
+        .position(|w| w == b"\x1b_G")
+        .ok_or("fixture has a Kitty graphics sequence")?;
+    let mut before = GhosttyBackend::new(Size { cols: 80, rows: 24 }, dark_theme())?;
+    before.write(&bytes[..apc]);
+    let cursor = before.frame()?.cursor;
+    assert_eq!(
+        (placement.col, placement.row),
+        (cursor.col, cursor.row),
+        "placement sits at the cursor cell where the sequence arrived"
+    );
+    let (col, row) = (usize::from(placement.col), usize::from(placement.row));
+
+    let Some(mut session) = session(80, 24)? else {
+        return Ok(());
+    };
+    session.write(&bytes);
+    let (pixels, width, height, png) = render_png(&mut session)?;
+    assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    let cell_w = width as usize / 80;
+    let cell_h = height as usize / 24;
+    let at = |x: usize, y: usize| {
+        let i = (y * width as usize + x) * 4;
+        pixels[i..i + 4].to_vec()
+    };
+    let sample = |dx: usize, dy: usize| {
+        at(
+            (col + dx) * cell_w + cell_w / 2,
+            (row + dy) * cell_h + cell_h / 2,
+        )
+    };
+    let near =
+        |got: Vec<u8>, want: [u8; 3]| got[..3].iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 8);
+    let quadrants = [
+        (sample(0, 0), [255, 0, 0]),
+        (sample(3, 0), [0, 255, 0]),
+        (sample(0, 1), [0, 0, 255]),
+        (sample(3, 1), [255, 255, 255]),
+    ];
+    for (got, want) in quadrants {
+        assert!(near(got.clone(), want), "want {want:?}, got {got:?}");
+    }
+    Ok(())
+}
+
+#[test]
+fn e2e_gt14_flood_and_tui_fixture_renders() -> Result<(), Box<dyn std::error::Error>> {
+    let mut backend = GhosttyBackend::new(
+        Size {
+            cols: 120,
+            rows: 40,
+        },
+        dark_theme(),
+    )?;
+    let bytes = fixture("flood_and_tui")?;
+    assert_eq!(bytes.len(), 2 * 1024 * 1024);
+    for chunk in bytes.chunks(16 * 1024) {
+        backend.write(chunk);
+    }
+    let frame = backend.frame()?;
+
+    let text = |row: usize| -> String {
+        frame.rows_data[row]
+            .cells
+            .iter()
+            .map(|cell| match &cell.text {
+                CellText::Char(c) => *c,
+                _ => ' ',
+            })
+            .collect()
+    };
+    assert!(
+        bytes.windows(8).any(|w| w == b"\x1b[?1049h"),
+        "fixture enters the alternate screen"
+    );
+    assert!(text(0).starts_with('┌') && text(0).trim_end().ends_with('┐'));
+    assert!(text(1).contains("roundup tui"));
+    let tail = bytes
+        .iter()
+        .rposition(|&b| b == 0x1b)
+        .map_or(0, |at| bytes[at..].iter().filter(|&&b| b == b'x').count());
+    let painted: usize = (0..40)
+        .map(|row| text(row).chars().filter(|&c| c == 'x').count())
+        .sum();
+    assert_eq!(painted, tail, "every padding byte reached the grid");
+    let overwritten = tail.saturating_sub(118).div_ceil(120) + 1;
+    for row in std::iter::once(1).chain(2 + overwritten..39) {
+        let line = text(row);
+        assert!(
+            line.starts_with('│') && line.trim_end().ends_with('│'),
+            "row {row}"
+        );
+    }
+    assert!(text(39).starts_with('└') && text(39).trim_end().ends_with('┘'));
+
+    backend.write(b"\x1b[?1049l");
+    let primary = backend.frame()?;
+    let first: String = primary.rows_data[0]
+        .cells
+        .iter()
+        .map(|cell| match &cell.text {
+            CellText::Char(c) => *c,
+            _ => ' ',
+        })
+        .collect();
+    assert!(
+        !first.contains('┌') && !first.contains("roundup tui"),
+        "leaving the alternate screen restores the primary screen: {first:?}"
+    );
+    Ok(())
+}
+
+fn session(cols: u16, rows: u16) -> Result<Option<GpuTerminalSession>, EngineError> {
+    match GpuTerminalSession::new_headless(Size { cols, rows }, FontConfig::default(), dark_theme())
+    {
+        Ok(session) => Ok(Some(session)),
+        Err(EngineError::Render(RenderError::AdapterUnavailable(_))) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+fn encode_png(rgba: &[u8], width: u32, height: u32) -> Result<Vec<u8>, png::EncodingError> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header()?.write_image_data(rgba)?;
+    Ok(out)
+}
+
+fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), png::DecodingError> {
+    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info()?;
+    let mut buffer = vec![0; reader.output_buffer_size().unwrap_or(0)];
+    let info = reader.next_frame(&mut buffer)?;
+    buffer.truncate(info.buffer_size());
+    Ok((buffer, info.width, info.height))
+}
+
+type Rendered = (Vec<u8>, u32, u32, Vec<u8>);
+
+fn render_png(session: &mut GpuTerminalSession) -> Result<Rendered, Box<dyn std::error::Error>> {
+    let rgba = session.render_rgba()?;
+    let (width, height) = session.viewport_px();
+    let bytes = encode_png(&rgba, width, height)?;
+    let (decoded, decoded_width, decoded_height) = decode_png(&bytes)?;
+    assert_eq!((decoded_width, decoded_height), (width, height));
+    assert_eq!(decoded, rgba);
+    Ok((decoded, width, height, bytes))
+}
+
+fn longest_run(pixels: &[u8], width: u32, height: u32, bg: [u8; 4]) -> u32 {
+    let mut best = 0;
+    for y in 0..height as usize {
+        let stride = width as usize * 4;
+        let mut run = 0;
+        let mut previous: Option<&[u8]> = None;
+        for pixel in pixels
+            .chunks(stride)
+            .skip(y)
+            .take(1)
+            .flat_map(|row| row.chunks(4))
+        {
+            if pixel == bg || previous.is_some_and(|last| last != pixel) {
+                run = u32::from(pixel != bg);
+            } else {
+                run += 1;
+            }
+            previous = Some(pixel);
+            best = best.max(run);
+        }
+    }
+    best
+}
+
+#[test]
+fn e2e_ligatures_and_styles_vt_renders_crisp_png() -> Result<(), Box<dyn std::error::Error>> {
+    let Some(mut session) = session(40, 6)? else {
+        return Ok(());
+    };
+    let (blank, width, height, _) = render_png(&mut session)?;
+    session.write("-> => == != <= >=\r\n".as_bytes());
+    session.write(b"\x1b[1mbold\x1b[0m \x1b[3mitalic\x1b[0m \x1b[4munder\x1b[0m\r\n");
+    session
+        .write("\u{250c}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2510}\r\n".as_bytes());
+    session.write("\u{2502}      \u{2502}\r\n".as_bytes());
+    let (drawn, _, _, bytes) = render_png(&mut session)?;
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+    assert_ne!(blank, drawn);
+
+    let metrics_width = width / 40;
+    let edge = longest_run(&drawn, width, height, [20, 20, 20, 255]);
+    assert!(
+        edge >= metrics_width * 6,
+        "box-drawing top edge is broken: longest run {edge}px, cell {metrics_width}px"
+    );
+    Ok(())
+}
+
+#[test]
+fn e2e_unicode_bidi_emoji_vt_renders_crisp_png() -> Result<(), Box<dyn std::error::Error>> {
+    let Some(mut session) = session(40, 8)? else {
+        return Ok(());
+    };
+    let (blank, _, _, _) = render_png(&mut session)?;
+    let lines = [
+        "Arabic: \u{645}\u{631}\u{62d}\u{628}\u{627} 123 abc",
+        "Hebrew: \u{5e9}\u{5dc}\u{5d5}\u{5dd} abc",
+        "CJK: \u{65e5}\u{672c}\u{8a9e}",
+        "Emoji: \u{1f600} \u{1f680}",
+    ];
+    for line in lines {
+        session.write(format!("{line}\r\n").as_bytes());
+    }
+    let (drawn, _, _, bytes) = render_png(&mut session)?;
+    assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
+    assert_ne!(blank, drawn);
+
+    let text = session.serialize().data;
+    for line in lines {
+        assert!(text.contains(line), "logical order lost for {line:?}");
+    }
+    session.write(b"\x1b[1;1H\x1b[2K\xe6\x97\xa5x");
+    session.write(b"\x1b[6n");
+    let reply = session
+        .drain_events()
+        .into_iter()
+        .find_map(|event| match event {
+            TerminalEngineEvent::Input { bytes, .. } => Some(bytes),
+            _ => None,
+        });
+    assert_eq!(
+        reply,
+        Some(b"\x1b[1;4R".to_vec()),
+        "wide cell takes two columns"
+    );
+    Ok(())
+}
+
+#[test]
+fn e2e_search_scroll_play_lines_serialize_and_manager() -> Result<(), Box<dyn std::error::Error>> {
+    let Some(mut session) = session(20, 6)? else {
+        return Ok(());
+    };
+    let long = "cargo test --workspace --all-features";
+    session.write(format!("$ {long}\r\nok\r\n").as_bytes());
+    session.set_printed_commands(vec![long.to_owned()]);
+    let found = session.play_lines();
+    assert_eq!(found.len(), 1, "a wrapped line is one play line: {found:?}");
+    assert_eq!(found[0].command, long);
+
+    for line in 0..30 {
+        session.write(format!("scroll {line}\r\n").as_bytes());
+    }
+    assert!(session.play_lines().is_empty(), "scrolled off the viewport");
+    let text = session.serialize().data;
+    assert!(text.contains("scroll 29"));
+    assert!(text.contains(long.split(' ').next().unwrap_or_default()));
+
+    let manager = GpuTerminalManager::new();
+    manager.insert("t0".to_owned(), session)?;
+    assert_eq!(manager.len()?, 1);
+    assert!(manager.remove("t0")?);
+    Ok(())
+}
+
+fn status_kib(field: &str) -> Option<f64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|line| line.starts_with(field))?;
+    line.split_whitespace().nth(1)?.parse().ok()
+}
+
+fn p95(samples: &mut [f64]) -> f64 {
+    samples.sort_by(f64::total_cmp);
+    let index = (samples.len() * 95 / 100).min(samples.len().saturating_sub(1));
+    samples.get(index).copied().unwrap_or(f64::MAX)
+}
+
+#[test]
+fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::error::Error>> {
+    let Some(mut flood) = session(120, 40)? else {
+        return Ok(());
+    };
+    let chunk = "flood line with some text 0123456789 abcdefghijklmnopqrstuvwxyz\r\n";
+    let target = 2 * 1024 * 1024;
+    let mut written = 0;
+    while written < target {
+        flood.write(chunk.as_bytes());
+        written += chunk.len();
+    }
+    flood.render_rgba()?;
+
+    let mut frames = Vec::new();
+    for tick in 0..60 {
+        flood.write(format!("\x1b[{};1Htick {tick}", tick % 40 + 1).as_bytes());
+        let started = Instant::now();
+        flood.render_rgba()?;
+        frames.push(started.elapsed().as_secs_f64() * 1000.0);
+    }
+    let stats = flood.frame_stats();
+    assert!(stats.rows_reused > 0 && stats.rows_shaped < 40, "{stats:?}");
+    let frame_p95 = p95(&mut frames);
+
+    let threads_before = status_kib("Threads:");
+    let manager = GpuTerminalManager::new();
+    drop(flood);
+    for index in 0..10 {
+        let Some(mut filled) = session(80, 24)? else {
+            return Ok(());
+        };
+        for line in 0..10_000 {
+            filled.write(format!("terminal {index} line {line}\r\n").as_bytes());
+        }
+        filled.render_rgba()?;
+        manager.insert(format!("t{index}"), filled)?;
+    }
+    let rss_mib = status_kib("VmRSS:").map(|kib| kib / 1024.0);
+    let threads_flat = match (threads_before, status_kib("Threads:")) {
+        (Some(before), Some(after)) => Some(after <= before + 2.0),
+        _ => None,
+    };
+
+    let started = Instant::now();
+    manager.with_session("t0", |filled| filled.resize(Size { cols: 60, rows: 24 }))??;
+    let reflow_ms = started.elapsed().as_secs_f64() * 1000.0;
+
+    let report = format!(
+        "{{\"gpu_frame_p95_ms\":{frame_p95},\"rss_10x_filled_mib\":{},\"resize_reflow_10k_ms\":{reflow_ms},\"threads_flat\":{}}}",
+        rss_mib.map_or("null".to_owned(), |value| value.to_string()),
+        threads_flat.map_or("null".to_owned(), |value| value.to_string()),
+    );
+    if let Ok(path) = std::env::var("GPU_TERMINAL_BENCH_OUT") {
+        std::fs::write(path, &report)?;
+    }
+    if std::env::var_os("GPU_TERMINAL_BENCH_STRICT").is_some() {
+        assert!(frame_p95 < 2.0, "{report}");
+        assert!(rss_mib.is_none_or(|value| value < 100.0), "{report}");
+        assert!(reflow_ms < 5.0, "{report}");
+        assert!(threads_flat.is_none_or(|flat| flat), "{report}");
+    }
     Ok(())
 }

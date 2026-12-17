@@ -23,6 +23,7 @@ type Deps = {
   probe: Probe;
   sleep: (ms: number) => Promise<void>;
   random: () => number;
+  target?: () => EventTarget;
   /** Resolves when `find` holds in the DOM, or after `ms`. */
   until: (find: () => boolean, ms: number) => Promise<void>;
 };
@@ -43,8 +44,8 @@ export const openInit = (press = CHORDS["switcher.open"].presses[0] ?? ""): Keyb
   return { key: has("shift") ? letter : letter.toLowerCase(), code, metaKey: has("meta"), shiftKey: has("shift"), ctrlKey: has("ctrl"), altKey: has("alt") };
 };
 
-const chord = () => {
-  key(document.body, openInit());
+const chord = (target: EventTarget) => {
+  key(target, openInit());
 };
 
 const kindOf = (value: string) => (value.startsWith("action:") ? "action" : value.startsWith("terminal:") ? "terminal" : "agent");
@@ -53,7 +54,7 @@ const kindOf = (value: string) => (value.startsWith("action:") ? "action" : valu
  * SP4: two loops, each step 150 to 250 ms after the last. The open loop presses the registry's Switcher chord then `Esc`; the switch loop opens the Switcher and presses `⏎`
  * onto an Agent and, on the next turn, onto a Terminal. The samples themselves come from the SP2 and SP3 marks of `createSwitchProbe`.
  */
-export const runSwitchWorkload = async ({ probe, sleep, random, until }: Deps) => {
+export const runSwitchWorkload = async ({ probe, sleep, random, until, target: chordTarget = () => document.body }: Deps) => {
   const pause = () => sleep(150 + random() * 100);
   const total = SWITCH_WARMUP + SWITCH_STEPS;
 
@@ -61,7 +62,7 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until }: Deps) =
   let discard = { open: 0, switch: 0 };
 
   for (let step = 0; step < total; step += 1) {
-    chord();
+    chord(chordTarget());
     await until(() => field() !== null && items().length > 0, 600);
     key(field() ?? document.body, { key: "Escape", code: "Escape" });
     await until(() => field() === null, 600);
@@ -78,7 +79,7 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until }: Deps) =
   for (let step = 0; step < total; step += 1) {
     const wanted = step % 2 === 0 ? "agent" : "terminal";
 
-    chord();
+    chord(chordTarget());
     await until(() => field() !== null && items().length > 0, 600);
 
     const input = field();

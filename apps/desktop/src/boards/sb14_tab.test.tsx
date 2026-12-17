@@ -25,7 +25,7 @@ const tab = () => {
 };
 
 const progress = () =>
-  Number.parseFloat(document.querySelector<HTMLElement>(".board-centre")?.style.getPropertyValue("--board-progress") ?? "NaN");
+  Number.parseFloat(document.querySelector<HTMLElement>(".board-frame")?.style.getPropertyValue("--board-progress") ?? "NaN");
 
 const pointer = (type: "pointerdown" | "pointermove" | "pointerup", y: number, t: number) => {
   const event = new MouseEvent(type, { clientY: y, button: 0, bubbles: true });

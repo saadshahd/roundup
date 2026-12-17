@@ -136,12 +136,15 @@ impl super::Launcher {
     }
 }
 
-pub(crate) fn quota_headroom() -> crate::auto_route::QuotaHeadroom {
-    crate::auto_route::QuotaHeadroom {
-        remaining_pct: 100.0,
-        resets_at: i64::MAX,
-        cost_weight: 3.0,
-    }
+pub(crate) fn quota_headroom() -> crate::auto_route::Reading {
+    crate::auto_route::Reading::unknown(3.0)
+}
+
+const WINDOW_MS: i64 = 5 * 60 * 60 * 1000;
+
+pub fn quota_exhausted(payload: &serde_json::Value, now: i64) -> Option<i64> {
+    (payload["hook_event_name"] == "StopFailure" && payload["error"] == "rate_limit")
+        .then(|| payload["resets_at"].as_i64().unwrap_or(now + WINDOW_MS))
 }
 
 #[cfg(test)]

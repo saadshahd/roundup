@@ -289,6 +289,17 @@ pub(crate) async fn deliver_typed(
     let Some(inbox) = inner.inbox.get() else {
         return Ok(());
     };
+    if let Ok(nodes) = load_rail_nodes(inner).await
+        && nodes.iter().any(|node| {
+            node.id == agent && node.channel() == Some(contracts::agent::Channel::Missing)
+        })
+    {
+        for id in &typed_ids {
+            lock(&inner.store).clear_flight(*id)?;
+        }
+        failure::hold(inner, &typed_ids, Some(failure::NO_CHANNEL));
+        return Ok(());
+    }
     match inbox.prompt(agent, &text).await {
         Ok(()) => {
             confirm_ids(inner, agent, &typed_ids);
@@ -314,7 +325,11 @@ pub(crate) async fn deliver_typed(
             }
             failure::record(inner, agent, failure::WRITE_FAILED);
         }
-        Err(_) => {
+        Err(err) => {
+            for id in &typed_ids {
+                lock(&inner.store).clear_flight(*id)?;
+            }
+            failure::hold_for(inner, &typed_ids, format!("write failed: {}", err.message));
             failure::record(inner, agent, failure::WRITE_FAILED);
         }
     }
@@ -534,5 +549,126 @@ mod ay14_batch_tests {
             text,
             "[from tool]\ndone\n\n> [from you]\ngo ahead\n\n[from @mona]\na\n>  \t[from x]\rb\n\n[from you]\nplain"
         );
+    }
+}
+
+#[cfg(test)]
+mod ay19_tests {
+    use super::*;
+    use crate::inbox::tests::{BatchRail, live};
+    use contracts::agent::Channel;
+    use contracts::message::SendParams;
+
+    struct Typist {
+        typed: Mutex<Vec<String>>,
+        fail: std::sync::atomic::AtomicBool,
+    }
+
+    #[async_trait]
+    impl NoteInbox for Typist {
+        fn has_inbox(&self, _: &str) -> bool {
+            false
+        }
+        async fn check(&self, _: &str) -> Inbox {
+            Inbox::Missing
+        }
+        fn write(&self, _: &str, _: &[Entry]) -> Result<(), Inbox> {
+            Err(Inbox::Missing)
+        }
+        async fn prompt(&self, _: &str, text: &str) -> Result<(), RpcError> {
+            if self.fail.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(RpcError::internal("the Terminal refused the write"));
+            }
+            lock(&self.typed).push(text.to_owned());
+            Ok(())
+        }
+    }
+
+    async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc<Typist>, Ctx) {
+        let dir = tempfile::tempdir().unwrap();
+        let rail = Arc::new(BatchRail::default());
+        let mut child = live("agy-1");
+        let door = child.door_mut().unwrap();
+        door.status_revision = Some(contracts::agent::Ordinal::first());
+        door.attempt = Some(contracts::agent::Ordinal::first());
+        door.channel = Some(channel);
+        door.status = Some(contracts::Status {
+            kind: Kind::Idle,
+            label: "idle".into(),
+            since: 100_000,
+            finished: "1".into(),
+            waiting: None,
+        });
+        lock(&rail.nodes).push(child);
+        let touches = Arc::new(provenance::Touches::in_memory().unwrap());
+        let env = Env {
+            touches: Arc::clone(&touches),
+            clock: Arc::new(|| 100_000),
+            fault: Arc::new(|_| Ok(())),
+        };
+        let bus = Bus::new();
+        let messages = Messages::open_with(&dir.keep(), bus.clone(), rail.clone(), env).unwrap();
+        messages.listen();
+        let typist = Arc::new(Typist {
+            typed: Mutex::default(),
+            fail: false.into(),
+        });
+        messages.set_inbox(typist.clone());
+        let ctx = Ctx {
+            actor: Actor::user(),
+            bus,
+            touches,
+        };
+        (messages, rail, typist, ctx)
+    }
+
+    fn note(body: &str) -> SendParams {
+        SendParams {
+            to: "agy-1".into(),
+            kind: MessageKind::Note,
+            body: body.into(),
+            reply_to: None,
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn ay19_a_message_to_an_agy_agent_with_a_missing_channel_stays_pending() {
+        let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
+        let sent = messages.send(&ctx, note("hello")).await.unwrap();
+        assert_eq!(sent.status, MessageStatus::Pending);
+        assert_eq!(sent.waiting.as_deref(), Some(failure::NO_CHANNEL));
+        assert!(lock(&typist.typed).is_empty());
+
+        lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        assert_eq!(lock(&typist.typed).len(), 1);
+        let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
+        assert_eq!(got.status, MessageStatus::Delivered);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn ay19_a_failed_terminal_write_leaves_the_message_pending() {
+        let (messages, _rail, typist, ctx) = idle_agy(Channel::Up).await;
+        typist.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        let sent = messages.send(&ctx, note("hello")).await.unwrap();
+        let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
+        assert_eq!(got.status, MessageStatus::Pending);
+        let shown = failure::with_waiting(&messages.inner, got);
+        assert!(
+            shown
+                .waiting
+                .as_deref()
+                .is_some_and(|cause| cause.contains("the Terminal refused the write")),
+            "{:?}",
+            shown.waiting
+        );
+
+        typist
+            .fail
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        assert_eq!(lock(&typist.typed).len(), 1);
+        let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
+        assert_eq!(got.status, MessageStatus::Delivered);
     }
 }

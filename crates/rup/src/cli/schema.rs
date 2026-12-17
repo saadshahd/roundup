@@ -24,6 +24,8 @@ pub(super) struct Field {
     /// A positional argument; any other field is `--<name>` in kebab-case.
     pub(super) positional: bool,
     pub(super) doc: String,
+    pub(super) sample: Option<String>,
+    pub(super) object: bool,
 }
 
 impl Field {
@@ -129,6 +131,91 @@ pub(super) fn kind_of(node: &Value, root: &Value) -> (Kind, bool) {
     (kind, nullable)
 }
 
+fn variants<'a>(node: &'a Value, root: &'a Value) -> Option<Vec<&'a Value>> {
+    let node = resolve(node, root);
+    ["anyOf", "oneOf"].iter().find_map(|key| {
+        let branches = node.get(key)?.as_array()?;
+        let rest: Vec<&Value> = branches
+            .iter()
+            .filter(|branch| branch.get("type").and_then(Value::as_str) != Some("null"))
+            .collect();
+        Some(rest)
+    })
+}
+
+fn is_object(node: &Value, root: &Value) -> bool {
+    match variants(node, root) {
+        Some(rest) => !rest.is_empty() && rest.iter().all(|branch| is_object(branch, root)),
+        None => resolve(node, root).get("properties").is_some(),
+    }
+}
+
+pub(super) fn sample_of(node: &Value, root: &Value, name: &str) -> Value {
+    let node = resolve(node, root);
+    if let Some(rest) = variants(node, root) {
+        let consts: Vec<&Value> = rest
+            .iter()
+            .filter_map(|branch| branch.get("const"))
+            .collect();
+        if consts.len() == rest.len()
+            && let Some(first) = consts.first()
+        {
+            return (*first).clone();
+        }
+        return rest
+            .first()
+            .map_or(Value::Null, |first| sample_of(first, root, name));
+    }
+    if let Some(value) = node.get("const") {
+        return value.clone();
+    }
+    if let Some(first) = node
+        .get("enum")
+        .and_then(Value::as_array)
+        .and_then(|e| e.first())
+    {
+        return first.clone();
+    }
+    if let Some(Value::Object(properties)) = node.get("properties") {
+        let required: Vec<&str> = node
+            .get("required")
+            .and_then(Value::as_array)
+            .map(|names| names.iter().filter_map(Value::as_str).collect())
+            .unwrap_or_default();
+        let mut picked: Vec<(&String, Value)> = properties
+            .iter()
+            .filter(|(key, _)| required.is_empty() || required.contains(&key.as_str()))
+            .map(|(key, child)| (key, sample_of(child, root, key)))
+            .collect();
+        picked.sort_by_key(|(_, value)| value.as_array().is_some_and(Vec::is_empty));
+        return Value::Object(
+            picked
+                .into_iter()
+                .map(|(key, value)| (key.clone(), value))
+                .collect(),
+        );
+    }
+    let types: Vec<&str> = match node.get("type") {
+        Some(Value::String(one)) => vec![one],
+        Some(Value::Array(many)) => many.iter().filter_map(Value::as_str).collect(),
+        _ => Vec::new(),
+    };
+    match types.iter().find(|t| **t != "null") {
+        Some(&"string") if name == "mcp" => Value::String("atlassian".into()),
+        Some(&"string") => Value::String("...".into()),
+        Some(&"integer" | &"number") => Value::from(1),
+        Some(&"boolean") => Value::Bool(true),
+        Some(&"array") => {
+            let item = node.get("items").map(|items| sample_of(items, root, name));
+            match item {
+                Some(item) if name == "mcp" => Value::Array(vec![item]),
+                _ => Value::Array(Vec::new()),
+            }
+        }
+        _ => Value::Object(Default::default()),
+    }
+}
+
 /// I1: a required string or integer is a positional argument in schema order; every other field is a flag.
 pub(super) fn fields_of(schema: &JsonObject) -> Vec<Field> {
     let root = Value::Object(schema.clone());
@@ -152,12 +239,21 @@ pub(super) fn fields_of(schema: &JsonObject) -> Vec<Field> {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_owned();
+            let (sample, object) = match kind {
+                Kind::Json => (
+                    Some(sample_of(node, &root, name).to_string()),
+                    is_object(node, &root),
+                ),
+                _ => (None, false),
+            };
             Field {
                 name: name.clone(),
                 kind,
                 required,
                 positional,
                 doc,
+                sample,
+                object,
             }
         })
         .collect();

@@ -2234,6 +2234,7 @@ dependencies = [
  "ghostty-vt",
  "gpu-renderer",
  "gpu-terminal-host",
+ "png 0.18.1",
  "serde",
  "thiserror 2.0.21",
 ]
@@ -4980,7 +4981,6 @@ dependencies = [
  "rupd",
  "rusqlite",
  "rusqlite_migration",
- "rustix",
  "schemars 1.2.2",
  "serde_json",
  "serde_norway",

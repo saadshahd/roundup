@@ -72,17 +72,14 @@ impl Daemon {
             .session_restart(&p.id, &key)?
             .ok_or_else(|| RpcError::conflict("restart not reserved"))?;
         if matches!(state, SessionRestart::Reserved) {
+            let bound = self.agents.mode_start_bound(&p.id, p.engine.as_deref());
             self.agents
                 .stop_before_restart(actor.clone(), &p.id)
                 .await?;
             messages.set_session_restart(&p.id, &key, SessionRestart::Starting)?;
             let fresh = match self
                 .agents
-                .restart_mode(
-                    &self.ctx(actor.clone()),
-                    &p,
-                    std::time::Duration::from_secs(15),
-                )
+                .restart_mode(&self.ctx(actor.clone()), &p, bound)
                 .await
             {
                 Ok(fresh) => fresh,

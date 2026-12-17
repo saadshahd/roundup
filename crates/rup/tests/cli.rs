@@ -977,24 +977,5 @@ async fn i13_agent_spawn_help_example_is_a_minimal_accepted_work_order() {
     assert_eq!(code(&output), 0, "{}", err(&output));
 }
 
-#[tokio::test]
-async fn i13_an_order_without_kind_names_the_kinds() {
-    let project = start_daemon().await;
-    let cwd = tempfile::tempdir().unwrap();
-    let output = on(&project.socket)
-        .rup(&[
-            "agent",
-            "spawn",
-            cwd.path().to_str().unwrap(),
-            "--order",
-            r#"{"ask":"x","limits":[]}"#,
-        ])
-        .await;
-    assert_eq!(code(&output), 1);
-    let text = err(&output);
-    let next = text.lines().nth(1).unwrap_or_default();
-    assert!(
-        next.contains("kind") && next.contains("work") && next.contains("clarification"),
-        "{text}"
-    );
-}
+#[path = "cli/json_flag_help.rs"]
+mod json_flag_help;

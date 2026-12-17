@@ -22,6 +22,59 @@ pub(crate) struct ContextWatch {
     handing: parking_lot::Mutex<HashSet<String>>,
 }
 
+impl ContextWatch {
+    pub(crate) fn try_hand(&self, id: &str) -> bool {
+        self.handing.lock().insert(id.to_owned())
+    }
+
+    pub(crate) fn release(&self, id: &str) {
+        self.handing.lock().remove(id);
+    }
+}
+
+#[derive(Clone)]
+struct Reports {
+    rail: Arc<dyn agents::RailRead>,
+    sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
+}
+
+impl Reports {
+    fn attempt(&self, id: &str) -> Option<String> {
+        self.rail
+            .tree()
+            .ok()
+            .and_then(|nodes| nodes.into_iter().find(|n| n.id == id))
+            .and_then(|n| n.attempt().map(|a| a.to_string()))
+    }
+
+    fn reported(&self, id: &str, attempt: Option<&str>) -> bool {
+        let (Some(attempt), Some(messages)) = (attempt, self.sender.get()) else {
+            return false;
+        };
+        messages
+            .result_reports(id)
+            .is_ok_and(|reports| reports.iter().any(|r| r.attempt == attempt))
+    }
+}
+
+pub(crate) fn reported(
+    rail: &Arc<dyn agents::RailRead>,
+    sender: Option<&Arc<messages::Messages>>,
+    id: &str,
+) -> bool {
+    let attempt = rail
+        .tree()
+        .ok()
+        .and_then(|nodes| nodes.into_iter().find(|n| n.id == id))
+        .and_then(|n| n.attempt().map(|a| a.to_string()));
+    let (Some(attempt), Some(messages)) = (attempt, sender) else {
+        return false;
+    };
+    messages
+        .result_reports(id)
+        .is_ok_and(|reports| reports.iter().any(|r| r.attempt == attempt))
+}
+
 enum Handed {
     Unchanged,
     Started,
@@ -78,6 +131,13 @@ impl Daemon {
         if !stop || !over || !self.agents.live_agent(id) {
             return;
         }
+        let reports = Reports {
+            rail: Arc::clone(&self.rail),
+            sender: Arc::clone(&self.sender),
+        };
+        if reports.reported(id, reports.attempt(id).as_deref()) {
+            return;
+        }
         if !self.context.handing.lock().insert(id.to_owned()) {
             return;
         }
@@ -87,7 +147,7 @@ impl Daemon {
         };
         let (id, watch) = (id.to_owned(), Arc::clone(&self.context));
         tokio::spawn(async move {
-            match day.hand_off(&id).await {
+            match day.hand_off(&id, &reports).await {
                 Handed::Started => {
                     watch.used.lock().remove(&id);
                     watch.handing.lock().remove(&id);
@@ -105,7 +165,7 @@ impl Day {
     /// Asks `id` for its note, and once it is written stops `id` and starts its replacement.
     /// `Unchanged` when no note came within `NOTE_WAIT_MS`; `Failed` when no start succeeded within
     /// `START_WINDOW_MS` of the stop.
-    async fn hand_off(mut self, id: &str) -> Handed {
+    async fn hand_off(mut self, id: &str, reports: &Reports) -> Handed {
         self.ask(id).await;
         let due = self.agents.now() + NOTE_WAIT_MS;
         let pad = format!("note-{id}");
@@ -124,12 +184,19 @@ impl Day {
                 return Handed::Unchanged;
             }
         }
+        let attempt = reports.attempt(id);
+        if reports.reported(id, attempt.as_deref()) {
+            return Handed::Unchanged;
+        }
         if self.call("agent.stop", json!({"id": id})).await.is_err() {
             return Handed::Unchanged;
         }
         let end = self.agents.now() + START_WINDOW_MS;
         loop {
-            let started = self.start_fresh(id, &pad).await;
+            if reports.reported(id, attempt.as_deref()) {
+                return Handed::Unchanged;
+            }
+            let started = self.start_fresh(id, &pad, reports.sender.get()).await;
             let err = match started {
                 Ok(()) => return Handed::Started,
                 Err(err) => err,
@@ -147,7 +214,12 @@ impl Day {
         Handed::Failed
     }
 
-    async fn start_fresh(&self, id: &str, pad: &str) -> Result<(), RpcError> {
+    async fn start_fresh(
+        &self,
+        id: &str,
+        pad: &str,
+        sender: Option<&Arc<messages::Messages>>,
+    ) -> Result<(), RpcError> {
         let note: contracts::pad::Pad = self
             .reader
             .call("pad", "pad.read", json!({"name": pad}), Actor::user())
@@ -158,7 +230,13 @@ impl Day {
             touches: self.touches(),
         };
         self.agents
-            .start_pickup(&ctx, id, pad, &note.text, false)
+            .start_pickup(
+                &ctx,
+                id,
+                pad,
+                &crate::handoff::with_unread(sender, id, note.text),
+                false,
+            )
             .await
             .map(drop)
     }

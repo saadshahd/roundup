@@ -1,10 +1,10 @@
 use ghostty_vt::{
-    CellRef, CursorStyle as VtCursorStyle, Dirty, PointCoord, PointTag, RenderState, Rgb,
-    StyleColor, Terminal, UnderlineStyle, Wide,
+    CellRef, CursorStyle as VtCursorStyle, Dirty, ImageFormat, ImagePlacement, PointCoord,
+    PointTag, RenderState, Rgb, StyleColor, Terminal, UnderlineStyle, Wide,
 };
 use gpu_renderer::{
-    CellFlags, CellText, CursorState, CursorStyle, FrameSnapshot, RenderCell, RenderRow, Rgba,
-    ThemePalette, TurnGutterMark,
+    CellFlags, CellText, CursorState, CursorStyle, FrameSnapshot, KittyImage, KittyPlacement,
+    RenderCell, RenderRow, Rgba, ThemePalette, TurnGutterMark,
 };
 
 use crate::EngineError;
@@ -120,6 +120,76 @@ fn fold_summary(row: &VisualRow) -> String {
     }
 }
 
+fn to_rgba(format: ImageFormat, pixels: &[u8]) -> Vec<u8> {
+    match format {
+        ImageFormat::Rgba => pixels.to_vec(),
+        ImageFormat::Rgb => pixels
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .flat_map(|&[r, g, b]| [r, g, b, 255])
+            .collect(),
+        ImageFormat::GrayAlpha => pixels
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .flat_map(|&[g, a]| [g, g, g, a])
+            .collect(),
+        ImageFormat::Gray => pixels.iter().flat_map(|&g| [g, g, g, 255]).collect(),
+    }
+}
+
+fn kitty_frame(
+    terminal: &mut Terminal,
+    placements: &[ImagePlacement],
+) -> (Vec<KittyImage>, Vec<KittyPlacement>) {
+    let mut images: Vec<KittyImage> = Vec::new();
+    let mut out = Vec::new();
+    let Ok(Some(graphics)) = terminal.kitty_graphics() else {
+        return (images, out);
+    };
+    for placement in placements {
+        let (Ok(col), Ok(row), Ok(cols), Ok(rows)) = (
+            u16::try_from(placement.viewport_col),
+            u16::try_from(placement.viewport_row),
+            u16::try_from(placement.grid_cols),
+            u16::try_from(placement.grid_rows),
+        ) else {
+            continue;
+        };
+        if !images.iter().any(|image| image.id == placement.image_id) {
+            let Some(image) = graphics.image(placement.image_id) else {
+                continue;
+            };
+            let Some(pixels) = image.pixels.as_deref() else {
+                continue;
+            };
+            images.push(KittyImage {
+                id: image.id,
+                width: image.width,
+                height: image.height,
+                rgba: to_rgba(image.format, pixels),
+            });
+        }
+        let has_source = placement.source_width > 0 && placement.source_height > 0;
+        out.push(KittyPlacement {
+            image_id: placement.image_id,
+            col,
+            row,
+            cols,
+            rows,
+            z_index: placement.z,
+            src_rect: has_source.then_some([
+                placement.source_x,
+                placement.source_y,
+                placement.source_width,
+                placement.source_height,
+            ]),
+        });
+    }
+    (images, out)
+}
+
 fn cursor_style(style: VtCursorStyle) -> CursorStyle {
     match style {
         VtCursorStyle::Bar => CursorStyle::Bar,
@@ -139,7 +209,7 @@ impl FrameBridge {
 
     pub fn snapshot(
         &mut self,
-        terminal: &Terminal,
+        terminal: &mut Terminal,
         theme: &ThemePalette,
         tracker: &SemanticTurnTracker,
     ) -> Result<FrameSnapshot, EngineError> {
@@ -179,8 +249,11 @@ impl FrameBridge {
                 });
             })?;
         }
+        let placements = self.state.images()?;
         self.state.clean()?;
         self.cache.clone_from(&fresh);
+        let (images, kitty_placements) = kitty_frame(terminal, &placements);
+        let terminal: &Terminal = terminal;
 
         let viewport_top = terminal
             .scrollbar()
@@ -275,12 +348,12 @@ impl FrameBridge {
         Ok(FrameSnapshot {
             cols,
             rows,
-            dirty: dirty_level != Dirty::False || folded,
+            dirty: dirty_level == Dirty::Full || folded,
             theme: theme.clone(),
             rows_data,
             cursor: cursor_state,
-            images: Vec::new(),
-            placements: Vec::new(),
+            images,
+            placements: kitty_placements,
             gutter_marks,
         })
     }

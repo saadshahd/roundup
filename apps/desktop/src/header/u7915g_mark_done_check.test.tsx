@@ -17,7 +17,7 @@ const row = (id: string): HTMLElement => {
 
 const turns = (app: { calls: { method: string }[] }) => app.calls.map(call => call.method).filter(method => /^(agent|terminal)\.(send|write|stop|restart)|^message\.(?!list$)/.test(method));
 
-it("u7915g_the_window_bar_check_marks_the_selected_needs_you_done", async () => {
+it("u7915g_the_centre_bar_check_marks_the_selected_needs_you_done", async () => {
   const { app } = await openTabs({ api: [agent("a", "needs-you", "stays your call")] });
 
   fireEvent.click(row("a"));
@@ -30,7 +30,7 @@ it("u7915g_the_window_bar_check_marks_the_selected_needs_you_done", async () => 
   expect(turns(app)).toEqual([]);
 });
 
-it("u7915g_the_window_bar_check_is_dim_and_inert_otherwise", async () => {
+it("u7915g_the_centre_bar_check_is_dim_and_inert_otherwise", async () => {
   await openTabs({ api: [agent("a", "needs-you", "x"), agent("b", "working", "x")] });
 
   fireEvent.click(row("b"));
@@ -38,4 +38,13 @@ it("u7915g_the_window_bar_check_is_dim_and_inert_otherwise", async () => {
   fireEvent.click(check());
 
   expect(row("a").getAttribute("data-kind")).toBe("needs-you");
+});
+
+it("u7915g_the_window_bar_holds_no_mark_done_control", async () => {
+  await openTabs({ api: [agent("a", "needs-you", "x")] });
+
+  fireEvent.click(row("a"));
+  await waitFor(() => expect(check().hasAttribute("data-lit")).toBe(true));
+
+  expect(document.querySelector(".window-bar")?.querySelector(".mark-done-slot")).toBeNull();
 });

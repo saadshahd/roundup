@@ -4,7 +4,7 @@
 //! Worktree's first keep, a push of its branch, an Agent's `gh` command, and while a check runs or
 //! auto-merge is armed.
 use super::*;
-use crate::file_stream::{self, Handle, Scope};
+use crate::file_stream::{self, Handle, Scope, Stream};
 use crate::pr_checks::Evidence;
 use crate::worktree::{Changes, Fold, WorktreeError};
 use contracts::agent::{WorktreeCi, WorktreeCiState, WorktreePr, WorktreeStateEvent};
@@ -323,10 +323,25 @@ impl Shared {
         state: WorktreeState,
         fold: Option<Arc<Mutex<Fold>>>,
     ) {
+        self.hold_worktree_on(None, id, record, state, fold);
+    }
+
+    pub(super) fn hold_worktree_on(
+        &self,
+        stream: Option<&Stream>,
+        id: &str,
+        record: contracts::agent::Worktree,
+        state: WorktreeState,
+        fold: Option<Arc<Mutex<Fold>>>,
+    ) {
         let Some(me) = self.me.upgrade() else {
             return;
         };
-        let watches = me.watch_worktree(id, &record);
+        let stream = match stream {
+            Some(stream) => stream,
+            None => file_stream::shared(),
+        };
+        let watches = me.watch_worktree(stream, id, &record);
         self.worktree_holds.refs.get_or_init(|| me.watch_refs());
         self.worktree_holds.keep(
             id,
@@ -341,11 +356,13 @@ impl Shared {
         holds.started.get_or_init(|| {
             tokio::spawn(worker(self.me.clone(), holds.wake.clone()));
         });
+        holds.mark(id, |changes| changes.rescan = true);
         holds.ask(id);
     }
 
     fn watch_worktree(
         self: &Arc<Self>,
+        stream: &Stream,
         id: &str,
         record: &contracts::agent::Worktree,
     ) -> Vec<Handle> {
@@ -357,7 +374,6 @@ impl Shared {
                 text.strip_prefix("gitdir:")
                     .map(|dir| PathBuf::from(dir.trim()))
             });
-        let stream = file_stream::shared();
         let (me, mark_id, files) = (Arc::downgrade(self), id.to_owned(), root.clone());
         let mut watches = vec![stream.register(&root, Scope::Tree, move |change| {
             if counts(&files, &change.path)

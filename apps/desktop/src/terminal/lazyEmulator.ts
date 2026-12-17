@@ -59,10 +59,12 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
       setSize: (next) => { size = next; run(emulator => emulator.setSize(next)); },
       setFontSize: (next) => run(emulator => emulator.setFontSize(next)),
       reset: () => run(emulator => emulator.reset()),
+      setPictures: (pictures) => run(emulator => emulator.setPictures?.(pictures)),
       onInput: (listener) => run(emulator => emulator.onInput(listener)),
       onLink: (listener) => run(emulator => emulator.onLink(listener)),
       serialize: () => real?.serialize?.() ?? { ...size, data: "" },
       selection: () => real?.selection() ?? "",
+      find: (query, backwards) => real?.find?.(query, backwards) ?? false,
       turns: () => real?.turns() ?? [],
       selectTurn: (index, extend) => run(emulator => emulator.selectTurn(index, extend)),
       playLines: printed => real?.playLines?.(printed) ?? [],
@@ -91,8 +93,12 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
           if (shownHost && (!showing || hosts.get(shownHost) === showing)) permission(() => emulator.focus());
         });
       },
+      park: () => run(emulator => emulator.park?.()),
       blur: () => run(emulator => emulator.blur?.()),
+      isFocused: () => real?.isFocused?.() ?? false,
+      onFocusChange: (listener) => run(emulator => emulator.onFocusChange?.(listener)),
       fit: () => real?.fit() ?? size,
+      redraw: () => run(emulator => emulator.redraw?.()),
       onResize: (listener) => run(emulator => emulator.onResize?.(listener)),
       isAtBottom: () => real?.isAtBottom() ?? true,
       scrollPlace: () => real?.scrollPlace?.() ?? null,
@@ -109,6 +115,26 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
   };
 };
 
-/** The App's Terminals: xterm and its addons load by native dynamic import on the first one. */
+declare global {
+  interface Window {
+    __ROUNDUP_GPU_TERMINAL__?: boolean;
+  }
+}
+
+export const isGpuTerminalEnabled = (): boolean => {
+  if (typeof window !== "undefined" && window.__ROUNDUP_GPU_TERMINAL__ === true) return true;
+
+  if (import.meta.env.VITE_ROUNDUP_GPU_TERMINAL === "1") return true;
+
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem("roundup.gpuTerminal") === "1";
+  } catch {
+    return false;
+  }
+};
+
+/** The App's Terminals: xterm (default) or the native GPU terminal when `roundup.gpuTerminal` is enabled, loaded by dynamic import on first mount. */
 export const lazyXtermEmulators = (): EmulatorFactory =>
-  lazyEmulators(() => import("./emulator").then(module => module.createXtermEmulators()));
+  lazyEmulators(() => isGpuTerminalEnabled()
+    ? import("./nativeEmulator").then(module => module.createNativeGpuEmulators())
+    : import("./emulator").then(module => module.createXtermEmulators()));
