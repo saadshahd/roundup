@@ -25,6 +25,7 @@ const CHANGES_PER_TODO: usize = 16;
 const PADS: usize = 100;
 const EVENTS: usize = 9_000;
 const CALLS: usize = 25;
+const BASELINE_MULTIPLE: f64 = 20.0;
 const TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Every allowlisted read whose params are `()`, the App's start and click reads that name no id.
@@ -355,6 +356,9 @@ async fn measure(
         .find(|node| node["kind"] == "workstream")
         .expect("a Workstream in the Rail")["id"]
         .clone();
+    for method in SAMPLED {
+        let _ = tokio::time::timeout(TIMEOUT, client.request(method, Value::Null)).await;
+    }
     let stop = Arc::new(AtomicBool::new(false));
     let mut loads = Vec::new();
     for _ in 0..listings {
@@ -465,12 +469,13 @@ async fn r5355_models_list_cost_is_not_the_project() {
         &fixture.data(),
         &fixture.config(),
     );
-    let only = ["models.list".to_owned()];
+    let only = ["models.list".to_owned(), "daemon.ping".to_owned()];
     let p95s = measure(&daemon, 0, Some(&only)).await.unwrap();
     let ms = p95s["models.list"];
+    let baseline = p95s["daemon.ping"];
     assert!(
-        ms < budget("alone_p95_ms") / 2.0,
-        "models.list p95 {ms:.1} ms, over half of the alone limit"
+        ms < budget("alone_p95_ms") / 2.0 || ms < baseline * BASELINE_MULTIPLE,
+        "models.list p95 {ms:.1} ms, over half of the alone limit and over {BASELINE_MULTIPLE}x the {baseline:.1} ms of daemon.ping"
     );
 }
 

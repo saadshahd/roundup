@@ -88,6 +88,22 @@ impl Run {
         panic!("{id} never went idle");
     }
 
+    async fn starting(&self, client: &Client, id: &str) {
+        let deadline = Instant::now() + BOUND;
+        while Instant::now() < deadline {
+            let node = rail_tree(client)
+                .await
+                .into_iter()
+                .find(|node| node.id == id)
+                .unwrap();
+            if node.status().is_some_and(|s| s.label == "starting") {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("{id} never showed its new Attempt starting");
+    }
+
     fn known_extras(&self) {
         let skill = self.root().join(".claude/skills/zzskill");
         std::fs::create_dir_all(&skill).unwrap();
@@ -526,6 +542,7 @@ async fn lc30_a_relaunched_child_answers_resume_and_prompt_from_its_new_attempt(
     let adding = job.add_extras();
     let meanwhile = async {
         job.run.launches_after(3).await;
+        job.run.starting(&job.user, &job.child.id).await;
         let resume = job
             .user
             .request("agent.resume", json!({"id": job.child.id}))
