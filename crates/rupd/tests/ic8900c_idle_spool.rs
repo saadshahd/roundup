@@ -65,6 +65,10 @@ async fn ic8900c_an_idle_spool_is_not_scanned() {
     let (root, socket) = paths(dir.path());
     tokio::spawn(rupd::drain::run(root, socket));
     settle().await;
+    for _ in 0..7 {
+        tokio::time::advance(Duration::from_secs(10)).await;
+        settle().await;
+    }
     let before = rupd::drain::scans();
     for _ in 0..6 {
         tokio::time::advance(Duration::from_secs(10)).await;

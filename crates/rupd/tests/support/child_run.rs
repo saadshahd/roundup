@@ -351,6 +351,11 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                         .map(|ms| ("ROUNDUP_FIRST_NOTE_GRACE_MS", ms)),
                 )
                 .envs(
+                    std::fs::read_to_string(project.join("channel-deadline-ms"))
+                        .ok()
+                        .map(|ms| ("ROUNDUP_CHANNEL_DEADLINE_MS", ms)),
+                )
+                .envs(
                     std::fs::read_to_string(project.join("first-prompt-bound-ms"))
                         .ok()
                         .map(|ms| ("ROUNDUP_FIRST_PROMPT_BOUND_MS", ms)),

@@ -35,6 +35,7 @@ fn repository(dir: &Path) {
         .status()
         .unwrap();
     assert!(bundled.success());
+    std::fs::write(dir.join("channel-deadline-ms"), "2000").unwrap();
     git(dir, &["init", "-q", "-b", "main"]);
     git(dir, &["add", "-A"]);
     git(dir, &["commit", "-q", "-m", "seed"]);
