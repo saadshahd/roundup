@@ -7,7 +7,7 @@
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -167,6 +167,7 @@ async fn serve_bridge(stream: UnixStream, root: PathBuf, link: Shared) {
                     if inflight.as_deref() == Some(id) {
                         inflight = None;
                         if remove(&root, id).is_err() { break }
+                        if send_next(&mut write, &root, &blocked, &mut inflight).await.is_err() { break }
                     }
                 } else if let Some(id) = frame.get("nack").and_then(Value::as_str) {
                     if inflight.as_deref() == Some(id) {
@@ -183,13 +184,7 @@ async fn serve_bridge(stream: UnixStream, root: PathBuf, link: Shared) {
                 if write.write_all(format!("{frame}\n").as_bytes()).await.is_err() { break }
             }
             _ = tick.tick(), if inflight.is_none() => {
-                // MC23: Spool order, and an unacked report holds back its Agent's later ones.
-                let next = pending(&root).ok().and_then(|all| all.into_iter().find(|e| !blocked.contains(e.agent())));
-                if let Some(entry) = next {
-                    let Ok(line) = entry.line() else { continue };
-                    if write.write_all(format!("{}\n", line.trim_end()).as_bytes()).await.is_err() { break }
-                    inflight = Some(entry.id);
-                }
+                if send_next(&mut write, &root, &blocked, &mut inflight).await.is_err() { break }
             }
         }
     }
@@ -198,6 +193,28 @@ async fn serve_bridge(stream: UnixStream, root: PathBuf, link: Shared) {
         state.bridge = None;
         state.live.clear();
     }
+}
+
+/// MC23: send the next report in Spool order; an unacked report holds back its Agent's later ones.
+/// An ack calls this at once, so a drain runs at the link's pace, not one report per tick.
+async fn send_next(
+    write: &mut tokio::net::unix::OwnedWriteHalf,
+    root: &Path,
+    blocked: &HashSet<String>,
+    inflight: &mut Option<String>,
+) -> io::Result<()> {
+    let next = pending(root)
+        .ok()
+        .and_then(|all| all.into_iter().find(|e| !blocked.contains(e.agent())));
+    if let Some(entry) = next
+        && let Ok(line) = entry.line()
+    {
+        write
+            .write_all(format!("{}\n", line.trim_end()).as_bytes())
+            .await?;
+        *inflight = Some(entry.id);
+    }
+    Ok(())
 }
 
 async fn accept_live(listener: UnixListener, link: Shared) {
