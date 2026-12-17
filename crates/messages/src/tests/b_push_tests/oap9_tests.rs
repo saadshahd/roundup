@@ -112,3 +112,20 @@ async fn oap9_one_kind_change_after_a_question_is_one_note() {
     let own = all.iter().find(|m| m.id == ask.id).unwrap();
     assert_eq!(own.status, MessageStatus::Pending);
 }
+
+#[tokio::test]
+async fn oap11_the_roll_up_merges_no_message_and_moves_no_holder() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Pushes::new(dir.path());
+    let first = h.ask("d", "question").await;
+    let second = h.ask("e", "question").await;
+    let all = h.all().await;
+    for (sent, holder) in [(&first, "d"), (&second, "e")] {
+        let own = all.iter().find(|m| m.id == sent.id).unwrap();
+        assert_eq!(own.from, agent(holder));
+        assert_eq!(own.kind, sent.kind);
+        assert_eq!(own.body, sent.body);
+        assert_eq!(own.status, MessageStatus::Pending);
+    }
+    assert_ne!(first.id, second.id);
+}
