@@ -1,5 +1,5 @@
 use ghostty_vt::{Key, KeyAction, Mods, MouseAction, MouseButton};
-use gpu_renderer::{CellMetrics, FontConfig, FrameStats, GpuTerminalRenderer};
+use gpu_renderer::{CellMetrics, FontConfig, FrameSnapshot, FrameStats, GpuTerminalRenderer};
 use gpu_terminal_host::contract::{
     PlayLineMatch, SerializedScreen, Size, TerminalBackend, ThemePalette,
 };
@@ -99,8 +99,12 @@ impl GpuTerminalSession {
         play_lines::play_lines(self.backend.screen(), &self.printed)
     }
 
+    pub fn frame(&mut self) -> Result<FrameSnapshot, EngineError> {
+        self.backend.frame()
+    }
+
     pub fn render_rgba(&mut self) -> Result<Vec<u8>, EngineError> {
-        let snapshot = self.backend.frame()?;
+        let snapshot = self.frame()?;
         Ok(self.renderer.render_to_rgba(&snapshot)?)
     }
 

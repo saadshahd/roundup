@@ -179,6 +179,57 @@ fn e2e_gt13_kitty_image_placement_renders() -> Result<(), Box<dyn std::error::Er
 }
 
 #[test]
+fn e2e_gt17_session_placement_matches_backend() -> Result<(), Box<dyn std::error::Error>> {
+    let bytes = fixture("osc_protocol")?;
+    let mut backend = GhosttyBackend::new(Size { cols: 80, rows: 24 }, dark_theme())?;
+    backend.write(&bytes);
+    let expected = backend.frame()?.placements;
+    assert_eq!(expected.len(), 1, "{expected:?}");
+
+    let Some(mut session) = session(80, 24)? else {
+        return Ok(());
+    };
+    session.write(&bytes);
+    let placements = session.frame()?.placements;
+    assert_eq!(placements, expected, "session placement equals backend's");
+    let placement = &placements[0];
+    assert_eq!(placement.image_id, 7);
+    let (col, row) = (usize::from(placement.col), usize::from(placement.row));
+    let (cols, rows) = (usize::from(placement.cols), usize::from(placement.rows));
+
+    let (pixels, width, height, _) = render_png(&mut session)?;
+    let cell_w = width as usize / 80;
+    let cell_h = height as usize / 24;
+    let sample = |c: usize, r: usize| {
+        let i = ((r * cell_h + cell_h / 2) * width as usize + c * cell_w + cell_w / 2) * 4;
+        [pixels[i], pixels[i + 1], pixels[i + 2]]
+    };
+    let near = |got: [u8; 3], want: [u8; 3]| got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 8);
+    let quadrants = [
+        (sample(col, row), [255, 0, 0]),
+        (sample(col + cols - 1, row), [0, 255, 0]),
+        (sample(col, row + rows - 1), [0, 0, 255]),
+        (sample(col + cols - 1, row + rows - 1), [255, 255, 255]),
+    ];
+    for (got, want) in quadrants {
+        assert!(near(got, want), "want {want:?}, got {got:?}");
+    }
+    let colors = [[255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 255]];
+    for (c, r) in [
+        (col + cols, row),
+        (col, row + rows),
+        (col + cols, row + rows),
+    ] {
+        let got = sample(c, r);
+        assert!(
+            colors.iter().all(|w| !near(got, *w)),
+            "cell ({c},{r}) outside span holds image pixel {got:?}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn e2e_gt14_flood_and_tui_fixture_renders() -> Result<(), Box<dyn std::error::Error>> {
     let mut backend = GhosttyBackend::new(
         Size {
