@@ -168,9 +168,9 @@ fn e2e_gt13_kitty_image_placement_renders() -> Result<(), Box<dyn std::error::Er
         |got: Vec<u8>, want: [u8; 3]| got[..3].iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 8);
     let quadrants = [
         (sample(0, 0), [255, 0, 0]),
-        (sample(2, 0), [0, 255, 0]),
+        (sample(3, 0), [0, 255, 0]),
         (sample(0, 1), [0, 0, 255]),
-        (sample(2, 1), [255, 255, 255]),
+        (sample(3, 1), [255, 255, 255]),
     ];
     for (got, want) in quadrants {
         assert!(near(got.clone(), want), "want {want:?}, got {got:?}");
