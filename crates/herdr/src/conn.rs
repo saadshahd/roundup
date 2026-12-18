@@ -370,7 +370,6 @@ impl Conn {
         self.call_claiming(method, params, None).await
     }
 
-    /// Call `method` once the core's `hello` has listed it; a core that lists none is `NoMethod`.
     pub(crate) async fn listed_call(&self, method: &str, params: Value) -> Result<Value> {
         if !self
             .hello
