@@ -317,7 +317,10 @@ impl Daemon {
                 conn.actor.clone(),
             )
             .await?;
-        rpc::reply(&serde_json::json!({"waiting": true, "message": queued.id}))
+        rpc::reply(&contracts::agent::PromptReply {
+            waiting: Some(true),
+            message: Some(queued.id),
+        })
     }
 
     pub(crate) async fn route_inner(
