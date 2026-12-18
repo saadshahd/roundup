@@ -250,7 +250,7 @@
   font-size: var(--text-small);
 }
 
-.note-batch {
+.board-notes {
   position: absolute;
   right: var(--space-4);
   bottom: var(--space-4);
@@ -268,7 +268,7 @@
   font-size: var(--text-small);
 }
 
-.note-batch [data-board-status] {
+.board-notes [data-board-status] {
   color: var(--grey);
 }
 
@@ -285,7 +285,7 @@
   gap: var(--space-2);
 }
 
-.note-batch pre {
+.board-notes pre {
   margin: 0;
   white-space: pre-wrap;
   color: var(--grey);

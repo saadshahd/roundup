@@ -155,7 +155,7 @@ export const NotePill = (props: {
 
   return (
     <Show when={props.store.shown().length > 0 || status() !== "" || props.polished}>
-      <section class="note-batch" aria-label={copy.notesLabel}>
+      <section class="board-notes" aria-label={copy.notesLabel}>
         <span role="status" data-board-status>
           {status()}
         </span>
