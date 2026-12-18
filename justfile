@@ -290,7 +290,8 @@ app-bundle-web:
     pnpm -r --if-present build
 
 # CI: the one cargo build of everything the App bundle compiles, run by C9b, `app-bundle` and tauri's runner: a different `-p` list changes cargo feature unification, so every dependency rebuilds.
-app-bundle-cargo:
+# `targets` picks which binaries link; the `-p` list stays whole, so the dependencies stay shared.
+app-bundle-cargo targets="--bins":
     #!/usr/bin/env bash
     set -euo pipefail
     triple=$(rustc -vV | sed -n 's/^host: //p')
@@ -303,10 +304,12 @@ app-bundle-cargo:
             esac
         done < <(tools/ghostty-vt/ci-stage.sh)
     fi
-    cargo build --locked --release --target "$triple" -p rupd -p rup -p terminal -p desktop --bins --features desktop/custom-protocol,tauri/custom-protocol,desktop/gpu-terminal
+    cargo build --locked --release --target "$triple" -p rupd -p rup -p terminal -p desktop {{targets}} --features desktop/custom-protocol,tauri/custom-protocol,desktop/gpu-terminal
 
-# CI: the web dist, then the App's cargo build; C9b runs this and `app-bundle` reuses it.
-app-bundle-binaries: app-bundle-web app-bundle-cargo
+# CI: the web dist, then the sidecars `app-bundle` copies in; C9b runs this and `app-bundle` reuses it. tauri's runner links the App
+# itself with each channel's config, so a fat-LTO link of it here is thrown away and shares the 3-core runner with rupd's
+# (run 50366872110: this build 31 min, the App's link alone 7).
+app-bundle-binaries: app-bundle-web (app-bundle-cargo "--bin rupd --bin rup")
 
 # S1/A12a: assemble a host-architecture macOS App with Tauri. Ordinary Cargo builds use no bundle inputs.
 # CH7077f: `just app-bundle stable <n>` builds Stable 0.1.0-alpha.<n>, `just app-bundle dev <n>` Dev 0.1.0-dev.<n>; with TAURI_SIGNING_PRIVATE_KEY set it also signs the update archive, and APP_BUNDLE_UPDATER=1 writes an unsigned update archive.
