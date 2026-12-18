@@ -491,7 +491,7 @@ export const App = (props: {
             project={renamingProjects().get(projects.active() ?? "")?.name ?? activeTab()?.project.name}
             rail={railOf(projects.active() ?? "")}
             notice={<Toasts queue={toasts} />}
-            next={<NextSlot queue={next.queue()} entries={next.entries()} current={next.current()} now={Date.now} onPick={next.pick} onTerminal={next.openTerminal} onDismiss={next.dismiss} done={next.done} onSnooze={next.snooze} />}
+            next={<NextSlot queue={next.queue()} entries={next.entries()} current={next.current()} now={Date.now} onPick={next.pick} onTerminal={next.openTerminal} done={next.done} onLater={next.later} />}
           >
             <Show when={projects.tabs().length > 0}><Strip
               tabs={stripTabs()}

@@ -252,7 +252,7 @@ export const copy = {
   removeSelectionQuestion: "Remove selected rows?",
   moveTo: sharedCopy.moveTo,
   laterHead: "LATER",
-  moveToLater: "Move to Later",
+  moveToLater: sharedCopy.moveToLater,
   moveBackFromLater: "Move back from Later",
   moveToProject: "Move to Project",
   moveFailed: (name: string) => `Not moved: ${name}`,
