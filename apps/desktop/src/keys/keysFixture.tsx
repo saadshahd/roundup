@@ -40,6 +40,8 @@ export const mountKeys = async (tree: RailNode[], neighbors: KeysNeighbors = {})
 
   await connected.rail.settled();
 
+  for (const id of connected.rail.collapsed()) connected.rail.toggleCollapsed(id);
+
   return { app, rail: connected.rail, connected };
 };
 

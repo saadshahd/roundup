@@ -81,6 +81,7 @@ LC19–LC23, the `Write`|`Edit` memory guard of Doors and scouts and its failure
 
 **LC24 a program an Agent's Claude Code starts sees no Agent-only launch choice.** Given an Agent of any Role, lean or not, with and without a pinned Model and Effort (A36), then the keys roundup puts in the Agent's process environment and in its settings `env` are exactly these, and a key outside the list fails:
 - `ROUNDUP_AGENT`, `ROUNDUP_AGENT_ID` and `ROUNDUP_TERMINAL`: who the Agent is, for `rup` (A43) and the hooks.
+- `RUPD_SOCKET` and `ROUNDUP_PROJECT_DATA`: the Daemon and Project the Agent belongs to, for the memory guard (AMG7, AMG12).
 - `PATH`, with the `rup` folder first (A43), and no shim folder (F4 is retired).
 - `CLAUDE_CODE_FORCE_SYNC_OUTPUT` (U6418a).
 - `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS`, `CLAUDE_CODE_PLUGIN_DIR_WATCH` and `ENABLE_TOOL_SEARCH`, each only when no user source and no shell sets it (A3507b).

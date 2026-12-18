@@ -106,12 +106,6 @@ impl Agents {
         }
         if let Some(machine) = &named {
             self.shared.terminals.require_reachable(machine).await?;
-        } else if request.machine.is_none() {
-            // MC33: a folder on no Machine yet starts where the most capacity is free; this Mac
-            // when herdr-core cannot be read.
-            if let Ok(load) = self.shared.terminals.machine_load().await {
-                request.machine = crate::pick::pick(&load);
-            }
         }
         if request.role == Some(contracts::agent::SpawnRole::Mode) {
             return self.insert_nested_mode(ctx, &request);

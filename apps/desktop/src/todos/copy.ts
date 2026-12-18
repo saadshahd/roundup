@@ -117,7 +117,7 @@ export const copy = {
   commentField: "Write a comment",
   commentPlaceholder: "Add a comment",
   answerPlaceholder: (asker: string) => `Answer ${asker}`,
-  askerPlace: { mac: "This Mac", ci: sharedCopy.githubCi } as const,
+  askerPlace: { mac: sharedCopy.thisMac, ci: sharedCopy.githubCi } as const,
   questionChoices: "Choices",
   askerPlaceLabel: "Where it runs",
   answeredWith: (choice: string) => `You answered ${choice}`,

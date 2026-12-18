@@ -9,7 +9,7 @@ const running = "Running";
 
 const failed = "Failed";
 
-const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", projectRoot: "Project root", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI" } as const;
+const word = { name: "Name", ask: "Ask", terminal: "Terminal", done: "Done", text: "Text", pad: "Pad", todo: "Todo", agent: "Agent", title: "Title", start: "Start", retry: "Retry", copied: "Copied", assign: "Assign", stop: "Stop", error: "Error", bench: "Bench", firstPrompt: "First prompt", projectRoot: "Project root", newMode: "New Mode", todos: "Todos", pads: "Pads", workstream: "Workstream", githubCi: "GitHub CI", thisMac: "This Mac" } as const;
 
 
 /** The time of day a line names, as 24-hour hours and minutes whatever the locale. */
@@ -47,6 +47,7 @@ export const copy = {
   surfaceLoadFailed: (label: string) => `${label} could not load; retry.`,
   workstream: word.workstream,
   githubCi: word.githubCi,
+  thisMac: word.thisMac,
   you: "You",
   agents: `${word.agent}s`,
   defaultChoice: "Default",
@@ -92,6 +93,7 @@ export const copy = {
     "materialization-failed": "Unavailable: the saved version could not be opened.",
   },
   dismissFailure: dismiss,
+  moveToLater: "Move to Later",
   /** AF5: opens Send feedback with the error text. */
   report: "Report…",
   dismissedFailure: (label: string) => `Dismissed: ${label}`,
@@ -272,8 +274,6 @@ export const copy = {
   comma: ", ",
   unreadResult: "Unread result",
   moveTo: "Move to…",
-  snooze: "Snooze",
-  unsnooze: "Unsnooze",
   inlineCodeAction: "Inline code",
   rpcFailure: (code: number): string => new Map<number, string>([
   [-32700, "The request could not be read. Try again."], [-32601, "This action is unavailable. Check for an update."],

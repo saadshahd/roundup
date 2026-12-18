@@ -474,3 +474,35 @@ it("sb13_typed_text_stays_in_the_field_when_the_rail_refreshes", async () => {
   await waitFor(() => expect(fixture.board.reads).toBeGreaterThan(1));
   expect(field()?.value).toBe("draw");
 });
+
+it("sb13_typing_never_makes_the_app_rewrite_the_field_behind_the_typed_text", async () => {
+  await openWith([item("a", 0)]);
+
+  const field = document.querySelector<HTMLInputElement>(`input[aria-label="${copy.composerLabel}"]`);
+
+  if (!field) throw new Error("no field");
+
+  const native = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+
+  if (!native?.get || !native.set) throw new Error("no native value");
+
+  const rewrites: string[] = [];
+
+  Object.defineProperty(field, "value", {
+    configurable: true,
+    get: () => native.get?.call(field),
+    set: (next: string) => {
+      rewrites.push(next);
+      native.set?.call(field, next);
+    },
+  });
+
+  for (const text of ["d", "dr", "dra"]) {
+    native.set.call(field, text);
+    field.dispatchEvent(new InputEvent("input", { bubbles: true, data: text.slice(-1), inputType: "insertText" }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  expect(field.value).toBe("dra");
+  expect(rewrites).toEqual([]);
+});

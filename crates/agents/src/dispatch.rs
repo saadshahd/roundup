@@ -11,7 +11,6 @@ impl Module for Agents {
     }
 
     async fn call_reply(&self, ctx: &Ctx, method: &str, value: Value) -> Result<Reply, RpcError> {
-        self.shared.resume_snoozing();
         if self.misconfigured {
             return Err(RpcError::internal(
                 "the Agents were configured after sharing",
@@ -25,7 +24,6 @@ impl Module for Agents {
     }
 
     async fn call(&self, ctx: &Ctx, method: &str, value: Value) -> Result<Value, RpcError> {
-        self.shared.resume_snoozing();
         if self.misconfigured {
             return Err(RpcError::internal(
                 "the Agents were configured after sharing",
@@ -468,70 +466,6 @@ impl Agents {
         }
         let changed = rail.set_visibility(crate::rail::agent_id(&p.id)?, p.visibility)?;
         drop(rail);
-        if changed {
-            ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
-            ctx.emit(EventData::RailChanged);
-        }
-        self.shared.node(&p.id)
-    }
-
-    async fn agent_snooze(
-        &self,
-        ctx: &Ctx,
-        p: contracts::agent::SnoozeParams,
-    ) -> Result<contracts::agent::RailNode, RpcError> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user snoozes an ask"));
-        }
-        if p.until <= (self.shared.clock)() {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                "the snooze time is in the past",
-            ));
-        }
-        let node = self.shared.node(&p.id)?;
-        let kind = node
-            .role
-            .door()
-            .and_then(|door| door.status.as_ref())
-            .map(|s| s.kind);
-        match kind {
-            _ if node.kind() != NodeKind::Agent => Err("it is not an Agent"),
-            Some(contracts::Kind::NeedsYou) => Ok(()),
-            Some(contracts::Kind::Blocked) => Err("it waits on another Agent"),
-            Some(contracts::Kind::Error) => Err("an error is not an ask"),
-            _ => Err("it holds no needs-you ask"),
-        }
-        .map_err(|why| {
-            RpcError::new(
-                code::INVALID_PARAMS,
-                format!("cannot snooze {}: {why}", p.id),
-            )
-        })?;
-        let changed = self
-            .shared
-            .rail()
-            .set_snoozed_until(crate::rail::agent_id(&p.id)?, Some(p.until))?;
-        if changed {
-            self.shared.start_snoozing();
-            ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
-            ctx.emit(EventData::RailChanged);
-        }
-        self.shared.node(&p.id)
-    }
-
-    async fn agent_unsnooze(
-        &self,
-        ctx: &Ctx,
-        p: contracts::agent::NodeId,
-    ) -> Result<contracts::agent::RailNode, RpcError> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user returns a snoozed ask"));
-        }
-        let changed = self
-            .shared
-            .rail()
-            .set_snoozed_until(crate::rail::agent_id(&p.id)?, None)?;
         if changed {
             ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
             ctx.emit(EventData::RailChanged);

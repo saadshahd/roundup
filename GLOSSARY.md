@@ -183,7 +183,6 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Scrim | same | — |
 | Resize edge | same | — |
 | Inbox | same | — |
-| Snooze (`agent.snooze`, `agent.unsnooze`, `Agent.snoozed_until`: the time until which a `needs-you` ask is left out of the counts) | Snooze | — |
 | Drawer | same | — |
 | Switcher | same | — |
 | Search (`search.find`, `FindParams`, `Found`, `SearchHit`, `SearchKind`, `opens`) | Text matches | — |
@@ -282,7 +281,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Held alert (`createHeld`, `ConnectedProject.held`) | held | — |
 | Waiting Message (`Message.waiting`, `failure::waiting_reason`) | same | — |
 | Alert level (`alertLevel`, `AlertLevel`, `RailNode.alert_level`, `SetAlertLevelParams`, `rail.setAlertLevel`, `Rail::set_alert_level`) | Alerts: Default, All, Quiet | — |
-| Later (`later`, `NodeBase.later`, `SetLaterParams`, `rail.setLater`: the mark on a root node that sets it aside in the rail) | Later | — |
+| Later (`later`, `NodeBase.later`, `SetLaterParams`, `rail.setLater`: the mark on a root node or an Agent that sets it aside in the Rail) | Later | — |
 | Project alert level (`ProjectAlerts`, `projectAlerts`, `mayRaise`) | Alerts: All, Needs you only, Off | — |
 | State alert (`StateAlert`, `stateAlert`, `state_alert`, `state-alert-clicked`) | same | notification |
 | Work order | same | — |
@@ -531,6 +530,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Continuation (`ContinuationAction`, `ContinuationChoice`, `Reconciliation`, `ResumeWorkParams`, `message.reconcileWork`, `message.resumeWork`) | same | — |
 | Session command (`SessionCommand`, `SessionCommands`, `agent.commands`, `Observation::Commands`) | same | — |
 | Delivery retry (`message.retryDelivery`) | Retry | — |
+| Unsent Messages (`message.dropUnsent`, `UnsentNotes`) | unsent, Mark done | — |
 | Result resolution (`ResultResolution`, `ResultOutcome`, `ResolveResultParams`, `message.resolveResult`) | same | — |
 | Progress (`Progress`, `ProgressParams`, `ResultProgress`, `message.progress`) | same | — |
 | Collapsible | same | — |

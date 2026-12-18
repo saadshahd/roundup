@@ -13,7 +13,6 @@ export type AgentNode = {
 	can_save_as_mode: boolean,
 	can_continue_here: boolean,
 	card_asks?: agent$CardAsk.CardAsk[],
-	snoozed_until?: number,
 	pr_need?: agent$PrNeed.PrNeed,
 	pr_number?: number,
 } & agent$DoorFacts.DoorFacts;

@@ -43,10 +43,11 @@ fn lc26_the_users_hooks_and_permissions_pass_through() {
 
 #[test]
 fn lc24_the_launch_adds_only_its_listed_keys() {
-    const LISTED: [&str; 14] = [
+    const LISTED: [&str; 15] = [
         "ROUNDUP_AGENT",
         "ROUNDUP_AGENT_ID",
         "RUPD_SOCKET",
+        "ROUNDUP_PROJECT_DATA",
         "ROUNDUP_TERMINAL",
         "PATH",
         "CLAUDE_CODE_FORCE_SYNC_OUTPUT",

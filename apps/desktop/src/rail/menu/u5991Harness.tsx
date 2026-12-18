@@ -137,6 +137,8 @@ export const actions: Action[] = [
 
       fireEvent.contextMenu(rowOf("a"));
       await app.pickMenu("Group");
+      fireEvent.click(within(rowOf(windowCopy.newWorkstreamTitle)).getByRole("button", { name: copy.expand }));
+      await nextFrame();
     },
     // Both Agents sit one level under a new Workstream row.
     shown: () => { expect(rowNames()).toContain(windowCopy.newWorkstreamTitle); expect(Number(itemOf("a").getAttribute("aria-level"))).toBe(Number(itemOf(windowCopy.newWorkstreamTitle).getAttribute("aria-level")) + 1); },

@@ -15,20 +15,17 @@ pub struct WorktreeLocation {
 }
 
 impl Git {
-    pub(crate) fn at(
-        &self,
-        location: Option<&WorktreeLocation>,
-        project: &Path,
-    ) -> (Self, PathBuf) {
+    pub fn at(&self, location: Option<&WorktreeLocation>, project: &Path) -> (Self, PathBuf) {
         match location {
             None => (self.clone(), project.to_owned()),
-            Some(at) => (
-                Self {
-                    machine: Arc::new(RwLock::new(at.machine.clone())),
-                    ..self.clone()
-                },
-                PathBuf::from(&at.repo),
-            ),
+            Some(at) => (self.on(at.machine.clone()), PathBuf::from(&at.repo)),
+        }
+    }
+
+    pub(super) fn on(&self, machine: Option<String>) -> Self {
+        Self {
+            machine: Arc::new(RwLock::new(machine)),
+            ..self.clone()
         }
     }
 
@@ -41,13 +38,7 @@ impl Git {
             .unwrap_or_else(|e| e.into_inner())
             .is_none();
         let root = self.worktree_root.as_ref().filter(|_| local)?;
-        let canonical = canonical_path(project);
-        let digest = sha2::Sha256::digest(canonical.as_os_str().as_encoded_bytes());
-        let hash: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
-        let name = canonical
-            .file_name()
-            .map_or_else(|| "root".into(), |name| name.to_string_lossy());
-        Some(root.join(format!("{name}-{hash}")))
+        Some(root.join(path_key(&canonical_path(project))))
     }
 
     pub(super) fn worktree_path(&self, project: &Path, id: &str) -> PathBuf {
@@ -59,6 +50,15 @@ impl Git {
                 .join(format!("agent-{id}")),
         }
     }
+}
+
+pub(super) fn path_key(path: &Path) -> String {
+    let digest = sha2::Sha256::digest(path.as_os_str().as_encoded_bytes());
+    let hash: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
+    let name = path
+        .file_name()
+        .map_or_else(|| "root".into(), |name| name.to_string_lossy());
+    format!("{name}-{hash}")
 }
 
 #[cfg(test)]

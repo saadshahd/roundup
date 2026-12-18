@@ -88,7 +88,7 @@ it("u4547a_section_state_survives_reopen_for_every_project", async () => {
   };
 
   await reopen("/p");
-  fireEvent.click(rowOf("plain").querySelector('button[aria-label="Collapse"]')!);
+  fireEvent.click(rowOf("plain").querySelector('button[aria-label="Expand"]')!);
   await settled();
   fireEvent.click(heading(0));
   fireEvent.click(heading(2));
@@ -103,8 +103,8 @@ it("u4547a_section_state_survives_reopen_for_every_project", async () => {
   await waitFor(() => expect(heads().map(head => head.getAttribute("aria-expanded"))).toEqual(["false", "false", "false"]));
   fireEvent.click(heading(0));
   await settled();
-  expect(rowOf("plain").closest('[role=treeitem]')?.getAttribute("aria-expanded")).toBe("false");
-  expect(document.querySelector('[data-id="plain-child"]')).toBeNull();
+  expect(rowOf("plain").closest('[role=treeitem]')?.getAttribute("aria-expanded")).toBe("true");
+  expect(document.querySelector('[data-id="plain-child"]')).not.toBeNull();
   cleanup();
   await reopen("/other");
   expect(heads().map(head => head.getAttribute("aria-expanded"))).toEqual(["true", "false", "false"]);

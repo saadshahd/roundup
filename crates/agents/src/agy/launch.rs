@@ -7,6 +7,7 @@
 use crate::Role;
 use crate::brief;
 use crate::claude_code::Permission;
+use crate::guard::marks::PROJECT_DATA;
 use crate::id::{AgentId, is_uuid};
 use crate::launch_files::{
     discard_dir, is_symlink, path_with, replace_file, replace_text, resolve,
@@ -195,6 +196,10 @@ pub(super) fn launch_with(
     let mut env = BTreeMap::from([
         ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
         ("ROUNDUP_AGENT".to_owned(), id.to_string()),
+        (
+            PROJECT_DATA.to_owned(),
+            request.data.to_string_lossy().into_owned(),
+        ),
         ("PATH".to_owned(), path_with(rup_dir, var("PATH"))),
     ]);
     if var(OSC7501_VARIABLE).is_none_or(|value| value.is_empty()) {
