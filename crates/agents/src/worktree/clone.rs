@@ -71,11 +71,16 @@ impl Git {
             .is_empty()
         {
             self.run(path, &["add", "-A"]).map_err(failed)?;
-            self.run(path, &["commit", "-q", "--no-verify", "-m", title])
-                .map_err(failed)?;
+            if let Err(err) = self.run(path, &["commit", "-q", "-m", title]) {
+                let unstaged = self.run(path, &["reset", "-q"]).err();
+                return Err(invalid(
+                    "commit_failed",
+                    unstaged.map_or(err.clone(), |left| format!("{err}; {left}")),
+                ));
+            }
         }
         let to = format!("HEAD:refs/heads/{}", worktree.branch);
-        self.run(path, &["push", "-q", "--no-verify", "origin", &to])
+        self.run(path, &["push", "-q", "origin", &to])
             .map(drop)
             .map_err(|err| invalid("push_failed", err))
     }
