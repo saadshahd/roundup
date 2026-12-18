@@ -519,6 +519,28 @@ mod tests {
 
     #[cfg(not(feature = "ghostty-vt"))]
     #[test]
+    fn x9270c_snapshot_keeps_repeated_box_lines() {
+        let (rows, cols) = (5, 40);
+        let stream = "\x1b[?1049h\x1b[1H  \u{250c}\u{2500}\x1b[8b\u{252c}\u{2500}\x1b[10b\u{2510}\x1b[2H  \u{2502}\x1b[6GFile\x1b[13G\u{2502}\x1b[18GFix\x1b[26G\u{2502}\x1b[3H  \u{251c}\u{2500}\x1b[8b\u{253c}\u{2500}\x1b[10b\u{2524}\x1b[4H  \u{2514}\u{2500}\x1b[8b\u{2534}\u{2500}\x1b[10b\u{2518}\x1b[5H\x1b[3`x";
+        let mut live = vt100::Parser::new(rows, cols, SNAPSHOT_SCROLLBACK);
+        live.process(stream.as_bytes());
+        let mut restored = vt100::Parser::new(rows, cols, SNAPSHOT_SCROLLBACK);
+        restored.process(&formatted_snapshot(&live).unwrap());
+        let line = |l: char, m: char, r: char| format!("  {l}{}{m}{}{r}", "\u{2500}".repeat(9), "\u{2500}".repeat(11));
+        assert_eq!(
+            restored.screen().rows(0, cols).collect::<Vec<_>>(),
+            [
+                line('\u{250c}', '\u{252c}', '\u{2510}'),
+                "  \u{2502}  File   \u{2502}    Fix     \u{2502}".to_owned(),
+                line('\u{251c}', '\u{253c}', '\u{2524}'),
+                line('\u{2514}', '\u{2534}', '\u{2518}'),
+                "  x".to_owned(),
+            ]
+        );
+    }
+
+    #[cfg(not(feature = "ghostty-vt"))]
+    #[test]
     fn x9270_formatted_snapshot_matches_live_stream_at_every_chunk_boundary() {
         let (rows, cols) = (8, 48);
         for seed in [0x9270_u32, 0x51a7_u32] {
