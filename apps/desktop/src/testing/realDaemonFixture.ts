@@ -221,7 +221,7 @@ export const startWorktreeProject = async (files: Record<string, string>, env: R
     for (const [name, text] of Object.entries(files)) await writeFile(join(real.dir, name), text);
     await git("add", "--", ...Object.keys(files));
     await git("commit", "-m", "base");
-    await createServedApp(real.base).rpc("project.setWorktrees", { on: true, check: "true" });
+    await createServedApp(real.base).rpc("project.setWorktrees", { on: true, check: "true", project: null });
 
     return real;
   } catch (error) {

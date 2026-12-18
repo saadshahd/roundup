@@ -22,6 +22,11 @@ pub struct SetWorktrees {
         description = "The command Landing runs in a Worktree before it fast-forwards the Base."
     )]
     pub check: Option<String>,
+    #[serde(default)]
+    #[schemars(
+        description = "WL10755f: the key of the Project to change, the name of its data folder; omitted, the caller's own Project."
+    )]
+    pub project: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
