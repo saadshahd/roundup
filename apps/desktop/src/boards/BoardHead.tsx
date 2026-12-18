@@ -54,16 +54,7 @@ export const BoardHead = (props: {
       </For>
       <Show when={props.away.length > 0}>
         <li class="board-actor" data-board-absent>
-          <Tip
-            kind="changing"
-            text={props.away.map((node) => node.name).join(", ")}
-          >
-            {(trigger) => (
-              <span {...trigger()} class="board-actor-name" tabindex="0">
-                {copy.absent(props.away.length)}
-              </span>
-            )}
-          </Tip>
+          <span class="board-actor-name">{copy.absent(props.away.length)}</span>
         </li>
       </Show>
     </ul>
