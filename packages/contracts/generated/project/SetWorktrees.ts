@@ -2,4 +2,5 @@
 export type SetWorktrees = {
 	on: boolean | null,
 	check: string | null,
+	project: string | null,
 };
