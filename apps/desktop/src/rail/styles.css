@@ -688,5 +688,3 @@
 .rail-section.rail-later::before { content: none; }
 .section-count { color: var(--grey); font-variant-numeric: tabular-nums; }
 
-.rail-row .row-load { color: var(--amber); font-weight: 600; }
-.rail-row .row-load[data-level="heavy"] { color: var(--red); }
