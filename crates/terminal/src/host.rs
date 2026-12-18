@@ -259,7 +259,7 @@ impl Terminals {
     }
 
     pub async fn require_reachable(&self, machine: &str) -> Result<(), RpcError> {
-        match tokio::time::timeout(PICK_TIMEOUT, self.remote(machine)).await {
+        match tokio::time::timeout(REACH_TIMEOUT, self.remote(machine)).await {
             Ok(Ok(_)) => Ok(()),
             _ => Err(RpcError::new(
                 rpc::code::CONFLICT,
@@ -398,7 +398,7 @@ impl Terminals {
     }
 }
 
-const PICK_TIMEOUT: Duration = Duration::from_secs(5);
+const REACH_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(super) const CORE_TIMEOUT: Duration = Duration::from_secs(15);
 

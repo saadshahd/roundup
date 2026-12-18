@@ -6,9 +6,9 @@ import { exitedTerminal, mountRail, railCallsTo, rowOf, settled } from "./railFi
 afterEach(cleanup);
 
 it("u350_workstream_actions_have_no_clear", async () => {
-  const nodes = [door("running", "idle", "ready"), door("stopped", "done", "stopped"),
+  const nodes = [door("running", "idle", "ready"), agent("child", "idle", "ready", { parent: "running" }), door("stopped", "done", "stopped"),
     door("resumable", "done", "stopped", { can_resume: true }), workstream("queued"), workstream("todo-blocked"),
-    door("blocked", "blocked", "waiting for Todo"), agent("child", "idle", "ready", { parent: "running" })];
+    door("blocked", "blocked", "waiting for Todo")];
 
   const { app, rail, connected } = await mountRail(nodes, [exitedTerminal("stopped", 0), exitedTerminal("resumable", 0)]);
   app.handlers["workstream.queue"] = () => ({ running: 1, cap: null, entries: [{ workstream: "queued", start: { kind: "queued" } }, { workstream: "todo-blocked", start: { kind: "afterTodo", todo: 7 } }] });

@@ -273,22 +273,7 @@ impl Git {
             self.run(project, &["check-ref-format", "--branch", branch])
                 .map_err(|_| invalid("bad_branch", branch))?;
         }
-        let commit = self.run(project, &["rev-parse", "HEAD"]).map_err(|err| {
-            if self.check_deadline().is_err() {
-                failed(err)
-            } else {
-                invalid("not_a_git_project", project.display())
-            }
-        })?;
-        let base = self
-            .run(project, &["symbolic-ref", "--short", "HEAD"])
-            .map_err(|err| {
-                if self.check_deadline().is_err() {
-                    failed(err)
-                } else {
-                    invalid("no_base", "HEAD is detached")
-                }
-            })?;
+        let (commit, base) = self.base_head(project)?;
         let worktree = Worktree {
             path: self.worktree_path(project, id),
             branch: branch.map_or_else(|| format!("roundup/agent-{id}"), str::to_owned),
@@ -323,6 +308,26 @@ impl Git {
                 if existing.is_some() { "existing-" } else { "" }
             ),
         })
+    }
+
+    fn base_head(&self, project: &Path) -> Result<(String, String), RpcError> {
+        let commit = self.run(project, &["rev-parse", "HEAD"]).map_err(|err| {
+            if self.check_deadline().is_err() {
+                failed(err)
+            } else {
+                invalid("not_a_git_project", project.display())
+            }
+        })?;
+        let base = self
+            .run(project, &["symbolic-ref", "--short", "HEAD"])
+            .map_err(|err| {
+                if self.check_deadline().is_err() {
+                    failed(err)
+                } else {
+                    invalid("no_base", "HEAD is detached")
+                }
+            })?;
+        Ok((commit, base))
     }
 
     pub fn provision(&self, project: &Path, plan: &Provision) -> Result<Worktree, RpcError> {
@@ -916,6 +921,7 @@ fn failed(detail: impl std::fmt::Display) -> RpcError {
     WorktreeError::Failed(detail.to_string()).into()
 }
 
+mod clone;
 mod error;
 mod exclude;
 mod fold;

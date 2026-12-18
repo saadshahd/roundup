@@ -4,7 +4,7 @@ import type { SignalParams } from "@contracts/agent/SignalParams";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { cleanup, render, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, waitFor, within } from "@solidjs/testing-library";
 import { createComponent, createSignal } from "solid-js";
 import { expect, it } from "vitest";
 import { connectProject, ConnectedProjectContext } from "../state/connectedProject";
@@ -12,7 +12,7 @@ import { doorOf } from "../testing/nodes";
 import { startRealDaemon } from "../testing/realDaemonFixture";
 import { createServedApp } from "../testing/realSeam";
 import { Rail } from "../rail/Rail";
-import { rowNames } from "../rail/railFixture";
+import { rowNames, rowOf } from "../rail/railFixture";
 import { ToastHost } from "./toastHost";
 
 it("u5940a_adapter_text_and_questions_do_not_protect_a_settled_child", async () => {
@@ -50,6 +50,10 @@ it("u5940a_adapter_text_and_questions_do_not_protect_a_settled_child", async () 
     const [now, setNow] = createSignal(Date.now());
     const connected = await connectProject(app, { name: "Project", path: real.dir }, () => true, now);
     render(() => createComponent(ToastHost, { get children() { return createComponent(ConnectedProjectContext, { value: connected, get children() { return createComponent(Rail, {}); } }); } }));
+    const openHome = () => within(rowOf("Home")).queryByRole("button", { name: "Expand" }) && fireEvent.click(within(rowOf("Home")).getByRole("button", { name: "Expand" }));
+
+    await waitFor(() => expect(rowNames()).toContain("Home"));
+    openHome();
     await waitFor(() => expect(rowNames()).toContain("Child"));
 
     const typed = () => readFile(join(vendor, "typed.bin")).catch(error => {
@@ -76,7 +80,8 @@ it("u5940a_adapter_text_and_questions_do_not_protect_a_settled_child", async () 
       const promptId = `u5483-${turn}`;
       await signal({ hook_event_name: "UserPromptSubmit", prompt_id: promptId, prompt: "Continue" });
       await waitFor(() => expect(doorOf(connected.rail.nodes.find(node => node.id === child.id))?.status?.kind).toBe("working"));
-      expect(rowNames()).toContain("Child");
+      openHome();
+      await waitFor(() => expect(rowNames()).toContain("Child"));
       await signal({ hook_event_name: "Stop", prompt_id: promptId, last_assistant_message: reply });
       await waitFor(() => {
         const node = doorOf(connected.rail.nodes.find(node => node.id === child.id));
@@ -90,6 +95,7 @@ it("u5940a_adapter_text_and_questions_do_not_protect_a_settled_child", async () 
         expect(node.status!.label).toMatch(/^asks: /);
         expect(rowNames()).toContain("Child");
       } else {
+        openHome();
         await waitFor(() => expect(rowNames()).not.toContain("Child"));
       }
     }
