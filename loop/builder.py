@@ -24,8 +24,8 @@ import retired  # noqa: E402
 import scorecard  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-NEEDS_USER = orders.NEEDS_USER
-NEEDS_MAC = orders.NEEDS_MAC
+NEEDS_USER, NEEDS_MAC = orders.NEEDS_USER, orders.NEEDS_MAC
+app_token, CLAUDE_ACCOUNT = engines.app_token, engines.CLAUDE_ACCOUNT
 # L79: the model that screens a build run's `ask` (`.agents/screen.md`), the verdicts it gives, and what a screen costs:
 # Haiku, three turns, no tools, capped at `SCREEN_BUDGET` dollars on API credit, at `SCREEN_EFFORT`.
 SCREEN_MODEL = 'claude-haiku-5-5'
@@ -707,7 +707,8 @@ def park(current, why):
     call('api', '-X', 'PATCH', f'repos/{{owner}}/{{repo}}/pulls/{pr}', '-f', f'body={body}')
     comment(pr, f"{PARK}\nHead: {current['headRefOid']}\nMain: {main}\n\n{text.splitlines()[0]}")
     if not current['isDraft']:
-        call('pr', 'ready', str(pr), '--undo')
+        with engines.as_app_token(call):
+            call('pr', 'ready', str(pr), '--undo')
 
 
 def unpark(pr):
@@ -719,16 +720,13 @@ def unpark(pr):
         print(f'PR #{pr} is not a parked draft; nothing to unpark')
         return
     body = re.sub(r'\n{3,}', '\n\n', PARKED.sub('', current['body'], count=1)).strip() + '\n'
-    os.environ['GH_TOKEN'] = engines.app_token()
-    try:
+    with engines.as_app_token(call):
         call('api', '-X', 'PATCH', f'repos/{{owner}}/{{repo}}/pulls/{pr}', '-f', f'body={body}')
         call('pr', 'ready', str(pr))
         try:
             call('pr', 'merge', str(pr), '--auto', '--merge')
         except subprocess.CalledProcessError as error:  # a conflict refuses it; the conflict fix run arms it (L82)
             print(f'::warning::PR #{pr} is ready but auto-merge was refused: {error}', file=sys.stderr)
-    finally:
-        call('api', '-X', 'DELETE', '/installation/token')
 
 
 def revive(current, cause):
