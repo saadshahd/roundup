@@ -14,8 +14,6 @@ import { openTabs, path } from "./stripFixture";
 
 afterEach(cleanup);
 
-const HOUR = 60 * MINUTE;
-
 const shownName = () =>
   screen
     .queryByRole("button", { name: /^◉ Next:/ })
@@ -65,9 +63,8 @@ const slot = (at: number | null) => {
       current={at === null ? null : (items[at] ?? null)}
       now={() => NOW}
       onPick={onPick}
-      onDismiss={() => {}}
       done={() => ({ offered: () => false, run: () => {} })}
-      onSnooze={() => {}}
+      onLater={() => {}}
     />
   ));
 
@@ -75,7 +72,7 @@ const slot = (at: number | null) => {
 };
 
 describe("nqb the Next queue bar", () => {
-  it("nqb1_the_moves_take_the_shown_ask_off_the_queue_and_snooze_it_three_hours", async () => {
+  it("nqb1_mark_done_and_later_take_the_shown_ask_off_the_queue", async () => {
     const { app } = await openTabs({
       api: [
         agent("a", "needs-you", "x"),
@@ -87,40 +84,17 @@ describe("nqb the Next queue bar", () => {
     const daemon = app.of(path("api"));
 
     await waitFor(() => expect(shownName()).toBe(copy.next("a", copy.deep)));
-    fireEvent.click(screen.getByRole("button", { name: copy.dismissAsk }));
+    fireEvent.click(screen.getByRole("button", { name: copy.markDone }));
     await waitFor(() => expect(shownName()).toBe(copy.next("b", copy.deep)));
 
-    fireEvent.click(screen.getByRole("button", { name: copy.markDone }));
+    fireEvent.click(screen.getByRole("button", { name: copy.moveToLater }));
     await waitFor(() => expect(shownName()).toBe(copy.next("c", copy.deep)));
-
-    const before = Date.now();
-    fireEvent.click(
-      screen.getByRole("button", { name: copy.snoozeThreeHours }),
-    );
-    const after = Date.now();
-
-    await waitFor(() =>
-      expect(
-        daemon.calls.filter((call) => call.method === "agent.snooze"),
-      ).toHaveLength(1),
-    );
-    const params = daemon.calls.find((call) => call.method === "agent.snooze")?.params;
-
-    expect(params).toEqual({ id: "c", until: expect.any(Number) });
-    expect(params).toHaveProperty("until", expect.toSatisfy((until: number) => until >= before + 3 * HOUR && until <= after + 3 * HOUR));
     expect(
-      daemon.calls.filter(
-        (call) =>
-          call.method === "terminal.write",
-      ),
+      daemon.calls.filter((call) => call.method === "rail.setLater").map((call) => call.params),
+    ).toEqual([{ ids: ["b"], later: true }]);
+    expect(
+      daemon.calls.filter((call) => call.method === "terminal.write"),
     ).toEqual([]);
-  });
-
-  it("nqb1_snooze_is_inert_on_an_error_ask", () => {
-    const items = queueOrder([{ path: "/p", name: "p", nodes: [agent("broke", "error", "x")], dismissed: () => false }]);
-    render(() => <NextSlot queue={items} now={() => NOW} onPick={() => {}} onDismiss={() => {}} done={() => ({ offered: () => false, run: () => {} })} onSnooze={() => {}} />);
-
-    expect(screen.getByRole("button", { name: copy.snoozeThreeHours }).getAttribute("aria-disabled")).toBe("true");
   });
 
   it("nqb2_the_slot_shows_the_selected_ask_and_the_arrows_stop_at_the_ends", () => {
