@@ -350,6 +350,7 @@ pub(super) fn evidence_wire(evidence: Evidence, stale: bool) -> WorktreeEvidence
 mod tests {
     mod prepared;
     mod recovery;
+    mod replay;
 
     use super::*;
     use contracts::project::ImportExclusionCause::AlreadyImported;
