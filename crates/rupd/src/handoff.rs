@@ -235,6 +235,9 @@ pub(crate) fn with_unread(
     }
     let history = messages.history().unwrap_or_default();
     let tail = earlier_questions(&history, id, &unread_ids, note.len());
+    if tail.is_empty() {
+        return note;
+    }
     let mut keep = note.len().min(agents::NOTE_MAX.saturating_sub(tail.len()));
     while !note.is_char_boundary(keep) {
         keep -= 1;
