@@ -7,6 +7,6 @@ Find where the judgment hides: the word or clause two readers would apply differ
 
 Silently audit the rewrite: it must decide every case the original decided, the same way. Each case it loses means you narrowed — back off by the minimum until every case fits again.
 
-Ask first, with AskUserQuestion, about any judgment that resisted going mechanical. Then hand back the rule, deciding one of the cases it came from.
+For any judgment that resisted going mechanical, ask first with AskUserQuestion in a hand session; in an unattended CI loop run, decide it yourself and record the choice beside the rule. Then hand back the rule, deciding one of the cases it came from.
 
 The complaint is coverage, not checkability → use **widen** skill. The cases changed, or the rule now serves a different objective → the rule needs deriving fresh, not anchoring.
