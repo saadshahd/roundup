@@ -138,12 +138,12 @@ jobs:
       - if: steps.plan.outputs.count
         uses: ./.github/actions/setup
         with: { rust: 'false' }
-      # CI7295a: the fewest shards whose measured time, heavy files counted whole, stays within BUDGET. On the fresh durations of
-      # runs 46215196251 to 46234439377 a serial second cost 1.3 parallel ones (`SERIAL_WEIGHT`, CI8181a); BUDGET is the full run's 22 shards at that weight, 340 s modelled: each lane's setup (76 s of 225 s in run 47731040860) is paid once per shard, and 31 shards queued behind each other.
+      # CI7295a: the fewest shards whose measured time, heavy files counted whole, stays within BUDGET. On the 2026-12-18 40-slot
+      # queue simulation, 16 web shards + 5 repacked Rust lanes cut burst slots 31 to 21; BUDGET is 16 shards' 520 s modelled (`SERIAL_WEIGHT`, CI8181a).
       - id: shards
         env:
           COUNT: ${{ steps.plan.outputs.count }}
-          BUDGET: '340'
+          BUDGET: '520'
         run: |
           count=all
           if [ -n "$COUNT" ]; then
@@ -169,8 +169,8 @@ jobs:
           lookup-only: true
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'plan' } }
 
-  # L89: the Rust suite in nine lanes, one test thread per vCPU of the 4-vCPU runner: more threads than vCPUs starve the timed waits of daemons, fake Claude and sqlite. Lane N runs
-  # profile `ciN` of `.config/nextest.toml`, which names the test binaries packed to equal seconds, and builds only those (`just test-rust-lane`): about a tenth of the test
+  # L89: the Rust suite in five lanes, one test thread per vCPU of the 4-vCPU runner: more threads than vCPUs starve the timed waits of daemons, fake Claude and sqlite. Lane N runs
+  # profile `ciN` of `.config/nextest.toml`, which names the test binaries packed to equal seconds, and builds only those (`just test-rust-lane`): about a fifth of the test
   # binaries, under `--workspace` so every lane restores the dependencies `cache` built. A test stays in its lane across commits, so a PR's lane and `main`'s hold the same tests
   # (L82). The observers that build their own targets run beside the lanes in `contracts` and `observers`.
   rust:
@@ -184,9 +184,9 @@ jobs:
         ${{ github.event_name == 'pull_request' && !startsWith(github.event.pull_request.title, 'CI3781 experiment: ') && 'HEAD^1' || needs.plan.outputs.base }}
     name: rust ${{ matrix.partition }}
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
-        partition: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+        partition: [1, 2, 3, 4, 5]
     runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-rust-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.partition) || '"ubuntu-24.04"') }}
     # A cold Rust cache restore under a full runner pool makes setup build `rupd` for up to 16 min (2026-10-22); the test step has its own 15 min limit for a hung test.
     timeout-minutes: 35
@@ -618,7 +618,7 @@ jobs:
         run: python3 loop/app-data.py pnpm --filter desktop exec vitest run --project app --project webkit-guards --passWithNoTests ${FILES//apps\/desktop\//}
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'first' } }
 
-  # L89: the web tests in up to 22 shards; `--shard` goes through the sequencer of `apps/desktop/src/testing/shardSequencer.ts`,
+  # L89: the web tests in up to 16 shards; `--shard` goes through the sequencer of `apps/desktop/src/testing/shardSequencer.ts`,
   # which gives each test file, longest first, to the shard it makes finish soonest by the durations measured on `main`
   # (`just web-durations`), a file with none weighing the median. A full run is about 24 runner-minutes of tests; a PR's
   # diff usually reaches far fewer.
@@ -632,7 +632,7 @@ jobs:
       BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || needs.plan.outputs.base }}
     name: web ${{ matrix.partition }}
     strategy:
-      fail-fast: false
+      fail-fast: ${{ github.event_name == 'pull_request' }}
       matrix:
         partition: ${{ fromJSON(needs.plan.outputs.web_shards || '[1]') }}
     runs-on: ${{ fromJSON((vars.BOXD_CHECK == '1' || contains(fromJSON(vars.BOXD_CHECK || '[]'), github.event.pull_request.number)) && format('["self-hosted","boxd","roundup-check-web-{0}-{1}-{2}"]', github.run_id, github.run_attempt, matrix.partition) || '"ubuntu-24.04"') }}

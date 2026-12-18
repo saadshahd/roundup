@@ -152,6 +152,7 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+      id-token: write
     outputs:
       pr: ${{ steps.task.outputs.pr }}
       branch: ${{ steps.task.outputs.branch }}
@@ -167,12 +168,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ inputs.pr || github.event.workflow_run.pull_requests[0].number }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
           HEAD: ${{ inputs.head || github.event.workflow_run.head_sha }}
           CAUSE: ${{ inputs.cause || (github.event.workflow_run.name == 'loop' && 'rules' || 'check') }}
           CODEX_RUNS: ${{ vars.CODEX_RUNS }}
           CLAUDE_RUNS: ${{ vars.CLAUDE_RUNS }}
           CLAUDE_API: ${{ vars.CLAUDE_API }}
         run: |
+          [ -n "$PR" ] || PR=$(gh pr list --head "$BRANCH" --state open --json number,headRefOid --jq ".[] | select(.headRefOid == \"$HEAD\") | .number")
+          [ -n "$PR" ] || exit 0
           code=0
           python3 loop/builder.py fix-task "$PR" "$HEAD" "$CAUSE" >"$RUNNER_TEMP/task.md" || code=$?
           # 3: the cause is gone, the PR is not a Builder's, or it used its fix runs.
@@ -365,6 +369,7 @@ jobs:
       contents: read
       issues: write
       pull-requests: write
+      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:

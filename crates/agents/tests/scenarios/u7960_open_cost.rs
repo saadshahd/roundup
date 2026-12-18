@@ -107,6 +107,7 @@ fn worktree(path: &Path) -> Worktree {
         branch: "feature".into(),
         base: String::new(),
         adopted: false,
+        agent: None,
         location: None,
     }
 }

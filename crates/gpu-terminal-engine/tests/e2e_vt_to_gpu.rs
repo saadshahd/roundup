@@ -1,8 +1,8 @@
 use gpu_renderer::CellText;
 use gpu_terminal_engine::{
     EditingKey, EngineError, FontConfig, GhosttyBackend, GpuTerminalManager, GpuTerminalSession,
-    KeyAction, MacKeyEvent, RenderError, Rgba, Size, TerminalBackend, TerminalEngineEvent,
-    ThemePalette, keys,
+    KeyAction, MacKeyEvent, RenderError, Rgba, ScreenshotOptions, ScreenshotScope, Size,
+    TerminalBackend, TerminalEngineEvent, ThemePalette, keys,
 };
 use std::time::Instant;
 
@@ -106,6 +106,90 @@ fn e2e_backend_commit_paste_and_turn_fold_selection() -> Result<(), Box<dyn std:
     assert!(backend.select_turn(0, false).is_some());
     assert!(backend.toggle_turn_fold(0));
     assert_eq!(backend.tracker().folded_turns(), vec![0]);
+    Ok(())
+}
+
+#[test]
+fn gt5_live_frame_omits_turn_gutter_over_column_zero() -> Result<(), Box<dyn std::error::Error>> {
+    let mut theme = dark_theme();
+    theme.ansi[1] = Rgba {
+        r: 240,
+        g: 60,
+        b: 60,
+        a: 255,
+    };
+    theme.ansi[2] = Rgba {
+        r: 166,
+        g: 227,
+        b: 161,
+        a: 255,
+    };
+
+    let marked_stream = concat!(
+        "\x1b]133;A\x07-> \x1b]133;B\x07git status\r\n\x1b]133;C\x07On branch main\r\n\x1b]133;D;0\x07",
+        "\x1b]133;A\x07-> \x1b]133;B\x07false\r\n\x1b]133;C\x07You failed\r\n\x1b]133;D;1\x07",
+        "\x1b]133;A\x07-> \x1b]133;B\x07not done",
+    )
+    .as_bytes();
+    let plain_stream = concat!(
+        "-> git status\r\nOn branch main\r\n",
+        "-> false\r\nYou failed\r\n",
+        "-> not done",
+    )
+    .as_bytes();
+
+    let mut backend = GhosttyBackend::new(Size { cols: 40, rows: 8 }, theme)?;
+    backend.write(marked_stream);
+    assert_eq!(backend.turns().len(), 3);
+    assert!(
+        backend.frame()?.gutter_marks.is_empty(),
+        "live frame must not paint turn gutter marks over column 0"
+    );
+
+    let (mut marked, mut plain) = match (
+        GpuTerminalSession::new_headless(Size { cols: 40, rows: 8 }, FontConfig::default(), theme),
+        GpuTerminalSession::new_headless(Size { cols: 40, rows: 8 }, FontConfig::default(), theme),
+    ) {
+        (Ok(marked), Ok(plain)) => (marked, plain),
+        (Err(EngineError::Render(RenderError::AdapterUnavailable(_))), _)
+        | (_, Err(EngineError::Render(RenderError::AdapterUnavailable(_)))) => return Ok(()),
+        (Err(err), _) | (_, Err(err)) => return Err(err.into()),
+    };
+
+    marked.write(marked_stream);
+    plain.write(plain_stream);
+    assert_eq!(marked.turns().len(), 3);
+    assert!(marked.frame()?.gutter_marks.is_empty());
+    assert_eq!(
+        marked.render_rgba()?,
+        plain.render_rgba()?,
+        "live GPU frame with OSC 133 turns must match unmarked column-0 pixels"
+    );
+
+    let manager = GpuTerminalManager::new();
+    manager.insert("marked".to_owned(), marked)?;
+    let with_gutter = manager.screenshot_png(
+        "marked",
+        &ScreenshotOptions {
+            scope: ScreenshotScope::Viewport,
+            dpr: 2.0,
+            max_height_px: None,
+            include_gutter: true,
+        },
+    )?;
+    let without_gutter = manager.screenshot_png(
+        "marked",
+        &ScreenshotOptions {
+            scope: ScreenshotScope::Viewport,
+            dpr: 2.0,
+            max_height_px: None,
+            include_gutter: false,
+        },
+    )?;
+    assert_ne!(
+        with_gutter.png_bytes, without_gutter.png_bytes,
+        "explicit include_gutter screenshots still paint turn gutter marks"
+    );
     Ok(())
 }
 

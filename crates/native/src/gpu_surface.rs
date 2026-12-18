@@ -369,6 +369,10 @@ pub(crate) mod tests {
                 super::host::tests::p2_surface_composites_below_webview_and_above_vibrancy,
             ),
             (
+                "gt3_zero_rect_opaque_and_zorder_recovery",
+                super::host::tests::gt3_zero_rect_opaque_and_zorder_recovery,
+            ),
+            (
                 "gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview",
                 super::host::tests::gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview,
             ),

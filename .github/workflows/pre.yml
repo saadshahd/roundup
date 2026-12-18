@@ -93,7 +93,7 @@ jobs:
   # (a `GITHUB_TOKEN`'s do not), and re-arms the auto-merge that turning it draft disarmed.
   rekick:
     if: github.event_name == 'pull_request' && github.event.pull_request.draft
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     permissions:
       actions: read
       contents: read
