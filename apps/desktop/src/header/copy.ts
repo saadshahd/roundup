@@ -8,7 +8,7 @@ export const copy = {
   draftRetention: sharedCopy.draftRetention,
   close: sharedCopy.close,
   markDone: sharedCopy.markDone,
-  dismissAsk: sharedCopy.dismiss,
+  dismissAsk: "Dismiss ask",
   snoozeThreeHours: "Snooze 3 hours",
   previousAsk: "Previous ask",
   nextAsk: "Next ask",
