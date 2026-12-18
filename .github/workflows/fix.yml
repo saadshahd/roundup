@@ -301,8 +301,6 @@ jobs:
           if [ -n "$OPENCODE_AUTH" ]; then printf '%s' "$OPENCODE_AUTH" | opencode auth import; fi
           printf '%s' "$PROMPT" | python3 "$RUNNER_TEMP/main/loop/builder.py" engine$([ "$CAUSE" = conflict ] && echo -conflict)
       # L82: a fix run that outlives the App token's hour keeps its commits through main's `keep` (L23).
-      # L82: `keep`'s push (`land`) is held while the PR's `check` run is in progress and no job has failed, up to 20 minutes, since a push
-      # cancels that run (`loop/push.py` `wait_for_check`); a push that answers a failed check goes out at once.
       - id: keep
         if: always()
         env:

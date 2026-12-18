@@ -32,7 +32,6 @@ APPS = ('claude[bot]', 'github-actions[bot]')
 
 # Every Issue and PR, paginated, took 38 s at about 3,100 items (2026-10-21).
 GH_TIMEOUT = 120
-# The one paginated read of every Issue (~10k, ~90 s alone) needs more than GH_TIMEOUT, or a cold run never warms the cache.
 FULL_READ_TIMEOUT = 600
 
 

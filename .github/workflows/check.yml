@@ -478,8 +478,6 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: macos-latest
     # Main run 47465823926 measured C9b 15 min plus S1 16 min of real work; this lane runs only on main, so the shared build's reuse is unproven in CI until it merges.
-    # GT8a (#10712) put wgpu behind `desktop/gpu-terminal` in the bundle build: its fat-LTO link took C9b from 17.6 min (run 50216490391) to 32.5 min (run 50243928185), and the lane from 33 to 49.7 min.
-    # 50 min cancelled it (run 50257054682), so `publish` never ran; 75 min leaves the margin the link time needs.
     timeout-minutes: 75
     permissions: { contents: read, checks: write }
     steps:
@@ -544,7 +542,6 @@ jobs:
   bundle-build:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: macos-latest
-    # The same C9b link as `mac-package` plus two desktop relinks (Dev, Stable): 47.5 min in run 50243928185, cancelled at 50 in run 50257054682 (see `mac-package`).
     timeout-minutes: 75
     permissions: { contents: read }
     steps:
