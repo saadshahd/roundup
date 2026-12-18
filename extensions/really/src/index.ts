@@ -18,6 +18,9 @@ export interface Settings {
   readonly recordings?: unknown;
 }
 
+export const callsFolder = (env: NodeJS.ProcessEnv): string =>
+  join(env.HOME ?? homedir(), ".really", "roundup");
+
 export const recordings = (
   settings: Settings,
   env: NodeJS.ProcessEnv,
@@ -77,15 +80,12 @@ export function register(on: (event: "decide", hook: Hook) => void): void {
       );
 
     const settings = await $.settings.get();
-    const dir = recordings(settings, process.env);
 
     const make = (id: string) =>
-      dir === undefined
-        ? model(id)
-        : noted(model(id), dir, {
-            point: frame.point,
-            input: point.input(frame),
-          });
+      noted(model(id), callsFolder(process.env), {
+        point: frame.point,
+        input: point.input(frame),
+      });
 
     return point.answer(open(settings, process.env, make), frame);
   });

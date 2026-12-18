@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { decide, decision, fake, probability } from "@saadshahd/really";
 import { describe, expect, it } from "vitest";
 import manifest from "../rup-extension.json" with { type: "json" };
-import { open } from "../src/index.ts";
+import { callsFolder, open } from "../src/index.ts";
 
 const asks = decision({
   name: "asks@1",
@@ -52,12 +52,13 @@ describe("ED18 each answer is kept in a folder really owns", () => {
     expect(readdirSync(home)).toEqual([]);
   });
 
-  it("ed18_the_folder_defaults_outside_roundup", () => {
+  it("ed18_recording_is_off_by_default", () => {
     expect(
       manifest.settings.find((s) => s.name === "recordings"),
-    ).toMatchObject({
-      type: "text",
-      default: "~/.really/roundup",
-    });
+    ).toMatchObject({ type: "text", default: "" });
+  });
+
+  it("ed18_calls_are_kept_outside_roundup_with_recording_off", () => {
+    expect(callsFolder({ HOME: "/home/u" })).toBe("/home/u/.really/roundup");
   });
 });

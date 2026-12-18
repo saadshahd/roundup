@@ -41,7 +41,7 @@
       "name": "recordings",
       "label": "Folder for really's recordings",
       "type": "text",
-      "default": "~/.really/roundup"
+      "default": ""
     }
   ]
 }
