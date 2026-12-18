@@ -173,6 +173,38 @@
         "properties": {"removed": {"type": "string"}}
       }
     },
+    "machine.exec": {
+      "errors": {"invalid_params": -32602, "spawn_failed": -32000, "machine_unknown": -32000, "unavailable": -32000, "needs_update": -32000},
+      "params": {
+        "type": "object",
+        "properties": {
+          "argv": {"type": "array", "items": {"type": "string"}, "description": "program and arguments, run as given (no shell)"},
+          "cwd": {"type": ["string", "null"], "description": "working directory; with on, that machine's home"},
+          "env": {"type": "object", "additionalProperties": {"type": "string"}, "description": "set on top of the core's environment"},
+          "input": {"type": ["string", "null"], "description": "stdin bytes, base64, at most 8 MB; absent: stdin closed"},
+          "line": {"type": ["string", "null"], "description": "a shell line instead of argv, run by that machine's shell"},
+          "on": {"type": ["string", "null"], "description": "a machine of machine.list; absent: this core"},
+          "timeout": {"type": ["number", "null"], "description": "seconds before it and all it started are ended; default 60, at most 600"}
+        }
+      },
+      "result": {
+        "type": "object",
+        "required": ["stdout", "stderr", "truncated", "timed_out", "ms"],
+        "properties": {
+          "code": {"type": ["integer", "null"], "description": "exit code; null when a signal ended it"},
+          "signal": {"type": ["integer", "null"]},
+          "stdout": {"type": "string", "description": "base64, the first 8 MB"},
+          "stderr": {"type": "string", "description": "base64, the first 1 MB"},
+          "truncated": {"type": "boolean"},
+          "timed_out": {"type": "boolean"},
+          "ms": {"type": "integer", "minimum": 0}
+        }
+      },
+      "samples": [
+      {"params": {"argv": ["sh", "-c", "printf out; printf err >&2; exit 3"], "cwd": "/tmp", "timeout": 10}, "result": {"code": 3, "ms": 89, "signal": null, "stderr": "ZXJy", "stdout": "b3V0", "timed_out": false, "truncated": false}},
+      {"params": {"argv": ["pwd"], "cwd": "/tmp"}, "result": {"code": 0, "ms": 131, "signal": null, "stderr": "", "stdout": "L3RtcAo=", "timed_out": false, "truncated": false}}
+      ]
+    },
     "machine.list": {
       "params": {"type": "object", "properties": {}},
       "result": {

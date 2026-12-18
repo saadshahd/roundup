@@ -370,6 +370,18 @@ impl Conn {
         self.call_claiming(method, params, None).await
     }
 
+    pub(crate) async fn listed_call(&self, method: &str, params: Value) -> Result<Value> {
+        if !self
+            .hello
+            .methods
+            .iter()
+            .any(|m| m.as_str() == Some(method))
+        {
+            return Err(Error::NoMethod(method.to_owned()));
+        }
+        self.call(method, params).await
+    }
+
     /// [`Conn::call`], with `claim` made the live reader of the reply's channel by the reader task.
     async fn call_claiming(
         &self,

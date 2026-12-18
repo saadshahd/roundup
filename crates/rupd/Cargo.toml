@@ -40,6 +40,7 @@ time = { version = "0.3.55", features = ["parsing", "formatting"] }
 tokio = { workspace = true, features = ["process"] }
 cap-std = "4"
 thiserror.workspace = true
+walkdir = "2"
 sysinfo = { version = "0.37", default-features = false, features = ["system"] }
 rustix = { version = "1", features = ["fs", "time"] }
 pprof = { version = "0.15", default-features = false }

@@ -225,11 +225,12 @@ input:is(.todo-tick, [type="range"])[data-pressed="true"]:not(:disabled, [aria-d
   font-family: var(--font-mono); /* taste-skill-ignore: design-system.md requires mono for action captions. */
 }
 
-/* A content name keeps the same face inside an action or navigation control; U7310b narrows U5557c the same way for a Todo's meta values, Pad names and change count. */
+/* A content name keeps the same face inside an action or navigation control; U7310b narrows U5557c the same way for a Todo's meta values, Pad names and change count, and a Toast's message, which is content and no action caption. */
 .tab-name, .tab-name *, .app-picker-value, .shelf-group-name, .overview-name,
 .todo-meta, .todo-meta *,
 [data-button].todo-ref-link, [data-button].todo-ref-link *,
-.todo-history-line, .todo-history-line * {
+.todo-history-line, .todo-history-line *,
+.app-toast-action * {
   font-family: var(--font-ui);
 }
 

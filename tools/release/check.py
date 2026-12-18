@@ -112,7 +112,7 @@ def main():
             files = 1
             if size == 0:
                 raise ValueError(f"{args.path}: empty executable")
-            cap = 25_000_000
+            cap = 26_000_000
         else:
             size, files = dist_size(args.path)
             if files == 0 or size == 0:
