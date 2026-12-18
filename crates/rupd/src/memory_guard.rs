@@ -11,8 +11,6 @@ use serde_json::json;
 use crate::Daemon;
 use crate::digest::Reader;
 
-/// AMG6: the `RUPD_SOCKET`s this Daemon's Agents inherit, its own and the `retained` ones; no
-/// other Daemon's Agent is this Daemon's.
 pub(crate) fn own_sockets(
     retained: &[std::path::PathBuf],
 ) -> std::io::Result<Vec<std::ffi::OsString>> {

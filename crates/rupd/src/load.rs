@@ -1,9 +1,3 @@
-//! RE10700: which Agent on the Rail loads a busy Mac. Every 5 s the Daemon reads the Mac's
-//! 1-minute load average; only while it is above the logical core count does it read the whole
-//! process table, once, and charge each process to at most one Agent: one in the Agent's program
-//! tree, then one carrying the Agent's marker with this Daemon's socket (AMG6), then one whose
-//! working folder lies in a Worktree no other Agent shares.
-
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -16,25 +10,18 @@ use contracts::project::{AgentLoad, LoadLevel, LoadProgram, ResourcesChangedEven
 use crate::Daemon;
 
 const READ_EVERY: Duration = Duration::from_secs(5);
-/// Cores from which an Agent's load shows as `High`.
 const HIGH_CORES: f64 = 0.5;
-/// Cores from which an Agent's load shows as `Heavy`.
 const HEAVY_CORES: f64 = 2.0;
-/// Program names an Agent's load names.
 const TOP: usize = 3;
-/// Write rates are kept to this many bytes, so a push follows a change the App can show.
 const WRITE_STEP: u64 = 100_000;
 
-/// One Agent on the Rail as the attribution sees it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Owner {
     pub(crate) id: String,
-    /// The pid of its program while it runs.
     pub(crate) program: Option<u32>,
     pub(crate) worktree: Option<PathBuf>,
 }
 
-/// One process of a full scan, with its use since the previous scan.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Scanned {
     pub(crate) pid: u32,
@@ -42,25 +29,17 @@ pub(crate) struct Scanned {
     pub(crate) name: String,
     pub(crate) cores: f64,
     pub(crate) written_per_sec: u64,
-    /// The Agent its environment names with this Daemon's socket.
     pub(crate) mark: Option<String>,
     pub(crate) cwd: Option<PathBuf>,
 }
 
-/// The Mac as the load watch reads it.
 pub(crate) trait Machine: Send {
-    /// The 1-minute load average, `None` when the system does not say.
     fn load(&mut self) -> Option<f64>;
-    /// Logical cores.
     fn cores(&self) -> usize;
-    /// Every process, each with its use since the previous scan (none on the first).
     fn scan(&mut self) -> Vec<Scanned>;
-    /// Drop what the previous scan kept, so a calm Mac holds no process table.
     fn forget(&mut self);
 }
 
-/// The Agents loading a busy Mac. While the load average is at or under the core count it is
-/// empty, and `machine` is neither scanned nor `owners` asked.
 pub(crate) fn loads(
     machine: &mut dyn Machine,
     owners: impl FnOnce() -> Vec<Owner>,
@@ -73,7 +52,6 @@ pub(crate) fn loads(
     attribute(&machine.scan(), &owners())
 }
 
-/// Each Agent's load from one scan; an Agent under `HIGH_CORES` has none.
 pub(crate) fn attribute(procs: &[Scanned], owners: &[Owner]) -> HashMap<String, AgentLoad> {
     let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
     for p in procs {
@@ -122,7 +100,6 @@ pub(crate) fn attribute(procs: &[Scanned], owners: &[Owner]) -> HashMap<String, 
         .collect()
 }
 
-/// The Worktrees exactly one of `owners` has, with that owner's id.
 fn sole_worktrees(owners: &[Owner]) -> Vec<(&Path, &str)> {
     let mut sharers: HashMap<&Path, Vec<&str>> = HashMap::new();
     for owner in owners {
@@ -130,7 +107,8 @@ fn sole_worktrees(owners: &[Owner]) -> Vec<(&Path, &str)> {
             sharers.entry(worktree).or_default().push(&owner.id);
         }
     }
-    sharers.into_iter()
+    sharers
+        .into_iter()
         .filter_map(|(worktree, ids)| match ids.as_slice() {
             [id] => Some((worktree, *id)),
             _ => None,
@@ -174,8 +152,6 @@ fn load_of(procs: &[&Scanned]) -> Option<AgentLoad> {
     })
 }
 
-/// The real Mac: `sysinfo` for the load average and the process table, the memory guard's
-/// `Marks` for environments, each read once per process.
 struct LiveMachine {
     system: sysinfo::System,
     sockets: Vec<OsString>,
@@ -276,33 +252,39 @@ impl Machine for LiveMachine {
 }
 
 impl Daemon {
-    /// RE10700: read the Mac's load every `READ_EVERY` on a thread of its own, and push
-    /// `agent.resourcesChanged` for each Agent whose Mac load moved. `retained` are the sockets
-    /// this Daemon also answers on (AMG6).
     pub fn start_mac_load(self: &Arc<Self>, retained: &[PathBuf]) -> std::io::Result<()> {
         let daemon = Arc::downgrade(self);
-        let mut machine = LiveMachine::new(crate::memory_guard::own_sockets(retained)?);
-        std::thread::Builder::new()
-            .name("mac-load".into())
-            .spawn(move || {
-                loop {
-                    std::thread::sleep(READ_EVERY);
-                    let Some(daemon) = Weak::upgrade(&daemon) else {
-                        break;
-                    };
-                    let now = loads(&mut machine, || daemon.load_owners());
-                    for id in daemon.resources.set_loads(now) {
-                        daemon
-                            .bus
-                            .emit(contracts::Actor::daemon(), daemon.resources_changed(id));
-                    }
+        let machine = Arc::new(parking_lot::Mutex::new(LiveMachine::new(
+            crate::memory_guard::own_sockets(retained)?,
+        )));
+        tokio::spawn(async move {
+            let mut timer = tokio::time::interval(READ_EVERY);
+            timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+            timer.tick().await;
+            loop {
+                timer.tick().await;
+                let Some(daemon) = Weak::upgrade(&daemon) else {
+                    break;
+                };
+                let machine = Arc::clone(&machine);
+                let read = Arc::clone(&daemon);
+                let Ok(now) = tokio::task::spawn_blocking(move || {
+                    loads(&mut *machine.lock(), || read.load_owners())
+                })
+                .await
+                else {
+                    break;
+                };
+                for id in daemon.resources.set_loads(now) {
+                    daemon
+                        .bus
+                        .emit(contracts::Actor::daemon(), daemon.resources_changed(id));
                 }
-            })?;
+            }
+        });
         Ok(())
     }
 
-    /// RE10700: every node on the Rail, with its running program and its Worktree as the
-    /// file system names it.
     fn load_owners(&self) -> Vec<Owner> {
         let programs: HashMap<String, u32> = self.agents.running_programs().into_iter().collect();
         let Ok(nodes) = self.rail.tree() else {
@@ -324,7 +306,6 @@ impl Daemon {
             .collect()
     }
 
-    /// RE9023, RE10700: the push that `id`'s Resource use moved, with its Mac load now.
     pub(crate) fn resources_changed(&self, id: String) -> contracts::EventData {
         let load = self.resources.load_of(&id);
         contracts::EventData::AgentResourcesChanged(ResourcesChangedEvent { id, load })
@@ -405,26 +386,21 @@ mod tests {
     #[test]
     fn re10700_tree_marker_and_sole_worktree_charge_their_agent() {
         let procs = vec![
-            // a's program and a grandchild, deep in its tree.
             proc(10, 1, "claude", 0.2),
             proc(11, 10, "sh", 0.0),
             proc(12, 11, "oxlint", 1.4),
-            // An orphan that kept b's marker.
             Scanned {
                 mark: Some("b".into()),
                 ..proc(20, 1, "vite", 0.6)
             },
-            // c is stopped: a process working in its own Worktree.
             Scanned {
                 cwd: Some("/w/c/src".into()),
                 ..proc(30, 1, "git", 0.7)
             },
-            // A Worktree two Agents share charges neither.
             Scanned {
                 cwd: Some("/w/shared".into()),
                 ..proc(40, 1, "cargo", 3.0)
             },
-            // A marker of an Agent not on the Rail, and a system process.
             Scanned {
                 mark: Some("gone".into()),
                 ..proc(50, 1, "opencode", 2.0)

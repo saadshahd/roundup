@@ -151,9 +151,7 @@ export const copy = {
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [sharedCopy.unreadResult] : [])].join(", "),
   expand: "Expand",
   hiddenAgents: (n: number) => `${n} hidden ${sharedCopy.agents}`,
-  /** RE10700: an Agent's Mac load level, in the age's slot. */
   loadLevel: { high: sharedCopy.high, heavy: "Heavy" } satisfies Record<LoadLevel, string>,
-  /** RE10700: what loads the Mac, on the level's tip. */
   loadTip: (load: AgentLoad) => [
     `Loading the Mac: ${cores(load.cores)}.`,
     ...(load.top.length > 0 ? [`${load.top.map(p => `${p.name} ${p.cores.toFixed(1)}`).join(", ")}.`] : []),

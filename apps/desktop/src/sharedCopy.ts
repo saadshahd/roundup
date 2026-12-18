@@ -37,7 +37,6 @@ export const labels = new Map([
 
 export const copy = {
   allow: "Allow",
-  /** A Todo's priority and an Agent's Mac load (RE10700). */
   high: "High",
   quick: "Quick",
   deep: "Deep",

@@ -124,7 +124,6 @@ const RowAge = (props: { since: number | undefined }) => {
   return <span class="row-age">{props.since === undefined ? "" : railAge(props.since, now())}</span>;
 };
 
-/** RE10700: while the Agent loads a busy Mac, its level holds the age's slot, and its tip says what loads it. */
 const AgeOrLoad = (props: { id: string; since: number | undefined }) => {
   const connected = useConnectedProject();
 

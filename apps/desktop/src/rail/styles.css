@@ -683,6 +683,5 @@
 .rail-section.rail-later::before { content: none; }
 .section-count { color: var(--grey); font-variant-numeric: tabular-nums; }
 
-/* RE10700: an Agent loading a busy Mac shows its level in the age's slot. */
 .rail-row .row-load { color: var(--amber); font-weight: 600; }
 .rail-row .row-load[data-level="heavy"] { color: var(--red); }

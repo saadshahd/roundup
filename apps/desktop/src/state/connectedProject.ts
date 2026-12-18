@@ -131,7 +131,6 @@ export type ConnectedProject = ProjectView & {
   rail: RailState;
   /** RF8741a: the failure line of each Row whose removal failed in the background. */
   removalFailures: ReturnType<typeof createRemovalFailures>;
-  /** RE10700: each Agent's Mac load while the Mac is busy. */
   loads: ReturnType<typeof createAgentLoads>;
   /** EP8: each Extension's current panel. */
   panels: Panels;

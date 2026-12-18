@@ -209,7 +209,6 @@ pub(crate) struct Sampler {
     procs: Arc<dyn ProcTable>,
     /// RE9023: each Agent's numbers as last seen by `changed`.
     seen: Mutex<HashMap<String, Seen>>,
-    /// RE10700: the Agents loading a busy Mac, as last read.
     loads: Mutex<HashMap<String, AgentLoad>>,
 }
 
@@ -267,13 +266,10 @@ impl Sampler {
         moved
     }
 
-    /// RE10700: `id`'s Mac load as last read, `None` when it has none.
     pub(crate) fn load_of(&self, id: &str) -> Option<AgentLoad> {
         self.loads.lock().get(id).cloned()
     }
 
-    /// RE10700: keep `now` as the Agents' Mac loads; answers the Agents whose load differs from
-    /// the one kept before, a load gone included.
     pub(crate) fn set_loads(&self, now: HashMap<String, AgentLoad>) -> Vec<String> {
         let mut loads = self.loads.lock();
         let mut moved: Vec<String> = loads
