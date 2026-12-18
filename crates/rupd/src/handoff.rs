@@ -225,7 +225,7 @@ pub(crate) fn with_unread(
     let unread = messages.unread_by(id).unwrap_or_default();
     let unread_ids: std::collections::HashSet<u32> = unread.iter().map(|m| m.id).collect();
     if !unread.is_empty() {
-        note.push_str("\n\nReplies the earlier Agent never read:");
+        note.push_str(agents::UNREAD_HEADING);
         for message in unread {
             note.push_str(&format!(
                 "\n- {:?} {} ({:?}): {}",
@@ -254,7 +254,7 @@ fn earlier_questions(
     used: usize,
 ) -> String {
     use contracts::message::MessageKind;
-    const HEADING: &str = "\n\nQuestions the earlier Agent asked, with the answers it got:";
+    const HEADING: &str = agents::QUESTIONS_HEADING;
     let entries: Vec<String> = history
         .iter()
         .filter(|q| q.from.id == id && q.kind == MessageKind::Question && q.reply_to.is_none())

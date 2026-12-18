@@ -432,7 +432,8 @@ impl Daemon {
         })
         .await
         .map_err(RpcError::internal)??;
-        let mut context = context::compose(&nodes, &todos, &id)?;
+        let caller = (conn.actor.kind == ActorKind::Agent).then_some(conn.actor.id.as_str());
+        let mut context = context::compose_as(caller, &nodes, &todos, &id)?;
         let allowed = match conn.actor.kind {
             ActorKind::User => true,
             ActorKind::Agent => conn.actor.id == id,
@@ -693,6 +694,14 @@ fn test_daemon_with_agents(
     clippy::indexing_slicing
 )]
 pub mod test_support {
+    pub fn report_delivery(
+        instructions: &contracts::agent::Instructions,
+        attempt: Option<&str>,
+        named: &str,
+    ) -> Result<contracts::agent::InstructionDelivery, rpc::RpcError> {
+        crate::evidence::report_delivery(instructions, attempt, named)
+    }
+
     pub fn record_report(daemon: &super::Daemon, id: &str, attempt: &str) {
         let report = serde_json::from_value(serde_json::json!({
             "order_revision": null, "report": "", "attempt": attempt, "home": null,

@@ -41,9 +41,9 @@ async fn i10569b_report_help_shows_each_json_flag_example() {
         .rup(&["help", "message", "report"])
         .await);
     let example = text.rsplit("Example:\n").next().unwrap();
-    for flag in ["--target '{", "--state '\"", "--check '{"] {
+    for flag in ["--target '{", "--state", "--check '{"] {
         assert!(example.contains(flag), "{flag} in {example}");
-        let at = text.find(&flag[..flag.find('\'').unwrap()]).unwrap();
+        let at = text.find(flag.split(' ').next().unwrap()).unwrap();
         assert!(text[at..].contains("(JSON, e.g. "), "{flag}");
     }
     let json_after = |flag: &str| {
@@ -53,7 +53,7 @@ async fn i10569b_report_help_shows_each_json_flag_example() {
     };
     let params = json!({
         "project": "p", "id": "me", "key": "k", "delivery": "d", "result": "r", "next": "n",
-        "target": json_after("--target"), "state": json_after("--state"),
+        "target": json_after("--target"), "state": "reported",
         "check": json_after("--check"),
     });
     serde_json::from_value::<contracts::message::ReportParams>(params).unwrap();

@@ -1,0 +1,21 @@
+# A really-backed Extension answers the stop judge's question on a decision model (ED11–ED14)
+
+Module: `extensions/really` on `@saadshahd/really`, with `crates/rupd` (`src/extensions/decide.rs`) for the `decide.log` line. Ids: ED11–ED14. Principles: P9, P14 (`PRINCIPLES.md`); ED1–ED9 (`scenarios/extension-decide.md`); A7180f–A7180i (`scenarios/stop-needs-you.md`). Work order: [#10759](https://github.com/saadshahd/roundup/issues/10759). Tests ship with the implementing Issue.
+
+Source: the owner (#10759): the Haiku call (`one_shot.rs`) takes 5.5 to 10 s against the 20 s bound of A7180b, so a late answer leaves an asking Agent `idle`; the prototype measured 159 ms median, 97.5% held-out coverage at 0.8/0.2 with 0 wrong, and a Brier score of 0.003 against 0.188 for the base rate. Its labels come from simple rules, so they test the clear end only; ED14's week is the test of the unclear stops.
+
+## Checks on main
+
+1. `scenarios/extension-decide.md`, headings `ED4` and `ED5`: the frame, the answer and the 0.8/0.2 bars the Daemon applies.
+2. `scenarios/stop-needs-you.md`, headings `A7180g` and `A7180i`: the Daemon acts only on a confident, agreeing answer.
+3. `crates/agents/src/stop_judge.rs`, `MODEL_BOUND`: the 20 s limit.
+
+**ED11 the Extension answers the stop question with a gated decision.** Given a `decide` frame (ED4) for the `stopJudge` point whose yes/no question is whether the last message asks the user something, then the Extension asks one `@saadshahd/really` decision (`stop-asks@1`, one probability question) of the sentences the frame holds, gates it at 0.8 for asks and 0.2 for reports, and answers `decided` with the yes probability and a `confidence` that reads as A7180g's two bounds do. A gate result between the bars answers an error naming "between 0.2 and 0.8", and the Daemon keeps the rules' verdict (ED5). The Extension sends the model only the frame's question sentences and nothing else the frame holds. It sets no Kind, Weight, order or alert (ED8). Tests: `ed11_a_confident_ask_answers_yes_with_confidence`, `ed11_a_confident_report_answers_no_with_confidence`, `ed11_a_middle_band_gate_answers_an_error`, `ed11_the_model_gets_only_the_question_sentences`. Observer: `pnpm --filter really exec vitest run` with a fake model.
+
+**ED12 the key comes from the named variable and its absence is an error.** Given the Extension's settings, then they hold the model's name and the name of the environment variable that holds its key, read as ED7 reads the provider key: no setting, log line or file holds the value. With the variable unset the Extension answers each question with an error and ED6 holds. It shows no cost, price or token count (P14). Tests: `ed12_the_key_is_read_from_the_named_variable_only`, `ed12_no_key_answers_an_error`, `ed12_no_setting_or_log_line_holds_the_key`. Observer: `pnpm --filter really exec vitest run`.
+
+**ED13 an answer arrives inside the limit, or the Extension answers an error.** Given a model call, then the Extension gives up after 5 s and answers an error naming the timeout, well inside A7180b's 20 s; a provider error or a malformed model reply answers an error too, and the Extension makes no retry. Tests: `ed13_a_slow_model_answers_a_timeout_error_within_5_s`, `ed13_a_model_error_answers_an_error`. Observer: `pnpm --filter really exec vitest run` with a fake model and a fake clock.
+
+**ED14 the shadow log shows how often each provider leaves a stop unread.** Given `stopJudgeShadow` on (ED3, A7180h), then each `decide.log` line holds the time, the rules' verdict and one outcome word for the provider: `asks`, `reports`, `middle`, `error` or `late`, so that a week of lines counts the stops it left unread; the built-in Haiku's failures stay in `stop-check.log`, with its time and the Agent's id (A7180b). The line holds no message text. Tests: `ed14_a_shadow_line_holds_the_rules_verdict_and_an_outcome_word`, `ed14_a_shadow_line_holds_no_message_text`. Observer: `cargo nextest run -p rupd -p agents`.
+
+Policy (owner observation, not a test, P9): the owner turns `stopJudgeShadow` on with this Extension for a week, then compares its outcome counts in `decide.log` with the failures in `stop-check.log`; turning `stopJudge` on is the owner's decision after that, and no run turns either on.

@@ -1,6 +1,32 @@
 //! Stored Project configuration for Worktrees, MCP and Models.
 use super::*;
 
+pub(crate) fn merge_worktrees_in(
+    path: &Path,
+    on: Option<bool>,
+    check: Option<String>,
+) -> Result<(), StoreError> {
+    let mut db = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    db.busy_timeout(std::time::Duration::from_secs(5))?;
+    let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let current = tx
+        .query_row(
+            "SELECT worktrees_on, worktrees_check FROM settings WHERE id = 0",
+            [],
+            |row| Ok((row.get::<_, bool>(0)?, row.get::<_, Option<String>>(1)?)),
+        )
+        .optional()?
+        .unwrap_or((false, None));
+    tx.execute(
+        "INSERT INTO settings (id, worktrees_on, worktrees_check) VALUES (0, ?, ?)
+             ON CONFLICT (id) DO UPDATE SET worktrees_on = excluded.worktrees_on,
+                worktrees_check = excluded.worktrees_check",
+        params![on.unwrap_or(current.0), check.or(current.1)],
+    )?;
+    tx.commit()?;
+    Ok(())
+}
+
 impl Rail {
     pub fn save_conversation_yolo(&mut self, id: AgentId, yolo: bool) -> Result<(), StoreError> {
         self.db.execute(

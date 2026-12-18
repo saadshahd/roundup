@@ -338,8 +338,8 @@ pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
     }
 
     let opt_b = only_key(key_down(11, NSEventModifierFlags::Option, "∫", "b"));
-    assert_eq!(opt_b.committed_text, None);
     assert_eq!(opt_b.characters_ignoring_modifiers.as_deref(), Some("b"));
+    assert_eq!(opt_b.committed_text.as_deref(), Some("\u{222b}"));
 
     let cmd_backspace = take_with(&events, || {
         let ev = make_key_event(
@@ -418,6 +418,132 @@ pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
         take().as_slice(),
         [SurfaceInputEvent::AppChord(key)] if key.key_code == 16 && key.modifiers.control && key.modifiers.shift
     ));
+}
+
+fn attach_recording_host(
+    mtm: MainThreadMarker,
+    window: &Retained<NSWindow>,
+) -> (
+    GpuSurfaceHost,
+    Retained<KeyWebview>,
+    Arc<Mutex<Vec<SurfaceInputEvent>>>,
+) {
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+    let webview = KeyWebview::alloc(mtm).set_ivars(KeyWebviewState::default());
+    // SAFETY: `init` on an allocated NSView subclass with its ivars set.
+    let webview: Retained<KeyWebview> = unsafe { msg_send![super(webview), init] };
+    webview.setFrame(content.bounds());
+    content.addSubview(&webview);
+    let events: Arc<Mutex<Vec<SurfaceInputEvent>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink_events = Arc::clone(&events);
+    let sink: InputSink = Arc::new(move |ev| {
+        if let Ok(mut guard) = sink_events.lock() {
+            guard.push(ev);
+        }
+    });
+    let host = match GpuSurfaceHost::attach_to_window(
+        window,
+        Some(&webview),
+        SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 600.0,
+            height: 400.0,
+        },
+        2.0,
+        Some(sink),
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach failed: {err}"),
+    };
+    assert!(host.set_focused(true).unwrap_or(false));
+    (host, webview, events)
+}
+
+pub(crate) fn gt4a_dead_key_marks_then_commits_the_accented_character_once() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 800.0, 600.0);
+    let (host, _webview, events) = attach_recording_host(mtm, &window);
+
+    let key = |code: u16, flags: NSEventModifierFlags, chars: &str, no_mods: &str| {
+        take_with(&events, || {
+            let ev = make_key_event(window.windowNumber(), flags, chars, no_mods, code);
+            host.view.keyDown(&ev);
+        })
+    };
+
+    let marked = key(14, NSEventModifierFlags::Option, "\u{b4}", "e");
+    assert!(host.view.hasMarkedText());
+    assert!(matches!(
+        marked.as_slice(),
+        [SurfaceInputEvent::ImePreedit(preedit)] if preedit.text == "\u{b4}"
+    ));
+    assert!(
+        !marked
+            .iter()
+            .any(|ev| matches!(ev, SurfaceInputEvent::KeyDown(_)))
+    );
+
+    let after = key(14, NSEventModifierFlags::empty(), "e", "e");
+    assert!(!host.view.hasMarkedText());
+    assert_eq!(
+        after
+            .iter()
+            .filter(|ev| matches!(ev, SurfaceInputEvent::TextCommit { text } if text == "\u{e9}"))
+            .count(),
+        1
+    );
+    assert!(
+        !after
+            .iter()
+            .any(|ev| matches!(ev, SurfaceInputEvent::KeyDown(_)))
+    );
+
+    let opt_b = key(11, NSEventModifierFlags::Option, "\u{222b}", "b");
+    assert!(matches!(
+        opt_b.as_slice(),
+        [SurfaceInputEvent::KeyDown(k)] if k.committed_text.as_deref() == Some("\u{222b}")
+    ));
+
+    let opt_left = key(123, NSEventModifierFlags::Option, "\u{f702}", "\u{f702}");
+    assert!(matches!(
+        opt_left.as_slice(),
+        [SurfaceInputEvent::KeyDown(k)] if k.key_code == 123 && k.modifiers.option && k.committed_text.is_none()
+    ));
+}
+
+pub(crate) fn gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 800.0, 600.0);
+    let (host, webview, events) = attach_recording_host(mtm, &window);
+
+    for (code, key) in [(3_u16, "f"), (24, "="), (29, "0")] {
+        let recorded = take_with(&events, || {
+            let ev = make_key_event(
+                window.windowNumber(),
+                NSEventModifierFlags::Command,
+                key,
+                key,
+                code,
+            );
+            assert!(host.view.performKeyEquivalent(&ev));
+        });
+        assert!(
+            matches!(
+                recorded.as_slice(),
+                [SurfaceInputEvent::AppChord(chord)] if chord.key_code == code && chord.modifiers.command
+            ),
+            "Cmd+{key} is exactly one AppChord and no KeyDown"
+        );
+    }
+    assert_eq!(webview.ivars().chords.get(), 0);
 }
 
 fn take_with<T>(
@@ -579,4 +705,97 @@ pub(crate) fn p2_ime_marked_text_cursor_rect_and_focus_handoff() {
         SurfaceInputEvent::KeyDown(k) if k.key_code == MAC_KEYCODE_LEFT_ARROW
     )));
     assert!(recorded.contains(&SurfaceInputEvent::FocusChanged { focused: false }));
+}
+
+pub(crate) fn gt3_zero_rect_opaque_and_zorder_recovery() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 900.0, 640.0);
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+
+    let vibrancy = NSVisualEffectView::new(mtm);
+    vibrancy.setFrame(content.bounds());
+    content.addSubview(&vibrancy);
+
+    let fake_webview = NSView::new(mtm);
+    fake_webview.setFrame(content.bounds());
+    content.addSubview(&fake_webview);
+
+    let zero = SurfaceRect {
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 0.0,
+    };
+    let host = match GpuSurfaceHost::attach_to_window(
+        &window,
+        Some(&fake_webview),
+        zero,
+        2.0,
+        None,
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach_to_window with 0x0 rect failed: {err}"),
+    };
+    assert!(
+        !host.metrics().visible,
+        "attaching with a 0x0 rect must keep the native surface hidden"
+    );
+
+    let live_rect = SurfaceRect {
+        x: 200.0,
+        y: 40.0,
+        width: 680.0,
+        height: 560.0,
+    };
+    host.set_background(Rgba {
+        r: 20,
+        g: 24,
+        b: 28,
+        a: 255,
+    });
+    assert!(host.view.ivars().metal_layer.isOpaque());
+
+    content.addSubview_positioned_relativeTo(
+        &host.view,
+        NSWindowOrderingMode::Below,
+        Some(&vibrancy),
+    );
+    let pos_of = |ptr: *const c_void| {
+        content
+            .subviews()
+            .iter()
+            .position(|v| std::ptr::eq(Retained::as_ptr(&v).cast::<c_void>(), ptr))
+    };
+    let vev_ptr = Retained::as_ptr(&vibrancy).cast::<c_void>();
+    let gpu_ptr = host.ns_view_ptr().as_ptr();
+    let wk_ptr = Retained::as_ptr(&fake_webview).cast::<c_void>();
+    assert!(pos_of(gpu_ptr) < pos_of(vev_ptr));
+
+    let z_order_during_resize = match host.sync_rect_with_callback(live_rect, 2.0, true, || {
+        host.view.ivars().metal_layer.setOpaque(false);
+        (pos_of(vev_ptr), pos_of(gpu_ptr), pos_of(wk_ptr))
+    }) {
+        Ok(order) => order,
+        Err(err) => unreachable!("sync_rect_with_callback failed: {err}"),
+    };
+    assert!(
+        z_order_during_resize.0 < z_order_during_resize.1
+            && z_order_during_resize.1 < z_order_during_resize.2,
+        "z-order must be above vibrancy and below WKWebView before on_resize commits the drawable"
+    );
+    assert!(host.metrics().visible);
+    assert!(
+        host.view.ivars().metal_layer.isOpaque(),
+        "CAMetalLayer opaque flag must be restored after wgpu configure clears it during resize"
+    );
+
+    if let Err(err) = host.set_rect(zero, 2.0, true) {
+        unreachable!("set_rect(0x0) failed: {err}");
+    }
+    assert!(!host.metrics().visible);
 }

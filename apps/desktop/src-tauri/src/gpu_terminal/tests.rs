@@ -11,7 +11,7 @@ use super::input::dispatch_surface_input;
 use super::*;
 use crate::Unpoisoned;
 
-fn invoke(
+pub(super) fn invoke(
     window: &WebviewWindow<tauri::test::MockRuntime>,
     cmd: &str,
     body: Value,
@@ -40,7 +40,7 @@ fn invoke(
     }
 }
 
-fn test_window() -> (
+pub(super) fn test_window() -> (
     tauri::App<tauri::test::MockRuntime>,
     WebviewWindow<tauri::test::MockRuntime>,
 ) {
@@ -586,6 +586,46 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
 }
 
 #[test]
+fn gt4b_app_chord_event_reaches_the_webview_shortcut_handler_with_the_pressed_key() {
+    let (_app, window) = test_window();
+    let chords: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink = Arc::clone(&chords);
+    window.listen(events::EVENT_APP_CHORD, move |ev| {
+        if let Ok(v) = serde_json::from_str::<Value>(ev.payload()) {
+            sink.lock().unpoisoned().push(v);
+        }
+    });
+    let state = window.state::<state::GpuTerminalState>();
+    for (key_code, key) in [(3_u16, "f"), (24, "="), (29, "0")] {
+        dispatch_surface_input(
+            &window,
+            state.manager(),
+            state.renders(),
+            "t1",
+            SurfaceInputEvent::AppChord(NativeKeyEvent {
+                key_code,
+                modifiers: KeyModifiers {
+                    command: true,
+                    ..KeyModifiers::default()
+                },
+                characters: Some(key.to_owned()),
+                characters_ignoring_modifiers: Some(key.to_owned()),
+                is_repeat: false,
+                committed_text: None,
+                command_selector: None,
+            }),
+        );
+    }
+    let seen = chords.lock().unpoisoned().clone();
+    let keys: Vec<_> = seen.iter().map(|ev| ev["key"].clone()).collect();
+    assert_eq!(keys, [json!("f"), json!("="), json!("0")]);
+    assert!(
+        seen.iter()
+            .all(|ev| ev["meta"] == json!(true) && ev["terminalId"] == json!("t1"))
+    );
+}
+
+#[test]
 fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
     let (_app, window) = test_window();
     let rect = json!({ "x": 0.0, "y": 0.0, "width": 800.0, "height": 400.0 });
@@ -894,6 +934,7 @@ fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
     };
     let key_cases: &[(u16, KeyModifiers, &str, &str, &[u8])] = &[
         (14, opt, "", "e", b"\x1be"),
+        (11, opt, "\u{222b}", "b", "\u{222b}".as_bytes()),
         (36, opt, "\r", "\r", b"\x1b\r"),
         (52, opt, "\r", "\r", b"\x1b\r"),
         (52, KeyModifiers::default(), "\r", "\r", b"\r"),
@@ -927,7 +968,7 @@ fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
                 characters: Some(chars.to_owned()),
                 characters_ignoring_modifiers: Some(no_mods.to_owned()),
                 is_repeat: false,
-                committed_text: None,
+                committed_text: (key_code == 11).then(|| chars.to_owned()),
                 command_selector: None,
             }),
         );

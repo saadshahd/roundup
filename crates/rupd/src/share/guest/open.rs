@@ -13,6 +13,7 @@ use serde_json::json;
 use tokio::task::JoinHandle;
 
 use super::{EditError, Shared, Tools, join};
+use crate::bridge;
 use crate::share::{message, words};
 
 const ASK_EVERY: Duration = Duration::from_secs(2);
@@ -310,6 +311,14 @@ async fn go(
     }
 }
 
+async fn dial_cause(cause: Option<EditError>, stderr: &bridge::Stderr) -> String {
+    let cause = cause.map_or_else(String::new, |e| e.to_string());
+    match stderr.last().await.as_deref() {
+        Some(line) => format!("{cause}: {line}"),
+        None => cause,
+    }
+}
+
 async fn dial(
     tools: &Tools,
     address: &str,
@@ -319,7 +328,7 @@ async fn dial(
     login: &str,
     pubkey: &Path,
 ) -> Result<(Arc<Shared>, String, Vec<String>), String> {
-    let (shared, nodekey) = join(tools, address, dir, id, "The owner", clock)
+    let (shared, nodekey, stderr) = join(tools, address, dir, id, "The owner", clock)
         .await
         .map_err(|cause| format!("could not reach the owner's Mac: {cause}"))?;
     let shared = Arc::new(shared);
@@ -341,9 +350,11 @@ async fn dial(
         })
         .await;
     let Some((workstream, words)) = said.lock().take() else {
-        return Err(proved.err().map_or_else(String::new, |e| e.to_string()));
+        return Err(dial_cause(proved.err(), &stderr).await);
     };
-    proved.map_err(|cause| cause.to_string())?;
+    if let Err(cause) = proved {
+        return Err(dial_cause(Some(cause), &stderr).await);
+    }
     Ok((shared, workstream, words))
 }
 

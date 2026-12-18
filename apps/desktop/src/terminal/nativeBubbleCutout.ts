@@ -2,9 +2,17 @@ import type { SurfaceRect } from "./nativeProtocol";
 
 const openBubbleRects = new Map<string, SurfaceRect>();
 
+const focusedBubbleIds = new Set<string>();
+
 let cutoutStack: HTMLElement | null = null;
 
 let cutoutArea: HTMLElement | null = null;
+
+const clearCutoutAttributes = (stack: HTMLElement): void => {
+  stack.removeAttribute("data-gpu-bubble-cutout");
+  stack.removeAttribute("data-gpu-bubble-focused");
+  stack.style.removeProperty("--gpu-bubble-cutout");
+};
 
 const syncBubbleCutout = (): void => {
   const stack = cutoutStack;
@@ -12,8 +20,7 @@ const syncBubbleCutout = (): void => {
   if (!stack || !stack.isConnected) return;
 
   if (openBubbleRects.size === 0) {
-    stack.removeAttribute("data-gpu-bubble-cutout");
-    stack.style.removeProperty("--gpu-bubble-cutout");
+    clearCutoutAttributes(stack);
 
     return;
   }
@@ -36,21 +43,22 @@ const syncBubbleCutout = (): void => {
   }
 
   if (holes.length === 0) {
-    stack.removeAttribute("data-gpu-bubble-cutout");
-    stack.style.removeProperty("--gpu-bubble-cutout");
+    clearCutoutAttributes(stack);
 
     return;
   }
 
   stack.dataset.gpuBubbleCutout = "true";
   stack.style.setProperty("--gpu-bubble-cutout", `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${holes.join(", ")})`);
+
+  const focused = [...focusedBubbleIds].some((id) => openBubbleRects.has(id));
+
+  if (focused) stack.dataset.gpuBubbleFocused = "true";
+  else stack.removeAttribute("data-gpu-bubble-focused");
 };
 
 export const registerBubbleCutoutStack = (stack: HTMLElement | null, area: HTMLElement | null = null): void => {
-  if (cutoutStack && cutoutStack !== stack) {
-    cutoutStack.removeAttribute("data-gpu-bubble-cutout");
-    cutoutStack.style.removeProperty("--gpu-bubble-cutout");
-  }
+  if (cutoutStack && cutoutStack !== stack) clearCutoutAttributes(cutoutStack);
 
   cutoutStack = stack;
   cutoutArea = area;
@@ -62,15 +70,29 @@ export const setBubbleCutoutRect = (id: string, rect: SurfaceRect): void => {
   syncBubbleCutout();
 };
 
+export const setBubbleCutoutFocused = (id: string, focused: boolean): void => {
+  if (focused) {
+    if (focusedBubbleIds.has(id)) return;
+    focusedBubbleIds.add(id);
+  } else if (!focusedBubbleIds.delete(id)) return;
+
+  syncBubbleCutout();
+};
+
 export const clearBubbleCutout = (id: string): void => {
-  if (openBubbleRects.delete(id)) syncBubbleCutout();
+  const hadRect = openBubbleRects.delete(id);
+  const hadFocus = focusedBubbleIds.delete(id);
+
+  if (hadRect || hadFocus) syncBubbleCutout();
 };
 
 export const renameBubbleCutout = (from: string, to: string): void => {
   const rect = openBubbleRects.get(from);
 
-  if (!rect) return;
+  if (rect) {
+    openBubbleRects.delete(from);
+    openBubbleRects.set(to, rect);
+  }
 
-  openBubbleRects.delete(from);
-  openBubbleRects.set(to, rect);
+  if (focusedBubbleIds.delete(from)) focusedBubbleIds.add(to);
 };

@@ -134,7 +134,14 @@ pub(super) fn example(spec: &Spec) -> String {
     }
     for field in flags {
         if let Some(sample) = &field.sample {
-            line.push_str(&format!(" --{} '{sample}'", field.flag()));
+            let bare = serde_json::from_str::<serde_json::Value>(sample)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_owned))
+                .filter(|name| field.name == "state" && !name.contains(' '));
+            match bare {
+                Some(name) => line.push_str(&format!(" --state {name}")),
+                None => line.push_str(&format!(" --{} '{sample}'", field.flag())),
+            }
         }
     }
     line

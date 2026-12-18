@@ -775,11 +775,11 @@ class Fix(unittest.TestCase):
         # The approved head itself, and a later head that merged `main` and kept the same diff (patch-id), both park.
         for files, notes, head in (((), [review], HEAD), (UI, [review, critic], HEAD), ((), [review], merged)):
             with self.subTest(files=files, head=head), GitHub(view=dict(view, headRefOid=head), files=files, notes=[earlier] + attempts + notes,
-                                                              diffs={HEAD: diff, merged: diff}) as github:
+                                                              diffs={HEAD: diff, merged: diff}) as github, patch.object(engines, 'app_token', return_value='fresh'), patch.dict(os.environ):
                 self.assertIsNone(builder.fix_task(9, head, 'check'))
                 self.assertEqual([b.split('\n')[0] for b in github.bodies()], ['<!-- fix-parked -->'])
                 self.assertIn(f'Main: {MAIN}', github.bodies()[0])
-                self.assertIn(('pr', 'ready', '9', '--undo'), github.writes)
+                self.assertEqual(github.writes[-2:], [('pr', 'ready', '9', '--undo'), ('api', '-X', 'DELETE', '/installation/token')])
                 self.assertNotIn(('pr', 'close', '9', '--delete-branch'), github.writes)
                 self.assertRegex(github.bodies_set()[0], rf'\n\nParked: .*\nMain: {MAIN}\n$')
         parks = [note(f'<!-- fix-parked -->\nHead: {HEAD}\nMain: {n}', ago=200) for n in 'xyz']
