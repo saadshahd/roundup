@@ -9,4 +9,4 @@ Silently audit the rewrite: it must decide every case the original decided, the 
 
 For any judgment that resisted going mechanical, ask first with AskUserQuestion in a hand session; in an unattended CI loop run, decide it yourself and record the choice beside the rule. Then hand back the rule, deciding one of the cases it came from.
 
-The complaint is coverage, not checkability → use **widen** skill. The cases changed, or the rule now serves a different objective → the rule needs deriving fresh, not anchoring.
+The complaint is coverage, not checkability → list the cases it must decide, then write the widest rule that decides all of them. The cases changed, or the rule now serves a different objective → the rule needs deriving fresh, not anchoring.
