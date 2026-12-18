@@ -22,6 +22,7 @@ import { draftStorage } from "../state/storage";
 import { createSettingsView, type SettingsViewState } from "../state/settingsView";
 import { setByFile } from "./configFile";
 import { appSettings, saveAppSettings, terminalRanges, terminalType } from "./preferences";
+import { clearLegacyGpuTerminalFlag } from "../terminal/lazyEmulator";
 import { AlertSettings } from "./AlertSettings";
 import { chooseIconNames } from "../ui/Tip";
 import { ResetWarnings } from "./ResetWarnings";
@@ -46,6 +47,10 @@ const SegmentGroup = <V extends string>(props: Parameters<typeof import("../ui/S
 /** U7650a: Hide, Show once or Always show for the tooltips that only name an icon. */
 const IconNames = (props: { onFailure: (failure: string | null) => void }) => (
   <SegmentGroup label={copy.iconNamesLabel} segments={[{ value: "hide", label: copy.iconNamesHide }, { value: "once", label: copy.iconNamesOnce }, { value: "always", label: copy.iconNamesAlways }]} value={appSettings().iconNames} onValueChange={choice => { if (choice === "hide" || choice === "once" || choice === "always") void chooseIconNames(choice).then(props.onFailure); }} />
+);
+
+const GpuTerminalSwitch = (props: { onSave: (gpuTerminal: boolean) => void }) => (
+  <Switch description={copy.gpuTerminalHint} showDescription checked={appSettings().gpuTerminal} onCheckedChange={gpuTerminal => { if (!gpuTerminal) clearLegacyGpuTerminalFlag(); props.onSave(gpuTerminal); }}>{copy.gpuTerminal}</Switch>
 );
 
 /** One App-wide center view, available even before a Project is open. */
@@ -289,7 +294,7 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
         choices={[{ value: "", label: copy.editorAutomatic }, ...installed.map(({ id, name }) => ({ value: id, label: name })), ...saved && !installed.some(({ id }) => id === saved) ? [{ value: saved, label: saved }] : []]}
         onValueChange={codeEditor => void save({ codeEditor })} />;
     },
-    linksHeader: () => <Switch description={copy.linksHeaderHint} showDescription checked={appSettings().linksHeader} onCheckedChange={linksHeader => save({ linksHeader })}>{copy.linksHeader}</Switch>,
+    linksHeader: () => <Switch description={copy.linksHeaderHint} showDescription checked={appSettings().linksHeader} onCheckedChange={linksHeader => save({ linksHeader })}>{copy.linksHeader}</Switch>, gpuTerminal: () => <GpuTerminalSwitch onSave={gpuTerminal => void save({ gpuTerminal })} />,
     fontFamily: () => <>
         <Select label={copy.fontFamily} description={setByFile("fontFamily") ? copy.setByFile("look.json") : copy.fontFamilyHint} disabled={setByFile("fontFamily")} value={appSettings().fontFamily}
           choices={[{ value: "", label: copy.settingsDefault }, ...[...new Set(["Fira Code", "Menlo", "Monaco", "monospace", appSettings().fontFamily].filter(Boolean))].map(value => ({ value, label: value }))]}
@@ -400,9 +405,9 @@ export const AppSettings = (props: { app: App; project: () => string | null; con
       <Tabs.Content value={copy.settingsProject}><ProjectContent connection={viewedConnection()} /></Tabs.Content>
       <Tabs.Content value="Terminal"><SettingsGroup hideHeading name={copy.settingsTerminal}>
         {controls.fontFamily()}
-        {controls.fontWeight()}
-        {controls.fontSize()}{controls.lineHeight()}{controls.letterSpacing()}
+        {controls.fontWeight()}{controls.fontSize()}{controls.lineHeight()}{controls.letterSpacing()}
         <Deferred load={() => import("./TerminalPreview")} label={copy.terminalPreview}>{module => <module.TerminalPreview type={preview()} />}</Deferred>
+        {controls.gpuTerminal()}
       </SettingsGroup></Tabs.Content>
       <Tabs.Content value="Editor"><SettingsGroup hideHeading name={copy.settingsEditor}>{controls.codeEditor()}{controls.linksHeader()}</SettingsGroup></Tabs.Content>
       <Tabs.Content value="Shortcuts"><SettingsGroup name={copy.settingsShortcuts}><Deferred load={() => import("./ShortcutSetting")} label={copy.settingsShortcuts}>{module => <module.ShortcutSettings capture={props.app.capture} app={props.app} project={props.project} onFailure={setFailure} />}</Deferred></SettingsGroup></Tabs.Content>

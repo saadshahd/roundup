@@ -60,6 +60,7 @@ const schema = storageSchema("roundup:app-settings", v.object({
   codeEditor: v.fallback(v.string(), ""),
   // U6372f: whether each Agent shows its links header and the Daemon reads links after a turn.
   linksHeader: v.fallback(v.boolean(), true),
+  gpuTerminal: v.fallback(v.boolean(), false),
   quickAdd: v.fallback(v.pipe(v.string(), v.regex(/^(?=.*(?:meta|ctrl)\+)(?:ctrl\+)?(?:alt\+)?(?:meta\+)?(?:shift\+)?[A-Za-z][A-Za-z0-9]*$/)), "alt+meta+KeyT"),
   quickAddKey: v.fallback(v.string(), ""),
   // Mac-wide quick add: "" is none, and none registers no global shortcut.

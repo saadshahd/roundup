@@ -1,4 +1,6 @@
+import { untrack } from "solid-js";
 import { captureFocus } from "../keys/focus";
+import { appSettings } from "../settings/preferences";
 import { copy as appCopy } from "./copy";
 import type { Emulator, EmulatorFactory, Size } from "./emulator";
 
@@ -126,10 +128,20 @@ export const isGpuTerminalEnabled = (): boolean => {
 
   if (import.meta.env.VITE_ROUNDUP_GPU_TERMINAL === "1") return true;
 
+  if (untrack(appSettings).gpuTerminal) return true;
+
   try {
     return typeof localStorage !== "undefined" && localStorage.getItem("roundup.gpuTerminal") === "1";
   } catch {
     return false;
+  }
+};
+
+export const clearLegacyGpuTerminalFlag = (): void => {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.removeItem("roundup.gpuTerminal");
+  } catch {
+    return;
   }
 };
 
