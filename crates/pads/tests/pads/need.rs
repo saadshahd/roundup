@@ -234,7 +234,6 @@ async fn pa23_a_reply_to_the_agent_clears_the_needs_it_set_before_the_reply() {
     pads.start_answer_clear(ctx);
     let mut events = rig.bus.subscribe();
     let after = i64::MAX / 2;
-    // Not answers: no replyTo, a reply to another Agent, a reply older than the need.
     for data in [
         reply("a", None, after),
         reply("c", Some(3), after),

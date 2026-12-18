@@ -4,8 +4,6 @@ use contracts::message::Message;
 use tokio::sync::broadcast::error::RecvError;
 
 impl Pads {
-    /// PA23: a reply to an Agent answers the needs that Agent set before it, wherever the user
-    /// answered. Answers the names of the Pads it cleared.
     pub fn clear_answered(&self, ctx: &Ctx, reply: &Message) -> Result<Vec<String>, Error> {
         let store = self.store()?;
         let mut cleared = Vec::new();
@@ -22,7 +20,6 @@ impl Pads {
         Ok(cleared)
     }
 
-    /// PA23: clear needs from every Message that replies to an Agent, until the Pads end.
     pub fn start_answer_clear(self: &std::sync::Arc<Self>, ctx: Ctx) {
         let pads = std::sync::Arc::downgrade(self);
         let mut events = ctx.bus.subscribe();
