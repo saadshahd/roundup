@@ -32,7 +32,7 @@ export const exitedTerminal = (id: string, exit_code: number | null): TerminalIn
   info(`t-${id}`, { running: false, exit_code });
 
 /** What else to mount alongside the Rail: a Pane (`true` draws it on fake emulators, as jsdom cannot open xterm; an `EmulatorFactory` gives it a focusable screen) or the DrawerHost. */
-type RailNeighbors = { /** Leave the Rail with its automatic fold (RF1); otherwise every Workstream starts open, unless a saved layout is under test. */ autofold?: true; routing?: AskRouting; pane?: true | EmulatorFactory; drawer?: boolean; machines?: Machine[] };
+type RailNeighbors = { autofold?: true; routing?: AskRouting; pane?: true | EmulatorFactory; drawer?: boolean; machines?: Machine[] };
 
 /** The Rail on a fake Daemon whose tree is `tree` and whose clock is a signal the test can advance. */
 export const mountRail = async (

@@ -149,7 +149,6 @@ export const railOrder = (source: RailSource): RailNode[] => {
 };
 
 
-/** The Workstreams that fold by themselves: all but the selected row's line and any with a descendant Agent that needs the user or failed. */
 export const quietWorkstreams = (source: RailSource, selected: string | null): ReadonlySet<string> => {
   const tree = indexed(source);
   const open = new Set(selected === null ? [] : [selected, ...ancestorsOf(tree, selected)]);

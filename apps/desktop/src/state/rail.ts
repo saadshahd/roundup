@@ -398,7 +398,6 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   /** H7200d: the rows on the Rail when the selection was last made. */
   let seenAtSelect: ReadonlySet<string> = new Set();
 
-  /** Rows the user flipped against the automatic fold, each with the automatic fold it flipped; a changed automatic fold ends the flip. */
   const [flipped, setFlipped] = createSignal<ReadonlyMap<string, boolean>>(new Map());
   const quiet = createMemo(() => quietWorkstreams(topology(), selected()));
 

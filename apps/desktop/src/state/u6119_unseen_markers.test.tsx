@@ -37,7 +37,6 @@ const fixture = async (clock?: () => number) => {
 
   fireEvent.click(tab("api"));
   await waitFor(() => expect(row("other")).not.toBeNull());
-  // RF1 folds the quiet Workstream by itself; these cases start with it open.
   fireEvent.click(within(row("w")).getByRole("button", { name: "Expand" }));
   await waitFor(() => expect(row("child")).not.toBeNull());
 
@@ -62,7 +61,6 @@ describe("u6119 a Workstream's child shows no dot", () => {
     await waitFor(() => expect(unread(row("w"))).toBe(true));
 
     status(app, "child", 3, "needs-you", "1");
-    // RF1 opens the Workstream for the need; folding it again shows the need on its Door row.
     fireEvent.click(await within(row("w")).findByRole("button", { name: "Collapse" }));
     await waitFor(() => expect(row("w").getAttribute("data-kind")).toBe("needs-you"));
   });

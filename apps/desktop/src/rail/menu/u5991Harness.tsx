@@ -137,7 +137,6 @@ export const actions: Action[] = [
 
       fireEvent.contextMenu(rowOf("a"));
       await app.pickMenu("Group");
-      // RF1: the new Workstream holds no selection and folds by itself; open it to see its two Agents.
       fireEvent.click(within(rowOf(windowCopy.newWorkstreamTitle)).getByRole("button", { name: copy.expand }));
       await nextFrame();
     },
