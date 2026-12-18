@@ -46,6 +46,7 @@ mod prepared_observer;
 mod prepared_support;
 mod ps13;
 mod ps9;
+mod pva;
 mod r8883;
 mod ra_call_paths;
 mod rail;

@@ -77,6 +77,7 @@ mod name;
 pub use name::given as agent_name;
 mod order;
 mod peer;
+mod permission_advice;
 #[cfg(feature = "test-support")]
 pub use peer::{classifications, parent_lookups};
 mod prepared;
