@@ -31,7 +31,10 @@ fn a43_a_doors_path_is_the_rup_folder_then_the_daemons() {
 fn a43_an_empty_daemon_path_leaves_no_empty_entry() {
     if std::env::var_os("A43_CHILD").is_none() {
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "a43::a43_an_empty_daemon_path_leaves_no_empty_entry"])
+            .args([
+                "--exact",
+                "a43::a43_an_empty_daemon_path_leaves_no_empty_entry",
+            ])
             .env("A43_CHILD", "1")
             .env("PATH", "")
             .output()
