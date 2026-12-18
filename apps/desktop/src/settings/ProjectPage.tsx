@@ -110,7 +110,7 @@ export const ProjectPage = () => {
 
     savingCheck = true;
     setFailure(null);
-    const message = await failureOf(() => app.rpc("project.setWorktrees", { on: null, check: next }));
+    const message = await failureOf(() => app.rpc("project.setWorktrees", { on: null, check: next, project: null }));
 
     savingCheck = false;
 
