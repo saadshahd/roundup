@@ -92,6 +92,7 @@ export const copy = {
     "materialization-failed": "Unavailable: the saved version could not be opened.",
   },
   dismissFailure: dismiss,
+  moveToLater: "Move to Later",
   /** AF5: opens Send feedback with the error text. */
   report: "Report…",
   dismissedFailure: (label: string) => `Dismissed: ${label}`,

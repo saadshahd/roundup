@@ -7,7 +7,7 @@ import { agent, MINUTE, NOW } from "../testing/nodes";
 
 afterEach(cleanup);
 
-const moves = { onDismiss: () => {}, done: () => undefined, onSnooze: () => {} };
+const moves = { done: () => undefined, onLater: () => {} };
 
 const waiting = (
   id: string,
