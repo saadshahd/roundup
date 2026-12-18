@@ -580,3 +580,96 @@ pub(crate) fn p2_ime_marked_text_cursor_rect_and_focus_handoff() {
     )));
     assert!(recorded.contains(&SurfaceInputEvent::FocusChanged { focused: false }));
 }
+
+pub(crate) fn gt3_zero_rect_opaque_and_zorder_recovery() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 900.0, 640.0);
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+
+    let vibrancy = NSVisualEffectView::new(mtm);
+    vibrancy.setFrame(content.bounds());
+    content.addSubview(&vibrancy);
+
+    let fake_webview = NSView::new(mtm);
+    fake_webview.setFrame(content.bounds());
+    content.addSubview(&fake_webview);
+
+    let zero = SurfaceRect {
+        x: 0.0,
+        y: 0.0,
+        width: 0.0,
+        height: 0.0,
+    };
+    let host = match GpuSurfaceHost::attach_to_window(
+        &window,
+        Some(&fake_webview),
+        zero,
+        2.0,
+        None,
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach_to_window with 0x0 rect failed: {err}"),
+    };
+    assert!(
+        !host.metrics().visible,
+        "attaching with a 0x0 rect must keep the native surface hidden"
+    );
+
+    let live_rect = SurfaceRect {
+        x: 200.0,
+        y: 40.0,
+        width: 680.0,
+        height: 560.0,
+    };
+    host.set_background(Rgba {
+        r: 20,
+        g: 24,
+        b: 28,
+        a: 255,
+    });
+    assert!(host.view.ivars().metal_layer.isOpaque());
+
+    content.addSubview_positioned_relativeTo(
+        &host.view,
+        NSWindowOrderingMode::Below,
+        Some(&vibrancy),
+    );
+    let pos_of = |ptr: *const c_void| {
+        content
+            .subviews()
+            .iter()
+            .position(|v| std::ptr::eq(Retained::as_ptr(&v).cast::<c_void>(), ptr))
+    };
+    let vev_ptr = Retained::as_ptr(&vibrancy).cast::<c_void>();
+    let gpu_ptr = host.ns_view_ptr().as_ptr();
+    let wk_ptr = Retained::as_ptr(&fake_webview).cast::<c_void>();
+    assert!(pos_of(gpu_ptr) < pos_of(vev_ptr));
+
+    let z_order_during_resize = match host.sync_rect_with_callback(live_rect, 2.0, true, || {
+        host.view.ivars().metal_layer.setOpaque(false);
+        (pos_of(vev_ptr), pos_of(gpu_ptr), pos_of(wk_ptr))
+    }) {
+        Ok(order) => order,
+        Err(err) => unreachable!("sync_rect_with_callback failed: {err}"),
+    };
+    assert!(
+        z_order_during_resize.0 < z_order_during_resize.1
+            && z_order_during_resize.1 < z_order_during_resize.2,
+        "z-order must be above vibrancy and below WKWebView before on_resize commits the drawable"
+    );
+    assert!(host.metrics().visible);
+    assert!(
+        host.view.ivars().metal_layer.isOpaque(),
+        "CAMetalLayer opaque flag must be restored after wgpu configure clears it during resize"
+    );
+
+    if let Err(err) = host.set_rect(zero, 2.0, true) {
+        unreachable!("set_rect(0x0) failed: {err}");
+    }
+    assert!(!host.metrics().visible);
+}
