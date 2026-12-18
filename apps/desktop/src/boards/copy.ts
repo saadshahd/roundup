@@ -11,10 +11,12 @@ export const copy = {
   undo: "Undo polish",
   send: sharedCopy.send,
   /** @prose */
-  noAgent: "No Agent in this Workstream is available.",
   composerLabel: "Ask or draw…",
   noMatch: sharedCopy.noMatch,
   agentLabel: "Choose Agent",
+  boardAgent: "Board Agent",
+  newBoardAgent: "New Board Agent",
+  boardAgentFailed: "The Board Agent did not start.",
   /** @prose */
   noReply: (name: string) => `No reply from ${name} yet, so the selection stays.`,
   polishRefused: (name: string) => `${name} did not change the selection.`,

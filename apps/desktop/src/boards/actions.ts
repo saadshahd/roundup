@@ -16,14 +16,17 @@ export const boardActions = (input: {
     svg: (await input.surface()?.exportSvg(elements)) ?? "",
   });
 
-  const ask = async (agent: RailNode, question: string) => {
-    const elements = input.surface()?.selected() ?? [];
+  /** The prompt for a request: about the selection when one is held, else a request to draw on the elements in view. */
+  const requestText = async (request: string) => {
+    const selected = input.surface()?.selected() ?? [];
 
-    await input.session().prompt(
-      agent.id,
-      askPrompt(question, await scope(elements)),
-    );
+    return selected.length > 0
+      ? askPrompt(request, await scope(selected))
+      : drawPrompt(request, input.home(), input.session().revision(), input.surface()?.inView() ?? []);
   };
+
+  const send = async (agent: string, request: string) =>
+    input.session().prompt(agent, await requestText(request));
 
   const polish = async (agent: RailNode) => {
     const elements = input.surface()?.selected() ?? [];
@@ -41,16 +44,5 @@ export const boardActions = (input: {
     );
   };
 
-  const draw = (agent: RailNode, request: string) =>
-    input.session().prompt(
-      agent.id,
-      drawPrompt(
-        request,
-        input.home(),
-        input.session().revision(),
-        input.surface()?.inView() ?? [],
-      ),
-    );
-
-  return { ask, polish, draw };
+  return { requestText, send, polish };
 };

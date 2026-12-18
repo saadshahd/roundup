@@ -1,52 +1,52 @@
 import { createSignal, Show } from "solid-js";
-import type { RailNode } from "@contracts/agent/RailNode";
 import { Field } from "../ui/Field";
 import { Combobox } from "../ui/Combobox";
 import { copy } from "./copy";
 
 type Props = {
   field: string;
-  agents: readonly RailNode[];
+  options: readonly { value: string; label: string }[];
   preferred: string | null;
-  onSend(agent: RailNode, text: string): void;
+  onSend(value: string, text: string): void;
 };
 
+/** The Board composer. The field holds its own text: a controlled value let the field's restore write back a stale "" over each keystroke. */
 export const AgentAsk = (props: Props) => {
-  const [text, setText] = createSignal("");
   const [chosen, setChosen] = createSignal<string | null>(null);
+  let field: HTMLInputElement | undefined;
 
   const agent = () => {
     const id = chosen() ?? props.preferred;
 
-    return props.agents.find(node => node.id === id) ?? props.agents[0];
+    return props.options.find(option => option.value === id) ?? props.options[0];
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || text() === "") return;
+    if (event.key !== "Escape" || !field || field.value === "") return;
 
     event.preventDefault();
-    setText("");
+    field.value = "";
   };
 
   const send = (event: SubmitEvent) => {
     event.preventDefault();
 
     const target = agent();
-    const value = text().trim();
+    const value = field?.value.trim() ?? "";
 
-    if (!target || value === "") return;
+    if (!target || !field || value === "") return;
 
-    props.onSend(target, value);
-    setText("");
+    props.onSend(target.value, value);
+    field.value = "";
   };
 
   return (
-    <Show when={agent()} fallback={<span class="board-reason">{copy.noAgent}</span>}>
+    <Show when={agent()}>
       {current => (
         <form class="board-ask-form" onSubmit={send} onKeyDown={onKeyDown}>
-          <Combobox.Picker label={copy.agentLabel} value={current().id} items={props.agents.map(node => ({ value: node.id, label: node.name }))} onSelect={setChosen} />
+          <Combobox.Picker label={copy.agentLabel} value={current().value} items={props.options} onSelect={setChosen} />
           <Field.Root>
-            <Field.Input aria-label={props.field} placeholder={props.field} value={text()} onInput={event => setText(event.currentTarget.value)} />
+            <Field.Input ref={element => { field = element; }} aria-label={props.field} placeholder={props.field} />
           </Field.Root>
           <button type="submit" class="board-action" data-button="primary">{copy.send}</button>
         </form>

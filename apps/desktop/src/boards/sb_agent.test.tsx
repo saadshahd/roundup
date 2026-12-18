@@ -1,8 +1,11 @@
 import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import * as v from "valibot";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import { copy } from "./copy";
+import { boardAgentKey } from "./open";
+import { agent } from "../testing/nodes";
 import type { BoardElement } from "./excalidraw";
 import {
   AGENT_ACTOR,
@@ -47,7 +50,11 @@ const openWith = async (
   items: BoardItem[],
   withAgent = true,
   stopped = false,
+  own: string | null = AGENT_ID,
 ): Promise<BoardFixture> => {
+  if (own === null) localStorage.removeItem(boardAgentKey("/p", HOME));
+  else localStorage.setItem(boardAgentKey("/p", HOME), own);
+
   const fixture = await boardFixture(fakeBoard(items), withAgent, stopped);
 
   fixture.open();
@@ -100,6 +107,12 @@ const seenIds = (map: Map<string, unknown>, actor: string): string => {
 
   return Object.keys(parsed.get(actor)?.selectedElementIds ?? {}).join();
 };
+
+const pickerShows = () =>
+  document.querySelector("form.board-ask-form .app-select-trigger")?.textContent?.trim();
+
+const spawns = (fixture: BoardFixture) =>
+  fixture.app.calls.filter((call) => String(call.method) === "agent.spawn");
 
 const prompts = (fixture: BoardFixture) =>
   fixture.app.calls.filter((call) => String(call.method) === "agent.prompt");
@@ -175,11 +188,11 @@ it("sb11_the_answers_element_ids_are_highlighted_on_the_canvas", async () => {
   await waitFor(() => expect(seen.mock.calls.at(-1)?.[0]?.size).toBe(0));
 });
 
-it("sb11_a_workstream_without_agents_offers_no_composer", async () => {
-  await openWith([item("a", 0)], false);
+it("sb11_a_workstream_without_agents_offers_only_the_new_board_agent", async () => {
+  await openWith([item("a", 0)], false, false, null);
 
-  expect(document.body.textContent).toContain(copy.noAgent);
-  expect(document.querySelector(`input[aria-label="${copy.composerLabel}"]`)).toBeNull();
+  expect(document.querySelector(`input[aria-label="${copy.composerLabel}"]`)).not.toBeNull();
+  expect(pickerShows()).toBe(copy.newBoardAgent);
 });
 
 const polishStart = async () => {
@@ -385,9 +398,14 @@ it("sb13_what_the_agent_draws_appears_owned_by_it", async () => {
 it("sb13_escape_in_the_field_clears_the_text_and_a_second_one_shuts_the_board", async () => {
   await openWith([item("a", 0)]);
 
-  const field = () => document.querySelector<HTMLInputElement>(`input[aria-label="${copy.composerLabel}"]`);
+  const field = () =>
+    document.querySelector<HTMLInputElement>(
+      `input[aria-label="${copy.composerLabel}"]`,
+    );
 
-  fireEvent.input(field() ?? document.body, { target: { value: "draw a cat" } });
+  fireEvent.input(field() ?? document.body, {
+    target: { value: "draw a cat" },
+  });
   fireEvent.keyDown(field() ?? document.body, { key: "Escape" });
   expect(field()?.value).toBe("");
   expect(document.querySelector(".board-inner")).not.toBeNull();
@@ -395,18 +413,76 @@ it("sb13_escape_in_the_field_clears_the_text_and_a_second_one_shuts_the_board", 
   expect(document.querySelector(".board-inner")).toBeNull();
 });
 
+it("sb13_typed_text_stays_in_the_field", async () => {
+  await openWith([item("a", 0)]);
+
+  const field = document.querySelector<HTMLInputElement>(`input[aria-label="${copy.composerLabel}"]`);
+
+  if (!field) throw new Error("no field");
+
+  await userEvent.type(field, "draw a cat");
+  expect(field.value).toBe("draw a cat");
+});
+
+it("sb13_the_first_row_starts_the_boards_own_agent_and_keeps_it_as_the_default", async () => {
+  const fixture = await openWith([item("a", 0)], true, false, null);
+  const own = agent("own", "idle", "ready", { parent: HOME, name: copy.boardAgent });
+
+  fixture.app.handlers["agent.spawn"] = () => own;
+  expect(pickerShows()).toBe(copy.newBoardAgent);
+  submit("draw a cat");
+
+  await waitFor(() => expect(spawns(fixture)).toHaveLength(1));
+
+  const started = v.parse(v.object({ parent: v.string(), name: v.string(), prompt: v.string() }), spawns(fixture)[0]?.params);
+
+  expect(started).toMatchObject({ parent: HOME, name: copy.boardAgent });
+  expect(started.prompt).toContain("draw a cat");
+  expect(prompts(fixture)).toHaveLength(0);
+
+  const before = fixture.app.handlers["rail.tree"];
+
+  fixture.app.handlers["rail.tree"] = (params) => [...v.parse(v.array(v.any()), before?.(params)), own];
+  fixture.app.emit({ name: "rail.changed", actor: USER_ACTOR });
+  await waitFor(() => expect(pickerShows()).toBe(copy.boardAgent));
+  submit("and a dog");
+
+  await waitFor(() => expect(prompts(fixture)).toHaveLength(1));
+  expect(sentOf(fixture, 0).id).toBe("own");
+  expect(spawns(fixture)).toHaveLength(1);
+});
+
+it("sb13_a_stopped_board_agent_gives_way_to_a_fresh_one", async () => {
+  const fixture = await openWith([item("a", 0)], true, true, "dun");
+
+  fixture.app.handlers["agent.spawn"] = () => agent("fresh", "idle", "ready", { parent: HOME, name: copy.boardAgent });
+  expect(pickerShows()).toBe(copy.newBoardAgent);
+  submit("draw a cat");
+
+  await waitFor(() => expect(spawns(fixture)).toHaveLength(1));
+  expect(prompts(fixture)).toHaveLength(0);
+});
+
 it("sb13_the_agent_picker_offers_only_running_agents", async () => {
   await openWith([item("a", 0)], true, true);
 
-  const trigger = document.querySelector<HTMLButtonElement>("form.board-ask-form .app-select-trigger");
+  const trigger = document.querySelector<HTMLButtonElement>(
+    "form.board-ask-form .app-select-trigger",
+  );
 
   if (!trigger) throw new Error("no picker");
 
   fireEvent.click(trigger);
 
-  await waitFor(() => expect(document.querySelectorAll(".app-combobox-item").length).toBeGreaterThan(0));
+  await waitFor(() =>
+    expect(
+      document.querySelectorAll(".app-combobox-item").length,
+    ).toBeGreaterThan(0),
+  );
 
-  const names = [...document.querySelectorAll(".app-combobox-item")].map((row) => row.textContent);
+  const names = [...document.querySelectorAll(".app-combobox-item")].map(
+    (row) => row.textContent,
+  );
 
   expect(names).toEqual([AGENT_NAME, "bex", "cal"]);
   expect(names).not.toContain(STOPPED_NAME);

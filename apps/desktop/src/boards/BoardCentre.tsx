@@ -31,6 +31,7 @@ import { boardActions } from "./actions";
 import { copy } from "./copy";
 import {
   agentsOf,
+  boardAgentKey,
   boardOpen,
   closeBoard,
   homeOf,
@@ -42,6 +43,9 @@ import { mountBoardSurface, type SurfaceMount } from "./surface";
 import "./styles.css";
 
 const HEARTBEAT_MS = 10_000;
+
+/** The picker value of the row that starts the Board's own Agent. */
+const NEW_BOARD_AGENT = "board-agent:new";
 
 const registerPull = () => {
   const connected = useConnectedProject();
@@ -173,11 +177,67 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     (marks) => surface?.highlight(marks),
   );
 
-  const { ask, polish, draw } = boardActions({
+  const { requestText, send, polish } = boardActions({
     home: () => props.entry.home,
     session,
     surface: () => surface,
   });
+
+  // SB13: the first row is the Board's own Agent, remembered per Board on this Mac; once it stops, the row starts a fresh one.
+  const ownKey = () => boardAgentKey(connected.project.path, props.entry.home);
+  const [ownId, setOwnId] = createSignal(localStorage.getItem(ownKey()));
+  const [picked, setPicked] = createSignal<string | null>(null);
+
+  const ownLive = () =>
+    askable().find((node) => node.id === ownId()) ?? null;
+
+  const options = createMemo(() => {
+    const live = ownLive();
+
+    return [
+      live
+        ? { value: live.id, label: live.name }
+        : { value: NEW_BOARD_AGENT, label: copy.newBoardAgent },
+      ...askable()
+        .filter((node) => node !== live)
+        .map((node) => ({ value: node.id, label: node.name })),
+    ];
+  });
+
+  const preferred = () => {
+    const last = picked() ?? session().agentAsked();
+
+    return last === null || last === ownId()
+      ? (ownLive()?.id ?? NEW_BOARD_AGENT)
+      : last;
+  };
+
+  const startOwn = async (request: string) => {
+    try {
+      const node = await connected.app.rpc("agent.spawn", {
+        cwd: connected.project.path,
+        parent: props.entry.home,
+        name: copy.boardAgent,
+        prompt: await requestText(request),
+        model: null,
+        effort: null,
+      });
+
+      localStorage.setItem(ownKey(), node.id);
+      setOwnId(node.id);
+      setPicked(node.id);
+    } catch {
+      session().say(copy.boardAgentFailed);
+    }
+  };
+
+  const sendTo = (value: string, request: string) => {
+    if (value === NEW_BOARD_AGENT) return startOwn(request);
+
+    setPicked(value);
+
+    return send(value, request);
+  };
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (
@@ -204,13 +264,14 @@ const BoardBody = (props: { entry: BoardOpen }) => {
         entry={props.entry}
         session={session()}
         agents={askable()}
+        options={options()}
+        preferred={preferred()}
+        send={(value, text) => void sendTo(value, text)}
         here={here()}
         away={away()}
         colours={colours()}
         selectionShown={selectionShown()}
-        ask={ask}
         polish={polish}
-        draw={draw}
       />
       <div
         class="board-body"

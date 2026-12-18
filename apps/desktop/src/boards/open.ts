@@ -21,6 +21,9 @@ export const pullWorkstream = (entry: BoardPlace & { projectPath: string; railIt
   if (entry.home !== null) pullBoard({ projectPath: entry.projectPath, home: entry.home, workstream: entry.workstream, railItem: entry.railItem });
 };
 
+/** The local storage key that remembers a Board's own Agent on this Mac (SB13). */
+export const boardAgentKey = (projectPath: string, home: string): string => `roundup.boardAgent:${projectPath}:${home}`;
+
 export const closeBoard = (): void => {
   setCurrent(null);
 };

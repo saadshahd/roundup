@@ -11,13 +11,14 @@ export const BoardHead = (props: {
   entry: BoardOpen;
   session: BoardSession;
   agents: readonly RailNode[];
+  options: readonly { value: string; label: string }[];
+  preferred: string | null;
+  send: (value: string, text: string) => void;
   here: readonly RailNode[];
   away: readonly RailNode[];
   colours: ReadonlyMap<string, string>;
   selectionShown: boolean;
-  ask: (agent: RailNode, question: string) => void | Promise<void>;
   polish: (agent: RailNode) => void | Promise<void>;
-  draw: (agent: RailNode, request: string) => void | Promise<boolean>;
 }) => (
   <header class="board-head">
     <span class="board-name">{copy.board}</span>
@@ -77,11 +78,9 @@ export const BoardHead = (props: {
     <div class="board-head-actions">
       <AgentAsk
         field={copy.composerLabel}
-        agents={props.agents}
-        preferred={props.session.agentAsked()}
-        onSend={(agent, text) =>
-          props.selectionShown ? props.ask(agent, text) : props.draw(agent, text)
-        }
+        options={props.options}
+        preferred={props.preferred}
+        onSend={props.send}
       />
       <Show when={props.selectionShown}>
         <BusyButton
