@@ -641,8 +641,6 @@
 
 /* U7205a: Retry, Open and Resume stay as one quiet control in the row's one line; their reasons are the glyph's Tooltip. */
 .rail-row .rail-unreachable, .rail-row .rail-resume { flex: none; white-space: nowrap; }
-.rail-row .rail-unreachable { color: var(--grey); font-size: var(--text-caption); background: none; border: 0; padding: 0; cursor: pointer; }
-.rail-row .rail-unreachable:hover { color: var(--text); text-decoration: underline; }
 .rail-unsent { width: calc(var(--space-6) * 8); display: grid; gap: var(--space-2); }
 .rail-row .rail-unsent, .rail-unsent :where(*) { white-space: normal; }
 .rail-unsent p { margin: 0; }
