@@ -150,6 +150,7 @@ async fn wl10755a_a_taken_spare_removal_saves_before_the_delete_whatever_it_does
     let spawn = json!({"cwd": run.dir.path(), "worktree": {"branch": "hum/106"}});
     run.user.request("agent.spawn", spawn).await.unwrap();
     let started = Instant::now();
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
     let spares = loop {
         let listed = git_out(run.dir.path(), &["worktree", "list", "--porcelain"]);
         let ready = listed
@@ -167,7 +168,7 @@ async fn wl10755a_a_taken_spare_removal_saves_before_the_delete_whatever_it_does
             "no Spare ready: {listed}",
             listed = listed
         );
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tick.tick().await;
     };
     let node = run
         .user
