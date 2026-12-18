@@ -36,7 +36,7 @@
   background: none;
 }
 
-:root:has(.bubble:focus-within) .centre-stack::before {
+:root:has(.bubble:focus-within) .centre-stack::before, .centre-stack[data-gpu-bubble-focused="true"]::before {
   background: var(--scrim);
   backdrop-filter: blur(var(--blur-bubble-backdrop));
 }
@@ -308,7 +308,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
- :root:has(.bubble:focus-within) .centre-stack::before {
+  :root:has(.bubble:focus-within) .centre-stack::before, .centre-stack[data-gpu-bubble-focused="true"]::before {
     backdrop-filter: none;
   }
 }
