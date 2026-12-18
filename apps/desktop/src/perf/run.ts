@@ -37,7 +37,6 @@ export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 export const bounded = <T>(work: Promise<T>, ms: number, step: string): Promise<T> =>
   Promise.race([work, sleep(ms).then(() => Promise.reject(new Error(`${step} did not finish within ${ms} ms`)))]);
 
-/** Polls `look` every 50 ms until it returns a value, and stops calling it once `ms` pass. */
 export const pollUntil = <T>(look: () => Promise<T | null>, ms: number, step: string): Promise<T> => {
   let live = true;
 
@@ -484,8 +483,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
           try {
             id = (await bounded(app.rpc("terminal.open", { workstream: null }), SETUP_BOUND_MS, "the diagnostic Terminal open")).terminal_id;
             await readyTerminal(app, terminal, id);
-          } catch (refused) {
-            console.error(`${failure instanceof Error ? failure.message : String(failure)}; ${refused instanceof Error ? refused.message : String(refused)}`);
+          } catch {
             return;
           }
         }
