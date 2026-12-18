@@ -339,6 +339,7 @@ pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
 
     let opt_b = only_key(key_down(11, NSEventModifierFlags::Option, "∫", "b"));
     assert_eq!(opt_b.characters_ignoring_modifiers.as_deref(), Some("b"));
+    assert_eq!(opt_b.committed_text.as_deref(), Some("\u{222b}"));
 
     let cmd_backspace = take_with(&events, || {
         let ev = make_key_event(
@@ -469,34 +470,26 @@ pub(crate) fn gt4a_dead_key_marks_then_commits_the_accented_character_once() {
     let window = test_window(mtm, 800.0, 600.0);
     let (host, _webview, events) = attach_recording_host(mtm, &window);
 
-    let accent = NSAttributedString::initWithString(
-        NSAttributedString::alloc(),
-        &NSString::from_str("\u{b4}"),
-    );
-    let marked = take_with(&events, || {
-        // SAFETY: `accent` is a live NSAttributedString passed to NSTextInputClient on the main thread.
-        unsafe {
-            host.view.setMarkedText_selectedRange_replacementRange(
-                &accent,
-                NSRange::new(1, 0),
-                NSRange::new(NOT_FOUND, 0),
-            );
-        }
-    });
+    let key = |code: u16, flags: NSEventModifierFlags, chars: &str, no_mods: &str| {
+        take_with(&events, || {
+            let ev = make_key_event(window.windowNumber(), flags, chars, no_mods, code);
+            host.view.keyDown(&ev);
+        })
+    };
+
+    let marked = key(14, NSEventModifierFlags::Option, "\u{b4}", "e");
     assert!(host.view.hasMarkedText());
     assert!(matches!(
         marked.as_slice(),
         [SurfaceInputEvent::ImePreedit(preedit)] if preedit.text == "\u{b4}"
     ));
+    assert!(
+        !marked
+            .iter()
+            .any(|ev| matches!(ev, SurfaceInputEvent::KeyDown(_)))
+    );
 
-    let committed = NSString::from_str("\u{e9}");
-    let after = take_with(&events, || {
-        // SAFETY: `committed` is a live NSString passed to NSTextInputClient on the main thread.
-        unsafe {
-            host.view
-                .insertText_replacementRange(&committed, NSRange::new(NOT_FOUND, 0));
-        }
-    });
+    let after = key(14, NSEventModifierFlags::empty(), "e", "e");
     assert!(!host.view.hasMarkedText());
     assert_eq!(
         after
@@ -510,6 +503,18 @@ pub(crate) fn gt4a_dead_key_marks_then_commits_the_accented_character_once() {
             .iter()
             .any(|ev| matches!(ev, SurfaceInputEvent::KeyDown(_)))
     );
+
+    let opt_b = key(11, NSEventModifierFlags::Option, "\u{222b}", "b");
+    assert!(matches!(
+        opt_b.as_slice(),
+        [SurfaceInputEvent::KeyDown(k)] if k.committed_text.as_deref() == Some("\u{222b}")
+    ));
+
+    let opt_left = key(123, NSEventModifierFlags::Option, "\u{f702}", "\u{f702}");
+    assert!(matches!(
+        opt_left.as_slice(),
+        [SurfaceInputEvent::KeyDown(k)] if k.key_code == 123 && k.modifiers.option && k.committed_text.is_none()
+    ));
 }
 
 pub(crate) fn gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each() {

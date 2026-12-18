@@ -934,6 +934,7 @@ fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
     };
     let key_cases: &[(u16, KeyModifiers, &str, &str, &[u8])] = &[
         (14, opt, "", "e", b"\x1be"),
+        (11, opt, "\u{222b}", "b", "\u{222b}".as_bytes()),
         (36, opt, "\r", "\r", b"\x1b\r"),
         (52, opt, "\r", "\r", b"\x1b\r"),
         (52, KeyModifiers::default(), "\r", "\r", b"\r"),
@@ -967,7 +968,7 @@ fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
                 characters: Some(chars.to_owned()),
                 characters_ignoring_modifiers: Some(no_mods.to_owned()),
                 is_repeat: false,
-                committed_text: None,
+                committed_text: (key_code == 11).then(|| chars.to_owned()),
                 command_selector: None,
             }),
         );
