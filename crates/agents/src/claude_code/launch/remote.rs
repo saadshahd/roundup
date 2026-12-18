@@ -226,7 +226,7 @@ impl Launcher {
         let home = var("printf %s \"$HOME\"", "HOME")?;
         let path = var("printf %s \"$PATH\"", "PATH")?;
         let claude = self.remote_executable(remote)?;
-        let project = request.folders.project;
+        let project = &self.remote_root(remote, request.folders.project, &home)?;
         let paths = Paths::new(&project.join(".roundup"), id);
         if remote.is_symlink(&paths.agents)? {
             return Err(invalid(format!(
@@ -238,7 +238,7 @@ impl Launcher {
         Ok(Checked {
             id,
             cwd: cwd.into(),
-            project: project.to_owned(),
+            project: project.clone(),
             paths,
             ground: Some(Ground {
                 remote: remote.clone(),
@@ -247,6 +247,34 @@ impl Launcher {
                 claude,
             }),
         })
+    }
+
+    fn remote_root(
+        &self,
+        remote: &Remote,
+        project: &Path,
+        home: &str,
+    ) -> Result<PathBuf, RpcError> {
+        let root = match &self.folder {
+            Some(folder) if folder.as_deref() != Some(remote.machine.as_str()) => Path::new(home)
+                .join(".roundup")
+                .join("clones")
+                .join(crate::worktree::path_key(project)),
+            _ => project.to_owned(),
+        };
+        remote
+            .output("cd \"$1\" && pwd -P", &[root.as_path()])?
+            .map(|_| root.clone())
+            .ok_or_else(|| {
+                RpcError::new(
+                    code::INVALID_PARAMS,
+                    format!(
+                        "Project folder {} is missing on Machine {}",
+                        root.display(),
+                        remote.machine
+                    ),
+                )
+            })
     }
 
     fn remote_executable(&self, remote: &Remote) -> Result<String, RpcError> {
