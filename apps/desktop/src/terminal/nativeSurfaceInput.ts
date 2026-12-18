@@ -12,9 +12,11 @@ export type NativeSurfaceInputDeps = {
   probe: EchoProbe | undefined;
   inputListeners: ((bytes: Uint8Array, userInput?: boolean) => void)[];
   id: () => string;
+  surfaceId: () => string;
   isDisposed: () => boolean;
   isAttached: () => boolean;
   isParked: () => boolean;
+  isVisible: () => boolean;
   isNativeFocused: () => boolean;
   isSyncingFocusFromNative: () => boolean;
   scheduleRectSync: () => void;
@@ -29,7 +31,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps) => {
     event: PointerEvent | WheelEvent,
     deltas?: { deltaX: number; deltaY: number; precise: boolean },
   ): void => {
-    if (deps.isDisposed() || !deps.isAttached()) return;
+    if (deps.isDisposed() || !deps.isAttached() || deps.isParked() || !deps.isVisible()) return;
 
     const point = surfacePoint(deps.surface, event);
 
@@ -40,7 +42,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps) => {
         : event.button;
 
     deps.sendNativeMouse({
-      terminalId: deps.id(),
+      terminalId: deps.surfaceId(),
       action,
       button,
       clickCount: action === "scroll" ? null : event.detail,
@@ -82,7 +84,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps) => {
 
   makeEventListener(window, "resize", deps.scheduleRectSync);
   makeEventListener(deps.surface, "pointerdown", (event: PointerEvent) => {
-    if (deps.isDisposed()) return;
+    if (deps.isDisposed() || deps.isParked() || !deps.isVisible()) return;
 
     cancelMove();
     deps.focusTerminal();
@@ -110,7 +112,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps) => {
   });
   // listener-owner: the wheel belongs to the native viewport; the page must not scroll the pane under the hole.
   makeEventListener(deps.surface, "wheel", (event: WheelEvent) => {
-    if (deps.isDisposed()) return;
+    if (deps.isDisposed() || deps.isParked() || !deps.isVisible()) return;
 
     event.preventDefault();
 

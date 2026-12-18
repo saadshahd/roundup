@@ -45,14 +45,69 @@ export const hostInsets = (prepared: HTMLElement) => {
   return { x: padX + ENGINE_PADDING_X_CSS, y: padY + ENGINE_PADDING_Y_CSS };
 };
 
+export const createNativeDom = (id: string, ariaLabel: string) => {
+  const element = document.createElement("div");
+
+  element.className = "gpu-terminal-host";
+  element.dataset.terminal = id;
+  element.dataset.gpuTerminalSurface = "true";
+
+  const surface = document.createElement("div");
+
+  surface.className = "gpu-terminal-surface";
+
+  const sentinel = document.createElement("div");
+
+  sentinel.className = "gpu-terminal-sentinel";
+  sentinel.tabIndex = 0;
+  sentinel.setAttribute("role", "textbox");
+  sentinel.setAttribute("aria-label", ariaLabel);
+
+  surface.append(sentinel);
+  element.append(surface);
+
+  return { element, surface, sentinel };
+};
+
+export const isBubbleHost = (host: HTMLElement | null): boolean =>
+  host !== null && host.closest(".bubble-body") !== null;
+
+const isHiddenByWindowChrome = (element: HTMLElement): boolean => {
+  if (isBubbleHost(element)) return false;
+
+  if (element.closest(".pane-stack")?.querySelector(":scope > .extension-panel")) return true;
+
+  const win = element.closest(".window");
+
+  if (!win) return false;
+
+  const openDrawer = win.querySelector('.drawer[data-open="true"]');
+
+  if (openDrawer) {
+    return openDrawer.getAttribute("data-fill") === "true"
+      || openDrawer.getAttribute("data-maximised") === "true";
+  }
+
+  return win.getAttribute("data-shelf") === "open"
+    && win.getAttribute("data-shelf-maximised") === "true";
+};
+
+const hasHiddenComputedStyle = (element: HTMLElement): boolean => {
+  for (let current: HTMLElement | null = element; current && current !== document.documentElement; current = current.parentElement) {
+    const style = getComputedStyle(current);
+
+    if (style.display === "none" || style.visibility === "hidden" || style.contentVisibility === "hidden") return true;
+  }
+
+  return false;
+};
+
 export const isElementHidden = (element: HTMLElement): boolean => {
-  if (!element.isConnected || element.closest("[hidden], [inert]")) return true;
+  if (!element.isConnected || element.closest("[hidden], [inert], [data-inactive]")) return true;
 
   if (element.closest(".window[data-main-area]")) return true;
 
-  const style = getComputedStyle(element);
-
-  return style.display === "none" || style.visibility === "hidden";
+  return isHiddenByWindowChrome(element) || hasHiddenComputedStyle(element);
 };
 
 export const isCoveredByChrome = (host: HTMLElement): boolean => {
@@ -67,6 +122,89 @@ export const isCoveredByChrome = (host: HTMLElement): boolean => {
   if (body?.querySelector(".map-view, .project-map, .empty-state, .pane-door, .pane-group")) return true;
 
   return false;
+};
+
+const ANCESTOR_ATTRS = [
+  "hidden",
+  "inert",
+  "style",
+  "class",
+  "data-inactive",
+  "data-main-area",
+  "data-shelf",
+  "data-shelf-maximised",
+  "data-shelf-shown",
+];
+
+const OVERLAY_ATTRS = ["data-open", "data-maximised", "data-fill", "hidden"];
+
+export const observeSurfaceLayout = (
+  host: HTMLElement,
+  surface: HTMLElement,
+  onChange: (immediateHide: boolean) => void,
+): (() => void) => {
+  const cleanups: (() => void)[] = [];
+
+  if (typeof ResizeObserver !== "undefined") {
+    const resizeObserver = new ResizeObserver(() => onChange(false));
+
+    resizeObserver.observe(host);
+    resizeObserver.observe(surface);
+    cleanups.push(() => resizeObserver.disconnect());
+  }
+
+  if (typeof MutationObserver === "undefined") {
+    return () => { for (const stop of cleanups) stop(); };
+  }
+
+  const watch = (target: Element, options: MutationObserverInit, immediateHide: boolean) => {
+    const observer = new MutationObserver(() => onChange(immediateHide));
+
+    observer.observe(target, options);
+    cleanups.push(() => observer.disconnect());
+  };
+
+  watch(host, {
+    attributes: true,
+    attributeFilter: ["hidden", "inert", "style", "class", "data-gpu-covered"],
+  }, true);
+
+  const pane = host.closest(".pane") ?? host.parentElement;
+
+  if (pane) {
+    watch(pane, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["hidden", "inert", "style", "class", "data-main-area"],
+    }, true);
+  }
+
+  const paneStack = host.closest(".pane-stack");
+
+  if (paneStack) watch(paneStack, { childList: true }, true);
+
+  const ancestorObserver = new MutationObserver(() => onChange(true));
+  let observedAncestor = false;
+  const stopAt = host.closest(".window");
+
+  for (let current = host.parentElement; current && current !== document.body && current !== document.documentElement; current = current.parentElement) {
+    ancestorObserver.observe(current, { attributes: true, attributeFilter: ANCESTOR_ATTRS });
+    observedAncestor = true;
+
+    if (current === stopAt) break;
+  }
+
+  if (observedAncestor) cleanups.push(() => ancestorObserver.disconnect());
+  else ancestorObserver.disconnect();
+
+  const overlay = stopAt?.querySelector(":scope > .overlay");
+
+  if (overlay) {
+    watch(overlay, { childList: true, subtree: true, attributes: true, attributeFilter: OVERLAY_ATTRS }, true);
+  }
+
+  return () => { for (const stop of cleanups) stop(); };
 };
 
 export const sameRectState = (a: RectState | null, b: RectState): boolean =>
