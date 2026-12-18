@@ -23,6 +23,7 @@ pub struct Worktree {
     /// G11: the user's own worktree; no path here deletes its directory, branch or commits (G12).
     pub adopted: bool,
     pub location: Option<WorktreeLocation>,
+    pub agent: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -40,10 +41,14 @@ impl Provision {
 }
 
 impl Worktree {
-    /// The Agent id the folder belongs to: its folder is `agent-<id>` (`worktree_path`), whatever
+    /// The Agent id the folder belongs to: the id it was made for when known (a taken Spare's
+    /// folder and branch name no Agent); else its folder is `agent-<id>` (`worktree_path`), whatever
     /// branch the record follows; the branch's `roundup/agent-<id>` name stands in for any other
     /// folder name.
     pub(crate) fn agent_key(&self) -> String {
+        if let Some(agent) = &self.agent {
+            return agent.clone();
+        }
         self.path
             .file_name()
             .and_then(|name| name.to_str()?.strip_prefix("agent-"))
@@ -54,8 +59,13 @@ impl Worktree {
 }
 
 impl Worktree {
-    pub fn of(record: &contracts::agent::Worktree, location: Option<WorktreeLocation>) -> Self {
+    pub fn of(
+        agent: &str,
+        record: &contracts::agent::Worktree,
+        location: Option<WorktreeLocation>,
+    ) -> Self {
         Self {
+            agent: Some(agent.to_owned()),
             path: PathBuf::from(&record.path),
             branch: record.branch.clone(),
             base: record.base.clone(),
@@ -280,6 +290,7 @@ impl Git {
             base,
             adopted: false,
             location: None,
+            agent: Some(id.to_owned()),
         };
         let branch_ref = format!("refs/heads/{}", worktree.branch);
         let existing = self.reference(project, &branch_ref)?;

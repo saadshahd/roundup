@@ -40,6 +40,7 @@ fn worktree(path: &Path, branch: &str) -> Worktree {
         branch: branch.into(),
         base: "main".into(),
         adopted: false,
+        agent: None,
         location: None,
     }
 }

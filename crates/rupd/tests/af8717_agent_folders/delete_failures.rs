@@ -130,3 +130,77 @@ async fn af8717m_a_registration_pruned_meanwhile_does_not_bring_the_row_back() {
         ("unstaged edit".into(), "new file".into())
     );
 }
+
+#[tokio::test]
+async fn wl10755a_a_taken_spare_removal_saves_before_the_delete_whatever_it_does() {
+    let run = Run::start_with(|dir| {
+        failing_remove(
+            dir,
+            r#"rm -rf "$target" "$(dirname "$target")"/.roundup-removing-*"#,
+        )
+    })
+    .await;
+    run.user
+        .request("project.setWorktrees", json!({"on": true, "check": null}))
+        .await
+        .unwrap();
+    for entry in std::fs::read_dir(run.data.path().join("projects")).unwrap() {
+        std::fs::write(entry.unwrap().path().join("spare.json"), r#"{"count": 1}"#).unwrap();
+    }
+    let spawn = json!({"cwd": run.dir.path(), "worktree": {"branch": "hum/106"}});
+    run.user.request("agent.spawn", spawn).await.unwrap();
+    let started = Instant::now();
+    let spares = loop {
+        let listed = git_out(run.dir.path(), &["worktree", "list", "--porcelain"]);
+        let ready = listed
+            .lines()
+            .filter_map(|line| line.strip_prefix("worktree "))
+            .map(Path::new)
+            .find(|path| {
+                path.with_extension("ready").exists() && path.to_string_lossy().contains("spare")
+            });
+        if let Some(path) = ready {
+            break path.parent().unwrap().to_owned();
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "no Spare ready: {listed}",
+            listed = listed
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    let node = run
+        .user
+        .request(
+            "agent.spawn",
+            json!({"cwd": run.dir.path(), "worktree": {"branch": "hum/107"}}),
+        )
+        .await
+        .unwrap();
+    let id = node["id"].as_str().unwrap();
+    let folder = Path::new(node["worktree"]["path"].as_str().unwrap()).to_owned();
+    assert!(
+        folder.starts_with(&spares),
+        "{folder:?} is not a taken Spare"
+    );
+    wait_launched(&folder).await;
+    std::fs::write(folder.join("kept.txt"), "unstaged edit").unwrap();
+    std::fs::write(folder.join("fresh.txt"), "new file").unwrap();
+
+    run.user
+        .request("rail.remove", json!({"id": id, "operation": "chosen"}))
+        .await
+        .unwrap();
+    wait_gone(std::slice::from_ref(&folder), Duration::from_secs(10)).await;
+    tokio::time::sleep(Duration::from_secs(2)).await;
+
+    assert!(!rail_ids(&run).await.contains(&id.to_owned()));
+    let saved = format!("refs/roundup/saved/{id}");
+    assert_eq!(
+        (
+            git_out(run.dir.path(), &["show", &format!("{saved}:kept.txt")]),
+            git_out(run.dir.path(), &["show", &format!("{saved}:fresh.txt")])
+        ),
+        ("unstaged edit".into(), "new file".into())
+    );
+}
