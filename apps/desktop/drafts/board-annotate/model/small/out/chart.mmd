@@ -1,0 +1,52 @@
+---
+title: Notes on the Board, from writing to the Agent
+---
+stateDiagram-v2
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2px,color:#cd2834
+  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2px,color:#b85a06
+  classDef repeats stroke:#9b35d6,stroke-width:2px,stroke-dasharray:6 3
+  classDef bugPath stroke:#1680f3,stroke-width:2px
+  s0 : Board open, no notes
+  s1 : Writing a note
+  s2 : Board shut
+  s3 : Board shut, note being written kept
+  s4 : Notes ready to send
+  s5 : Board shut, notes kept
+  s6 : Sending
+  s7 : Board shut, notes on their way
+  s8 : Sent
+  s9 : Send failed, notes kept
+  [*] --> s0
+  s0 --> s1 : you select a shape and press N
+  s0 --> s2 : you close the Board
+  s1 --> s0 : you press Esc in the note
+  s1 --> s3 : you close the Board
+  s2 --> s0 : you open the Board
+  s1 --> s4 : you press Enter
+  s3 --> s1 : you open the Board
+  s4 --> s1 : you click a note's pin
+  s4 --> s5 : you close the Board
+  s4 --> s0 : you remove a note
+  s4 --> s6 : you press send
+  s1 --> s4 : you press Esc in the note
+  s5 --> s4 : you open the Board
+  s6 --> s7 : you close the Board
+  s6 --> s8 : the Agent gets the notes
+  s6 --> s9 : the send fails or no reply comes
+  s1 --> s0 : you press Enter
+  s1 --> s6 : you press Enter
+  s1 --> s6 : you press Esc in the note
+  s7 --> s6 : you open the Board
+  s7 --> s2 : the Agent gets the notes
+  s7 --> s5 : the send fails or no reply comes
+  s8 --> s2 : you close the Board
+  s9 --> s1 : you click a note's pin
+  s9 --> s5 : you close the Board
+  s9 --> s0 : you remove a note
+  s9 --> s6 : you press send
+  s1 --> s8 : you press Enter
+  s1 --> s8 : you press Esc in the note
+  s1 --> s9 : you press Enter
+  s1 --> s9 : you press Esc in the note
+  s2 --> s8 : you open the Board
+  s5 --> s9 : you open the Board

@@ -167,14 +167,15 @@ const App = () => {
   const [notes, setNotes] = useState([]);
   const [editor, setEditor] = useState(null); // { noteId | null, ids, text }
   const [listOpen, setListOpen] = useState(false);
-  const [send, setSend] = useState({ kind: "idle" }); // idle | sending {ids} | sent {count} | failed {count} | unknown {count}
+  const [send, setSend] = useState({ kind: "idle" }); // idle | sent {count} | failed {count} | unknown {count}
+  const [flying, setFlying] = useState([]); // ids of every note on its way; each send adds and clears only its own batch
   const [outcome, setOutcome] = useState("delivered");
   const nextId = useRef(1);
   const tabRef = useRef(null);
   const boardRef = useRef(null);
 
   const live = useMemo(() => new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e])), [elements]);
-  const sendingIds = send.kind === "sending" ? send.ids : [];
+  const sendingIds = flying;
 
   const onChange = useCallback((els, appState) => {
     const stamp = els.map((e) => `${e.id}:${e.version}:${e.isDeleted ? 1 : 0}`).join();
@@ -191,7 +192,11 @@ const App = () => {
     setEditor({ noteId: note?.id ?? null, ids, text: note?.text ?? "" });
   }, []);
 
-  const closeBoard = useCallback(() => { setOpen(false); setEditor(null); setListOpen(false); setTimeout(() => tabRef.current?.focus()); }, []);
+  // Closing keeps a note you are typing: it is there when the Board opens again.
+  const closeBoard = useCallback(() => { setOpen(false); setListOpen(false); setTimeout(() => tabRef.current?.focus()); }, []);
+
+  // Opening the Board again puts you back in a note you left half-written.
+  useEffect(() => { if (open) boardRef.current?.querySelector(".note-editor textarea")?.focus(); }, [open]);
 
   // N notes the selection, as N adds a note in the Changes view.
   useEffect(() => {
@@ -226,9 +231,10 @@ const App = () => {
     const batch = notes.filter((n) => !sendingIds.includes(n.id));
     if (batch.length === 0) return;
     setListOpen(false);
-    setEditor(null);
-    setSend({ kind: "sending", ids: batch.map((n) => n.id) });
+    const ids = batch.map((n) => n.id);
+    setFlying((list) => [...list, ...ids]);
     setTimeout(() => {
+      setFlying((list) => list.filter((id) => !ids.includes(id)));
       if (outcome === "delivered") {
         setNotes((list) => list.filter((n) => !batch.some((b) => b.id === n.id)));
         setSend({ kind: "sent", count: batch.length });
@@ -263,7 +269,7 @@ const App = () => {
   });
   const selectionNoted = selected.length > 0 && notes.some((n) => n.ids.join() === selected.join());
 
-  const status = send.kind === "sending" ? `Sending ${say(send.ids.length)} to ${RECIPIENT}…`
+  const status = flying.length > 0 ? `Sending ${say(flying.length)} to ${RECIPIENT}…`
     : send.kind === "sent" ? `${say(send.count)} sent to ${RECIPIENT}`
     : send.kind === "failed" ? `${say(send.count)} couldn't send to ${RECIPIENT}`
     : send.kind === "unknown" ? `No reply from ${RECIPIENT} · check its Messages`

@@ -1,0 +1,31 @@
+---
+title: Notes on the Board, from writing to the Agent
+---
+stateDiagram-v2
+  classDef breaks fill:#ffecee,stroke:#e72e3b,stroke-width:2px,color:#cd2834
+  classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2px,color:#b85a06
+  classDef repeats stroke:#9b35d6,stroke-width:2px,stroke-dasharray:6 3
+  classDef bugPath stroke:#1680f3,stroke-width:2px
+  s0 : Board open, no notes
+  s1 : Note field open, empty
+  s2 : Writing a note
+  s3 : A typed note was thrown away
+  s4 : Notes ready to send
+  s5 : Sending
+  s6 : A note reached the Agent twice
+  [*] --> s0
+  s0 --> s1 : you select a shape and press N
+  s1 --> s2 : you type
+  s2 --> s3 : you click Close Board
+  s2 --> s4 : you press Enter
+  s4 --> s5 : you press send
+  s5 --> s1 : you select a shape and press N
+  s2 --> s5 : you press Enter
+  s5 --> s6 : the Agent gets the notes
+  class s3 breaks
+  class s6 breaks
+  class s0 bugPath
+  class s1 bugPath
+  class s2 bugPath
+  class s4 bugPath
+  class s5 bugPath
