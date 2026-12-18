@@ -110,6 +110,10 @@ async fn apply_status(
 ) -> Result<(), Error> {
     let at = (attempt.get(), revision.get());
     if kind == Kind::Working {
+        let received = failure::late_receipt(inner, agent, at);
+        if !received.is_empty() {
+            confirm_ids(inner, agent, &received);
+        }
         crate::pushes::release_quiet(inner, agent, true).await;
     }
     let new_attempt = lock(&inner.store)
