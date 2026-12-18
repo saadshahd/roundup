@@ -240,6 +240,7 @@ struct LiveMachine {
     marks: Marks,
     scanned: Option<Instant>,
     footprint: Option<(Instant, u64)>,
+    changed: HashMap<PathBuf, std::time::SystemTime>,
 }
 
 impl LiveMachine {
@@ -253,6 +254,7 @@ impl LiveMachine {
             sockets,
             scanned: None,
             footprint: None,
+            changed: HashMap::new(),
         }
     }
 }
@@ -352,10 +354,15 @@ impl Machine for LiveMachine {
     }
 
     fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts> {
-        let now = std::time::SystemTime::now();
         worktrees
             .iter()
-            .map(|root| (root.to_path_buf(), churn(root, now)))
+            .map(|root| {
+                let (counts, newest) = churn(root, self.changed.get(*root).copied());
+                if let Some(newest) = newest {
+                    self.changed.insert(root.to_path_buf(), newest);
+                }
+                (root.to_path_buf(), counts)
+            })
             .collect()
     }
 

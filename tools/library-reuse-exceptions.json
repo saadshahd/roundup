@@ -178,23 +178,5 @@
     "file": "crates/agents/tests/transcript_reads.rs",
     "symbol": "tr8929e_a_copy_carries_the_time_of_its_read",
     "reason": "Test brackets the wall-clock instant of a read between two reference clocks."
-  },
-  {
-    "telltale": "system-time",
-    "file": "crates/rupd/src/churn.rs",
-    "symbol": "tests::age",
-    "reason": "Test fixture backdates a directory mtime to prove only recent changes count."
-  },
-  {
-    "telltale": "system-time",
-    "file": "crates/rupd/src/churn.rs",
-    "symbol": "tests::re10701_dirs_count_by_top_level_dir",
-    "reason": "Test compares directory mtimes, which the filesystem gives as wall-clock times."
-  },
-  {
-    "telltale": "system-time",
-    "file": "crates/rupd/src/load.rs",
-    "symbol": "LiveMachine::churn",
-    "reason": "RE10701 compares directory mtimes, which the filesystem gives as wall-clock times, against now."
   }
 ]

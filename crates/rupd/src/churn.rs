@@ -7,12 +7,12 @@ use walkdir::WalkDir;
 pub(crate) type DirCounts = HashMap<String, u64>;
 
 const DEPTH: usize = 4;
-const WINDOW: Duration = Duration::from_secs(10);
 const BUDGET: Duration = Duration::from_millis(500);
 
-pub(crate) fn churn(root: &Path, now: SystemTime) -> DirCounts {
+pub(crate) fn churn(root: &Path, since: Option<SystemTime>) -> (DirCounts, Option<SystemTime>) {
     let started = Instant::now();
     let mut counts = DirCounts::new();
+    let mut newest = since;
     let dirs = WalkDir::new(root)
         .min_depth(1)
         .max_depth(DEPTH)
@@ -23,17 +23,17 @@ pub(crate) fn churn(root: &Path, now: SystemTime) -> DirCounts {
         if started.elapsed() > BUDGET {
             break;
         }
-        let changed = entry
-            .metadata()
-            .ok()
-            .and_then(|meta| meta.modified().ok())
-            .and_then(|at| now.duration_since(at).ok())
-            .is_some_and(|age| age <= WINDOW);
-        if changed && let Some(dir) = top_dir(root, entry.path()) {
+        let Some(at) = entry.metadata().ok().and_then(|meta| meta.modified().ok()) else {
+            continue;
+        };
+        newest = newest.max(Some(at));
+        if since.is_some_and(|since| at > since)
+            && let Some(dir) = top_dir(root, entry.path())
+        {
             *counts.entry(dir).or_default() += 1;
         }
     }
-    counts
+    (counts, newest)
 }
 
 fn top_dir(root: &Path, path: &Path) -> Option<String> {
@@ -45,10 +45,10 @@ fn top_dir(root: &Path, path: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn age(path: &Path, by: Duration) {
+    fn at(path: &Path, secs: u64) {
         std::fs::File::open(path)
             .unwrap()
-            .set_modified(SystemTime::now() - by)
+            .set_modified(SystemTime::UNIX_EPOCH + Duration::from_secs(secs))
             .unwrap();
     }
 
@@ -60,11 +60,14 @@ mod tests {
         std::fs::create_dir_all(&deep).unwrap();
         std::fs::create_dir_all(&stale).unwrap();
         std::fs::write(root.path().join("Cargo.toml"), "").unwrap();
-        age(&stale, Duration::from_secs(3600));
-        age(&root.path().join("node_modules"), Duration::from_secs(3600));
+        at(&stale, 50);
+        at(&root.path().join("node_modules"), 50);
+        let since = SystemTime::UNIX_EPOCH + Duration::from_secs(100);
 
-        let counts = churn(root.path(), SystemTime::now());
+        let (counts, newest) = churn(root.path(), Some(since));
 
         assert_eq!(counts, HashMap::from([("target/".to_owned(), 4)]));
+        assert!(newest > Some(since));
+        assert!(churn(root.path(), None).0.is_empty());
     }
 }
