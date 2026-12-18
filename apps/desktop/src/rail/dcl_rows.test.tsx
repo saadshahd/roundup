@@ -1,5 +1,6 @@
-import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
+import type { Message } from "@contracts/message/Message";
 import { agent, door, workstream, doorOf } from "../testing/nodes";
 import { copy } from "./copy";
 import { mountRail, railCallsTo, rowOf } from "./railFixture";
@@ -13,25 +14,11 @@ it("dcl1_failure_reaches_agent_row_and_a_folded_workstream_row", async () => {
   ]);
 
   // U6249d: an open Workstream adds nothing while its child's row shows the line.
-  expect(rowOf("helper").querySelector(".rail-unreachable")).not.toBeNull();
+  await waitFor(() => expect(rowOf("helper").querySelector(".rail-unreachable")).not.toBeNull());
   expect(rowOf("payments").querySelector(".rail-unreachable")).toBeNull();
 
   fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
   await waitFor(() => expect(rowOf("payments").querySelector(".rail-unreachable")).not.toBeNull());
-});
-
-it("dcl1a_write_and_read_failures_offer_retry_and_unreadable_transcript_offers_open", async () => {
-  await mountRail([
-    door("w", "idle", "ready", { name: "payments", workstream_state: "idle" }),
-    agent("a", "idle", "ready", { parent: "w", name: "writer", unreachable: "inbox write failed" }),
-    agent("b", "idle", "ready", { parent: "w", name: "late", unreachable: "no receipt after 30 s" }),
-    agent("c", "idle", "ready", { parent: "w", name: "reader", unreachable: "transcript unreadable" }),
-  ]);
-
-  const action = (row: string) => rowOf(row).querySelector<HTMLButtonElement>("button.rail-unreachable")!;
-
-  expect(action("writer").getAttribute("aria-label")).toBe("Retry writer");
-  expect(action("reader").getAttribute("aria-label")).toBe("Open reader");
 });
 
 it("dcl1a_retry_requests_one_reconciliation_and_selects_nothing", async () => {
@@ -43,19 +30,18 @@ it("dcl1a_retry_requests_one_reconciliation_and_selects_nothing", async () => {
 
   const before = rail.selected();
 
-  fireEvent.click(rowOf("helper").querySelector("button[data-button=quiet]")!);
+  fireEvent.click((await unsentActions("helper"))[0]!);
   await waitFor(() => expect(railCallsTo(app, "message.retryDelivery")).toEqual([{ id: "a" }]));
   expect(rail.selected()).toBe(before);
 
   // An unreadable transcript opens the Agent and asks for no pass.
-  fireEvent.click(rowOf("reader").querySelector("button[data-button=quiet]")!);
+  fireEvent.click((await unsentActions("reader"))[0]!);
   expect(rail.selected()).toBe("c");
   expect(railCallsTo(app, "message.retryDelivery")).toHaveLength(1);
 
   // The folded Workstream row shows the same action for the same Agent.
   fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
-  await waitFor(() => expect(rowOf("payments").querySelector("button.rail-unreachable")).not.toBeNull());
-  fireEvent.click(rowOf("payments").querySelector("button[data-button=quiet]")!);
+  fireEvent.click((await unsentActions("payments"))[0]!);
   await waitFor(() => expect(railCallsTo(app, "message.retryDelivery")).toHaveLength(2));
 });
 
@@ -128,4 +114,61 @@ it("ise8838c_the_row_shows_an_idle_end", async () => {
 
   expect(rowOf("job").querySelector("[aria-label='Done, Ended by idleness']")).not.toBeNull();
   expect(rowOf("job").getAttribute("aria-label")).toBe("job, Ended by idleness");
+});
+
+const pending = (id: number, from: Message["from"]): Message => ({ id, from, to: "a", kind: "note", body: `m${id}`, replyTo: null, status: "pending", reason: null, at: 0 });
+
+const unsentActions = async (row: string) => {
+  const trigger = await waitFor(() => {
+    const found = rowOf(row).querySelector<HTMLButtonElement>("button.rail-unreachable");
+
+    if (!found) throw new Error(`no unsent action on ${row}`);
+
+    return found;
+  });
+
+  if (trigger.getAttribute("aria-expanded") !== "true") fireEvent.click(trigger);
+
+  return waitFor(() => {
+    const buttons = within(screen.getByRole("dialog")).getAllByRole("button");
+
+    if (buttons.length === 0) throw new Error("the popover holds no action");
+
+    return buttons;
+  });
+};
+
+it("dcl1b_mark_done_on_a_note_typed_once_offers_no_retry_and_drops_the_unsent", async () => {
+  const { app } = await mountRail([
+    door("w", "idle", "ready", { name: "payments", workstream_state: "idle" }),
+    agent("a", "idle", "ready", { parent: "w", name: "ghost", unreachable: "typed once, never confirmed" }),
+  ], [], undefined, undefined, {}, [], undefined, fake => {
+    fake.handlers["message.list"] = () => [pending(1, { kind: "user", id: "you", parent: null }), pending(2, { kind: "ext", id: "rupd", parent: null })];
+    fake.handlers["message.dropUnsent"] = () => [];
+  });
+
+  const actions = await unsentActions("ghost");
+
+  expect(actions).toHaveLength(1);
+  fireEvent.click(actions[0]!);
+  await waitFor(() => expect(railCallsTo(app, "message.dropUnsent")).toEqual([{ id: "a" }]));
+  expect(railCallsTo(app, "message.list")).toContainEqual({ to: "a", status: "pending" });
+  expect(railCallsTo(app, "message.retryDelivery")).toHaveLength(0);
+});
+
+it("dcl1b_retry_hides_after_two_retries_leave_the_same_cause", async () => {
+  const { app } = await mountRail([
+    door("w", "idle", "ready", { name: "payments", workstream_state: "idle" }),
+    agent("a", "idle", "ready", { parent: "w", name: "helper", unreachable: "inbox write failed" }),
+  ], [], undefined, undefined, {}, [], undefined, fake => {
+    fake.handlers["message.list"] = () => [];
+    fake.handlers["message.retryDelivery"] = () => null;
+  });
+
+  for (const n of [1, 2]) {
+    fireEvent.click((await unsentActions("helper"))[0]!);
+    await waitFor(() => expect(railCallsTo(app, "message.retryDelivery")).toHaveLength(n));
+  }
+
+  await waitFor(async () => expect(await unsentActions("helper")).toHaveLength(1));
 });

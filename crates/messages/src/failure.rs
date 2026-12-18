@@ -16,6 +16,7 @@ pub(crate) const INBOX_NOT_READY: &str = "held until the receiver's inbox is rea
 pub(crate) const RECEIVER_BUSY: &str = "the receiver is busy; written when it is idle";
 pub(crate) const NO_CHANNEL: &str = "no Channel";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
+pub(crate) const UNCONFIRMED: &str = "typed once, never confirmed";
 
 pub(crate) fn waiting_reason(
     admitted: bool,

@@ -101,6 +101,7 @@ export type RailState = {
   startDoor(id: string): Promise<void>;
   /** DCL1a: asks the Daemon for one delivery pass for Agent `id`; resolves `null` once it ran, else the failure message. */
   retryDelivery(id: string): Promise<string | null>;
+  dropUnsent(id: string): Promise<string | null>;
   /** U6248c: send the resume Message to an Agent whose resumes ran out. */
   resumeTurn(id: string): Promise<string | null>;
   continueHere(id: string): Promise<string | null>;
@@ -354,6 +355,7 @@ const deliveryActions = (app: AppSeam) => ({
   resumeTurn: (id: string) => failureOf(app.rpc("message.send", { to: id, kind: "note", body: copy.resumeNote, replyTo: null })),
   continueHere: (id: string) => failureOf(app.rpc("agent.continueHere", { id })),
   retryDelivery: (id: string) => failureOf(app.rpc("message.retryDelivery", { id })),
+  dropUnsent: (id: string) => failureOf(app.rpc("message.dropUnsent", { id })),
 });
 
 const exitState = (code: number | null): ExitState => code === null ? { kind: "signal" } : { kind: "code", code };
