@@ -68,6 +68,7 @@ lint-rust base="": lint-repo
     just if-changed {{quote(base)}} "loop/affected.py loop/affected.test.py .config/nextest.toml" python3 loop/affected.test.py
     just if-changed {{quote(base)}} "loop/cache-sweep.py loop/cache-sweep.test.py" python3 loop/cache-sweep.test.py
     just if-changed {{quote(base)}} "loop/carry.py loop/carry.test.py" python3 loop/carry.test.py
+    just if-changed {{quote(base)}} "loop/checks.py loop/checks.test.py loop/builder.py loop/builder.test.py" python3 loop/checks.test.py
     just if-changed {{quote(base)}} "loop/retired.py loop/retired.test.py" python3 loop/retired.test.py
     just if-changed {{quote(base)}} "loop/keep-going.sh loop/ci-lint-time.test.py apps/desktop/package.json" python3 loop/ci-lint-time.test.py
     just if-changed {{quote(base)}} "loop/install.test.sh install.sh" loop/install.test.sh
