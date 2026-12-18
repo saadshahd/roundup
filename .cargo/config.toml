@@ -1,3 +1,2 @@
 [env]
-# C9b: the bundled SQLite compiles in FTS3, R-Tree, DBSTAT, STAT4, SOUNDEX and loadable extensions; rupd's SQL uses none of them (FTS5 and JSON stay). libsqlite3-sys appends these -U flags after its own -D ones. Measured: -116,480 bytes of the macOS release rupd.
 LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_FTS3 -USQLITE_ENABLE_FTS3_PARENTHESIS -USQLITE_ENABLE_RTREE -USQLITE_ENABLE_DBSTAT_VTAB -USQLITE_ENABLE_STAT4 -USQLITE_SOUNDEX -USQLITE_ENABLE_LOAD_EXTENSION"
