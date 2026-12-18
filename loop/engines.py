@@ -21,6 +21,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -97,6 +98,23 @@ def app_token(rights=RIGHTS):
         raise ValueError('the App token exchange answered no token')
     print(f'::add-mask::{token}')
     return token
+
+
+@contextmanager
+def as_app_token(revoke, rights=RIGHTS):
+    """Run with GH_TOKEN set to a fresh Claude App token, revoking via `revoke` and restoring GH_TOKEN on exit."""
+    previous = os.environ.get('GH_TOKEN')
+    token = os.environ['GH_TOKEN'] = app_token(rights)
+    try:
+        yield token
+    finally:
+        try:
+            revoke('api', '-X', 'DELETE', '/installation/token')
+        finally:
+            if previous is None:
+                os.environ.pop('GH_TOKEN', None)
+            else:
+                os.environ['GH_TOKEN'] = previous
 
 
 def stream(command, prompt, events, env, account, rights=RUN_RIGHTS):
