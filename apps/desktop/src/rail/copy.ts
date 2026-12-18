@@ -173,7 +173,7 @@ export const copy = {
   worktreeAge: (age: string) => ` ${age}`,
   worktreeReadAgo: sharedCopy.readAgo,
   startMachine: "Machine",
-  startMachineAuto: "Picked for you",
+  thisMac: "This Mac",
   machineOffline: "offline",
   machineAway: "away",
   /** AF2: the mark of an Agent's drafted report; the user's label for a Feedback draft is Report. */

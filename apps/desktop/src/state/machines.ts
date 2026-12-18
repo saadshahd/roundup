@@ -1,11 +1,10 @@
-import { createEffect, createSignal, untrack, type Accessor } from "solid-js";
+import { createEffect, createSignal, type Accessor } from "solid-js";
 import type { Machine } from "@contracts/machine/Machine";
 import type { AppSeam, DaemonExit } from "../app/seam";
 
 /** MC3, MC15: the Machines herdr-core lists, read on the App's coarse tick while an Agent runs on one. */
 export const createMachines = (app: AppSeam, now: Accessor<number>, daemonExit: Accessor<DaemonExit | null>) => {
   const [list, setList] = createSignal<Machine[]>([]);
-  const [start, setStart] = createSignal("", { ownedWrite: true });
   const [loaded, setLoaded] = createSignal(false);
   const online = () => list().filter(machine => machine.reachable !== false);
 
@@ -14,9 +13,6 @@ export const createMachines = (app: AppSeam, now: Accessor<number>, daemonExit: 
     any: () => online().length > 0,
     /** MC34, MC76: the online Machines the user may name for a start. */
     names: () => online().map(machine => machine.name),
-    /** MC34: the Machine the user named for the start; empty leaves the pick to the Door. */
-    start,
-    nameStart: setStart,
     /** MC15, MC71: once the list is read, a named Machine that is unreachable or no longer on it; its Agents stay and show it. */
     offline: (name: string) => {
       const entry = list().find(machine => machine.name === name);
@@ -41,9 +37,6 @@ export const createMachines = (app: AppSeam, now: Accessor<number>, daemonExit: 
 
           setList(machines);
           setLoaded(true);
-
-          // MC76: a name the user chose goes when its Machine is removed or offline.
-          if (!machines.some(machine => machine.name === untrack(start) && machine.reachable !== false)) setStart("");
         }, () => {});
 
         return () => { stale = true; };
