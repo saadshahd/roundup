@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::mpsc;
 
 use crate::types::Ev;
-use crate::wire::{CLOSE, CREDIT_FRAME, DATA, Frame, RESIZE, credit_frame, frame};
+use crate::wire::{CLOSE, CREDIT_FRAME, DATA, FACTS, Frame, RESIZE, credit_frame, frame};
 
 /// Live channels by number. The first paint follows an attach reply at once, so frames for a
 /// channel nobody has opened yet wait in `orphans`, in order.
@@ -131,6 +131,12 @@ impl Sender {
         let mut p = cols.to_le_bytes().to_vec();
         p.extend_from_slice(&rows.to_le_bytes());
         let _ = self.out.send(frame(self.channel, RESIZE, &p));
+    }
+
+    pub fn facts(&self, display: &serde_json::Value) {
+        if let Ok(payload) = serde_json::to_vec(display) {
+            let _ = self.out.send(frame(self.channel, FACTS, &payload));
+        }
     }
 
     /// Detach; the program keeps running.

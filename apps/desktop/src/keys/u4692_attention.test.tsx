@@ -170,21 +170,29 @@ it.each(["rail", "centre", "shelf", "triage", "pad", "drawer", "watch", "door", 
   expect(daemon.calls.filter(call => call.method === "terminal.write")).toEqual([]);
 });
 
-it("nj2_order_and_wrap_hold_for_the_click_route", async () => {
+it("nqb2_the_arrows_visit_the_queue_in_order_across_projects", async () => {
   await open(false, undefined, true);
   const active = () => document.activeElement?.getAttribute("data-terminal");
+  const arrow = (name: string) => { screen.getByRole("button", { name }).dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })); flush(); };
+
   const visited: (string | null | undefined)[] = [];
 
-  for (let step = 0; step < 4; step++) {
+  press();
+  await waitFor(() => expect(active()).toBe("t-need"));
+  visited.push(active());
+
+  for (let step = 0; step < 2; step++) {
     const before = active();
-    press();
+    arrow("Next ask");
     await waitFor(() => { expect(active()).toMatch(/^t-(need|next|other-need)$/); expect(active()).not.toBe(before); });
     visited.push(active());
   }
 
-  expect(visited[0]).toBe("t-need");
-  expect(new Set(visited.slice(0, 3))).toEqual(new Set(["t-need", "t-next", "t-other-need"]));
-  expect(visited[3]).toBe(visited[0]);
+  expect(new Set(visited)).toEqual(new Set(["t-need", "t-next", "t-other-need"]));
+  expect(screen.getByRole("button", { name: "Next ask" }).getAttribute("aria-disabled")).toBe("true");
+
+  arrow("Previous ask");
+  await waitFor(() => expect(active()).toBe(visited[1]));
 });
 
 it.each(["help", "switcher", "capture", "recording"])("nj2_modal_layers_block_the_click: %s", async layer => {

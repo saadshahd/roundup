@@ -70,7 +70,7 @@ async fn x17_real_claude_takes_the_apps_scheme_at_start_and_on_a_switch() {
         serde_json::from_str(&std::fs::read_to_string(&config).unwrap()).unwrap();
     state["theme"] = json!("auto");
     std::fs::write(&config, state.to_string()).unwrap();
-    let mut client = project.subscribed().await;
+    let mut client = project.app_subscribed().await;
     let colours = |scheme: &str| match scheme {
         "light" => ("#ffffff", "#1d1d1f", LIGHT_TEXT, DARK_TEXT),
         _ => ("#1c1c1e", "#f5f5f7", DARK_TEXT, LIGHT_TEXT),

@@ -4,6 +4,7 @@ import type { PresentActor } from "@contracts/board/PresentActor";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createBoardClient, type BoardClient } from "./client";
+import { boardAgentStarter } from "./boardAgent";
 import { copy } from "./copy";
 import { createPolish } from "./polish";
 import { diffElements, type BoardElement, type CanvasOp } from "./excalidraw";
@@ -27,6 +28,7 @@ export type BoardSession = {
   answering: Accessor<readonly PresentActor[]>;
   polished: Accessor<boolean>;
   prompt(agent: string, text: string): Promise<boolean>;
+  startBoardAgent(text: string): Promise<boolean>;
   startPolish(
     agent: string,
     name: string,
@@ -242,6 +244,7 @@ const makeSession = (
     answering,
     polished: polish.polished,
     prompt,
+    startBoardAgent: boardAgentStarter(connected, home, setAgentAsked, say),
     startPolish: polish.start,
     undoPolish: polish.undo,
     items: () => items,

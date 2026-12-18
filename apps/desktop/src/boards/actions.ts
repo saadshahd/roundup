@@ -16,13 +16,15 @@ export const boardActions = (input: {
     svg: (await input.surface()?.exportSvg(elements)) ?? "",
   });
 
-  const ask = async (agent: RailNode, question: string) => {
+  const deliver = (agent: RailNode | null, text: string) =>
+    agent
+      ? input.session().prompt(agent.id, text)
+      : input.session().startBoardAgent(text);
+
+  const ask = async (agent: RailNode | null, question: string) => {
     const elements = input.surface()?.selected() ?? [];
 
-    await input.session().prompt(
-      agent.id,
-      askPrompt(question, await scope(elements)),
-    );
+    await deliver(agent, askPrompt(question, await scope(elements)));
   };
 
   const polish = async (agent: RailNode) => {
@@ -41,9 +43,9 @@ export const boardActions = (input: {
     );
   };
 
-  const draw = (agent: RailNode, request: string) =>
-    input.session().prompt(
-      agent.id,
+  const draw = (agent: RailNode | null, request: string) =>
+    deliver(
+      agent,
       drawPrompt(
         request,
         input.home(),

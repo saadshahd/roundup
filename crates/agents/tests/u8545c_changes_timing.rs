@@ -50,6 +50,7 @@ fn u8545c_the_changes_calls_answer_under_a_second() {
         branch: "main".into(),
         base: "main".into(),
         adopted: true,
+        location: None,
     };
     let engine = Git::from_env();
     let (mut listing, mut compare) = (Vec::new(), Vec::new());

@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 import carry  # noqa: E402
+import checks  # noqa: E402
 import engines  # noqa: E402
 import orders  # noqa: E402
 import push  # noqa: E402
@@ -371,22 +372,6 @@ def choose(rows, taken, free):
     return (broken + ready)[:max(0, free)]
 
 
-def failed(pr):
-    """The required checks, by name, whose latest result on the PR's head is a failure. A check run counts once no run of
-    its workflow is still going on that head, and only if it ended last of its name there: a newer run on the same head
-    supersedes an older run's failure (L82). A failed `pre` reads as `check`."""
-    going = orders.running(pr)
-    last = {}
-    for check in pr.get('statusCheckRollup') or []:
-        name = check.get('name') or check.get('context')
-        if name in ('pre', 'check', 'rules', 'review', 'critic') and check.get('workflowName') not in going and \
-                (check.get('completedAt') or '') >= (last.get(name, {}).get('completedAt') or ''):
-            last[name] = check
-    # A failed `pre` (the lints, L24) is a `check` cause: one fix run answers either.
-    return list(dict.fromkeys('check' if name == 'pre' else name for name, check in last.items()
-                              if (check.get('conclusion') or check.get('state')) == 'FAILURE'))
-
-
 def stopped(pr, start=STOPPED):
     """The PR body's paragraph `start` matches, from that line to the next blank one: by default its `Stopped:` paragraph,
     the question its Builder ended on for the user; '' for none."""
@@ -415,7 +400,7 @@ def repairs(prs, now, taken=frozenset(), main=''):
                 due.append((pr['number'], pr['headRefOid'], 'unfinished'))
         elif pr['mergeable'] == 'CONFLICTING':
             due.append((pr['number'], pr['headRefOid'], 'conflict'))
-        elif causes := failed(pr):
+        elif causes := checks.failed(pr):
             due.append((pr['number'], pr['headRefOid'], causes[0]))
     return due
 
@@ -769,8 +754,11 @@ def fix_task(pr, head, cause, run_id=0, output=None):
     if (cause == 'parked') != bool(held) or (held and orders.field(held, 'Main', '') == main_head()):
         # A parked draft gets only its `parked` run, once `main` moved; any other PR gets none.
         return None
-    if cause in ('check', 'rules') and cause not in failed(current):
+    if cause in ('check', 'rules') and cause not in checks.failed(current):
         # A newer run on this head superseded the failure, or is still going and will decide.
+        return None
+    if cause == 'check' and checks.failed(current) == ['check'] and len(orders.marked(pr, PARK, restarted(pr))) < PARKS and (why := checks.outside_diff(current)):
+        park(current, why)
         return None
     if cause == 'conflict' and plumbing_runs(pr, time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(
             max(orders.created(current['createdAt']), restarted(pr)))), run_id, ('conflict',)) >= CONFLICT_RUNS:
@@ -929,15 +917,15 @@ FOLLOWUP = re.compile(r'^FOLLOWUP:[ \t]*(.*(?:\n(?!\s*$).*)*)', re.M)
 
 
 def follow_up(pr, findings):
-    """L24: file the approve's `FOLLOWUP:` block (its lines up to the next blank one) as one Issue, and return the
-    findings with the block replaced by a `Follow-up:` line naming it."""
+    """L24: file the approve's `FOLLOWUP:` block as one Issue, dispatch `triage.yml`, and replace it with `Follow-up:`."""
     block = FOLLOWUP.search(findings)
     if not block:
         return findings
     text = block[1].strip()
     title = f'Follow-up from PR #{pr}: ' + (text.splitlines() or [''])[0][:80]
-    url = call('issue', 'create', '--title', title, '--body',
-               f'{text}\n\nFound by the review of PR #{pr}, whose scenario does not name this case.').strip()
+    url = call('issue', 'create', '--title', title, '--body', f'{text}\n\nFound by the review of PR #{pr}, whose scenario does not name this case.').strip()
+    if match := re.search(r'/issues/(\d+)$', url):
+        call('workflow', 'run', 'triage.yml', '--ref', 'main', '-f', f'issue={match[1]}')
     return FOLLOWUP.sub(f'Follow-up: {url}', findings, 1)
 
 

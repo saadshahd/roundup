@@ -133,6 +133,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Worktree (a new one lives at `<data>/worktrees/<project name>-<short hash>/agent-<id>`, outside the Project folder; one made before WL8772 stays in `<Project folder>/.roundup/worktrees/`) | Agent folder (shown only as the Agent's own place; never named by its git term) | — |
 | Adopted Worktree (`agent.adopt`, `agent.adoptable`, `Worktree.adopted`) | same | — |
 | Spawn Worktree (`SpawnParams.worktree {branch}`) | same | — |
+| Worktree location (`worktree::WorktreeLocation {machine, repo}`, `Rail::worktree_location`, `worktree::Git::at`: the repository a Worktree was made from and its Machine, absent for the Project's own folder; not on the wire) | none | — |
 | Prepared directory | same | — |
 | Spare Worktree (a roundup Worktree on no Agent's branch, kept in the data folder beside the Agent folders and made ready by the Project's `spare.json` `prepare`; `agent.spawn {worktree: {branch}}` takes one) | same | — |
 | Clear refusal `dirty_worktree` (`ClearRefusal`: a Door-stopped child whose Worktree holds an uncommitted change and no adopter) | none (the Door names it to the user in its summary) | — |
@@ -370,6 +371,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Continue here (`agent.continueHere`, an Agent's `can_continue_here`, `Agents::continue_ci`: stop a CI Agent as Stop does, then resume its saved conversation in a Worktree on its branch; the Extension's switch `continueCiOnMac`) | Continue here | — |
 | CI note (`AgentNode.takes_notes`, `ci_notes`: a note to a running CI Agent, pushed to `refs/roundup/notes/<run key>/<n>` and given to the Agent once when its turn ends; `takes_notes` says on a CI Agent's node whether the Project's switch lets it take one) | Note to a running CI Agent | — |
 | Exec (`herdr::Conn::exec`, `worktree::Machines`) | same | — |
+| Clone (`machine clone`: the copy of a Project's repository roundup makes on a Machine other than the folder's, from the folder's `origin`, MC88) | none | — |
+| Move (`agent.move`: stop an Agent on its Machine and resume the same Agent and conversation on another, MC89) | Move to | — |
 | Bridge (`Bridges`, `bridge::Link`) | same | tunnel |
 | Share (`share` module, `share.*`: a Workstream the owner shares with Guests over Tailcat, reached through the Bridge) | Share | invite, collaborator, member |
 | Share pipe (`rup share-pipe`: what `tailcat serve exec` runs to join a peer to rupd's socket, naming the peer key in its first line) | none | tunnel |
