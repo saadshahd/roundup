@@ -183,7 +183,7 @@ export const ProjectPage = () => {
       <Checkbox class="app-dialog-checkbox" checked={saved() === null} onCheckedChange={checked => void save(checked ? null : (capOf(text()) ?? 1))}>{copy.noLimit}</Checkbox>
     </div></SettingsGroup>
     <SettingsGroup name={copy.worktreesGroup}><div class="app-dialog-form settings-project-form">
-      <label class="app-dialog-field">
+      <label class="app-dialog-field settings-check-field">
         <span>{copy.checkField}</span>
         <textarea class="field-frame" rows={1} aria-label={copy.checkField} value={checkText()} disabled={savedCheck() === undefined}
           onInput={event => setCheckText(event.currentTarget.value)} onBlur={() => void commitCheck()}
