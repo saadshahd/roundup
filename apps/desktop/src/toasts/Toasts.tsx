@@ -14,7 +14,7 @@ export const Toasts = (props: { queue: ToastQueue }) => {
   createEffect(behind, (count) => { if (count === 0) setOpen(false); });
 
   return (
-    <div class="notice-line">
+    <div class="notice-line" data-open={open() ? "" : undefined}>
       <div class="notice-line-slot" />
       <ToastProvider toast={props.queue.toast} label={copy.toastsRegion} pageHidden={!visible()} expanded={open()} />
       <Show when={behind() > 0}>

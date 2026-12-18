@@ -22,17 +22,21 @@
   font-variant-numeric: tabular-nums;
 }
 
-.app-toasts:not([data-expanded]) .app-toast[data-slot="toast"] {
+.notice-line:not([data-open]) .app-toasts {
+  height: anchor-size(height);
+}
+
+.notice-line:not([data-open]) .app-toasts .app-toast[data-slot="toast"] {
   --y: var(--length-zero);
   --scale: 1;
   height: 100%;
 }
 
-.app-toasts:not([data-expanded]) .app-toast:not([data-front]) {
+.notice-line:not([data-open]) .app-toasts .app-toast:not([data-front]) {
   visibility: hidden;
 }
 
-.app-toasts:not([data-expanded]) :is(.app-toast-clip, .app-toast-action, .app-toast-body, .undo-toast, .message-body) {
+.notice-line:not([data-open]) .app-toasts :is(.app-toast-clip, .app-toast-action, .app-toast-body, .undo-toast, .message-body) {
   flex-direction: row;
   flex-wrap: nowrap;
   align-items: center;
@@ -43,7 +47,7 @@
   white-space: nowrap;
 }
 
-.app-toasts:not([data-expanded]) :is([data-slot="toast-title"], [data-slot="toast-description"], .ink, p.ink[role="alert"]) {
+.notice-line:not([data-open]) .app-toasts :is([data-slot="toast-title"], [data-slot="toast-description"], .ink, p.ink[role="alert"]) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
