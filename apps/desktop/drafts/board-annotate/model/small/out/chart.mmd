@@ -12,10 +12,12 @@ stateDiagram-v2
   s3 : Board shut, note being written kept
   s4 : Notes ready to send
   s5 : Board shut, notes kept
-  s6 : Sending
-  s7 : Board shut, notes on their way
-  s8 : Sent
-  s9 : Send failed, notes kept
+  s6 : Shape deleted, note hidden
+  s7 : Sending
+  s8 : Board shut, note hidden with its shape
+  s9 : Board shut, notes on their way
+  s10 : Sent
+  s11 : Send failed, notes kept
   [*] --> s0
   s0 --> s1 : you select a shape and press N
   s0 --> s2 : you drag the handle up
@@ -27,30 +29,34 @@ stateDiagram-v2
   s4 --> s1 : you click a note's pin
   s4 --> s5 : you drag the handle up
   s4 --> s0 : you remove a note
-  s4 --> s0 : you delete a note's shape
-  s4 --> s6 : you press send
+  s4 --> s6 : you delete a note's shape
+  s4 --> s7 : you press send
   s1 --> s4 : you press Esc in the note
   s5 --> s4 : you press ⌘S
-  s6 --> s7 : you drag the handle up
-  s6 --> s8 : the Agent gets the notes
-  s6 --> s9 : the send fails or no reply comes
+  s6 --> s8 : you drag the handle up
+  s6 --> s4 : you undo the delete
+  s7 --> s9 : you drag the handle up
+  s7 --> s10 : the Agent gets the notes
+  s7 --> s11 : the send fails or no reply comes
   s1 --> s0 : you press Enter
-  s1 --> s6 : you press Enter
-  s1 --> s6 : you press Esc in the note
-  s7 --> s6 : you press ⌘S
-  s7 --> s2 : the Agent gets the notes
-  s7 --> s5 : the send fails or no reply comes
-  s6 --> s0 : the send fails or no reply comes
-  s8 --> s2 : you drag the handle up
-  s9 --> s1 : you click a note's pin
-  s9 --> s5 : you drag the handle up
-  s9 --> s0 : you remove a note
-  s9 --> s0 : you delete a note's shape
-  s9 --> s6 : you press send
-  s1 --> s8 : you press Enter
-  s1 --> s8 : you press Esc in the note
-  s1 --> s9 : you press Enter
-  s1 --> s9 : you press Esc in the note
-  s2 --> s8 : you press ⌘S
-  s5 --> s9 : you press ⌘S
-  s7 --> s2 : the send fails or no reply comes
+  s1 --> s7 : you press Enter
+  s1 --> s7 : you press Esc in the note
+  s8 --> s6 : you press ⌘S
+  s9 --> s7 : you press ⌘S
+  s9 --> s2 : the Agent gets the notes
+  s9 --> s5 : the send fails or no reply comes
+  s7 --> s6 : the send fails or no reply comes
+  s10 --> s2 : you drag the handle up
+  s11 --> s1 : you click a note's pin
+  s11 --> s5 : you drag the handle up
+  s11 --> s0 : you remove a note
+  s11 --> s6 : you delete a note's shape
+  s11 --> s7 : you press send
+  s1 --> s10 : you press Enter
+  s1 --> s10 : you press Esc in the note
+  s1 --> s11 : you press Enter
+  s1 --> s11 : you press Esc in the note
+  s2 --> s10 : you press ⌘S
+  s5 --> s11 : you press ⌘S
+  s9 --> s8 : the send fails or no reply comes
+  s6 --> s11 : you undo the delete

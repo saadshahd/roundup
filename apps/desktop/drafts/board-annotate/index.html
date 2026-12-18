@@ -182,6 +182,9 @@ const App = () => {
   const live = useMemo(() => new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e])), [elements]);
   const targetsOf = (ids) => ids.map((id) => live.get(id)).filter(Boolean);
   const sendingIds = flying;
+  // A note goes with its shape: once none of its shapes is live it is out of the pins, the count and the next send,
+  // unless it is already on its way. Undo brings the shape back, and the note with it.
+  const shown = notes.filter((n) => flying.includes(n.id) || n.ids.some((id) => live.has(id)));
 
   const onChange = useCallback((els, appState) => {
     const stamp = els.map((e) => `${e.id}:${e.version}:${e.isDeleted ? 1 : 0}`).join();
@@ -201,14 +204,8 @@ const App = () => {
   // Closing keeps a note you are typing: it is there when the Board opens again.
   const closeBoard = useCallback(() => { setOpen(false); setListOpen(false); setPull(0); }, []);
 
-  // A note goes with its shape: deleting every shape it is on drops it, unless it is already on its way.
-  useEffect(() => {
-    setNotes((list) => {
-      const kept = list.filter((n) => flying.includes(n.id) || n.ids.some((id) => live.has(id)));
-      return kept.length === list.length ? list : kept;
-    });
-    setEditor((open) => (open && !open.ids.some((id) => live.has(id)) ? null : open));
-  }, [live, flying]);
+  // An open note whose shape goes closes with it.
+  useEffect(() => { setEditor((open) => (open && !open.ids.some((id) => live.has(id)) ? null : open)); }, [live]);
 
   // The App's Board shortcut, ⌘S, opens it again; the draft has no other way in.
   useEffect(() => {
@@ -266,7 +263,7 @@ const App = () => {
   const remove = (id) => { setNotes((list) => list.filter((n) => n.id !== id)); setEditor(null); };
 
   const sendNotes = () => {
-    const batch = notes.filter((n) => !sendingIds.includes(n.id));
+    const batch = shown.filter((n) => !sendingIds.includes(n.id));
     if (batch.length === 0) return;
     setListOpen(false);
     const ids = batch.map((n) => n.id);
@@ -317,11 +314,11 @@ const App = () => {
   const selectionBox = selectionTargets.length ? unionOf(selectionTargets) : null;
   const editorTargets = editor ? targetsOf(editor.ids) : [];
   const editorBox = editorTargets.length ? unionOf(editorTargets) : null;
-  const pinned = notes.map((n, i) => {
+  const pinned = shown.map((n, i) => {
     const targets = targetsOf(n.ids);
     return { note: n, number: i + 1, box: targets.length ? anchorOf(targets) : null };
   });
-  const selectionNoted = selected.length > 0 && notes.some((n) => n.ids.join() === selected.join());
+  const selectionNoted = selected.length > 0 && shown.some((n) => n.ids.join() === selected.join());
 
   const polishLine = polish.kind === "working" ? `${RECIPIENT} is polishing…` : polish.kind === "done" ? `${RECIPIENT} polished ${polish.before.length} ${polish.before.length === 1 ? "shape" : "shapes"}` : null;
   const status = flying.length > 0 ? `Sending ${say(flying.length)} to ${RECIPIENT}…`
@@ -329,9 +326,9 @@ const App = () => {
     : send.kind === "failed" ? `${say(send.count)} couldn't send to ${RECIPIENT}`
     : send.kind === "unknown" ? `No reply from ${RECIPIENT} · check its Messages`
     : null;
-  const unsent = notes.filter((n) => !sendingIds.includes(n.id));
+  const unsent = shown.filter((n) => !sendingIds.includes(n.id));
 
-  const batch = (notes.length > 0 || status || polishLine) && h("div", { className: "note-batch", role: "region", "aria-label": "Notes" },
+  const batch = (shown.length > 0 || status || polishLine) && h("div", { className: "note-batch", role: "region", "aria-label": "Notes" },
     polishLine && h("span", { className: "status", role: "status" }, polishLine),
     polish.kind === "done" && h("button", { className: "quiet", onClick: undoPolish }, "Undo polish"),
     status && h("span", { className: "status", role: "status", "data-tone": send.kind === "failed" || send.kind === "unknown" ? "bad" : undefined }, status),
