@@ -14,7 +14,7 @@ defaults:
 
 jobs:
   rules:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     # L89: a failed step leaves the later ones running, so one run reports every failure.
     steps:
       - uses: actions/checkout@v5
@@ -64,6 +64,10 @@ jobs:
         run: |
           tests=$(python3 loop/affected.py boxd HEAD^1)
           echo "tests=$tests" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v5
+        if: ${{ !cancelled() && steps.boxd-changes.outputs.tests == 'all' }}
+        with:
+          node-version: 22
       - uses: pnpm/action-setup@v5
         if: ${{ !cancelled() && steps.boxd-changes.outputs.tests == 'all' }}
       - name: L121 boxd runner and retained-memory regressions
