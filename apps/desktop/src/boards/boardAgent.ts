@@ -1,5 +1,6 @@
 import { createSignal } from "solid-js";
 import * as v from "valibot";
+import type { RailNode } from "@contracts/agent/RailNode";
 import type { ConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
 import { storageOpened, storageSchema, storedValue } from "../state/storage";
@@ -39,29 +40,17 @@ export const keepBoardAgent = (home: string, agent: string): void => {
 };
 
 export const boardAgentStarter =
-  (
-    connected: ConnectedProject,
-    home: string,
-    started: (id: string) => void,
-    say: (text: string) => void,
-  ) =>
-  async (text: string): Promise<boolean> => {
-    try {
-      const node = await connected.app.rpc("agent.spawn", {
-        cwd: connected.project.path,
-        prompt: text,
-        parent: home,
-        name: copy.boardAgentName,
-        appNamed: true,
-      });
+  (connected: ConnectedProject, home: string) =>
+  async (): Promise<RailNode> => {
+    const node = await connected.app.rpc("agent.spawn", {
+      cwd: connected.project.path,
+      prompt: null,
+      parent: home,
+      name: copy.boardAgentName,
+      appNamed: true,
+    });
 
-      keepBoardAgent(home, node.id);
-      started(node.id);
+    keepBoardAgent(home, node.id);
 
-      return true;
-    } catch {
-      say(copy.editFailed);
-
-      return false;
-    }
+    return node;
   };

@@ -1,8 +1,6 @@
 import { animate } from "motion";
-import { For } from "solid-js";
 import { actorColours } from "./excalidraw";
 import { IconButton } from "../ui/IconButton";
-import { Icon } from "../ink/Icon";
 import { durationMs } from "../ui/reorderMotion";
 import {
   bounded,
@@ -21,12 +19,10 @@ import {
   untrack,
 } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
-import { createPageVisible } from "../window/focus";
-import { isRunning } from "../state/rail";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
-import { BoardHead } from "./BoardHead";
-import { highlightMarks, presenceOf } from "./marks";
+import { NoteLayer, NotePill } from "./BoardNotes";
+import { highlightMarks } from "./marks";
 import { boardActions } from "./actions";
 import { copy } from "./copy";
 import {
@@ -38,7 +34,7 @@ import {
   type BoardOpen,
 } from "./open";
 import { boardSession } from "./session";
-import { mountBoardSurface, type SurfaceMount } from "./surface";
+import { EMPTY_VIEW, mountBoardSurface, type BoardView, type SurfaceMount } from "./surface";
 import "./styles.css";
 
 const HEARTBEAT_MS = 10_000;
@@ -70,10 +66,6 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     agentsOf(connected.rail.nodes, props.entry.home),
   );
 
-  const askable = createMemo(() =>
-    agents().filter((node) => isRunning(node, connected.rail.exitOf(node))),
-  );
-
   const opener =
     document.activeElement instanceof HTMLElement
       ? document.activeElement
@@ -84,19 +76,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
   let acting = false;
   const [selection, setSelection] = createSignal<readonly string[]>([]);
 
-  const selectionShown = () => selection().length > 0;
-
-  const presence = createMemo(() => presenceOf(session().present(), agents()));
-
-  const here = () => presence().here;
-  const away = () => presence().away;
-
-  const colours = createMemo(() =>
-    actorColours(
-      document.documentElement,
-      agents().map((node) => node.id),
-    ),
-  );
+  const [view, setView] = createSignal<BoardView>(EMPTY_VIEW);
 
   const nameOf = (id: string): string =>
     id === "you"
@@ -124,6 +104,10 @@ const BoardBody = (props: { entry: BoardOpen }) => {
             );
           },
           onSelect: setSelection,
+          onView: (next) => {
+            setView(next);
+            active.notes.setLive(next.live);
+          },
           onGesture: (down) => {
             acting = down;
             active.heartbeat(down);
@@ -164,6 +148,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
         clearInterval(beat);
         surface?.dispose();
         surface = undefined;
+        active.notes.setLive(null);
       };
     },
   );
@@ -173,7 +158,7 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     (marks) => surface?.highlight(marks),
   );
 
-  const { ask, polish, draw } = boardActions({
+  const { polish, sendNotes } = boardActions({
     home: () => props.entry.home,
     session,
     surface: () => surface,
@@ -192,141 +177,46 @@ const BoardBody = (props: { entry: BoardOpen }) => {
       return;
     }
 
-    if (event.key === "Escape" && !event.defaultPrevented) {
+    const target = event.target;
+    const typing = target instanceof HTMLElement && target.closest("input, textarea, [contenteditable]") !== null;
+
+    if (event.key.toLowerCase() === "n" && !event.metaKey && !event.ctrlKey && !event.altKey && !typing && selection().length > 0) {
       event.preventDefault();
-      close();
+      session().notes.open([...selection()]);
     }
   };
 
   return (
     <div class="board-inner" onKeyDown={onKeyDown}>
-      <BoardHead
-        entry={props.entry}
-        session={session()}
-        agents={askable()}
-        here={here()}
-        away={away()}
-        colours={colours()}
-        selectionShown={selectionShown()}
-        ask={ask}
-        polish={polish}
-        draw={draw}
-      />
-      <div
-        class="board-body"
-        data-board-host
-        ref={(element) => {
-          canvasHost = element;
-        }}
-      />
+      <div class="board-body">
+        <div
+          class="board-canvas"
+          data-board-host
+          ref={(element) => {
+            canvasHost = element;
+          }}
+        />
+        <NoteLayer
+          store={session().notes}
+          view={view()}
+          selection={selection()}
+          working={session().polishing()}
+          onPolish={() => void polish()}
+        />
+        <NotePill
+          store={session().notes}
+          notice={session().notice()}
+          working={session().polishing()}
+          polished={session().polished()}
+          onSend={() => void sendNotes()}
+          onUndo={() => void session().undoPolish()}
+        />
+      </div>
     </div>
   );
 };
 
-const useTabPresence = (
-  connected: ReturnType<typeof useConnectedProject>,
-  place: () => { home: string | null },
-  shut: () => boolean,
-) => {
-  const tabAgents = createMemo(() => {
-    const home = place().home;
-
-    return home === null ? [] : agentsOf(connected.rail.nodes, home);
-  });
-
-  const tabSession = createMemo(() => {
-    const home = place().home;
-
-    return home === null ? null : boardSession(connected, home);
-  });
-
-  const tabHere = createMemo(() => {
-    const session = tabSession();
-
-    return session === null
-      ? []
-      : presenceOf(session.present(), tabAgents()).here;
-  });
-
-  const tabColours = createMemo(() =>
-    actorColours(
-      document.documentElement,
-      tabAgents().map((node) => node.id),
-    ),
-  );
-
-  const visible = createPageVisible();
-
-  const live = createMemo(
-    () => visible() && connected.daemonExit() === null && tabAgents().some((node) => isRunning(node, null)),
-  );
-
-  createEffect(
-    () => [tabSession(), shut(), live()] as const,
-    ([session, shut, awake]) => {
-      if (session === null || !shut || !awake) return;
-
-      void session.refreshPresence();
-
-      const beat = setInterval(
-        () => void session.refreshPresence(),
-        HEARTBEAT_MS,
-      );
-
-      return () => clearInterval(beat);
-    },
-  );
-
-  return { here: tabHere, colours: tabColours };
-};
-
-const BoardTabButton = (props: {
-  open: boolean;
-  progress: () => number;
-  here: { id: string }[];
-  colours: Map<string, string>;
-  onPointerDown: (event: PointerEvent) => void;
-  onPointerMove: (event: PointerEvent) => void;
-  onPointerUp: (event: PointerEvent) => void;
-  onClick: () => void;
-}) => (
-  <IconButton
-    class="board-tab"
-    aria-label={copy.board}
-    aria-expanded={props.open ? "true" : "false"}
-    action="board.pull"
-    bare
-    onPointerDown={props.onPointerDown}
-    onPointerMove={props.onPointerMove}
-    onPointerUp={props.onPointerUp}
-    onPointerCancel={props.onPointerUp}
-    onClick={props.onClick}
-  >
-    <span
-      class="board-tab-chevron"
-      style={{
-        transform: `rotate(${Math.min(1, Math.max(0, props.progress())) * 180}deg)`,
-      }}
-    >
-      <Icon name="down" />
-    </span>
-    <For each={props.open ? [] : props.here}>
-      {(agent) => (
-        <span
-          class="board-dot"
-          data-tab-dot={agent.id}
-          aria-hidden="true"
-          style={{ "--accent": props.colours.get(agent.id) }}
-        />
-      )}
-    </For>
-  </IconButton>
-);
-
 type TabDragDeps = {
-  shown: () => object | null;
-  place: () => { home: string | null };
-  pull: () => void;
   at: () => number;
   setProgress: (value: number) => void;
   moveTo: (target: number, done?: () => void) => void;
@@ -386,16 +276,8 @@ const useTabDrag = (deps: TabDragDeps) => {
     if (!dragging) {
       if (Math.abs(travel) < DRAG_START_PX) return;
 
-      if (deps.shown() === null && deps.place().home === null) {
-        press = undefined;
-
-        return;
-      }
-
       dragging = true;
       moved = true;
-
-      if (deps.shown() === null) deps.pull();
     }
 
     samples.push({ t: event.timeStamp, y: event.clientY });
@@ -411,8 +293,7 @@ const useTabDrag = (deps: TabDragDeps) => {
       return;
     }
 
-    if (deps.shown() === null) deps.pull();
-    else deps.moveTo(0, closeBoard);
+    deps.moveTo(0, closeBoard);
   };
 
   return {
@@ -435,17 +316,6 @@ export const BoardCentre = () => {
 
   registerPull();
   bindSurface({ id: "board", element: frame, open: () => shown() !== null });
-
-  const place = createMemo(() =>
-    homeOf(connected.rail.nodes, connected.rail.selected()),
-  );
-
-  const pull = () =>
-    pullWorkstream({
-      projectPath: connected.project.path,
-      ...place(),
-      railItem: connected.rail.selected(),
-    });
 
   const stopMotion = () => {
     motion?.stop();
@@ -502,12 +372,7 @@ export const BoardCentre = () => {
     },
   );
 
-  const tab = useTabPresence(connected, place, () => shown() === null);
-
   const drag = useTabDrag({
-    shown,
-    place,
-    pull,
     at,
     setProgress,
     moveTo,
@@ -546,18 +411,6 @@ export const BoardCentre = () => {
       data-open={String(shown() !== null)}
       style={{ "--board-progress": String(progress()) }}
     >
-      <Show when={shown() !== null || place().home !== null}>
-        <BoardTabButton
-          open={shown() !== null}
-          progress={progress}
-          here={tab.here()}
-          colours={tab.colours()}
-          onPointerDown={drag.onPointerDown}
-          onPointerMove={drag.onPointerMove}
-          onPointerUp={drag.settle}
-          onClick={drag.onTabClick}
-        />
-      </Show>
       <section
         class="board-centre"
         ref={setHost}

@@ -11,6 +11,8 @@ import { createFakeApp, type FakeApp } from "../testing/fakeApp";
 import { USER, workstream, agent } from "../testing/nodes";
 import { showEverything, withScopeRow } from "../testing/showEverything";
 import { BoardCentre } from "./BoardCentre";
+import * as v from "valibot";
+import { keepBoardAgent } from "./boardAgent";
 import { pullBoard } from "./open";
 import { boardSession } from "./session";
 import { resetBoardCanvas, useBoardCanvas, type BoardCanvasProps, type CanvasGesture } from "./surface";
@@ -226,8 +228,81 @@ export const opsOf = (fixture: BoardFixture, kind: CanvasOp["op"]): CanvasOp[] =
 
 export const sessionOf = (connected: ConnectedProject) => boardSession(connected, HOME);
 
-export const pressEsc = () => {
-  const inner = document.querySelector<HTMLElement>(".board-inner") ?? document.body;
+export const rectElement = (id: string, x: number): BoardElement => ({
+  id,
+  type: "rectangle",
+  version: 1,
+  versionNonce: 1,
+  x,
+  y: 10,
+  width: 80,
+  height: 50,
+});
 
-  void fireEvent.keyDown(inner, { key: "Escape", bubbles: true, cancelable: true });
+export const item = (id: string, x: number, owner = USER_ACTOR): BoardItem => ({
+  id,
+  owner,
+  element: rectElement(id, x),
+});
+
+export const openWith = async (
+  items: BoardItem[],
+  withAgent = true,
+  stopped = false,
+  own = true,
+): Promise<BoardFixture> => {
+  const fixture = await boardFixture(fakeBoard(items), withAgent, stopped);
+
+  if (own) keepBoardAgent(HOME, AGENT_ID);
+
+  fixture.open();
+  await waitForOpen();
+  await waitFor(() =>
+    expect(fixture.excalidraw.elements()).toHaveLength(items.length),
+  );
+
+  return fixture;
+};
+
+export const select = (fixture: BoardFixture, ...ids: string[]) =>
+  fixture.excalidraw.emitChange(fixture.excalidraw.elements(), {
+    selectedElementIds: Object.fromEntries(ids.map((id) => [id, true])),
+  });
+
+export const button = (name: string) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+    (each) => each.textContent === name || each.getAttribute("aria-label") === name,
+  );
+
+export const press = (name: string) => {
+  const found = button(name);
+
+  if (!found) throw new Error(`no button ${name}`);
+
+  fireEvent.click(found);
+};
+
+export type Sent = { id: string; text: string };
+
+export const sentOf = (fixture: BoardFixture, at: number): Sent => {
+  const call = fixture.app.calls.filter(
+    (each) => String(each.method) === "agent.prompt",
+  )[at];
+
+  if (!call) throw new Error("no prompt sent");
+
+  return v.parse(v.object({ id: v.string(), text: v.string() }), call.params);
+};
+
+export const prompts = (fixture: BoardFixture) =>
+  fixture.app.calls.filter((call) => String(call.method) === "agent.prompt");
+
+export const spawns = (fixture: BoardFixture) => fixture.app.calls.filter((call) => String(call.method) === "agent.spawn");
+
+export const shut = () => {
+  const lip = document.querySelector<HTMLElement>(".board-lip");
+
+  if (lip === null) throw new Error("no board lip");
+
+  fireEvent.click(lip);
 };

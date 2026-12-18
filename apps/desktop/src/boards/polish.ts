@@ -13,7 +13,7 @@ type Deps = {
   home: string;
   say(text: string): void;
   items(): readonly BoardItem[];
-  prompt(agent: string, text: string): Promise<boolean>;
+  deliver(text: string): Promise<{ id: string; name: string } | null>;
   heartbeat(): void;
   send(ops: CanvasOp[]): Promise<void>;
   reload(): Promise<void>;
@@ -21,13 +21,9 @@ type Deps = {
 
 export type Polish = {
   polished: Accessor<boolean>;
+  working: Accessor<boolean>;
   hold(): { ids: string[]; acting: string } | null;
-  start(
-    agent: string,
-    name: string,
-    rough: readonly BoardItem[],
-    text: string,
-  ): Promise<void>;
+  start(rough: readonly BoardItem[], text: string): Promise<void>;
   settle(loaded: readonly BoardItem[]): void;
   presence(actors: readonly PresentActor[]): void;
   undo(): Promise<void>;
@@ -46,6 +42,7 @@ const YOU = { kind: "user" as const, id: "you", parent: null };
 
 export const createPolish = (deps: Deps): Polish => {
   const [polished, setPolished] = createSignal(false);
+  const [working, setWorking] = createSignal(false);
   let hold: { ids: string[]; acting: string } | null = null;
   let pending: Pending | null = null;
   let undo: { rough: BoardItem[]; clean: string[] } | null = null;
@@ -59,6 +56,7 @@ export const createPolish = (deps: Deps): Polish => {
     pending?.stop();
     pending = null;
     hold = null;
+    setWorking(false);
     void deps.client
       .presence({ home: deps.home, holding: [], acting: null })
       .catch(() => deps.say(copy.editFailed));
@@ -66,19 +64,27 @@ export const createPolish = (deps: Deps): Polish => {
 
   return {
     polished,
+    working,
     hold: () => hold,
     clearUndo,
-    start: async (agent, name, rough, text) => {
+    start: async (rough, text) => {
       release();
       clearUndo();
       hold = { ids: rough.map((item) => item.id), acting: "polishing" };
+      setWorking(true);
       deps.heartbeat();
 
-      if (!(await deps.prompt(agent, text))) {
+      const target = await deps.deliver(text);
+
+      if (!target) {
         release();
+        deps.say(copy.editFailed);
 
         return;
       }
+
+      const agent = target.id;
+      const name = target.name;
 
       const wait = setTimeout(() => {
         if (!pending) return;

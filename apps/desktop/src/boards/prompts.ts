@@ -17,11 +17,13 @@ type Scope = { home: string; revision: number; elements: readonly BoardElement[]
 const body = ({ home, revision, elements, svg }: Scope) =>
   copy.promptBody(home, revision, elements.map(element => element.id).join(", "), sceneJson(elements), svg);
 
-export const askPrompt = (question: string, scope: Scope): string =>
-  [question, body(scope), copy.askInstruction(scope.home)].join("\n");
+export type NoteScope = { text: string; label: string; scope: Scope };
+
+export const notesPrompt = (home: string, revision: number, notes: readonly NoteScope[]): string =>
+  [copy.notesIntro(home, revision), ...notes.map((note, index) => [copy.noteLine(index + 1, note.label, note.text), body(note.scope)].join("\n")), copy.askInstruction(home)].join("\n");
+
+export const notesPreview = (notes: readonly { label: string; ids: readonly string[]; text: string }[]): string =>
+  notes.map((note, index) => copy.notePreviewLine(index + 1, note.label, note.ids.join(", "), note.text)).join("\n");
 
 export const polishPrompt = (scope: Scope): string =>
   [copy.polishRequest, body(scope), copy.polishInstruction(scope.home, scope.revision, scope.elements.map(element => `"${element.id}"`).join(", "))].join("\n");
-
-export const drawPrompt = (request: string, home: string, revision: number, elements: readonly BoardElement[]): string =>
-  [request, copy.drawBody(home, revision, sceneJson(elements)), copy.drawInstruction(revision)].join("\n");
