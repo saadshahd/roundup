@@ -35,7 +35,6 @@ export const ProjectPage = () => {
 
   const [savedCheck, setSavedCheck] = createSignal<string | null | undefined>(undefined);
   const [checkText, setCheckText] = createSignal("");
-  const [checkFailure, setCheckFailure] = createSignal<string | null>(null);
 
   const [models, setModels] = createSignal<readonly RoleModels[]>([]);
   const [engines, setEngines] = createSignal<readonly EngineOffer[]>([]);
@@ -107,17 +106,17 @@ export const ProjectPage = () => {
 
     const next = checkText().trim() === "" ? null : checkText();
 
-    if (next === savedCheck()) return setCheckFailure(null);
+    if (next === savedCheck()) return;
 
     savingCheck = true;
-    setCheckFailure(null);
+    setFailure(null);
     const message = await failureOf(() => app.rpc("project.setWorktrees", { on: null, check: next }));
 
     savingCheck = false;
 
     if (message === null) return setSavedCheck(next);
 
-    setCheckFailure(message);
+    setFailure(message);
     setCheckText(savedCheck() ?? "");
   };
 
@@ -190,7 +189,6 @@ export const ProjectPage = () => {
           onInput={event => setCheckText(event.currentTarget.value)} onBlur={() => void commitCheck()}
           onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); void commitCheck(); } }} />
       </label>
-      <Show when={checkFailure()}>{line => <span role="alert">{line()}</span>}</Show>
     </div></SettingsGroup>
     <Show when={roles().length}><SettingsGroup name={copy.modelsGroup}><div class="settings-models-row settings-models-head" aria-hidden="true"><span /><span>{copy.engine}</span><span>{copy.model}</span><span>{copy.effort}</span></div><For each={roles()}>{modelRow}</For></SettingsGroup></Show>
   </>;
