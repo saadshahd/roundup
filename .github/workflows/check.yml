@@ -970,8 +970,7 @@ jobs:
           path: bundles/bundle-stable/
           if-no-files-found: error
           retention-days: 90
-      - name: Version list
-        run: python3 tools/release/promote.py versions
+      - run: python3 tools/release/promote.py versions
 
   # DF7078h: a skipped main-only job on a push whose lanes succeeded fails the run, naming the job. Nothing needs this job.
   main-guard:
