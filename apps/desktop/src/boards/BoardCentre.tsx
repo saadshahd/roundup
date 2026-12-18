@@ -258,7 +258,10 @@ const useTabPresence = (
   const visible = createPageVisible();
 
   const live = createMemo(
-    () => visible() && connected.daemonExit() === null && tabAgents().some((node) => isRunning(node, null)),
+    () =>
+      visible() &&
+      connected.daemonExit() === null &&
+      tabAgents().some((node) => isRunning(node, null)),
   );
 
   createEffect(
@@ -565,21 +568,25 @@ export const BoardCentre = () => {
         inert={shown() === null}
       >
         <Show when={shown()} keyed>
-          {(entry) => <BoardBody entry={entry} />}
+          {(entry) => (
+            <>
+              <BoardBody entry={entry} />
+              <IconButton
+                class="board-lip"
+                aria-label={copy.closeBoard}
+                tabindex={-1}
+                bare
+                onPointerDown={drag.onPointerDown}
+                onPointerMove={drag.onPointerMove}
+                onPointerUp={drag.settle}
+                onPointerCancel={drag.settle}
+                onClick={drag.onTabClick}
+              >
+                <span class="board-lip-grip" aria-hidden="true" />
+              </IconButton>
+            </>
+          )}
         </Show>
-        <IconButton
-          class="board-lip"
-          aria-label={copy.closeBoard}
-          tabindex={-1}
-          bare
-          onPointerDown={drag.onPointerDown}
-          onPointerMove={drag.onPointerMove}
-          onPointerUp={drag.settle}
-          onPointerCancel={drag.settle}
-          onClick={drag.onTabClick}
-        >
-          <span class="board-lip-grip" aria-hidden="true" />
-        </IconButton>
       </section>
     </div>
   );
