@@ -71,6 +71,94 @@ const ALLOWED: &[(&str, &str)] = &[
         "terminal_output_consumed",
         "sends one message to a running task",
     ),
+    (
+        "gpu_terminal_attach",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_set_rect",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_detach",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_write",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_resize",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_set_theme",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_set_font",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_focus",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_mouse",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_scroll",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_scroll_to_bottom",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_find",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_selection",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_serialize",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_turns",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_select_turn",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_play_lines",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_reset",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_set_pictures",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_paste",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_scroll_place",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
+    (
+        "gpu_terminal_restore_scroll",
+        "drives the in-memory GPU terminal engine or its native surface",
+    ),
 ];
 
 #[test]
