@@ -15,8 +15,8 @@ type Props = {
 const NEW = "board-agent:new";
 
 export const AgentAsk = (props: Props) => {
-  const [text, setText] = createSignal("");
   const [chosen, setChosen] = createSignal<string | null>(null);
+  let field: HTMLInputElement | undefined;
 
   const own = () => props.agents.find(node => node.id === props.own);
 
@@ -33,28 +33,28 @@ export const AgentAsk = (props: Props) => {
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key !== "Escape" || text() === "") return;
+    if (event.key !== "Escape" || !field || field.value === "") return;
 
     event.preventDefault();
-    setText("");
+    field.value = "";
   };
 
   const send = (event: SubmitEvent) => {
     event.preventDefault();
 
-    const value = text().trim();
+    const value = field?.value.trim() ?? "";
 
-    if (value === "") return;
+    if (!field || value === "") return;
 
     props.onSend(props.agents.find(node => node.id === picked()) ?? null, value);
-    setText("");
+    field.value = "";
   };
 
   return (
     <form class="board-ask-form" onSubmit={send} onKeyDown={onKeyDown}>
       <Combobox.Picker label={copy.agentLabel} value={picked()} items={rows()} onSelect={setChosen} />
       <Field.Root>
-        <Field.Input aria-label={props.field} placeholder={props.field} value={text()} onInput={event => setText(event.currentTarget.value)} />
+        <Field.Input aria-label={props.field} placeholder={props.field} ref={element => { field = element; }} />
       </Field.Root>
       <button type="submit" class="board-action" data-button="primary">{copy.send}</button>
     </form>
