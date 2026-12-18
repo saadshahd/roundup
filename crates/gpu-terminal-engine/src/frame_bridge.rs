@@ -357,4 +357,8 @@ impl FrameBridge {
             gutter_marks,
         })
     }
+
+    pub(crate) fn invalidate(&mut self) {
+        self.cache.clear();
+    }
 }

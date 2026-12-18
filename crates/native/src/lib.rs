@@ -22,7 +22,21 @@ pub use capture::{CapturePanel, CapturePanelState, register_capture};
 fn main() {
     #[cfg(all(feature = "app", target_vendor = "apple"))]
     webkit_rate::tests::run();
+    #[cfg(feature = "gpu-terminal")]
+    gpu_surface::tests::run();
 }
+
+#[cfg(feature = "gpu-terminal")]
+mod gpu_surface;
+#[cfg(feature = "gpu-terminal")]
+pub use gpu_surface::{
+    Chord, Chords, Composition, CursorCell, Focus, Grid, KeyRoute, Layout, Responder, SurfaceEvent,
+    command_bytes, cursor_rect, route_key,
+};
+#[cfg(all(feature = "gpu-terminal", target_os = "macos"))]
+mod gpu_surface_view;
+#[cfg(all(feature = "gpu-terminal", target_os = "macos"))]
+pub use gpu_surface_view::{attach, detach, pointer_down, set_cursor, set_hidden, set_layout};
 
 #[cfg(all(feature = "app", target_vendor = "apple"))]
 mod transparency;

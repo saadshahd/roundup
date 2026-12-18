@@ -147,11 +147,22 @@ details[data-pad-agents] summary { font-size: var(--text-small); font-weight: 50
 
 .pad-body .pad-editor-host {
   box-sizing: border-box;
-  max-width: var(--pad-reading-width);
-  margin-inline: auto;
+  container-type: inline-size;
+}
+
+.pad-body .milkdown-table-block {
+  position: relative;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  inline-size: max-content;
+  min-inline-size: 100%;
+  max-inline-size: calc(100cqw - 2 * var(--reading-gutter));
 }
 
 .pad-body .ProseMirror {
+  box-sizing: border-box;
+  max-width: var(--pad-reading-width);
+  margin-inline: auto;
   font-size: var(--pad-text-body);
   line-height: var(--pad-line-body);
 }
@@ -197,3 +208,27 @@ details[data-pad-agents] summary { font-size: var(--text-small); font-weight: 50
 }
 
 [data-pad-callout] :last-child { margin-block-end: 0; }
+
+.pad-body :is(th, td) {
+  --pad-gap-block: var(--length-zero);
+  padding: var(--pad-gap-item) var(--pad-cell-inline);
+  font-variant-numeric: tabular-nums;
+  border: 0;
+  overflow-wrap: normal;
+  word-break: normal;
+}
+:is(th, td) code { white-space: nowrap; }
+.pad-body th { background: none; }
+.pad-body tr { border-block-end: var(--hairline-width) solid var(--hairline); }
+.pad-body .pad-callout-label {
+  float: inline-start;
+  margin-block-end: 0;
+  margin-inline-end: var(--space-2);
+  font-size: var(--pad-text-small);
+  line-height: var(--pad-line-body);
+}
+.pad-body :is([data-pad-callout], pre:not(.visual-source)) {
+  padding: var(--space-2) var(--space-3);
+  background: var(--hover);
+  border: 0;
+}

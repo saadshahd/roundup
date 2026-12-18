@@ -14,9 +14,59 @@ pub(super) struct ScreenState {
     pub(super) unpublished: pictures::Unpublished,
 }
 
+#[cfg(feature = "ghostty-vt")]
+pub(super) type ScreenEngine = screen_ghostty::GhosttyScreen;
+
+#[cfg(not(feature = "ghostty-vt"))]
+pub(super) struct ScreenEngine(vt100::Parser<Seen>);
+
+#[cfg(not(feature = "ghostty-vt"))]
+impl ScreenEngine {
+    pub(super) fn new(rows: u16, cols: u16, scrollback: usize) -> Result<Self, Error> {
+        Ok(Self(vt100::Parser::new_with_callbacks(
+            rows,
+            cols,
+            scrollback,
+            Seen::default(),
+        )))
+    }
+
+    pub(super) fn size(&self) -> (u16, u16) {
+        self.0.screen().size()
+    }
+
+    pub(super) fn feed_seen(&mut self, data: &[u8]) -> Seen {
+        self.0.process(data);
+        std::mem::take(self.0.callbacks_mut())
+    }
+
+    pub(super) fn feed(&mut self, data: &[u8]) {
+        self.0.process(data);
+    }
+
+    pub(super) fn resize(&mut self, rows: u16, cols: u16, keep: usize) {
+        self.0.screen_mut().set_size(rows, cols);
+        self.0.screen_mut().set_scrollback_len(keep);
+    }
+
+    pub(super) fn visible_rows(&self) -> Vec<String> {
+        let (_, cols) = self.0.screen().size();
+        self.0.screen().rows(0, cols).collect()
+    }
+
+    #[cfg(test)]
+    pub(super) fn contents(&self) -> String {
+        self.0.screen().contents()
+    }
+
+    pub(super) fn formatted_snapshot(&self) -> Result<Vec<u8>, Error> {
+        formatted_snapshot(self.0.screen())
+    }
+}
+
 pub(super) enum ScreenParser {
     Pending,
-    Active(Box<vt100::Parser<Seen>>),
+    Active(Box<ScreenEngine>),
     Failed,
 }
 
@@ -43,19 +93,20 @@ impl ScreenState {
         }
     }
 
-    pub(super) fn ensure_parser(&mut self) -> Option<&mut vt100::Parser<Seen>> {
+    pub(super) fn ensure_parser(&mut self) -> Option<&mut ScreenEngine> {
         if matches!(&self.parser, ScreenParser::Pending) {
             let (rows, cols, scrollback) = if self.snapshot_available {
                 (self.rows, self.cols, self.scrollback_rows)
             } else {
                 (TITLE_ROWS, TITLE_COLS, 0)
             };
-            self.parser = ScreenParser::Active(Box::new(vt100::Parser::new_with_callbacks(
-                rows,
-                cols,
-                scrollback,
-                Seen::default(),
-            )));
+            match ScreenEngine::new(rows, cols, scrollback) {
+                Ok(engine) => self.parser = ScreenParser::Active(Box::new(engine)),
+                Err(err) => {
+                    log::error!("terminal screen parser failed to initialize: {err}");
+                    self.parser = ScreenParser::Failed;
+                }
+            }
         }
         match &mut self.parser {
             ScreenParser::Active(parser) => Some(parser),
@@ -70,6 +121,7 @@ pub(super) struct Seen {
     pub(super) requests: Vec<scheme::Request>,
 }
 
+#[cfg(not(feature = "ghostty-vt"))]
 impl vt100::Callbacks for Seen {
     fn set_window_title(&mut self, _: &mut vt100::Screen, title: &[u8]) {
         self.titles
@@ -97,6 +149,7 @@ impl vt100::Callbacks for Seen {
     }
 }
 
+#[cfg(not(feature = "ghostty-vt"))]
 pub(super) fn formatted_snapshot(screen: &vt100::Screen) -> Result<Vec<u8>, Error> {
     let visible = screen.state_formatted();
     let alternate = screen.alternate_screen();
@@ -272,6 +325,7 @@ mod tests {
             .block_on(future)
     }
 
+    #[cfg(not(feature = "ghostty-vt"))]
     fn assert_cell_eq(
         context: &str,
         row: usize,
@@ -308,6 +362,7 @@ mod tests {
         );
     }
 
+    #[cfg(not(feature = "ghostty-vt"))]
     fn assert_rows_eq(context: &str, actual: &vt100::Screen, expected: &vt100::Screen) {
         let (rows, cols) = expected.size();
         assert_eq!(actual.size(), (rows, cols), "{context} size");
@@ -324,6 +379,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(feature = "ghostty-vt"))]
     fn assert_snapshot_state_eq(
         context: &str,
         actual: &vt100::Parser,
@@ -401,6 +457,7 @@ mod tests {
         }
     }
 
+    #[cfg(not(feature = "ghostty-vt"))]
     fn x9270_stream(seed_init: u32) -> Vec<Vec<u8>> {
         let mut seed = seed_init;
         let mut next = move || {
@@ -438,6 +495,7 @@ mod tests {
         chunks
     }
 
+    #[cfg(not(feature = "ghostty-vt"))]
     #[test]
     fn x9270_formatted_snapshot_matches_live_stream_at_every_chunk_boundary() {
         let (rows, cols) = (8, 48);

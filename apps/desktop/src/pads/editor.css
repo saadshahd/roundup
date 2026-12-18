@@ -414,7 +414,7 @@
 }
 .milkdown table.children:has(col) {
   display: table;
-  table-layout: fixed;
+  table-layout: auto;
   max-width: none;
   margin-block: 0;
 }
@@ -567,10 +567,6 @@ details[data-pad-agents] input {
 :is(th, td) code {
   overflow-wrap: normal;
   word-break: normal;
-}
-
-.milkdown table.children:has(col):has(code) {
-  table-layout: auto;
 }
 
 :is(h1, h2, h3, h4, h5, h6) code:not(.pad-code) {
