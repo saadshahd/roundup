@@ -470,12 +470,10 @@ impl Daemon {
                 .unwrap_or_default();
             crate::ci_notes::push(&self.project, run_key, body).await?;
         }
-        if method == "agent.prompt"
-            && let Err(refused) = &outcome
-        {
-            return self.queue_refused_prompt(conn, &params, refused).await;
-        }
         match row.after {
+            After::PromptQueue if let Err(refused) = &outcome => {
+                return self.queue_refused_prompt(conn, &params, refused).await;
+            }
             After::TodoCreate | After::PadCreate if conn.actor.kind == ActorKind::Agent => {
                 return self
                     .home_in_workstream(row.after == After::PadCreate, &conn.actor, outcome?)
