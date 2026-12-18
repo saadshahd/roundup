@@ -8,6 +8,7 @@ import { useConnectedProject } from "../state/connectedProject";
 import "../keys/styles.css";
 import { copy } from "./copy";
 import { SnoozedLine } from "./SnoozedLine";
+import { snoozedUntilOf, snoozedUntilText } from "./snooze";
 import { logFailureAs } from "../app/log";
 import { requestFeedback } from "../feedbackRequest";
 import { BusyButton } from "../ui/BusyButton";
@@ -118,10 +119,13 @@ const ReportMark = (props: { node: RailNode }) => {
 };
 
 /** U7205c: the age in the row's one trailing slot. */
-const RowAge = (props: { since: number | undefined }) => {
+const RowAge = (props: { since: number | undefined; snoozed?: string }) => {
+
   const now = useDisplayNow(() => false);
 
-  return <span class="row-age">{props.since === undefined ? "" : railAge(props.since, now())}</span>;
+  return <Show when={props.snoozed && SNOOZE_DRAFT === "B"} fallback={<span class="row-age">{props.since === undefined ? "" : railAge(props.since, now())}</span>}>
+    <Tip kind="changing" text={props.snoozed!}>{trigger => <span {...trigger()} class="row-age snoozed-age" role="img" aria-label={props.snoozed}><Icon name="clock" /></span>}</Tip>
+  </Show>;
 };
 
 /** The count a row shows for children it hides: those folded under it while a drag holds it (U6550a), else its collapsed Agents. */
@@ -138,11 +142,25 @@ const FoldControl = (props: { class: string; collapsed: boolean; onToggle: () =>
   <IconButton icon="expand" class={props.class} aria-label={props.collapsed ? copy.expand : copy.collapse} aria-expanded={props.collapsed ? "false" : "true"} {...ownKeys} onClick={event => { event.stopPropagation(); props.onToggle(); }}><Icon name={props.collapsed ? "right" : "down"} /></IconButton>
 );
 
-const StateDot = (props: { kind: Kind; text: string; markable: boolean; onMark: (event: MouseEvent) => void; onFocusHandlers: (focus: Pick<TriggerProps, "onFocusIn" | "onFocusOut">) => void }) => (
-  <Tip kind="changing" text={props.markable ? copy.markDone : props.text}>{(trigger, focus) => {
+const SNOOZE_DRAFT = new URLSearchParams(location.search).get("snoozeDraft") ?? "A";
+
+/** DRAFT: the clock drawn in the status glyph's own family: the 12 px ring with two hands. */
+const SnoozeGlyph = (props: { label: string }) => (
+  <span class="glyph" data-tone="grey" data-drawing="snoozed" role="img" aria-label={props.label}>
+    <svg class="kind-mark" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6" /><path d="M8 5v3l2 1.5" /></svg>
+  </span>
+);
+
+const StateDot = (props: { kind: Kind; text: string; markable: boolean; snoozed: string; onMark: (event: MouseEvent) => void; onFocusHandlers: (focus: Pick<TriggerProps, "onFocusIn" | "onFocusOut">) => void }) => (
+  <Tip kind="changing" text={props.snoozed && SNOOZE_DRAFT !== "B" ? props.snoozed : props.markable ? copy.markDone : props.text}>{(trigger, focus) => {
     props.onFocusHandlers(focus);
 
-    return <span {...trigger(props.markable ? { onClick: props.onMark } : undefined)} class={["row-state", { "row-mark": props.markable }]}><KindGlyph kind={props.kind} label={props.text} /></span>;
+    const mark = () => !props.snoozed ? <KindGlyph kind={props.kind} label={props.text} />
+      : SNOOZE_DRAFT === "A" ? <SnoozeGlyph label={props.snoozed} />
+      : SNOOZE_DRAFT === "C" ? <span class="glyph" data-tone="grey" role="img" aria-label={props.snoozed}><Icon name="clock" /></span>
+      : <KindGlyph kind="needs-you" label={props.snoozed} />;
+
+    return <span {...trigger(props.markable && (!props.snoozed || SNOOZE_DRAFT === "B") ? { onClick: props.onMark } : undefined)} class={["row-state", { "row-mark": props.markable && (!props.snoozed || SNOOZE_DRAFT === "B") }]} data-snoozed={props.snoozed ? SNOOZE_DRAFT : undefined}>{mark()}</span>;
   }}</Tip>
 );
 
@@ -351,13 +369,15 @@ export const RailRowView = (props: {
     props.onOpen();
   };
 
+  const snoozedText = () => { const until = new URLSearchParams(location.search).get("snoozeAs") === props.row.node.id ? 1797562281217 : snoozedUntilOf(props.row.node, Date.now()); return until === null ? "" : copy.snoozedUntil(snoozedUntilText(until, Date.now())); };
+
   const label = () => [props.row.node.name, ...(isMode(props.row.node) ? [copy.modeWord] : []), ...(!workstream() && doorStatus() ? [statusLabel()] : [])].join(copy.comma);
 
-  return <TreeItem value={props.row.node.id} aria-label={label()} {...rowProps()} onClick={choose} ref={el => { element = el; props.sortRef(el); }} render={tabStop(tabbable)}>
+  return <TreeItem value={props.row.node.id} aria-label={label()} data-snoozed={snoozedText() ? SNOOZE_DRAFT : undefined} {...rowProps()} onClick={choose} ref={el => { element = el; props.sortRef(el); }} render={tabStop(tabbable)}>
     <Trunks depth={props.row.depth} trail={props.row.trail} stem={props.row.children} />
     <p class="line">
       <Show when={folds()}><FoldControl class="rail-chevron row-control" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
-      <StateDot kind={kind() ?? "idle"} text={glyphText()} markable={markable()} onMark={markDone} onFocusHandlers={focus => { glyphFocus = focus; }} />
+      <StateDot kind={kind() ?? "idle"} text={glyphText()} snoozed={snoozedText()} markable={markable()} onMark={markDone} onFocusHandlers={focus => { glyphFocus = focus; }} />
       <span class="name-group">{name()}<Show when={!workstream() && worktree()}><WorktreeChips id={props.row.node.id} /></Show></span>
       <AsksHand node={props.row.node} topology={props.topology} /><PrNeed node={props.row.node} />
       <Show when={level() !== "default" && level()}>{level => <span class="alert-level" data-state="alert-level">{level()}</span>}</Show>
@@ -376,7 +396,7 @@ export const RailRowView = (props: {
         </Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
-      <span class="row-end"><RowAge since={doorStatus()?.since} /><Show when={!isGroup()}><RowIcons actions={props.actions}>{props.doorAction}</RowIcons></Show></span>
+      <span class="row-end"><RowAge since={doorStatus()?.since} snoozed={snoozedText()} /><Show when={!isGroup()}><RowIcons actions={props.actions}>{props.doorAction}</RowIcons></Show></span>
     </p>
     <SnoozedLine node={props.row.node} asking={doorStatus()?.kind === "needs-you"} row={() => element} /><RenameMark object={props.row.node.id} />
   </TreeItem>;

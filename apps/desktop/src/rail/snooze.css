@@ -12,3 +12,8 @@
   color: var(--grey);
   font-size: var(--text-small);
 }
+
+/* DRAFT variants */
+.rail-row .row-state[data-snoozed="B"] .glyph { color: var(--grey); }
+.rail-row .snoozed-age { display: inline-flex; align-items: center; justify-content: flex-end; color: var(--grey); }
+.rail-row[data-snoozed="C"] .name { color: var(--grey); }

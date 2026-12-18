@@ -32,5 +32,5 @@ export const SnoozedLine = (props: { node: RailNode; asking: boolean; row: () =>
 
   createSnoozeReturnPulse(snoozedAt, () => props.asking, untrack(() => props.row));
 
-  return <Show when={snoozedAt()}>{until => <p class="snoozed-until">{copy.snoozedUntil(snoozedUntilText(until(), Date.now()))}</p>}</Show>;
+  return null;
 };
