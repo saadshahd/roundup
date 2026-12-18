@@ -492,6 +492,8 @@ jobs:
       - id: setup
         uses: ./.github/actions/setup
         with: { cache-key: release, save-cache: 'true', vendored-cache: release, save-vendored: 'true', node-cache: 'true', save-node: 'true' }
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       - name: C9b native release size
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
@@ -506,11 +508,7 @@ jobs:
       - name: C9 native evidence
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v6
-        with:
-          name: release-${{ runner.os }}-${{ github.run_attempt }}
-          path: target/release-evidence/
-          if-no-files-found: error
-          retention-days: 30
+        with: { name: 'release-${{ runner.os }}-${{ github.run_attempt }}', path: target/release-evidence/, if-no-files-found: error, retention-days: 30 }
       - name: S1 macOS App bundle
         id: app-bundle
         if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.setup.outcome == 'success' }}
@@ -538,11 +536,7 @@ jobs:
       - name: S1 macOS packaging evidence
         if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@v6
-        with:
-          name: app-bundle-macos-${{ github.run_attempt }}
-          path: target/app-bundle-evidence/
-          if-no-files-found: error
-          retention-days: 30
+        with: { name: 'app-bundle-macos-${{ github.run_attempt }}', path: target/app-bundle-evidence/, if-no-files-found: error, retention-days: 30 }
       - { if: failure(), continue-on-error: true, uses: ./.github/actions/early-red, with: { lane: 'mac-package' } }
 
   bundle-build:
@@ -555,6 +549,8 @@ jobs:
         with: { fetch-depth: 2, sparse-checkout-cone-mode: false, sparse-checkout: "/*\n!/crates/perf/evidence/" }
       - uses: ./.github/actions/setup
         with: { cache-key: release, vendored-cache: release, node-cache: 'true' }
+      - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
+      - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
       - name: Build unsigned dev and stable update archives
         env: { APP_BUNDLE_UPDATER: '1', RUN_NUMBER: '${{ github.run_number }}' }
         run: |
