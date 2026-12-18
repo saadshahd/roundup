@@ -40,3 +40,16 @@ export const showEverythingInApp = async (_name = /backend/, tab: "Todos" | "Pad
     });
   }
 };
+
+/** RF1 folds the quiet Workstreams of a rendered Rail by itself; this opens them all, for a test of the rows beneath them. */
+export const openFoldedRail = async (): Promise<void> => {
+  const { fireEvent, waitFor } = await import("@solidjs/testing-library");
+  const folded = () => [...document.querySelectorAll<HTMLElement>('.rail-tree button[aria-label="Expand"][aria-expanded="false"]')];
+
+  for (let pass = 0; pass < 8 && folded().length > 0; pass += 1) {
+    const before = folded().length;
+
+    for (const control of folded()) fireEvent.click(control);
+    await waitFor(() => { if (folded().length >= before) throw new Error("Rail folds have not opened"); });
+  }
+};

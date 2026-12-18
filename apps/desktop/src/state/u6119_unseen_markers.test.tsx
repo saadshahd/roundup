@@ -37,6 +37,9 @@ const fixture = async (clock?: () => number) => {
 
   fireEvent.click(tab("api"));
   await waitFor(() => expect(row("other")).not.toBeNull());
+  // RF1 folds the quiet Workstream by itself; these cases start with it open.
+  fireEvent.click(within(row("w")).getByRole("button", { name: "Expand" }));
+  await waitFor(() => expect(row("child")).not.toBeNull());
 
   return mounted;
 };
@@ -59,6 +62,8 @@ describe("u6119 a Workstream's child shows no dot", () => {
     await waitFor(() => expect(unread(row("w"))).toBe(true));
 
     status(app, "child", 3, "needs-you", "1");
+    // RF1 opens the Workstream for the need; folding it again shows the need on its Door row.
+    fireEvent.click(await within(row("w")).findByRole("button", { name: "Collapse" }));
     await waitFor(() => expect(row("w").getAttribute("data-kind")).toBe("needs-you"));
   });
 
@@ -129,8 +134,8 @@ describe("u6119 a Workstream's child shows no dot", () => {
   ] as const)("u6119d_no_attention_marker_is_hidden: $name", async ({ kind, label, mark, dock }) => {
     const { app } = await fixture();
 
-    fireEvent.click(within(row("w")).getByRole("button", { name: "Collapse" }));
     app.of(path("api")).emit(event({ name: "agent.status", data: { id: "child", attempt: "1", status_revision: "2", status: { kind, label, since: 2, finished: "0" } } }));
+    fireEvent.click(await within(row("w")).findByRole("button", { name: "Collapse" }));
     await waitFor(() => expect(row("w").getAttribute("data-kind")).toBe(kind));
     fireEvent.click(tab("observer"));
     await waitFor(() => expect(tab("api").querySelector(".tab-mark")?.getAttribute("aria-label")).toBe(mark));

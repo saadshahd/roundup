@@ -148,3 +148,12 @@ export const railOrder = (source: RailSource): RailNode[] => {
   return siblingsOf(tree, null).flatMap(node => [node, ...descendantsOf(tree, node.id)]);
 };
 
+
+/** The Workstreams that fold by themselves: all but the selected row's line and any with a descendant Agent that needs the user or failed. */
+export const quietWorkstreams = (source: RailSource, selected: string | null): ReadonlySet<string> => {
+  const tree = indexed(source);
+  const open = new Set(selected === null ? [] : [selected, ...ancestorsOf(tree, selected)]);
+  const needsUser = (id: string) => descendantsOf(tree, id).some(node => node.kind === "agent" && (node.status?.kind === "needs-you" || node.status?.kind === "error"));
+
+  return new Set(tree.nodes.filter(node => isWorkstream(node) && !open.has(node.id) && !needsUser(node.id)).map(node => node.id));
+};
