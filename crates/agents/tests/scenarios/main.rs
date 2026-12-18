@@ -30,6 +30,7 @@ mod hu33_ci_continue;
 mod hu34_commands;
 mod interrupt;
 mod ise8838;
+mod je10771a_resume;
 mod landing;
 mod lh25_dir;
 mod lp8753;
