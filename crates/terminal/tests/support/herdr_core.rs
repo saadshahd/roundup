@@ -11,6 +11,7 @@ const DATA: u8 = 0;
 const CREDIT: u8 = 1;
 const CLOSE: u8 = 2;
 const RESIZE: u8 = 3;
+const FACTS: u8 = 5;
 
 const CREDIT_WINDOW: i64 = 64 * 1024;
 
@@ -57,6 +58,7 @@ struct Terminal {
     labels: Value,
     live: Mutex<Live>,
     cell: (u64, u64),
+    colours: Mutex<[Option<String>; 2]>,
     ghostty: String,
     master: Mutex<Box<dyn MasterPty + Send>>,
     input: Mutex<std::sync::mpsc::Sender<Vec<u8>>>,
@@ -240,6 +242,7 @@ impl Core {
             labels: params.get("labels").cloned().unwrap_or_else(|| json!({})),
             live: Mutex::default(),
             cell: cell_of(params),
+            colours: Mutex::default(),
             ghostty: params
                 .pointer("/env/TERM_PROGRAM_VERSION")
                 .and_then(Value::as_str)
@@ -248,6 +251,7 @@ impl Core {
             master: Mutex::new(pair.master),
             input: Mutex::new(input),
         });
+        take_colours(&terminal, params.get("display").unwrap_or(&Value::Null));
         lock(&self.store.terminals).insert(id, terminal.clone());
         let t = terminal.clone();
         let (done, drained) = std::sync::mpsc::channel::<()>();
@@ -261,13 +265,17 @@ impl Core {
                 let Ok(n @ 1..) = reader.read(&mut buf) else {
                     break;
                 };
-                let chunk = buf.get(..n).unwrap_or_default();
-                answer_pixel_queries(&t, chunk);
+                let read = buf.get(..n).unwrap_or_default();
+                answer_pixel_queries(&t, read);
+                let chunk = answer_colour_queries(&t, read);
+                if chunk.is_empty() {
+                    continue;
+                }
                 let mut live = lock(&t.live);
-                live.output.extend_from_slice(chunk);
+                live.output.extend_from_slice(&chunk);
                 for (core, channel) in &live.channels {
-                    core.spend(*channel, n);
-                    core.send(&frame(*channel, DATA, chunk));
+                    core.spend(*channel, chunk.len());
+                    core.send(&frame(*channel, DATA, &chunk));
                 }
             }
             let _ = done.send(());
@@ -358,7 +366,9 @@ impl Core {
 
     fn attach(self: &Arc<Self>, id: &Value, params: &Value) -> Result<(), Value> {
         let t = self.terminal(params)?;
-        record_attach_display(params);
+        let display = params.get("display").unwrap_or(&Value::Null);
+        record_display(display);
+        take_colours(&t, display);
         if let (Some(cols), Some(rows)) = (
             params.get("cols").and_then(Value::as_u64),
             params.get("rows").and_then(Value::as_u64),
@@ -472,6 +482,12 @@ impl Core {
             (DATA, bytes) => {
                 let _ = lock(&t.input).send(bytes.to_vec());
             }
+            (FACTS, display) => {
+                if let Ok(display) = serde_json::from_slice::<Value>(display) {
+                    record_display(&display);
+                    take_colours(&t, &display);
+                }
+            }
             (CREDIT, [b0, b1, b2, b3]) => {
                 if let Some(c) = lock(&self.credit).get_mut(&channel) {
                     *c += i64::from(u32::from_le_bytes([*b0, *b1, *b2, *b3]));
@@ -496,15 +512,15 @@ impl Core {
     }
 }
 
-fn record_attach_display(params: &Value) {
+fn record_display(display: &Value) {
     let Some(tmp) = std::env::var_os("TMPDIR") else {
         return;
     };
-    let line = format!("{}\n", params.get("display").unwrap_or(&Value::Null));
+    let line = format!("{display}\n");
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
-        .open(std::path::Path::new(&tmp).join("herdr-core-attach-displays"))
+        .open(std::path::Path::new(&tmp).join("herdr-core-displays"))
     {
         let _ = file.write_all(line.as_bytes());
     }
@@ -535,6 +551,44 @@ fn answer_pixel_queries(t: &Terminal, chunk: &[u8]) {
         };
         let _ = lock(&t.input).send(reply.into_bytes());
     }
+}
+
+fn take_colours(t: &Terminal, display: &Value) {
+    let mut colours = lock(&t.colours);
+    for (slot, key) in colours.iter_mut().zip(["fg", "bg"]) {
+        if let Some(colour) = display.get(key).and_then(Value::as_str) {
+            *slot = Some(colour.to_owned());
+        }
+    }
+}
+
+fn answer_colour_queries(t: &Terminal, chunk: &[u8]) -> Vec<u8> {
+    let colours = lock(&t.colours).clone();
+    let queries = [(10, &colours[0]), (11, &colours[1])]
+        .into_iter()
+        .filter_map(|(code, colour)| Some((format!("\x1b]{code};?\x1b\\"), code, colour.clone()?)))
+        .collect::<Vec<_>>();
+    let mut kept = Vec::with_capacity(chunk.len());
+    let mut rest = chunk;
+    while !rest.is_empty() {
+        let found = queries
+            .iter()
+            .find(|(query, ..)| rest.starts_with(query.as_bytes()));
+        match found {
+            Some((query, code, colour)) => {
+                let hex = |i: usize| colour.get(i..i + 2).unwrap_or("00").to_owned();
+                let (r, g, b) = (hex(1), hex(3), hex(5));
+                let reply = format!("\x1b]{code};rgb:{r}{r}/{g}{g}/{b}{b}\x1b\\");
+                let _ = lock(&t.input).send(reply.into_bytes());
+                rest = rest.get(query.len()..).unwrap_or_default();
+            }
+            None => {
+                kept.extend_from_slice(rest.get(..1).unwrap_or_default());
+                rest = rest.get(1..).unwrap_or_default();
+            }
+        }
+    }
+    kept
 }
 
 fn resize(t: &Terminal, cols: u64, rows: u64) {

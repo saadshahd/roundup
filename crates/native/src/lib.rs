@@ -27,7 +27,7 @@ fn main() {
 }
 
 #[cfg(feature = "gpu-terminal")]
-mod gpu_surface;
+pub mod gpu_surface;
 #[cfg(feature = "gpu-terminal")]
 pub use gpu_surface::{
     Chord, Chords, Composition, CursorCell, Focus, Grid, KeyRoute, Layout, Responder, SurfaceEvent,

@@ -532,7 +532,7 @@ mod extension_state;
 mod feedback_draft;
 mod handoff;
 mod tool_git;
-pub use handoff::note_ask;
+pub use handoff::{NOTE_MAX, note_ask};
 mod import_work;
 mod jobs;
 pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};

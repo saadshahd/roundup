@@ -129,7 +129,7 @@ jobs:
   report:
     needs: [sweep]
     if: always() && needs.sweep.result == 'failure' && !inputs.boxd-smoke
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     permissions:
       actions: write
       contents: read

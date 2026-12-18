@@ -115,6 +115,48 @@ async fn x17_a_switch_sends_one_notice_to_programs_that_asked_for_them() {
 }
 
 #[tokio::test]
+async fn x20_a_colour_query_after_a_switch_gets_the_new_colours() {
+    const QUERY: &str = r"\033]11;?\033\\\033]10;?\033\\";
+    let ask =
+        format!("printf '{QUERY}'; dd bs=1 count=50 2>/dev/null | od -An -v -tx1 | tr -d ' \\n'");
+    let program = format!(
+        "stty raw -echo min 0 time 10; {ask}; echo ready; stty min 1 time 0; \
+         dd bs=1 count=1 2>/dev/null >/dev/null; stty min 0 time 10; {ask}"
+    );
+    let reply = |scheme: Scheme| {
+        let (background, foreground) = match scheme {
+            Scheme::Light => ("ffff/ffff/ffff", "1d1d/1d1d/1f1f"),
+            Scheme::Dark => ("1c1c/1c1c/1e1e", "f5f5/f5f5/f7f7"),
+        };
+        hex(&format!(
+            "\x1b]11;rgb:{background}\x1b\\\x1b]10;rgb:{foreground}\x1b\\"
+        ))
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let (terminals, _) = open(&dir);
+    for (first, then) in [(Scheme::Dark, Scheme::Light), (Scheme::Light, Scheme::Dark)] {
+        terminals.set_scheme(params(first)).await.unwrap();
+        let mut spawned = terminals.spawn(sh(dir.path(), &program)).await.unwrap();
+        let mut printed = String::new();
+        tokio::time::timeout(PATIENCE, async {
+            while !printed.contains("ready") {
+                if let Output::Bytes { bytes, .. } = spawned.output.next().await.unwrap() {
+                    printed.push_str(&String::from_utf8_lossy(&bytes));
+                }
+            }
+        })
+        .await
+        .unwrap();
+        assert!(printed.contains(&reply(first)), "{printed:?}");
+
+        terminals.set_scheme(params(then)).await.unwrap();
+        terminals.write(&spawned.id, b"g").await.unwrap();
+
+        assert_eq!(typed_back(&mut spawned).await, reply(then));
+    }
+}
+
+#[tokio::test]
 async fn x17_a_colour_that_is_not_hex_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let (terminals, _) = open(&dir);
@@ -185,9 +227,7 @@ async fn u7029c_a_reattach_after_a_restart_gives_the_core_a_zero_cell() {
     let (core_id, adopted) = terminals.core_record(&spawned.id).unwrap().unwrap();
     terminals.restart_core().await.unwrap();
     terminals.reattach(&core_id, adopted, None).await.unwrap();
-    let log = terminals
-        .scratch_file("herdr-core-attach-displays")
-        .unwrap();
+    let log = terminals.scratch_file("herdr-core-displays").unwrap();
     let displays: Vec<serde_json::Value> = std::fs::read_to_string(log)
         .unwrap_or_default()
         .lines()

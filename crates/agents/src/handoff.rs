@@ -54,7 +54,7 @@ impl Agents {
 }
 
 /// PU2: the most of a pickup note the first prompt carries.
-const NOTE_MAX: usize = 32 * 1024;
+pub const NOTE_MAX: usize = 32 * 1024;
 
 /// PU1, PU5: the one message that asks Agent `id` for its pickup note.
 pub fn note_ask(id: &str) -> String {

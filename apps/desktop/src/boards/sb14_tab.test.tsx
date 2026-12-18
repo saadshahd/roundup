@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { opensOnRelease, speedOf } from "./handle";
-import { AGENT_ID, boardFixture, centre, fakeBoard, uninstallFakeExcalidraw, waitForOpen } from "./boardsFixture";
+import { AGENT_ID, HOME, boardFixture, centre, fakeBoard, uninstallFakeExcalidraw, waitForOpen } from "./boardsFixture";
 
 const HEIGHT = 400;
 
@@ -27,11 +27,19 @@ const tab = () => {
 const progress = () =>
   Number.parseFloat(document.querySelector<HTMLElement>(".board-frame")?.style.getPropertyValue("--board-progress") ?? "NaN");
 
-const pointer = (type: "pointerdown" | "pointermove" | "pointerup", y: number, t: number) => {
+const lip = () => {
+  const found = document.querySelector<HTMLElement>(".board-lip");
+
+  if (found === null) throw new Error("no board lip");
+
+  return found;
+};
+
+const pointer = (type: "pointerdown" | "pointermove" | "pointerup", y: number, t: number, target = tab()) => {
   const event = new MouseEvent(type, { clientY: y, button: 0, bubbles: true });
 
   Object.defineProperty(event, "timeStamp", { value: t });
-  tab().dispatchEvent(event);
+  target.dispatchEvent(event);
 };
 
 const shutFixture = () => boardFixture(fakeBoard());
@@ -144,4 +152,57 @@ it("sb14_the_tab_shows_a_dot_per_present_agent", async () => {
   await fireEvent.click(tab());
   await waitFor(() => expect(centre()).toBeNull());
   await waitFor(() => expect(tab().querySelectorAll("[data-tab-dot]")).toHaveLength(0));
+});
+
+it("sb14_dragging_the_bottom_grip_up_moves_the_board_edge_and_a_flick_shuts_it", async () => {
+  await shutFixture();
+
+  await fireEvent.click(tab());
+  await waitForOpen();
+  await waitFor(() => expect(progress()).toBe(1));
+
+  pointer("pointerdown", HEIGHT, 0, lip());
+  pointer("pointermove", HEIGHT - 100, 500, lip());
+  await waitFor(() => expect(progress()).toBeCloseTo((HEIGHT - 100) / HEIGHT));
+  pointer("pointerup", HEIGHT - 100, 1000, lip());
+  await waitFor(() => expect(progress()).toBe(1));
+  expect(centre()).not.toBeNull();
+
+  pointer("pointerdown", HEIGHT, 2000, lip());
+  pointer("pointermove", HEIGHT - 20, 2020, lip());
+  pointer("pointermove", HEIGHT - 100, 2060, lip());
+  pointer("pointerup", HEIGHT - 120, 2080, lip());
+  await waitFor(() => expect(centre()).toBeNull());
+  await waitFor(() => expect(progress()).toBe(0));
+});
+
+it("sb14_a_click_on_the_bottom_grip_shuts_the_board_and_the_click_ending_a_drag_does_not", async () => {
+  await shutFixture();
+
+  await fireEvent.click(tab());
+  await waitForOpen();
+  await waitFor(() => expect(progress()).toBe(1));
+
+  pointer("pointerdown", HEIGHT, 0, lip());
+  pointer("pointermove", HEIGHT - 100, 500, lip());
+  pointer("pointerup", HEIGHT - 100, 1000, lip());
+  await fireEvent.click(lip());
+  await waitFor(() => expect(progress()).toBe(1));
+  expect(centre()).not.toBeNull();
+
+  await fireEvent.click(lip());
+  await waitFor(() => expect(centre()).toBeNull());
+  await waitFor(() => expect(progress()).toBe(0));
+});
+
+it("sb14_the_tab_shows_only_where_the_selected_rail_item_has_a_board", async () => {
+  const fixture = await shutFixture();
+
+  expect(document.querySelector(".board-tab")).not.toBeNull();
+
+  fixture.connected.rail.select(null);
+  await waitFor(() => expect(document.querySelector(".board-tab")).toBeNull());
+
+  fixture.connected.rail.select(HOME);
+  await waitFor(() => expect(document.querySelector(".board-tab")).not.toBeNull());
 });
