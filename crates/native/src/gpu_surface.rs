@@ -373,6 +373,14 @@ pub(crate) mod tests {
                 super::host::tests::gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview,
             ),
             (
+                "gt4a_dead_key_marks_then_commits_the_accented_character_once",
+                super::host::tests::gt4a_dead_key_marks_then_commits_the_accented_character_once,
+            ),
+            (
+                "gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each",
+                super::host::tests::gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each,
+            ),
+            (
                 "gt4_ime_marked_text_cursor_rect_and_focus_handoff",
                 super::host::tests::p2_ime_marked_text_cursor_rect_and_focus_handoff,
             ),

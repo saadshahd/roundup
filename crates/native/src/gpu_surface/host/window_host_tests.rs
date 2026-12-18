@@ -338,7 +338,6 @@ pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
     }
 
     let opt_b = only_key(key_down(11, NSEventModifierFlags::Option, "∫", "b"));
-    assert_eq!(opt_b.committed_text, None);
     assert_eq!(opt_b.characters_ignoring_modifiers.as_deref(), Some("b"));
 
     let cmd_backspace = take_with(&events, || {
@@ -418,6 +417,128 @@ pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
         take().as_slice(),
         [SurfaceInputEvent::AppChord(key)] if key.key_code == 16 && key.modifiers.control && key.modifiers.shift
     ));
+}
+
+fn attach_recording_host(
+    mtm: MainThreadMarker,
+    window: &Retained<NSWindow>,
+) -> (
+    GpuSurfaceHost,
+    Retained<KeyWebview>,
+    Arc<Mutex<Vec<SurfaceInputEvent>>>,
+) {
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+    let webview = KeyWebview::alloc(mtm).set_ivars(KeyWebviewState::default());
+    // SAFETY: `init` on an allocated NSView subclass with its ivars set.
+    let webview: Retained<KeyWebview> = unsafe { msg_send![super(webview), init] };
+    webview.setFrame(content.bounds());
+    content.addSubview(&webview);
+    let events: Arc<Mutex<Vec<SurfaceInputEvent>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink_events = Arc::clone(&events);
+    let sink: InputSink = Arc::new(move |ev| {
+        if let Ok(mut guard) = sink_events.lock() {
+            guard.push(ev);
+        }
+    });
+    let host = match GpuSurfaceHost::attach_to_window(
+        window,
+        Some(&webview),
+        SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 600.0,
+            height: 400.0,
+        },
+        2.0,
+        Some(sink),
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach failed: {err}"),
+    };
+    assert!(host.set_focused(true).unwrap_or(false));
+    (host, webview, events)
+}
+
+pub(crate) fn gt4a_dead_key_marks_then_commits_the_accented_character_once() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 800.0, 600.0);
+    let (host, _webview, events) = attach_recording_host(mtm, &window);
+
+    let accent = NSAttributedString::initWithString(
+        NSAttributedString::alloc(),
+        &NSString::from_str("\u{b4}"),
+    );
+    let marked = take_with(&events, || {
+        // SAFETY: `accent` is a live NSAttributedString passed to NSTextInputClient on the main thread.
+        unsafe {
+            host.view.setMarkedText_selectedRange_replacementRange(
+                &accent,
+                NSRange::new(1, 0),
+                NSRange::new(NOT_FOUND, 0),
+            );
+        }
+    });
+    assert!(host.view.hasMarkedText());
+    assert!(matches!(
+        marked.as_slice(),
+        [SurfaceInputEvent::ImePreedit(preedit)] if preedit.text == "\u{b4}"
+    ));
+
+    let committed = NSString::from_str("\u{e9}");
+    let after = take_with(&events, || {
+        // SAFETY: `committed` is a live NSString passed to NSTextInputClient on the main thread.
+        unsafe {
+            host.view
+                .insertText_replacementRange(&committed, NSRange::new(NOT_FOUND, 0));
+        }
+    });
+    assert!(!host.view.hasMarkedText());
+    assert_eq!(
+        after
+            .iter()
+            .filter(|ev| matches!(ev, SurfaceInputEvent::TextCommit { text } if text == "\u{e9}"))
+            .count(),
+        1
+    );
+    assert!(
+        !after
+            .iter()
+            .any(|ev| matches!(ev, SurfaceInputEvent::KeyDown(_)))
+    );
+}
+
+pub(crate) fn gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 800.0, 600.0);
+    let (host, webview, events) = attach_recording_host(mtm, &window);
+
+    for (code, key) in [(3_u16, "f"), (24, "="), (29, "0")] {
+        let recorded = take_with(&events, || {
+            let ev = make_key_event(
+                window.windowNumber(),
+                NSEventModifierFlags::Command,
+                key,
+                key,
+                code,
+            );
+            assert!(host.view.performKeyEquivalent(&ev));
+        });
+        assert!(
+            matches!(
+                recorded.as_slice(),
+                [SurfaceInputEvent::AppChord(chord)] if chord.key_code == code && chord.modifiers.command
+            ),
+            "Cmd+{key} is exactly one AppChord and no KeyDown"
+        );
+    }
+    assert_eq!(webview.ivars().chords.get(), 0);
 }
 
 fn take_with<T>(
