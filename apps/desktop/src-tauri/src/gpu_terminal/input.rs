@@ -193,9 +193,13 @@ fn handle_native_key_down(
         KeyAction::Press
     };
     let key = macos_keycode_to_key(ev.key_code);
-    let mods = modifiers_to_ghostty_mods(ev.modifiers);
-    let text = filter_key_text(ev.committed_text.as_deref())
-        .or_else(|| filter_key_text(ev.characters.as_deref()));
+    let committed = filter_key_text(ev.committed_text.as_deref());
+    let mut native_modifiers = ev.modifiers;
+    if committed.is_some() {
+        native_modifiers.option = false;
+    }
+    let mods = modifiers_to_ghostty_mods(native_modifiers);
+    let text = committed.or_else(|| filter_key_text(ev.characters.as_deref()));
     let unshifted_cp = filter_key_text(ev.characters_ignoring_modifiers.as_deref())
         .and_then(|s| s.chars().next())
         .map(u32::from);

@@ -311,9 +311,9 @@ async fn go(
     }
 }
 
-fn dial_cause(cause: Option<EditError>, stderr: &bridge::Stderr) -> String {
+async fn dial_cause(cause: Option<EditError>, stderr: &bridge::Stderr) -> String {
     let cause = cause.map_or_else(String::new, |e| e.to_string());
-    match stderr.lock().as_deref() {
+    match stderr.last().await.as_deref() {
         Some(line) => format!("{cause}: {line}"),
         None => cause,
     }
@@ -350,9 +350,11 @@ async fn dial(
         })
         .await;
     let Some((workstream, words)) = said.lock().take() else {
-        return Err(dial_cause(proved.err(), &stderr));
+        return Err(dial_cause(proved.err(), &stderr).await);
     };
-    proved.map_err(|cause| dial_cause(Some(cause), &stderr))?;
+    if let Err(cause) = proved {
+        return Err(dial_cause(Some(cause), &stderr).await);
+    }
     Ok((shared, workstream, words))
 }
 
