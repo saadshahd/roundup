@@ -631,14 +631,20 @@ impl Agents {
     ) -> Result<String, RpcError> {
         let (id, attempt, cwd) = (launch.id, launch.attempt, launch.cwd);
         let adapter = self.adapter_of(id)?;
-        let (node, prompt) = self.first_prompt(id, attempt, first)?;
+        let (_, prompt) = self.first_prompt(id, attempt, first)?;
 
-        let mut retained = node.worktree().map(|w| PathBuf::from(w.path));
-        if let Some(path) = &retained
-            && !self.shared.git.is_dir(path)
+        let record = self.shared.worktree_of(id)?;
+        if let Some(record) = &record
+            && !self
+                .shared
+                .git
+                .at(record.location.as_ref(), self.project_dir())
+                .0
+                .is_dir(&record.path)
         {
-            return Err(worktree::WorktreeError::Missing(path.display().to_string()).into());
+            return Err(worktree::WorktreeError::Missing(record.path.display().to_string()).into());
         }
+        let mut retained = record.map(|w| w.path);
         let mut provisioned = None;
         match (retained.is_some(), launch.branch) {
             (false, Some(branch)) => {

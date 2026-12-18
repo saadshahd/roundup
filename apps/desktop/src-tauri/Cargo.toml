@@ -12,11 +12,13 @@ path = "src/main.rs"
 [features]
 idle-perf = ["native/idle-perf"]
 custom-protocol = ["tauri/custom-protocol"]
+gpu-terminal = ["native/gpu-terminal", "dep:gpu-terminal-engine"]
 
 [dependencies]
 contracts = { path = "../../../crates/contracts" }
 dirs = "7"
 fix-path-env = { git = "https://github.com/tauri-apps/fix-path-env-rs", rev = "c4c45d503ea115a839aae718d02f79e7c7f0f673" }
+gpu-terminal-engine = { path = "../../../crates/gpu-terminal-engine", optional = true }
 indexmap = "2"
 getrandom = "0.3"
 log = "0.4"

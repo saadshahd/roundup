@@ -1,7 +1,7 @@
-//! AMG1, AMG5, AMG6, AMG8, AMG10: whose a process is. Its environment's marker names the Agent
-//! (AMG1) when it also holds one of this Daemon's sockets (AMG6); the Daemon's own descendants are
-//! nobody's (AMG5); a helper left at the init process is a leftover (AMG8); a hidden parent of an
-//! Agent's process is that Agent's (AMG10).
+//! AMG1, AMG5, AMG6, AMG8, AMG10, AMG12: whose a process is. Its marker names the Agent (AMG1)
+//! when it also holds one of this Daemon's sockets (AMG6), or its Project data folder and a dead
+//! socket (AMG12); the Daemon's descendants are nobody's (AMG5); a helper left at init is a leftover
+//! (AMG8); a hidden parent of an Agent's process is that Agent's (AMG10).
 
 use std::collections::{HashMap, HashSet};
 use std::ffi::{OsStr, OsString};
@@ -13,6 +13,7 @@ use super::Reading;
 const MARK: &str = "ROUNDUP_AGENT=";
 /// The environment variable Agent programs inherit from the Daemon that started them (AMG6).
 const SOCKET: &str = "RUPD_SOCKET=";
+pub const PROJECT_DATA: &str = "ROUNDUP_PROJECT_DATA";
 /// AMG8: a helper younger than this may still be starting.
 const HELPER_AGE: u64 = 60;
 
@@ -30,27 +31,53 @@ pub enum Mark {
     Hidden,
 }
 
+enum Seen {
+    Is(Mark),
+    Left(String),
+}
+
 /// AMG1: each process's marker, read from its environment once per pid and start time.
 pub struct Marks {
     /// AMG6: this Daemon's sockets; only a process holding one is this Daemon's Agent's.
     sockets: Vec<OsString>,
-    seen: HashMap<(u32, u64), Mark>,
+    project: OsString,
+    answers: fn(&Path) -> bool,
+    seen: HashMap<(u32, u64), Seen>,
 }
 
 impl Marks {
-    pub fn new(sockets: Vec<OsString>) -> Self {
+    pub fn new(sockets: Vec<OsString>, project: OsString, answers: fn(&Path) -> bool) -> Self {
         Self {
             sockets,
+            project,
+            answers,
             seen: HashMap::new(),
         }
     }
 
     /// The mark of `pid`; `read` fetches its environment and runs only the first time.
-    pub fn mark(&mut self, pid: u32, start: u64, read: impl FnOnce() -> Vec<OsString>) -> Mark {
-        self.seen
-            .entry((pid, start))
-            .or_insert_with(|| marker(&read(), &self.sockets))
-            .clone()
+    pub fn mark(
+        &mut self,
+        pid: u32,
+        start: u64,
+        live: &HashSet<String>,
+        read: impl FnOnce() -> Vec<OsString>,
+    ) -> Mark {
+        let (sockets, project, answers) = (&self.sockets, &self.project, self.answers);
+        let seen = self.seen.entry((pid, start)).or_insert_with(|| {
+            let environ = read();
+            match marker(&environ, sockets) {
+                Mark::Other => {
+                    left_by(&environ, project, answers).map_or(Seen::Is(Mark::Other), Seen::Left)
+                }
+                mark => Seen::Is(mark),
+            }
+        });
+        match seen {
+            Seen::Is(mark) => mark.clone(),
+            Seen::Left(agent) if live.contains(agent) => Mark::Other,
+            Seen::Left(agent) => Mark::Agent(agent.clone()),
+        }
     }
 
     pub(super) fn knows(&self, pid: u32, start: u64) -> bool {
@@ -78,6 +105,13 @@ pub fn marker(environ: &[OsString], sockets: &[OsString]) -> Mark {
         (Some(_), Some(_)) => Mark::Other,
         _ => Mark::Nobody,
     }
+}
+
+fn left_by(environ: &[OsString], project: &OsStr, answers: fn(&Path) -> bool) -> Option<String> {
+    let agent = value_of(environ, MARK)?;
+    let socket = value_of(environ, SOCKET)?;
+    let own = project == OsStr::new(value_of(environ, &format!("{PROJECT_DATA}="))?);
+    (own && !answers(Path::new(socket))).then(|| agent.to_owned())
 }
 
 pub fn socket(environ: &[OsString]) -> Option<PathBuf> {
@@ -229,6 +263,7 @@ mod tests {
     use crate::guard::tests::GB;
 
     const SOCK: &str = "/d/own.sock";
+    const DATA: &str = "/d/projects/app-0123456789abcdef";
 
     #[test]
     fn amg1_environment_is_read_once_per_pid_and_start_time() {
@@ -239,10 +274,10 @@ mod tests {
                 OsString::from(format!("{SOCKET}{SOCK}")),
             ]
         };
-        let mut marks = Marks::new(vec![SOCK.into()]);
+        let mut marks = Marks::new(vec![SOCK.into()], DATA.into(), |_| false);
         let mut reads = 0;
         for _ in 0..3 {
-            let got = marks.mark(7, 100, || {
+            let got = marks.mark(7, 100, &HashSet::new(), || {
                 reads += 1;
                 env("45")
             });
@@ -250,7 +285,7 @@ mod tests {
         }
         assert_eq!(reads, 1);
         assert_eq!(
-            marks.mark(7, 200, || {
+            marks.mark(7, 200, &HashSet::new(), || {
                 reads += 1;
                 env("46")
             }),
@@ -319,14 +354,62 @@ mod tests {
             21 => vec![format!("{MARK}N"), format!("{SOCKET}/d/other.sock")],
             _ => vec![format!("{MARK}N")],
         };
-        let mut marks = Marks::new(vec![SOCK.into()]);
+        let mut marks = Marks::new(vec![SOCK.into()], DATA.into(), |_| false);
         let got = read(&procs, 10, &HashSet::new(), Some(&claude), |p| {
-            marks.mark(p.pid, p.start, || {
+            marks.mark(p.pid, p.start, &HashSet::new(), || {
                 env(p.pid).into_iter().map(OsString::from).collect()
             })
         });
         assert_eq!(got.iter().map(|r| r.pid).collect::<Vec<_>>(), vec![20, 23]);
         assert_eq!(decide(&got, 1, 1), vec![20]);
+    }
+
+    #[test]
+    fn amg12_a_process_an_earlier_run_of_this_project_left_is_its_agents() {
+        let env = |agent: &str, socket: &str, data: &str| {
+            [
+                format!("{MARK}{agent}"),
+                format!("{SOCKET}{socket}"),
+                format!("{PROJECT_DATA}={data}"),
+            ]
+            .map(OsString::from)
+            .to_vec()
+        };
+        let gone = "/T/3-roundup-61655.sock";
+        let other = "/T/roundup-90000.sock";
+        let mut marks = Marks::new(vec![SOCK.into()], DATA.into(), |socket| {
+            socket == Path::new("/T/roundup-90000.sock")
+        });
+        let live = HashSet::from(["7".to_owned()]);
+        let mut mark = |pid, environ: Vec<OsString>| marks.mark(pid, 1, &live, || environ);
+        assert_eq!(
+            mark(31259, env("192", gone, DATA)),
+            Mark::Agent("192".into()),
+            "a dead socket and this Project's data folder: the ended Agent's"
+        );
+        assert_eq!(
+            mark(
+                31260,
+                env("192", gone, "/d/projects/other-fedcba9876543210")
+            ),
+            Mark::Other,
+            "a dead socket and another Project's data folder"
+        );
+        assert_eq!(
+            mark(31261, env("192", other, DATA)),
+            Mark::Other,
+            "a live other Daemon's socket"
+        );
+        assert_eq!(
+            mark(31262, env("7", gone, DATA)),
+            Mark::Other,
+            "an Agent live here"
+        );
+        assert_eq!(
+            mark(64413, env("378", gone, "")[..2].to_vec()),
+            Mark::Other,
+            "a process from before the data folder mark"
+        );
     }
 
     #[test]

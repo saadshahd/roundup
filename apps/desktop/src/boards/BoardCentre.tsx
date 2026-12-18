@@ -546,16 +546,18 @@ export const BoardCentre = () => {
       data-open={String(shown() !== null)}
       style={{ "--board-progress": String(progress()) }}
     >
-      <BoardTabButton
-        open={shown() !== null}
-        progress={progress}
-        here={tab.here()}
-        colours={tab.colours()}
-        onPointerDown={drag.onPointerDown}
-        onPointerMove={drag.onPointerMove}
-        onPointerUp={drag.settle}
-        onClick={drag.onTabClick}
-      />
+      <Show when={shown() !== null || place().home !== null}>
+        <BoardTabButton
+          open={shown() !== null}
+          progress={progress}
+          here={tab.here()}
+          colours={tab.colours()}
+          onPointerDown={drag.onPointerDown}
+          onPointerMove={drag.onPointerMove}
+          onPointerUp={drag.settle}
+          onClick={drag.onTabClick}
+        />
+      </Show>
       <section
         class="board-centre"
         ref={setHost}

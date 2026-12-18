@@ -86,10 +86,11 @@ impl Agents {
             base: checked.base.clone(),
             adopted: true,
         };
-        let recorded = self
-            .shared
-            .rail()
-            .set_worktree(crate::rail::agent_id(&id)?, &record);
+        let recorded = self.shared.rail().set_worktree(
+            crate::rail::agent_id(&id)?,
+            &record,
+            checked.location.as_ref(),
+        );
         ctx.emit(EventData::RailChanged);
         let started = match recorded {
             Ok(()) => self

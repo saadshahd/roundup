@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use rpc::RpcError;
 use tauri::{AppHandle, Builder, Manager, Runtime};
 
+#[cfg(feature = "gpu-terminal")]
+use crate::gpu_terminal;
 #[cfg(feature = "idle-perf")]
 use crate::idle;
 use crate::{
@@ -54,6 +56,8 @@ pub(crate) fn build_with_feedback<R: Runtime>(
     let builder = native::register_capture(builder.plugin(native::plugin()));
     #[cfg(feature = "idle-perf")]
     let builder = builder.plugin(idle::plugin());
+    #[cfg(feature = "gpu-terminal")]
+    let builder = builder.plugin(gpu_terminal::plugin());
     builder
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())

@@ -63,7 +63,7 @@ class Scorecard(unittest.TestCase):
             claude = Path(tmp, 'claude.json')
             claude.write_text(json.dumps([
                 dict(type='system', subtype='init', model='claude-sonnet-5-5'),
-                dict(type='result', usage=dict(input_tokens=10, cache_creation_input_tokens=20, cache_read_input_tokens=300,
+                dict(type='result', subtype='error_max_turns', usage=dict(input_tokens=10, cache_creation_input_tokens=20, cache_read_input_tokens=300,
                                                output_tokens=4))]))
             codex = Path(tmp, 'codex.jsonl')
             codex.write_text('\n'.join(json.dumps(each) for each in [
@@ -73,10 +73,12 @@ class Scorecard(unittest.TestCase):
             failed.write_text(json.dumps(dict(type='turn.failed')) + '\n')
             version = scorecard.version(prompt)
             claude, codex, failed = (str(each) for each in (claude, codex, failed))
-            self.assertEqual(scorecard.measure(claude, prompt, 'gpt-x'), f'builder {version} sonnet-5-5 334')
-            self.assertEqual(scorecard.measure(codex, prompt, 'gpt-x'), f'builder {version} gpt-x 312')
-            self.assertEqual(scorecard.measure(failed, prompt, 'gpt-x'), f'builder {version} gpt-x -')
+            self.assertEqual(scorecard.measure(claude, prompt, 'gpt-x'), f'builder {version} sonnet-5-5 334 error_max_turns off')
+            self.assertEqual(scorecard.measure(codex, prompt, 'gpt-x'), f'builder {version} gpt-x 312 - off')
+            self.assertEqual(scorecard.measure(failed, prompt, 'gpt-x'), f'builder {version} gpt-x - - off')
             self.assertNotRegex(scorecard.measure(claude, prompt, 'gpt-x'), '[{}]')
+            Path(tmp, 'clock').write_text('0')
+            self.assertEqual(scorecard.measure(claude, prompt, 'gpt-x'), f'builder {version} sonnet-5-5 334 error_max_turns on')
             prompt.write_text('Build it twice.\n')
             self.assertNotEqual(scorecard.version(prompt), version)
 
@@ -91,16 +93,16 @@ class Scorecard(unittest.TestCase):
                   message('m2', 1, 2, 3, 40), dict(type='assistant', message='text'),
                   dict(type='assistant', message=dict(id='m3', usage='n/a'))]
         silent = [init, dict(type='assistant', message=dict(id='m1', content=[]))]
-        finished = [*killed, dict(type='result', usage=usage(5, 0, 0, 0))]
+        finished = [*killed, dict(type='result', subtype='success', usage=usage(5, 0, 0, 0))]
         with tempfile.TemporaryDirectory() as tmp:
             prompt = Path(tmp, 'builder.md')
             prompt.write_text('Build it.\n')
             version = scorecard.version(prompt)
-            for name, events, tokens in (('killed', killed, '380'), ('finished', finished, '5'), ('silent', silent, '-')):
+            for name, events, tokens in (('killed', killed, '380 -'), ('finished', finished, '5 success'), ('silent', silent, '- -')):
                 events_file = Path(tmp, name)
                 events_file.write_text('\n'.join(json.dumps(each) for each in events))
                 with self.subTest(run=name):
-                    self.assertEqual(scorecard.measure(str(events_file), prompt, 'gpt-x'), f'builder {version} sonnet-5-5 {tokens}')
+                    self.assertEqual(scorecard.measure(str(events_file), prompt, 'gpt-x'), f'builder {version} sonnet-5-5 {tokens} off')
 
     def test_l124_each_run_adds_its_row_to_the_one_comment_in_place(self):
         comments = Comments()
@@ -145,6 +147,16 @@ class Scorecard(unittest.TestCase):
         with patch.object(scorecard, 'record') as record:
             scorecard.add(7, '', 'review', 'approve', RUN + '1', warned.append)  # no model ran: no row
         record.assert_not_called()
+
+    def test_l124_a_row_keeps_its_clock_and_the_report_splits_build_and_fix_runs_by_it(self):
+        self.assertEqual(scorecard.row('builder aaaaaaa sonnet-5-5 10 error_max_turns on', 'build', 'PR open', RUN)['clock'], 'on')
+        self.assertEqual(scorecard.row('builder aaaaaaa sonnet-5-5 10', 'build', 'PR open', RUN)['clock'], '-')
+        runs = [(1, 'MERGED', [dict(row('build', 'PR open', tokens=100), end='success', clock='on'),
+                               dict(row('fix', 'check', tokens=300), end='-', clock='on'),
+                               dict(row('review', 'approve'), end='success', clock='on')]),
+                (2, 'OPEN', [dict(row('build', 'draft', tokens=50), end='error_max_turns', clock='off'), row('build', 'draft')])]
+        self.assertEqual(scorecard.clocks(runs), dict(on=dict(runs=2, success=1, capped=0, killed=1, tokens=200),
+                                                      off=dict(runs=1, success=0, capped=1, killed=0, tokens=50)))
 
     def test_l124_report_counts_per_builder_version_and_says_what_it_cannot_judge(self):
         old = [(n, 'MERGED' if n % 2 else 'CLOSED', [row('build', 'PR open', 'aaaaaaa', 100), row('fix', 'review', 'aaaaaaa', 100),

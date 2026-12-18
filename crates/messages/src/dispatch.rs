@@ -109,6 +109,10 @@ impl Messages {
 }
 
 impl Messages {
+    pub fn history(&self) -> Result<Vec<Message>, Error> {
+        self.store()?.list()
+    }
+
     pub fn unread_by(&self, agent: &str) -> Result<Vec<Message>, Error> {
         let mut dropped = self.store()?.list()?;
         dropped.retain(|m| {

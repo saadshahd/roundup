@@ -81,11 +81,11 @@ impl Agents {
                 .await
             }
             None => {
-                let record =
-                    self.shared.node(id)?.worktree().ok_or_else(|| {
-                        RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}"))
-                    })?;
-                let worktree = worktree::Worktree::from(&record);
+                let worktree = self
+                    .shared
+                    .worktree_of(id)?
+                    .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")))?;
+                let (git, _) = git.at(worktree.location.as_ref(), self.project_dir());
                 tokio::task::spawn_blocking(move || git.compare_file(&worktree.path, &path, to))
                     .await
             }

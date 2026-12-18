@@ -13,4 +13,4 @@ Push the derived statement shorter, pass by pass. When a pass makes it stop cove
 
 Hand back the reduced statement alone.
 
-What it must cover can't be stated or recovered → every cut is blind. Something unseen will meet it — a class no rule yet decides, or a rule that decides only the cases it came from → use **widen** skill.
+What it must cover can't be stated or recovered → every cut is blind. Something unseen will meet it — a class no rule yet decides, or a rule that decides only the cases it came from → list the cases it must cover first; cut nothing until they are in hand.

@@ -321,6 +321,7 @@ fn count(dir: &Path) -> usize {
         branch: "scan".into(),
         base: "HEAD".into(),
         adopted: true,
+        location: None,
     };
     let hits = Git::from_env()
         .repeat_scan(&worktree, &std::sync::atomic::AtomicBool::new(false))

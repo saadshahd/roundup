@@ -43,12 +43,14 @@ impl Agents {
         id: &str,
         to: CompareTarget,
     ) -> Result<ChangedFiles, RpcError> {
-        let record = self.shared.node(id)?.worktree();
-        let Some(record) = record else {
+        let Some(worktree) = self.shared.worktree_of(id)? else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
-        let git = self.shared.git.bounded();
-        let worktree = worktree::Worktree::from(&record);
+        let (git, _) = self
+            .shared
+            .git
+            .bounded()
+            .at(worktree.location.as_ref(), self.project_dir());
         tokio::task::spawn_blocking(move || git.changed_files(&worktree, to))
             .await
             .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
@@ -63,10 +65,10 @@ impl Agents {
         to: CompareTarget,
     ) -> Result<worktree::Worktree, RpcError> {
         let Some(group) = group else {
-            let record = self.shared.node(id)?.worktree();
-            let record = record
-                .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")))?;
-            return Ok(worktree::Worktree::from(&record));
+            return self
+                .shared
+                .worktree_of(id)?
+                .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
         let (edits, starts) = self.shared.recorded_writes(id)?;
         let git = self.shared.git.bounded();
@@ -91,7 +93,10 @@ impl Agents {
             }
         }
         let worktree = self.diff_worktree(id, group, to).await?;
-        let git = self.shared.git.clone();
+        let (git, _) = self
+            .shared
+            .git
+            .at(worktree.location.as_ref(), self.project_dir());
         let cache = self.shared.rail_view.data_dir.join("cache");
         let stop = Stop(Default::default());
         let cancel = stop.0.clone();
@@ -116,7 +121,10 @@ impl Agents {
             }
         }
         let worktree = self.diff_worktree(id, group, CompareTarget::Tree).await?;
-        let git = self.shared.git.clone();
+        let (git, _) = self
+            .shared
+            .git
+            .at(worktree.location.as_ref(), self.project_dir());
         let stop = Stop(Default::default());
         let cancel = stop.0.clone();
         tokio::task::spawn_blocking(move || git.repeat_scan(&worktree, &cancel))
@@ -126,13 +134,14 @@ impl Agents {
 
     /// G4: land the Agent's branch on its Base, after the Project's `check` passes in the Worktree.
     pub(super) async fn land(&self, id: &str) -> Result<Landed, RpcError> {
-        let record = self.shared.node(id)?.worktree();
-        let Some(record) = record else {
+        let Some(worktree) = self.shared.worktree_of(id)? else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
         let check = self.shared.rail().get_worktrees()?.check;
-        let (git, project) = (self.shared.git.clone(), self.project_dir().to_owned());
-        let worktree = worktree::Worktree::from(&record);
+        let (git, project) = self
+            .shared
+            .git
+            .at(worktree.location.as_ref(), self.project_dir());
         let base =
             tokio::task::spawn_blocking(move || git.land(&project, &worktree, check.as_deref()))
                 .await
@@ -216,8 +225,11 @@ impl Agents {
                 if let Some(spare) = &spare {
                     self.shared.consume_spare(spare);
                 }
-                let (git, recovery_project, recovery_plan) =
-                    (step.renewed(), self.project_dir().to_owned(), plan.clone());
+                let ((git, recovery_project), recovery_plan) = (
+                    step.renewed()
+                        .at(plan.worktree.location.as_ref(), self.project_dir()),
+                    plan.clone(),
+                );
                 if tokio::task::spawn_blocking(move || {
                     git.recover(&recovery_project, &recovery_plan)
                 })
@@ -233,8 +245,12 @@ impl Agents {
                 return Err(err);
             }
         };
+        let (made_on, _) = self
+            .shared
+            .git
+            .at(made.location.as_ref(), self.project_dir());
         let mapped = match worktree::map_cwd(&real_project, &real_cwd, &made.path) {
-            Some(mapped) if self.shared.git.is_dir(&mapped) => mapped,
+            Some(mapped) if made_on.is_dir(&mapped) => mapped,
             _ => {
                 self.discard_worktree(id, made).await;
                 return Err(RpcError::new(
@@ -266,8 +282,13 @@ impl Agents {
                 &node
                     .worktree()
                     .ok_or_else(|| RpcError::internal("provisioned node has no Worktree"))?,
+                plan.worktree.location.as_ref(),
             )?;
-            let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
+            let (git, project) = self
+                .shared
+                .git
+                .bounded()
+                .at(plan.worktree.location.as_ref(), self.project_dir());
             tokio::task::spawn_blocking(move || git.finish(&project, &plan))
                 .await
                 .map_err(RpcError::internal)??;
@@ -281,7 +302,11 @@ impl Agents {
     /// Undo a Worktree `provision_worktree` made and clear the node's record of it: used when a
     /// later step (the cwd check, or starting the Agent itself) fails.
     pub(super) async fn discard_worktree(&self, id: &str, worktree: worktree::Worktree) {
-        let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
+        let (git, project) = self
+            .shared
+            .git
+            .bounded()
+            .at(worktree.location.as_ref(), self.project_dir());
         let pending = match self.shared.rail().provisioning() {
             Ok(records) => records.into_iter().find(|(node, _, _)| node.id == id),
             Err(err) => {
@@ -338,7 +363,8 @@ pub(super) fn reconcile_closed(
                 .find(|(node, _, _)| node.id == agent)
                 .and_then(|(_, plan, _)| plan)
                 .ok_or_else(|| RpcError::internal(UNPROVEN))?;
-            git.recover(project, &plan)?;
+            let (git, project) = git.at(plan.worktree.location.as_ref(), project);
+            git.recover(&project, &plan)?;
         }
         crate::models::discard_launch(dir, &agent).map_err(RpcError::internal)?;
         Ok(())
@@ -440,6 +466,7 @@ pub(super) fn evidence_wire(evidence: Evidence, stale: bool) -> WorktreeEvidence
 mod tests {
     mod prepared;
     mod recovery;
+    mod replay;
 
     use super::*;
     use contracts::project::ImportExclusionCause::AlreadyImported;
@@ -640,181 +667,6 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(stale["outcomes"][0]["error"]["code"], rpc::code::CONFLICT);
-    }
-
-    #[tokio::test]
-    async fn u2875c_concurrent_replay_preserves_names_homes_and_removed_sources() {
-        let (dir, agents, _) = fixture();
-        let (a, b) = tokio::join!(
-            agents.prepare_closed("same", "first", dir.path(), RETAINED, None),
-            agents.prepare_closed("same", "second", dir.path(), RETAINED, None)
-        );
-        let ids = a.unwrap();
-        assert_eq!(b.unwrap(), ids);
-        let other = agents
-            .shared
-            .rail()
-            .insert(NodeKind::Workstream, "new Home", None, None)
-            .unwrap();
-        agents
-            .shared
-            .rail()
-            .rename(crate::rail::agent_id(&ids.0).unwrap(), "user Workstream")
-            .unwrap();
-        agents
-            .shared
-            .rail()
-            .rename(crate::rail::agent_id(&ids.1).unwrap(), "user Agent")
-            .unwrap();
-        agents
-            .shared
-            .rail()
-            .move_node(
-                crate::rail::agent_id(&ids.1).unwrap(),
-                Some(crate::rail::agent_id(&other.id).unwrap()),
-                0,
-            )
-            .unwrap();
-        let agents = reopen(agents);
-        assert_eq!(
-            agents
-                .prepare_closed("same", "replacement", dir.path(), b"invalid", None)
-                .await
-                .unwrap(),
-            ids
-        );
-        assert_eq!(agents.shared.node(&ids.0).unwrap().name, "user Workstream");
-        let node = agents.shared.node(&ids.1).unwrap();
-        assert_eq!(node.name, "user Agent");
-        assert_eq!(node.parent, Some(other.base.id));
-        agents
-            .shared
-            .rail()
-            .remove(crate::rail::agent_id(&ids.1).unwrap())
-            .unwrap();
-        assert_eq!(
-            agents
-                .prepare_closed("same", "replacement", dir.path(), b"invalid", None)
-                .await
-                .unwrap(),
-            ids
-        );
-        assert!(agents.shared.node(&ids.1).is_err());
-        assert_eq!(agents.shared.rail().tree().unwrap().len(), 3);
-    }
-
-    #[tokio::test]
-    async fn u2875c_source_identity_belongs_to_one_project() {
-        let (first, a, _) = fixture();
-        let (second, b, _) = fixture();
-        let (_, one) = a
-            .prepare_closed("same source", "one", first.path(), RETAINED, None)
-            .await
-            .unwrap();
-        let (_, two) = b
-            .prepare_closed("same source", "two", second.path(), RETAINED, None)
-            .await
-            .unwrap();
-        let one = a
-            .shared
-            .rail()
-            .conversation(crate::rail::agent_id(&one).unwrap())
-            .unwrap()
-            .unwrap();
-        let two = b
-            .shared
-            .rail()
-            .conversation(crate::rail::agent_id(&two).unwrap())
-            .unwrap()
-            .unwrap();
-        assert_ne!(one.0, two.0);
-        assert_ne!(one.1, two.1);
-        assert_eq!(a.shared.rail().tree().unwrap().len(), 3);
-        assert_eq!(b.shared.rail().tree().unwrap().len(), 3);
-    }
-
-    #[tokio::test]
-    async fn u2875b_publication_refuses_a_worktree_without_recorded_readiness() {
-        let (dir, agents, _) = fixture();
-        let (_, agent) = agents
-            .shared
-            .rail()
-            .reserve_closed("unready", "hidden")
-            .unwrap();
-        let (cwd, made) = agents
-            .provision_worktree(&agent, dir.path())
-            .await
-            .unwrap()
-            .unwrap();
-        let (id, copy) = agents
-            .launcher
-            .prepare_conversation(&cwd, RETAINED)
-            .unwrap();
-        agents.shared.rail().closed_copy("unready", &copy).unwrap();
-        agents.launcher.write_conversation(&copy).unwrap();
-        agents
-            .shared
-            .rail()
-            .save_conversation(
-                crate::rail::agent_id(&agent).unwrap(),
-                &id,
-                &cwd.to_string_lossy(),
-            )
-            .unwrap();
-        assert!(agents.shared.rail().publish_closed("unready").is_err());
-        assert!(agents.shared.node(&agent).is_err());
-        agents
-            .shared
-            .rail()
-            .set_worktree(
-                crate::rail::agent_id(&agent).unwrap(),
-                &contracts::agent::Worktree {
-                    path: made.path.to_string_lossy().into_owned(),
-                    branch: made.branch,
-                    base: made.base,
-                    adopted: false,
-                },
-            )
-            .unwrap();
-        agents.shared.rail().publish_closed("unready").unwrap();
-        assert!(agents.shared.node(&agent).unwrap().can_resume());
-    }
-
-    #[tokio::test]
-    async fn u2875c_failed_source_cannot_undo_a_published_source() {
-        let (dir, agents, _) = fixture();
-        let published = agents
-            .prepare_closed("good", "good", dir.path(), RETAINED, None)
-            .await
-            .unwrap();
-        let saved = agents
-            .shared
-            .rail()
-            .conversation(crate::rail::agent_id(&published.1).unwrap())
-            .unwrap()
-            .unwrap();
-        assert!(
-            agents
-                .prepare_closed("bad", "bad", dir.path(), b"broken\n", None)
-                .await
-                .is_err()
-        );
-        let agents = reopen(agents);
-        assert!(agents.shared.node(&published.1).unwrap().can_resume());
-        assert!(
-            agents
-                .launcher
-                .record_conversation(Path::new(&saved.1), &saved.0)
-                .is_ok()
-        );
-        assert_eq!(agents.shared.rail().tree().unwrap().len(), 3);
-        assert!(agents.shared.rail().closed_source("bad").unwrap().is_none());
-        assert_eq!(
-            git(dir.path(), &["branch", "--list", "roundup/*"])
-                .lines()
-                .count(),
-            1
-        );
     }
 
     async fn enroll(agents: &Agents, project: &Path, readiness: &str) -> PathBuf {

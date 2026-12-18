@@ -1,5 +1,14 @@
-use gpu_terminal_host::contract::SurfaceRect;
-use gpu_terminal_host::mac_keys::{EditingKey, KeyEvent, key_bytes};
+use gpu_terminal_host::contract::SurfaceRect as RoutingRect;
+use gpu_terminal_host::mac_keys::{EditingKey, KeyEvent as MacKeyEvent, key_bytes};
+
+mod host;
+pub use host::{
+    CursorRect, GpuSurfaceHost, InputSink, KeyEvent, KeyModifiers, PointerButton, PointerEvent,
+    PointerKind, Rgba, ScrollEvent, SurfaceError, SurfaceInputEvent, SurfaceRect, ThemePalette,
+    attach_webview_surface_with_wgpu, copy_to_clipboard, detach_webview_surface,
+    set_webview_surface_background, set_webview_surface_cursor, set_webview_surface_focus,
+    set_webview_surface_rect,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Chord {
@@ -61,7 +70,7 @@ pub fn route_key(
         return KeyRoute::App;
     }
     let bytes = editing.and_then(|key| {
-        key_bytes(KeyEvent {
+        key_bytes(MacKeyEvent {
             key,
             ctrl: press.ctrl,
             alt: press.alt,
@@ -131,8 +140,8 @@ pub struct Grid {
     pub cell_height: f64,
 }
 
-pub fn cursor_rect(grid: Grid, cursor: CursorCell, view_height: f64) -> SurfaceRect {
-    SurfaceRect {
+pub fn cursor_rect(grid: Grid, cursor: CursorCell, view_height: f64) -> RoutingRect {
+    RoutingRect {
         x: cursor.col as f64 * grid.cell_width,
         y: view_height - (cursor.row as f64 + 1.0) * grid.cell_height,
         width: grid.cell_width,
@@ -148,11 +157,11 @@ pub enum Responder {
 
 #[derive(Clone, Debug)]
 pub struct Layout {
-    pub pane: SurfaceRect,
-    pub controls: Vec<SurfaceRect>,
+    pub pane: RoutingRect,
+    pub controls: Vec<RoutingRect>,
 }
 
-fn holds(rect: &SurfaceRect, x: f64, y: f64) -> bool {
+fn holds(rect: &RoutingRect, x: f64, y: f64) -> bool {
     x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height
 }
 
@@ -207,13 +216,13 @@ pub enum SurfaceEvent {
 pub(crate) mod tests {
     use super::*;
 
-    const PANE: SurfaceRect = SurfaceRect {
+    const PANE: RoutingRect = RoutingRect {
         x: 240.0,
         y: 80.0,
         width: 960.0,
         height: 640.0,
     };
-    const FIND: SurfaceRect = SurfaceRect {
+    const FIND: RoutingRect = RoutingRect {
         x: 500.0,
         y: 40.0,
         width: 320.0,
@@ -273,7 +282,7 @@ pub(crate) mod tests {
         let rect = cursor_rect(grid, CursorCell { col: 3, row: 1 }, 640.0);
         assert_eq!(
             rect,
-            SurfaceRect {
+            RoutingRect {
                 x: 24.0,
                 y: 608.0,
                 width: 8.0,
@@ -327,7 +336,7 @@ pub(crate) mod tests {
     }
 
     pub(crate) fn run() {
-        let tests: &[(&str, fn())] = &[
+        let mut tests: Vec<(&str, fn())> = vec![
             (
                 "gt3_a_click_on_the_terminal_region_focuses_the_surface_and_an_html_control_keeps_the_webview",
                 gt3_a_click_on_the_terminal_region_focuses_the_surface_and_an_html_control_keeps_the_webview,
@@ -344,11 +353,34 @@ pub(crate) mod tests {
                 "gt4_b_app_chords_reach_the_webview_and_typed_and_editing_keys_reach_the_pty",
                 gt4_b_app_chords_reach_the_webview_and_typed_and_editing_keys_reach_the_pty,
             ),
+            (
+                "gt3_gt4_host_geometry_chords_and_entrypoints",
+                super::host::gt3_gt4_host_geometry_chords_and_entrypoints,
+            ),
         ];
+        #[cfg(target_os = "macos")]
+        tests.extend([
+            (
+                "gt3_coordinate_flip_and_drawable_size_are_exact",
+                super::host::tests::p2_coordinate_flip_and_drawable_size_are_exact as fn(),
+            ),
+            (
+                "gt3_surface_composites_below_webview_and_above_vibrancy",
+                super::host::tests::p2_surface_composites_below_webview_and_above_vibrancy,
+            ),
+            (
+                "gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview",
+                super::host::tests::gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview,
+            ),
+            (
+                "gt4_ime_marked_text_cursor_rect_and_focus_handoff",
+                super::host::tests::p2_ime_marked_text_cursor_rect_and_focus_handoff,
+            ),
+        ]);
         let args: Vec<_> = std::env::args().collect();
         if args.iter().any(|arg| arg == "--list") {
             if !args.iter().any(|arg| arg == "--ignored") {
-                for (name, _) in tests {
+                for (name, _) in &tests {
                     println!("{name}: test");
                 }
             }
@@ -357,7 +389,7 @@ pub(crate) mod tests {
         let named = args
             .iter()
             .any(|arg| tests.iter().any(|(name, _)| arg == name));
-        for (name, test) in tests {
+        for (name, test) in &tests {
             if !named || args.iter().any(|arg| arg == name) {
                 test();
                 println!("test {name} ... ok");
