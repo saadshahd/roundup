@@ -359,6 +359,15 @@ impl Shared {
         err
     }
 
+    fn hooks_wake(&self, id: &str, payload: &serde_json::Value) -> bool {
+        agy::hook::owns(payload)
+            || payload.get("hook_event_name").is_some()
+                && crate::rail::agent_id(id)
+                    .ok()
+                    .and_then(|agent| self.rail().node(agent).ok())
+                    .is_some_and(|node| node.engine().as_deref() == Some("codex"))
+    }
+
     /// Fold `observation` into Agent `id`'s Status. A change is announced as `agent.status`, and
     /// the first `SessionStart` Steers the prompt the Agent was spawned with. Returns when, on `clock`, the
     /// adapter wants its next `Observation::Tick`.
@@ -371,15 +380,9 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
-        let hooked = |payload: &serde_json::Value| {
-            agy::hook::owns(payload)
-                || payload.get("hook_event_name").is_some()
-                    && crate::rail::agent_id(id)
-                        .and_then(|agent| self.rail().node(agent).map_err(Into::into))
-                        .is_ok_and(|node| node.engine().as_deref() == Some("codex"))
-        };
-        let agy_signal = matches!(&observation, Observation::Signal(payload) if hooked(payload))
-            .then(|| actor.clone());
+        let agy_signal =
+            matches!(&observation, Observation::Signal(payload) if self.hooks_wake(id, payload))
+                .then(|| actor.clone());
         // Git runs before `runs` and `rail` are locked: both gate every Terminal write.
         let tool_git = match &observation {
             Observation::Signal(payload) => self.read_tool_git(id, payload),
