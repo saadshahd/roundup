@@ -400,3 +400,38 @@ async fn m7_an_authorized_absent_spawn_prompt_is_null() {
         .unwrap();
     assert_eq!(prompt, json!({"prompt": null}));
 }
+
+const AP8_METHODS: [&str; 5] = [
+    "agent.callPaths",
+    "agent.repeatScan",
+    "agent.spots",
+    "agent.remoteMain",
+    "agent.fetchRemoteMain",
+];
+
+#[tokio::test]
+async fn ap8_an_agent_calls_each_per_agent_read_on_a_sibling() {
+    let w = World::new().await;
+    for method in AP8_METHODS {
+        let params = json!({"id": w.sibling});
+        let user = w.call(Actor::user(), method, params.clone()).await;
+        let agent = w.call(agent(&w.child), method, params).await;
+        match (user, agent) {
+            (Ok(user), Ok(agent)) => assert_eq!(agent, user, "{method}"),
+            (Err(user), Err(agent)) => {
+                assert_eq!(agent.code, user.code, "{method}");
+                assert_ne!(agent.code, code::FORBIDDEN, "{method}");
+            }
+            (user, agent) => panic!("{method}: user {user:?}, agent {agent:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn ap8_an_unknown_id_is_not_found() {
+    let w = World::new().await;
+    for method in AP8_METHODS {
+        let result = w.call(agent(&w.child), method, json!({"id": "nope"})).await;
+        assert_eq!(code_of(result), code::NOT_FOUND, "{method}");
+    }
+}
