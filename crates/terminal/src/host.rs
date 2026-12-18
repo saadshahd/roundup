@@ -258,11 +258,6 @@ impl Terminals {
         self.remotes.reachability()
     }
 
-    pub async fn machine_load(&self) -> Result<MachineLoad, RpcError> {
-        let hosts = self.machine_hosts().await?;
-        self.load_among(hosts).await
-    }
-
     pub async fn require_reachable(&self, machine: &str) -> Result<(), RpcError> {
         match tokio::time::timeout(PICK_TIMEOUT, self.remote(machine)).await {
             Ok(Ok(_)) => Ok(()),
@@ -271,40 +266,6 @@ impl Terminals {
                 format!("machine {machine} is unreachable; the start picked no other"),
             )),
         }
-    }
-
-    pub(super) async fn load_among(
-        &self,
-        hosts: Vec<(String, String)>,
-    ) -> Result<MachineLoad, RpcError> {
-        let (mut mac, mut live) = (0, BTreeMap::<String, usize>::new());
-        for entry in self.shared.table()?.values() {
-            if !entry.info.running {
-                continue;
-            }
-            match entry.handle.as_ref().and_then(|h| h.machine.clone()) {
-                Some(machine) => *live.entry(machine).or_default() += 1,
-                None => mac += 1,
-            }
-        }
-        let probes: Vec<_> = hosts
-            .into_iter()
-            .map(|(name, host)| {
-                let remotes = Arc::clone(&self.remotes);
-                let count = live.get(&name).copied().unwrap_or(0);
-                tokio::spawn(async move {
-                    let reachable = tokio::time::timeout(PICK_TIMEOUT, remotes.conn(&name, &host))
-                        .await
-                        .is_ok_and(|conn| conn.is_ok());
-                    (name, reachable.then_some(count))
-                })
-            })
-            .collect();
-        let mut machines = Vec::new();
-        for probe in probes {
-            machines.extend(probe.await.ok());
-        }
-        Ok(MachineLoad { mac, machines })
     }
 
     pub fn with_core(mut self, binary: impl Into<std::path::PathBuf>) -> Self {
@@ -438,11 +399,6 @@ impl Terminals {
 }
 
 const PICK_TIMEOUT: Duration = Duration::from_secs(5);
-
-pub struct MachineLoad {
-    pub mac: usize,
-    pub machines: Vec<(String, Option<usize>)>,
-}
 
 pub(super) const CORE_TIMEOUT: Duration = Duration::from_secs(15);
 
