@@ -260,6 +260,7 @@ type SelectorInputs = "todo/AssignParams" | "todo/CreateParams";
 type AutomaticChanges = { name: "deliverable.changed" }
   // PH2, PH8, PH9 add the phone event.
   | { name: "phone.changed" }
+  | { name: "guard.refused" }
   | { name: "agent.completed"; data: { maker: string; attempt: string; turn: string } }
   | { name: "deliverable.published"; data: { record: Before["deliverable/Deliverable"]; completion: { maker: string; attempt: string; turn: string } | null } }
   // MC40, MC41 add the Config's two Events.

@@ -132,6 +132,7 @@ import type { Pr as github_Pr } from "./github/Pr";
 import type { PrCreateParams as github_PrCreateParams } from "./github/PrCreateParams";
 import type { PrCreated as github_PrCreated } from "./github/PrCreated";
 import type { SetBodyParams as github_SetBodyParams } from "./github/SetBodyParams";
+import type { Program as guard_Program } from "./guard/Program";
 import type { LinkContent as link_LinkContent } from "./link/LinkContent";
 import type { LinkUrl as link_LinkUrl } from "./link/LinkUrl";
 import type { ShortcutFileExport as link_ShortcutFileExport } from "./link/ShortcutFileExport";
@@ -465,6 +466,7 @@ export type RpcMethods = {
   "share.withdraw": { params: share_OpenParams; result: share_OpenKnock };
   "share.copy": { params: share_OpenParams; result: share_ShareCopy };
   "share.edit": { params: share_EditParams; result: share_Edited };
+  "guard.refused": { params: null; result: guard_Program[] };
   "phone.state": { params: null; result: phone_PhoneSwitch };
   "phone.setOn": { params: phone_PhoneSwitch; result: null };
   "phone.add": { params: null; result: phone_PhoneAdd };

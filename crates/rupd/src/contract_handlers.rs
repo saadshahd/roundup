@@ -311,6 +311,13 @@ impl Daemon {
         }
     }
 
+    pub(super) async fn guard_refused(
+        &self,
+        _conn: &mut Conn,
+    ) -> Result<Vec<contracts::guard::Program>, RpcError> {
+        Ok(self.refused.lock().clone())
+    }
+
     pub(super) async fn phone_looking(
         &self,
         _conn: &mut Conn,

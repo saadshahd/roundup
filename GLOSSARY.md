@@ -279,6 +279,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Interrupt | same | cancel, abort |
 | Toast | same | — |
 | Held alert (`createHeld`, `ConnectedProject.held`) | held | — |
+| Refused program (`guard.refused`, `contracts::guard::Program`, `createRefused`: a program an Agent left that the memory guard's SIGKILL did not end, shown in the Rail footer with a copied `sudo kill`) | none | — |
 | Waiting Message (`Message.waiting`, `failure::waiting_reason`) | same | — |
 | Alert level (`alertLevel`, `AlertLevel`, `RailNode.alert_level`, `SetAlertLevelParams`, `rail.setAlertLevel`, `Rail::set_alert_level`) | Alerts: Default, All, Quiet | — |
 | Later (`later`, `NodeBase.later`, `SetLaterParams`, `rail.setLater`: the mark on a root node that sets it aside in the rail) | Later | — |

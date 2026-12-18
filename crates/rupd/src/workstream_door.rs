@@ -95,6 +95,7 @@ for line in sys.stdin:
         ask_extensions: Default::default(),
         bridges: Default::default(),
         phone: Default::default(),
+        refused: Default::default(),
         agents: agents.clone(),
         rail: agents.clone(),
         wake_gate: Default::default(),

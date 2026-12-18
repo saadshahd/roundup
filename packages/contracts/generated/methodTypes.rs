@@ -174,6 +174,7 @@
     Method { name: "share.withdraw", params: "share_OpenParams", result: "share_OpenKnock" },
     Method { name: "share.copy", params: "share_OpenParams", result: "share_ShareCopy" },
     Method { name: "share.edit", params: "share_EditParams", result: "share_Edited" },
+    Method { name: "guard.refused", params: "null", result: "guard_Program[]" },
     Method { name: "phone.state", params: "null", result: "phone_PhoneSwitch" },
     Method { name: "phone.setOn", params: "phone_PhoneSwitch", result: "null" },
     Method { name: "phone.add", params: "null", result: "phone_PhoneAdd" },
