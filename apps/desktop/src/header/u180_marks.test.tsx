@@ -100,7 +100,7 @@ describe("u180 reachable and kept (#7970)", () => {
   it("u180_answering_each_source_clears_the_mark", async () => {
     const { app } = await openTabs({ api: [], web: [agent("bad", "error", "x"), agent("ask", "needs-you", "x")] });
 
-    await chooseAction(app, "bad", "Dismiss error");
+    await chooseAction(app, "bad", "Mark done");
     await waitFor(() => expect(markOf("web")?.getAttribute("aria-label")).toBe("Needs you"));
 
     treeOf(app, "web", [agent("ask", "working", "x")]);
