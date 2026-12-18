@@ -1,11 +1,8 @@
-import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
+import { cleanup, waitFor } from "@solidjs/testing-library";
 import * as v from "valibot";
 import { afterEach, expect, it, vi } from "vitest";
-import type { BoardItem } from "@contracts/board/BoardItem";
 import { storageIdle } from "../state/storage";
-import { keepBoardAgent } from "./boardAgent";
 import { copy } from "./copy";
-import type { BoardElement } from "./excalidraw";
 import {
   AGENT_ACTOR,
   AGENT_ID,

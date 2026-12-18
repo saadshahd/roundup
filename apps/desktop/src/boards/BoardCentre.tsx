@@ -1,5 +1,4 @@
 import { animate } from "motion";
-import { actorColours } from "./excalidraw";
 import { IconButton } from "../ui/IconButton";
 import { durationMs } from "../ui/reorderMotion";
 import {
@@ -82,11 +81,6 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     id === "you"
       ? copy.you
       : (agents().find((node) => node.id === id)?.name ?? id);
-
-  const close = () => {
-    closeBoard();
-    opener?.focus();
-  };
 
   createEffect(
     () => session(),
