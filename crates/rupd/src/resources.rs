@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use contracts::project::AgentResources;
+use contracts::project::{AgentLoad, AgentResources};
 
 /// Two calls this close share one sample.
 const SHARE: Duration = Duration::from_secs(1);
@@ -209,6 +209,8 @@ pub(crate) struct Sampler {
     procs: Arc<dyn ProcTable>,
     /// RE9023: each Agent's numbers as last seen by `changed`.
     seen: Mutex<HashMap<String, Seen>>,
+    /// RE10700: the Agents loading a busy Mac, as last read.
+    loads: Mutex<HashMap<String, AgentLoad>>,
 }
 
 impl Default for Sampler {
@@ -220,6 +222,7 @@ impl Default for Sampler {
             walked: Default::default(),
             procs: Arc::new(LiveTable::default()),
             seen: Default::default(),
+            loads: Default::default(),
         }
     }
 }
@@ -261,6 +264,28 @@ impl Sampler {
             .map(|a| a.id.clone())
             .collect();
         *seen = next;
+        moved
+    }
+
+    /// RE10700: `id`'s Mac load as last read, `None` when it has none.
+    pub(crate) fn load_of(&self, id: &str) -> Option<AgentLoad> {
+        self.loads.lock().get(id).cloned()
+    }
+
+    /// RE10700: keep `now` as the Agents' Mac loads; answers the Agents whose load differs from
+    /// the one kept before, a load gone included.
+    pub(crate) fn set_loads(&self, now: HashMap<String, AgentLoad>) -> Vec<String> {
+        let mut loads = self.loads.lock();
+        let mut moved: Vec<String> = loads
+            .keys()
+            .chain(now.keys())
+            .filter(|id| loads.get(*id) != now.get(*id))
+            .cloned()
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        moved.sort_unstable();
+        *loads = now;
         moved
     }
 
@@ -614,6 +639,39 @@ mod tests {
         assert_eq!(sampler.changed(&at(200, 1.0, Some(6))), ["a1"]);
         assert_eq!(sampler.changed(&at(200, 2.5, Some(6))), ["a1"]);
         assert!(sampler.changed(&at(200, 2.5, Some(6))).is_empty());
+    }
+
+    #[test]
+    fn re10700_a_moved_or_gone_load_is_pushed_once() {
+        let load = |cores| contracts::project::AgentLoad {
+            level: contracts::project::LoadLevel::High,
+            cores,
+            top: Vec::new(),
+            written_bytes_per_sec: 0,
+        };
+        let sampler = Sampler::default();
+
+        assert_eq!(
+            sampler.set_loads(HashMap::from([
+                ("a".into(), load(0.6)),
+                ("b".into(), load(0.7))
+            ])),
+            ["a", "b"]
+        );
+        assert!(
+            sampler
+                .set_loads(HashMap::from([
+                    ("a".into(), load(0.6)),
+                    ("b".into(), load(0.7))
+                ]))
+                .is_empty()
+        );
+        assert_eq!(
+            sampler.set_loads(HashMap::from([("a".into(), load(0.9))])),
+            ["a", "b"]
+        );
+        assert_eq!(sampler.load_of("a"), Some(load(0.9)));
+        assert_eq!(sampler.load_of("b"), None);
     }
 
     #[tokio::test]

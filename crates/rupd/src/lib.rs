@@ -58,6 +58,7 @@ mod idle_end;
 #[cfg(test)]
 mod ise8838_tests;
 mod link;
+mod load;
 mod machine_install;
 mod machines;
 mod made;
@@ -404,10 +405,8 @@ impl Daemon {
             .sample(&working, &worktrees, resources::DiskRead::AsWalked)
             .await;
         for id in self.resources.changed(&now) {
-            self.bus.emit(
-                contracts::Actor::daemon(),
-                contracts::EventData::AgentResourcesChanged(contracts::agent::NodeId { id }),
-            );
+            self.bus
+                .emit(contracts::Actor::daemon(), self.resources_changed(id));
         }
     }
 

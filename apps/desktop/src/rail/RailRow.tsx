@@ -124,6 +124,14 @@ const RowAge = (props: { since: number | undefined }) => {
   return <span class="row-age">{props.since === undefined ? "" : railAge(props.since, now())}</span>;
 };
 
+/** RE10700: while the Agent loads a busy Mac, its level holds the age's slot, and its tip says what loads it. */
+const AgeOrLoad = (props: { id: string; since: number | undefined }) => {
+  const connected = useConnectedProject();
+
+  return <Show when={connected.loads.of(props.id)} fallback={<RowAge since={props.since} />}>{load => <Tip kind="changing" text={copy.loadTip(load())}>{trigger =>
+    <span {...trigger()} class="row-age row-load" data-level={load().level} role="img" aria-label={copy.loadTip(load())}>{copy.loadLevel[load().level]}</span>}</Tip>}</Show>;
+};
+
 /** The count a row shows for children it hides: those folded under it while a drag holds it (U6550a), else its collapsed Agents. */
 const FoldedCount = (props: { folded: boolean; topology: RailTopology; id: string; hidden: number | undefined }) => {
   const lifted = () => props.folded ? descendantsOf(props.topology, props.id).length : 0;
@@ -376,7 +384,7 @@ export const RailRowView = (props: {
         </Show>
         <Show when={isGroup()}><FoldControl class="rail-group-chevron" collapsed={!!props.row.collapsed} onToggle={props.onToggle} /></Show>
       </span>
-      <span class="row-end"><RowAge since={doorStatus()?.since} /><Show when={!isGroup()}><RowIcons actions={props.actions}>{props.doorAction}</RowIcons></Show></span>
+      <span class="row-end"><AgeOrLoad id={props.row.node.id} since={doorStatus()?.since} /><Show when={!isGroup()}><RowIcons actions={props.actions}>{props.doorAction}</RowIcons></Show></span>
     </p>
     <SnoozedLine node={props.row.node} asking={doorStatus()?.kind === "needs-you"} row={() => element} /><RenameMark object={props.row.node.id} />
   </TreeItem>;

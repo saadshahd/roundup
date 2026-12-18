@@ -1,5 +1,7 @@
 import type { Kind } from "@contracts/Kind";
 import type { WorktreeCiState } from "@contracts/agent/WorktreeCiState";
+import type { AgentLoad } from "@contracts/project/AgentLoad";
+import type { LoadLevel } from "@contracts/project/LoadLevel";
 
 import { copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
 
@@ -8,6 +10,14 @@ const work = "Work";
 const railDraftLabels = new Map([["rail-task", work], ["rail-name", sharedCopy.name]]);
 
 const dash = "—";
+
+const cores = (n: number) => n === 1 ? "1 core" : `${n.toFixed(1)} cores`;
+
+const megabytes = (bytes: number) => {
+  const mb = bytes / 1e6;
+
+  return mb < 10 ? mb.toFixed(1) : Math.round(mb).toString();
+};
 
 const removalPlurals = new Intl.PluralRules("en");
 
@@ -141,6 +151,14 @@ export const copy = {
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [sharedCopy.unreadResult] : [])].join(", "),
   expand: "Expand",
   hiddenAgents: (n: number) => `${n} hidden ${sharedCopy.agents}`,
+  /** RE10700: an Agent's Mac load level, in the age's slot. */
+  loadLevel: { high: sharedCopy.high, heavy: "Heavy" } satisfies Record<LoadLevel, string>,
+  /** RE10700: what loads the Mac, on the level's tip. */
+  loadTip: (load: AgentLoad) => [
+    `Loading the Mac: ${cores(load.cores)}.`,
+    ...(load.top.length > 0 ? [`${load.top.map(p => `${p.name} ${p.cores.toFixed(1)}`).join(", ")}.`] : []),
+    ...(load.written_bytes_per_sec > 0 ? [`Writing ${megabytes(load.written_bytes_per_sec)} MB/s.`] : []),
+  ].join(" "),
   liftedChildren: (n: number) => `${n} moving rows`,
   liftedCount: sharedCopy.plus,
   retryDoor: sharedCopy.retryDoor,

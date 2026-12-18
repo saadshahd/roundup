@@ -271,7 +271,7 @@ type AutomaticChanges = { name: "deliverable.changed" }
   | { name: "agent.worktreeState"; data: import("./generated/agent/WorktreeStateEvent").WorktreeStateEvent }
   | { name: "agent.printedCommands"; data: import("./generated/agent/PrintedCommandsEvent").PrintedCommandsEvent }
   | { name: "agent.made"; data: import("./generated/agent/NodeId").NodeId }
-  | { name: "agent.resourcesChanged"; data: import("./generated/agent/NodeId").NodeId }
+  | { name: "agent.resourcesChanged"; data: import("./generated/project/ResourcesChangedEvent").ResourcesChangedEvent }
   // T7708b adds the pull request read.
   | { name: "todo.prChecked"; data: import("./generated/todo/PrCheck").PrCheck }
   // EP8 adds the panel event.

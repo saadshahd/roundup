@@ -116,10 +116,10 @@ pub enum EventData {
     #[serde(rename = "agent.made")]
     AgentMade(agent::NodeId),
     #[schemars(
-        description = "RE9023: the Agent's memory, CPU or disk moved; read `project.resources`."
+        description = "RE9023, RE10700: the Agent's memory, CPU, disk or Mac load moved; read `project.resources` for the first three."
     )]
     #[serde(rename = "agent.resourcesChanged")]
-    AgentResourcesChanged(agent::NodeId),
+    AgentResourcesChanged(project::ResourcesChangedEvent),
     #[schemars(
         description = "U504: a matched completed turn, independent of Kind or final text contents."
     )]

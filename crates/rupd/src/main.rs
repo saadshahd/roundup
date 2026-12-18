@@ -158,6 +158,7 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
     // hooks still queue under it (SP8684c).
     let retained = daemon.reattach_owners().await.map_err(io::Error::other)?;
     daemon.start_memory_guard(&retained)?;
+    daemon.start_mac_load(&retained)?;
     for old in retained {
         if old == path {
             continue;

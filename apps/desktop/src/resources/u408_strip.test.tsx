@@ -149,7 +149,7 @@ describe("u408 the Resource strip", () => {
   });
 
   it("re9023_resource_strip_reads_on_the_resources_event", async () => {
-    const moved = (id: string) => event({ name: "agent.resourcesChanged", data: { id } });
+    const moved = (id: string) => event({ name: "agent.resourcesChanged", data: { id, load: null } });
     let sample = RESULT;
 
     const { app, calls, view } = await mount([agent("a", "working", "x"), agent("b", "working", "y")], { result: () => sample });

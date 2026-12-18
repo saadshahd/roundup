@@ -11,6 +11,17 @@ use serde_json::json;
 use crate::Daemon;
 use crate::digest::Reader;
 
+/// AMG6: the `RUPD_SOCKET`s this Daemon's Agents inherit, its own and the `retained` ones; no
+/// other Daemon's Agent is this Daemon's.
+pub(crate) fn own_sockets(
+    retained: &[std::path::PathBuf],
+) -> std::io::Result<Vec<std::ffi::OsString>> {
+    Ok(std::iter::once(rpc::socket_path()?)
+        .chain(retained.iter().cloned())
+        .map(std::path::PathBuf::into_os_string)
+        .collect())
+}
+
 impl Daemon {
     /// Start the sampler on its own thread, and a task that sends each end's note. The thread
     /// lives as long as the Daemon process. `retained` are the sockets this Daemon also answers
@@ -22,13 +33,8 @@ impl Daemon {
         let agents = std::sync::Arc::clone(&self.agents);
         let named = std::sync::Arc::clone(&self.agents);
         let live = std::sync::Arc::clone(&self.agents);
-        // AMG6: Agents inherit the Daemon's `RUPD_SOCKET`; no other Daemon's Agent is this guard's.
-        let sockets = std::iter::once(rpc::socket_path()?)
-            .chain(retained.iter().cloned())
-            .map(std::path::PathBuf::into_os_string)
-            .collect();
         let source = Live::new(
-            sockets,
+            own_sockets(retained)?,
             self.agents.claude_program(),
             move || {
                 agents
