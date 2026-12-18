@@ -17,6 +17,12 @@ impl Git {
         worktree: &Worktree,
         check: Option<&str>,
     ) -> Result<String, RpcError> {
+        if worktree.location.is_some() {
+            return Err(RpcError::new(
+                rpc::code::INVALID_PARAMS,
+                "land_from_clone: this Agent works in a clone on another Machine; its own git push carries its work",
+            ));
+        }
         if !self.is_dir(&worktree.path) {
             return Err(WorktreeError::Missing(worktree.path.display().to_string()).into());
         }

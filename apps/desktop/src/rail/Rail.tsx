@@ -3,8 +3,6 @@ import { FoldContent } from "../ui/FoldRow";
 import { usePadList } from "../pads/padList";
 import { createAgentPads } from "./pads/AgentPads";
 import { createMove, MovePicker } from "./MovePicker";
-import { createSnooze, SnoozePicker } from "./SnoozePicker";
-import { snoozeItem } from "./snooze";
 import { EmptyRail } from "./EmptyRail";
 import { failureOf } from "../app/failureOf";
 import { captureFocus, provideFocusTarget, returnFocus } from "../keys/focus";
@@ -51,7 +49,6 @@ import { RailToggle } from "./RailToggle";
 import { bandOpen, createRailTree, laterBand, laterCount, sameList, sections, setBandOpen } from "./railTree";
 import { laterEntry } from "./later";
 import { RailFooter } from "./RailFooter";
-import { StartMachine } from "./StartMachine";
 import { createLaunch, railCommand } from "./railCommands";
 import { moveTargets, projectTabDrop } from "./moveTargets";
 import { markDoneOf } from "./attention";
@@ -179,7 +176,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
-  const moveAgent = createMove(connected, id => rowElement(id)); const snoozer = createSnooze(connected, (message, id) => failure.show(message, id, "rail", null, false, null), id => rowElement(id));
+  const moveAgent = createMove(connected, id => rowElement(id));
   const knownTodos = useTodoList(), knownPads = usePadList();
 
   const menu = createRailMenu({
@@ -191,7 +188,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       return offered([
         { when: node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node), id: "dismiss", label: copy.dismissError, run: () => { rail.dismiss(node); } },
         { when: markDoneOf(rail, node).offered(), id: "mark-done", label: copy.markDone, run: markDoneOf(rail, node).run },
-        { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) }, snoozeItem(snoozer, node), ...laterEntry(app, rail, [node]),
+        { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) }, ...laterEntry(app, rail, [node]),
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
@@ -474,19 +471,21 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const launch = createLaunch(rail);
 
   /** U6000a, U6000d: the row shows `starting` at once; launches fired while one is pending reach the Daemon in the order fired. Resolves with the new Agent's id. */
-  const spawn = (prompt: string | null) => ({
+  const spawn = (prompt: string | null, machine = "") => ({
     draw: () => rail.drawNew("agent", copy.newAgent, null, true),
-    call: async () => (await launch(size => app.rpc("agent.spawn", { cwd: project.path, prompt, parent: null, model: null, effort: null, ...connected.machines.start() && { machine: connected.machines.start() }, ...size }))).id,
+    call: async () => (await launch(size => app.rpc("agent.spawn", { cwd: project.path, prompt, parent: null, model: null, effort: null, ...machine && { machine }, ...size }))).id,
   });
 
-  const spawnAgent = () => {
+  const spawnAgent = (machine: string) => {
     if (!canSpawn()) return;
     const added = rail.adding();
 
-    void railCommand(rail, { ...spawn(null), label: copy.newAgent, retry: spawnAgent }).then(outcome => {
+    void railCommand(rail, { ...spawn(null, machine), label: copy.newAgent, retry: () => spawnAgent(machine) }).then(outcome => {
       if (outcome.kind === "applied") added(outcome.value);
     });
   };
+
+  const startAgent = (machine: string) => composing() ? field()?.focus() : spawnAgent(machine);
 
   const createWorkstream = () => void rail.createWorkstream();
 
@@ -618,8 +617,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       };
     } },
     { action: CHORDS["agent.new"], match: "key", capture: () => ({ available: () => composing() || canSpawn(), invoke: () => {
-      if (composing()) field()?.focus();
-      else spawnAgent();
+      startAgent("");
     } }) },
     // The spread copies the chord's keys once, as the key table is built; `what` stays live.
     { action: untrack(() => ({ ...CHORDS["agent.new-with-prompt"], get what() { return isEmpty() ? copy.newWorkstreamTitle : copy.newAgentWithAPrompt; } })), match: "key", capture: () => ({ available: canSpawn, invoke: args => { if (isEmpty()) createWorkstream(); else openCompose(args?.prompt); } }) },
@@ -662,7 +660,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   return (
     <>
-    <MovePicker replacement={rowElement} target={moveAgent.target()} destinations={moveAgent.destinations()} close={moveAgent.close} choose={(id, parent) => { void moveAgent.move({ id, parent, index: siblingsOf(topology(), parent).length }); }} /><SnoozePicker target={snoozer.target()} close={snoozer.close} choose={(id, until) => { void snoozer.snooze(id, until); }} />
+    <MovePicker replacement={rowElement} target={moveAgent.target()} destinations={moveAgent.destinations()} close={moveAgent.close} choose={(id, parent) => { void moveAgent.move({ id, parent, index: siblingsOf(topology(), parent).length }); }} />
     <Show when={isEmpty()}><EmptyRail onNew={() => captureActions(document.activeElement).find(action => action.value === "action:chord:⌘N")?.run()} onWorkstream={() => captureActions(document.activeElement).find(action => action.value === "action:chord:⇧⌘N")?.run()} available={canSpawn()} /></Show>
     <div class="rail-scroll" ref={holdScroll}>
     <div class="rail-tree" data-history-region="rail" tabindex="-1" ref={setContainer}>
@@ -677,7 +675,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
           onSubmit={(prompt) => { if (canSpawn()) submitPrompt(prompt); }}
           onCancel={() => { setComposing(false); returnFocus(composeOpener); }}
         />
-        <Show when={connected.machines.names().length > 0}><StartMachine machines={connected.machines} /></Show>
       </Show>
       <Sortable.Root
         class="rail-sortable" ids={nodeIds()} external={projectTabDrop(otherProjects, id => rail.nodes.find(node => node.id === id))}
@@ -798,7 +795,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
       <RailDialogs dialog={dialog} close={() => setDialog(null)} menu={menu} rowElement={rowElement} />
       <RailConfirm menu={menu} rowElement={rowElement} />
-      <RailFooter laterMount={setLaterMount} later={sectionRows().some(each => each.id === "later")} retained={retained} asking={asking} canSpawn={canSpawn} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
+      <RailFooter laterMount={setLaterMount} later={sectionRows().some(each => each.id === "later")} retained={retained} asking={asking} canSpawn={canSpawn} startAgent={startAgent} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
     </>
   );
 };

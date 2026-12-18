@@ -2,7 +2,7 @@ import type { Kind } from "@contracts/Kind";
 import type { WorkstreamState } from "@contracts/agent/WorkstreamState";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { byUrgency } from "../ink/glyph";
-import { attentionCounts, isSnoozed, raisesAttention, statusOf } from "./attention";
+import { attentionCounts, raisesAttention, statusOf } from "./attention";
 import { agentKindsBelow } from "./layout";
 import { descendantsOf, isFoldable, type RailSource } from "../state/railTopology";
 import { appSettings } from "../settings/preferences";
@@ -42,7 +42,7 @@ export const rowUnread = (source: RailSource, node: RailNode, unseen: (id: strin
 
 /** PS12, U7189, U7259: how many of the row and its Agents below need you or failed, as the Project's count reads them (quiet, unstarted and dismissed ones excluded). */
 export const rowAttention = (source: RailSource, node: RailNode, dismissed: Dismissed) => {
-  const counts = attentionCounts([node, ...descendantsOf(source, node.id)].flatMap(each => raisesAttention(each) && !dismissed(each) && !isSnoozed(each) ? [{ status: statusOf(each) }] : []));
+  const counts = attentionCounts([node, ...descendantsOf(source, node.id)].flatMap(each => raisesAttention(each) && !dismissed(each) ? [{ status: statusOf(each) }] : []));
 
   // U7259: an error counts only while its Dock badge switch is on.
   return appSettings().stateAlerts.error.badge ? counts : { ...counts, error: 0 };
