@@ -1,11 +1,7 @@
-//! G2: making an Agent's Worktree as it starts.
 use super::*;
 use crate::worktree_wiring::real_paths;
 
 impl Agents {
-    /// When the Project's `worktrees` setting is on, make a Worktree for `id` (G2) and map `cwd`
-    /// into it; `None` when the setting is off, so `run_agent` uses `cwd` unchanged. Any failure
-    /// retains its ownership record when cleanup cannot safely remove the new Worktree.
     pub(super) async fn provision_worktree(
         &self,
         id: &str,
@@ -39,7 +35,6 @@ impl Agents {
         let elsewhere = self.clone_machine(id)?;
         let step = self.shared.git.for_spawn_step();
         let (git, plan_project, plan_id) = (step.clone(), project.clone(), id.to_owned());
-        // MC88: a clone or fetch runs past a spawn step's budget, so its runner has none.
         let unbounded = self.shared.git.clone();
         let branch = branch.map(str::to_owned);
         let planning = std::time::Instant::now();
@@ -52,7 +47,6 @@ impl Agents {
         .await
         .map_err(RpcError::internal)??;
         worktree::spawn_trace(id, "plan", planning);
-        // A Spare Worktree is of the Project's own folder.
         let spare = match plan.worktree.location {
             None => self.shared.claim_spare(),
             Some(_) => None,
@@ -132,8 +126,6 @@ impl Agents {
         Ok((mapped, made))
     }
 
-    /// MC88: the Machine `id` starts on (`None` for this Mac) when it is not its Project folder's,
-    /// so its Worktree is made in a clone there; `None` when it starts where the folder is.
     fn clone_machine(&self, id: &str) -> Result<Option<Option<String>>, RpcError> {
         let rail = self.shared.rail();
         let (agent, folder) = (

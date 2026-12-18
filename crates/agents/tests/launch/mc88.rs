@@ -1,6 +1,3 @@
-//! MC88 against a fake herdr-core: it records each command it is asked to run on Machine `m` and
-//! runs it on this test's own disk, with a home folder of its own standing for `m`'s.
-
 use super::*;
 use agents::worktree::{Git, Machines, Provision};
 use std::process::{Command, Output};
@@ -9,7 +6,6 @@ use std::sync::Mutex;
 struct Fake {
     home: PathBuf,
     calls: Mutex<Vec<(PathBuf, Vec<String>)>>,
-    /// A clone that dies part way, as one the core's limit ends would: it leaves a folder.
     broken_clone: Mutex<bool>,
 }
 
@@ -75,7 +71,6 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-/// A Project folder on this Mac (`h`) cloned from a bare `origin`, its runner, and Machine `m`.
 struct Two {
     _dir: tempfile::TempDir,
     project: PathBuf,

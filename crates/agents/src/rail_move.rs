@@ -275,7 +275,6 @@ impl Agents {
         if record.adopted {
             return Err(plain("its folder is your own."));
         }
-        // Only the old folder's key is read, which its path and branch name.
         let old = worktree::Worktree::of(&record, None);
         let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
         let (from, old_key, new_key) = (

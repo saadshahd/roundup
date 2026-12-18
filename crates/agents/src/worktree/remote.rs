@@ -101,7 +101,6 @@ impl Git {
         self.exec_on(machine, project, &command, GIT_LIMIT)
     }
 
-    /// The home folder where this runner runs: this Mac's `HOME`, or the Machine's, read by exec.
     pub(super) fn home(&self) -> Result<PathBuf, String> {
         let Some(machine) = self.remote()? else {
             return std::env::var_os("HOME")
@@ -117,7 +116,6 @@ impl Git {
         Ok(PathBuf::from(home))
     }
 
-    /// Delete the folder at `path` where this runner runs, if it is there.
     pub(super) fn remove_folder(&self, path: &Path) -> Result<(), String> {
         let Some(machine) = self.remote()? else {
             return match std::fs::remove_dir_all(path) {

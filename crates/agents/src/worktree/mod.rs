@@ -14,7 +14,7 @@ use contracts::agent::WorktreeState;
 use rpc::{RpcError, code};
 
 /// What provisioning makes. `RailNode.worktree` (`contracts::agent::Worktree`) stores the same
-/// values, the path as a string.
+/// three values as strings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Worktree {
     pub path: PathBuf,
@@ -22,7 +22,6 @@ pub struct Worktree {
     pub base: String,
     /// G11: the user's own worktree; no path here deletes its directory, branch or commits (G12).
     pub adopted: bool,
-    /// The repository it was made from; `None` is the Project's own folder (`Git::at`).
     pub location: Option<WorktreeLocation>,
 }
 
@@ -55,7 +54,6 @@ impl Worktree {
 }
 
 impl Worktree {
-    /// The Worktree `record` names, made from `location`; `None` is the Project's own folder.
     pub fn of(record: &contracts::agent::Worktree, location: Option<WorktreeLocation>) -> Self {
         Self {
             path: PathBuf::from(&record.path),
@@ -312,7 +310,6 @@ impl Git {
         })
     }
 
-    /// The commit `project` has checked out and the branch it is on, its Base.
     fn base_head(&self, project: &Path) -> Result<(String, String), RpcError> {
         let commit = self.run(project, &["rev-parse", "HEAD"]).map_err(|err| {
             if self.check_deadline().is_err() {

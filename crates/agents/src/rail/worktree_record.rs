@@ -1,4 +1,3 @@
-//! A node's Worktree record, and the ownership proof provisioning keeps until it is ready (G6).
 use super::*;
 use crate::worktree::WorktreeLocation;
 
@@ -13,9 +12,6 @@ impl Rail {
         Ok(())
     }
 
-    /// Each node with a Worktree record still owned by provisioning, with its plan and whether
-    /// it reached `ready`; the plan is `None` for a legacy record with no ownership proof (G6),
-    /// which no caller may clean up.
     pub fn provisioning(
         &self,
     ) -> Result<Vec<(RailNode, Option<crate::worktree::Provision>, bool)>, StoreError> {
@@ -61,8 +57,6 @@ impl Rail {
         Ok(())
     }
 
-    /// Record a Worktree Provisioning made for `id` from `location`, just before its Terminal
-    /// starts.
     pub fn set_worktree(
         &mut self,
         id: AgentId,
@@ -87,8 +81,6 @@ impl Rail {
         Ok(())
     }
 
-    /// The repository `id`'s Worktree was made from; `None` for the Project's own folder or no
-    /// Worktree. `RailNode` leaves it out, so `rail.tree` reads no column for it.
     pub fn worktree_location(&self, id: AgentId) -> Result<Option<WorktreeLocation>, StoreError> {
         let location: Option<String> = self
             .db
@@ -102,7 +94,6 @@ impl Rail {
         location_of(location.as_deref())
     }
 
-    /// `node`'s Worktree with the repository it was made from; `None` when it has none.
     pub fn worktree_of(
         &self,
         node: &RailNode,
@@ -114,7 +105,6 @@ impl Rail {
         Ok(Some(crate::worktree::Worktree::of(&record, location)))
     }
 
-    /// RB8811: the Agent's own folder is on `branch` now; the record follows it.
     pub fn follow_worktree_branch(&mut self, id: AgentId, branch: &str) -> Result<(), StoreError> {
         self.db.execute(
             "UPDATE nodes SET worktree_branch = ? WHERE id = ?",
@@ -123,8 +113,6 @@ impl Rail {
         Ok(())
     }
 
-    /// Undo `mark_worktree_provisioning`/`set_worktree` for a node that keeps its place on the
-    /// Rail (`rail.startDoor`'s own failure path; a failed `agent.spawn` deletes the node outright).
     pub fn clear_worktree(&mut self, id: AgentId) -> Result<(), StoreError> {
         self.db
             .execute(
@@ -138,8 +126,6 @@ impl Rail {
     }
 }
 
-/// A Worktree's location as its `worktree_location` column: JSON, or NULL for the Project's own
-/// folder.
 fn location_column(location: Option<&WorktreeLocation>) -> Result<Option<String>, StoreError> {
     Ok(location.map(serde_json::to_string).transpose()?)
 }

@@ -1,6 +1,3 @@
-//! MC88: an Agent on a Machine other than its Project folder's works in a clone of the folder's
-//! `origin` that roundup keeps on that Machine, under `~/.roundup/clones/`.
-
 use std::path::Path;
 
 use rpc::RpcError;
@@ -9,9 +6,6 @@ use super::location::folder_key;
 use super::{Git, Provision, WorktreeLocation, failed, invalid};
 
 impl Git {
-    /// MC88: plan `id`'s Worktree in the clone of `project`'s `origin` on `machine` (`None` for
-    /// this Mac), cloned there first or fetched, starting from the Base commit as `project` holds
-    /// it. `self` runs where `project` is; nothing is pushed and `project` is only read.
     pub fn plan_in_clone(
         &self,
         project: &Path,
@@ -46,8 +40,6 @@ impl Git {
         Ok(plan)
     }
 
-    /// `git fetch origin` in the clone at `clone`, or `git clone <url>` into it when it holds no
-    /// repository yet; a failed clone leaves no folder a later start would take as whole.
     fn clone_or_fetch(&self, url: &str, clone: &Path) -> Result<(), RpcError> {
         if self.is_dir(&clone.join(".git")) {
             return self

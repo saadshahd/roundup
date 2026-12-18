@@ -8,8 +8,6 @@ use sha2::Digest;
 
 use super::{Git, canonical_path};
 
-/// A repository a Worktree was made from other than the Project's own folder: its folder and its
-/// Machine, `None` for this Mac. The Rail stores it as JSON in `worktree_location`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorktreeLocation {
     pub machine: Option<String>,
@@ -17,9 +15,6 @@ pub struct WorktreeLocation {
 }
 
 impl Git {
-    /// The runner and repository folder of a Worktree made from `location`: this runner and the
-    /// Project's folder `project` when `None`, else a runner on the location's Machine (this Mac
-    /// for none) and the location's repository. The Project's own runner keeps its Machine.
     pub fn at(&self, location: Option<&WorktreeLocation>, project: &Path) -> (Self, PathBuf) {
         match location {
             None => (self.clone(), project.to_owned()),
@@ -27,7 +22,6 @@ impl Git {
         }
     }
 
-    /// This runner on `machine`, `None` for this Mac; the Project's own runner keeps its Machine.
     pub(super) fn on(&self, machine: Option<String>) -> Self {
         Self {
             machine: Arc::new(RwLock::new(machine)),
@@ -58,8 +52,6 @@ impl Git {
     }
 }
 
-/// `<folder name>-<short hash of its path>`: the name of a folder roundup keeps for the Project
-/// folder at `path` somewhere else (WL8772a, MC88).
 pub(super) fn folder_key(path: &Path) -> String {
     let digest = sha2::Sha256::digest(path.as_os_str().as_encoded_bytes());
     let hash: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
