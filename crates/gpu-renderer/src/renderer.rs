@@ -32,6 +32,8 @@ pub struct GpuTerminalRenderer {
     cached_cols: u16,
     cached_atlas_gen: u64,
     cache_invalidated: bool,
+    surface_needs_reconfigure: bool,
+    last_present_skipped: bool,
     staging_bg: Vec<RectInstance>,
     staging_block_cursor: Vec<RectInstance>,
     staging_fg_rects: Vec<RectInstance>,
@@ -90,6 +92,8 @@ impl GpuTerminalRenderer {
             cached_cols: 0,
             cached_atlas_gen: 0,
             cache_invalidated: true,
+            surface_needs_reconfigure: false,
+            last_present_skipped: false,
             staging_bg: Vec::with_capacity(256),
             staging_block_cursor: Vec::with_capacity(2),
             staging_fg_rects: Vec::with_capacity(256),
@@ -178,6 +182,8 @@ impl GpuTerminalRenderer {
             cached_cols: 0,
             cached_atlas_gen: 0,
             cache_invalidated: true,
+            surface_needs_reconfigure: false,
+            last_present_skipped: false,
             staging_bg: Vec::with_capacity(256),
             staging_block_cursor: Vec::with_capacity(2),
             staging_fg_rects: Vec::with_capacity(256),
@@ -195,9 +201,15 @@ impl GpuTerminalRenderer {
             self.cache_invalidated = true;
         }
 
-        if self.width_px != width_px || self.height_px != height_px {
+        let size_changed = self.width_px != width_px || self.height_px != height_px;
+        if size_changed {
             self.width_px = width_px;
             self.height_px = height_px;
+            if self.offscreen.is_some() {
+                self.offscreen = Some(OffscreenTarget::new(&self.device, width_px, height_px));
+            }
+        }
+        if should_reconfigure_surface(size_changed, dpr_changed, self.surface_needs_reconfigure) {
             if let Some(surface_state) = &mut self.surface {
                 surface_state.config.width = width_px;
                 surface_state.config.height = height_px;
@@ -205,11 +217,26 @@ impl GpuTerminalRenderer {
                     .surface
                     .configure(&self.device, &surface_state.config);
             }
-            if self.offscreen.is_some() {
-                self.offscreen = Some(OffscreenTarget::new(&self.device, width_px, height_px));
-            }
+            self.surface_needs_reconfigure = false;
         }
         Ok(())
+    }
+
+    pub fn reconfigure_surface(&mut self) {
+        self.cache_invalidated = true;
+        self.surface_needs_reconfigure = false;
+        if let Some(surface_state) = &mut self.surface {
+            surface_state.config.width = self.width_px;
+            surface_state.config.height = self.height_px;
+            surface_state
+                .surface
+                .configure(&self.device, &surface_state.config);
+        }
+    }
+
+    #[must_use]
+    pub fn last_present_skipped(&self) -> bool {
+        self.last_present_skipped
     }
 
     pub fn set_font(&mut self, font: FontConfig) -> Result<(), RenderError> {
@@ -271,34 +298,48 @@ impl GpuTerminalRenderer {
             return Err(RenderError::NoSurface);
         }
 
-        self.prepare_frame(snapshot)?;
-
-        let Some(surface_state) = &self.surface else {
-            return Err(RenderError::NoSurface);
-        };
-
-        let surface_tex = match surface_state.surface.get_current_texture() {
-            wgpu::CurrentSurfaceTexture::Success(tex)
-            | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
-            wgpu::CurrentSurfaceTexture::Outdated => {
+        let (surface_tex, suboptimal) = {
+            let Some(surface_state) = &self.surface else {
+                return Err(RenderError::NoSurface);
+            };
+            if self.surface_needs_reconfigure {
                 surface_state
                     .surface
                     .configure(&self.device, &surface_state.config);
-                match surface_state.surface.get_current_texture() {
-                    wgpu::CurrentSurfaceTexture::Success(tex)
-                    | wgpu::CurrentSurfaceTexture::Suboptimal(tex) => tex,
-                    other => {
-                        return Err(RenderError::SurfaceAcquire(format!("{other:?}")));
+            }
+            match surface_state.surface.get_current_texture() {
+                wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
+                wgpu::CurrentSurfaceTexture::Suboptimal(tex) => (tex, true),
+                wgpu::CurrentSurfaceTexture::Outdated => {
+                    surface_state
+                        .surface
+                        .configure(&self.device, &surface_state.config);
+                    match surface_state.surface.get_current_texture() {
+                        wgpu::CurrentSurfaceTexture::Success(tex) => (tex, false),
+                        wgpu::CurrentSurfaceTexture::Suboptimal(tex) => (tex, true),
+                        wgpu::CurrentSurfaceTexture::Timeout
+                        | wgpu::CurrentSurfaceTexture::Occluded => {
+                            self.record_skipped_present();
+                            return Ok(());
+                        }
+                        other => {
+                            return Err(RenderError::SurfaceAcquire(format!("{other:?}")));
+                        }
                     }
                 }
-            }
-            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
-                return Ok(());
-            }
-            other => {
-                return Err(RenderError::SurfaceAcquire(format!("{other:?}")));
+                wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Occluded => {
+                    self.record_skipped_present();
+                    return Ok(());
+                }
+                other => {
+                    return Err(RenderError::SurfaceAcquire(format!("{other:?}")));
+                }
             }
         };
+
+        self.surface_needs_reconfigure = suboptimal;
+        self.last_present_skipped = true;
+        self.prepare_frame(snapshot)?;
 
         let view = surface_tex
             .texture
@@ -319,7 +360,14 @@ impl GpuTerminalRenderer {
         );
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(surface_tex);
+        self.last_present_skipped = false;
         Ok(())
+    }
+
+    fn record_skipped_present(&mut self) {
+        self.surface_needs_reconfigure = false;
+        self.last_present_skipped = true;
+        self.cache_invalidated = true;
     }
 
     pub fn render_to_offscreen(&mut self, snapshot: &FrameSnapshot) -> Result<(), RenderError> {
@@ -701,9 +749,98 @@ fn pick_alpha_mode(modes: &[wgpu::CompositeAlphaMode]) -> wgpu::CompositeAlphaMo
     }
 }
 
+fn should_reconfigure_surface(
+    size_changed: bool,
+    dpr_changed: bool,
+    pending_reconfigure: bool,
+) -> bool {
+    size_changed || dpr_changed || pending_reconfigure
+}
+
 fn validate_dimensions(width: u32, height: u32, dpr: f32) -> Result<(), RenderError> {
     if width == 0 || height == 0 || !dpr.is_finite() || dpr <= 0.0 {
         return Err(RenderError::InvalidDimensions { width, height, dpr });
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::{RenderCell, RenderRow};
+
+    fn two_row_snapshot(dirty: bool) -> FrameSnapshot {
+        let theme = ThemePalette::default();
+        let (fg, bg) = (theme.fg, theme.bg);
+        let make_row = |id: u64, ch: char| RenderRow {
+            row_id: [id, 0],
+            dirty,
+            cells: vec![RenderCell::from_char(ch, fg, bg); 16],
+        };
+        let rows_data = vec![make_row(1, 'A'), make_row(2, 'B')];
+        FrameSnapshot {
+            cols: 16,
+            rows: 2,
+            dirty,
+            theme,
+            rows_data,
+            cursor: crate::types::CursorState::default(),
+            images: Vec::new(),
+            placements: Vec::new(),
+            gutter_marks: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn gt3_dpr_change_and_skipped_present_invalidate_cache_and_request_reconfigure()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut renderer = match GpuTerminalRenderer::new_headless(
+            1200,
+            800,
+            FontConfig {
+                dpr: 2.0,
+                ..FontConfig::default()
+            },
+        ) {
+            Ok(renderer) => renderer,
+            Err(RenderError::AdapterUnavailable(_)) => return Ok(()),
+            Err(error) => return Err(Box::new(error)),
+        };
+
+        assert!(!renderer.last_present_skipped());
+        assert!(should_reconfigure_surface(false, true, false));
+        assert!(should_reconfigure_surface(false, false, true));
+        assert!(!should_reconfigure_surface(false, false, false));
+
+        let (cols_2x, rows_2x) = renderer.grid_size();
+        renderer.render_to_offscreen_async(&two_row_snapshot(true))?;
+        assert_eq!(renderer.last_frame_stats().rows_shaped, 2);
+
+        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
+        assert_eq!(renderer.last_frame_stats().rows_shaped, 0);
+        assert_eq!(renderer.last_frame_stats().rows_reused, 2);
+
+        renderer.resize(1200, 800, 1.0)?;
+        let (cols_1x, rows_1x) = renderer.grid_size();
+        assert!(cols_1x > cols_2x && rows_1x > rows_2x);
+
+        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
+        assert_eq!(renderer.last_frame_stats().rows_shaped, 2);
+
+        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
+        assert_eq!(renderer.last_frame_stats().rows_shaped, 0);
+
+        renderer.reconfigure_surface();
+        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
+        assert_eq!(renderer.last_frame_stats().rows_shaped, 2);
+
+        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
+        assert_eq!(renderer.last_frame_stats().rows_shaped, 0);
+
+        renderer.record_skipped_present();
+        assert!(renderer.last_present_skipped());
+        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
+        assert_eq!(renderer.last_frame_stats().rows_shaped, 2);
+        Ok(())
+    }
 }
