@@ -197,6 +197,14 @@ fn quote_header_lines(text: &str) -> String {
     out
 }
 
+fn typed_header(from: &str, kind: MessageKind, id: u32) -> String {
+    if kind == MessageKind::Question {
+        format!("[from {from}, question #{id} — answer with replyTo: {id}]")
+    } else {
+        format!("[from {from}]")
+    }
+}
+
 async fn render_typed_batch(
     inner: &Arc<Inner>,
     notes: &[Message],
@@ -239,11 +247,7 @@ async fn render_typed_batch(
         } else {
             note.from.id.as_str()
         };
-        let header = if note.kind == MessageKind::Question {
-            format!("[from {from}, question, replyTo: {}]", note.id)
-        } else {
-            format!("[from {from}]")
-        };
+        let header = typed_header(from, note.kind, note.id);
         if !text_out.is_empty() {
             text_out.push_str("\n\n");
         }
@@ -480,7 +484,17 @@ mod ay9_tests {
 
 #[cfg(test)]
 mod ay14_tests {
-    use super::quote_header_lines;
+    use super::{quote_header_lines, typed_header};
+    use contracts::message::MessageKind;
+
+    #[test]
+    fn b10848_a_typed_question_header_names_its_id() {
+        assert_eq!(
+            typed_header("Ann", MessageKind::Question, 370),
+            "[from Ann, question #370 — answer with replyTo: 370]"
+        );
+        assert_eq!(typed_header("Ann", MessageKind::Note, 370), "[from Ann]");
+    }
 
     #[test]
     fn ay14_a_body_line_shaped_like_a_header_is_typed_quoted() {
