@@ -356,3 +356,19 @@ the implemented focused observers exit 0. No existing tests were removed or
 edited: prior bounded-OSC, pending attach, replacement, handled text/control
 and screen continuation observers prove separate clauses. Final Terminal and
 `just check origin/main` exits are recorded on #2167 and its PR.
+
+## Repeat and column position (X9270c)
+
+The MIT-licensed source delta backports two sequences from upstream vt100
+0.18.1 (2026-10-19, `fb0f54ec7222f4805f33cd3ca530229e0a0fe6ad`): REP
+(`CSI n b`) repeats the last printed character through `print`, so the text
+callback fires for each copy, and HPA (``CSI n ` ``) moves like CHA. `Screen`
+keeps the last printed character, set where upstream sets it. Claude Code sends
+REP once herdr-core's Ghostty answers its startup probe; without it the
+snapshot drew `├─┼─┤` for every table border.
+
+Reuse: upstream 0.18.1 has both, but moving to it changes `Parser::new`,
+`set_size` and every formatter's return type, and drops the X14 deltas above;
+that upgrade is its own change. The opt-in `ghostty-vt` engine handles both
+sequences, but it is not the default build. Selected: backport the upstream
+code into the pinned crate.

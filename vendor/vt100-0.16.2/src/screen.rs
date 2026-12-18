@@ -62,6 +62,8 @@ pub struct Screen {
     modes: u8,
     mouse_protocol_mode: MouseProtocolMode,
     mouse_protocol_encoding: MouseProtocolEncoding,
+
+    pub(crate) last_char: Option<char>,
 }
 
 impl Screen {
@@ -81,6 +83,8 @@ impl Screen {
             modes: 0,
             mouse_protocol_mode: MouseProtocolMode::default(),
             mouse_protocol_encoding: MouseProtocolEncoding::default(),
+
+            last_char: None,
         }
     }
 
@@ -992,6 +996,7 @@ impl Screen {
                 // that self.grid().pos().col has a valid value.
                 .unwrap();
             cell.set(c, attrs);
+            self.last_char = Some(c);
             self.grid_mut().col_inc(1);
             if width > 1 {
                 let pos = self.grid().pos();
