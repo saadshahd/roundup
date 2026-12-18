@@ -60,13 +60,13 @@ fn button_of(code: Option<u8>) -> Option<MouseButton> {
 
 fn mods_of(mouse: &MousePayload) -> Mods {
     let mut mods: Mods = 0;
-    for (held, bit) in [
+    for (down, bit) in [
         (mouse.shift, keys::GHOSTTY_MODS_SHIFT),
         (mouse.control, keys::GHOSTTY_MODS_CTRL),
         (mouse.option, keys::GHOSTTY_MODS_ALT),
         (mouse.command, keys::GHOSTTY_MODS_SUPER),
     ] {
-        if held {
+        if down {
             mods |= bit;
         }
     }
