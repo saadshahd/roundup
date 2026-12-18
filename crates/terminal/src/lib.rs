@@ -5,7 +5,7 @@ use error::Locked;
 pub use error::{Error, FileError};
 mod host;
 mod identity;
-pub use host::{MachineLoad, record_core};
+pub use host::record_core;
 mod input;
 mod integration;
 mod output;
@@ -752,18 +752,23 @@ impl Terminals {
         if before.is_some_and(|before| before.scheme == palette.scheme) {
             return Ok(());
         }
-        let running: Vec<(u64, slots::Slot, Arc<Mutex<ScreenState>>)> = {
+        let running: Vec<_> = {
             let table = self.shared.table()?;
             table
                 .iter()
-                .filter(|(_, entry)| entry.handle.is_some())
                 .filter_map(|(number, entry)| {
+                    let handle = entry.handle.clone()?;
                     let slot = table.slot(*number)?.with(entry.flags());
-                    Some((*number, slot, Arc::clone(&entry.screen)))
+                    Some((*number, slot, Arc::clone(&entry.screen), handle))
                 })
                 .collect()
         };
-        for (number, slot, screen) in running {
+        for (number, slot, screen, handle) in running {
+            handle
+                .link
+                .locked("terminal link")?
+                .tx
+                .facts(&palette.display());
             if screen.locked("terminal screen lock")?.scheme_notices {
                 let mut notice = Keys::new();
                 palette.notice(&mut notice);

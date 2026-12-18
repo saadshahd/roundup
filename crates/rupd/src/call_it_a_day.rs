@@ -21,6 +21,7 @@ impl Daemon {
             events: self.bus.subscribe(),
             bus: self.bus.clone(),
             reader: self.reader(),
+            reports: crate::context_handoff::Reports::new(self),
         })
     }
 
@@ -49,12 +50,14 @@ impl Daemon {
             }
             scope == "project"
         };
+        let reports = crate::context_handoff::Reports::new(self);
         let asked: Vec<String> = rail
             .iter()
             .filter(|n| {
                 n.kind() == NodeKind::Agent
                     && under(&n.id)
                     && self.agents.live_agent(&n.id)
+                    && !reports.waiting(&n.id)
                     && n.status().map(|s| s.kind) != Some(contracts::Kind::NeedsYou)
             })
             .map(|n| n.id.clone())
@@ -86,6 +89,7 @@ pub(crate) struct Day {
     pub(crate) events: rpc::Live,
     pub(crate) bus: rpc::Bus,
     pub(crate) reader: digest::Reader,
+    reports: crate::context_handoff::Reports,
 }
 
 impl Day {
@@ -134,6 +138,9 @@ impl Day {
                         if busy.contains(&s.id) && s.status.kind == contracts::Kind::Idle =>
                     {
                         busy.remove(&s.id);
+                        if self.reports.waiting(&s.id) {
+                            continue;
+                        }
                         self.ask(&s.id).await;
                         due.insert(s.id.clone(), self.agents.now() + NOTE_WAIT_MS);
                     }
@@ -147,6 +154,9 @@ impl Day {
                             .cloned();
                         if let Some(id) = id {
                             due.remove(&id);
+                            if self.reports.waiting(&id) {
+                                continue;
+                            }
                             let ended = self.call("agent.stop", json!({"id": id})).await;
                             match ended {
                                 Ok(()) => stopped.push(id),

@@ -6,6 +6,7 @@ import { App } from "../App";
 import { showPadsSearch, showShelfTab } from "../testing/shelfTabs";
 import { padHandlers } from "../testing/stores";
 import { rowOf, settled } from "../rail/railFixture";
+import { openFoldedRail } from "../testing/showEverything";
 import { createFakeApp } from "../testing/fakeApp";
 import { agent, door, event, info } from "../testing/nodes";
 import type { EmulatorFactory } from "../terminal/emulator";
@@ -76,6 +77,7 @@ const open = async () => {
 
   render(() => <App prepareIdle={open => { open.showView("workstreams"); open.showView("terminal-tabs"); }} app={app} reducedMotion={() => false} clock={() => 0} createEmulator={focusableEmulator()} />);
   await waitFor(() => rowOf("a"));
+  await openFoldedRail();
 
   return app;
 };

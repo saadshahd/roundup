@@ -9,4 +9,4 @@ Decide by your own standard, whatever answer the user seems to hope for. Commit 
 
 Hand back the verdict in one sentence, said once. Under it, one line for each of the one or two facts that decide it, as file:line, quote or number. No labels; the rest of the evidence stays where it came from.
 
-Nothing to examine yet → use **draft** skill. Understanding wanted rather than a ruling → use **explain** skill. The user has committed to it and its decisions stand undefended — the defence should come from them, not a verdict from you → use **interrogate** skill.
+Nothing to examine yet → say what is missing and stop. Understanding wanted rather than a ruling → explain it, no verdict. The user has committed to it and its decisions stand undefended — the defence should come from them, not a verdict from you → ask them to defend each decision.

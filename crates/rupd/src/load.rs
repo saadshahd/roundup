@@ -236,16 +236,20 @@ fn top_memory(output: &str) -> Option<u64> {
 struct LiveMachine {
     system: sysinfo::System,
     sockets: Vec<OsString>,
+    project: OsString,
     marks: Marks,
     scanned: Option<Instant>,
     footprint: Option<(Instant, u64)>,
 }
 
 impl LiveMachine {
-    fn new(sockets: Vec<OsString>) -> Self {
+    fn new(sockets: Vec<OsString>, project: OsString) -> Self {
         Self {
             system: sysinfo::System::new(),
-            marks: Marks::new(sockets.clone()),
+            marks: Marks::new(sockets.clone(), project.clone(), |socket| {
+                std::os::unix::net::UnixStream::connect(socket).is_ok()
+            }),
+            project,
             sockets,
             scanned: None,
             footprint: None,
@@ -298,10 +302,9 @@ impl Machine for LiveMachine {
             .map(|p| {
                 let pid = p.pid().as_u32();
                 live.insert((pid, p.start_time()));
-                let mark = match self
-                    .marks
-                    .mark(pid, p.start_time(), || p.environ().to_vec())
-                {
+                let mark = match self.marks.mark(pid, p.start_time(), &HashSet::new(), || {
+                    p.environ().to_vec()
+                }) {
                     Mark::Agent(id) => Some(id),
                     _ => None,
                 };
@@ -353,7 +356,10 @@ impl Machine for LiveMachine {
 
     fn forget(&mut self) {
         if self.scanned.take().is_some() {
-            *self = Self::new(std::mem::take(&mut self.sockets));
+            *self = Self::new(
+                std::mem::take(&mut self.sockets),
+                std::mem::take(&mut self.project),
+            );
         }
     }
 }
@@ -363,6 +369,7 @@ impl Daemon {
         let daemon = Arc::downgrade(self);
         let machine = Arc::new(parking_lot::Mutex::new(LiveMachine::new(
             crate::memory_guard::own_sockets(retained)?,
+            self.data_dir.clone().into_os_string(),
         )));
         tokio::spawn(async move {
             let mut timer = tokio::time::interval(READ_EVERY);

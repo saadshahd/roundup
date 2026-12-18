@@ -89,6 +89,11 @@ sys.exit(int(os.environ.get('EXIT', '0')))
 '''
 
 
+def engines_clock(run_id, mode=''):
+    with patch.dict(os.environ, CLAUDE_CLOCK=mode, GITHUB_RUN_ID=run_id):
+        return engines.clock_on()
+
+
 class Codex(unittest.TestCase):
     LOGIN = json.dumps(dict(auth_mode='chatgpt', tokens=dict(access_token='access', refresh_token='refresh')))
 
@@ -333,6 +338,8 @@ class Engine(unittest.TestCase):
         self.assertEqual(claude['args'][:4], ['-p', '--model', 'claude-sonnet-5-5', '--output-format'])
         self.assertEqual(claude['env'], dict(CLAUDE_CODE_OAUTH_TOKEN='max', CODEX_AUTH=None, GH_TOKEN='fresh', GIT_AUTHOR_NAME='claude[bot]', ANTHROPIC_API_KEY=None))
         self.assertEqual(output.count('execution_file='), 2)
+        self.assertEqual(claude['args'][claude['args'].index('--effort') + 1], 'medium')
+        self.assertNotIn('--max-budget-usd', claude['args'])
         self.assertIn('{"ask": "from claude"}', output)
         for run, first in (('20', 'claude'), ('21', 'codex')):
             with tempfile.TemporaryDirectory() as path:
@@ -413,6 +420,22 @@ class Engine(unittest.TestCase):
             output, claude, codex = self.run_engine(path, 8, rights=None)
         self.token.assert_not_called()
         self.assertEqual((codex['env']['GH_TOKEN'], codex['env']['GIT_AUTHOR_NAME']), ('read', None))
+
+    def test_l23_the_clock_hook_is_added_to_claude_code_only_for_the_runs_the_switch_picks(self):
+        for mode, run_id, on in (('on', '1', True), ('off', '2', False), ('', '2', engines_clock('2')), ('half', '3', engines_clock('3'))):
+            with self.subTest(mode=mode, run=run_id), tempfile.TemporaryDirectory() as path:
+                output, claude, codex = self.run_engine(path, 8, codex_mode='limit', env=dict(CLAUDE_CLOCK=mode, GITHUB_RUN_ID=run_id))
+                self.assertEqual(claude['args'].count('--settings'), 1 if on else 0)
+                if on:
+                    hook = json.loads(claude['args'][claude['args'].index('--settings') + 1])['hooks']['PostToolUse'][0]['hooks'][0]
+                    self.assertRegex(hook['command'], r'elapsed\.py 1500$')
+                    self.assertTrue(Path(path, 'temp', 'claude', 'clock').is_file())
+                else:
+                    self.assertFalse(Path(path, 'temp', 'claude', 'clock').exists())
+        halves = [engines_clock(str(run)) for run in range(1000, 1200)]
+        self.assertAlmostEqual(sum(halves) / len(halves), 0.5, delta=0.1)
+        with patch.dict(os.environ, CLAUDE_CLOCK='sometimes'), self.assertRaises(SystemExit):
+            engines.clock_on()
 
     def test_l23_claude_fallback_forwards_effort_and_read_only_rights(self):
         with tempfile.TemporaryDirectory() as path:

@@ -1,4 +1,4 @@
-import { createRoot } from "solid-js";
+import { createRoot, flush } from "solid-js";
 import { connectProject } from "../state/connectedProject";
 import { createFakeApp } from "../testing/fakeApp";
 import { agent, mode, workstream, NOW } from "../testing/nodes";
@@ -78,7 +78,7 @@ run("u520 the Rail is a tree", () => {
     await page.until(`() => document.querySelector('.shelf')?.hidden === true`);
 
     // U4547a adds heading Tab stops; enter the first data row after its heading.
-    for (let tabs = 0; tabs < 12 && !(await page.call<boolean>(`() => document.activeElement?.matches('[role=tree] [role=treeitem]:not(.section-head)') === true`)); tabs += 1) await page.press("Tab", "Tab");
+    for (let tabs = 0; tabs < 20 && !(await page.call<boolean>(`() => document.activeElement?.matches('[role=tree] [role=treeitem]:not(.section-head)') === true`)); tabs += 1) await page.press("Tab", "Tab");
 
     await at("backend");
     await press("ArrowDown");
@@ -232,6 +232,11 @@ it("u5645a_one_topology_serves_rows_and_collection_at_40_and_400", async () => {
     const app = createFakeApp();
     app.handlers["rail.tree"] = () => source;
     const connected = await connectProject(app, { path: "/p", name: "p" }, () => true, () => NOW);
+
+    await connected.rail.settled();
+
+    for (const id of connected.rail.collapsed()) connected.rail.toggleCollapsed(id);
+    flush();
     createRoot(dispose => {
       const tree = createRailTree(connected, () => new Set(), () => undefined);
       expect(tree.rows().map(row => row.key)).toEqual(expected.map(id => `node:${id}`));

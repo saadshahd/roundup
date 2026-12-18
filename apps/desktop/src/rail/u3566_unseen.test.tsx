@@ -102,6 +102,8 @@ describe("u3566b summaries retain every unread child", () => {
     });
 
     fireEvent.click(tab("api"));
+    await waitFor(() => expect(row("w2")).not.toBeNull());
+    fireEvent.click(within(row("w2")).getByRole("button", { name: "Expand" }));
     await waitFor(() => expect(row("c")).not.toBeNull());
     fireEvent.click(row("c"));
     finish(app, "api", "w1", 2, "idle", "1");
@@ -110,7 +112,6 @@ describe("u3566b summaries retain every unread child", () => {
     expect(unread(tab("web"))).toBe(false);
     expect(unread(tab("api"))).toBe(false);
 
-    fireEvent.click(within(row("w1")).getByRole("button", { name: "Collapse" }));
     await waitFor(() => expect(unread(row("w1"))).toBe(true));
     expect(unread(row("w2"))).toBe(false);
 

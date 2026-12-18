@@ -47,24 +47,25 @@ impl Agents {
                 "bad_source: a source holds 1 to 40 characters",
             ));
         }
-        let node = self.shared.node(&p.id)?;
         let edits = self.recorded_edits(&p.id)?;
-        let worktree = node.worktree().map(|record| record.path);
-        let folder =
-            worktree
-                .clone()
-                .map(PathBuf::from)
-                .or_else(|| match self.shared.runs().slot(&p.id) {
-                    Some(Slot::Running(run)) => Some(PathBuf::from(run.cwd())),
-                    _ => None,
-                });
+        let record = self.shared.worktree_of(&p.id)?;
+        let (git, _) = self.shared.git.bounded().at(
+            record.as_ref().and_then(|r| r.location.as_ref()),
+            self.project_dir(),
+        );
+        let worktree = record.map(|record| record.path);
+        let folder = worktree
+            .clone()
+            .or_else(|| match self.shared.runs().slot(&p.id) {
+                Some(Slot::Running(run)) => Some(PathBuf::from(run.cwd())),
+                _ => None,
+            });
         let Some(folder) = folder else {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
                 format!("no_folder: {} has no folder to read paths from", p.id),
             ));
         };
-        let git = self.shared.git.bounded();
         let placed = tokio::task::spawn_blocking(move || {
             let roots = match worktree {
                 Some(path) => std::fs::canonicalize(path).into_iter().collect(),
@@ -86,11 +87,13 @@ impl Agents {
         group: Option<OwnedGroupKey>,
     ) -> Result<Spots, RpcError> {
         let posted = self.shared.posted.of(id);
-        let git = self.shared.git.bounded();
-        let top = self
-            .diff_worktree(id, group, CompareTarget::Tree)
-            .await?
-            .path;
+        let worktree = self.diff_worktree(id, group, CompareTarget::Tree).await?;
+        let (git, _) = self
+            .shared
+            .git
+            .bounded()
+            .at(worktree.location.as_ref(), self.project_dir());
+        let top = worktree.path;
         let spots = tokio::task::spawn_blocking(move || {
             let top = std::fs::canonicalize(top).map_err(|err| err.to_string())?;
             Ok::<_, String>(git.read_spots(

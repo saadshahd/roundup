@@ -5,7 +5,7 @@
     clippy::indexing_slicing
 )]
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
@@ -250,11 +250,13 @@ fn amg7_a_launch_sets_the_daemons_socket() {
             facts: &Default::default(),
         })
         .unwrap();
-    let socket = command
-        .get_envs()
-        .find(|(key, _)| *key == "RUPD_SOCKET")
-        .and_then(|(_, value)| value);
-    assert_eq!(socket, Some(rpc::socket_path().unwrap().as_os_str()));
+    let envs: std::collections::HashMap<_, _> = command.get_envs().collect();
+    let socket = rpc::socket_path().unwrap();
+    assert_eq!(envs[OsStr::new("RUPD_SOCKET")], Some(socket.as_os_str()));
+    assert_eq!(
+        envs[OsStr::new("ROUNDUP_PROJECT_DATA")],
+        Some(s.dir.as_os_str())
+    );
 }
 
 #[test]
@@ -994,3 +996,5 @@ mod mc78;
 mod mc79;
 #[path = "launch/mc83.rs"]
 mod mc83;
+#[path = "launch/mc88.rs"]
+mod mc88;

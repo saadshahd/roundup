@@ -2,6 +2,8 @@ import ArrowDown from "@lucide/solid/icons/arrow-down";
 import Bookmark from "@lucide/solid/icons/bookmark";
 import Bug from "@lucide/solid/icons/bug";
 import ArrowUp from "@lucide/solid/icons/arrow-up";
+import ArrowLeft from "@lucide/solid/icons/arrow-left";
+import ArrowRight from "@lucide/solid/icons/arrow-right";
 import ChevronsUp from "@lucide/solid/icons/chevrons-up";
 import Equal from "@lucide/solid/icons/equal";
 import Bot from "@lucide/solid/icons/bot";
@@ -66,7 +68,7 @@ import Unlink from "@lucide/solid/icons/unlink";
 import BookOpenText from "@lucide/solid/icons/book-open-text";
 import "./styles.css";
 
-const icons = { bookmark: Bookmark, search: Search, bug: Bug, bot: Bot, workflow: Workflow, "layout-dashboard": LayoutDashboard, play: Play, "rotate-cw": RotateCw, check: Check, diff: Diff, down: ChevronDown, left: ChevronLeft, "panel-left-close": PanelLeftClose, "panel-left-open": PanelLeftOpen, right: ChevronRight, circle: Circle, diamond: Diamond, owned: DiamondPlus, dot: Dot, export: FileDown, talk: MessageSquare, "note-plus": MessageSquarePlus, trash: Trash, warning: TriangleAlert, pause: Pause, plus: Plus, maximize: Maximize, minimize: Minimize, minus: Minus, x: X, more: Ellipsis, clear: Eraser, order: FileText, file: FileText, "file-plus": FilePlus, "sticky-note": StickyNote, messages: MessagesSquare, folder: FolderOpen, editor: Code, memory: MemoryStick, cpu: Cpu, disk: HardDrive, edit: Pencil, branch: GitBranch, server: Server, copy: Copy, reply: Reply, send: Send, unlink: Unlink, read: BookOpenText, "letter-text": LetterText, network: Network, "arrow-down": ArrowDown, equal: Equal, "arrow-up": ArrowUp, "chevrons-up": ChevronsUp, "rotate-ccw": RotateCcw, route: Route, info: Info, home: House, cloud: Cloud, lock: Lock, laptop: Laptop, smartphone: Smartphone, clock: Clock };
+const icons = { bookmark: Bookmark, search: Search, bug: Bug, bot: Bot, workflow: Workflow, "layout-dashboard": LayoutDashboard, play: Play, "rotate-cw": RotateCw, check: Check, diff: Diff, down: ChevronDown, left: ChevronLeft, "panel-left-close": PanelLeftClose, "panel-left-open": PanelLeftOpen, right: ChevronRight, circle: Circle, diamond: Diamond, owned: DiamondPlus, dot: Dot, export: FileDown, talk: MessageSquare, "note-plus": MessageSquarePlus, trash: Trash, warning: TriangleAlert, pause: Pause, plus: Plus, maximize: Maximize, minimize: Minimize, minus: Minus, x: X, more: Ellipsis, clear: Eraser, order: FileText, file: FileText, "file-plus": FilePlus, "sticky-note": StickyNote, messages: MessagesSquare, folder: FolderOpen, editor: Code, memory: MemoryStick, cpu: Cpu, disk: HardDrive, edit: Pencil, branch: GitBranch, server: Server, copy: Copy, reply: Reply, send: Send, unlink: Unlink, read: BookOpenText, "letter-text": LetterText, network: Network, "arrow-down": ArrowDown, equal: Equal, "arrow-up": ArrowUp, "arrow-left": ArrowLeft, "arrow-right": ArrowRight, "chevrons-up": ChevronsUp, "rotate-ccw": RotateCcw, route: Route, info: Info, home: House, cloud: Cloud, lock: Lock, laptop: Laptop, smartphone: Smartphone, clock: Clock };
 
 export type IconName = keyof typeof icons;
 

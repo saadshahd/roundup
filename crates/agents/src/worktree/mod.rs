@@ -22,6 +22,7 @@ pub struct Worktree {
     pub base: String,
     /// G11: the user's own worktree; no path here deletes its directory, branch or commits (G12).
     pub adopted: bool,
+    pub location: Option<WorktreeLocation>,
 }
 
 #[derive(Clone, Debug)]
@@ -52,13 +53,14 @@ impl Worktree {
     }
 }
 
-impl From<&contracts::agent::Worktree> for Worktree {
-    fn from(record: &contracts::agent::Worktree) -> Self {
+impl Worktree {
+    pub fn of(record: &contracts::agent::Worktree, location: Option<WorktreeLocation>) -> Self {
         Self {
             path: PathBuf::from(&record.path),
             branch: record.branch.clone(),
             base: record.base.clone(),
             adopted: record.adopted,
+            location,
         }
     }
 }
@@ -271,27 +273,13 @@ impl Git {
             self.run(project, &["check-ref-format", "--branch", branch])
                 .map_err(|_| invalid("bad_branch", branch))?;
         }
-        let commit = self.run(project, &["rev-parse", "HEAD"]).map_err(|err| {
-            if self.check_deadline().is_err() {
-                failed(err)
-            } else {
-                invalid("not_a_git_project", project.display())
-            }
-        })?;
-        let base = self
-            .run(project, &["symbolic-ref", "--short", "HEAD"])
-            .map_err(|err| {
-                if self.check_deadline().is_err() {
-                    failed(err)
-                } else {
-                    invalid("no_base", "HEAD is detached")
-                }
-            })?;
+        let (commit, base) = self.base_head(project)?;
         let worktree = Worktree {
             path: self.worktree_path(project, id),
             branch: branch.map_or_else(|| format!("roundup/agent-{id}"), str::to_owned),
             base,
             adopted: false,
+            location: None,
         };
         let branch_ref = format!("refs/heads/{}", worktree.branch);
         let existing = self.reference(project, &branch_ref)?;
@@ -320,6 +308,26 @@ impl Git {
                 if existing.is_some() { "existing-" } else { "" }
             ),
         })
+    }
+
+    fn base_head(&self, project: &Path) -> Result<(String, String), RpcError> {
+        let commit = self.run(project, &["rev-parse", "HEAD"]).map_err(|err| {
+            if self.check_deadline().is_err() {
+                failed(err)
+            } else {
+                invalid("not_a_git_project", project.display())
+            }
+        })?;
+        let base = self
+            .run(project, &["symbolic-ref", "--short", "HEAD"])
+            .map_err(|err| {
+                if self.check_deadline().is_err() {
+                    failed(err)
+                } else {
+                    invalid("no_base", "HEAD is detached")
+                }
+            })?;
+        Ok((commit, base))
     }
 
     pub fn provision(&self, project: &Path, plan: &Provision) -> Result<Worktree, RpcError> {
@@ -913,6 +921,7 @@ fn failed(detail: impl std::fmt::Display) -> RpcError {
     WorktreeError::Failed(detail.to_string()).into()
 }
 
+mod clone;
 mod error;
 mod exclude;
 mod fold;
@@ -927,6 +936,7 @@ pub(crate) use fold::tests::repository;
 pub(crate) use fold::{Changes, Fold};
 pub use fresh::map_cwd;
 pub(crate) use fresh::spawn_trace;
+pub use location::WorktreeLocation;
 mod adopt;
 mod command;
 #[cfg(test)]

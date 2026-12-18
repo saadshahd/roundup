@@ -43,12 +43,14 @@ impl Agents {
         id: &str,
         to: CompareTarget,
     ) -> Result<ChangedFiles, RpcError> {
-        let record = self.shared.node(id)?.worktree();
-        let Some(record) = record else {
+        let Some(worktree) = self.shared.worktree_of(id)? else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
-        let git = self.shared.git.bounded();
-        let worktree = worktree::Worktree::from(&record);
+        let (git, _) = self
+            .shared
+            .git
+            .bounded()
+            .at(worktree.location.as_ref(), self.project_dir());
         tokio::task::spawn_blocking(move || git.changed_files(&worktree, to))
             .await
             .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))?
@@ -63,10 +65,10 @@ impl Agents {
         to: CompareTarget,
     ) -> Result<worktree::Worktree, RpcError> {
         let Some(group) = group else {
-            let record = self.shared.node(id)?.worktree();
-            let record = record
-                .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")))?;
-            return Ok(worktree::Worktree::from(&record));
+            return self
+                .shared
+                .worktree_of(id)?
+                .ok_or_else(|| RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
         let (edits, starts) = self.shared.recorded_writes(id)?;
         let git = self.shared.git.bounded();
@@ -91,7 +93,10 @@ impl Agents {
             }
         }
         let worktree = self.diff_worktree(id, group, to).await?;
-        let git = self.shared.git.clone();
+        let (git, _) = self
+            .shared
+            .git
+            .at(worktree.location.as_ref(), self.project_dir());
         let cache = self.shared.rail_view.data_dir.join("cache");
         let stop = Stop(Default::default());
         let cancel = stop.0.clone();
@@ -116,7 +121,10 @@ impl Agents {
             }
         }
         let worktree = self.diff_worktree(id, group, CompareTarget::Tree).await?;
-        let git = self.shared.git.clone();
+        let (git, _) = self
+            .shared
+            .git
+            .at(worktree.location.as_ref(), self.project_dir());
         let stop = Stop(Default::default());
         let cancel = stop.0.clone();
         tokio::task::spawn_blocking(move || git.repeat_scan(&worktree, &cancel))
@@ -126,127 +134,19 @@ impl Agents {
 
     /// G4: land the Agent's branch on its Base, after the Project's `check` passes in the Worktree.
     pub(super) async fn land(&self, id: &str) -> Result<Landed, RpcError> {
-        let record = self.shared.node(id)?.worktree();
-        let Some(record) = record else {
+        let Some(worktree) = self.shared.worktree_of(id)? else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
         let check = self.shared.rail().get_worktrees()?.check;
-        let (git, project) = (self.shared.git.clone(), self.project_dir().to_owned());
-        let worktree = worktree::Worktree::from(&record);
+        let (git, project) = self
+            .shared
+            .git
+            .at(worktree.location.as_ref(), self.project_dir());
         let base =
             tokio::task::spawn_blocking(move || git.land(&project, &worktree, check.as_deref()))
                 .await
                 .map_err(|err| RpcError::from(WorktreeError::Failed(err.to_string())))??;
         Ok(Landed { base })
-    }
-
-    /// When the Project's `worktrees` setting is on, make a Worktree for `id` (G2) and map `cwd`
-    /// into it; `None` when the setting is off, so `run_agent` uses `cwd` unchanged. Any failure
-    /// retains its ownership record when cleanup cannot safely remove the new Worktree.
-    pub(super) async fn provision_worktree(
-        &self,
-        id: &str,
-        cwd: &Path,
-    ) -> Result<Option<(PathBuf, worktree::Worktree)>, RpcError> {
-        let planning = std::time::Instant::now();
-        self.shared
-            .rail()
-            .closed_recovery_ready(Some(crate::rail::agent_id(id)?))?;
-        if !self.shared.rail().get_worktrees()?.on {
-            worktree::spawn_trace(id, "plan", planning);
-            return Ok(None);
-        }
-        if let Some(prepared) = self.prepared_mode()? {
-            return self.assign_prepared(id, cwd, prepared).await.map(Some);
-        }
-        self.provision_on(id, cwd, None).await.map(Some)
-    }
-
-    pub(super) async fn provision_on(
-        &self,
-        id: &str,
-        cwd: &Path,
-        branch: Option<&str>,
-    ) -> Result<(PathBuf, worktree::Worktree), RpcError> {
-        let project = self.project_dir().to_owned();
-        let (real_project, real_cwd) = real_paths(&self.shared.git, &project, cwd)?;
-        self.shared
-            .rail()
-            .resource_node(crate::rail::agent_id(id)?)?;
-        let step = self.shared.git.for_spawn_step();
-        let (git, plan_project, plan_id) = (step.clone(), project.clone(), id.to_owned());
-        let branch = branch.map(str::to_owned);
-        let planning = std::time::Instant::now();
-        let mut plan = tokio::task::spawn_blocking(move || {
-            git.plan_on(&plan_project, &plan_id, branch.as_deref())
-        })
-        .await
-        .map_err(RpcError::internal)??;
-        worktree::spawn_trace(id, "plan", planning);
-        let spare = self.shared.claim_spare();
-        if let Some(spare) = &spare {
-            plan.worktree.path.clone_from(spare);
-        }
-        if let Err(err) = self
-            .shared
-            .rail()
-            .mark_worktree_provisioning(crate::rail::agent_id(id)?, &plan)
-        {
-            if let Some(spare) = &spare {
-                self.shared.release_spare(spare);
-            }
-            return Err(err.into());
-        }
-        let (git, provisioning_plan) = (step.clone(), plan.clone());
-        let taken = spare.clone();
-        let made = match tokio::task::spawn_blocking(move || match &taken {
-            Some(spare) => git.provision_from(&project, &provisioning_plan, spare),
-            None => git.provision(&project, &provisioning_plan),
-        })
-        .await
-        .map_err(RpcError::internal)?
-        {
-            Ok(made) => {
-                if let Some(spare) = &spare {
-                    self.shared.consume_spare(spare);
-                }
-                made
-            }
-            Err(err) => {
-                if let Some(spare) = &spare {
-                    self.shared.consume_spare(spare);
-                }
-                let (git, recovery_project, recovery_plan) =
-                    (step.renewed(), self.project_dir().to_owned(), plan.clone());
-                if tokio::task::spawn_blocking(move || {
-                    git.recover(&recovery_project, &recovery_plan)
-                })
-                .await
-                .map_err(RpcError::internal)?
-                .is_ok()
-                {
-                    self.shared
-                        .rail()
-                        .clear_worktree(crate::rail::agent_id(id)?)?;
-                }
-                self.shared.keep_spares_later();
-                return Err(err);
-            }
-        };
-        let mapped = match worktree::map_cwd(&real_project, &real_cwd, &made.path) {
-            Some(mapped) if self.shared.git.is_dir(&mapped) => mapped,
-            _ => {
-                self.discard_worktree(id, made).await;
-                return Err(RpcError::new(
-                    code::INVALID_PARAMS,
-                    format!(
-                        "cwd_not_in_worktree: {} is not in the fresh worktree",
-                        cwd.display()
-                    ),
-                ));
-            }
-        };
-        Ok((mapped, made))
     }
 
     /// Commit provisioning without starting a program. Mark ready before releasing the git
@@ -266,8 +166,13 @@ impl Agents {
                 &node
                     .worktree()
                     .ok_or_else(|| RpcError::internal("provisioned node has no Worktree"))?,
+                plan.worktree.location.as_ref(),
             )?;
-            let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
+            let (git, project) = self
+                .shared
+                .git
+                .bounded()
+                .at(plan.worktree.location.as_ref(), self.project_dir());
             tokio::task::spawn_blocking(move || git.finish(&project, &plan))
                 .await
                 .map_err(RpcError::internal)??;
@@ -281,7 +186,11 @@ impl Agents {
     /// Undo a Worktree `provision_worktree` made and clear the node's record of it: used when a
     /// later step (the cwd check, or starting the Agent itself) fails.
     pub(super) async fn discard_worktree(&self, id: &str, worktree: worktree::Worktree) {
-        let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
+        let (git, project) = self
+            .shared
+            .git
+            .bounded()
+            .at(worktree.location.as_ref(), self.project_dir());
         let pending = match self.shared.rail().provisioning() {
             Ok(records) => records.into_iter().find(|(node, _, _)| node.id == id),
             Err(err) => {
@@ -338,7 +247,8 @@ pub(super) fn reconcile_closed(
                 .find(|(node, _, _)| node.id == agent)
                 .and_then(|(_, plan, _)| plan)
                 .ok_or_else(|| RpcError::internal(UNPROVEN))?;
-            git.recover(project, &plan)?;
+            let (git, project) = git.at(plan.worktree.location.as_ref(), project);
+            git.recover(&project, &plan)?;
         }
         crate::models::discard_launch(dir, &agent).map_err(RpcError::internal)?;
         Ok(())
@@ -766,6 +676,7 @@ mod tests {
                     base: made.base,
                     adopted: false,
                 },
+                made.location.as_ref(),
             )
             .unwrap();
         agents.shared.rail().publish_closed("unready").unwrap();

@@ -1,2 +1,2 @@
 self-hosted-runner:
-  labels: [boxd]
+  labels: [boxd, ovh-light]

@@ -320,3 +320,30 @@ fn u7693a_both_calls_run_on_the_projects_machine() {
     }
     std::fs::remove_dir_all(origin).unwrap();
 }
+
+#[test]
+fn mc31_worktree_at_its_location_runs_on_its_machine() {
+    let (_dir, repo, project_git, fake) = folder();
+    let location = crate::worktree::WorktreeLocation {
+        machine: Some("n".into()),
+        repo: repo.to_string_lossy().into_owned(),
+    };
+    let elsewhere = Path::new("/the-projects-folder-on-m");
+    let (git, at) = project_git.at(Some(&location), elsewhere);
+    assert_eq!(at, repo);
+    let made = start(&git, &at, "one");
+    git.discard(&at, &made).unwrap();
+    assert!(!made.path.exists());
+    let calls = fake.calls.lock().unwrap().clone();
+    assert!(!calls.is_empty());
+    assert!(
+        calls
+            .iter()
+            .all(|(machine, cwd, _)| machine == "n" && !cwd.starts_with(elsewhere)),
+        "{calls:?}"
+    );
+    assert_eq!(project_git.remote().unwrap().unwrap().0, "m");
+    let (own, folder) = project_git.at(None, elsewhere);
+    assert_eq!(folder, elsewhere);
+    assert_eq!(own.remote().unwrap().unwrap().0, "m");
+}

@@ -76,7 +76,7 @@ impl Agents {
             let worktrees = brought
                 .iter()
                 .filter_map(|id| rail.node(rail::agent_id(id).ok()?).ok()?.worktree())
-                .map(|worktree| worktree::Worktree::from(&worktree).path)
+                .map(|worktree| PathBuf::from(worktree.path))
                 .collect();
             rail.clear_auto_of(&brought)?;
             git.set_forked(brought, worktrees);
@@ -115,12 +115,13 @@ impl Agents {
                 log::warn!("agents: {}: {UNPROVEN}; kept", node.id);
                 continue;
             };
+            let (git, repo) = recovery.at(plan.worktree.location.as_ref(), project);
             let settled = if ready {
-                recovery.finish(project, &plan).and_then(|()| {
+                git.finish(&repo, &plan).and_then(|()| {
                     Ok(rail.clear_provisioning_owner(crate::rail::agent_id(&node.id)?)?)
                 })
             } else {
-                recovery.recover(project, &plan).and_then(|()| {
+                git.recover(&repo, &plan).and_then(|()| {
                     crate::models::discard_launch(dir, &node.id).map_err(RpcError::internal)?;
                     if node.kind() == NodeKind::Agent {
                         Ok(rail.remove(crate::rail::agent_id(&node.id)?)?)

@@ -42,14 +42,17 @@ impl Daemon {
                     .collect::<HashSet<u32>>()
             },
             move || live.live_agents(),
+            self.data_dir.clone().into_os_string(),
         );
         let agent_ended = source.agent_ended();
+        agent_ended();
         // ISE8838e: with no Agent program the sampler parks; an owned Terminal opening or an Agent's status
         // change, which follows the program's registration, wakes it. AMG10: an Agent's end is a
         // status change too, so the sampler reads what the Agent left even when it was the last.
         // AMG9: the sampler reads on a change, not on a tick.
         let (notify, changes) = std::sync::mpsc::channel::<()>();
         let park = guard::Park::default();
+        park.wake();
         let present = std::sync::Arc::clone(&self.agents);
         let tick = guard::parked_without_program(
             park.clone(),

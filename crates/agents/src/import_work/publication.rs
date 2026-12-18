@@ -90,6 +90,7 @@ impl Agents {
                             base: made.base,
                             adopted: false,
                         },
+                        made.location.as_ref(),
                     )?;
                     mapped
                 } else {

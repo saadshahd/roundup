@@ -100,8 +100,8 @@ impl Shared {
                         kind: RemovalKind::Agent,
                         name: node.name.clone(),
                     });
-                    if let Some(worktree) = &node.worktree() {
-                        worktrees.push(worktree::Worktree::from(worktree));
+                    if let Some(worktree) = self.worktree_of(&node.id)? {
+                        worktrees.push(worktree);
                     }
                 }
             }
@@ -110,8 +110,8 @@ impl Shared {
                     "Workstream still holds unfinished Agents and has no Workstream to hold them",
                 ));
             }
-            if let Some(worktree) = &door.worktree() {
-                worktrees.push(worktree::Worktree::from(worktree));
+            if let Some(worktree) = self.worktree_of(&door.id)? {
+                worktrees.push(worktree);
             }
             let git = self.git.bounded();
             let project = self.project_dir.clone();
@@ -234,12 +234,13 @@ impl Shared {
         if !finished {
             return Ok(Some(KeptReason::Running));
         }
-        let Some(worktree) = node.worktree() else {
+        let Some(worktree) = self.worktree_of(&node.id)? else {
             return Ok(None);
         };
-        let git = self.git.bounded();
-        let project = self.project_dir.clone();
-        let worktree = worktree::Worktree::from(&worktree);
+        let (git, project) = self
+            .git
+            .bounded()
+            .at(worktree.location.as_ref(), &self.project_dir);
         let (dirty, ahead) = tokio::task::spawn_blocking(move || git.unlanded(&project, &worktree))
             .await
             .map_err(RpcError::internal)??;
@@ -443,6 +444,13 @@ impl Agents {
             let mut ends = Vec::new();
             for node in tree.iter().filter(selected) {
                 if deferred {
+                    let worktree = match rail.worktree_of(node) {
+                        Ok(worktree) => worktree,
+                        Err(err) => {
+                            release_all(&shared, &ends);
+                            return Err(err.into());
+                        }
+                    };
                     match runs.slot_mut(&node.id) {
                         Some(Slot::Running(run)) if !run.ended() => {
                             if !run.begin_closing() {
@@ -452,7 +460,7 @@ impl Agents {
                             ends.push(DeferredEnd {
                                 id: node.id.clone(),
                                 terminal: Some(run.terminal_id().to_owned()),
-                                worktree: node.worktree().map(|w| worktree::Worktree::from(&w)),
+                                worktree,
                                 closing: true,
                             });
                             continue;
@@ -470,7 +478,7 @@ impl Agents {
                     ends.push(DeferredEnd {
                         id: node.id.clone(),
                         terminal: node.terminal_id(),
-                        worktree: node.worktree().map(|w| worktree::Worktree::from(&w)),
+                        worktree,
                         closing: false,
                     });
                     continue;
@@ -580,8 +588,10 @@ impl Shared {
         }
         if let Some(worktree) = end.worktree {
             // RM9142c: the reply has gone; this work has the unwatched budget.
-            let git = self.git.unwatched();
-            let project = self.project_dir.clone();
+            let (git, project) = self
+                .git
+                .unwatched()
+                .at(worktree.location.as_ref(), &self.project_dir);
             // SF8922a: another Agent may have taken the folder since the last refresh.
             self.refresh_occupied(&end.id);
             // AF8717b: the work is saved before the directory is set aside.
@@ -662,16 +672,19 @@ impl Agents {
             }
             under.extend(more);
         }
-        let folders: Vec<_> = nodes
-            .iter()
-            .filter(|node| under.contains(&node.id))
-            .filter_map(|node| node.worktree())
-            .map(|folder| crate::worktree::Worktree::from(&folder))
-            .collect();
-        tokio::task::spawn_blocking(move || {
-            folders
+        let folders = {
+            let rail = self.shared.rail();
+            nodes
                 .iter()
-                .try_for_each(|folder| git.make_again(&project, folder))
+                .filter(|node| under.contains(&node.id))
+                .filter_map(|node| rail.worktree_of(node).transpose())
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        tokio::task::spawn_blocking(move || {
+            folders.iter().try_for_each(|folder| {
+                let (git, project) = git.at(folder.location.as_ref(), &project);
+                git.make_again(&project, folder)
+            })
         })
         .await
         .map_err(RpcError::internal)?
