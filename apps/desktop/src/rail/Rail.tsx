@@ -174,6 +174,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const [dialog, setDialog] = createSignal<RailDialog | null>(null);
   const copied = new Map<string, ReturnType<typeof createCopyFeedback>>();
 
+  const failed = (node: RailNode) => node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node);
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
   const moveAgent = createMove(connected, id => rowElement(id));
@@ -186,8 +187,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       const actions = actionsOf(node);
 
       return offered([
-        { when: node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node), id: "dismiss", label: copy.dismissError, run: () => { rail.dismiss(node); } },
-        { when: markDoneOf(rail, node).offered(), id: "mark-done", label: copy.markDone, run: markDoneOf(rail, node).run },
+        { when: failed(node) || markDoneOf(rail, node).offered(), id: "mark-done", label: copy.markDone, run: () => { if (failed(node)) rail.dismiss(node); markDoneOf(rail, node).run(); } },
         { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) }, ...laterEntry(app, rail, [node]),
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
