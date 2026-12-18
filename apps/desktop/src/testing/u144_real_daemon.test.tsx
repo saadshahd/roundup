@@ -53,7 +53,7 @@ describe("u2540 inspection and notes on the real Daemon", () => {
     await git("commit", "-m", "base");
     const app = createServedApp(real.base);
 
-    await app.rpc("project.setWorktrees", { on: true, check: "true" });
+    await app.rpc("project.setWorktrees", { on: true, check: "true", project: null });
     first = await app.rpc("agent.spawn", { cwd: real.dir, parent: null, prompt: null, name: "First", order: { kind: "work", ask: "inspect", limits: [] } });
     second = await app.rpc("agent.spawn", { cwd: real.dir, parent: null, prompt: null, name: "Second", order: { kind: "work", ask: "inspect", limits: [] } });
     await waitFor(async () => expect((await app.rpc("rail.tree", null)).filter(node => node.id === first.id || node.id === second.id).every(node => doorOf(node)?.status?.kind === "idle")).toBe(true), { timeout: 30_000 });
