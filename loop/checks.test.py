@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 import importlib.util
+import os
 import re
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location('builder_test', ROOT / 'loop/builder.test.py')
@@ -44,11 +46,12 @@ class Parks(unittest.TestCase):
         view = pr(statusCheckRollup=[mine], **LINKED)
         for rollup, runs in (([mine], dict(check=ended)), ([mine, ran('pre', 'SUCCESS', 90, 'pre')], dict(check=ended)),
                              ([lint], dict(pre=[dict(id=22, conclusion='failure')]))):
-            with Actions(jobs, runs, view=dict(view, statusCheckRollup=rollup)) as github:
+            with Actions(jobs, runs, view=dict(view, statusCheckRollup=rollup)) as github, \
+                    patch.object(builder_test.engines, 'app_token', return_value='fresh'), patch.dict(os.environ):
                 self.assertIsNone(builder.fix_task(9, HEAD, 'check'))
                 self.assertEqual([b.split('\n')[0] for b in github.bodies()], ['<!-- fix-parked -->'])
                 self.assertRegex(github.bodies_set()[0], rf'\n\nParked: `main` fails `(rust 2|lint)` too\.\nMain: {MAIN}\n$')
-                self.assertIn(('pr', 'ready', '9', '--undo'), github.writes)
+                self.assertEqual(github.writes[-2:], [('pr', 'ready', '9', '--undo'), ('api', '-X', 'DELETE', '/installation/token')])
         parks = [note(f'<!-- fix-parked -->\nHead: {HEAD}\nMain: {n}', ago=200) for n in 'xyz']
         rules = ran('rules', 'FAILURE', 60, 'loop')
         for case, (jobs_of, runs, rollup, notes) in {
