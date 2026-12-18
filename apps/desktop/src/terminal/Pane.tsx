@@ -127,7 +127,7 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
   const { rail } = connected;
   const active = () => props.active?.() ?? true;
   let fontSize: number | undefined;
-  const createEmulator = untrack(() => props.createEmulator) ?? lazyXtermEmulators();
+  const createEmulator = untrack(() => props.createEmulator) ?? lazyXtermEmulators(connected.project.path);
 
   const screens = createScreens(connected, (id, copy) => {
     fontSize ??= untrack(() => appSettings().fontSize);
