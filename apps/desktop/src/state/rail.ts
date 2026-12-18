@@ -17,7 +17,7 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { attemptAfter, doorAttempt, doorTerminalId, isDoor, type DoorNode } from "./doorNode";
 import { applyDerived } from "./railDerived";
 import { defaultWorkstreamName } from "./defaultName";
-import { ancestorsOf, inheritLater, isFoldable, isWorkstream, quietWorkstreams, railTopology, type RailTopology } from "./railTopology";
+import { ancestorsOf, inheritLater, isWorkstream, foldedRows, liveFlips, quietWorkstreams, savedFlips, railTopology, toggledFlips, type Flips, type RailTopology } from "./railTopology";
 import type { RailSection, RailStorage, ResumptionStorage } from "./railStorage";
 import { handleEvent, type EventHandlers, type Events } from "../app/events";
 import { plainFailure } from "../app/refusalCopy";
@@ -398,21 +398,11 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   /** H7200d: the rows on the Rail when the selection was last made. */
   let seenAtSelect: ReadonlySet<string> = new Set();
 
-  const [flipped, setFlipped] = createSignal<ReadonlyMap<string, boolean>>(new Map());
+  const [flipped, setFlipped] = createSignal<Flips>(new Map());
   const quiet = createMemo(() => quietWorkstreams(topology(), selected()));
+  const collapsed = createMemo(() => foldedRows(quiet(), flipped()));
 
-  const collapsed = createMemo((): ReadonlySet<string> => {
-    const auto = quiet();
-    const flips = flipped();
-
-    return new Set([...auto, ...flips.keys()].filter(id => auto.has(id) !== (flips.get(id) === auto.has(id))));
-  });
-
-  const flippedIds = (): string[] => [...flipped().keys()];
-
-  createEffect(quiet, auto => {
-    if (untrack(() => [...flipped()].some(([id, was]) => was !== auto.has(id)))) setFlipped(flips => new Map([...flips].filter(([id, was]) => was === auto.has(id))));
-  });
+  createEffect(quiet, auto => { setFlipped(flips => liveFlips(flips, auto)); });
 
   const closedSections = createMemo((): ReadonlySet<RailSection> => new Set(viewer().sections));
   const [restored, setRestored] = createSignal(false);
@@ -435,9 +425,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
 
     if (untrack(() => topology().deferred[topology().index.get(id ?? "") ?? -1] === true)) saveViewer({ later: true });
 
-    if (id !== null) setFlipped(flips => new Map([...flips].filter(([workstream]) => !above.has(workstream))));
-
-    return untrack(flippedIds);
+    return [...setFlipped(flips => id === null ? flips : new Map([...flips].filter(([workstream]) => !above.has(workstream)))).keys()];
   };
 
   const [unconfirmed, setAsked] = createStore<Record<string, PendingChange>>({});
@@ -510,7 +498,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     if (taker !== null) select(taker, terminalFocus(), selectionIntent() === "open" ? "open" : undefined);
     else {
       setSelected(null);
-      save({ selected: null, collapsed: flippedIds() });
+      save({ selected: null, collapsed: [...flipped().keys()] });
     }
   };
 
@@ -527,9 +515,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
         flush();
         setSelected(chosen);
         seenAtSelect = new Set(tree.map(node => node.id));
-        const auto = quietWorkstreams(tree, chosen);
-
-        setFlipped(new Map(saved.collapsed.filter((id) => tree.some((node) => node.id === id && isFoldable(node))).map(id => [id, auto.has(id)])));
+        setFlipped(savedFlips(tree, saved.collapsed, chosen));
         setRestored(chosen !== null);
         save({ selected: chosen, collapsed: reveal(chosen) });
       }
@@ -821,13 +807,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     setSectionOpen: (section, open) => { if (closedSections().has(section) === open) saveViewer({ sections: [...closedSections()].filter(each => each !== section).concat(open ? [] : [section]) }); },
     storageFailure,
     clearStorageFailure: () => setStorageFailure(null),
-    toggleCollapsed: (id) => {
-      const auto = quiet().has(id);
-      let next!: ReadonlyMap<string, boolean>;
-
-      setFlipped(flips => next = new Map(auto !== (flips.get(id) === auto) === auto ? [...flips, [id, auto]] : [...flips].filter(([each]) => each !== id)));
-      save({ selected: selected(), collapsed: [...next.keys()] });
-    },
+    toggleCollapsed: (id) => save({ selected: selected(), collapsed: [...setFlipped(flips => toggledFlips(flips, id, quiet())).keys()] }),
     select: (id, intent, focus = captureFocus(true)) => select(id, focus, intent),
     shouldAcknowledgeAlerts: () => !restored() && (selectionIntent() === "open" || model.tree.some(node => node.id === selected() && node.kind === "agent")),
     nameOf: (actor) =>

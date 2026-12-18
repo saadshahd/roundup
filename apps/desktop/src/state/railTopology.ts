@@ -156,3 +156,23 @@ export const quietWorkstreams = (source: RailSource, selected: string | null): R
 
   return new Set(tree.nodes.filter(node => isWorkstream(node) && !open.has(node.id) && !needsUser(node.id)).map(node => node.id));
 };
+
+export type Flips = ReadonlyMap<string, boolean>;
+
+export const foldedRows = (auto: ReadonlySet<string>, flips: Flips): ReadonlySet<string> =>
+  new Set([...auto, ...flips.keys()].filter(id => auto.has(id) !== (flips.get(id) === auto.has(id))));
+
+export const liveFlips = (flips: Flips, auto: ReadonlySet<string>): Flips => {
+  const live = new Map([...flips].filter(([id, was]) => was === auto.has(id)));
+
+  return live.size === flips.size ? flips : live;
+};
+
+export const toggledFlips = (flips: Flips, id: string, auto: ReadonlySet<string>): Flips =>
+  flips.get(id) === auto.has(id) ? new Map([...flips].filter(([each]) => each !== id)) : new Map([...flips, [id, auto.has(id)]]);
+
+export const savedFlips = (tree: readonly RailNode[], saved: readonly string[], selected: string | null): Flips => {
+  const auto = quietWorkstreams(tree, selected);
+
+  return new Map(saved.flatMap(id => tree.some(node => node.id === id && isFoldable(node)) ? [[id, auto.has(id)] as const] : []));
+};
