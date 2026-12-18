@@ -2,7 +2,7 @@ use std::io::Write;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-fn signal(dir: &std::path::Path) -> Child {
+fn signal(dir: &std::path::Path) -> std::io::Result<Child> {
     let mut child = Command::new(env!("CARGO_BIN_EXE_rup"))
         .args(["signal", "1"])
         .env("RUPD_SOCKET", dir.join("rupd.sock"))
@@ -12,15 +12,11 @@ fn signal(dir: &std::path::Path) -> Child {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(br#"{"hook_event_name":"Stop"}"#)
-        .unwrap();
-    child
+        .spawn()?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(br#"{"hook_event_name":"Stop"}"#)?;
+    }
+    Ok(child)
 }
 
 #[test]
@@ -29,7 +25,7 @@ fn a8473o_a_burst_of_100_signals_leaves_every_seq_in_the_spool_or_a_trace() {
     let queue = rpc::spool::queue(&dir.path().join("rupq"), &dir.path().join("rupd.sock"));
     let mut children = Vec::new();
     for _ in 0..100 {
-        children.push((Instant::now(), signal(dir.path())));
+        children.push((Instant::now(), signal(dir.path()).unwrap()));
     }
     let mut traced = 0;
     for (started, child) in children {
@@ -58,7 +54,7 @@ fn a8473o_a_signal_that_times_out_on_the_lock_leaves_a_trace() {
     let queue = rpc::spool::queue(&dir.path().join("rupq"), &dir.path().join("rupd.sock"));
     let held = rpc::spool::locked(&queue).unwrap();
     let started = Instant::now();
-    let output = signal(dir.path()).wait_with_output().unwrap();
+    let output = signal(dir.path()).unwrap().wait_with_output().unwrap();
     drop(held);
     assert!(started.elapsed() < Duration::from_secs(1));
     assert!(!output.status.success());
