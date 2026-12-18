@@ -2,7 +2,7 @@ use std::path::Path;
 
 use rpc::RpcError;
 
-use super::location::folder_key;
+use super::location::path_key;
 use super::{Git, Provision, WorktreeLocation, failed, invalid};
 
 impl Git {
@@ -23,7 +23,7 @@ impl Git {
             .map_err(failed)?
             .join(".roundup")
             .join("clones")
-            .join(folder_key(project));
+            .join(path_key(project));
         there.clone_or_fetch(&url, &clone)?;
         there
             .run(&clone, &["cat-file", "-e", &format!("{commit}^{{commit}}")])
@@ -50,7 +50,7 @@ impl Git {
         let path = clone.to_string_lossy();
         self.run(Path::new("/"), &["clone", url, &path])
             .map(drop)
-            .map_err(|err| match self.remove_folder(clone) {
+            .map_err(|err| match self.remove_dir(clone) {
                 Ok(()) => failed(err),
                 Err(left) => failed(format!("{err}; the partial clone stays: {left}")),
             })

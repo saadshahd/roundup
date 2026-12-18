@@ -38,7 +38,7 @@ impl Git {
             .unwrap_or_else(|e| e.into_inner())
             .is_none();
         let root = self.worktree_root.as_ref().filter(|_| local)?;
-        Some(root.join(folder_key(&canonical_path(project))))
+        Some(root.join(path_key(&canonical_path(project))))
     }
 
     pub(super) fn worktree_path(&self, project: &Path, id: &str) -> PathBuf {
@@ -52,7 +52,7 @@ impl Git {
     }
 }
 
-pub(super) fn folder_key(path: &Path) -> String {
+pub(super) fn path_key(path: &Path) -> String {
     let digest = sha2::Sha256::digest(path.as_os_str().as_encoded_bytes());
     let hash: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
     let name = path

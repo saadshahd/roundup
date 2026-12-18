@@ -116,7 +116,7 @@ impl Git {
         Ok(PathBuf::from(home))
     }
 
-    pub(super) fn remove_folder(&self, path: &Path) -> Result<(), String> {
+    pub(super) fn remove_dir(&self, path: &Path) -> Result<(), String> {
         let Some(machine) = self.remote()? else {
             return match std::fs::remove_dir_all(path) {
                 Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.to_string()),
