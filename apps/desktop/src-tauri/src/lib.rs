@@ -12,6 +12,16 @@ mod facts;
 mod feedback;
 mod fork;
 mod fork_app;
+#[cfg(feature = "gpu-terminal")]
+mod gpu_terminal;
+#[cfg(all(feature = "gpu-terminal", test))]
+mod gpu_terminal_commands;
+#[cfg(feature = "gpu-terminal")]
+mod gpu_terminal_events;
+#[cfg(feature = "gpu-terminal")]
+mod gpu_terminal_mouse;
+#[cfg(feature = "gpu-terminal")]
+mod gpu_terminal_surface;
 #[cfg(any(test, feature = "idle-perf"))]
 mod idle;
 mod launch;

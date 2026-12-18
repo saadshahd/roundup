@@ -43,7 +43,7 @@ PTYS (herdr-core) ──bytes──┐
                        │ SurfaceInputEvent (keyDown/IME/pointer/scroll)
                        ▼
                 ┌──────────────────────────────┐   Tauri plugin (feature `gpu-terminal`):
-                │ apps/desktop/src-tauri/      │   gpu_terminal.rs: 15 ipc commands + 6 events
+                │ apps/desktop/src-tauri/      │   gpu_terminal.rs: 22 ipc commands + 6 events
                 │  gpu_terminal.rs             │   (EVENT_INPUT/LINK/FRAME/ROWS/SCROLL/FOCUS)
                 └──────┬───────────────────────┘
                        ▼

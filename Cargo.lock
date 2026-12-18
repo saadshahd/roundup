@@ -1204,6 +1204,7 @@ dependencies = [
  "dirs",
  "fix-path-env",
  "getrandom 0.3.4",
+ "gpu-terminal-engine",
  "icns",
  "indexmap 2.14.2",
  "json-patch",

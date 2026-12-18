@@ -54,6 +54,8 @@ pub(crate) fn build_with_feedback<R: Runtime>(
     let builder = native::register_capture(builder.plugin(native::plugin()));
     #[cfg(feature = "idle-perf")]
     let builder = builder.plugin(idle::plugin());
+    #[cfg(feature = "gpu-terminal")]
+    let builder = builder.plugin(crate::gpu_terminal::plugin());
     builder
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
