@@ -39,7 +39,6 @@ const world = (ended: string | undefined) => {
 	return { host, spawns, asked, kept };
 };
 
-/** A run with Agent `agent-1` on the build state, saved, then hum started anew over it. */
 const restarted = async (ended: string | undefined) => {
 	const first = world(undefined);
 	const early = createRuns(first.host, library);
