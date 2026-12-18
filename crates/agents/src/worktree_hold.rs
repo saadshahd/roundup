@@ -219,6 +219,14 @@ fn joined(err: tokio::task::JoinError) -> RpcError {
 }
 
 impl Shared {
+    pub(super) fn worktree_of(
+        &self,
+        wire: &str,
+    ) -> Result<Option<crate::worktree::Worktree>, RpcError> {
+        let rail = self.rail();
+        Ok(rail.worktree_of(&rail.node(crate::rail::agent_id(wire)?)?)?)
+    }
+
     /// The first read of `id`'s Worktree: its fold, opened in full, or `git` where `git2` cannot
     /// read it, which is logged once.
     pub(super) async fn first_worktree_state(
@@ -229,7 +237,9 @@ impl Shared {
         let Some(record) = self.node(id)?.worktree() else {
             return Err(RpcError::new(code::NOT_FOUND, format!("no_worktree: {id}")));
         };
-        let (git, worktree) = (self.git.clone(), worktree::Worktree::from(&record));
+        let location = self.rail().worktree_location(crate::rail::agent_id(id)?)?;
+        let (git, _) = self.git.at(location.as_ref(), &self.project_dir);
+        let worktree = worktree::Worktree::of(&record, location);
         let opened = tokio::task::spawn_blocking(move || git.fold(&worktree))
             .await
             .map_err(joined)?;
@@ -293,9 +303,10 @@ impl Shared {
         let (mut state, head) = match folded {
             Some(folded) => folded,
             None => {
-                let (git, project) = (self.git.bounded(), self.project_dir.clone());
+                let location = self.rail().worktree_location(crate::rail::agent_id(id)?)?;
+                let (git, project) = self.git.bounded().at(location.as_ref(), &self.project_dir);
                 let agent = id.to_owned();
-                let worktree = worktree::Worktree::from(&record);
+                let worktree = worktree::Worktree::of(&record, location);
                 tokio::task::spawn_blocking(move || {
                     let state = git.state_of(&project, &agent, &worktree, fresh)?;
                     let head = git.reference(&project, &format!("refs/heads/{}", worktree.branch));
@@ -697,7 +708,7 @@ mod tests {
                 adopted: false,
             };
             let fold = worktree::Git::with_path("")
-                .fold(&worktree::Worktree::from(&record))
+                .fold(&worktree::Worktree::of(&record, None))
                 .unwrap();
             let kept = Kept {
                 record,
