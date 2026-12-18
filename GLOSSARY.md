@@ -370,6 +370,8 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Continue here (`agent.continueHere`, an Agent's `can_continue_here`, `Agents::continue_ci`: stop a CI Agent as Stop does, then resume its saved conversation in a Worktree on its branch; the Extension's switch `continueCiOnMac`) | Continue here | — |
 | CI note (`AgentNode.takes_notes`, `ci_notes`: a note to a running CI Agent, pushed to `refs/roundup/notes/<run key>/<n>` and given to the Agent once when its turn ends; `takes_notes` says on a CI Agent's node whether the Project's switch lets it take one) | Note to a running CI Agent | — |
 | Exec (`herdr::Conn::exec`, `worktree::Machines`) | same | — |
+| Clone (`machine clone`: the copy of a Project's repository roundup makes on a Machine other than the folder's, from the folder's `origin`, MC88) | none | — |
+| Move (`agent.move`: stop an Agent on its Machine and resume the same Agent and conversation on another, MC89) | Move to | — |
 | Bridge (`Bridges`, `bridge::Link`) | same | tunnel |
 | Share (`share` module, `share.*`: a Workstream the owner shares with Guests over Tailcat, reached through the Bridge) | Share | invite, collaborator, member |
 | Share pipe (`rup share-pipe`: what `tailcat serve exec` runs to join a peer to rupd's socket, naming the peer key in its first line) | none | tunnel |
