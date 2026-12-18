@@ -854,7 +854,7 @@ jobs:
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'check (draft)' || 'check' }}
     needs: [plan, lanes]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 10
     permissions: { actions: read, checks: write, contents: read }
     steps:
@@ -879,7 +879,7 @@ jobs:
   cache-sweep:
     needs: [plan, first, rust, contracts, observers, cache, mac-clippy, mac, mac-package, daemon, web, chromium]
     if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule') }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     timeout-minutes: 5
     permissions:
       actions: write
@@ -900,7 +900,7 @@ jobs:
   lanes:
     needs: [plan, first, rust, contracts, observers, cache, cache-sweep, mac-clippy, mac, mac-package, daemon, web, chromium]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:
       - env:
           NEEDS: ${{ toJSON(needs) }}
@@ -947,7 +947,7 @@ jobs:
     needs: [bundle, lanes, check]
     # `first` runs on pull requests only, so its skip reaches every descendant; a status function keeps this job running.
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.bundle.result == 'success' && needs.lanes.result == 'success' && needs.check.result == 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     permissions:
       contents: write
       actions: read
@@ -976,7 +976,7 @@ jobs:
   main-guard:
     needs: [lanes, cache, mac-package, cache-sweep, bundle-build, bundle, publish]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:
       - uses: actions/checkout@v5
         with:
