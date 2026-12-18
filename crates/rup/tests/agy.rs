@@ -275,6 +275,14 @@ async fn wait_status(client: &rpc::Client, id: &str, kind: &str) -> Value {
 }
 
 async fn start_door_client(project: &daemon::Project, user: &rpc::Client) -> (String, rpc::Client) {
+    start_door_client_on(project, user, None).await
+}
+
+async fn start_door_client_on(
+    project: &daemon::Project,
+    user: &rpc::Client,
+    engine: Option<&str>,
+) -> (String, rpc::Client) {
     let ws = user
         .request(
             "rail.createWorkstream",
@@ -283,7 +291,7 @@ async fn start_door_client(project: &daemon::Project, user: &rpc::Client) -> (St
         .await
         .unwrap();
     let door = user
-        .request("rail.startDoor", json!({"id": ws["id"]}))
+        .request("rail.startDoor", json!({"id": ws["id"], "engine": engine}))
         .await
         .unwrap()["id"]
         .as_str()
@@ -948,7 +956,7 @@ async fn ay22_a_child_wake_resumes_an_idle_agy_door_with_no_channel_up() {
     ]);
     let user = project.client().await;
     let cwd = project.dir.path().to_string_lossy().into_owned();
-    let (door, door_client) = start_door_client(&project, &user).await;
+    let (door, door_client) = start_door_client_on(&project, &user, Some("agy")).await;
     daemon::signal(
         &user,
         &door,
