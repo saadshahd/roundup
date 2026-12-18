@@ -31,14 +31,15 @@
   top: var(--space-5);
   left: 0;
   inline-size: var(--spine-width);
-  max-block-size: 60%;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-3) 0;
-  border: 0;
+  padding: var(--space-2) 0;
+  border: var(--hairline-width) solid var(--ground);
+  border-inline-start: 0;
+  border-radius: var(--length-zero) var(--radius-control) var(--radius-control) var(--length-zero);
   background: var(--ground);
   color: var(--grey);
   font: inherit;
@@ -51,14 +52,11 @@
 
 .pad-spine:hover { color: var(--text); }
 .pad-spine .icon { flex: none; transform: rotate(calc(var(--pull) * 180deg)); }
+.pad-spine-mark .icon { transform: none; }
 
-.pad-spine-name {
-  writing-mode: vertical-rl;
-  min-block-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+.pad-frame:has(.pad-centre[data-open="false"]) .pad-spine { border-radius: var(--radius-control) var(--length-zero) var(--length-zero) var(--radius-control); background: var(--surface); border: var(--hairline-width) solid var(--hairline); border-inline-end: 0; }
+.pad-spine-mark { position: relative; display: inline-flex; }
+.pad-spine-need { position: absolute; inset-block-start: calc(var(--space-1) * -0.5); inset-inline-end: calc(var(--space-1) * -0.5); inline-size: var(--space-2); block-size: var(--space-2); border-radius: var(--radius-pill); background: var(--accent); }
 
 .window:has(.pad-centre[data-open="true"][data-moving="false"]) .app-toasts { top: auto; bottom: calc(var(--rail-actions-height) + var(--space-3)); }
 .window:has(.pad-centre[data-open="true"][data-moving="false"]) :is(.project-center-area, .bubbles, .resource-strip, .resource-inspection, .settings-view) { content-visibility: hidden; }

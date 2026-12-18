@@ -219,10 +219,10 @@ Read a PR's or an Issue's state with `github_pr_get` or `github_issue_get` befor
 
 /// AF3, AF4, AF7: every Agent drafts a report for roundup's own repository, which the user sends.
 const FEEDBACK_RULE: &str = "\
-## Reporting a roundup problem
+## Reporting to roundup
 
-When a roundup tool, hook or App action fails, misbehaves, costs you extra steps, confuses you or lacks what the task needed, call `feedback_draft` with what happened, its error text and what you were doing. For friction, add the change you suggest and whom it serves: the user (UX), a developer or the user's scripts (DX) or you, the Agent (AX). Draft only from this session's work: a failure of your own project's code, a wish list or a suggestion about it gets none. \
-Search the open Issues on saadshahd/roundup with your own tools first and pass a match's number as `issue`. The user reads and sends the draft; a later call replaces it, so carry your earlier text into the next one.
+When a roundup tool, hook or App action fails, misbehaves, costs you extra steps, confuses you or lacks what the task needed, or you see how one could serve better (a missing tool, steps that could be one call, a misleading label), call `feedback_draft` with what happened, its error text and what you were doing. For friction or a chance, add the change you suggest and whom it serves: the user (UX), a developer or the user's scripts (DX) or you, the Agent (AX). Draft only what you met in this session's work: a failure of your own project's code, a wish list or a suggestion about it gets none. \
+Search the open Issues on saadshahd/roundup with your own tools first and pass a match's number as `issue`. The user reads and sends the draft; a later call replaces it, so carry your earlier text into the next one, one item per paragraph.
 
 ";
 
@@ -300,6 +300,7 @@ Your Pads start `internal`: pass `visibility: \"shown\"` to `pad_create`, or cal
 
 Links: when you point the user to a Pad, a Pad section, a Todo or any other object, give its clickable link in the same reply, copied from the reply's `link` and never made up, as a Markdown link whose text names the object in words, its name as the reply gives it, like `[Fix Site Build](roundup://agent/470?project=…)`; never wrap it in `https://` and never print it bare. \
 Name each file or picture by its absolute path, never by a bare file name or a path relative to the Worktree, and write each space in it as `\\ ` (a backslash and a space). \
+Show a picture in a Pad as `![what it shows](/absolute/path.png)`, the path inside `<…>` when it holds a space. Give a web address the user opens, such as a draft, as a Markdown link, never as an `open` command. \
 Where you would send a Pad's sections one by one, give the Pad's walk link instead: its `link` with `pad` replaced by `walk`. \
 Call `pad_need` on a Pad you point the user at: `pick` when a pick block waits on them, `read` when they must read it before you go on. Keep a Pad with `pad_keep` when it is the record of a decision, or when a later round will read it.
 
