@@ -355,6 +355,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rup/tests/a8473o.rs": {
+    "cleanup": "Starts no Daemon; it spawns rup signal against an unbound socket path inside its own tempdir and waits on each child.",
+    "data": "Uses a tempdir for RUPD_SOCKET and RUPQ_DIR; no Daemon launch and no fallback data resolver.",
+    "kind": "reference"
+  },
   "crates/rup/tests/agy.rs": {
     "cleanup": "No separate built-Daemon launch site.",
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",

@@ -93,7 +93,7 @@ pub fn lock_within(file: &fs::File) -> io::Result<()> {
     }
 }
 
-const LOCK_BOUND: std::time::Duration = std::time::Duration::from_millis(400);
+const LOCK_BOUND: std::time::Duration = std::time::Duration::from_millis(700);
 
 /// Queue `line` as item `id`, fsynced before it is visible.
 pub fn append(queue: &Path, id: &str, line: &str) -> io::Result<()> {
