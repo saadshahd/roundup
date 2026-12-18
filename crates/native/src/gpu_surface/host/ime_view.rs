@@ -13,12 +13,12 @@ use objc2_foundation::{
     NSArray, NSAttributedString, NSAttributedStringKey, NSDictionary, NSNotFound, NSNull, NSPoint,
     NSRange, NSRangePointer, NSRect, NSSize, NSString, NSUInteger,
 };
-use objc2_quartz_core::{CALayer, CAMetalLayer};
+use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction};
 
 use super::{
     CursorRect, ImePreedit, InputSink, KeyEvent, KeyModifiers, PinchEvent, PointerButton,
     PointerEvent, PointerKind, ReservedChord, ScrollEvent, SurfaceInputEvent, appkit_point_to_css,
-    is_app_chord, is_webview_first_chord,
+    is_app_chord, is_webview_first_chord, sanitize_scale,
 };
 
 pub(super) const NOT_FOUND: usize = NSNotFound as usize;
@@ -51,6 +51,7 @@ pub(super) struct SurfaceIvars {
     on_input: RefCell<Option<InputSink>>,
     pub(super) cursor_rect: Cell<CursorRect>,
     pub(super) opaque: Cell<bool>,
+    pub(super) scale: Cell<f64>,
     ime: RefCell<ImeState>,
     pub(super) reserved_chords: RefCell<Vec<ReservedChord>>,
 }
@@ -219,6 +220,39 @@ define_class!(
         #[unsafe(method(isOpaque))]
         fn is_opaque(&self) -> bool {
             self.ivars().opaque.get()
+        }
+
+        #[unsafe(method(viewDidChangeBackingProperties))]
+        fn view_did_change_backing_properties(&self) {
+            // SAFETY: forwarding `viewDidChangeBackingProperties` to `super` (`NSView`) on the main thread.
+            unsafe {
+                let _: () = msg_send![super(self), viewDidChangeBackingProperties];
+            }
+            let Some(window) = self.window() else {
+                return;
+            };
+            let backing = window.backingScaleFactor();
+            if !backing.is_finite() || backing <= 0.0 {
+                return;
+            }
+            let scale = sanitize_scale(backing);
+            self.ivars().scale.set(scale);
+            let bounds = self.bounds();
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
+            let metal = &self.ivars().metal_layer;
+            if (metal.contentsScale() - scale).abs() >= f64::EPSILON {
+                metal.setContentsScale(scale);
+            }
+            if !self.isHidden() && bounds.size.width > 0.0 && bounds.size.height > 0.0 {
+                let px_w = (bounds.size.width * scale).round().max(1.0);
+                let px_h = (bounds.size.height * scale).round().max(1.0);
+                let cur = metal.drawableSize();
+                if (cur.width - px_w).abs() >= 0.5 || (cur.height - px_h).abs() >= 0.5 {
+                    metal.setDrawableSize(NSSize::new(px_w, px_h));
+                }
+            }
+            CATransaction::commit();
         }
 
         #[unsafe(method(acceptsFirstResponder))]
@@ -409,6 +443,7 @@ impl GpuSurfaceView {
             on_input: RefCell::new(on_input),
             cursor_rect: Cell::new(CursorRect::default()),
             opaque: Cell::new(true),
+            scale: Cell::new(1.0),
             ime: RefCell::new(ImeState::default()),
             reserved_chords: RefCell::new(Vec::new()),
         });

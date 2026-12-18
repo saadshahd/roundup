@@ -53,7 +53,6 @@ fn has_non_empty_rect(rect: SurfaceRect) -> bool {
 pub struct GpuSurfaceHost {
     view: Retained<GpuSurfaceView>,
     last_rect: Cell<SurfaceRect>,
-    last_scale: Cell<f64>,
     _mtm: MainThreadMarker,
 }
 
@@ -88,10 +87,10 @@ impl GpuSurfaceHost {
             content.addSubview(&view);
         }
 
+        view.ivars().scale.set(sanitize_scale(dpr));
         let host = Self {
             view,
             last_rect: Cell::new(rect),
-            last_scale: Cell::new(sanitize_scale(dpr)),
             _mtm: mtm,
         };
         host.set_rect(rect, dpr, has_non_empty_rect(rect))?;
@@ -126,9 +125,10 @@ impl GpuSurfaceHost {
 
         CATransaction::begin();
         CATransaction::setDisableActions(true);
-        self.apply_rect_in_transaction(&parent, rect, dpr, effective_visible);
+        let (effective_scale, px_w, px_h) =
+            self.apply_rect_in_transaction(&parent, rect, dpr, effective_visible);
         let result = on_resize();
-        self.restore_metal_opaque();
+        self.restore_metal_layer_properties(effective_visible, effective_scale, px_w, px_h);
         CATransaction::commit();
 
         if !effective_visible {
@@ -138,12 +138,66 @@ impl GpuSurfaceHost {
         Ok(result)
     }
 
-    fn restore_metal_opaque(&self) {
+    pub(crate) fn resync_for_window(
+        &self,
+        scale_override: Option<f64>,
+    ) -> Result<SurfaceMetrics, SurfaceError> {
+        let visible = !self.view.isHidden();
+        let rect = self.last_rect.get();
+        let scale = match scale_override {
+            Some(s) if s.is_finite() && s > 0.0 => sanitize_scale(s),
+            _ => self.view.ivars().scale.get(),
+        };
+        self.set_rect(rect, scale, visible)?;
+        Ok(self.metrics())
+    }
+
+    fn restore_metal_layer_properties(
+        &self,
+        effective_visible: bool,
+        effective_scale: f64,
+        px_w: f64,
+        px_h: f64,
+    ) {
         let desired = self.view.ivars().opaque.get();
         let metal = &self.view.ivars().metal_layer;
         if metal.isOpaque() != desired {
             metal.setOpaque(desired);
         }
+        if (metal.contentsScale() - effective_scale).abs() >= f64::EPSILON {
+            metal.setContentsScale(effective_scale);
+        }
+        if effective_visible && px_w > 0.0 && px_h > 0.0 {
+            let cur = metal.drawableSize();
+            if (cur.width - px_w).abs() >= 0.5 || (cur.height - px_h).abs() >= 0.5 {
+                metal.setDrawableSize(NSSize::new(px_w, px_h));
+            }
+        }
+    }
+
+    fn compute_frame_in_parent(&self, parent: &NSView, rect: SurfaceRect) -> NSRect {
+        let webview = self
+            .view
+            .ivars()
+            .webview
+            .borrow()
+            .as_ref()
+            .and_then(Weak::load)
+            .or_else(|| find_wk_webview(parent));
+        if let Some(wk) = webview
+            && wk.isDescendantOf(parent)
+        {
+            let wk_bounds = wk.bounds();
+            if wk_bounds.size.width > 0.0 && wk_bounds.size.height > 0.0 {
+                let (lx, ly, lw, lh) = rect.to_appkit_rect(wk_bounds.size.height, wk.isFlipped());
+                let local = NSRect::new(NSPoint::new(lx, ly), NSSize::new(lw, lh));
+                return wk.convertRect_toView(local, Some(parent));
+            }
+        }
+        let parent_bounds = parent.bounds();
+        let (x, y, width, height) =
+            rect.to_appkit_rect(parent_bounds.size.height, parent.isFlipped());
+        NSRect::new(NSPoint::new(x, y), NSSize::new(width, height))
     }
 
     fn apply_rect_in_transaction(
@@ -152,11 +206,9 @@ impl GpuSurfaceHost {
         rect: SurfaceRect,
         dpr: f64,
         visible: bool,
-    ) {
-        let parent_bounds = parent.bounds();
-        let (x, y, width, height) =
-            rect.to_appkit_rect(parent_bounds.size.height, parent.isFlipped());
-        let effective_visible = visible && width > 0.0 && height > 0.0;
+    ) -> (f64, f64, f64) {
+        let frame = self.compute_frame_in_parent(parent, rect);
+        let effective_visible = visible && frame.size.width > 0.0 && frame.size.height > 0.0;
         let fallback_scale = self
             .view
             .window()
@@ -169,8 +221,7 @@ impl GpuSurfaceHost {
         };
         let (px_w, px_h) = rect.drawable_size(effective_scale);
 
-        self.view
-            .setFrame(NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)));
+        self.view.setFrame(frame);
         self.view.setHidden(!effective_visible);
 
         let metal = &self.view.ivars().metal_layer;
@@ -185,7 +236,8 @@ impl GpuSurfaceHost {
         }
 
         self.last_rect.set(rect);
-        self.last_scale.set(effective_scale);
+        self.view.ivars().scale.set(effective_scale);
+        (effective_scale, px_w, px_h)
     }
 
     pub fn with_layer_transaction<T>(f: impl FnOnce() -> T) -> T {
@@ -228,17 +280,24 @@ impl GpuSurfaceHost {
 
             CATransaction::begin();
             CATransaction::setDisableActions(true);
-            SURFACES.with(|surfaces| {
-                if let Some(host) = surfaces.borrow().get(&terminal_id) {
-                    host.apply_rect_in_transaction(&parent, rect, dpr, effective_visible);
-                }
+            let layer_props = SURFACES.with(|surfaces| {
+                surfaces.borrow().get(&terminal_id).map(|host| {
+                    host.apply_rect_in_transaction(&parent, rect, dpr, effective_visible)
+                })
             });
             let result = on_resize();
-            SURFACES.with(|surfaces| {
-                if let Some(host) = surfaces.borrow().get(&terminal_id) {
-                    host.restore_metal_opaque();
-                }
-            });
+            if let Some((effective_scale, px_w, px_h)) = layer_props {
+                SURFACES.with(|surfaces| {
+                    if let Some(host) = surfaces.borrow().get(&terminal_id) {
+                        host.restore_metal_layer_properties(
+                            effective_visible,
+                            effective_scale,
+                            px_w,
+                            px_h,
+                        );
+                    }
+                });
+            }
             CATransaction::commit();
 
             if !effective_visible {
@@ -560,6 +619,36 @@ pub fn detach_webview_surface<R: tauri::Runtime>(
 ) -> Result<bool, SurfaceError> {
     run_on_main_sync(webview, move |_mtm| {
         Ok(SURFACES.with(|surfaces| surfaces.borrow_mut().remove(&terminal_id).is_some()))
+    })
+}
+
+pub fn resync_webview_window_surfaces<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    scale_override: Option<f64>,
+) -> Result<Vec<(String, SurfaceMetrics)>, SurfaceError> {
+    let handle = webview.clone();
+    run_on_main_sync(webview, move |_mtm| {
+        let target_window = handle
+            .ns_window()
+            .map_err(|error| SurfaceError::Tauri(error.to_string()))?;
+        if target_window.is_null() {
+            return Err(SurfaceError::InvalidHandle);
+        }
+        SURFACES.with(|surfaces| {
+            let map = surfaces.borrow();
+            let mut results = Vec::new();
+            for (terminal_id, host) in map.iter() {
+                let belongs = host.view.window().is_some_and(|window| {
+                    std::ptr::eq(Retained::as_ptr(&window).cast::<c_void>(), target_window)
+                });
+                if !belongs {
+                    continue;
+                }
+                let metrics = host.resync_for_window(scale_override)?;
+                results.push((terminal_id.clone(), metrics));
+            }
+            Ok(results)
+        })
     })
 }
 
