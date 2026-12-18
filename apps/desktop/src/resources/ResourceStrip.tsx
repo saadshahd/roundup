@@ -11,7 +11,6 @@ import { Icon } from "../ink/Icon";
 import { Tip } from "../ui/Tip";
 import { cpuText, MISSING, sizeText } from "./format";
 import { WorktreeControl } from "../changes/WorktreeControl";
-import { MarkDoneCheck } from "../header/MarkDoneCheck";
 import "./styles.css";
 import { isDoor } from "../state/doorNode";
 
@@ -132,7 +131,6 @@ export const ResourceStrip = () => {
       <button type="button" data-button="quiet" onClick={() => hideView("resources")}>{copy.close}</button>
     </section></Show>
     <div class="resource-strip" aria-live="off">
-      <MarkDoneCheck rail={rail} />
       <WorktreeControl />
     </div>
     <span class="resource-agent" />

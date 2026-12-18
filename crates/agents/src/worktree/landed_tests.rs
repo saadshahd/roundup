@@ -80,6 +80,7 @@ fn fixture() -> Fixture {
         branch: "agent".into(),
         base: "main".into(),
         adopted: false,
+        location: None,
     };
     Fixture {
         _root: root,
@@ -245,6 +246,7 @@ fn lr8672f_state_answers_within_500ms_while_a_removal_holds() {
         branch: "gone".into(),
         base: "main".into(),
         adopted: false,
+        location: None,
     };
 
     let tools = tempfile::tempdir().unwrap();

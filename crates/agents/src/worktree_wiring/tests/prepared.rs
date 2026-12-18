@@ -78,6 +78,7 @@ async fn u2875c_retained_closed_worktree_survives_each_commit_boundary() {
                             base: made.base.clone(),
                             adopted: false,
                         },
+                        None,
                     )
                     .unwrap();
                 if boundary == 1 {

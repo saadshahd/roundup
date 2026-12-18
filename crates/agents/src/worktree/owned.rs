@@ -95,6 +95,7 @@ impl Git {
             branch: group.branch.clone(),
             base,
             adopted: true,
+            location: None,
         })
     }
 

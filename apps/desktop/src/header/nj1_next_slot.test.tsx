@@ -7,6 +7,8 @@ import { agent, MINUTE, NOW } from "../testing/nodes";
 
 afterEach(cleanup);
 
+const moves = { onDismiss: () => {}, done: () => undefined, onSnooze: () => {} };
+
 const waiting = (
   id: string,
   minutesAgo: number,
@@ -41,17 +43,17 @@ const queue = () =>
 describe("nj1 the Next slot", () => {
   it("nj1_the_slot_names_the_head_across_projects_by_weight_then_age", () => {
     const items = queue();
-    render(() => <NextSlot queue={items} now={() => NOW} onNext={() => {}} onPick={() => {}} />);
+    render(() => <NextSlot queue={items} now={() => NOW} onPick={() => {}} {...moves} />);
 
     expect(
       screen.getByRole("button", { name: copy.next("fast", copy.quick) }).textContent,
-    ).toBe(copy.next("fast", copy.quick));
+    ).toBe(`fast${copy.quick}`);
     expect(screen.getByRole("button", { name: "3 waiting" }).textContent).toBe(String(items.length));
   });
 
   it("nj1_an_empty_queue_shows_nothing_and_moves_no_tab", () => {
     const { container } = render(() => (
-      <NextSlot queue={[]} now={() => NOW} onNext={() => {}} onPick={() => {}} />
+      <NextSlot queue={[]} now={() => NOW} onPick={() => {}} {...moves} />
     ));
 
     expect(container.querySelectorAll("button")).toHaveLength(0);
@@ -60,7 +62,7 @@ describe("nj1 the Next slot", () => {
 
   it("nj1_the_count_button_opens_the_list_in_queue_order", async () => {
     const onPick = vi.fn();
-    render(() => <NextSlot queue={queue()} now={() => NOW} onNext={() => {}} onPick={onPick} />);
+    render(() => <NextSlot queue={queue()} now={() => NOW} onPick={onPick} {...moves} />);
 
     fireEvent.click(screen.getByRole("button", { name: "3 waiting" }));
 
