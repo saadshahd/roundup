@@ -29,11 +29,11 @@ it("amg13_a_stop_that_failed_is_the_only_line", async () => {
   await waitFor(() => expect(screen.queryByText(/would not stop/)).toBeNull());
   change([vite]);
   expect((await screen.findByText("1 program would not stop")).isConnected).toBe(true);
-  expect(screen.getByText("vite :443 · runs as root · from alpha").isConnected).toBe(true);
-  fireEvent.click(screen.getByRole("button", { name: "Copy sudo kill" }));
+  expect(screen.getByText("runs as root · from alpha").isConnected).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Copy sudo kill for vite from alpha" }));
   await waitFor(() => expect(app.clipboardWrites).toEqual(["sudo kill -9 4123 4124"]));
   change([{ ...vite, agent: "gone" }]);
-  expect((await screen.findByText("vite :443 · runs as root · from Removed Agent")).isConnected).toBe(true);
+  expect((await screen.findByText("runs as root · from Removed Agent")).isConnected).toBe(true);
   change([]);
   await waitFor(() => expect(screen.queryByText(/would not stop/)).toBeNull());
 });

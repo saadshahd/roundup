@@ -11,13 +11,17 @@ export const RefusedLine = () => {
 
   return (
     <Show when={refused.programs().length}>{count =>
-      <div class="refused-programs">
-        <span>{copy.wouldNotStop(count())}</span>
-        <For each={refused.programs()}>{program =>
-          <div class="held-row">
-            <span class="held-content"><span class="held-line">{copy.refusedProgram(program, agentName(program.agent))}</span></span>
-            <CopyButton app={app} data-button="quiet" text={`sudo kill -9 ${program.pids.join(" ")}`} onFailure={error => failure.show(clipboardFailure("copy", error), null)}>{copy.copySudoKill}</CopyButton>
-          </div>}
+      <div class="refused-programs" role="group" aria-label={copy.wouldNotStop(count())}>
+        <span class="refused-count" role="status">{copy.wouldNotStop(count())}</span>
+        <For each={refused.programs()}>{program => {
+          const name = copy.refusedName(program);
+          const why = () => copy.refusedWhy(program.user, agentName(program.agent));
+
+          return <div class="held-row">
+            <span class="held-content"><span>{name}</span><span class="held-line">{why()}</span></span>
+            <CopyButton app={app} data-button="quiet" aria-label={copy.copySudoKillFor(program.name, agentName(program.agent))} text={`sudo kill -9 ${program.pids.join(" ")}`} onFailure={error => failure.show(clipboardFailure("copy", error), null)}>{copy.copySudoKill}</CopyButton>
+          </div>;
+        }}
         </For>
       </div>}
     </Show>
