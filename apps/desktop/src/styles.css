@@ -367,17 +367,6 @@ p {
 }
 .window[data-rail="closed"] { --fill-rail: 0rem; }
 .window[data-shelf-mode="reserved"][data-shelf-shown="true"]:not([data-shelf-maximised="true"]) { --fill-reserve: var(--shelf-span); }
-/* U7314b: a Pane keeps its three controls at the top right under the window bar, so the Toast stack starts below that row and never covers a control while a Terminal failure shows. */
-.window:has(.pane) { --toast-top: var(--space-5); }
-/* U8910a: a shown Shelf and an open Drawer keep their head controls at the top right, so the stack, now at the window corner, starts below those rows and covers no control. */
-.window[data-shelf-shown="true"], .window:has(.drawer[data-open="true"]:not([data-fill="true"])) { --toast-top: calc(var(--space-6) * 4 + var(--space-2)); }
-/* A filled Drawer has no free column: the stack holds its bottom-right corner above the Rail actions bar, and the Drawer's scroll end keeps a stack's height free while a Toast shows, so the Activity and comment block stay clear. */
-.window:has(.drawer[data-fill="true"]) .app-toasts { top: auto; bottom: calc(var(--rail-actions-height) + var(--space-3)); }
-.window:has(.app-toast) .drawer[data-fill="true"] { padding-bottom: calc(var(--space-6) * 6); }
-/* U7314e: a settings page keeps Close in its head at the top right of the centre, so the Toast stack starts below that head. */
-.window:has(.settings-head) { --toast-top: calc(var(--space-4) + var(--space-5)); }
-/* U7314e: the importer keeps Start import Agent in its head row, so the Toast stack starts below that row and never covers the control whose failure it reports. */
-.window:has(.import-panel) { --toast-top: calc(var(--space-6) * 3 + var(--space-5)); }
 .drawer[data-fill="true"] {
   --drawer-right: var(--fill-reserve);
   --drawer-bottom: var(--rail-actions-height);

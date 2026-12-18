@@ -476,6 +476,7 @@ fn af8717k_a_resume_check_of_a_gone_folder_is_not_found() {
         branch: "b".into(),
         base: "main".into(),
         adopted: false,
+        location: None,
     };
 
     let err = Git::from_env()

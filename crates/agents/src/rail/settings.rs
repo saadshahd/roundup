@@ -249,7 +249,8 @@ impl Rail {
             .db
             .execute(
                 "UPDATE nodes SET worktree_state='provisioning', worktree_path=?1, worktree_branch=?2,
-                    worktree_base=?3, worktree_owner=?4, worktree_commit=?5
+                    worktree_base=?3, worktree_owner=?4, worktree_commit=?5,
+                    worktree_location=NULL
                  WHERE id=?6
                    AND NOT EXISTS (SELECT 1 FROM nodes WHERE worktree_path = ?1)
                    AND EXISTS (SELECT 1 FROM prepared_dirs WHERE path = ?1 AND unavailable IS NULL)",

@@ -371,6 +371,9 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
+        let agy_signal =
+            matches!(&observation, Observation::Signal(payload) if agy::hook::owns(payload))
+                .then(|| actor.clone());
         // Git runs before `runs` and `rail` are locked: both gate every Terminal write.
         let tool_git = match &observation {
             Observation::Signal(payload) => self.read_tool_git(id, payload),
@@ -464,6 +467,10 @@ impl Shared {
                 }
             }
         };
+        drop(rail);
+        if let Some(actor) = agy_signal {
+            self.set_channel(actor, id, attempt, Channel::Up);
+        }
         if let Some(prompt) = prompt {
             self.steer_first_prompt(id, attempt, prompt);
         }
@@ -654,9 +661,9 @@ impl Shared {
                     }
                     // A removal in flight owns the folder; AF8717e releases only an ended Agent's.
                     if !run.closing()
-                        && let Some(worktree) = rail.node(agent)?.worktree()
+                        && let Some(worktree) = rail.worktree_of(&rail.node(agent)?)?
                     {
-                        self.spawn_release_ended(id, worktree::Worktree::from(&worktree));
+                        self.spawn_release_ended(id, worktree);
                     }
                     self.spawn_sweep();
                 }

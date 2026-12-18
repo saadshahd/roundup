@@ -275,11 +275,7 @@ impl Agents {
 
     /// FOP5978d and A21: the Worktree or folder the saved conversation continues in is usable.
     async fn verify_resume_cwd(&self, id: &str, saved_cwd: &str) -> Result<(), RpcError> {
-        let worktree = self
-            .shared
-            .rail()
-            .node(crate::rail::agent_id(id)?)?
-            .worktree();
+        let worktree = self.shared.worktree_of(id)?;
         match &worktree {
             // FOP5978d: continuing in a Worktree of the live Project folder is not a Fork's to do.
             Some(_) if self.shared.git.is_brought(id) => Err(RpcError::new(
@@ -287,8 +283,12 @@ impl Agents {
                 "This Fork cannot resume an Agent that had a Worktree of the live Project folder.",
             )),
             Some(worktree) => {
-                let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
-                let own = worktree::Worktree::from(worktree);
+                let (git, project) = self
+                    .shared
+                    .git
+                    .bounded()
+                    .at(worktree.location.as_ref(), self.project_dir());
+                let own = worktree.clone();
                 let followed = tokio::task::spawn_blocking(move || {
                     // AF8717e: an ended Agent's folder was released; resume makes it again.
                     git.make_again(&project, &own)?;

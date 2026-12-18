@@ -374,7 +374,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("terminal.read", Policy { gate: Gate::ChildRead, inputs: Inputs::Reader, ..PLAIN }),
     ("terminal.resize", Policy { observed: true, gate: Gate::TerminalResize, ..PLAIN }),
     ("terminal.restartCore", PLAIN),
-    ("terminal.scheme", PLAIN),
+    ("terminal.scheme", Policy { gate: Gate::Attested, ..PLAIN }),
     ("terminal.screen", Policy { gate: Gate::ChildRead, ..PLAIN }),
     ("terminal.search", Policy { gate: Gate::ChildRead, ..PLAIN }),
     ("terminal.show", Policy { gate: Gate::Show, ..PLAIN }),

@@ -432,3 +432,47 @@ fn a10171e_the_tree_names_the_need_on_the_owner_node() {
     assert!(rail.keep_pr_needs(Default::default()));
     assert_eq!(need(&rail), Some((None, None)));
 }
+
+#[test]
+fn mc31_worktree_record_keeps_its_location() {
+    use crate::worktree::WorktreeLocation;
+    use contracts::agent::Worktree;
+    let (dir, mut rail) = rail();
+    let own = rail.insert(NodeKind::Agent, "own", None, None).unwrap();
+    let elsewhere = rail
+        .insert(NodeKind::Agent, "elsewhere", None, None)
+        .unwrap();
+    let record = |path: &str| Worktree {
+        path: path.into(),
+        branch: "b".into(),
+        base: "main".into(),
+        adopted: false,
+    };
+    let at = WorktreeLocation {
+        machine: Some("m".into()),
+        repo: "/home/m/.roundup/clones/p".into(),
+    };
+    rail.set_worktree(super::agent_id(&own.id).unwrap(), &record("/own"), None)
+        .unwrap();
+    rail.set_worktree(
+        super::agent_id(&elsewhere.id).unwrap(),
+        &record("/elsewhere"),
+        Some(&at),
+    )
+    .unwrap();
+    drop(rail);
+    let mut rail = Rail::open(&dir.path().join("agents.db")).unwrap();
+    let read = |rail: &Rail, id: &str| {
+        rail.worktree_location(super::agent_id(id).unwrap())
+            .unwrap()
+    };
+    assert_eq!(read(&rail, &own.id), None);
+    assert_eq!(read(&rail, &elsewhere.id), Some(at));
+    rail.set_worktree(
+        super::agent_id(&elsewhere.id).unwrap(),
+        &record("/elsewhere"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(read(&rail, &elsewhere.id), None);
+}

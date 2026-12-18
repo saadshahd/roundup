@@ -11,7 +11,8 @@
     "macOS": {
       "files": {
         "MacOS/sidecar": "../../../target/app-bundle-inputs/sidecar",
-        "MacOS/extensions": "../../../target/app-bundle-inputs/extensions"
+        "MacOS/extensions": "../../../target/app-bundle-inputs/extensions",
+        "Frameworks/libghostty-vt.1.dylib": "../../../target/app-bundle-inputs/libghostty-vt.1.dylib"
       }
     }
   }

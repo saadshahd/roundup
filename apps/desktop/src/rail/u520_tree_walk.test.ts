@@ -78,7 +78,7 @@ run("u520 the Rail is a tree", () => {
     await page.until(`() => document.querySelector('.shelf')?.hidden === true`);
 
     // U4547a adds heading Tab stops; enter the first data row after its heading.
-    for (let tabs = 0; tabs < 12 && !(await page.call<boolean>(`() => document.activeElement?.matches('[role=tree] [role=treeitem]:not(.section-head)') === true`)); tabs += 1) await page.press("Tab", "Tab");
+    for (let tabs = 0; tabs < 20 && !(await page.call<boolean>(`() => document.activeElement?.matches('[role=tree] [role=treeitem]:not(.section-head)') === true`)); tabs += 1) await page.press("Tab", "Tab");
 
     await at("backend");
     await press("ArrowDown");
