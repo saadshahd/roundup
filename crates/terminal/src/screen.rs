@@ -60,7 +60,7 @@ impl ScreenEngine {
     }
 
     pub(super) fn formatted_snapshot(&self) -> Result<Vec<u8>, Error> {
-        formatted_snapshot(self.0.screen())
+        formatted_snapshot(&self.0)
     }
 }
 
@@ -150,8 +150,12 @@ impl vt100::Callbacks for Seen {
 }
 
 #[cfg(not(feature = "ghostty-vt"))]
-pub(super) fn formatted_snapshot(screen: &vt100::Screen) -> Result<Vec<u8>, Error> {
-    let visible = screen.state_formatted();
+pub(super) fn formatted_snapshot<CB: vt100::Callbacks>(
+    parser: &vt100::Parser<CB>,
+) -> Result<Vec<u8>, Error> {
+    let screen = parser.screen();
+    let mut visible = screen.state_formatted();
+    visible.extend(parser.pending_formatted());
     let alternate = screen.alternate_screen();
     let alt_enter = if alternate {
         b"\x1b[?47h".as_slice()
@@ -497,6 +501,24 @@ mod tests {
 
     #[cfg(not(feature = "ghostty-vt"))]
     #[test]
+    fn x9270b_snapshot_cut_inside_a_sequence_loses_no_byte() {
+        let (rows, cols) = (6, 40);
+        let stream = "\x1b[?1049h\x1b]0;title\x07\x1b[2;1H\u{250c}\u{2500}\u{2500}\u{252c}\u{2500}\u{2510}\x1b[1B\x1b[1G\u{2502} A\x1b[4G\u{2502}\x1b[38;2;200;120;40mB\x1b[0m\x1b[6G\u{2502}\x1b[3;1H\u{2514}\u{2500}\u{2500}\u{2534}\u{2500}\u{2518}";
+        let input = stream.as_bytes();
+        let mut reference = vt100::Parser::new(rows, cols, SNAPSHOT_SCROLLBACK);
+        reference.process(input);
+        for cut in 0..=input.len() {
+            let mut prefix = vt100::Parser::new(rows, cols, SNAPSHOT_SCROLLBACK);
+            prefix.process(&input[..cut]);
+            let mut restored = vt100::Parser::new(rows, cols, SNAPSHOT_SCROLLBACK);
+            restored.process(&formatted_snapshot(&prefix).unwrap());
+            restored.process(&input[cut..]);
+            assert_rows_eq(&format!("cut={cut}"), restored.screen(), reference.screen());
+        }
+    }
+
+    #[cfg(not(feature = "ghostty-vt"))]
+    #[test]
     fn x9270_formatted_snapshot_matches_live_stream_at_every_chunk_boundary() {
         let (rows, cols) = (8, 48);
         for seed in [0x9270_u32, 0x51a7_u32] {
@@ -511,7 +533,7 @@ mod tests {
                 if k > 0 {
                     prefix.process(&chunks[k - 1]);
                 }
-                let snapshot = formatted_snapshot(prefix.screen()).unwrap();
+                let snapshot = formatted_snapshot(&prefix).unwrap();
                 assert!(snapshot.len() <= SNAPSHOT_MAX_BYTES);
 
                 let mut restored = vt100::Parser::new(rows, cols, SNAPSHOT_SCROLLBACK);
