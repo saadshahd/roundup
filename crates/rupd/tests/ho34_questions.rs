@@ -190,6 +190,15 @@ impl Scene {
         typed(&self.run.screen().await).contains(&pad)
     }
 
+    async fn finished(&self) -> Value {
+        let rail = self.rail().await;
+        let worker = rail.iter().find(|n| n["id"] == self.run.child).unwrap();
+        match worker["status"]["kind"] == "idle" {
+            true => worker["status"]["finished"].clone(),
+            false => Value::Null,
+        }
+    }
+
     async fn rail(&self) -> Vec<Value> {
         self.run
             .user
@@ -282,8 +291,16 @@ async fn ho4_call_it_a_day_skips_a_job_waiting_for_a_reply() {
 async fn ho4_a_read_reply_lets_the_hand_off_run() {
     let s = scene().await;
     let q = s.ask("Which picker colour?").await;
+    let before = s.finished().await;
     let r = s.reply(q, "Blue").await;
     s.delivered(r).await;
+    tokio::time::timeout(BOUND, async {
+        while matches!(s.finished().await, Value::Null) || s.finished().await == before {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
     s.stop_over_threshold().await;
     tokio::time::timeout(BOUND, async {
         while !s.screen_has_note_ask().await {
