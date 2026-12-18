@@ -299,6 +299,7 @@ export const copy = {
   moveToLater: sharedCopy.moveToLater,
   moveBackFromLater: "Move back from Later",
   moveToProject: "Move to Project",
+  moveToMachine: (machine: string) => `Move to ${machine}`,
   moveFailed: (name: string) => `Not moved: ${name}`,
 } as const;
 

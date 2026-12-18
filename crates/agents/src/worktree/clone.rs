@@ -3,7 +3,7 @@ use std::path::Path;
 use rpc::RpcError;
 
 use super::location::path_key;
-use super::{Git, Provision, WorktreeLocation, failed, invalid};
+use super::{Git, Provision, Worktree, WorktreeLocation, failed, invalid};
 
 impl Git {
     pub fn plan_in_clone(
@@ -28,9 +28,16 @@ impl Git {
         there
             .run(&clone, &["cat-file", "-e", &format!("{commit}^{{commit}}")])
             .map_err(|_| invalid("base_not_on_origin", &commit))?;
+        there
+            .run(
+                &clone,
+                &["update-ref", &format!("refs/heads/{base}"), &commit],
+            )
+            .map_err(failed)?;
         let mut plan = there.plan_on(&clone, id, branch)?;
+        let pushed = branch.and_then(|b| there.read(&clone, &format!("refs/remotes/origin/{b}")));
         plan.worktree.base = base;
-        if !plan.keeps_branch() {
+        if !plan.keeps_branch() && pushed.is_none() {
             plan.commit = commit;
         }
         plan.worktree.location = Some(WorktreeLocation {
@@ -38,6 +45,44 @@ impl Git {
             repo: clone.to_string_lossy().into_owned(),
         });
         Ok(plan)
+    }
+
+    pub fn plan_moved(
+        &self,
+        project: &Path,
+        to: Option<String>,
+        id: &str,
+        branch: &str,
+    ) -> Result<Provision, RpcError> {
+        if *self.machine.read().unwrap_or_else(|e| e.into_inner()) != to {
+            return self.plan_in_clone(project, to, id, Some(branch));
+        }
+        let fetched = format!("+refs/heads/{branch}:refs/remotes/origin/{branch}");
+        self.run(project, &["fetch", "origin", &fetched])
+            .map_err(failed)?;
+        self.plan_on(project, id, Some(branch))
+    }
+
+    pub fn carry(&self, worktree: &Worktree, title: &str) -> Result<(), RpcError> {
+        let path = &worktree.path;
+        if !self
+            .run_raw(path, &["status", "--porcelain"])
+            .map_err(failed)?
+            .is_empty()
+        {
+            self.run(path, &["add", "-A"]).map_err(failed)?;
+            if let Err(err) = self.run(path, &["commit", "-q", "-m", title]) {
+                let unstaged = self.run(path, &["reset", "-q"]).err();
+                return Err(invalid(
+                    "commit_failed",
+                    unstaged.map_or(err.clone(), |left| format!("{err}; {left}")),
+                ));
+            }
+        }
+        let to = format!("HEAD:refs/heads/{}", worktree.branch);
+        self.run(path, &["push", "-q", "origin", &to])
+            .map(drop)
+            .map_err(|err| invalid("push_failed", err))
     }
 
     fn clone_or_fetch(&self, url: &str, clone: &Path) -> Result<(), RpcError> {

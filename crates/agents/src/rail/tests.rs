@@ -476,3 +476,38 @@ fn mc31_worktree_record_keeps_its_location() {
     .unwrap();
     assert_eq!(read(&rail, &elsewhere.id), None);
 }
+
+#[test]
+fn mc89_row_keeps_its_id_and_name() {
+    let (_dir, mut rail) = rail();
+    let parent = rail.insert(NodeKind::Workstream, "w", None, None).unwrap();
+    let node = rail
+        .insert(NodeKind::Agent, "mover", Some(&parent.id), None)
+        .unwrap();
+    let id = super::agent_id(&node.id).unwrap();
+    rail.save_conversation(id, "c", "/a/agent-1").unwrap();
+    let moved = crate::worktree::Worktree {
+        path: "/home/b/.roundup/clones/p-1/.roundup/worktrees/agent-1".into(),
+        branch: "roundup/agent-1".into(),
+        base: "main".into(),
+        adopted: false,
+        location: Some(crate::worktree::WorktreeLocation {
+            machine: Some("b".into()),
+            repo: "/home/b/.roundup/clones/p-1".into(),
+        }),
+    };
+    rail.move_to(id, Some("b"), &moved, "/home/b/x").unwrap();
+    let after = rail.node(id).unwrap();
+    assert_eq!(
+        (after.id.as_str(), after.name.as_str()),
+        (node.id.as_str(), "mover")
+    );
+    assert_eq!(after.parent, node.parent);
+    assert_eq!(after.machine().as_deref(), Some("b"));
+    assert_eq!(after.worktree().unwrap().path, moved.path.to_string_lossy());
+    assert_eq!(rail.worktree_location(id).unwrap(), moved.location);
+    assert_eq!(
+        rail.conversation(id).unwrap(),
+        Some(("c".into(), "/home/b/x".into()))
+    );
+}
