@@ -42,7 +42,7 @@ it.each(["agents-10", "tree-40"])("u5531b_keyboard_and_click_walk_internal_child
       app.emit({actor:{kind:'user',id:'you',parent:null},name:'rail.changed'});
       return true;
     })()`);
-    await lane.until("!!document.querySelector('[data-id=\"fold:internal:' + window.__u5531.home + '\"]')");
+    await lane.until("(() => { const fold = document.querySelector('[data-id=\"' + window.__u5531.home + '\"] button[aria-label=Expand][aria-expanded=false]'); if (fold) fold.click(); return !!document.querySelector('[data-id=\"fold:internal:' + window.__u5531.home + '\"]'); })()");
     const branch = await lane.evaluate<string>("'fold:internal:' + window.__u5531.home");
     const control = `[data-id="${branch}"]`;
     await lane.capture("U5531b", `${seed}-closed`);

@@ -399,7 +399,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   let seenAtSelect: ReadonlySet<string> = new Set();
 
   const [flipped, setFlipped] = createSignal<Flips>(new Map());
-  const quiet = createMemo(() => quietWorkstreams(topology(), selected()));
+  const quiet = createMemo(() => quietWorkstreams(view(), selected()));
   const collapsed = createMemo(() => foldedRows(quiet(), flipped()));
 
   createEffect(quiet, auto => { setFlipped(flips => liveFlips(flips, auto)); });
