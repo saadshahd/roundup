@@ -84,7 +84,8 @@
 
 .app-toast-bar {
   position: absolute;
-  inset: auto 0 0;
+  /* The bar runs along the card's straight bottom edge only, so its ends never bend into the rounded corners. */
+  inset: auto var(--radius-control) 0;
   height: var(--stroke-width);
   background-color: var(--grey);
   transform-origin: left center;
@@ -125,12 +126,15 @@
 }
 
 .app-toast-heading {
+  flex-shrink: 0;
   min-width: 0;
+  max-width: 100%;
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--space-1);
 }
 
+/* The glyph's box is one line tall and starts with the title, so it centres on the title's first line; a baseline would sit its bottom edge on the text's baseline and lift it. */
 .app-toast-glyph {
   display: flex;
   align-items: center;
