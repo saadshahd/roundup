@@ -847,3 +847,31 @@ fn ww7_a_codex_permission_prompt_records_a_quick_ask_with_y_and_n() {
     });
     assert!(folded.changed.unwrap().waiting.is_none());
 }
+
+#[tokio::test(start_paused = true)]
+async fn cw3_a_child_wake_resumes_an_idle_codex_parent_with_no_channel() {
+    use crate::agent::Runs;
+    use contracts::Actor;
+    use contracts::agent::Channel;
+
+    let watched = crate::tests::Watched::named();
+    let shared = &watched.shared;
+    rusqlite::Connection::open(watched._dir.path().join("agents.db"))
+        .unwrap()
+        .execute("UPDATE nodes SET engine = 'codex' WHERE id = 7013", [])
+        .unwrap();
+    let channel = |shared: &crate::Shared| crate::events::channel_in(shared.runs().agent("7013"));
+    shared.set_channel(Actor::daemon(), "7013", "1", Channel::Missing);
+    assert_eq!(channel(shared), Some(Channel::Missing));
+
+    shared
+        .observe(
+            Actor::daemon(),
+            "7013",
+            "1",
+            Observation::Signal(recorded("SessionStart")),
+        )
+        .unwrap();
+
+    assert_eq!(channel(shared), Some(Channel::Up));
+}

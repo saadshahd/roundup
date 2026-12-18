@@ -701,6 +701,46 @@ mod ay19_tests {
 }
 
 #[cfg(test)]
+mod cw3_tests {
+    use super::ay19_tests::{idle_agy, note};
+    use super::*;
+    use contracts::agent::Channel;
+
+    #[tokio::test(start_paused = true)]
+    async fn cw3_a_failed_wake_write_shows_a_retry_and_loses_nothing() {
+        let (messages, _rail, typist, ctx) = idle_agy(Channel::Up).await;
+        typist.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        let first = messages.send(&ctx, note("[wake] first")).await.unwrap();
+        let second = messages.send(&ctx, note("[wake] second")).await.unwrap();
+        assert!(lock(&typist.typed).is_empty());
+        for id in [first.id, second.id] {
+            let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
+            assert_eq!(got.status, MessageStatus::Pending);
+            assert!(
+                failure::with_waiting(&messages.inner, got)
+                    .waiting
+                    .is_some()
+            );
+        }
+        assert!(messages.failure_to_show("agy-1").is_some());
+
+        typist
+            .fail
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        messages.retry_delivery("agy-1").await;
+
+        let typed = lock(&typist.typed).clone();
+        assert_eq!(typed.len(), 1);
+        assert!(typed[0].contains("first") && typed[0].contains("second"));
+        for id in [first.id, second.id] {
+            let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
+            assert_eq!(got.status, MessageStatus::Delivered);
+        }
+        assert_eq!(messages.failure_to_show("agy-1"), None);
+    }
+}
+
+#[cfg(test)]
 mod dcl1b_tests {
     use super::ay19_tests::{idle_agy, note};
     use super::*;

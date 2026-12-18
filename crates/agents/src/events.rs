@@ -371,9 +371,15 @@ impl Shared {
     ) -> Result<Option<i64>, RpcError> {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
-        let agy_signal =
-            matches!(&observation, Observation::Signal(payload) if agy::hook::owns(payload))
-                .then(|| actor.clone());
+        let hooked = |payload: &serde_json::Value| {
+            agy::hook::owns(payload)
+                || payload.get("hook_event_name").is_some()
+                    && crate::rail::agent_id(id)
+                        .and_then(|agent| self.rail().node(agent).map_err(Into::into))
+                        .is_ok_and(|node| node.engine().as_deref() == Some("codex"))
+        };
+        let agy_signal = matches!(&observation, Observation::Signal(payload) if hooked(payload))
+            .then(|| actor.clone());
         // Git runs before `runs` and `rail` are locked: both gate every Terminal write.
         let tool_git = match &observation {
             Observation::Signal(payload) => self.read_tool_git(id, payload),
