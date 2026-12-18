@@ -295,14 +295,12 @@ fn capture_tiles(
             .scroll_viewport(ScrollViewport::Row(scroll_top))
             .map_err(EngineError::Vt)?;
 
-        let snapshot = session.backend_mut().frame_with(bridge)?;
-        let rgba = if opts.include_gutter {
-            renderer.render_to_rgba(&snapshot)?
+        let snapshot = if opts.include_gutter {
+            session.backend_mut().frame_with_gutter(bridge)?
         } else {
-            let mut clean = snapshot;
-            clean.gutter_marks.clear();
-            renderer.render_to_rgba(&clean)?
+            session.backend_mut().frame_with(bridge)?
         };
+        let rgba = renderer.render_to_rgba(&snapshot)?;
         let (rw, rh) = renderer.viewport_px();
         out_width = out_width.max(rw);
 
