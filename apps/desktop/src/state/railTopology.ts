@@ -38,7 +38,11 @@ export const railTopology = (source: readonly RailNode[]) => {
   const section: RailSection[] = [];
   const deferred: boolean[] = [];
 
-  const visit = (at: number, rootSection: RailSection, later: boolean) => {
+  /** RLT1: a node is deferred when it or any node above it is in Later. */
+  const visit = (at: number, rootSection: RailSection, above: boolean) => {
+    const node = nodes[at]!;
+    const later = above || (node.later === true && node.kind !== "extension");
+
     section[at] = rootSection;
     deferred[at] = later;
 
@@ -48,7 +52,7 @@ export const railTopology = (source: readonly RailNode[]) => {
   for (let root = 0; root < starts[1]!; root += 1) {
     const at = children[root]!;
     const node = nodes[at]!;
-    visit(at, node.kind === "extension" ? "modes" : node.kind !== "agent" ? "workstreams" : node.mode_prompt?.trim() ? "modes" : "agents", node.later === true && node.kind !== "extension");
+    visit(at, node.kind === "extension" ? "modes" : node.kind !== "agent" ? "workstreams" : node.mode_prompt?.trim() ? "modes" : "agents", false);
   }
 
   return { nodes, index, parent, children, starts, section, deferred };
@@ -63,9 +67,12 @@ export const inheritLater = (nodes: readonly RailNode[]): readonly RailNode[] =>
   const deferred = (node: RailNode): boolean => {
     let at: RailNode | undefined = node;
 
-    while (at !== undefined && at.parent !== null) at = byId.get(at.parent);
+    while (at !== undefined) {
+      if (at.later === true && at.kind !== "extension") return true;
+      at = at.parent === null ? undefined : byId.get(at.parent);
+    }
 
-    return at !== undefined && at.later === true && at.kind !== "extension";
+    return false;
   };
 
   return nodes.map(node => node.later !== true && node.parent !== null && deferred(node) ? { ...node, later: true } : node);

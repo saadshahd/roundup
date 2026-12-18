@@ -6,6 +6,7 @@ mod alert;
 mod card_asks;
 mod closed;
 pub(crate) mod error;
+mod later;
 mod lookup;
 mod placement;
 mod queue;
@@ -14,7 +15,6 @@ mod report_hint;
 mod route;
 mod row;
 mod settings;
-mod snooze;
 mod view;
 use crate::id::AgentId;
 use error::StoreError;
@@ -50,9 +50,6 @@ pub struct Rail {
     reads: std::collections::BTreeMap<u32, bool>,
     /// A8666b: woken when a row's Card ask list changes, for the Daemon's one timer to read at once.
     card_changed: std::sync::Arc<tokio::sync::Notify>,
-    snooze_changed: std::sync::Arc<tokio::sync::Notify>,
-    pub(crate) snoozing: bool,
-    snooze_scanned: bool,
     pr_needs: std::collections::BTreeMap<String, (contracts::agent::PrNeed, u32)>,
 }
 
@@ -87,9 +84,6 @@ impl Rail {
             undelivered_rev: Arc::new(AtomicU64::new(0)),
             reads: Default::default(),
             card_changed: Default::default(),
-            snooze_changed: Default::default(),
-            snoozing: false,
-            snooze_scanned: false,
             pr_needs: Default::default(),
         })
     }

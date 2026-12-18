@@ -94,11 +94,3 @@ pub struct RailMoved {
     pub notes: Vec<String>,
     pub stays: Vec<Stays>,
 }
-
-#[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
-pub struct SnoozeParams {
-    pub id: String,
-    #[schemars(description = "NSZ1: Milliseconds since the Unix epoch, later than now.")]
-    #[specta(type = specta_typescript::Number)]
-    pub until: i64,
-}

@@ -599,16 +599,6 @@ impl Shared {
             door.tool_call = tool_call.as_ref().map(|tracked| tracked.call.clone());
             door.stray = strays.clone();
         }
-        if let Role::Agent(agent) = &mut node.role {
-            let asking = agent
-                .door
-                .status
-                .as_ref()
-                .is_some_and(|s| s.kind == Kind::NeedsYou);
-            agent.snoozed_until = agent
-                .snoozed_until
-                .filter(|until| asking && *until > (self.clock)());
-        }
         Ok(node)
     }
 
