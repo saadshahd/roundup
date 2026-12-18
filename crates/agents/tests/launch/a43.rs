@@ -31,15 +31,15 @@ fn a43_a_doors_path_is_the_rup_folder_then_the_daemons() {
 fn a43_an_empty_daemon_path_leaves_no_empty_entry() {
     if std::env::var_os("A43_CHILD").is_none() {
         let out = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "a43_an_empty_daemon_path_leaves_no_empty_entry"])
+            .args(["--exact", "a43::a43_an_empty_daemon_path_leaves_no_empty_entry"])
             .env("A43_CHILD", "1")
             .env("PATH", "")
             .output()
             .unwrap();
+        let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(
-            out.status.success(),
-            "{}",
-            String::from_utf8_lossy(&out.stdout)
+            out.status.success() && stdout.contains(" 1 passed"),
+            "{stdout}"
         );
         return;
     }
