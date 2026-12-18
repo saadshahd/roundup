@@ -93,13 +93,19 @@ while True:
 '
 "#;
 
+fn run_dir() -> io::Result<tempfile::TempDir> {
+    tempfile::Builder::new()
+        .prefix("perf-run")
+        .tempdir_in("/tmp")
+}
+
 pub async fn run<T>(
     app: &Path,
     workload: Workload,
     evidence: Option<&Path>,
     report: impl AsyncFnOnce(&Path, u32, &Path) -> io::Result<T>,
 ) -> io::Result<T> {
-    let dir = tempfile::tempdir()?;
+    let dir = run_dir()?;
     let shell = dir.path().join("shell");
     let project = dir.path().join("project");
 
@@ -236,5 +242,14 @@ mod tests {
         assert!(wrapper.contains(script.to_str().unwrap()));
         assert!(!wrapper.contains(env!("CARGO_MANIFEST_DIR")));
         assert_eq!(std::fs::read(&script).unwrap(), FAKE_CLAUDE);
+    }
+
+    #[test]
+    fn r10770a_the_run_home_keeps_the_core_socket_path_short() {
+        let dir = run_dir().unwrap();
+        let socket = dir
+            .path()
+            .join("home/.local/state/herdr-core/perf-4294967295/perf-4294967295.sock");
+        assert!(socket.as_os_str().len() < 103, "{}", socket.display());
     }
 }
