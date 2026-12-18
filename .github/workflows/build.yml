@@ -35,7 +35,7 @@ jobs:
       (github.event.action == 'unlabeled' && contains(fromJSON('["flag:needs-user", "flag:needs-mac"]'), github.event.label.name)) ||
       (contains(fromJSON('["opened", "reopened"]'), github.event.action) &&
        contains(fromJSON('["saadshahd", "claude[bot]", "github-actions[bot]"]'), github.event.issue.user.login)))
-    runs-on: ${{ fromJSON(vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-pick-{0}-{1}"]', github.run_id, github.run_attempt) || '["ubuntu-24.04"]') }}
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-pick-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
     concurrency:
       group: build-pick
       cancel-in-progress: false
