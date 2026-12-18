@@ -7,8 +7,6 @@ import sys
 import time
 from pathlib import Path
 
-# A push that lands while its PR's `check` run is in progress cancels it (check.yml cancels in-progress PR runs), and the
-# lanes' minutes are lost. `wait_for_check` holds the push for at most this long, then pushes anyway so the work lands.
 WAIT_MINUTES, POLL_SECONDS = 20, 60
 
 
