@@ -156,6 +156,7 @@ async fn sh18_join_dials_with_the_workstreams_one_client_key() {
         &format!(
             r#"echo "$@" >> {log}
 if [ "$1" = genkey ]; then [ "$3" = --key ] || {{ echo "genkey: parse args: \"$3\": unknown flag" >&2; exit 1; }}; touch "$4"; echo nodekey-$$; exit 0; fi
+[ "$1" = --key ] || {{ echo "tailcat: parse args: \"$1\": unknown flag" >&2; exit 1; }}
 cat {pushed}
 sleep 5"#,
             log = log.display(),
@@ -169,7 +170,7 @@ sleep 5"#,
     let keys = dir.path().join("keys");
     std::fs::create_dir(&keys).unwrap();
 
-    let (shared, first) = join(&tools, "sam.tail:1", &keys, "w1", "sam", || 7)
+    let (shared, first, _) = join(&tools, "sam.tail:1", &keys, "w1", "sam", || 7)
         .await
         .unwrap();
     settle().await;
@@ -177,7 +178,7 @@ sleep 5"#,
         shared.copy().unwrap().push.pads,
         vec![json!({"name": "one"})]
     );
-    let (_, again) = join(&tools, "sam.tail:1", &keys, "w1", "sam", || 7)
+    let (_, again, _) = join(&tools, "sam.tail:1", &keys, "w1", "sam", || 7)
         .await
         .unwrap();
     assert_eq!(first, again);
@@ -187,7 +188,7 @@ sleep 5"#,
     let log = std::fs::read_to_string(log).unwrap();
     assert_eq!(log.matches("genkey").count(), 1);
     assert_eq!(
-        log.matches(&format!("--client-key {} sam.tail:1", key.display()))
+        log.matches(&format!("--key {} sam.tail:1", key.display()))
             .count(),
         2
     );
@@ -367,4 +368,32 @@ async fn sh18_the_board_edits_join_the_allowlist() {
             .unwrap_err();
         assert_eq!(unknown.code, rpc::code::NOT_FOUND, "{method}");
     }
+}
+
+#[tokio::test]
+async fn sh36_a_dial_the_child_refuses_keeps_its_last_stderr_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = sh34_tools(
+        dir.path(),
+        SH34_GH,
+        r#"if [ "$1" = genkey ]; then touch "$4"; echo nodekey; exit 0; fi
+[ "$1" = --key ] || { echo "tailcat: parse args: \"$1\": unknown flag" >&2; exit 1; }
+echo "tailcat: no route" >&2
+exit 1"#,
+    );
+    let opened = Opened::new(tools, || 7);
+    let knock = sh34_settled(&opened, dir.path(), "sam.tail:1/abc", true).await;
+    assert_eq!(knock.state, OpenState::Failed);
+    let cause = knock.cause.unwrap();
+    assert!(cause.contains("tailcat: no route"), "{cause}");
+}
+
+#[tokio::test]
+async fn sh36_a_missing_tailcat_names_the_program() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut tools = sh34_tools(dir.path(), SH34_GH, "exit 0");
+    tools.tailcat = dir.path().join("no-such-tailcat");
+    let opened = Opened::new(tools, || 7);
+    let knock = sh34_settled(&opened, dir.path(), "sam.tail:1/abc", true).await;
+    assert!(knock.cause.unwrap().contains("no-such-tailcat"));
 }
