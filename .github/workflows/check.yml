@@ -154,7 +154,6 @@ jobs:
             count=$(SOURCES="$sources" MAX="$max" python3 loop/app-data.py pnpm --filter desktop exec node scripts/ciShards.mjs | tail -n 1)
           fi
           echo "web_shards=$(python3 loop/affected.py shards "$count")" >>"$GITHUB_OUTPUT"
-      # CI8181b: `web` waits for the `daemon` build only on a cache miss; a skipped `daemon` is a hit.
       - id: daemon-key
         env:
           CARGO_PROFILE_DEV_DEBUG: line-tables-only
@@ -628,8 +627,8 @@ jobs:
   # (`just web-durations`), a file with none weighing the median. A full run is about 24 runner-minutes of tests; a PR's
   # diff usually reaches far fewer.
   web:
-    needs: [plan, daemon]
-    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.plan.result == 'success' && needs.plan.outputs.web == 'true' && contains(fromJSON('["success","skipped"]'), needs.daemon.result) }}
+    needs: plan
+    if: ${{ !cancelled() && !github.event.pull_request.draft && needs.plan.result == 'success' && needs.plan.outputs.web == 'true' }}
     # CI7295b reads this run's step times.
     permissions: { contents: read, actions: read, checks: write, issues: read }
     env:
@@ -660,16 +659,6 @@ jobs:
         run: |
           python3 -m pip install -r tools/e14/requirements.txt
           setsid python3 tools/e14/observe.py memory --output "$RUNNER_TEMP/e14-memory.jsonl" >"$RUNNER_TEMP/e14-memory.log" 2>&1 </dev/null &
-      - name: Daemon binaries
-        if: runner.environment != 'self-hosted'
-        uses: actions/cache/restore@v5
-        with:
-          path: ${{ env.DAEMON_BINARIES }}
-          key: ${{ needs.plan.outputs.daemon_key }}
-          fail-on-cache-miss: true
-      # `realDaemonFixture.ts` reads this receipt as a finished build and builds nothing itself.
-      - if: runner.environment != 'self-hosted'
-        run: echo 0 >"$RUNNER_TEMP/daemon.status"
       # CI7297a: only shard 1 runs a WebKit test (`shardSequencer.ts` pins `*_webkit.test.*` there), so only it installs
       # WebKit, from the Actions cache keyed by Playwright version, runner image and ICU versions (a miss installs from
       # the apt mirror and saves). It runs in the background while setup restores Node, behind the tracer's apt run.
@@ -732,6 +721,16 @@ jobs:
           until [ -s "$RUNNER_TEMP/webkit.status" ]; do sleep 1; done
           cat "$RUNNER_TEMP/webkit.log"
           [ "$(cat "$RUNNER_TEMP/webkit.status")" = 0 ]
+      # CI8181b: on a cache miss the shard starts beside `daemon` and waits here, after its setup; a failed or cancelled `daemon` fails it.
+      - name: Wait for the daemon build
+        if: runner.environment != 'self-hosted' && needs.plan.outputs.daemon_hit != 'true'
+        timeout-minutes: 25
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: until r=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --jq '[.jobs[] | select(.name == "daemon") | .conclusion // "pending"] | first // "pending"'); [ "$r" != pending ]; do sleep 10; done; [ "$r" = success ] || { echo "::error::daemon $r"; exit 1; }
+      - { name: Daemon binaries, if: "runner.environment != 'self-hosted'", uses: actions/cache/restore@v5, with: { path: '${{ env.DAEMON_BINARIES }}', key: '${{ needs.plan.outputs.daemon_key }}', fail-on-cache-miss: true } }
+      # `realDaemonFixture.ts` reads this receipt as a finished build and builds nothing itself.
+      - if: runner.environment != 'self-hosted'
+        run: echo 0 >"$RUNNER_TEMP/daemon.status"
       - name: CI5330a disk before tests
         run: bash .github/actions/setup/disk.sh report before
       # U26: the file-fault tracer needs kernel BTF, kprobes and tracepoints, which boxd's kernel lacks, so only a
