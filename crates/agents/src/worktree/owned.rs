@@ -96,6 +96,7 @@ impl Git {
             base,
             adopted: true,
             location: None,
+            agent: None,
         })
     }
 

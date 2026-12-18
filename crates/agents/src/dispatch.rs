@@ -34,6 +34,11 @@ impl Module for Agents {
 }
 
 impl Agents {
+    fn known_node(&self, id: &str) -> Result<(), RpcError> {
+        self.shared.rail().node(crate::rail::agent_id(id)?)?;
+        Ok(())
+    }
+
     async fn rail_set_alert_level(
         &self,
         ctx: &Ctx,
@@ -203,10 +208,10 @@ impl Agents {
 
     async fn agent_call_paths(
         &self,
-        ctx: &Ctx,
+        _ctx: &Ctx,
         p: contracts::agent::CallPathsParams,
     ) -> Result<contracts::agent::CallPaths, RpcError> {
-        self.shared.guard_reach(&ctx.actor, &p.id, true)?;
+        self.known_node(&p.id)?;
         self.call_paths(&p.id, p.group, p.to, p.language).await
     }
 
@@ -229,10 +234,10 @@ impl Agents {
 
     async fn agent_repeat_scan(
         &self,
-        ctx: &Ctx,
+        _ctx: &Ctx,
         p: contracts::agent::ChangedFilesParams,
     ) -> Result<contracts::agent::ScanSpots, RpcError> {
-        self.shared.guard_reach(&ctx.actor, &p.id, true)?;
+        self.known_node(&p.id)?;
         self.repeat_scan(&p.id, p.group).await
     }
 
@@ -250,10 +255,10 @@ impl Agents {
 
     async fn agent_spots(
         &self,
-        ctx: &Ctx,
+        _ctx: &Ctx,
         p: contracts::agent::SpotsParams,
     ) -> Result<contracts::agent::Spots, RpcError> {
-        self.shared.guard_reach(&ctx.actor, &p.id, true)?;
+        self.known_node(&p.id)?;
         self.spots(&p.id, p.group).await
     }
 
@@ -308,19 +313,19 @@ impl Agents {
 
     async fn agent_remote_main(
         &self,
-        ctx: &Ctx,
+        _ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::RemoteMain, RpcError> {
-        self.shared.guard_reach(&ctx.actor, &p.id, true)?;
+        self.known_node(&p.id)?;
         self.remote_main(&p.id).await
     }
 
     async fn agent_fetch_remote_main(
         &self,
-        ctx: &Ctx,
+        _ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::FetchedMain, RpcError> {
-        self.shared.guard_reach(&ctx.actor, &p.id, true)?;
+        self.known_node(&p.id)?;
         self.fetch_remote_main(&p.id).await
     }
 

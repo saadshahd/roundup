@@ -18,6 +18,23 @@ fn is_agent(node: &RailNode) -> bool {
     }
 }
 
+pub(crate) fn compose_as(
+    caller: Option<&str>,
+    nodes: &[RailNode],
+    todos: &[Todo],
+    id: &str,
+) -> Result<Context, RpcError> {
+    compose(nodes, todos, id).map_err(|error| {
+        if error.code == rpc::code::NOT_FOUND && caller == Some(id) {
+            RpcError::not_found(
+                "your Agent is no longer on the Rail; ask the user to start it again from the Rail",
+            )
+        } else {
+            error
+        }
+    })
+}
+
 /// E2: the Context of Agent `id`. `nodes` is `rail.tree`, in Rail order.
 pub(crate) fn compose(nodes: &[RailNode], todos: &[Todo], id: &str) -> Result<Context, RpcError> {
     let node = nodes
@@ -566,5 +583,16 @@ mod tests {
         let missing_status = compose(&nodes, &[], "7013").unwrap_err();
         assert_eq!(missing_status.code, rpc::code::INTERNAL);
         assert_eq!(missing_status.message, "sad has no Status");
+    }
+    #[test]
+    fn e10773a_a_caller_that_is_gone_is_told_so() {
+        let nodes = [node("7013", NodeKind::Agent, "sad", None, false)];
+        let own = compose_as(Some("7014"), &nodes, &[], "7014").unwrap_err();
+        assert_eq!(own.code, rpc::code::NOT_FOUND);
+        assert!(own.message.contains("no longer on the Rail"));
+        assert!(own.message.contains("start it again"));
+        assert!(!own.message.contains("7014") && !own.message.contains("that is gone"));
+        let other = compose_as(Some("7013"), &nodes, &[], "7015").unwrap_err();
+        assert_eq!(other.message, "not found: an Agent that is gone");
     }
 }

@@ -459,7 +459,18 @@ class Engine(unittest.TestCase):
         self.assertEqual(seen['args'][seen['args'].index('--effort') + 1], 'low')
         self.assertEqual((seen['env']['GH_TOKEN'], seen['env']['GIT_AUTHOR_NAME']), ('read', None))
 
-
+    def test_l82_as_app_token_restores_gh_token_and_builder_reexports_app_token(self):
+        import builder
+        self.assertIs(builder.app_token, engines.app_token)
+        self.assertEqual(builder.CLAUDE_ACCOUNT, engines.CLAUDE_ACCOUNT)
+        revoked = []
+        with patch.dict(os.environ, {'GH_TOKEN': 'orig'}), patch.object(engines, 'app_token', return_value='fresh'):
+            with engines.as_app_token(lambda *a: revoked.append(a)) as token:
+                self.assertEqual((token, os.environ['GH_TOKEN']), ('fresh', 'fresh'))
+            self.assertEqual(os.environ['GH_TOKEN'], 'orig')
+        self.assertEqual(revoked, [('api', '-X', 'DELETE', '/installation/token')])
+        fix_yml = (Path(__file__).resolve().parent.parent / '.github/workflows/fix.yml').read_text()
+        self.assertEqual(fix_yml.count('id-token: write'), 4)
 
 
 if __name__ == '__main__':

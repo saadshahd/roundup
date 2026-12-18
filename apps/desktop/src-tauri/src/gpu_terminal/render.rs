@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use native::gpu_surface::set_webview_surface_cursor;
@@ -20,22 +20,48 @@ struct RenderSlot {
 #[derive(Default)]
 pub(super) struct RenderCoalescer {
     slots: Mutex<HashMap<String, RenderSlot>>,
+    hidden: Mutex<HashSet<String>>,
 }
 
 impl RenderCoalescer {
+    pub(super) fn set_visible(&self, terminal_id: &str, visible: bool) {
+        let mut hidden = self.hidden.lock().unpoisoned();
+        if visible {
+            hidden.remove(terminal_id);
+        } else {
+            hidden.insert(terminal_id.to_owned());
+        }
+    }
+
+    pub(super) fn is_hidden(&self, terminal_id: &str) -> bool {
+        self.hidden.lock().unpoisoned().contains(terminal_id)
+    }
+
     pub(super) fn drop_slot(&self, terminal_id: &str) {
         self.slots.lock().unpoisoned().remove(terminal_id);
+        self.hidden.lock().unpoisoned().remove(terminal_id);
     }
 }
 
 fn render_one_frame<R: Runtime>(
     window: &WebviewWindow<R>,
     manager: &GpuTerminalManager,
+    renders: &RenderCoalescer,
     terminal_id: &str,
 ) {
     let Some(handle) = manager.get(terminal_id) else {
         return;
     };
+    if renders.is_hidden(terminal_id) {
+        let (events, snapshot) = {
+            let mut session = handle.lock().unpoisoned();
+            let events = session.drain_events();
+            let snapshot = capture_snapshot(&session);
+            (events, snapshot)
+        };
+        emit_engine_events(window, terminal_id, events, &snapshot);
+        return;
+    }
     let rendered = {
         let mut session = handle.lock().unpoisoned();
         #[cfg(target_os = "macos")]
@@ -76,7 +102,7 @@ pub(super) fn schedule_render<R: Runtime>(
     terminal_id: &str,
 ) {
     if !is_wry_runtime::<R>() {
-        render_one_frame(window, manager, terminal_id);
+        render_one_frame(window, manager, renders, terminal_id);
         return;
     }
 
@@ -97,7 +123,7 @@ pub(super) fn schedule_render<R: Runtime>(
     let id = terminal_id.to_owned();
     tauri::async_runtime::spawn_blocking(move || {
         loop {
-            render_one_frame(&win, &mgr, &id);
+            render_one_frame(&win, &mgr, &coalescer, &id);
             let mut slots = coalescer.slots.lock().unpoisoned();
             let keep_going = slots.get_mut(&id).is_some_and(|slot| {
                 if slot.dirty {
