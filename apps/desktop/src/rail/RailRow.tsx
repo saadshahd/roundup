@@ -39,6 +39,7 @@ import { ChangesIcon } from "../changes/ChangesIcon";
 import { activationSource } from "../keys/registry";
 import { createRowReveal } from "../ui/rowReveal";
 import { AsksHand } from "./AsksHand";
+import { UnsentNotes } from "./UnsentNotes";
 
 const NameField = (props: { node: RailNode; onCommit: (name: string) => Promise<void>; onFailure: (message: string) => void; onCancel: (restore?: boolean) => void }) =>
   <NameFieldShared object={props.node.id} name={props.node.name} surface="rail-name" plain
@@ -261,24 +262,6 @@ export const RailRowView = (props: {
     return [LABELS[shown], cause ?? (statusLabel().toLowerCase() !== LABELS[shown].toLowerCase() ? statusLabel() : ""), ...reasons()].filter(Boolean).join(copy.comma);
   };
 
-  // DCL1a: only the Agent's transcript can be inspected for an unreadable one; every other cause offers another delivery pass.
-  const retry = () => unreachable()?.unreachable !== "transcript unreadable";
-  const reachLabel = () => retry() ? copy.retryUnreachable() : copy.openUnreachable();
-
-  const reachAct = async (event: MouseEvent) => {
-    const reached = unreachable();
-
-    event.stopPropagation();
-
-    if (!reached) return;
-
-    if (!retry()) return props.onOpen(reached.id);
-
-    const failed = await connected.rail.retryDelivery(reached.id);
-
-    if (failed !== null) props.onFailure(copy.failed(reachLabel(), failed));
-  };
-
   const resumeAct = (event: MouseEvent) => {
     event.stopPropagation();
 
@@ -366,7 +349,7 @@ export const RailRowView = (props: {
       <Show when={queuedBadge()}>{badge => <span class="light queue-badge row-secondary">{badge()}</span>}</Show>
       <Show when={!isGroup()}><MachineIcon node={props.row.node} /></Show>
       <Show when={props.row.node.kind === "agent"}><PhoneMark id={props.row.node.id} /></Show>
-      <Show when={unreachable()}>{reached => <BusyButton kind="quiet" class="rail-unreachable" busyLabel={retry() ? copy.retrying : copy.opening} aria-label={`${reachLabel()} ${reached().name}`} onClick={reachAct}>{reachLabel()}</BusyButton>}</Show>
+      <Show when={unreachable()}>{reached => <UnsentNotes reached={reached()} onOpen={props.onOpen} onFailure={props.onFailure} />}</Show>
       <Show when={!workstream() && resumeWait() && !resumeWait()?.at && doorStatus()?.kind === "error"}><BusyButton kind="quiet" class="rail-resume" busyLabel={copy.resuming} aria-label={copy.resumeAgent(props.row.node.name)} onClick={resumeAct}>{copy.resume}</BusyButton></Show>
       <ContinueButton node={props.row.node} onFailure={props.onFailure} />
       <span class="row-tail">
