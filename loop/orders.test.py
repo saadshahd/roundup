@@ -119,6 +119,33 @@ class Orders(unittest.TestCase):
         with patch.object(orders, 'gh', side_effect=[subprocess.TimeoutExpired('gh', 120), [item]]), redirect_stderr(io.StringIO()):
             self.assertEqual([found['number'] for found in orders.list_issues()], [7])
 
+    def test_l34b_a_cold_timed_out_read_seeds_the_closed_cache(self):
+        def item(number, state, reason):
+            return dict(number=number, url=f'https://github.com/a/b/issues/{number}', title='Explain missing prior output',
+                        body=issue()['body'], state=state, stateReason=reason, labels=[], updatedAt=issue()['updated_at'],
+                        author=dict(login='saadshahd'))
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {orders.CLOSED_CACHE: f'{directory}/closed.json'}):
+            reads = [subprocess.TimeoutExpired('gh', 600), [item(1, 'OPEN', None), item(2, 'CLOSED', 'COMPLETED')]]
+            with patch.object(orders, 'gh', side_effect=reads) as gh, redirect_stderr(io.StringIO()):
+                issues = orders.list_issues()
+            self.assertEqual(sorted(found['number'] for found in issues), [1, 2])
+            self.assertEqual(gh.call_args_list[0].kwargs['timeout'], orders.FULL_READ_TIMEOUT)
+            self.assertEqual(list(json.loads(Path(directory, 'closed.json').read_text())['closed']), ['2'])
+            with patch.object(orders, 'gh', side_effect=[[[issue(1, 'U83')]], [[]]]) as gh:
+                warm = orders.list_issues()
+            self.assertEqual(gh.call_count, 2)
+            self.assertEqual(sorted(found['number'] for found in warm), [1, 2])
+
+    def test_l34b_a_cold_read_that_fails_both_ways_writes_no_cache(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {orders.CLOSED_CACHE: f'{directory}/closed.json'}):
+            for graphql in ([], subprocess.TimeoutExpired('gh', 600)):
+                reads = [subprocess.TimeoutExpired('gh', 600), graphql]
+                with patch.object(orders, 'gh', side_effect=reads), redirect_stderr(io.StringIO()):
+                    with self.assertRaises((SystemExit, subprocess.TimeoutExpired)):
+                        orders.list_issues()
+                self.assertFalse(Path(directory, 'closed.json').exists())
+
     def test_l34a_a_warm_open_list_recovers_the_full_queue(self):
         reopened = issue(1, 'U84')
         closed = issue(2, 'U83', state='closed', state_reason='completed')
