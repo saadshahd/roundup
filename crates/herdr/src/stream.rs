@@ -133,8 +133,6 @@ impl Sender {
         let _ = self.out.send(frame(self.channel, RESIZE, &p));
     }
 
-    /// Replace this viewer's display facts ([`crate::display`] plus `fg`/`bg`), which herdr-core
-    /// answers the program's colour queries from.
     pub fn facts(&self, display: &serde_json::Value) {
         if let Ok(payload) = serde_json::to_vec(display) {
             let _ = self.out.send(frame(self.channel, FACTS, &payload));

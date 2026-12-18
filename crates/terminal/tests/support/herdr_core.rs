@@ -548,7 +548,6 @@ fn answer_pixel_queries(t: &Terminal, chunk: &[u8]) {
     }
 }
 
-/// A viewer's `fg` and `bg` replace the ones herdr-core answers OSC 10 and 11 from.
 fn take_colours(t: &Terminal, display: &Value) {
     let mut colours = lock(&t.colours);
     for (slot, key) in colours.iter_mut().zip(["fg", "bg"]) {
@@ -558,8 +557,6 @@ fn take_colours(t: &Terminal, display: &Value) {
     }
 }
 
-/// Like herdr-core, answer each OSC 10 or 11 query in turn from the known colours and keep it
-/// from the viewers; one with no known colour passes through.
 fn answer_colour_queries(t: &Terminal, chunk: &[u8]) -> Vec<u8> {
     let colours = lock(&t.colours).clone();
     let queries = [(10, &colours[0]), (11, &colours[1])]
