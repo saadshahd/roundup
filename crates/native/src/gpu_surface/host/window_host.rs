@@ -54,7 +54,7 @@ pub struct GpuSurfaceHost {
 }
 
 impl GpuSurfaceHost {
-    pub fn attach_to_window(
+    pub(crate) fn attach_to_window(
         window: &NSWindow,
         webview: Option<&NSView>,
         rect: SurfaceRect,
@@ -94,7 +94,12 @@ impl GpuSurfaceHost {
         Ok(host)
     }
 
-    pub fn set_rect(&self, rect: SurfaceRect, dpr: f64, visible: bool) -> Result<(), SurfaceError> {
+    pub(crate) fn set_rect(
+        &self,
+        rect: SurfaceRect,
+        dpr: f64,
+        visible: bool,
+    ) -> Result<(), SurfaceError> {
         // SAFETY: `superview` is read on the main thread while `self.view` is live.
         let parent = unsafe { self.view.superview() }.ok_or(SurfaceError::MissingWindow)?;
         let was_hidden = self.view.isHidden();
@@ -211,24 +216,7 @@ impl GpuSurfaceHost {
         })
     }
 
-    pub fn set_webview_reserved_chords<R: tauri::Runtime>(
-        webview: &tauri::WebviewWindow<R>,
-        terminal_id: String,
-        chords: Vec<ReservedChord>,
-    ) -> Result<(), SurfaceError> {
-        run_on_main_sync(webview, move |_mtm| {
-            SURFACES.with(|surfaces| {
-                let map = surfaces.borrow();
-                let host = map
-                    .get(&terminal_id)
-                    .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
-                host.set_reserved_chords(chords);
-                Ok(())
-            })
-        })
-    }
-
-    pub fn set_background(&self, bg: Rgba) {
+    pub(crate) fn set_background(&self, bg: Rgba) {
         let opaque = bg.is_opaque();
         self.view.ivars().opaque.set(opaque);
         let (r, g, b, a) = bg.to_srgb_f64();
@@ -246,15 +234,16 @@ impl GpuSurfaceHost {
         CATransaction::commit();
     }
 
-    pub fn set_cursor_rect(&self, cursor: CursorRect) {
+    pub(crate) fn set_cursor_rect(&self, cursor: CursorRect) {
         self.view.ivars().cursor_rect.set(cursor);
     }
 
-    pub fn set_reserved_chords(&self, chords: Vec<ReservedChord>) {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn set_reserved_chords(&self, chords: Vec<ReservedChord>) {
         *self.view.ivars().reserved_chords.borrow_mut() = chords;
     }
 
-    pub fn set_focused(&self, focused: bool) -> Result<bool, SurfaceError> {
+    pub(crate) fn set_focused(&self, focused: bool) -> Result<bool, SurfaceError> {
         let window = self.view.window().ok_or(SurfaceError::MissingWindow)?;
         if focused {
             if self.view.isHidden() {
@@ -271,19 +260,22 @@ impl GpuSurfaceHost {
         }
     }
 
-    pub fn is_focused(&self) -> bool {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn is_focused(&self) -> bool {
         self.view.is_first_responder()
     }
 
-    pub fn ns_view_ptr(&self) -> NonNull<c_void> {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn ns_view_ptr(&self) -> NonNull<c_void> {
         NonNull::from(&*self.view).cast::<c_void>()
     }
 
-    pub fn metal_layer_ptr(&self) -> NonNull<c_void> {
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub(crate) fn metal_layer_ptr(&self) -> NonNull<c_void> {
         NonNull::from(&*self.view.ivars().metal_layer).cast::<c_void>()
     }
 
-    pub fn create_wgpu_surface(
+    pub(crate) fn create_wgpu_surface(
         &self,
     ) -> Result<(wgpu::Instance, wgpu::Surface<'static>), SurfaceError> {
         let instance = wgpu::Instance::default();
@@ -297,7 +289,7 @@ impl GpuSurfaceHost {
         Ok((instance, surface))
     }
 
-    pub fn metrics(&self) -> SurfaceMetrics {
+    pub(crate) fn metrics(&self) -> SurfaceMetrics {
         let drawable = self.view.ivars().metal_layer.drawableSize();
         SurfaceMetrics {
             frame: self.last_rect.get(),
@@ -309,7 +301,7 @@ impl GpuSurfaceHost {
         }
     }
 
-    pub fn detach(&self) {
+    pub(crate) fn detach(&self) {
         self.view.restore_webview_focus();
         self.view.removeFromSuperview();
     }
@@ -397,18 +389,6 @@ where
         .map_err(|error| SurfaceError::Tauri(error.to_string()))?;
     rx.recv()
         .map_err(|error| SurfaceError::Tauri(error.to_string()))?
-}
-
-pub fn attach_webview_surface<R: tauri::Runtime>(
-    webview: &tauri::WebviewWindow<R>,
-    terminal_id: String,
-    rect: SurfaceRect,
-    dpr: f64,
-    on_input: Option<InputSink>,
-) -> Result<SurfaceMetrics, SurfaceError> {
-    let (metrics, _instance, _surface) =
-        attach_webview_surface_with_wgpu(webview, terminal_id, rect, dpr, on_input)?;
-    Ok(metrics)
 }
 
 pub fn attach_webview_surface_with_wgpu<R: tauri::Runtime>(
@@ -536,22 +516,6 @@ pub fn detach_webview_surface<R: tauri::Runtime>(
 ) -> Result<bool, SurfaceError> {
     run_on_main_sync(webview, move |_mtm| {
         Ok(SURFACES.with(|surfaces| surfaces.borrow_mut().remove(&terminal_id).is_some()))
-    })
-}
-
-pub fn with_surface_host<T>(
-    terminal_id: &str,
-    f: impl FnOnce(&GpuSurfaceHost) -> T,
-) -> Result<T, SurfaceError> {
-    if MainThreadMarker::new().is_none() {
-        return Err(SurfaceError::OffMainThread);
-    }
-    SURFACES.with(|surfaces| {
-        let map = surfaces.borrow();
-        let host = map
-            .get(terminal_id)
-            .ok_or_else(|| SurfaceError::NotFound(terminal_id.to_owned()))?;
-        Ok(f(host))
     })
 }
 

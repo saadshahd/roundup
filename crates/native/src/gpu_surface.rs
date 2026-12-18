@@ -4,11 +4,10 @@ use gpu_terminal_host::mac_keys::{EditingKey, KeyEvent as MacKeyEvent, key_bytes
 mod host;
 pub use host::{
     CursorRect, GpuSurfaceHost, InputSink, KeyEvent, KeyModifiers, PointerButton, PointerEvent,
-    PointerKind, Rgba, ScrollEvent, SurfaceError, SurfaceInputEvent, SurfaceMetrics, SurfaceRect,
-    ThemePalette, appkit_point_to_css, attach_webview_surface, attach_webview_surface_with_wgpu,
-    copy_to_clipboard, detach_webview_surface, sanitize_scale, set_webview_surface_background,
-    set_webview_surface_cursor, set_webview_surface_focus, set_webview_surface_rect,
-    with_surface_host,
+    PointerKind, Rgba, ScrollEvent, SurfaceError, SurfaceInputEvent, SurfaceRect, ThemePalette,
+    attach_webview_surface_with_wgpu, copy_to_clipboard, detach_webview_surface,
+    set_webview_surface_background, set_webview_surface_cursor, set_webview_surface_focus,
+    set_webview_surface_rect,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -353,6 +352,10 @@ pub(crate) mod tests {
             (
                 "gt4_b_app_chords_reach_the_webview_and_typed_and_editing_keys_reach_the_pty",
                 gt4_b_app_chords_reach_the_webview_and_typed_and_editing_keys_reach_the_pty,
+            ),
+            (
+                "gt3_gt4_host_geometry_chords_and_entrypoints",
+                super::host::gt3_gt4_host_geometry_chords_and_entrypoints,
             ),
         ];
         #[cfg(target_os = "macos")]
