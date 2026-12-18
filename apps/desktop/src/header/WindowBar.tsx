@@ -14,6 +14,7 @@ export const WindowBar = (props: {
   children: JSX.Element;
   shelf?: JSX.Element;
   next?: JSX.Element;
+  notice?: JSX.Element;
   onFailure: (message: string | null) => void;
 }) => {
   const title = createMemo(() => {
@@ -78,6 +79,7 @@ export const WindowBar = (props: {
       <div class="traffic-lights" aria-hidden="true" />
       {props.children}
       {props.shelf}
+      <div class="notice-slot">{props.notice}</div>
       <div class="next-slot">{props.next}</div>
     </div>
   );
