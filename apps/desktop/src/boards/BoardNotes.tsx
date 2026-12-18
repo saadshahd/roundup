@@ -103,12 +103,10 @@ export const NoteLayer = (props: {
             <button
               type="button"
               aria-label={copy.note}
-              aria-keyshortcuts="N"
               onClick={() => props.store.open([...props.selection])}
             >
               <Icon name="note-plus" />
               {copy.note}
-              <kbd>N</kbd>
             </button>
           </Show>
           <button type="button" disabled={props.working} aria-busy={props.working ? "true" : "false"} onClick={() => props.onPolish()}>

@@ -227,11 +227,6 @@
   opacity: 0.5;
 }
 
-.selection-actions kbd {
-  color: var(--grey);
-  font: inherit;
-}
-
 .note-editor {
   position: absolute;
   display: flex;

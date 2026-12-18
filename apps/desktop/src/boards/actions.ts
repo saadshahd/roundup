@@ -32,7 +32,6 @@ export const boardActions = (input: {
       async (batch: readonly Note[], live) =>
         notesPrompt(
           input.home(),
-          input.session().revision(),
           await Promise.all(
             batch.map(async note => ({
               text: note.text,
