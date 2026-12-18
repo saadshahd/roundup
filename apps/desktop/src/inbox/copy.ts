@@ -17,10 +17,6 @@ export const copy = {
   inboxRetry: "Retry Inbox",
   inboxOpen: sharedCopy.openDraft,
   inboxLastStep: "Last step",
-  snooze: sharedCopy.snooze,
-  unsnooze: sharedCopy.unsnooze,
-  snoozed: "Snoozed",
-  until: (time: string) => `until ${time}`,
   retry: sharedCopy.retry,
   copy: sharedCopy.copy,
 } as const;

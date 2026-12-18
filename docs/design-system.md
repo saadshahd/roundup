@@ -87,7 +87,6 @@ Starting values. The thresholds in the checks are fixed; a value that fails a th
 | `--duration-toast` | `150ms` | same | a Toast's enter and exit (`docs/motion.md`, ~150 ms, U414) |
 | `--duration-todo` | `150ms` | same | the Todo fold and row slide (`docs/motion.md`, ~150 ms, U3010c) |
 | `--duration-copy` | `1500ms` | same | local clipboard acknowledgement lifetime (U3010c M8); renews only after success |
-| `--duration-return` | `400ms` | same | the one pulse of a snoozed ask's Rail row Glyph when its snooze ends (NSZ2a); none under reduced motion |
 | `--ease-todo` / `--ease-pop` | `cubic-bezier(0.22, 1, 0.36, 1)` / `cubic-bezier(0.34, 1.56, 0.64, 1)` | same | a finishing Todo's tick, strike, bar and count / the ring's overshoot (`docs/motion.md`, U3771) |
 | `--duration-tick` / `--delay-tick` | `420ms` / `160ms` | same | the tick draw (U3771) |
 | `--duration-ring` | `560ms` | same | the ring pop (U3771) |
@@ -249,12 +248,12 @@ This inventory records the U4898 implementation checkout, audited across all `Ic
 | `talk`; `export`; `trash` | Pad — send to Agent; export; delete | `pads/PadDrawer.tsx` |
 | `trash` | Todo deletion — delete | `todos/TodoDrawer.tsx` |
 | `edit` | Draft — recover | `header/ProjectTab.tsx`; `bubbles/Bubbles.tsx` |
-| `x` | Project / Drawer / Draft / Terminal / Status — close or dismiss action | `header/ProjectTab.tsx`, close and copy failure; `drawer/DrawerHost.tsx`; `ink/ErrorLine.tsx`; `ui/IconButton.tsx`, `ExitButton`; `shelf/BulkDelete.tsx`, failure; `bubbles/Bubbles.tsx`; `bubbles/Bubble.tsx`; `header/NextSlot.tsx`, dismiss the shown ask |
+| `x` | Project / Drawer / Draft / Terminal / Status — close or dismiss action | `header/ProjectTab.tsx`, close and copy failure; `drawer/DrawerHost.tsx`; `ink/ErrorLine.tsx`; `ui/IconButton.tsx`, `ExitButton`; `shelf/BulkDelete.tsx`, failure; `bubbles/Bubbles.tsx`; `bubbles/Bubble.tsx` |
 | `minus` | Terminal — minimise action | `bubbles/Bubble.tsx` |
 | `panel-left-close` / `panel-left-open` | Rail — fold / open the Rail (U7156b) | `rail/RailToggle.tsx`, through `ink/Icon.tsx` |
 | `lock` | Agent — read-only state of a CI Agent's Terminal | `terminal/ReadOnlyMark.tsx` |
 | `clock` | Later — footer-pinned Rail band identity | `rail/Rail.tsx`, `rail/railTree.ts` `laterBand` |
-| `clock` | Snooze — snooze the shown ask 3 hours (NQB1) | `header/NextSlot.tsx` |
+| `clock` | Move to Later — put the shown ask in Later (NQB1) | `header/NextSlot.tsx` |
 | `check` | Mark done — mark the shown ask done (NQB1) | `header/NextSlot.tsx` |
 | `arrow-left` / `arrow-right` | Next slot — previous / next ask (NQB2) | `header/NextSlot.tsx` |
 | `pause` | Rail Agent row — stop action | `rail/RowIcons.tsx` |
