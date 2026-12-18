@@ -288,9 +288,9 @@ pub struct FseventsdBlame {
     #[specta(type = specta_typescript::Number)]
     pub cores: f64,
     #[schemars(
-        description = "The Worktree's busiest top-level folders, at most three, each ending in `/`."
+        description = "The Worktree's busiest top-level directories, at most three, each ending in `/`."
     )]
-    pub folders: Vec<String>,
+    pub dirs: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]

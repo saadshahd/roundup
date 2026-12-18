@@ -15,8 +15,8 @@ const dash = "—";
 
 const cores = (n: number) => n === 1 ? "1 core" : `${n.toFixed(1)} cores`;
 
-const fseventsdTip = ({ memory_bytes, cores: used, folders }: FseventsdBlame) =>
-  `fseventsd ${[sizeText(memory_bytes), ...(used >= 1 ? [cores(used)] : [])].join(", ")}${folders.length > 0 ? ` · churn: ${folders.join(", ")}` : ""}.`;
+const fseventsdTip = ({ memory_bytes, cores: used, dirs }: FseventsdBlame) =>
+  `fseventsd ${[sizeText(memory_bytes), ...(used >= 1 ? [cores(used)] : [])].join(", ")}${dirs.length > 0 ? ` · churn: ${dirs.join(", ")}` : ""}.`;
 
 const megabytes = (bytes: number) => {
   const mb = bytes / 1e6;

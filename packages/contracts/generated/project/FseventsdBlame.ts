@@ -2,5 +2,5 @@
 export type FseventsdBlame = {
 	memory_bytes: number,
 	cores: number,
-	folders: string[],
+	dirs: string[],
 };

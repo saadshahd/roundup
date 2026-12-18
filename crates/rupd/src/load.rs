@@ -11,7 +11,7 @@ use contracts::project::{
 };
 
 use crate::Daemon;
-use crate::churn::{FolderCounts, churn};
+use crate::churn::{DirCounts, churn};
 
 const READ_EVERY: Duration = Duration::from_secs(5);
 const HIGH_CORES: f64 = 0.5;
@@ -46,7 +46,7 @@ pub(crate) trait Machine: Send {
     fn cores(&self) -> usize;
     fn scan(&mut self) -> Vec<Scanned>;
     fn footprint(&mut self, pid: u32) -> Option<u64>;
-    fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, FolderCounts>;
+    fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts>;
     fn forget(&mut self);
 }
 
@@ -98,17 +98,17 @@ fn fseventsd_blame(
         .filter_map(|(root, id)| Some((*id, churn.get(*root)?)))
         .max_by_key(|(id, counts)| (counts.values().sum::<u64>(), Reverse(*id)))
         .filter(|(_, counts)| !counts.is_empty())?;
-    let mut folders: Vec<(&String, &u64)> = counts.iter().collect();
-    folders.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    let mut dirs: Vec<(&String, &u64)> = counts.iter().collect();
+    dirs.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
     Some((
         id.to_owned(),
         FseventsdBlame {
             memory_bytes: memory / FOOTPRINT_STEP * FOOTPRINT_STEP,
             cores: tenths(cores),
-            folders: folders
+            dirs: dirs
                 .into_iter()
                 .take(TOP)
-                .map(|(folder, _)| folder.clone())
+                .map(|(dir, _)| dir.clone())
                 .collect(),
         },
     ))
@@ -343,7 +343,7 @@ impl Machine for LiveMachine {
         Some(bytes)
     }
 
-    fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, FolderCounts> {
+    fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts> {
         let now = std::time::SystemTime::now();
         worktrees
             .iter()
@@ -429,7 +429,7 @@ mod tests {
         procs: Vec<Scanned>,
         scans: usize,
         footprint: Option<u64>,
-        churn: HashMap<PathBuf, FolderCounts>,
+        churn: HashMap<PathBuf, DirCounts>,
         watched: Vec<Vec<PathBuf>>,
     }
 
@@ -451,7 +451,7 @@ mod tests {
             self.footprint
         }
 
-        fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, FolderCounts> {
+        fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts> {
             self.watched
                 .push(worktrees.iter().map(|w| w.to_path_buf()).collect());
             self.churn.clone()
@@ -590,10 +590,10 @@ mod tests {
             footprint: Some(footprint),
             churn: churn
                 .iter()
-                .map(|(root, folders)| {
+                .map(|(root, dirs)| {
                     (
                         PathBuf::from(root),
-                        folders.iter().map(|(f, n)| ((*f).to_owned(), *n)).collect(),
+                        dirs.iter().map(|(f, n)| ((*f).to_owned(), *n)).collect(),
                     )
                 })
                 .collect(),
@@ -602,7 +602,7 @@ mod tests {
     }
 
     #[test]
-    fn re10701_a_hot_fseventsd_blames_the_worktree_with_most_changed_folders_and_names_them() {
+    fn re10701_a_hot_fseventsd_blames_the_worktree_with_most_changed_dirs_and_names_them() {
         let mut machine = hot_mac(
             81_234_567_890,
             &[
@@ -635,7 +635,7 @@ mod tests {
         let blame = found["a"].fseventsd.as_ref().expect("a is blamed");
         assert_eq!(blame.memory_bytes, 81_200_000_000);
         assert_eq!(blame.cores, 0.3);
-        assert_eq!(blame.folders, ["target/", "node_modules/", "src/"]);
+        assert_eq!(blame.dirs, ["target/", "node_modules/", "src/"]);
         assert_eq!(found["a"].level, LoadLevel::High);
         assert_eq!(found["a"].cores, 0.2);
         assert_eq!(machine.watched[0].len(), 2);

@@ -4,22 +4,22 @@ use std::time::{Duration, Instant, SystemTime};
 
 use walkdir::WalkDir;
 
-pub(crate) type FolderCounts = HashMap<String, u64>;
+pub(crate) type DirCounts = HashMap<String, u64>;
 
 const DEPTH: usize = 4;
 const WINDOW: Duration = Duration::from_secs(10);
 const BUDGET: Duration = Duration::from_millis(500);
 
-pub(crate) fn churn(root: &Path, now: SystemTime) -> FolderCounts {
+pub(crate) fn churn(root: &Path, now: SystemTime) -> DirCounts {
     let started = Instant::now();
-    let mut counts = FolderCounts::new();
-    let folders = WalkDir::new(root)
+    let mut counts = DirCounts::new();
+    let dirs = WalkDir::new(root)
         .min_depth(1)
         .max_depth(DEPTH)
         .into_iter()
         .filter_entry(|entry| entry.file_type().is_dir())
         .flatten();
-    for entry in folders {
+    for entry in dirs {
         if started.elapsed() > BUDGET {
             break;
         }
@@ -29,14 +29,14 @@ pub(crate) fn churn(root: &Path, now: SystemTime) -> FolderCounts {
             .and_then(|meta| meta.modified().ok())
             .and_then(|at| now.duration_since(at).ok())
             .is_some_and(|age| age <= WINDOW);
-        if changed && let Some(folder) = top_folder(root, entry.path()) {
-            *counts.entry(folder).or_default() += 1;
+        if changed && let Some(dir) = top_dir(root, entry.path()) {
+            *counts.entry(dir).or_default() += 1;
         }
     }
     counts
 }
 
-fn top_folder(root: &Path, path: &Path) -> Option<String> {
+fn top_dir(root: &Path, path: &Path) -> Option<String> {
     let top = path.strip_prefix(root).ok()?.components().next()?;
     Some(format!("{}/", top.as_os_str().to_string_lossy()))
 }
@@ -53,7 +53,7 @@ mod tests {
     }
 
     #[test]
-    fn re10701_folders_count_by_top_level_folder() {
+    fn re10701_dirs_count_by_top_level_dir() {
         let root = tempfile::tempdir().unwrap();
         let deep = root.path().join("target/a/b/c/d/e");
         let stale = root.path().join("node_modules/p");

@@ -26,9 +26,9 @@ it("re10700_a_loading_agent_shows_its_level_in_the_age_slot", async () => {
   expect(rowOf("linter").querySelector(".row-age")).not.toBeNull();
 });
 
-it("re10701_the_tip_names_fseventsd_and_its_folders", async () => {
+it("re10701_the_tip_names_fseventsd_and_its_dirs", async () => {
   const { app } = await mountRail([agent("a", "working", "lint", { name: "linter" })], []);
-  const fseventsd = { memory_bytes: 81_200_000_000, cores: 1.4, folders: ["target/", "node_modules/"] };
+  const fseventsd = { memory_bytes: 81_200_000_000, cores: 1.4, dirs: ["target/", "node_modules/"] };
   const label = () => rowOf("linter").querySelector(".row-end [role=img]")?.getAttribute("aria-label");
 
   app.emit({ name: "agent.resourcesChanged", data: { id: "a", load: { ...heavy, level: "high", cores: 0.2, top: [], written_bytes_per_sec: 0, fseventsd } }, actor: daemon });
