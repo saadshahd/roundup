@@ -24,6 +24,7 @@
     Method { name: "agent.adoptable", params: "null", result: "agent_Adoptable[]" },
     Method { name: "agent.offshoot", params: "agent_NodeId", result: "agent_RailNode" },
     Method { name: "agent.continueHere", params: "agent_NodeId", result: "agent_RailNode" },
+    Method { name: "agent.move", params: "agent_MoveToMachineParams", result: "agent_RailNode" },
     Method { name: "agent.adopt", params: "agent_AdoptParams", result: "agent_RailNode" },
     Method { name: "agent.discard", params: "agent_NodeId", result: "null" },
     Method { name: "agent.links", params: "agent_NodeId", result: "links_LinkSet" },

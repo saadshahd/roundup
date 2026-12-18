@@ -81,6 +81,35 @@ impl Rail {
         Ok(())
     }
 
+    pub fn move_to(
+        &mut self,
+        id: AgentId,
+        machine: Option<&str>,
+        worktree: &crate::worktree::Worktree,
+        conversation_cwd: &str,
+    ) -> Result<(), StoreError> {
+        let location = location_column(worktree.location.as_ref())?;
+        let changed = self.db.execute(
+            "UPDATE nodes SET machine = ?, worktree_path = ?, worktree_branch = ?, worktree_base = ?,
+                    worktree_adopted = ?, worktree_location = ?, worktree_state = 'ready',
+                    conversation_cwd = ? WHERE id = ?",
+            params![
+                machine,
+                worktree.path.to_string_lossy(),
+                worktree.branch,
+                worktree.base,
+                worktree.adopted,
+                location,
+                conversation_cwd,
+                id.get()
+            ],
+        )?;
+        if changed == 0 {
+            return Err(StoreError::not_found(GONE_AGENT));
+        }
+        Ok(())
+    }
+
     pub fn worktree_location(&self, id: AgentId) -> Result<Option<WorktreeLocation>, StoreError> {
         let location: Option<String> = self
             .db

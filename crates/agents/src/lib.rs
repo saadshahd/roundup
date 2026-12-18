@@ -94,6 +94,7 @@ mod stop_judge;
 pub use claude_code::{STALL_MS, STALLED};
 pub use stop_judge::{StopModel, stop_asks};
 pub mod worktree;
+pub mod machine_move;
 
 use agent::{Agent, Facts, Fold, Run, Runs, Slot};
 use claude_code::{LaunchFacts, Launcher};

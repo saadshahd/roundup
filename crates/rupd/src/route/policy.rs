@@ -183,6 +183,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("agent.linksHeader", PLAIN),
     ("agent.made", Policy { inputs: Inputs::Id, ..PLAIN }),
     ("agent.makeWorkstream", Policy { inputs: Inputs::Id, ..PLAIN }),
+    ("agent.move", Policy { inputs: Inputs::Id, ..PLAIN }),
     ("agent.offshoot", Policy { observes: true, inputs: Inputs::Id, ..PLAIN }),
     ("agent.ownedChanges", Policy { inputs: Inputs::Id, ..PLAIN }),
     ("agent.pickUp", Policy { observes: true, inputs: Inputs::Id, ..PLAIN }),

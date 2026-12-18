@@ -91,6 +91,7 @@ pub fn types() -> specta::Types {
         .register::<crate::agent::CompareFileParams>()
         .register::<crate::agent::RemoteMain>()
         .register::<crate::agent::MoveToProjectParams>()
+        .register::<crate::agent::MoveToMachineParams>()
         .register::<crate::agent::MovedConversation>()
         .register::<crate::agent::MovedNode>()
         .register::<crate::agent::RailMove>()

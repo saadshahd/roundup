@@ -30,6 +30,7 @@ import type { Landed as agent_Landed } from "./agent/Landed";
 import type { ModePromptParams as agent_ModePromptParams } from "./agent/ModePromptParams";
 import type { ModeRestartParams as agent_ModeRestartParams } from "./agent/ModeRestartParams";
 import type { MoveParams as agent_MoveParams } from "./agent/MoveParams";
+import type { MoveToMachineParams as agent_MoveToMachineParams } from "./agent/MoveToMachineParams";
 import type { MoveToProjectParams as agent_MoveToProjectParams } from "./agent/MoveToProjectParams";
 import type { NodeId as agent_NodeId } from "./agent/NodeId";
 import type { OwnedChanges as agent_OwnedChanges } from "./agent/OwnedChanges";
@@ -315,6 +316,7 @@ export type RpcMethods = {
   "agent.adoptable": { params: null; result: agent_Adoptable[] };
   "agent.offshoot": { params: agent_NodeId; result: agent_RailNode };
   "agent.continueHere": { params: agent_NodeId; result: agent_RailNode };
+  "agent.move": { params: agent_MoveToMachineParams; result: agent_RailNode };
   "agent.adopt": { params: agent_AdoptParams; result: agent_RailNode };
   "agent.discard": { params: agent_NodeId; result: null };
   "agent.links": { params: agent_NodeId; result: links_LinkSet };

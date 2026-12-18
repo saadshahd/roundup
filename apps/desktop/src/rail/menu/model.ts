@@ -54,6 +54,7 @@ type RailMenuDeps = {
   feedback: (id: string) => ReturnType<typeof createCopyFeedback> | undefined;
   known: () => Known | null;
   projects?: () => readonly { path: string; name: string; move: (node: RailNode) => void }[];
+  machines?: () => readonly string[];
 };
 
 /** The `rail.remove` call a confirmed removal makes: "all" is a Workstream's U4461 scope; no call carries a choice about a folder (AF8717a). */
@@ -119,7 +120,17 @@ const projectEntry = (node: RailNode, projects: RailMenuDeps["projects"]): Candi
   return { when: others.length > 0, id: "move-to-project", label: copy.moveToProject, children: others.map(project => ({ id: `move-to-project:${project.path}`, label: project.name, run: () => project.move(node) })) };
 };
 
-export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, feedback, known, projects }: RailMenuDeps) => {
+const CLAUDE_CODE = "claude-code";
+
+const machineEntries = ({ app, rail }: Pick<RailMenuDeps, "app" | "rail">, node: RailNode, machines: RailMenuDeps["machines"]): Candidate[] => {
+  if (node.kind !== "agent" || node.worktree === null || !node.has_conversation || (node.engine !== null && node.engine !== CLAUDE_CODE)) return [];
+  const here = node.machine ?? null;
+  const targets = [...(here === null ? [] : [null]), ...(machines?.() ?? []).filter(name => name !== here)];
+
+  return targets.map(machine => ({ id: `move-to-machine:${machine ?? ""}`, label: copy.moveToMachine(machine ?? copy.thisMac), run: async () => { await railCommand(rail, { item: node.id, call: () => app.rpc("agent.move", { id: node.id, machine }) }); } }));
+};
+
+export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, rename, queue, phone, extra, feedback, known, projects, machines }: RailMenuDeps) => {
   const [state, setState] = createSignal<Confirming | null>(null);
   let removingSelection = false;
   const { restart } = createAgentRestart(app, rail, onFailure);
@@ -369,7 +380,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
     return offered([
       ...lifecycleEntries(node, exit),
-      alertsEntry(node), projectEntry(node, projects),
+      alertsEntry(node), projectEntry(node, projects), ...machineEntries({ app, rail }, node, machines),
       ...phoneEntries(phone, node),
       ...extra(node),
       ...linkEntries(app, { kind: node.kind, id: node.id }, rail.nodes, (candidate) => isRunning(candidate, rail.exitOf(candidate)), (message) => onFailure(message, node.id), () => acknowledge(node.id), feedback(node.id)),

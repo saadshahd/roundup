@@ -32,6 +32,7 @@ export const CONTRACT = {
     "agent.linksHeader": "f8f423a053cf396b",
     "agent.made": "56910f9e5f6740d8",
     "agent.makeWorkstream": "b0bf88e3e19a3664",
+    "agent.move": "a413e81e46a1b88e",
     "agent.offshoot": "e79fc59c0d717d3d",
     "agent.ownedChanges": "87a1a536ad077489",
     "agent.pickUp": "fbd65e718e703a1d",

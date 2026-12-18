@@ -79,7 +79,7 @@ impl Git {
         (behind && tip != head).then_some(tip)
     }
 
-    fn read(&self, project: &Path, name: &str) -> Option<String> {
+    pub(super) fn read(&self, project: &Path, name: &str) -> Option<String> {
         self.run(
             project,
             &[

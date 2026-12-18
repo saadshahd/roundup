@@ -262,6 +262,8 @@ export const copy = {
   snoozeNextMonday: (time: string) => `Next Monday ${time}`,
   snoozedUntil: (time: string) => `Snoozed until ${time}`,
   moveToProject: "Move to Project",
+  moveToMachine: (machine: string) => `Move to ${machine}`,
+  thisMac: sharedCopy.thisMac,
   moveFailed: (name: string) => `Not moved: ${name}`,
 } as const;
 

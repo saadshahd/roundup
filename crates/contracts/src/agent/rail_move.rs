@@ -12,6 +12,15 @@ pub struct MoveToProjectParams {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "MC89: the Agent to move, and the Machine it moves to; `None` is this Mac."
+)]
+pub struct MoveToMachineParams {
+    pub id: String,
+    pub machine: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 pub struct MovedConversation {
     pub session: String,
     pub records: String,

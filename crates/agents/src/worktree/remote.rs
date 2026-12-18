@@ -101,7 +101,7 @@ impl Git {
         self.exec_on(machine, project, &command, GIT_LIMIT)
     }
 
-    pub(super) fn home(&self) -> Result<PathBuf, String> {
+    pub(crate) fn home(&self) -> Result<PathBuf, String> {
         let Some(machine) = self.remote()? else {
             return std::env::var_os("HOME")
                 .map(PathBuf::from)
@@ -117,8 +117,16 @@ impl Git {
     }
 
     pub(super) fn remove_dir(&self, path: &Path) -> Result<(), String> {
+        self.remove(path, |path| std::fs::remove_dir_all(path))
+    }
+
+    pub(crate) fn remove_file(&self, path: &Path) -> Result<(), String> {
+        self.remove(path, |path| std::fs::remove_file(path))
+    }
+
+    fn remove(&self, path: &Path, here: fn(&Path) -> std::io::Result<()>) -> Result<(), String> {
         let Some(machine) = self.remote()? else {
-            return match std::fs::remove_dir_all(path) {
+            return match here(path) {
                 Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.to_string()),
                 _ => Ok(()),
             };
@@ -192,7 +200,7 @@ impl Git {
 
     /// MC32: the text of `path` where the Project's folder is: this Mac's disk, or its Machine's
     /// file method. A missing file is `NotFound` in both.
-    pub(super) fn read_file(&self, path: &Path) -> std::io::Result<String> {
+    pub(crate) fn read_file(&self, path: &Path) -> std::io::Result<String> {
         match self.remote().map_err(std::io::Error::other)? {
             None => std::fs::read_to_string(path),
             Some((machine, host)) => host.read_file(&machine, path),
@@ -200,7 +208,7 @@ impl Git {
     }
 
     /// MC32: `bytes` as the file at `path` where the Project's folder is, missing folders made.
-    pub(super) fn write_file(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
+    pub(crate) fn write_file(&self, path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         match self.remote().map_err(std::io::Error::other)? {
             None => {
                 if let Some(parent) = path.parent() {
