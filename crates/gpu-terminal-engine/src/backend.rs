@@ -559,6 +559,14 @@ impl GhosttyBackend {
         bridge.snapshot(self.view.terminal_mut(), &theme, &self.tracker)
     }
 
+    pub(crate) fn frame_with_gutter(
+        &mut self,
+        bridge: &mut FrameBridge,
+    ) -> Result<FrameSnapshot, EngineError> {
+        let theme = theme::renderer_theme(&self.theme);
+        bridge.snapshot_with_gutter(self.view.terminal_mut(), &theme, &self.tracker)
+    }
+
     pub fn drain_events(&mut self) -> Vec<TerminalEngineEvent> {
         std::mem::take(&mut self.events)
     }
