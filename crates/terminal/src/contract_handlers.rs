@@ -81,9 +81,9 @@ impl Terminals {
         ctx: &Ctx,
         p: CatchUpParams,
     ) -> Result<CatchUp, RpcError> {
-        if ctx.actor.kind != contracts::ActorKind::User {
+        if ctx.actor.kind == contracts::ActorKind::Ext {
             return Err(RpcError::forbidden(
-                "only the App may catch up raw Terminal output",
+                "an Extension may not catch up raw Terminal output",
             ));
         }
         self.catch_up(&p)

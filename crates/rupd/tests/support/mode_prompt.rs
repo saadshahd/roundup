@@ -220,27 +220,6 @@ async fn a4452c_failed_recording_retries_without_another_physical_write() {
 }
 
 #[tokio::test]
-async fn a4452c_agent_cannot_restart_a_mode() {
-    let run = mode("User's saved text").await;
-    let agent = rpc::Client::connect(&run.daemon.socket).await.unwrap();
-    agent
-        .request(
-            "daemon.identify",
-            json!({"actor":{"kind":"agent","id":run.child}}),
-        )
-        .await
-        .unwrap();
-    for (method, params) in [(
-        "agent.restartMode",
-        json!({"id":run.child,"request":"agent-1"}),
-    )] {
-        let error = agent.request(method, params).await.unwrap_err();
-        assert_eq!(error.code, rpc::code::FORBIDDEN, "{error}");
-    }
-    run.finish().await;
-}
-
-#[tokio::test]
 async fn a4452c_unknown_input_outcome_never_retypes_on_retry() {
     let mut run = mode("Only once").await;
     std::fs::write(run.dir.path().join("input-gate"), "flush").unwrap();

@@ -14,18 +14,6 @@ impl Daemon {
         }
     }
 
-    /// G10: `agent.adopt` and `agent.adoptable` come from the user's own pick, never from an
-    /// Agent's process tree or a caller that claims a name.
-    pub(crate) fn guard_adopt(&self, conn: &Conn) -> Result<(), RpcError> {
-        if self.terminal_writer(conn).kind != ActorKind::User || conn.actor.kind != ActorKind::User
-        {
-            return Err(RpcError::forbidden(
-                "only the user's own pick adopts a worktree",
-            ));
-        }
-        Ok(())
-    }
-
     /// ST4: `settings` come from the user, the Project's program or an Extension the owner approved
     /// for `agents.settings` (EP7), from no Agent and no other Ext; the program sends no `permissionMode` field. Decided from the caller's process, before
     /// anything is made.
@@ -189,9 +177,9 @@ impl Daemon {
                 self.agents
                     .guard_terminal_read(actor, workstream, Some(workstream), false)
             }
-            None if actor.kind != ActorKind::User => Err(RpcError::forbidden(
-                "only the user may open a Project-owned Terminal",
-            )),
+            None if !matches!(actor.kind, ActorKind::User | ActorKind::Agent) => Err(
+                RpcError::forbidden("only the user or an Agent may open a Project-owned Terminal"),
+            ),
             _ => Ok(()),
         }
     }

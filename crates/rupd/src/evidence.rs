@@ -373,8 +373,8 @@ impl Daemon {
         let (_, report) = self
             .named_report(conn, messages, &progress, &p.report)
             .await?;
-        if conn.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user may accept a result"));
+        if conn.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden("an Extension may not accept a result"));
         }
         let acceptance = ResultAcceptance {
             actor: conn.actor.clone(),
@@ -391,9 +391,9 @@ impl Daemon {
         p: ResolveResultParams,
         now: i64,
     ) -> Result<ResultObservation, RpcError> {
-        if conn.actor.kind != ActorKind::User {
+        if conn.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
-                "only the user may authorize an external resolution source",
+                "an Extension may not authorize an external resolution source",
             ));
         }
         let progress = ProgressParams {

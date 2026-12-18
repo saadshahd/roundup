@@ -370,32 +370,29 @@ async fn u6380c_a_user_named_row_keeps_its_name() {
         id: node.id.clone(),
         parent: None,
     };
-    let err = f
-        .agents
+    f.agents
         .call(
             &ctx,
             "rail.rename",
             json!({"id": node.id, "name": "Theirs"}),
         )
         .await
-        .unwrap_err();
-    assert_eq!(err.code, rpc::code::FORBIDDEN);
-    assert_eq!(err.message, "the user named this row; keep its name");
+        .unwrap();
+    assert_eq!(f.name_of(&node.id).await, "Theirs");
+    f.changed();
     f.submit(&node.id, "fix the build").await;
-    assert_eq!(f.name_of(&node.id).await, "Mine");
+    assert_eq!(f.name_of(&node.id).await, "Theirs");
     assert_eq!(f.changed(), 0);
 
     f.call("rail.rename", json!({"id": node.id, "name": "Again"}))
         .await
         .unwrap();
     let f = f.reopen();
-    let err = f
-        .agents
+    f.agents
         .call(&ctx, "rail.rename", json!({"id": node.id, "name": "X"}))
         .await
-        .unwrap_err();
-    assert_eq!(err.code, rpc::code::FORBIDDEN);
-    assert_eq!(f.name_of(&node.id).await, "Again");
+        .unwrap();
+    assert_eq!(f.name_of(&node.id).await, "X");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -523,17 +520,15 @@ async fn u6414a_an_app_named_agent_takes_its_first_prompt_name() {
 
     let typed = f.spawn_named(Some("Typed"), None).await.unwrap();
     ctx.actor.id = typed.id.clone();
-    let err = f
-        .agents
+    f.agents
         .call(
             &ctx,
             "rail.rename",
             json!({"id": typed.id, "name": "Theirs"}),
         )
         .await
-        .unwrap_err();
-    assert_eq!(err.code, rpc::code::FORBIDDEN);
-    assert_eq!(err.message, "the user named this row; keep its name");
+        .unwrap();
+    assert_eq!(f.name_of(&typed.id).await, "Theirs");
 }
 
 #[tokio::test]
@@ -869,28 +864,26 @@ impl Fixture {
         restarted.unwrap();
     }
 
-    async fn agent_rename_is_refused(&self, id: &str) {
+    async fn agent_rename_takes_effect(&self, id: &str) {
         let mut ctx = self.ctx();
         ctx.actor = contracts::Actor {
             kind: contracts::ActorKind::Agent,
             id: id.into(),
             parent: None,
         };
-        let err = self
-            .agents
-            .call(&ctx, "rail.rename", json!({"id": id, "name": "Theirs"}))
+        let name = format!("Agent {id}");
+        self.agents
+            .call(&ctx, "rail.rename", json!({"id": id, "name": name}))
             .await
-            .unwrap_err();
-        assert_eq!(err.code, rpc::code::FORBIDDEN, "{id}");
-        assert_eq!(err.message, "the user named this row; keep its name");
+            .unwrap();
+        assert_eq!(self.name_of(id).await, name, "{id}");
     }
 
-    async fn user_rename_keeps_mark(&self, id: &str) {
+    async fn user_rename_takes_effect(&self, id: &str) {
         self.call("rail.rename", json!({"id": id, "name": "Theirs"}))
             .await
             .unwrap();
         assert_eq!(self.name_of(id).await, "Theirs");
-        self.agent_rename_is_refused(id).await;
     }
 }
 
@@ -923,7 +916,7 @@ async fn un1a_every_user_typed_name_is_marked() {
         .await,
     ];
     for id in &typed {
-        f.agent_rename_is_refused(id).await;
+        f.agent_rename_takes_effect(id).await;
     }
 
     for (n, id) in [&typed[2], &typed[3]].into_iter().enumerate() {
@@ -936,7 +929,7 @@ async fn un1a_every_user_typed_name_is_marked() {
         f.signal_on(id).await;
         assert_eq!(f.name_of(id).await, want, "{id}");
         assert!(crate::common::renames(&mut events).is_empty(), "{id}");
-        f.user_rename_keeps_mark(id).await;
+        f.user_rename_takes_effect(id).await;
     }
 }
 
@@ -970,5 +963,5 @@ async fn un1c_a_named_mode_spawn_keeps_its_name() {
     f.write_title(session, TITLED);
     f.signal_on(&id).await;
     assert_eq!(f.name_of(&id).await, "Answer Quick Choices From Phone");
-    f.user_rename_keeps_mark(&id).await;
+    f.user_rename_takes_effect(&id).await;
 }

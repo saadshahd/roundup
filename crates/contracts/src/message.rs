@@ -248,7 +248,7 @@ pub struct AcceptResultParams {
 #[derive(Clone, Debug, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[schemars(
-    description = "Only the user can authorize reading this authoritative, read-only receipt endpoint.\nHTTPS is required except for literal loopback HTTP sources; credentials and redirects are refused."
+    description = "Authorizes reading this authoritative, read-only receipt endpoint.\nHTTPS is required except for literal loopback HTTP sources; credentials and redirects are refused."
 )]
 pub struct ResolveResultParams {
     pub project: String,

@@ -7,8 +7,8 @@ use rpc::RpcError;
 use crate::Daemon;
 
 fn user_moves(actor: &Actor) -> Result<(), RpcError> {
-    if actor.kind != ActorKind::User {
-        return Err(RpcError::forbidden("only the user moves a Rail item"));
+    if actor.kind == ActorKind::Ext {
+        return Err(RpcError::forbidden("an Extension may not move a Rail item"));
     }
     Ok(())
 }

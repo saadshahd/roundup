@@ -35,19 +35,13 @@ impl Agents {
         Ok((busy, recorded))
     }
 
-    fn require_user(ctx: &Ctx) -> Result<(), RpcError> {
-        if ctx.actor.kind == ActorKind::User {
-            Ok(())
-        } else {
-            Err(RpcError::forbidden(
-                "only the user's own pick adopts a worktree",
-            ))
-        }
-    }
-
-    /// G10: the rows the App's user sees.
+    /// G10: the worktrees a caller may pick to adopt.
     pub async fn adoptable(&self, ctx: &Ctx) -> Result<Vec<Adoptable>, RpcError> {
-        Self::require_user(ctx)?;
+        if ctx.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden(
+                "an Extension may not list worktrees to adopt",
+            ));
+        }
         let (busy, recorded) = self.adoption_claims().await?;
         let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
         tokio::task::spawn_blocking(move || git.adoptable(&project, &busy, &recorded))
@@ -55,9 +49,11 @@ impl Agents {
             .map_err(RpcError::internal)?
     }
 
-    /// G10: start an Agent in `params.path`, on the user's pick.
+    /// G10: start an Agent in `params.path`, on the caller's pick.
     pub async fn adopt(&self, ctx: &Ctx, params: AdoptParams) -> Result<RailNode, RpcError> {
-        Self::require_user(ctx)?;
+        if ctx.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden("an Extension may not adopt a worktree"));
+        }
         let AdoptParams {
             path,
             branch,

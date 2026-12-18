@@ -547,7 +547,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn u2875a_u2875b_import_methods_are_user_only_and_list_then_commit() {
+    async fn u2875a_u2875b_import_methods_refuse_an_extension_and_list_then_commit() {
         use serde_json::json;
         const ID: &str = "22222222-2222-4222-8222-222222222222";
         let (dir, agents, _) = fixture();
@@ -577,19 +577,27 @@ mod tests {
             bus: Bus::new(),
             touches: Arc::new(provenance::Touches::in_memory().unwrap()),
         };
-        let agent = contracts::Actor {
-            kind: contracts::ActorKind::Agent,
+        let actor = |kind| contracts::Actor {
+            kind,
             id: "7".into(),
             parent: None,
         };
         for method in ["project.importDiscover", "project.importCommit"] {
             let params = json!({"period": "day", "selections": []});
             let err = agents
-                .call(&ctx(agent.clone()), method, params)
+                .call(&ctx(actor(contracts::ActorKind::Ext)), method, params)
                 .await
                 .unwrap_err();
             assert_eq!(err.code, rpc::RpcError::forbidden("").code);
         }
+        agents
+            .call(
+                &ctx(actor(contracts::ActorKind::Agent)),
+                "project.importDiscover",
+                json!({"period": "day"}),
+            )
+            .await
+            .unwrap();
         let user = ctx(contracts::Actor::user());
         let listed: contracts::project::ImportDiscovery = serde_json::from_value(
             agents

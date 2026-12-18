@@ -405,13 +405,13 @@ impl Agents {
         source: Option<&contracts::agent::StartAttribution>,
     ) -> Result<(), RpcError> {
         let actor = match source {
-            Some(source) => contracts::Actor {
+            Some(source) if ctx.actor.kind == contracts::ActorKind::User => contracts::Actor {
                 kind: contracts::ActorKind::Agent,
                 id: serde_json::to_string(&[&source.project, &source.agent])
                     .map_err(RpcError::internal)?,
                 parent: None,
             },
-            None => ctx.actor.clone(),
+            _ => ctx.actor.clone(),
         };
         ctx.touches
             .record(&actor, contracts::Verb::Wrote, &format!("rail:{id}"))
