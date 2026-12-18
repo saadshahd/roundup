@@ -33,6 +33,12 @@ elif args[0] == "api":
         names = [a[5:] for a in args if a.startswith("name=")]
         found = [a for a in data["artifacts"] if not names or a["name"] == names[0]]
         print(json.dumps({"artifacts": found}))
+    elif "/actions/workflows/check.yml/runs" in path:
+        print(json.dumps({"workflow_runs": data.get("runs", []) if "page=1" in args else []}))
+    elif "/contents/crates/storage/migrations/project" in path:
+        names = data.get("migrations", {}).get(path.split("ref=")[1])
+        if names is None: sys.exit(1)
+        print(json.dumps([{"name": n} for n in names]))
     else:
         tag = path.rsplit("/", 1)[1]
         sys.exit(0 if tag in data["releases"] else 1)
@@ -409,7 +415,7 @@ class Versions(Harness):
         )
         self.assertEqual(new["feed"], "https://github.com/o/r/releases/download/v0.1.0-alpha.7/latest.json")
         self.assertGreater(new["schema"], 0)
-        self.assertEqual(old["schema"], 0, "a version never recorded is refused")
+        self.assertEqual(old["schema"], 0, "a version whose build cannot be found is refused")
         released = self.load()["releases"]
         feed = json.loads(base64.b64decode(released["v0.1.0-alpha.5"]["latest.json"]))
         self.assertEqual(feed["version"], "0.1.0-alpha.5")
@@ -417,6 +423,24 @@ class Versions(Harness):
         self.assertEqual(json.loads(base64.b64decode(released["v0.1.0-alpha.7"]["latest.json"]))["version"], "0.1.0-alpha.7")
         self.assertEqual(self.promote("0.1.0-dev.7").returncode, 0)
         self.assertEqual(self.versions(), listed, "a repeat keeps the same list")
+
+    def test_u10408h_versions_lists_existing_releases_with_no_promote_each_with_its_own_schema(self):
+        for n, sha, added in [(5, "sha5", 2), (6, "sha6", 3)]:
+            archive = f"roundup_0.1.0-alpha.{n}_aarch64.app.tar.gz"
+            self.db["releases"][f"v0.1.0-alpha.{n}"] = {archive: b64(b"old"), archive + ".sig": b64(b"SIG\n")}
+            self.db["runs"] = self.db.get("runs", []) + [{"run_number": n, "head_sha": sha}]
+            self.db["migrations"] = {**self.db.get("migrations", {}), sha: [f"{i:04}-x.sql" for i in range(added)] + ["README.md"]}
+        self.db["releases"]["alpha"] = {"latest.json": b64(b"{}")}
+        self.save()
+        self.assertEqual(self.run_script("promote.py", "versions").returncode, 0)
+        self.assertEqual(
+            [(e["version"], e["schema"]) for e in self.versions()],
+            [("0.1.0-alpha.6", 13), ("0.1.0-alpha.5", 12)],
+            "no promote ran, and each release reads the migrations of the commit it was built from",
+        )
+        before = len(self.calls())
+        self.assertEqual(self.run_script("promote.py", "versions").returncode, 0)
+        self.assertEqual([c for c in self.calls()[before:] if c.startswith("release upload")], [], "a file naming every release stays")
 
 
 class Symbolize(unittest.TestCase):

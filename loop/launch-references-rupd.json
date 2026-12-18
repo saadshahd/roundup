@@ -280,6 +280,11 @@
     "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
     "kind": "reference"
   },
+  "crates/rupd/tests/ho34_questions.rs": {
+    "cleanup": "No separate built-Daemon launch site.",
+    "data": "Production implementation, test caller, client or name reference; launches delegate to the owners above.",
+    "kind": "reference"
+  },
   "crates/rupd/tests/hu11a_ci_step.rs": {
     "cleanup": "Each test removes its owned TempDir base, and the child rupd it spawns exits on its own before that.",
     "data": "Spawns `rupd --ci` with ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
@@ -632,6 +637,11 @@
   },
   "crates/rupd/tests/ho2_successor_handoff.rs": {
     "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir; Run drops the Daemon before its tempdir.",
+    "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
+    "kind": "reference"
+  },
+  "crates/rupd/tests/amg12_earlier_run_processes.rs": {
+    "cleanup": "The shared rupd_harness kills and reaps its Daemon before deleting its owned data TempDir.",
     "data": "Calls the audited support/rupd_harness.rs with an explicit ROUNDUP_DATA_DIR in the test TempDir; no fallback data resolver.",
     "kind": "reference"
   }

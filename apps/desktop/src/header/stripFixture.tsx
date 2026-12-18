@@ -44,6 +44,7 @@ export const openTabs = async (trees: Record<string, RailNode[]>, keepStorage = 
   await waitFor(() => expect(projectTabs().map((tab) => tab.getAttribute("aria-busy"))).toEqual(Object.keys(trees).map(() => "false")));
 
   await (await import("../rail/railFixture")).settled();
+  await (await import("../testing/showEverything")).openFoldedRail();
 
   return opened;
 };

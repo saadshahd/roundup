@@ -1,0 +1,58 @@
+use std::path::Path;
+
+use rpc::RpcError;
+
+use super::location::path_key;
+use super::{Git, Provision, WorktreeLocation, failed, invalid};
+
+impl Git {
+    pub fn plan_in_clone(
+        &self,
+        project: &Path,
+        machine: Option<String>,
+        id: &str,
+        branch: Option<&str>,
+    ) -> Result<Provision, RpcError> {
+        let url = self
+            .run(project, &["remote", "get-url", "origin"])
+            .map_err(|_| invalid("no_origin", format!("{} has no origin", project.display())))?;
+        let (commit, base) = self.base_head(project)?;
+        let there = self.on(machine.clone());
+        let clone = there
+            .home()
+            .map_err(failed)?
+            .join(".roundup")
+            .join("clones")
+            .join(path_key(project));
+        there.clone_or_fetch(&url, &clone)?;
+        there
+            .run(&clone, &["cat-file", "-e", &format!("{commit}^{{commit}}")])
+            .map_err(|_| invalid("base_not_on_origin", &commit))?;
+        let mut plan = there.plan_on(&clone, id, branch)?;
+        plan.worktree.base = base;
+        if !plan.keeps_branch() {
+            plan.commit = commit;
+        }
+        plan.worktree.location = Some(WorktreeLocation {
+            machine,
+            repo: clone.to_string_lossy().into_owned(),
+        });
+        Ok(plan)
+    }
+
+    fn clone_or_fetch(&self, url: &str, clone: &Path) -> Result<(), RpcError> {
+        if self.is_dir(&clone.join(".git")) {
+            return self
+                .run(clone, &["fetch", "origin"])
+                .map(drop)
+                .map_err(failed);
+        }
+        let path = clone.to_string_lossy();
+        self.run(Path::new("/"), &["clone", url, &path])
+            .map(drop)
+            .map_err(|err| match self.remove_dir(clone) {
+                Ok(()) => failed(err),
+                Err(left) => failed(format!("{err}; the partial clone stays: {left}")),
+            })
+    }
+}

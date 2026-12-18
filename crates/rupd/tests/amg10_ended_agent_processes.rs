@@ -5,49 +5,17 @@
     clippy::indexing_slicing
 )]
 #![allow(clippy::disallowed_methods)]
+#[path = "support/left.rs"]
+mod left;
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
 
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use left::left;
 use rpc::Client;
 use serde_json::json;
-
-fn left(marks: Option<(&str, &Path)>) -> Left {
-    let mut sh = std::process::Command::new("sh");
-    sh.args(["-c", "sleep 600 >/dev/null 2>&1 </dev/null & echo $!"])
-        .env_remove("ROUNDUP_AGENT")
-        .env_remove("RUPD_SOCKET")
-        .process_group(0);
-    if let Some((agent, socket)) = marks {
-        sh.env("ROUNDUP_AGENT", agent).env("RUPD_SOCKET", socket);
-    }
-    let out = sh.output().unwrap();
-    assert!(out.status.success());
-    Left(String::from_utf8_lossy(&out.stdout).trim().parse().unwrap())
-}
-
-struct Left(u32);
-
-impl Left {
-    fn runs(&self) -> bool {
-        std::process::Command::new("kill")
-            .args(["-0", &self.0.to_string()])
-            .status()
-            .unwrap()
-            .success()
-    }
-}
-
-impl Drop for Left {
-    fn drop(&mut self) {
-        let _ = std::process::Command::new("kill")
-            .args(["-9", &self.0.to_string()])
-            .status();
-    }
-}
 
 #[tokio::test]
 async fn amg10_stopping_an_agent_ends_the_process_it_left() {
@@ -99,9 +67,16 @@ async fn amg10_stopping_an_agent_ends_the_process_it_left() {
         .unwrap()
         .to_owned();
 
-    let orphan = left(Some((&agent, &daemon.socket)));
-    let doors = left(Some((&door, &daemon.socket)));
-    let unmarked = left(None);
+    let socket = daemon.socket.as_os_str();
+    let orphan = left(
+        dir.path(),
+        &[("ROUNDUP_AGENT", agent.as_ref()), ("RUPD_SOCKET", socket)],
+    );
+    let doors = left(
+        dir.path(),
+        &[("ROUNDUP_AGENT", door.as_ref()), ("RUPD_SOCKET", socket)],
+    );
+    let unmarked = left(dir.path(), &[]);
 
     let (changed, changes) = std::sync::mpsc::channel();
     let mut watcher = notify::recommended_watcher(move |_| {

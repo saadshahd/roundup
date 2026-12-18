@@ -546,16 +546,18 @@ export const BoardCentre = () => {
       data-open={String(shown() !== null)}
       style={{ "--board-progress": String(progress()) }}
     >
-      <BoardTabButton
-        open={shown() !== null}
-        progress={progress}
-        here={tab.here()}
-        colours={tab.colours()}
-        onPointerDown={drag.onPointerDown}
-        onPointerMove={drag.onPointerMove}
-        onPointerUp={drag.settle}
-        onClick={drag.onTabClick}
-      />
+      <Show when={shown() !== null || place().home !== null}>
+        <BoardTabButton
+          open={shown() !== null}
+          progress={progress}
+          here={tab.here()}
+          colours={tab.colours()}
+          onPointerDown={drag.onPointerDown}
+          onPointerMove={drag.onPointerMove}
+          onPointerUp={drag.settle}
+          onClick={drag.onTabClick}
+        />
+      </Show>
       <section
         class="board-centre"
         ref={setHost}
@@ -565,7 +567,24 @@ export const BoardCentre = () => {
         inert={shown() === null}
       >
         <Show when={shown()} keyed>
-          {(entry) => <BoardBody entry={entry} />}
+          {(entry) => (
+            <>
+              <BoardBody entry={entry} />
+              <IconButton
+                class="board-lip"
+                aria-label={copy.closeBoard}
+                tabindex={-1}
+                bare
+                onPointerDown={drag.onPointerDown}
+                onPointerMove={drag.onPointerMove}
+                onPointerUp={drag.settle}
+                onPointerCancel={drag.settle}
+                onClick={drag.onTabClick}
+              >
+                <span class="board-lip-grip" aria-hidden="true" />
+              </IconButton>
+            </>
+          )}
         </Show>
       </section>
     </div>

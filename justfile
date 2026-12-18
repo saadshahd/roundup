@@ -68,6 +68,7 @@ lint-rust base="": lint-repo
     just if-changed {{quote(base)}} "loop/affected.py loop/affected.test.py .config/nextest.toml" python3 loop/affected.test.py
     just if-changed {{quote(base)}} "loop/cache-sweep.py loop/cache-sweep.test.py" python3 loop/cache-sweep.test.py
     just if-changed {{quote(base)}} "loop/carry.py loop/carry.test.py" python3 loop/carry.test.py
+    just if-changed {{quote(base)}} "loop/checks.py loop/checks.test.py loop/builder.py loop/builder.test.py" python3 loop/checks.test.py
     just if-changed {{quote(base)}} "loop/retired.py loop/retired.test.py" python3 loop/retired.test.py
     just if-changed {{quote(base)}} "loop/keep-going.sh loop/ci-lint-time.test.py apps/desktop/package.json" python3 loop/ci-lint-time.test.py
     just if-changed {{quote(base)}} "loop/install.test.sh install.sh" loop/install.test.sh
@@ -293,7 +294,14 @@ app-bundle-cargo:
     triple=$(rustc -vV | sed -n 's/^host: //p')
     # tauri exports its default minimumSystemVersion to cargo; a build without it recompiles every crate with a C build script.
     export MACOSX_DEPLOYMENT_TARGET=10.13
-    cargo build --locked --release --target "$triple" -p rupd -p rup -p terminal -p desktop --bins --features desktop/custom-protocol,tauri/custom-protocol
+    if [ -z "${GHOSTTY_VT_LIB_DIR:-}" ]; then
+        while IFS='=' read -r k v; do
+            case "$k" in
+                GHOSTTY_VT_LIB_DIR|GHOSTTY_VT_INCLUDE_DIR) export "$k=$v" ;;
+            esac
+        done < <(tools/ghostty-vt/ci-stage.sh)
+    fi
+    cargo build --locked --release --target "$triple" -p rupd -p rup -p terminal -p desktop --bins --features desktop/custom-protocol,tauri/custom-protocol,desktop/gpu-terminal
 
 # CI: the web dist, then the App's cargo build; C9b runs this and `app-bundle` reuses it.
 app-bundle-binaries: app-bundle-web app-bundle-cargo
@@ -319,10 +327,18 @@ app-bundle channel="source" n="":
     [ "$(uname -s)" = Darwin ] || { echo "app-bundle requires macOS" >&2; exit 2; }
     triple=$(rustc -vV | sed -n 's/^host: //p')
     [ -n "${APP_BUNDLE_BUILT:-}" ] || just app-bundle-binaries
+    if [ -z "${GHOSTTY_VT_LIB_DIR:-}" ]; then
+        while IFS='=' read -r k v; do
+            case "$k" in
+                GHOSTTY_VT_LIB_DIR|GHOSTTY_VT_INCLUDE_DIR) export "$k=$v" ;;
+            esac
+        done < <(tools/ghostty-vt/ci-stage.sh)
+    fi
     mkdir -p target/app-bundle-inputs
     for bin in rupd rup; do
         cp "target/$triple/release/$bin" "target/app-bundle-inputs/$bin-$triple"
     done
+    cp -L "$GHOSTTY_VT_LIB_DIR/libghostty-vt.1.dylib" "target/app-bundle-inputs/libghostty-vt.1.dylib"
     # SH12: Tailscale publishes no macOS binary, so the pinned tag is built here. The macOS
     # runner image puts no Go on PATH: CI takes Homebrew's.
     if [ -z "${APP_BUNDLE_BUILT:-}" ] || [ ! -x "target/app-bundle-inputs/tailcat-$triple" ]; then
@@ -341,7 +357,7 @@ app-bundle channel="source" n="":
     mkdir -p target/app-bundle-inputs/extensions/hum
     cp -R extensions/hum/dist extensions/hum/defaults extensions/hum/rup-extension.json extensions/hum/package.json target/app-bundle-inputs/extensions/hum/
     cd apps/desktop/src-tauri
-    npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol --bundles app --no-sign --runner ../../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
+    npm exec --yes --package=@tauri-apps/cli@2.12.4 -- tauri build --ci --target "$triple" --features custom-protocol,gpu-terminal --bundles app --no-sign --runner ../../../tools/sidecar/cargo-runner.sh --config tauri.bundle.conf.json ${overlay[@]+"${overlay[@]}"}
     # `--no-sign` skips the update archive's signature too, so the archive is signed on its own.
     if [ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]; then
         for archive in ../../../target/"$triple"/release/bundle/macos/*.app.tar.gz; do
@@ -382,6 +398,20 @@ app-bundle-check bundle:
             if (not binary.is_file() or not os.access(binary, os.X_OK)
                     or not binary.resolve().is_relative_to(extracted)):
                 raise SystemExit(f"missing executable: {binary}")
+        dylib = extracted / "Contents/Frameworks/libghostty-vt.1.dylib"
+        if not dylib.is_file() or dylib.is_symlink() or not dylib.resolve().is_relative_to(extracted):
+            raise SystemExit(f"missing or symlinked dylib: {dylib}")
+        if sys.platform == "darwin":
+            rpaths = subprocess.check_output(["otool", "-l", str(binaries / "roundup")], text=True)
+            if "@executable_path/../Frameworks" not in rpaths:
+                raise SystemExit("roundup missing @executable_path/../Frameworks rpath")
+            roundup_deps = subprocess.check_output(["otool", "-L", str(binaries / "roundup")], text=True)
+            if "@rpath/libghostty-vt.1.dylib" not in roundup_deps:
+                raise SystemExit("roundup does not link @rpath/libghostty-vt.1.dylib")
+            rupd_deps = subprocess.check_output(["otool", "-L", str(binaries / "rupd")], text=True)
+            if "libghostty-vt" in rupd_deps:
+                raise SystemExit("rupd unexpectedly links libghostty-vt (GT9)")
+            print(json.dumps({"ghostty_vt_dylib": str(dylib), "rpath": "@executable_path/../Frameworks", "rupd_unlinked": True}), flush=True)
         sidecar = binaries / "sidecar"
         for path in sidecar.rglob("*"):
             if path.is_symlink() and not path.resolve().is_relative_to(extracted):

@@ -2,6 +2,7 @@ import { copy as sharedCopy } from "../sharedCopy";
 
 export const copy = {
   board: "Board",
+  closeBoard: "Close Board",
   you: sharedCopy.you,
   refusedLocked: (by: string) => `Edit refused — kept-locked by ${by}.`,
   keptLocked: (count: number) => `You kept-locked ${count} ${count === 1 ? "drawing" : "drawings"}.`,
@@ -10,8 +11,8 @@ export const copy = {
   polish: "Polish",
   undo: "Undo polish",
   send: sharedCopy.send,
-  /** @prose */
-  noAgent: "No Agent in this Workstream is available.",
+  newBoardAgent: "New Board Agent",
+  boardAgentName: "Board Agent",
   composerLabel: "Ask or draw…",
   noMatch: sharedCopy.noMatch,
   agentLabel: "Choose Agent",

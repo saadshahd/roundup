@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { RequestedApp as App } from "./requestedApp";
 import { fakeEmulators } from "../terminal/paneHarness";
@@ -22,6 +22,8 @@ it("a33_the_row_reads_blocked_with_its_waits_on_line_then_idle_when_the_blocker_
   render(() => <App app={app} reducedMotion={() => false} clock={Date.now} createEmulator={fakeEmulators().factory} />);
 
   const rail = await screen.findByRole("region", { name: "Rail" });
+
+  fireEvent.click(await within(rail).findByRole("button", { name: "Expand" }));
 
   const row = await waitFor(() => {
     const found = rail.querySelector<HTMLElement>(`[data-id="${blocked.id}"]`);

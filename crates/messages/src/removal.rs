@@ -6,7 +6,7 @@ use rusqlite::params;
 
 use super::receiver_view::user_drop_moves;
 use super::store::{Store, text_of};
-use super::{Messages, item, require_user};
+use super::{Messages, failure, item, lock, require_user};
 
 impl Messages {
     pub(super) async fn drop_message(&self, ctx: &Ctx, p: MessageId) -> Result<Message, Error> {
@@ -25,6 +25,44 @@ impl Messages {
         ctx.touch(Verb::Wrote, &item(p.id))?;
         let dropped = self.get_or_not_found(p.id)?;
         ctx.emit(EventData::MessageDropped(dropped.clone().into()));
+        Ok(dropped)
+    }
+
+    pub(super) async fn drop_unsent(
+        &self,
+        ctx: &Ctx,
+        p: contracts::agent::NodeId,
+    ) -> Result<Vec<Message>, Error> {
+        let _delivery = self.inner.delivery.write().await;
+        let dropped = self.store()?.atomically(|store| {
+            let mut dropped = Vec::new();
+            for message in store.list_pending_to(&p.id)? {
+                store.clear_flight(message.id)?;
+                if store.drop_pending(message.id, Reason::Removed)? {
+                    dropped.push(message.id);
+                }
+            }
+            dropped
+                .iter()
+                .map(|id| {
+                    store
+                        .get(*id)?
+                        .ok_or_else(|| Error::internal("a dropped Message vanished"))
+                })
+                .collect::<Result<Vec<_>, _>>()
+        })?;
+        {
+            let mut written = lock(&self.inner.inbox_written);
+            for message in &dropped {
+                written.remove(&message.id);
+            }
+        }
+        failure::forget_settled(&self.inner)?;
+        failure::settle(&self.inner, &p.id)?;
+        for message in &dropped {
+            ctx.touch(Verb::Wrote, &item(message.id))?;
+            ctx.emit(EventData::MessageDropped(message.clone().into()));
+        }
         Ok(dropped)
     }
 }

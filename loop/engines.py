@@ -11,12 +11,15 @@ with a Claude App token. A conflict fix resolves only the files git marked and r
 opencode's read-only runs allow reading, searching, skills and shell, deny edit and webfetch, and set aside a checkout's
 own agent rules (`CHECKOUT_CONFIG`).
 """
+import hashlib
 import json
 import os
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 from pathlib import Path
 
@@ -29,7 +32,7 @@ import scorecard  # noqa: E402
 BUILD_BUDGET = 3
 READ_ONLY = {
     'review': ('claude-sonnet-5-5', 60, 1.5, 'medium'),
-    'critic': ('claude-sonnet-5-5', 80, 3, 'high'),
+    'critic': ('claude-sonnet-5-5', 60, 3, 'high'),
     'triage': ('claude-sonnet-5-5', 30, 0.75, 'medium'),
 }
 BUILD_EFFORT = 'medium'
@@ -147,8 +150,8 @@ def switched():
 
 
 def api_flags(budget, effort):
-    """The `claude` flags that cap a call at `budget` dollars and set its `effort`: none on the Max token."""
-    return ['--max-budget-usd', str(budget), '--effort', effort] if switched() else []
+    """The `claude` flags that set a call's `effort`, and on API credit cap it at `budget` dollars."""
+    return ['--effort', effort, *(['--max-budget-usd', str(budget)] if switched() else [])]
 
 
 def slot_count():
@@ -211,10 +214,29 @@ def say_why(events):
     print(f"::error::Claude Code did no work. It said {' | '.join(said)[:1000]!r}; its result: {str(why)[:1000]}", flush=True)
 
 
-def claude(prompt, model, schema, output, rights=RUN_RIGHTS, budget=BUILD_BUDGET, effort=BUILD_EFFORT, flags=('--dangerously-skip-permissions',)):
+def clock_on():
+    """L23: whether this run shows its Claude Code the time used against `deadline.ENGINE_SECONDS`. `CLAUDE_CLOCK` is `on`
+    (every run), `off` (no run) or, unset or empty, `half`: the runs whose `GITHUB_RUN_ID` hashes to an even number, a hash
+    since the run id also picks the engine of a slot (`pick`), so its parity could follow the engine."""
+    mode = os.environ.get('CLAUDE_CLOCK') or 'half'
+    if mode not in ('on', 'off', 'half'):
+        raise SystemExit(f'::error::CLAUDE_CLOCK must be on, off or half, not {mode!r}')
+    return mode == 'on' or (mode == 'half' and hashlib.sha256(os.environ.get('GITHUB_RUN_ID', '').encode()).digest()[0] % 2 == 0)
+
+
+def clock_settings(home):
+    """L23: the `--settings` JSON that adds the PostToolUse hook `elapsed.py`, and stamps `home/clock` with the epoch time the
+    engine phase began (`deadline.ends` less `ENGINE_SECONDS`, so time spent on Codex first counts)."""
+    (home / 'clock').write_text(str(time.time() - (deadline.ENGINE_SECONDS - (deadline.ends - time.monotonic()))))
+    command = f"python3 {shlex.quote(str(Path(__file__).parent / 'elapsed.py'))} {deadline.ENGINE_SECONDS}"
+    return json.dumps(dict(hooks=dict(PostToolUse=[dict(hooks=[dict(type='command', command=command)])])))
+
+
+def claude(prompt, model, schema, output, rights=RUN_RIGHTS, budget=BUILD_BUDGET, effort=BUILD_EFFORT, flags=('--dangerously-skip-permissions',),
+           clock=False):
     """L23: run `prompt` on Claude Code's `model` in this checkout, signed in with the Max token in
-    `CLAUDE_CODE_OAUTH_TOKEN` or, with `CLAUDE_API` set, on API credit capped at `budget` dollars at `effort` (`claude_env`), answering
-    the JSON Schema `schema` unless it is None. `flags` are the permission flags; `rights` is as `stream` reads it.
+    `CLAUDE_CODE_OAUTH_TOKEN` or, with `CLAUDE_API` set, on API credit capped at `budget` dollars (`claude_env`), at `effort` on both, answering
+    the JSON Schema `schema` unless it is None. With `clock`, a hook tells the model its elapsed time (`clock_settings`). `flags` are the permission flags; `rights` is as `stream` reads it.
     Appends the step output `execution_file`, its event lines, before the run starts, then `structured_output` when it
     answered. Returns its exit code."""
     home = Path(os.environ['RUNNER_TEMP']) / 'claude'
@@ -225,6 +247,8 @@ def claude(prompt, model, schema, output, rights=RUN_RIGHTS, budget=BUILD_BUDGET
     command = ['claude', '-p', '--model', model, '--output-format', 'stream-json', '--verbose', *flags, *api_flags(budget, effort)]
     if schema is not None:
         command += ['--json-schema', schema]
+    if clock:
+        command += ['--settings', clock_settings(home)]
     code = stream(command, prompt, events, claude_env(), CLAUDE_ACCOUNT, rights)
     seen = list(map(json.loads, events.read_text().splitlines()))
     results = [event for event in seen if event.get('type') == 'result']
@@ -459,7 +483,7 @@ def engine(prompt, schema, output, rights=RUN_RIGHTS, effort=CODEX_BUILD_EFFORT)
     `CLAUDE_API` set Codex never starts: Claude Code runs on API credit at once. The ChatGPT login leaves the environment
     first, so another engine's shell never holds it. With `CODEX_ONLY` set there is no Claude Code: a Codex run that did
     no work fails. An opencode engine runs here only with a run's token (`rights`); a read-only run starts it through
-    `opencode_read_only`. `rights` is as `stream` reads it; `effort` is Codex's reasoning effort. Returns the exit code of
+    `opencode_read_only`. `rights` is as `stream` reads it; `effort` is the reasoning effort of Codex and of Claude Code. Returns the exit code of
     the run that was last."""
     login = os.environ.pop('CODEX_AUTH', '')
     image_tools.sync_index()
@@ -472,7 +496,7 @@ def engine(prompt, schema, output, rights=RUN_RIGHTS, effort=CODEX_BUILD_EFFORT)
             return 1
 
     engines = {'OpenCode': (lambda: opencode(prompt, opencode_model(), schema, output, rights), opencode_directory() / 'events.jsonl'),
-               'Claude Code': (lambda: claude(prompt, CLAUDE_MODEL, schema, output, rights=rights, effort=effort), Path(os.environ['RUNNER_TEMP']) / 'claude' / 'events.jsonl'),
+               'Claude Code': (lambda: claude(prompt, CLAUDE_MODEL, schema, output, rights=rights, effort=effort, clock=clock_on()), Path(os.environ['RUNNER_TEMP']) / 'claude' / 'events.jsonl'),
                'Codex': (codex_or_none, codex_directory() / 'events.jsonl')}
     order = [name for name in engine_order() if rights is not None or name != 'OpenCode']
     code = engines[order[0]][0]()

@@ -87,6 +87,7 @@ async fn u2875c_unpublished_resources_are_reconciled_at_every_durable_step() {
                                 base: plan.worktree.base.clone(),
                                 adopted: false,
                             },
+                            None,
                         )
                         .unwrap();
                 }

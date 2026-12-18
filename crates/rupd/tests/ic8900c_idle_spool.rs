@@ -63,18 +63,19 @@ async fn settle() {
 async fn ic8900c_an_idle_spool_is_not_scanned() {
     let dir = tempfile::tempdir().unwrap();
     let (root, socket) = paths(dir.path());
-    tokio::spawn(rupd::drain::run(root, socket));
+    tokio::spawn(rupd::drain::run(root.clone(), socket.clone()));
     settle().await;
     for _ in 0..7 {
         tokio::time::advance(Duration::from_secs(10)).await;
         settle().await;
     }
-    let before = rupd::drain::scans();
+    let queue = rpc::spool::queue(&root, &socket);
+    let before = rupd::drain::scans(&queue);
     for _ in 0..6 {
         tokio::time::advance(Duration::from_secs(10)).await;
         settle().await;
     }
-    let scans = rupd::drain::scans() - before;
+    let scans = rupd::drain::scans(&queue) - before;
     assert!((1..=2).contains(&scans), "{scans} scans in 60 s");
 }
 
@@ -114,4 +115,18 @@ async fn ic8900c_a_dropped_event_is_repaired_in_30_s() {
     tokio::time::advance(Duration::from_secs(2)).await;
     settle().await;
     assert_eq!(*applied.lock(), vec!["a1:1".to_owned()]);
+}
+
+#[tokio::test]
+async fn ic8900h_scan_count_is_per_drain() {
+    let dir = tempfile::tempdir().unwrap();
+    let (root, socket) = paths(dir.path());
+    let other = tempfile::tempdir().unwrap();
+    let (other_root, other_socket) = paths(other.path());
+    let queue = rpc::spool::queue(&root, &socket);
+    let other_queue = rpc::spool::queue(&other_root, &other_socket);
+    tokio::spawn(rupd::drain::run(other_root, other_socket));
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(rupd::drain::scans(&other_queue) >= 1);
+    assert_eq!(rupd::drain::scans(&queue), 0);
 }

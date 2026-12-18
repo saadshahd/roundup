@@ -15,6 +15,7 @@ run-name: "${{ format('Fix PR #{0}: {1}', inputs.pr || github.event.workflow_run
 on:
   workflow_run:
     workflows: [check, loop, pre]
+    branches: [main, 'build/**']
     types: [completed]
   workflow_dispatch:
     inputs:
@@ -146,7 +147,7 @@ jobs:
       (github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'pull_request' &&
       startsWith(github.event.workflow_run.head_branch, 'build/') &&
       github.event.workflow_run.head_repository.full_name == github.repository))
-    runs-on: ${{ fromJSON(vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-task-{0}-{1}"]', github.run_id, github.run_attempt) || '["ubuntu-24.04"]') }}
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-task-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
     permissions:
       contents: write
       issues: write
@@ -291,7 +292,8 @@ jobs:
           # Claude Code runs on it, and a Builder's real-`claude` observers sign in with it.
           CLAUDE_CODE_OAUTH_TOKEN: ${{ vars.CLAUDE_API == '' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           ANTHROPIC_API_KEY: ${{ vars.CLAUDE_API != '' && secrets.ANTHROPIC_API_KEY || '' }}
-          # #8426: compact the context at 150k tokens so Opus never grows towards 1M.
+          CLAUDE_CLOCK: ${{ vars.CLAUDE_CLOCK }}
+          # #8426: compact the context at 150k tokens so a run never grows towards 1M.
           CLAUDE_CODE_AUTO_COMPACT_WINDOW: 150000
           PROMPT: ${{ steps.prompt.outputs.prompt }}
           CAUSE: ${{ needs.task.outputs.cause }}
@@ -357,7 +359,7 @@ jobs:
   after:
     needs: [task, fix-run]
     if: ${{ !cancelled() && needs.task.outputs.pr != '' }}
-    runs-on: ${{ fromJSON(vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-after-{0}-{1}"]', github.run_id, github.run_attempt) || '["ubuntu-24.04"]') }}
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-after-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
     permissions:
       actions: write
       contents: read

@@ -244,6 +244,7 @@ mod tests {
                     branch: "work".into(),
                     base: "main".into(),
                     adopted: false,
+                    location: None,
                 },
                 project,
                 log,
