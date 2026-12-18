@@ -314,7 +314,6 @@ mod tests {
         assert!(remotes.reachability()["box"]);
     }
 
-
     fn local_core(machines: Value) -> herdr::Conn {
         let (mac_r, mut core_w) = duplex(1 << 20);
         let (core_r, mac_w) = duplex(1 << 20);
@@ -384,7 +383,6 @@ mod tests {
         ]);
         assert_eq!(dialled(listed, &["box", "far"]).await, ["box", "far"]);
     }
-
 
     #[tokio::test]
     async fn mc35_machine_loss_raises_no_alert() {
