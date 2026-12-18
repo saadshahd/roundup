@@ -30,7 +30,7 @@ pub struct Socket {
     pub state: State,
 }
 
-pub struct Held {
+pub struct Helper {
     pub program: Program,
     pub root: u32,
     pub start: u64,
@@ -128,7 +128,7 @@ pub fn left_trees(
     trees
 }
 
-pub fn held(tree: Tree, sockets: &[Socket], cpu: u64, user: String) -> Option<Held> {
+pub fn helper(tree: Tree, sockets: &[Socket], cpu: u64, user: String) -> Option<Helper> {
     let mut pids: Vec<u32> = tree.procs.iter().map(|(pid, _)| *pid).collect();
     pids.sort_unstable();
     let listening: Vec<&Socket> = sockets
@@ -151,7 +151,7 @@ pub fn held(tree: Tree, sockets: &[Socket], cpu: u64, user: String) -> Option<He
     let connected = sockets
         .iter()
         .any(|s| s.state == State::Established && listening.iter().any(|l| l.port == s.port));
-    Some(Held {
+    Some(Helper {
         program: Program {
             name,
             port: first.map(|s| s.port),
@@ -204,24 +204,24 @@ impl Idle {
 
     pub fn step(
         &mut self,
-        held: Option<Vec<Held>>,
+        helpers: Option<Vec<Helper>>,
         running: &HashSet<u32>,
         now: Instant,
     ) -> Verdict {
         let mut verdict = Verdict::default();
-        if let Some(held) = held {
+        if let Some(helpers) = helpers {
             self.last = Some(now);
-            self.watch(held, now, &mut verdict);
+            self.watch(helpers, now, &mut verdict);
         }
         self.settle(running, now, &mut verdict);
         verdict.pending = self.ending.values().any(|e| !e.refused);
         verdict
     }
 
-    fn watch(&mut self, held: Vec<Held>, now: Instant, verdict: &mut Verdict) {
-        let keys: HashSet<(u32, u64)> = held.iter().map(|h| (h.root, h.start)).collect();
+    fn watch(&mut self, helpers: Vec<Helper>, now: Instant, verdict: &mut Verdict) {
+        let keys: HashSet<(u32, u64)> = helpers.iter().map(|h| (h.root, h.start)).collect();
         self.watching.retain(|key, _| keys.contains(key));
-        for h in held {
+        for h in helpers {
             let key = (h.root, h.start);
             if self.ending.contains_key(&key) {
                 continue;
@@ -421,7 +421,7 @@ mod tests {
         }
     }
 
-    fn evaluate(minute: u64) -> Vec<Held> {
+    fn evaluate(minute: u64) -> Vec<Helper> {
         let w = world(minute);
         let live = HashSet::from(["1".to_owned(), "3".to_owned()]);
         let programs = HashSet::from([10, 110]);
@@ -432,7 +432,7 @@ mod tests {
                     40 => minute * MIN.as_millis() as u64 / 10,
                     _ => 5,
                 };
-                held(tree, &w.sockets, cpu, "me".into())
+                helper(tree, &w.sockets, cpu, "me".into())
             })
             .collect()
     }
@@ -453,8 +453,9 @@ mod tests {
                 assert!(!idle.due(now + MIN / 2));
             }
         }
-        let names =
-            |held: Vec<Held>| -> Vec<String> { held.into_iter().map(|h| h.program.name).collect() };
+        let names = |helpers: Vec<Helper>| -> Vec<String> {
+            helpers.into_iter().map(|h| h.program.name).collect()
+        };
         assert_eq!(
             names(evaluate(0)),
             ["agent-browser", "node", "python", "ruby", "serve", "serve"]

@@ -237,22 +237,22 @@ impl Live {
         programs: &HashSet<u32>,
     ) -> Verdict {
         let now = Instant::now();
-        let held = if self.idle.due(now) {
-            self.held(found, readings, live, programs)
+        let helpers = if self.idle.due(now) {
+            self.helpers(found, readings, live, programs)
         } else {
             None
         };
         let running: HashSet<u32> = found.iter().map(|p| p.pid).collect();
-        self.idle.step(held, &running, now)
+        self.idle.step(helpers, &running, now)
     }
 
-    fn held(
+    fn helpers(
         &mut self,
         found: &[Proc],
         readings: &[Reading],
         live: &HashSet<String>,
         programs: &HashSet<u32>,
-    ) -> Option<Vec<idle::Held>> {
+    ) -> Option<Vec<idle::Helper>> {
         let trees = idle::left_trees(found, readings, live, programs, leads_session);
         if trees.is_empty() {
             return Some(Vec::new());
@@ -281,7 +281,7 @@ impl Live {
                         .map(sysinfo::Process::accumulated_cpu_time)
                         .sum();
                     let user = user_of(system, tree.root);
-                    idle::held(tree, &sockets, cpu, user)
+                    idle::helper(tree, &sockets, cpu, user)
                 })
                 .collect(),
         )
