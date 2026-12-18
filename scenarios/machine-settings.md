@@ -5,7 +5,7 @@ Acceptance for #7206 and #7260 (owner, 2026-11-16: "why is this erroring - also 
 ## Checks on main
 
 1. `scenarios/machines.md`, headings `MC2 adding a machine is machine.add` and `MC3 a machine shows as a chip or status on an Agent, nowhere else`: MC70 amends both.
-2. `scenarios/machine-work.md`, headings `MC33 the Door picks the machine when work starts, by free capacity` and `MC34 the user overrides the pick`: the start field MC73 gates.
+2. `scenarios/machine-work.md`, headings `MC33 an Agent starts where its Project's folder is, unless the user names a Machine` and `MC34 the user overrides the pick`: the start field MC73 gates.
 3. `scenarios/machine-terminal-host.md`, headings `MC15 an offline machine is a status on its Agents' rows, with no alert` and `MC55 roundup reads the core only by its checked-in schema`: the offline status MC74 reuses and the schema MC72 extends.
 4. `scenarios/ui-app-settings.md`, heading `U3799 Settings… in the app menu opens App Settings`: the view MC70 adds a page to.
 5. `PRINCIPLES.md`, heading `P16 The centre and the way to the next matter`: the Gate MC70 keeps.
