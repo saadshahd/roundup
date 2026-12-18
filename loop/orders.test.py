@@ -153,7 +153,7 @@ class Orders(unittest.TestCase):
         graphql = [dict(number=item['number'], url=item['html_url'], title=item['title'], body=item['body'],
                         state=item['state'].upper(), stateReason=item.get('state_reason'), labels=item['labels'],
                         updatedAt=item['updated_at'], author=item['user']) for item in full]
-        for trigger in ([[]], subprocess.CalledProcessError(1, 'gh')):
+        for trigger in ([[]], subprocess.CalledProcessError(1, 'gh'), subprocess.TimeoutExpired('gh', orders.GH_TIMEOUT)):
             with self.subTest(trigger=trigger), tempfile.TemporaryDirectory() as directory, \
                  patch.dict(os.environ, {orders.CLOSED_CACHE: f'{directory}/closed.json'}):
                 cache = orders.Path(directory) / 'closed.json'
@@ -170,7 +170,7 @@ class Orders(unittest.TestCase):
                 self.assertEqual(json.loads(cache.read_text())['closed'], {'2': closed})
 
     def test_l34a_failed_warm_recovery_preserves_the_cache(self):
-        for trigger in ([[]], subprocess.CalledProcessError(1, 'gh')):
+        for trigger in ([[]], subprocess.CalledProcessError(1, 'gh'), subprocess.TimeoutExpired('gh', orders.GH_TIMEOUT)):
             for fallback in ([], subprocess.CalledProcessError(1, 'gh')):
                 with self.subTest(trigger=trigger, fallback=fallback), tempfile.TemporaryDirectory() as directory, \
                      patch.dict(os.environ, {orders.CLOSED_CACHE: f'{directory}/closed.json'}):
@@ -195,6 +195,16 @@ class Orders(unittest.TestCase):
                 ('api', 'repos/{owner}/{repo}/issues?state=open&per_page=100', '--paginate', '--slurp'),
                 ('api', 'repos/{owner}/{repo}/issues?state=closed&since=1970-01-01T00:14:40Z&per_page=100',
                  '--paginate', '--slurp')])
+
+    def test_l34_classify_reads_scenario_headings_once_across_all_issues(self):
+        items = [issue(1, 'U83'), issue(2, 'U84'), issue(3, 'U83', state='closed', state_reason='completed'),
+                 issue(4, 'U99', body=issue(4, 'U99')['body'].replace('Scenarios: U83', 'Scenarios: U9999'))]
+        read = Path.read_text
+        with patch.object(Path, 'read_text', autospec=True, side_effect=read) as reads:
+            rows = orders.classify(items, {}, [])
+        self.assertEqual(reads.call_count, len(SCENARIOS))
+        self.assertEqual({r['issue']: (r['state'], r['mode']) for r in rows}, {
+            1: ('blocked', 'implement'), 2: ('ready', 'implement'), 3: ('done', 'implement'), 4: ('ready', 'specify')})
 
     def test_l96_check_refuses_a_key_without_a_specification(self):
         result = self.check(NO_SPEC)

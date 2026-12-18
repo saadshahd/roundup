@@ -11,7 +11,7 @@ use super::input::dispatch_surface_input;
 use super::*;
 use crate::Unpoisoned;
 
-fn invoke(
+pub(super) fn invoke(
     window: &WebviewWindow<tauri::test::MockRuntime>,
     cmd: &str,
     body: Value,
@@ -40,7 +40,7 @@ fn invoke(
     }
 }
 
-fn test_window() -> (
+pub(super) fn test_window() -> (
     tauri::App<tauri::test::MockRuntime>,
     WebviewWindow<tauri::test::MockRuntime>,
 ) {
