@@ -15,3 +15,17 @@ Checks on `main`:
 3. `loop/orders.test.py`, `Orders.test_l34_a_cached_closed_issue_still_blocks_a_duplicate_key_and_a_reopened_one_leaves_the_cache`: the nonempty warm path uses two calls, retains duplicate-Key blocking and removes reopened Issues from the closed set.
 
 Observer: the planned tests exercise the real `list_issues` and `classify` with a temporary cache and injected `gh` replies/errors; they start no subprocess and require no GitHub incident. Existing L34 cache and cold-read tests remain regression observers. This acceptance adds no queue policy or retry schedule.
+
+**L34b A cold Issue read that times out still picks and seeds the closed-Issue cache.** Work order: [#10756](https://github.com/saadshahd/roundup/issues/10756).
+
+On 2026-12-18 three `Build ready work Issues` runs failed in `pick` because the full REST read timed out after 120 s; no run saved the closed-Issue cache, so the next run was cold again and no new work was picked.
+
+Given `$ORDERS_CLOSED_CACHE` names a file that does not exist (the cache missed), when the full REST Issue list raises `subprocess.TimeoutExpired`, then `list_issues` reads every Issue through `gh issue list`, returns them, and writes the file with exactly the closed ones, so the next read is warm (`test_l34b_a_cold_timed_out_read_seeds_the_closed_cache`, planned in `loop/orders.test.py`). When both the REST and GraphQL reads fail or come back empty, the read raises and writes no file (`test_l34b_a_cold_read_that_fails_both_ways_writes_no_cache`, planned in `loop/orders.test.py`). The full read's own bound is `FULL_READ_TIMEOUT` (600 s), not `GH_TIMEOUT`.
+
+Checks on `main`:
+
+1. `loop/orders.py`, `all_issues`: `subprocess.TimeoutExpired` selects GraphQL, and the REST full read passes `FULL_READ_TIMEOUT`.
+2. `loop/orders.test.py`, `Orders.test_l34_a_timed_out_rest_issue_list_reads_issues_through_graphql`: a timed-out REST list yields the GraphQL Issue.
+3. `.github/workflows/build.yml`, step `closed`: saves `.closed-issues.json` under `closed-issues-<hour>` when the file exists, so a successful cold read seeds later runs.
+
+Observer: the planned tests use a temporary cache path and injected `gh` replies and errors; they start no subprocess. This acceptance adds no queue policy.
