@@ -124,10 +124,10 @@ def running(pr):
 
 
 def reviewing():
-    """The branches with a review or critic run that has not ended. Those runs start from `pre` on `main`'s copy of their
-    workflow, so they show on no PR head and `running` misses them."""
-    runs = [run for status in ('queued', 'in_progress') for run in
-            gh('api', f'repos/{{owner}}/{{repo}}/actions/runs?event=workflow_run&status={status}&per_page=100')['workflow_runs']]
+    """The branches with a review or critic run that has not ended. Those runs start on `main`'s copy of their
+    workflow (`pull_request_target` or `workflow_dispatch`), so they show on no PR head and `running` misses them."""
+    runs = [run for event in ('pull_request_target', 'workflow_dispatch') for status in ('queued', 'in_progress') for run in
+            gh('api', f'repos/{{owner}}/{{repo}}/actions/runs?event={event}&status={status}&per_page=100')['workflow_runs']]
     return {run['display_title'].split(' ', 1)[1] for run in runs if run['display_title'].startswith(('Review ', 'Critic '))}
 
 
