@@ -289,6 +289,37 @@ impl Daemon {
         Ok(rpc::Reply::Value(rpc::reply(&nodes)?))
     }
 
+    async fn queue_refused_prompt(
+        &self,
+        conn: &Conn,
+        params: &Value,
+        refused: &RpcError,
+    ) -> Result<Value, RpcError> {
+        if refused.code == code::NOT_FOUND && refused.message.ends_with("is not running") {
+            return Err(RpcError::new(
+                refused.code,
+                format!("{}; leave it a Message with message_send", refused.message),
+            ));
+        }
+        if refused.code != code::BUSY {
+            return Err(refused.clone());
+        }
+        let queued = self
+            .reader()
+            .call::<contracts::message::Message>(
+                "message",
+                "message.send",
+                serde_json::json!({
+                    "to": params.get("id"),
+                    "kind": "note",
+                    "body": params.get("text"),
+                }),
+                conn.actor.clone(),
+            )
+            .await?;
+        rpc::reply(&serde_json::json!({"waiting": true, "message": queued.id}))
+    }
+
     pub(crate) async fn route_inner(
         &self,
         conn: &mut Conn,
@@ -438,6 +469,11 @@ impl Daemon {
                 .and_then(Value::as_str)
                 .unwrap_or_default();
             crate::ci_notes::push(&self.project, run_key, body).await?;
+        }
+        if method == "agent.prompt"
+            && let Err(refused) = &outcome
+        {
+            return self.queue_refused_prompt(conn, &params, refused).await;
         }
         match row.after {
             After::TodoCreate | After::PadCreate if conn.actor.kind == ActorKind::Agent => {
