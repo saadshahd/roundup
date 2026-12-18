@@ -182,11 +182,9 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     expect(visibility.get(surfaceA)).toBe(false);
     expect(visibility.get(surfaceB)).toBe(true);
 
-    // Scroll events on proj-b's surface must not leak onto proj-a's emulator state.
     await emit("gpu-terminal:scroll", { terminalId: surfaceB, isAtBottom: false, line: 42, anchor: "b-line", visibleRows: 30, totalRows: 120 });
     await settle();
 
-    // Switching back to proj-a hides proj-b and restores proj-a cleanly.
     setActive("/proj-a");
     flush();
     await nextFrame();
@@ -226,7 +224,6 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
 
     expect(idA).not.toBe(idB);
 
-    // Showing a second center surface immediately hides the first center surface.
     const visibility = lastVisibleBySurface(ipc.setRects());
 
     expect(visibility.get(idA)).toBe(false);
@@ -234,7 +231,6 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     expect(hostA.dataset.gpuTerminal).toBeUndefined();
     expect(hostB.dataset.gpuTerminal).toBe("true");
 
-    // Disposing first detaches only idA and never clears hostB or detaches idB.
     first.dispose();
     await settle();
     expect(ipc.forCmd("gpu_terminal_detach").map(c => c.args)).toEqual([{ terminalId: idA }]);
@@ -306,13 +302,11 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     expect(paneScreen.dataset.gpuTerminal).toBe("true");
     expect(ipc.setRects().at(-1)?.visible).toBe(true);
 
-    // 1. Opening and closing App Settings (.settings-center-content inert + visibility: hidden)
     settingsWrap.inert = true;
     settingsWrap.style.visibility = "hidden";
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(false));
     expect(paneScreen.dataset.gpuTerminal).toBeUndefined();
 
-    // Wheel events on a hidden surface must not forward mouse events to native.
     const surface = paneScreen.querySelector<HTMLElement>(".gpu-terminal-surface");
 
     if (!surface) throw new Error("expected .gpu-terminal-surface");
@@ -329,7 +323,6 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(true));
     expect(paneScreen.dataset.gpuTerminal).toBe("true");
 
-    // 2. Mounting and unmounting an Extension panel sibling inside .pane-stack
     const extPanel = document.createElement("section");
 
     extPanel.className = "extension-panel";
@@ -342,7 +335,6 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(true));
     expect(paneScreen.dataset.gpuTerminal).toBe("true");
 
-    // 3. Maximising and restoring the Shelf
     win.dataset.shelf = "open";
     win.dataset.shelfMaximised = "true";
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(false));
@@ -353,7 +345,6 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(true));
     expect(paneScreen.dataset.gpuTerminal).toBe("true");
 
-    // 4. Opening and closing a maximised Drawer
     drawer.dataset.open = "true";
     drawer.dataset.maximised = "true";
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(false));
@@ -365,7 +356,6 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(true));
     expect(paneScreen.dataset.gpuTerminal).toBe("true");
 
-    // 5. Collapsing to 0x0 rect and expanding back
     rect = { x: 40, y: 38, width: 0, height: 0 };
     window.dispatchEvent(new Event("resize"));
     await nextFrame();
@@ -415,17 +405,14 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     emulator.show(host, false);
     await settle();
 
-    // Failed attach must leave host opaque (no transparent hole) so wallpaper never bleeds through.
     expect(host.dataset.gpuTerminal).toBeUndefined();
 
-    // Re-showing retries attach, hits transient set_rect failure, clears hole, and does not poison lastSentRect.
     failSetRect = true;
     emulator.show(host, false);
     await settle();
     expect(ipc.forCmd("gpu_terminal_attach")).toHaveLength(2);
     expect(host.dataset.gpuTerminal).toBeUndefined();
 
-    // Next sync retries set_rect cleanly and restores the visible surface and transparent hole.
     window.dispatchEvent(new Event("resize"));
     await nextFrame();
     await waitFor(() => expect(host.dataset.gpuTerminal).toBe("true"));
