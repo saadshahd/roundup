@@ -110,11 +110,12 @@ async fn wl10755a_a_taken_spare_removal_saves_before_the_delete_whatever_it_does
     let (node, folder) = taken_dirty(&f, "hum/107").await;
 
     f.call("rail.remove", json!({"id": node.id})).await.unwrap();
+    let mut tick = tokio::time::interval(std::time::Duration::from_millis(50));
     for _ in 0..100 {
         if !folder.exists() {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tick.tick().await;
     }
 
     assert_eq!(

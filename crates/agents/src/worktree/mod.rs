@@ -41,10 +41,9 @@ impl Provision {
 }
 
 impl Worktree {
-    /// The Agent id the folder belongs to: the id it was made for when known (a taken Spare's
-    /// folder and branch name no Agent); else its folder is `agent-<id>` (`worktree_path`), whatever
-    /// branch the record follows; the branch's `roundup/agent-<id>` name stands in for any other
-    /// folder name.
+    /// The Agent id the folder belongs to: the id it was made for when known (a taken Spare names
+    /// none); else its folder is `agent-<id>` (`worktree_path`), whatever branch the record follows;
+    /// the branch's `roundup/agent-<id>` name stands in for any other folder name.
     pub(crate) fn agent_key(&self) -> String {
         if let Some(agent) = &self.agent {
             return agent.clone();
