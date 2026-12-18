@@ -1,3 +1,5 @@
+#![allow(clippy::expect_used)]
+
 use std::fs;
 use std::path::Path;
 
@@ -7,8 +9,8 @@ fn wgpu_features(manifest: &str, table: &str) -> Vec<String> {
         if line.starts_with('[') {
             in_table = line.trim() == table;
         } else if in_table && line.starts_with("wgpu") {
-            let list = line.split("features = [").nth(1).unwrap();
-            let list = list.split(']').next().unwrap();
+            let list = line.split("features = [").nth(1).expect("features");
+            let list = list.split(']').next().expect("list");
             return list
                 .split(',')
                 .map(|f| f.trim().trim_matches('"').to_string())
@@ -26,7 +28,7 @@ fn manifests() -> Vec<String> {
                 .join("..")
                 .join(c)
                 .join("Cargo.toml");
-            fs::read_to_string(p).unwrap()
+            fs::read_to_string(p).expect("manifest")
         })
         .collect()
 }
