@@ -175,3 +175,22 @@ it("sb14_dragging_the_bottom_grip_up_moves_the_board_edge_and_a_flick_shuts_it",
   await waitFor(() => expect(centre()).toBeNull());
   await waitFor(() => expect(progress()).toBe(0));
 });
+
+it("sb14_a_click_on_the_bottom_grip_shuts_the_board_and_the_click_ending_a_drag_does_not", async () => {
+  await shutFixture();
+
+  await fireEvent.click(tab());
+  await waitForOpen();
+  await waitFor(() => expect(progress()).toBe(1));
+
+  pointer("pointerdown", HEIGHT, 0, lip());
+  pointer("pointermove", HEIGHT - 100, 500, lip());
+  pointer("pointerup", HEIGHT - 100, 1000, lip());
+  await fireEvent.click(lip());
+  await waitFor(() => expect(progress()).toBe(1));
+  expect(centre()).not.toBeNull();
+
+  await fireEvent.click(lip());
+  await waitFor(() => expect(centre()).toBeNull());
+  await waitFor(() => expect(progress()).toBe(0));
+});

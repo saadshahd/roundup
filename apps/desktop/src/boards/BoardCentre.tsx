@@ -258,10 +258,7 @@ const useTabPresence = (
   const visible = createPageVisible();
 
   const live = createMemo(
-    () =>
-      visible() &&
-      connected.daemonExit() === null &&
-      tabAgents().some((node) => isRunning(node, null)),
+    () => visible() && connected.daemonExit() === null && tabAgents().some((node) => isRunning(node, null)),
   );
 
   createEffect(
