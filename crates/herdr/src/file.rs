@@ -16,24 +16,11 @@ pub struct Edit {
 }
 
 impl Conn {
-    /// Call `method` once the core's `hello` has listed it; a core that lists none is `NoMethod`.
-    async fn file_call(&self, method: &str, params: Value) -> Result<Value> {
-        if !self
-            .hello
-            .methods
-            .iter()
-            .any(|m| m.as_str() == Some(method))
-        {
-            return Err(Error::NoMethod(method.to_owned()));
-        }
-        self.call(method, params).await
-    }
-
     /// `file.read`: the whole file at `path` (absolute, or from `cwd`) as the core reads it, line
     /// ends kept. A file that is not UTF-8 text is the core's `not_text`.
     pub async fn file_read(&self, path: &str, cwd: Option<&str>) -> Result<String> {
         let reply = self
-            .file_call("file.read", json!({"path": path, "cwd": cwd}))
+            .listed_call("file.read", json!({"path": path, "cwd": cwd}))
             .await?;
         match reply.get("text").and_then(Value::as_str) {
             Some(text) => Ok(text.to_owned()),
@@ -45,7 +32,7 @@ impl Conn {
     pub async fn file_write(&self, path: &str, cwd: Option<&str>, bytes: &[u8]) -> Result<u64> {
         let data = STANDARD.encode(bytes);
         let reply = self
-            .file_call(
+            .listed_call(
                 "file.write",
                 json!({"path": path, "cwd": cwd, "data": data}),
             )
@@ -60,7 +47,7 @@ impl Conn {
             .map(|e| json!({"old": e.old, "new": e.new}))
             .collect();
         let reply = self
-            .file_call(
+            .listed_call(
                 "file.edit",
                 json!({"path": path, "cwd": cwd, "edits": edits}),
             )
