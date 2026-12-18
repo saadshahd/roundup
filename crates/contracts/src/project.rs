@@ -273,7 +273,7 @@ pub struct AgentLoad {
     #[specta(type = specta_typescript::Number)]
     pub written_bytes_per_sec: u64,
     #[schemars(description = "RE10701: set when this Agent's Worktree feeds a hot fseventsd.")]
-    pub fseventsd: Option<FseventsdBlame>,
+    pub fseventsd: Option<Box<FseventsdBlame>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]

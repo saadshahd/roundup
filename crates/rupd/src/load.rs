@@ -70,7 +70,7 @@ pub(crate) fn loads(
         found.insert(
             id,
             AgentLoad {
-                fseventsd: Some(blame),
+                fseventsd: Some(Box::new(blame)),
                 ..load
             },
         );
