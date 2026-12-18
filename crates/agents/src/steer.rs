@@ -482,6 +482,13 @@ impl Shared {
                         _ => not_found(&name),
                     }));
                 };
+                if run.relaunching() && first.is_none() && record.is_none() {
+                    return Err(SteerError::Refused(PromptError::Busy {
+                        id: id.to_owned(),
+                        name: name.clone(),
+                        kind: Kind::Working,
+                    }));
+                }
                 if first.is_some_and(|attempt| attempt != run.attempt())
                     || run.ended()
                     || run.closing()

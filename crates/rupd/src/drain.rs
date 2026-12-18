@@ -21,11 +21,12 @@ const ACTIVE_FOR: Duration = Duration::from_secs(60);
 
 const ACTIVE_POLL: Duration = Duration::from_secs(1);
 
-static SCANS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static SCANS: parking_lot::Mutex<BTreeMap<PathBuf, usize>> =
+    parking_lot::Mutex::new(BTreeMap::new());
 
-/// How many times a queue folder was read since the process started.
-pub fn scans() -> usize {
-    SCANS.load(std::sync::atomic::Ordering::Relaxed)
+/// IC8900h: how many times this queue folder was read since the process started.
+pub fn scans(queue: &Path) -> usize {
+    SCANS.lock().get(queue).copied().unwrap_or(0)
 }
 
 /// How long an Agent whose line the Daemon did not accept waits before its next try; each try that
@@ -129,7 +130,7 @@ async fn over(error: &rpc::RpcError, agent: &str, socket: &Path) -> bool {
 
 /// This Daemon's owed items, by Agent: one read of its own queue, names only.
 fn owed(queue: &Path) -> BTreeMap<String, Vec<rpc::spool::Entry>> {
-    SCANS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    *SCANS.lock().entry(queue.to_owned()).or_default() += 1;
     let mut by_agent: BTreeMap<String, Vec<rpc::spool::Entry>> = BTreeMap::new();
     for entry in rpc::spool::pending(queue).unwrap_or_default() {
         by_agent

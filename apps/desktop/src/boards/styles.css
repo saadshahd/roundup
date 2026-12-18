@@ -68,6 +68,28 @@
   width: var(--space-6);
 }
 
+.board-lip[data-button="icon"] {
+  flex: none;
+  width: 100%;
+  height: var(--space-4);
+  min-height: 0;
+  border-top: var(--hairline-width) solid var(--hairline);
+  background-color: var(--ground);
+  touch-action: none;
+  cursor: grab;
+}
+
+.board-lip[data-button="icon"]:active {
+  cursor: grabbing;
+}
+
+.board-lip-grip {
+  width: var(--space-6);
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background-color: currentColor;
+}
+
 .board-head {
   flex: none;
   display: flex;
