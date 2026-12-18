@@ -22,7 +22,7 @@ describe("U5151c", () => {
     const failed = (id: string) => agent(id, "error", "x", { status: { kind: "error", label: LABEL, since: NOW, finished: "0" } });
     const { app, rail } = await mountRail([failed("one"), failed("two")]);
 
-    await chooseAction(app, "one", "Dismiss error");
+    await chooseAction(app, "one", "Mark done");
     fireEvent.click(rowOf("one"));
     await settled();
 
@@ -39,7 +39,7 @@ describe("U5151c", () => {
     const failed = agent("nested", "error", "x", { parent: "g", status: { kind: "error", label: LABEL, since: NOW, finished: "0" } });
     const { app } = await mountRail([workstream("g"), failed]);
 
-    await chooseAction(app, "nested", "Dismiss error");
+    await chooseAction(app, "nested", "Mark done");
     fireEvent.click(screen.getByRole("button", { name: "Collapse" }));
 
     expect(rowOf("g").getAttribute("data-kind")).not.toBe("error");
@@ -56,7 +56,7 @@ describe("U5151e", () => {
     const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
     const { app } = await mountRail([failed("one")]);
 
-    await chooseAction(app, "one", "Dismiss error");
+    await chooseAction(app, "one", "Mark done");
     await settled();
 
     expect(rowOf("one").getAttribute("data-kind")).toBe("idle");
@@ -69,7 +69,7 @@ describe("U5151e", () => {
     const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
     const { app } = await mountRail([failed("one")]);
 
-    await chooseAction(app, "one", "Dismiss error");
+    await chooseAction(app, "one", "Mark done");
     await settled();
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await settled();
@@ -89,12 +89,12 @@ describe("U5151e", () => {
     const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, key: string, value: string) { if (refuse) throw new Error("full"); real.call(this, key, value); });
     const { app } = await mountRail([failed("one"), failed("two")]);
 
-    await chooseAction(app, "one", "Dismiss error");
+    await chooseAction(app, "one", "Mark done");
     await settled();
     expect(screen.getByText(/dismissal for one did not save/)).toBeTruthy();
 
     refuse = false;
-    await chooseAction(app, "two", "Dismiss error");
+    await chooseAction(app, "two", "Mark done");
     await settled();
 
     expect(screen.queryByText(/did not save/)).toBeNull();
@@ -109,9 +109,9 @@ describe("U5151e", () => {
     const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
     const { app } = await mountRail([failed("one"), failed("two")]);
 
-    await chooseAction(app, "one", "Dismiss error");
+    await chooseAction(app, "one", "Mark done");
     await settled();
-    await chooseAction(app, "two", "Dismiss error");
+    await chooseAction(app, "two", "Mark done");
     await settled();
     expect(screen.getByText(/dismissal for one did not save/)).toBeTruthy();
 
