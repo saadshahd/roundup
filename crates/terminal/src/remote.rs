@@ -314,6 +314,60 @@ mod tests {
         assert!(remotes.reachability()["box"]);
     }
 
+    fn local_core(machines: Value) -> herdr::Conn {
+        let (mac_r, mut core_w) = duplex(1 << 20);
+        let (core_r, mac_w) = duplex(1 << 20);
+        tokio::spawn(async move {
+            let mut r = tokio::io::BufReader::new(core_r);
+            let mut line = String::new();
+            r.read_line(&mut line).await.unwrap();
+            let hello = r#"{"id":0,"jsonrpc":"2.0","result":{"generation":1,"version":"0.1.21","methods":[]}}"#;
+            core_w
+                .write_all(format!("{hello}\n").as_bytes())
+                .await
+                .unwrap();
+            loop {
+                let mut h = [0u8; 9];
+                if r.read_exact(&mut h).await.is_err() {
+                    return;
+                }
+                let mut p = vec![0u8; u32::from_le_bytes([h[5], h[6], h[7], h[8]]) as usize];
+                r.read_exact(&mut p).await.unwrap();
+                let msg: Value = serde_json::from_slice(&p).unwrap();
+                let reply = json!({"jsonrpc":"2.0","id":msg["id"],"result":{"machines":machines}});
+                core_w
+                    .write_all(&frame(0, 0, reply.to_string().as_bytes()))
+                    .await
+                    .unwrap();
+            }
+        });
+        let conn = tokio::task::block_in_place(|| {
+            tokio::runtime::Handle::current().block_on(herdr::Conn::over(
+                mac_r,
+                mac_w,
+                Duration::from_secs(5),
+            ))
+        });
+        conn.unwrap()
+    }
+
+    async fn dialled(listed: Value, machines: &[&str]) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
+        *terminals.core.lock().await = Some(Arc::new(local_core(listed)));
+        let hosts = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&hosts);
+        terminals.remotes = Arc::new(Remotes::with(move |host| {
+            seen.lock().unwrap().push(host);
+            Box::pin(async { Err(herdr::Error::Closed) })
+        }));
+        for machine in machines {
+            let _ = terminals.spawn(launch(machine)).await;
+        }
+        let mut guard = hosts.lock().unwrap();
+        std::mem::take(&mut *guard)
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn mc77_terminal_connection_reaches_a_machine_by_its_target() {
         let listed =
