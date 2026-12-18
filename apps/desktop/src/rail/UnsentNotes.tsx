@@ -6,16 +6,12 @@ import { Popover } from "../ui/Popover";
 import { Icon } from "../ink/Icon";
 import { copy } from "./copy";
 
-const UNREADABLE = "transcript unreadable";
-
-const TYPED_ONCE = "typed once, never confirmed";
-
 type Action = "retry" | "open" | "none";
 
 const actionFor = (cause: string, retriedTwice: boolean): Action =>
-  cause === UNREADABLE
+  cause === "transcript unreadable"
     ? "open"
-    : cause === TYPED_ONCE || retriedTwice
+    : cause === "typed once, never confirmed" || retriedTwice
       ? "none"
       : "retry";
 
@@ -103,7 +99,7 @@ export const UnsentNotes = (props: {
       retry: copy.unsentRetryWhy(name()),
       open: copy.unsentOpenWhy(name()),
       none:
-        cause() === TYPED_ONCE
+        cause() === "typed once, never confirmed"
           ? copy.unsentTypedOnce(name())
           : copy.unsentRetriedTwice(name()),
     })[action()];
