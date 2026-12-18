@@ -36,8 +36,10 @@ impl Daemon {
         ends: bool,
     ) -> Result<Value, RpcError> {
         use contracts::agent::{NodeKind, Removal, RemovalKind, RemovedItem};
-        if actor.kind != contracts::ActorKind::User {
-            return Err(RpcError::forbidden("only the user removes Rail selections"));
+        if actor.kind == contracts::ActorKind::Ext {
+            return Err(RpcError::forbidden(
+                "an Extension may not remove Rail selections",
+            ));
         }
         p.ids.sort();
         p.ids.dedup();
@@ -303,8 +305,10 @@ impl Daemon {
         restore: bool,
     ) -> Result<Option<contracts::agent::Removal>, RpcError> {
         use contracts::ActorKind;
-        if actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user restores a Rail removal"));
+        if actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden(
+                "an Extension may not restore a Rail removal",
+            ));
         }
         let Some(receipt) = self.agents.rail_deletion(actor, &p.operation)? else {
             return if restore {
@@ -474,8 +478,10 @@ impl Daemon {
         conn: &mut crate::Conn,
         p: contracts::agent::RedoParams,
     ) -> Result<contracts::agent::Removal, RpcError> {
-        if conn.actor.kind != contracts::ActorKind::User {
-            return Err(RpcError::forbidden("only the user redoes a Rail removal"));
+        if conn.actor.kind == contracts::ActorKind::Ext {
+            return Err(RpcError::forbidden(
+                "an Extension may not redo a Rail removal",
+            ));
         }
         let actor = conn.actor.clone();
         let caller = actor.clone();

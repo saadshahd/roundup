@@ -16,6 +16,7 @@ impl Source for Counting {
             ram: 0,
             level: 1,
             helpers: Vec::new(),
+            idle: guard::Verdict::default(),
             live: std::collections::HashSet::new(),
         }
     }
@@ -36,7 +37,16 @@ fn ise8838e_the_guard_parks_with_no_agent_program() {
         },
         move |_| paused.recv().is_ok(),
     );
-    guard::spawn(Counting(passes), Some(0), false, tick, |_| {}, |_, _| {}).unwrap();
+    guard::spawn(
+        Counting(passes),
+        Some(0),
+        false,
+        tick,
+        |_| {},
+        |_, _| {},
+        |_| {},
+    )
+    .unwrap();
 
     for _ in 0..10 {
         ticks.send(()).unwrap();

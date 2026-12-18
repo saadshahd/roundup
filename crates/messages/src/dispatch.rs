@@ -32,13 +32,6 @@ impl Messages {
     }
 }
 
-pub(super) fn require_user(ctx: &Ctx, action: &str) -> Result<(), Error> {
-    if ctx.actor.kind == ActorKind::User {
-        return Ok(());
-    }
-    Err(Error::forbidden(format!("only the user may {action}")))
-}
-
 fn require_readable(ctx: &Ctx, message: &Message) -> Result<(), Error> {
     if ctx.actor.kind == ActorKind::User
         || is_sender(message, &ctx.actor)

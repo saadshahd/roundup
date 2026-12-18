@@ -3,17 +3,16 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { AskQueue } from "../inbox/AskQueue";
 import { queueEntryOf } from "../inbox/waitingAsks";
 import type { AttentionQueueItem, QueueItem } from "../rail/attention";
-import { snoozable } from "../rail/snooze";
+import { canLater } from "../rail/later";
 import { IconButton } from "../ui/IconButton";
 import { Icon } from "../ink/Icon";
 import { copy } from "./copy";
 
 export type AskMoves = {
-  onDismiss: (item: QueueItem) => void;
   done: (
     item: QueueItem,
   ) => { offered: () => boolean; run: () => void } | undefined;
-  onSnooze: (item: QueueItem) => void;
+  onLater: (item: QueueItem) => void;
 };
 
 const inert = (on: boolean) => (on ? undefined : "true");
@@ -24,13 +23,6 @@ const AskActions = (props: AskMoves & { item: QueueItem }) => {
   return (
     <span class="ask-actions">
       <IconButton
-        aria-label={copy.dismissAsk}
-        tooltip={copy.dismissAsk}
-        onClick={() => props.onDismiss(props.item)}
-      >
-        <Icon name="x" />
-      </IconButton>
-      <IconButton
         aria-label={copy.markDone}
         tooltip={copy.markDone}
         aria-disabled={inert(done()?.offered() === true)}
@@ -39,10 +31,10 @@ const AskActions = (props: AskMoves & { item: QueueItem }) => {
         <Icon name="check" />
       </IconButton>
       <IconButton
-        aria-label={copy.snoozeThreeHours}
-        tooltip={copy.snoozeThreeHours}
-        aria-disabled={inert(snoozable(props.item.node))}
-        onClick={() => props.onSnooze(props.item)}
+        aria-label={copy.moveToLater}
+        tooltip={copy.moveToLater}
+        aria-disabled={inert(canLater(props.item.node))}
+        onClick={() => props.onLater(props.item)}
       >
         <Icon name="clock" />
       </IconButton>
@@ -103,9 +95,8 @@ export const NextSlot = (
             </button>
             <AskActions
               item={shown}
-              onDismiss={props.onDismiss}
               done={props.done}
-              onSnooze={props.onSnooze}
+              onLater={props.onLater}
             />
           </>
         )}

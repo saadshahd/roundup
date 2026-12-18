@@ -22,8 +22,10 @@ pub(crate) fn switched_on(rail: &Rail, dir: &Option<String>) -> Result<bool, Rpc
 
 impl Agents {
     pub(crate) async fn continue_ci(&self, ctx: &Ctx, id: &str) -> Result<RailNode, RpcError> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user continues a CI Agent"));
+        if ctx.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden(
+                "an Extension may not continue a CI Agent",
+            ));
         }
         let link = self
             .shared

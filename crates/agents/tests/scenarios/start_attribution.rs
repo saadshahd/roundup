@@ -112,20 +112,11 @@ async fn a5765e_ordinary_add_has_no_foreign_attribution() {
 }
 
 #[tokio::test]
-async fn a5765c_agent_attribution_input_creates_and_replaces_nothing() {
+async fn a5765c_an_agent_may_send_attribution_but_a_malformed_one_creates_nothing() {
     use contracts::{Actor, ActorKind};
     use rpc::{Module, code};
     let f = Fixture::new();
     let local = f.spawn(None, None).await.unwrap();
-    let existing = f
-        .call(
-            "rail.createWorkstream",
-            json!({
-                "name": "Attributed", "start_attribution": attribution("original")
-            }),
-        )
-        .await
-        .unwrap();
     let before = f.tree().await;
     let launches = f.terminals.list().await.len();
     let mut ctx = f.ctx();
@@ -134,28 +125,28 @@ async fn a5765c_agent_attribution_input_creates_and_replaces_nothing() {
         id: local.base.id,
         parent: None,
     };
-    for method in ["agent.spawn", "rail.createWorkstream"] {
-        for input in [
-            attribution("forged"),
-            serde_json::Value::Null,
-            json!({"agent": "forged"}),
-        ] {
-            let error = f.agents.call(&ctx, method, json!({
-                "cwd": f.dir.path(), "name": "Forged", "id": existing["id"], "start_attribution": input
-            })).await.unwrap_err();
-            assert!(
-                [code::FORBIDDEN, code::INVALID_PARAMS].contains(&error.code),
-                "{error}"
-            );
-            let after = f.tree().await;
-            assert_eq!(after.len(), before.len());
-            for (after, before) in after.iter().zip(&before) {
-                assert_eq!(
-                    (&after.id, &after.door().unwrap().start_attribution),
-                    (&before.id, &before.door().unwrap().start_attribution)
-                );
-            }
-            assert_eq!(f.terminals.list().await.len(), launches);
-        }
+    for input in [serde_json::Value::Null, json!({"agent": "forged"})] {
+        let error = f
+            .agents
+            .call(
+                &ctx,
+                "rail.createWorkstream",
+                json!({"name": "Forged", "start_attribution": input}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, code::INVALID_PARAMS, "{error}");
+        assert_eq!(f.tree().await.len(), before.len());
+        assert_eq!(f.terminals.list().await.len(), launches);
     }
+    let sent = f
+        .agents
+        .call(
+            &ctx,
+            "rail.createWorkstream",
+            json!({"name": "Sent", "start_attribution": attribution("sent")}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sent["start_attribution"], attribution("sent"));
 }

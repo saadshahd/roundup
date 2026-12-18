@@ -211,6 +211,7 @@ pub struct Daemon {
     bridges: bridge::Bridges,
     /// PH1: the phone server, made when `start_phone` runs.
     phone: std::sync::OnceLock<Arc<phone::Phone>>,
+    refused: Arc<parking_lot::Mutex<Vec<contracts::guard::Program>>>,
 }
 
 /// What `rail.remove` left dangling.

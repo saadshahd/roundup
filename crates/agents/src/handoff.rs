@@ -166,7 +166,15 @@ impl Agents {
                 .shared
                 .node(id)
                 .is_ok_and(|node| node.kind() == NodeKind::Agent)
-            && matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
+            && self.running(id)
+    }
+
+    pub fn live_door(&self, id: &str) -> bool {
+        self.is_door(id) && self.running(id)
+    }
+
+    fn running(&self, id: &str) -> bool {
+        matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
     }
 
     /// CC6: show Agent `id` on the Rail in Kind `error` with `reason`.

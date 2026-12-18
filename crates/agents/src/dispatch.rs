@@ -11,7 +11,6 @@ impl Module for Agents {
     }
 
     async fn call_reply(&self, ctx: &Ctx, method: &str, value: Value) -> Result<Reply, RpcError> {
-        self.shared.resume_snoozing();
         if self.misconfigured {
             return Err(RpcError::internal(
                 "the Agents were configured after sharing",
@@ -25,7 +24,6 @@ impl Module for Agents {
     }
 
     async fn call(&self, ctx: &Ctx, method: &str, value: Value) -> Result<Value, RpcError> {
-        self.shared.resume_snoozing();
         if self.misconfigured {
             return Err(RpcError::internal(
                 "the Agents were configured after sharing",
@@ -208,21 +206,15 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::CallPathsParams,
     ) -> Result<contracts::agent::CallPaths, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user traces call paths"));
-        }
         self.shared.guard_reach(&ctx.actor, &p.id, true)?;
         self.call_paths(&p.id, p.group, p.to, p.language).await
     }
 
     async fn agent_printed_commands(
         &self,
-        ctx: &Ctx,
+        _ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::PrintedCommands, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user reads printed commands"));
-        }
         self.printed_commands_read(&p.id)
             .map(|(commands, read_at)| contracts::agent::PrintedCommands { commands, read_at })
     }
@@ -232,11 +224,6 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::RunPrintedParams,
     ) -> Result<contracts::terminal::Opened, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden(
-                "only the user's click runs a printed command",
-            ));
-        }
         self.run_printed(ctx, p).await
     }
 
@@ -245,9 +232,6 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::ChangedFilesParams,
     ) -> Result<contracts::agent::ScanSpots, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user scans for repeats"));
-        }
         self.shared.guard_reach(&ctx.actor, &p.id, true)?;
         self.repeat_scan(&p.id, p.group).await
     }
@@ -269,21 +253,15 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::SpotsParams,
     ) -> Result<contracts::agent::Spots, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user reads the spots"));
-        }
         self.shared.guard_reach(&ctx.actor, &p.id, true)?;
         self.spots(&p.id, p.group).await
     }
 
     async fn agent_links_header(
         &self,
-        ctx: &Ctx,
+        _ctx: &Ctx,
         p: contracts::links::LinksHeaderParams,
     ) -> Result<(), RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user sets the Links header"));
-        }
         self.shared.events.links.set_header(p.on);
         Ok(())
     }
@@ -333,9 +311,6 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::RemoteMain, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user asks the remote"));
-        }
         self.shared.guard_reach(&ctx.actor, &p.id, true)?;
         self.remote_main(&p.id).await
     }
@@ -345,9 +320,6 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::FetchedMain, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user fetches"));
-        }
         self.shared.guard_reach(&ctx.actor, &p.id, true)?;
         self.fetch_remote_main(&p.id).await
     }
@@ -468,70 +440,6 @@ impl Agents {
         }
         let changed = rail.set_visibility(crate::rail::agent_id(&p.id)?, p.visibility)?;
         drop(rail);
-        if changed {
-            ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
-            ctx.emit(EventData::RailChanged);
-        }
-        self.shared.node(&p.id)
-    }
-
-    async fn agent_snooze(
-        &self,
-        ctx: &Ctx,
-        p: contracts::agent::SnoozeParams,
-    ) -> Result<contracts::agent::RailNode, RpcError> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user snoozes an ask"));
-        }
-        if p.until <= (self.shared.clock)() {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                "the snooze time is in the past",
-            ));
-        }
-        let node = self.shared.node(&p.id)?;
-        let kind = node
-            .role
-            .door()
-            .and_then(|door| door.status.as_ref())
-            .map(|s| s.kind);
-        match kind {
-            _ if node.kind() != NodeKind::Agent => Err("it is not an Agent"),
-            Some(contracts::Kind::NeedsYou) => Ok(()),
-            Some(contracts::Kind::Blocked) => Err("it waits on another Agent"),
-            Some(contracts::Kind::Error) => Err("an error is not an ask"),
-            _ => Err("it holds no needs-you ask"),
-        }
-        .map_err(|why| {
-            RpcError::new(
-                code::INVALID_PARAMS,
-                format!("cannot snooze {}: {why}", p.id),
-            )
-        })?;
-        let changed = self
-            .shared
-            .rail()
-            .set_snoozed_until(crate::rail::agent_id(&p.id)?, Some(p.until))?;
-        if changed {
-            self.shared.start_snoozing();
-            ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
-            ctx.emit(EventData::RailChanged);
-        }
-        self.shared.node(&p.id)
-    }
-
-    async fn agent_unsnooze(
-        &self,
-        ctx: &Ctx,
-        p: contracts::agent::NodeId,
-    ) -> Result<contracts::agent::RailNode, RpcError> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user returns a snoozed ask"));
-        }
-        let changed = self
-            .shared
-            .rail()
-            .set_snoozed_until(crate::rail::agent_id(&p.id)?, None)?;
         if changed {
             ctx.touch(contracts::Verb::Wrote, &format!("agent:{}", p.id))?;
             ctx.emit(EventData::RailChanged);
@@ -711,8 +619,10 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::GroupParams,
     ) -> Result<contracts::agent::RailNode, RpcError> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user groups Rail selections"));
+        if ctx.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden(
+                "an Extension may not group Rail selections",
+            ));
         }
         let selection: contracts::agent::GroupParams = p;
         let node = self.shared.rail().group(&selection.ids)?;
@@ -743,12 +653,6 @@ impl Agents {
             let node = {
                 let mut rail = shared.rail();
                 let user = ctx.actor.kind == ActorKind::User;
-                // U6380c: only the user renames a row the user named.
-                if !user && rail.user_named(crate::rail::agent_id(&id)?)? {
-                    return Err(RpcError::forbidden(
-                        "the user named this row; keep its name",
-                    ));
-                }
                 let before = rail.node(crate::rail::agent_id(&id)?)?.base.name;
                 let node = rail.rename(crate::rail::agent_id(&id)?, &name)?;
                 if user {
