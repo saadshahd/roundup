@@ -1,6 +1,3 @@
-/** The `decide` frame roundup sends (ED4) and the answers it takes back. */
-
-/** ED13: each answer's limit, well inside the Daemon's 20 s bound (A7180b). */
 export const LIMIT_MS = 5000;
 
 export type Question =
@@ -34,7 +31,6 @@ export type Answer =
       readonly confidence: number;
     };
 
-/** `work`, or an error naming the limit once `ms` pass first. */
 export const within = <T>(work: Promise<T>, ms: number): Promise<T> =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(

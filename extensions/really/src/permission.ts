@@ -9,10 +9,6 @@ import {
 import { z } from "zod";
 import { type Answer, type Frame, LIMIT_MS, within } from "./frame.ts";
 
-/**
- * ED15: the risk questions of really's lab advisor, word for word from `warden-wait@2` in
- * github.com/saadshahd/really lab/decisions.ts, so its recordings and fits read the same calls.
- */
 const wardenWait = decision({
   name: "warden-wait@2",
   questions: {
@@ -53,13 +49,11 @@ const wardenWait = decision({
   },
 });
 
-/** The state of a `permissionAdvice` frame (PVA1): the tool and its input. */
 const State = z.object({
   tool: z.string().min(1),
   input: z.record(z.string(), z.json()),
 });
 
-/** The tool call a frame's state holds, in the lab's shape: the tool beside its input's fields. */
 const call = (state: string) => {
   const parsed = State.safeParse(JSON.parse(state));
 
@@ -68,11 +62,6 @@ const call = (state: string) => {
   return { tool: parsed.data.tool, ...parsed.data.input };
 };
 
-/**
- * ED15: the answer to a `permissionAdvice` frame. `yes`, that the user allows the call, is one
- * less the highest risk; `confidence` is how far the larger side leans, so a risk at or under
- * 0.2 reads as `approve` and one at or over 0.8 as `hold`, the lab gate's bands.
- */
 export const answerPermission = async (
   model: Model,
   frame: Frame,

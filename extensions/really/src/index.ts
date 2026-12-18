@@ -3,7 +3,6 @@ import type { Answer, Frame } from "./frame.ts";
 import { answerPermission } from "./permission.ts";
 import { answerStop } from "./stop.ts";
 
-/** The variable `@saadshahd/really` reads each vendor's key from. */
 const vendorKeys = new Map([
   ["typesafe", "TYPESAFE_API_KEY"],
   ["openrouter", "OPENROUTER_API_KEY"],
@@ -15,10 +14,6 @@ export interface Settings {
   readonly keyVariable?: unknown;
 }
 
-/**
- * ED12: the model the settings name, its key read from the variable they name. The value stays
- * in this process's environment: no setting, answer or log line holds it.
- */
 export const open = (
   settings: Settings,
   env: NodeJS.ProcessEnv = process.env,
@@ -49,7 +44,6 @@ export type Dollar = {
 
 export type Hook = (dollar: Dollar, frame: Frame) => Promise<Answer[]>;
 
-/** The decision points this Extension answers, each by the function that answers its frame. */
 const answers = new Map([
   ["stopJudge", answerStop],
   ["permissionAdvice", answerPermission],
