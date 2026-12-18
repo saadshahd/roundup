@@ -31,7 +31,6 @@ it.each(["payments", "tokens", "auth"].flatMap(id => [false, true].map(withWorkt
 
 it("u4275a_state_updates_without_row_activation", async () => {
   const { setStatus, app } = await open("tree-40", ["backend", "payments", "auth", "tokens"]);
-  const row = document.querySelector('.rail-row[data-id="tokens"]')!;
   const selected = document.querySelector('.rail-row[data-selected]')?.getAttribute("data-id");
 
   for (const kind of ["idle", "working", "needs-you", "blocked", "error"] as const) {
@@ -40,7 +39,10 @@ it("u4275a_state_updates_without_row_activation", async () => {
 
     setStatus("tokens", kind, label);
     // U7205a: the glyph's accessible name is the state identity then the status words, so a name left over from the previous state fails.
-    await waitFor(() => expect(row.querySelector('.row-state [role=img]')?.getAttribute("aria-label")).toBe(`${identity}, ${label}`));
+    await waitFor(() => {
+      for (const fold of document.querySelectorAll('.rail-tree button[aria-label="Expand"][aria-expanded="false"]')) fireEvent.click(fold);
+      expect(document.querySelector('.rail-row[data-id="tokens"] .row-state [role=img]')?.getAttribute("aria-label")).toBe(`${identity}, ${label}`);
+    });
   }
 
   fireEvent.click(document.querySelector('.shelf-done-line .todo-row-button')!);

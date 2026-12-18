@@ -126,6 +126,7 @@
     Method { name: "message.get", params: "message_MessageId", result: "message_Message" },
     Method { name: "message.list", params: "message_ListParams", result: "message_Message[]" },
     Method { name: "message.drop", params: "message_MessageId", result: "message_Message" },
+    Method { name: "message.dropUnsent", params: "agent_NodeId", result: "message_Message[]" },
     Method { name: "route.set", params: "message_SetRouteParams", result: "message_Route" },
     Method { name: "route.list", params: "null", result: "message_Route[]" },
     Method { name: "terminal.spawn", params: "terminal_SpawnParams", result: "terminal_TerminalId" },

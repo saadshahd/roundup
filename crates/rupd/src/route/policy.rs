@@ -271,6 +271,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("machine.update", PLAIN),
     ("message.acceptResult", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
     ("message.drop", PLAIN),
+    ("message.dropUnsent", PLAIN),
     ("message.get", PLAIN),
     ("message.list", Policy { inputs: Inputs::To, ..PLAIN }),
     ("message.progress", Policy { actor: Actor::Caller, inputs: Inputs::Id, ..PLAIN }),
