@@ -1,13 +1,53 @@
 #!/usr/bin/env python3
 """L23: push a run's branch to GitHub without losing the run's work to a head that moved meanwhile."""
 import os
+import json
 import subprocess
 import sys
+import time
 from pathlib import Path
+
+# A push that lands while its PR's `check` run is in progress cancels it (check.yml cancels in-progress PR runs), and the
+# lanes' minutes are lost. `wait_for_check` holds the push for at most this long, then pushes anyway so the work lands.
+WAIT_MINUTES, POLL_SECONDS = 20, 60
 
 
 def git(*args, env=None):
     return subprocess.run(['git', *args], text=True, capture_output=True, timeout=300, env=env)
+
+
+def check_running(branch):
+    """Whether the newest `check` run of the PR from `branch` is in progress with no job failed yet. A failed job means
+    the push that fixes it must go out at once, and a finished run has nothing left to cancel. A `gh` that cannot read the
+    runs (a token without `actions: read`) counts as not running: the push is never held on a guess."""
+    repo = ['--repo', os.environ['GITHUB_REPOSITORY']] if os.environ.get('GITHUB_REPOSITORY') else []
+
+    def gh(*args):
+        done = subprocess.run(['gh', *args, *repo], text=True, capture_output=True, timeout=120)
+        if done.returncode:
+            raise RuntimeError(done.stderr.strip())
+        return json.loads(done.stdout)
+    try:
+        runs = gh('run', 'list', '--workflow', 'check.yml', '--branch', branch, '--event', 'pull_request', '--limit', '1',
+                  '--json', 'databaseId,status')
+        if not runs or runs[0]['status'] == 'completed':
+            return False
+        jobs = gh('run', 'view', str(runs[0]['databaseId']), '--json', 'jobs')['jobs']
+    except (RuntimeError, OSError, subprocess.TimeoutExpired, ValueError) as error:
+        print(f'push: cannot read the check runs of {branch}, pushing without waiting: {error}', file=sys.stderr)
+        return False
+    return not any(job['conclusion'] == 'failure' for job in jobs)
+
+
+def wait_for_check(branch, running=check_running, sleep=time.sleep):
+    """Return once the PR from `branch` has no `check` run in progress, or after `WAIT_MINUTES`."""
+    for waited in range(WAIT_MINUTES * 60 // POLL_SECONDS):
+        if not running(branch):
+            return
+        if not waited:
+            print(f'push: the check run of {branch} is in progress; holding the push until it ends', file=sys.stderr)
+        sleep(POLL_SECONDS)
+    print(f'push: the check run of {branch} still runs after {WAIT_MINUTES} minutes; pushing', file=sys.stderr)
 
 
 def worktree(branch):
@@ -41,12 +81,13 @@ def save(branch, account):
 
 
 def land(remote, branch, account):
-    """Push `branch` to `remote`. When the remote head moved during the run (a non-fast-forward rejection), merge it
+    """Push `branch` to `remote`, once its PR's running `check` ends (`wait_for_check`). When the remote head moved during the run (a non-fast-forward rejection), merge it
     into the run's head without a checkout (`git merge-tree`), as `account`, and push that merge once more: the history
     keeps its merges, so a rebase would rewrite it.
     A conflict, or any other failed push, raises SystemExit naming it. Both pushes skip the checkout's hooks: a killed
     run's draft must reach GitHub even when it fails a lint, since the fix run and CI's `pre` judge it there."""
     ref = f'refs/heads/{branch}'
+    wait_for_check(branch)
 
     def said(done):  # the remote URL carries the App token
         return done.stderr.replace(remote, '<remote>').strip()
