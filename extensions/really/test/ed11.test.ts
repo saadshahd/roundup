@@ -1,6 +1,7 @@
 import { fake, type Json } from "@saadshahd/really";
 import { describe, expect, it } from "vitest";
-import { answerStop, type Frame } from "../src/stop.ts";
+import type { Frame } from "../src/frame.ts";
+import { answerStop } from "../src/stop.ts";
 
 const frame = (options: string[]): Frame => ({
   id: "d1",

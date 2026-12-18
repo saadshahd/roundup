@@ -1,5 +1,7 @@
 import { model, type Model } from "@saadshahd/really";
-import { answerStop, type Answer, type Frame } from "./stop.ts";
+import type { Answer, Frame } from "./frame.ts";
+import { answerPermission } from "./permission.ts";
+import { answerStop } from "./stop.ts";
 
 /** The variable `@saadshahd/really` reads each vendor's key from. */
 const vendorKeys = new Map([
@@ -47,8 +49,21 @@ export type Dollar = {
 
 export type Hook = (dollar: Dollar, frame: Frame) => Promise<Answer[]>;
 
+/** The decision points this Extension answers, each by the function that answers its frame. */
+const answers = new Map([
+  ["stopJudge", answerStop],
+  ["permissionAdvice", answerPermission],
+]);
+
 export function register(on: (event: "decide", hook: Hook) => void): void {
-  on("decide", async ($, frame) =>
-    answerStop(open(await $.settings.get()), frame),
-  );
+  on("decide", async ($, frame) => {
+    const answer = answers.get(frame.point);
+
+    if (answer === undefined)
+      throw new Error(
+        `this Extension answers ${[...answers.keys()].join(" and ")}, not ${frame.point}`,
+      );
+
+    return answer(open(await $.settings.get()), frame);
+  });
 }

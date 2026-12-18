@@ -1,6 +1,6 @@
 {
   "name": "really",
-  "description": "Answers the stop judge's question on a decision model through @saadshahd/really.",
+  "description": "Answers the stop judge's and the permission advisor's questions on a decision model through @saadshahd/really.",
   "module": "dist/index.js",
   "permissions": [],
   "uses": [
@@ -16,6 +16,12 @@
     {
       "name": "stopJudgeShadow",
       "label": "Stop judge in shadow",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "permissionAdviceShadow",
+      "label": "Permission advice in shadow",
       "type": "bool",
       "default": false
     },

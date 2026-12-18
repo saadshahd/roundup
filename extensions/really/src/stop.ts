@@ -1,4 +1,5 @@
 import { decision, gate, probability, type Model } from "@saadshahd/really";
+import { type Answer, type Frame, LIMIT_MS, within } from "./frame.ts";
 
 /** ED11: roundup's stop question, word for word from crates/agents/src/stop_judge.rs. */
 const stopAsks = decision({
@@ -13,40 +14,6 @@ const stopAsks = decision({
 
 const bands = { asks: 0.8, unsure: 0.2, reports: 0 } as const;
 
-/** ED13: well inside the Daemon's 20 s bound (A7180b). */
-export const LIMIT_MS = 5000;
-
-export type Question =
-  | { readonly kind: "yesNo"; readonly id: string; readonly ask: string }
-  | {
-      readonly kind: "choice";
-      readonly id: string;
-      readonly ask: string;
-      readonly options: readonly string[];
-    }
-  | { readonly kind: "score"; readonly id: string; readonly ask: string };
-
-export interface Frame {
-  readonly id: string;
-  readonly point: string;
-  readonly state: string;
-  readonly questions: readonly Question[];
-}
-
-export type Answer =
-  | {
-      readonly kind: "yesNo";
-      readonly id: string;
-      readonly yes: number;
-      readonly confidence: number;
-    }
-  | {
-      readonly kind: "choice";
-      readonly id: string;
-      readonly probabilities: Record<string, number>;
-      readonly confidence: number;
-    };
-
 const numbered = /^\d+\. /;
 
 /** The question sentences a frame's choice offers, without their numbers. */
@@ -56,16 +23,6 @@ const sentences = (frame: Frame): string[] =>
       ? question.options.map((option) => option.replace(numbered, ""))
       : [],
   );
-
-const within = <T>(work: Promise<T>, ms: number): Promise<T> =>
-  new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`no answer in ${ms / 1000} seconds`)),
-      ms,
-    );
-
-    work.finally(() => clearTimeout(timer)).then(resolve, reject);
-  });
 
 const even = (options: readonly string[]): Record<string, number> =>
   Object.fromEntries(options.map((option) => [option, 1 / options.length]));
@@ -79,8 +36,6 @@ export const answerStop = async (
   model: Model,
   frame: Frame,
 ): Promise<Answer[]> => {
-  if (frame.point !== "stopJudge")
-    throw new Error(`this Extension answers stopJudge, not ${frame.point}`);
   const asked = sentences(frame);
 
   if (asked.length === 0)
