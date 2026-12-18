@@ -70,6 +70,12 @@ class Commit(unittest.TestCase):
                 lint_fix.commit('build/issue-1')
             self.assertEqual(git(path, 'log', '-1', '--format=%s'), 'Manifest')
 
+    def test_l82_lint_fix_skips_when_pr_moved_past_failed_head(self):
+        with patch.object(lint_fix.orders, 'gh', return_value=[dict(number=9, baseRefName='main', headRefOid='b' * 40)]), \
+                patch.object(lint_fix, 'commit') as commit_mock:
+            self.assertEqual(lint_fix.main('build/issue-1', 'a' * 40), 3)
+            commit_mock.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

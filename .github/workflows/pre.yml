@@ -2,9 +2,8 @@ name: pre
 # The same titles as `check`: a draft's event is marked, so a later `ready_for_review` completion cannot be mistaken for it.
 run-name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'Draft check' || 'Check' }}
 
-# L24: the cheap gate. A PR head's lints (no test shard, no macOS runner) run first; `review.yml` and `critic.yml` start
-# when `pre` succeeds on a ready head, and `check` runs the tests only once both approve it. A push to `main` runs
-# the lints here too, beside the tests of `check`.
+# L24: the cheap gate. A PR head's lints (no test shard, no macOS runner) run in parallel with `review.yml`, `critic.yml`
+# and `check.yml`. A push to `main` runs the lints here too, beside the tests of `check`.
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
@@ -134,7 +133,7 @@ jobs:
           gh pr ready "$PR"
           [ -z "$merge" ] || gh pr merge "$PR" --auto "--$(tr "[:upper:]" "[:lower:]" <<<"$merge")"
 
-  # The name `review.yml` and `critic.yml` wait on. A failed lint cannot turn it green; a skipped one can only on a PR,
+  # The gate job `fix.yml` and `checks.py` read. A failed lint cannot turn it green; a skipped one can only on a PR,
   # where `plan` (which must itself succeed) skipped it, as `check` reads its lanes (L89).
   pre:
     needs: [plan, lint, lint-web]
