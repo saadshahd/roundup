@@ -30,7 +30,6 @@ fn a8473o_a_burst_of_100_signals_leaves_every_seq_in_the_spool_or_a_trace() {
     let mut children = Vec::new();
     for _ in 0..100 {
         children.push((Instant::now(), signal(dir.path())));
-        std::thread::sleep(Duration::from_millis(10));
     }
     let mut traced = 0;
     for (started, child) in children {
