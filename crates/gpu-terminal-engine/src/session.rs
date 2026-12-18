@@ -171,16 +171,17 @@ impl GpuTerminalSession {
         } else {
             self.dpr
         };
+        let was_visible = self.visible;
+        let effective_visible = visible
+            && rect.width.is_finite()
+            && rect.height.is_finite()
+            && rect.width > 0.0
+            && rect.height > 0.0;
         self.rect = rect;
         self.dpr = safe_dpr;
-        self.visible = visible;
+        self.visible = effective_visible;
 
-        if !visible
-            || !rect.width.is_finite()
-            || !rect.height.is_finite()
-            || rect.width <= 0.0
-            || rect.height <= 0.0
-        {
+        if !effective_visible {
             return Ok(self.size);
         }
 
@@ -190,6 +191,9 @@ impl GpuTerminalSession {
         self.renderer.resize(width_px, height_px, safe_dpr as f32)?;
         self.renderer.set_padding_px(pad_left_px, pad_top_px);
         self.font.dpr = safe_dpr as f32;
+        if !was_visible {
+            self.backend.invalidate_bridge();
+        }
         sync_backend_geometry(&mut self.backend, &self.renderer);
 
         let metrics = self.renderer.cell_metrics();
@@ -219,9 +223,11 @@ impl GpuTerminalSession {
     }
 
     pub fn resize(&mut self, size: Size) -> Result<(), EngineError> {
-        let metrics = self.renderer.cell_metrics();
-        let (width, height) = pixels(size, metrics);
-        self.renderer.resize(width, height, metrics.dpr)?;
+        if !self.has_surface {
+            let metrics = self.renderer.cell_metrics();
+            let (width, height) = pixels(size, metrics);
+            self.renderer.resize(width, height, metrics.dpr)?;
+        }
         self.backend.resize(size);
         self.size = size;
         sync_backend_geometry(&mut self.backend, &self.renderer);
@@ -420,6 +426,10 @@ impl GpuTerminalSession {
     pub fn render_frame_pipelined(
         &mut self,
     ) -> Result<(FrameStats, Vec<TerminalEngineEvent>), EngineError> {
+        if self.has_surface && !self.visible {
+            let events = self.backend.drain_events();
+            return Ok((self.renderer.last_frame_stats(), events));
+        }
         let snapshot = self.backend.frame()?;
         if self.has_surface && self.visible {
             self.renderer.render_to_surface(&snapshot)?;
@@ -517,5 +527,79 @@ impl GpuTerminalSession {
     #[must_use]
     pub fn font(&self) -> &FontConfig {
         &self.font
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Rgba;
+    use gpu_renderer::RenderError;
+
+    fn test_theme() -> ThemePalette {
+        let color = |v: u8| Rgba {
+            r: v,
+            g: v,
+            b: v,
+            a: 255,
+        };
+        ThemePalette {
+            fg: color(220),
+            bg: color(20),
+            cursor: color(200),
+            selection_bg: color(80),
+            selection_fg: None,
+            ansi: [color(100); 16],
+        }
+    }
+
+    #[test]
+    fn gt3_attached_resize_preserves_viewport_and_hidden_skips_offscreen_render()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut session = match GpuTerminalSession::new_headless(
+            Size { cols: 80, rows: 24 },
+            FontConfig::default(),
+            test_theme(),
+        ) {
+            Ok(session) => session,
+            Err(EngineError::Render(RenderError::AdapterUnavailable(_))) => return Ok(()),
+            Err(error) => return Err(Box::new(error)),
+        };
+
+        let live = SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 900.0,
+            height: 600.0,
+        };
+        session.set_rect(live, 2.0, true)?;
+        let expected_viewport = session.viewport_px();
+        assert_eq!(expected_viewport, (1800, 1200));
+
+        session.has_surface = true;
+        session.resize(Size { cols: 40, rows: 12 })?;
+        assert_eq!(session.size(), Size { cols: 40, rows: 12 });
+        assert_eq!(session.viewport_px(), expected_viewport);
+
+        session.set_rect(live, 2.0, false)?;
+        session.write(b"while hidden\r\n");
+        let (hidden_stats, hidden_events) = session.render_frame_pipelined()?;
+        assert_eq!(hidden_stats.rows_shaped, 0);
+        assert!(
+            !hidden_events
+                .iter()
+                .any(|event| matches!(event, TerminalEngineEvent::Rows(_)))
+        );
+
+        session.has_surface = false;
+        session.set_rect(live, 2.0, true)?;
+        let (shown_stats, shown_events) = session.render_frame_pipelined()?;
+        assert!(shown_stats.rows_shaped > 0);
+        assert!(
+            shown_events
+                .iter()
+                .any(|event| matches!(event, TerminalEngineEvent::Frame))
+        );
+        Ok(())
     }
 }

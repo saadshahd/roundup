@@ -9,11 +9,11 @@ use std::sync::Mutex;
 const SESSION: &str = "11111111-1111-4111-8111-111111111111";
 const RECORDS: &str = "{\"type\":\"user\"}\n";
 
-struct Core {
-    root: PathBuf,
-    calls: Mutex<Vec<(String, PathBuf, Vec<String>)>>,
-    writes: Mutex<Vec<(String, PathBuf)>>,
-    refuse_writes: Mutex<bool>,
+pub(super) struct Core {
+    pub(super) root: PathBuf,
+    pub(super) calls: Mutex<Vec<(String, PathBuf, Vec<String>)>>,
+    pub(super) writes: Mutex<Vec<(String, PathBuf)>>,
+    pub(super) refuse_writes: Mutex<bool>,
 }
 
 impl Core {
@@ -68,7 +68,7 @@ impl Machines for Core {
     }
 }
 
-fn git(dir: &Path, args: &[&str]) -> String {
+pub(super) fn git(dir: &Path, args: &[&str]) -> String {
     let out = Command::new("git")
         .args(["-c", "user.name=t", "-c", "user.email=t@t"])
         .args(["-c", "commit.gpgsign=false"])
@@ -84,14 +84,14 @@ fn git(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
-struct OnA {
-    _dir: tempfile::TempDir,
-    root: PathBuf,
-    project: PathBuf,
-    git: Git,
-    core: Arc<Core>,
-    launcher: Launcher,
-    worktree: Worktree,
+pub(super) struct OnA {
+    pub(super) _dir: tempfile::TempDir,
+    pub(super) root: PathBuf,
+    pub(super) project: PathBuf,
+    pub(super) git: Git,
+    pub(super) core: Arc<Core>,
+    pub(super) launcher: Launcher,
+    pub(super) worktree: Worktree,
 }
 
 fn bucket_sidecar(root: &Path) -> PathBuf {
@@ -108,7 +108,7 @@ fn bucket_sidecar(root: &Path) -> PathBuf {
     dir
 }
 
-fn on_a() -> OnA {
+pub(super) fn on_a() -> OnA {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().canonicalize().unwrap();
     let origin = root.join("origin.git");
@@ -174,7 +174,7 @@ fn on_a() -> OnA {
 }
 
 impl OnA {
-    fn move_to_b(&self) -> Result<agents::machine_move::Carried, rpc::RpcError> {
+    pub(super) fn move_to_b(&self) -> Result<agents::machine_move::Carried, rpc::RpcError> {
         carry(
             &self.git,
             &self.launcher,
