@@ -533,6 +533,7 @@ impl Shared {
         // The payload is borrowed here, before `decide` consumes it, so no Signal is copied.
         if let Observation::Signal(payload) = &observation {
             self.announce_tool_call(agent_facts, actor, id, run.cwd(), payload, tool_git);
+            self.advise_permission(&mut agent_facts.prompts, id, payload);
         }
         let before_compactions = run.view().compactions;
         let before_quiet = if run.ended() {
