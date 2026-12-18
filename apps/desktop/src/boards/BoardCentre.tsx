@@ -565,7 +565,24 @@ export const BoardCentre = () => {
         inert={shown() === null}
       >
         <Show when={shown()} keyed>
-          {(entry) => <BoardBody entry={entry} />}
+          {(entry) => (
+            <>
+              <BoardBody entry={entry} />
+              <IconButton
+                class="board-lip"
+                aria-label={copy.closeBoard}
+                tabindex={-1}
+                bare
+                onPointerDown={drag.onPointerDown}
+                onPointerMove={drag.onPointerMove}
+                onPointerUp={drag.settle}
+                onPointerCancel={drag.settle}
+                onClick={drag.onTabClick}
+              >
+                <span class="board-lip-grip" aria-hidden="true" />
+              </IconButton>
+            </>
+          )}
         </Show>
       </section>
     </div>
