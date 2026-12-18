@@ -5,6 +5,12 @@ use rpc::RpcError;
 use super::location::path_key;
 use super::{Git, Provision, Worktree, WorktreeLocation, failed, invalid};
 
+pub struct Carry {
+    before: String,
+    on_origin: Option<String>,
+    pushed: bool,
+}
+
 impl Git {
     pub fn plan_in_clone(
         &self,
@@ -63,8 +69,21 @@ impl Git {
         self.plan_on(project, id, Some(branch))
     }
 
-    pub fn carry(&self, worktree: &Worktree, title: &str) -> Result<(), RpcError> {
+    pub fn carry(&self, worktree: &Worktree, title: &str) -> Result<Carry, RpcError> {
         let path = &worktree.path;
+        let remote = format!("refs/heads/{}", worktree.branch);
+        let on_origin = self
+            .run(path, &["ls-remote", "origin", &remote])
+            .map_err(|err| invalid("push_failed", err))?
+            .split_whitespace()
+            .next()
+            .map(str::to_owned);
+        let before = self.run(path, &["rev-parse", "HEAD"]).map_err(failed)?;
+        let mut carry = Carry {
+            before,
+            on_origin,
+            pushed: false,
+        };
         if !self
             .run_raw(path, &["status", "--porcelain"])
             .map_err(failed)?
@@ -79,10 +98,39 @@ impl Git {
                 ));
             }
         }
-        let to = format!("HEAD:refs/heads/{}", worktree.branch);
-        self.run(path, &["push", "-q", "origin", &to])
-            .map(drop)
-            .map_err(|err| invalid("push_failed", err))
+        let to = format!("HEAD:{remote}");
+        if let Err(err) = self.run(path, &["push", "-q", "origin", &to]) {
+            self.uncarry(worktree, &carry);
+            return Err(invalid("push_failed", err));
+        }
+        carry.pushed = true;
+        Ok(carry)
+    }
+
+    pub fn uncarry(&self, worktree: &Worktree, carry: &Carry) {
+        let path = &worktree.path;
+        let remote = format!("refs/heads/{}", worktree.branch);
+        if carry.pushed {
+            let undone = match &carry.on_origin {
+                None => self.run(path, &["push", "-q", "origin", "--delete", &remote]),
+                Some(old) => self.run(
+                    path,
+                    &[
+                        "push",
+                        "-q",
+                        "--force",
+                        "origin",
+                        &format!("{old}:{remote}"),
+                    ],
+                ),
+            };
+            if let Err(err) = undone {
+                log::warn!("agents: could not restore origin's branch: {err}");
+            }
+        }
+        if let Err(err) = self.run(path, &["reset", "-q", &carry.before]) {
+            log::warn!("agents: could not restore the Worktree's edits: {err}");
+        }
     }
 
     fn clone_or_fetch(&self, url: &str, clone: &Path) -> Result<(), RpcError> {
