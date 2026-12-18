@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import json
 import subprocess
 import tempfile
 import unittest
@@ -20,6 +21,11 @@ def git(cwd, *args):
 
 
 class Land(unittest.TestCase):
+    def setUp(self):
+        patcher = patch.object(push, 'check_running', return_value=False)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def moved_head(self, path, file):
         """A bare `github.git` whose `fix` branch another clone advanced by committing `file` after this run's checkout
         started; the run's own clone `work` holds one commit of `run.txt` on top of the old head."""
@@ -86,6 +92,36 @@ class Land(unittest.TestCase):
             with chdir(work):
                 push.land(bare, 'draft', ACCOUNT)
             self.assertEqual(git(bare, 'rev-parse', 'draft'), git(work, 'rev-parse', 'HEAD'))
+
+class WaitForCheck(unittest.TestCase):
+    def test_l82_a_push_waits_while_the_prs_check_runs_and_goes_out_when_it_ends(self):
+        states, slept = iter([True, True, False]), []
+        push.wait_for_check('build/x', running=lambda branch: next(states), sleep=slept.append)
+        self.assertEqual(slept, [push.POLL_SECONDS] * 2)
+
+    def test_l82_a_check_that_outlasts_the_wait_is_pushed_over_not_waited_on_forever(self):
+        slept = []
+        push.wait_for_check('build/x', running=lambda branch: True, sleep=slept.append)
+        self.assertEqual(len(slept), push.WAIT_MINUTES * 60 // push.POLL_SECONDS)
+
+    def test_l82_a_run_with_a_failed_job_or_no_run_does_not_hold_the_fixing_push(self):
+        def gh(runs, jobs):
+            def run(args, **_):
+                body = runs if args[2] == 'list' else {'jobs': jobs}
+                return subprocess.CompletedProcess(args, 0, json.dumps(body), '')
+            return run
+        for runs, jobs, held in (
+                ([{'databaseId': 1, 'status': 'in_progress'}], [{'conclusion': None}, {'conclusion': 'success'}], True),
+                ([{'databaseId': 1, 'status': 'in_progress'}], [{'conclusion': 'failure'}], False),
+                ([{'databaseId': 1, 'status': 'completed'}], [], False), ([], [], False)):
+            with patch.object(push.subprocess, 'run', gh(runs, jobs)):
+                self.assertIs(push.check_running('build/x'), held)
+
+    def test_l82_a_gh_that_cannot_read_the_runs_does_not_hold_the_push(self):
+        refused = subprocess.CompletedProcess([], 1, '', 'Resource not accessible by integration')
+        with patch.object(push.subprocess, 'run', return_value=refused):
+            self.assertFalse(push.check_running('build/x'))
+
 
 class Save(unittest.TestCase):
     def test_l23_work_a_killed_run_left_uncommitted_is_committed_but_not_its_captures_or_ignored_files(self):
