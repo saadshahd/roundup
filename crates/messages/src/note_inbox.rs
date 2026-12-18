@@ -146,6 +146,9 @@ fn load_typed_queue(
     let mut unconfirmed = Vec::new();
     for m in pending {
         if store.in_flight(m.id)? {
+            if failure::awaits_receipt(inner, agent, m.id) {
+                continue;
+            }
             unconfirmed.push(m.id);
         } else {
             fresh.push(m);
@@ -331,6 +334,11 @@ pub(crate) async fn deliver_typed(
                 lock(&inner.store).clear_flight(*id)?;
             }
             failure::hold(inner, &typed_ids, Some(failure::RECEIVER_BUSY));
+        }
+        // AY20: the bytes are in the Terminal; the receiver's turn may start after the Steer's
+        // bound, and that turn is the receipt. Typing again would repeat the note.
+        Err(err) if err.code == code::NOT_ACCEPTED => {
+            failure::typed_unreceipted(inner, agent, at, &typed_ids);
         }
         Err(err) if err.code == code::NOT_FOUND => {
             for id in &typed_ids {
@@ -574,7 +582,8 @@ mod ay19_tests {
 
     pub(super) struct Typist {
         pub(super) typed: Mutex<Vec<String>>,
-        fail: std::sync::atomic::AtomicBool,
+        pub(super) fail: std::sync::atomic::AtomicBool,
+        pub(super) late: std::sync::atomic::AtomicBool,
     }
 
     #[async_trait]
@@ -593,6 +602,9 @@ mod ay19_tests {
                 return Err(RpcError::internal("the Terminal refused the write"));
             }
             lock(&self.typed).push(text.to_owned());
+            if self.late.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(RpcError::not_accepted("agy-1 did not accept the prompt"));
+            }
             Ok(())
         }
     }
@@ -625,6 +637,7 @@ mod ay19_tests {
         let typist = Arc::new(Typist {
             typed: Mutex::default(),
             fail: false.into(),
+            late: false.into(),
         });
         messages.set_inbox(typist.clone());
         let ctx = Ctx {
@@ -744,5 +757,59 @@ mod dcl1b_tests {
 
         crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
         assert!(lock(&typist.typed).is_empty());
+    }
+}
+
+#[cfg(test)]
+mod ay20_tests {
+    use super::ay19_tests::{idle_agy, note};
+    use super::*;
+    use contracts::agent::Channel;
+
+    #[tokio::test(start_paused = true)]
+    async fn ay20_a_late_receipt_confirms_the_typed_note_without_a_failure_or_a_second_typing() {
+        let (messages, _rail, typist, ctx) = idle_agy(Channel::Up).await;
+        typist.late.store(true, std::sync::atomic::Ordering::SeqCst);
+        let sent = messages.send(&ctx, note("settled")).await.unwrap();
+        assert_eq!(lock(&typist.typed).len(), 1);
+        assert_eq!(messages.delivery_failure("agy-1"), None);
+
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        assert_eq!(lock(&typist.typed).len(), 1);
+        assert_eq!(messages.delivery_failure("agy-1"), None);
+
+        crate::delivery::on_status(&messages.inner, "agy-1", "1", "2", Kind::Working).await;
+        let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
+        assert_eq!(got.status, MessageStatus::Delivered);
+        assert_eq!(messages.delivery_failure("agy-1"), None);
+        assert_eq!(lock(&typist.typed).len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod dcl1c_tests {
+    use super::ay19_tests::{idle_agy, note};
+    use super::*;
+    use contracts::agent::Channel;
+
+    #[tokio::test(start_paused = true)]
+    async fn dcl1c_a_failure_shows_only_while_a_message_from_an_agent_or_the_user_waits() {
+        let (messages, _rail, typist, ctx) = idle_agy(Channel::Up).await;
+        typist.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        let daemon = Ctx {
+            actor: Actor::daemon(),
+            bus: ctx.bus.clone(),
+            touches: Arc::clone(&ctx.touches),
+        };
+        messages.send(&daemon, note("[wake] idle")).await.unwrap();
+        assert!(messages.delivery_failure("agy-1").is_some());
+        assert_eq!(messages.failure_to_show("agy-1"), None);
+
+        messages.send(&ctx, note("from you")).await.unwrap();
+        assert_eq!(
+            messages.failure_to_show("agy-1"),
+            messages.delivery_failure("agy-1")
+        );
+        assert!(messages.failure_to_show("agy-1").is_some());
     }
 }

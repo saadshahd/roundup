@@ -17,6 +17,11 @@ pub(crate) const RECEIVER_BUSY: &str = "the receiver is busy; written when it is
 pub(crate) const NO_CHANNEL: &str = "no Channel";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
 pub(crate) const UNCONFIRMED: &str = "typed once, never confirmed";
+pub(crate) const AWAITING_RECEIPT: &str = "typed; waiting for the receiver to start its turn";
+
+/// AY20: how long a typed note whose receipt is late waits for the receiver's turn before its row
+/// says it was typed once and never confirmed.
+const RECEIPT_GRACE_MS: i64 = 2 * 60_000;
 
 pub(crate) fn waiting_reason(
     admitted: bool,
@@ -62,8 +67,17 @@ pub(crate) fn with_waiting(inner: &Inner, mut message: Message) -> Message {
     message
 }
 
+/// AY20: notes typed into a receiver whose receipt had not come when the write returned: the
+/// Status they were typed on, when, and which notes.
+struct Typed {
+    at: store::Binding,
+    since: i64,
+    ids: Vec<u32>,
+}
+
 pub(crate) struct Failures {
     cause: HashMap<String, &'static str>,
+    typed: HashMap<String, Typed>,
     since: HashMap<String, i64>,
     seen: HashSet<String>,
     written: HashSet<String>,
@@ -75,6 +89,7 @@ impl Default for Failures {
     fn default() -> Self {
         Self {
             cause: HashMap::new(),
+            typed: HashMap::new(),
             since: HashMap::new(),
             seen: HashSet::new(),
             written: HashSet::new(),
@@ -92,6 +107,7 @@ impl Default for Failures {
 impl Failures {
     fn forget(&mut self, agent: &str) {
         self.cause.remove(agent);
+        self.typed.remove(agent);
         self.since.remove(agent);
         self.seen.remove(agent);
         self.written.remove(agent);
@@ -100,6 +116,7 @@ impl Failures {
 
     fn retain_waiting(&mut self, waiting: &[String]) {
         let gone: Vec<String> = (self.cause.keys().chain(self.since.keys()))
+            .chain(self.typed.keys())
             .chain(self.seen.iter().chain(self.written.iter()))
             .chain(self.misses.keys())
             .filter(|agent| !waiting.contains(agent))
@@ -141,6 +158,43 @@ pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
         .inbox
         .get()
         .is_none_or(|inbox| inbox.admits(agent, &message.from))
+}
+
+/// AY20: `ids` reached `agent`'s Terminal on the Status `at`, and the receipt had not come.
+pub(crate) fn typed_unreceipted(inner: &Inner, agent: &str, at: store::Binding, ids: &[u32]) {
+    let since = (inner.clock)();
+    lock(&inner.failures).typed.insert(
+        agent.to_owned(),
+        Typed {
+            at,
+            since,
+            ids: ids.to_vec(),
+        },
+    );
+    hold(inner, ids, Some(AWAITING_RECEIPT));
+}
+
+/// AY20: whether note `id` to `agent` was typed and still waits, within its grace, for its receipt.
+pub(crate) fn awaits_receipt(inner: &Inner, agent: &str, id: u32) -> bool {
+    let now = (inner.clock)();
+    lock(&inner.failures)
+        .typed
+        .get(agent)
+        .is_some_and(|typed| typed.ids.contains(&id) && now - typed.since < RECEIPT_GRACE_MS)
+}
+
+/// AY20: a turn `agent` started on a Status after the one its notes were typed on is their late
+/// receipt; returns the notes it confirms.
+pub(crate) fn late_receipt(inner: &Inner, agent: &str, at: store::Binding) -> Vec<u32> {
+    let mut failures = lock(&inner.failures);
+    match failures.typed.get(agent) {
+        Some(typed) if typed.at.0 == at.0 && typed.at.1 < at.1 => failures
+            .typed
+            .remove(agent)
+            .map(|typed| typed.ids)
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
 }
 
 pub(crate) fn record(inner: &Inner, agent: &str, cause: &'static str) {
@@ -303,5 +357,19 @@ impl Messages {
 
     pub fn delivery_failure(&self, agent: &str) -> Option<&'static str> {
         lock(&self.inner.failures).cause.get(agent).copied()
+    }
+
+    /// DCL1c: the delivery failure the user is shown: none while every Message waiting for
+    /// `agent` is a roundup update, which the Daemon retries with nothing for the user to do.
+    pub fn failure_to_show(&self, agent: &str) -> Option<&'static str> {
+        let cause = self.delivery_failure(agent)?;
+        let asks_user = match lock(&self.inner.store).list_pending_to(agent) {
+            Ok(pending) => pending.iter().any(|m| m.from.kind != ActorKind::Ext),
+            Err(err) => {
+                log_failure("failure_to_show", &err.to_string());
+                true
+            }
+        };
+        asks_user.then_some(cause)
     }
 }
