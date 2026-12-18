@@ -231,7 +231,7 @@ async fn pa23_a_reply_to_the_agent_clears_the_needs_it_set_before_the_reply() {
         touches: Arc::clone(&rig.touches),
     };
     let pads = Arc::new(Pads::open(rig.dir.path(), rig.bus.clone()).unwrap());
-    pads.start_answer_clear(ctx);
+    pads.start_answer_clear(ctx, || Ok(Vec::new()));
     let mut events = rig.bus.subscribe();
     let after = i64::MAX / 2;
     for data in [
@@ -254,4 +254,57 @@ async fn pa23_a_reply_to_the_agent_clears_the_needs_it_set_before_the_reply() {
     assert_eq!(changed, "picked");
     assert_eq!(listed(&rig, "picked").await, Value::Null);
     assert_eq!(listed(&rig, "other").await["by"]["id"], "b");
+}
+
+#[tokio::test]
+async fn pa24_a_lagged_bus_still_clears_the_needs_a_reply_answered() {
+    let rig = Rig::new();
+    for name in ["picked"] {
+        rig.create(name, "x").await;
+    }
+    need(
+        &rig,
+        &agent("a"),
+        json!({"name": "picked", "kind": "pick", "why": "layout"}),
+    )
+    .await;
+    let ctx = Ctx {
+        actor: Actor::daemon(),
+        bus: rig.bus.clone(),
+        touches: Arc::clone(&rig.touches),
+    };
+    let pads = Arc::new(Pads::open(rig.dir.path(), rig.bus.clone()).unwrap());
+    let sent = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let rescan = Arc::clone(&sent);
+    let mut changes = rig.bus.subscribe();
+    pads.start_answer_clear(ctx, move || Ok(rescan.lock().unwrap().clone()));
+    let EventData::MessageSent(answer) = reply("a", Some(3), i64::MAX / 2) else {
+        unreachable!()
+    };
+    sent.lock().unwrap().push(*answer);
+    for _ in 0..100_000 {
+        rig.bus.emit(
+            Actor::user(),
+            EventData::PadChanged(contracts::pad::PadName {
+                name: "noise".into(),
+            }),
+        );
+    }
+    let changed = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            match changes.recv().await {
+                Ok(event) => {
+                    if let EventData::PadChanged(pad) = event.data
+                        && pad.name == "picked"
+                    {
+                        break;
+                    }
+                }
+                Err(_) => continue,
+            }
+        }
+    })
+    .await;
+    assert!(changed.is_ok());
+    assert_eq!(listed(&rig, "picked").await, Value::Null);
 }
