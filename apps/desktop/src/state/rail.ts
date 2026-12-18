@@ -17,7 +17,7 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { attemptAfter, doorAttempt, doorTerminalId, isDoor, type DoorNode } from "./doorNode";
 import { applyDerived } from "./railDerived";
 import { defaultWorkstreamName } from "./defaultName";
-import { ancestorsOf, inheritLater, isFoldable, isWorkstream, railTopology, type RailTopology } from "./railTopology";
+import { ancestorsOf, inheritLater, isWorkstream, foldedRows, liveFlips, quietWorkstreams, savedFlips, railTopology, toggledFlips, type Flips, type RailTopology } from "./railTopology";
 import type { RailSection, RailStorage, ResumptionStorage } from "./railStorage";
 import { handleEvent, type EventHandlers, type Events } from "../app/events";
 import { plainFailure } from "../app/refusalCopy";
@@ -101,6 +101,7 @@ export type RailState = {
   startDoor(id: string): Promise<void>;
   /** DCL1a: asks the Daemon for one delivery pass for Agent `id`; resolves `null` once it ran, else the failure message. */
   retryDelivery(id: string): Promise<string | null>;
+  dropUnsent(id: string): Promise<string | null>;
   /** U6248c: send the resume Message to an Agent whose resumes ran out. */
   resumeTurn(id: string): Promise<string | null>;
   continueHere(id: string): Promise<string | null>;
@@ -354,6 +355,7 @@ const deliveryActions = (app: AppSeam) => ({
   resumeTurn: (id: string) => failureOf(app.rpc("message.send", { to: id, kind: "note", body: copy.resumeNote, replyTo: null })),
   continueHere: (id: string) => failureOf(app.rpc("agent.continueHere", { id })),
   retryDelivery: (id: string) => failureOf(app.rpc("message.retryDelivery", { id })),
+  dropUnsent: (id: string) => failureOf(app.rpc("message.dropUnsent", { id })),
 });
 
 const exitState = (code: number | null): ExitState => code === null ? { kind: "signal" } : { kind: "code", code };
@@ -398,7 +400,12 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
   /** H7200d: the rows on the Rail when the selection was last made. */
   let seenAtSelect: ReadonlySet<string> = new Set();
 
-  const [collapsed, setCollapsed] = createSignal<ReadonlySet<string>>(new Set());
+  const [flipped, setFlipped] = createSignal<Flips>(new Map());
+  const quiet = createMemo(() => quietWorkstreams(view(), selected()));
+  const collapsed = createMemo(() => foldedRows(quiet(), flipped()));
+
+  createEffect(quiet, auto => { setFlipped(flips => liveFlips(flips, auto)); });
+
   const closedSections = createMemo((): ReadonlySet<RailSection> => new Set(viewer().sections));
   const [restored, setRestored] = createSignal(false);
   const [storageFailure, setStorageFailure] = createSignal<string | null>(null);
@@ -414,13 +421,13 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     setStorageFailure(await resumptions?.write({ ...snapshot(resumed) }) ?? null);
   };
 
-  /** Opens the Workstreams above `id`, and returns the set the Rail now holds collapsed. */
-  const reveal = (id: string | null): ReadonlySet<string> => {
+  /** Opens the Workstreams above `id`, and returns the flips the Rail now holds. */
+  const reveal = (id: string | null): string[] => {
     const above = new Set(id === null ? [] : untrack(() => ancestorsOf(topology(), id)));
 
     if (untrack(() => topology().deferred[topology().index.get(id ?? "") ?? -1] === true)) saveViewer({ later: true });
 
-    return setCollapsed((closed) => id === null ? closed : new Set([...closed].filter((workstream) => !above.has(workstream))));
+    return [...setFlipped(flips => id === null ? flips : new Map([...flips].filter(([workstream]) => !above.has(workstream)))).keys()];
   };
 
   const [unconfirmed, setAsked] = createStore<Record<string, PendingChange>>({});
@@ -446,7 +453,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     setRestored(false);
     setSelected(next);
 
-    if (!next?.startsWith(PROVISIONAL)) save({ selected: next, collapsed: [...reveal(next)] });
+    if (!next?.startsWith(PROVISIONAL)) save({ selected: next, collapsed: reveal(next) });
   };
 
   const hasLiveTerminal = (node: RailNode) => isDoor(node) && node.terminal_id !== null && !(node.terminal_id in model.exited);
@@ -493,7 +500,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     if (taker !== null) select(taker, terminalFocus(), selectionIntent() === "open" ? "open" : undefined);
     else {
       setSelected(null);
-      save({ selected: null, collapsed: [...collapsed()] });
+      save({ selected: null, collapsed: [...flipped().keys()] });
     }
   };
 
@@ -510,9 +517,9 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
         flush();
         setSelected(chosen);
         seenAtSelect = new Set(tree.map(node => node.id));
-        setCollapsed(new Set(saved.collapsed.filter((id) => tree.some((node) => node.id === id && isFoldable(node)))));
+        setFlipped(savedFlips(tree, saved.collapsed, chosen));
         setRestored(chosen !== null);
-        save({ selected: chosen, collapsed: [...reveal(chosen)] });
+        save({ selected: chosen, collapsed: reveal(chosen) });
       }
     } else reselect(tree, before);
   };
@@ -802,12 +809,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     setSectionOpen: (section, open) => { if (closedSections().has(section) === open) saveViewer({ sections: [...closedSections()].filter(each => each !== section).concat(open ? [] : [section]) }); },
     storageFailure,
     clearStorageFailure: () => setStorageFailure(null),
-    toggleCollapsed: (id) => {
-      let next!: ReadonlySet<string>;
-
-      setCollapsed((closed) => next = new Set(closed.has(id) ? [...closed].filter((each) => each !== id) : [...closed, id]));
-      save({ selected: selected(), collapsed: [...next] });
-    },
+    toggleCollapsed: (id) => save({ selected: selected(), collapsed: [...setFlipped(flips => toggledFlips(flips, id, quiet())).keys()] }),
     select: (id, intent, focus = captureFocus(true)) => select(id, focus, intent),
     shouldAcknowledgeAlerts: () => !restored() && (selectionIntent() === "open" || model.tree.some(node => node.id === selected() && node.kind === "agent")),
     nameOf: (actor) =>

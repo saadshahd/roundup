@@ -33,12 +33,46 @@ impl ContextWatch {
 }
 
 #[derive(Clone)]
-struct Reports {
+pub(crate) struct Reports {
     rail: Arc<dyn agents::RailRead>,
     sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
+    agents: Arc<agents::Agents>,
 }
 
 impl Reports {
+    pub(crate) fn new(daemon: &Daemon) -> Self {
+        Self {
+            rail: Arc::clone(&daemon.rail),
+            sender: Arc::clone(&daemon.sender),
+            agents: Arc::clone(&daemon.agents),
+        }
+    }
+
+    pub(crate) fn waiting(&self, id: &str) -> bool {
+        let is_job = self
+            .rail
+            .tree()
+            .ok()
+            .and_then(|nodes| nodes.into_iter().find(|n| n.id == id))
+            .is_some_and(|n| n.work().is_some());
+        let Some(messages) = self.sender.get().filter(|_| is_job) else {
+            return false;
+        };
+        let history = messages.history().unwrap_or_default();
+        let Some(last) = history
+            .iter()
+            .rev()
+            .find(|m| m.from.id == id && m.kind == contracts::message::MessageKind::Question)
+        else {
+            return false;
+        };
+        self.agents.live_agent(&last.to)
+            && !history.iter().any(|r| {
+                r.reply_to == Some(last.id)
+                    && r.status == contracts::message::MessageStatus::Delivered
+            })
+    }
+
     fn attempt(&self, id: &str) -> Option<String> {
         self.rail
             .tree()
@@ -131,11 +165,8 @@ impl Daemon {
         if !stop || !over || !self.agents.live_agent(id) {
             return;
         }
-        let reports = Reports {
-            rail: Arc::clone(&self.rail),
-            sender: Arc::clone(&self.sender),
-        };
-        if reports.reported(id, reports.attempt(id).as_deref()) {
+        let reports = Reports::new(self);
+        if reports.reported(id, reports.attempt(id).as_deref()) || reports.waiting(id) {
             return;
         }
         if !self.context.handing.lock().insert(id.to_owned()) {
@@ -185,7 +216,7 @@ impl Day {
             }
         }
         let attempt = reports.attempt(id);
-        if reports.reported(id, attempt.as_deref()) {
+        if reports.reported(id, attempt.as_deref()) || reports.waiting(id) {
             return Handed::Unchanged;
         }
         if self.call("agent.stop", json!({"id": id})).await.is_err() {

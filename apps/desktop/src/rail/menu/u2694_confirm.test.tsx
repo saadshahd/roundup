@@ -3,7 +3,7 @@ import { notice } from "../../testing/notices";
 import { questionProbe } from "../../testing/menuProbe";
 import { mountCentre } from "../../testing/centreFixture";
 import { stubDialogLayout } from "../../shelf/bulkQuestionHarness";
-import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { RpcError } from "../../app/seam";
 import { RAIL_KEYS, CHORD_ROWS, LEADER_ROWS } from "../../keys/chords";
@@ -114,6 +114,8 @@ describe("u2694 the Rail's menu actions", () => {
 
   it("u2694b_escape_returns_focus_to_the_invoking_row_for_keyboard_navigation", async () => {
     const { app } = await mountCentre([workstream("a"), agent("run", "working", "busy", { parent: "a" }), agent("b", "idle", "idle")], { select: "b" });
+    fireEvent.click(within(rowOf("a")).getByRole("button", { name: "Expand" }));
+    await settled();
     rowOf("a").focus();
     fireEvent.keyDown(rowOf("a"), { key: "ContextMenu" });
     await app.pickMenu("Remove");

@@ -1,7 +1,7 @@
 import { DisplayClockContext } from "../../state/clock";
 import { ToastHost } from "../../testing/toastHost";
 import { cleanup, fireEvent, render, waitFor, within } from "@solidjs/testing-library";
-import { showEverything, withScopeRow } from "../../testing/showEverything";
+import { openFoldedRail, showEverything, withScopeRow } from "../../testing/showEverything";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@contracts/Actor";
 import type { RailNode } from "@contracts/agent/RailNode";
@@ -49,6 +49,7 @@ const mount = async (tree: RailNode[], todos: Todo[], pads: Pad[] = [], railOnly
   ));
 
   await connected.rail.settled();
+  await openFoldedRail();
 
   return { app, store, connected };
 };

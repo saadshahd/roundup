@@ -9,7 +9,7 @@ import { Icon } from "../ink/Icon";
 import { KIND_ICON } from "../ink/kindIcon";
 import { KeyChip } from "../keys/KeyChip";
 import { ariaChord, CHORDS } from "../keys/chords";
-import { activationSource, captureActions } from "../keys/registry";
+import { activationSource } from "../keys/registry";
 import { useConnectedProject } from "../state/connectedProject";
 import { copy } from "./copy";
 import { RefusedLine } from "./RefusedLine";
@@ -26,12 +26,13 @@ export const RailFooter = (props: {
   retained: ReturnType<typeof draftsOf>;
   asking: () => boolean;
   canSpawn: () => boolean;
+  startAgent: (machine: string) => void;
   createWorkstream: () => void;
   openCreateMode: () => void;
   openAdopt: () => void;
   openShareLink: () => void;
 }) => {
-  const { app, project, rail, held } = useConnectedProject();
+  const { app, project, rail, held, machines } = useConnectedProject();
   const failure = rail.commandFailure;
   const { retained, asking, canSpawn, createWorkstream } = props;
   const storageLine = dismissable(() => rail.storageFailure());
@@ -78,7 +79,7 @@ export const RailFooter = (props: {
   const [pointer, setPointer] = createSignal(false);
 
   const choices = [
-    { kind: "agent", name: "agent.new" as const, label: copy.addAgentWord.trim(), run: () => captureActions(document.activeElement).find(action => action.name === "agent.new")?.run() },
+    { kind: "agent", name: "agent.new" as const, label: copy.addAgentWord.trim(), run: () => props.startAgent(machine()) },
     { kind: "workstream", name: "workstream.new" as const, label: copy.addWorkstreamWord.trim(), run: createWorkstream },
     { kind: "mode", name: "mode.new" as const, label: copy.modeWord, run: props.openCreateMode },
   ] as const;
@@ -87,6 +88,7 @@ export const RailFooter = (props: {
   const [offers, setOffers] = createSignal<readonly { id: string; label: string }[]>([]);
   const [missing, setMissing] = createSignal<ReadonlySet<string>>(new Set());
   const [engine, setEngine] = createSignal("");
+  const [machine, setMachine] = createSignal("");
   const binaries = [{ label: /^claude/i, read: () => app.claudeBinary() }, { label: /^opencode/i, read: () => app.opencodeBinary() }];
   const startMethod = { agent: "agent.spawn", workstream: "rail.startDoor", mode: "agent.restartMode" } as const;
 
@@ -125,7 +127,7 @@ export const RailFooter = (props: {
           <Menu.Root open={open()} onOpenChange={details => {
             if (details.open && !canSpawn()) return;
 
-            if (details.open) { setEngine(appSettings().engine); void readOffers(); }
+            if (details.open) { setEngine(appSettings().engine); setMachine(""); void readOffers(); }
 
             setOpen(details.open);
           }} onAction={value => {
@@ -155,6 +157,15 @@ export const RailFooter = (props: {
                   <Menu.GroupLabel>{copy.engine}</Menu.GroupLabel>
                   <For each={[{ id: "", label: copy.engineDefault }, ...offers()]}>{offer => <Menu.RadioItem value={offer.id}>
                     <Menu.ItemIndicator><Check class="icon" aria-hidden="true" /></Menu.ItemIndicator><span class="rail-engine-label">{offer.label}</span><Show when={missing().has(offer.id)}><span class="rail-engine-state">{copy.engineUnavailable}</span></Show>
+                  </Menu.RadioItem>}</For>
+                </Menu.RadioGroup>
+              </Show>
+              <Show when={machines.names().length > 0}>
+                <Menu.Separator />
+                <Menu.RadioGroup name="machine" aria-label={copy.startMachine} value={machine()} onValueChange={setMachine}>
+                  <Menu.GroupLabel>{copy.startMachine}</Menu.GroupLabel>
+                  <For each={[{ id: "", label: copy.thisMac }, ...machines.names().map(name => ({ id: name, label: name }))]}>{choice => <Menu.RadioItem value={choice.id}>
+                    <Menu.ItemIndicator><Check class="icon" aria-hidden="true" /></Menu.ItemIndicator><span class="rail-engine-label">{choice.label}</span>
                   </Menu.RadioItem>}</For>
                 </Menu.RadioGroup>
               </Show>

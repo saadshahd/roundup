@@ -8,6 +8,7 @@ pub(crate) const DATA: u8 = 0;
 pub(crate) const CREDIT: u8 = 1;
 pub(crate) const CLOSE: u8 = 2;
 pub(crate) const RESIZE: u8 = 3;
+pub(crate) const FACTS: u8 = 5;
 
 /// The longest frame payload read; a longer header is a corrupt or hostile stream.
 pub(crate) const MAX_FRAME: usize = 16 << 20;

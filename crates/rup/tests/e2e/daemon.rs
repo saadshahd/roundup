@@ -195,6 +195,14 @@ fn launch(
     }
 }
 
+async fn subscribe(client: Client) -> Client {
+    client
+        .request("events.subscribe", serde_json::Value::Null)
+        .await
+        .unwrap();
+    client
+}
+
 impl Project {
     pub async fn spool_drained(&self) {
         rupd_harness::spool_drained(self.dir.path()).await;
@@ -294,12 +302,11 @@ impl Project {
     }
 
     pub async fn subscribed(&self) -> Client {
-        let client = self.client().await;
-        client
-            .request("events.subscribe", serde_json::Value::Null)
-            .await
-            .unwrap();
-        client
+        subscribe(self.client().await).await
+    }
+
+    pub async fn app_subscribed(&self) -> Client {
+        subscribe(self.app().await).await
     }
 
     pub async fn answer_replayed_prompt(&self, engine: &str, last: Kind) -> Vec<(Kind, String)> {
@@ -536,15 +543,15 @@ pub fn start_real(fixture: &str, env: &[(&str, &str)]) -> Project {
     std::fs::create_dir(&home).unwrap();
     aimock::configure(&dir.path().join("claude-config"), dir.path());
     let claude = aimock::routed_claude(dir.path());
-    let mut launch = vec![
+    let mut vars = vec![
         ("ROUNDUP_CLAUDE_BIN", claude.to_str().unwrap()),
         ("HOME", home.to_str().unwrap()),
         ("CLAUDE_CODE_OAUTH_TOKEN", ""),
         ("AIMOCK_URL", model.url.as_str()),
         ("ROUNDUP_CHANNEL_WAIT", "on"),
     ];
-    launch.extend_from_slice(env);
-    let mut project = start_in(dir, tempfile::tempdir().unwrap(), &launch);
+    vars.extend_from_slice(env);
+    let mut project = launch(dir, tempfile::tempdir().unwrap(), &vars, true);
     project.model = Some(model);
     project
 }

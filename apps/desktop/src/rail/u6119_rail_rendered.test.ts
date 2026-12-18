@@ -27,6 +27,8 @@ it("u6119_rail_rendered", async () => {
     app.emit({actor:{kind:'user',id:'you',parent:null},name:'rail.changed'});
     return true;
   })()`);
+  await lane.until("!!document.querySelector('[data-id=\"u6119-door\"] button[aria-label=\"Expand\"]')");
+  await lane.browser("click", "[data-id=\"u6119-door\"] button[aria-label=\"Expand\"]");
   await lane.until("!!document.querySelector('[data-id=\"u6119-child-9\"]') && !!document.querySelector('[data-id=\"u6119-top\"]')");
   await lane.capture("U6119b", "before");
 

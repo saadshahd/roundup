@@ -34,12 +34,14 @@ impl Agents {
         stopped: bool,
     ) -> Result<Option<contracts::workstream::ClearRefusal>, RpcError> {
         use contracts::workstream::ClearRefusal;
-        let Some(worktree) = node.worktree() else {
+        let Some(worktree) = self.shared.worktree_of(&node.id)? else {
             return Ok(None);
         };
-        let git = self.shared.git.bounded();
-        let project = self.shared.project_dir.clone();
-        let worktree = worktree::Worktree::from(&worktree);
+        let (git, project) = self
+            .shared
+            .git
+            .bounded()
+            .at(worktree.location.as_ref(), &self.shared.project_dir);
         let (dirty, ahead) = tokio::task::spawn_blocking(move || git.unlanded(&project, &worktree))
             .await
             .map_err(RpcError::internal)??;

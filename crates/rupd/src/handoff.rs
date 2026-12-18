@@ -219,18 +219,71 @@ pub(crate) fn with_unread(
     id: &str,
     mut note: String,
 ) -> String {
-    let unread = messages
-        .and_then(|messages| messages.unread_by(id).ok())
-        .unwrap_or_default();
-    if unread.is_empty() {
+    let Some(messages) = messages else {
         return note;
+    };
+    let unread = messages.unread_by(id).unwrap_or_default();
+    let unread_ids: std::collections::HashSet<u32> = unread.iter().map(|m| m.id).collect();
+    if !unread.is_empty() {
+        note.push_str("\n\nReplies the earlier Agent never read:");
+        for message in unread {
+            note.push_str(&format!(
+                "\n- {:?} {} ({:?}): {}",
+                message.from.kind, message.from.id, message.kind, message.body
+            ));
+        }
     }
-    note.push_str("\n\nReplies the earlier Agent never read:");
-    for message in unread {
-        note.push_str(&format!(
-            "\n- {:?} {} ({:?}): {}",
-            message.from.kind, message.from.id, message.kind, message.body
-        ));
-    }
+    let history = messages.history().unwrap_or_default();
+    note.push_str(&earlier_questions(&history, id, &unread_ids, note.len()));
     note
+}
+
+fn earlier_questions(
+    history: &[contracts::message::Message],
+    id: &str,
+    unread: &std::collections::HashSet<u32>,
+    used: usize,
+) -> String {
+    use contracts::message::MessageKind;
+    const HEADING: &str = "\n\nQuestions the earlier Agent asked, with the answers it got:";
+    let entries: Vec<String> = history
+        .iter()
+        .filter(|q| q.from.id == id && q.kind == MessageKind::Question && q.reply_to.is_none())
+        .map(|q| {
+            let mut entry = format!("\n- asked {}: {}", q.to, q.body);
+            for reply in history
+                .iter()
+                .filter(|r| r.reply_to == Some(q.id) && !unread.contains(&r.id))
+            {
+                entry.push_str(&format!(
+                    "\n  - {:?} {} replied: {}",
+                    reply.from.kind, reply.from.id, reply.body
+                ));
+            }
+            entry
+        })
+        .collect();
+    if entries.is_empty() {
+        return String::new();
+    }
+    let omitted = format!("\n- (older questions are left out; Pad `note-{id}` is the note)");
+    let Some(mut room) = agents::NOTE_MAX.checked_sub(used + HEADING.len() + omitted.len()) else {
+        return String::new();
+    };
+    let mut kept = 0;
+    for entry in entries.iter().rev() {
+        if entry.len() > room {
+            break;
+        }
+        room -= entry.len();
+        kept += 1;
+    }
+    let mut text = String::from(HEADING);
+    if kept < entries.len() {
+        text.push_str(&omitted);
+    }
+    for entry in entries.iter().skip(entries.len() - kept) {
+        text.push_str(entry);
+    }
+    text
 }

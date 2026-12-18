@@ -120,6 +120,7 @@ export const CONTRACT = {
     "machine.update": "9fda89f9e1aaa457",
     "message.acceptResult": "a6dca4e5af9c812c",
     "message.drop": "5016380ce53c6e0a",
+    "message.dropUnsent": "eb019753c2b25abe",
     "message.get": "1de0012e412ba03d",
     "message.list": "600022bb0edeedb9",
     "message.progress": "ae67f6bea48e4f87",

@@ -101,6 +101,37 @@ impl Git {
         self.exec_on(machine, project, &command, GIT_LIMIT)
     }
 
+    pub(super) fn home(&self) -> Result<PathBuf, String> {
+        let Some(machine) = self.remote()? else {
+            return std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .ok_or_else(|| "HOME is not set".to_owned());
+        };
+        let command = argv(["sh", "-c", "printf %s \"$HOME\"", "sh"]);
+        let out = self.exec_on(&machine, Path::new("/"), &command, GIT_LIMIT)?;
+        let home = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        if !out.status.success() || home.is_empty() {
+            return Err(format!("Machine {} names no home folder", machine.0));
+        }
+        Ok(PathBuf::from(home))
+    }
+
+    pub(super) fn remove_dir(&self, path: &Path) -> Result<(), String> {
+        let Some(machine) = self.remote()? else {
+            return match std::fs::remove_dir_all(path) {
+                Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err.to_string()),
+                _ => Ok(()),
+            };
+        };
+        let command = argv(["rm", "-rf", "--", &path.to_string_lossy()]);
+        let out = self.exec_on(&machine, Path::new("/"), &command, GIT_LIMIT)?;
+        if out.status.success() {
+            Ok(())
+        } else {
+            Err(String::from_utf8_lossy(&out.stderr).trim().to_owned())
+        }
+    }
+
     /// Whether `path` is a directory where the Project's folder is.
     pub(crate) fn is_dir(&self, path: &Path) -> bool {
         match self.remote() {

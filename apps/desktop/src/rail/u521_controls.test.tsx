@@ -1,5 +1,5 @@
 import { fakeEmulators } from "../terminal/paneHarness";
-import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { copy } from "./copy";
 import { saveAppSettings } from "../settings/preferences";
@@ -69,6 +69,8 @@ it("u521_shortcuts_follow_focus", async () => {
   app.handlers["rail.tree"] = () => [workstream("g"), agent("a", "idle", "x", { parent: "g" })];
   app.handlers["agent.spawn"] = () => agent("fresh", "idle", "starting", { parent: "g" });
   render(() => <App app={app} reducedMotion={() => false} clock={() => 0} createEmulator={fakeEmulators().factory} />);
+  await waitFor(() => rowOf("g"));
+  fireEvent.click(within(rowOf("g")).getByRole("button", { name: "Expand" }));
   await waitFor(() => rowOf("a"));
 
   // Rail focus: the registry selects the Rail's ⌘N.

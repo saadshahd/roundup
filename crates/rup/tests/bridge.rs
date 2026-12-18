@@ -210,7 +210,7 @@ async fn run(marks: bool, fault: impl AsyncFnOnce(&Net)) -> (Vec<String>, Arc<Ne
     bridges.serving(&dir.path().join("rupd.sock"));
     bridges.sync(&[("box".to_owned(), "box".to_owned())]);
     let mut sent = Vec::new();
-    let mut pace = interval(Duration::from_millis(10));
+    let mut pace = interval(Duration::from_millis(50));
     for n in 0..REPORTS {
         sent.push(report(dir.path()));
         if n == REPORTS / 3

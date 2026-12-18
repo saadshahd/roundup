@@ -142,10 +142,23 @@ fn load_typed_queue(
     let mut pending = store.pending_queue(agent, upto)?;
     pending.retain(|m| !typing.contains(&m.id));
     drop(typing);
-    let batch_ids = idle_batch(&pending);
-    let mut keep = Vec::new();
+    let mut fresh = Vec::with_capacity(pending.len());
+    let mut unconfirmed = Vec::new();
     for m in pending {
-        if !batch_ids.contains(&m.id) || store.in_flight(m.id)? {
+        if store.in_flight(m.id)? {
+            unconfirmed.push(m.id);
+        } else {
+            fresh.push(m);
+        }
+    }
+    if !unconfirmed.is_empty() {
+        failure::hold(inner, &unconfirmed, Some(failure::UNCONFIRMED));
+        failure::record(inner, agent, failure::UNCONFIRMED);
+    }
+    let batch_ids = idle_batch(&fresh);
+    let mut keep = Vec::new();
+    for m in fresh {
+        if !batch_ids.contains(&m.id) {
             continue;
         }
         if !failure::admitted(inner, agent, &m) {
@@ -559,8 +572,8 @@ mod ay19_tests {
     use contracts::agent::Channel;
     use contracts::message::SendParams;
 
-    struct Typist {
-        typed: Mutex<Vec<String>>,
+    pub(super) struct Typist {
+        pub(super) typed: Mutex<Vec<String>>,
         fail: std::sync::atomic::AtomicBool,
     }
 
@@ -584,7 +597,7 @@ mod ay19_tests {
         }
     }
 
-    async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc<Typist>, Ctx) {
+    pub(super) async fn idle_agy(channel: Channel) -> (Messages, Arc<BatchRail>, Arc<Typist>, Ctx) {
         let dir = tempfile::tempdir().unwrap();
         let rail = Arc::new(BatchRail::default());
         let mut child = live("agy-1");
@@ -622,7 +635,7 @@ mod ay19_tests {
         (messages, rail, typist, ctx)
     }
 
-    fn note(body: &str) -> SendParams {
+    pub(super) fn note(body: &str) -> SendParams {
         SendParams {
             to: "agy-1".into(),
             kind: MessageKind::Note,
@@ -670,5 +683,66 @@ mod ay19_tests {
         assert_eq!(lock(&typist.typed).len(), 1);
         let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
         assert_eq!(got.status, MessageStatus::Delivered);
+    }
+}
+
+#[cfg(test)]
+mod dcl1b_tests {
+    use super::ay19_tests::{idle_agy, note};
+    use super::*;
+    use contracts::agent::{Channel, NodeId};
+    use contracts::message::Reason;
+
+    async fn unconfirmed() -> (Messages, Arc<super::ay19_tests::Typist>, Ctx, u32) {
+        let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
+        let sent = messages.send(&ctx, note("hello")).await.unwrap();
+        lock(&messages.inner.store)
+            .record_flight(sent.id, sent.id)
+            .unwrap();
+        lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        (messages, typist, ctx, sent.id)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dcl1b_a_note_typed_once_and_never_confirmed_names_its_cause_and_is_never_typed_again()
+    {
+        let (messages, typist, _ctx, id) = unconfirmed().await;
+        assert!(lock(&typist.typed).is_empty());
+        assert_eq!(
+            messages.delivery_failure("agy-1"),
+            Some(failure::UNCONFIRMED)
+        );
+        let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
+        let shown = failure::with_waiting(&messages.inner, got);
+        assert_eq!(shown.status, MessageStatus::Pending);
+        assert_eq!(shown.waiting.as_deref(), Some(failure::UNCONFIRMED));
+
+        messages.retry_delivery("agy-1").await;
+        assert!(lock(&typist.typed).is_empty());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn dcl1b_mark_done_by_an_agent_drops_the_unsent_notes_and_clears_the_failure() {
+        let (messages, typist, ctx, id) = unconfirmed().await;
+        let agent = Ctx {
+            actor: Actor {
+                kind: ActorKind::Agent,
+                id: "door-1".into(),
+                parent: None,
+            },
+            ..ctx
+        };
+        let dropped = messages
+            .drop_unsent(&agent, NodeId { id: "agy-1".into() })
+            .await
+            .unwrap();
+        assert_eq!(dropped.iter().map(|m| m.id).collect::<Vec<_>>(), [id]);
+        assert_eq!(dropped[0].status, MessageStatus::Dropped);
+        assert_eq!(dropped[0].reason, Some(Reason::Removed));
+        assert_eq!(messages.delivery_failure("agy-1"), None);
+
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        assert!(lock(&typist.typed).is_empty());
     }
 }
