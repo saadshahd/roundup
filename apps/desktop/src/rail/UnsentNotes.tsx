@@ -45,7 +45,6 @@ export const UnsentNotes = (props: {
 }) => {
   const connected = useConnectedProject();
   const [unsent, setUnsent] = createSignal<readonly Message[] | null>(null);
-  const [loaded, setLoaded] = createSignal(false);
   const [leftOnce, setLeftOnce] = createSignal<string | null>(null);
   const [leftTwice, setLeftTwice] = createSignal(false);
   const cause = () => props.reached.unreachable ?? "";
@@ -65,8 +64,7 @@ export const UnsentNotes = (props: {
         (all) =>
           setUnsent(all.filter((message) => message.status === "pending")),
         () => setUnsent(null),
-      )
-      .finally(() => setLoaded(true));
+      );
 
   createEffect(
     () => [props.reached.id, cause()] as const,
@@ -105,68 +103,66 @@ export const UnsentNotes = (props: {
     })[action()];
 
   return (
-    <Show when={loaded()}>
-      <Popover.Root
-        onOpenChange={({ open }) => {
-          if (open) void load();
-        }}
+    <Popover.Root
+      onOpenChange={({ open }) => {
+        if (open) void load();
+      }}
+    >
+      <Popover.Trigger
+        render={(attributes) => (
+          <button
+            {...attributes}
+            type="button"
+            class="rail-unreachable"
+            aria-label={copy.unsentName(count(), name())}
+            onClick={(event: MouseEvent) => {
+              event.stopPropagation();
+              attributes.onClick?.(event);
+            }}
+          >
+            {copy.unsent(count())}
+          </button>
+        )}
+      />
+      <Popover.Content
+        aria-label={copy.unsentName(count(), name())}
+        class="rail-unsent"
       >
-        <Popover.Trigger
-          render={(attributes) => (
-            <button
-              {...attributes}
-              type="button"
-              class="rail-unreachable"
-              aria-label={copy.unsentName(count(), name())}
-              onClick={(event: MouseEvent) => {
-                event.stopPropagation();
-                attributes.onClick?.(event);
-              }}
-            >
-              {copy.unsent(count())}
-            </button>
-          )}
-        />
-        <Popover.Content
-          aria-label={copy.unsentName(count(), name())}
-          class="rail-unsent"
-        >
-          <p>
-            {copy.unsentLoss(count(), name(), loss().senders, loss().updates)}
-          </p>
-          <p class="rail-unsent-why">{why()}</p>
-          <div class="rail-unsent-actions">
-            <Show when={action() === "retry"}>
-              <BusyButton
-                kind="quiet"
-                busyLabel={copy.retrying}
-                aria-label={`${copy.retryUnreachable()} ${name()}`}
-                onClick={retry}
-              >
-                {copy.retryUnreachable()}
-              </BusyButton>
-            </Show>
-            <Show when={action() === "open"}>
-              <BusyButton
-                kind="quiet"
-                busyLabel={copy.opening}
-                aria-label={`${copy.openUnreachable()} ${name()}`}
-                onClick={() => props.onOpen(props.reached.id)}
-              >
-                {copy.openUnreachable()}
-              </BusyButton>
-            </Show>
+        <p>
+          {copy.unsentLoss(count(), name(), loss().senders, loss().updates)}
+        </p>
+        <p class="rail-unsent-why">{why()}</p>
+        <div class="rail-unsent-actions">
+          <Show when={action() === "retry"}>
             <BusyButton
               kind="quiet"
-              busyLabel={copy.markingDone}
-              aria-label={`${copy.markDone} ${name()}`}
-              onClick={markDone}
+              busyLabel={copy.retrying}
+              aria-label={`${copy.retryUnreachable()} ${name()}`}
+              onClick={retry}
             >
-              <Icon name="check" /> {copy.markDone}
+              {copy.retryUnreachable()}
             </BusyButton>
-          </div>
-        </Popover.Content>
-      </Popover.Root>
-    </Show>
+          </Show>
+          <Show when={action() === "open"}>
+            <BusyButton
+              kind="quiet"
+              busyLabel={copy.opening}
+              aria-label={`${copy.openUnreachable()} ${name()}`}
+              onClick={() => props.onOpen(props.reached.id)}
+            >
+              {copy.openUnreachable()}
+            </BusyButton>
+          </Show>
+          <BusyButton
+            kind="quiet"
+            busyLabel={copy.markingDone}
+            aria-label={`${copy.markDone} ${name()}`}
+            onClick={markDone}
+          >
+            <Icon name="check" /> {copy.markDone}
+          </BusyButton>
+        </div>
+      </Popover.Content>
+    </Popover.Root>
   );
 };

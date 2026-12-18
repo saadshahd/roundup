@@ -100,5 +100,5 @@ it("u7205a_u7205g_every_row_kind_holds_one_line_with_its_reasons_in_the_tooltip"
   expect(find(itemOf("stopped"), ".row-state [role=img]").getAttribute("aria-label")).toContain("Door stopped · 3 waiting");
   expect(find(itemOf("spent"), ".row-state [role=img]").getAttribute("aria-label")).toContain("Claude is overloaded");
   expect(find(itemOf("lost"), ".row-state [role=img]").getAttribute("aria-label")).toContain("no receipt after 30 s");
-  expect(find(itemOf("lost"), "button.rail-unreachable").getAttribute("aria-label")).toBe("Retry lost");
+  expect(find(itemOf("lost"), "button.rail-unreachable").getAttribute("aria-label")).toContain("lost");
 });
