@@ -32,6 +32,8 @@ APPS = ('claude[bot]', 'github-actions[bot]')
 
 # Every Issue and PR, paginated, took 38 s at about 3,100 items (2026-10-21).
 GH_TIMEOUT = 120
+# The one paginated read of every Issue (~10k, ~90 s alone) needs more than GH_TIMEOUT, or a cold run never warms the cache.
+FULL_READ_TIMEOUT = 600
 
 
 # The longest a rate-limited call waits for the quota to come back.
@@ -85,8 +87,8 @@ def after_rate_limit(attempt):
         return attempt()
 
 
-def gh(*args):
-    return json.loads(call(*args, timeout=GH_TIMEOUT))
+def gh(*args, timeout=GH_TIMEOUT):
+    return json.loads(call(*args, timeout=timeout))
 
 
 def graphql(fields):
@@ -447,9 +449,9 @@ KEPT = ('number', 'html_url', 'title', 'body', 'state', 'state_reason', 'labels'
 CACHE_OVERLAP = 120
 
 
-def rest_issues(query):
+def rest_issues(query, timeout=GH_TIMEOUT):
     """The Issues, no PRs, `repos/{owner}/{repo}/issues?<query>` lists, every page."""
-    pages = gh('api', f'repos/{{owner}}/{{repo}}/issues?{query}&per_page=100', '--paginate', '--slurp')
+    pages = gh('api', f'repos/{{owner}}/{{repo}}/issues?{query}&per_page=100', '--paginate', '--slurp', timeout=timeout)
     return [issue for page in pages for issue in page if 'pull_request' not in issue]
 
 
@@ -457,15 +459,15 @@ def all_issues():
     """Every Issue. The REST list came back empty during a GitHub Issues incident (2026-10-22) while GraphQL still
     answered, so an empty or failed REST list falls back to `gh issue list`; both failing raises."""
     try:
-        issues = rest_issues('state=all')
+        issues = rest_issues('state=all', FULL_READ_TIMEOUT)
         if issues:
             return issues
-    except subprocess.CalledProcessError as error:
-        print(f'::warning::REST Issue list failed ({error.returncode}); reading Issues through GraphQL', file=sys.stderr)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+        print(f'::warning::REST Issue list failed ({error}); reading Issues through GraphQL', file=sys.stderr)
     else:
         print('::warning::REST Issue list came back empty; reading Issues through GraphQL', file=sys.stderr)
     issues = [graphql_issue(item) for item in gh('issue', 'list', '--state', 'all', '--limit', '100000', '--json',
-                                                   'number,url,title,body,state,stateReason,labels,updatedAt,author')]
+                                                   'number,url,title,body,state,stateReason,labels,updatedAt,author', timeout=FULL_READ_TIMEOUT)]
     if not issues:
         raise SystemExit('::error::both the REST and GraphQL Issue lists came back empty')
     return issues
