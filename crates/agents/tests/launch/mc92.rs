@@ -6,8 +6,7 @@ const MAC: &str = "/Users/a/p";
 
 fn launch(core: &Arc<Core>, s: &Setup, folder: Option<&str>) -> Result<Vec<String>, rpc::RpcError> {
     s.launcher()
-        .on_machine(Some("m"), Arc::clone(core))
-        .folder_on(folder)
+        .on_machine(Some("m"), Arc::clone(core), folder)
         .prepare_on(&Request {
             folders: Folders {
                 project: Path::new(MAC),
