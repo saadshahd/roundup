@@ -2,6 +2,8 @@ import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import * as v from "valibot";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BoardItem } from "@contracts/board/BoardItem";
+import { storageIdle } from "../state/storage";
+import { keepBoardAgent } from "./boardAgent";
 import { copy } from "./copy";
 import type { BoardElement } from "./excalidraw";
 import {
@@ -20,8 +22,9 @@ import {
   type BoardFixture,
 } from "./boardsFixture";
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await storageIdle();
   uninstallFakeExcalidraw();
   vi.useRealTimers();
 });
@@ -47,8 +50,11 @@ const openWith = async (
   items: BoardItem[],
   withAgent = true,
   stopped = false,
+  own = true,
 ): Promise<BoardFixture> => {
   const fixture = await boardFixture(fakeBoard(items), withAgent, stopped);
+
+  if (own) keepBoardAgent(HOME, AGENT_ID);
 
   fixture.open();
   await waitForOpen();
@@ -173,13 +179,6 @@ it("sb11_the_answers_element_ids_are_highlighted_on_the_canvas", async () => {
     data: { home: HOME },
   });
   await waitFor(() => expect(seen.mock.calls.at(-1)?.[0]?.size).toBe(0));
-});
-
-it("sb11_a_workstream_without_agents_offers_no_composer", async () => {
-  await openWith([item("a", 0)], false);
-
-  expect(document.body.textContent).toContain(copy.noAgent);
-  expect(document.querySelector(`input[aria-label="${copy.composerLabel}"]`)).toBeNull();
 });
 
 const polishStart = async () => {
@@ -410,4 +409,68 @@ it("sb13_the_agent_picker_offers_only_running_agents", async () => {
 
   expect(names).toEqual([AGENT_NAME, "bex", "cal"]);
   expect(names).not.toContain(STOPPED_NAME);
+});
+
+const rowNames = async () => {
+  const trigger = document.querySelector<HTMLButtonElement>("form.board-ask-form .app-select-trigger");
+
+  if (!trigger) throw new Error("no picker");
+
+  fireEvent.click(trigger);
+  await waitFor(() => expect(document.querySelectorAll(".app-combobox-item").length).toBeGreaterThan(0));
+
+  return [...document.querySelectorAll(".app-combobox-item")].map((row) => row.textContent);
+};
+
+const spawns = (fixture: BoardFixture) => fixture.app.calls.filter((call) => String(call.method) === "agent.spawn");
+
+it("sb13_the_first_row_is_new_board_agent_and_sending_from_it_starts_one", async () => {
+  const fixture = await openWith([item("a", 0)], true, false, false);
+
+  expect((await rowNames())[0]).toBe(copy.newBoardAgent);
+  fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+  submit("draw a cat");
+
+  await waitFor(() => expect(spawns(fixture)).toHaveLength(1));
+  expect(spawns(fixture)[0]?.params).toMatchObject({ cwd: "/p", parent: HOME, name: copy.boardAgentName });
+  expect(JSON.stringify(spawns(fixture)[0]?.params)).toContain("draw a cat");
+  expect(prompts(fixture)).toHaveLength(0);
+  expect(JSON.stringify(spawns(fixture)[0]?.params)).not.toContain('"engine"');
+});
+
+it("sb13_a_workstream_without_agents_offers_new_board_agent", async () => {
+  await openWith([item("a", 0)], false);
+
+  expect(document.querySelector(`input[aria-label="${copy.composerLabel}"]`)).not.toBeNull();
+  expect(await rowNames()).toEqual([copy.newBoardAgent]);
+});
+
+it("sb13_the_board_agent_is_the_default_and_names_the_first_row_while_it_runs", async () => {
+  const fixture = await openWith([item("a", 0)], true, false, false);
+
+  keepBoardAgent(HOME, "bex");
+  submit("draw a cat");
+
+  await waitFor(() => expect(prompts(fixture)).toHaveLength(1));
+  expect(sentOf(fixture, 0).id).toBe("bex");
+  expect(spawns(fixture)).toHaveLength(0);
+});
+
+it("sb13_a_started_board_agent_is_remembered_for_the_board", async () => {
+  const fixture = await openWith([item("a", 0)], true, false, false);
+
+  submit("draw a cat");
+  await waitFor(() => expect(spawns(fixture)).toHaveLength(1));
+  await storageIdle();
+  expect(localStorage.getItem("roundup:board-agents")).toContain(`"${HOME}":"fresh"`);
+});
+
+it("sb13_typed_text_stays_in_the_field_when_the_rail_refreshes", async () => {
+  const fixture = await openWith([item("a", 0)]);
+  const field = () => document.querySelector<HTMLInputElement>(`input[aria-label="${copy.composerLabel}"]`);
+
+  fireEvent.input(field() ?? document.body, { target: { value: "draw" } });
+  fixture.app.emit({ actor: USER_ACTOR, name: "board.changed", data: { home: HOME } });
+  await waitFor(() => expect(fixture.board.reads).toBeGreaterThan(1));
+  expect(field()?.value).toBe("draw");
 });
