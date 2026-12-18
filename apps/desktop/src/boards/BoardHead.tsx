@@ -2,6 +2,7 @@ import type { RailNode } from "@contracts/agent/RailNode";
 import { For, Show } from "solid-js";
 import { BusyButton } from "../ui/BusyButton";
 import { Tip } from "../ui/Tip";
+import { boardAgentOf } from "./boardAgent";
 import { AgentAsk } from "./AgentAsk";
 import { copy } from "./copy";
 import type { BoardOpen } from "./open";
@@ -15,9 +16,9 @@ export const BoardHead = (props: {
   away: readonly RailNode[];
   colours: ReadonlyMap<string, string>;
   selectionShown: boolean;
-  ask: (agent: RailNode, question: string) => void | Promise<void>;
+  ask: (agent: RailNode | null, question: string) => void | Promise<void>;
   polish: (agent: RailNode) => void | Promise<void>;
-  draw: (agent: RailNode, request: string) => void | Promise<boolean>;
+  draw: (agent: RailNode | null, request: string) => void | Promise<boolean>;
 }) => (
   <header class="board-head">
     <span class="board-name">{copy.board}</span>
@@ -79,6 +80,7 @@ export const BoardHead = (props: {
         field={copy.composerLabel}
         agents={props.agents}
         preferred={props.session.agentAsked()}
+        own={boardAgentOf(props.session.home)}
         onSend={(agent, text) =>
           props.selectionShown ? props.ask(agent, text) : props.draw(agent, text)
         }

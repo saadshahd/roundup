@@ -6,6 +6,7 @@ import type { PresentActor } from "@contracts/board/PresentActor";
 import type { PresenceParams } from "@contracts/board/PresenceParams";
 import type { RailNode } from "@contracts/agent/RailNode";
 import { connectProject, ConnectedProjectContext, type ConnectedProject } from "../state/connectedProject";
+import { useBrowserStorage } from "../state/storage";
 import { createFakeApp, type FakeApp } from "../testing/fakeApp";
 import { USER, workstream, agent } from "../testing/nodes";
 import { showEverything, withScopeRow } from "../testing/showEverything";
@@ -109,6 +110,7 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
     return null;
   },
   "agent.prompt": (_params: { id: string; text: string }) => null,
+  "agent.spawn": (params: { name?: string; parent: string | null }) => agent("fresh", "idle", "ready", { parent: params.parent, name: params.name ?? "Board Agent" }),
   "board.readPresence": () => ({ actors: structuredClone(board.present) }),
   "board.readLibrary": () => ({ libraryItems: structuredClone(board.library) }),
   "board.saveLibrary": (body: { libraryItems: unknown[] }) => {
@@ -183,6 +185,9 @@ export type BoardFixture = {
 export const boardFixture = async (board: FakeBoard = fakeBoard(), withAgent = true, stopped = false): Promise<BoardFixture> => {
   const excalidraw = installFakeExcalidraw();
   const app = createFakeApp();
+
+  localStorage.clear();
+  useBrowserStorage(localStorage);
 
   app.handlers["rail.tree"] = () => railNodes(withAgent, stopped);
   Object.assign(app.handlers, boardHandlers(board, app));
