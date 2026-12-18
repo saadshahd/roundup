@@ -625,7 +625,6 @@ impl Write for Queued {
     }
 }
 
-/// `machine.exec`: `argv` run in `cwd` to its end, its output base64 in one reply.
 fn exec(params: &Value) -> Result<Value, Value> {
     use base64::Engine;
     use base64::engine::general_purpose::STANDARD;
