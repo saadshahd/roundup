@@ -107,6 +107,7 @@ export const CONTRACT = {
     "github.prGet": "3686d6505b1be8d7",
     "github.prReady": "f40b52bc1035eb22",
     "github.prSetBody": "e724ea4dd71a6bae",
+    "guard.refused": "78ebaa2139f08429",
     "import.list": "c4650c9d3c737ffa",
     "link.read": "f2614e7b71299ebb",
     "machine.add": "99db1ff4fa51f901",

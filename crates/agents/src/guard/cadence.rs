@@ -126,6 +126,7 @@ mod tests {
                     level: 1,
                     live: HashSet::new(),
                     helpers: vec![],
+                    idle: crate::guard::Verdict::default(),
                 }
             }
             fn end(&mut self, _: u32, _: Kill) {}
@@ -157,6 +158,7 @@ mod tests {
             tick,
             drop,
             |_, _| {},
+            drop,
         )
         .unwrap()
         .join()
