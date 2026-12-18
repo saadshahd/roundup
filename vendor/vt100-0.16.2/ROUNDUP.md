@@ -372,3 +372,11 @@ Reuse: upstream 0.18.1 has both, but moving to it changes `Parser::new`,
 that upgrade is its own change. The opt-in `ghostty-vt` engine handles both
 sequences, but it is not the default build. Selected: backport the upstream
 code into the pinned crate.
+
+## Last printed character in snapshots (X9270d)
+
+`Screen::state_formatted_with_last_char` is `state_formatted` plus, when the last
+printed character is not the last one the repaint draws, a rewrite of one visible
+cell holding it (same glyph and attributes, so the screen is unchanged). A parser
+restored from it then repeats that character for a first REP. `state_formatted`
+bytes are unchanged. Reuse: no upstream equivalent; same selection as above.

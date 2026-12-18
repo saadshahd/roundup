@@ -233,6 +233,15 @@ impl Screen {
     /// Export does not modify the screen or invoke parser callbacks.
     #[must_use]
     pub fn state_formatted(&self) -> Vec<u8> {
+        self.state_formatted_in(false)
+    }
+
+    #[must_use]
+    pub fn state_formatted_with_last_char(&self) -> Vec<u8> {
+        self.state_formatted_in(true)
+    }
+
+    fn state_formatted_in(&self, with_last_char: bool) -> Vec<u8> {
         let mut contents = vec![];
         crate::term::OriginMode(false).write_buf(&mut contents);
         contents.extend_from_slice(b"\x1b[r");
@@ -242,7 +251,7 @@ impl Screen {
             &crate::attrs::Attrs::default(),
         );
         self.grid().write_saved_cursor_formatted(&mut contents);
-        self.write_contents_formatted(&mut contents);
+        self.write_contents_formatted(&mut contents, with_last_char);
         self.grid()
             .write_drawing_state_formatted(&mut contents, self.attrs);
         self.write_input_mode_formatted(&mut contents);
@@ -320,13 +329,52 @@ impl Screen {
     #[must_use]
     pub fn contents_formatted(&self) -> Vec<u8> {
         let mut contents = vec![];
-        self.write_contents_formatted(&mut contents);
+        self.write_contents_formatted(&mut contents, false);
         contents
     }
 
-    fn write_contents_formatted(&self, contents: &mut Vec<u8>) {
+    fn write_last_char_formatted(
+        &self,
+        contents: &mut Vec<u8>,
+        prev_attrs: crate::attrs::Attrs,
+    ) -> Option<crate::attrs::Attrs> {
+        let last = self.last_char?.to_string();
+        let mut found = None;
+        let mut last_drawn = None;
+        for (r, row) in self.grid().visible_rows().enumerate() {
+            for (c, cell) in row.cells().enumerate() {
+                if !cell.has_contents() || cell.is_wide() {
+                    continue;
+                }
+                last_drawn = Some(cell.contents() == last);
+                if found.is_none() && cell.contents() == last {
+                    found = Some((r, c));
+                }
+            }
+        }
+        let (r, c) = found.filter(|_| last_drawn == Some(false))?;
+        let row = self.grid().visible_rows().nth(r)?;
+        let pos = self.grid().pos();
+        let (_, attrs) = row.write_contents_formatted(
+            contents,
+            u16::try_from(c).ok()?,
+            1,
+            u16::try_from(r).ok()?,
+            false,
+            Some(pos),
+            Some(prev_attrs),
+        );
+        Some(attrs)
+    }
+
+    fn write_contents_formatted(&self, contents: &mut Vec<u8>, with_last_char: bool) {
         crate::term::HideCursor::new(self.hide_cursor()).write_buf(contents);
-        let prev_attrs = self.grid().write_contents_formatted(contents);
+        let mut prev_attrs = self.grid().write_contents_formatted(contents);
+        if with_last_char {
+            if let Some(attrs) = self.write_last_char_formatted(contents, prev_attrs) {
+                prev_attrs = attrs;
+            }
+        }
         self.attrs.write_escape_code_diff(contents, &prev_attrs);
     }
 
