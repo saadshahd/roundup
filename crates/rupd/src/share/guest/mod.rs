@@ -34,10 +34,18 @@ pub struct Tools {
     pub dial: Duration,
 }
 
+fn bundled(name: &str) -> PathBuf {
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join(name)))
+        .filter(|path| path.is_file())
+        .unwrap_or_else(|| name.into())
+}
+
 impl Default for Tools {
     fn default() -> Self {
         Self {
-            tailcat: "tailcat".into(),
+            tailcat: bundled("tailcat"),
             ssh_keygen: "ssh-keygen".into(),
             ssh_add: "ssh-add".into(),
             gh: "gh".into(),
@@ -259,7 +267,8 @@ pub async fn client_key(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .output()
-        .await?;
+        .await
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", tools.tailcat.display())))?;
     if !made.status.success() {
         let stderr = String::from_utf8_lossy(&made.stderr);
         let last = stderr.lines().rev().find(|l| !l.trim().is_empty());
@@ -282,8 +291,8 @@ pub async fn join(
     workstream: &str,
     owner: &str,
     clock: impl Fn() -> i64 + Send + Sync + 'static,
-) -> io::Result<(Shared, String)> {
+) -> io::Result<(Shared, String, bridge::Stderr)> {
     let (key, nodekey) = client_key(tools, dir, workstream).await?;
-    let link = bridge::tailcat(&tools.tailcat, address, &key).await?;
-    Ok((Shared::serve(link, owner, clock), nodekey))
+    let (link, stderr) = bridge::tailcat(&tools.tailcat, address, &key).await?;
+    Ok((Shared::serve(link, owner, clock), nodekey, stderr))
 }

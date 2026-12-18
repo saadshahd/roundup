@@ -72,8 +72,20 @@ it("u7915c_the_menu_offers_mark_done_only_while_needs_you", async () => {
   expect(app.menuLabels()).not.toContain("Mark done");
   await app.closeMenu();
   fireEvent.contextMenu(rowOf("c"), { clientX: 1, clientY: 1 });
-  expect(app.menuLabels()).not.toContain("Mark done");
-  expect(app.menuLabels()).toContain("Dismiss error");
+  expect(app.menuLabels().filter(label => label === "Mark done")).toHaveLength(1);
+});
+
+it("u7915c_a_failed_row_offers_one_mark_done_that_clears_both", async () => {
+  const { app, rail } = await mountRail([agent("c", "error", "boom")]);
+
+  fireEvent.contextMenu(rowOf("c"), { clientX: 1, clientY: 1 });
+  expect(app.menuLabels().filter(label => label === "Mark done")).toHaveLength(1);
+  expect(app.menuLabels()).not.toContain("Dismiss error");
+  await app.closeMenu();
+  await chooseAction(app, "c", "Mark done");
+  await settled();
+
+  expect(rail.nodes.every(node => rail.dismissed(node))).toBe(true);
 });
 
 it("u7915c_a_native_prompt_stays_after_mark_done", async () => {
@@ -92,7 +104,7 @@ const unstamped = { attempt: null, status_revision: null } as const;
 it("u7915b_an_error_agent_with_a_null_status_revision_can_be_dismissed", async () => {
   const { app, rail } = await mountRail([agent("a", "error", "x", unstamped)]);
 
-  await chooseAction(app, "a", "Dismiss error");
+  await chooseAction(app, "a", "Mark done");
   await settled();
 
   expect(rail.nodes.every(node => rail.dismissed(node))).toBe(true);

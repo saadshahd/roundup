@@ -119,6 +119,33 @@ class Orders(unittest.TestCase):
         with patch.object(orders, 'gh', side_effect=[subprocess.TimeoutExpired('gh', 120), [item]]), redirect_stderr(io.StringIO()):
             self.assertEqual([found['number'] for found in orders.list_issues()], [7])
 
+    def test_l34b_a_cold_timed_out_read_seeds_the_closed_cache(self):
+        def item(number, state, reason):
+            return dict(number=number, url=f'https://github.com/a/b/issues/{number}', title='Explain missing prior output',
+                        body=issue()['body'], state=state, stateReason=reason, labels=[], updatedAt=issue()['updated_at'],
+                        author=dict(login='saadshahd'))
+
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {orders.CLOSED_CACHE: f'{directory}/closed.json'}):
+            reads = [subprocess.TimeoutExpired('gh', 600), [item(1, 'OPEN', None), item(2, 'CLOSED', 'COMPLETED')]]
+            with patch.object(orders, 'gh', side_effect=reads) as gh, redirect_stderr(io.StringIO()):
+                issues = orders.list_issues()
+            self.assertEqual(sorted(found['number'] for found in issues), [1, 2])
+            self.assertEqual(gh.call_args_list[0].kwargs['timeout'], orders.FULL_READ_TIMEOUT)
+            self.assertEqual(list(json.loads(Path(directory, 'closed.json').read_text())['closed']), ['2'])
+            with patch.object(orders, 'gh', side_effect=[[[issue(1, 'U83')]], [[]]]) as gh:
+                warm = orders.list_issues()
+            self.assertEqual(gh.call_count, 2)
+            self.assertEqual(sorted(found['number'] for found in warm), [1, 2])
+
+    def test_l34b_a_cold_read_that_fails_both_ways_writes_no_cache(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, {orders.CLOSED_CACHE: f'{directory}/closed.json'}):
+            for graphql in ([], subprocess.TimeoutExpired('gh', 600)):
+                reads = [subprocess.TimeoutExpired('gh', 600), graphql]
+                with patch.object(orders, 'gh', side_effect=reads), redirect_stderr(io.StringIO()):
+                    with self.assertRaises((SystemExit, subprocess.TimeoutExpired)):
+                        orders.list_issues()
+                self.assertFalse(Path(directory, 'closed.json').exists())
+
     def test_l34a_a_warm_open_list_recovers_the_full_queue(self):
         reopened = issue(1, 'U84')
         closed = issue(2, 'U83', state='closed', state_reason='completed')
@@ -126,7 +153,7 @@ class Orders(unittest.TestCase):
         graphql = [dict(number=item['number'], url=item['html_url'], title=item['title'], body=item['body'],
                         state=item['state'].upper(), stateReason=item.get('state_reason'), labels=item['labels'],
                         updatedAt=item['updated_at'], author=item['user']) for item in full]
-        for trigger in ([[]], subprocess.CalledProcessError(1, 'gh')):
+        for trigger in ([[]], subprocess.CalledProcessError(1, 'gh'), subprocess.TimeoutExpired('gh', orders.GH_TIMEOUT)):
             with self.subTest(trigger=trigger), tempfile.TemporaryDirectory() as directory, \
                  patch.dict(os.environ, {orders.CLOSED_CACHE: f'{directory}/closed.json'}):
                 cache = orders.Path(directory) / 'closed.json'
@@ -143,7 +170,7 @@ class Orders(unittest.TestCase):
                 self.assertEqual(json.loads(cache.read_text())['closed'], {'2': closed})
 
     def test_l34a_failed_warm_recovery_preserves_the_cache(self):
-        for trigger in ([[]], subprocess.CalledProcessError(1, 'gh')):
+        for trigger in ([[]], subprocess.CalledProcessError(1, 'gh'), subprocess.TimeoutExpired('gh', orders.GH_TIMEOUT)):
             for fallback in ([], subprocess.CalledProcessError(1, 'gh')):
                 with self.subTest(trigger=trigger, fallback=fallback), tempfile.TemporaryDirectory() as directory, \
                      patch.dict(os.environ, {orders.CLOSED_CACHE: f'{directory}/closed.json'}):
@@ -168,6 +195,16 @@ class Orders(unittest.TestCase):
                 ('api', 'repos/{owner}/{repo}/issues?state=open&per_page=100', '--paginate', '--slurp'),
                 ('api', 'repos/{owner}/{repo}/issues?state=closed&since=1970-01-01T00:14:40Z&per_page=100',
                  '--paginate', '--slurp')])
+
+    def test_l34_classify_reads_scenario_headings_once_across_all_issues(self):
+        items = [issue(1, 'U83'), issue(2, 'U84'), issue(3, 'U83', state='closed', state_reason='completed'),
+                 issue(4, 'U99', body=issue(4, 'U99')['body'].replace('Scenarios: U83', 'Scenarios: U9999'))]
+        read = Path.read_text
+        with patch.object(Path, 'read_text', autospec=True, side_effect=read) as reads:
+            rows = orders.classify(items, {}, [])
+        self.assertEqual(reads.call_count, len(SCENARIOS))
+        self.assertEqual({r['issue']: (r['state'], r['mode']) for r in rows}, {
+            1: ('blocked', 'implement'), 2: ('ready', 'implement'), 3: ('done', 'implement'), 4: ('ready', 'specify')})
 
     def test_l96_check_refuses_a_key_without_a_specification(self):
         result = self.check(NO_SPEC)
