@@ -432,7 +432,8 @@ impl Daemon {
         })
         .await
         .map_err(RpcError::internal)??;
-        let mut context = context::compose(&nodes, &todos, &id)?;
+        let caller = (conn.actor.kind == ActorKind::Agent).then_some(conn.actor.id.as_str());
+        let mut context = context::compose_as(caller, &nodes, &todos, &id)?;
         let allowed = match conn.actor.kind {
             ActorKind::User => true,
             ActorKind::Agent => conn.actor.id == id,

@@ -44,7 +44,7 @@ type Dollar = {
 		setVisibility?(p: { id: string; visibility: "internal" }): Promise<object>;
 	};
 	readonly store: { get(p: { key: string }): Promise<Saved | Intake | true | null>; set(p: { key: string; value: Saved | Intake | true | null }): Promise<object> };
-	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string }[]> };
+	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string; status?: { kind: string } | null; ended_by?: string }[]> };
 	readonly settings: { get(): Promise<{ todosAtOnce: number; runCap: number; runsOn?: string; githubIntake?: boolean }>; set(p: { name: "runsOn" | "defaultKind"; value: string }): Promise<object> };
 	readonly ci: { start(p: CiStart): Promise<object> };
 	readonly github: {
@@ -306,6 +306,11 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	agents: async () => (await $.rail.tree()).filter((node) => node.kind === "agent").map((node) => node.id),
 	started: async (name) => (await $.rail.tree()).findLast((node) => node.kind === "agent" && node.name === name)?.id,
 	hide: async (agent) => void (await $.agents.setVisibility?.({ id: agent, visibility: "internal" })),
+	ended: async (agent) => {
+		const node = (await $.rail.tree()).find((own) => own.kind === "agent" && own.id === agent);
+
+		return node?.status?.kind === "done" ? (node.ended_by ?? "ended") : undefined;
+	},
 	has: async (agent) => (await $.rail.tree()).some((node) => node.kind === "agent" && node.id === agent),
 	};
 };
