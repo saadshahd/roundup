@@ -652,10 +652,14 @@ fn move_to(call: &Call, p: MoveParams) -> Ret<Done<Deliverable>> {
         return Err(DeliverableError::NotAHome);
     }
     let placed = store::user_placed_in(tx, &record.id)?;
-    let places_any = matches!(conn.actor.kind, ActorKind::User | ActorKind::Agent);
-    if !places_any && (conn.actor != record.maker || placed) {
+    let may_place = match conn.actor.kind {
+        ActorKind::User => true,
+        ActorKind::Agent => !placed,
+        _ => conn.actor == record.maker && !placed,
+    };
+    if !may_place {
         return Err(DeliverableError::Forbidden(
-            "only the user, an Agent or the maker can change this placement".into(),
+            "only the user can change a placement the user made".into(),
         ));
     }
     let changed = record.home != p.home;
