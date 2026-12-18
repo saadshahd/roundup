@@ -3,8 +3,6 @@ import { FoldContent } from "../ui/FoldRow";
 import { usePadList } from "../pads/padList";
 import { createAgentPads } from "./pads/AgentPads";
 import { createMove, MovePicker } from "./MovePicker";
-import { createSnooze, SnoozePicker } from "./SnoozePicker";
-import { snoozeItem } from "./snooze";
 import { EmptyRail } from "./EmptyRail";
 import { failureOf } from "../app/failureOf";
 import { captureFocus, provideFocusTarget, returnFocus } from "../keys/focus";
@@ -178,7 +176,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   const shownFailure = (id: string | undefined) => rail.nodes.find(node => node.id === id && node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node));
 
-  const moveAgent = createMove(connected, id => rowElement(id)); const snoozer = createSnooze(connected, (message, id) => failure.show(message, id, "rail", null, false, null), id => rowElement(id));
+  const moveAgent = createMove(connected, id => rowElement(id));
   const knownTodos = useTodoList(), knownPads = usePadList();
 
   const menu = createRailMenu({
@@ -190,7 +188,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       return offered([
         { when: node.kind === "agent" && node.status?.kind === "error" && !rail.dismissed(node), id: "dismiss", label: copy.dismissError, run: () => { rail.dismiss(node); } },
         { when: markDoneOf(rail, node).offered(), id: "mark-done", label: copy.markDone, run: markDoneOf(rail, node).run },
-        { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) }, snoozeItem(snoozer, node), ...laterEntry(app, rail, [node]),
+        { when: moveAgent.available(node.id), id: "move", label: copy.moveTo, shortcut: "M", run: () => moveAgent.open(node.id) }, ...laterEntry(app, rail, [node]),
         { when: node.kind === "agent" && node.can_make_workstream, id: "make-workstream", label: copy.makeWorkstream, run: () => { void menu.makeWorkstream(node); } },
         { when: node.kind === "agent" && node.can_save_as_mode, id: "save-as-mode", label: copy.saveAsMode, run: () => { setDialog({ kind: "save-as-mode", id: node.id }); } },
         { when: isMode(node), id: "mode-prompt", label: copy.modePromptMenu, run: () => { setDialog({ kind: "opening-prompt", id: node.id }); } },
@@ -662,7 +660,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
   return (
     <>
-    <MovePicker replacement={rowElement} target={moveAgent.target()} destinations={moveAgent.destinations()} close={moveAgent.close} choose={(id, parent) => { void moveAgent.move({ id, parent, index: siblingsOf(topology(), parent).length }); }} /><SnoozePicker target={snoozer.target()} close={snoozer.close} choose={(id, until) => { void snoozer.snooze(id, until); }} />
+    <MovePicker replacement={rowElement} target={moveAgent.target()} destinations={moveAgent.destinations()} close={moveAgent.close} choose={(id, parent) => { void moveAgent.move({ id, parent, index: siblingsOf(topology(), parent).length }); }} />
     <Show when={isEmpty()}><EmptyRail onNew={() => captureActions(document.activeElement).find(action => action.value === "action:chord:⌘N")?.run()} onWorkstream={() => captureActions(document.activeElement).find(action => action.value === "action:chord:⇧⌘N")?.run()} available={canSpawn()} /></Show>
     <div class="rail-scroll" ref={holdScroll}>
     <div class="rail-tree" data-history-region="rail" tabindex="-1" ref={setContainer}>

@@ -434,25 +434,6 @@ fn a10171e_the_tree_names_the_need_on_the_owner_node() {
 }
 
 #[test]
-fn nsz2_a_restart_keeps_the_snooze_and_returns_a_past_one() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path().join("agents.db");
-    let id = {
-        let mut rail = Rail::open(&path).unwrap();
-        let (_, agent) = rail.reserve_closed("a", "b").unwrap();
-        let id = crate::rail::agent_id(&agent).unwrap();
-        assert!(rail.set_snoozed_until(id, Some(5_000)).unwrap());
-        id
-    };
-    let mut rail = Rail::open(&path).unwrap();
-    assert_eq!(rail.next_snooze().unwrap(), Some(5_000));
-    assert!(!rail.expire_snoozes(4_999).unwrap());
-    assert!(rail.expire_snoozes(5_000).unwrap());
-    assert_eq!(rail.next_snooze().unwrap(), None);
-    assert!(!rail.set_snoozed_until(id, None).unwrap());
-}
-
-#[test]
 fn mc31_worktree_record_keeps_its_location() {
     use crate::worktree::WorktreeLocation;
     use contracts::agent::Worktree;

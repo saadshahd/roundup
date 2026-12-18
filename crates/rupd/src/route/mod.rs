@@ -421,7 +421,6 @@ impl Daemon {
                 }
             }
             Gate::Spawn => self.guard_spawn(conn, &params)?,
-            Gate::Adopt | Gate::Adoptable => self.guard_adopt(conn)?,
             Gate::None | Gate::UserOnly | Gate::Attested | Gate::RefTarget => {}
         }
         let note_run = if row.after == After::MessageSend {

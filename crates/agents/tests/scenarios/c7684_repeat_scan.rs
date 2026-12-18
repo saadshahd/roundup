@@ -267,7 +267,7 @@ async fn c7684d_a_dropped_call_stops_the_scan() {
 }
 
 #[tokio::test]
-async fn c7684e_an_agent_call_is_refused_and_the_tool_list_does_not_move() {
+async fn c7684e_an_agent_call_scans_and_the_tool_list_does_not_move() {
     let (f, id, path) = owned().await;
     write(&path, "new.rs", &block("owned", 20, "", ""));
     let mut ctx = f.ctx();
@@ -277,13 +277,11 @@ async fn c7684e_an_agent_call_is_refused_and_the_tool_list_does_not_move() {
         parent: None,
     };
 
-    let err = f
-        .agents
+    f.agents
         .call(&ctx, "agent.repeatScan", json!({"id": id}))
         .await
-        .unwrap_err();
+        .unwrap();
 
-    assert_eq!(err.code, code::FORBIDDEN);
     let row = contracts::methods::metadata()
         .into_iter()
         .find(|row| row.name == "agent.repeatScan")

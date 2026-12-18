@@ -93,6 +93,7 @@ export const copy = {
     "materialization-failed": "Unavailable: the saved version could not be opened.",
   },
   dismissFailure: dismiss,
+  moveToLater: "Move to Later",
   /** AF5: opens Send feedback with the error text. */
   report: "Report…",
   dismissedFailure: (label: string) => `Dismissed: ${label}`,
@@ -273,8 +274,6 @@ export const copy = {
   comma: ", ",
   unreadResult: "Unread result",
   moveTo: "Move to…",
-  snooze: "Snooze",
-  unsnooze: "Unsnooze",
   inlineCodeAction: "Inline code",
   rpcFailure: (code: number): string => new Map<number, string>([
   [-32700, "The request could not be read. Try again."], [-32601, "This action is unavailable. Check for an update."],

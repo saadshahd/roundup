@@ -26,9 +26,9 @@ impl Daemon {
         actor: &Actor,
         p: ModeRestartParams,
     ) -> Result<RailNode, RpcError> {
-        if actor.kind != ActorKind::User {
+        if actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
-                "only the user may restart a Mode Agent",
+                "an Extension may not restart a Mode Agent",
             ));
         }
         let _gate = self.restarting.lock().await;

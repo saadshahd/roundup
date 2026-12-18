@@ -268,8 +268,8 @@ impl Pads {
     }
 
     pub(super) async fn reorder(&self, ctx: &Ctx, p: ReorderParams) -> Result<Pad, Error> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(Error::forbidden("only the user may reorder pads"));
+        if ctx.actor.kind == ActorKind::Ext {
+            return Err(Error::forbidden("an Extension may not reorder pads"));
         }
         let store = self.store()?;
         let (pad, changed) = store.atomically(|_tx| {

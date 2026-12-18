@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use agents::guard::{self, End, Live};
+use agents::guard::{self, End, Helped, Live};
 use contracts::agent::NodeKind;
 use contracts::{Actor, EventData};
 use serde_json::json;
@@ -19,9 +19,14 @@ impl Daemon {
     pub fn start_memory_guard(&self, retained: &[std::path::PathBuf]) -> std::io::Result<()> {
         let (ends, mut ended) = tokio::sync::mpsc::unbounded_channel::<End>();
         let (counts, mut counted) = tokio::sync::mpsc::unbounded_channel::<(String, usize)>();
+        let (stopped, mut stops) =
+            tokio::sync::mpsc::unbounded_channel::<contracts::guard::Program>();
         let agents = std::sync::Arc::clone(&self.agents);
         let named = std::sync::Arc::clone(&self.agents);
+        let running = std::sync::Arc::clone(&self.agents);
         let live = std::sync::Arc::clone(&self.agents);
+        let refused = std::sync::Arc::clone(&self.refused);
+        let announce = self.bus.clone();
         // AMG6: Agents inherit the Daemon's `RUPD_SOCKET`; no other Daemon's Agent is this guard's.
         let sockets = std::iter::once(rpc::socket_path()?)
             .chain(retained.iter().cloned())
@@ -37,8 +42,18 @@ impl Daemon {
                     .map(|(_, pid)| pid)
                     .collect::<HashSet<u32>>()
             },
+            move || {
+                running
+                    .running_programs()
+                    .into_iter()
+                    .map(|(_, pid)| pid)
+                    .collect::<HashSet<u32>>()
+            },
             move || live.live_agents(),
             self.data_dir.clone().into_os_string(),
+            self.observers
+                .idle_helper_window
+                .unwrap_or(std::time::Duration::from_secs(600)),
         );
         let agent_ended = source.agent_ended();
         agent_ended();
@@ -111,11 +126,29 @@ impl Daemon {
             move |agent, n| {
                 let _ = counts.send((agent, n));
             },
+            move |note| match note {
+                Helped::Stopped(program) => {
+                    let _ = stopped.send(program);
+                }
+                Helped::Refused(programs) => {
+                    *refused.lock() = programs;
+                    announce.emit(Actor::daemon(), EventData::GuardRefused);
+                }
+            },
         )?;
         // AMG4: the sampler hands the count over, so its thread writes no log.
         tokio::spawn(async move {
             while let Some((agent, n)) = counted.recv().await {
                 log::info!("memory guard: ended {n} processes left by Agent {agent}");
+            }
+        });
+        tokio::spawn(async move {
+            while let Some(program) = stops.recv().await {
+                log::info!(
+                    "memory guard: stopped idle {} of Agent {}",
+                    program.name,
+                    program.agent
+                );
             }
         });
         let reader = self.reader();

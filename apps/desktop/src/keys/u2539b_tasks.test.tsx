@@ -320,7 +320,7 @@ it("u5740a_remaining_navigation_preserves_ask_and_terminal", async () => {
   key("Slash", { metaKey: true });
   expect((await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Ask" })).value).toBe(text);
   expect(terminal.selection()).toBe("exact Terminal selection\n second line");
-  expect(daemon.calls.filter(call => !["terminal.resize", "terminal.snapshot", "rail.tree", "terminal.list", "deliverable.list", "ask.list", "ask.guess", "todo.unread", "pad.list", "daemon.ping", "terminal.scheme", "agent.changedFiles", "agent.worktreeState", "todo.list", "workstream.queue", "action.userList", "extension.capabilities", "message.list", "message.reconcileWork", "todo.listHanded", "config.read", "machine.list", "agent.ownedChanges", "agent.links", "agent.linksHeader", "agent.made", "search.find", "agent.printedCommands", "phone.looking", "phone.hidden", "board.readPresence"].includes(call.method))).toEqual([]);
+  expect(daemon.calls.filter(call => !["terminal.resize", "terminal.snapshot", "rail.tree", "terminal.list", "deliverable.list", "ask.list", "ask.guess", "todo.unread", "pad.list", "daemon.ping", "terminal.scheme", "agent.changedFiles", "agent.worktreeState", "todo.list", "workstream.queue", "action.userList", "extension.capabilities", "message.list", "message.reconcileWork", "todo.listHanded", "config.read", "machine.list", "agent.ownedChanges", "agent.links", "agent.linksHeader", "agent.made", "search.find", "agent.printedCommands", "phone.looking", "phone.hidden", "board.readPresence", "guard.refused"].includes(call.method))).toEqual([]);
 });
 
 it("u4274b_project_menu_omits_navigation_toggles", async () => {

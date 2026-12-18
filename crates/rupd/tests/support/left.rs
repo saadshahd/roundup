@@ -25,19 +25,19 @@ pub fn sleep(dir: &Path) -> PathBuf {
 }
 
 pub fn left(dir: &Path, marks: &[(&str, &OsStr)]) -> Left {
+    left_program(&sleep(dir), &["600".as_ref()], marks)
+}
+
+pub fn left_program(program: &Path, args: &[&OsStr], env: &[(&str, &OsStr)]) -> Left {
     let mut sh = Command::new("sh");
-    sh.args([
-        "-c",
-        &format!(
-            "'{}' 600 >/dev/null 2>&1 </dev/null & echo $!",
-            sleep(dir).display()
-        ),
-    ])
-    .process_group(0);
+    sh.args(["-c", "\"$0\" \"$@\" >/dev/null 2>&1 </dev/null & echo $!"])
+        .arg(program)
+        .args(args)
+        .process_group(0);
     for mark in MARKS {
         sh.env_remove(mark);
     }
-    for (key, value) in marks {
+    for (key, value) in env {
         sh.env(key, value);
     }
     let out = sh.output().unwrap();

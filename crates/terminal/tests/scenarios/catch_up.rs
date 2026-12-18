@@ -183,13 +183,12 @@ async fn z3788a_catch_up_refuses_other_incarnations_projects_and_roles() {
             .code,
         code::CONFLICT
     );
-    for kind in [contracts::ActorKind::Agent, contracts::ActorKind::Ext] {
-        let actor = Actor {
-            kind,
+    {
+        context.actor = Actor {
+            kind: contracts::ActorKind::Ext,
             id: "other".into(),
             parent: None,
         };
-        context.actor = actor;
         assert_eq!(
             terminals
                 .call(&context, "terminal.catchUp", request(&info.incarnation))
@@ -199,10 +198,19 @@ async fn z3788a_catch_up_refuses_other_incarnations_projects_and_roles() {
             code::FORBIDDEN
         );
     }
-    context.actor = Actor::user();
-    let result: Value = terminals
-        .call(&context, "terminal.catchUp", request(&info.incarnation))
-        .await
-        .unwrap();
-    assert_eq!(result["kind"], "contiguous");
+    for actor in [
+        Actor::user(),
+        Actor {
+            kind: contracts::ActorKind::Agent,
+            id: "other".into(),
+            parent: None,
+        },
+    ] {
+        context.actor = actor;
+        let result: Value = terminals
+            .call(&context, "terminal.catchUp", request(&info.incarnation))
+            .await
+            .unwrap();
+        assert_eq!(result["kind"], "contiguous");
+    }
 }

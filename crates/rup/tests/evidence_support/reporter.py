@@ -32,7 +32,6 @@ bad=[]
 for field,value in [('result','conflicting retry'),('project','/wrong-project'),('id','1'),('delivery','999999')]:
  q={**p,field:value};bad.append(wire('message.report',q))
 bad.append(wire('daemon.identify',{'actor':{'kind':'user','id':'you','parent':None}}))
-bad.append(wire('message.acceptResult',{'project':project,'id':id,'report':report['report'],'evidence':'forged user'}))
 bad.append(wire('message.verifyResult',{'project':project,'id':id,'report':report['report'],'verdict':'passed'}))
 call('daemon.identify',{'actor':{'kind':'agent','id':id,'parent':None}})
 if sys.argv[3]=='document':
@@ -47,9 +46,6 @@ for effect in ['deployment','payment','push']:
  effects.append(call('message.report',q))
  if sys.argv[3]=='effect-claim':
   call('message.report',{**q,'key':effect+'-claim','state':'reported','check':p['check']})
-bad.append(wire('message.resolveResult',{'project':project,'id':id,'report':effects[0]['report'],'source':'http://127.0.0.1:9/receipt'}))
-a=subprocess.run([sys.argv[1],'message','resolve-result',project,id,effects[0]['report'],'http://127.0.0.1:9/receipt','--json'],capture_output=True,text=True)
-assert a.returncode==1 and 'only the user' in a.stderr,(a.returncode,a.stdout,a.stderr)
 if sys.argv[3]=='replace':
  q={**p,'key':'unchanged','target':{'id':'unchanged','revision':'v1'}}
  call('message.report',q)

@@ -66,10 +66,10 @@ impl Reports {
         else {
             return false;
         };
-        self.agents.live_agent(&last.to)
+        self.agents.live_door(&last.to)
             && !history.iter().any(|r| {
                 r.reply_to == Some(last.id)
-                    && r.status == contracts::message::MessageStatus::Delivered
+                    && r.status != contracts::message::MessageStatus::Pending
             })
     }
 

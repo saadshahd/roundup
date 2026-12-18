@@ -46,9 +46,9 @@ impl Agents {
             parent,
             order,
         } = request;
-        if start_attribution.is_some() && ctx.actor.kind != ActorKind::User {
+        if start_attribution.is_some() && ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
-                "only the user connection supplies start attribution",
+                "an Extension may not supply start attribution",
             ));
         }
         if let Some(order) = &order {

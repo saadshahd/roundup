@@ -6,11 +6,13 @@ use rusqlite::params;
 
 use super::receiver_view::user_drop_moves;
 use super::store::{Store, text_of};
-use super::{Messages, failure, item, lock, require_user};
+use super::{Messages, failure, item, lock};
 
 impl Messages {
     pub(super) async fn drop_message(&self, ctx: &Ctx, p: MessageId) -> Result<Message, Error> {
-        require_user(ctx, "drop a Message")?;
+        if ctx.actor.kind == ActorKind::Ext {
+            return Err(Error::forbidden("an Extension may not drop a Message"));
+        }
         let message = self.get_or_not_found(p.id)?;
         if message.status != MessageStatus::Pending || message.from.kind != ActorKind::User {
             return Err(Error::conflict(format!(

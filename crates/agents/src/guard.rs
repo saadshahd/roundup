@@ -8,13 +8,16 @@
 use std::collections::HashSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 mod cadence;
+mod idle;
 pub mod marks;
 mod platform;
 mod reap;
 pub use cadence::{Cadence, Woken, on_change, on_changes};
+pub use idle::{Helped, Verdict};
+use idle::{Idle, Socket, State};
 use marks::{Mark, Marks, Proc, read_and_helpers};
 pub use platform::{Notifier, notices};
 use reap::Reaper;
@@ -83,6 +86,7 @@ pub struct Sample {
     pub live: HashSet<String>,
     /// AMG8: the leftover helpers to end, whatever their size.
     pub helpers: Vec<u32>,
+    pub idle: Verdict,
 }
 
 /// How a process is ended: `Term` sends SIGTERM, which it may catch; `Force` sends SIGKILL.
@@ -150,6 +154,7 @@ pub struct Live {
     claude_exe: Option<PathBuf>,
     /// The pids of the Agents' `claude` programs, asked afresh at each reading.
     claudes: Box<dyn Fn() -> HashSet<u32> + Send>,
+    programs: Box<dyn Fn() -> HashSet<u32> + Send>,
     /// AMG10: the Agents whose run is live, asked afresh at each reading.
     live: Box<dyn Fn() -> HashSet<String> + Send>,
     /// AMG10: set when an Agent ends; the next reading then also asks the init process's children.
@@ -157,6 +162,8 @@ pub struct Live {
     /// AMG1: the pids a reading marked, kept as roots so one that reparents to init after its
     /// parent exits stays the Agent's.
     marked: HashSet<u32>,
+    at_init: HashSet<u32>,
+    idle: Idle,
 }
 
 impl Live {
@@ -166,17 +173,22 @@ impl Live {
         sockets: Vec<OsString>,
         claude_exe: Option<PathBuf>,
         claudes: impl Fn() -> HashSet<u32> + Send + 'static,
+        programs: impl Fn() -> HashSet<u32> + Send + 'static,
         live: impl Fn() -> HashSet<String> + Send + 'static,
         project: OsString,
+        window: Duration,
     ) -> Self {
         Self {
             system: System::new(),
             marks: Marks::new(sockets, project, answers),
             claude_exe,
             claudes: Box::new(claudes),
+            programs: Box::new(programs),
             live: Box::new(live),
             ended: std::sync::Arc::default(),
             marked: HashSet::new(),
+            at_init: HashSet::new(),
+            idle: Idle::new(window),
         }
     }
 }
@@ -192,8 +204,13 @@ impl Live {
     /// AMG10: the init process's children marked as one of this Daemon's Agents.
     fn left_at_init(&mut self, own: u32, live: &HashSet<String>) -> Vec<u32> {
         let children = self.children(1);
+        self.at_init.retain(|pid| children.contains(pid));
+        let fresh: Vec<u32> = children
+            .into_iter()
+            .filter(|pid| self.at_init.insert(*pid))
+            .collect();
         let procs: Vec<Proc> = self
-            .procs(&children)
+            .procs(&fresh)
             .into_iter()
             .filter(|p| p.pid != own)
             .collect();
@@ -212,6 +229,64 @@ impl Live {
             .collect()
     }
 
+    fn idle_verdict(
+        &mut self,
+        found: &[Proc],
+        readings: &[Reading],
+        live: &HashSet<String>,
+        programs: &HashSet<u32>,
+    ) -> Verdict {
+        let now = Instant::now();
+        let helpers = if self.idle.due(now) {
+            self.helpers(found, readings, live, programs)
+        } else {
+            None
+        };
+        let running: HashSet<u32> = found.iter().map(|p| p.pid).collect();
+        self.idle.step(helpers, &running, now)
+    }
+
+    fn helpers(
+        &mut self,
+        found: &[Proc],
+        readings: &[Reading],
+        live: &HashSet<String>,
+        programs: &HashSet<u32>,
+    ) -> Option<Vec<idle::Helper>> {
+        let trees = idle::left_trees(found, readings, live, programs, leads_session);
+        if trees.is_empty() {
+            return Some(Vec::new());
+        }
+        let sockets = tcp_sockets()?;
+        let ids: Vec<Pid> = trees
+            .iter()
+            .flat_map(|tree| tree.procs.iter().map(|(pid, _)| Pid::from_u32(*pid)))
+            .collect();
+        self.system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&ids),
+            false,
+            ProcessRefreshKind::nothing()
+                .with_cpu()
+                .with_user(UpdateKind::OnlyIfNotSet),
+        );
+        let system = &self.system;
+        Some(
+            trees
+                .into_iter()
+                .filter_map(|tree| {
+                    let cpu = tree
+                        .procs
+                        .iter()
+                        .filter_map(|(pid, _)| system.process(Pid::from_u32(*pid)))
+                        .map(sysinfo::Process::accumulated_cpu_time)
+                        .sum();
+                    let user = user_of(system, tree.root);
+                    idle::helper(tree, &sockets, cpu, user)
+                })
+                .collect(),
+        )
+    }
+
     fn read_environments(&mut self, procs: &[Proc]) {
         let unmarked: Vec<Pid> = procs
             .iter()
@@ -227,6 +302,57 @@ impl Live {
             ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
         );
     }
+}
+
+fn leads_session(pid: u32) -> bool {
+    i32::try_from(pid)
+        .ok()
+        .and_then(rustix::process::Pid::from_raw)
+        .and_then(|own| rustix::process::getsid(Some(own)).ok())
+        .is_some_and(|session| session.as_raw_pid().cast_unsigned() == pid)
+}
+
+fn user_of(system: &System, pid: u32) -> String {
+    let Some(uid) = system
+        .process(Pid::from_u32(pid))
+        .and_then(sysinfo::Process::user_id)
+    else {
+        return String::new();
+    };
+    nix::unistd::User::from_uid(nix::unistd::Uid::from_raw(**uid))
+        .ok()
+        .flatten()
+        .map_or_else(|| uid.to_string(), |user| user.name)
+}
+
+fn tcp_sockets() -> Option<Vec<Socket>> {
+    use netstat2::{
+        AddressFamilyFlags, ProtocolFlags, ProtocolSocketInfo, TcpState, get_sockets_info,
+    };
+    let all = get_sockets_info(
+        AddressFamilyFlags::IPV4 | AddressFamilyFlags::IPV6,
+        ProtocolFlags::TCP,
+    )
+    .ok()?;
+    Some(
+        all.into_iter()
+            .filter_map(|socket| {
+                let ProtocolSocketInfo::Tcp(tcp) = socket.protocol_socket_info else {
+                    return None;
+                };
+                let state = match tcp.state {
+                    TcpState::Listen => State::Listen,
+                    TcpState::Established => State::Established,
+                    _ => return None,
+                };
+                Some(Socket {
+                    pids: socket.associated_pids,
+                    port: tcp.local_port,
+                    state,
+                })
+            })
+            .collect(),
+    )
 }
 
 fn answers(socket: &Path) -> bool {
@@ -317,8 +443,9 @@ impl Source for Live {
         let live_agents = (self.live)();
         let mut roots: HashSet<u32> = claudes.union(&self.marked).copied().collect();
         if self.ended.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            roots.extend(self.left_at_init(own, &live_agents));
+            self.at_init.clear();
         }
+        roots.extend(self.left_at_init(own, &live_agents));
         let found = trees(self, &roots);
         let live: HashSet<(u32, u64)> = found.iter().map(|p| (p.pid, p.start)).collect();
         self.read_environments(&found);
@@ -335,12 +462,15 @@ impl Source for Live {
         }
         self.marked = readings.iter().map(|r| r.pid).collect();
         self.marks.keep(&live);
+        let programs = (self.programs)();
+        let idle = self.idle_verdict(&found, &readings, &live_agents, &programs);
         Sample {
             readings,
             ram: self.system.total_memory(),
             level: pressure(),
             live: live_agents,
             helpers,
+            idle,
         }
     }
 
@@ -449,6 +579,7 @@ pub fn spawn(
     mut tick: impl FnMut(bool) -> bool + Send + 'static,
     mut told: impl FnMut(End) + Send + 'static,
     mut reaped: impl FnMut(String, usize) + Send + 'static,
+    mut helped: impl FnMut(Helped) + Send + 'static,
 ) -> std::io::Result<std::thread::JoinHandle<()>> {
     std::thread::Builder::new()
         .name("memory-guard".into())
@@ -457,7 +588,8 @@ pub fn spawn(
                 lock_memory();
             }
             let mut reaper = Reaper::default();
-            while tick(reaper.busy()) {
+            let mut pending = false;
+            while tick(reaper.busy() || pending) {
                 let sample = source.sample();
                 let budget = budget.unwrap_or(sample.ram / 2);
                 let over = sample
@@ -492,6 +624,13 @@ pub fn spawn(
                 }
                 for (agent, n) in swept.over {
                     reaped(agent, n);
+                }
+                pending = sample.idle.pending;
+                for (pid, kill) in sample.idle.kills {
+                    source.end(pid, kill);
+                }
+                for note in sample.idle.helped {
+                    helped(note);
                 }
             }
         })
@@ -593,6 +732,7 @@ mod tests {
                 level: 1,
                 live: HashSet::new(),
                 helpers: vec![],
+                idle: Verdict::default(),
             }
         }
         fn end(&mut self, _: u32, _: Kill) {}
@@ -612,6 +752,7 @@ mod tests {
             },
             drop,
             |_, _| {},
+            drop,
         )
         .unwrap()
         .join()
@@ -648,6 +789,7 @@ mod tests {
                     level: 1,
                     live: HashSet::new(),
                     helpers: vec![],
+                    idle: Verdict::default(),
                 }
             }
             fn end(&mut self, _: u32, _: Kill) {}
@@ -659,6 +801,7 @@ mod tests {
             tick,
             drop,
             |_, _| {},
+            drop,
         )
         .unwrap();
         std::thread::sleep(Duration::from_millis(100));

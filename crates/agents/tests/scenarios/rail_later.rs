@@ -34,18 +34,30 @@ async fn rlt1_setlater_stores_the_flag_on_a_root_node_and_clears_it() {
 }
 
 #[tokio::test]
-async fn rlt1_setlater_refuses_a_non_root_node_and_an_extension_and_moves_nothing() {
+async fn rlt1_setlater_takes_a_child_agent_and_refuses_a_grouped_workstream_and_an_extension() {
     let f = Fixture::running("sleep 30");
     let root = f.workstream("alpha", None).await;
     let child = f.spawn(Some(&root), None).await.unwrap().base.id;
-    let err = later(&f, &[&root, &child], true).await.unwrap_err();
+    later(&f, &[&child], true).await.unwrap();
+    let tree = f.tree().await;
+    assert!(flag(&tree, &child) && !flag(&tree, &root));
+    let nested = f.workstream("beta", None).await;
+    let pair = f.workstream("gamma", None).await;
+    let group = f
+        .call("rail.group", json!({"ids": [&nested, &pair]}))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let err = later(&f, &[&group, &nested], true).await.unwrap_err();
     assert_eq!(err.code, rpc::code::INVALID_PARAMS);
-    assert!(err.message.contains(&child), "{err}");
+    assert!(err.message.contains(&nested), "{err}");
     let err = later(&f, &[&root, "ext:echo"], true).await.unwrap_err();
     assert_eq!(err.code, rpc::code::INVALID_PARAMS);
     assert!(err.message.contains("ext:echo"), "{err}");
     let tree = f.tree().await;
-    assert!(!flag(&tree, &root) && !flag(&tree, &child));
+    assert!(!flag(&tree, &group) && !flag(&tree, &nested));
 }
 
 #[tokio::test]

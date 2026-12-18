@@ -18,6 +18,7 @@ pub mod export;
 pub mod extension;
 pub mod feedback;
 pub mod github;
+pub mod guard;
 pub mod identity;
 pub mod link;
 pub mod links;

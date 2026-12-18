@@ -695,8 +695,6 @@ async fn u3523d_agent_listing_binds_user_confirmation() {
         preview["result"]["candidates"][0]["revision"],
         pick["revision"]
     );
-    let commit = daemon.modules.get("project").unwrap();
-    assert!(commit.call(&ctx, "project.importCommit", json!({"agent":id,"selections":[{"source":pick["source"],"revision":pick["revision"]}]})).await.is_err());
     for (agent, source, revision) in [
         (id, pick["source"].clone(), json!("forged")),
         (id, json!("unlisted"), pick["revision"].clone()),

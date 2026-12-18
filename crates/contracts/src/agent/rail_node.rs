@@ -477,12 +477,6 @@ pub struct AgentNode {
     #[specta(optional, type = Vec<CardAsk>)]
     pub card_asks: Option<Vec<CardAsk>>,
     #[schemars(
-        description = "NSZ1: the wall-clock time in ms until which the Agent's `needs-you` ask is snoozed; absent when it is not."
-    )]
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[specta(optional, type = specta_typescript::Number)]
-    pub snoozed_until: Option<i64>,
-    #[schemars(
         description = "A10171e: what the PR this Agent owns needs of it (`conflicts`, `behind`, `check failed`); absent when no watched PR of its needs it."
     )]
     #[serde(default, skip_serializing_if = "Option::is_none")]
