@@ -22,6 +22,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+.notice-line .app-toasts {
+  position-anchor: --notice-line;
+  inset: anchor(top) auto auto anchor(left);
+  width: anchor-size(width);
+}
+
 .notice-line:not([data-open]) .app-toasts {
   height: anchor-size(height);
 }
