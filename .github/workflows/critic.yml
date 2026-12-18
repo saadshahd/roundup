@@ -1,19 +1,30 @@
 name: critic
-run-name: Critic ${{ github.event.workflow_run.head_branch }}
+run-name: Critic ${{ github.event.pull_request.head.ref || inputs.branch || format('#{0}', inputs.pr) }}
 
-# L103: one design-critic run per PR head that changes apps/desktop/src, once `pre` passes on it; a PR that changes
-# nothing there gets `critic` success with no model run. A workflow_run job runs main's copy of this file, so no PR
+# L103: one design-critic run per PR head that changes apps/desktop/src, in parallel with `pre` and `check`; a PR that changes
+# nothing there gets `critic` success with no model run. A pull_request_target job runs main's copy of this file, so no PR
 # changes its own critic. The run holds a read token and answers in a fixed schema; `post` publishes the answer as a
 # CRITIC comment and the `critic` status the ruleset requires, and a reject starts a fix run with cause `critic`.
 on:
-  workflow_run:
-    workflows: [pre]
-    types: [completed]
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number to critique
+        required: true
+      head:
+        description: PR head SHA to critique
+        required: true
+      branch:
+        description: PR head branch name (optional, for run title)
+        required: false
+        default: ''
 
-# Workflow concurrency precedes task admission: isolate draft completions before they can cancel a real run.
-# Newer real heads still supersede older heads on the same branch.
+# Workflow concurrency precedes task admission: isolate draft and fork events before they can cancel a real run.
+# Newer real heads still supersede older heads on the same PR.
 concurrency:
-  group: critic-${{ github.event.workflow_run.display_title == 'Draft check' && format('draft-{0}', github.event.workflow_run.id) || format('branch-{0}', github.event.workflow_run.head_branch) }}
+  group: critic-${{ github.event_name == 'pull_request_target' && (github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository) && format('skip-{0}', github.run_id) || format('pr-{0}', inputs.pr || github.event.pull_request.number) }}
   cancel-in-progress: true
 
 permissions:
@@ -27,18 +38,19 @@ defaults:
 jobs:
   task:
     if: >-
-      github.event.workflow_run.display_title != 'Draft check' &&
-      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-task-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-task-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
     permissions:
+      actions: read
       contents: read
       issues: read
       pull-requests: read
       statuses: write
     outputs:
       pr: ${{ steps.task.outputs.pr }}
-      head: ${{ github.event.workflow_run.head_sha }}
+      head: ${{ inputs.head || github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -47,18 +59,17 @@ jobs:
       - id: task
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD: ${{ github.event.workflow_run.head_sha }}
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          PR: ${{ inputs.pr || github.event.pull_request.number }}
+          HEAD: ${{ inputs.head || github.event.pull_request.head.sha }}
         run: |
-          pr=$(gh pr list --head "$BRANCH" --state open --json number,headRefOid --jq ".[] | select(.headRefOid == \"$HEAD\") | .number")
-          [ -n "$pr" ] || exit 0
+          [ -n "$PR" ] && [ -n "$HEAD" ] || exit 0
           code=0
-          python3 loop/builder.py critic-task "$pr" "$HEAD" >"$RUNNER_TEMP/task.md" || code=$?
-          # 3: a draft, the PR moved on, or no UI change (critic already success); `gh pr ready` reruns pre and so this run.
+          python3 loop/builder.py critic-task "$PR" "$HEAD" >"$RUNNER_TEMP/task.md" || code=$?
+          # 3: a draft, cross-repository PR, carried verdict, moved head, or no UI change; `gh pr ready` fires ready_for_review.
           [ "$code" != 3 ] || exit 0
           [ "$code" = 0 ] || exit "$code"
           GITHUB_OUTPUT="$RUNNER_TEMP/prompt.txt" python3 loop/builder.py prompt design-critic <"$RUNNER_TEMP/task.md"
-          echo "pr=$pr" >>"$GITHUB_OUTPUT"
+          echo "pr=$PR" >>"$GITHUB_OUTPUT"
       # The prompt travels as an artifact: GitHub drops a job output that matches a secret's mask, and its token
       # patterns match scenario text that names token shapes (FB3).
       - uses: actions/upload-artifact@v6
@@ -211,7 +222,7 @@ jobs:
   post:
     needs: [task, critic-run]
     if: ${{ !cancelled() && needs.task.outputs.pr != '' }}
-    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-post-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-post-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
     permissions:
       actions: write
       contents: read
