@@ -66,8 +66,14 @@ impl Daemon {
     }
 
     pub fn start_pad_answer_clear(self: &Arc<Self>) {
+        let sender = Arc::clone(&self.sender);
         self.pads
-            .start_answer_clear(self.ctx(contracts::Actor::daemon()));
+            .start_answer_clear(self.ctx(contracts::Actor::daemon()), move || {
+                match sender.get() {
+                    Some(messages) => messages.history().map_err(|err| err.to_string()),
+                    None => Ok(Vec::new()),
+                }
+            });
     }
 
     /// Run a pass every `PASS_EVERY` until the Daemon ends.

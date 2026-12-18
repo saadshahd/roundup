@@ -22,7 +22,7 @@ impl Git {
         }
     }
 
-    pub(super) fn on(&self, machine: Option<String>) -> Self {
+    pub(crate) fn on(&self, machine: Option<String>) -> Self {
         Self {
             machine: Arc::new(RwLock::new(machine)),
             ..self.clone()

@@ -121,6 +121,19 @@ test('u4251c_storage_destination_is_sdk_readable_in_long_location_independent_of
   });
 });
 
+test('mc89_bucket_is_where_the_destination_is_made', { timeout: 5000 }, async () => {
+  await storage(async (root, ask) => {
+    let cwd = root;
+
+    for (let n = 0; n < 5; n++) cwd = join(cwd, 'long-project-location-'.repeat(4));
+    await mkdir(cwd, { recursive: true });
+    const named = await ask('bucket', { dir: cwd });
+    const destination = await ask('destination', { sessionId: id, dir: cwd });
+    assert.equal(named.error, undefined);
+    assert.equal(join(root, 'projects', named.path, `${id}.jsonl`), destination.path);
+  });
+});
+
 test('u4251b_raw_storage_reports_unresolved_identity_with_recovery', { timeout: 5000 }, async () => {
   await storage(async (_root, ask) => {
     const absent = await ask('snapshot', { sessionId: id });

@@ -8,6 +8,7 @@ make no Model call and return an explicit `error` with recovery on failure.
 | `snapshot {sessionId, revision?}` | SDK-resolved `path`, opaque `revision`, base64 `records` |
 | `destination {sessionId, dir, source?}` | Exclusively reserved empty SDK `path`, initial `revision` |
 | `release {sessionId, dir}` | `released`: whether the copy under `dir` was deleted |
+| `bucket {dir}` | `path`: the bucket name the SDK path builder gives `dir`, touching no storage (MC89) |
 
 `snapshot` returns every newline-terminated byte, including invalid JSON, and omits
 an unterminated tail. It does not establish eligibility: the existing selected-source
@@ -33,7 +34,8 @@ identity; a sole copy stays (RM9814i).
 ## Version-pinned extension
 
 `patches/@anthropic-ai__claude-agent-sdk@0.3.309.patch` adds only
-`roundupResolveSession` and `roundupCreateDestination` to the installed SDK.
+`roundupResolveSession`, `roundupCreateDestination`, `roundupReleaseCopy` and `roundupBucket`
+to the installed SDK.
 It reuses the SDK's `M9e` directory authority, `ht` storage root and `fl(Cv(dir))`
 path builder. No directory-discovery or path-encoding algorithm is copied into
 roundup. A root-access check prevents the SDK's empty-on-error enumeration from

@@ -150,6 +150,18 @@ impl Launcher {
         Ok(path)
     }
 
+    pub fn transcript_under(&self, home: &Path, cwd: &Path, id: &str) -> Result<PathBuf, RpcError> {
+        if !is_uuid(id) {
+            return Err(RpcError::internal("invalid saved conversation id"));
+        }
+        let bucket = self.storage_path(serde_json::json!({"op":"bucket", "dir":cwd}))?;
+        Ok(home
+            .join(".claude")
+            .join("projects")
+            .join(bucket)
+            .join(format!("{id}.jsonl")))
+    }
+
     pub async fn release_copy(&self, cwd: &Path, id: &str) -> Result<bool, RpcError> {
         if !is_uuid(id) {
             return Err(RpcError::internal("invalid saved conversation id"));

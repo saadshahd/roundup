@@ -182,7 +182,7 @@ class TriageNextTests(unittest.TestCase):
         reactions = reactions or {}
         comments = comments or {}
 
-        def fake_gh(*args):
+        def fake_gh(*args, **kwargs):
             if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues?state=open'):
                 return [items]
             if args[0] == 'api' and args[1] == 'graphql':

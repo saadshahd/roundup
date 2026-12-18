@@ -2,7 +2,7 @@ diff --git a/sdk.d.ts b/sdk.d.ts
 index 78408081519fe5b09e02bd99d0aa66b2894de5a2..e698dca098c8490de8b3fc8e33e3b2d3d3d18fc5 100644
 --- a/sdk.d.ts
 +++ b/sdk.d.ts
-@@ -1,3 +1,12 @@
+@@ -1,3 +1,14 @@
 +/** roundup 0.3.309 extension: unique local source, independent of recorded cwd.
 + * Throws on absent/duplicate identity or failed storage lookup. No Model call. */
 +export declare function roundupResolveSession(sessionId: string): Promise<string>;
@@ -11,6 +11,8 @@ index 78408081519fe5b09e02bd99d0aa66b2894de5a2..e698dca098c8490de8b3fc8e33e3b2d3
 +export declare function roundupCreateDestination(sessionId: string, directory: string, source?: string): Promise<string>;
 +/** Delete the copy under `directory` when another holder keeps the identity; `false` when it is the only one. */
 +export declare function roundupReleaseCopy(sessionId: string, directory: string): Promise<boolean>;
++/** The storage bucket name the SDK path builder gives `directory`, as on any Machine; touches nothing. */
++export declare function roundupBucket(directory: string): string;
 +
  import type { BetaMessage } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
  import type { BetaRawMessageStreamEvent } from '@anthropic-ai/sdk/resources/beta/messages/messages.mjs';
@@ -19,7 +21,7 @@ diff --git a/sdk.mjs b/sdk.mjs
 index 4223ff5c49973ee3f195264c61b3b918ca9bf533..8ae79bf51a1ed422f85271eea58d3a682a67154c 100644
 --- a/sdk.mjs
 +++ b/sdk.mjs
-@@ -3,6 +3,68 @@
+@@ -3,6 +3,73 @@
  
  // Version: 0.3.309
  
@@ -82,6 +84,11 @@ index 4223ff5c49973ee3f195264c61b3b918ca9bf533..8ae79bf51a1ed422f85271eea58d3a68
 +  const { unlink } = await import('node:fs/promises');
 +  await unlink(path);
 +  return true;
++}
++
++export function roundupBucket(directory) {
++  if (typeof directory !== 'string' || !l9e(directory)) throw new Error('Bucket requires an absolute directory');
++  return ku(Cv(directory));
 +}
 +
 +

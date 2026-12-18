@@ -117,7 +117,6 @@ export const copy = {
   restartCore: "Restart core",
   railDraftMissingTarget: "Unavailable target",
   deliverables: sharedCopy.deliverables,
-  dismissError: "Dismiss error",
   markDone: sharedCopy.markDone,
   dismissalUnsaved: (agent: string) => `The dismissal for ${agent} did not save; it returns after reload.`,
   dismissedFailure: sharedCopy.dismissedFailure,
@@ -299,6 +298,7 @@ export const copy = {
   moveToLater: sharedCopy.moveToLater,
   moveBackFromLater: "Move back from Later",
   moveToProject: "Move to Project",
+  moveToMachine: (machine: string) => `Move to ${machine}`,
   moveFailed: (name: string) => `Not moved: ${name}`,
 } as const;
 

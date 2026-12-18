@@ -143,6 +143,10 @@ async function destination(request) {
   return { sdk, path, revision: current };
 }
 
+async function bucket(request) {
+  return { sdk, path: storageCapability('roundupBucket')(request.dir) };
+}
+
 async function release(request) {
   const releaseCopy = storageCapability('roundupReleaseCopy');
 
@@ -181,7 +185,7 @@ async function commands(request) {
   }
 }
 
-const ops = { commands, list, read, snapshot, destination, release, resolve };
+const ops = { bucket, commands, list, read, snapshot, destination, release, resolve };
 
 for await (const line of createInterface({ input: process.stdin })) {
   if (!line.trim()) continue;
