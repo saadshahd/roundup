@@ -169,6 +169,11 @@ impl Agents {
             && matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
     }
 
+    pub fn live_door(&self, id: &str) -> bool {
+        self.is_door(id)
+            && matches!(self.shared.runs().slot(id), Some(Slot::Running(run)) if !run.ended())
+    }
+
     /// CC6: show Agent `id` on the Rail in Kind `error` with `reason`.
     pub fn show_error(&self, id: &str, reason: &str) {
         self.shared
