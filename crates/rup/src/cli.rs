@@ -497,7 +497,9 @@ fn value_of(
                         Usage(format!("--{name} cannot read {file}: {err}"))
                     })?)?)
                 }
-                None if name == "owner" && bare_name(raw) => Some(Value::String(raw.clone())),
+                None if matches!(name, "owner" | "state") && bare_name(raw) => {
+                    Some(Value::String(raw.clone()))
+                }
                 None => Some(json(&input.text(raw)?)?),
             },
             None => None,

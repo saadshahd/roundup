@@ -388,7 +388,11 @@ mod sh12 {
             Ok(self.0.version.lock().clone())
         }
         fn genkey(&self, key: &str, _relay: &str) -> Result<(), String> {
-            self.0.keys.lock().push(key.to_owned());
+            let mut keys = self.0.keys.lock();
+            if keys.iter().any(|k| k == key) {
+                return Err(format!("{key} already exists; use --force to overwrite"));
+            }
+            keys.push(key.to_owned());
             Ok(())
         }
         fn delete_key(&self, key: &str) -> Result<(), String> {
@@ -429,6 +433,15 @@ mod sh12 {
         );
         assert!(t.start("ws-1", "").is_err());
         assert!(log.serves.lock().is_empty());
+    }
+
+    #[test]
+    fn sh28_sharing_again_after_a_restart_replaces_the_left_key() {
+        let (t, log, _) = tailcat();
+        log.keys.lock().push("roundup-ws-1".into());
+        assert!(t.start("ws-1", "").is_ok());
+        assert_eq!(*log.keys.lock(), vec!["roundup-ws-1".to_owned()]);
+        assert_eq!(log.serves.lock().len(), 1);
     }
 
     #[test]

@@ -188,6 +188,73 @@ async fn i17_a_broken_object_owner_is_bad_usage() {
     assert!(err(&output).contains("--owner"), "{}", err(&output));
 }
 
+const REPORT: [&str; 8] = ["message", "report", "p", "me", "k", "d", "r", "n"];
+
+fn report_with(state: &str) -> Vec<String> {
+    let mut args: Vec<String> = REPORT.iter().map(|s| (*s).to_owned()).collect();
+    for part in [
+        "--target",
+        r#"{"id":"t","revision":"1"}"#,
+        "--check",
+        r#"{"kind":"unsupported","source":"s"}"#,
+        "--state",
+        state,
+    ] {
+        args.push(part.to_owned());
+    }
+    args
+}
+
+async fn report(run: &Run, state: &str) -> Output {
+    let args = report_with(state);
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    run.rup(&args).await
+}
+
+#[tokio::test]
+async fn i10767_a_bare_state_name_is_sent_as_a_string() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("state.sock");
+    let mut seen = stand_in(&socket, Vec::new());
+    let run = on(&socket);
+    let bare = report(&run, "reported").await;
+    assert_eq!(code(&bare), 0, "{}", err(&bare));
+    let bare = request_of(&mut seen, "message.report").await;
+    assert_eq!(bare["state"], "reported");
+}
+
+#[tokio::test]
+async fn i10767_a_quoted_state_is_still_json() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("quoted.sock");
+    let mut seen = stand_in(&socket, Vec::new());
+    let run = on(&socket);
+    let bare = report(&run, "reported").await;
+    assert_eq!(code(&bare), 0, "{}", err(&bare));
+    let bare = request_of(&mut seen, "message.report").await;
+    let quoted = report(&run, "\"reported\"").await;
+    assert_eq!(code(&quoted), 0, "{}", err(&quoted));
+    assert_eq!(request_of(&mut seen, "message.report").await, bare);
+}
+
+#[tokio::test]
+async fn i10767_a_broken_object_state_is_bad_usage() {
+    let dir = tempfile::tempdir().unwrap();
+    let output = report(&on(&dir.path().join("none.sock")), "{nope").await;
+    assert_eq!(code(&output), 2);
+    assert!(err(&output).contains("--state"), "{}", err(&output));
+}
+
+#[tokio::test]
+async fn i10767_report_help_shows_a_bare_state_example() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = out(&on(&dir.path().join("none.sock"))
+        .rup(&["help", "message", "report"])
+        .await);
+    let example = text.rsplit("Example:\n").next().unwrap();
+    assert!(example.contains("--state reported"), "{example}");
+}
+
 #[tokio::test]
 async fn i18_the_cli_prints_truncated_before_beside_next() {
     let dir = tempfile::tempdir().unwrap();

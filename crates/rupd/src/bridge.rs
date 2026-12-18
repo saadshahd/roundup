@@ -97,7 +97,20 @@ fn ssh(host: String) -> Pin<Box<dyn Future<Output = io::Result<Link>> + Send>> {
     })
 }
 
-pub type Stderr = Arc<Mutex<Option<String>>>;
+pub struct Stderr {
+    last: Arc<Mutex<Option<String>>>,
+    reader: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl Stderr {
+    pub async fn last(&self) -> Option<String> {
+        let reader = self.reader.lock().take();
+        if let Some(reader) = reader {
+            let _ = tokio::time::timeout(Duration::from_millis(250), reader).await;
+        }
+        self.last.lock().clone()
+    }
+}
 
 pub type Dialled = io::Result<(Link, Stderr)>;
 
@@ -126,17 +139,18 @@ pub fn tailcat(
             .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", program.display())))?;
         let write = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
         let read = child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
-        let last: Stderr = Arc::default();
+        let last: Arc<Mutex<Option<String>>> = Arc::default();
+        let mut reader = None;
         if let Some(err) = child.stderr.take() {
             let last = Arc::clone(&last);
-            tokio::spawn(async move {
+            reader = Some(tokio::spawn(async move {
                 let mut lines = BufReader::new(err).lines();
                 while let Ok(Some(line)) = lines.next_line().await {
                     if !line.trim().is_empty() {
                         *last.lock() = Some(line.trim().to_owned());
                     }
                 }
-            });
+            }));
         }
         Ok((
             Link {
@@ -144,7 +158,10 @@ pub fn tailcat(
                 write: Box::new(write),
                 hold: Box::new(child),
             },
-            last,
+            Stderr {
+                last,
+                reader: Mutex::new(reader),
+            },
         ))
     })
 }
