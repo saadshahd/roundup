@@ -100,10 +100,24 @@ describe("NativeEmulator bubble cutout, focus handoff, and perf keystroke probe"
     await settle();
 
     expect(stack.dataset.gpuBubbleCutout).toBe("true");
+    expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
     expect(stack.style.getPropertyValue("--gpu-bubble-cutout")).toContain("100px 100px, 700px 100px, 700px 600px, 100px 600px");
+
+    emulator.focus();
+    await settle();
+    expect(stack.dataset.gpuBubbleFocused).toBe("true");
+
+    await emit("gpu-terminal:focus", { terminalId: "t-bubble-cutout", focused: false });
+    await settle();
+    expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
+
+    emulator.focus();
+    await settle();
+    expect(stack.dataset.gpuBubbleFocused).toBe("true");
 
     emulator.park?.();
     expect(stack.dataset.gpuBubbleCutout).toBeUndefined();
+    expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
     expect(stack.style.getPropertyValue("--gpu-bubble-cutout")).toBe("");
 
     emulator.dispose();
