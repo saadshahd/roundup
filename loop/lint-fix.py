@@ -6,6 +6,7 @@ import os
 import sys
 
 import builder
+import engines
 import orders
 import push
 
@@ -56,10 +57,10 @@ def main(branch, sha):
     target = f'{MAIN_BRANCHES}{sha[:7]}' if fixes_main else branch
     if not commit(target):
         return 3
-    token = os.environ['GH_TOKEN'] = builder.app_token()
+    token = os.environ['GH_TOKEN'] = engines.app_token()
     try:
         push.land(f"https://x-access-token:{token}@github.com/{os.environ['GITHUB_REPOSITORY']}.git", target,
-                  builder.CLAUDE_ACCOUNT)
+                  engines.CLAUDE_ACCOUNT)
         if fixes_main:
             run = (f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}"
                    f"/actions/runs/{os.environ['GITHUB_RUN_ID']}")

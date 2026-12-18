@@ -18,23 +18,23 @@ case " $* " in
     if [[ ${QA_SWEEP_BROWSER_FAIL:-0} == 1 ]]; then exit 9; fi
     read -r width height < "$QA_SWEEP_SIZE"
     if [[ ${QA_SWEEP_BLANK:-0} == 1 ]]; then
-      printf '{"success":true,"data":{"result":{"blank":true,"viewport":{"width":%s,"height":%s},"overflow":[],"drawer":null}}}\n' "$width" "$height"
+      printf '{"success":true,"data":{"result":{"blank":true,"viewport":{"width":%s,"height":%s},"overflow":[],"item":null}}}\n' "$width" "$height"
     else
       # box <left> <right> <top> <bottom> <visible>
       box() { printf '{"left":%s,"right":%s,"top":%s,"bottom":%s,"width":%s,"height":%s,"visible":%s}' "$1" "$2" "$3" "$4" "$(($2 - $1))" "$(($4 - $3))" "$5"; }
       state=$(cat "$QA_SWEEP_DRAWER" 2>/dev/null || true)
       rail_left=0 rail_right=120 shelf_visible=true
       centre_left=120 centre_width=$((width - 252)) centre_bottom=$height centre_visible=true
-      drawer=null closed_visible=false overflow='[]'
-      if [[ ${QA_SWEEP_OVERFLOW:-0} == 1 ]]; then overflow='["Drawer outside viewport"]'; fi
+      item=null closed_visible=false overflow='[]'
+      if [[ ${QA_SWEEP_OVERFLOW:-0} == 1 ]]; then overflow='["item outside viewport"]'; fi
       if [[ ${QA_SWEEP_HIDDEN_CENTRE:-0} == 1 ]]; then centre_width=0; fi
       if [[ ${QA_SWEEP_OFFSCREEN_CENTRE:-0} == 1 ]]; then centre_left=$((width + 10)); fi
       if [[ ${QA_SWEEP_INVISIBLE_CENTRE:-0} == 1 ]]; then centre_visible=false; fi
       if [[ $state == open && ${QA_SWEEP_NO_DRAWER:-0} != 1 ]]; then
         # U7638a: the item fills the main area above the Rail actions bar, and the Terminal stays under it, hidden.
-        drawer=$(box "$centre_left" "$((centre_left + centre_width))" 0 "$((height - 40))" true)
+        item=$(box "$centre_left" "$((centre_left + centre_width))" 0 "$((height - 40))" true)
         centre_visible=false
-        if [[ ${QA_SWEEP_SIDE_DRAWER:-0} == 1 ]]; then drawer=$(box "$((width - 388))" "$width" 0 "$((height - 40))" true); fi
+        if [[ ${QA_SWEEP_SIDE_DRAWER:-0} == 1 ]]; then item=$(box "$((width - 388))" "$width" 0 "$((height - 40))" true); fi
         if [[ ${QA_SWEEP_TERMINAL_SHOWN:-0} == 1 ]]; then centre_visible=true; fi
         if [[ ${QA_SWEEP_RESIZED_CENTRE:-0} == 1 ]]; then centre_width=$((centre_width - 100)); fi
         if [[ ${QA_SWEEP_MOVED_CENTRE:-0} == 1 ]]; then centre_left=130; fi
@@ -46,11 +46,11 @@ case " $* " in
         if [[ ${QA_SWEEP_TERMINAL_STAYS_HIDDEN:-0} == 1 ]]; then centre_visible=false; fi
         if [[ ${QA_SWEEP_CLOSED_VISIBLE:-0} == 1 ]]; then closed_visible=true; fi
       fi
-      printf '{"success":true,"data":{"result":{"blank":false,"viewport":{"width":%s,"height":%s},"boxes":{"rail":%s,"centre":%s,"shelf":%s},"overflow":%s,"drawer":%s,"closedDrawerVisible":%s}}}\n' "$width" "$height" "$(box "$rail_left" "$rail_right" 0 "$height" true)" "$(box "$centre_left" "$((centre_left + centre_width))" 0 "$centre_bottom" "$centre_visible")" "$(box "$((width - 132))" "$width" 0 "$height" "$shelf_visible")" "$overflow" "$drawer" "$closed_visible"
+      printf '{"success":true,"data":{"result":{"blank":false,"viewport":{"width":%s,"height":%s},"boxes":{"rail":%s,"centre":%s,"shelf":%s},"overflow":%s,"item":%s,"closedItemVisible":%s}}}\n' "$width" "$height" "$(box "$rail_left" "$rail_right" 0 "$height" true)" "$(box "$centre_left" "$((centre_left + centre_width))" 0 "$centre_bottom" "$centre_visible")" "$(box "$((width - 132))" "$width" 0 "$height" "$shelf_visible")" "$overflow" "$item" "$closed_visible"
     fi
     ;;
   *" press Enter"*) printf open > "$QA_SWEEP_DRAWER" ;;
-  *" click "*".drawer .close"*) printf closed > "$QA_SWEEP_DRAWER" ;;
+  *" click "*".drawer .close"*|*" click "*".pad-spine"*) printf closed > "$QA_SWEEP_DRAWER" ;;
 esac
 BROWSER
 chmod +x "$scratch/bin/agent-browser"
@@ -104,7 +104,7 @@ if [[ -e "$root/loop/qa-sweep.sh" ]]; then
     exit 1
   fi
   record=$(find "$QA_SWEEP_OUT" -name 'sweep-*.json' -print -quit)
-  jq -e '.findings | any(.text | contains("Drawer state missing"))' "$record" >/dev/null
+  jq -e '.findings | any(.text | contains("item state missing"))' "$record" >/dev/null
   printf 'l52_missing_drawer_fails_with_a_record_passed\n'
 
   for defect in HIDDEN_CENTRE INVISIBLE_CENTRE OFFSCREEN_CENTRE RESIZED_CENTRE MOVED_CENTRE SHORT_CENTRE TERMINAL_SHOWN SIDE_DRAWER SHELF_HIDDEN RAIL_MOVED UNRESTORED_CENTRE TERMINAL_STAYS_HIDDEN CLOSED_VISIBLE; do
