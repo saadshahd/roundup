@@ -446,6 +446,20 @@
   min-width: 0;
   padding: var(--space-3) var(--space-4);
 }
+.settings-check-field {
+  align-items: baseline;
+}
+.settings-check-field .field-frame {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  overscroll-behavior: contain;
+  font-family: var(--font-mono);
+}
 .settings-group + .settings-group {
   margin-top: var(--space-5);
 }

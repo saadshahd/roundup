@@ -397,3 +397,36 @@ async fn sh36_a_missing_tailcat_names_the_program() {
     let knock = sh34_settled(&opened, dir.path(), "sam.tail:1/abc", true).await;
     assert!(knock.cause.unwrap().contains("no-such-tailcat"));
 }
+
+#[tokio::test]
+async fn sh41_an_instant_exit_keeps_its_last_stderr_line() {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = sh34_tools(
+        dir.path(),
+        SH34_GH,
+        r#"if [ "$1" = genkey ]; then touch "$4"; echo nodekey; exit 0; fi
+echo "tailcat: no route" >&2
+exit 1"#,
+    );
+    let opened = Opened::new(tools, || 7);
+    let knock = sh34_settled(&opened, dir.path(), "sam.tail:1/abc", true).await;
+    assert_eq!(knock.state, OpenState::Failed);
+    let cause = knock.cause.unwrap();
+    assert!(cause.ends_with("tailcat: no route"), "{cause}");
+}
+
+#[tokio::test]
+async fn sh41_a_silent_child_adds_nothing_to_the_cause() {
+    let dir = tempfile::tempdir().unwrap();
+    let tools = sh34_tools(
+        dir.path(),
+        SH34_GH,
+        r#"if [ "$1" = genkey ]; then touch "$4"; echo nodekey; exit 0; fi
+exit 1"#,
+    );
+    let opened = Opened::new(tools, || 7);
+    let knock = sh34_settled(&opened, dir.path(), "sam.tail:1/abc", true).await;
+    let cause = knock.cause.unwrap();
+    assert!(!cause.ends_with(": "), "{cause}");
+    assert!(!cause.contains("tailcat"), "{cause}");
+}
