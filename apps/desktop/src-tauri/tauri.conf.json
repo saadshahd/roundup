@@ -10,7 +10,7 @@
     "macOSPrivateApi": true,
     "windows": [{ "title": "roundup", "width": 1280, "minWidth": 1280, "visible": false, "titleBarStyle": "Overlay", "hiddenTitle": true, "transparent": true }],
     "security": {
-      "assetProtocol": { "enable": true, "scope": ["$APPDATA/projects/*/pictures/**"] }
+      "assetProtocol": { "enable": true, "scope": ["$APPDATA/projects/*/pictures/**", "/**/*.png", "/**/*.jpg", "/**/*.jpeg", "/**/*.gif", "/**/*.webp", "/**/*.svg", "/**/*.avif", "/**/*.PNG", "/**/*.JPG", "/**/*.JPEG"] }
     }
   }
 }

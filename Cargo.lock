@@ -2237,6 +2237,7 @@ dependencies = [
  "png 0.18.1",
  "serde",
  "thiserror 2.0.21",
+ "wgpu",
 ]
 
 [[package]]

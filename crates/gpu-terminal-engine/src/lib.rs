@@ -20,6 +20,7 @@ pub use global_search::{GlobalSearchHit, GlobalSearchOptions, GlobalSearchReport
 pub use manager::GpuTerminalManager;
 pub use screenshot::{ScreenshotOptions, ScreenshotResult, ScreenshotScope};
 pub use session::GpuTerminalSession;
+pub use theme::default_theme_palette;
 pub use turns_ux::SemanticTurn;
 pub use turns_ux::view::{MinimapTurn, StickyTurnHeader, TurnMinimap};
 

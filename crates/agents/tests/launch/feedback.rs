@@ -35,7 +35,11 @@ fn af7_the_brief_names_friction_and_suggestions_for_three_readers() {
     for role in [Role::Agent, Role::Door, Role::Scout] {
         let text = brief(&setup(), "7", role);
         assert!(text.contains("costs you extra steps, confuses you or lacks what the task needed"));
-        assert!(text.contains("For friction, add the change you suggest and whom it serves"));
+        assert!(
+            text.contains(
+                "For friction or a chance, add the change you suggest and whom it serves"
+            )
+        );
         for reader in ["(UX)", "(DX)", "(AX)"] {
             assert!(text.contains(reader), "{role:?} {reader}");
         }
@@ -45,11 +49,23 @@ fn af7_the_brief_names_friction_and_suggestions_for_three_readers() {
 #[test]
 fn af7_the_brief_limits_suggestions_to_friction_met() {
     let text = brief(&setup(), "7", Role::Agent);
-    assert!(text.contains("Draft only from this session's work"));
+    assert!(text.contains("Draft only what you met in this session's work"));
 }
 
 #[test]
 fn af7_the_brief_carries_the_earlier_draft_into_the_next_call() {
     let text = brief(&setup(), "7", Role::Agent);
     assert!(text.contains("carry your earlier text into the next one"));
+}
+
+#[test]
+fn af8_the_brief_asks_for_chances_met_in_this_session() {
+    for role in [Role::Agent, Role::Door, Role::Scout] {
+        let text = brief(&setup(), "7", role);
+        assert!(
+            text.contains("or you see how one could serve better (a missing tool, steps that could be one call, a misleading label), call `feedback_draft`"),
+            "{role:?}"
+        );
+        assert!(text.contains("one item per paragraph"), "{role:?}");
+    }
 }

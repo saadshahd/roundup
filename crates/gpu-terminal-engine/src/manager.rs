@@ -42,7 +42,8 @@ impl GpuTerminalManager {
         self.insert(terminal_id, session)
     }
 
-    pub(crate) fn get(&self, terminal_id: &str) -> Option<Arc<Mutex<GpuTerminalSession>>> {
+    #[must_use]
+    pub fn get(&self, terminal_id: &str) -> Option<Arc<Mutex<GpuTerminalSession>>> {
         self.sessions
             .read()
             .ok()
