@@ -36,13 +36,13 @@ it("wl10755e_saving_the_check_sends_it_without_on", async () => {
   fireEvent.keyDown(field, { key: "Enter" });
   fireEvent.blur(field);
 
-  await waitFor(() => expect(railCallsTo(app, "project.setWorktrees")).toEqual([{ on: null, check: "cargo test" }]));
+  await waitFor(() => expect(railCallsTo(app, "project.setWorktrees")).toEqual([{ on: null, check: "cargo test", project: null }]));
   await settled();
 
   fireEvent.input(field, { target: { value: "" } });
   fireEvent.blur(field);
 
-  await waitFor(() => expect(railCallsTo(app, "project.setWorktrees")).toEqual([{ on: null, check: "cargo test" }, { on: null, check: null }]));
+  await waitFor(() => expect(railCallsTo(app, "project.setWorktrees")).toEqual([{ on: null, check: "cargo test", project: null }, { on: null, check: null, project: null }]));
 });
 
 it("wl10755e_a_refused_check_keeps_the_old_value_and_says_why", async () => {
