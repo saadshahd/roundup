@@ -46,28 +46,32 @@
   .draft-controls b { color: var(--text); font-weight: 600; }
   .draft-controls select { font: inherit; background: var(--ground); color: var(--text); border: 1px solid var(--hairline); border-radius: var(--radius-chip); }
 
-  /* The pull tab when the Board is shut. */
-  .board-tab { position: absolute; top: 0; left: calc(var(--rail-width) + (100% - var(--rail-width)) / 2); translate: -50% 0; z-index: 3; height: var(--space-5); padding: 0 var(--space-3); border: 1px solid var(--hairline); border-top: 0; border-radius: 0 0 var(--radius-control) var(--radius-control); background: var(--ground); color: var(--grey); cursor: pointer; display: inline-flex; align-items: center; }
-  .board-tab:hover { color: var(--text); }
 
   /* The change: the Board covers everything right of the Rail, the bottom bar included. No head row. */
   .board-centre { position: fixed; inset: 0 0 0 var(--rail-width); z-index: 4; background: var(--ground); transform: translateY(-100%); visibility: hidden; transition: transform var(--duration-key) ease-out, visibility 0s linear var(--duration-key); }
   .board-centre[data-open="true"] { transform: none; visibility: visible; transition: transform var(--duration-key) ease-out; }
-  .board-body { position: absolute; inset: 0; }
+  .board-body { position: absolute; inset: 0 0 var(--space-4) 0; }
+  .board-centre[data-dragging] { transition: none; }
+  /* The one way to close: the App's drag handle (.board-lip in boards/styles.css), now at the window's bottom. */
+  .board-lip { position: absolute; inset: auto 0 0 0; height: var(--space-4); display: flex; align-items: center; justify-content: center; border: 0; border-top: 1px solid var(--hairline); background: var(--ground); color: var(--grey); touch-action: none; cursor: grab; }
+  .board-lip:active { cursor: grabbing; }
+  .board-lip:hover, .board-lip:focus-visible { color: var(--text); outline: none; }
+  .board-lip-grip { width: var(--space-6); height: var(--space-1); border-radius: var(--radius-pill); background: currentColor; }
   .excalidraw { --color-primary: var(--accent); }
 
   .icon-button { display: inline-flex; align-items: center; justify-content: center; width: var(--space-6); height: var(--space-6); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--grey); cursor: pointer; }
   .icon-button:hover { background: var(--hover); color: var(--text); }
   .icon-button:focus-visible, .note-pin:focus-visible, .quiet:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .top-right { display: flex; gap: var(--space-1); }
 
   /* Notes on the canvas. */
   .note-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
   .note-pin { position: absolute; pointer-events: auto; translate: -30% -70%; min-width: 20px; height: 20px; padding: 0 6px; border: 0; border-radius: var(--radius-pill) var(--radius-pill) var(--radius-pill) 2px; background: var(--accent); color: var(--button-accent-ink); font-size: 11px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.5); }
   .note-pin[data-sending] { opacity: 0.55; cursor: default; }
   .note-pin[data-open] { outline: 2px solid var(--text); }
-  .add-note { position: absolute; pointer-events: auto; translate: 8px -50%; display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border: 1px solid var(--hairline); border-radius: var(--radius-control); background: var(--raised); color: var(--text); font-size: var(--text-small); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+  .selection-actions { position: absolute; pointer-events: auto; translate: 8px -50%; display: inline-flex; gap: var(--space-1); }
+  .add-note { display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border: 1px solid var(--hairline); border-radius: var(--radius-control); background: var(--raised); color: var(--text); font-size: var(--text-small); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
   .add-note kbd { font: inherit; color: var(--grey); }
+  .add-note[aria-busy="true"] { color: var(--grey); cursor: default; }
   .note-editor { position: absolute; pointer-events: auto; translate: 8px 0; width: 280px; padding: var(--space-2); border: 1px solid var(--hairline); border-radius: var(--radius-drawer); background: var(--raised); box-shadow: 0 8px 24px rgba(0,0,0,0.5); display: grid; gap: var(--space-2); }
   .note-editor textarea { width: 100%; min-height: 64px; resize: none; border: 1px solid var(--hairline); border-radius: var(--radius-control); background: var(--ground); color: var(--text); font: var(--text-row)/1.4 var(--font-ui); padding: var(--space-2); }
   .note-editor textarea:focus { outline: none; border-color: var(--accent); }
@@ -86,7 +90,6 @@
   .note-list li:hover { background: var(--hover); }
   .note-list .num { min-width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--accent); color: var(--button-accent-ink); font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
   .note-list .meta { color: var(--grey); font-size: var(--text-small); }
-  .note-list .gone { color: var(--accent); }
   .note-list .text { color: var(--text); white-space: pre-wrap; }
   .note-list details { grid-column: 1 / -1; color: var(--grey); font-size: var(--text-small); cursor: default; }
   .note-list pre { white-space: pre-wrap; font: 11px/1.5 ui-monospace, Menlo, monospace; color: var(--grey); margin: var(--space-1) 0 0; }
@@ -171,10 +174,13 @@ const App = () => {
   const [flying, setFlying] = useState([]); // ids of every note on its way; each send adds and clears only its own batch
   const [outcome, setOutcome] = useState("delivered");
   const nextId = useRef(1);
-  const tabRef = useRef(null);
   const boardRef = useRef(null);
+  const [drag, setDrag] = useState(null); // { y, start, moved } while the handle is held
+  const [pull, setPull] = useState(0); // px the Board has moved up under the handle
+  const [polish, setPolish] = useState({ kind: "idle" }); // idle | working {ids} | done {before}
 
   const live = useMemo(() => new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e])), [elements]);
+  const targetsOf = (ids) => ids.map((id) => live.get(id)).filter(Boolean);
   const sendingIds = flying;
 
   const onChange = useCallback((els, appState) => {
@@ -193,7 +199,41 @@ const App = () => {
   }, []);
 
   // Closing keeps a note you are typing: it is there when the Board opens again.
-  const closeBoard = useCallback(() => { setOpen(false); setListOpen(false); setTimeout(() => tabRef.current?.focus()); }, []);
+  const closeBoard = useCallback(() => { setOpen(false); setListOpen(false); setPull(0); }, []);
+
+  // A note goes with its shape: deleting every shape it is on drops it, unless it is already on its way.
+  useEffect(() => {
+    setNotes((list) => {
+      const kept = list.filter((n) => flying.includes(n.id) || n.ids.some((id) => live.has(id)));
+      return kept.length === list.length ? list : kept;
+    });
+    setEditor((open) => (open && !open.ids.some((id) => live.has(id)) ? null : open));
+  }, [live, flying]);
+
+  // The App's Board shortcut, ⌘S, opens it again; the draft has no other way in.
+  useEffect(() => {
+    const onKey = (event) => {
+      if (!open && event.metaKey && event.key.toLowerCase() === "s") { event.preventDefault(); setOpen(true); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  // The handle: drag up past a quarter of the Board, or flick it, to close; a press without a drag closes too, as in the App.
+  const onLipDown = (event) => { event.currentTarget.setPointerCapture(event.pointerId); setDrag({ y: event.clientY, t: event.timeStamp, moved: false }); };
+  const onLipMove = (event) => {
+    if (!drag) return;
+    const up = Math.max(0, drag.y - event.clientY);
+    if (up > 4 || drag.moved) { setDrag({ ...drag, moved: true, last: { y: event.clientY, t: event.timeStamp } }); setPull(up); }
+  };
+  const onLipUp = (event) => {
+    if (!drag) return;
+    const height = boardRef.current?.offsetHeight ?? 1;
+    const speed = drag.last ? (drag.last.y - event.clientY) / Math.max(1, event.timeStamp - drag.last.t) : 0;
+    setDrag(null);
+    if (!drag.moved || pull > height / 4 || speed > 0.5) closeBoard();
+    else setPull(0);
+  };
 
   // Opening the Board again puts you back in a note you left half-written.
   useEffect(() => { if (open) boardRef.current?.querySelector(".note-editor textarea")?.focus(); }, [open]);
@@ -202,8 +242,6 @@ const App = () => {
   useEffect(() => {
     const onKey = (event) => {
       const t = event.target;
-      // Excalidraw eats Escape, so the Board hears it first: Escape on an empty selection closes the Board.
-      if (open && event.key === "Escape" && !editor && !listOpen && selected.length === 0) { closeBoard(); return; }
       if (!open || editor || selected.length === 0) return;
       if (t instanceof HTMLElement && (t.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(t.tagName))) return;
       if (event.key.toLowerCase() !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -213,12 +251,12 @@ const App = () => {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, editor, listOpen, selected, openEditor, closeBoard]);
+  }, [open, editor, selected, openEditor]);
 
   const save = () => {
     const text = editor.text.trim();
     if (!text) { setEditor(null); return; }
-    const targets = editor.ids.map((id) => live.get(id)).filter(Boolean);
+    const targets = targetsOf(editor.ids);
     if (editor.noteId) setNotes((list) => list.map((n) => (n.id === editor.noteId ? { ...n, text } : n)));
     else setNotes((list) => [...list, { id: nextId.current++, ids: editor.ids, text, label: labelOf(targets, elements) }]);
     if (send.kind === "sent" || send.kind === "failed") setSend({ kind: "idle" });
@@ -243,32 +281,49 @@ const App = () => {
   };
 
   const goTo = (note) => {
-    const targets = note.ids.map((id) => live.get(id)).filter(Boolean);
+    const targets = targetsOf(note.ids);
     if (!api || targets.length === 0) return;
     api.updateScene({ appState: { selectedElementIds: Object.fromEntries(targets.map((t) => [t.id, true])) } });
     api.scrollToContent(targets, { animate: true });
   };
 
-  const renderTopRightUI = useCallback(() => h("div", { className: "top-right" },
-    h("button", { className: "icon-button", "aria-label": "Close Board", title: "Close Board (Esc)", onClick: closeBoard }, icons.up())), [closeBoard]);
+  // Polish asks the Board Agent to redraw the selection clean. The draft redraws it with smooth strokes, in place.
+  const polishSelection = () => {
+    if (!api || polish.kind === "working") return;
+    const ids = [...selected];
+    setPolish({ kind: "working", ids });
+    setTimeout(() => {
+      const scene = api.getSceneElements();
+      const before = scene.filter((e) => ids.includes(e.id));
+      api.updateScene({ elements: scene.map((e) => (ids.includes(e.id) ? { ...e, roughness: 0, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31) } : e)) });
+      setPolish({ kind: "done", before });
+    }, 1200);
+  };
+  const undoPolish = () => {
+    if (!api || polish.kind !== "done") return;
+    const back = new Map(polish.before.map((e) => [e.id, e]));
+    api.updateScene({ elements: api.getSceneElements().map((e) => (back.has(e.id) ? { ...back.get(e.id), version: e.version + 1 } : e)) });
+    setPolish({ kind: "idle" });
+  };
 
   const onBoardKey = (event) => {
     if (event.key !== "Escape" || event.defaultPrevented) return;
     if (editor) { event.preventDefault(); setEditor(null); return; }
-    if (listOpen) { event.preventDefault(); setListOpen(false); return; }
-    if (selected.length === 0) { event.preventDefault(); closeBoard(); }
+    if (listOpen) { event.preventDefault(); setListOpen(false); }
   };
 
   // Where things sit on screen, recomputed from the scene on every pan and zoom.
-  const selectionBox = selected.length && !editor ? unionOf(selected.map((id) => live.get(id)).filter(Boolean)) : null;
-  const editorTargets = editor ? editor.ids.map((id) => live.get(id)).filter(Boolean) : [];
+  const selectionTargets = editor ? [] : targetsOf(selected);
+  const selectionBox = selectionTargets.length ? unionOf(selectionTargets) : null;
+  const editorTargets = editor ? targetsOf(editor.ids) : [];
   const editorBox = editorTargets.length ? unionOf(editorTargets) : null;
   const pinned = notes.map((n, i) => {
-    const targets = n.ids.map((id) => live.get(id)).filter(Boolean);
+    const targets = targetsOf(n.ids);
     return { note: n, number: i + 1, box: targets.length ? anchorOf(targets) : null };
   });
   const selectionNoted = selected.length > 0 && notes.some((n) => n.ids.join() === selected.join());
 
+  const polishLine = polish.kind === "working" ? `${RECIPIENT} is polishing…` : polish.kind === "done" ? `${RECIPIENT} polished ${polish.before.length} ${polish.before.length === 1 ? "shape" : "shapes"}` : null;
   const status = flying.length > 0 ? `Sending ${say(flying.length)} to ${RECIPIENT}…`
     : send.kind === "sent" ? `${say(send.count)} sent to ${RECIPIENT}`
     : send.kind === "failed" ? `${say(send.count)} couldn't send to ${RECIPIENT}`
@@ -276,7 +331,9 @@ const App = () => {
     : null;
   const unsent = notes.filter((n) => !sendingIds.includes(n.id));
 
-  const batch = (notes.length > 0 || status) && h("div", { className: "note-batch", role: "region", "aria-label": "Notes" },
+  const batch = (notes.length > 0 || status || polishLine) && h("div", { className: "note-batch", role: "region", "aria-label": "Notes" },
+    polishLine && h("span", { className: "status", role: "status" }, polishLine),
+    polish.kind === "done" && h("button", { className: "quiet", onClick: undoPolish }, "Undo polish"),
     status && h("span", { className: "status", role: "status", "data-tone": send.kind === "failed" || send.kind === "unknown" ? "bad" : undefined }, status),
     (send.kind === "sent" || send.kind === "unknown") && h("button", { className: "icon-button", "aria-label": "Dismiss", title: "Dismiss", onClick: () => setSend({ kind: "idle" }) }, icons.x()),
     unsent.length > 0 && h("button", { className: "quiet", "aria-expanded": String(listOpen), onClick: () => { setEditor(null); setListOpen((v) => !v); } }, say(unsent.length)),
@@ -285,7 +342,7 @@ const App = () => {
       ...pinned.filter((p) => !sendingIds.includes(p.note.id)).map((p) => h("li", { key: p.note.id, onClick: () => goTo(p.note) },
         h("span", { className: "num" }, p.number),
         h("div", null,
-          h("div", { className: "meta" }, p.note.label, !p.box && h("span", { className: "gone" }, " · shape removed")),
+          h("div", { className: "meta" }, p.note.label),
           h("div", { className: "text" }, p.note.text)),
         h("button", { className: "icon-button", "aria-label": `Remove note ${p.number}`, onClick: (e) => { e.stopPropagation(); remove(p.note.id); } }, icons.trash()))),
       h("li", { key: "preview", style: { cursor: "default" } }, h("details", null, h("summary", null, `What ${RECIPIENT} gets`), h("pre", null, messageOf(unsent))))));
@@ -300,11 +357,11 @@ const App = () => {
           h("b", null, "Draft controls"),
           h("label", null, "Next send: ", h("select", { value: outcome, onChange: (e) => setOutcome(e.target.value) },
             h("option", { value: "delivered" }, "delivered"), h("option", { value: "fails" }, "fails"), h("option", { value: "unknown" }, "no reply"))),
-          h("span", null, "Board data: GPUI Ghost, revision ", BOARD.revision, ". Sends are simulated."))),
+          h("span", null, "Board data: GPUI Ghost, revision ", BOARD.revision, ". Sends and Polish are simulated."),
+          !open && h("button", { className: "quiet", onClick: () => setOpen(true) }, "Open the Board (⌘S)"))),
       h("main", { className: "main" }, "GPUI Ghost · Door terminal", h("br"), "› idle"),
       h("div", { className: "bottom-bar" }, "+")),
-    !open && h("button", { ref: tabRef, className: "board-tab", "aria-label": "Board", "aria-expanded": "false", onClick: () => setOpen(true) }, icons.down()),
-    h("section", { ref: boardRef, className: "board-centre", "data-open": String(open), "aria-label": "Board", inert: open ? undefined : "", onKeyDown: onBoardKey },
+    h("section", { ref: boardRef, className: "board-centre", "data-open": String(open), "data-dragging": drag?.moved || undefined, style: pull ? { transform: `translateY(${-pull}px)` } : undefined, "aria-label": "Board", inert: open ? undefined : "", onKeyDown: onBoardKey },
       h("div", { className: "board-body" },
         h(Excalidraw, {
           excalidrawAPI: setApi,
@@ -312,7 +369,6 @@ const App = () => {
           initialData: INITIAL,
           UIOptions: UI_OPTIONS,
           onChange,
-          renderTopRightUI,
         }, h(Footer, null, h("div", { style: { margin: "0 auto" } }, batch))),
         h("div", { className: "note-layer" },
           ...pinned.filter((p) => p.box).map((p) => {
@@ -320,13 +376,15 @@ const App = () => {
             const isSending = sendingIds.includes(p.note.id);
             return h("button", { key: p.note.id, className: "note-pin", style: at, "data-sending": isSending || undefined, "data-open": editor?.noteId === p.note.id || undefined, "aria-label": `Note ${p.number}: ${p.note.text}`, title: p.note.text, disabled: isSending, onClick: () => openEditor(p.note.ids, p.note) }, p.number);
           }),
-          selectionBox && !selectionNoted && (() => {
+          selectionBox && (() => {
             const at = toView(selectionBox.x2, (selectionBox.y1 + selectionBox.y2) / 2);
-            return h("button", { className: "add-note", style: at, onClick: () => openEditor(selected) }, icons.note(), "Note", h("kbd", null, "N"));
+            const working = polish.kind === "working";
+            return h("div", { className: "selection-actions", style: at },
+              !selectionNoted && h("button", { className: "add-note", onClick: () => openEditor(selected) }, icons.note(), "Note", h("kbd", null, "N")),
+              h("button", { className: "add-note", "aria-busy": String(working), disabled: working, onClick: polishSelection }, working ? "Polishing…" : "Polish"));
           })(),
           editor && editorBox && (() => {
             const at = toView(editorBox.x2, editorBox.y1);
-            const targets = editor.ids.map((id) => live.get(id)).filter(Boolean);
             const existing = notes.find((n) => n.id === editor.noteId);
             return h("form", { className: "note-editor", style: at, onSubmit: (e) => { e.preventDefault(); save(); } },
               h("textarea", { autoFocus: true, "aria-label": "Note", placeholder: `Note for ${RECIPIENT}…`, value: editor.text,
@@ -337,9 +395,10 @@ const App = () => {
                   if (e.key === "Escape") { e.preventDefault(); setEditor(null); }
                 } }),
               h("div", { className: "note-editor-foot" },
-                h("span", { className: "target" }, labelOf(targets, elements), " · Enter saves"),
+                h("span", { className: "target" }, labelOf(editorTargets, elements), " · Enter saves"),
                 existing && h("button", { type: "button", className: "icon-button", "aria-label": "Remove note", onClick: () => remove(existing.id) }, icons.trash())));
-          })()))));
+          })())),
+      h("button", { className: "board-lip", "aria-label": "Close Board", title: "Drag up to close", onPointerDown: onLipDown, onPointerMove: onLipMove, onPointerUp: onLipUp, onPointerCancel: onLipUp }, h("span", { className: "board-lip-grip", "aria-hidden": true }))));
 };
 
 createRoot(document.getElementById("root")).render(h(App));
