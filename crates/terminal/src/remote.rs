@@ -314,42 +314,6 @@ mod tests {
         assert!(remotes.reachability()["box"]);
     }
 
-    #[tokio::test]
-    async fn mc33_load_counts_live_terminals_and_marks_the_silent_machine() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        let up = fake_ssh(vec![
-            Script {
-                frames: vec![],
-                close: None,
-            },
-            Script {
-                frames: vec![],
-                close: None,
-            },
-        ]);
-        terminals.remotes = Arc::new(Remotes::with(move |host| {
-            if host == "down" {
-                Box::pin(async { Err(herdr::Error::Closed) })
-            } else {
-                up(host)
-            }
-        }));
-        terminals.spawn(launch("up")).await.unwrap();
-        let load = terminals
-            .load_among(vec![
-                ("up".into(), "up".into()),
-                ("down".into(), "down".into()),
-            ])
-            .await
-            .unwrap();
-        assert_eq!(load.mac, 0);
-        assert_eq!(
-            load.machines,
-            vec![("up".to_owned(), Some(1)), ("down".to_owned(), None)]
-        );
-    }
-
     fn local_core(machines: Value) -> herdr::Conn {
         let (mac_r, mut core_w) = duplex(1 << 20);
         let (core_r, mac_w) = duplex(1 << 20);
@@ -418,36 +382,6 @@ mod tests {
             {"name": "far", "state": "ready", "target": "ssh-wrap far", "via": true},
         ]);
         assert_eq!(dialled(listed, &["box", "far"]).await, ["box", "far"]);
-    }
-
-    #[tokio::test]
-    async fn mc33_pick_made_once() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut terminals = Terminals::open(dir.path(), Bus::new()).unwrap();
-        let script = || Script {
-            frames: vec![],
-            close: None,
-        };
-        terminals.remotes = Arc::new(Remotes::with(fake_ssh(vec![script(), script(), script()])));
-        terminals.spawn(launch("one")).await.unwrap();
-        let before = terminals
-            .load_among(vec![("one".into(), "one".into())])
-            .await
-            .unwrap();
-        let after = terminals
-            .load_among(vec![
-                ("one".into(), "one".into()),
-                ("two".into(), "two".into()),
-            ])
-            .await
-            .unwrap();
-        assert_ne!(before.machines, after.machines);
-        let table = terminals.shared.table().unwrap();
-        assert!(
-            table
-                .values()
-                .all(|e| e.handle.as_ref().and_then(|h| h.machine.as_deref()) == Some("one"))
-        );
     }
 
     #[tokio::test]

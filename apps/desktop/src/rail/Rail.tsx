@@ -51,7 +51,6 @@ import { RailToggle } from "./RailToggle";
 import { bandOpen, createRailTree, laterBand, laterCount, sameList, sections, setBandOpen } from "./railTree";
 import { laterEntry } from "./later";
 import { RailFooter } from "./RailFooter";
-import { StartMachine } from "./StartMachine";
 import { createLaunch, railCommand } from "./railCommands";
 import { moveTargets, projectTabDrop } from "./moveTargets";
 import { markDoneOf } from "./attention";
@@ -474,19 +473,21 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
   const launch = createLaunch(rail);
 
   /** U6000a, U6000d: the row shows `starting` at once; launches fired while one is pending reach the Daemon in the order fired. Resolves with the new Agent's id. */
-  const spawn = (prompt: string | null) => ({
+  const spawn = (prompt: string | null, machine = "") => ({
     draw: () => rail.drawNew("agent", copy.newAgent, null, true),
-    call: async () => (await launch(size => app.rpc("agent.spawn", { cwd: project.path, prompt, parent: null, model: null, effort: null, ...connected.machines.start() && { machine: connected.machines.start() }, ...size }))).id,
+    call: async () => (await launch(size => app.rpc("agent.spawn", { cwd: project.path, prompt, parent: null, model: null, effort: null, ...machine && { machine }, ...size }))).id,
   });
 
-  const spawnAgent = () => {
+  const spawnAgent = (machine: string) => {
     if (!canSpawn()) return;
     const added = rail.adding();
 
-    void railCommand(rail, { ...spawn(null), label: copy.newAgent, retry: spawnAgent }).then(outcome => {
+    void railCommand(rail, { ...spawn(null, machine), label: copy.newAgent, retry: () => spawnAgent(machine) }).then(outcome => {
       if (outcome.kind === "applied") added(outcome.value);
     });
   };
+
+  const startAgent = (machine: string) => composing() ? field()?.focus() : spawnAgent(machine);
 
   const createWorkstream = () => void rail.createWorkstream();
 
@@ -618,8 +619,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
       };
     } },
     { action: CHORDS["agent.new"], match: "key", capture: () => ({ available: () => composing() || canSpawn(), invoke: () => {
-      if (composing()) field()?.focus();
-      else spawnAgent();
+      startAgent("");
     } }) },
     // The spread copies the chord's keys once, as the key table is built; `what` stays live.
     { action: untrack(() => ({ ...CHORDS["agent.new-with-prompt"], get what() { return isEmpty() ? copy.newWorkstreamTitle : copy.newAgentWithAPrompt; } })), match: "key", capture: () => ({ available: canSpawn, invoke: args => { if (isEmpty()) createWorkstream(); else openCompose(args?.prompt); } }) },
@@ -677,7 +677,6 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
           onSubmit={(prompt) => { if (canSpawn()) submitPrompt(prompt); }}
           onCancel={() => { setComposing(false); returnFocus(composeOpener); }}
         />
-        <Show when={connected.machines.names().length > 0}><StartMachine machines={connected.machines} /></Show>
       </Show>
       <Sortable.Root
         class="rail-sortable" ids={nodeIds()} external={projectTabDrop(otherProjects, id => rail.nodes.find(node => node.id === id))}
@@ -798,7 +797,7 @@ export const Rail = (props: { collapse?: () => void; peeked?: boolean; toggle?: 
 
       <RailDialogs dialog={dialog} close={() => setDialog(null)} menu={menu} rowElement={rowElement} />
       <RailConfirm menu={menu} rowElement={rowElement} />
-      <RailFooter laterMount={setLaterMount} later={sectionRows().some(each => each.id === "later")} retained={retained} asking={asking} canSpawn={canSpawn} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
+      <RailFooter laterMount={setLaterMount} later={sectionRows().some(each => each.id === "later")} retained={retained} asking={asking} canSpawn={canSpawn} startAgent={startAgent} createWorkstream={createWorkstream} openCreateMode={() => setDialog({ kind: "create-mode" })} openAdopt={() => setDialog({ kind: "adopt-worktree" })} openShareLink={() => setDialog({ kind: "open-share-link" })} />
     </>
   );
 };
