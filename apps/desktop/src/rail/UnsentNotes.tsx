@@ -113,6 +113,7 @@ export const UnsentNotes = (props: {
           <button
             {...attributes}
             type="button"
+            data-button="quiet"
             class="rail-unreachable"
             aria-label={copy.unsentName(count(), name())}
             onClick={(event: MouseEvent) => {
