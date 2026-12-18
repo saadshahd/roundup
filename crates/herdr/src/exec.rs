@@ -1,22 +1,20 @@
-//! MC30, MC31: a program run to its end where a core is, through `terminal.run` and an attach:
-//! its stdout, stderr and exit code. herdr-core has no exec of its own, so the program runs in a
-//! `sh` that splits the two streams, since a Terminal has one output.
+//! MC30, MC31: a program run to its end where a core is, through the core's own `machine.exec`:
+//! its stdout, stderr and exit code, in one reply, so a program that ends before a reader could
+//! attach loses nothing.
 
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::conn::Conn;
 use crate::error::{Error, Result};
-use crate::types::Ev;
 
-/// Between a program's stdout and its stderr in the one stream a Terminal gives.
-const SPLIT: &[u8] = b"\0roundup-exec-stderr\0";
-/// What `sh` runs: no output post-processing, the program, then the split and its stderr.
-const SCRIPT: &str = "stty -opost 2>/dev/null; e=$(mktemp) || exit 125; \"$@\" 2>\"$e\"; c=$?; \
-    printf '\\000roundup-exec-stderr\\000'; cat \"$e\"; rm -f \"$e\"; exit $c";
-/// The most output kept from a program; the rest is dropped, so a runaway one costs bounded memory.
-const MAX_OUTPUT: usize = 24 << 20;
+/// The longest run `machine.exec` allows, in seconds.
+const MAX_SECONDS: f64 = 600.0;
+/// How long past the run's own limit the reply may take to arrive.
+const REPLY_GRACE: Duration = Duration::from_secs(5);
 
 /// How a program run through [`Conn::exec`] ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,65 +27,40 @@ pub struct Exec {
 
 impl Conn {
     /// Run `argv` in `cwd` on this core's machine and wait for it to end, for at most `limit`.
-    /// A program the core cannot start is the core's own `spawn_failed`.
+    /// A program or folder the core cannot start is the core's own `spawn_failed`; output the core
+    /// cut short is an error, never a partial answer.
     pub async fn exec(&self, argv: &[String], cwd: &str, limit: Duration) -> Result<Exec> {
-        let mut wrapped = vec!["sh".to_owned(), "-c".into(), SCRIPT.into(), "sh".into()];
-        wrapped.extend(argv.iter().cloned());
-        let run = self
-            .call(
-                "terminal.run",
-                json!({"argv": wrapped, "cwd": cwd, "env": {"TERM": "dumb"}, "size": {"cols": 200, "rows": 50}}),
-            )
-            .await?;
-        let address = run
-            .get("address")
-            .and_then(Value::as_str)
-            .ok_or_else(|| Error::Protocol("terminal.run: no address".into()))?
-            .to_owned();
-        let done = tokio::time::timeout(limit, self.collect(&address)).await;
-        if done.is_err() {
-            let _ = self
-                .call("terminal.kill", json!({"terminal": address}))
-                .await;
+        let seconds = limit.as_secs_f64().min(MAX_SECONDS);
+        let call = self.listed_call(
+            "machine.exec",
+            json!({"argv": argv, "cwd": cwd, "timeout": seconds}),
+        );
+        let reply = tokio::time::timeout(limit + REPLY_GRACE, call)
+            .await
+            .map_err(|_| Error::TimedOut)??;
+        if reply.get("timed_out").and_then(Value::as_bool) == Some(true) {
+            return Err(Error::TimedOut);
         }
-        let _ = self.call("terminal.rm", json!({"terminal": address})).await;
-        let (code, bytes) = done.map_err(|_| Error::TimedOut)??;
-        Ok(split(code, bytes))
-    }
-
-    async fn collect(&self, address: &str) -> Result<(Option<i32>, Vec<u8>)> {
-        let mut stream = self.attach(address, 200, 50, 100_000).await?;
-        let mut bytes = Vec::new();
-        let mut code = None;
-        while let Some(ev) = stream.next().await {
-            match ev {
-                Ev::Data(d) if bytes.len() < MAX_OUTPUT => bytes.extend_from_slice(&d),
-                Ev::Close(reason) => {
-                    code = reason
-                        .get("exit_code")
-                        .and_then(Value::as_i64)
-                        .and_then(|c| i32::try_from(c).ok());
-                    break;
-                }
-                _ => {}
-            }
+        if reply.get("truncated").and_then(Value::as_bool) == Some(true) {
+            return Err(Error::Protocol("machine.exec: output cut short".into()));
         }
-        Ok((code, bytes))
+        Ok(Exec {
+            code: reply
+                .get("code")
+                .and_then(Value::as_i64)
+                .and_then(|c| i32::try_from(c).ok()),
+            stdout: decoded(&reply, "stdout")?,
+            stderr: decoded(&reply, "stderr")?,
+        })
     }
 }
 
-fn split(code: Option<i32>, bytes: Vec<u8>) -> Exec {
-    let at = bytes.windows(SPLIT.len()).rposition(|w| w == SPLIT);
-    match at.and_then(|at| Some((bytes.get(..at)?, bytes.get(at + SPLIT.len()..)?))) {
-        Some((stdout, stderr)) => Exec {
-            code,
-            stderr: stderr.to_vec(),
-            stdout: stdout.to_vec(),
-        },
-        None => Exec {
-            code,
-            stdout: bytes,
-            stderr: Vec::new(),
-        },
-    }
+fn decoded(reply: &Value, field: &str) -> Result<Vec<u8>> {
+    let text = reply
+        .get(field)
+        .and_then(Value::as_str)
+        .ok_or_else(|| Error::Protocol(format!("machine.exec: no {field}")))?;
+    STANDARD
+        .decode(text)
+        .map_err(|err| Error::Protocol(format!("machine.exec: {field}: {err}")))
 }

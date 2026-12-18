@@ -23,7 +23,7 @@ const lossOf = (
   let updates = 0;
 
   for (const message of messages) {
-    if (message.from.kind === "agent" || message.from.kind === "user") {
+    if (message.from.kind !== "ext") {
       const name =
         message.from.kind === "user" ? copy.unsentYou : nameOf(message.from.id);
 
@@ -94,7 +94,7 @@ export const UnsentNotes = (props: {
 
   const why = () =>
     ({
-      retry: copy.unsentRetryWhy(name()),
+      retry: copy.unsentRetryWhy(count(), name()),
       open: copy.unsentOpenWhy(name()),
       none:
         cause() === "typed once, never confirmed"
