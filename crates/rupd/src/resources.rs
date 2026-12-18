@@ -644,6 +644,7 @@ mod tests {
             cores,
             top: Vec::new(),
             written_bytes_per_sec: 0,
+            fseventsd: None,
         };
         let sampler = Sampler::default();
 

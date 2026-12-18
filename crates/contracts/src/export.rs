@@ -289,6 +289,7 @@ pub fn types() -> specta::Types {
         .register::<crate::project::LoadLevel>()
         .register::<crate::project::LoadProgram>()
         .register::<crate::project::AgentLoad>()
+        .register::<crate::project::FseventsdBlame>()
         .register::<crate::project::ResourcesChangedEvent>()
         .register::<crate::project::ImportPeriod>()
         .register::<crate::project::ImportDiscoverParams>()

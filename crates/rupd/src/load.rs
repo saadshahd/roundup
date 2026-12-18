@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -5,15 +6,22 @@ use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use agents::guard::marks::{Mark, Marks};
-use contracts::project::{AgentLoad, LoadLevel, LoadProgram, ResourcesChangedEvent};
+use contracts::project::{
+    AgentLoad, FseventsdBlame, LoadLevel, LoadProgram, ResourcesChangedEvent,
+};
 
 use crate::Daemon;
+use crate::churn::{DirCounts, churn};
 
 const READ_EVERY: Duration = Duration::from_secs(5);
 const HIGH_CORES: f64 = 0.5;
 const HEAVY_CORES: f64 = 2.0;
 const TOP: usize = 3;
 const WRITE_STEP: u64 = 100_000;
+const FSEVENTSD_BYTES: u64 = 4 << 30;
+const FSEVENTSD_CORES: f64 = 1.0;
+const FOOTPRINT_STEP: u64 = 100_000_000;
+const FOOTPRINT_EVERY: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Owner {
@@ -37,6 +45,8 @@ pub(crate) trait Machine: Send {
     fn load(&mut self) -> Option<f64>;
     fn cores(&self) -> usize;
     fn scan(&mut self) -> Vec<Scanned>;
+    fn footprint(&mut self, pid: u32) -> Option<u64>;
+    fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts>;
     fn forget(&mut self);
 }
 
@@ -49,10 +59,70 @@ pub(crate) fn loads(
         machine.forget();
         return HashMap::new();
     }
-    attribute(&machine.scan(), &owners())
+    let procs = machine.scan();
+    let owners = owners();
+    let members = charge(&procs, &owners);
+    let mut found = loads_of(&members);
+    if let Some((id, blame)) = fseventsd_blame(machine, &procs, &owners) {
+        let load = members
+            .get(id.as_str())
+            .map_or_else(|| load_of(&[]), |m| load_of(m));
+        found.insert(
+            id,
+            AgentLoad {
+                fseventsd: Some(Box::new(blame)),
+                ..load
+            },
+        );
+    }
+    found
 }
 
-pub(crate) fn attribute(procs: &[Scanned], owners: &[Owner]) -> HashMap<String, AgentLoad> {
+fn fseventsd_blame(
+    machine: &mut dyn Machine,
+    procs: &[Scanned],
+    owners: &[Owner],
+) -> Option<(String, FseventsdBlame)> {
+    let daemon = procs.iter().find(|p| p.name == "fseventsd");
+    let memory = daemon.and_then(|p| machine.footprint(p.pid)).unwrap_or(0);
+    let cores = daemon.map_or(0.0, |p| p.cores);
+    let hot = memory >= FSEVENTSD_BYTES || cores >= FSEVENTSD_CORES;
+    let sole = sole_worktrees(owners);
+    if !hot {
+        return None;
+    }
+    let roots: Vec<&Path> = sole.iter().map(|(root, _)| *root).collect();
+    let churn = machine.churn(&roots);
+    let (id, counts) = sole
+        .iter()
+        .filter_map(|(root, id)| Some((*id, churn.get(*root)?)))
+        .max_by_key(|(id, counts)| (counts.values().sum::<u64>(), Reverse(*id)))
+        .filter(|(_, counts)| !counts.is_empty())?;
+    let mut dirs: Vec<(&String, &u64)> = counts.iter().collect();
+    dirs.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    Some((
+        id.to_owned(),
+        FseventsdBlame {
+            memory_bytes: memory / FOOTPRINT_STEP * FOOTPRINT_STEP,
+            cores: tenths(cores),
+            dirs: dirs
+                .into_iter()
+                .take(TOP)
+                .map(|(dir, _)| dir.clone())
+                .collect(),
+        },
+    ))
+}
+
+fn loads_of(members: &HashMap<&str, Vec<&Scanned>>) -> HashMap<String, AgentLoad> {
+    members
+        .iter()
+        .filter(|(_, procs)| procs.iter().map(|p| p.cores).sum::<f64>() >= HIGH_CORES)
+        .map(|(id, procs)| ((*id).to_owned(), load_of(procs)))
+        .collect()
+}
+
+fn charge<'a>(procs: &'a [Scanned], owners: &'a [Owner]) -> HashMap<&'a str, Vec<&'a Scanned>> {
     let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
     for p in procs {
         if let Some(parent) = p.parent {
@@ -95,9 +165,6 @@ pub(crate) fn attribute(procs: &[Scanned], owners: &[Owner]) -> HashMap<String, 
         }
     }
     members
-        .into_iter()
-        .filter_map(|(id, procs)| Some((id.to_owned(), load_of(&procs)?)))
-        .collect()
 }
 
 fn sole_worktrees(owners: &[Owner]) -> Vec<(&Path, &str)> {
@@ -120,14 +187,12 @@ fn tenths(value: f64) -> f64 {
     (value * 10.0).round() / 10.0
 }
 
-fn load_of(procs: &[&Scanned]) -> Option<AgentLoad> {
+fn load_of(procs: &[&Scanned]) -> AgentLoad {
     let cores: f64 = procs.iter().map(|p| p.cores).sum();
     let level = if cores >= HEAVY_CORES {
         LoadLevel::Heavy
-    } else if cores >= HIGH_CORES {
-        LoadLevel::High
     } else {
-        return None;
+        LoadLevel::High
     };
     let mut by_name: HashMap<&str, f64> = HashMap::new();
     for p in procs {
@@ -144,12 +209,28 @@ fn load_of(procs: &[&Scanned]) -> Option<AgentLoad> {
     top.sort_by(|a, b| b.cores.total_cmp(&a.cores).then(a.name.cmp(&b.name)));
     top.truncate(TOP);
     let written: u64 = procs.iter().map(|p| p.written_per_sec).sum();
-    Some(AgentLoad {
+    AgentLoad {
         level,
         cores: tenths(cores),
         top,
         written_bytes_per_sec: written / WRITE_STEP * WRITE_STEP,
-    })
+        fseventsd: None,
+    }
+}
+
+fn top_memory(output: &str) -> Option<u64> {
+    let word = output.lines().rev().find(|l| !l.trim().is_empty())?.trim();
+    let word = word.trim_end_matches(['+', '-']);
+    let (digits, unit) = word.split_at(word.len().checked_sub(1)?);
+    let scale = match unit {
+        "B" => 1.0,
+        "K" => 1024.0,
+        "M" => 1024.0 * 1024.0,
+        "G" => 1024.0 * 1024.0 * 1024.0,
+        "T" => 1024.0 * 1024.0 * 1024.0 * 1024.0,
+        _ => return None,
+    };
+    Some((digits.parse::<f64>().ok()? * scale) as u64)
 }
 
 struct LiveMachine {
@@ -158,6 +239,8 @@ struct LiveMachine {
     project: OsString,
     marks: Marks,
     scanned: Option<Instant>,
+    footprint: Option<(Instant, u64)>,
+    changed: HashMap<PathBuf, std::time::SystemTime>,
 }
 
 impl LiveMachine {
@@ -170,6 +253,8 @@ impl LiveMachine {
             project,
             sockets,
             scanned: None,
+            footprint: None,
+            changed: HashMap::new(),
         }
     }
 }
@@ -245,6 +330,40 @@ impl Machine for LiveMachine {
             .collect();
         self.marks.keep(&live);
         found
+    }
+
+    fn footprint(&mut self, pid: u32) -> Option<u64> {
+        let now = Instant::now();
+        if let Some((at, bytes)) = self.footprint
+            && now - at < FOOTPRINT_EVERY
+        {
+            return Some(bytes);
+        }
+        let out = rpc::busy::output(rpc::busy::command("/usr/bin/top").args([
+            "-l",
+            "1",
+            "-stats",
+            "mem",
+            "-pid",
+            &pid.to_string(),
+        ]))
+        .ok()?;
+        let bytes = top_memory(&String::from_utf8_lossy(&out.stdout))?;
+        self.footprint = Some((now, bytes));
+        Some(bytes)
+    }
+
+    fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts> {
+        worktrees
+            .iter()
+            .map(|root| {
+                let (counts, newest) = churn(root, self.changed.get(*root).copied());
+                if let Some(newest) = newest {
+                    self.changed.insert(root.to_path_buf(), newest);
+                }
+                (root.to_path_buf(), counts)
+            })
+            .collect()
     }
 
     fn forget(&mut self) {
@@ -328,6 +447,9 @@ mod tests {
         cores: usize,
         procs: Vec<Scanned>,
         scans: usize,
+        footprint: Option<u64>,
+        churn: HashMap<PathBuf, DirCounts>,
+        watched: Vec<Vec<PathBuf>>,
     }
 
     impl Machine for FakeMachine {
@@ -344,7 +466,21 @@ mod tests {
             self.procs.clone()
         }
 
+        fn footprint(&mut self, _pid: u32) -> Option<u64> {
+            self.footprint
+        }
+
+        fn churn(&mut self, worktrees: &[&Path]) -> HashMap<PathBuf, DirCounts> {
+            self.watched
+                .push(worktrees.iter().map(|w| w.to_path_buf()).collect());
+            self.churn.clone()
+        }
+
         fn forget(&mut self) {}
+    }
+
+    fn attribute(procs: &[Scanned], owners: &[Owner]) -> HashMap<String, AgentLoad> {
+        loads_of(&charge(procs, owners))
     }
 
     fn proc(pid: u32, parent: u32, name: &str, cores: f64) -> Scanned {
@@ -374,6 +510,9 @@ mod tests {
             cores: 16,
             procs: vec![proc(10, 1, "oxlint", 8.0)],
             scans: 0,
+            footprint: None,
+            churn: HashMap::new(),
+            watched: Vec::new(),
         };
         let mut asked = false;
         let calm = loads(&mut machine, || {
@@ -459,5 +598,95 @@ mod tests {
         assert!(calm.is_empty(), "0.4 core is under High");
         let high = attribute(&procs[..1], &[owner("a", Some(10), None)]);
         assert_eq!(high["a"].level, LoadLevel::High);
+    }
+
+    fn hot_mac(footprint: u64, churn: &[(&str, &[(&str, u64)])]) -> FakeMachine {
+        FakeMachine {
+            load: 20.0,
+            cores: 16,
+            procs: vec![proc(60, 1, "fseventsd", 0.3)],
+            scans: 0,
+            footprint: Some(footprint),
+            churn: churn
+                .iter()
+                .map(|(root, dirs)| {
+                    (
+                        PathBuf::from(root),
+                        dirs.iter().map(|(f, n)| ((*f).to_owned(), *n)).collect(),
+                    )
+                })
+                .collect(),
+            watched: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn re10701_a_hot_fseventsd_blames_the_worktree_with_most_changed_dirs_and_names_them() {
+        let mut machine = hot_mac(
+            81_234_567_890,
+            &[
+                (
+                    "/w/a",
+                    &[
+                        ("target/", 90),
+                        ("node_modules/", 40),
+                        ("src/", 3),
+                        (".git/", 1),
+                    ],
+                ),
+                ("/w/b", &[("target/", 100)]),
+                ("/w/shared", &[("target/", 900)]),
+            ],
+        );
+        machine.procs.push(proc(10, 1, "claude", 0.2));
+        let owners = || {
+            vec![
+                owner("a", Some(10), Some("/w/a")),
+                owner("b", None, Some("/w/b")),
+                owner("c", None, Some("/w/shared")),
+                owner("d", None, Some("/w/shared")),
+            ]
+        };
+
+        let found = loads(&mut machine, owners);
+
+        assert_eq!(found.keys().map(String::as_str).collect::<Vec<_>>(), ["a"]);
+        let blame = found["a"].fseventsd.as_ref().expect("a is blamed");
+        assert_eq!(blame.memory_bytes, 81_200_000_000);
+        assert_eq!(blame.cores, 0.3);
+        assert_eq!(blame.dirs, ["target/", "node_modules/", "src/"]);
+        assert_eq!(found["a"].level, LoadLevel::High);
+        assert_eq!(found["a"].cores, 0.2);
+        assert_eq!(machine.watched[0].len(), 2);
+
+        let mut quiet = hot_mac(5 << 30, &[]);
+        assert!(loads(&mut quiet, owners).is_empty());
+    }
+
+    #[test]
+    fn re10701_a_cool_fseventsd_or_a_calm_mac_walks_nothing() {
+        let counts: &[(&str, &[(&str, u64)])] = &[("/w/a", &[("target/", 90)])];
+        let owners = || vec![owner("a", None, Some("/w/a"))];
+
+        let mut cool = hot_mac(1 << 30, counts);
+        assert!(loads(&mut cool, owners).is_empty());
+        assert!(cool.watched.is_empty());
+
+        let mut busy_cpu = hot_mac(1 << 30, counts);
+        busy_cpu.procs[0].cores = 1.4;
+        let found = loads(&mut busy_cpu, owners);
+        assert_eq!(found["a"].fseventsd.as_ref().map(|b| b.cores), Some(1.4));
+
+        let mut calm = hot_mac(81 << 30, counts);
+        calm.load = 16.0;
+        assert!(loads(&mut calm, owners).is_empty());
+        assert!(calm.watched.is_empty());
+    }
+
+    #[test]
+    fn re10701_top_reads_memory_with_its_unit() {
+        assert_eq!(top_memory("MEM\n83G\n"), Some(83 << 30));
+        assert_eq!(top_memory("MEM\n512M+\n"), Some(512 << 20));
+        assert_eq!(top_memory("MEM\n"), None);
     }
 }
