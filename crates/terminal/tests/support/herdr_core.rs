@@ -427,6 +427,11 @@ impl Core {
                 Ok(json!({}))
             }),
             "terminal.list" => Ok(self.list(&params)),
+            "machine.exec" => {
+                let this = Arc::clone(self);
+                std::thread::spawn(move || this.reply(&id, exec(&params)));
+                return;
+            }
             "machine.list" => Ok(json!({"machines": std::env::var("ROUNDUP_TEST_MACHINES")
                 .unwrap_or_default()
                 .split(',')
@@ -620,6 +625,47 @@ impl Write for Queued {
     }
 }
 
+/// `machine.exec`: `argv` run in `cwd` to its end, its output base64 in one reply.
+fn exec(params: &Value) -> Result<Value, Value> {
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use std::os::unix::process::ExitStatusExt;
+    let spawn_failed = |why: String| failure("spawn_failed", "", why);
+    let argv: Vec<String> = params
+        .get("argv")
+        .and_then(Value::as_array)
+        .map(|a| {
+            a.iter()
+                .filter_map(Value::as_str)
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+    let (program, args) = argv
+        .split_first()
+        .ok_or_else(|| failure("invalid_params", "", "no argv".into()))?;
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args).stdin(std::process::Stdio::null());
+    if let Some(cwd) = params.get("cwd").and_then(Value::as_str) {
+        if !std::path::Path::new(cwd).is_dir() {
+            return Err(spawn_failed(format!("cannot start folder {cwd}")));
+        }
+        cmd.current_dir(cwd);
+    }
+    let out = cmd
+        .output()
+        .map_err(|e| spawn_failed(format!("cannot start {program}: {e}")))?;
+    Ok(json!({
+        "code": out.status.code(),
+        "signal": out.status.signal(),
+        "stdout": STANDARD.encode(&out.stdout),
+        "stderr": STANDARD.encode(&out.stderr),
+        "truncated": false,
+        "timed_out": false,
+        "ms": 0,
+    }))
+}
+
 fn pause(ms: u64) {
     let (_keep, never) = std::sync::mpsc::channel::<()>();
     let _ = never.recv_timeout(std::time::Duration::from_millis(ms));
@@ -740,7 +786,7 @@ fn serve(core: &Arc<Core>, input: &mut impl BufRead) -> io::Result<()> {
         .and_then(Value::as_u64);
     let reply = if wanted == Some(1) {
         json!({"jsonrpc":"2.0","id":id,"result":{"generation":1,"version":"0.1.21-test","framed":true,
-            "methods":["terminal.run","terminal.get","terminal.attach","terminal.kill","terminal.list","terminal.rm","machine.list"]}})
+            "methods":["terminal.run","terminal.get","terminal.attach","terminal.kill","terminal.list","terminal.rm","machine.list","machine.exec"]}})
     } else {
         let msg = format!(
             "protocol generation {} not supported",
