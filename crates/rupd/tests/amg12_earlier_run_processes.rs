@@ -44,10 +44,27 @@ fn amg12_a_new_daemon_ends_what_an_earlier_run_of_its_project_left() {
         "the earlier run's end leaves its Agent's process"
     );
 
+    let log = data.join("rupd.log");
+    let (changed, changes) = std::sync::mpsc::channel();
+    let mut watcher = notify::recommended_watcher(move |_| {
+        let _ = changed.send(());
+    })
+    .unwrap();
+    notify::Watcher::watch(&mut watcher, &data, notify::RecursiveMode::NonRecursive).unwrap();
     let _later = start("1-roundup-80249.sock");
+    let line = "memory guard: ended 1 processes left by Agent 192";
     let until = Instant::now() + Duration::from_secs(5);
-    while orphan.runs() && Instant::now() < until {
-        std::thread::sleep(Duration::from_millis(50));
+    let logged = || {
+        std::fs::read_to_string(&log)
+            .unwrap_or_default()
+            .lines()
+            .any(|l| l.ends_with(line))
+    };
+    while !logged() {
+        let left = until.saturating_duration_since(Instant::now());
+        if changes.recv_timeout(left).is_err() {
+            break;
+        }
     }
     assert!(
         !orphan.runs(),

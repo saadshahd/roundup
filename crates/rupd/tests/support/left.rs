@@ -7,8 +7,6 @@ use std::process::Command;
 
 const MARKS: [&str; 3] = ["ROUNDUP_AGENT", "RUPD_SOCKET", "ROUNDUP_PROJECT_DATA"];
 
-/// A `sleep` the guard can read: macOS hides the environment of its own signed programs, so there
-/// it is an ad hoc signed copy in `dir`.
 pub fn sleep(dir: &Path) -> PathBuf {
     if !cfg!(target_vendor = "apple") {
         return PathBuf::from("sleep");
@@ -26,8 +24,6 @@ pub fn sleep(dir: &Path) -> PathBuf {
     copy
 }
 
-/// A `sleep 600` its starter left: started from its own process group, so it is re-parented to the
-/// init process, with `marks` as its only guard markers.
 pub fn left(dir: &Path, marks: &[(&str, &OsStr)]) -> Left {
     let mut sh = Command::new("sh");
     sh.args([
