@@ -1,6 +1,8 @@
 import type { RailNode } from "@contracts/agent/RailNode";
 import { createSignal } from "solid-js";
 import { copy } from "./copy";
+import { boardAgentKey } from "./open";
+import type { ConnectedProject } from "../state/connectedProject";
 import type { BoardElement } from "./excalidraw";
 import { askPrompt, drawPrompt, polishPrompt } from "./prompts";
 import type { BoardSession } from "./session";
@@ -58,14 +60,15 @@ export const boardActions = (input: {
 const NEW_BOARD_AGENT = "board-agent:new";
 
 export const boardAgentPicker = (input: {
-  key: () => string;
+  connected: ConnectedProject;
+  home: () => string;
   askable: () => readonly RailNode[];
   session: () => BoardSession;
   requestText: (request: string) => Promise<string>;
   send: (agent: string, request: string) => Promise<boolean>;
-  start: (prompt: string) => Promise<RailNode>;
 }) => {
-  const [ownId, setOwnId] = createSignal(localStorage.getItem(input.key()));
+  const key = () => boardAgentKey(input.connected.project.path, input.home());
+  const [ownId, setOwnId] = createSignal(localStorage.getItem(key()));
   const [picked, setPicked] = createSignal<string | null>(null);
 
   const ownLive = () =>
@@ -95,9 +98,16 @@ export const boardAgentPicker = (input: {
 
   const startOwn = async (request: string) => {
     try {
-      const node = await input.start(await input.requestText(request));
+      const node = await input.connected.app.rpc("agent.spawn", {
+        cwd: input.connected.project.path,
+        parent: input.home(),
+        name: copy.boardAgent,
+        prompt: await input.requestText(request),
+        model: null,
+        effort: null,
+      });
 
-      localStorage.setItem(input.key(), node.id);
+      localStorage.setItem(key(), node.id);
       setOwnId(node.id);
       setPicked(node.id);
     } catch {

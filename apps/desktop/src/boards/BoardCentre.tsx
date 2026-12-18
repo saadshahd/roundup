@@ -31,7 +31,6 @@ import { boardActions, boardAgentPicker } from "./actions";
 import { copy } from "./copy";
 import {
   agentsOf,
-  boardAgentKey,
   boardOpen,
   closeBoard,
   homeOf,
@@ -181,20 +180,12 @@ const BoardBody = (props: { entry: BoardOpen }) => {
   });
 
   const { options, preferred, sendTo } = boardAgentPicker({
-    key: () => boardAgentKey(connected.project.path, props.entry.home),
+    connected,
+    home: () => props.entry.home,
     askable,
     session,
     requestText,
     send,
-    start: (prompt) =>
-      connected.app.rpc("agent.spawn", {
-        cwd: connected.project.path,
-        parent: props.entry.home,
-        name: copy.boardAgent,
-        prompt,
-        model: null,
-        effort: null,
-      }),
   });
 
   const onKeyDown = (event: KeyboardEvent) => {
