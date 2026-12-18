@@ -833,12 +833,12 @@ fn ay18_signal_exits_within_a_second_with_an_unwritable_spool() {
         .unwrap();
     let output = child.wait_with_output().unwrap();
     drop(held);
+    assert!(started.elapsed() < std::time::Duration::from_secs(1));
+    let err = String::from_utf8_lossy(&output.stderr);
     assert!(
-        started.elapsed() < std::time::Duration::from_secs(1),
-        "{:?}",
-        started.elapsed()
+        !output.status.success() && err.contains("Spool is locked"),
+        "{err}"
     );
-    assert!(output.status.success() && output.stdout.is_empty() && output.stderr.is_empty());
 }
 
 #[tokio::test]
