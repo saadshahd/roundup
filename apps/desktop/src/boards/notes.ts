@@ -7,9 +7,9 @@ const REPLY_MS = 120_000;
 
 export type Note = { id: string; ids: string[]; text: string; label: string };
 
-export type Draft = { noteId: string | null; ids: string[]; text: string };
+type Draft = { noteId: string | null; ids: string[]; text: string };
 
-export type Outcome = { kind: "idle" | "sent" | "failed" | "unknown"; count: number };
+type Outcome = { kind: "idle" | "sent" | "failed" | "unknown"; count: number };
 
 type Live = ReadonlyMap<string, BoardElement>;
 

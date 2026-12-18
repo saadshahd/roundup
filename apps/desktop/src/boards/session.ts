@@ -4,9 +4,8 @@ import type { PresentActor } from "@contracts/board/PresentActor";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createBoardClient, type BoardClient } from "./client";
-import { boardAgentOf, boardAgentStarter } from "./boardAgent";
+import { boardAgentDeliverer } from "./boardAgent";
 import { createNotes, type NoteStore } from "./notes";
-import { isRunning } from "../state/rail";
 import { copy } from "./copy";
 import { createPolish } from "./polish";
 import { diffElements, type BoardElement, type CanvasOp } from "./excalidraw";
@@ -206,26 +205,7 @@ const makeSession = (
       });
   };
 
-  const start = boardAgentStarter(connected, home);
-
-  const ownAgent = () => {
-    const id = boardAgentOf(home);
-    const node = connected.rail.nodes.find(candidate => candidate.id === id);
-
-    return node && isRunning(node, connected.rail.exitOf(node)) ? node : null;
-  };
-
-  const deliver = async (text: string) => {
-    try {
-      const node = ownAgent() ?? (await start());
-
-      await connected.app.rpc("agent.prompt", { id: node.id, text });
-
-      return { id: node.id, name: node.name };
-    } catch {
-      return null;
-    }
-  };
+  const deliver = boardAgentDeliverer(connected, home);
 
   const polish = createPolish({
     client,

@@ -173,7 +173,8 @@
   z-index: 1;
 }
 
-.note-layer > * {
+.note-pin,
+.selection-actions {
   pointer-events: auto;
 }
 
@@ -216,7 +217,7 @@
   padding: var(--space-1) var(--space-3);
   border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--transparent);
   color: var(--text);
   font: inherit;
   font-size: var(--text-small);
@@ -248,7 +249,7 @@
   border: 0;
   outline: 0;
   resize: none;
-  background: transparent;
+  background: var(--transparent);
   color: var(--text);
   font: inherit;
   font-size: var(--text-small);
