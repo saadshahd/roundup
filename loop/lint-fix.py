@@ -6,14 +6,15 @@ import os
 import sys
 
 import builder
+import carry
 import engines
 import orders
 import push
 
-SUBJECT = 'Apply the safe lint fixes pre failed on'
+SUBJECT = carry.LINT_FIX_SUBJECT
 MAIN_BRANCHES = 'lint-fix/main-'
 # The files Oxlint's and rustfmt's fixers rewrite; the diff comes from a run of the failed head's own code.
-FIXED = ('.js', '.jsx', '.ts', '.tsx', '.mjs', '.mts', '.cjs', '.cts', '.rs')
+FIXED = carry.LINT_FIX_EXTS
 
 
 def commit(branch):
@@ -48,11 +49,11 @@ def main(branch, sha):
             'issue', 'list', '--state', 'open', '--search', '"Red main: pre" in:title', '--json', 'title')):
         print('an open Red main Issue already repairs main', file=sys.stderr)
         return 3
-    # A push to a merged, closed, or non-main-base PR's branch would recreate it or touch a stacked PR.
+    # A push to a merged, closed, moved, or non-main-base PR's branch would recreate it, touch a stacked PR, or merge stale fixes.
     if not fixes_main and not any(
-            pr.get('baseRefName', 'main') == 'main'
-            for pr in orders.gh('pr', 'list', '--head', branch, '--state', 'open', '--json', 'number,baseRefName')):
-        print(f'no open main-based PR holds {branch}', file=sys.stderr)
+            pr.get('baseRefName', 'main') == 'main' and pr.get('headRefOid', sha) == sha
+            for pr in orders.gh('pr', 'list', '--head', branch, '--state', 'open', '--json', 'number,baseRefName,headRefOid')):
+        print(f'no open main-based PR holds {branch} at {sha}', file=sys.stderr)
         return 3
     target = f'{MAIN_BRANCHES}{sha[:7]}' if fixes_main else branch
     if not commit(target):
