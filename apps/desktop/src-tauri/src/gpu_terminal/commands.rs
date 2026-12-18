@@ -27,6 +27,10 @@ use super::state::{
     to_engine_rect, to_engine_theme, to_native_rgba,
 };
 
+fn has_non_empty_rect(rect: NativeRect) -> bool {
+    rect.width.is_finite() && rect.height.is_finite() && rect.width > 0.0 && rect.height > 0.0
+}
+
 #[tauri::command(async)]
 pub(crate) fn gpu_terminal_attach<R: Runtime>(
     window: WebviewWindow<R>,
@@ -35,6 +39,7 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
     rect: NativeRect,
     dpr: f64,
 ) -> Result<(), RpcError> {
+    let initial_visible = has_non_empty_rect(rect);
     let handle = state.ensure_session(&terminal_id, dpr)?;
     if is_wry_runtime::<R>() {
         let sink = make_input_sink(
@@ -51,6 +56,11 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
             session
                 .attach_raw_surface(instance, surface, to_engine_rect(rect), dpr)
                 .map_err(map_engine_error)?;
+            if !initial_visible {
+                session
+                    .set_rect(to_engine_rect(rect), dpr, false)
+                    .map_err(map_engine_error)?;
+            }
             to_native_rgba(session.theme().bg)
         };
         set_webview_surface_background(&window, terminal_id.clone(), bg)
@@ -58,10 +68,13 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
     } else {
         let mut session = handle.lock().unpoisoned();
         session
-            .set_rect(to_engine_rect(rect), dpr, true)
+            .set_rect(to_engine_rect(rect), dpr, initial_visible)
             .map_err(map_engine_error)?;
     }
-    schedule_render(&window, state.manager(), state.renders(), &terminal_id);
+    state.renders().set_visible(&terminal_id, initial_visible);
+    if initial_visible {
+        schedule_render(&window, state.manager(), state.renders(), &terminal_id);
+    }
     Ok(())
 }
 
@@ -74,7 +87,9 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
     dpr: f64,
     visible: bool,
 ) -> Result<Size, RpcError> {
+    let effective_visible = visible && has_non_empty_rect(rect);
     let handle = state.require_session(&terminal_id)?;
+    state.renders().set_visible(&terminal_id, effective_visible);
     #[cfg(target_os = "macos")]
     if is_wry_runtime::<R>() {
         let session_handle = std::sync::Arc::clone(&handle);
@@ -84,52 +99,55 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
             terminal_id.clone(),
             rect,
             dpr,
-            visible,
+            effective_visible,
             move || {
                 let mut session = session_handle.lock().unpoisoned();
                 let fitted = session
-                    .set_rect(engine_rect, dpr, visible)
+                    .set_rect(engine_rect, dpr, effective_visible)
                     .map_err(map_engine_error)?;
-                let events = if visible {
+                let (events, render_failed) = if effective_visible {
                     match session.render_frame_pipelined() {
-                        Ok((_stats, frame_events)) => frame_events,
+                        Ok((_stats, frame_events)) => (frame_events, false),
                         Err(error) => {
                             super::state::engine_failure(
                                 "render gpu-terminal resize frame",
                                 &error,
                             );
-                            Vec::new()
+                            (Vec::new(), true)
                         }
                     }
                 } else {
                     session.set_focus(false);
-                    session.drain_events()
+                    (session.drain_events(), false)
                 };
                 let snapshot = capture_snapshot(&session);
-                Ok::<_, RpcError>((fitted, events, snapshot))
+                Ok::<_, RpcError>((fitted, events, snapshot, render_failed))
             },
         )
         .map_err(map_surface_error)??;
-        let (fitted, events, snapshot) = outcome;
-        if visible {
+        let (fitted, events, snapshot, render_failed) = outcome;
+        if effective_visible {
             let _ = set_webview_surface_cursor(&window, terminal_id.clone(), snapshot.cursor_rect);
         }
         emit_engine_events(&window, &terminal_id, events, &snapshot);
+        if effective_visible && render_failed {
+            schedule_render(&window, state.manager(), state.renders(), &terminal_id);
+        }
         return Ok(fitted);
     }
 
     #[cfg(not(target_os = "macos"))]
     if is_wry_runtime::<R>() {
-        set_webview_surface_rect(&window, terminal_id.clone(), rect, dpr, visible)
+        set_webview_surface_rect(&window, terminal_id.clone(), rect, dpr, effective_visible)
             .map_err(map_surface_error)?;
     }
 
     let (fitted, events, snapshot) = {
         let mut session = handle.lock().unpoisoned();
         let fitted = session
-            .set_rect(to_engine_rect(rect), dpr, visible)
+            .set_rect(to_engine_rect(rect), dpr, effective_visible)
             .map_err(map_engine_error)?;
-        let events = if !visible {
+        let events = if !effective_visible {
             session.set_focus(false);
             session.drain_events()
         } else {
@@ -139,7 +157,7 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
         (fitted, events, snapshot)
     };
     emit_engine_events(&window, &terminal_id, events, &snapshot);
-    if visible {
+    if effective_visible {
         schedule_render(&window, state.manager(), state.renders(), &terminal_id);
     }
     Ok(fitted)
