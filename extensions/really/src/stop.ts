@@ -42,7 +42,9 @@ export const answerStop = async (
   const p = gated.why.score;
 
   if (gated.outcome === "unsure")
-    throw new Error(`confidence ${p} is between 0.2 and 0.8`);
+    throw new Error(
+      `confidence ${p} is between ${bands.unsure} and ${bands.asks}`,
+    );
 
   return frame.questions.map((question): Answer => {
     if (question.kind === "yesNo")
