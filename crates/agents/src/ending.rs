@@ -137,8 +137,6 @@ impl Shared {
             .filter_map(|node| {
                 let status = node.status()?;
                 let folder = rail.worktree_of(&node).ok()??;
-                // The sweep frees the volume of the Project's own folder; a Worktree made from
-                // another repository lives elsewhere.
                 if folder.location.is_some() {
                     return None;
                 }

@@ -219,7 +219,6 @@ fn joined(err: tokio::task::JoinError) -> RpcError {
 }
 
 impl Shared {
-    /// `wire`'s Worktree with the repository it was made from; `None` when it has none.
     pub(super) fn worktree_of(
         &self,
         wire: &str,

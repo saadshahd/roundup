@@ -1,4 +1,3 @@
-//! An Agent's Worktree record and the user's own worktrees it may adopt (G2, G10, G11).
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use specta::Type;

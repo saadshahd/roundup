@@ -2,8 +2,7 @@ use super::*;
 use crate::worktree::WorktreeError;
 
 impl Agents {
-    /// The Agent's repository and its runner: its own Worktree's folder where that Worktree was
-    /// made, else the Project's (U7693).
+    /// The Agent's repository: its own Worktree's folder, else the Project's (U7693).
     fn repo_of(&self, id: &str) -> Result<(worktree::Git, std::path::PathBuf), RpcError> {
         Ok(match self.shared.worktree_of(id)? {
             Some(w) => {

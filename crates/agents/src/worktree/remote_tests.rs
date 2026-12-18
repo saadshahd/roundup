@@ -321,8 +321,6 @@ fn u7693a_both_calls_run_on_the_projects_machine() {
     std::fs::remove_dir_all(origin).unwrap();
 }
 
-/// MC31: a Worktree made from another repository is made and dropped by exec on that
-/// repository's Machine, in that repository; the Project's own runner keeps its Machine.
 #[test]
 fn mc31_worktree_at_its_location_runs_on_its_machine() {
     let (_dir, repo, project_git, fake) = folder();

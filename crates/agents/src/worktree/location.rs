@@ -8,8 +8,6 @@ use sha2::Digest;
 
 use super::{Git, canonical_path};
 
-/// A repository a Worktree was made from other than the Project's own folder: its folder and its
-/// Machine, `None` for this Mac. The Rail stores it as JSON in `worktree_location`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorktreeLocation {
     pub machine: Option<String>,
@@ -17,9 +15,6 @@ pub struct WorktreeLocation {
 }
 
 impl Git {
-    /// The runner and repository folder of a Worktree made from `location`: this runner and the
-    /// Project's folder `project` when `None`, else a runner on the location's Machine (this Mac
-    /// for none) and the location's repository. The Project's own runner keeps its Machine.
     pub(crate) fn at(
         &self,
         location: Option<&WorktreeLocation>,

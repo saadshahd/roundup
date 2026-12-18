@@ -452,9 +452,6 @@ fn nsz2_a_restart_keeps_the_snooze_and_returns_a_past_one() {
     assert!(!rail.set_snoozed_until(id, None).unwrap());
 }
 
-/// MC31: a Worktree record keeps the repository it was made from across a reopen, read by
-/// `worktree_location` and not by the node `rail.tree` builds; a record with none (every Worktree
-/// of a Project's own folder) reads back with none, and replaces one.
 #[test]
 fn mc31_worktree_record_keeps_its_location() {
     use crate::worktree::WorktreeLocation;
