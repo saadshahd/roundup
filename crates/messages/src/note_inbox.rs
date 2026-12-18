@@ -335,7 +335,7 @@ pub(crate) async fn deliver_typed(
             }
             failure::hold(inner, &typed_ids, Some(failure::RECEIVER_BUSY));
         }
-        // AY20: the bytes are in the Terminal; the receiver's turn may start after the Steer's
+        // AY23: the bytes are in the Terminal; the receiver's turn may start after the Steer's
         // bound, and that turn is the receipt. Typing again would repeat the note.
         Err(err) if err.code == code::NOT_ACCEPTED => {
             failure::typed_unreceipted(inner, agent, at, &typed_ids);
@@ -584,6 +584,8 @@ mod ay19_tests {
         pub(super) typed: Mutex<Vec<String>>,
         pub(super) fail: std::sync::atomic::AtomicBool,
         pub(super) late: std::sync::atomic::AtomicBool,
+        /// The test's clock, in ms.
+        pub(super) now: std::sync::atomic::AtomicI64,
     }
 
     #[async_trait]
@@ -626,19 +628,21 @@ mod ay19_tests {
         });
         lock(&rail.nodes).push(child);
         let touches = Arc::new(provenance::Touches::in_memory().unwrap());
+        let typist = Arc::new(Typist {
+            typed: Mutex::default(),
+            fail: false.into(),
+            late: false.into(),
+            now: 100_000.into(),
+        });
+        let clock = Arc::clone(&typist);
         let env = Env {
             touches: Arc::clone(&touches),
-            clock: Arc::new(|| 100_000),
+            clock: Arc::new(move || clock.now.load(std::sync::atomic::Ordering::SeqCst)),
             fault: Arc::new(|_| Ok(())),
         };
         let bus = Bus::new();
         let messages = Messages::open_with(&dir.keep(), bus.clone(), rail.clone(), env).unwrap();
         messages.listen();
-        let typist = Arc::new(Typist {
-            typed: Mutex::default(),
-            fail: false.into(),
-            late: false.into(),
-        });
         messages.set_inbox(typist.clone());
         let ctx = Ctx {
             actor: Actor::user(),
@@ -761,27 +765,45 @@ mod dcl1b_tests {
 }
 
 #[cfg(test)]
-mod ay20_tests {
+mod ay23_tests {
     use super::ay19_tests::{idle_agy, note};
     use super::*;
     use contracts::agent::Channel;
 
     #[tokio::test(start_paused = true)]
-    async fn ay20_a_late_receipt_confirms_the_typed_note_without_a_failure_or_a_second_typing() {
+    async fn ay23_a_late_receipt_confirms_the_typed_note_without_a_failure_or_a_second_typing() {
         let (messages, _rail, typist, ctx) = idle_agy(Channel::Up).await;
         typist.late.store(true, std::sync::atomic::Ordering::SeqCst);
         let sent = messages.send(&ctx, note("settled")).await.unwrap();
         assert_eq!(lock(&typist.typed).len(), 1);
-        assert_eq!(messages.delivery_failure("agy-1"), None);
+        assert_eq!(messages.failure_to_show("agy-1"), None);
 
         crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
         assert_eq!(lock(&typist.typed).len(), 1);
-        assert_eq!(messages.delivery_failure("agy-1"), None);
+        assert_eq!(messages.failure_to_show("agy-1"), None);
 
         crate::delivery::on_status(&messages.inner, "agy-1", "1", "2", Kind::Working).await;
         let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
         assert_eq!(got.status, MessageStatus::Delivered);
         assert_eq!(messages.delivery_failure("agy-1"), None);
+        assert_eq!(lock(&typist.typed).len(), 1);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn ay23_a_typed_note_with_no_turn_start_within_two_minutes_shows_typed_once_never_confirmed()
+     {
+        let (messages, _rail, typist, ctx) = idle_agy(Channel::Up).await;
+        typist.late.store(true, std::sync::atomic::Ordering::SeqCst);
+        messages.send(&ctx, note("settled")).await.unwrap();
+
+        typist
+            .now
+            .fetch_add(2 * 60_000, std::sync::atomic::Ordering::SeqCst);
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        assert_eq!(
+            messages.failure_to_show("agy-1"),
+            Some(failure::UNCONFIRMED)
+        );
         assert_eq!(lock(&typist.typed).len(), 1);
     }
 }
