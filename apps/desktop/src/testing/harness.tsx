@@ -131,6 +131,8 @@ const mount = (app: AppSeam) => {
     requested.add(open.project.path);
     inspection(open);
 
+    if (query.get("autofold") !== "1") void open.rail.settled().then(() => { for (const id of open.rail.collapsed()) open.rail.toggleCollapsed(id); });
+
     for (const view of query.getAll("view")) open.showView(view);
 
     if (query.get("items") === "1") queueMicrotask(() => {

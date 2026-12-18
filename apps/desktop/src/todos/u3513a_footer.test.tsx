@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, render, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { RequestedApp as App } from "../testing/requestedApp";
 import { rowOf } from "../rail/railFixture";
@@ -16,6 +16,7 @@ it("u3513a_todo_footer_four_entries_and_help", async () => {
   app.handlers["rail.tree"] = () => [door("w", "idle", "idle", { name: "lead" }), agent("a", "idle", "x", { parent: "w" })];
   app.handlers["todo.list"] = () => [todo(1), todo(2)];
   render(() => <App app={app} reducedMotion={() => true} clock={() => 0} />);
+  fireEvent.click(await waitFor(() => within(rowOf("lead")).getByRole("button", { name: "Expand" })));
   await waitFor(() => rowOf("a"));
   showShelfTab("Todos");
 
