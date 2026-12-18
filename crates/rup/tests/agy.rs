@@ -750,7 +750,25 @@ async fn ay20_a_pending_message_is_delivered_once_an_interrupted_agy_agent_is_id
         .await
         .unwrap();
     let id = node["id"].as_str().unwrap().to_owned();
-    wait_status(&client, &id, "working").await;
+    // The Escape must land mid-turn: agy's turn shows on its Terminal only after its hooks spooled
+    // their Signals, and the Daemon has applied each Signal once the Spool is empty.
+    let terminal = node["terminal_id"].as_str().unwrap().to_owned();
+    daemon::poll_until("the opening turn's program status", async || {
+        let list = client.request("terminal.list", json!({})).await.unwrap();
+        list.as_array()?
+            .iter()
+            .any(|t| t["id"] == terminal.as_str() && t["status"]["kind"] == "working")
+            .then_some(())
+    })
+    .await;
+    let spool = rpc::spool::queue(&project.dir.path().join("rupq"), project.socket());
+    daemon::poll_until("the opening turn's Signals applied", async || {
+        rpc::spool::pending(&spool)
+            .unwrap()
+            .is_empty()
+            .then_some(())
+    })
+    .await;
 
     client
         .request(
