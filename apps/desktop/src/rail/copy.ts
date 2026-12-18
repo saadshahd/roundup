@@ -1,6 +1,10 @@
 import type { Kind } from "@contracts/Kind";
 import type { WorktreeCiState } from "@contracts/agent/WorktreeCiState";
+import type { AgentLoad } from "@contracts/project/AgentLoad";
+import type { FseventsdBlame } from "@contracts/project/FseventsdBlame";
+import type { LoadLevel } from "@contracts/project/LoadLevel";
 
+import { sizeText } from "../resources/format";
 import { copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
 
 const work = "Work";
@@ -8,6 +12,17 @@ const work = "Work";
 const railDraftLabels = new Map([["rail-task", work], ["rail-name", sharedCopy.name]]);
 
 const dash = "—";
+
+const cores = (n: number) => n === 1 ? "1 core" : `${n.toFixed(1)} cores`;
+
+const fseventsdTip = ({ memory_bytes, cores: used, dirs }: FseventsdBlame) =>
+  `fseventsd ${[sizeText(memory_bytes), ...(used >= 1 ? [cores(used)] : [])].join(", ")}${dirs.length > 0 ? ` · churn: ${dirs.join(", ")}` : ""}.`;
+
+const megabytes = (bytes: number) => {
+  const mb = bytes / 1e6;
+
+  return mb < 10 ? mb.toFixed(1) : Math.round(mb).toString();
+};
 
 const removalPlurals = new Intl.PluralRules("en");
 
@@ -159,6 +174,13 @@ export const copy = {
   markName: (name: string, state: string, needs: number, unread: boolean) => [name, state, ...(needs > 0 ? [sharedCopy.needYou(needs)] : []), ...(unread ? [sharedCopy.unreadResult] : [])].join(", "),
   expand: "Expand",
   hiddenAgents: (n: number) => `${n} hidden ${sharedCopy.agents}`,
+  loadLevel: { high: sharedCopy.high, heavy: "Heavy" } satisfies Record<LoadLevel, string>,
+  loadTip: (load: AgentLoad) => [
+    `Loading the Mac: ${cores(load.cores)}.`,
+    ...(load.top.length > 0 ? [`${load.top.map(p => `${p.name} ${p.cores.toFixed(1)}`).join(", ")}.`] : []),
+    ...(load.written_bytes_per_sec > 0 ? [`Writing ${megabytes(load.written_bytes_per_sec)} MB/s.`] : []),
+    ...(load.fseventsd ? [fseventsdTip(load.fseventsd)] : []),
+  ].join(" "),
   liftedChildren: (n: number) => `${n} moving rows`,
   liftedCount: sharedCopy.plus,
   retryDoor: sharedCopy.retryDoor,
