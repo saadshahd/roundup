@@ -141,7 +141,9 @@ impl ProgramFold {
         }
         self.deferred = None;
         self.model_needs = None;
-        self.interrupted = false;
+        if self.status.as_ref().map(|s| s.kind) != Some(kind) {
+            self.interrupted = false;
+        }
         if kind == Kind::Working {
             self.worked = true;
         }
