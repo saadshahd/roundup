@@ -112,6 +112,13 @@ class Orders(unittest.TestCase):
                 issues = orders.list_issues()
             self.assertEqual(sorted(i['number'] for i in issues), [1, 3])
 
+    def test_l34_a_timed_out_rest_issue_list_reads_issues_through_graphql(self):
+        item = dict(number=7, url='https://github.com/a/b/issues/7', title='Explain missing prior output',
+                    body=issue()['body'], state='OPEN', stateReason=None, labels=[], updatedAt=issue()['updated_at'],
+                    author=dict(login='app/claude', is_bot=True))
+        with patch.object(orders, 'gh', side_effect=[subprocess.TimeoutExpired('gh', 120), [item]]), redirect_stderr(io.StringIO()):
+            self.assertEqual([found['number'] for found in orders.list_issues()], [7])
+
     def test_l34a_a_warm_open_list_recovers_the_full_queue(self):
         reopened = issue(1, 'U84')
         closed = issue(2, 'U83', state='closed', state_reason='completed')
@@ -422,7 +429,7 @@ class Orders(unittest.TestCase):
         rows and the GraphQL queries made."""
         queries = []
 
-        def api(*args):
+        def api(*args, **_):
             if args[0] == 'pr':
                 return []
             if args[1] == 'graphql':
