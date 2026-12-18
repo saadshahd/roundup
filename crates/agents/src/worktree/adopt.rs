@@ -98,6 +98,7 @@ impl Git {
             base,
             adopted: true,
             location: None,
+            agent: None,
         })
     }
 
@@ -245,6 +246,7 @@ impl Git {
             base: String::new(),
             adopted: true,
             location: None,
+            agent: None,
         })
     }
 }
