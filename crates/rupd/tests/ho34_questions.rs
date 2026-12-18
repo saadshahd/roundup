@@ -46,13 +46,17 @@ async fn identified(run: &Run, id: &str) -> Client {
 }
 
 async fn scene() -> Scene {
+    scene_with("it is migrated", None).await
+}
+
+async fn scene_with(done: &str, pin: Option<Value>) -> Scene {
     let mut run = Run::start().await;
     let node = run
         .user
         .request(
             "agent.spawn",
-            json!({"name":"worker","cwd":run.dir.path(),"parent":null,
-                "order":{"kind":"work","title":"Migrate","ask":"migrate the data","done":"it is migrated","limits":[]}}),
+            json!({"name":"worker","cwd":run.dir.path(),"parent":null,"pin":pin,
+                "order":{"kind":"work","title":"Migrate","ask":"migrate the data","done":done,"limits":[]}}),
         )
         .await
         .unwrap();
@@ -562,6 +566,26 @@ async fn ho8_a_prompt_within_the_limit_is_written_unchanged() {
 async fn ho8_a_multibyte_note_is_cut_at_a_character_boundary() {
     let s = scene().await;
     s.end_with_note_text(&"é".repeat(20_000)).await;
+    let p = s.successor_prompt().await;
+    assert!(p.len() <= 8192, "{}", p.len());
+    assert!(p.contains(&format!("Pad `note-{}`", s.run.child)), "{p}");
+}
+
+#[tokio::test]
+async fn ho9_a_huge_ask_with_a_pin_line_stays_within_the_limit() {
+    let pin = json!({"facts":["one","two"],"draft":"d"});
+    let s = scene_with(&"a".repeat(7_700), Some(pin)).await;
+    s.end_with_note_text(&"n".repeat(20_000)).await;
+    let p = s.successor_prompt().await;
+    assert!(p.len() <= 8192, "{}", p.len());
+    assert!(p.contains(&format!("Pad `note-{}`", s.run.child)), "{p}");
+}
+
+#[tokio::test]
+async fn ho9_a_larger_context_wrapper_stays_within_the_limit() {
+    let s = scene_with(&"é".repeat(3_900), None).await;
+    s.end_with_note_text(&"é".repeat(20_000)).await;
+    s.ask(&"q".repeat(4_000)).await;
     let p = s.successor_prompt().await;
     assert!(p.len() <= 8192, "{}", p.len());
     assert!(p.contains(&format!("Pad `note-{}`", s.run.child)), "{p}");
