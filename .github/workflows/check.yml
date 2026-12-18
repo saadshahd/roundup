@@ -854,7 +854,7 @@ jobs:
     name: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft && 'check (draft)' || 'check' }}
     needs: [plan, lanes]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions: { actions: read, checks: write, contents: read }
     steps:
@@ -879,7 +879,7 @@ jobs:
   cache-sweep:
     needs: [plan, first, rust, contracts, observers, cache, mac-clippy, mac, mac-package, daemon, web, chromium]
     if: ${{ !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'schedule') }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 5
     permissions:
       actions: write
@@ -900,7 +900,7 @@ jobs:
   lanes:
     needs: [plan, first, rust, contracts, observers, cache, cache-sweep, mac-clippy, mac, mac-package, daemon, web, chromium]
     if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     steps:
       - env:
           NEEDS: ${{ toJSON(needs) }}
@@ -976,7 +976,7 @@ jobs:
   main-guard:
     needs: [lanes, cache, mac-package, cache-sweep, bundle-build, bundle, publish]
     if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@v5
         with:
@@ -990,7 +990,7 @@ jobs:
   nightly-red:
     needs: [lanes]
     if: ${{ !cancelled() && github.event_name == 'schedule' && needs.lanes.result != 'success' }}
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
     timeout-minutes: 120
     permissions: { actions: write, contents: read, issues: write }
     env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}' }
