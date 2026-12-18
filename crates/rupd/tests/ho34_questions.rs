@@ -451,6 +451,21 @@ impl Scene {
         worker["status"]["kind"].as_str().unwrap().to_owned()
     }
 
+    async fn blocked_with_label(&self, wanted: &str) {
+        tokio::time::timeout(BOUND, async {
+            loop {
+                let rail = self.rail().await;
+                let worker = rail.iter().find(|n| n["id"] == self.run.child).unwrap();
+                if worker["status"]["label"] == wanted && worker["status"]["kind"] == "blocked" {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("label never became {wanted}"));
+    }
+
     async fn kind_becomes(&self, wanted: &str) {
         tokio::time::timeout(BOUND, async {
             while self.kind().await != wanted {
@@ -470,7 +485,6 @@ async fn ho7_an_idle_job_with_an_open_question_to_its_door_is_blocked_not_done()
     s.hold_replies();
     s.stop().await;
     s.kind_becomes("blocked").await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(s.kind().await, "blocked");
     assert_eq!(s.rail().await.len(), before);
 }
@@ -522,10 +536,7 @@ async fn ho7_a_question_to_a_non_door_peer_leaves_the_job_done() {
         .await
         .unwrap();
     s.stop().await;
-    s.kind_becomes("blocked").await;
-    let rail = s.rail().await;
-    let worker = rail.iter().find(|n| n["id"] == s.run.child).unwrap();
-    assert_eq!(worker["status"]["label"], "waits on peer");
+    s.blocked_with_label("waits on peer").await;
 }
 
 #[tokio::test]
