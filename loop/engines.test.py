@@ -333,6 +333,8 @@ class Engine(unittest.TestCase):
         self.assertEqual(claude['args'][:4], ['-p', '--model', 'claude-sonnet-5-5', '--output-format'])
         self.assertEqual(claude['env'], dict(CLAUDE_CODE_OAUTH_TOKEN='max', CODEX_AUTH=None, GH_TOKEN='fresh', GIT_AUTHOR_NAME='claude[bot]', ANTHROPIC_API_KEY=None))
         self.assertEqual(output.count('execution_file='), 2)
+        self.assertEqual(claude['args'][claude['args'].index('--effort') + 1], 'medium')
+        self.assertNotIn('--max-budget-usd', claude['args'])
         self.assertIn('{"ask": "from claude"}', output)
         for run, first in (('20', 'claude'), ('21', 'codex')):
             with tempfile.TemporaryDirectory() as path:

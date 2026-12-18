@@ -29,7 +29,7 @@ import scorecard  # noqa: E402
 BUILD_BUDGET = 3
 READ_ONLY = {
     'review': ('claude-sonnet-5-5', 60, 1.5, 'medium'),
-    'critic': ('claude-sonnet-5-5', 80, 3, 'high'),
+    'critic': ('claude-sonnet-5-5', 60, 3, 'high'),
     'triage': ('claude-sonnet-5-5', 30, 0.75, 'medium'),
 }
 BUILD_EFFORT = 'medium'
@@ -147,8 +147,8 @@ def switched():
 
 
 def api_flags(budget, effort):
-    """The `claude` flags that cap a call at `budget` dollars and set its `effort`: none on the Max token."""
-    return ['--max-budget-usd', str(budget), '--effort', effort] if switched() else []
+    """The `claude` flags that set a call's `effort`, and on API credit cap it at `budget` dollars."""
+    return ['--effort', effort, *(['--max-budget-usd', str(budget)] if switched() else [])]
 
 
 def slot_count():
@@ -213,7 +213,7 @@ def say_why(events):
 
 def claude(prompt, model, schema, output, rights=RUN_RIGHTS, budget=BUILD_BUDGET, effort=BUILD_EFFORT, flags=('--dangerously-skip-permissions',)):
     """L23: run `prompt` on Claude Code's `model` in this checkout, signed in with the Max token in
-    `CLAUDE_CODE_OAUTH_TOKEN` or, with `CLAUDE_API` set, on API credit capped at `budget` dollars at `effort` (`claude_env`), answering
+    `CLAUDE_CODE_OAUTH_TOKEN` or, with `CLAUDE_API` set, on API credit capped at `budget` dollars (`claude_env`), at `effort` on both, answering
     the JSON Schema `schema` unless it is None. `flags` are the permission flags; `rights` is as `stream` reads it.
     Appends the step output `execution_file`, its event lines, before the run starts, then `structured_output` when it
     answered. Returns its exit code."""
@@ -459,7 +459,7 @@ def engine(prompt, schema, output, rights=RUN_RIGHTS, effort=CODEX_BUILD_EFFORT)
     `CLAUDE_API` set Codex never starts: Claude Code runs on API credit at once. The ChatGPT login leaves the environment
     first, so another engine's shell never holds it. With `CODEX_ONLY` set there is no Claude Code: a Codex run that did
     no work fails. An opencode engine runs here only with a run's token (`rights`); a read-only run starts it through
-    `opencode_read_only`. `rights` is as `stream` reads it; `effort` is Codex's reasoning effort. Returns the exit code of
+    `opencode_read_only`. `rights` is as `stream` reads it; `effort` is the reasoning effort of Codex and of Claude Code. Returns the exit code of
     the run that was last."""
     login = os.environ.pop('CODEX_AUTH', '')
     image_tools.sync_index()
