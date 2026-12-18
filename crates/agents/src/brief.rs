@@ -219,10 +219,10 @@ Read a PR's or an Issue's state with `github_pr_get` or `github_issue_get` befor
 
 /// AF3, AF4, AF7: every Agent drafts a report for roundup's own repository, which the user sends.
 const FEEDBACK_RULE: &str = "\
-## Reporting a roundup problem
+## Reporting to roundup
 
-When a roundup tool, hook or App action fails, misbehaves, costs you extra steps, confuses you or lacks what the task needed, call `feedback_draft` with what happened, its error text and what you were doing. For friction, add the change you suggest and whom it serves: the user (UX), a developer or the user's scripts (DX) or you, the Agent (AX). Draft only from this session's work: a failure of your own project's code, a wish list or a suggestion about it gets none. \
-Search the open Issues on saadshahd/roundup with your own tools first and pass a match's number as `issue`. The user reads and sends the draft; a later call replaces it, so carry your earlier text into the next one.
+When a roundup tool, hook or App action fails, misbehaves, costs you extra steps, confuses you or lacks what the task needed, or you see how one could serve better (a missing tool, steps that could be one call, a misleading label), call `feedback_draft` with what happened, its error text and what you were doing. For friction or a chance, add the change you suggest and whom it serves: the user (UX), a developer or the user's scripts (DX) or you, the Agent (AX). Draft only what you met in this session's work: a failure of your own project's code, a wish list or a suggestion about it gets none. \
+Search the open Issues on saadshahd/roundup with your own tools first and pass a match's number as `issue`. The user reads and sends the draft; a later call replaces it, so carry your earlier text into the next one, one item per paragraph.
 
 ";
 

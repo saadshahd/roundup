@@ -125,7 +125,11 @@ pub(crate) fn auto_candidates(
     history: &History,
 ) -> Vec<auto_route::Candidate> {
     let mut out = Vec::new();
-    for offer in list().engines.into_iter().filter(|offer| only(&offer.id)) {
+    for offer in list()
+        .engines
+        .into_iter()
+        .filter(|offer| offer.id != AUTO && only(&offer.id))
+    {
         let reading = if offer.id == agy::engine().0 {
             agy::quota_headroom()
         } else if offer.id == codex::engine().0 {
@@ -230,8 +234,14 @@ pub fn list() -> ModelList {
         models: choices(agy::models()),
         efforts: Vec::new(),
     };
+    let auto = EngineOffer {
+        id: AUTO.to_owned(),
+        label: "Automatic".to_owned(),
+        models: Vec::new(),
+        efforts: Vec::new(),
+    };
     ModelList {
-        engines: claude_code.chain([opencode, codex, agy]).collect(),
+        engines: claude_code.chain([opencode, codex, agy, auto]).collect(),
     }
 }
 
@@ -285,6 +295,13 @@ pub fn check_listed(
         }
     }
     Ok(())
+}
+
+pub fn role_is_auto(project: &ProjectModels, role: Role) -> bool {
+    project
+        .roles
+        .iter()
+        .any(|entry| entry.role == role.id() && entry.engine.as_deref() == Some(AUTO))
 }
 
 /// `project.setModels`: every role is a known Role once, and every id is one the Role's Engine
@@ -385,9 +402,9 @@ pub fn with_defaults(mut pair: Resolved, role: Role, child: bool, scout: bool) -
 /// own param, never an Engine roundup materialized.
 pub fn check_engine(engine: Option<&str>) -> Result<(), RpcError> {
     match engine {
-        Some(id) if id != AUTO && !list().engines.iter().any(|offer| offer.id == id) => Err(
-            invalid(format!("engine {id:?} is not one the Daemon lists")),
-        ),
+        Some(id) if !list().engines.iter().any(|offer| offer.id == id) => Err(invalid(format!(
+            "engine {id:?} is not one the Daemon lists"
+        ))),
         _ => Ok(()),
     }
 }
@@ -434,6 +451,37 @@ mod tests {
         assert!(reason.contains(&routed.engine));
         assert!(!reason.contains('$'));
         assert!(!reason.contains('%'));
+    }
+
+    #[test]
+    fn ar1_models_list_offers_automatic_last_without_models_or_efforts() {
+        let engines = list().engines;
+        let auto = engines.last().unwrap();
+        assert_eq!((auto.id.as_str(), auto.label.as_str()), (AUTO, "Automatic"));
+        assert!(auto.models.is_empty() && auto.efforts.is_empty());
+        assert_ne!(current(), AUTO);
+        let routed = route_auto(auto_route::WorkClass::Fix, |_| true, &History::default()).unwrap();
+        assert_ne!(routed.engine, AUTO);
+    }
+
+    #[test]
+    fn ar1_a_role_saves_auto_and_routes_only_while_it_is_auto() {
+        let on = |engine: &str, model: Option<&str>| ProjectModels {
+            roles: vec![RoleModels {
+                role: "door".into(),
+                engine: Some(engine.into()),
+                model: model.map(Into::into),
+                effort: None,
+            }],
+        };
+        assert!(check_settings(&on(AUTO, None)).is_ok());
+        assert_eq!(
+            check_settings(&on(AUTO, Some("opus"))).unwrap_err().code,
+            code::INVALID_PARAMS
+        );
+        assert!(role_is_auto(&on(AUTO, None), Role::Door));
+        assert!(!role_is_auto(&on(AUTO, None), Role::Agent));
+        assert!(!role_is_auto(&on("claude-code", None), Role::Door));
     }
 
     #[test]
@@ -646,7 +694,8 @@ mod tests {
                 ("claude-code", "Claude Code"),
                 ("opencode", "OpenCode"),
                 ("codex", "Codex"),
-                ("agy", "Antigravity")
+                ("agy", "Antigravity"),
+                ("auto", "Automatic")
             ]
         );
         assert_eq!(current(), "claude-code");
