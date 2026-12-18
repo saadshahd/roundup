@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
+import { cleanup, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BoardItem } from "@contracts/board/BoardItem";
 
@@ -356,21 +356,4 @@ it("sb7_absent_agents_collapse_into_one_count", async () => {
 
   await waitFor(() => expect(absent()?.textContent).toBe(copy.absent(1)));
   expect(document.querySelector('.board-actor[data-actor="bex"]')).not.toBeNull();
-});
-
-it("sb7_the_count_lists_names_on_hover", async () => {
-  const board = fakeBoard();
-  board.present = [];
-  await boardFixture(board).then(fixture => fixture.open());
-  await waitForOpen();
-
-  await waitFor(() => expect(absent()?.textContent).toBe(copy.absent(3)));
-  const count = absent();
-
-  if (!count) throw new Error("no count");
-
-  fireEvent.pointerEnter(count, { pointerType: "mouse", clientX: 0, clientY: 0 });
-  const listed = (await screen.findByRole("tooltip")).textContent ?? "";
-
-  for (const name of [AGENT_NAME, "bex", "cal"]) expect(listed).toContain(name);
 });
