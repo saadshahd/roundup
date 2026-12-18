@@ -693,6 +693,14 @@ fn test_daemon_with_agents(
     clippy::indexing_slicing
 )]
 pub mod test_support {
+    pub fn report_delivery(
+        instructions: &contracts::agent::Instructions,
+        attempt: Option<&str>,
+        named: &str,
+    ) -> Result<contracts::agent::InstructionDelivery, rpc::RpcError> {
+        crate::evidence::report_delivery(instructions, attempt, named)
+    }
+
     pub fn record_report(daemon: &super::Daemon, id: &str, attempt: &str) {
         let report = serde_json::from_value(serde_json::json!({
             "order_revision": null, "report": "", "attempt": attempt, "home": null,
