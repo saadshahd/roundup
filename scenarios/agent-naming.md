@@ -70,7 +70,7 @@ Acceptance for #8399. Specification only; the implementation is built from the I
 
 **UN1a A Mode's name is the user's.** Given the user creates Mode "Planner" (`agent.createMode`) or saves an Agent as Mode "Planner" (`agent.saveAsMode`), then the row is marked as named by the user (U6380c): A9's first prompt, the first `ai-title` (U6747) and Restart Mode leave "Planner"; the Agent's own `rail_rename` works (AP7); a user `rail.rename` works and keeps the mark. Every call that takes a name the user typed (`agent.spawn`, `rail.createWorkstream`, `agent.createMode`, `agent.saveAsMode`) sets the mark; a new call of that kind joins the table of the observer.
 
-Observer: `un1a_every_user_typed_name_is_marked` in `crates/agents/tests/scenarios/naming.rs`: one table over those four calls; after each, the Agent's own `rail_rename` is refused with the code and message; for the two Mode calls, A9's first prompt, a first `ai-title` and `agent.restartMode` leave the name.
+Observer: `un1a_every_user_typed_name_is_marked` in `crates/agents/tests/scenarios/naming.rs`: one table over those four calls; after each, the Agent's own `rail_rename` takes effect (AP7); for the two Mode calls, A9's first prompt, a first `ai-title` and `agent.restartMode` leave the name.
 
 **UN1c A Mode spawned with a name keeps it.** Given a root Agent spawns a Mode with `name` "Answer Quick Choices From Phone", when the Mode starts (`agent.restartMode`) and its first prompt and first `ai-title` arrive, then its name is still "Answer Quick Choices From Phone", after a Daemon restart too. A28's spawn name stays through every start of the row, not only the first.
 
