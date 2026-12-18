@@ -38,7 +38,6 @@ export const railTopology = (source: readonly RailNode[]) => {
   const section: RailSection[] = [];
   const deferred: boolean[] = [];
 
-  /** RLT1: a node is deferred when it or any node above it is in Later. */
   const visit = (at: number, rootSection: RailSection, above: boolean) => {
     const node = nodes[at]!;
     const later = above || (node.later === true && node.kind !== "extension");

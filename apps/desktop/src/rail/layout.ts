@@ -52,7 +52,6 @@ const mostUrgent = (nodes: readonly RailNode[], members: readonly number[]): Kin
   return byUrgency(kinds)[0] ?? "idle";
 };
 
-/** RLT1: a deferred node whose parent is not; the Later band lists it at its top level. */
 export const laterHead = (tree: RailTopology, at: number): boolean => tree.deferred[at] === true && (tree.parent[at] === -1 || tree.deferred[tree.parent[at]!] !== true);
 
 /** Rows in tree order, with eligible Workstream children behind one reversible idle branch. */
@@ -62,6 +61,8 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
   const rows: RailRow[] = [];
 
   const pools: { shown: number[]; internal: number[]; folded: number[] }[] = [];
+
+  const outOfSection = (parent: number, at: number): boolean => section !== undefined && (parent === -1 ? (tree.deferred[at] ? "later" : tree.section[at]) !== section : laterHead(tree, at));
 
   const split = (parent: number, parentId: string | null, depth: number) => {
     const canFold = parent !== -1 && isWorkstream(tree.nodes[parent]!);
@@ -73,9 +74,7 @@ export const layoutRail = (source: RailSource, view: RailView, section?: RailSec
     for (let child = tree.starts[parent + 1]!; child < tree.starts[parent + 2]!; child += 1) {
       const at = tree.children[child]!;
 
-      if (parent === -1 && section !== undefined && (tree.deferred[at] ? "later" : tree.section[at]) !== section) continue;
-
-      if (parent !== -1 && section !== undefined && laterHead(tree, at)) continue;
+      if (outOfSection(parent, at)) continue;
       const node = tree.nodes[at]!;
       const foldId = canFold ? foldIdOf(node, parentId, view) : null;
       const lifted = node.id === view.selected && !view.unfolded.has(foldId);

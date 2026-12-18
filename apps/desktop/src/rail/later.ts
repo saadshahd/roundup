@@ -13,7 +13,6 @@ export const setLater = (app: Pick<AppSeam, "rpc">, rail: Pick<RailState, "draw"
     call: () => app.rpc("rail.setLater", { ids: [...ids], later }),
   });
 
-/** RLT1: a node inside a deferred item moves with it, so it offers no move of its own. */
 const underLater = (rail: Pick<RailState, "topology">, node: RailNode): boolean => {
   const tree = rail.topology();
 
