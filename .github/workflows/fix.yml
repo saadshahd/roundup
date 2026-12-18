@@ -291,6 +291,7 @@ jobs:
           # Claude Code runs on it, and a Builder's real-`claude` observers sign in with it.
           CLAUDE_CODE_OAUTH_TOKEN: ${{ vars.CLAUDE_API == '' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           ANTHROPIC_API_KEY: ${{ vars.CLAUDE_API != '' && secrets.ANTHROPIC_API_KEY || '' }}
+          CLAUDE_CLOCK: ${{ vars.CLAUDE_CLOCK }}
           # #8426: compact the context at 150k tokens so a run never grows towards 1M.
           CLAUDE_CODE_AUTO_COMPACT_WINDOW: 150000
           PROMPT: ${{ steps.prompt.outputs.prompt }}
