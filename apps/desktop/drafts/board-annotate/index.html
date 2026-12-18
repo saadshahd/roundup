@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Draft · Board, full height, notes only</title>
+<link rel="stylesheet" href="https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/index.css" />
+<script>window.EXCALIDRAW_ASSET_PATH = "https://esm.sh/@excalidraw/excalidraw@0.18.1/dist/prod/";</script>
+<script src="./board-data.js"></script>
+<script type="importmap">
+{ "imports": {
+  "react": "https://esm.sh/react@19.1.0",
+  "react/jsx-runtime": "https://esm.sh/react@19.1.0/jsx-runtime",
+  "react-dom": "https://esm.sh/react-dom@19.1.0?external=react",
+  "react-dom/client": "https://esm.sh/react-dom@19.1.0/client?external=react",
+  "@excalidraw/excalidraw": "https://esm.sh/@excalidraw/excalidraw@0.18.1?external=react,react-dom"
+} }
+</script>
+<style>
+  /* Dark values of the App's Tokens (apps/desktop/src/tokens.css), copied by role. */
+  :root {
+    --ground: #111111; --sunken: #191919; --raised: #222222;
+    --text: #eeeeee; --grey: #b4b4b4; --hairline: rgba(255,255,255,0.12);
+    --accent: #fc6a3e; --button-accent-ink: #ffffff; --hover: rgba(255,255,255,0.06);
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
+    --radius-chip: 4px; --radius-control: 6px; --radius-drawer: 12px; --radius-pill: 999px;
+    --text-small: 12px; --text-row: 14px;
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --rail-width: 260px; --rail-actions-height: 44px;
+    --duration-key: 200ms;
+    color-scheme: dark;
+  }
+  @media (prefers-reduced-motion: reduce) { :root { --duration-key: 0ms; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--ground); color: var(--text); font: var(--text-row)/1.4 var(--font-ui); }
+  button { font: inherit; color: inherit; }
+
+  /* The App around the Board, drawn only so the draft shows what the Board covers. */
+  .window { position: fixed; inset: 0; display: grid; grid-template-columns: var(--rail-width) 1fr; grid-template-rows: 1fr var(--rail-actions-height); }
+  .rail { grid-row: 1 / 3; background: var(--sunken); border-right: 1px solid var(--hairline); padding: var(--space-3); display: flex; flex-direction: column; gap: var(--space-1); }
+  .rail-row { padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); color: var(--grey); font-size: var(--text-small); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rail-row[data-selected] { background: var(--hover); color: var(--text); }
+  .rail-row[data-kind="agent"] { padding-left: var(--space-5); }
+  .main { position: relative; padding: var(--space-5); color: var(--grey); font: 12px/1.6 ui-monospace, Menlo, monospace; overflow: hidden; }
+  .bottom-bar { grid-column: 2; border-top: 1px solid var(--hairline); display: flex; align-items: center; padding: 0 var(--space-3); color: var(--grey); }
+  .draft-controls { margin-top: auto; border: 1px dashed var(--hairline); border-radius: var(--radius-control); padding: var(--space-2); font-size: var(--text-small); color: var(--grey); display: grid; gap: var(--space-2); }
+  .draft-controls b { color: var(--text); font-weight: 600; }
+  .draft-controls select { font: inherit; background: var(--ground); color: var(--text); border: 1px solid var(--hairline); border-radius: var(--radius-chip); }
+
+  /* The pull tab when the Board is shut. */
+  .board-tab { position: absolute; top: 0; left: calc(var(--rail-width) + (100% - var(--rail-width)) / 2); translate: -50% 0; z-index: 3; height: var(--space-5); padding: 0 var(--space-3); border: 1px solid var(--hairline); border-top: 0; border-radius: 0 0 var(--radius-control) var(--radius-control); background: var(--ground); color: var(--grey); cursor: pointer; display: inline-flex; align-items: center; }
+  .board-tab:hover { color: var(--text); }
+
+  /* The change: the Board covers everything right of the Rail, the bottom bar included. No head row. */
+  .board-centre { position: fixed; inset: 0 0 0 var(--rail-width); z-index: 4; background: var(--ground); transform: translateY(-100%); visibility: hidden; transition: transform var(--duration-key) ease-out, visibility 0s linear var(--duration-key); }
+  .board-centre[data-open="true"] { transform: none; visibility: visible; transition: transform var(--duration-key) ease-out; }
+  .board-body { position: absolute; inset: 0; }
+  .excalidraw { --color-primary: var(--accent); }
+
+  .icon-button { display: inline-flex; align-items: center; justify-content: center; width: var(--space-6); height: var(--space-6); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--grey); cursor: pointer; }
+  .icon-button:hover { background: var(--hover); color: var(--text); }
+  .icon-button:focus-visible, .note-pin:focus-visible, .quiet:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .top-right { display: flex; gap: var(--space-1); }
+
+  /* Notes on the canvas. */
+  .note-layer { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+  .note-pin { position: absolute; pointer-events: auto; translate: -30% -70%; min-width: 20px; height: 20px; padding: 0 6px; border: 0; border-radius: var(--radius-pill) var(--radius-pill) var(--radius-pill) 2px; background: var(--accent); color: var(--button-accent-ink); font-size: 11px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 3px rgba(0,0,0,0.5); }
+  .note-pin[data-sending] { opacity: 0.55; cursor: default; }
+  .note-pin[data-open] { outline: 2px solid var(--text); }
+  .add-note { position: absolute; pointer-events: auto; translate: 8px -50%; display: inline-flex; align-items: center; gap: var(--space-1); height: 24px; padding: 0 var(--space-2); border: 1px solid var(--hairline); border-radius: var(--radius-control); background: var(--raised); color: var(--text); font-size: var(--text-small); cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.4); }
+  .add-note kbd { font: inherit; color: var(--grey); }
+  .note-editor { position: absolute; pointer-events: auto; translate: 8px 0; width: 280px; padding: var(--space-2); border: 1px solid var(--hairline); border-radius: var(--radius-drawer); background: var(--raised); box-shadow: 0 8px 24px rgba(0,0,0,0.5); display: grid; gap: var(--space-2); }
+  .note-editor textarea { width: 100%; min-height: 64px; resize: none; border: 1px solid var(--hairline); border-radius: var(--radius-control); background: var(--ground); color: var(--text); font: var(--text-row)/1.4 var(--font-ui); padding: var(--space-2); }
+  .note-editor textarea:focus { outline: none; border-color: var(--accent); }
+  .note-editor-foot { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-small); color: var(--grey); }
+  .note-editor-foot .target { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+  /* The notes batch, in Excalidraw's own footer slot. */
+  .note-batch { display: flex; align-items: center; gap: var(--space-1); height: 36px; padding: 0 var(--space-1) 0 var(--space-2); border-radius: var(--radius-drawer); background: var(--raised); box-shadow: 0 0 0 1px var(--hairline); font-size: var(--text-small); position: relative; }
+  .note-batch .status { color: var(--grey); padding: 0 var(--space-1); white-space: nowrap; }
+  .note-batch .status[data-tone="bad"] { color: var(--accent); }
+  .quiet { border: 0; background: transparent; padding: var(--space-1) var(--space-2); border-radius: var(--radius-control); cursor: pointer; color: var(--text); white-space: nowrap; }
+  .quiet:hover { background: var(--hover); }
+  .send { color: var(--accent); }
+  .note-list { position: absolute; bottom: calc(100% + var(--space-2)); left: 50%; translate: -50% 0; width: 360px; max-height: 50vh; overflow: auto; margin: 0; padding: var(--space-2); list-style: none; border-radius: var(--radius-drawer); background: var(--raised); box-shadow: 0 0 0 1px var(--hairline), 0 8px 24px rgba(0,0,0,0.5); display: grid; gap: var(--space-1); }
+  .note-list li { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-2); align-items: start; padding: var(--space-2); border-radius: var(--radius-control); cursor: pointer; }
+  .note-list li:hover { background: var(--hover); }
+  .note-list .num { min-width: 20px; height: 20px; border-radius: var(--radius-pill); background: var(--accent); color: var(--button-accent-ink); font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+  .note-list .meta { color: var(--grey); font-size: var(--text-small); }
+  .note-list .gone { color: var(--accent); }
+  .note-list .text { color: var(--text); white-space: pre-wrap; }
+  .note-list details { grid-column: 1 / -1; color: var(--grey); font-size: var(--text-small); cursor: default; }
+  .note-list pre { white-space: pre-wrap; font: 11px/1.5 ui-monospace, Menlo, monospace; color: var(--grey); margin: var(--space-1) 0 0; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module">
+import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { createRoot } from "react-dom/client";
+import { Excalidraw, Footer } from "@excalidraw/excalidraw";
+
+const h = React.createElement;
+const BOARD = window.BOARD;
+const AGENTS = ["Fix GPUI Side Padding", "Redesign Bubble Terminal", "Fix Green Turn Strip", "Fix Center Vanish"];
+const RECIPIENT = "Board Agent";
+
+const svg = (d) => h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true }, ...d.map((p, i) => h("path", { key: i, d: p })));
+const icons = {
+  note: () => svg(["M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z", "M15 3v5h6"]),
+  send: () => svg(["M22 2 11 13", "M22 2 15 22l-4-9-9-4Z"]),
+  x: () => svg(["M18 6 6 18", "M6 6l12 12"]),
+  up: () => svg(["m18 15-6-6-6 6"]),
+  down: () => svg(["m6 9 6 6 6-6"]),
+  trash: () => svg(["M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6", "M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"]),
+  retry: () => svg(["M21 12a9 9 0 1 1-3-6.7L21 8", "M21 3v5h-5"]),
+};
+
+// Scene bounds of one element, from its points when it has them.
+const boundsOf = (e) => {
+  if (Array.isArray(e.points) && e.points.length) {
+    const xs = e.points.map((p) => p[0]), ys = e.points.map((p) => p[1]);
+    return { x1: e.x + Math.min(...xs), y1: e.y + Math.min(...ys), x2: e.x + Math.max(...xs), y2: e.y + Math.max(...ys) };
+  }
+  return { x1: e.x, y1: e.y, x2: e.x + e.width, y2: e.y + e.height };
+};
+const unionOf = (list) => list.map(boundsOf).reduce((a, b) => ({ x1: Math.min(a.x1, b.x1), y1: Math.min(a.y1, b.y1), x2: Math.max(a.x2, b.x2), y2: Math.max(a.y2, b.y2) }));
+
+// Where a note's pin sits: the bounds' top-right corner, or for a drawn line the point nearest it.
+const anchorOf = (targets) => {
+  const box = unionOf(targets);
+  const points = targets.flatMap((e) => (Array.isArray(e.points) ? e.points.map((p) => [e.x + p[0], e.y + p[1]]) : []));
+  if (targets.some((e) => !Array.isArray(e.points)) || points.length === 0) return { x: box.x2, y: box.y1 };
+  const [x, y] = points.reduce((best, p) => (Math.hypot(p[0] - box.x2, p[1] - box.y1) < Math.hypot(best[0] - box.x2, best[1] - box.y1) ? p : best));
+  return { x, y };
+};
+const SHAPE = { freedraw: "drawing", rectangle: "rectangle", ellipse: "ellipse", diamond: "diamond", arrow: "arrow", line: "line", text: "text" };
+
+// What a note's target is called: the text inside its group, else its shape.
+const labelOf = (targets, all) => {
+  const group = targets[0]?.groupIds?.at(-1);
+  if (group && targets.every((t) => t.groupIds?.includes(group))) {
+    const text = all.find((e) => !e.isDeleted && e.type === "text" && e.groupIds?.at(-1) === group && e.groupIds.length === 1);
+    if (text) return `"${text.text.trim()}" group`;
+  }
+  if (targets.length === 1) return targets[0].type === "text" ? `text "${targets[0].text.trim().slice(0, 24)}"` : (SHAPE[targets[0].type] ?? targets[0].type);
+  return `${targets.length} shapes`;
+};
+
+const messageOf = (notes) => [
+  `Notes on the ${BOARD.workstream} Board (home ${BOARD.home}, revision ${BOARD.revision}).`,
+  `Each note names the element ids it is about. Read them with board.read; answer by element id.`,
+  ...notes.map((n, i) => `${i + 1}. ${n.label} [${n.ids.join(", ")}]: ${n.text}`),
+].join("\n");
+
+const UI_OPTIONS = { canvasActions: { loadScene: false, saveToActiveFile: false, export: false, toggleTheme: false, saveAsImage: true }, tools: { image: false } };
+const INITIAL = { elements: BOARD.elements, scrollToContent: true };
+
+const say = (count) => `${count} ${count === 1 ? "note" : "notes"}`;
+
+const App = () => {
+  const [open, setOpen] = useState(true);
+  const [api, setApi] = useState(null);
+  const [view, setView] = useState({ scrollX: 0, scrollY: 0, zoom: 1 });
+  const [elements, setElements] = useState(BOARD.elements);
+  const [selected, setSelected] = useState([]);
+  const [notes, setNotes] = useState([]);
+  const [editor, setEditor] = useState(null); // { noteId | null, ids, text }
+  const [listOpen, setListOpen] = useState(false);
+  const [send, setSend] = useState({ kind: "idle" }); // idle | sending {ids} | sent {count} | failed {count} | unknown {count}
+  const [outcome, setOutcome] = useState("delivered");
+  const nextId = useRef(1);
+  const tabRef = useRef(null);
+  const boardRef = useRef(null);
+
+  const live = useMemo(() => new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e])), [elements]);
+  const sendingIds = send.kind === "sending" ? send.ids : [];
+
+  const onChange = useCallback((els, appState) => {
+    const stamp = els.map((e) => `${e.id}:${e.version}:${e.isDeleted ? 1 : 0}`).join();
+    setElements((prev) => (prev.stamp === stamp ? prev : Object.assign([...els], { stamp })));
+    setView((prev) => (prev.scrollX === appState.scrollX && prev.scrollY === appState.scrollY && prev.zoom === appState.zoom.value ? prev : { scrollX: appState.scrollX, scrollY: appState.scrollY, zoom: appState.zoom.value }));
+    const ids = Object.entries(appState.selectedElementIds || {}).filter(([, on]) => on).map(([id]) => id);
+    setSelected((prev) => (prev.join() === ids.join() ? prev : ids));
+  }, []);
+
+  const toView = (x, y) => ({ left: (x + view.scrollX) * view.zoom, top: (y + view.scrollY) * view.zoom });
+
+  const openEditor = useCallback((ids, note) => {
+    setListOpen(false);
+    setEditor({ noteId: note?.id ?? null, ids, text: note?.text ?? "" });
+  }, []);
+
+  const closeBoard = useCallback(() => { setOpen(false); setEditor(null); setListOpen(false); setTimeout(() => tabRef.current?.focus()); }, []);
+
+  // N notes the selection, as N adds a note in the Changes view.
+  useEffect(() => {
+    const onKey = (event) => {
+      const t = event.target;
+      // Excalidraw eats Escape, so the Board hears it first: Escape on an empty selection closes the Board.
+      if (open && event.key === "Escape" && !editor && !listOpen && selected.length === 0) { closeBoard(); return; }
+      if (!open || editor || selected.length === 0) return;
+      if (t instanceof HTMLElement && (t.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(t.tagName))) return;
+      if (event.key.toLowerCase() !== "n" || event.metaKey || event.ctrlKey || event.altKey) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      openEditor(selected);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, editor, listOpen, selected, openEditor, closeBoard]);
+
+  const save = () => {
+    const text = editor.text.trim();
+    if (!text) { setEditor(null); return; }
+    const targets = editor.ids.map((id) => live.get(id)).filter(Boolean);
+    if (editor.noteId) setNotes((list) => list.map((n) => (n.id === editor.noteId ? { ...n, text } : n)));
+    else setNotes((list) => [...list, { id: nextId.current++, ids: editor.ids, text, label: labelOf(targets, elements) }]);
+    if (send.kind === "sent" || send.kind === "failed") setSend({ kind: "idle" });
+    setEditor(null);
+  };
+
+  const remove = (id) => { setNotes((list) => list.filter((n) => n.id !== id)); setEditor(null); };
+
+  const sendNotes = () => {
+    const batch = notes.filter((n) => !sendingIds.includes(n.id));
+    if (batch.length === 0) return;
+    setListOpen(false);
+    setEditor(null);
+    setSend({ kind: "sending", ids: batch.map((n) => n.id) });
+    setTimeout(() => {
+      if (outcome === "delivered") {
+        setNotes((list) => list.filter((n) => !batch.some((b) => b.id === n.id)));
+        setSend({ kind: "sent", count: batch.length });
+      } else setSend({ kind: outcome === "fails" ? "failed" : "unknown", count: batch.length });
+    }, 1200);
+  };
+
+  const goTo = (note) => {
+    const targets = note.ids.map((id) => live.get(id)).filter(Boolean);
+    if (!api || targets.length === 0) return;
+    api.updateScene({ appState: { selectedElementIds: Object.fromEntries(targets.map((t) => [t.id, true])) } });
+    api.scrollToContent(targets, { animate: true });
+  };
+
+  const renderTopRightUI = useCallback(() => h("div", { className: "top-right" },
+    h("button", { className: "icon-button", "aria-label": "Close Board", title: "Close Board (Esc)", onClick: closeBoard }, icons.up())), [closeBoard]);
+
+  const onBoardKey = (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    if (editor) { event.preventDefault(); setEditor(null); return; }
+    if (listOpen) { event.preventDefault(); setListOpen(false); return; }
+    if (selected.length === 0) { event.preventDefault(); closeBoard(); }
+  };
+
+  // Where things sit on screen, recomputed from the scene on every pan and zoom.
+  const selectionBox = selected.length && !editor ? unionOf(selected.map((id) => live.get(id)).filter(Boolean)) : null;
+  const editorTargets = editor ? editor.ids.map((id) => live.get(id)).filter(Boolean) : [];
+  const editorBox = editorTargets.length ? unionOf(editorTargets) : null;
+  const pinned = notes.map((n, i) => {
+    const targets = n.ids.map((id) => live.get(id)).filter(Boolean);
+    return { note: n, number: i + 1, box: targets.length ? anchorOf(targets) : null };
+  });
+  const selectionNoted = selected.length > 0 && notes.some((n) => n.ids.join() === selected.join());
+
+  const status = send.kind === "sending" ? `Sending ${say(send.ids.length)} to ${RECIPIENT}…`
+    : send.kind === "sent" ? `${say(send.count)} sent to ${RECIPIENT}`
+    : send.kind === "failed" ? `${say(send.count)} couldn't send to ${RECIPIENT}`
+    : send.kind === "unknown" ? `No reply from ${RECIPIENT} · check its Messages`
+    : null;
+  const unsent = notes.filter((n) => !sendingIds.includes(n.id));
+
+  const batch = (notes.length > 0 || status) && h("div", { className: "note-batch", role: "region", "aria-label": "Notes" },
+    status && h("span", { className: "status", role: "status", "data-tone": send.kind === "failed" || send.kind === "unknown" ? "bad" : undefined }, status),
+    (send.kind === "sent" || send.kind === "unknown") && h("button", { className: "icon-button", "aria-label": "Dismiss", title: "Dismiss", onClick: () => setSend({ kind: "idle" }) }, icons.x()),
+    unsent.length > 0 && h("button", { className: "quiet", "aria-expanded": String(listOpen), onClick: () => { setEditor(null); setListOpen((v) => !v); } }, say(unsent.length)),
+    unsent.length > 0 && h("button", { className: "icon-button send", "aria-label": send.kind === "failed" ? "Retry" : `Send notes: ${RECIPIENT}`, title: send.kind === "failed" ? "Retry" : `Send notes: ${RECIPIENT}`, onClick: sendNotes }, send.kind === "failed" ? icons.retry() : icons.send()),
+    listOpen && unsent.length > 0 && h("ul", { className: "note-list", "aria-label": "Notes to send" },
+      ...pinned.filter((p) => !sendingIds.includes(p.note.id)).map((p) => h("li", { key: p.note.id, onClick: () => goTo(p.note) },
+        h("span", { className: "num" }, p.number),
+        h("div", null,
+          h("div", { className: "meta" }, p.note.label, !p.box && h("span", { className: "gone" }, " · shape removed")),
+          h("div", { className: "text" }, p.note.text)),
+        h("button", { className: "icon-button", "aria-label": `Remove note ${p.number}`, onClick: (e) => { e.stopPropagation(); remove(p.note.id); } }, icons.trash()))),
+      h("li", { key: "preview", style: { cursor: "default" } }, h("details", null, h("summary", null, `What ${RECIPIENT} gets`), h("pre", null, messageOf(unsent))))));
+
+  return h(React.Fragment, null,
+    h("div", { className: "window", "aria-hidden": open ? "true" : undefined },
+      h("nav", { className: "rail" },
+        h("div", { className: "rail-row" }, "Loop"),
+        h("div", { className: "rail-row", "data-selected": true }, BOARD.workstream),
+        ...AGENTS.map((a) => h("div", { key: a, className: "rail-row", "data-kind": "agent" }, a)),
+        h("div", { className: "draft-controls" },
+          h("b", null, "Draft controls"),
+          h("label", null, "Next send: ", h("select", { value: outcome, onChange: (e) => setOutcome(e.target.value) },
+            h("option", { value: "delivered" }, "delivered"), h("option", { value: "fails" }, "fails"), h("option", { value: "unknown" }, "no reply"))),
+          h("span", null, "Board data: GPUI Ghost, revision ", BOARD.revision, ". Sends are simulated."))),
+      h("main", { className: "main" }, "GPUI Ghost · Door terminal", h("br"), "› idle"),
+      h("div", { className: "bottom-bar" }, "+")),
+    !open && h("button", { ref: tabRef, className: "board-tab", "aria-label": "Board", "aria-expanded": "false", onClick: () => setOpen(true) }, icons.down()),
+    h("section", { ref: boardRef, className: "board-centre", "data-open": String(open), "aria-label": "Board", inert: open ? undefined : "", onKeyDown: onBoardKey },
+      h("div", { className: "board-body" },
+        h(Excalidraw, {
+          excalidrawAPI: setApi,
+          theme: "dark",
+          initialData: INITIAL,
+          UIOptions: UI_OPTIONS,
+          onChange,
+          renderTopRightUI,
+        }, h(Footer, null, h("div", { style: { margin: "0 auto" } }, batch))),
+        h("div", { className: "note-layer" },
+          ...pinned.filter((p) => p.box).map((p) => {
+            const at = toView(p.box.x, p.box.y);
+            const isSending = sendingIds.includes(p.note.id);
+            return h("button", { key: p.note.id, className: "note-pin", style: at, "data-sending": isSending || undefined, "data-open": editor?.noteId === p.note.id || undefined, "aria-label": `Note ${p.number}: ${p.note.text}`, title: p.note.text, disabled: isSending, onClick: () => openEditor(p.note.ids, p.note) }, p.number);
+          }),
+          selectionBox && !selectionNoted && (() => {
+            const at = toView(selectionBox.x2, (selectionBox.y1 + selectionBox.y2) / 2);
+            return h("button", { className: "add-note", style: at, onClick: () => openEditor(selected) }, icons.note(), "Note", h("kbd", null, "N"));
+          })(),
+          editor && editorBox && (() => {
+            const at = toView(editorBox.x2, editorBox.y1);
+            const targets = editor.ids.map((id) => live.get(id)).filter(Boolean);
+            const existing = notes.find((n) => n.id === editor.noteId);
+            return h("form", { className: "note-editor", style: at, onSubmit: (e) => { e.preventDefault(); save(); } },
+              h("textarea", { autoFocus: true, "aria-label": "Note", placeholder: `Note for ${RECIPIENT}…`, value: editor.text,
+                onChange: (e) => setEditor({ ...editor, text: e.target.value }),
+                onKeyDown: (e) => {
+                  e.stopPropagation();
+                  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); save(); }
+                  if (e.key === "Escape") { e.preventDefault(); setEditor(null); }
+                } }),
+              h("div", { className: "note-editor-foot" },
+                h("span", { className: "target" }, labelOf(targets, elements), " · Enter saves"),
+                existing && h("button", { type: "button", className: "icon-button", "aria-label": "Remove note", onClick: () => remove(existing.id) }, icons.trash())));
+          })()))));
+};
+
+createRoot(document.getElementById("root")).render(h(App));
+</script>
+</body>
+</html>
