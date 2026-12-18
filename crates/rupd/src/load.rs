@@ -337,10 +337,15 @@ impl Machine for LiveMachine {
         {
             return Some(bytes);
         }
-        let out = std::process::Command::new("/usr/bin/top")
-            .args(["-l", "1", "-stats", "mem", "-pid", &pid.to_string()])
-            .output()
-            .ok()?;
+        let out = rpc::busy::output(rpc::busy::command("/usr/bin/top").args([
+            "-l",
+            "1",
+            "-stats",
+            "mem",
+            "-pid",
+            &pid.to_string(),
+        ]))
+        .ok()?;
         let bytes = top_memory(&String::from_utf8_lossy(&out.stdout))?;
         self.footprint = Some((now, bytes));
         Some(bytes)
