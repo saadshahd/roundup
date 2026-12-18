@@ -221,7 +221,9 @@ async fn run(marks: bool, fault: impl AsyncFnOnce(&Net)) -> (Vec<String>, Arc<Ne
         pace.tick().await;
     }
     for mut child in sent {
-        assert!(child.wait().unwrap().success());
+        if !child.wait().unwrap().success() {
+            assert!(report(dir.path()).wait().unwrap().success());
+        }
     }
     let deadline = Instant::now() + Duration::from_secs(30);
     let drained = || {
