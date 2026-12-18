@@ -310,6 +310,7 @@ fn amg7_a_codex_launch_marks_the_agent_with_the_daemons_socket() {
     let fx = fixture();
     let (_, env) = launch_with(fx.var(), &fx.request()).unwrap();
     assert_eq!(env["ROUNDUP_AGENT"], "7");
+    assert_eq!(env["ROUNDUP_PROJECT_DATA"], fx.data.to_string_lossy());
     assert_eq!(
         env["RUPD_SOCKET"],
         rpc::socket_path().unwrap().to_string_lossy()

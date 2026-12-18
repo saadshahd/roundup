@@ -6,7 +6,7 @@ import { RequestedApp as App } from "../testing/requestedApp";
 import { fakeEmulators } from "../terminal/paneHarness";
 import type { SeedName } from "../testing/seeds";
 import { seedApp } from "../testing/seeds";
-import { showEverythingInApp } from "../testing/showEverything";
+import { openFoldedRail, showEverythingInApp } from "../testing/showEverything";
 import { createProjectDrafts } from "../state/connectedProject";
 
 export const open = async (seed: SeedName = "tree-40", rows: readonly string[] = ["backend", "auth", "payments", "migrate", "tokens", "logins", "docs", "agent-1", "agent-4"], withWorktree = false, tab: "Todos" | "Pads" = copy.todos, clock = () => 0, prepare?: (controls: ReturnType<typeof seedApp>) => Promise<void>) => {
@@ -24,6 +24,7 @@ export const open = async (seed: SeedName = "tree-40", rows: readonly string[] =
   const emulators = fakeEmulators();
   const view = render(() => <App app={controls.app} drafts={drafts} reducedMotion={() => true} clock={clock} createEmulator={emulators.factory} />);
   await showEverythingInApp(undefined, tab);
+  await openFoldedRail();
 
   return { ...controls, view, drafts, emulators };
 };

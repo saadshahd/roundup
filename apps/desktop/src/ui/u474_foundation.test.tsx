@@ -139,8 +139,8 @@ const mountOwners = async () => {
   app.handlers["agent.spawn"] = () => agent("b", "idle", "x", { parent: "w" });
   Object.assign(app.handlers, padHandlers({ pads: [{ incarnation: "fixture-1", name: "notes", text: "", updated_at: 0, revision: 1, home: "w", creator: { kind: "user" as const, id: "you", parent: null }, visibility: "shown" as const }], history: [] }, () => {}));
   render(() => <App prepareIdle={open => { open.showView("workstreams"); }} app={app} reducedMotion={() => false} clock={() => 0} createEmulator={fakeEmulators().factory} />);
+  fireEvent.click(await waitFor(() => document.querySelector<HTMLElement>('.rail-row[data-id="w"]') ?? Promise.reject(new Error("no row"))));
   await waitFor(() => rowOf("a"));
-  fireEvent.click(document.querySelector<HTMLElement>('.rail-row[data-id="w"]')!);
 
   return app;
 };

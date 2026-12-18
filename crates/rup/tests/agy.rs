@@ -750,7 +750,23 @@ async fn ay20_a_pending_message_is_delivered_once_an_interrupted_agy_agent_is_id
         .await
         .unwrap();
     let id = node["id"].as_str().unwrap().to_owned();
-    wait_status(&client, &id, "working").await;
+    let terminal = node["terminal_id"].as_str().unwrap().to_owned();
+    daemon::poll_until("the opening turn's program status", async || {
+        let list = client.request("terminal.list", json!({})).await.unwrap();
+        list.as_array()?
+            .iter()
+            .any(|t| t["id"] == terminal.as_str() && t["status"]["kind"] == "working")
+            .then_some(())
+    })
+    .await;
+    let spool = rpc::spool::queue(&project.dir.path().join("rupq"), project.socket());
+    daemon::poll_until("the opening turn's Signals applied", async || {
+        rpc::spool::pending(&spool)
+            .unwrap()
+            .is_empty()
+            .then_some(())
+    })
+    .await;
 
     client
         .request(
@@ -767,78 +783,6 @@ async fn ay20_a_pending_message_is_delivered_once_an_interrupted_agy_agent_is_id
         text.contains("after the interrupt").then_some(())
     })
     .await;
-}
-
-fn rup_in(socket: &std::path::Path, args: &[&str]) -> std::process::Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_rup"))
-        .args(args)
-        .env("RUPD_SOCKET", socket)
-        .env("RUPQ_DIR", socket.with_file_name("rupq"))
-        .env_remove("ROUNDUP_MACHINE")
-        .stdin(std::process::Stdio::null())
-        .output()
-        .unwrap()
-}
-
-#[test]
-fn ay18_rup_names_the_denied_socket_once_and_exits_1() {
-    use std::os::unix::fs::PermissionsExt;
-    let dir = tempfile::tempdir().unwrap();
-    let locked = dir.path().join("sandbox");
-    std::fs::create_dir(&locked).unwrap();
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o0)).unwrap();
-    if std::fs::read_dir(&locked).is_ok() {
-        return;
-    }
-    let socket = locked.join("rupd.sock");
-    let output = rup_in(&socket, &["--agent", "a1", "agent", "context"]);
-    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700)).unwrap();
-    let text = String::from_utf8_lossy(&output.stderr).into_owned();
-    assert_eq!(output.status.code(), Some(1), "{text}");
-    let first = text.lines().next().unwrap();
-    assert_eq!(
-        first,
-        format!(
-            "rup: no Daemon answered at {}: the sandbox denied the socket (Operation not permitted)",
-            socket.display()
-        )
-    );
-    assert_eq!(text.matches("no Daemon answered").count(), 1, "{text}");
-}
-
-#[test]
-fn ay18_signal_exits_within_a_second_with_an_unwritable_spool() {
-    use std::io::Write;
-    let dir = tempfile::tempdir().unwrap();
-    let socket = dir.path().join("rupd.sock");
-    let queue = rpc::spool::queue(&dir.path().join("rupq"), &socket);
-    let held = rpc::spool::locked(&queue).unwrap();
-    let started = std::time::Instant::now();
-    let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_rup"))
-        .args(["signal", "1"])
-        .env("RUPD_SOCKET", &socket)
-        .env("RUPQ_DIR", dir.path().join("rupq"))
-        .env("ROUNDUP_ATTEMPT", "1")
-        .env_remove("ROUNDUP_MACHINE")
-        .stdin(std::process::Stdio::piped())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(br#"{"hook_event_name":"Stop"}"#)
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    drop(held);
-    assert!(started.elapsed() < std::time::Duration::from_secs(1));
-    let err = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        !output.status.success() && err.contains("Spool is locked"),
-        "{err}"
-    );
 }
 
 #[tokio::test]

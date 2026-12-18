@@ -54,6 +54,7 @@ impl Launcher {
         if let Ok(socket) = rpc::socket_path() {
             command.env("RUPD_SOCKET", socket);
         }
+        command.env(crate::guard::marks::PROJECT_DATA, request.folders.data);
         if request.role != Role::Door
             && lean_of(request.role, request.facts).is_some()
             && !self.user_defaults.contains(SUBAGENT_CACHE_TTL)

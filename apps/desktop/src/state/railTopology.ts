@@ -38,7 +38,10 @@ export const railTopology = (source: readonly RailNode[]) => {
   const section: RailSection[] = [];
   const deferred: boolean[] = [];
 
-  const visit = (at: number, rootSection: RailSection, later: boolean) => {
+  const visit = (at: number, rootSection: RailSection, above: boolean) => {
+    const node = nodes[at]!;
+    const later = above || (node.later === true && node.kind !== "extension");
+
     section[at] = rootSection;
     deferred[at] = later;
 
@@ -48,7 +51,7 @@ export const railTopology = (source: readonly RailNode[]) => {
   for (let root = 0; root < starts[1]!; root += 1) {
     const at = children[root]!;
     const node = nodes[at]!;
-    visit(at, node.kind === "extension" ? "modes" : node.kind !== "agent" ? "workstreams" : node.mode_prompt?.trim() ? "modes" : "agents", node.later === true && node.kind !== "extension");
+    visit(at, node.kind === "extension" ? "modes" : node.kind !== "agent" ? "workstreams" : node.mode_prompt?.trim() ? "modes" : "agents", false);
   }
 
   return { nodes, index, parent, children, starts, section, deferred };
@@ -63,9 +66,12 @@ export const inheritLater = (nodes: readonly RailNode[]): readonly RailNode[] =>
   const deferred = (node: RailNode): boolean => {
     let at: RailNode | undefined = node;
 
-    while (at !== undefined && at.parent !== null) at = byId.get(at.parent);
+    while (at !== undefined) {
+      if (at.later === true && at.kind !== "extension") return true;
+      at = at.parent === null ? undefined : byId.get(at.parent);
+    }
 
-    return at !== undefined && at.later === true && at.kind !== "extension";
+    return false;
   };
 
   return nodes.map(node => node.later !== true && node.parent !== null && deferred(node) ? { ...node, later: true } : node);
@@ -148,3 +154,40 @@ export const railOrder = (source: RailSource): RailNode[] => {
   return siblingsOf(tree, null).flatMap(node => [node, ...descendantsOf(tree, node.id)]);
 };
 
+
+const lineOf = (byId: ReadonlyMap<string, RailNode>, id: string): string[] => {
+  const ids: string[] = [];
+
+  for (let at = byId.get(id); at !== undefined && ids.length <= byId.size; at = at.parent === null ? undefined : byId.get(at.parent)) ids.push(at.id);
+
+  return ids;
+};
+
+export const quietWorkstreams = (nodes: readonly RailNode[], selected: string | null): ReadonlySet<string> => {
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const open = new Set(selected === null ? [] : lineOf(byId, selected));
+
+  for (const node of nodes) if (node.kind === "agent" && (node.status?.kind === "needs-you" || node.status?.kind === "error")) for (const id of lineOf(byId, node.id)) open.add(id);
+
+  return new Set(nodes.flatMap(node => isWorkstream(node) && !open.has(node.id) ? [node.id] : []));
+};
+
+export type Flips = ReadonlyMap<string, boolean>;
+
+export const foldedRows = (auto: ReadonlySet<string>, flips: Flips): ReadonlySet<string> =>
+  new Set([...auto, ...flips.keys()].filter(id => auto.has(id) !== (flips.get(id) === auto.has(id))));
+
+export const liveFlips = (flips: Flips, auto: ReadonlySet<string>): Flips => {
+  const live = new Map([...flips].filter(([id, was]) => was === auto.has(id)));
+
+  return live.size === flips.size ? flips : live;
+};
+
+export const toggledFlips = (flips: Flips, id: string, auto: ReadonlySet<string>): Flips =>
+  flips.get(id) === auto.has(id) ? new Map([...flips].filter(([each]) => each !== id)) : new Map([...flips, [id, auto.has(id)]]);
+
+export const savedFlips = (nodes: readonly RailNode[], saved: readonly string[], selected: string | null): Flips => {
+  const auto = quietWorkstreams(nodes, selected);
+
+  return new Map(saved.flatMap(id => nodes.some(node => node.id === id && isFoldable(node)) ? [[id, auto.has(id)] as const] : []));
+};

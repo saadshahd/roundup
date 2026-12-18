@@ -7,6 +7,7 @@
 
 use crate::Role;
 use crate::brief;
+use crate::guard::marks::PROJECT_DATA;
 use crate::id::AgentId;
 use crate::launch_files::{discard_dir, is_symlink, path_with, resolve};
 use crate::plugins::materialize_selected;
@@ -205,6 +206,10 @@ pub(super) fn launch_with(
         ("ROUNDUP_AGENT_ID".to_owned(), id.to_string()),
         ("ROUNDUP_AGENT".to_owned(), id.to_string()),
         ("ROUNDUP_ATTEMPT".to_owned(), request.attempt.to_owned()),
+        (
+            PROJECT_DATA.to_owned(),
+            request.data.to_string_lossy().into_owned(),
+        ),
         ("PATH".to_owned(), path_with(rup_dir, var("PATH"))),
     ]);
     env.extend(moo_env);

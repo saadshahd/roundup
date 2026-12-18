@@ -5,7 +5,7 @@ use error::Locked;
 pub use error::{Error, FileError};
 mod host;
 mod identity;
-pub use host::{MachineLoad, record_core};
+pub use host::record_core;
 mod input;
 mod integration;
 mod output;

@@ -34,7 +34,9 @@ pub enum Reason {
     ReceiverGone,
     #[serde(rename = "not accepted")]
     NotAccepted,
-    #[schemars(description = "U3782: the user removed a `pending` note before it was typed.")]
+    #[schemars(
+        description = "U3782: the user removed a `pending` note before it was typed; DCL1b: an Actor marked an Agent's unsent Messages done."
+    )]
     Removed,
     #[schemars(description = "B22: two pushed digests folded into one Message.")]
     Merged,

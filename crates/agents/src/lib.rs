@@ -77,7 +77,6 @@ mod name;
 pub use name::given as agent_name;
 mod order;
 mod peer;
-mod pick;
 #[cfg(feature = "test-support")]
 pub use peer::{classifications, parent_lookups};
 mod prepared;
@@ -553,6 +552,7 @@ mod context_fit;
 mod first_prompt;
 mod order_retry;
 mod printed_run;
+mod provisioning;
 mod remote_wiring;
 mod resume;
 mod resume_fresh;

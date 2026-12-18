@@ -28,6 +28,15 @@ fn ay20_an_idle_terminal_after_an_interrupt_escape_makes_the_agy_agent_idle() {
 }
 
 #[test]
+fn ay20_a_turn_start_signal_landing_after_the_escape_keeps_the_interrupt() {
+    let mut adapter = fold();
+    signal(&mut adapter, recorded("PreInvocation"));
+    adapter.observe(Observation::Interrupted);
+    signal(&mut adapter, recorded("PreInvocation"));
+    assert_eq!(kind(&adapter.observe(idle_report())), Some(Kind::Idle));
+}
+
+#[test]
 fn ay20_an_idle_report_without_an_interrupt_leaves_a_working_agy_agent_working() {
     let mut adapter = fold();
     signal(&mut adapter, recorded("PreInvocation"));

@@ -255,6 +255,10 @@ fn amg7_a_launch_sets_the_daemons_socket() {
         .find(|(key, _)| *key == "RUPD_SOCKET")
         .and_then(|(_, value)| value);
     assert_eq!(socket, Some(rpc::socket_path().unwrap().as_os_str()));
+    let data = command
+        .get_envs()
+        .find(|(key, _)| *key == "ROUNDUP_PROJECT_DATA");
+    assert_eq!(data.and_then(|(_, value)| value), Some(s.dir.as_os_str()));
 }
 
 #[test]
@@ -994,3 +998,5 @@ mod mc78;
 mod mc79;
 #[path = "launch/mc83.rs"]
 mod mc83;
+#[path = "launch/mc88.rs"]
+mod mc88;
