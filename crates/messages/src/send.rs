@@ -10,6 +10,19 @@ const OPEN_BOUND: u32 = 32;
 
 const SETTLE: std::time::Duration = std::time::Duration::from_secs(3);
 
+fn open_question(store: &Store, me: &str, from: &str) -> Result<Option<u32>, Error> {
+    let all = store.list()?;
+    Ok(all
+        .iter()
+        .rev()
+        .filter(|m| m.kind == MessageKind::Question && m.from.id == from && m.to == me)
+        .map(|q| q.id)
+        .find(|id| {
+            !all.iter()
+                .any(|a| a.reply_to == Some(*id) && a.from.id == me)
+        }))
+}
+
 fn ended_by_idleness(node: &RailNode) -> bool {
     node.role.door().is_some_and(|door| {
         door.can_resume
@@ -125,9 +138,12 @@ impl Messages {
                 if let Some(reply_to) = p.reply_to
                     && store.get(reply_to)?.is_none()
                 {
-                    return Err(Error::invalid_params(format!(
-                        "replyTo names no Message: {reply_to}"
-                    )));
+                    let mut text = format!("replyTo names no Message: {reply_to}");
+                    if let Some(open) = open_question(store, &ctx.actor.id, &p.to)? {
+                        let name = store.sender_name(&p.to)?;
+                        text.push_str(&format!("; your open question from {name} is {open}"));
+                    }
+                    return Err(Error::invalid_params(text));
                 }
                 if let Some(wake) = wake {
                     self.fire_inside(store, wake)?;
