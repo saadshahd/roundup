@@ -199,6 +199,42 @@ fn cursor_style(style: VtCursorStyle) -> CursorStyle {
     }
 }
 
+fn turn_gutter_marks(
+    turns: &[crate::turns_ux::SemanticTurn],
+    projection: Option<&VisualProjection>,
+    vis_top: usize,
+    window: usize,
+    theme: &ThemePalette,
+) -> Vec<TurnGutterMark> {
+    turns
+        .iter()
+        .filter_map(|turn| {
+            let (first, last) = match projection {
+                Some(projection) => projection.turn_visual_span(turn),
+                None => (turn.start_row, turn.end_row),
+            };
+            if last < vis_top || first >= vis_top.saturating_add(window) {
+                return None;
+            }
+            let color = match (turn.running, turn.exit_code) {
+                (true, _) => theme.cursor,
+                (false, Some(code)) if code != 0 => theme.ansi.get(1).copied()?,
+                _ => theme.ansi.get(2).copied()?,
+            };
+            Some(TurnGutterMark {
+                start_row: u16::try_from(first.saturating_sub(vis_top)).ok()?,
+                end_row: u16::try_from(
+                    last.min(vis_top.saturating_add(window).saturating_sub(1))
+                        .saturating_sub(vis_top),
+                )
+                .ok()?,
+                color,
+                selected: false,
+            })
+        })
+        .collect()
+}
+
 impl FrameBridge {
     pub fn new() -> Result<Self, EngineError> {
         Ok(Self {
@@ -212,6 +248,25 @@ impl FrameBridge {
         terminal: &mut Terminal,
         theme: &ThemePalette,
         tracker: &SemanticTurnTracker,
+    ) -> Result<FrameSnapshot, EngineError> {
+        self.build_snapshot(terminal, theme, tracker, false)
+    }
+
+    pub(crate) fn snapshot_with_gutter(
+        &mut self,
+        terminal: &mut Terminal,
+        theme: &ThemePalette,
+        tracker: &SemanticTurnTracker,
+    ) -> Result<FrameSnapshot, EngineError> {
+        self.build_snapshot(terminal, theme, tracker, true)
+    }
+
+    fn build_snapshot(
+        &mut self,
+        terminal: &mut Terminal,
+        theme: &ThemePalette,
+        tracker: &SemanticTurnTracker,
+        include_gutter: bool,
     ) -> Result<FrameSnapshot, EngineError> {
         self.state.update(terminal)?;
         let dirty_level = self.state.dirty();
@@ -260,7 +315,6 @@ impl FrameBridge {
             .ok()
             .and_then(|bar| usize::try_from(bar.offset).ok())
             .unwrap_or(0);
-        let turns = tracker.semantic_turns(terminal);
         let folded = tracker.has_folded_turns();
         let projection: Option<VisualProjection> =
             folded.then(|| tracker.visual_projection(terminal));
@@ -317,33 +371,12 @@ impl FrameBridge {
             },
         );
 
-        let gutter_marks = turns
-            .iter()
-            .filter_map(|turn| {
-                let (first, last) = match &projection {
-                    Some(projection) => projection.turn_visual_span(turn),
-                    None => (turn.start_row, turn.end_row),
-                };
-                if last < vis_top || first >= vis_top.saturating_add(window) {
-                    return None;
-                }
-                let color = match (turn.running, turn.exit_code) {
-                    (true, _) => theme.cursor,
-                    (false, Some(code)) if code != 0 => theme.ansi.get(1).copied()?,
-                    _ => theme.ansi.get(2).copied()?,
-                };
-                Some(TurnGutterMark {
-                    start_row: u16::try_from(first.saturating_sub(vis_top)).ok()?,
-                    end_row: u16::try_from(
-                        last.min(vis_top.saturating_add(window).saturating_sub(1))
-                            .saturating_sub(vis_top),
-                    )
-                    .ok()?,
-                    color,
-                    selected: false,
-                })
-            })
-            .collect();
+        let gutter_marks = if include_gutter {
+            let turns = tracker.semantic_turns(terminal);
+            turn_gutter_marks(&turns, projection.as_ref(), vis_top, window, theme)
+        } else {
+            Vec::new()
+        };
 
         Ok(FrameSnapshot {
             cols,
