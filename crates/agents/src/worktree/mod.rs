@@ -937,6 +937,7 @@ pub(crate) use fold::{Changes, Fold};
 pub use fresh::map_cwd;
 pub(crate) use fresh::spawn_trace;
 pub use location::WorktreeLocation;
+pub(crate) use location::path_key;
 mod adopt;
 mod command;
 #[cfg(test)]
