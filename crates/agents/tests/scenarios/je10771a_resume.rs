@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use contracts::agent::RailNode;
+use rpc::Module;
 use serde_json::json;
 
 use crate::common::Fixture;

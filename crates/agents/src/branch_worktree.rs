@@ -37,7 +37,7 @@ impl Agents {
             )?;
             return Ok((PathBuf::from(existing.path), None));
         }
-        let held: Vec<PathBuf> = self
+        let owned: Vec<PathBuf> = self
             .shared
             .rail()
             .tree()?
@@ -47,7 +47,7 @@ impl Agents {
         let (git, project) = (self.shared.git.clone(), self.project_dir().to_owned());
         let name = branch.to_owned();
         let gone =
-            tokio::task::spawn_blocking(move || git.unowned_worktree(&project, &name, &held))
+            tokio::task::spawn_blocking(move || git.unowned_worktree(&project, &name, &owned))
                 .await
                 .map_err(RpcError::internal)??;
         if let Some(gone) = gone {

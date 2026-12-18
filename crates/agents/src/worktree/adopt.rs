@@ -105,7 +105,7 @@ impl Git {
         &self,
         project: &Path,
         branch: &str,
-        held: &[PathBuf],
+        owned: &[PathBuf],
     ) -> Result<Option<Worktree>, RpcError> {
         let Some(entry) = self
             .listed(project)?
@@ -117,7 +117,7 @@ impl Git {
         };
         if !self.exists(&entry.path)
             || self.operation_in_progress(&entry.path)
-            || held.iter().any(|path| canonical_path(path) == entry.path)
+            || owned.iter().any(|path| canonical_path(path) == entry.path)
         {
             return Ok(None);
         }
