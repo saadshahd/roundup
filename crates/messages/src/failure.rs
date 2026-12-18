@@ -17,6 +17,9 @@ pub(crate) const RECEIVER_BUSY: &str = "the receiver is busy; written when it is
 pub(crate) const NO_CHANNEL: &str = "no Channel";
 pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends";
 pub(crate) const UNCONFIRMED: &str = "typed once, never confirmed";
+pub(crate) const AWAITING_RECEIPT: &str = "typed; waiting for the receiver to start its turn";
+
+const RECEIPT_GRACE_MS: i64 = 2 * 60_000;
 
 pub(crate) fn waiting_reason(
     admitted: bool,
@@ -62,8 +65,15 @@ pub(crate) fn with_waiting(inner: &Inner, mut message: Message) -> Message {
     message
 }
 
+struct Typed {
+    at: store::Binding,
+    since: i64,
+    ids: Vec<u32>,
+}
+
 pub(crate) struct Failures {
     cause: HashMap<String, &'static str>,
+    typed: HashMap<String, Typed>,
     since: HashMap<String, i64>,
     seen: HashSet<String>,
     written: HashSet<String>,
@@ -75,6 +85,7 @@ impl Default for Failures {
     fn default() -> Self {
         Self {
             cause: HashMap::new(),
+            typed: HashMap::new(),
             since: HashMap::new(),
             seen: HashSet::new(),
             written: HashSet::new(),
@@ -92,6 +103,7 @@ impl Default for Failures {
 impl Failures {
     fn forget(&mut self, agent: &str) {
         self.cause.remove(agent);
+        self.typed.remove(agent);
         self.since.remove(agent);
         self.seen.remove(agent);
         self.written.remove(agent);
@@ -100,6 +112,7 @@ impl Failures {
 
     fn retain_waiting(&mut self, waiting: &[String]) {
         let gone: Vec<String> = (self.cause.keys().chain(self.since.keys()))
+            .chain(self.typed.keys())
             .chain(self.seen.iter().chain(self.written.iter()))
             .chain(self.misses.keys())
             .filter(|agent| !waiting.contains(agent))
@@ -141,6 +154,39 @@ pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
         .inbox
         .get()
         .is_none_or(|inbox| inbox.admits(agent, &message.from))
+}
+
+pub(crate) fn typed_unreceipted(inner: &Inner, agent: &str, at: store::Binding, ids: &[u32]) {
+    let since = (inner.clock)();
+    lock(&inner.failures).typed.insert(
+        agent.to_owned(),
+        Typed {
+            at,
+            since,
+            ids: ids.to_vec(),
+        },
+    );
+    hold(inner, ids, Some(AWAITING_RECEIPT));
+}
+
+pub(crate) fn awaits_receipt(inner: &Inner, agent: &str, id: u32) -> bool {
+    let now = (inner.clock)();
+    lock(&inner.failures)
+        .typed
+        .get(agent)
+        .is_some_and(|typed| typed.ids.contains(&id) && now - typed.since < RECEIPT_GRACE_MS)
+}
+
+pub(crate) fn late_receipt(inner: &Inner, agent: &str, at: store::Binding) -> Vec<u32> {
+    let mut failures = lock(&inner.failures);
+    match failures.typed.get(agent) {
+        Some(typed) if typed.at.0 == at.0 && typed.at.1 < at.1 => failures
+            .typed
+            .remove(agent)
+            .map(|typed| typed.ids)
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    }
 }
 
 pub(crate) fn record(inner: &Inner, agent: &str, cause: &'static str) {
@@ -303,5 +349,17 @@ impl Messages {
 
     pub fn delivery_failure(&self, agent: &str) -> Option<&'static str> {
         lock(&self.inner.failures).cause.get(agent).copied()
+    }
+
+    pub fn failure_to_show(&self, agent: &str) -> Option<&'static str> {
+        let cause = self.delivery_failure(agent)?;
+        let asks_user = match lock(&self.inner.store).list_pending_to(agent) {
+            Ok(pending) => pending.iter().any(|m| m.from.kind != ActorKind::Ext),
+            Err(err) => {
+                log_failure("failure_to_show", &err.to_string());
+                true
+            }
+        };
+        asks_user.then_some(cause)
     }
 }
