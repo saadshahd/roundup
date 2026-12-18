@@ -16,7 +16,6 @@ export const boardActions = (input: {
     svg: (await input.surface()?.exportSvg(elements)) ?? "",
   });
 
-  /** The prompt for a request: about the selection when one is held, else a request to draw on the elements in view. */
   const requestText = async (request: string) => {
     const selected = input.surface()?.selected() ?? [];
 

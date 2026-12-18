@@ -10,7 +10,6 @@ type Props = {
   onSend(value: string, text: string): void;
 };
 
-/** The Board composer. The field holds its own text: a controlled value let the field's restore write back a stale "" over each keystroke. */
 export const AgentAsk = (props: Props) => {
   const [chosen, setChosen] = createSignal<string | null>(null);
   let field: HTMLInputElement | undefined;

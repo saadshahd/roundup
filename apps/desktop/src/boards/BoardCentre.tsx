@@ -44,7 +44,6 @@ import "./styles.css";
 
 const HEARTBEAT_MS = 10_000;
 
-/** The picker value of the row that starts the Board's own Agent. */
 const NEW_BOARD_AGENT = "board-agent:new";
 
 const registerPull = () => {
@@ -183,7 +182,6 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     surface: () => surface,
   });
 
-  // SB13: the first row is the Board's own Agent, remembered per Board on this Mac; once it stops, the row starts a fresh one.
   const ownKey = () => boardAgentKey(connected.project.path, props.entry.home);
   const [ownId, setOwnId] = createSignal(localStorage.getItem(ownKey()));
   const [picked, setPicked] = createSignal<string | null>(null);
