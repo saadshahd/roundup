@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -398,4 +398,87 @@ test('test_ci8179f_only_a_red_nightly_starts_the_job', () => {
   assert.ok(jobsRunning('schedule', { lanes: 'failure' }).includes('nightly-red'));
   assert.ok(!jobsRunning('schedule', { lanes: 'success' }).includes('nightly-red'));
   assert.ok(!jobsRunning('push', { lanes: 'failure' }).includes('nightly-red'));
+});
+
+function evalRunsOn(source, context) {
+  const text = String(source).trim().replace(/^\$\{\{\s*|\s*\}\}$/g, '');
+  const expression = new Parser(new Lexer(text).lex().tokens, Object.keys(context), []).parse();
+  const value = new Evaluator(expression, JSON.parse(JSON.stringify(context), data.reviver)).evaluate();
+
+  return Array.isArray(value.v) ? value.v.map(item => item.value) : value.value;
+}
+
+test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () => {
+  const dir = join(root, '.github/workflows');
+
+  const blocked = new Set([
+    'plan', 'bundle', 'bundle-build', 'rust', 'web', 'daemon', 'chromium', 'contracts', 'observers',
+    'mac', 'mac-clippy', 'mac-package', 'nightly-red', 'triage-run', 'build', 'fix-run', 'review-run',
+    'critic-run', 'lint', 'lint-web', 'lint-fix', 'lint-push', 'rekick', 'watch', 'stall', 'sweep',
+  ]);
+
+  let routedCount = 0;
+
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.yml')).sort()) {
+    const wf = parse(readFileSync(join(dir, file), 'utf8'));
+    const hasPullRequest = Boolean(wf.on && Object.prototype.hasOwnProperty.call(wf.on, 'pull_request'));
+
+    for (const [jobName, job] of Object.entries(wf.jobs ?? {})) {
+      const runsOn = String(job['runs-on'] ?? '');
+
+      if (blocked.has(jobName)) {
+        assert.equal(runsOn.includes('ovh-light'), false, `${file}:${jobName} must never route to ovh-light`);
+      }
+
+      if (!runsOn.includes('OVH_LIGHT')) continue;
+      routedCount += 1;
+
+      const base = {
+        github: {
+          repository: 'saadshahd/roundup',
+          event_name: hasPullRequest ? 'pull_request' : 'workflow_dispatch',
+          run_id: '42',
+          run_attempt: '1',
+          event: { pull_request: { head: { repo: { full_name: 'saadshahd/roundup' } } } },
+        },
+        inputs: { issue: '99' },
+        vars: {},
+      };
+
+      assert.deepEqual(evalRunsOn(runsOn, base), ['ubuntu-24.04'], `${file}:${jobName} unset OVH_LIGHT`);
+      assert.deepEqual(evalRunsOn(runsOn, { ...base, vars: { OVH_LIGHT: '0' } }), ['ubuntu-24.04'], `${file}:${jobName} OVH_LIGHT=0`);
+      assert.deepEqual(evalRunsOn(runsOn, { ...base, vars: { OVH_LIGHT: '1' } }), ['self-hosted', 'linux', 'ovh-light'], `${file}:${jobName} OVH_LIGHT=1 trusted`);
+
+      if (hasPullRequest) {
+        const fork = {
+          ...base,
+          github: { ...base.github, event_name: 'pull_request', event: { pull_request: { head: { repo: { full_name: 'evil/roundup' } } } } },
+          vars: { OVH_LIGHT: '1' },
+        };
+
+        assert.deepEqual(evalRunsOn(runsOn, fork), ['ubuntu-24.04'], `${file}:${jobName} fork PR must never route to ovh-light`);
+        const push = { ...base, github: { ...base.github, event_name: 'push', event: {} }, vars: { OVH_LIGHT: '1' } };
+        assert.deepEqual(evalRunsOn(runsOn, push), ['self-hosted', 'linux', 'ovh-light'], `${file}:${jobName} push with OVH_LIGHT=1`);
+      }
+
+      if (runsOn.includes('BOXD_LIGHT')) {
+        const boxd = evalRunsOn(runsOn, { ...base, vars: { OVH_LIGHT: '0', BOXD_LIGHT: '1' } });
+        assert.equal(boxd[0], 'self-hosted', `${file}:${jobName} preserves BOXD_LIGHT`);
+        assert.equal(boxd[1], 'boxd', `${file}:${jobName} preserves BOXD_LIGHT`);
+      }
+    }
+  }
+
+  assert.equal(routedCount, 18);
+});
+
+test('test_l34_l82_triage_and_fix_triggers_cut_churn', () => {
+  const triage = parse(readFileSync(join(root, '.github/workflows/triage.yml'), 'utf8'));
+  assert.equal(triage.on.workflow_run, undefined);
+  assert.deepEqual(triage.on.issues.types, ['opened', 'reopened']);
+  assert.ok(triage.on.schedule.length === 1);
+  assert.ok(triage.on.workflow_dispatch);
+
+  const fix = parse(readFileSync(join(root, '.github/workflows/fix.yml'), 'utf8'));
+  assert.deepEqual(fix.on.workflow_run.branches, ['main', 'build/**']);
 });

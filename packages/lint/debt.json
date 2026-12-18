@@ -1,7 +1,7 @@
 {
   "size": [
 
-    {"path": "loop/builder.py", "ceiling": 1113, "reason": "Historical hand-written file; freeze its measured ceiling rather than split unrelated code in a lint rollout."},
+    {"path": "loop/builder.py", "ceiling": 1101, "reason": "Historical hand-written file; freeze its measured ceiling rather than split unrelated code in a lint rollout."},
     {"path": "loop/builder.test.py", "ceiling": 1315, "reason": "Historical hand-written file; freeze its measured ceiling rather than split unrelated code in a lint rollout."},
     {"path": "proofs/messages/PROOF.bend", "ceiling": 1630, "reason": "Historical hand-written file; freeze its measured ceiling rather than split unrelated code in a lint rollout."}
   ],
@@ -1385,7 +1385,7 @@
     {"path": "apps/desktop/src/state/worktrees.ts", "ceiling": 6, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/state/writing.ts", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/state/z3802g_note_queue.test.ts", "ceiling": 5, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "apps/desktop/src/styles.css", "ceiling": 47, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "apps/desktop/src/styles.css", "ceiling": 42, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/switcher/Marked.tsx", "ceiling": 1, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/switcher/ProjectPicker.tsx", "ceiling": 3, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/switcher/Switcher.tsx", "ceiling": 28, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
@@ -2411,7 +2411,7 @@
     {"path": "loop/app-data.py", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/app-data.test.py", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/author.sh", "ceiling": 2, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "loop/builder.py", "ceiling": 36, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "loop/builder.py", "ceiling": 35, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/builder.test.py", "ceiling": 22, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/cache-sweep.py", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "loop/cache-sweep.test.py", "ceiling": 1, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},

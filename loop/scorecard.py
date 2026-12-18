@@ -82,14 +82,18 @@ def short(count):
 
 
 def measure(events_path, prompt_path, codex_model):
-    """What a run's model job tells its `after` job, as `<prompt> <version> <model> <tokens>`: the prompt file's stem and
+    """What a run's model job tells its `after` job, as `<prompt> <version> <model> <tokens> <end> <clock>`: the prompt file's stem and
     `version`, the model, and the tokens of the events file `events_path`: Claude Code's `result` event, else the sum of its
     `assistant` events' usage (`streamed`), which a run killed at its deadline leaves, else the sum of Codex's `turn.completed`
-    events, which name no model, so it is `codex_model`. `-` stands for a run that ended before it wrote any usage. The line
+    events, which name no model, so it is `codex_model`. `end` is the `subtype` of Claude Code's `result` event (success, a turn or spend cap). `-` stands for a run that ended before it wrote any usage, or for no end reason. `clock` is `on` when `engines.claude` stamped
+    a clock beside the events file (the model was told its elapsed time, L23), else `off`. The line
     holds no brace: GitHub drops a job output that matches a masked line of a secret."""
     seen = events(Path(events_path).read_text())
     results = [event for event in seen if event.get('type') == 'result']
+    end = NO_TOKENS
+    clock = 'on' if (Path(events_path).parent / 'clock').is_file() else 'off'
     if results:
+        end = results[-1].get('subtype') or NO_TOKENS
         tokens = sum((results[-1].get('usage') or {}).get(key, 0) for key in CLAUDE_TOKENS)
     elif turns(seen):
         # Codex counts the cached input inside `input_tokens`.
@@ -100,7 +104,7 @@ def measure(events_path, prompt_path, codex_model):
         tokens = None
     started = next((event['model'] for event in seen if event.get('type') == 'system' and event.get('subtype') == 'init'), codex_model)
     model = re.sub(r'[^\w.]+', '-', started.removeprefix('claude-'))
-    return f"{Path(prompt_path).stem} {version(prompt_path)} {model} {NO_TOKENS if tokens is None else tokens}"
+    return f"{Path(prompt_path).stem} {version(prompt_path)} {model} {NO_TOKENS if tokens is None else tokens} {end} {clock}"
 
 
 def leave(events_path, prompt_path, codex_model, output, warn):
@@ -120,9 +124,10 @@ def leave(events_path, prompt_path, codex_model, output, warn):
 def row(measured, run, result, url):
     """The row of a run of kind `run` (`build`, `fix`, `review` or `critic`) at `url` that ended in `result`, from the
     `measured` line its model job left."""
-    prompt, found, model, tokens = measured.split()
+    prompt, found, model, tokens, *rest = measured.split()
+    end, clock = [*rest, NO_TOKENS, NO_TOKENS][:2]
     return dict(run=run, url=url, prompt=prompt, version=found, model=model, tokens=None if tokens == NO_TOKENS else int(tokens),
-                result=result)
+                result=result, end=end, clock=clock)
 
 
 def render(rows):
@@ -223,6 +228,20 @@ def numbers(found):
     return {found_version: tally(prs) for found_version, prs in groups.items()}
 
 
+def clocks(found):
+    """{clock: stat} for the build and fix runs among the PRs `found` whose row names a clock (`on` or `off`, L23): `runs`, the
+    ones that `ended` in `success`, in a cap (any other `error_*` subtype), or with no result (`killed`, a run cut at its
+    deadline or idle limit), and their mean `tokens`."""
+    groups = {}
+    for _, _, rows in found:
+        for each in rows:
+            if each['run'] in ('build', 'fix') and each.get('clock') in ('on', 'off'):
+                groups.setdefault(each['clock'], []).append(each)
+    return {clock: dict(runs=len(rows), success=sum(each['end'] == 'success' for each in rows),
+                        capped=sum(each['end'].startswith('error') for each in rows), killed=sum(each['end'] == NO_TOKENS for each in rows),
+                        tokens=sum(each['tokens'] or 0 for each in rows) / len(rows)) for clock, rows in sorted(groups.items())}
+
+
 def report(found):
     """The lines that print `numbers(found)`: a table with a row per version, the `HINT` once, a warning for each version that
     ran on fewer than `FEW` PRs, and a note for each with runs that left no token count."""
@@ -237,6 +256,11 @@ def report(found):
             lines.append(f"warning: builder.md {each} ran on {stat['prs']} PRs, fewer than {FEW}: too few to judge")
         if stat['blind']:
             lines.append(f"note: builder.md {each} has {stat['blind']} runs with no token count, left out of its tokens")
+    split = clocks(found)
+    if split:
+        lines += ['', f"{'clock':<5}  {'runs':>4}  {'success':>7}  {'capped':>6}  {'killed':>6}  {'tokens':>7}"]
+        lines += [f"{each:<5}  {stat['runs']:>4}  {stat['success']:>7}  {stat['capped']:>6}  {stat['killed']:>6}  {short(round(stat['tokens'])):>7}"
+                  for each, stat in split.items()]
     return lines
 
 

@@ -1232,15 +1232,15 @@ class Review(unittest.TestCase):
 
     def test_l24_an_approve_files_its_followup_block_as_one_issue_and_a_reject_files_none(self):
         findings = 'NOTE: x\n\nFOLLOWUP: an empty name crashes\nloop/a.py:3\ninput: ""\n\nNOTE: y'
+        triage_dispatch = ('workflow', 'run', 'triage.yml', '--ref', 'main', '-f', 'issue=77')
         with GitHub(view=pr()) as github:
             builder.review_post(9, HEAD, 'reviewer-1', json.dumps(dict(verdict='approve', findings=findings)), True, 'https://run/3')
         created = [w for w in github.writes if w[:2] == ('issue', 'create')]
-        self.assertEqual(len(created), 1)
-        self.assertIn('loop/a.py:3', created[0][-1])
+        self.assertEqual((len(created), 'loop/a.py:3' in created[0][-1], triage_dispatch in github.writes), (1, True, True))
         self.assertEqual(github.bodies(), [f'VERDICT: approve\nHead: {HEAD}\n\nNOTE: x\n\nFollow-up: https://github.com/o/r/issues/77\n\nNOTE: y\n\nReviewed-by-Agent: reviewer-1'])
         with GitHub(view=pr()) as github:
             builder.review_post(9, HEAD, 'reviewer-1', json.dumps(dict(verdict='reject', findings=findings)), True, 'https://run/3')
-        self.assertEqual([w for w in github.writes if w[:2] == ('issue', 'create')], [])
+        self.assertEqual(([w for w in github.writes if w[:2] == ('issue', 'create')], triage_dispatch in github.writes), ([], False))
 
     def test_l24_an_unchanged_diff_keeps_the_earlier_approval_and_a_changed_one_gets_a_full_run(self):
         def diff(line):

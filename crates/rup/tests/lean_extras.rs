@@ -575,23 +575,34 @@ async fn lc30_a_relaunched_child_answers_resume_and_prompt_from_its_new_attempt(
         std::fs::write(&job.hold, "").unwrap();
     };
     tokio::join!(adding, meanwhile);
-    job.run.idle(&job.user, &job.child.id).await;
-    let after = rail_tree(&job.user)
-        .await
-        .into_iter()
-        .find(|node| node.id == job.child.id)
-        .unwrap();
-    assert_ne!(after.attempt().map(|a| a.as_str().to_owned()), before);
-    assert!(after.status().is_some_and(|s| s.kind == Kind::Idle));
+    daemon::poll_until("the new Attempt to be idle", async || {
+        rail_tree(&job.user)
+            .await
+            .into_iter()
+            .find(|node| node.id == job.child.id)
+            .filter(|node| {
+                node.attempt().map(|a| a.as_str().to_owned()) != before
+                    && node.status().is_some_and(|s| s.kind == Kind::Idle)
+            })
+    })
+    .await;
     let again = job
         .user
         .request("agent.resume", json!({"id": job.child.id}))
         .await
         .unwrap_err();
     assert_eq!(again.code, code::CONFLICT, "{again}");
-    job.user
-        .request("agent.prompt", json!({"id": job.child.id, "text": "go on"}))
-        .await
-        .unwrap();
+    daemon::poll_until("the new Attempt's first Steer to finish", async || {
+        let sent = job
+            .user
+            .request("agent.prompt", json!({"id": job.child.id, "text": "go on"}))
+            .await;
+        match sent {
+            Ok(_) => Some(()),
+            Err(err) if err.message.contains("Working, not idle") => None,
+            Err(err) => panic!("{err}"),
+        }
+    })
+    .await;
     assert_eq!(job.run.launches().len(), 3);
 }

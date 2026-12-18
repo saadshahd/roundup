@@ -95,7 +95,7 @@ const captureOff = (cause: string) => console.warn(copy.captureOff(cause));
 export const writeAppLog = (level: number, message: string): Promise<void> =>
   invoke<void>("plugin:log|log", { level, message, location: "roundup" });
 
-/** U5984b: the WebView URL of a picture file the Daemon wrote; the asset protocol serves it. */
+/** U5984b, PA21: the WebView URL of a local picture file; the asset protocol serves the files its scope allows. */
 export const pictureUrl = (path: string): string => convertFileSrc(path);
 
 /** The reset location comes from the invoking webview's native storage configuration. */

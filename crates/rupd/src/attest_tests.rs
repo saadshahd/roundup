@@ -61,6 +61,28 @@ async fn ep1_no_secret_a_wrong_one_or_an_old_one_is_forbidden() {
 }
 
 #[tokio::test]
+async fn x17_only_the_apps_connection_sets_the_scheme() {
+    let (_dir, daemon) = started("aa11");
+    let mut conn = conn();
+    let scheme = |scheme: &str, background: &str| json!({"scheme": scheme, "background": background, "foreground": "#808080"});
+    let modes = [scheme("light", "#ffffff"), scheme("dark", "#1a1b1d")];
+    for mode in &modes {
+        let refused = daemon
+            .route(&mut conn, "terminal.scheme", mode.clone())
+            .await
+            .unwrap_err();
+        assert_eq!(refused.code, rpc::code::FORBIDDEN, "{mode}");
+    }
+    attest(&daemon, &mut conn, "aa11").await.unwrap();
+    for mode in modes {
+        daemon
+            .route(&mut conn, "terminal.scheme", mode)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
 async fn ep2_identify_refuses_a_user_claim() {
     let (_dir, daemon) = started("aa11");
     let claim = |kind: &str| json!({"actor": {"kind": kind, "id": "x", "parent": null}});
