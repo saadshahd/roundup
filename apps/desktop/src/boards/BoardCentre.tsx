@@ -27,7 +27,7 @@ import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
 import { BoardHead } from "./BoardHead";
 import { highlightMarks, presenceOf } from "./marks";
-import { boardActions } from "./actions";
+import { boardActions, boardAgentPicker } from "./actions";
 import { copy } from "./copy";
 import {
   agentsOf,
@@ -43,8 +43,6 @@ import { mountBoardSurface, type SurfaceMount } from "./surface";
 import "./styles.css";
 
 const HEARTBEAT_MS = 10_000;
-
-const NEW_BOARD_AGENT = "board-agent:new";
 
 const registerPull = () => {
   const connected = useConnectedProject();
@@ -182,60 +180,22 @@ const BoardBody = (props: { entry: BoardOpen }) => {
     surface: () => surface,
   });
 
-  const ownKey = () => boardAgentKey(connected.project.path, props.entry.home);
-  const [ownId, setOwnId] = createSignal(localStorage.getItem(ownKey()));
-  const [picked, setPicked] = createSignal<string | null>(null);
-
-  const ownLive = () =>
-    askable().find((node) => node.id === ownId()) ?? null;
-
-  const options = createMemo(() => {
-    const live = ownLive();
-
-    return [
-      live
-        ? { value: live.id, label: live.name }
-        : { value: NEW_BOARD_AGENT, label: copy.newBoardAgent },
-      ...askable()
-        .filter((node) => node !== live)
-        .map((node) => ({ value: node.id, label: node.name })),
-    ];
-  });
-
-  const preferred = () => {
-    const last = picked() ?? session().agentAsked();
-
-    return last === null || last === ownId()
-      ? (ownLive()?.id ?? NEW_BOARD_AGENT)
-      : last;
-  };
-
-  const startOwn = async (request: string) => {
-    try {
-      const node = await connected.app.rpc("agent.spawn", {
+  const { options, preferred, sendTo } = boardAgentPicker({
+    key: () => boardAgentKey(connected.project.path, props.entry.home),
+    askable,
+    session,
+    requestText,
+    send,
+    start: (prompt) =>
+      connected.app.rpc("agent.spawn", {
         cwd: connected.project.path,
         parent: props.entry.home,
         name: copy.boardAgent,
-        prompt: await requestText(request),
+        prompt,
         model: null,
         effort: null,
-      });
-
-      localStorage.setItem(ownKey(), node.id);
-      setOwnId(node.id);
-      setPicked(node.id);
-    } catch {
-      session().say(copy.boardAgentFailed);
-    }
-  };
-
-  const sendTo = (value: string, request: string) => {
-    if (value === NEW_BOARD_AGENT) return startOwn(request);
-
-    setPicked(value);
-
-    return send(value, request);
-  };
+      }),
+  });
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (
@@ -317,7 +277,10 @@ const useTabPresence = (
   const visible = createPageVisible();
 
   const live = createMemo(
-    () => visible() && connected.daemonExit() === null && tabAgents().some((node) => isRunning(node, null)),
+    () =>
+      visible() &&
+      connected.daemonExit() === null &&
+      tabAgents().some((node) => isRunning(node, null)),
   );
 
   createEffect(
