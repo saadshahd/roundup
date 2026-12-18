@@ -262,7 +262,7 @@ export const copy = {
   adoptFilterLabel: "Filter Worktrees",
   adoptFilterPlaceholder: "Branch or path",
   adoptRefusedLabel: "Refused Worktrees",
-  adoptRefusedCount: (count: number, said: string) => `${count} ${removalPlurals.select(count) === "one" ? "Worktree" : "Worktrees"} ${said}`,
+  adoptRefusedCount: (count: number, said: string) => `${count} ${removalPlurals.select(count) === "one" ? "Worktree" : sharedCopy.worktrees} ${said}`,
   adoptRefusedRow: sharedCopy.dotted,
   adoptFailed: "The Worktree could not be adopted.",
   modePrompt: sharedCopy.modePrompt,

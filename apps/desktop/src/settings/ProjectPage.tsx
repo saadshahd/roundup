@@ -33,6 +33,10 @@ export const ProjectPage = () => {
   const [text, setText] = createSignal("1");
   const [failure, setFailure] = createSignal<string | null>(null);
 
+  const [savedCheck, setSavedCheck] = createSignal<string | null | undefined>(undefined);
+  const [checkText, setCheckText] = createSignal("");
+  const [checkFailure, setCheckFailure] = createSignal<string | null>(null);
+
   const [models, setModels] = createSignal<readonly RoleModels[]>([]);
   const [engines, setEngines] = createSignal<readonly EngineOffer[]>([]);
   const roles = createMemo(() => models().map(entry => entry.role));
@@ -48,6 +52,8 @@ export const ProjectPage = () => {
       const cap = project.workstreamCap;
 
       setModels(project.models.roles);
+      setSavedCheck(project.worktrees.check);
+      setCheckText(project.worktrees.check ?? "");
       setSaved(cap);
       setText(String(draft()?.value.text ?? cap ?? 1));
     });
@@ -92,6 +98,27 @@ export const ProjectPage = () => {
       setFailure(message);
       await failureOf(async () => { setModels((await app.rpc("project.get", null)).models.roles); });
     });
+  };
+
+  let savingCheck = false;
+
+  const commitCheck = async () => {
+    if (savingCheck || savedCheck() === undefined) return;
+
+    const next = checkText().trim() === "" ? null : checkText();
+
+    if (next === savedCheck()) return setCheckFailure(null);
+
+    savingCheck = true;
+    setCheckFailure(null);
+    const message = await failureOf(() => app.rpc("project.setWorktrees", { on: null, check: next }));
+
+    savingCheck = false;
+
+    if (message === null) return setSavedCheck(next);
+
+    setCheckFailure(message);
+    setCheckText(savedCheck() ?? "");
   };
 
   const commit = () => {
@@ -155,6 +182,15 @@ export const ProjectPage = () => {
     <SettingsGroup name={copy.workstreams}><div class="app-dialog-form settings-project-form">
       {capField()}
       <Checkbox class="app-dialog-checkbox" checked={saved() === null} onCheckedChange={checked => void save(checked ? null : (capOf(text()) ?? 1))}>{copy.noLimit}</Checkbox>
+    </div></SettingsGroup>
+    <SettingsGroup name={copy.worktreesGroup}><div class="app-dialog-form settings-project-form">
+      <label class="app-dialog-field">
+        <span>{copy.checkField}</span>
+        <textarea class="field-frame" rows={1} aria-label={copy.checkField} value={checkText()} disabled={savedCheck() === undefined}
+          onInput={event => setCheckText(event.currentTarget.value)} onBlur={() => void commitCheck()}
+          onKeyDown={event => { if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); void commitCheck(); } }} />
+      </label>
+      <Show when={checkFailure()}>{line => <span role="alert">{line()}</span>}</Show>
     </div></SettingsGroup>
     <Show when={roles().length}><SettingsGroup name={copy.modelsGroup}><div class="settings-models-row settings-models-head" aria-hidden="true"><span /><span>{copy.engine}</span><span>{copy.model}</span><span>{copy.effort}</span></div><For each={roles()}>{modelRow}</For></SettingsGroup></Show>
   </>;
