@@ -79,7 +79,11 @@ export const copy = {
     count === 0
       ? `Nothing waits for ${agent}.`
       : [count === 1 ? `1 Message may not have reached ${agent}.` : `${count ?? "Some"} Messages may not have reached ${agent}.`, senders.length > 0 ? `From ${senders.join(", ")}.` : "", updates === 1 ? "1 is a roundup update." : updates > 1 ? `${updates} are roundup updates.` : ""].filter(Boolean).join(" "),
-  unsentRetryWhy: (count: number | null, agent: string) => `Retry writes ${count === 1 ? "it" : "them"} to ${agent} again. It costs nothing until ${agent} reads ${count === 1 ? "it" : "them"}.`,
+  unsentRetryWhy: (count: number | null, agent: string) => {
+    const them = count === 1 ? "it" : "them";
+
+    return `Retry writes ${them} to ${agent} again. It costs nothing until ${agent} reads ${them}.`;
+  },
   unsentOpenWhy: (agent: string) => `roundup can't read ${agent}'s transcript. Open ${agent} to see why.`,
   unsentTypedOnce: (agent: string) => `${agent} never confirmed these Messages after one typing. Retry can't help: roundup types each Message once.`,
   unsentRetriedTwice: (agent: string) => `Retry left the same cause twice, so another Retry won't reach ${agent}.`,

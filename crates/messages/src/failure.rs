@@ -19,8 +19,6 @@ pub(crate) const RESTART_RESERVED: &str = "held until the reserved restart ends"
 pub(crate) const UNCONFIRMED: &str = "typed once, never confirmed";
 pub(crate) const AWAITING_RECEIPT: &str = "typed; waiting for the receiver to start its turn";
 
-/// AY23: how long a typed note whose receipt is late waits for the receiver's turn before its row
-/// says it was typed once and never confirmed.
 const RECEIPT_GRACE_MS: i64 = 2 * 60_000;
 
 pub(crate) fn waiting_reason(
@@ -67,8 +65,6 @@ pub(crate) fn with_waiting(inner: &Inner, mut message: Message) -> Message {
     message
 }
 
-/// AY23: notes typed into a receiver whose receipt had not come when the write returned: the
-/// Status they were typed on, when, and which notes.
 struct Typed {
     at: store::Binding,
     since: i64,
@@ -160,7 +156,6 @@ pub(crate) fn admitted(inner: &Inner, agent: &str, message: &Message) -> bool {
         .is_none_or(|inbox| inbox.admits(agent, &message.from))
 }
 
-/// AY23: `ids` reached `agent`'s Terminal on the Status `at`, and the receipt had not come.
 pub(crate) fn typed_unreceipted(inner: &Inner, agent: &str, at: store::Binding, ids: &[u32]) {
     let since = (inner.clock)();
     lock(&inner.failures).typed.insert(
@@ -174,7 +169,6 @@ pub(crate) fn typed_unreceipted(inner: &Inner, agent: &str, at: store::Binding, 
     hold(inner, ids, Some(AWAITING_RECEIPT));
 }
 
-/// AY23: whether note `id` to `agent` was typed and still waits, within its grace, for its receipt.
 pub(crate) fn awaits_receipt(inner: &Inner, agent: &str, id: u32) -> bool {
     let now = (inner.clock)();
     lock(&inner.failures)
@@ -183,8 +177,6 @@ pub(crate) fn awaits_receipt(inner: &Inner, agent: &str, id: u32) -> bool {
         .is_some_and(|typed| typed.ids.contains(&id) && now - typed.since < RECEIPT_GRACE_MS)
 }
 
-/// AY23: a turn `agent` started on a Status after the one its notes were typed on is their late
-/// receipt; returns the notes it confirms.
 pub(crate) fn late_receipt(inner: &Inner, agent: &str, at: store::Binding) -> Vec<u32> {
     let mut failures = lock(&inner.failures);
     match failures.typed.get(agent) {
@@ -359,8 +351,6 @@ impl Messages {
         lock(&self.inner.failures).cause.get(agent).copied()
     }
 
-    /// DCL1c: the delivery failure the user is shown: none while every Message waiting for
-    /// `agent` is a roundup update, which the Daemon retries with nothing for the user to do.
     pub fn failure_to_show(&self, agent: &str) -> Option<&'static str> {
         let cause = self.delivery_failure(agent)?;
         let asks_user = match lock(&self.inner.store).list_pending_to(agent) {

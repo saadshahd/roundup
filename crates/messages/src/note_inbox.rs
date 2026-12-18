@@ -335,8 +335,6 @@ pub(crate) async fn deliver_typed(
             }
             failure::hold(inner, &typed_ids, Some(failure::RECEIVER_BUSY));
         }
-        // AY23: the bytes are in the Terminal; the receiver's turn may start after the Steer's
-        // bound, and that turn is the receipt. Typing again would repeat the note.
         Err(err) if err.code == code::NOT_ACCEPTED => {
             failure::typed_unreceipted(inner, agent, at, &typed_ids);
         }
@@ -584,7 +582,6 @@ mod ay19_tests {
         pub(super) typed: Mutex<Vec<String>>,
         pub(super) fail: std::sync::atomic::AtomicBool,
         pub(super) late: std::sync::atomic::AtomicBool,
-        /// The test's clock, in ms.
         pub(super) now: std::sync::atomic::AtomicI64,
     }
 
