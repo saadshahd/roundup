@@ -242,6 +242,50 @@ pub struct AgentResources {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 #[schemars(
+    description = "RE10700: how hard an Agent loads a busy Mac: `high` from half a core, `heavy` from two cores."
+)]
+pub enum LoadLevel {
+    High,
+    Heavy,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(description = "RE10700: one program name of an Agent's Mac load and the cores it uses.")]
+pub struct LoadProgram {
+    pub name: String,
+    #[schemars(description = "Cores used since the previous reading, to one decimal.")]
+    #[specta(type = specta_typescript::Number)]
+    pub cores: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "RE10700: an Agent's Mac load, read only while the Mac's 1-minute load average is above its core count."
+)]
+pub struct AgentLoad {
+    pub level: LoadLevel,
+    #[schemars(description = "Cores the Agent's programs use together, to one decimal.")]
+    #[specta(type = specta_typescript::Number)]
+    pub cores: f64,
+    #[schemars(description = "The Agent's busiest program names, at most three, busiest first.")]
+    pub top: Vec<LoadProgram>,
+    #[schemars(description = "Bytes its programs write to disk per second, to 100 kB.")]
+    #[specta(type = specta_typescript::Number)]
+    pub written_bytes_per_sec: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "RE9023, RE10700: an Agent's Resource use moved; `load` is its Mac load now, `None` while it loads the Mac under half a core or the Mac is not busy."
+)]
+pub struct ResourcesChangedEvent {
+    pub id: String,
+    pub load: Option<AgentLoad>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(
     description = "U2875a: how far back `project.importDiscover` looks, counted from the call."
 )]
 pub enum ImportPeriod {

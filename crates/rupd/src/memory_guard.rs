@@ -11,6 +11,15 @@ use serde_json::json;
 use crate::Daemon;
 use crate::digest::Reader;
 
+pub(crate) fn own_sockets(
+    retained: &[std::path::PathBuf],
+) -> std::io::Result<Vec<std::ffi::OsString>> {
+    Ok(std::iter::once(rpc::socket_path()?)
+        .chain(retained.iter().cloned())
+        .map(std::path::PathBuf::into_os_string)
+        .collect())
+}
+
 impl Daemon {
     /// Start the sampler on its own thread, and a task that sends each end's note. The thread
     /// lives as long as the Daemon process. `retained` are the sockets this Daemon also answers
@@ -27,13 +36,8 @@ impl Daemon {
         let live = std::sync::Arc::clone(&self.agents);
         let refused = std::sync::Arc::clone(&self.refused);
         let announce = self.bus.clone();
-        // AMG6: Agents inherit the Daemon's `RUPD_SOCKET`; no other Daemon's Agent is this guard's.
-        let sockets = std::iter::once(rpc::socket_path()?)
-            .chain(retained.iter().cloned())
-            .map(std::path::PathBuf::into_os_string)
-            .collect();
         let source = Live::new(
-            sockets,
+            own_sockets(retained)?,
             self.agents.claude_program(),
             move || {
                 agents
