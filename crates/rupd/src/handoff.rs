@@ -234,7 +234,16 @@ pub(crate) fn with_unread(
         }
     }
     let history = messages.history().unwrap_or_default();
-    note.push_str(&earlier_questions(&history, id, &unread_ids, note.len()));
+    let tail = earlier_questions(&history, id, &unread_ids, note.len());
+    if tail.is_empty() {
+        return note;
+    }
+    let mut keep = note.len().min(agents::NOTE_MAX.saturating_sub(tail.len()));
+    while !note.is_char_boundary(keep) {
+        keep -= 1;
+    }
+    note.truncate(keep);
+    note.push_str(&tail);
     note
 }
 
@@ -268,7 +277,7 @@ fn earlier_questions(
     }
     let omitted = format!("\n- (older questions are left out; Pad `note-{id}` is the note)");
     let Some(mut room) = agents::NOTE_MAX.checked_sub(used + HEADING.len() + omitted.len()) else {
-        return String::new();
+        return format!("{HEADING}{omitted}");
     };
     let mut kept = 0;
     for entry in entries.iter().rev() {

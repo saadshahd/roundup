@@ -114,16 +114,16 @@ async fn bd1_a_home_that_is_no_workstream_is_refused() {
 }
 
 #[tokio::test]
-async fn bd1_presence_is_refused_for_agents_and_served_for_the_user() {
+async fn bd1_presence_is_served_for_agents_and_the_user() {
     let (daemon, _dir, home) = daemon_with_workstream().await;
-    let refused = call(
+    call(
         &daemon,
         agent("a1"),
         "board.presence",
         json!({"home": home, "holding": ["s1"], "acting": "drawing"}),
     )
-    .await;
-    assert_eq!(refused.unwrap_err().code, code::FORBIDDEN);
+    .await
+    .unwrap();
     call(
         &daemon,
         Actor::user(),

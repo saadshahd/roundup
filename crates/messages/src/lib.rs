@@ -45,7 +45,7 @@ use delivery::{
     load_rail_nodes, observe_rail_nodes, reconcile, start_listener,
 };
 pub use delivery::{closes, ended};
-use dispatch::{is_receiver, item, require_user};
+use dispatch::{is_receiver, item};
 pub use error::Error;
 use flight::confirm_ids;
 pub use note_inbox::NoteInbox;

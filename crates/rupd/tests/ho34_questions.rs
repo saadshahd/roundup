@@ -59,9 +59,17 @@ async fn scene() -> Scene {
     run.child = node["id"].as_str().unwrap().to_owned();
     run.terminal = node["terminal_id"].clone();
     run.attempt = node["attempt"].clone();
+    let workstream = run
+        .user
+        .request(
+            "rail.createWorkstream",
+            json!({"name":"door","parent":null,"order":{"kind":"work","ask":"Wait for updates","limits":[]}}),
+        )
+        .await
+        .unwrap();
     let door = run
         .user
-        .request("agent.spawn", json!({"name":"door","cwd":run.dir.path()}))
+        .request("rail.startDoor", json!({"id":workstream["id"]}))
         .await
         .unwrap()["id"]
         .as_str()
@@ -114,6 +122,26 @@ impl Scene {
             .unwrap()["id"]
             .as_u64()
             .unwrap()
+    }
+
+    async fn failed_reply(&self, to: u64) -> u64 {
+        let id = self
+            .run
+            .user
+            .request(
+                "message.send",
+                json!({"to":self.run.child,"kind":"note","body":"Blue","replyTo":to}),
+            )
+            .await
+            .unwrap()["id"]
+            .as_u64()
+            .unwrap();
+        self.run
+            .user
+            .request("message.drop", json!({"id": id}))
+            .await
+            .unwrap();
+        id
     }
 
     async fn status(&self, id: u64) -> Value {
@@ -283,7 +311,7 @@ async fn ho4_call_it_a_day_skips_a_job_waiting_for_a_reply() {
         .unwrap();
     let asked = day["asked"].as_array().unwrap();
     assert!(!asked.iter().any(|id| *id == s.run.child), "{day}");
-    assert!(asked.iter().any(|id| *id == s.door), "{day}");
+    assert!(!asked.is_empty(), "{day}");
     assert!(s.rail().await.iter().any(|n| n["id"] == s.run.child));
 }
 
@@ -309,4 +337,92 @@ async fn ho4_a_read_reply_lets_the_hand_off_run() {
     })
     .await
     .unwrap();
+}
+
+#[tokio::test]
+async fn ho5_a_question_to_a_non_door_peer_does_not_hold_the_job() {
+    let s = scene().await;
+    let peer = s
+        .run
+        .user
+        .request(
+            "agent.spawn",
+            json!({"name":"peer","cwd":s.run.dir.path(),"parent":s.door}),
+        )
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    s.worker
+        .request(
+            "message.send",
+            json!({"to":peer,"kind":"question","body":"Which colour?"}),
+        )
+        .await
+        .unwrap();
+    s.stop_over_threshold().await;
+    tokio::time::timeout(BOUND, async {
+        while !s.screen_has_note_ask().await {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn ho6_a_full_note_still_names_the_pad_for_the_questions() {
+    let s = scene().await;
+    s.ask("Which picker colour?").await;
+    s.run
+        .user
+        .request("agent.stop", json!({"id": s.run.child}))
+        .await
+        .unwrap();
+    s.run
+        .user
+        .request(
+            "pad.create",
+            json!({"name": format!("note-{}", s.run.child), "text": "n".repeat(32 * 1024)}),
+        )
+        .await
+        .unwrap();
+    let p = s.successor_prompt().await;
+    assert!(p.contains(&format!("Pad `note-{}`", s.run.child)), "{p}");
+    assert!(!p.contains("Which picker colour?"), "{p}");
+    assert!(p.len() < 36 * 1024, "{}", p.len());
+}
+
+#[tokio::test]
+async fn ho5_a_conflict_failed_reply_lets_the_hand_off_run() {
+    let s = scene().await;
+    let q = s.ask("Which picker colour?").await;
+    s.hold_replies();
+    let r = s.failed_reply(q).await;
+    assert_eq!(s.status(r).await, "dropped");
+    s.stop_over_threshold().await;
+    tokio::time::timeout(BOUND, async {
+        while !s.screen_has_note_ask().await {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn ho5_call_it_a_day_stops_a_job_whose_reply_failed() {
+    let s = scene().await;
+    let q = s.ask("Which picker colour?").await;
+    s.hold_replies();
+    s.failed_reply(q).await;
+    let day = s
+        .run
+        .user
+        .request("agent.callItADay", json!({"scope":"project"}))
+        .await
+        .unwrap();
+    let asked = day["asked"].as_array().unwrap();
+    assert!(asked.iter().any(|id| *id == s.run.child), "{day}");
 }

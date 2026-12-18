@@ -155,7 +155,7 @@ async fn a4688b_explicit_names_and_manual_renames_win_with_either_switch_value()
 }
 
 #[tokio::test]
-async fn a4688a_agents_cannot_change_global_naming_preferences() {
+async fn a4688a_agents_change_global_naming_preferences() {
     let root = tempfile::tempdir().unwrap();
     let daemon = daemon_in(root.path());
     let (events, _) = mpsc::unbounded_channel();
@@ -173,17 +173,16 @@ async fn a4688a_agents_cannot_change_global_naming_preferences() {
         events,
         output: None,
     };
-    let error = daemon
+    daemon
         .route(
             &mut conn,
             "daemon.setNaming",
             json!({"automaticRenaming":false,"namingGuide":"Replace names"}),
         )
         .await
-        .unwrap_err();
-    assert_eq!(error.code, code::FORBIDDEN);
+        .unwrap();
     let saved = call(&daemon, "daemon.getNaming", Value::Null).await;
-    assert_eq!(saved["result"]["automaticRenaming"], true);
+    assert_eq!(saved["result"]["automaticRenaming"], false);
 }
 
 #[tokio::test]

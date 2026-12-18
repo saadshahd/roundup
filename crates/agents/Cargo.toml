@@ -43,9 +43,10 @@ unicode-normalization = "0.1"
 url = "2"
 time = { version = "0.3.55", features = ["parsing", "formatting"] }
 lsp-server = "0.10.0"
+netstat2 = "0.11"
 
 [target.'cfg(unix)'.dependencies]
-nix = { version = "0.28", default-features = false, features = ["signal"] }
+nix = { version = "0.28", default-features = false, features = ["signal", "user"] }
 
 [target.'cfg(target_vendor = "apple")'.dependencies]
 libproc = "0.15"

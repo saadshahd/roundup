@@ -321,9 +321,9 @@ impl Agents {
     /// Who may start what: start attribution and internal children, and an Agent's child sits
     /// under it (F3, A26).
     fn check_spawner(&self, ctx: &Ctx, params: &mut SpawnParams) -> Result<(u16, u16), RpcError> {
-        if params.start_attribution.is_some() && ctx.actor.kind != ActorKind::User {
+        if params.start_attribution.is_some() && ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
-                "only the user connection supplies start attribution",
+                "an Extension may not supply start attribution",
             ));
         }
         if params.launch.visibility == Some(contracts::agent::RailVisibility::Internal) {

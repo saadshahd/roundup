@@ -311,6 +311,13 @@ impl Daemon {
         }
     }
 
+    pub(super) async fn guard_refused(
+        &self,
+        _conn: &mut Conn,
+    ) -> Result<Vec<contracts::guard::Program>, RpcError> {
+        Ok(self.refused.lock().clone())
+    }
+
     pub(super) async fn phone_looking(
         &self,
         _conn: &mut Conn,
@@ -351,14 +358,16 @@ impl Daemon {
             .map_err(RpcError::internal)
     }
 
-    /// FK5977: only the user forks the data folder; the copy runs off the connection's task.
+    /// FK5977: fork the data folder; the copy runs off the connection's task.
     pub(super) async fn data_fork(
         &self,
         conn: &mut Conn,
         params: contracts::data::ForkParams,
     ) -> Result<contracts::data::ForkResult, RpcError> {
-        if conn.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user forks the data folder"));
+        if conn.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden(
+                "an Extension may not fork the data folder",
+            ));
         }
         let params = crate::fork::ForkRequest::try_from(params)
             .map_err(|message| RpcError::new(rpc::code::INVALID_PARAMS, message))?;
@@ -371,14 +380,14 @@ impl Daemon {
             .map_err(RpcError::internal)?
     }
 
-    /// U5239e: write the overrides as `{ "<action name>": "<press>" }`; only the user exports their shortcuts.
+    /// U5239e: write the overrides as `{ "<action name>": "<press>" }`.
     pub(super) async fn shortcuts_export(
         &self,
         conn: &mut Conn,
         p: contracts::link::ShortcutFileExport,
     ) -> Result<(), RpcError> {
-        if conn.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user exports shortcuts"));
+        if conn.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden("an Extension may not export shortcuts"));
         }
         if !std::path::Path::new(&p.path).is_absolute() {
             return Err(RpcError::new(
@@ -436,14 +445,14 @@ impl Daemon {
         Ok(())
     }
 
-    /// DCL1a: one delivery pass for the Agent, now; the user only.
+    /// DCL1a: one delivery pass for the Agent, now.
     pub(super) async fn message_retry_delivery(
         &self,
         conn: &mut Conn,
         id: contracts::agent::NodeId,
     ) -> Result<(), RpcError> {
-        if conn.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user retries a delivery"));
+        if conn.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden("an Extension may not retry a delivery"));
         }
         let messages = self
             .sender
@@ -539,9 +548,9 @@ impl Daemon {
 }
 
 fn user_naming(conn: &Conn) -> Result<(), RpcError> {
-    if conn.actor.kind != ActorKind::User {
+    if conn.actor.kind == ActorKind::Ext {
         return Err(RpcError::forbidden(
-            "only the user controls global naming preferences",
+            "an Extension may not control global naming preferences",
         ));
     }
     Ok(())

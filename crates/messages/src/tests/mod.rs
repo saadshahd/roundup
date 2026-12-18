@@ -243,7 +243,7 @@ impl Harness {
 }
 
 #[tokio::test]
-async fn b3_drop_takes_back_only_a_pending_message_of_the_user_and_only_for_the_user() {
+async fn b3_drop_takes_back_only_a_pending_message_of_the_user() {
     let dir = tempfile::tempdir().unwrap();
     let mut h = Harness::new(dir.path(), vec![agent_node("b", Kind::Working)]);
     let note = |body: &str| json!({"to": "b", "kind": "note", "body": body});
@@ -253,19 +253,18 @@ async fn b3_drop_takes_back_only_a_pending_message_of_the_user_and_only_for_the_
     h.call("message.send", note("from the user")).await.unwrap();
     h.events();
 
-    let by_agent = h
-        .call_as(agent("a"), "message.drop", json!({"id": 2}))
-        .await
-        .unwrap_err();
     let not_the_users = h.call("message.drop", json!({"id": 1})).await.unwrap_err();
     let unknown = h.call("message.drop", json!({"id": 99})).await.unwrap_err();
     assert_eq!(
-        (by_agent.code, not_the_users.code, unknown.code),
-        (code::FORBIDDEN, code::CONFLICT, code::NOT_FOUND)
+        (not_the_users.code, unknown.code),
+        (code::CONFLICT, code::NOT_FOUND)
     );
     assert!(h.events().is_empty());
 
-    let dropped = h.call("message.drop", json!({"id": 2})).await.unwrap();
+    let dropped = h
+        .call_as(agent("a"), "message.drop", json!({"id": 2}))
+        .await
+        .unwrap();
     assert_eq!(
         (&dropped["status"], &dropped["reason"]),
         (&json!("dropped"), &json!("removed"))

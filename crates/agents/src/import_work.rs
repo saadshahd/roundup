@@ -13,9 +13,11 @@ const DAY_MS: i64 = 86_400_000;
 /// Selections one confirmation may carry; more are refused, never silently dropped.
 const MAX_SELECTIONS: usize = 50;
 
-fn user_only(ctx: &Ctx) -> Result<(), RpcError> {
-    if ctx.actor.kind != ActorKind::User {
-        return Err(RpcError::forbidden("only the user imports conversations"));
+fn extension_refused(ctx: &Ctx) -> Result<(), RpcError> {
+    if ctx.actor.kind == ActorKind::Ext {
+        return Err(RpcError::forbidden(
+            "an Extension may not import conversations",
+        ));
     }
     Ok(())
 }
@@ -136,7 +138,7 @@ impl Agents {
         ctx: &Ctx,
         params: ImportDiscoverParams,
     ) -> Result<ImportDiscovery, RpcError> {
-        user_only(ctx)?;
+        extension_refused(ctx)?;
         if let Some(agent) = &params.agent {
             let listed = self.import_agent_list(agent)?;
             return Ok(ImportDiscovery {
@@ -211,7 +213,7 @@ impl Agents {
         ctx: &Ctx,
         params: ImportCommitParams,
     ) -> Result<ImportResult, RpcError> {
-        user_only(ctx)?;
+        extension_refused(ctx)?;
         let listed = params
             .agent
             .as_deref()

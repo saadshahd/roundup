@@ -173,7 +173,6 @@
   --duration-press: 100ms;
   --duration-reduced: 150ms;
   --duration-working: 960ms;
-  --duration-return: 400ms;
   --easing-working: cubic-bezier(0, 0, 1, 1);
   --easing-glyph-in: cubic-bezier(0, 0, 0.58, 1);
   --easing-glyph-out: cubic-bezier(0.42, 0, 1, 1);

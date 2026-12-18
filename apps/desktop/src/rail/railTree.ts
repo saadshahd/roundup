@@ -8,7 +8,7 @@ import { saveViewer, viewer } from "../resize/viewer";
 import { easingOut, reorderMs, translateOf } from "../ui/reorderMotion";
 import { branchesOf, railItems } from "./collection";
 import { copy } from "./copy";
-import { foldIdOf, layoutRail, type NodeRow, type RailRow } from "./layout";
+import { foldIdOf, laterHead, layoutRail, type NodeRow, type RailRow } from "./layout";
 import { isWorkstream, type RailTopology } from "../state/railTopology";
 import { placeable, type PlaceNode } from "./placement";
 import type { RailSection } from "../state/railStorage";
@@ -26,7 +26,7 @@ export const bandOpen = (rail: Pick<RailState, "closedSections">, id: BandId): b
 
 export const setBandOpen = (rail: Pick<RailState, "setSectionOpen">, id: BandId, open: boolean) => id === "later" ? saveViewer({ later: open }) : rail.setSectionOpen(id, open);
 
-export const laterCount = (tree: RailTopology): number => tree.nodes.filter((node, at) => node.parent === null && tree.deferred[at]).length;
+export const laterCount = (tree: RailTopology): number => tree.nodes.filter((_, at) => laterHead(tree, at)).length;
 
 export const laterBand = { id: "later" as const, label: copy.laterHead, icon: "clock" as const };
 

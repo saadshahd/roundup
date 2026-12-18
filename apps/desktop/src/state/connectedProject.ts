@@ -27,6 +27,7 @@ import type { LinkSets } from "./linkSets";
 import { createOwnedChanges } from "../changes/owned";
 import { createMachines } from "./machines";
 import { createPhoneView } from "./phone";
+import { createRefused } from "./refused";
 import { createAsks } from "./asks";
 import { createContinuation } from "./continuation";
 import type { Continuation } from "./continuation";
@@ -154,6 +155,7 @@ export type ConnectedProject = ProjectView & {
   /** MC3, MC15: the Machines Agents run on. */
   machines: ReturnType<typeof createMachines>;
   phone: ReturnType<typeof createPhoneView>;
+  refused: ReturnType<typeof createRefused>;
   drawer: DrawerState;
   padCentre: PadCentreState;
   /** U504: the Asks the user sent and where each part went. */
@@ -364,7 +366,7 @@ export const connectProject = async (
     return node && isDoor(node) ? node.name : null;
   };
 
-  return { ...projectView, project, drafts, app, events, rail, removalFailures: inChildren(() => createRemovalFailures(events)), loads: inChildren(() => createAgentLoads(events)), panels: inChildren(() => createPanels(app, events)), held, terminalScheme, unseen, queue, continuation, importing, worktrees: createWorktreeState(app, rail, events, daemonExit), links: inChildren(() => createLinkSets(app, events, daemonExit)), made: inChildren(() => createMadeItems(app, events, daemonExit)), owned: inChildren(() => createOwnedChanges(app, events, daemonExit)), changePlaces: createChangePlaces(), machines: createMachines(app, now, daemonExit), phone: inChildren(() => createPhoneView(app, events, daemonExit)), drawer: createDrawer(), padCentre: createPadCentre(selectedDoorName, events), asks, routing, settingsView: drafts.settingsView, notes: createNoteQueue(app, events, daemonExit), reducedMotion, now, contractNotice, daemonExit, stopTerminalScheme: () => { stopped = true; stopChildren(); terminalScheme.stop(); } };
+  return { ...projectView, project, drafts, app, events, rail, removalFailures: inChildren(() => createRemovalFailures(events)), loads: inChildren(() => createAgentLoads(events)), panels: inChildren(() => createPanels(app, events)), held, terminalScheme, unseen, queue, continuation, importing, worktrees: createWorktreeState(app, rail, events, daemonExit), links: inChildren(() => createLinkSets(app, events, daemonExit)), made: inChildren(() => createMadeItems(app, events, daemonExit)), owned: inChildren(() => createOwnedChanges(app, events, daemonExit)), changePlaces: createChangePlaces(), machines: createMachines(app, now, daemonExit), phone: inChildren(() => createPhoneView(app, events, daemonExit)), refused: inChildren(() => createRefused(app, events, daemonExit)), drawer: createDrawer(), padCentre: createPadCentre(selectedDoorName, events), asks, routing, settingsView: drafts.settingsView, notes: createNoteQueue(app, events, daemonExit), reducedMotion, now, contractNotice, daemonExit, stopTerminalScheme: () => { stopped = true; stopChildren(); terminalScheme.stop(); } };
 };
 
 /** App-run authority for owners outside a connection, including Project tabs.

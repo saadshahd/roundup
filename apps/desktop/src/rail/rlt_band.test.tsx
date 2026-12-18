@@ -51,11 +51,17 @@ it("rlt4_opening_the_band_lists_deferred_roots_in_order", async () => {
   await waitFor(() => expect(names()).toEqual(["first", "child", "second"]));
 });
 
-it("rlt1_the_row_and_multi_select_menus_offer_the_move_on_root_items_only", async () => {
-  const { app } = await mountRail(nodes());
+it("rlt1_the_row_and_multi_select_menus_offer_the_move_on_root_items_and_agents", async () => {
+  const { app } = await mountRail([...nodes(), workstream("nested", { parent: "active", order: 0 }), agent("inner", "needs-you", "ask", { parent: "active", order: 1 })]);
 
   fireEvent.contextMenu(rowOf("live"));
   expect(menuProbe.shown?.map(item => item.id)).toContain("move-to-later");
+  await app.closeMenu();
+  fireEvent.contextMenu(rowOf("inner"));
+  expect(menuProbe.shown?.map(item => item.id)).toContain("move-to-later");
+  await app.closeMenu();
+  fireEvent.contextMenu(rowOf("nested"));
+  expect(menuProbe.shown?.map(item => item.id) ?? []).not.toContain("move-to-later");
   await app.closeMenu();
   saveViewer({ later: true });
   await waitFor(() => expect(names()).toContain("child"));
@@ -65,6 +71,14 @@ it("rlt1_the_row_and_multi_select_menus_offer_the_move_on_root_items_only", asyn
   fireEvent.contextMenu(laterRow("first"));
   expect(menuProbe.shown?.map(item => item.id)).toContain("move-back-from-later");
   await app.closeMenu();
+});
+
+it("rlt4_a_deferred_agent_under_an_active_parent_leaves_it_for_the_band", async () => {
+  await mountRail([...nodes(), agent("inner", "needs-you", "ask", { parent: "active", order: 0, later: true })]);
+
+  expect(document.querySelector(".rail-scroll [data-id=\"inner\"]")).toBeNull();
+  saveViewer({ later: true });
+  await waitFor(() => expect(names()).toEqual(["first", "child", "second", "inner"]));
 });
 
 it("rlt3_search_and_a_link_select_a_deferred_agent_and_open_the_band", async () => {

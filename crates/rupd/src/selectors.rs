@@ -242,8 +242,10 @@ impl Daemon {
         if inputs == Inputs::Remove
             && let Some(operation) = params.field("operation").as_str()
         {
-            if actor.kind != ActorKind::User {
-                return Err(RpcError::forbidden("only the user retains a Rail removal"));
+            if actor.kind == ActorKind::Ext {
+                return Err(RpcError::forbidden(
+                    "an Extension may not retain a Rail removal",
+                ));
             }
             if self.agents.rail_deletion(actor, operation)?.is_some()
                 && let Some(id) = params.field("id").as_str()

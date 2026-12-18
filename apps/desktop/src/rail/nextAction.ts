@@ -4,9 +4,8 @@ import type { TerminalInfo } from "@contracts/terminal/TerminalInfo";
 import { revealTerminal } from "../bubbles/places";
 import { modalOpen } from "../keys/registry";
 import type { ConnectedProject } from "../state/connectedProject";
-import { failureOf } from "../app/failureOf";
 import { markDoneOf, nextInQueue, queueEntries, type QueueItem } from "./attention";
-import { snoozePresets } from "./snooze";
+import { canLater, setLater } from "./later";
 
 type Tabs = {
   tabs: () => readonly { project: { path: string; name: string } }[];
@@ -78,25 +77,19 @@ export const createNextAction = (props: {
     if (item) pick(item);
   };
 
-  const dismiss = (item: QueueItem) => props.connectionOf(item.path)?.rail.dismiss(item.node);
-
   const done = (item: QueueItem) => {
     const rail = props.connectionOf(item.path)?.rail;
 
     return rail ? markDoneOf(rail, item.node) : undefined;
   };
 
-  const snooze = (item: QueueItem) => {
+  const later = (item: QueueItem) => {
     const connection = props.connectionOf(item.path);
-    const until = snoozePresets(Date.now())[0]?.until;
 
-    if (!connection || until === undefined) return;
-    void failureOf(() => connection.app.rpc("agent.snooze", { id: item.node.id, until })).then((message) => {
-      if (message !== null) connection.rail.commandFailure.show(message, item.node.id);
-    });
+    if (connection && canLater(item.node)) void setLater(connection.app, connection.rail, [item.node.id], true);
   };
 
   onCleanup(untrack(() => props.app.onDockReopen(() => untrack(goNext))));
 
-  return { entries, queue, current, arrive, pick, openTerminal, goNext, dismiss, done, snooze };
+  return { entries, queue, current, arrive, pick, openTerminal, goNext, done, later };
 };
