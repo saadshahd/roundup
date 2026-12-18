@@ -397,6 +397,9 @@ async fn push_locked(
         .map_or(1, |at| slot.waiting.remove(at).2 + 1);
     slot.waiting
         .push((subagent.to_owned(), entry.clone(), weight));
+    if quiet && all_working(&slot.waiting) {
+        slot.all_quiet = true;
+    }
     inner.work.notify_one();
     ledger.persist(&inner.store, Some((meta, subagent)));
     if quiet {
@@ -408,6 +411,12 @@ async fn push_locked(
         Err(err) => crate::log_failure("push", &format!("{meta}: {}", err)),
     }
     ledger.persist(&inner.store, Some((meta, subagent)));
+}
+
+fn all_working(waiting: &[(String, DigestEntry, u32)]) -> bool {
+    waiting
+        .iter()
+        .all(|(_, entry, _)| entry.kind == contracts::Kind::Working)
 }
 
 pub(crate) async fn take_waiting(inner: &Arc<Inner>, door: &str, name: &str) -> u32 {

@@ -148,3 +148,39 @@ async fn dtc2_a_quiet_note_rides_in_a_turn_the_users_prompt_starts() {
     pushes::release_quiet(&h.messages.inner, "top", false).await;
     assert!(h.all().await.is_empty());
 }
+
+#[tokio::test]
+async fn dtc7_a_digest_whose_children_all_work_starts_no_door_turn() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Pushes::new(dir.path());
+    h.refuse.store(true, Ordering::SeqCst);
+    let mut ended = entry("c", 0);
+    ended.kind = Kind::Done;
+    h.push(&ended).await;
+    h.quiet(&entry("c", 1)).await;
+    h.quiet(&entry("d", 2)).await;
+    h.refuse.store(false, Ordering::SeqCst);
+    h.at(120_000).await;
+    assert!(
+        h.standing().await.is_empty(),
+        "no write while every child works"
+    );
+    h.send_to_door("next").await;
+    let sent = h.standing().await;
+    assert_eq!(sent.len(), 1, "the waiting entries ride the next turn");
+    assert_eq!(h.pl(&sent[0]).weight(), 3);
+}
+
+#[tokio::test]
+async fn dtc7_an_ended_child_beside_working_ones_still_wakes_the_door() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Pushes::new(dir.path());
+    h.refuse.store(true, Ordering::SeqCst);
+    let mut ended = entry("c", 0);
+    ended.kind = Kind::Done;
+    h.push(&ended).await;
+    h.quiet(&entry("d", 1)).await;
+    h.refuse.store(false, Ordering::SeqCst);
+    h.at(120_000).await;
+    assert_eq!(h.standing().await.len(), 1);
+}
