@@ -33,18 +33,19 @@ impl Git {
                 .iter()
                 .filter(|worktree| !self.never_removes(worktree))
             {
-                let tip = self.made_tip(project, worktree)?;
+                let (git, repo) = self.at(worktree.location.as_ref(), project);
+                let tip = git.made_tip(&repo, worktree)?;
                 // G2542d: an enrolled directory is never moved aside; only its branch goes.
-                if self.is_enrolled(&worktree.path) {
+                if git.is_enrolled(&worktree.path) {
                     removal.entries.push((worktree.clone(), tip, None));
                     continue;
                 }
                 // AF8717b: the work is saved before its directory is moved away, in either scope
                 // (AF8717j: no work leaves unsaved).
-                self.save_work(project, worktree)?;
+                git.save_work(&repo, worktree)?;
                 let backup = if worktree.path.try_exists().map_err(failed)? {
                     // AF8717j: whatever branch the folder is on, or none; a lock goes first.
-                    self.unlock(project, &worktree.path)?;
+                    git.unlock(&repo, &worktree.path)?;
                     // G9's one-second budget excludes copying ignored build output. A sibling
                     // backup stays on the Worktree's filesystem, including external Worktrees.
                     validate_directory(&worktree.path)?;
@@ -522,7 +523,8 @@ pub(crate) struct Removal {
 impl Removal {
     pub(crate) fn remove(&mut self, git: &Git, project: &Path) -> Result<(), RpcError> {
         for (worktree, tip, _) in &self.entries {
-            git.remove_at_tip(project, worktree, tip.as_deref())?;
+            let (git, project) = git.at(worktree.location.as_ref(), project);
+            git.remove_at_tip(&project, worktree, tip.as_deref())?;
         }
         // The caller explicitly restores on storage failure. Otherwise Drop cleans backups
         // only after the coordinated commit has returned successfully.
@@ -545,6 +547,8 @@ impl Removal {
         self.removed = true;
         let mut errors = Vec::new();
         for (worktree, tip, backup) in self.entries.iter_mut().rev() {
+            let (git, repo) = git.at(worktree.location.as_ref(), project);
+            let project = repo.as_path();
             let mut moved_back = false;
             let result = (|| {
                 // The record outlives the branch's deletion, so the branch's name is still known.

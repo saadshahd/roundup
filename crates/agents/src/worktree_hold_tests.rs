@@ -125,6 +125,7 @@ impl Fixture {
                         base: "main".into(),
                         adopted: adopted && index == 0,
                     },
+                    None,
                 )
                 .unwrap();
             ids.push(node.id.clone());

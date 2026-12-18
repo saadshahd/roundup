@@ -14,7 +14,7 @@ use contracts::agent::WorktreeState;
 use rpc::{RpcError, code};
 
 /// What provisioning makes. `RailNode.worktree` (`contracts::agent::Worktree`) stores the same
-/// three values as strings.
+/// values, the path as a string.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Worktree {
     pub path: PathBuf,
@@ -22,6 +22,8 @@ pub struct Worktree {
     pub base: String,
     /// G11: the user's own worktree; no path here deletes its directory, branch or commits (G12).
     pub adopted: bool,
+    /// The repository it was made from; `None` is the Project's own folder (`Git::at`).
+    pub location: Option<WorktreeLocation>,
 }
 
 #[derive(Clone, Debug)]
@@ -52,13 +54,15 @@ impl Worktree {
     }
 }
 
-impl From<&contracts::agent::Worktree> for Worktree {
-    fn from(record: &contracts::agent::Worktree) -> Self {
+impl Worktree {
+    /// The Worktree `record` names, made from `location`; `None` is the Project's own folder.
+    pub fn of(record: &contracts::agent::Worktree, location: Option<WorktreeLocation>) -> Self {
         Self {
             path: PathBuf::from(&record.path),
             branch: record.branch.clone(),
             base: record.base.clone(),
             adopted: record.adopted,
+            location,
         }
     }
 }
@@ -292,6 +296,7 @@ impl Git {
             branch: branch.map_or_else(|| format!("roundup/agent-{id}"), str::to_owned),
             base,
             adopted: false,
+            location: None,
         };
         let branch_ref = format!("refs/heads/{}", worktree.branch);
         let existing = self.reference(project, &branch_ref)?;
@@ -927,6 +932,7 @@ pub(crate) use fold::tests::repository;
 pub(crate) use fold::{Changes, Fold};
 pub use fresh::map_cwd;
 pub(crate) use fresh::spawn_trace;
+pub use location::WorktreeLocation;
 mod adopt;
 mod command;
 #[cfg(test)]

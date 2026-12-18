@@ -654,9 +654,9 @@ impl Shared {
                     }
                     // A removal in flight owns the folder; AF8717e releases only an ended Agent's.
                     if !run.closing()
-                        && let Some(worktree) = rail.node(agent)?.worktree()
+                        && let Some(worktree) = rail.worktree_of(&rail.node(agent)?)?
                     {
-                        self.spawn_release_ended(id, worktree::Worktree::from(&worktree));
+                        self.spawn_release_ended(id, worktree);
                     }
                     self.spawn_sweep();
                 }

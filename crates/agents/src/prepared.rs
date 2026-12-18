@@ -360,11 +360,12 @@ impl Agents {
     /// Park the directory and drop the reservation; when parking is refused (edits), the
     /// reservation stays and the directory stays unavailable until reconciled.
     async fn undo_prepared(&self, id: &str, plan: &worktree::Provision) {
-        let (git, project, plan) = (
-            self.shared.git.bounded(),
-            self.project_dir().to_owned(),
-            plan.clone(),
-        );
+        let (git, project) = self
+            .shared
+            .git
+            .bounded()
+            .at(plan.worktree.location.as_ref(), self.project_dir());
+        let plan = plan.clone();
         match tokio::task::spawn_blocking(move || git.recover(&project, &plan)).await {
             Ok(Ok(())) => report_undo(
                 "release the prepared directory",

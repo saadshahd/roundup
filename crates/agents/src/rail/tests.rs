@@ -451,3 +451,50 @@ fn nsz2_a_restart_keeps_the_snooze_and_returns_a_past_one() {
     assert_eq!(rail.next_snooze().unwrap(), None);
     assert!(!rail.set_snoozed_until(id, None).unwrap());
 }
+
+/// MC31: a Worktree record keeps the repository it was made from across a reopen, read by
+/// `worktree_location` and not by the node `rail.tree` builds; a record with none (every Worktree
+/// of a Project's own folder) reads back with none, and replaces one.
+#[test]
+fn mc31_worktree_record_keeps_its_location() {
+    use crate::worktree::WorktreeLocation;
+    use contracts::agent::Worktree;
+    let (dir, mut rail) = rail();
+    let own = rail.insert(NodeKind::Agent, "own", None, None).unwrap();
+    let elsewhere = rail
+        .insert(NodeKind::Agent, "elsewhere", None, None)
+        .unwrap();
+    let record = |path: &str| Worktree {
+        path: path.into(),
+        branch: "b".into(),
+        base: "main".into(),
+        adopted: false,
+    };
+    let at = WorktreeLocation {
+        machine: Some("m".into()),
+        repo: "/home/m/.roundup/clones/p".into(),
+    };
+    rail.set_worktree(super::agent_id(&own.id).unwrap(), &record("/own"), None)
+        .unwrap();
+    rail.set_worktree(
+        super::agent_id(&elsewhere.id).unwrap(),
+        &record("/elsewhere"),
+        Some(&at),
+    )
+    .unwrap();
+    drop(rail);
+    let mut rail = Rail::open(&dir.path().join("agents.db")).unwrap();
+    let read = |rail: &Rail, id: &str| {
+        rail.worktree_location(super::agent_id(id).unwrap())
+            .unwrap()
+    };
+    assert_eq!(read(&rail, &own.id), None);
+    assert_eq!(read(&rail, &elsewhere.id), Some(at));
+    rail.set_worktree(
+        super::agent_id(&elsewhere.id).unwrap(),
+        &record("/elsewhere"),
+        None,
+    )
+    .unwrap();
+    assert_eq!(read(&rail, &elsewhere.id), None);
+}

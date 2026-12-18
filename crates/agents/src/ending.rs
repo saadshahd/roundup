@@ -100,11 +100,11 @@ impl Shared {
         let Ok(runtime) = tokio::runtime::Handle::try_current() else {
             return;
         };
-        let (git, project, id) = (
-            self.git.unwatched(),
-            self.project_dir.clone(),
-            id.to_owned(),
-        );
+        let (git, project) = self
+            .git
+            .unwatched()
+            .at(worktree.location.as_ref(), &self.project_dir);
+        let id = id.to_owned();
         let me = self.me.clone();
         runtime.spawn_blocking(move || {
             let _turn = FOLDER_TURN.lock().unwrap_or_else(|e| e.into_inner());
@@ -127,14 +127,21 @@ impl Shared {
     /// AF8717f: the Agents the low-disk sweep may take a folder from: those whose status is
     /// `done` and whose run is not live. A running Agent is listed, as not ended.
     fn sweep_entries(&self) -> Vec<worktree::Entry> {
-        let Ok(nodes) = self.rail().tree() else {
+        let rail = self.rail();
+        let Ok(nodes) = rail.tree() else {
             return Vec::new();
         };
         let runs = self.runs();
         nodes
             .into_iter()
             .filter_map(|node| {
-                let (status, folder) = (node.status()?, node.worktree()?);
+                let status = node.status()?;
+                let folder = rail.worktree_of(&node).ok()??;
+                // The sweep frees the volume of the Project's own folder; a Worktree made from
+                // another repository lives elsewhere.
+                if folder.location.is_some() {
+                    return None;
+                }
                 let live = matches!(
                     runs.slot(&node.id),
                     Some(Slot::Running(run)) if !run.ended()
@@ -142,7 +149,7 @@ impl Shared {
                 Some(worktree::Entry {
                     ended: status.kind == contracts::Kind::Done && !live,
                     last_active: status.since,
-                    worktree: worktree::Worktree::from(&folder),
+                    worktree: folder,
                     id: node.id.clone(),
                 })
             })
@@ -312,6 +319,7 @@ impl Shared {
         let (terminal_id, worktree) = {
             let rail = self.rail();
             let mut node = rail.node(crate::rail::agent_id(id)?)?;
+            let own = rail.worktree_of(&node)?;
             let mut runs = self.runs();
             if !remove
                 && node.terminal_id().is_none()
@@ -361,7 +369,7 @@ impl Shared {
             (
                 node.terminal_id(),
                 matches!(ending, Ending::Remove | Ending::Discard)
-                    .then_some(node.worktree())
+                    .then_some(own)
                     .flatten(),
             )
         };
@@ -404,9 +412,10 @@ impl Shared {
         if killed.is_ok()
             && let Some(worktree) = worktree
         {
-            let git = self.git.bounded();
-            let project = self.project_dir.clone();
-            let worktree = worktree::Worktree::from(&worktree);
+            let (git, project) = self
+                .git
+                .bounded()
+                .at(worktree.location.as_ref(), &self.project_dir);
             self.refresh_occupied(id);
             let removed = tokio::task::spawn_blocking(move || {
                 if ending == Ending::Discard {

@@ -97,6 +97,7 @@ impl Git {
             branch: branch.to_owned(),
             base,
             adopted: true,
+            location: None,
         })
     }
 
@@ -198,6 +199,7 @@ impl Git {
             branch: String::new(),
             base: String::new(),
             adopted: true,
+            location: None,
         })
     }
 }

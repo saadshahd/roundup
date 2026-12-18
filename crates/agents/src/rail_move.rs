@@ -67,9 +67,12 @@ impl Agents {
                         yolo,
                     });
                 }
-                if let Some(record) = node.worktree() {
-                    let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
-                    let worktree = worktree::Worktree::from(&record);
+                if let Some(worktree) = self.shared.worktree_of(&node.id)? {
+                    let (git, project) = self
+                        .shared
+                        .git
+                        .bounded()
+                        .at(worktree.location.as_ref(), self.project_dir());
                     moved.saved_work =
                         tokio::task::spawn_blocking(move || git.save_work(&project, &worktree))
                             .await
@@ -216,6 +219,7 @@ impl Agents {
                             base: worktree.base.clone(),
                             adopted: false,
                         },
+                        worktree.location.as_ref(),
                     )?;
                     if item.saved_work && !carried {
                         notes.push(format!(
@@ -271,7 +275,8 @@ impl Agents {
         if record.adopted {
             return Err(plain("its folder is your own."));
         }
-        let old = worktree::Worktree::from(&record);
+        // Only the old folder's key is read, which its path and branch name.
+        let old = worktree::Worktree::of(&record, None);
         let (git, project) = (self.shared.git.bounded(), self.project_dir().to_owned());
         let (from, old_key, new_key) = (
             std::path::PathBuf::from(&moved.from_dir),
@@ -310,6 +315,7 @@ impl Agents {
         }
         let _ = tokio::task::spawn_blocking(move || {
             for worktree in worktrees {
+                let (git, project) = git.at(worktree.location.as_ref(), &project);
                 let _ = git.drop_saved(&project, &worktree.agent_key());
                 if let Err(error) = git.discard(&project, &worktree) {
                     log::warn!("agents: could not undo a moved Worktree: {error}");

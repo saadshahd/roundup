@@ -19,15 +19,22 @@ impl Agents {
             .rail()
             .tree()?
             .into_iter()
-            .filter_map(|node| node.worktree())
-            .find(|existing| existing.branch == branch);
-        if let Some(existing) = existing {
-            if !self.shared.git.is_dir(Path::new(&existing.path)) {
+            .filter_map(|node| Some((node.worktree()?, node.id.clone())))
+            .find(|(existing, _)| existing.branch == branch);
+        if let Some((existing, holder)) = existing {
+            let location = self
+                .shared
+                .rail()
+                .worktree_location(crate::rail::agent_id(&holder)?)?;
+            let (git, _) = self.shared.git.at(location.as_ref(), self.project_dir());
+            if !git.is_dir(Path::new(&existing.path)) {
                 return Err(WorktreeError::Missing(existing.path).into());
             }
-            self.shared
-                .rail()
-                .set_worktree(crate::rail::agent_id(id)?, &existing)?;
+            self.shared.rail().set_worktree(
+                crate::rail::agent_id(id)?,
+                &existing,
+                location.as_ref(),
+            )?;
             return Ok((PathBuf::from(existing.path), None));
         }
         let (mapped, made) = self.provision_on(id, cwd, Some(branch)).await?;

@@ -1,12 +1,42 @@
 //! WL8772a: where a local Project's new Worktrees and Spare Worktrees live.
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, RwLock};
 
+use serde::{Deserialize, Serialize};
 use sha2::Digest;
 
 use super::{Git, canonical_path};
 
+/// A repository a Worktree was made from other than the Project's own folder: its folder and its
+/// Machine, `None` for this Mac. The Rail stores it as JSON in `worktree_location`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorktreeLocation {
+    pub machine: Option<String>,
+    pub repo: String,
+}
+
 impl Git {
+    /// The runner and repository folder of a Worktree made from `location`: this runner and the
+    /// Project's folder `project` when `None`, else a runner on the location's Machine (this Mac
+    /// for none) and the location's repository. The Project's own runner keeps its Machine.
+    pub(crate) fn at(
+        &self,
+        location: Option<&WorktreeLocation>,
+        project: &Path,
+    ) -> (Self, PathBuf) {
+        match location {
+            None => (self.clone(), project.to_owned()),
+            Some(at) => (
+                Self {
+                    machine: Arc::new(RwLock::new(at.machine.clone())),
+                    ..self.clone()
+                },
+                PathBuf::from(&at.repo),
+            ),
+        }
+    }
+
     /// WL8772a: `<root>/<project name>-<short hash>`, the folder of a local Project's new
     /// Worktrees and Spare Worktrees (WL8847a); `None` with no root or for a Project on a Machine.
     pub(crate) fn worktree_parent(&self, project: &Path) -> Option<PathBuf> {

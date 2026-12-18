@@ -133,6 +133,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Worktree (a new one lives at `<data>/worktrees/<project name>-<short hash>/agent-<id>`, outside the Project folder; one made before WL8772 stays in `<Project folder>/.roundup/worktrees/`) | Agent folder (shown only as the Agent's own place; never named by its git term) | — |
 | Adopted Worktree (`agent.adopt`, `agent.adoptable`, `Worktree.adopted`) | same | — |
 | Spawn Worktree (`SpawnParams.worktree {branch}`) | same | — |
+| Worktree location (`worktree::WorktreeLocation {machine, repo}`, `Rail::worktree_location`, `worktree::Git::at`: the repository a Worktree was made from and its Machine, absent for the Project's own folder; not on the wire) | none | — |
 | Prepared directory | same | — |
 | Spare Worktree (a roundup Worktree on no Agent's branch, kept in the data folder beside the Agent folders and made ready by the Project's `spare.json` `prepare`; `agent.spawn {worktree: {branch}}` takes one) | same | — |
 | Clear refusal `dirty_worktree` (`ClearRefusal`: a Door-stopped child whose Worktree holds an uncommitted change and no adopter) | none (the Door names it to the user in its summary) | — |
