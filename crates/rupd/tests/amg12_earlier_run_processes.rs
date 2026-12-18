@@ -18,8 +18,8 @@ use left::left;
 #[test]
 fn amg12_a_new_daemon_ends_what_an_earlier_run_of_its_project_left() {
     let dir = tempfile::tempdir().unwrap();
-    let data = tempfile::tempdir().unwrap();
-    let data = data.path().canonicalize().unwrap();
+    let data_dir = tempfile::tempdir().unwrap();
+    let data = data_dir.path().canonicalize().unwrap();
     let bin = PathBuf::from(env!("CARGO_BIN_EXE_rupd"));
     let start = |socket: &str| {
         rupd_harness::start(&bin, dir.path(), true, |cmd| {
