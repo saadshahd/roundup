@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   decide,
   decision,
@@ -54,13 +55,25 @@ const State = z.object({
   input: z.record(z.string(), z.json()),
 });
 
-const call = (state: string) => {
+const parse = (state: string) => {
   const parsed = State.safeParse(JSON.parse(state));
 
   if (!parsed.success) throw new Error("the frame holds no tool call");
 
-  return { tool: parsed.data.tool, ...parsed.data.input };
+  return parsed.data;
 };
+
+const call = (state: string) => {
+  const { tool, input } = parse(state);
+
+  return { tool, ...input };
+};
+
+export const inputHash = (frame: Frame): string =>
+  createHash("sha256")
+    .update(JSON.stringify(parse(frame.state).input))
+    .digest("hex")
+    .slice(0, 16);
 
 export const answerPermission = async (
   model: Model,

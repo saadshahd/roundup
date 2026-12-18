@@ -2,7 +2,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { model, replay, type Model } from "@saadshahd/really";
 import type { Answer, Frame } from "./frame.ts";
-import { answerPermission } from "./permission.ts";
+import { noted } from "./calls.ts";
+import { answerPermission, inputHash } from "./permission.ts";
 import { answerStop } from "./stop.ts";
 
 const vendorKeys = new Map([
@@ -17,8 +18,18 @@ export interface Settings {
   readonly recordings?: unknown;
 }
 
-const folder = (path: string, home: string) =>
-  path.startsWith("~/") ? join(home, path.slice(2)) : path;
+export const recordings = (
+  settings: Settings,
+  env: NodeJS.ProcessEnv,
+): string | undefined => {
+  const path = String(settings.recordings ?? "").trim();
+
+  if (path === "") return undefined;
+
+  return path.startsWith("~/")
+    ? join(env.HOME ?? homedir(), path.slice(2))
+    : path;
+};
 
 export const open = (
   settings: Settings,
@@ -40,11 +51,9 @@ export const open = (
     throw new Error(`set ${keyVariable} to the key of ${id}`);
 
   env[vendorKey] = key;
-  const recordings = String(settings.recordings ?? "").trim();
+  const dir = recordings(settings, env);
 
-  return recordings === ""
-    ? make(id)
-    : replay(make(id), folder(recordings, env.HOME ?? homedir()), "record");
+  return dir === undefined ? make(id) : replay(make(id), dir, "record");
 };
 
 export type Dollar = {
@@ -54,19 +63,30 @@ export type Dollar = {
 export type Hook = (dollar: Dollar, frame: Frame) => Promise<Answer[]>;
 
 const answers = new Map([
-  ["stopJudge", answerStop],
-  ["permissionAdvice", answerPermission],
+  ["stopJudge", { answer: answerStop, input: () => undefined }],
+  ["permissionAdvice", { answer: answerPermission, input: inputHash }],
 ]);
 
 export function register(on: (event: "decide", hook: Hook) => void): void {
   on("decide", async ($, frame) => {
-    const answer = answers.get(frame.point);
+    const point = answers.get(frame.point);
 
-    if (answer === undefined)
+    if (point === undefined)
       throw new Error(
         `this Extension answers ${[...answers.keys()].join(" and ")}, not ${frame.point}`,
       );
 
-    return answer(open(await $.settings.get()), frame);
+    const settings = await $.settings.get();
+    const dir = recordings(settings, process.env);
+
+    const make = (id: string) =>
+      dir === undefined
+        ? model(id)
+        : noted(model(id), dir, {
+            point: frame.point,
+            input: point.input(frame),
+          });
+
+    return point.answer(open(settings, process.env, make), frame);
   });
 }
