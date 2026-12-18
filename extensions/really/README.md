@@ -18,8 +18,13 @@ Each answer gives up after 5 s. The stop judge sends the model only the question
 | Permission advice in shadow | off | Each child permission prompt gets a verdict in `decide.log` beside the user's answer; it never answers a prompt |
 | Decision model | `typesafe/jev-latest` | A `typesafe/`, `openrouter/` or `openai/` model |
 | Variable with the model's key | `TYPESAFE_API_KEY` | The environment variable roundup starts in that holds the key |
+| Folder for really's recordings | `~/.really/roundup` | Keeps each answer with its latency and cost for `really value`; empty keeps nothing |
 
-Each toggle on costs one model call per question it asks.
+Each toggle on costs one model call per question it asks; a repeat of a recorded input costs none.
+
+## Value
+
+`pnpm --filter really value <absolute path to decide.log>...` prints, per point, how often the provider agrees with what happened beside the base rate, how often it left the question unread, and for permission advice its wrong approvals and Brier score beside the base rate's. On macOS each Project's `decide.log` sits in `~/Library/Application Support/dev.roundup.app/projects/<project>/`. Cost and latency per call come from `really value` over the recordings folder.
 
 ## Try it in shadow
 

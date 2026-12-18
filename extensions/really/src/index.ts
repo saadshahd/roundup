@@ -1,4 +1,6 @@
-import { model, type Model } from "@saadshahd/really";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { model, replay, type Model } from "@saadshahd/really";
 import type { Answer, Frame } from "./frame.ts";
 import { answerPermission } from "./permission.ts";
 import { answerStop } from "./stop.ts";
@@ -12,7 +14,11 @@ const vendorKeys = new Map([
 export interface Settings {
   readonly model?: unknown;
   readonly keyVariable?: unknown;
+  readonly recordings?: unknown;
 }
+
+const folder = (path: string, home: string) =>
+  path.startsWith("~/") ? join(home, path.slice(2)) : path;
 
 export const open = (
   settings: Settings,
@@ -34,8 +40,11 @@ export const open = (
     throw new Error(`set ${keyVariable} to the key of ${id}`);
 
   env[vendorKey] = key;
+  const recordings = String(settings.recordings ?? "").trim();
 
-  return make(id);
+  return recordings === ""
+    ? make(id)
+    : replay(make(id), folder(recordings, env.HOME ?? homedir()), "record");
 };
 
 export type Dollar = {

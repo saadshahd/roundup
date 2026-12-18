@@ -36,6 +36,12 @@
       "label": "Variable with the model's key",
       "type": "text",
       "default": "TYPESAFE_API_KEY"
+    },
+    {
+      "name": "recordings",
+      "label": "Folder for really's recordings",
+      "type": "text",
+      "default": "~/.really/roundup"
     }
   ]
 }
