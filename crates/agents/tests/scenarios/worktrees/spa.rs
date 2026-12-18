@@ -78,3 +78,122 @@ async fn spa3_a_spawn_after_a_git_deadline_still_delivers_its_prompt() {
     assert_eq!(inbox[0].0, node.id);
     assert!(inbox[0].1.contains("go"));
 }
+
+fn dirty(folder: &Path) {
+    std::fs::write(folder.join("README.md"), "unstaged edit").unwrap();
+    std::fs::write(folder.join("fresh.txt"), "new file").unwrap();
+}
+
+fn saved_files(project: &Path, id: &str) -> (String, String) {
+    let saved = format!("refs/roundup/saved/{id}");
+    (
+        git_output(project, &["show", &format!("{saved}:README.md")]),
+        git_output(project, &["show", &format!("{saved}:fresh.txt")]),
+    )
+}
+
+async fn taken_dirty(f: &Fixture, branch: &str) -> (RailNode, PathBuf) {
+    f.agents.keep_spares().await;
+    let node = spawn_on(f, branch).await;
+    let folder = PathBuf::from(node.worktree().unwrap().path);
+    assert!(
+        folder.to_string_lossy().contains("spare"),
+        "not a taken Spare: {folder:?}"
+    );
+    dirty(&folder);
+    (node, folder)
+}
+
+fn ending_script(ctl: &Path) -> String {
+    let ctl = ctl.display();
+    format!(
+        "case \"$*\" in *--resume*) exec sleep 30;; esac\n\
+         b=$(git rev-parse --abbrev-ref HEAD | tr / _)\n\
+         if [ -e {ctl}/done-$b ]; then exec sleep 30; fi\n\
+         until [ -e {ctl}/go ]; do sleep 0.02; done\n\
+         touch {ctl}/done-$b\n\
+         case $b in hum_110) exit 0;; hum_111) exit 129;; hum_112) kill -9 $$;; *) exit 0;; esac"
+    )
+}
+
+#[tokio::test]
+async fn wl10755b_agents_that_end_together_keep_their_uncommitted_work() {
+    let ctl = tempfile::tempdir().unwrap();
+    let tools = tempfile::tempdir().unwrap();
+    let git = wrapped_git(
+        tools.path(),
+        &format!(
+            "F=$(cat '{ctl}/failid' 2>/dev/null)\n\
+             if [ -n \"$F\" ]; then case \"$*\" in *\"refs/roundup/saved/$F\"*) echo fake failure >&2; exit 1;; esac; fi\n\
+             exec \"$REAL\" \"$@\"",
+            ctl = ctl.path().display()
+        ),
+    );
+    let f = Fixture::in_git_project(&ending_script(ctl.path()), git);
+    std::fs::write(f.dir.path().join(".roundup/spare.json"), r#"{"count": 4}"#).unwrap();
+    let mut agents = Vec::new();
+    for (branch, conversation) in [
+        ("hum/110", "11111111-1111-1111-1111-111111111110"),
+        ("hum/111", "11111111-1111-1111-1111-111111111111"),
+        ("hum/112", "11111111-1111-1111-1111-111111111112"),
+        ("hum/113", "11111111-1111-1111-1111-111111111113"),
+    ] {
+        let (node, folder) = taken_dirty(&f, branch).await;
+        f.session_start(&node.id, conversation, "startup")
+            .await
+            .unwrap();
+        agents.push((node, folder));
+    }
+    let (failing, failing_folder) = agents.pop().unwrap();
+    std::fs::write(ctl.path().join("failid"), &failing.id).unwrap();
+
+    std::fs::write(ctl.path().join("go"), "").unwrap();
+    crate::common::until_holds("the saved Agents' folders go", || {
+        agents.iter().all(|(_, folder)| !folder.exists())
+    })
+    .await;
+    f.agents.keep_spares().await;
+
+    let tree = f.tree().await;
+    for (node, _) in &agents {
+        assert_eq!(
+            saved_files(f.dir.path(), &node.id),
+            ("unstaged edit".into(), "new file".into())
+        );
+        assert!(tree.iter().any(|n| n.id == node.id), "the row went");
+    }
+    assert!(failing_folder.join("fresh.txt").is_file());
+    assert!(
+        git_output(
+            f.dir.path(),
+            &[
+                "for-each-ref",
+                &format!("refs/roundup/saved/{}", failing.id)
+            ]
+        )
+        .trim()
+        .is_empty()
+    );
+    let f = std::sync::Arc::new(f);
+    for (index, (node, folder)) in agents.iter().enumerate() {
+        let conversation = format!("11111111-1111-1111-1111-11111111111{index}");
+        let old = f.attempt(&node.id).await;
+        let resuming = {
+            let (f, id) = (std::sync::Arc::clone(&f), node.id.clone());
+            tokio::spawn(async move { f.resume(&id).await })
+        };
+        f.until_attempt_changed(&node.id, &old).await;
+        f.session_start(&node.id, &conversation, "resume")
+            .await
+            .unwrap();
+        resuming.await.unwrap().unwrap();
+        assert_eq!(
+            std::fs::read_to_string(folder.join("README.md")).unwrap(),
+            "unstaged edit"
+        );
+        assert_eq!(
+            std::fs::read_to_string(folder.join("fresh.txt")).unwrap(),
+            "new file"
+        );
+    }
+}

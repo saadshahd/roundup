@@ -36,6 +36,7 @@ impl Rail {
                     node.clone(),
                     Some(crate::worktree::Provision {
                         worktree: crate::worktree::Worktree::of(
+                            &node.id,
                             worktree,
                             location_of(location.as_deref())?,
                         ),
@@ -131,7 +132,9 @@ impl Rail {
             return Ok(None);
         };
         let location = self.worktree_location(agent_id(&node.id)?)?;
-        Ok(Some(crate::worktree::Worktree::of(&record, location)))
+        Ok(Some(crate::worktree::Worktree::of(
+            &node.id, &record, location,
+        )))
     }
 
     pub fn follow_worktree_branch(&mut self, id: AgentId, branch: &str) -> Result<(), StoreError> {

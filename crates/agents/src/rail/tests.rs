@@ -491,6 +491,7 @@ fn mc89_row_keeps_its_id_and_name() {
         branch: "roundup/agent-1".into(),
         base: "main".into(),
         adopted: false,
+        agent: None,
         location: Some(crate::worktree::WorktreeLocation {
             machine: Some("b".into()),
             repo: "/home/b/.roundup/clones/p-1".into(),

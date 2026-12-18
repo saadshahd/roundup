@@ -239,6 +239,30 @@ export const themeToPalette = (theme: TerminalTheme): ThemePalette => {
 export const matchesTerminal = (payload: { terminalId?: string; terminal_id?: string }, id: string): boolean =>
   (payload.terminalId ?? payload.terminal_id) === id;
 
+export const ZERO_RECT: SurfaceRect = { x: 0, y: 0, width: 0, height: 0 };
+
+const liveSurfaceIds = new Set<string>();
+
+let surfaceSeq = 0;
+
+export const allocateSurfaceId = (baseId: string, scope: string | undefined): string => {
+  const base = scope ? `${scope}::${baseId}` : baseId;
+  let candidate = base;
+
+  while (liveSurfaceIds.has(candidate)) {
+    surfaceSeq += 1;
+    candidate = `${base}#${surfaceSeq}`;
+  }
+
+  liveSurfaceIds.add(candidate);
+
+  return candidate;
+};
+
+export const releaseSurfaceId = (surfaceId: string): void => {
+  liveSurfaceIds.delete(surfaceId);
+};
+
 export const parseLinkPayload = (payload: LinkPayload): Printed | null => {
   if (payload.printed) return payload.printed;
 

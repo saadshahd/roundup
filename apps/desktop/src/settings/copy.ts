@@ -279,6 +279,8 @@ export const copy = {
   runAtMost: "Run at most",
   workstreamsAtOnce: "Workstreams at once",
   noLimit: "No limit",
+  worktreesGroup: sharedCopy.worktrees,
+  checkField: "Check",
   capRefusal: "Enter a whole number, 1 or more.",
   storageRetry: sharedCopy.storageRetry,
   draftRetention: sharedCopy.draftRetention,
