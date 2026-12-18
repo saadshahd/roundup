@@ -188,11 +188,9 @@
   white-space: nowrap;
 }
 
-/* NQB1: the Agent's name gives way first; the Weight word never truncates. */
 .next-button .next-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .next-button .next-weight { flex: none; color: var(--grey); }
 
-/* NQB1: the ask's moves hug its name; the queue moves wrap the count as a pager. */
 .next-slot .ask-actions,
 .next-slot .next-pager { display: inline-flex; flex: none; align-items: center; }
 .next-slot .next-pager { margin-inline-start: var(--space-2); }
