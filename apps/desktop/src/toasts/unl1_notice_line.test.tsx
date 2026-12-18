@@ -94,3 +94,45 @@ it("unl1_plus_n_leaves_with_the_last_card_and_the_next_toast_starts_folded", asy
   expect(found(more()).getAttribute("aria-expanded")).toBe("false");
   expect(opened()).toBe(false);
 });
+
+it("unl1_pointer_or_focus_pauses_the_stack_and_leaves_it_folded", async () => {
+  const { app } = await mountToasts(tree(), {
+    todos: [1, 2, 3].map((id) => todo(id, USER, `task ${id}`)),
+  });
+
+  await raise(app, 3);
+
+  const line = () => found(document.querySelector<HTMLElement>(".notice-line"));
+  const region = () => found(document.querySelector<HTMLElement>(".app-toasts"));
+  const bar = () => found(document.querySelector<HTMLElement>(".app-toast-bar"));
+
+  expect(bar().style.animationPlayState).not.toBe("paused");
+
+  fireEvent.pointerEnter(region());
+  flush();
+
+  expect(bar().style.animationPlayState).toBe("paused");
+  expect(line().hasAttribute("data-open")).toBe(false);
+  expect(found(more()).getAttribute("aria-expanded")).toBe("false");
+
+  fireEvent.pointerLeave(region());
+  flush();
+
+  expect(bar().style.animationPlayState).not.toBe("paused");
+
+  const front = found(document.querySelector<HTMLElement>(".app-toast-action"));
+
+  front.focus();
+  flush();
+  await settle();
+
+  expect(bar().style.animationPlayState).toBe("paused");
+  expect(line().hasAttribute("data-open")).toBe(false);
+  expect(found(more()).getAttribute("aria-expanded")).toBe("false");
+
+  front.blur();
+  flush();
+  await settle();
+
+  expect(bar().style.animationPlayState).not.toBe("paused");
+});
