@@ -143,7 +143,7 @@ it("dcl1b_mark_done_on_a_note_typed_once_offers_no_retry_and_drops_the_unsent", 
     door("w", "idle", "ready", { name: "payments", workstream_state: "idle" }),
     agent("a", "idle", "ready", { parent: "w", name: "ghost", unreachable: "typed once, never confirmed" }),
   ], [], undefined, undefined, {}, [], undefined, fake => {
-    fake.handlers["message.list"] = () => [pending(1, { kind: "user", id: "you", parent: null }), pending(2, { kind: "ext", id: "rupd", parent: null })];
+    fake.handlers["message.list"] = () => [pending(1, { kind: "user", id: "you", parent: null }), pending(2, { kind: "ext", id: "hook", parent: null })];
     fake.handlers["message.dropUnsent"] = () => [];
   });
 
