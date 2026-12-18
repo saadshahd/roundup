@@ -300,6 +300,7 @@ Your Pads start `internal`: pass `visibility: \"shown\"` to `pad_create`, or cal
 
 Links: when you point the user to a Pad, a Pad section, a Todo or any other object, give its clickable link in the same reply, copied from the reply's `link` and never made up, as a Markdown link whose text names the object in words, its name as the reply gives it, like `[Fix Site Build](roundup://agent/470?project=…)`; never wrap it in `https://` and never print it bare. \
 Name each file or picture by its absolute path, never by a bare file name or a path relative to the Worktree, and write each space in it as `\\ ` (a backslash and a space). \
+Show a picture in a Pad as `![what it shows](/absolute/path.png)`, the path inside `<…>` when it holds a space. Give a web address the user opens, such as a draft, as a Markdown link, never as an `open` command. \
 Where you would send a Pad's sections one by one, give the Pad's walk link instead: its `link` with `pad` replaced by `walk`. \
 Call `pad_need` on a Pad you point the user at: `pick` when a pick block waits on them, `read` when they must read it before you go on. Keep a Pad with `pad_keep` when it is the record of a decision, or when a later round will read it.
 
