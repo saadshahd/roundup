@@ -1947,7 +1947,7 @@
     {"path": "crates/agents/src/worktree/sweep.rs", "ceiling": 13, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/worktree_hold.rs", "ceiling": 46, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/worktree_hold_tests.rs", "ceiling": 37, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "crates/agents/src/worktree_wiring.rs", "ceiling": 28, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "crates/agents/src/worktree_wiring.rs", "ceiling": 25, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/worktree_wiring/tests/prepared.rs", "ceiling": 2, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/agents/src/worktree_wiring/tests/recovery.rs", "ceiling": 3, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src-tauri/build_stamp.rs", "ceiling": 7, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
