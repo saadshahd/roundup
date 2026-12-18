@@ -19,10 +19,10 @@ const roles = (door: { engine: string | null; model: string | null; effort: stri
   { role: "subagent", engine: null, model: null, effort: null },
 ];
 
-const mount = async (served = roles({ engine: null, model: null, effort: null })) => {
+const mount = async (served = roles({ engine: null, model: null, effort: null }), offered = engines) => {
   const mounted = await mountRail([]);
   mounted.app.handlers["project.get"] = () => ({ worktrees: { on: false, check: null }, mcp: { on: true }, workstreamCap: null, machine: null, models: { roles: served } });
-  mounted.app.handlers["models.list"] = () => ({ engines });
+  mounted.app.handlers["models.list"] = () => ({ engines: offered });
   mounted.app.handlers["project.setModels"] = () => null;
   render(() => <ToastHost><ConnectedProjectContext value={mounted.connected}><ProjectPage /></ConnectedProjectContext></ToastHost>);
 
@@ -88,4 +88,22 @@ it("rr8703b_project_settings_has_no_readback_row", async () => {
   const group = await screen.findByRole("group", { name: "Models" });
   expect(within(group).queryByRole("group", { name: /readback/i })).toBeNull();
   expect(screen.queryByRole("button", { name: /Readback/i })).toBeNull();
+});
+
+it("ar1_a_role_picks_the_automatic_engine_the_daemon_offers_and_it_saves_no_model_or_effort", async () => {
+  const automatic = { id: "auto", label: "Automatic", models: [], efforts: [] };
+  const app = await mount(roles({ engine: "first", model: "m1", effort: "e1" }), [...engines, automatic]);
+  await screen.findByRole("button", { name: /Agent Model/ });
+  await pick("Agent Engine", "Automatic");
+  await waitFor(() => expect(railCallsTo(app, "project.setModels")).toHaveLength(1));
+  expect(railCallsTo(app, "project.setModels")).toEqual([
+    { roles: [{ role: "door", engine: "auto", model: null, effort: null }, { role: "subagent", engine: null, model: null, effort: null }] },
+  ]);
+});
+
+it("ar1_a_role_on_automatic_shows_no_model_or_effort_picker", async () => {
+  await mount(roles({ engine: "auto", model: null, effort: null }), [...engines, { id: "auto", label: "Automatic", models: [], efforts: [] }]);
+  await screen.findByRole("button", { name: /Agent Engine/ });
+  expect(screen.queryByRole("button", { name: /Agent Model/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Agent Effort/ })).toBeNull();
 });

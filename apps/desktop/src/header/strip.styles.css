@@ -158,7 +158,7 @@
   /* D8: the one border width, named once for the tab boxes and the edges; the bar's own rule sits at its bottom edge (flat-tab.styles.css). */
   --rule: var(--hairline-width);
   display: grid;
-  grid-template-columns: calc(var(--space-5) * 5) minmax(0, 1fr) auto calc(40ch + var(--space-5));
+  grid-template-columns: calc(var(--space-5) * 5) minmax(0, 1fr) auto minmax(0, 40ch) calc(40ch + var(--space-5));
   align-items: center;
   height: 100%;
   padding-inline: var(--space-2);
@@ -166,8 +166,13 @@
   user-select: none;
 }
 
-.next-slot {
+.notice-slot {
   grid-column: 4;
+  min-width: 0;
+}
+
+.next-slot {
+  grid-column: 5;
   display: flex;
   justify-content: flex-end;
   align-items: center;

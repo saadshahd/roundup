@@ -1,7 +1,7 @@
 import { activationSource } from "../keys/registry";
 import type { ActivationSource } from "../keys/registry";
 import { createToaster, Toast, ToastDescription, ToastRegion, ToastTitle } from "@ui-sdk/solid/toast";
-import { onCleanup, Show } from "solid-js";
+import { createSignal, onCleanup, Show } from "solid-js";
 import type { JSX } from "@solidjs/web";
 import { requestFeedback } from "../feedbackRequest";
 import { copy } from "./copy";
@@ -23,6 +23,10 @@ export function createToast(policy: {
   onDismiss?: (id: string) => void;
 }) {
   const store = createToaster<JSX.Element>({ duration: DURATION });
+  const [count, setCount] = createSignal(0, { ownedWrite: true });
+
+  onCleanup(store.subscribe(() => setCount(store.toasts().length)));
+
   const live = () => store.toasts().filter((toast) => !metaOf(toast).closing);
 
   const remove = (id?: string) => {
@@ -33,6 +37,7 @@ export function createToast(policy: {
 
   return {
     store,
+    count,
     newestFirst: policy.newestFirst,
     show(card: Card) {
       if (policy.limit <= 0) return;
@@ -61,10 +66,10 @@ export function createToast(policy: {
   };
 }
 
-export function ToastProvider(props: { toast: ReturnType<typeof createToast>; label: string; pageHidden?: boolean }) {
+export function ToastProvider(props: { toast: ReturnType<typeof createToast>; label: string; pageHidden?: boolean; expanded?: boolean }) {
   onCleanup(() => props.toast.remove());
 
-  return <ToastRegion toaster={props.toast.store} side="top" aria-label={props.label} class="app-toasts" maxVisible={Infinity} data-newest-first={props.toast.newestFirst}>
+  return <ToastRegion toaster={props.toast.store} side="top" aria-label={props.label} class="app-toasts" maxVisible={Infinity} expanded={props.expanded ?? false} data-newest-first={props.toast.newestFirst}>
     {(card) => {
       const meta = metaOf(card);
 
