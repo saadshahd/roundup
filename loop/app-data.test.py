@@ -185,7 +185,7 @@ if sys.argv[3] == 'nested-leak':
 class DraftCheckRekick(unittest.TestCase):
     def rekick(self):
         pre = (ROOT / '.github/workflows/pre.yml').read_text()
-        return pre, pre.split('\n  rekick:\n', 1)[1].split('\n  # The name `review.yml`', 1)[0]
+        return pre, pre.split('\n  rekick:\n', 1)[1].split('\n  pre:\n', 1)[0]
 
     def test_l24_a_draft_check_on_a_ready_head_asks_the_app_for_a_real_check(self):
         # #1931, #1933, #1998, #2023: the ready run tested the previous head and the newest head kept a `Draft check`,
