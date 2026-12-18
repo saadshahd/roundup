@@ -1,8 +1,10 @@
 import type { Kind } from "@contracts/Kind";
 import type { WorktreeCiState } from "@contracts/agent/WorktreeCiState";
 import type { AgentLoad } from "@contracts/project/AgentLoad";
+import type { FseventsdBlame } from "@contracts/project/FseventsdBlame";
 import type { LoadLevel } from "@contracts/project/LoadLevel";
 
+import { sizeText } from "../resources/format";
 import { copy as sharedCopy, staleSuffix, type CopyValue } from "../sharedCopy";
 
 const work = "Work";
@@ -12,6 +14,9 @@ const railDraftLabels = new Map([["rail-task", work], ["rail-name", sharedCopy.n
 const dash = "—";
 
 const cores = (n: number) => n === 1 ? "1 core" : `${n.toFixed(1)} cores`;
+
+const fseventsdTip = ({ memory_bytes, cores: used, folders }: FseventsdBlame) =>
+  `fseventsd ${[sizeText(memory_bytes), ...(used >= 1 ? [cores(used)] : [])].join(", ")}${folders.length > 0 ? ` · churn: ${folders.join(", ")}` : ""}.`;
 
 const megabytes = (bytes: number) => {
   const mb = bytes / 1e6;
@@ -156,6 +161,7 @@ export const copy = {
     `Loading the Mac: ${cores(load.cores)}.`,
     ...(load.top.length > 0 ? [`${load.top.map(p => `${p.name} ${p.cores.toFixed(1)}`).join(", ")}.`] : []),
     ...(load.written_bytes_per_sec > 0 ? [`Writing ${megabytes(load.written_bytes_per_sec)} MB/s.`] : []),
+    ...(load.fseventsd ? [fseventsdTip(load.fseventsd)] : []),
   ].join(" "),
   liftedChildren: (n: number) => `${n} moving rows`,
   liftedCount: sharedCopy.plus,

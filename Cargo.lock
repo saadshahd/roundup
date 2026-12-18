@@ -5057,6 +5057,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "url",
+ "walkdir",
 ]
 
 [[package]]

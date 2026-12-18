@@ -392,7 +392,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Links header (`LinksHeader`, `links/catalogue`, the fixed catalogue of icons `@json-render/core`'s spec names: `Editor`, `Terminal` and each `LinkKind`) | links (an Agent's header) | — |
 | Made list (`links::MadeItem`, `MadeKind`, `MAX_MADE`, `agent.made`, the `agent.made` event, `Pad.creator`, `rupd::made`) | links (an Agent's header) | — |
 | Resources changed (`agent.resourcesChanged` event, `EventData::AgentResourcesChanged`, `ResourcesChangedEvent`, `Daemon::push_resource_changes`, `Daemon::resources_changed`, `Sampler::changed`: the Daemon's push that an Agent's memory, CPU, disk or Mac load moved; carries the Agent's id and its Mac load, never the other numbers) | same | — |
-| Mac load (`AgentLoad`, `LoadLevel`, `LoadProgram`, `rupd::load`, `Daemon::start_mac_load`, `Sampler::set_loads`: how hard an Agent's programs load a busy Mac, read only while the 1-minute load average is above the core count) | High, Heavy; Loading the Mac | — |
+| Mac load (`AgentLoad`, `LoadLevel`, `LoadProgram`, `rupd::load`, `Daemon::start_mac_load`, `Sampler::set_loads`, `FseventsdBlame`: how hard an Agent's programs load a busy Mac, and whether its Worktree feeds a hot `fseventsd`; read only while the 1-minute load average is above the core count) | High, Heavy; Loading the Mac | — |
 | Agent dir (`agent.dir`, `AgentDir`) | folder | — |
 | Links header switch (`agent.linksHeader`, `LinksHeaderParams`, `Links::set_header`: the App tells the Daemon whether the Links header is on) | links (an Agent's header) | — |
 | Context menu (`show_context_menu`, `MenuItem`, `MenuEntry`, `Item`, `project_kind`, `context_menu`) | same | — |

@@ -272,6 +272,25 @@ pub struct AgentLoad {
     #[schemars(description = "Bytes its programs write to disk per second, to 100 kB.")]
     #[specta(type = specta_typescript::Number)]
     pub written_bytes_per_sec: u64,
+    #[schemars(description = "RE10701: set when this Agent's Worktree feeds a hot fseventsd.")]
+    pub fseventsd: Option<FseventsdBlame>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "RE10701: fseventsd, macOS's file-event daemon, is hot and this Agent's Worktree had the most file events."
+)]
+pub struct FseventsdBlame {
+    #[schemars(description = "Physical footprint, resident plus compressed, to 100 MB.")]
+    #[specta(type = specta_typescript::Number)]
+    pub memory_bytes: u64,
+    #[schemars(description = "Cores fseventsd uses, to one decimal.")]
+    #[specta(type = specta_typescript::Number)]
+    pub cores: f64,
+    #[schemars(
+        description = "The Worktree's busiest top-level folders, at most three, each ending in `/`."
+    )]
+    pub folders: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Type, JsonSchema)]

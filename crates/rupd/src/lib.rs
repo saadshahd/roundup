@@ -17,6 +17,7 @@ mod call_it_a_day;
 mod card_asks;
 #[cfg(test)]
 mod cb8787_tests;
+mod churn;
 pub mod ci;
 pub mod ci_notes;
 mod config;
