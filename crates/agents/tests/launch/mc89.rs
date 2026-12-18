@@ -145,6 +145,8 @@ fn on_a() -> OnA {
         .plan_in_clone(&project, Some("a".into()), "7", None)
         .unwrap();
     let (at_a, repo) = g.at(plan.worktree.location.as_ref(), &project);
+    git(Path::new(&repo), &["config", "user.name", "t"]);
+    git(Path::new(&repo), &["config", "user.email", "t@t"]);
     let worktree = at_a.provision(&repo, &plan).unwrap();
     at_a.finish(&repo, &plan).unwrap();
     std::fs::write(worktree.path.join("wip.txt"), "unsaved\n").unwrap();
