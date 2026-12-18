@@ -8,7 +8,6 @@ import { IconButton } from "../ui/IconButton";
 import { Icon } from "../ink/Icon";
 import { copy } from "./copy";
 
-/** NQB1: what the one-move buttons do to an ask. `done` is `undefined` when its Project is gone. */
 export type AskMoves = {
   onDismiss: (item: QueueItem) => void;
   done: (
@@ -19,7 +18,6 @@ export type AskMoves = {
 
 const inert = (on: boolean) => (on ? undefined : "true");
 
-/** NQB1: dismiss, mark done or snooze one ask; every slot is laid out for every ask, so the row never shifts. */
 const AskActions = (props: AskMoves & { item: QueueItem }) => {
   const done = () => props.done(props.item);
 
@@ -56,7 +54,6 @@ export const NextSlot = (
   props: {
     queue: readonly QueueItem[];
     entries?: readonly AttentionQueueItem[];
-    /** NQB2: the queued Agent now selected, if any; the slot shows it, else the head. */
     current?: QueueItem | null;
     now?: () => number;
     onPick: (item: QueueItem) => void;

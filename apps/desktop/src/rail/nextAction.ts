@@ -60,12 +60,10 @@ export const createNextAction = (props: {
     if (rail) queueMicrotask(() => revealTerminal(rail, path, terminal));
   };
 
-  /** NJ2, NQB2: the Next slot's arrival; does nothing while a modal layer is open. */
   const pick = (item: QueueItem) => {
     if (!modalOpen()) arrive(item.path, item.node.id);
   };
 
-  /** NQB2: the queued Agent now selected in the active Project, if any. */
   const current = createMemo(() => {
     const active = props.projects.active();
     const id = active ? (props.connectionOf(active)?.rail.selected() ?? null) : null;
@@ -80,7 +78,6 @@ export const createNextAction = (props: {
     if (item) pick(item);
   };
 
-  /** NQB1: off the queue until the Agent's next ask, through the dismissed set Mark done uses (U7915d, U7915e). */
   const dismiss = (item: QueueItem) => props.connectionOf(item.path)?.rail.dismiss(item.node);
 
   const done = (item: QueueItem) => {
@@ -89,7 +86,6 @@ export const createNextAction = (props: {
     return rail ? markDoneOf(rail, item.node) : undefined;
   };
 
-  /** NQB1: the Snooze picker's 3-hour preset in one move; a refused call shows on the Agent's row. */
   const snooze = (item: QueueItem) => {
     const connection = props.connectionOf(item.path);
     const until = snoozePresets(Date.now())[0]?.until;
