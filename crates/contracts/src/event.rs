@@ -32,6 +32,11 @@ pub enum EventData {
     #[serde(rename = "phone.changed")]
     PhoneChanged,
     #[schemars(
+        description = "AMG13: a program the guard could not stop appeared or ended: read `guard.refused`."
+    )]
+    #[serde(rename = "guard.refused")]
+    GuardRefused,
+    #[schemars(
         description = "B53: the Daemon answered a Show request; the App selects the Terminal's owner so the user sees it."
     )]
     #[serde(rename = "terminal.shown")]

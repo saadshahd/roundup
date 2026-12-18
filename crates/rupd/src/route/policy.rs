@@ -258,6 +258,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("github.prGet", PLAIN),
     ("github.prReady", PLAIN),
     ("github.prSetBody", PLAIN),
+    ("guard.refused", PLAIN),
     ("import.list", PLAIN),
     ("link.read", PLAIN),
     ("machine.add", PLAIN),

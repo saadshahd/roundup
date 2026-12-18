@@ -28,6 +28,7 @@ pub struct Observers {
     pub(crate) digest_observer: Option<PathBuf>,
     /// AMG2: bytes Agents may hold, from `RUPD_MEMORY_BUDGET`; half the machine's RAM when unset.
     pub(crate) memory_budget: Option<u64>,
+    pub(crate) idle_helper_window: Option<std::time::Duration>,
     /// CC1: the hand-off size, from `RUPD_HANDOFF_TOKENS`.
     pub(crate) handoff_tokens: Option<u64>,
     /// CH7077c: the herdr-core session for this Daemon's Terminals, from `RUPD_CORE_SESSION`.
@@ -83,6 +84,10 @@ impl Observers {
             memory_budget: std::env::var("RUPD_MEMORY_BUDGET")
                 .ok()
                 .and_then(|bytes| bytes.parse().ok()),
+            idle_helper_window: std::env::var("RUPD_IDLE_HELPER_WINDOW_MS")
+                .ok()
+                .and_then(|millis| millis.parse().ok())
+                .map(std::time::Duration::from_millis),
             handoff_tokens: std::env::var("RUPD_HANDOFF_TOKENS")
                 .ok()
                 .and_then(|raw| raw.parse().ok()),
