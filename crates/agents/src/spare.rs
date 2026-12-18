@@ -345,11 +345,19 @@ impl Shared {
             .into_iter()
             .filter(|path| marker(path).is_file())
             .count();
+        let recorded: HashSet<std::path::PathBuf> = self
+            .rail()
+            .tree()
+            .into_iter()
+            .flatten()
+            .filter_map(|node| node.worktree())
+            .map(|folder| std::path::PathBuf::from(folder.path))
+            .collect();
         let mut n = 0;
         while idle < settings.count {
             n += 1;
             let path = self.spare_folder().join(format!("spare-{n}"));
-            if path.exists() {
+            if path.exists() || recorded.contains(&path) {
                 continue;
             }
             if !self.prepare_one(settings, &path).await {
