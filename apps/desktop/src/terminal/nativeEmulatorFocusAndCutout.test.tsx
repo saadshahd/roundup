@@ -158,7 +158,7 @@ describe("NativeEmulator bubble cutout, focus handoff, and perf keystroke probe"
     floating.bind?.("t-bubble-renamed");
     expect(stack.dataset.gpuBubbleFocused).toBe("true");
 
-    await emit("gpu-terminal:focus", { terminalId: "t-bubble-renamed", focused: false });
+    await emit("gpu-terminal:focus", { terminalId: "t-bubble-scrim", focused: false });
     await settle();
     expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
 

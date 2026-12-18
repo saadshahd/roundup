@@ -46,6 +46,10 @@ fn find_topmost_visual_effect(content: &NSView) -> Option<Retained<NSView>> {
         .last()
 }
 
+fn has_non_empty_rect(rect: SurfaceRect) -> bool {
+    rect.width.is_finite() && rect.height.is_finite() && rect.width > 0.0 && rect.height > 0.0
+}
+
 pub struct GpuSurfaceHost {
     view: Retained<GpuSurfaceView>,
     last_rect: Cell<SurfaceRect>,
@@ -90,7 +94,7 @@ impl GpuSurfaceHost {
             last_scale: Cell::new(sanitize_scale(dpr)),
             _mtm: mtm,
         };
-        host.set_rect(rect, dpr, true)?;
+        host.set_rect(rect, dpr, has_non_empty_rect(rect))?;
         Ok(host)
     }
 
@@ -100,21 +104,46 @@ impl GpuSurfaceHost {
         dpr: f64,
         visible: bool,
     ) -> Result<(), SurfaceError> {
+        self.sync_rect_with_callback(rect, dpr, visible, || ())
+    }
+
+    pub(crate) fn sync_rect_with_callback<T>(
+        &self,
+        rect: SurfaceRect,
+        dpr: f64,
+        visible: bool,
+        on_resize: impl FnOnce() -> T,
+    ) -> Result<T, SurfaceError> {
         // SAFETY: `superview` is read on the main thread while `self.view` is live.
         let parent = unsafe { self.view.superview() }.ok_or(SurfaceError::MissingWindow)?;
         let was_hidden = self.view.isHidden();
+        let effective_visible = visible && has_non_empty_rect(rect);
+
+        if effective_visible {
+            let promote = was_hidden || self.view.is_first_responder();
+            self.ensure_z_order(&parent, promote);
+        }
 
         CATransaction::begin();
         CATransaction::setDisableActions(true);
-        self.apply_rect_in_transaction(&parent, rect, dpr, visible);
+        self.apply_rect_in_transaction(&parent, rect, dpr, effective_visible);
+        let result = on_resize();
+        self.restore_metal_opaque();
         CATransaction::commit();
 
-        if !visible {
+        if !effective_visible {
             self.view.restore_webview_focus();
+            self.ensure_z_order(&parent, false);
         }
-        let promote = visible && (was_hidden || self.view.is_first_responder());
-        self.ensure_z_order(&parent, promote);
-        Ok(())
+        Ok(result)
+    }
+
+    fn restore_metal_opaque(&self) {
+        let desired = self.view.ivars().opaque.get();
+        let metal = &self.view.ivars().metal_layer;
+        if metal.isOpaque() != desired {
+            metal.setOpaque(desired);
+        }
     }
 
     fn apply_rect_in_transaction(
@@ -127,6 +156,7 @@ impl GpuSurfaceHost {
         let parent_bounds = parent.bounds();
         let (x, y, width, height) =
             rect.to_appkit_rect(parent_bounds.size.height, parent.isFlipped());
+        let effective_visible = visible && width > 0.0 && height > 0.0;
         let fallback_scale = self
             .view
             .window()
@@ -141,13 +171,13 @@ impl GpuSurfaceHost {
 
         self.view
             .setFrame(NSRect::new(NSPoint::new(x, y), NSSize::new(width, height)));
-        self.view.setHidden(!visible);
+        self.view.setHidden(!effective_visible);
 
         let metal = &self.view.ivars().metal_layer;
         if (metal.contentsScale() - effective_scale).abs() >= f64::EPSILON {
             metal.setContentsScale(effective_scale);
         }
-        if visible && px_w > 0.0 && px_h > 0.0 {
+        if effective_visible && px_w > 0.0 && px_h > 0.0 {
             let cur = metal.drawableSize();
             if (cur.width - px_w).abs() >= 0.5 || (cur.height - px_h).abs() >= 0.5 {
                 metal.setDrawableSize(NSSize::new(px_w, px_h));
@@ -181,36 +211,44 @@ impl GpuSurfaceHost {
         T: Send + 'static,
     {
         run_on_main_sync(webview, move |_mtm| {
-            let (parent, was_hidden) = SURFACES.with(|surfaces| {
+            let effective_visible = visible && has_non_empty_rect(rect);
+            let parent = SURFACES.with(|surfaces| {
                 let map = surfaces.borrow();
                 let host = map
                     .get(&terminal_id)
                     .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
                 // SAFETY: `superview` is read on the main thread while `host.view` is live.
                 let parent = unsafe { host.view.superview() }.ok_or(SurfaceError::MissingWindow)?;
-                let was_hidden = host.view.isHidden();
-                Ok::<_, SurfaceError>((parent, was_hidden))
+                if effective_visible {
+                    let promote = host.view.isHidden() || host.view.is_first_responder();
+                    host.ensure_z_order(&parent, promote);
+                }
+                Ok::<_, SurfaceError>(parent)
             })?;
 
             CATransaction::begin();
             CATransaction::setDisableActions(true);
             SURFACES.with(|surfaces| {
                 if let Some(host) = surfaces.borrow().get(&terminal_id) {
-                    host.apply_rect_in_transaction(&parent, rect, dpr, visible);
+                    host.apply_rect_in_transaction(&parent, rect, dpr, effective_visible);
                 }
             });
             let result = on_resize();
-            CATransaction::commit();
-
             SURFACES.with(|surfaces| {
                 if let Some(host) = surfaces.borrow().get(&terminal_id) {
-                    if !visible {
-                        host.view.restore_webview_focus();
-                    }
-                    let promote = visible && (was_hidden || host.view.is_first_responder());
-                    host.ensure_z_order(&parent, promote);
+                    host.restore_metal_opaque();
                 }
             });
+            CATransaction::commit();
+
+            if !effective_visible {
+                SURFACES.with(|surfaces| {
+                    if let Some(host) = surfaces.borrow().get(&terminal_id) {
+                        host.view.restore_webview_focus();
+                        host.ensure_z_order(&parent, false);
+                    }
+                });
+            }
 
             Ok(result)
         })
@@ -325,11 +363,17 @@ impl GpuSurfaceHost {
         let wk_idx = subviews
             .iter()
             .position(|sub| std::ptr::eq(Retained::as_ptr(&sub), Retained::as_ptr(&wk)));
+        let vev_idx = find_topmost_visual_effect(parent).and_then(|vev| {
+            subviews
+                .iter()
+                .position(|sub| std::ptr::eq(Retained::as_ptr(&sub), Retained::as_ptr(&vev)))
+        });
         if let (Some(si), Some(wi)) = (self_idx, wk_idx) {
+            let below_vibrancy = vev_idx.is_some_and(|vi| vi < wi && si < vi);
             let needs_reorder = if raise_above_siblings {
-                si + 1 != wi
+                si + 1 != wi || below_vibrancy
             } else {
-                si > wi
+                si > wi || below_vibrancy
             };
             if needs_reorder {
                 parent.addSubview_positioned_relativeTo(
