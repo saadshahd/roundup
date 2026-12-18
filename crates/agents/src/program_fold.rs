@@ -141,8 +141,6 @@ impl ProgramFold {
         }
         self.deferred = None;
         self.model_needs = None;
-        // AY20: a hook Signal spooled before the Escape may land after it; only a Kind change ends
-        // the interrupted turn.
         if self.status.as_ref().map(|s| s.kind) != Some(kind) {
             self.interrupted = false;
         }

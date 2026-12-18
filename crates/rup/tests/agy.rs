@@ -750,8 +750,6 @@ async fn ay20_a_pending_message_is_delivered_once_an_interrupted_agy_agent_is_id
         .await
         .unwrap();
     let id = node["id"].as_str().unwrap().to_owned();
-    // The Escape must land mid-turn: agy's turn shows on its Terminal only after its hooks spooled
-    // their Signals, and the Daemon has applied each Signal once the Spool is empty.
     let terminal = node["terminal_id"].as_str().unwrap().to_owned();
     daemon::poll_until("the opening turn's program status", async || {
         let list = client.request("terminal.list", json!({})).await.unwrap();
