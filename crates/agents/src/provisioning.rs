@@ -36,17 +36,27 @@ impl Agents {
         self.shared
             .rail()
             .resource_node(crate::rail::agent_id(id)?)?;
+        let elsewhere = self.clone_machine(id)?;
         let step = self.shared.git.for_spawn_step();
         let (git, plan_project, plan_id) = (step.clone(), project.clone(), id.to_owned());
+        // MC88: a clone or fetch runs past a spawn step's budget, so its runner has none.
+        let unbounded = self.shared.git.clone();
         let branch = branch.map(str::to_owned);
         let planning = std::time::Instant::now();
-        let mut plan = tokio::task::spawn_blocking(move || {
-            git.plan_on(&plan_project, &plan_id, branch.as_deref())
+        let mut plan = tokio::task::spawn_blocking(move || match elsewhere {
+            Some(machine) => {
+                unbounded.plan_in_clone(&plan_project, machine, &plan_id, branch.as_deref())
+            }
+            None => git.plan_on(&plan_project, &plan_id, branch.as_deref()),
         })
         .await
         .map_err(RpcError::internal)??;
         worktree::spawn_trace(id, "plan", planning);
-        let spare = self.shared.claim_spare();
+        // A Spare Worktree is of the Project's own folder.
+        let spare = match plan.worktree.location {
+            None => self.shared.claim_spare(),
+            Some(_) => None,
+        };
         if let Some(spare) = &spare {
             plan.worktree.path.clone_from(spare);
         }
@@ -60,11 +70,14 @@ impl Agents {
             }
             return Err(err.into());
         }
-        let (git, provisioning_plan) = (step.clone(), plan.clone());
+        let ((git, repo), provisioning_plan) = (
+            step.at(plan.worktree.location.as_ref(), &project),
+            plan.clone(),
+        );
         let taken = spare.clone();
         let made = match tokio::task::spawn_blocking(move || match &taken {
-            Some(spare) => git.provision_from(&project, &provisioning_plan, spare),
-            None => git.provision(&project, &provisioning_plan),
+            Some(spare) => git.provision_from(&repo, &provisioning_plan, spare),
+            None => git.provision(&repo, &provisioning_plan),
         })
         .await
         .map_err(RpcError::internal)?
@@ -117,5 +130,16 @@ impl Agents {
             }
         };
         Ok((mapped, made))
+    }
+
+    /// MC88: the Machine `id` starts on (`None` for this Mac) when it is not its Project folder's,
+    /// so its Worktree is made in a clone there; `None` when it starts where the folder is.
+    fn clone_machine(&self, id: &str) -> Result<Option<Option<String>>, RpcError> {
+        let rail = self.shared.rail();
+        let (agent, folder) = (
+            rail.machine(crate::rail::agent_id(id)?),
+            rail.get_machine()?,
+        );
+        Ok((agent != folder).then_some(agent))
     }
 }

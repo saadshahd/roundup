@@ -994,3 +994,5 @@ mod mc78;
 mod mc79;
 #[path = "launch/mc83.rs"]
 mod mc83;
+#[path = "launch/mc88.rs"]
+mod mc88;

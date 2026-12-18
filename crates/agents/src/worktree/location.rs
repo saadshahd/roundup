@@ -20,20 +20,18 @@ impl Git {
     /// The runner and repository folder of a Worktree made from `location`: this runner and the
     /// Project's folder `project` when `None`, else a runner on the location's Machine (this Mac
     /// for none) and the location's repository. The Project's own runner keeps its Machine.
-    pub(crate) fn at(
-        &self,
-        location: Option<&WorktreeLocation>,
-        project: &Path,
-    ) -> (Self, PathBuf) {
+    pub fn at(&self, location: Option<&WorktreeLocation>, project: &Path) -> (Self, PathBuf) {
         match location {
             None => (self.clone(), project.to_owned()),
-            Some(at) => (
-                Self {
-                    machine: Arc::new(RwLock::new(at.machine.clone())),
-                    ..self.clone()
-                },
-                PathBuf::from(&at.repo),
-            ),
+            Some(at) => (self.on(at.machine.clone()), PathBuf::from(&at.repo)),
+        }
+    }
+
+    /// This runner on `machine`, `None` for this Mac; the Project's own runner keeps its Machine.
+    pub(super) fn on(&self, machine: Option<String>) -> Self {
+        Self {
+            machine: Arc::new(RwLock::new(machine)),
+            ..self.clone()
         }
     }
 
@@ -46,13 +44,7 @@ impl Git {
             .unwrap_or_else(|e| e.into_inner())
             .is_none();
         let root = self.worktree_root.as_ref().filter(|_| local)?;
-        let canonical = canonical_path(project);
-        let digest = sha2::Sha256::digest(canonical.as_os_str().as_encoded_bytes());
-        let hash: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
-        let name = canonical
-            .file_name()
-            .map_or_else(|| "root".into(), |name| name.to_string_lossy());
-        Some(root.join(format!("{name}-{hash}")))
+        Some(root.join(folder_key(&canonical_path(project))))
     }
 
     pub(super) fn worktree_path(&self, project: &Path, id: &str) -> PathBuf {
@@ -64,6 +56,17 @@ impl Git {
                 .join(format!("agent-{id}")),
         }
     }
+}
+
+/// `<folder name>-<short hash of its path>`: the name of a folder roundup keeps for the Project
+/// folder at `path` somewhere else (WL8772a, MC88).
+pub(super) fn folder_key(path: &Path) -> String {
+    let digest = sha2::Sha256::digest(path.as_os_str().as_encoded_bytes());
+    let hash: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
+    let name = path
+        .file_name()
+        .map_or_else(|| "root".into(), |name| name.to_string_lossy());
+    format!("{name}-{hash}")
 }
 
 #[cfg(test)]
