@@ -45,7 +45,7 @@ class TriageTaskTests(unittest.TestCase):
         ]
         for name, item, comments, reactions in cases:
             with self.subTest(name=name):
-                def fake_gh(*args):
+                def fake_gh(*args, **_kwargs):
                     if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues/10/comments'):
                         return [comments]
                     if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues/10'):
@@ -62,7 +62,7 @@ class TriageTaskTests(unittest.TestCase):
         frozen_body = 'Key: L99\nSpecification: [scenarios/loop-rules.md](https://github.com/saadshahd/roundup/blob/main/scenarios/loop-rules.md)\n'
         item = bot_issue(body=frozen_body)
 
-        def fake_gh(*args):
+        def fake_gh(*args, **_kwargs):
             if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues/10/comments'):
                 return [[]]
             if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues/10'):
@@ -82,7 +82,7 @@ class TriageTaskTests(unittest.TestCase):
         recent = [{'user': {'login': 'github-actions[bot]'}, 'body': '<!-- triage:approve -->\nok', 'created_at': stamp(60 * i)}
                   for i in range(1, 11)]
 
-        def fake_gh(*args):
+        def fake_gh(*args, **_kwargs):
             if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues/10/comments'):
                 return [[]]
             if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues/10'):
@@ -102,7 +102,7 @@ class TriageTaskTests(unittest.TestCase):
     def test_l34_eligible_issue_prepares_run_task_with_open_titles(self):
         item = bot_issue()
 
-        def fake_gh(*args):
+        def fake_gh(*args, **_kwargs):
             if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues/10/comments'):
                 return [[]]
             if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues/10'):
@@ -129,7 +129,7 @@ class TriagePostTests(unittest.TestCase):
         item = item or bot_issue()
         writes = []
 
-        def fake_gh(*args):
+        def fake_gh(*args, **_kwargs):
             if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues/10/comments'):
                 return [[]]
             if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues/10'):
@@ -182,7 +182,7 @@ class TriageNextTests(unittest.TestCase):
         reactions = reactions or {}
         comments = comments or {}
 
-        def fake_gh(*args):
+        def fake_gh(*args, **_kwargs):
             if args[0] == 'api' and args[1].startswith('repos/{owner}/{repo}/issues?state=open'):
                 return [items]
             if args[0] == 'api' and args[1] == 'graphql':
