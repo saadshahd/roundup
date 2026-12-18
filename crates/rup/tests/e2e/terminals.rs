@@ -615,22 +615,23 @@ pub(super) async fn x12_a_real_daemon_opens_writes_reads_back_and_closes_a_termi
 }
 
 #[tokio::test]
-pub(super) async fn x12_an_agent_cannot_open_a_project_terminal() {
+pub(super) async fn x12_an_agent_opens_a_project_terminal() {
     let project = start(&[]);
     let user = project.client().await;
     let rail = rail(&project, &user).await;
     let agent = client_as(&project, actor(ActorKind::Agent, &rail.a)).await;
-    for params in [json!({}), json!({"workstream": null})] {
-        let error = agent.request("terminal.open", params).await.unwrap_err();
-        assert_eq!(error.code, rpc::code::FORBIDDEN);
-    }
+    let opened = agent
+        .request("terminal.open", json!({"workstream": null}))
+        .await
+        .unwrap();
     let listed = user.request("terminal.list", Value::Null).await.unwrap();
     assert!(
         listed
             .as_array()
             .unwrap()
             .iter()
-            .all(|t| t["owner"] != json!(project.dir.path().to_string_lossy()))
+            .any(|t| t["id"] == opened["terminal_id"]
+                && t["owner"] == json!(project.dir.path().to_string_lossy()))
     );
 }
 

@@ -304,9 +304,9 @@ impl Agents {
         ctx: &Ctx,
         mut params: StartDoorParams,
     ) -> Result<RailNode, RpcError> {
-        if params.prompt.is_some() && ctx.actor.kind != ActorKind::User {
+        if params.prompt.is_some() && ctx.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
-                "only the user connection supplies a Door first prompt",
+                "an Extension may not supply a Door first prompt",
             ));
         }
         let first = params.prompt.take();

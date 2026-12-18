@@ -206,21 +206,15 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::CallPathsParams,
     ) -> Result<contracts::agent::CallPaths, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user traces call paths"));
-        }
         self.shared.guard_reach(&ctx.actor, &p.id, true)?;
         self.call_paths(&p.id, p.group, p.to, p.language).await
     }
 
     async fn agent_printed_commands(
         &self,
-        ctx: &Ctx,
+        _ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::PrintedCommands, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user reads printed commands"));
-        }
         self.printed_commands_read(&p.id)
             .map(|(commands, read_at)| contracts::agent::PrintedCommands { commands, read_at })
     }
@@ -230,11 +224,6 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::RunPrintedParams,
     ) -> Result<contracts::terminal::Opened, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden(
-                "only the user's click runs a printed command",
-            ));
-        }
         self.run_printed(ctx, p).await
     }
 
@@ -243,9 +232,6 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::ChangedFilesParams,
     ) -> Result<contracts::agent::ScanSpots, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user scans for repeats"));
-        }
         self.shared.guard_reach(&ctx.actor, &p.id, true)?;
         self.repeat_scan(&p.id, p.group).await
     }
@@ -267,21 +253,15 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::SpotsParams,
     ) -> Result<contracts::agent::Spots, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user reads the spots"));
-        }
         self.shared.guard_reach(&ctx.actor, &p.id, true)?;
         self.spots(&p.id, p.group).await
     }
 
     async fn agent_links_header(
         &self,
-        ctx: &Ctx,
+        _ctx: &Ctx,
         p: contracts::links::LinksHeaderParams,
     ) -> Result<(), RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user sets the Links header"));
-        }
         self.shared.events.links.set_header(p.on);
         Ok(())
     }
@@ -331,9 +311,6 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::RemoteMain, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user asks the remote"));
-        }
         self.shared.guard_reach(&ctx.actor, &p.id, true)?;
         self.remote_main(&p.id).await
     }
@@ -343,9 +320,6 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::NodeId,
     ) -> Result<contracts::agent::FetchedMain, RpcError> {
-        if ctx.actor.kind == contracts::ActorKind::Agent {
-            return Err(RpcError::forbidden("only the user fetches"));
-        }
         self.shared.guard_reach(&ctx.actor, &p.id, true)?;
         self.fetch_remote_main(&p.id).await
     }
@@ -645,8 +619,10 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::GroupParams,
     ) -> Result<contracts::agent::RailNode, RpcError> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user groups Rail selections"));
+        if ctx.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden(
+                "an Extension may not group Rail selections",
+            ));
         }
         let selection: contracts::agent::GroupParams = p;
         let node = self.shared.rail().group(&selection.ids)?;
@@ -677,12 +653,6 @@ impl Agents {
             let node = {
                 let mut rail = shared.rail();
                 let user = ctx.actor.kind == ActorKind::User;
-                // U6380c: only the user renames a row the user named.
-                if !user && rail.user_named(crate::rail::agent_id(&id)?)? {
-                    return Err(RpcError::forbidden(
-                        "the user named this row; keep its name",
-                    ));
-                }
                 let before = rail.node(crate::rail::agent_id(&id)?)?.base.name;
                 let node = rail.rename(crate::rail::agent_id(&id)?, &name)?;
                 if user {

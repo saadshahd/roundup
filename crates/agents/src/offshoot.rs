@@ -5,8 +5,10 @@ impl Agents {
     /// U7191i: start a new Agent from `id`'s saved conversation as a new session, in the same
     /// Workstream and folder, placed right after `id`. `id` and its conversation are untouched.
     pub(super) async fn offshoot(&self, ctx: &Ctx, id: &str) -> Result<RailNode, RpcError> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user forks a conversation"));
+        if ctx.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden(
+                "an Extension may not fork a conversation",
+            ));
         }
         let stopped = match self.shared.runs().slot(id) {
             None | Some(Slot::Gone) => true,

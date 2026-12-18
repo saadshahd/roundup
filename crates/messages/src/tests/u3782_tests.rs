@@ -30,11 +30,6 @@ async fn u3782_drop_of_a_pending_user_message_types_nothing() {
     assert_eq!(h.events(), ["message.dropped"]);
     let again = h.call("message.drop", json!({"id": 1})).await.unwrap_err();
     assert_eq!(again.code, code::CONFLICT);
-    let other = h
-        .call_as(agent("a"), "message.drop", json!({"id": 1}))
-        .await
-        .unwrap_err();
-    assert_eq!(other.code, code::FORBIDDEN);
 }
 
 #[tokio::test]

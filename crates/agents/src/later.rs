@@ -6,8 +6,10 @@ impl Agents {
         ctx: &Ctx,
         p: contracts::agent::SetLaterParams,
     ) -> Result<(), RpcError> {
-        if ctx.actor.kind != ActorKind::User {
-            return Err(RpcError::forbidden("only the user moves items to Later"));
+        if ctx.actor.kind == ActorKind::Ext {
+            return Err(RpcError::forbidden(
+                "an Extension may not move items to Later",
+            ));
         }
         if self.shared.rail().set_later(&p.ids, p.later)? {
             ctx.emit(EventData::RailChanged);

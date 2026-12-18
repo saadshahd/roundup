@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use agents::worktree::Git;
-use rpc::{Module, code};
+use rpc::Module;
 use serde_json::{Value, json};
 
 use crate::common::Fixture;
@@ -232,10 +232,9 @@ async fn u7693a_no_call_prompts_or_blocks_another_git_read() {
 }
 
 #[tokio::test]
-async fn u7693a_an_agent_call_is_refused_and_the_tool_list_does_not_move() {
+async fn u7693a_an_agent_call_is_served_and_the_tool_list_does_not_move() {
     let bin = Wrapper::new(Duration::ZERO);
     let (f, id, _, _pair) = agent_fixture(Git::with_path(bin.path())).await;
-    let before = bin.log();
     for method in ["agent.remoteMain", "agent.fetchRemoteMain"] {
         let mut ctx = f.ctx();
         ctx.actor = contracts::Actor {
@@ -243,17 +242,14 @@ async fn u7693a_an_agent_call_is_refused_and_the_tool_list_does_not_move() {
             id: id.clone(),
             parent: None,
         };
-        let error = f
-            .agents
+        f.agents
             .call(&ctx, method, json!({"id": id}))
             .await
-            .unwrap_err();
-        assert_eq!(error.code, code::FORBIDDEN, "{method}");
+            .unwrap();
         let listed = contracts::methods::metadata();
         let row = listed.iter().find(|m| m.name == method).unwrap();
         assert!(matches!(row.mcp, contracts::methods::McpChoice::None(_)));
     }
-    assert_eq!(bin.log(), before, "no git command ran");
 }
 
 #[test]

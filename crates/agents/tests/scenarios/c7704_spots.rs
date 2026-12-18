@@ -265,7 +265,7 @@ async fn c7704f_an_agent_without_a_worktree_posts_and_is_read_through_its_group(
 }
 
 #[tokio::test]
-async fn c7704g_an_agent_may_post_and_only_the_user_reads() {
+async fn c7704g_an_agent_may_post_only_its_own_and_read() {
     let (f, id, _) = worktree().await;
     let peer = f.spawn(None, None).await.unwrap().base.id;
 
@@ -273,10 +273,9 @@ async fn c7704g_an_agent_may_post_and_only_the_user_reads() {
         .await
         .unwrap();
 
-    let read = as_agent(&f, &id, "agent.spots", json!({"id": id}))
+    as_agent(&f, &id, "agent.spots", json!({"id": id}))
         .await
-        .unwrap_err();
-    assert_eq!(read.code, code::FORBIDDEN);
+        .unwrap();
     let foreign = as_agent(
         &f,
         &id,

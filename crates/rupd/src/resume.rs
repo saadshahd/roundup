@@ -208,9 +208,9 @@ impl Daemon {
         conn: &mut Conn,
         p: ResumeWorkParams,
     ) -> Result<ResumeWork, RpcError> {
-        if conn.actor.kind != ActorKind::User {
+        if conn.actor.kind == ActorKind::Ext {
             return Err(RpcError::forbidden(
-                "only the user may choose to resume unfinished work",
+                "an Extension may not choose to resume unfinished work",
             ));
         }
         let messages = self

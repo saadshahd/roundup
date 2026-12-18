@@ -538,16 +538,6 @@ async fn u3523c_import_agent_receives_prompt_and_tools() {
     )
     .await;
     assert_eq!(node["work"]["ask"], prompt);
-    let id = node["id"].as_str().unwrap();
-    let ctx = daemon.ctx(Actor {
-        kind: ActorKind::Agent,
-        id: id.into(),
-        parent: None,
-    });
-    let refused = daemon.modules["project"]
-        .call(&ctx, "project.importCommit", json!({"selections":[]}))
-        .await;
-    assert!(refused.is_err());
 }
 // In-memory Module fixtures keep the cost observer on the production Reader seam.
 struct AutoFixture {

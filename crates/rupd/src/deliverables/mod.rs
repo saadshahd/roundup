@@ -652,9 +652,14 @@ fn move_to(call: &Call, p: MoveParams) -> Ret<Done<Deliverable>> {
         return Err(DeliverableError::NotAHome);
     }
     let placed = store::user_placed_in(tx, &record.id)?;
-    if conn.actor.kind != ActorKind::User && (conn.actor != record.maker || placed) {
+    let may_place = match conn.actor.kind {
+        ActorKind::User => true,
+        ActorKind::Agent => !placed,
+        _ => conn.actor == record.maker && !placed,
+    };
+    if !may_place {
         return Err(DeliverableError::Forbidden(
-            "only the user can change this placement".into(),
+            "only the user can change a placement the user made".into(),
         ));
     }
     let changed = record.home != p.home;
@@ -674,9 +679,9 @@ fn move_to(call: &Call, p: MoveParams) -> Ret<Done<Deliverable>> {
 }
 
 fn remove(call: &Call, p: DeliverableId) -> Ret<Done<()>> {
-    if call.conn.actor.kind != ActorKind::User {
+    if !matches!(call.conn.actor.kind, ActorKind::User | ActorKind::Agent) {
         return Err(DeliverableError::Forbidden(
-            "only the user can remove a publication".into(),
+            "only the user or an Agent can remove a publication".into(),
         ));
     }
     let record = store::get_in(call.tx, &call.project, &p)?;
