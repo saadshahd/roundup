@@ -13,7 +13,15 @@ pollster = "1"
 rustc-hash = "2"
 serde.workspace = true
 thiserror.workspace = true
-wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal", "vulkan", "dx12"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "metal"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "vulkan"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+wgpu = { version = "31", default-features = false, features = ["std", "wgsl", "vulkan", "dx12"] }
 
 [dev-dependencies]
 png = "0.18"
