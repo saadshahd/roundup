@@ -196,8 +196,8 @@
 .next-slot .ask-actions,
 .next-slot .next-pager { display: inline-flex; flex: none; align-items: center; }
 .next-slot .next-pager { margin-inline-start: var(--space-2); }
-.next-slot :is(.ask-actions, .next-pager) [data-button="icon"] { color: var(--grey); }
-.next-slot :is(.ask-actions, .next-pager) [data-button="icon"][aria-disabled="true"] { color: var(--disabled); }
+:is(.ask-actions, .next-pager) [data-button="icon"] { color: var(--grey); }
+:is(.ask-actions, .next-pager) [data-button="icon"][aria-disabled="true"] { color: var(--disabled); }
 
 .next-slot .ask-queue-count {
   flex: none;
