@@ -101,6 +101,7 @@ it("u5645a_reconciled_structure_updates_once_and_view_changes_do_not_rebuild", a
   expect(projection.nodeIds()).toEqual(["outer", "door", "inner", "leaf", "child"]);
   await refresh(tree().map(node => node.id === "outer" ? { ...node, kind: "agent", mode_prompt: "Saved", can_make_workstream: false, can_save_as_mode: false, can_continue_here: false } : node));
   expect(projection.sectionRows().map(section => section.id)).toEqual(["workstreams", "modes"]);
+  rail.toggleCollapsed("door");
   await refresh(tree().map(node => node.id === "child" ? { ...node, order: -1 } : node));
   expect(projection.nodeIds()).toEqual(["outer", "inner", "leaf", "door", "child"]);
   dispose();

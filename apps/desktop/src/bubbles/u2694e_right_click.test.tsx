@@ -11,6 +11,7 @@ import { fakeEmulators } from "../terminal/paneHarness";
 import { cleanup, fireEvent, render, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mountBubbles } from "./bubblesFixture";
+import { openFoldedRail } from "../testing/showEverything";
 
 // jsdom lays nothing out; the Rail rows' reveal Tooltip checks that the pointer that opens it lies in its row.
 beforeEach(() => {
@@ -135,6 +136,7 @@ const mountApp = async (seed: SeedName = "tree-40", rail = false) => {
   else await screen.findByLabelText("Rail", { selector: '[role="tree"]' });
 
   if (rail) fireEvent.click(row("w"));
+  else await openFoldedRail();
 
   return { ...controls, ...view, emulators };
 };

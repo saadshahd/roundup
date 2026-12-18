@@ -62,6 +62,18 @@ export const copy = {
   expandRail: "Expand the Rail",
   openUnreachable: () => sharedCopy.openDraft,
   retryUnreachable: () => sharedCopy.retryDoor,
+  unsent: (count: number | null) => (count === null ? "unsent" : `${count} unsent`),
+  unsentName: (count: number | null, agent: string) => `${count === null ? "Unsent" : `${count} unsent`}: ${agent}`,
+  unsentYou: "you",
+  unsentLoss: (count: number | null, agent: string, senders: string[], updates: number) =>
+    count === 0
+      ? `Nothing waits for ${agent}.`
+      : [`${count ?? "Some"} Messages may not have reached ${agent}.`, senders.length > 0 ? `From ${senders.join(", ")}.` : "", updates > 0 ? `${updates} are roundup updates.` : ""].filter(Boolean).join(" "),
+  unsentRetryWhy: (agent: string) => `Retry writes them to ${agent} again. It costs nothing until ${agent} reads them.`,
+  unsentOpenWhy: (agent: string) => `roundup can't read ${agent}'s transcript. Open ${agent} to see why.`,
+  unsentTypedOnce: (agent: string) => `${agent} never confirmed these Messages after one typing. Retry can't help: roundup types each Message once.`,
+  unsentRetriedTwice: (agent: string) => `Retry left the same cause twice, so another Retry won't reach ${agent}.`,
+  markingDone: "Marking done…",
   create: sharedCopy.create,
   engine: sharedCopy.engine,
   engineDefault: sharedCopy.useDefault,
@@ -173,7 +185,7 @@ export const copy = {
   worktreeAge: (age: string) => ` ${age}`,
   worktreeReadAgo: sharedCopy.readAgo,
   startMachine: "Machine",
-  startMachineAuto: "Picked for you",
+  thisMac: sharedCopy.thisMac,
   machineOffline: "offline",
   machineAway: "away",
   /** AF2: the mark of an Agent's drafted report; the user's label for a Feedback draft is Report. */

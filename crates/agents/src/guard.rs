@@ -161,16 +161,17 @@ pub struct Live {
 
 impl Live {
     /// `sockets` are this Daemon's `RUPD_SOCKET`s; `claude_exe` the program it launches as Claude
-    /// Code.
+    /// Code; `project` its Project data folder (AMG12).
     pub fn new(
         sockets: Vec<OsString>,
         claude_exe: Option<PathBuf>,
         claudes: impl Fn() -> HashSet<u32> + Send + 'static,
         live: impl Fn() -> HashSet<String> + Send + 'static,
+        project: OsString,
     ) -> Self {
         Self {
             system: System::new(),
-            marks: Marks::new(sockets),
+            marks: Marks::new(sockets, project, answers),
             claude_exe,
             claudes: Box::new(claudes),
             live: Box::new(live),
@@ -189,7 +190,7 @@ impl Live {
     }
 
     /// AMG10: the init process's children marked as one of this Daemon's Agents.
-    fn left_at_init(&mut self, own: u32) -> Vec<u32> {
+    fn left_at_init(&mut self, own: u32, live: &HashSet<String>) -> Vec<u32> {
         let children = self.children(1);
         let procs: Vec<Proc> = self
             .procs(&children)
@@ -203,7 +204,7 @@ impl Live {
                 let system = &self.system;
                 matches!(
                     self.marks
-                        .mark(p.pid, p.start, || environ_of(system, p.pid)),
+                        .mark(p.pid, p.start, live, || environ_of(system, p.pid)),
                     Mark::Agent(_)
                 )
             })
@@ -226,6 +227,10 @@ impl Live {
             ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
         );
     }
+}
+
+fn answers(socket: &Path) -> bool {
+    std::os::unix::net::UnixStream::connect(socket).is_ok()
 }
 
 pub fn inherited_socket(pid: u32) -> Option<PathBuf> {
@@ -312,7 +317,7 @@ impl Source for Live {
         let live_agents = (self.live)();
         let mut roots: HashSet<u32> = claudes.union(&self.marked).copied().collect();
         if self.ended.swap(false, std::sync::atomic::Ordering::SeqCst) {
-            roots.extend(self.left_at_init(own));
+            roots.extend(self.left_at_init(own, &live_agents));
         }
         let found = trees(self, &roots);
         let live: HashSet<(u32, u64)> = found.iter().map(|p| (p.pid, p.start)).collect();
@@ -321,7 +326,7 @@ impl Source for Live {
         let system = &self.system;
         let (mut readings, helpers) =
             read_and_helpers(&found, own, &claudes, self.claude_exe.as_deref(), |p| {
-                marks.mark(p.pid, p.start, || environ_of(system, p.pid))
+                marks.mark(p.pid, p.start, &live_agents, || environ_of(system, p.pid))
             });
         for r in &mut readings {
             if let Some(f) = footprint(r.pid) {

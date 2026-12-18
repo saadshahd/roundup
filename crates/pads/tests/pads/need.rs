@@ -197,3 +197,61 @@ async fn pa2_a_rewrite_rename_or_move_keeps_the_need() {
     .await;
     assert_eq!(listed(&rig, "plan").await, marked);
 }
+
+fn reply(to: &str, reply_to: Option<u32>, at: i64) -> EventData {
+    EventData::MessageSent(Box::new(contracts::message::Message {
+        id: 9,
+        from: Actor::user(),
+        to: to.into(),
+        kind: contracts::message::MessageKind::Note,
+        body: "picked B".into(),
+        reply_to,
+        status: contracts::message::MessageStatus::Pending,
+        reason: None,
+        waiting: None,
+        at,
+    }))
+}
+
+#[tokio::test]
+async fn pa23_a_reply_to_the_agent_clears_the_needs_it_set_before_the_reply() {
+    let rig = Rig::new();
+    for name in ["picked", "other"] {
+        rig.create(name, "x").await;
+    }
+    let (picked, other) = (
+        json!({"name": "picked", "kind": "pick", "why": "layout"}),
+        json!({"name": "other", "kind": "read", "why": "read me"}),
+    );
+    need(&rig, &agent("a"), picked).await;
+    need(&rig, &agent("b"), other).await;
+    let ctx = Ctx {
+        actor: Actor::daemon(),
+        bus: rig.bus.clone(),
+        touches: Arc::clone(&rig.touches),
+    };
+    let pads = Arc::new(Pads::open(rig.dir.path(), rig.bus.clone()).unwrap());
+    pads.start_answer_clear(ctx);
+    let mut events = rig.bus.subscribe();
+    let after = i64::MAX / 2;
+    for data in [
+        reply("a", None, after),
+        reply("c", Some(3), after),
+        reply("a", Some(3), 0),
+    ] {
+        rig.bus.emit(Actor::user(), data);
+    }
+    rig.bus.emit(Actor::user(), reply("a", Some(3), after));
+    let changed = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            if let EventData::PadChanged(pad) = events.recv().await.unwrap().data {
+                break pad.name;
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(changed, "picked");
+    assert_eq!(listed(&rig, "picked").await, Value::Null);
+    assert_eq!(listed(&rig, "other").await["by"]["id"], "b");
+}

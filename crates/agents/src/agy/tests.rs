@@ -376,6 +376,7 @@ fn ay2_a_start_carries_its_launch_folder_agent_id_and_path() {
     assert_eq!(settings["trustedWorkspaces"], json!([setup.cwd, dir]));
     assert_eq!(argv.len(), 5);
     assert_eq!(env["ROUNDUP_AGENT_ID"], "7");
+    assert_eq!(env["ROUNDUP_PROJECT_DATA"], setup.data.to_string_lossy());
     assert!(env["PATH"].starts_with(setup.rup.parent().unwrap().to_str().unwrap()));
 }
 

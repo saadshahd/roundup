@@ -1,5 +1,6 @@
 //! Pads: markdown notes, app-stored or as files. Owner: pads Builder.
 
+mod answer;
 mod deletion;
 mod error;
 pub use error::Error;

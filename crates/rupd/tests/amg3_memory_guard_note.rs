@@ -5,6 +5,8 @@
     clippy::indexing_slicing
 )]
 #![allow(clippy::disallowed_methods)]
+#[path = "support/left.rs"]
+mod left;
 #[path = "support/rupd_harness.rs"]
 mod rupd_harness;
 
@@ -37,6 +39,7 @@ async fn amg3_an_end_notes_the_agent_and_its_door() {
     let rup = bin.with_file_name("rup");
     assert!(rup.is_file(), "cargo build -p rup first");
     let pidfile = dir.path().join("sleep.pid");
+    let sleep = left::sleep(dir.path());
     let daemon = rupd_harness::start(&bin, dir.path(), true, |cmd| {
         cmd.env("ROUNDUP_RUP_BIN", rup)
             .env(
@@ -52,8 +55,9 @@ async fn amg3_an_end_notes_the_agent_and_its_door() {
                     "sh",
                     "-c",
                     format!(
-                        "[ \"$ROUNDUP_AGENT_ID\" = 2 ] || exit 0; echo $$ > {}; exec sleep 30",
-                        pidfile.display()
+                        "[ \"$ROUNDUP_AGENT_ID\" = 2 ] || exit 0; echo $$ > {}; exec '{}' 30",
+                        pidfile.display(),
+                        sleep.display()
                     )
                 ])
                 .to_string(),
@@ -91,7 +95,7 @@ async fn amg3_an_end_notes_the_agent_and_its_door() {
         .unwrap()
         .to_owned();
 
-    let mut sentinel = std::process::Command::new("sleep")
+    let mut sentinel = std::process::Command::new(&sleep)
         .arg("30")
         .env("ROUNDUP_AGENT", &agent)
         .env("RUPD_SOCKET", dir.path().join("another.sock"))
