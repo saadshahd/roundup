@@ -209,6 +209,21 @@ pub(crate) fn is_app_chord(
     false
 }
 
+pub(crate) fn is_webview_first_chord(
+    characters_ignoring_modifiers: Option<&str>,
+    modifiers: KeyModifiers,
+    reserved: &[ReservedChord],
+) -> bool {
+    let Some(key) = characters_ignoring_modifiers else {
+        return false;
+    };
+    reserved.iter().any(|chord| chord.matches(key, modifiers))
+        || (modifiers.command
+            && !modifiers.control
+            && !modifiers.option
+            && matches!(key, "f" | "=" | "+" | "-" | "0"))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeyEvent {
@@ -436,6 +451,24 @@ pub(crate) fn gt3_gt4_host_geometry_chords_and_entrypoints() {
     assert!(is_app_chord(
         3,
         Some("f"),
+        KeyModifiers {
+            command: true,
+            ..KeyModifiers::default()
+        },
+        &[],
+    ));
+    for key in ["f", "=", "0"] {
+        assert!(is_webview_first_chord(
+            Some(key),
+            KeyModifiers {
+                command: true,
+                ..KeyModifiers::default()
+            },
+            &[],
+        ));
+    }
+    assert!(!is_webview_first_chord(
+        Some("c"),
         KeyModifiers {
             command: true,
             ..KeyModifiers::default()
