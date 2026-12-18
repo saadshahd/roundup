@@ -128,6 +128,7 @@ impl Git {
             branch: branch.to_owned(),
             adopted: true,
             location: None,
+            agent: None,
         }))
     }
 
