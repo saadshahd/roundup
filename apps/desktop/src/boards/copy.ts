@@ -11,8 +11,8 @@ export const copy = {
   polish: "Polish",
   undo: "Undo polish",
   send: sharedCopy.send,
-  /** @prose */
-  noAgent: "No Agent in this Workstream is available.",
+  newBoardAgent: "New Board Agent",
+  boardAgentName: "Board Agent",
   composerLabel: "Ask or draw…",
   noMatch: sharedCopy.noMatch,
   agentLabel: "Choose Agent",

@@ -1,6 +1,6 @@
 # A hook never waits on the Daemon, and a run ends only for a named cause (A8473)
 
-Module: `crates/rup` (signal, spool), `crates/rupd` (route, drain), `crates/agents` (run end, resume). Ids: A8473a–A8473n. Work order: #8473. Extends MC20 and MC21 from a Machine to every Agent; refs #7717, #7055, #7722 and #5180, earlier causes of the same `acknowledge failed` text. Contract: a run-end cause is a new field on an existing record and each caller changes in the same PR (Contract recipe of `.agents/builder.md`).
+Module: `crates/rup` (signal, spool), `crates/rupd` (route, drain), `crates/agents` (run end, resume). Ids: A8473a–A8473o. Work order: #8473. Extends MC20 and MC21 from a Machine to every Agent; refs #7717, #7055, #7722 and #5180, earlier causes of the same `acknowledge failed` text. Contract: a run-end cause is a new field on an existing record and each caller changes in the same PR (Contract recipe of `.agents/builder.md`).
 
 ## Checks on main
 
@@ -41,3 +41,5 @@ Module: `crates/rup` (signal, spool), `crates/rupd` (route, drain), `crates/agen
 ## Gates
 
 Applies P4 (a lost signal is never silent) and P9 (a run that may have spent tokens is never started twice). Observer on the Mac, outside CI: update the Stable App with three Agents running; each resumes with no `no acknowledgement`, and `grep -c 'rupd did not answer'` over the new transcripts is 0. No App surface changes beyond the Rail's cause text, so a design-critic pass covers it in the implementation PR. A test no clause needs is cut under rule 10.
+
+**A8473o a report that waits for the Spool lock is written or leaves a trace.** Amends A8473a and AY18c (`scenarios/agy.md`), follows #10725. Given one Agent's hooks run `rup signal` in a burst that keeps the Spool lock busy past 400 ms while each holder of the lock makes progress, when each hook runs, then each report gets a Spool line numbered in `seq` order and the hook exits within 1 s. A report `rup signal` cannot write leaves a trace a check can count (a non-zero exit, a stderr line or a counted skip); a lock wait that times out never exits 0 silently. When the holder is stuck, the hook still exits within 1 s (AY18c). Tests: `a8473o_a_burst_of_100_signals_leaves_every_seq_in_the_spool_or_a_trace`, `a8473o_a_signal_that_times_out_on_the_lock_leaves_a_trace` (`crates/rup/tests`, a real Spool); `ay18_signal_exits_within_a_second_with_an_unwritable_spool` still holds.

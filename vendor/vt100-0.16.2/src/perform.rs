@@ -31,6 +31,17 @@ impl<CB: crate::callbacks::Callbacks> WrappedScreen<CB> {
     }
 }
 
+impl<CB: crate::callbacks::Callbacks> WrappedScreen<CB> {
+    // CSI b (REP), as upstream vt100 0.18.1
+    fn rep(&mut self, count: u16) {
+        if let Some(c) = self.screen.last_char {
+            for _ in 0..count {
+                vte::Perform::print(self, c);
+            }
+        }
+    }
+}
+
 impl<CB: crate::callbacks::Callbacks> vte::Perform for WrappedScreen<CB> {
     fn print(&mut self, c: char) {
         if ('\u{80}'..'\u{a0}').contains(&c) {
@@ -128,6 +139,8 @@ impl<CB: crate::callbacks::Callbacks> vte::Perform for WrappedScreen<CB> {
                 'S' => self.screen.su(canonicalize_params_1(params, 1)),
                 'T' => self.screen.sd(canonicalize_params_1(params, 1)),
                 'X' => self.screen.ech(canonicalize_params_1(params, 1)),
+                '`' => self.screen.cha(canonicalize_params_1(params, 1)),
+                'b' => self.rep(canonicalize_params_1(params, 1)),
                 'd' => self.screen.vpa(canonicalize_params_1(params, 1)),
                 'm' => self.screen.sgr(params, unhandled),
                 'r' => self.screen.decstbm(canonicalize_params_decstbm(
