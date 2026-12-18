@@ -13,7 +13,7 @@ import type { PlayLine } from "./playLines";
 import { terminalThemeFor } from "./theme";
 import type { TurnRows } from "./turns";
 import { allocateSurfaceId, PLUGIN, releaseSurfaceId, themeToPalette, ZERO_RECT, type FontConfig, type NativeCommand, type NativeCommandMap, type RectState, type SerializedScreen, type SurfaceRect } from "./nativeProtocol";
-import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutRect } from "./nativeBubbleCutout";
+import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
 import { subscribeNativeSurfaceEvents } from "./nativeSurfaceEvents";
 import { createNativeDom, DEFAULT_SIZE, FIT_SETTLE_MS, hostInsets, isBubbleHost, isCoveredByChrome, isElementHidden, observeSurfaceLayout, sameRectState } from "./nativeSurfaceGeometry";
 import { attachNativeSurfaceInput } from "./nativeSurfaceInput";
@@ -250,6 +250,8 @@ const updateFocusedState = (state: NativeState, focused: boolean): void => {
   if (focused) state.element.dataset.gpuFocused = "true";
   else delete state.element.dataset.gpuFocused;
 
+  setBubbleCutoutFocused(state.surfaceId, focused && isBubbleHost(state.host));
+
   if (state.nativeFocused === focused) return;
 
   state.nativeFocused = focused;
@@ -371,8 +373,10 @@ const syncRectNow = (state: NativeState, force = false): void => {
   const visible = isSurfaceVisible(state, rect);
   const next: RectState = { rect, dpr, visible };
 
-  if (visible && isBubbleHost(state.host)) setBubbleCutoutRect(state.surfaceId, rect);
-  else clearBubbleCutout(state.surfaceId);
+  if (visible && isBubbleHost(state.host)) {
+    setBubbleCutoutRect(state.surfaceId, rect);
+    setBubbleCutoutFocused(state.surfaceId, state.nativeFocused);
+  } else clearBubbleCutout(state.surfaceId);
 
   if (!visible) {
     if (activeCenterSurface === state) activeCenterSurface = null;

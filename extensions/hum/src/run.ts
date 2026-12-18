@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
+import type { CiStart, Host, ReadyChange, StepSpawn, TodoText } from "./host.ts";
 import shipped from "../defaults/hum.json" with { type: "json" };
 import { type CheckRan, tailOf } from "./checks.ts";
 import { enter } from "./chart.ts";
@@ -14,97 +15,13 @@ import { HumConfig as Config, type Kind, type Level } from "./schema.ts";
 import type { Proof, ReproFiles, Run, Saved } from "./saved.ts";
 import picomatch from "picomatch";
 
-/** A Todo as hum reads it: its text and the Pads it links. */
-export type TodoText = { readonly id: number; readonly title: string; readonly body: string; readonly refs: readonly string[]; readonly blocked?: boolean; readonly blockers?: readonly number[] };
-
-/** What a step Agent starts with: the Todo it works for places it under hum's Mode (EP13), and the branch gives it a Worktree (HU8). */
-export type StepSpawn = {
-	readonly prompt: string;
-	readonly name: string;
-	readonly todo: number;
-	readonly worktree: { readonly branch: string };
-	/** HU67: the id of the tier's model (`models.list`); never an effort, which is the user's alone. */
-	model?: string;
-};
-
-/** What hum calls on roundup, so a test stands in a fake host for `$`. */
-export type Host = {
-	readonly todo: (id: number) => Promise<TodoText>;
-	readonly pad: (ref: string) => Promise<string>;
-	readonly comments: (id: number) => Promise<readonly { readonly author: string; readonly body: string }[]>;
-	readonly settings: () => Promise<{ readonly todosAtOnce: number; readonly runCap: number; readonly runsOn?: string; readonly defaultKind?: string; readonly githubIntake?: boolean }>;
-	readonly spawn: (params: StepSpawn) => Promise<{ readonly id: string }>;
-	readonly ask: (params: { readonly id: number; readonly text: string; readonly choices: readonly string[] }) => Promise<void>;
-	/** HU63: `todo.complete`, where a Todo's kind reached `done` on this Mac. */
-	readonly complete: (id: number) => Promise<void>;
-	/** HU63: `todo.assign` to the user, where the user stopped the Todo. */
-	readonly handToUser: (id: number) => Promise<void>;
-	readonly send: (agent: string, body: string) => Promise<void>;
-	/** HU75: `todo.comment`, where hum keeps a fix Todo's proof so a restart loses nothing. */
-	readonly comment?: (id: number, body: string) => Promise<void>;
-	/** HU28: draws the panel of the open questions. */
-	readonly show?: (panel: Panel) => Promise<void>;
-	readonly hide?: (agent: string) => Promise<void>;
-	readonly has: (agent: string) => Promise<boolean>;
-	/** HU25: `ci.start` for a step; `refused` when the repo is public (HU13), and the Todo then runs on this Mac. */
-	readonly startCi?: (params: CiStart) => Promise<{ readonly refused: boolean }>;
-	/** HU25: the Agents on this runner's Rail, where a resumed step's Agent is one of them. */
-	readonly agents?: () => Promise<readonly string[]>;
-	/** HU78: the id of the Agent on the Rail named `name`, which a run saved without it started. */
-	readonly started?: (name: string) => Promise<string | undefined>;
-	/** HU64: the Project's check command (`project.get`); none when it has none. */
-	readonly checkCommand?: () => Promise<string | undefined>;
-	/** HU64: runs the check in the Todo's Worktree on `branch`, or on the base where `onBase`. */
-	readonly runCheck?: (params: { readonly command: string; readonly branch: string; readonly onBase: boolean; readonly at?: string | undefined }) => Promise<CheckRan>;
-	/** HU67: what the branch's change touches against the base: its paths and size, for `placeChange`. */
-	readonly changes?: (branch: string) => Promise<Change>;
-	/** HU65: the commit the branch is at and the files it changed against the base, each with its content id. */
-	readonly repro?: (branch: string) => Promise<ReproFiles>;
-	/** HU65: the content id of each of `paths` on the branch now. */
-	readonly blobs?: (branch: string, paths: readonly string[]) => Promise<Readonly<Record<string, string>>>;
-	readonly openPr: (change: ReadyChange) => Promise<{ readonly number: number; readonly missingLabels?: readonly string[] }>;
-	readonly armAutoMerge: (number: number) => Promise<void>;
-	/** HU68: files a split's parts. `create` makes a Todo with its blockers, and `own` makes hum its owner. */
-	readonly parts?: {
-		readonly create: (part: { readonly title: string; readonly body: string; readonly blockers: readonly number[] }) => Promise<number>;
-		readonly own: (id: number) => Promise<void>;
-	};
-	/** HU86: commits the change a step left in the Worktree on `branch`; a clean Worktree makes no commit. */
-	readonly commit?: (branch: string, message: string) => Promise<void>;
-	/** HU66: `agent.land` for a step Agent's Worktree, roundup's one Landing; a refusal answers its code and message. */
-	readonly land?: (agent: string) => Promise<{ readonly merged: true } | { readonly refused: string }>;
-	/** HU66: the branch the Project has checked out, which Landing lands on. */
-	readonly base?: () => Promise<string>;
-	/** HU66: `github.branchRules`: the base needs a pull request. */
-	readonly requiresPr?: (base: string) => Promise<boolean>;
-	/** HU66: pushes the base to its remote after a landing; it throws when the push fails or the Project has no remote. */
-	readonly pushBase?: (base: string) => Promise<void>;
-	/** HU104: the files the step Worktree on `branch` still holds uncommitted, once the Todo is complete. */
-	readonly unlanded?: (branch: string) => Promise<readonly string[]>;
-	/** HU66: pushes the Worktree's branch to the remote. */
-	readonly push?: (branch: string) => Promise<void>;
-	/** HU66: `todo.update {pr}`. */
-	readonly linkPr?: (id: number, number: number) => Promise<void>;
-	/** HU66: the `git patch-id` of the branch's change against the base, which a rebase keeps. */
-	readonly patchId?: (branch: string) => Promise<string | undefined>;
-	/** HU70: the Todos hum owns that are open, read from roundup. */
-	readonly owned?: () => Promise<readonly number[]>;
-	readonly landed?: () => Promise<readonly number[]>;
-	/** HU70: the run record of a Todo, or none. */
-	readonly load?: (id: number) => Promise<Saved | undefined>;
-	/** HU70: keeps a Todo's run record, or drops it with `undefined`. */
-	readonly save?: (id: number, record: Saved | undefined) => Promise<void>;
-};
+export type { CiStart, Host, ReadyChange, StepSpawn, TodoText } from "./host.ts";
 
 const PROOF_MARK = "hum-proof: ";
 
 const ProofJson = z.object({ check: z.string(), commit: z.string(), files: z.record(z.string(), z.string()) });
 
-/** What `ci.start` is given (HU13): the step to run on CI and, on an answer, what the user said. */
-export type CiStart = { readonly todo: number; readonly step: string; readonly branch: string; readonly answer?: string };
 
-/** A pushed branch and its summary, which a CI step is ready to land (HU27). */
-export type ReadyChange = { readonly branch: string; readonly base: string; readonly title: string; readonly body: string; /** HU101: the Todo the change is for, where hum opens the pull request itself. */ readonly todo?: number };
 
 /** What the user answered a question with (HU4): a written text, or the label of a choice. */
 export type Answer = { readonly text?: string; readonly choice?: string };
@@ -703,6 +620,10 @@ export const createRuns = (host: Host, library: Library) => {
 			run.agents = { ...run.agents, [run.state]: adopted };
 			run.log.push("run");
 			await persist(id);
+		} else if (saved.ask === undefined && run.held === undefined && run.agent !== undefined) {
+			const cause = await host.ended?.(run.agent);
+
+			if (cause !== undefined) await strand(id, run, cause);
 		} else if (saved.ask === undefined && run.agent === undefined) {
 			starting += 1;
 
@@ -716,6 +637,14 @@ export const createRuns = (host: Host, library: Library) => {
 		return true;
 	};
 
+	const strand = async (id: number, run: Run, cause: string): Promise<void> => {
+		run.agent = undefined;
+
+		if (run.kind.machine.states.stuck !== undefined) enter(run, run.state, ["stuck"]);
+
+		return park(id, run, "stuck", `The Agent of ${run.state} ended (${cause}) before the step finished. Restart, or stop?`, ["Restart", "Stop"], undefined, `the Agent ended: ${cause}`);
+	};
+
 	/** HU115: a build step's change is committed on its branch before the check starts. A failed commit holds the Todo at its step with a question; false then. */
 	const commitBuild = async (id: number, run: Run, anyStep = false): Promise<boolean> => {
 		if (!anyStep && !["build", "fix"].includes(run.kind.machine.states[run.state]?.invoke?.src ?? run.state)) return true;
@@ -726,8 +655,9 @@ export const createRuns = (host: Host, library: Library) => {
 			return true;
 		} catch (error) {
 			run.agent = undefined;
+			const said = error instanceof Error ? error.message : String(error);
 
-			return ask(id, run, `hum could not commit the change the step left, so the check has not run: ${error instanceof Error ? error.message : String(error)} Say when it is fixed.`, []).then(() => false);
+			return park(id, run, "stuck", `hum could not commit the change the step left, so the check has not run: ${said} Restart, or stop?`, ["Restart", "Stop"], undefined, `commit failed: ${brief(said)}`).then(() => false);
 		}
 	};
 
@@ -912,13 +842,22 @@ export const createRuns = (host: Host, library: Library) => {
 
 				if (picked === "Stop") return stop(id);
 
-				if (picked !== again) return ask(id, run, run.unpushed === true ? "Push again, or stop?" : held === "stuck" ? "Run again, or stop?" : runCapAsk((await host.settings()).runCap).question, run.unpushed === true ? ["Push again", "Stop"] : held === "stuck" ? ["Run again", "Stop"] : [...runCapAsk(0).choices]);
+				const restart = picked === "Restart" && held === "stuck";
+
+				if (picked !== again && !restart) return ask(id, run, run.unpushed === true ? "Push again, or stop?" : held === "stuck" ? "Run again, or stop?" : runCapAsk((await host.settings()).runCap).question, run.unpushed === true ? ["Push again", "Stop"] : held === "stuck" ? ["Run again", "Stop"] : [...runCapAsk(0).choices]);
 
 				run.held = undefined;
 
 				parked.delete(id);
 
 				if (run.unpushed === true && host.base !== undefined) return pushed(id, run, run.state, await host.base());
+
+				if (restart) {
+					continuing.set(id, run);
+					queue.unshift(id);
+
+					return settle();
+				}
 
 				if (held === "stuck") {
 					chosen.set(id, run.kind);

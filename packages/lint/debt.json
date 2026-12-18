@@ -2359,7 +2359,7 @@
     {"path": "extensions/hum/src/panel.ts", "ceiling": 9, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "extensions/hum/src/rows.ts", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "extensions/hum/src/run-cap.ts", "ceiling": 4, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "extensions/hum/src/run.ts", "ceiling": 68, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "extensions/hum/src/run.ts", "ceiling": 36, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "extensions/hum/src/saved.ts", "ceiling": 20, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "extensions/hum/src/schema.ts", "ceiling": 25, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "extensions/hum/src/setup.ts", "ceiling": 5, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
