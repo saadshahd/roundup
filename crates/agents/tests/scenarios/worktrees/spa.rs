@@ -78,3 +78,66 @@ async fn spa3_a_spawn_after_a_git_deadline_still_delivers_its_prompt() {
     assert_eq!(inbox[0].0, node.id);
     assert!(inbox[0].1.contains("go"));
 }
+
+fn dirty(folder: &Path) {
+    std::fs::write(folder.join("README.md"), "unstaged edit").unwrap();
+    std::fs::write(folder.join("fresh.txt"), "new file").unwrap();
+}
+
+fn saved_files(project: &Path, id: &str) -> (String, String) {
+    let saved = format!("refs/roundup/saved/{id}");
+    (
+        git_output(project, &["show", &format!("{saved}:README.md")]),
+        git_output(project, &["show", &format!("{saved}:fresh.txt")]),
+    )
+}
+
+async fn taken_dirty(f: &Fixture, branch: &str) -> (RailNode, PathBuf) {
+    f.agents.keep_spares().await;
+    let node = spawn_on(f, branch).await;
+    let folder = PathBuf::from(node.worktree().unwrap().path);
+    assert!(
+        folder.to_string_lossy().contains("spare"),
+        "not a taken Spare: {folder:?}"
+    );
+    dirty(&folder);
+    (node, folder)
+}
+
+#[tokio::test]
+async fn wl10755a_a_taken_spare_removal_saves_before_the_delete_whatever_it_does() {
+    let (f, _) = kept(Some(r#"{"count": 1}"#), None);
+    let (node, folder) = taken_dirty(&f, "hum/107").await;
+
+    f.call("rail.remove", json!({"id": node.id})).await.unwrap();
+    for _ in 0..100 {
+        if !folder.exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+
+    assert_eq!(
+        saved_files(f.dir.path(), &node.id),
+        ("unstaged edit".into(), "new file".into())
+    );
+}
+
+#[tokio::test]
+async fn wl10755b_agents_that_end_together_keep_their_uncommitted_work() {
+    let (f, _) = kept(Some(r#"{"count": 1}"#), None);
+    let (node, folder) = taken_dirty(&f, "hum/110").await;
+    let git = agents::worktree::Git::from_env();
+    let worktree = agents::worktree::Worktree::of(&node.id, &node.worktree().unwrap(), None);
+
+    let aside = git.release_ended(f.dir.path(), &worktree).unwrap();
+    if let Some(aside) = aside {
+        agents::worktree::delete_aside(&aside).unwrap();
+    }
+
+    assert!(!folder.exists());
+    assert_eq!(
+        saved_files(f.dir.path(), &node.id),
+        ("unstaged edit".into(), "new file".into())
+    );
+}
