@@ -63,7 +63,7 @@ pub fn left_trees(
     procs: &[Proc],
     readings: &[Reading],
     live: &HashSet<String>,
-    claudes: &HashSet<u32>,
+    programs: &HashSet<u32>,
     leads_session: impl Fn(u32) -> bool,
 ) -> Vec<Tree> {
     let by_pid: HashMap<u32, &Proc> = procs.iter().map(|p| (p.pid, p)).collect();
@@ -73,11 +73,11 @@ pub fn left_trees(
             children.entry(parent).or_default().push(p);
         }
     }
-    let under_claude = |pid: u32| {
+    let under_program = |pid: u32| {
         let mut at = by_pid.get(&pid).and_then(|p| p.parent);
         for _ in 0..procs.len() {
             match at {
-                Some(parent) if claudes.contains(&parent) => return true,
+                Some(parent) if programs.contains(&parent) => return true,
                 Some(parent) => at = by_pid.get(&parent).and_then(|p| p.parent),
                 None => return false,
             }
@@ -86,10 +86,10 @@ pub fn left_trees(
     };
     let candidates: HashMap<u32, &str> = readings
         .iter()
-        .filter(|r| !r.protected)
+        .filter(|r| !programs.contains(&r.pid))
         .filter_map(|r| Some((r.pid, r.agent.as_deref()?)))
         .filter(|(_, agent)| live.contains(*agent))
-        .filter(|(pid, _)| !under_claude(*pid) || leads_session(*pid))
+        .filter(|(pid, _)| !under_program(*pid) || leads_session(*pid))
         .collect();
     let mut trees = Vec::new();
     for (pid, agent) in &candidates {
@@ -113,7 +113,7 @@ pub fn left_trees(
                 }
             }
         }
-        if members.iter().any(|p| claudes.contains(&p.pid)) {
+        if members.iter().any(|p| programs.contains(&p.pid)) {
             continue;
         }
         trees.push(Tree {
@@ -368,6 +368,9 @@ mod tests {
             proc(80, 1, "node"),
             proc(90, 1, "sleep"),
             proc(100, 1, "serve"),
+            proc(110, 1, "opencode"),
+            proc(111, 110, "serve"),
+            proc(112, 1, "serve"),
         ];
         if minute == 5 {
             procs.push(proc(51, 50, "ruby"));
@@ -385,6 +388,9 @@ mod tests {
             reading(80, "2", "node"),
             reading(90, "1", "sleep"),
             reading(100, "1", "serve"),
+            reading(110, "3", "opencode"),
+            reading(111, "3", "serve"),
+            reading(112, "3", "serve"),
         ];
         if minute == 5 {
             readings.push(reading(51, "1", "ruby"));
@@ -399,6 +405,9 @@ mod tests {
             listen(70, 8000),
             listen(80, 8100),
             listen(100, 8200),
+            listen(110, 8300),
+            listen(111, 8400),
+            listen(112, 8500),
         ];
         sockets.push(Socket {
             pids: vec![30],
@@ -414,9 +423,9 @@ mod tests {
 
     fn evaluate(minute: u64) -> Vec<Held> {
         let w = world(minute);
-        let live = HashSet::from(["1".to_owned()]);
-        let claudes = HashSet::from([10]);
-        left_trees(&w.procs, &w.readings, &live, &claudes, |_| false)
+        let live = HashSet::from(["1".to_owned(), "3".to_owned()]);
+        let programs = HashSet::from([10, 110]);
+        left_trees(&w.procs, &w.readings, &live, &programs, |_| false)
             .into_iter()
             .filter_map(|tree| {
                 let cpu = match tree.root {
@@ -432,7 +441,7 @@ mod tests {
     fn amg13_an_idle_helper_is_stopped_and_nothing_else() {
         let t0 = Instant::now();
         let mut idle = Idle::new(10 * MIN);
-        let mut running: HashSet<u32> = [20, 21, 30, 40, 50, 51, 100].into();
+        let mut running: HashSet<u32> = [20, 21, 30, 40, 50, 51, 100, 110, 111, 112].into();
         let mut ended = Vec::new();
         for minute in 0..=10u32 {
             let now = t0 + MIN * minute;
@@ -448,21 +457,30 @@ mod tests {
             |held: Vec<Held>| -> Vec<String> { held.into_iter().map(|h| h.program.name).collect() };
         assert_eq!(
             names(evaluate(0)),
-            ["agent-browser", "node", "python", "ruby", "serve"]
+            ["agent-browser", "node", "python", "ruby", "serve", "serve"]
         );
         ended.sort_by_key(|kill| kill.0);
         assert_eq!(
             ended,
-            vec![(20, Kill::Term), (21, Kill::Term), (100, Kill::Term)],
-            "only the two idle helpers: a connected one, a busy one, a changing one, a user's, another Daemon's, an ended Agent's, one holding nothing and the program tree are kept"
+            vec![
+                (20, Kill::Term),
+                (21, Kill::Term),
+                (100, Kill::Term),
+                (112, Kill::Term)
+            ],
+            "only the idle helpers, the detached listener of a non-claude program among them: a connected one, a busy one, a changing one, a user's, another Daemon's, an ended Agent's, one holding nothing and the program tree are kept"
         );
         let now = t0 + MIN * 10;
         running.remove(&100);
+        running.remove(&112);
         let early = idle.step(None, &running, now + GRACE / 2);
         assert_eq!(early.kills, vec![], "no SIGKILL before the grace");
         assert!(early.pending);
         assert!(
-            matches!(early.helped.as_slice(), [Helped::Stopped(p)] if p.name == "serve"),
+            matches!(
+                early.helped.as_slice(),
+                [Helped::Stopped(_), Helped::Stopped(_)]
+            ),
             "a helper gone after SIGTERM is stopped"
         );
         let late = idle.step(None, &running, now + GRACE);

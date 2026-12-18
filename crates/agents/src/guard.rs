@@ -154,6 +154,7 @@ pub struct Live {
     claude_exe: Option<PathBuf>,
     /// The pids of the Agents' `claude` programs, asked afresh at each reading.
     claudes: Box<dyn Fn() -> HashSet<u32> + Send>,
+    programs: Box<dyn Fn() -> HashSet<u32> + Send>,
     /// AMG10: the Agents whose run is live, asked afresh at each reading.
     live: Box<dyn Fn() -> HashSet<String> + Send>,
     /// AMG10: set when an Agent ends; the next reading then also asks the init process's children.
@@ -172,6 +173,7 @@ impl Live {
         sockets: Vec<OsString>,
         claude_exe: Option<PathBuf>,
         claudes: impl Fn() -> HashSet<u32> + Send + 'static,
+        programs: impl Fn() -> HashSet<u32> + Send + 'static,
         live: impl Fn() -> HashSet<String> + Send + 'static,
         project: OsString,
         window: Duration,
@@ -181,6 +183,7 @@ impl Live {
             marks: Marks::new(sockets, project, answers),
             claude_exe,
             claudes: Box::new(claudes),
+            programs: Box::new(programs),
             live: Box::new(live),
             ended: std::sync::Arc::default(),
             marked: HashSet::new(),
@@ -231,11 +234,11 @@ impl Live {
         found: &[Proc],
         readings: &[Reading],
         live: &HashSet<String>,
-        claudes: &HashSet<u32>,
+        programs: &HashSet<u32>,
     ) -> Verdict {
         let now = Instant::now();
         let held = if self.idle.due(now) {
-            self.held(found, readings, live, claudes)
+            self.held(found, readings, live, programs)
         } else {
             None
         };
@@ -248,9 +251,9 @@ impl Live {
         found: &[Proc],
         readings: &[Reading],
         live: &HashSet<String>,
-        claudes: &HashSet<u32>,
+        programs: &HashSet<u32>,
     ) -> Option<Vec<idle::Held>> {
-        let trees = idle::left_trees(found, readings, live, claudes, leads_session);
+        let trees = idle::left_trees(found, readings, live, programs, leads_session);
         if trees.is_empty() {
             return Some(Vec::new());
         }
@@ -459,7 +462,8 @@ impl Source for Live {
         }
         self.marked = readings.iter().map(|r| r.pid).collect();
         self.marks.keep(&live);
-        let idle = self.idle_verdict(&found, &readings, &live_agents, &claudes);
+        let programs = (self.programs)();
+        let idle = self.idle_verdict(&found, &readings, &live_agents, &programs);
         Sample {
             readings,
             ram: self.system.total_memory(),

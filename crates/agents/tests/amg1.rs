@@ -35,6 +35,7 @@ fn amg1_reparented_child_is_marked_by_its_environment() {
         None,
         move || HashSet::from([root]),
         HashSet::new,
+        HashSet::new,
         "/amg1/data".into(),
         std::time::Duration::from_secs(600),
     );

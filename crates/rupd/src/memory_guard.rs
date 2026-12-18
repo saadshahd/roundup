@@ -23,6 +23,7 @@ impl Daemon {
             tokio::sync::mpsc::unbounded_channel::<contracts::guard::Program>();
         let agents = std::sync::Arc::clone(&self.agents);
         let named = std::sync::Arc::clone(&self.agents);
+        let running = std::sync::Arc::clone(&self.agents);
         let live = std::sync::Arc::clone(&self.agents);
         let refused = std::sync::Arc::clone(&self.refused);
         let announce = self.bus.clone();
@@ -37,6 +38,13 @@ impl Daemon {
             move || {
                 agents
                     .guardable_programs()
+                    .into_iter()
+                    .map(|(_, pid)| pid)
+                    .collect::<HashSet<u32>>()
+            },
+            move || {
+                running
+                    .running_programs()
                     .into_iter()
                     .map(|(_, pid)| pid)
                     .collect::<HashSet<u32>>()
