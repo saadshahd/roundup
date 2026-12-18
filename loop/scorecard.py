@@ -82,14 +82,16 @@ def short(count):
 
 
 def measure(events_path, prompt_path, codex_model):
-    """What a run's model job tells its `after` job, as `<prompt> <version> <model> <tokens>`: the prompt file's stem and
+    """What a run's model job tells its `after` job, as `<prompt> <version> <model> <tokens> <end>`: the prompt file's stem and
     `version`, the model, and the tokens of the events file `events_path`: Claude Code's `result` event, else the sum of its
     `assistant` events' usage (`streamed`), which a run killed at its deadline leaves, else the sum of Codex's `turn.completed`
-    events, which name no model, so it is `codex_model`. `-` stands for a run that ended before it wrote any usage. The line
+    events, which name no model, so it is `codex_model`. `end` is the `subtype` of Claude Code's `result` event (success, a turn or spend cap). `-` stands for a run that ended before it wrote any usage, or for no end reason. The line
     holds no brace: GitHub drops a job output that matches a masked line of a secret."""
     seen = events(Path(events_path).read_text())
     results = [event for event in seen if event.get('type') == 'result']
+    end = NO_TOKENS
     if results:
+        end = results[-1].get('subtype') or NO_TOKENS
         tokens = sum((results[-1].get('usage') or {}).get(key, 0) for key in CLAUDE_TOKENS)
     elif turns(seen):
         # Codex counts the cached input inside `input_tokens`.
@@ -100,7 +102,7 @@ def measure(events_path, prompt_path, codex_model):
         tokens = None
     started = next((event['model'] for event in seen if event.get('type') == 'system' and event.get('subtype') == 'init'), codex_model)
     model = re.sub(r'[^\w.]+', '-', started.removeprefix('claude-'))
-    return f"{Path(prompt_path).stem} {version(prompt_path)} {model} {NO_TOKENS if tokens is None else tokens}"
+    return f"{Path(prompt_path).stem} {version(prompt_path)} {model} {NO_TOKENS if tokens is None else tokens} {end}"
 
 
 def leave(events_path, prompt_path, codex_model, output, warn):
@@ -120,9 +122,9 @@ def leave(events_path, prompt_path, codex_model, output, warn):
 def row(measured, run, result, url):
     """The row of a run of kind `run` (`build`, `fix`, `review` or `critic`) at `url` that ended in `result`, from the
     `measured` line its model job left."""
-    prompt, found, model, tokens = measured.split()
+    prompt, found, model, tokens, *end = measured.split()
     return dict(run=run, url=url, prompt=prompt, version=found, model=model, tokens=None if tokens == NO_TOKENS else int(tokens),
-                result=result)
+                result=result, end=end[0] if end else NO_TOKENS)
 
 
 def render(rows):

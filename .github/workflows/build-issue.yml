@@ -104,7 +104,7 @@ jobs:
           # Claude Code runs on it, and a Builder's real-`claude` observers sign in with it.
           CLAUDE_CODE_OAUTH_TOKEN: ${{ vars.CLAUDE_API == '' && secrets.CLAUDE_CODE_OAUTH_TOKEN || '' }}
           ANTHROPIC_API_KEY: ${{ vars.CLAUDE_API != '' && secrets.ANTHROPIC_API_KEY || '' }}
-          # #8426: compact the context at 150k tokens so Opus never grows towards 1M.
+          # #8426: compact the context at 150k tokens so a run never grows towards 1M.
           CLAUDE_CODE_AUTO_COMPACT_WINDOW: 150000
         run: |
           if [ -n "$OPENCODE_AUTH" ]; then printf '%s' "$OPENCODE_AUTH" | opencode auth import; fi
