@@ -72,7 +72,7 @@ Observer: `cargo nextest` in `just check`, against a spawned Terminal with no Ap
 | 10 idle Agents with pictures in view, 60 s | all roundup processes < 1% CPU |
 | Codex pet animating 60 s | WebView memory flat ±10 MB; ≤ 1 MB of picture files |
 
-The asset protocol scope is `$APPDATA/pictures/**`, no longer every `**/*.png`. Policy: observed on the user's Mac, `flag:needs-mac` (L46); no Linux test stands in for it.
+The asset protocol scope is `$APPDATA/projects/*/pictures/**` plus every image file (PA21: a Pad shows a picture an Agent names by its absolute path). Policy: observed on the user's Mac, `flag:needs-mac` (L46); no Linux test stands in for it.
 
 **U5984h the Terminal names Ghostty, marked roundup, once.** Source: herdr-core 0.1.23 fixes each program's identity from `TERM_PROGRAM` and `TERM_PROGRAM_VERSION` and answers XTVERSION with it, and explicit `env` overrides apply; Claude Code 2.1.323 sends Kitty pictures only to a name starting `ghostty`. Given a Terminal on a local and on a remote machine, when a program sends `CSI > q`, then exactly one reply arrives, `ghostty (roundup)`, and `TERM_PROGRAM_VERSION` holds the marker `(roundup)`, with `TERM_PROGRAM=ghostty`. Neither herdr-core's `hello` nor its `terminal.run` reply names its Ghostty version, so the Daemon sends no version and no probe (DC9841b), holds no copy of one, and sends no XTVERSION reply of its own. Test: `u5984h_the_terminal_names_ghostty_marked_roundup_once` (`crates/terminal/tests/scenarios/scheme.rs`), which replaces `x17_an_xtversion_query_is_answered_as_roundup_before_da1`.
 
