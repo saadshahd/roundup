@@ -12,10 +12,10 @@ import type { Printed } from "./links";
 import type { PlayLine } from "./playLines";
 import { terminalThemeFor } from "./theme";
 import type { TurnRows } from "./turns";
-import { PLUGIN, themeToPalette, type FontConfig, type NativeCommand, type NativeCommandMap, type RectState, type SerializedScreen, type SurfaceRect } from "./nativeProtocol";
+import { allocateSurfaceId, PLUGIN, releaseSurfaceId, themeToPalette, ZERO_RECT, type FontConfig, type NativeCommand, type NativeCommandMap, type RectState, type SerializedScreen, type SurfaceRect } from "./nativeProtocol";
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutRect } from "./nativeBubbleCutout";
 import { subscribeNativeSurfaceEvents } from "./nativeSurfaceEvents";
-import { DEFAULT_SIZE, FIT_SETTLE_MS, hostInsets, isCoveredByChrome, isElementHidden, sameRectState } from "./nativeSurfaceGeometry";
+import { createNativeDom, DEFAULT_SIZE, FIT_SETTLE_MS, hostInsets, isBubbleHost, isCoveredByChrome, isElementHidden, observeSurfaceLayout, sameRectState } from "./nativeSurfaceGeometry";
 import { attachNativeSurfaceInput } from "./nativeSurfaceInput";
 import { buildNativeQueryMethods, buildNativeScrollMethods } from "./nativeTerminalQueries";
 
@@ -55,32 +55,12 @@ const createNativeCaller = (): NativeCaller => {
   return { call, fire };
 };
 
-const createNativeDom = (id: string) => {
-  const element = document.createElement("div");
-
-  element.className = "gpu-terminal-host";
-  element.dataset.terminal = id;
-  element.dataset.gpuTerminalSurface = "true";
-
-  const surface = document.createElement("div");
-
-  surface.className = "gpu-terminal-surface";
-
-  const sentinel = document.createElement("div");
-
-  sentinel.className = "gpu-terminal-sentinel";
-  sentinel.tabIndex = 0;
-  sentinel.setAttribute("role", "textbox");
-  sentinel.setAttribute("aria-label", appCopy.terminal);
-
-  surface.append(sentinel);
-  element.append(surface);
-
-  return { element, surface, sentinel };
-};
+let activeCenterSurface: NativeState | null = null;
 
 type NativeState = {
   id: string;
+  surfaceId: string;
+  readonly scope: string | undefined;
   disposed: boolean;
   attached: boolean;
   parked: boolean;
@@ -116,10 +96,7 @@ type NativeState = {
   rectFrame: number | null;
   movingFrame: number | null;
   fitTimer: ReturnType<typeof setTimeout> | null;
-  resizeObserver: ResizeObserver | null;
-  hostObserver: MutationObserver | null;
-  paneObserver: MutationObserver | null;
-  ancestorObserver: MutationObserver | null;
+  stopObservers: (() => void) | null;
   cancelMove: () => void;
   readonly element: HTMLDivElement;
   readonly surface: HTMLDivElement;
@@ -136,12 +113,14 @@ type NativeState = {
   readonly unlisteners: UnlistenFn[];
 };
 
-const createNativeState = (initialId: string, probe?: EchoProbe): NativeState => {
+const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string): NativeState => {
   const fontSize = untrack(() => appSettings().fontSize) || DEFAULT_FONT_SIZE;
-  const { element, surface, sentinel } = createNativeDom(initialId);
+  const { element, surface, sentinel } = createNativeDom(initialId, appCopy.terminal);
 
   return {
     id: initialId,
+    surfaceId: allocateSurfaceId(initialId, scope),
+    scope,
     disposed: false,
     attached: false,
     parked: false,
@@ -177,10 +156,7 @@ const createNativeState = (initialId: string, probe?: EchoProbe): NativeState =>
     rectFrame: null,
     movingFrame: null,
     fitTimer: null,
-    resizeObserver: null,
-    hostObserver: null,
-    paneObserver: null,
-    ancestorObserver: null,
+    stopObservers: null,
     cancelMove: () => {},
     element,
     surface,
@@ -238,7 +214,7 @@ const commitFit = (state: NativeState, fitted: Size): void => {
   if (fitted.cols === state.currentSize.cols && fitted.rows === state.currentSize.rows) return;
 
   state.currentSize = { cols: fitted.cols, rows: fitted.rows };
-  state.caller.fire("gpu_terminal_resize", { terminalId: state.id, cols: fitted.cols, rows: fitted.rows });
+  state.caller.fire("gpu_terminal_resize", { terminalId: state.surfaceId, cols: fitted.cols, rows: fitted.rows });
 
   for (const listener of state.resizeListeners) listener({ ...state.currentSize });
 };
@@ -283,7 +259,7 @@ const updateFocusedState = (state: NativeState, focused: boolean): void => {
 
 const sendNativeFocusCommand = (state: NativeState, focused: boolean, onBlurSettled?: () => void): void => {
   state.focusCommandsInFlight += 1;
-  const sent = state.caller.call("gpu_terminal_focus", { terminalId: state.id, focused });
+  const sent = state.caller.call("gpu_terminal_focus", { terminalId: state.surfaceId, focused });
   const settled = onBlurSettled ? sent.then(onBlurSettled) : sent;
 
   void settled
@@ -291,45 +267,58 @@ const sendNativeFocusCommand = (state: NativeState, focused: boolean, onBlurSett
     .finally(() => { state.focusCommandsInFlight = Math.max(0, state.focusCommandsInFlight - 1); });
 };
 
-const syncRectNow = (state: NativeState, force = false): void => {
-  if (state.disposed || !state.attached) return;
+const syncHostFlag = (state: NativeState, visible: boolean): void => {
+  if (!state.host || !state.host.contains(state.element)) return;
 
-  const rect = measureRect(state);
-  const dpr = currentDpr();
-  const visible = isSurfaceVisible(state, rect);
-  const next: RectState = { rect, dpr, visible };
-
-  if (visible && state.host?.closest(".bubble-body")) setBubbleCutoutRect(state.id, rect);
-  else clearBubbleCutout(state.id);
-
-  if (!force && sameRectState(state.lastSentRect, next)) return;
-
-  if (state.rectInFlight) {
-    state.rectDirty = true;
-    state.rectDirtyForce = state.rectDirtyForce || force;
+  if (isBubbleHost(state.host)) {
+    if (!state.parked && !state.disposed) state.host.dataset.gpuTerminal = "true";
+    else delete state.host.dataset.gpuTerminal;
 
     return;
   }
 
-  const becameVisible = visible && !state.lastSentRect?.visible;
+  if (state.attached && !state.parked && !state.disposed && visible) {
+    state.host.dataset.gpuTerminal = "true";
+  } else {
+    delete state.host.dataset.gpuTerminal;
+  }
+};
+
+const sendSetRect = (state: NativeState, next: RectState): void => {
+  const becameVisible = next.visible && !state.lastSentRect?.visible;
 
   state.lastSentRect = next;
   state.rectInFlight = true;
-  void state.caller.call("gpu_terminal_set_rect", { terminalId: state.id, rect, dpr, visible })
+  void state.caller.call("gpu_terminal_set_rect", {
+    terminalId: state.surfaceId,
+    rect: next.rect,
+    dpr: next.dpr,
+    visible: next.visible,
+  })
     .then(fitted => {
-      if (state.disposed) return;
+      if (state.disposed || !state.attached) return;
 
       state.lastProposal = { size: fitted, rect: next };
 
-      if (sameRectState(state.lastSentRect, next) && visible) applyFit(state, fitted);
+      if (sameRectState(state.lastSentRect, next) && next.visible) applyFit(state, fitted);
 
-      if (becameVisible && state.wantFocusOnVisible && !state.parked) {
+      if (becameVisible && state.wantFocusOnVisible && !state.parked && !state.rectDirty) {
         state.wantFocusOnVisible = false;
         state.desiredNativeFocus = true;
         sendNativeFocusCommand(state, true);
       }
     })
-    .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_set_rect"), undefined))
+    .catch((error) => {
+      logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_set_rect"), undefined)(error);
+
+      if (sameRectState(state.lastSentRect, next)) state.lastSentRect = null;
+
+      if (next.visible) {
+        if (activeCenterSurface === state) activeCenterSurface = null;
+
+        syncHostFlag(state, false);
+      }
+    })
     .finally(() => {
       state.rectInFlight = false;
 
@@ -341,6 +330,78 @@ const syncRectNow = (state: NativeState, force = false): void => {
         syncRectNow(state, nextForce);
       }
     });
+};
+
+const hideSurfaceNow = (state: NativeState): void => {
+  if (activeCenterSurface === state) activeCenterSurface = null;
+
+  if (state.rectFrame !== null) {
+    cancelAnimationFrame(state.rectFrame);
+    state.rectFrame = null;
+  }
+
+  syncHostFlag(state, false);
+  clearBubbleCutout(state.surfaceId);
+
+  if (state.disposed || !state.attached || (state.lastSentRect && !state.lastSentRect.visible)) return;
+
+  if (state.rectInFlight) {
+    state.rectDirty = true;
+    state.rectDirtyForce = true;
+
+    return;
+  }
+
+  sendSetRect(state, { rect: ZERO_RECT, dpr: currentDpr(), visible: false });
+};
+
+const claimActiveCenter = (state: NativeState): void => {
+  if (isBubbleHost(state.host)) return;
+
+  if (activeCenterSurface !== null && activeCenterSurface !== state) hideSurfaceNow(activeCenterSurface);
+
+  activeCenterSurface = state;
+};
+
+const syncRectNow = (state: NativeState, force = false): void => {
+  if (state.disposed || !state.attached) return;
+
+  const rect = measureRect(state);
+  const dpr = currentDpr();
+  const visible = isSurfaceVisible(state, rect);
+  const next: RectState = { rect, dpr, visible };
+
+  if (visible && isBubbleHost(state.host)) setBubbleCutoutRect(state.surfaceId, rect);
+  else clearBubbleCutout(state.surfaceId);
+
+  if (!visible) {
+    if (activeCenterSurface === state) activeCenterSurface = null;
+
+    syncHostFlag(state, false);
+  }
+
+  if (!force && sameRectState(state.lastSentRect, next)) {
+    if (visible) {
+      claimActiveCenter(state);
+      syncHostFlag(state, true);
+    }
+
+    return;
+  }
+
+  if (state.rectInFlight) {
+    state.rectDirty = true;
+    state.rectDirtyForce = state.rectDirtyForce || force;
+
+    return;
+  }
+
+  if (visible) {
+    claimActiveCenter(state);
+    syncHostFlag(state, true);
+  }
+
+  sendSetRect(state, next);
 };
 
 const resyncDomEditableFocus = (state: NativeState): void => {
@@ -450,7 +511,7 @@ const startMovingLoop = (state: NativeState): void => {
 const sendTheme = (state: NativeState): void => {
   if (state.disposed || !state.attached) return;
 
-  state.caller.fire("gpu_terminal_set_theme", { terminalId: state.id, theme: themeToPalette(terminalThemeFor()) });
+  state.caller.fire("gpu_terminal_set_theme", { terminalId: state.surfaceId, theme: themeToPalette(terminalThemeFor()) });
 };
 
 const resolveFont = (state: NativeState): FontConfig => {
@@ -481,7 +542,7 @@ const sendFont = (state: NativeState, force = false): void => {
   state.cellHeight = Math.max(1, next.size * next.lineHeight);
   state.cellWidth = Math.max(1, next.size * 0.6);
   state.caller.fire("gpu_terminal_set_font", {
-    terminalId: state.id,
+    terminalId: state.surfaceId,
     family: next.family,
     size: next.size,
     lineHeight: next.lineHeight,
@@ -489,62 +550,23 @@ const sendFont = (state: NativeState, force = false): void => {
 };
 
 const detachObservers = (state: NativeState): void => {
-  state.resizeObserver?.disconnect();
-  state.resizeObserver = null;
-  state.hostObserver?.disconnect();
-  state.hostObserver = null;
-  state.paneObserver?.disconnect();
-  state.paneObserver = null;
-  state.ancestorObserver?.disconnect();
-  state.ancestorObserver = null;
+  state.stopObservers?.();
+  state.stopObservers = null;
 };
 
 const attachObservers = (state: NativeState, nextHost: HTMLElement): void => {
   detachObservers(state);
+  state.stopObservers = observeSurfaceLayout(nextHost, state.surface, (immediateHide) => {
+    if (state.disposed || !state.attached) return;
 
-  if (typeof ResizeObserver !== "undefined") {
-    state.resizeObserver = new ResizeObserver(() => scheduleRectSync(state));
-    state.resizeObserver.observe(nextHost);
-    state.resizeObserver.observe(state.surface);
-  }
+    if (immediateHide && state.lastSentRect?.visible && !isSurfaceVisible(state, measureRect(state))) {
+      syncRectNow(state);
 
-  if (typeof MutationObserver === "undefined") return;
-
-  state.hostObserver = new MutationObserver(() => scheduleRectSync(state));
-  state.hostObserver.observe(nextHost, {
-    attributes: true,
-    attributeFilter: ["hidden", "inert", "style", "class", "data-gpu-covered"],
-  });
-
-  const pane = nextHost.closest(".pane") ?? nextHost.parentElement;
-
-  if (pane) {
-    state.paneObserver = new MutationObserver(() => scheduleRectSync(state));
-    state.paneObserver.observe(pane, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["hidden", "inert", "style", "data-main-area"],
-    });
-  }
-
-  const ancestors = [
-    nextHost.closest(".pane-host"),
-    nextHost.closest(".project-center-content"),
-    nextHost.closest(".bubble-frame"),
-    nextHost.closest(".window"),
-  ].filter((node): node is Element => node !== null);
-
-  if (ancestors.length > 0) {
-    state.ancestorObserver = new MutationObserver(() => scheduleRectSync(state));
-
-    for (const ancestor of ancestors) {
-      state.ancestorObserver.observe(ancestor, {
-        attributes: true,
-        attributeFilter: ["hidden", "inert", "style", "data-inactive", "data-main-area"],
-      });
+      return;
     }
-  }
+
+    scheduleRectSync(state);
+  });
 };
 
 const clearHostFlag = (state: NativeState): void => {
@@ -555,7 +577,7 @@ const clearHostFlag = (state: NativeState): void => {
 
 const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
   subscribeNativeSurfaceEvents({
-    id: () => state.id,
+    id: () => state.surfaceId,
     isDisposed: () => state.disposed,
     sentinel: state.sentinel,
     unlisteners: state.unlisteners,
@@ -619,9 +641,11 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
       probe: state.probe,
       inputListeners: state.inputListeners,
       id: () => state.id,
+      surfaceId: () => state.surfaceId,
       isDisposed: () => state.disposed,
       isAttached: () => state.attached,
       isParked: () => state.parked,
+      isVisible: () => !state.parked && state.lastSentRect?.visible === true,
       isNativeFocused: () => state.nativeFocused,
       isSyncingFocusFromNative: () => state.syncingFocusFromNative,
       scheduleRectSync: () => scheduleRectSync(state),
@@ -679,7 +703,6 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true): Si
 
   state.host = nextHost;
   state.parked = false;
-  state.host.dataset.gpuTerminal = "true";
   nextHost.replaceChildren(state.element);
   attachObservers(state, nextHost);
 
@@ -690,8 +713,19 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true): Si
     state.attached = true;
     state.lastProposal = null;
     state.hasFitted = false;
-    void state.caller.call("gpu_terminal_attach", { terminalId: state.id, rect, dpr })
-      .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_attach"), undefined));
+    void state.caller.call("gpu_terminal_attach", { terminalId: state.surfaceId, rect, dpr })
+      .catch((error) => {
+        logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_attach"), undefined)(error);
+
+        if (!state.disposed) {
+          state.attached = false;
+          state.lastSentRect = null;
+
+          if (activeCenterSurface === state) activeCenterSurface = null;
+
+          clearHostFlag(state);
+        }
+      });
     state.probe?.renderer(true, state.id);
     sendTheme(state);
     sendFont(state, true);
@@ -714,6 +748,9 @@ const parkNative = (state: NativeState): void => {
   if (state.disposed) return;
 
   state.parked = true;
+
+  if (activeCenterSurface === state) activeCenterSurface = null;
+
   stopMovingLoop(state);
   clearFitTimer(state);
 
@@ -727,7 +764,7 @@ const parkNative = (state: NativeState): void => {
   clearHostFlag(state);
   detachObservers(state);
   state.host = null;
-  clearBubbleCutout(state.id);
+  clearBubbleCutout(state.surfaceId);
   syncRectNow(state, true);
 };
 
@@ -782,7 +819,7 @@ const writeNative = (state: NativeState, bytes: Uint8Array, parsed?: () => void)
   if (state.disposed) return;
 
   state.writesInFlight += 1;
-  void state.caller.call("gpu_terminal_write", { terminalId: state.id, bytes: Array.from(bytes) })
+  void state.caller.call("gpu_terminal_write", { terminalId: state.surfaceId, bytes: Array.from(bytes) })
     .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_write"), undefined))
     .finally(() => {
       state.writesInFlight = Math.max(0, state.writesInFlight - 1);
@@ -803,6 +840,9 @@ const disposeNative = (state: NativeState, stopListeners: () => void): void => {
   if (state.disposed) return;
 
   state.disposed = true;
+
+  if (activeCenterSurface === state) activeCenterSurface = null;
+
   state.lastProposal = null;
   state.wantFocusOnVisible = false;
   updateFocusedState(state, false);
@@ -818,21 +858,27 @@ const disposeNative = (state: NativeState, stopListeners: () => void): void => {
   clearHostFlag(state);
   detachObservers(state);
   stopListeners();
-  clearBubbleCutout(state.id);
+  clearBubbleCutout(state.surfaceId);
 
   for (const unlisten of state.unlisteners.splice(0)) unlisten();
 
   if (state.attached) {
     state.attached = false;
-    state.caller.fire("gpu_terminal_detach", { terminalId: state.id });
+    const detachedId = state.surfaceId;
+
+    void state.caller.call("gpu_terminal_detach", { terminalId: detachedId })
+      .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_detach"), undefined))
+      .finally(() => { releaseSurfaceId(detachedId); });
+  } else {
+    releaseSurfaceId(state.surfaceId);
   }
 
   state.element.remove();
   state.host = null;
 };
 
-const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe): Emulator => {
-  const state = createNativeState(initialId, probe);
+const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scope?: string): Emulator => {
+  const state = createNativeState(initialId, probe, scope);
   let owner: Owner | null = null;
 
   const stopListeners = createRoot(dispose => {
@@ -859,16 +905,23 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe): Emu
     ready,
     prepare: (prepared, settled, signal) => prepareNative(state, ready, prepared, settled, signal),
     bind: (next) => {
-      renameBubbleCutout(state.id, next);
       state.id = next;
       state.lastProposal = null;
       state.element.dataset.terminal = next;
+
+      if (!state.attached) {
+        const previousSurfaceId = state.surfaceId;
+
+        releaseSurfaceId(previousSurfaceId);
+        state.surfaceId = allocateSurfaceId(next, state.scope);
+        renameBubbleCutout(previousSurfaceId, state.surfaceId);
+      }
     },
     write: (bytes, parsed) => writeNative(state, bytes, parsed),
     setSize: (next) => {
       state.currentSize = { cols: next.cols, rows: next.rows };
 
-      if (!state.disposed) state.caller.fire("gpu_terminal_resize", { terminalId: state.id, cols: next.cols, rows: next.rows });
+      if (!state.disposed) state.caller.fire("gpu_terminal_resize", { terminalId: state.surfaceId, cols: next.cols, rows: next.rows });
     },
     setFontSize: (next) => {
       if (state.fontSize === next) return;
@@ -886,10 +939,10 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe): Emu
       state.lastPlayKey = "";
       state.cachedSerialized = null;
 
-      if (!state.disposed) state.caller.fire("gpu_terminal_reset", { terminalId: state.id });
+      if (!state.disposed) state.caller.fire("gpu_terminal_reset", { terminalId: state.surfaceId });
     },
     setPictures: (pictures) => {
-      if (!state.disposed) state.caller.fire("gpu_terminal_set_pictures", { terminalId: state.id, pictures: pictures ?? null });
+      if (!state.disposed) state.caller.fire("gpu_terminal_set_pictures", { terminalId: state.surfaceId, pictures: pictures ?? null });
     },
     onInput: (listener) => { state.inputListeners.push(listener); },
     outputArrived: probe ? (bytes) => probe.arrived(bytes, state.id) : undefined,
@@ -924,5 +977,5 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe): Emu
   };
 };
 
-export const createNativeGpuEmulators = (probe?: EchoProbe): EmulatorFactory =>
-  (initialId) => createNativeEmulatorInstance(initialId, probe);
+export const createNativeGpuEmulators = (probe?: EchoProbe, scope?: string): EmulatorFactory =>
+  (initialId) => createNativeEmulatorInstance(initialId, probe, scope);
