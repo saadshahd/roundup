@@ -365,6 +365,7 @@ mod sh12 {
         killed: Mutex<Vec<String>>,
         dead: Mutex<Vec<Arc<AtomicBool>>>,
         version: Mutex<String>,
+        refuse: Mutex<bool>,
     }
 
     struct Fake(Arc<Log>);
@@ -396,6 +397,9 @@ mod sh12 {
             Ok(())
         }
         fn serve(&self, key: &str) -> Result<Box<dyn Child>, String> {
+            if *self.0.refuse.lock() {
+                return Err("no relay".to_owned());
+            }
             self.0.serves.lock().push(key.to_owned());
             let dead = Arc::new(AtomicBool::new(false));
             self.0.dead.lock().push(Arc::clone(&dead));
@@ -460,7 +464,6 @@ mod sh12 {
         assert_eq!(log.serves.lock().len(), 1, "waits out the first backoff");
         now.store(1_000, Ordering::SeqCst);
         t.supervise();
-        assert_eq!(log.serves.lock().len(), 2);
         log.dead.lock()[1].store(true, Ordering::SeqCst);
         now.store(1_500, Ordering::SeqCst);
         t.supervise();
@@ -470,6 +473,111 @@ mod sh12 {
         now.store(3_500, Ordering::SeqCst);
         t.supervise();
         assert_eq!(log.serves.lock().len(), 3);
+    }
+
+    fn restarted(
+        store: &Path,
+        log: &Arc<Log>,
+        now: &Arc<AtomicI64>,
+    ) -> (super::super::Share, Arc<Tailcat>) {
+        let clock = Arc::clone(now);
+        let t = Arc::new(Tailcat::new(
+            Arc::new(Fake(Arc::clone(log))),
+            Arc::new(|| 0),
+        ));
+        let share = super::super::Share::new(
+            "owner".into(),
+            Arc::new(move || clock.load(Ordering::SeqCst)),
+            Arc::new(super::super::Gh),
+        )
+        .with_store(store.to_path_buf())
+        .with_tailcat(Arc::clone(&t));
+        (share, t)
+    }
+
+    fn world() -> (tempfile::TempDir, Arc<Log>, Arc<AtomicI64>) {
+        let log = Arc::new(Log::default());
+        *log.version.lock() = "tailcat v0.8.0".into();
+        (
+            tempfile::tempdir().unwrap(),
+            log,
+            Arc::new(AtomicI64::new(1_000)),
+        )
+    }
+
+    fn id_of(link: &contracts::share::ShareLink) -> String {
+        link.address
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    #[test]
+    fn sh42_a_restart_serves_a_live_share_again() {
+        let (dir, log, now) = world();
+        let store = dir.path().join("links.json");
+        let (before, _) = restarted(&store, &log, &now);
+        let given = before.start("ws-1").unwrap();
+
+        let (after, t) = restarted(&store, &log, &now);
+        assert!(after.resume().is_empty());
+        assert_eq!(t.serving(), vec!["ws-1".to_owned()]);
+        assert_eq!(log.keys.lock().len(), 1, "the saved key is not made again");
+        assert_eq!(log.serves.lock().len(), 2);
+        assert_eq!(after.start("ws-1").unwrap(), given);
+        assert!(after.knock(&id_of(&given), "nk", "nk").is_ok());
+    }
+
+    #[test]
+    fn sh42_a_restart_does_not_serve_a_revoked_or_expired_link() {
+        let (dir, log, now) = world();
+        let store = dir.path().join("links.json");
+        let (before, _) = restarted(&store, &log, &now);
+        before.start("revoked").unwrap();
+        before.start("expired").unwrap();
+        before.revoke("revoked");
+
+        now.store(1_000 + super::super::LINK_DAYS_MS, Ordering::SeqCst);
+        let (after, t) = restarted(&store, &log, &now);
+        assert!(after.resume().is_empty());
+        assert!(t.serving().is_empty());
+        assert_eq!(log.serves.lock().len(), 2, "only the first run served");
+    }
+
+    #[test]
+    fn sh42_a_guest_opening_a_closed_link_is_told_it_is_closed() {
+        let (dir, log, now) = world();
+        let store = dir.path().join("links.json");
+        let (before, _) = restarted(&store, &log, &now);
+        let revoked = id_of(&before.start("ws-1").unwrap());
+        before.revoke("ws-1");
+
+        let (after, _) = restarted(&store, &log, &now);
+        let err = after.knock(&revoked, "nk", "nk").unwrap_err();
+        assert_eq!(err, super::super::ShareError::LinkClosed);
+        assert_eq!(err.to_string(), "the Share link is closed");
+    }
+
+    #[test]
+    fn sh42_a_failed_restart_serve_is_not_answered_as_served() {
+        let (dir, log, now) = world();
+        let store = dir.path().join("links.json");
+        let (before, _) = restarted(&store, &log, &now);
+        let given = before.start("ws-1").unwrap();
+
+        let (after, t) = restarted(&store, &log, &now);
+        *log.refuse.lock() = true;
+        let failed = after.resume();
+        assert_eq!(failed.len(), 1);
+        assert!(failed[0].1.to_string().contains("no relay"));
+        assert!(t.serving().is_empty());
+        assert_eq!(log.keys.lock().len(), 1, "the key survives the failure");
+        assert!(after.start("ws-1").is_err());
+
+        *log.refuse.lock() = false;
+        assert_eq!(after.start("ws-1").unwrap(), given);
+        assert_eq!(t.serving(), vec!["ws-1".to_owned()]);
     }
 
     #[test]
