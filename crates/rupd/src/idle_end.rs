@@ -65,6 +65,11 @@ impl Daemon {
         );
     }
 
+    pub fn start_pad_answer_clear(self: &Arc<Self>) {
+        self.pads
+            .start_answer_clear(self.ctx(contracts::Actor::daemon()));
+    }
+
     /// Run a pass every `PASS_EVERY` until the Daemon ends.
     pub fn start_idle_end(self: &Arc<Self>) {
         let daemon = Arc::downgrade(self);
