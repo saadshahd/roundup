@@ -256,35 +256,24 @@ impl Daemon {
         Ok(())
     }
 
-    /// The submitted delivery a report names, in the reporting Agent's current Attempt.
+    /// The submitted delivery a report names: one of the Agent's current Attempt, or one that answers its current Work order.
     async fn submitted_delivery(
         &self,
         instructions: &Instructions,
         p: &ReportParams,
     ) -> Result<InstructionDelivery, RpcError> {
-        let delivery = instructions
-            .deliveries
-            .iter()
-            .find(|d| d.id == p.delivery)
-            .ok_or_else(|| RpcError::not_found("instruction delivery is absent"))?;
         let node: RailNode = self
             .rail()
             .await?
             .into_iter()
             .find(|n| n.id == p.id)
             .ok_or_else(|| RpcError::not_found("reporting Agent is gone"))?;
-        if node
-            .attempt()
-            .as_ref()
-            .map(contracts::agent::Ordinal::as_str)
-            != Some(delivery.attempt.as_str())
-            || delivery.state != contracts::agent::InstructionState::Submitted
-        {
-            return Err(RpcError::conflict(
-                "report does not name a submitted instruction in this Attempt",
-            ));
-        }
-        Ok(delivery.clone())
+        let attempt = node.attempt();
+        report_delivery(
+            instructions,
+            attempt.as_ref().map(contracts::agent::Ordinal::as_str),
+            &p.delivery,
+        )
     }
 
     async fn result_report(
@@ -652,6 +641,53 @@ async fn fetch_receipt(url: &str) -> Result<Vec<u8>, String> {
         return Err("the authoritative receipt could not be read completely".into());
     }
     Ok(body)
+}
+
+fn order_of<'a>(instructions: &'a Instructions, revision: &str) -> Option<&'a str> {
+    let at = instructions
+        .revisions
+        .iter()
+        .position(|r| r.revision == revision)?;
+    instructions
+        .revisions
+        .iter()
+        .take(at + 1)
+        .rev()
+        .find(|r| matches!(r.instruction, contracts::agent::Instruction::Order { .. }))
+        .map(|r| r.revision.as_str())
+}
+
+pub(crate) fn report_delivery(
+    instructions: &Instructions,
+    attempt: Option<&str>,
+    named: &str,
+) -> Result<InstructionDelivery, RpcError> {
+    let submitted = contracts::agent::InstructionState::Submitted;
+    let current = instructions.current.as_deref();
+    let answers_order = |d: &InstructionDelivery| {
+        current.is_some() && order_of(instructions, &d.revision) == current
+    };
+    let named_delivery = instructions.deliveries.iter().find(|d| d.id == named);
+    if let Some(delivery) = named_delivery.filter(|d| {
+        d.state == submitted && (attempt == Some(d.attempt.as_str()) || answers_order(d))
+    }) {
+        return Ok(delivery.clone());
+    }
+    let expected = instructions
+        .deliveries
+        .iter()
+        .rev()
+        .filter(|d| d.state == submitted)
+        .find(|d| attempt == Some(d.attempt.as_str()) || answers_order(d));
+    let said = match (current, expected) {
+        (None, _) => "report does not name a submitted instruction; the Agent has no open Work order".to_owned(),
+        (_, Some(d)) => format!(
+            "report does not name a submitted instruction of this Work order; expected delivery {}",
+            d.id
+        ),
+        (_, None) => "report does not name a submitted instruction; no instruction of this Work order is submitted yet".to_owned(),
+    };
+    Err(RpcError::conflict(&said))
 }
 
 #[cfg(test)]

@@ -317,7 +317,7 @@ type BeforeMethodSelectors = { [K in keyof BeforeRpcMethods]: K extends Selector
   : K extends "todo.complete" | "todo.reopen" ? { params: BeforeRpcMethods[K]["params"] & { expectedRevision?: number | null }; result: BeforeRpcMethods[K]["result"] }
   : K extends "rail.startDoor" ? { params: BeforeRpcMethods[K]["params"] & { prompt?: string }; result: BeforeRpcMethods[K]["result"] }
   : K extends "terminal.spawn" ? { params: BeforeRpcMethods[K]["params"] & { unset: string[] }; result: BeforeRpcMethods[K]["result"] }
-  : K extends "project.setWorktrees" ? { params: Omit<BeforeRpcMethods[K]["params"], "on"> & { on: boolean | null }; result: BeforeRpcMethods[K]["result"] }
+  : K extends "project.setWorktrees" ? { params: Omit<BeforeRpcMethods[K]["params"], "on"> & { on: boolean | null; project: string | null }; result: BeforeRpcMethods[K]["result"] }
   : K extends "todo.list" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/todo/TodoRow").TodoRow[] }
   : K extends "pad.list" ? { params: BeforeRpcMethods[K]["params"]; result: import("./generated/pad/PadRow").PadRow[] }
   : K extends "pad.create" ? { params: BeforeRpcMethods[K]["params"] & { visibility?: import("./generated/agent/RailVisibility").RailVisibility }; result: BeforeRpcMethods[K]["result"] }

@@ -392,9 +392,8 @@ async fn u3078b_wrong_version_source_cannot_verify_a_report() {
 }
 
 #[tokio::test]
-async fn u3078b_public_reports_cannot_claim_an_earlier_attempt() {
+async fn rn10730a_an_earlier_attempt_may_report_its_current_work_order() {
     let mut e = Evidence::start().await;
-    let original = e.progress().await["results"].clone();
     let script = r#"
 import json,os,socket,sys,time
 p=json.load(open(sys.argv[1]))['request'];s=socket.socket(socket.AF_UNIX);s.settimeout(10);s.connect(os.environ['RUPD_SOCKET']);f=s.makefile('rb')
@@ -438,8 +437,12 @@ call(3,'message.send',{'to':'you','kind':'note','body':'old-attempt-refused'})
     .await;
     let reply: Value =
         serde_json::from_slice(&std::fs::read(e.logs.path().join("old-attempt")).unwrap()).unwrap();
-    assert_eq!(reply["error"]["code"], rpc::code::CONFLICT, "{reply}");
-    assert_eq!(e.progress().await["results"], original);
+    assert!(reply["error"].is_null(), "{reply}");
+    assert_eq!(reply["result"]["attempt"], e.report["attempt"], "{reply}");
+    assert_eq!(
+        reply["result"]["request"]["delivery"], e.report["request"]["delivery"],
+        "{reply}"
+    );
 }
 
 #[tokio::test]
