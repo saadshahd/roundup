@@ -290,7 +290,6 @@ app-bundle-web:
     pnpm -r --if-present build
 
 # CI: the one cargo build of everything the App bundle compiles, run by C9b, `app-bundle` and tauri's runner: a different `-p` list changes cargo feature unification, so every dependency rebuilds.
-# `targets` picks which binaries link; the `-p` list stays whole, so the dependencies stay shared.
 app-bundle-cargo targets="--bins":
     #!/usr/bin/env bash
     set -euo pipefail
@@ -306,9 +305,7 @@ app-bundle-cargo targets="--bins":
     fi
     cargo build --locked --release --target "$triple" -p rupd -p rup -p terminal -p desktop {{targets}} --features desktop/custom-protocol,tauri/custom-protocol,desktop/gpu-terminal
 
-# CI: the web dist, then the sidecars `app-bundle` copies in; C9b runs this and `app-bundle` reuses it. tauri's runner links the App
-# itself with each channel's config, so a fat-LTO link of it here is thrown away and shares the 3-core runner with rupd's
-# (run 50366872110: this build 31 min, the App's link alone 7).
+# CI: the web dist and the sidecars; C9b runs this and `app-bundle` reuses it. tauri's runner links the App per channel, so linking it here too only slows rupd (run 50366872110).
 app-bundle-binaries: app-bundle-web (app-bundle-cargo "--bin rupd --bin rup")
 
 # S1/A12a: assemble a host-architecture macOS App with Tauri. Ordinary Cargo builds use no bundle inputs.
