@@ -70,6 +70,7 @@ jobs:
         if: ${{ !cancelled() && steps.boxd-changes.outputs.tests == 'all' }}
         with:
           node-version: 22
+          package-manager-cache: false
       - uses: pnpm/action-setup@v5
         if: ${{ !cancelled() && steps.boxd-changes.outputs.tests == 'all' }}
       - name: L121 boxd runner and retained-memory regressions

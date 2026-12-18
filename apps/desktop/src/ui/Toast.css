@@ -84,7 +84,7 @@
 
 .app-toast-bar {
   position: absolute;
-  inset: auto 0 0;
+  inset: auto var(--radius-control) 0;
   height: var(--stroke-width);
   background-color: var(--grey);
   transform-origin: left center;
@@ -125,9 +125,11 @@
 }
 
 .app-toast-heading {
+  flex-shrink: 0;
   min-width: 0;
+  max-width: 100%;
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: var(--space-1);
 }
 

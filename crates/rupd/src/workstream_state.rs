@@ -76,8 +76,8 @@ pub(crate) fn present(
     knocks: &BTreeMap<String, String>,
 ) {
     for node in nodes.iter_mut() {
-        // DCL1: the cause rides the Agent's row and, through its Door, the Workstream's.
-        let cause = messages.and_then(|messages| messages.delivery_failure(&node.id));
+        // DCL1, DCL1c: the cause rides the Agent's row and, through its Door, the Workstream's.
+        let cause = messages.and_then(|messages| messages.failure_to_show(&node.id));
         let ended = messages::ended(node);
         let waiting = counts
             .get(&node.base.id)
