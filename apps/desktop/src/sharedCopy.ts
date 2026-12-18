@@ -273,7 +273,6 @@ export const copy = {
   comma: ", ",
   unreadResult: "Unread result",
   moveTo: "Move to…",
-  thisMac: "This Mac",
   snooze: "Snooze",
   unsnooze: "Unsnooze",
   inlineCodeAction: "Inline code",
