@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { opensOnRelease, speedOf } from "./handle";
-import { AGENT_ID, boardFixture, centre, fakeBoard, uninstallFakeExcalidraw, waitForOpen } from "./boardsFixture";
+import { AGENT_ID, HOME, boardFixture, centre, fakeBoard, uninstallFakeExcalidraw, waitForOpen } from "./boardsFixture";
 
 const HEIGHT = 400;
 
@@ -193,4 +193,16 @@ it("sb14_a_click_on_the_bottom_grip_shuts_the_board_and_the_click_ending_a_drag_
   await fireEvent.click(lip());
   await waitFor(() => expect(centre()).toBeNull());
   await waitFor(() => expect(progress()).toBe(0));
+});
+
+it("sb14_the_tab_shows_only_where_the_selected_rail_item_has_a_board", async () => {
+  const fixture = await shutFixture();
+
+  expect(document.querySelector(".board-tab")).not.toBeNull();
+
+  fixture.connected.rail.select(null);
+  await waitFor(() => expect(document.querySelector(".board-tab")).toBeNull());
+
+  fixture.connected.rail.select(HOME);
+  await waitFor(() => expect(document.querySelector(".board-tab")).not.toBeNull());
 });

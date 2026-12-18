@@ -917,15 +917,15 @@ FOLLOWUP = re.compile(r'^FOLLOWUP:[ \t]*(.*(?:\n(?!\s*$).*)*)', re.M)
 
 
 def follow_up(pr, findings):
-    """L24: file the approve's `FOLLOWUP:` block (its lines up to the next blank one) as one Issue, and return the
-    findings with the block replaced by a `Follow-up:` line naming it."""
+    """L24: file the approve's `FOLLOWUP:` block as one Issue, dispatch `triage.yml`, and replace it with `Follow-up:`."""
     block = FOLLOWUP.search(findings)
     if not block:
         return findings
     text = block[1].strip()
     title = f'Follow-up from PR #{pr}: ' + (text.splitlines() or [''])[0][:80]
-    url = call('issue', 'create', '--title', title, '--body',
-               f'{text}\n\nFound by the review of PR #{pr}, whose scenario does not name this case.').strip()
+    url = call('issue', 'create', '--title', title, '--body', f'{text}\n\nFound by the review of PR #{pr}, whose scenario does not name this case.').strip()
+    if match := re.search(r'/issues/(\d+)$', url):
+        call('workflow', 'run', 'triage.yml', '--ref', 'main', '-f', f'issue={match[1]}')
     return FOLLOWUP.sub(f'Follow-up: {url}', findings, 1)
 
 

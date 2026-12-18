@@ -4,9 +4,6 @@ run-name: "${{ (github.event.issue.number || inputs.issue) && format('Triage #{0
 on:
   issues:
     types: [opened, reopened]
-  workflow_run:
-    workflows: [review, build, fix, qa]
-    types: [completed]
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
@@ -31,10 +28,9 @@ jobs:
   task:
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.event_name == 'workflow_run' ||
       github.event_name == 'schedule' ||
       contains(fromJSON('["claude[bot]", "github-actions[bot]"]'), github.event.issue.user.login)
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     permissions:
       contents: read
       issues: read
@@ -155,7 +151,7 @@ jobs:
   post:
     needs: [task, triage-run]
     if: ${{ !cancelled() && needs.task.outputs.issue != '' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     permissions:
       actions: write
       contents: read
