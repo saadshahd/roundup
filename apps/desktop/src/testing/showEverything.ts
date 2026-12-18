@@ -46,9 +46,9 @@ export const openFoldedRail = async (): Promise<void> => {
   const folded = () => [...document.querySelectorAll<HTMLElement>('.rail-tree button[aria-label="Expand"][aria-expanded="false"]')];
 
   for (let pass = 0; pass < 8 && folded().length > 0; pass += 1) {
-    const before = folded().length;
+    const clicked = folded();
 
-    for (const control of folded()) fireEvent.click(control);
-    await waitFor(() => { if (folded().length >= before) throw new Error("Rail folds have not opened"); });
+    for (const control of clicked) fireEvent.click(control);
+    await waitFor(() => { if (clicked.some(control => control.isConnected && control.getAttribute("aria-expanded") === "false")) throw new Error("Rail folds have not opened"); });
   }
 };
