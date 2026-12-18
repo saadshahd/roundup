@@ -964,7 +964,12 @@ async fn ay22_a_child_wake_resumes_an_idle_agy_door_with_no_channel_up() {
             "fullyIdle": true, "terminationReason": "COMPLETED"}),
     )
     .await;
-    wait_status(&user, &door, "idle").await;
+    user.request(
+        "message.send",
+        json!({"to": door, "kind": "note", "body": "first input"}),
+    )
+    .await
+    .unwrap();
     let child = door_client
         .request(
             "agent.spawn",
