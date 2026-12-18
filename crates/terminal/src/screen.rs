@@ -526,7 +526,13 @@ mod tests {
         live.process(stream.as_bytes());
         let mut restored = vt100::Parser::new(rows, cols, SNAPSHOT_SCROLLBACK);
         restored.process(&formatted_snapshot(&live).unwrap());
-        let line = |l: char, m: char, r: char| format!("  {l}{}{m}{}{r}", "\u{2500}".repeat(9), "\u{2500}".repeat(11));
+        let line = |l: char, m: char, r: char| {
+            format!(
+                "  {l}{}{m}{}{r}",
+                "\u{2500}".repeat(9),
+                "\u{2500}".repeat(11)
+            )
+        };
         assert_eq!(
             restored.screen().rows(0, cols).collect::<Vec<_>>(),
             [
