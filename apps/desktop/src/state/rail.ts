@@ -6,6 +6,7 @@ import { createItemFailure } from "./itemFailure";
 import { copy } from "./copy";
 import { saveViewer, viewer } from "../resize/viewer";
 import PQueue from "p-queue";
+import { sharedWhileWaiting } from "./sharedWhileWaiting";
 import { createWantedRows } from "./wantedRows";
 import { createRenaming } from "./renaming";
 import { createEffect, createMemo, createRoot, createSignal, flush, latest, onCleanup, createStore, reconcile, snapshot, untrack } from "solid-js";
@@ -562,7 +563,7 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     if (owner && owner !== selected() && model.tree.some((node) => node.id === owner)) select(owner);
   };
 
-  const fetching = (work: () => Promise<void>): Promise<void> => queue.add(async () => {
+  const fetching = sharedWhileWaiting(queue, async (work: () => Promise<void>) => {
     try {
       await work();
       setFailure(null);

@@ -1,3 +1,6 @@
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use ghostty_vt::{PointCoord, PointTag};
 use gpu_terminal_host::contract::{PrintedLink, Screen};
 use gpu_terminal_host::links::{self, CellRef, GridCell, GridRow, LogicalLine, SuffixSource};
@@ -6,6 +9,10 @@ use crate::events::{HoverSegment, LinkHover};
 use crate::screen_view::ScreenView;
 
 const MAX_LINK_SCAN_ROWS: usize = 64;
+const MAX_BOXED_SCAN_ROWS: usize = 8;
+const ROW_CACHE_LIMIT: usize = 1024;
+
+pub(crate) type RowCache = RefCell<HashMap<usize, Vec<GridCell>>>;
 
 pub(crate) struct LinkHit {
     pub(crate) printed: PrintedLink,
@@ -198,7 +205,24 @@ fn osc8_at(view: &ScreenView, abs_row: usize, col: usize, cols: usize, total: us
     }
 }
 
-fn grid_row_at(view: &ScreenView, abs_row: usize, wrapped: bool) -> GridRow {
+fn grid_row_at(view: &ScreenView, cache: &RowCache, abs_row: usize, wrapped: bool) -> GridRow {
+    if let Some(cells) = cache.borrow().get(&abs_row) {
+        return GridRow {
+            row: abs_row,
+            wrapped,
+            cells: cells.clone(),
+        };
+    }
+    let row = read_grid_row(view, abs_row, wrapped);
+    let mut rows = cache.borrow_mut();
+    if rows.len() >= ROW_CACHE_LIMIT {
+        rows.clear();
+    }
+    rows.insert(abs_row, row.cells.clone());
+    row
+}
+
+fn read_grid_row(view: &ScreenView, abs_row: usize, wrapped: bool) -> GridRow {
     let cols = view.cols();
     let terminal = view.terminal();
     let mut cells = Vec::with_capacity(cols);
@@ -350,6 +374,7 @@ pub(crate) fn link_hit_at(
     col: usize,
     row: usize,
     suffixes: &dyn SuffixSource,
+    cache: &RowCache,
 ) -> Option<LinkHit> {
     let cols = view.cols();
     let rows = view.rows();
@@ -375,17 +400,17 @@ pub(crate) fn link_hit_at(
         Osc8Hit::None => {}
     }
 
-    let current_row = grid_row_at(view, abs_row, view.is_wrapped(abs_row));
+    let current_row = grid_row_at(view, cache, abs_row, view.is_wrapped(abs_row));
     if links::is_boxed_row(&current_row) {
-        let min_row = abs_row.saturating_sub(MAX_LINK_SCAN_ROWS);
+        let min_row = abs_row.saturating_sub(MAX_BOXED_SCAN_ROWS);
         let max_row = abs_row
-            .saturating_add(MAX_LINK_SCAN_ROWS)
+            .saturating_add(MAX_BOXED_SCAN_ROWS)
             .min(total.saturating_sub(1));
         let mut boxed_rows = Vec::new();
         let mut r = abs_row;
         while r > min_row {
             r -= 1;
-            let candidate = grid_row_at(view, r, view.is_wrapped(r));
+            let candidate = grid_row_at(view, cache, r, view.is_wrapped(r));
             if !links::is_boxed_row(&candidate) {
                 break;
             }
@@ -397,7 +422,7 @@ pub(crate) fn link_hit_at(
         let mut r = abs_row;
         while r < max_row {
             r += 1;
-            let candidate = grid_row_at(view, r, view.is_wrapped(r));
+            let candidate = grid_row_at(view, cache, r, view.is_wrapped(r));
             if !links::is_boxed_row(&candidate) {
                 break;
             }
@@ -428,7 +453,7 @@ pub(crate) fn link_hit_at(
                 ..current_row.clone()
             });
         } else {
-            grid_rows.push(grid_row_at(view, r, wrapped));
+            grid_rows.push(grid_row_at(view, cache, r, wrapped));
         }
     }
     let local_row = abs_row.saturating_sub(start);

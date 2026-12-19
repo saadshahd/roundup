@@ -19,6 +19,7 @@ use crate::effects::{self, SchemeFlag, Signal, SignalQueue};
 use crate::events::{LinkHover, TerminalEngineEvent};
 use crate::frame_bridge::FrameBridge;
 use crate::link_hit::LinkHit;
+use crate::link_hit::RowCache;
 use crate::screen_view::ScreenView;
 use crate::turns_ux::SemanticTurnTracker;
 use crate::{EngineError, FrameSnapshot, osc, theme};
@@ -66,6 +67,7 @@ pub struct GhosttyBackend {
     pressed_link: Option<PressedLink>,
     hover_px: Option<(f32, f32)>,
     hovered_link: Option<LinkHover>,
+    link_rows: RowCache,
     suffixes: Box<dyn SuffixSource>,
     events: Vec<TerminalEngineEvent>,
     sink: Option<Box<dyn FnMut(TerminalEvent) + Send>>,
@@ -104,6 +106,7 @@ impl GhosttyBackend {
             pressed_link: None,
             hover_px: None,
             hovered_link: None,
+            link_rows: RowCache::default(),
             suffixes: Box::new(BundledSuffixes),
             events: Vec::new(),
             sink: None,
@@ -233,8 +236,13 @@ impl GhosttyBackend {
         self.emit_input(text.as_bytes().to_vec(), true);
     }
 
-    fn mutate_terminal(&mut self) -> &mut Terminal {
+    fn content_changed(&mut self) {
+        self.link_rows.get_mut().clear();
         self.bridge.mark_content_dirty();
+    }
+
+    fn mutate_terminal(&mut self) -> &mut Terminal {
+        self.content_changed();
         self.view.terminal_mut()
     }
 
@@ -318,7 +326,7 @@ impl GhosttyBackend {
             .view
             .terminal_mut()
             .scroll_viewport(ScrollViewport::Row(target));
-        self.set_hovered_link(None);
+        self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
@@ -637,7 +645,13 @@ impl GhosttyBackend {
     }
 
     fn link_hit_at(&self, col: usize, row: usize) -> Option<LinkHit> {
-        crate::link_hit::link_hit_at(&self.view, col, row, self.suffixes.as_ref())
+        crate::link_hit::link_hit_at(
+            &self.view,
+            col,
+            row,
+            self.suffixes.as_ref(),
+            &self.link_rows,
+        )
     }
 
     pub fn set_preedit(&mut self, text: &str) {
@@ -649,7 +663,7 @@ impl GhosttyBackend {
     }
 
     pub fn toggle_turn_fold(&mut self, turn_index: usize) -> bool {
-        self.bridge.mark_content_dirty();
+        self.content_changed();
         self.tracker.toggle_turn_fold(turn_index)
     }
 
@@ -720,7 +734,7 @@ impl GhosttyBackend {
 
 impl TerminalBackend for GhosttyBackend {
     fn write(&mut self, bytes: &[u8]) {
-        self.bridge.mark_content_dirty();
+        self.content_changed();
         let mut rest = bytes;
         while !rest.is_empty() {
             let (consumed, ended) = self
@@ -761,7 +775,7 @@ impl TerminalBackend for GhosttyBackend {
     }
 
     fn set_font(&mut self, _family: String, _size: f32, _line_height: f32) {
-        self.bridge.mark_content_dirty();
+        self.content_changed();
         self.emit(TerminalEngineEvent::Frame);
     }
 
@@ -795,7 +809,7 @@ impl TerminalBackend for GhosttyBackend {
         if self.view.viewport_y() == before {
             return;
         }
-        self.set_hovered_link(None);
+        self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
@@ -805,7 +819,7 @@ impl TerminalBackend for GhosttyBackend {
             .view
             .terminal_mut()
             .scroll_viewport(ghostty_vt::ScrollViewport::Bottom);
-        self.set_hovered_link(None);
+        self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }

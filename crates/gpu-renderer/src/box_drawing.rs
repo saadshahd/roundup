@@ -48,6 +48,34 @@ enum Weight {
     Double,
 }
 
+#[derive(Copy, Clone)]
+enum Geometry {
+    Powerline(f32),
+    Block,
+    Arms(Weight, Weight, Weight, Weight),
+}
+
+fn geometry(ch: char) -> Option<Geometry> {
+    let powerline = match ch {
+        '\u{E0B0}' => Some(RECT_KIND_PL_RIGHT_SOLID),
+        '\u{E0B1}' => Some(RECT_KIND_PL_RIGHT_LINE),
+        '\u{E0B2}' => Some(RECT_KIND_PL_LEFT_SOLID),
+        '\u{E0B3}' => Some(RECT_KIND_PL_LEFT_LINE),
+        _ => None,
+    };
+    if let Some(kind) = powerline {
+        return Some(Geometry::Powerline(kind));
+    }
+    if matches!(ch, '\u{2580}'..='\u{259F}') {
+        return Some(Geometry::Block);
+    }
+    box_arms(ch).map(|(up, right, down, left)| Geometry::Arms(up, right, down, left))
+}
+
+pub fn draws_as_geometry(ch: char) -> bool {
+    geometry(ch).is_some()
+}
+
 pub fn emit_geometric_cell(
     ch: char,
     rect: [f32; 4],
@@ -56,39 +84,17 @@ pub fn emit_geometric_cell(
     out: &mut Vec<RectInstance>,
 ) -> bool {
     let [x, y, cell_w, cell_h] = rect;
-    if emit_powerline(ch, x, y, cell_w, cell_h, dpr, fg, out) {
-        return true;
+    match geometry(ch) {
+        Some(Geometry::Powerline(kind)) => {
+            let stroke = dpr.round().max(1.0);
+            out.push(styled_rect(rect, fg, [kind, stroke, 0.0, 0.0]));
+        }
+        Some(Geometry::Block) => emit_block_element(ch, x, y, cell_w, cell_h, fg, out),
+        Some(Geometry::Arms(up, right, down, left)) => {
+            emit_box_arms(x, y, cell_w, cell_h, dpr, fg, up, right, down, left, out);
+        }
+        None => return false,
     }
-    if emit_block_element(ch, x, y, cell_w, cell_h, fg, out) {
-        return true;
-    }
-    if let Some((up, right, down, left)) = box_arms(ch) {
-        emit_box_arms(x, y, cell_w, cell_h, dpr, fg, up, right, down, left, out);
-        return true;
-    }
-    false
-}
-
-#[allow(clippy::too_many_arguments)]
-fn emit_powerline(
-    ch: char,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    dpr: f32,
-    fg: Rgba,
-    out: &mut Vec<RectInstance>,
-) -> bool {
-    let kind = match ch {
-        '\u{E0B0}' => RECT_KIND_PL_RIGHT_SOLID,
-        '\u{E0B1}' => RECT_KIND_PL_RIGHT_LINE,
-        '\u{E0B2}' => RECT_KIND_PL_LEFT_SOLID,
-        '\u{E0B3}' => RECT_KIND_PL_LEFT_LINE,
-        _ => return false,
-    };
-    let stroke = dpr.round().max(1.0);
-    out.push(styled_rect([x, y, w, h], fg, [kind, stroke, 0.0, 0.0]));
     true
 }
 
@@ -100,7 +106,7 @@ fn emit_block_element(
     h: f32,
     fg: Rgba,
     out: &mut Vec<RectInstance>,
-) -> bool {
+) {
     let hw = (w * 0.5).round();
     let hh = (h * 0.5).round();
     let rw = (w - hw).max(1.0);
@@ -160,9 +166,8 @@ fn emit_block_element(
             out.push(solid_rect(x + hw, y, rw, hh, fg));
             out.push(solid_rect(x, y + hh, w, bh, fg));
         }
-        _ => return false,
+        _ => {}
     }
-    true
 }
 
 fn emit_lower_fraction(
