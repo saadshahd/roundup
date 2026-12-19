@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """CI7335: the cache sweep and its 9 GB guard, over a list rebuilt from the 09:46Z table of the work order."""
 import importlib.util
+import os
 from pathlib import Path
+import subprocess
+import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("cache_sweep", Path(__file__).with_name("cache-sweep.py"))
 sweep = importlib.util.module_from_spec(spec)
@@ -73,6 +77,23 @@ class Sweep(unittest.TestCase):
         self.assertTrue(all(row["ref"] != sweep.MAIN for row in doomed))
         kept = [row for row in rows if row not in doomed]
         self.assertIsNone(sweep.guard(kept))
+
+
+class Delete(unittest.TestCase):
+    def run_gh(self, stderr):
+        with tempfile.TemporaryDirectory() as bin_dir:
+            fake = Path(bin_dir, "gh")
+            fake.write_text(f"#!/bin/sh\necho '{stderr}' >&2\nexit 1\n")
+            fake.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": bin_dir}):
+                sweep.delete(12422617538)
+
+    def test_ci7335a_a_cache_already_deleted_by_another_run_counts_as_deleted(self):
+        self.run_gh("X Could not find a cache matching 12422617538 in saadshahd/roundup")
+
+    def test_ci7335a_any_other_delete_error_fails_the_sweep(self):
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.run_gh("HTTP 403: Resource not accessible by integration")
 
 
 class Workflow(unittest.TestCase):
