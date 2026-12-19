@@ -55,7 +55,7 @@ it("u492_configured_limit_never_replays_evicted_cards", async () => {
   const toast = createToast({ limit: 3, newestFirst: true });
   render(() => <ToastProvider toast={toast} label="Updates" />);
 
-  for (const id of ["old", "a", "b", "summary"]) toast.show({ id, name: id, content: "Changed", duration: Infinity });
+  for (const id of ["old", "a", "b", "summary"]) toast.show({ id, name: id, content: "Changed", duration: 60_000 });
   await vi.advanceTimersByTimeAsync(200);
   screen.getByRole<HTMLButtonElement>("button").focus();
   await vi.advanceTimersByTimeAsync(0);

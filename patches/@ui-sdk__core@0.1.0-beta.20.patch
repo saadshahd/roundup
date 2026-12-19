@@ -1,3 +1,68 @@
+diff --git a/dist/components/toast/toast-api.js b/dist/components/toast/toast-api.js
+index bbf13c93188817461b199085481e9ef682039c6c..9554c2c365dacedfefee62bfbca6d7bc09f0ebfe 100644
+--- a/dist/components/toast/toast-api.js
++++ b/dist/components/toast/toast-api.js
+@@ -238,7 +238,14 @@ function toastRegionApiBody(context) {
+     const { items } = store.get();
+     const open = elements(context, "root").filter(({ el, key }) => el === closing || !findItem(items, key)?.leaving).map(({ el }) => el);
+     const fallback = returnTarget?.isConnected ? returnTarget : void 0;
+-    focusAfterClose(open, closing, fallback)?.focus({ preventScroll: true });
++    const next = focusAfterClose(open, closing, fallback);
++    if (next) {
++      next.focus({ preventScroll: true });
++      return;
++    }
++    // Nowhere to move focus: let it go now, as a removed element fires no
++    // focusout and the "focus-in" pause would hold every later toast.
++    activeElement(closing.ownerDocument)?.blur();
+   }
+   function layout() {
+     const region = element("region");
+diff --git a/dist/components/toast/toast-dom.js b/dist/components/toast/toast-dom.js
+index 3b7fcf9309184393c824e929ea514a146728787a..f73fc3454f9e8aab37019cca65426e7a21da7225 100644
+--- a/dist/components/toast/toast-dom.js
++++ b/dist/components/toast/toast-dom.js
+@@ -101,6 +101,7 @@ function watchAttention(el, report) {
+   const doc = el.ownerDocument;
+   const view = doc.defaultView ?? window;
+   const onVisibility = () => report.away("page-hide", doc.visibilityState === "hidden");
++  let blurCheck;
+   const offs = [
+     on(
+       el,
+@@ -125,20 +126,25 @@ function watchAttention(el, report) {
+         () => (!doc.hasFocus() || !el.contains(doc.activeElement)) && report.focus(false)
+       );
+     }),
+-    on(
+-      view,
+-      "blur",
+-      () => setTimeout(
++    // The blur check waits a task, so a focus that comes back first cancels
++    // it; otherwise the late check pauses every timer until the next focus.
++    on(view, "blur", () => {
++      clearTimeout(blurCheck);
++      blurCheck = setTimeout(
+         () => doc.activeElement?.tagName !== "IFRAME" && report.away("window-blur", true)
+-      )
+-    ),
+-    on(view, "focus", () => report.away("window-blur", false))
++      );
++    }),
++    on(view, "focus", () => {
++      clearTimeout(blurCheck);
++      report.away("window-blur", false);
++    })
+   ];
+   doc.addEventListener("visibilitychange", onVisibility);
+   if (doc.visibilityState === "hidden") {
+     report.away("page-hide", true);
+   }
+   return () => {
++    clearTimeout(blurCheck);
+     offs.forEach((off) => off());
+     doc.removeEventListener("visibilitychange", onVisibility);
+   };
 diff --git a/dist/components/tooltip/tooltip.js b/dist/components/tooltip/tooltip.js
 index 3ba69edee5ca91c4218375c2c0be762009156bf0..a712d84aaed7204e211114624dd35213ee767500 100644
 --- a/dist/components/tooltip/tooltip.js
