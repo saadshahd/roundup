@@ -487,10 +487,12 @@ async fn sh45_a_joined_guest_edits_over_the_same_connection() {
     }
     write.write_all(wire.as_bytes()).await.unwrap();
     let mut replies = std::collections::HashMap::new();
-    for _ in 0..calls.len() {
+    while replies.len() < calls.len() {
         let frame: Value =
             serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
-        replies.insert(frame["id"].as_u64().unwrap(), frame);
+        if let Some(id) = frame["id"].as_u64() {
+            replies.insert(id, frame);
+        }
     }
     for id in 1..=3 {
         assert!(

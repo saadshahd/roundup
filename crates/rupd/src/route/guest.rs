@@ -56,6 +56,11 @@ impl Daemon {
         );
     }
 
+    pub(crate) fn guest_holds(&self, guest: &Session) -> bool {
+        self.guests
+            .holds(&guest.workstream, &guest.login, &guest.nodekey)
+    }
+
     /// `share.remove` and `share.stop` end the Guest's row; their next call is refused.
     pub(crate) fn remove_guest(&self, workstream: &str, login: &str) {
         self.guests
