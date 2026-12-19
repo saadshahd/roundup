@@ -93,3 +93,47 @@ async fn a8686d_a_removed_agent_keeps_no_transcript_watch() {
     assert!(inbox.watches.lock().unwrap().is_empty());
     assert!(inbox.transcripts.lock().unwrap().is_empty());
 }
+
+/// TR8929h: a Message written to an Agent's inbox makes the next scan read what the transcript
+/// gained since the write began, never the transcript from its start.
+#[test]
+fn tr8929h_a_rescan_after_a_write_reads_only_what_the_transcript_gained() {
+    use crate::events::InboxState;
+    use std::io::Write;
+    use std::sync::Mutex;
+    let dir = tempfile::tempdir().unwrap();
+    let state = Arc::new(InboxState::default());
+    let receipts = Arc::new(Mutex::new(Vec::new()));
+    let output = Arc::clone(&receipts);
+    state
+        .observer
+        .set(Arc::new(move |_, ids| {
+            output.lock().unwrap().extend_from_slice(ids)
+        }))
+        .ok()
+        .unwrap();
+    let path = dir.path().join("a.jsonl");
+    let receipt = |id: u32| {
+        format!(
+            "{{\"origin\":{{\"kind\":\"peer\",\"msg_id\":\"00000000-0000-4000-8000-{id:012}\"}}}}\n"
+        )
+    };
+    std::fs::write(&path, receipt(7)).unwrap();
+    state.scan("a", &json!({"transcript_path":path}));
+    assert_eq!(state.read_to("a"), receipt(7).len() as u64);
+
+    let written_at = state.read_to("a");
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap()
+        .write_all(receipt(8).as_bytes())
+        .unwrap();
+    state.rescan("a", written_at);
+
+    assert_eq!(*receipts.lock().unwrap(), [7, 8]);
+    assert_eq!(
+        state.read_to("a"),
+        (receipt(7).len() + receipt(8).len()) as u64
+    );
+}
