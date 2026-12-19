@@ -8,28 +8,31 @@
 
 use agents::guard::{Kill, Live, Source};
 use std::collections::HashSet;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
 #[test]
 fn amg1_reparented_child_is_marked_by_its_environment() {
-    let mut shell = Command::new("sh")
-        .args([
-            "-c",
-            "setsid sleep 30 >/dev/null 2>&1 </dev/null & echo $!; read _",
-        ])
+    let script = "echo $$; setsid sleep 30 >/dev/null 2>&1 </dev/null & echo $!; read _; \
+                  setsid sleep 30 >/dev/null 2>&1 </dev/null & echo $!; read _";
+    let mut outer = Command::new("sh")
+        .args(["-c", &format!("exec 3<&0; sh -c '{script}' <&3 &")])
         .env("ROUNDUP_AGENT", "amg1-agent")
         .env("RUPD_SOCKET", "/amg1/own.sock")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let root = shell.id();
-    let mut line = String::new();
-    BufReader::new(shell.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    let child: u32 = line.trim().parse().unwrap();
+    let mut stdin = outer.stdin.take().unwrap();
+    let mut out = BufReader::new(outer.stdout.take().unwrap());
+    let mut pid = || {
+        let mut line = String::new();
+        out.read_line(&mut line).unwrap();
+        line.trim().parse::<u32>().unwrap()
+    };
+    let root = pid();
+    let child = pid();
+    outer.wait().unwrap();
     let mut live = Live::new(
         vec!["/amg1/own.sock".into()],
         None,
@@ -44,8 +47,16 @@ fn amg1_reparented_child_is_marked_by_its_environment() {
         first.iter().any(|r| r.pid == child),
         "the child is read in its tree"
     );
-    drop(shell.stdin.take());
-    shell.wait().unwrap();
+    stdin.write_all(b"\n").unwrap();
+    stdin.flush().unwrap();
+    let third = pid();
+    let second = live.sample().readings;
+    assert!(
+        second.iter().any(|r| r.pid == child) && second.iter().any(|r| r.pid == third),
+        "the child is read with a third marked process listed"
+    );
+    drop(stdin);
+    assert_eq!(out.read_line(&mut String::new()).unwrap(), 0);
     let found = live.sample().readings;
     for r in &found {
         live.end(r.pid, Kill::Force);
