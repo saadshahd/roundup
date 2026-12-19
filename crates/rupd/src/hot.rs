@@ -7,6 +7,15 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 const HOT_PERCENT: f64 = 30.0;
+pub(crate) const HOT_READING: &str = "hot-cpu";
+
+static LOAD: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+pub(crate) fn above(observed: Option<f64>) -> Option<f64> {
+    let percent =
+        observed.unwrap_or_else(|| f64::from_bits(LOAD.load(std::sync::atomic::Ordering::Relaxed)));
+    (percent > HOT_PERCENT).then_some(percent)
+}
 const HOT_WINDOW: Duration = Duration::from_secs(60);
 const AVERAGE_WINDOW: Duration = Duration::from_secs(5 * 60);
 const COOLDOWN: Duration = Duration::from_secs(30 * 60);
@@ -206,6 +215,13 @@ pub(crate) async fn watch(dir: PathBuf) {
         let (now, cpu) = (Instant::now(), cpu_seconds());
         let percent = (cpu - used) / now.duration_since(at).as_secs_f64().max(f64::EPSILON) * 100.0;
         (at, used) = (now, cpu);
+        LOAD.store(percent.to_bits(), std::sync::atomic::Ordering::Relaxed);
+        let reading = dir.join(HOT_READING);
+        if percent > HOT_PERCENT {
+            let _ = std::fs::write(&reading, format!("{percent:.0}"));
+        } else {
+            let _ = std::fs::remove_file(&reading);
+        }
         if !heat.observe(now, percent) {
             continue;
         }
