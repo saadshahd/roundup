@@ -166,7 +166,7 @@ it("n5467c_current_native_records_reopen_with_exact_identity", async () => {
   }
 });
 
-it.each(["selection", "submit", "failed", "unknown"] as const)("u5643a_queued_records_survive_later_changes_%s", async (operation) => {
+it.each(["selection", "submit", "failed", "unknown"] as const)("u5643a_a_waiting_save_holds_the_records_current_when_it_starts_%s", async (operation) => {
   expect(await initializeStorage()).toBeNull();
   const drafts = draftStorage("/queued");
   const destination = { surface: "ask", object: "original", recipient: "agent-original" };
@@ -203,12 +203,11 @@ it.each(["selection", "submit", "failed", "unknown"] as const)("u5643a_queued_re
   await blocker.retained;
   expect(await queued).toBeNull();
   await later;
-  expect(snapshots).toHaveLength(2);
-  expect(snapshots[0]).toMatchObject({ value: { drafts: [{ ...edited.draft, selection: firstSelection, status }, blocker.draft] } });
+  expect(snapshots).toHaveLength(1);
   const expected: typeof edited.draft = { ...edited.draft, selection: firstSelection, status: operation === "submit" ? "pending" : status };
 
   if (operation === "selection") expected.selection = { start: 4, end: 4, direction: "none" };
-  expect(snapshots[1]).toMatchObject({ value: { drafts: [{ ...expected, status: operation === "failed" || operation === "unknown" ? operation : expected.status }, blocker.draft] } });
+  expect(snapshots[0]).toMatchObject({ value: { drafts: [{ ...expected, status: operation === "failed" || operation === "unknown" ? operation : expected.status }, blocker.draft] } });
 });
 
 const eperm = "stage save of store /Users/someone/Library/Application Support/dev.roundup.app/work.json: Operation not permitted (os error 1) at path /Users/someone/Library/Application Support/dev.roundup.app/.tmpXXXX";

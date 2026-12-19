@@ -462,3 +462,21 @@ it("u5643a_edit_copies_no_unrelated_payloads", async () => {
   expect(await changed.retained).toBeNull();
   expect(draftStorage("/hundred").list()).toEqual([...seed.slice(1), changed.draft]);
 });
+
+it("u5643a_keystrokes_while_a_save_runs_cost_one_more_save", async () => {
+  const drafts = draftStorage("/project/a");
+  const write = vi.spyOn(Storage.prototype, "setItem");
+  const first = drafts.edit(target, { text: "a" }, null, "ordinary");
+  const typed = ["ab", "abc", "abcd"].map(text => drafts.edit(target, { text }, null, "ordinary"));
+  await Promise.all([first.retained, ...typed.map(entry => entry.retained)]);
+  expect(write.mock.calls.filter(([key]) => key.startsWith("roundup:drafts:"))).toHaveLength(2);
+  expect(draftStorage("/project/a").list().map(draft => draft.value)).toEqual([{ text: "abcd" }]);
+});
+
+it("u5643a_submit_waits_for_a_save_holding_the_submitted_text", async () => {
+  const drafts = draftStorage("/project/a");
+  const typed = ["a", "ab", "abc"].map(text => drafts.edit(target, { text }, null, "ordinary"));
+  const submitted = await drafts.submit(typed[2]!.draft.revision);
+  expect(submitted?.problem).toBeNull();
+  expect(draftStorage("/project/a").list().map(draft => [draft.value, draft.status])).toEqual([[{ text: "abc" }, "unknown"]]);
+});

@@ -1,9 +1,9 @@
 import type PQueue from "p-queue";
 
-export const sharedWhileWaiting = <Key>(queue: PQueue, run: (key: Key) => Promise<void>) => {
-  const waiting = new Map<Key, Promise<void>>();
+export const sharedWhileWaiting = <Key, Result = void>(queue: PQueue, run: (key: Key) => Promise<Result>) => {
+  const waiting = new Map<Key, Promise<Result>>();
 
-  return (key: Key): Promise<void> => {
+  return (key: Key): Promise<Result> => {
     const shared = waiting.get(key);
 
     if (shared) return shared;
@@ -13,7 +13,8 @@ export const sharedWhileWaiting = <Key>(queue: PQueue, run: (key: Key) => Promis
     const job = queue.add(async () => {
       started = true;
       waiting.delete(key);
-      await run(key);
+
+      return run(key);
     });
 
     if (!started) waiting.set(key, job);
