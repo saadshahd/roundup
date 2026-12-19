@@ -377,6 +377,7 @@ const createNativeScrollCoalescer = (
       deltaY: event.deltaY,
       precise: event.deltaMode === 0,
       deltaMode: event.deltaMode,
+      wheelEvents: 1,
     };
 
     if (!inFlight) {
@@ -390,6 +391,7 @@ const createNativeScrollCoalescer = (
     if (tail && canMergeScroll(tail, payload)) {
       tail.deltaX = (tail.deltaX ?? 0) + (payload.deltaX ?? 0);
       tail.deltaY = (tail.deltaY ?? 0) + (payload.deltaY ?? 0);
+      tail.wheelEvents = (tail.wheelEvents ?? 1) + 1;
       tail.x = payload.x;
       tail.y = payload.y;
 
