@@ -40,7 +40,7 @@ fn dtc7_the_hold_ignores_the_note_text() {
 }
 
 #[test]
-fn dtc7_a_child_that_flipped_to_working_unannounced_is_held_when_it_leaves() {
+fn dtc7_a_child_that_flipped_to_working_unannounced_is_kept_back_when_it_leaves() {
     let seen = Seen::default();
     seen.hold_working_digests(true);
     let none: Vec<TodoRow> = vec![];

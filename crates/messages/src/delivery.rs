@@ -114,7 +114,7 @@ async fn apply_status(
         if !received.is_empty() {
             confirm_ids(inner, agent, &received);
         }
-        lock(&inner.held).turn_started(agent);
+        lock(&inner.kept_back).turn_started(agent);
         crate::pushes::release_quiet(inner, agent, true).await;
     }
     let new_attempt = lock(&inner.store)
@@ -255,7 +255,7 @@ async fn on_idle(
     pick: Pick,
 ) -> Result<(), Error> {
     let now = (inner.clock)();
-    lock(&inner.held).turn_ended(agent, now);
+    lock(&inner.kept_back).turn_ended(agent, now);
     crate::pushes::release_quiet(inner, agent, false).await;
     crate::pushes::catch_up(inner, agent).await;
     let _delivery = inner.delivery.write().await;

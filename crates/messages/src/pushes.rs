@@ -756,7 +756,7 @@ impl Messages {
     }
 
     async fn push_checked(&self, mut push: crate::digest::Push) {
-        if push.held() {
+        if push.kept_back() {
             let waited = self.wakes().unwrap_or_default().iter().any(|wake| {
                 wake.waiter == push.meta && wake.ids.iter().any(|id| id == push.subagent())
             });
@@ -764,7 +764,7 @@ impl Messages {
                 push.waking = true;
             } else {
                 let now = (self.inner.clock)();
-                lock(&self.inner.held).hold(&push.meta, push.subagent(), now);
+                lock(&self.inner.kept_back).hold(&push.meta, push.subagent(), now);
             }
         }
         self.push_digest(&push.meta, push.subagent(), &push.entry, push.waking)
@@ -773,7 +773,7 @@ impl Messages {
 
     pub fn door_acted(&self, door: &str, method: &str, params: &serde_json::Value) {
         let now = (self.inner.clock)();
-        lock(&self.inner.held).act(door, method, params, now);
+        lock(&self.inner.kept_back).act(door, method, params, now);
     }
 
     pub async fn push_changes_state(

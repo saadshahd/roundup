@@ -190,7 +190,7 @@ impl Push {
         &self.key.1
     }
 
-    pub(crate) fn held(&self) -> bool {
+    pub(crate) fn kept_back(&self) -> bool {
         self.gone && !self.waking
     }
 }
