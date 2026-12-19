@@ -609,3 +609,53 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
     }
     Ok(())
 }
+
+#[test]
+fn gt4d_marked_text_is_drawn_at_the_cursor_cell_until_cleared()
+-> Result<(), Box<dyn std::error::Error>> {
+    let mut backend = GhosttyBackend::new(Size { cols: 20, rows: 4 }, dark_theme())?;
+    backend.write(b"$ ");
+    let plain = backend.frame()?;
+    let cursor = plain.cursor;
+
+    backend.set_preedit("ni hao");
+    let composing = backend.frame()?;
+    let row = &composing.rows_data[usize::from(cursor.row)];
+    let drawn: String = row.cells[usize::from(cursor.col)..usize::from(cursor.col) + 6]
+        .iter()
+        .map(|cell| match cell.text {
+            CellText::Char(ch) => ch,
+            _ => ' ',
+        })
+        .collect();
+    assert_eq!(drawn, "ni hao");
+    assert!(
+        row.cells[usize::from(cursor.col)]
+            .flags
+            .contains(gpu_renderer::CellFlags::UNDERLINE)
+    );
+    assert_eq!(composing.cursor.col, cursor.col + 6);
+    assert!(inputs(backend.drain_events()).is_empty());
+
+    backend.set_preedit("你好");
+    let wide = backend.frame()?;
+    let row = &wide.rows_data[usize::from(cursor.row)];
+    let at = usize::from(cursor.col);
+    assert_eq!(row.cells[at].text, CellText::Char('你'));
+    assert!(
+        row.cells[at + 1]
+            .flags
+            .contains(gpu_renderer::CellFlags::WIDE_SPACER)
+    );
+    assert_eq!(row.cells[at + 2].text, CellText::Char('好'));
+    assert_eq!(wide.cursor.col, cursor.col + 4);
+
+    backend.set_preedit("");
+    let cleared = backend.frame()?;
+    assert_eq!(
+        cleared.rows_data[usize::from(cursor.row)],
+        plain.rows_data[usize::from(cursor.row)]
+    );
+    assert_eq!(cleared.cursor.col, cursor.col);
+    Ok(())
+}

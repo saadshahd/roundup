@@ -1,10 +1,10 @@
-import { cleanup, waitFor } from "@solidjs/testing-library";
+import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import type { BoardItem } from "@contracts/board/BoardItem";
 
 import { copy } from "./copy";
 import type { BoardElement } from "./excalidraw";
-import { AGENT_ACTOR, AGENT_ID, AGENT_NAME, HOME, USER_ACTOR, boardFixture, centre, emitChanged, fakeBoard, opsOf, pressEsc, readsOf, sessionOf, status, uninstallFakeExcalidraw, waitForOpen, type BoardFixture } from "./boardsFixture";
+import { AGENT_ACTOR, AGENT_ID, AGENT_NAME, HOME, USER_ACTOR, boardFixture, centre, emitChanged, fakeBoard, opsOf, shut, readsOf, sessionOf, status, uninstallFakeExcalidraw, waitForOpen, type BoardFixture } from "./boardsFixture";
 
 afterEach(() => {
   cleanup();
@@ -48,11 +48,10 @@ const openWith = async (items: BoardItem[] = []): Promise<BoardFixture> => {
 };
 
 it("sb1_a_key_pull_opens_the_board_over_the_centre", async () => {
-  const fixture = await openWith();
+  const fixture = await boardFixture();
 
-  expect(document.querySelector(".board-head .board-name")?.textContent).toBe(copy.board);
-  expect(document.querySelector('.board-actor[data-actor="you"]')).not.toBeNull();
-  expect(document.querySelector(`.board-actor[data-actor="${AGENT_ID}"]`)?.textContent).toContain(AGENT_NAME);
+  void fireEvent.keyDown(document.body, { code: "KeyS", key: "s", metaKey: true });
+  await waitForOpen();
   expect(readsOf(fixture.app).at(-1)?.params).toMatchObject({ home: HOME });
 });
 
@@ -63,7 +62,7 @@ it("sb1_the_board_persists_between_pulls", async () => {
   fixture.excalidraw.emitChange([{ id: "s1", type: "freedraw", version: 1, x: 40, y: 40, points: [[0, 0], [20, 10], [40, 20]] }]);
   await waitFor(() => expect(opsOf(fixture, "add")).toHaveLength(1));
 
-  pressEsc();
+  shut();
   await waitFor(() => expect(centre()).toBeNull());
 
   fixture.open();
@@ -151,7 +150,7 @@ it("sb5_the_heartbeat_runs_while_open_and_stops_when_closed", async () => {
   expect(fixture.board.presence.at(-1)).toMatchObject({ acting: "drawing" });
   fixture.excalidraw.emitPointer("up");
 
-  pressEsc();
+  shut();
   await waitFor(() => expect(centre()).toBeNull());
 
   const closed = fixture.board.presence.length;
@@ -190,7 +189,7 @@ const stroke = (points: number, version: number): BoardElement => ({
 const drawn = (fixture: BoardFixture, id: string) => fixture.board.items.find(item => item.id === id)?.element;
 
 const reopened = async (fixture: BoardFixture) => {
-  pressEsc();
+  shut();
   await waitFor(() => expect(centre()).toBeNull());
   fixture.open();
   await waitForOpen();
@@ -312,48 +311,10 @@ it("sb9_a_library_item_survives_close_and_daemon_restart", async () => {
   await fixture.excalidraw.props()?.library.save({ libraryItems: [item] });
   expect(fixture.app.calls.filter(call => String(call.method) === "board.saveLibrary")).toHaveLength(1);
 
-  pressEsc();
+  shut();
   await waitFor(() => expect(centre()).toBeNull());
   fixture.open();
   await waitForOpen();
 
   expect(await fixture.excalidraw.props()?.library.load()).toEqual({ libraryItems: [item] });
-});
-
-const absent = () => document.querySelector("[data-board-absent] .board-actor-name");
-
-it("sb7_a_present_agent_is_named", async () => {
-  const board = fakeBoard();
-  board.present = [
-    { actor: { kind: "agent", id: AGENT_ID, parent: HOME }, holding: [], acting: null, age_ms: 29_000 },
-    { actor: { kind: "agent", id: "bex", parent: HOME }, holding: [], acting: "drawing", age_ms: 45_000 },
-  ];
-  await boardFixture(board).then(fixture => fixture.open());
-  await waitForOpen();
-
-  await waitFor(() => expect(document.querySelector('.board-actor[data-actor="bex"]')).not.toBeNull());
-  expect(document.querySelector(`.board-actor[data-actor="${AGENT_ID}"]`)?.textContent).toContain(AGENT_NAME);
-  expect(document.querySelector('.board-actor[data-actor="you"]')).not.toBeNull();
-  expect(document.querySelector('.board-actor[data-actor="cal"]')).toBeNull();
-});
-
-it("sb7_absent_agents_collapse_into_one_count", async () => {
-  const board = fakeBoard();
-  board.present = [{ actor: { kind: "agent", id: AGENT_ID, parent: HOME }, holding: [], acting: null, age_ms: 31_000 }];
-  const fixture = await boardFixture(board);
-
-  fixture.open();
-  await waitForOpen();
-
-  await waitFor(() => expect(absent()?.textContent).toBe(copy.absent(3)));
-  expect(document.querySelector(`.board-actor[data-actor="${AGENT_ID}"]`)).toBeNull();
-
-  board.present = [
-    { actor: { kind: "agent", id: AGENT_ID, parent: HOME }, holding: [], acting: null, age_ms: 0 },
-    { actor: { kind: "agent", id: "bex", parent: HOME }, holding: [], acting: null, age_ms: 0 },
-  ];
-  emitChanged(fixture.app);
-
-  await waitFor(() => expect(absent()?.textContent).toBe(copy.absent(1)));
-  expect(document.querySelector('.board-actor[data-actor="bex"]')).not.toBeNull();
 });

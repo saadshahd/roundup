@@ -659,3 +659,57 @@ async fn hu8_spawn_on_a_branch_another_checkout_holds_fails_naming_it() {
         held
     );
 }
+
+#[tokio::test]
+async fn je10771b_spawn_adopts_the_worktree_of_a_gone_agent() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    let elsewhere = tempfile::tempdir().unwrap();
+    let gone = elsewhere.path().join("gone");
+    git_output(
+        f.dir.path(),
+        &[
+            "worktree",
+            "add",
+            "-q",
+            "-b",
+            "lost",
+            &gone.to_string_lossy(),
+        ],
+    );
+    git_output(&gone, &["commit", "-q", "--allow-empty", "-m", "unpushed"]);
+    let head = git_output(&gone, &["rev-parse", "HEAD"]);
+
+    let node = spawn_on(&f, "lost").await;
+
+    let worktree = node.worktree().expect("a Worktree");
+    assert_eq!(worktree.branch, "lost");
+    assert_eq!(
+        std::fs::canonicalize(&worktree.path).unwrap(),
+        std::fs::canonicalize(&gone).unwrap()
+    );
+    assert_eq!(git_output(&gone, &["rev-parse", "HEAD"]), head);
+    assert_eq!(git_output(f.dir.path(), &["rev-parse", "lost"]), head);
+}
+
+#[tokio::test]
+async fn je10771b_a_branch_held_by_a_live_agent_is_still_checked_out() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    let first = spawn_on(&f, "step-1").await;
+
+    let second = spawn_on(&f, "step-1").await;
+
+    assert_eq!(second.worktree(), first.worktree());
+    assert!(!second.worktree().unwrap().adopted);
+    let held = git_output(f.dir.path(), &["symbolic-ref", "--short", "HEAD"])
+        .trim()
+        .to_owned();
+    let cwd = f.dir.path().to_string_lossy().into_owned();
+    let err = f
+        .call(
+            "agent.spawn",
+            json!({"cwd": cwd, "worktree": {"branch": held}}),
+        )
+        .await
+        .unwrap_err();
+    assert!(format!("{err:?}").contains("branch_checked_out"), "{err:?}");
+}

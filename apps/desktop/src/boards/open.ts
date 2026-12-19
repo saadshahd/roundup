@@ -14,7 +14,7 @@ const [current, setCurrent] = createSignal<BoardOpen | null>(null);
 export const boardOpen: Accessor<BoardOpen | null> = current;
 
 export const pullBoard = (entry: BoardOpen): void => {
-  setCurrent(asked => asked !== null && asked.projectPath === entry.projectPath && asked.home === entry.home ? null : entry);
+  setCurrent(asked => asked !== null && asked.projectPath === entry.projectPath && asked.home === entry.home ? asked : entry);
 };
 
 export const pullWorkstream = (entry: BoardPlace & { projectPath: string; railItem: string | null }): void => {

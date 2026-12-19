@@ -113,6 +113,14 @@ impl Messages {
         self.store()?.list()
     }
 
+    pub fn carry(&self, ids: &[u32], replacement: &str) -> Result<(), Error> {
+        let mut store = self.store()?;
+        for id in ids {
+            store.moved.insert(*id, replacement.to_owned());
+        }
+        Ok(())
+    }
+
     pub fn unread_by(&self, agent: &str) -> Result<Vec<Message>, Error> {
         let mut dropped = self.store()?.list()?;
         dropped.retain(|m| {

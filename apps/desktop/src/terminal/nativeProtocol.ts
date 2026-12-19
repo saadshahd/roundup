@@ -24,7 +24,13 @@ export type SerializedScreen = Size & { data: string };
 
 export type FontConfig = { family: string; size: number; lineHeight: number };
 
-export type RectState = { rect: SurfaceRect; dpr: number; visible: boolean };
+export type RectState = {
+  rect: SurfaceRect;
+  dpr: number;
+  visible: boolean;
+  viewportWidth?: number;
+  viewportHeight?: number;
+};
 
 export type NativeTurnRow = {
   first: number;

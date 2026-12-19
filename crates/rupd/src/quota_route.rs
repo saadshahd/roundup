@@ -66,8 +66,10 @@ impl Day {
             bus: self.bus.clone(),
             touches: self.touches(),
         };
+        let (text, carry) = crate::handoff::with_unread(self.reports.sender.get(), id, note.text);
+        let moved = |node: &contracts::agent::RailNode, details: &str| carry.moved(node, details);
         self.agents
-            .start_reroute(&ctx, id, &pad, &note.text)
+            .start_reroute(&ctx, id, &pad, &text, Some(&moved))
             .await
             .map(drop)
     }
