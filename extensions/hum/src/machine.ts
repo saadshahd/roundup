@@ -98,8 +98,8 @@ export const KIND_LINE = /^Kind:\s*(\S+)\s*$/m;
 /** The kind a Todo's text names with a `Kind: <name>` line. */
 export const declaredKind = (text: string): string | undefined => KIND_LINE.exec(text)?.[1];
 
-/** HU73: the `defaultKind` setting names a kind a Todo with no `Kind:` line takes; "Ask" or nothing leaves it to the question. */
-export const takenKind = (setting: string | undefined): string | undefined => (setting === "Ask" ? undefined : setting);
+/** HU73: the `defaultKind` setting names a kind a Todo with no `Kind:` line takes; "Ask", "Infer" (HU120) or nothing leaves it to the question or the inferring Agent. */
+export const takenKind = (setting: string | undefined): string | undefined => (setting === "Ask" || setting === "Infer" ? undefined : setting);
 
 export const interactionOf = (kind: Kind, state: string) => {
 	const node = kind.machine.states[state];
