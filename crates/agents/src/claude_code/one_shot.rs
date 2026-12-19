@@ -236,7 +236,7 @@ printf '{{"structured_output":"ok"}}'"#,
         let dir = tempfile::tempdir().unwrap();
         let fifo = dir.path().join("writer");
         assert!(
-            std::process::Command::new("mkfifo")
+            rpc::busy::command("mkfifo")
                 .arg(&fifo)
                 .status()
                 .unwrap()
