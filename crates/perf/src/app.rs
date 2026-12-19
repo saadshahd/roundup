@@ -209,7 +209,6 @@ pub async fn run<T>(
     let daemon_alive = daemon_alive(&project);
     let collection_error = result.as_ref().err().map(ToString::to_string);
     let result = launch::finish(dir, &mut child, true, result).await;
-    launch::stop_core(&home, &session);
     if let Some(logs) = evidence {
         std::fs::write(
             logs.join("lifecycle.json"),

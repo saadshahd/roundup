@@ -204,7 +204,7 @@ fn mc59b_a_dropped_harness_rupd_leaves_no_core() {
     let fake = bin.path().join("herdr-core");
     std::fs::write(
         &fake,
-        "#!/bin/sh\n[ \"$1 $2\" = \"server status\" ] && echo \"{\\\"pid\\\":$(cat \"$HOME/core.pid\")}\"\nexit 0\n",
+        "#!/bin/sh\n[ \"$1 $2\" = \"server stop\" ] && kill \"$(cat \"$HOME/$HC_SESSION.pid\")\"\nexit 0\n",
     )
     .unwrap();
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -216,24 +216,37 @@ fn mc59b_a_dropped_harness_rupd_leaves_no_core() {
 
     let run = |unwind: bool| {
         let project = tempfile::tempdir().unwrap();
-        let mut core = std::process::Command::new("sleep")
-            .arg("5")
-            .spawn()
-            .unwrap();
-        let pid = core.id();
-        let start = || {
-            rupd_harness::start(
-                Path::new(env!("CARGO_BIN_EXE_rupd")),
-                project.path(),
-                true,
-                |command| {
-                    command.env("PATH", &path);
-                },
-            )
-        };
-        let daemon = start();
+        let daemon = rupd_harness::start(
+            Path::new(env!("CARGO_BIN_EXE_rupd")),
+            project.path(),
+            true,
+            |command| {
+                command.env("PATH", &path);
+            },
+        );
+        let own = daemon
+            .core_command(&[])
+            .unwrap()
+            .get_envs()
+            .find_map(|(name, value)| (name == "HC_SESSION").then_some(value).flatten())
+            .unwrap()
+            .to_owned();
         let scratch = daemon.home().to_owned();
-        std::fs::write(scratch.join("core.pid"), pid.to_string()).unwrap();
+        let mut cores: Vec<_> = [own.as_os_str(), std::ffi::OsStr::new("default")]
+            .into_iter()
+            .map(|session| {
+                std::fs::create_dir_all(scratch.join(".local/state/herdr-core").join(session))
+                    .unwrap();
+                let core = std::process::Command::new("sleep")
+                    .arg("5")
+                    .spawn()
+                    .unwrap();
+                let mut pid_file = session.to_owned();
+                pid_file.push(".pid");
+                std::fs::write(scratch.join(pid_file), core.id().to_string()).unwrap();
+                core
+            })
+            .collect();
         if unwind {
             let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
                 let _held = daemon;
@@ -243,12 +256,15 @@ fn mc59b_a_dropped_harness_rupd_leaves_no_core() {
         } else {
             drop(daemon);
         }
-        let killed = core.try_wait().unwrap_or(None).is_some() || {
-            std::thread::sleep(std::time::Duration::from_millis(200));
-            core.try_wait().unwrap().is_some()
-        };
-        let _ = core.kill();
-        assert!(killed, "the core outlived its handle");
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let mut left = 0;
+        for core in &mut cores {
+            if core.try_wait().unwrap().is_none() {
+                left += 1;
+                let _ = core.kill();
+            }
+        }
+        assert_eq!(left, 0, "cores outlived their harness");
     };
     run(false);
     run(true);
