@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex};
 
 use gpu_terminal_engine::{
     EngineError, FontConfig, GpuTerminalManager, GpuTerminalSession, Rgba as EngineRgba,
-    ScrollPlace, Size, SurfaceRect as EngineRect, ThemePalette as EngineTheme,
+    ScrollPlace, Size, SurfaceRect as EngineRect, TerminalEngineEvent, ThemePalette as EngineTheme,
     default_theme_palette,
 };
 use native::gpu_surface::{
@@ -171,6 +171,41 @@ pub(super) struct SessionSnapshot {
     pub(super) scroll_place: Option<ScrollPlace>,
     pub(super) cell_width_css: f64,
     pub(super) cursor_rect: CursorRect,
+}
+
+pub(super) fn capture_snapshot_for_events(
+    session: &GpuTerminalSession,
+    events: &[TerminalEngineEvent],
+) -> SessionSnapshot {
+    let needs_selection = events
+        .iter()
+        .any(|event| matches!(event, TerminalEngineEvent::Frame));
+    let needs_scroll_place = events
+        .iter()
+        .any(|event| matches!(event, TerminalEngineEvent::Scroll(_)));
+    let metrics = session.cell_metrics();
+    let dpr = f64::from(metrics.dpr).max(1.0);
+    let (cx, cy, cw, ch) = session.cursor_rect_css();
+    SessionSnapshot {
+        selection: if needs_selection {
+            session.selection()
+        } else {
+            String::new()
+        },
+        is_at_bottom: session.is_at_bottom(),
+        scroll_place: if needs_scroll_place {
+            session.scroll_place()
+        } else {
+            None
+        },
+        cell_width_css: f64::from(metrics.cell_width_px) / dpr,
+        cursor_rect: CursorRect {
+            x: cx,
+            y: cy,
+            width: cw,
+            height: ch,
+        },
+    }
 }
 
 pub(super) fn capture_snapshot(session: &GpuTerminalSession) -> SessionSnapshot {

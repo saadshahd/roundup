@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
-use native::gpu_surface::set_webview_surface_cursor;
+use native::gpu_surface::{CursorRect, set_webview_surface_cursor};
 use tauri::{Runtime, WebviewWindow};
 
 use crate::Unpoisoned;
@@ -9,7 +9,7 @@ use crate::Unpoisoned;
 use gpu_terminal_engine::GpuTerminalManager;
 
 use super::events::emit_engine_events;
-use super::state::{SessionSnapshot, capture_snapshot, engine_failure, is_wry_runtime};
+use super::state::{SessionSnapshot, capture_snapshot_for_events, engine_failure, is_wry_runtime};
 
 #[derive(Clone, Copy, Debug, Default)]
 struct RenderSlot {
@@ -21,6 +21,7 @@ struct RenderSlot {
 pub(super) struct RenderCoalescer {
     slots: Mutex<HashMap<String, RenderSlot>>,
     hidden: Mutex<HashSet<String>>,
+    cursors: Mutex<HashMap<String, CursorRect>>,
 }
 
 impl RenderCoalescer {
@@ -37,9 +38,19 @@ impl RenderCoalescer {
         self.hidden.lock().unpoisoned().contains(terminal_id)
     }
 
+    pub(super) fn cursor_changed(&self, terminal_id: &str, next: CursorRect) -> bool {
+        let mut cursors = self.cursors.lock().unpoisoned();
+        if cursors.get(terminal_id) == Some(&next) {
+            return false;
+        }
+        cursors.insert(terminal_id.to_owned(), next);
+        true
+    }
+
     pub(super) fn drop_slot(&self, terminal_id: &str) {
         self.slots.lock().unpoisoned().remove(terminal_id);
         self.hidden.lock().unpoisoned().remove(terminal_id);
+        self.cursors.lock().unpoisoned().remove(terminal_id);
     }
 }
 
@@ -56,7 +67,7 @@ fn render_one_frame<R: Runtime>(
         let (events, snapshot) = {
             let mut session = handle.lock().unpoisoned();
             let events = session.drain_events();
-            let snapshot = capture_snapshot(&session);
+            let snapshot = capture_snapshot_for_events(&session, &events);
             (events, snapshot)
         };
         emit_engine_events(window, terminal_id, events, &snapshot);
@@ -72,7 +83,7 @@ fn render_one_frame<R: Runtime>(
         let frame_res = session.render_frame_pipelined();
         match frame_res {
             Ok((_stats, events)) => {
-                let snapshot: SessionSnapshot = capture_snapshot(&session);
+                let snapshot: SessionSnapshot = capture_snapshot_for_events(&session, &events);
                 Ok((events, snapshot))
             }
             Err(error) => Err(error),
@@ -80,7 +91,7 @@ fn render_one_frame<R: Runtime>(
     };
     match rendered {
         Ok((events, snapshot)) => {
-            if is_wry_runtime::<R>() {
+            if is_wry_runtime::<R>() && renders.cursor_changed(terminal_id, snapshot.cursor_rect) {
                 let _ = set_webview_surface_cursor(
                     window,
                     terminal_id.to_owned(),
