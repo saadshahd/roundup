@@ -360,6 +360,7 @@ pub(crate) struct GpuMousePayload {
     delta_y: Option<f64>,
     precise: Option<bool>,
     delta_mode: Option<u8>,
+    wheel_events: Option<u32>,
 }
 
 impl GpuMousePayload {
@@ -433,6 +434,7 @@ pub(crate) fn gpu_terminal_mouse<R: Runtime>(
             let scroll_input = ScrollInput {
                 delta_y: -delta_y,
                 unit,
+                wheel_events: mouse.wheel_events.unwrap_or(1),
                 x: mouse.x,
                 y: mouse.y,
                 modifiers: mouse.modifiers(),
