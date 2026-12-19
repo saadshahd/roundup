@@ -358,7 +358,9 @@ impl AppState {
     /// LK6: `link.read` of `url` on the Project's Daemon as an Ext Actor, which has no Reach there.
     pub async fn link_read(&self, path: &str, url: &str) -> Result<Value, RpcError> {
         let Access { socket, secret, .. } = self.access(path).await?;
-        let client = secret.connect(&socket).await?;
+        let client = secret
+            .connect(&socket, &named_after(Path::new(path)), "read a link")
+            .await?;
         let ext = contracts::IdentifyParams {
             actor: contracts::Actor {
                 kind: contracts::ActorKind::Ext,
@@ -408,7 +410,13 @@ impl AppState {
         (socket, secret): (PathBuf, crate::daemon::Secret),
         run: u64,
     ) -> Result<u64, RpcError> {
-        let mut events = secret.connect(&socket).await?;
+        let mut events = secret
+            .connect(
+                &socket,
+                &named_after(Path::new(path)),
+                "subscribe to events",
+            )
+            .await?;
         let answer = self
             .bounded(
                 "events.subscribe",
@@ -445,7 +453,13 @@ impl AppState {
         channel: Channel<InvokeResponseBody>,
     ) -> Result<u64, RpcError> {
         let Access { socket, secret, .. } = self.access(path).await?;
-        let mut client = secret.connect(&socket).await?;
+        let mut client = secret
+            .connect(
+                &socket,
+                &named_after(Path::new(path)),
+                "stream Terminal output",
+            )
+            .await?;
         let frames = client
             .take_binary_output()
             .ok_or_else(|| RpcError::internal("the output intake was already taken"))?;
@@ -503,7 +517,9 @@ impl AppState {
         registration: String,
     ) -> Result<(), RpcError> {
         let Access { socket, secret, .. } = self.access(path).await?;
-        let mut client = secret.connect(&socket).await?;
+        let mut client = secret
+            .connect(&socket, &named_after(Path::new(path)), "take requests")
+            .await?;
         let mut requests = client
             .take_requests()
             .ok_or_else(|| RpcError::internal("the request intake was already taken"))?;
