@@ -26,7 +26,7 @@ import { AppTree, tabStop, Trunks } from "../ui/TreeView";
 import { TreeItem, TreeItemIndicator, createTreeController } from "@ui-sdk/solid/tree";
 import { useConnectedProject } from "../state/connectedProject";
 import { doorStateOf } from "./doorState";
-import { knockerOf } from "../share/knock";
+import { knockerOf } from "../state/knock";
 import { RailDialogs, type RailDialog } from "./dialogs";
 import { RailConfirm } from "./menu/RailConfirm";
 import { createRailMenu } from "./menu/model";

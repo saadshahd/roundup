@@ -1,5 +1,15 @@
 import type { RailNode } from "@contracts/agent/RailNode";
+import { knockerOf } from "./knock";
 import { isDoor } from "./doorNode";
+
+type Workstream = Extract<RailNode, { kind: "workstream" }>;
+
+const knocks = (node: Workstream) => knockerOf(node) !== null;
+
+const applyStatus = (shown: Workstream, row: Workstream) => {
+  if (knocks(shown) || knocks(row)) shown.status = row.status && { ...row.status };
+  else if (shown.status && (row.status?.label === "stalled") !== (shown.status.label === "stalled")) shown.status.label = row.status?.label ?? "";
+};
 
 const applyRow = (shown: RailNode, row: RailNode) => {
   if (!isDoor(shown) || !isDoor(row)) {
@@ -23,7 +33,7 @@ const applyRow = (shown: RailNode, row: RailNode) => {
 
   if (row.waiting !== undefined) shown.waiting = row.waiting;
 
-  if (shown.status && (row.status?.label === "stalled") !== (shown.status.label === "stalled")) shown.status.label = row.status?.label ?? "";
+  applyStatus(shown, row);
 };
 
 /** RT8881b: the rows a `rail.nodesChanged` carries replace their derived values; a Door's status comes by its own events, and an unconfirmed rename or move stands until the Daemon answers it. */
