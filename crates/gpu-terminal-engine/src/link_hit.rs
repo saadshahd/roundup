@@ -1,9 +1,12 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use ghostty_vt::{PointCoord, PointTag};
 use gpu_terminal_host::contract::{PrintedLink, Screen};
-use gpu_terminal_host::links::{self, CellRef, GridCell, GridRow, LogicalLine, SuffixSource};
+use gpu_terminal_host::links::{
+    self, BoxRow, CellRef, GridCell, GridRow, LogicalLine, SuffixSource,
+};
 
 use crate::events::{HoverSegment, LinkHover};
 use crate::screen_view::ScreenView;
@@ -12,7 +15,12 @@ const MAX_LINK_SCAN_ROWS: usize = 64;
 const MAX_BOXED_SCAN_ROWS: usize = 3;
 const ROW_CACHE_LIMIT: usize = 1024;
 
-pub(crate) type RowCache = RefCell<HashMap<usize, Vec<GridCell>>>;
+pub(crate) struct ScannedRow {
+    row: GridRow,
+    boxed: Option<BoxRow>,
+}
+
+pub(crate) type RowCache = RefCell<HashMap<usize, Arc<ScannedRow>>>;
 
 pub(crate) struct LinkHit {
     pub(crate) printed: PrintedLink,
@@ -205,21 +213,28 @@ fn osc8_at(view: &ScreenView, abs_row: usize, col: usize, cols: usize, total: us
     }
 }
 
-fn grid_row_at(view: &ScreenView, cache: &RowCache, abs_row: usize, wrapped: bool) -> GridRow {
-    if let Some(cells) = cache.borrow().get(&abs_row) {
-        return GridRow {
-            row: abs_row,
-            wrapped,
-            cells: cells.clone(),
-        };
+fn scanned_row_at(view: &ScreenView, cache: &RowCache, abs_row: usize) -> Arc<ScannedRow> {
+    if let Some(scanned) = cache.borrow().get(&abs_row) {
+        return Arc::clone(scanned);
     }
-    let row = read_grid_row(view, abs_row, wrapped);
+    let row = read_grid_row(view, abs_row, false);
+    let scanned = Arc::new(ScannedRow {
+        boxed: links::box_row(&row),
+        row,
+    });
     let mut rows = cache.borrow_mut();
     if rows.len() >= ROW_CACHE_LIMIT {
         rows.clear();
     }
-    rows.insert(abs_row, row.cells.clone());
-    row
+    rows.insert(abs_row, Arc::clone(&scanned));
+    scanned
+}
+
+fn grid_row_at(view: &ScreenView, cache: &RowCache, abs_row: usize, wrapped: bool) -> GridRow {
+    GridRow {
+        wrapped,
+        ..scanned_row_at(view, cache, abs_row).row.clone()
+    }
 }
 
 fn read_grid_row(view: &ScreenView, abs_row: usize, wrapped: bool) -> GridRow {
@@ -400,35 +415,39 @@ pub(crate) fn link_hit_at(
         Osc8Hit::None => {}
     }
 
-    let current_row = grid_row_at(view, cache, abs_row, view.is_wrapped(abs_row));
-    if links::is_boxed_row(&current_row) {
+    let current = scanned_row_at(view, cache, abs_row);
+    if current.boxed.is_some() {
         let min_row = abs_row.saturating_sub(MAX_BOXED_SCAN_ROWS);
         let max_row = abs_row
             .saturating_add(MAX_BOXED_SCAN_ROWS)
             .min(total.saturating_sub(1));
-        let mut boxed_rows = Vec::new();
+        let mut scanned = Vec::new();
         let mut r = abs_row;
         while r > min_row {
             r -= 1;
-            let candidate = grid_row_at(view, cache, r, view.is_wrapped(r));
-            if !links::is_boxed_row(&candidate) {
+            let candidate = scanned_row_at(view, cache, r);
+            if candidate.boxed.is_none() {
                 break;
             }
-            boxed_rows.push(candidate);
+            scanned.push(candidate);
         }
-        boxed_rows.reverse();
-        let local_row = boxed_rows.len();
-        boxed_rows.push(current_row);
+        scanned.reverse();
+        let local_row = scanned.len();
+        scanned.push(current);
         let mut r = abs_row;
         while r < max_row {
             r += 1;
-            let candidate = grid_row_at(view, cache, r, view.is_wrapped(r));
-            if !links::is_boxed_row(&candidate) {
+            let candidate = scanned_row_at(view, cache, r);
+            if candidate.boxed.is_none() {
                 break;
             }
-            boxed_rows.push(candidate);
+            scanned.push(candidate);
         }
-        let boxed = links::boxed_line(&boxed_rows, local_row)?;
+        let rows: Vec<&BoxRow> = scanned
+            .iter()
+            .filter_map(|row| row.boxed.as_ref())
+            .collect();
+        let boxed = links::boxed_line(&rows, local_row)?;
         return boxed_hit(view, &boxed, col, abs_row, suffixes);
     }
 
@@ -447,14 +466,7 @@ pub(crate) fn link_hit_at(
     let mut grid_rows = Vec::with_capacity(end.saturating_sub(start) + 1);
     for r in start..=end {
         let wrapped = r > start && view.is_wrapped(r);
-        if r == abs_row {
-            grid_rows.push(GridRow {
-                wrapped,
-                ..current_row.clone()
-            });
-        } else {
-            grid_rows.push(grid_row_at(view, cache, r, wrapped));
-        }
+        grid_rows.push(grid_row_at(view, cache, r, wrapped));
     }
     let local_row = abs_row.saturating_sub(start);
     let logical = links::logical_line(&grid_rows, local_row)?;
