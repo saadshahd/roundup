@@ -80,6 +80,13 @@ const paneNotice = ({ given, retry, rail, screens, terminal }: {
 /** U6000f: a drawn Agent Row shows its name and `Starting…`; any other Agent without a Terminal says its output was not kept. */
 const emptyOutput = (node: RailNode) => isProvisional(node) ? { art: "meditating", title: node.name, line: copy.starting } as const : { art: "sitting-reading", title: copy.noOutputKeptFromAnEarlierRun, line: copy.emptyOutputLine } as const;
 
+const focusOpenFind = (screen: HTMLElement | undefined): void => {
+  const input = screen?.parentElement?.querySelector<HTMLInputElement>(".terminal-find input");
+
+  input?.focus();
+  input?.select();
+};
+
 /** A launch's terminal preparation hides the empty view, except for the drawn Row, which has no Terminal to wait for. */
 const hidesEmptyOutput = (node: RailNode, preparing: boolean) => preparing && !isProvisional(node);
 
@@ -311,7 +318,7 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
     { action: CHORDS["terminal.text-larger"], chords: ["Meta+[Shift]+=", "Meta+[Shift]++"], run: resize("grow") },
     { action: CHORDS["terminal.text-smaller"], chords: ["Meta+-"], run: resize("shrink") },
     { action: CHORDS["terminal.text-reset"], chords: ["Meta+0"], run: resize("reset") },
-    { action: CHORDS["terminal.find"], chords: undefined, run: () => setFinding(true) }, { action: CHORDS["terminal.play-marks"], chords: undefined, run: () => untrack(screen)?.parentElement?.querySelector<HTMLElement>(".play-marks button")?.focus() },
+    { action: CHORDS["terminal.find"], chords: undefined, run: () => { if (untrack(finding)) focusOpenFind(untrack(screen)); else setFinding(true); } }, { action: CHORDS["terminal.play-marks"], chords: undefined, run: () => untrack(screen)?.parentElement?.querySelector<HTMLElement>(".play-marks button")?.focus() },
   ].map(({ action, chords, run }) => ({
     action,
     ...chords && { chords },
