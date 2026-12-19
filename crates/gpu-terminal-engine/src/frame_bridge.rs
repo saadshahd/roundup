@@ -103,11 +103,15 @@ fn overlay_preedit(
         if width == 2 {
             cell.flags.insert(CellFlags::WIDE);
         }
-        line.cells[col] = cell;
+        if let Some(slot) = line.cells.get_mut(col) {
+            *slot = cell;
+        }
         if width == 2 {
             let mut spacer = RenderCell::blank(theme.fg, theme.bg);
             spacer.flags.insert(CellFlags::WIDE_SPACER);
-            line.cells[col + 1] = spacer;
+            if let Some(slot) = line.cells.get_mut(col + 1) {
+                *slot = spacer;
+            }
         }
         col += width;
     }

@@ -464,8 +464,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             handle.lock().unpoisoned().set_preedit(&preedit.text);
             super::render::schedule_render(window, manager, renders, terminal_id);
         }
-        SurfaceInputEvent::ModifiersChanged(_)
-        | SurfaceInputEvent::Pinch(_) => {}
+        SurfaceInputEvent::ModifiersChanged(_) | SurfaceInputEvent::Pinch(_) => {}
     }
 }
 
