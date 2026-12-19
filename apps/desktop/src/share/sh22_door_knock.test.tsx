@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@solidjs/testing-library";
 import { afterEach, expect, it } from "vitest";
 import { itemOf, mountRail, railCallsTo, rowGlyph, rowNames } from "../rail/railFixture";
-import { door } from "../testing/nodes";
+import { door, event } from "../testing/nodes";
 import { knock, mountKnocking } from "./knockFixture";
 
 afterEach(cleanup);
@@ -41,4 +41,16 @@ it("sh22_an_agents_needs_you_still_opens_its_terminal", async () => {
   await waitFor(() => expect(rail.selected()).toBe("a"));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(railCallsTo(app, "share.knocks")).toEqual([]);
+});
+
+it("sh22_a_knock_pushed_into_an_open_rail_marks_the_door_and_clears_when_decided", async () => {
+  const { app, rail } = await mountRail([door("ws", "idle", "idle", { name: "Audit" })]);
+
+  app.emit(event({ name: "rail.nodesChanged", data: [door("ws", "needs-you", "@alex knocks", { name: "Audit" })] }));
+  await rail.settled();
+  expect(rowGlyph("Audit").getAttribute("aria-label")).toMatch(/needs-you, @alex knocks/i);
+
+  app.emit(event({ name: "rail.nodesChanged", data: [door("ws", "idle", "idle", { name: "Audit" })] }));
+  await rail.settled();
+  expect(rowGlyph("Audit").getAttribute("aria-label")).not.toMatch(/knocks/);
 });

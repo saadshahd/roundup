@@ -179,3 +179,50 @@ fn gt3_hidden_to_visible_set_rect_invalidates_bridge_for_full_repaint()
     assert!(stats_after_zero_recovery.rows_shaped > 0);
     Ok(())
 }
+
+#[test]
+fn gt11_dpr_change_and_forced_set_rect_recompute_grid_and_re_shape_rows()
+-> Result<(), Box<dyn std::error::Error>> {
+    let Some(mut session) = session(40, 10)? else {
+        return Ok(());
+    };
+    let rect_2x = SurfaceRect {
+        x: 0.0,
+        y: 0.0,
+        width: 400.0,
+        height: 300.0,
+    };
+    let rect_1x_same_px = SurfaceRect {
+        x: 0.0,
+        y: 0.0,
+        width: 800.0,
+        height: 600.0,
+    };
+
+    let size_2x = session.set_rect(rect_2x, 2.0, true)?;
+    for line in 0..8 {
+        session.write(format!("scale row {line}\r\n").as_bytes());
+    }
+    let (first_stats, _) = session.render_frame_pipelined()?;
+    assert!(first_stats.rows_shaped > 0);
+    let (cached_stats, _) = session.render_frame_pipelined()?;
+    assert_eq!(cached_stats.rows_shaped, 0);
+    assert!(cached_stats.rows_reused > 0);
+
+    let size_1x = session.set_rect(rect_1x_same_px, 1.0, true)?;
+    assert!(size_1x.cols > size_2x.cols && size_1x.rows > size_2x.rows);
+    let (after_dpr_stats, _) = session.render_frame_pipelined()?;
+    assert_eq!(after_dpr_stats.rows_reused, 0);
+    assert!(after_dpr_stats.rows_shaped > 0);
+
+    let (cached_again, _) = session.render_frame_pipelined()?;
+    assert_eq!(cached_again.rows_shaped, 0);
+    assert!(cached_again.rows_reused > 0);
+
+    let size_same = session.set_rect(rect_1x_same_px, 1.0, true)?;
+    assert_eq!(size_same, size_1x);
+    let (after_resync_stats, _) = session.render_frame_pipelined()?;
+    assert_eq!(after_resync_stats.rows_reused, 0);
+    assert!(after_resync_stats.rows_shaped > 0);
+    Ok(())
+}

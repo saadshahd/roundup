@@ -171,7 +171,7 @@ impl GpuTerminalSession {
         } else {
             self.dpr
         };
-        let was_visible = self.visible;
+        let prev_dpr = self.dpr;
         let effective_visible = visible
             && rect.width.is_finite()
             && rect.height.is_finite()
@@ -185,15 +185,19 @@ impl GpuTerminalSession {
             return Ok(self.size);
         }
 
+        let (prev_w, prev_h) = self.renderer.viewport_px();
         let (width_px, height_px) = rect_to_physical(rect, safe_dpr);
+        let viewport_changed = prev_w != width_px || prev_h != height_px;
+        let dpr_changed = (prev_dpr - safe_dpr).abs() >= f64::EPSILON;
         let pad_left_px = (self.padding_left_css * (safe_dpr as f32)).round();
         let pad_top_px = (self.padding_top_css * (safe_dpr as f32)).round();
         self.renderer.resize(width_px, height_px, safe_dpr as f32)?;
+        if !viewport_changed && !dpr_changed {
+            self.renderer.reconfigure_surface();
+        }
         self.renderer.set_padding_px(pad_left_px, pad_top_px);
         self.font.dpr = safe_dpr as f32;
-        if !was_visible {
-            self.backend.invalidate_bridge();
-        }
+        self.backend.invalidate_bridge();
         sync_backend_geometry(&mut self.backend, &self.renderer);
 
         let metrics = self.renderer.cell_metrics();
@@ -433,6 +437,10 @@ impl GpuTerminalSession {
         let snapshot = self.backend.frame()?;
         if self.has_surface && self.visible {
             self.renderer.render_to_surface(&snapshot)?;
+            if self.renderer.last_present_skipped() {
+                self.backend.invalidate_bridge();
+                return Ok((self.renderer.last_frame_stats(), Vec::new()));
+            }
         } else {
             self.renderer.render_to_offscreen_async(&snapshot)?;
         }
