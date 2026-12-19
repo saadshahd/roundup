@@ -903,6 +903,15 @@ mod s6 {
             if launch {
                 #[allow(deprecated)]
                 app.run_iteration(|_, _| {});
+                // The startup Project opens after setup returns (S1b): the read is the wait.
+                let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                while app.state::<AppState>().projects().unwrap().is_empty() {
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "the startup Project never listed"
+                    );
+                    std::thread::yield_now();
+                }
             } else {
                 app.state::<AppState>().recent_projects().unwrap();
                 std::fs::write(&data, "not a directory").unwrap();

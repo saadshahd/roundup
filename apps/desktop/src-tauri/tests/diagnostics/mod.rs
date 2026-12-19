@@ -169,7 +169,7 @@ fn wait_for(mut completed: impl FnMut() -> bool) {
             std::time::Instant::now() < deadline,
             "startup feedback did not arrive"
         );
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::yield_now();
     }
 }
 

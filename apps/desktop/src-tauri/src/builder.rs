@@ -123,11 +123,20 @@ pub(crate) fn build_with_feedback<R: Runtime>(
                 return Ok(());
             }
             // Daemons answer on their own time (up to `ready_bound` each); the event loop must not wait.
+            let restoring = match state.begin_restore(app.handle()) {
+                Ok(restoring) => restoring,
+                Err(error) => {
+                    let message =
+                        diagnostics::report("restore Project preferences", &error.message);
+                    feedback(app.handle(), message, Some(1));
+                    return Ok(());
+                }
+            };
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 let state = handle.state::<AppState>();
                 if let Err(error) = state
-                    .restore_with_feedback(&handle, |message| feedback(&handle, message, None))
+                    .finish_restore(restoring, |message| feedback(&handle, message, None))
                     .await
                 {
                     let message =
