@@ -99,7 +99,7 @@ async fn h11_a_steer_is_one_bracketed_paste_and_returns_when_the_agent_submits_i
     assert_eq!(until_typed(&f, text.len()).await, text);
     assert!(!call.is_finished(), "returned before UserPromptSubmit");
     signal(&f, &id, "UserPromptSubmit").await;
-    assert_eq!(call.await.unwrap().unwrap(), Value::Null);
+    assert_eq!(call.await.unwrap().unwrap(), json!({}));
     assert_eq!(read(&typed(&f)), text);
 }
 
@@ -767,7 +767,7 @@ async fn h11_a_user_slash_command_accepts_a_session_change_or_kind_transition() 
         )
         .await
         .unwrap();
-        assert_eq!(call.await.unwrap().unwrap(), Value::Null);
+        assert_eq!(call.await.unwrap().unwrap(), json!({}));
         assert_eq!(read(&typed(&f)), bytes);
     }
 }
