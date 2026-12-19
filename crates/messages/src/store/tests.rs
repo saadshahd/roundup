@@ -402,9 +402,6 @@ fn r5220_an_inner_atomically_rolls_back_alone_and_commits_with_the_outer() {
     assert_eq!(store.generation("undone").unwrap(), None);
 }
 
-/// ES8859c: the reads and writes a send or a delivery makes cost the Receiver's Messages, not the
-/// Project's whole history: ranking a pending Message, the repeat check, the Digests already given
-/// and the flights cleared when a Receiver ends.
 #[test]
 fn es8859c_a_send_and_a_delivery_skip_the_delivered_history() {
     use std::sync::Arc;
