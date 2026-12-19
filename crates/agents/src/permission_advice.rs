@@ -62,15 +62,18 @@ fn step(open: &mut Vec<Prompt>, payload: &Value, advised: impl FnOnce() -> bool)
         }
         Some("PostToolUse" | "PostToolUseFailure") => {
             let input = hash(&payload["tool_input"]);
-            let Some(at) = open
-                .iter()
-                .position(|prompt| prompt.tool == tool && prompt.input == input)
-            else {
-                return Step::default();
-            };
+            let (same, rest): (Vec<_>, Vec<_>) = open
+                .drain(..)
+                .partition(|prompt| prompt.tool == tool && prompt.input == input);
+            *open = rest;
+            let newest = same.len().saturating_sub(1);
             Step {
                 advise: None,
-                answered: vec![(open.remove(at), "allow")],
+                answered: same
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, prompt)| (prompt, if at == newest { "allow" } else { "deny" }))
+                    .collect(),
             }
         }
         Some("UserPromptSubmit" | "Stop" | "StopFailure" | "SessionEnd") => Step {
@@ -207,6 +210,35 @@ mod tests {
         let end = step(&mut open, &hook("Stop", "", ""), || true);
         assert_eq!(answered(&end), [("Bash", "deny")]);
         assert!(open.is_empty());
+    }
+
+    #[test]
+    fn pva4_a_run_answers_the_newest_identical_prompt_and_the_older_ones_deny() {
+        let mut open = Vec::new();
+        for _ in 0..2 {
+            step(&mut open, &hook("PermissionRequest", "Bash", "ls"), || true);
+        }
+        step(&mut open, &hook("PermissionRequest", "Bash", "pwd"), || {
+            true
+        });
+        let newest = open[1].verdict.clone();
+        let ran = step(&mut open, &hook("PostToolUse", "Bash", "ls"), || true);
+        assert_eq!(answered(&ran), [("Bash", "deny"), ("Bash", "allow")]);
+        assert!(Arc::ptr_eq(&ran.answered[1].0.verdict, &newest));
+        assert_eq!(open.len(), 1);
+    }
+
+    #[test]
+    fn pva4_a_run_with_no_open_prompt_records_nothing() {
+        let mut open = Vec::new();
+        step(&mut open, &hook("PermissionRequest", "Bash", "ls"), || true);
+        for event in ["PostToolUse", "PostToolUseFailure"] {
+            let ran = step(&mut open, &hook(event, "Bash", "pwd"), || true);
+            assert!(ran.answered.is_empty());
+        }
+        let other = step(&mut open, &hook("PostToolUse", "Edit", "ls"), || true);
+        assert!(other.answered.is_empty());
+        assert_eq!(open.len(), 1);
     }
 
     #[test]
