@@ -173,7 +173,6 @@ impl std::io::Write for Recorder {
 }
 const ASK_BOUND: Duration = Duration::from_secs(1);
 
-/// An old Ask whose stored placement no longer reads, under five newer ones: a bound read never reaches it.
 fn corrupt_oldest(dir: &std::path::Path) {
     let db = rusqlite::Connection::open(dir.join("project.db")).unwrap();
     db.execute(
