@@ -659,3 +659,88 @@ fn gt4d_marked_text_is_drawn_at_the_cursor_cell_until_cleared()
     assert_eq!(cleared.cursor.col, cursor.col);
     Ok(())
 }
+
+#[test]
+fn gt11_gt19_sustained_scroll_reuses_rows_clears_hover_and_skips_clamped_noops()
+-> Result<(), Box<dyn std::error::Error>> {
+    let Some(mut session) = session(120, 40)? else {
+        return Ok(());
+    };
+    let mut payload = String::with_capacity(2_500 * 100);
+    for i in 0..2_500 {
+        payload.push_str(&format!(
+            "│ ● step {i:05}: https://example.com/path/{i} ok                                           │\r\n"
+        ));
+    }
+    session.write(payload.as_bytes());
+    session.drain_events();
+
+    let metrics = session.cell_metrics();
+    let hover_x = 12.0 + 22.0 * metrics.cell_width_px;
+    let hover_y = 6.0 + 10.0 * metrics.cell_height_px;
+    let hover_events = session.handle_mouse_event(
+        gpu_terminal_engine::MouseAction::Motion,
+        None,
+        0,
+        hover_x,
+        hover_y,
+        0,
+    )?;
+    assert!(
+        hover_events
+            .iter()
+            .any(|ev| matches!(ev, TerminalEngineEvent::HoverLink(Some(_)))),
+        "expected active link hover before scroll"
+    );
+
+    let initial = session.frame()?;
+    assert_eq!(initial.rows_data.len(), 40);
+
+    let scroll_events = session.scroll(-1);
+    assert!(
+        scroll_events
+            .iter()
+            .any(|ev| matches!(ev, TerminalEngineEvent::HoverLink(None))),
+        "scrolling clears stale hover underline"
+    );
+
+    let after_one = session.frame()?;
+    assert!(
+        !after_one.dirty,
+        "pure scroll frame must not force full-frame dirty"
+    );
+    let clean_rows = after_one.rows_data.iter().filter(|row| !row.dirty).count();
+    let dirty_rows = after_one.rows_data.iter().filter(|row| row.dirty).count();
+    assert_eq!(clean_rows, 39, "39 shifted rows should stay clean");
+    assert_eq!(dirty_rows, 1, "only newly exposed top row should be dirty");
+
+    let started = Instant::now();
+    for _ in 0..2_000 {
+        let _ = session.scroll(-1);
+    }
+    let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
+    assert!(
+        elapsed_ms < 500.0,
+        "2000 boxed+hovered scrolls took {elapsed_ms:.1} ms (expected < 500 ms)"
+    );
+
+    let _ = session.scroll(-100_000);
+    assert!(
+        session.scroll(-1).is_empty(),
+        "scroll clamped at top of scrollback must emit no events"
+    );
+
+    let _ = session.scroll_to_bottom();
+    let _ = session.frame()?;
+    let sel_y = 6.0 + 1.5 * metrics.cell_height_px;
+    let _ = session.begin_selection(12.0 + 2.0 * metrics.cell_width_px, sel_y, 3);
+    let with_selection = session.frame()?;
+    assert!(
+        with_selection.rows_data[1]
+            .cells
+            .iter()
+            .any(|cell| cell.flags.contains(gpu_renderer::CellFlags::SELECTED)),
+        "selection mutation must invalidate scroll-only reuse"
+    );
+    Ok(())
+}
