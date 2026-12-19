@@ -5,10 +5,12 @@
   "scripts": {
     "build": "esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "value": "node src/report.ts"
   },
   "dependencies": {
-    "@saadshahd/really": "0.1.0"
+    "@saadshahd/really": "0.1.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.4",

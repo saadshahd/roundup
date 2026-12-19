@@ -1,5 +1,10 @@
-import { model, type Model } from "@saadshahd/really";
-import { answerStop, type Answer, type Frame } from "./stop.ts";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { model, replay, type Model } from "@saadshahd/really";
+import type { Answer, Frame } from "./frame.ts";
+import { noted } from "./calls.ts";
+import { answerPermission, inputHash } from "./permission.ts";
+import { answerStop } from "./stop.ts";
 
 const vendorKeys = new Map([
   ["typesafe", "TYPESAFE_API_KEY"],
@@ -10,7 +15,24 @@ const vendorKeys = new Map([
 export interface Settings {
   readonly model?: unknown;
   readonly keyVariable?: unknown;
+  readonly recordings?: unknown;
 }
+
+export const callsFolder = (env: NodeJS.ProcessEnv): string =>
+  join(env.HOME ?? homedir(), ".really", "roundup");
+
+export const recordings = (
+  settings: Settings,
+  env: NodeJS.ProcessEnv,
+): string | undefined => {
+  const path = String(settings.recordings ?? "").trim();
+
+  if (path === "") return undefined;
+
+  return path.startsWith("~/")
+    ? join(env.HOME ?? homedir(), path.slice(2))
+    : path;
+};
 
 export const open = (
   settings: Settings,
@@ -32,8 +54,9 @@ export const open = (
     throw new Error(`set ${keyVariable} to the key of ${id}`);
 
   env[vendorKey] = key;
+  const dir = recordings(settings, env);
 
-  return make(id);
+  return dir === undefined ? make(id) : replay(make(id), dir, "record");
 };
 
 export type Dollar = {
@@ -42,8 +65,28 @@ export type Dollar = {
 
 export type Hook = (dollar: Dollar, frame: Frame) => Promise<Answer[]>;
 
+const answers = new Map([
+  ["stopJudge", { answer: answerStop, input: () => undefined }],
+  ["permissionAdvice", { answer: answerPermission, input: inputHash }],
+]);
+
 export function register(on: (event: "decide", hook: Hook) => void): void {
-  on("decide", async ($, frame) =>
-    answerStop(open(await $.settings.get()), frame),
-  );
+  on("decide", async ($, frame) => {
+    const point = answers.get(frame.point);
+
+    if (point === undefined)
+      throw new Error(
+        `this Extension answers ${[...answers.keys()].join(" and ")}, not ${frame.point}`,
+      );
+
+    const settings = await $.settings.get();
+
+    const make = (id: string) =>
+      noted(model(id), callsFolder(process.env), {
+        point: frame.point,
+        input: point.input(frame),
+      });
+
+    return point.answer(open(settings, process.env, make), frame);
+  });
 }

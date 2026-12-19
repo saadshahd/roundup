@@ -2,7 +2,7 @@ import { fake, type Model } from "@saadshahd/really";
 import { describe, expect, it } from "vitest";
 import manifest from "../rup-extension.json" with { type: "json" };
 import { type Dollar, type Hook, open, register } from "../src/index.ts";
-import type { Frame } from "../src/stop.ts";
+import type { Frame } from "../src/frame.ts";
 
 const KEY = "key-value-never-shown";
 
