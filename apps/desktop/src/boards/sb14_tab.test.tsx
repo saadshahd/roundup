@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, waitFor } from "@solidjs/testing-library";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { opensOnRelease, speedOf } from "./handle";
-import { AGENT_ID, boardFixture, centre, fakeBoard, uninstallFakeExcalidraw, waitForOpen } from "./boardsFixture";
+import { AGENT_ID, HOME, boardFixture, centre, fakeBoard, uninstallFakeExcalidraw, waitForOpen } from "./boardsFixture";
 
 const HEIGHT = 400;
 
@@ -15,6 +15,14 @@ afterEach(() => {
   uninstallFakeExcalidraw();
   Reflect.deleteProperty(HTMLElement.prototype, "offsetHeight");
 });
+
+const tab = () => {
+  const found = document.querySelector<HTMLElement>(".board-tab");
+
+  if (found === null) throw new Error("no board tab");
+
+  return found;
+};
 
 const progress = () =>
   Number.parseFloat(document.querySelector<HTMLElement>(".board-frame")?.style.getPropertyValue("--board-progress") ?? "NaN");
@@ -155,4 +163,50 @@ it("sb14_a_click_on_the_bottom_grip_shuts_the_board_and_the_click_ending_a_drag_
   await fireEvent.click(lip());
   await waitFor(() => expect(centre()).toBeNull());
   await waitFor(() => expect(progress()).toBe(0));
+});
+
+it("sb14_the_tab_opens_and_shuts_the_board_by_click_and_cmd_s", async () => {
+  await shutFixture();
+
+  expect(tab().getAttribute("aria-expanded")).toBe("false");
+  expect(centre()).toBeNull();
+
+  await fireEvent.click(tab());
+  await waitForOpen();
+  expect(tab().getAttribute("aria-expanded")).toBe("true");
+  await waitFor(() => expect(progress()).toBe(1));
+
+  await fireEvent.click(tab());
+  await waitFor(() => expect(centre()).toBeNull());
+
+  void fireEvent.keyDown(document.body, { code: "KeyS", key: "s", metaKey: true });
+  await waitForOpen();
+  void fireEvent.keyDown(document.body, { code: "KeyS", key: "s", ctrlKey: true });
+  expect(centre()).not.toBeNull();
+});
+
+it("sb14_the_tab_shows_a_dot_per_present_agent", async () => {
+  const fixture = await shutFixture();
+
+  await waitFor(() => expect(tab().querySelectorAll("[data-tab-dot]")).toHaveLength(1));
+  expect(tab().querySelector(`[data-tab-dot="${AGENT_ID}"]`)).not.toBeNull();
+
+  fixture.board.present = [];
+  fixture.open();
+  await waitForOpen();
+  await fireEvent.click(tab());
+  await waitFor(() => expect(centre()).toBeNull());
+  await waitFor(() => expect(tab().querySelectorAll("[data-tab-dot]")).toHaveLength(0));
+});
+
+it("sb14_the_tab_shows_only_where_the_selected_rail_item_has_a_board", async () => {
+  const fixture = await shutFixture();
+
+  expect(document.querySelector(".board-tab")).not.toBeNull();
+
+  fixture.connected.rail.select(null);
+  await waitFor(() => expect(document.querySelector(".board-tab")).toBeNull());
+
+  fixture.connected.rail.select(HOME);
+  await waitFor(() => expect(document.querySelector(".board-tab")).not.toBeNull());
 });
