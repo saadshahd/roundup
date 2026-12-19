@@ -255,12 +255,13 @@ impl Launcher {
         project: &Path,
         home: &str,
     ) -> Result<PathBuf, RpcError> {
-        let root = match &self.folder {
-            Some(folder) if folder.as_deref() != Some(remote.machine.as_str()) => Path::new(home)
+        let root = if self.folder.as_deref() == Some(remote.machine.as_str()) {
+            project.to_owned()
+        } else {
+            Path::new(home)
                 .join(".roundup")
                 .join("clones")
-                .join(crate::worktree::path_key(project)),
-            _ => project.to_owned(),
+                .join(crate::worktree::path_key(project))
         };
         remote
             .output("cd \"$1\" && pwd -P", &[root.as_path()])?

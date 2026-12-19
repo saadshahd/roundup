@@ -24,7 +24,7 @@ export const TERMINALS: TerminalInfo[] = [
 ];
 
 /** The Pane and its bubbles in one open Project whose Daemon lists `terminals`, with a fake `terminal.open` and `terminal.close`. */
-export const mountBubbles = async (selected: string | null = "a", terminals: TerminalInfo[] = TERMINALS, tree: RailNode[] = TREE, hostPresent = true, arrange?: (app: ReturnType<typeof createFakeApp>) => void) => {
+export const mountBubbles = async (selected: string | null = "a", terminals: TerminalInfo[] = TERMINALS, tree: RailNode[] = TREE, hostPresent = true, arrange?: (app: ReturnType<typeof createFakeApp>) => void, nativeEmulator?: Parameters<typeof Pane>[0]["createEmulator"]) => {
   const app = createFakeApp();
   const [hasHost, setHostPresent] = createSignal(hostPresent);
   let listed = [...terminals];
@@ -89,7 +89,7 @@ export const mountBubbles = async (selected: string | null = "a", terminals: Ter
       <DisplayClockContext value={createNow(() => Date.now()).subscribe}><ToastHost><ConnectedProjectContext value={connected}>
         <div class="rail-row" tabindex="0">row</div>
         <div class="centre-stack">
-          <Pane createEmulator={unfocused} screensRef={setScreens} />
+          <Pane createEmulator={nativeEmulator ?? unfocused} screensRef={setScreens} />
           <Show when={screens()}>{(shared) => <Bubbles screens={shared()} />}</Show>
           <Show when={hasHost()}><ResourceStrip /></Show>
         </div>

@@ -389,12 +389,32 @@ pub(crate) mod tests {
                 super::host::tests::gt4a_dead_key_marks_then_commits_the_accented_character_once,
             ),
             (
+                "gt4d_pinyin_marked_text_streams_as_preedit_and_commit_clears_it",
+                super::host::tests::ime::gt4d_pinyin_marked_text_streams_as_preedit_and_commit_clears_it,
+            ),
+            (
                 "gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each",
                 super::host::tests::gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each,
             ),
             (
                 "gt4_ime_marked_text_cursor_rect_and_focus_handoff",
                 super::host::tests::p2_ime_marked_text_cursor_rect_and_focus_handoff,
+            ),
+            (
+                "gt4_set_focused_false_restores_webview_first_responder_and_stops_key_capture",
+                super::host::focus_tests::gt4_set_focused_false_restores_webview_first_responder_and_stops_key_capture,
+            ),
+            (
+                "gt4_restore_webview_focus_preserves_sibling_surface_and_native_editor",
+                super::host::focus_tests::gt4_restore_webview_focus_preserves_sibling_surface_and_native_editor,
+            ),
+            (
+                "gt4_restore_webview_focus_recovers_orphaned_window_first_responder",
+                super::host::focus_tests::gt4_restore_webview_focus_recovers_orphaned_window_first_responder,
+            ),
+            (
+                "gt4_restore_webview_focus_falls_back_to_wkwebview_in_content_view",
+                super::host::focus_tests::gt4_restore_webview_focus_falls_back_to_wkwebview_in_content_view,
             ),
         ]);
         let args: Vec<_> = std::env::args().collect();
