@@ -5,6 +5,35 @@
   pointer-events: none;
 }
 
+.board-tab {
+  --dock: clamp(0, var(--board-progress, 0), 1);
+  position: absolute;
+  inset-block-start: calc(var(--space-2) * var(--dock));
+  inset-inline-start: calc(50% * (1 - var(--dock)) + var(--space-4) * var(--dock));
+  translate: calc(-50% * (1 - var(--dock))) 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--space-6);
+  height: calc(var(--space-5) + (var(--space-6) - var(--space-5)) * var(--dock));
+  padding: 0 var(--space-2);
+  background-color: var(--ground);
+  color: var(--grey);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.board-tab:hover {
+  color: var(--text);
+}
+
+.board-tab-chevron {
+  display: inline-flex;
+}
+
 .board-centre {
   position: absolute;
   inset: 0;
@@ -53,6 +82,14 @@
   height: var(--space-1);
   border-radius: var(--radius-pill);
   background-color: currentColor;
+}
+
+.board-dot {
+  flex: none;
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
 }
 
 .board-body {

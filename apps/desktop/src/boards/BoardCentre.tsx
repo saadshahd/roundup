@@ -1,5 +1,7 @@
 import { animate } from "motion";
+import { actorColours } from "./excalidraw";
 import { IconButton } from "../ui/IconButton";
+import { Icon } from "../ink/Icon";
 import { durationMs } from "../ui/reorderMotion";
 import {
   bounded,
@@ -13,15 +15,18 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   onCleanup,
   Show,
   untrack,
 } from "solid-js";
 import { useConnectedProject } from "../state/connectedProject";
+import { createPageVisible } from "../window/focus";
+import { isRunning } from "../state/rail";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
 import { NoteLayer, NotePill, SelectionActions } from "./BoardNotes";
-import { highlightMarks } from "./marks";
+import { highlightMarks, presentAgents } from "./marks";
 import { boardActions } from "./actions";
 import { copy } from "./copy";
 import {
@@ -215,7 +220,108 @@ const BoardBody = (props: { entry: BoardOpen }) => {
   );
 };
 
+const useTabPresence = (
+  connected: ReturnType<typeof useConnectedProject>,
+  place: () => { home: string | null },
+  shut: () => boolean,
+) => {
+  const tabAgents = createMemo(() => {
+    const home = place().home;
+
+    return home === null ? [] : agentsOf(connected.rail.nodes, home);
+  });
+
+  const tabSession = createMemo(() => {
+    const home = place().home;
+
+    return home === null ? null : boardSession(connected, home);
+  });
+
+  const tabHere = createMemo(() => {
+    const session = tabSession();
+
+    return session === null ? [] : presentAgents(session.present(), tabAgents());
+  });
+
+  const tabColours = createMemo(() =>
+    actorColours(
+      document.documentElement,
+      tabAgents().map((node) => node.id),
+    ),
+  );
+
+  const visible = createPageVisible();
+
+  const live = createMemo(
+    () => visible() && connected.daemonExit() === null && tabAgents().some((node) => isRunning(node, null)),
+  );
+
+  createEffect(
+    () => [tabSession(), shut(), live()] as const,
+    ([session, shut, awake]) => {
+      if (session === null || !shut || !awake) return;
+
+      void session.refreshPresence();
+
+      const beat = setInterval(
+        () => void session.refreshPresence(),
+        HEARTBEAT_MS,
+      );
+
+      return () => clearInterval(beat);
+    },
+  );
+
+  return { here: tabHere, colours: tabColours };
+};
+
+const BoardTabButton = (props: {
+  open: boolean;
+  progress: () => number;
+  here: { id: string }[];
+  colours: Map<string, string>;
+  onPointerDown: (event: PointerEvent) => void;
+  onPointerMove: (event: PointerEvent) => void;
+  onPointerUp: (event: PointerEvent) => void;
+  onClick: () => void;
+}) => (
+  <IconButton
+    class="board-tab"
+    aria-label={copy.board}
+    aria-expanded={props.open ? "true" : "false"}
+    action="board.pull"
+    bare
+    onPointerDown={props.onPointerDown}
+    onPointerMove={props.onPointerMove}
+    onPointerUp={props.onPointerUp}
+    onPointerCancel={props.onPointerUp}
+    onClick={props.onClick}
+  >
+    <span
+      class="board-tab-chevron"
+      style={{
+        transform: `rotate(${Math.min(1, Math.max(0, props.progress())) * 180}deg)`,
+      }}
+    >
+      <Icon name="down" />
+    </span>
+    <For each={props.open ? [] : props.here}>
+      {(agent) => (
+        <span
+          class="board-dot"
+          data-tab-dot={agent.id}
+          aria-hidden="true"
+          style={{ "--accent": props.colours.get(agent.id) }}
+        />
+      )}
+    </For>
+  </IconButton>
+);
+
 type TabDragDeps = {
+  shown: () => object | null;
+  place: () => { home: string | null };
+  pull: () => void;
   at: () => number;
   setProgress: (value: number) => void;
   moveTo: (target: number, done?: () => void) => void;
@@ -275,8 +381,16 @@ const useTabDrag = (deps: TabDragDeps) => {
     if (!dragging) {
       if (Math.abs(travel) < DRAG_START_PX) return;
 
+      if (deps.shown() === null && deps.place().home === null) {
+        press = undefined;
+
+        return;
+      }
+
       dragging = true;
       moved = true;
+
+      if (deps.shown() === null) deps.pull();
     }
 
     samples.push({ t: event.timeStamp, y: event.clientY });
@@ -292,7 +406,8 @@ const useTabDrag = (deps: TabDragDeps) => {
       return;
     }
 
-    deps.moveTo(0, closeBoard);
+    if (deps.shown() === null) deps.pull();
+    else deps.moveTo(0, closeBoard);
   };
 
   return {
@@ -315,6 +430,17 @@ export const BoardCentre = () => {
 
   registerPull();
   bindSurface({ id: "board", element: frame, open: () => shown() !== null });
+
+  const place = createMemo(() =>
+    homeOf(connected.rail.nodes, connected.rail.selected()),
+  );
+
+  const pull = () =>
+    pullWorkstream({
+      projectPath: connected.project.path,
+      ...place(),
+      railItem: connected.rail.selected(),
+    });
 
   const stopMotion = () => {
     motion?.stop();
@@ -371,7 +497,12 @@ export const BoardCentre = () => {
     },
   );
 
+  const tab = useTabPresence(connected, place, () => shown() === null);
+
   const drag = useTabDrag({
+    shown,
+    place,
+    pull,
     at,
     setProgress,
     moveTo,
@@ -410,6 +541,18 @@ export const BoardCentre = () => {
       data-open={String(shown() !== null)}
       style={{ "--board-progress": String(progress()) }}
     >
+      <Show when={shown() !== null || place().home !== null}>
+        <BoardTabButton
+          open={shown() !== null}
+          progress={progress}
+          here={tab.here()}
+          colours={tab.colours()}
+          onPointerDown={drag.onPointerDown}
+          onPointerMove={drag.onPointerMove}
+          onPointerUp={drag.settle}
+          onClick={drag.onTabClick}
+        />
+      </Show>
       <section
         class="board-centre"
         ref={setHost}
