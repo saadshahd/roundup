@@ -27,11 +27,30 @@ impl Store {
     }
 
     pub(super) fn list(&self) -> Result<Vec<Ask>, StoreError> {
+        self.recent(None, usize::MAX)
+    }
+
+    /// The newest `limit` Asks, newest first, only those stored before `before` when it is named:
+    /// the store reads what it returns, however long the history is.
+    pub(super) fn recent(
+        &self,
+        before: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Ask>, StoreError> {
+        let ceiling: i64 = match before {
+            Some(id) => self
+                .0
+                .query_row("SELECT seq FROM asks WHERE id=?", [id], |row| row.get(0))
+                .optional()?
+                .ok_or_else(|| StoreError::not_found(format!("Ask {id}")))?,
+            None => i64::MAX,
+        };
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let mut stmt = self
             .0
-            .prepare("SELECT asks.id, text, at, submission FROM asks LEFT JOIN ask_submissions ON ask=asks.id ORDER BY seq DESC")
+            .prepare("SELECT asks.id, text, at, submission FROM asks LEFT JOIN ask_submissions ON ask=asks.id WHERE seq < ? ORDER BY seq DESC LIMIT ?")
             ?;
-        let rows = stmt.query_map([], |row| {
+        let rows = stmt.query_map(params![ceiling, limit], |row| {
             Ok(Ask {
                 id: row.get(0)?,
                 text: row.get(1)?,
@@ -45,6 +64,27 @@ impl Store {
             ask.parts = self.parts(&ask.id)?;
         }
         Ok(asks)
+    }
+
+    /// The oldest `queued` part routed to `workstream`: its Ask, its place in the Ask and the part.
+    pub(super) fn next_queued(
+        &self,
+        workstream: &str,
+    ) -> Result<Option<(String, usize, Part)>, StoreError> {
+        let next: Option<(String, u32)> = self
+            .0
+            .query_row(
+                "SELECT ask, ord FROM ask_parts JOIN asks ON asks.id=ask_parts.ask WHERE state='queued' AND json_extract(placement,'$.kind')='routed' AND json_extract(placement,'$.workstream')=? ORDER BY asks.seq, ord LIMIT 1",
+                [workstream],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()?;
+        let Some((id, ord)) = next else {
+            return Ok(None);
+        };
+        let ord = usize::try_from(ord).unwrap_or(usize::MAX);
+        let part = self.parts(&id)?.into_iter().nth(ord);
+        Ok(part.map(|part| (id, ord, part)))
     }
 
     fn parts(&self, id: &str) -> Result<Vec<Part>, StoreError> {
@@ -233,4 +273,63 @@ fn write_part(db: &Connection, id: &str, ord: usize, part: &Part) -> Result<(), 
         ],
     )?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tests::Watched;
+
+    fn seeded(asks: &[(&str, &[(&str, &str)])]) -> (Watched, Store) {
+        let w = Watched::named();
+        let db = Connection::open(w._dir.path().join("agents.db")).unwrap();
+        db.execute(
+            "INSERT INTO asks (seq,id,text,at) VALUES (0,'old','old',0)",
+            [],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO ask_parts (ask,ord,text,placement,state) VALUES ('old',0,'old','{\"kind\":\"bogus\"}','waiting')",
+            [],
+        )
+        .unwrap();
+        for (seq, (id, parts)) in (1_i64..).zip(asks) {
+            db.execute(
+                "INSERT INTO asks (seq,id,text,at) VALUES (?,?,?,0)",
+                params![seq, id, id],
+            )
+            .unwrap();
+            for (ord, (workstream, state)) in (0_i64..).zip(*parts) {
+                let placement = format!(r#"{{"kind":"routed","workstream":"{workstream}"}}"#);
+                db.execute(
+                    "INSERT INTO ask_parts (ask,ord,text,placement,state) VALUES (?,?,?,?,?)",
+                    params![id, ord, id, placement, state],
+                )
+                .unwrap();
+            }
+        }
+        let store = Store::open(w._dir.path()).unwrap();
+        (w, store)
+    }
+
+    #[tokio::test]
+    async fn a41_the_next_queued_part_of_a_door_is_its_oldest_and_reads_no_other_ask() {
+        let (_w, store) = seeded(&[
+            ("a", &[("w2", "queued")]),
+            ("b", &[("w1", "typed"), ("w1", "queued")]),
+            ("c", &[("w1", "queued")]),
+        ]);
+        let (id, ord, part) = store.next_queued("w1").unwrap().unwrap();
+        assert_eq!((id.as_str(), ord, part.text.as_str()), ("b", 1, "b"));
+        assert!(store.next_queued("w3").unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a8048_recent_asks_are_the_newest_before_the_named_one_and_read_no_older() {
+        let (_w, store) = seeded(&[("a", &[]), ("b", &[]), ("c", &[]), ("d", &[]), ("e", &[])]);
+        let ids = |asks: Vec<Ask>| asks.into_iter().map(|ask| ask.id).collect::<Vec<_>>();
+        assert_eq!(ids(store.recent(None, 2).unwrap()), ["e", "d"]);
+        assert_eq!(ids(store.recent(Some("e"), 2).unwrap()), ["d", "c"]);
+        assert!(store.recent(Some("missing"), 2).is_err());
+    }
 }
