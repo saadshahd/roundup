@@ -457,8 +457,14 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 crate::diagnostics::failure("emit gpu-terminal app chord", &error);
             }
         }
-        SurfaceInputEvent::ImePreedit(_)
-        | SurfaceInputEvent::ModifiersChanged(_)
+        SurfaceInputEvent::ImePreedit(preedit) => {
+            let Some(handle) = manager.get(terminal_id) else {
+                return;
+            };
+            handle.lock().unpoisoned().set_preedit(&preedit.text);
+            super::render::schedule_render(window, manager, renders, terminal_id);
+        }
+        SurfaceInputEvent::ModifiersChanged(_)
         | SurfaceInputEvent::Pinch(_) => {}
     }
 }

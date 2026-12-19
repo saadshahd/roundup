@@ -7,6 +7,8 @@ use gpu_renderer::{
     RenderCell, RenderRow, Rgba, ThemePalette, TurnGutterMark,
 };
 
+use unicode_width::UnicodeWidthChar;
+
 use crate::EngineError;
 use crate::turns_ux::SemanticTurnTracker;
 use crate::turns_ux::projection::{VisualProjection, VisualRow, resolve_visual_viewport_top};
@@ -14,6 +16,7 @@ use crate::turns_ux::projection::{VisualProjection, VisualRow, resolve_visual_vi
 pub struct FrameBridge {
     state: RenderState,
     cache: Vec<RenderRow>,
+    preedit: String,
 }
 
 fn rgba(color: Rgb) -> Rgba {
@@ -77,6 +80,39 @@ fn text_row(text: &str, cols: usize, fg: Rgba, bg: Rgba) -> RenderRow {
         dirty: true,
         cells,
     }
+}
+
+fn overlay_preedit(
+    rows: &mut [RenderRow],
+    row: usize,
+    start: usize,
+    text: &str,
+    theme: &ThemePalette,
+) -> usize {
+    let Some(line) = rows.get_mut(row) else {
+        return 0;
+    };
+    let mut col = start;
+    for ch in text.chars() {
+        let width = UnicodeWidthChar::width(ch).unwrap_or(0);
+        if width == 0 || col + width > line.cells.len() {
+            continue;
+        }
+        let mut cell = RenderCell::from_char(ch, theme.fg, theme.bg);
+        cell.flags.insert(CellFlags::UNDERLINE);
+        if width == 2 {
+            cell.flags.insert(CellFlags::WIDE);
+        }
+        line.cells[col] = cell;
+        if width == 2 {
+            let mut spacer = RenderCell::blank(theme.fg, theme.bg);
+            spacer.flags.insert(CellFlags::WIDE_SPACER);
+            line.cells[col + 1] = spacer;
+        }
+        col += width;
+    }
+    line.dirty = true;
+    col - start
 }
 
 fn plain_screen_row(
@@ -240,7 +276,16 @@ impl FrameBridge {
         Ok(Self {
             state: RenderState::new()?,
             cache: Vec::new(),
+            preedit: String::new(),
         })
+    }
+
+    pub(crate) fn set_preedit(&mut self, text: &str) {
+        if self.preedit != text {
+            self.preedit.clear();
+            self.preedit.push_str(text);
+            self.cache.clear();
+        }
     }
 
     pub fn snapshot(
@@ -370,6 +415,21 @@ impl FrameBridge {
                 }
             },
         );
+
+        let mut rows_data = rows_data;
+        let mut cursor_state = cursor_state;
+        if !self.preedit.is_empty() && cursor_state.visible {
+            let width = overlay_preedit(
+                &mut rows_data,
+                usize::from(cursor_state.row),
+                usize::from(cursor_state.col),
+                &self.preedit,
+                theme,
+            );
+            let end = usize::from(cursor_state.col).saturating_add(width);
+            cursor_state.col = u16::try_from(end.min(usize::from(cols).saturating_sub(1)))
+                .unwrap_or(cursor_state.col);
+        }
 
         let gutter_marks = if include_gutter {
             let turns = tracker.semantic_turns(terminal);
