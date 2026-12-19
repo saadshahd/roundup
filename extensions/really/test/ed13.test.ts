@@ -1,6 +1,7 @@
 import { fake, makeModel } from "@saadshahd/really";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { answerStop, LIMIT_MS, type Frame } from "../src/stop.ts";
+import { LIMIT_MS, type Frame } from "../src/frame.ts";
+import { answerStop } from "../src/stop.ts";
 
 const frame: Frame = {
   id: "d1",
