@@ -1,9 +1,10 @@
 import type { RailNode } from "@contracts/agent/RailNode";
+import { knockerOf } from "./knock";
 import { isDoor } from "./doorNode";
 
 type Workstream = Extract<RailNode, { kind: "workstream" }>;
 
-const knocks = (node: Workstream) => node.status?.label.endsWith(" knocks") === true;
+const knocks = (node: Workstream) => knockerOf(node) !== null;
 
 const applyStatus = (shown: Workstream, row: Workstream) => {
   if (knocks(shown) || knocks(row)) shown.status = row.status && { ...row.status };
