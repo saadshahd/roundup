@@ -233,11 +233,16 @@ impl GhosttyBackend {
         self.emit_input(text.as_bytes().to_vec(), true);
     }
 
+    fn mutate_terminal(&mut self) -> &mut Terminal {
+        self.bridge.mark_content_dirty();
+        self.view.terminal_mut()
+    }
+
     pub fn paste(&mut self, text: &str) -> Result<bool, EngineError> {
         if text.is_empty() {
             return Ok(true);
         }
-        let accepted = self.view.terminal_mut().paste(&Paste::text(text))?;
+        let accepted = self.mutate_terminal().paste(&Paste::text(text))?;
         self.settle_replies(true);
         Ok(accepted)
     }
@@ -249,7 +254,7 @@ impl GhosttyBackend {
     pub(crate) fn set_pixel_geometry(&mut self, geometry: MouseGeometry) {
         self.geometry = geometry;
         if let (Ok(cols), Ok(rows)) = (self.view.terminal().cols(), self.view.terminal().rows()) {
-            let _ = self.view.terminal_mut().resize(
+            let _ = self.mutate_terminal().resize(
                 cols,
                 rows,
                 geometry.cell_width.max(1),
@@ -271,11 +276,10 @@ impl GhosttyBackend {
     }
 
     pub(crate) fn reset(&mut self) {
-        let _ = self.view.terminal_mut().set_selection(None);
-        self.view.terminal_mut().vt_write(b"\x1bc");
+        let _ = self.mutate_terminal().set_selection(None);
+        self.mutate_terminal().vt_write(b"\x1bc");
         let _ = self
-            .view
-            .terminal_mut()
+            .mutate_terminal()
             .scroll_viewport(ScrollViewport::Bottom);
         self.tracker = SemanticTurnTracker::new();
         self.pictures = Pictures::new();
@@ -314,7 +318,7 @@ impl GhosttyBackend {
             .view
             .terminal_mut()
             .scroll_viewport(ScrollViewport::Row(target));
-        self.refresh_hover();
+        self.set_hovered_link(None);
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
@@ -413,7 +417,7 @@ impl GhosttyBackend {
             _ => None,
         };
         if let Some(selection) = selection {
-            let _ = self.view.terminal_mut().set_selection(Some(&selection));
+            let _ = self.mutate_terminal().set_selection(Some(&selection));
         }
     }
 
@@ -449,7 +453,7 @@ impl GhosttyBackend {
                     if multi_click {
                         self.select_at_px(x_px, y_px, click_count);
                     } else {
-                        let _ = self.view.terminal_mut().set_selection(None);
+                        let _ = self.mutate_terminal().set_selection(None);
                     }
                 }
                 self.pressed_link = Some(PressedLink {
@@ -488,7 +492,7 @@ impl GhosttyBackend {
                         false,
                     )
                 {
-                    let _ = self.view.terminal_mut().set_selection(Some(&selection));
+                    let _ = self.mutate_terminal().set_selection(Some(&selection));
                 }
                 return Ok(self.drain_events());
             }
@@ -576,12 +580,12 @@ impl GhosttyBackend {
                 .flatten(),
             _ => {
                 self.select_anchor = Some(coord);
-                let _ = self.view.terminal_mut().set_selection(None);
+                let _ = self.mutate_terminal().set_selection(None);
                 None
             }
         };
         if let Some(selection) = selection {
-            let _ = self.view.terminal_mut().set_selection(Some(&selection));
+            let _ = self.mutate_terminal().set_selection(Some(&selection));
         }
     }
 
@@ -603,7 +607,7 @@ impl GhosttyBackend {
             coord,
             false,
         ) {
-            let _ = self.view.terminal_mut().set_selection(Some(&selection));
+            let _ = self.mutate_terminal().set_selection(Some(&selection));
         }
     }
 
@@ -645,6 +649,7 @@ impl GhosttyBackend {
     }
 
     pub fn toggle_turn_fold(&mut self, turn_index: usize) -> bool {
+        self.bridge.mark_content_dirty();
         self.tracker.toggle_turn_fold(turn_index)
     }
 
@@ -664,7 +669,7 @@ impl GhosttyBackend {
             PointCoord { x: end_x, y: end_y },
             false,
         ) {
-            let _ = self.view.terminal_mut().set_selection(Some(&sel));
+            let _ = self.mutate_terminal().set_selection(Some(&sel));
         }
         Some(range)
     }
@@ -683,7 +688,7 @@ impl GhosttyBackend {
     }
 
     pub(crate) fn terminal_mut(&mut self) -> &mut Terminal {
-        self.view.terminal_mut()
+        self.mutate_terminal()
     }
 
     pub fn frame(&mut self) -> Result<FrameSnapshot, EngineError> {
@@ -715,6 +720,7 @@ impl GhosttyBackend {
 
 impl TerminalBackend for GhosttyBackend {
     fn write(&mut self, bytes: &[u8]) {
+        self.bridge.mark_content_dirty();
         let mut rest = bytes;
         while !rest.is_empty() {
             let (consumed, ended) = self
@@ -739,10 +745,9 @@ impl TerminalBackend for GhosttyBackend {
     }
 
     fn resize(&mut self, size: Size) {
-        let _ =
-            self.view
-                .terminal_mut()
-                .resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX);
+        let _ = self
+            .mutate_terminal()
+            .resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX);
         self.settle();
         self.refresh_hover();
         self.emit(TerminalEngineEvent::Frame);
@@ -750,12 +755,13 @@ impl TerminalBackend for GhosttyBackend {
 
     fn set_theme(&mut self, theme: ThemePalette) {
         self.scheme.set(theme::color_scheme(&theme));
-        let _ = theme::apply(self.view.terminal_mut(), &theme);
+        let _ = theme::apply(self.mutate_terminal(), &theme);
         self.theme = theme;
         self.emit(TerminalEngineEvent::Frame);
     }
 
     fn set_font(&mut self, _family: String, _size: f32, _line_height: f32) {
+        self.bridge.mark_content_dirty();
         self.emit(TerminalEngineEvent::Frame);
     }
 
@@ -778,11 +784,18 @@ impl TerminalBackend for GhosttyBackend {
 
     fn scroll(&mut self, delta_lines: i32) {
         let delta = isize::try_from(delta_lines).unwrap_or(0);
+        if delta == 0 {
+            return;
+        }
+        let before = self.view.viewport_y();
         let _ = self
             .view
             .terminal_mut()
             .scroll_viewport(ghostty_vt::ScrollViewport::Delta(delta));
-        self.refresh_hover();
+        if self.view.viewport_y() == before {
+            return;
+        }
+        self.set_hovered_link(None);
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
@@ -792,14 +805,14 @@ impl TerminalBackend for GhosttyBackend {
             .view
             .terminal_mut()
             .scroll_viewport(ghostty_vt::ScrollViewport::Bottom);
-        self.refresh_hover();
+        self.set_hovered_link(None);
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
 
     fn find(&mut self, query: &str, backwards: bool) -> bool {
         let found = {
-            let Ok(mut search) = Search::new(self.view.terminal_mut()) else {
+            let Ok(mut search) = Search::new(self.mutate_terminal()) else {
                 return false;
             };
             if search.set_needle(Some(query.as_bytes())).is_err() || search.run().is_err() {
@@ -815,7 +828,7 @@ impl TerminalBackend for GhosttyBackend {
         };
         match found {
             Some(selection) => {
-                let _ = self.view.terminal_mut().set_selection(Some(&selection));
+                let _ = self.mutate_terminal().set_selection(Some(&selection));
                 self.emit(TerminalEngineEvent::Frame);
                 true
             }
