@@ -16,7 +16,7 @@ fn amg1_reparented_child_is_marked_by_its_environment() {
     let mut shell = Command::new("sh")
         .args([
             "-c",
-            "setsid sleep 30 >/dev/null 2>&1 </dev/null & echo $!; read _",
+            "setsid sh -c 'sleep 30 >/dev/null 2>&1 </dev/null & echo \"$$ $!\"; read _' &",
         ])
         .env("ROUNDUP_AGENT", "amg1-agent")
         .env("RUPD_SOCKET", "/amg1/own.sock")
@@ -24,12 +24,13 @@ fn amg1_reparented_child_is_marked_by_its_environment() {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let root = shell.id();
     let mut line = String::new();
     BufReader::new(shell.stdout.take().unwrap())
         .read_line(&mut line)
         .unwrap();
-    let child: u32 = line.trim().parse().unwrap();
+    let (root, child) = line.trim().split_once(' ').unwrap();
+    let (root, child): (u32, u32) = (root.parse().unwrap(), child.parse().unwrap());
+    shell.wait().unwrap();
     let mut live = Live::new(
         vec!["/amg1/own.sock".into()],
         None,
@@ -45,7 +46,7 @@ fn amg1_reparented_child_is_marked_by_its_environment() {
         "the child is read in its tree"
     );
     drop(shell.stdin.take());
-    shell.wait().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(300));
     let found = live.sample().readings;
     for r in &found {
         live.end(r.pid, Kill::Force);

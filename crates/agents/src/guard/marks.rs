@@ -191,7 +191,7 @@ pub fn read(
     let parents: HashMap<u32, Option<u32>> = procs.iter().map(|p| (p.pid, p.parent)).collect();
     let in_daemon = |mut pid: u32| {
         // The step bound keeps a cyclic parent table from looping.
-        for _ in 0..parents.len() {
+        for _ in 0..=parents.len() {
             if pid == own {
                 return true;
             }
