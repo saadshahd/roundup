@@ -341,13 +341,13 @@ enum Naming {
     Settled,
 }
 
-/// An Agent's program and what is left to tell it.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Resume {
     Fresh,
     Cold,
 }
 
+/// An Agent's program and what is left to tell it.
 pub(crate) struct Run {
     launch: Launch,
     input_started: bool,
