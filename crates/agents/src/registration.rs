@@ -352,6 +352,7 @@ impl Shared {
             prompt,
             continued,
         );
+        run.note_resumed_cold();
         if run.input_started()
             && let Err(error) = self.save_input_started(id, run.attempt())
         {
