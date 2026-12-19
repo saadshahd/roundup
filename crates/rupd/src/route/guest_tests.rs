@@ -465,3 +465,42 @@ async fn sh17_the_actor_comes_from_the_connection() {
     .await;
     assert_eq!(written["writtenBy"], want);
 }
+
+#[tokio::test]
+async fn sh43_a_joined_guest_edits_over_the_same_connection() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    use tokio::net::UnixStream;
+    let room = room().await;
+    let (client, server) = UnixStream::pair().unwrap();
+    let handler = tokio::spawn(crate::connection::handle(server, Arc::new(room.daemon)));
+    let (read, mut write) = client.into_split();
+    let mut lines = BufReader::new(read).lines();
+    let greeting = json!({"peer": NODE});
+    let calls = [
+        json!({"id":1,"method":"share.join","params":{"workstream":room.shared,"login":"alex"}}),
+        json!({"id":2,"method":"todo.create","params":{"title":"from alex"}}),
+        json!({"id":3,"method":"todo.list","params":{}}),
+    ];
+    let mut wire = format!("{greeting}\n");
+    for call in &calls {
+        wire.push_str(&format!("{call}\n"));
+    }
+    write.write_all(wire.as_bytes()).await.unwrap();
+    let mut replies = std::collections::HashMap::new();
+    for _ in 0..calls.len() {
+        let frame: Value =
+            serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+        replies.insert(frame["id"].as_u64().unwrap(), frame);
+    }
+    for id in 1..=3 {
+        assert!(
+            replies[&id].get("error").is_none(),
+            "call {id}: {}",
+            replies[&id]
+        );
+    }
+    assert_eq!(replies[&2]["result"]["creator"]["id"], "alex");
+    drop(write);
+    drop(lines);
+    handler.await.unwrap().unwrap();
+}
