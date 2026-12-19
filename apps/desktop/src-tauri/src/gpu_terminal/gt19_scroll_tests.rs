@@ -5,7 +5,7 @@ use native::gpu_surface::{KeyModifiers, ScrollEvent, SurfaceInputEvent};
 use serde_json::{Value, json};
 use tauri::{Listener, Manager};
 
-use super::events::{EVENT_INPUT, EVENT_SCROLL};
+use super::events::{EVENT_FRAME, EVENT_INPUT, EVENT_SCROLL};
 use super::input::dispatch_surface_input;
 use super::state::GpuTerminalState;
 use super::tests::{invoke, test_window};
@@ -325,5 +325,64 @@ fn gt19_scroll_mouse_tracking_accumulates_trackpad_deltas_instead_of_firing_per_
     assert!(
         captured_inputs.lock().unpoisoned().len() <= 8,
         "mouse-tracking wheel steps per event must be bounded"
+    );
+}
+
+#[test]
+fn gt19_scroll_sustained_burst_emits_one_frame_per_move_and_skips_clamped_noops() {
+    let (_app, window) = test_window();
+    let captured_scrolls: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
+    let captured_frames: Arc<Mutex<usize>> = Arc::new(Mutex::new(0));
+    {
+        let sink = Arc::clone(&captured_scrolls);
+        window.listen(EVENT_SCROLL, move |_| {
+            *sink.lock().unpoisoned() += 1;
+        });
+    }
+    {
+        let sink = Arc::clone(&captured_frames);
+        window.listen(EVENT_FRAME, move |_| {
+            *sink.lock().unpoisoned() += 1;
+        });
+    }
+
+    let (cell_h_css, base_y) = attach_filled_terminal(&window, "s-burst", 2_000);
+    *captured_scrolls.lock().unpoisoned() = 0;
+    *captured_frames.lock().unpoisoned() = 0;
+
+    for _ in 0..50 {
+        send_wheel(&window, "s-burst", -cell_h_css, 0);
+    }
+    assert_eq!(viewport_offset(&window, "s-burst"), base_y - 50);
+    assert_eq!(*captured_scrolls.lock().unpoisoned(), 50);
+    assert_eq!(
+        *captured_frames.lock().unpoisoned(),
+        50,
+        "each scroll move must emit one rendered Frame event, not duplicate pre-render and post-render frames"
+    );
+
+    let stats = {
+        let state = window.state::<GpuTerminalState>();
+        let handle = state.manager().get("s-burst").expect("attached session");
+        handle.lock().unpoisoned().frame_stats()
+    };
+    assert!(
+        stats.rows_reused > 0 && stats.rows_shaped < 24,
+        "1-line scroll should reuse shifted cached rows: {stats:?}"
+    );
+
+    send_wheel(&window, "s-burst", -cell_h_css * 5_000.0, 0);
+    assert_eq!(viewport_offset(&window, "s-burst"), 0);
+    *captured_scrolls.lock().unpoisoned() = 0;
+    *captured_frames.lock().unpoisoned() = 0;
+
+    for _ in 0..50 {
+        send_wheel(&window, "s-burst", -cell_h_css, 0);
+    }
+    assert_eq!(*captured_scrolls.lock().unpoisoned(), 0);
+    assert_eq!(
+        *captured_frames.lock().unpoisoned(),
+        0,
+        "clamped no-op scrolls at top must not schedule renders or emit Frame events"
     );
 }
