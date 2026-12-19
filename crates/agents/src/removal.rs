@@ -284,7 +284,6 @@ pub(super) fn collect_below(tree: &[RailNode], id: &str, out: &mut Vec<RailNode>
     collect_unseen(tree, id, out, &mut seen);
 }
 
-/// `collect_below`, taking each node once: a `parent` loop in a corrupt Rail ends the walk.
 fn collect_unseen<'a>(
     tree: &'a [RailNode],
     id: &str,

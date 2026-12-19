@@ -31,12 +31,10 @@ impl<'a> RailIndex<'a> {
             .find(|node| node.kind() == NodeKind::Workstream)
     }
 
-    /// The nodes above `node`, nearest first.
     pub(crate) fn ancestors(&self, node: &'a RailNode) -> impl Iterator<Item = &'a RailNode> {
         node.ancestors_by(|id| self.get(id))
     }
 
-    /// Whether `node` sits below `scope`, a node's id; every node sits below the whole `"project"`.
     pub(crate) fn is_under(&self, node: &'a RailNode, scope: &str) -> bool {
         scope == "project" || self.ancestors(node).any(|above| above.id == scope)
     }
