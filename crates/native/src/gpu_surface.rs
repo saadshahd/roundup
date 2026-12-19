@@ -6,8 +6,8 @@ pub use host::{
     CursorRect, GpuSurfaceHost, InputSink, KeyEvent, KeyModifiers, PointerButton, PointerEvent,
     PointerKind, Rgba, ScrollEvent, SurfaceError, SurfaceInputEvent, SurfaceRect, ThemePalette,
     attach_webview_surface_with_wgpu, copy_to_clipboard, detach_webview_surface,
-    resync_webview_window_surfaces, set_webview_surface_background, set_webview_surface_cursor,
-    set_webview_surface_focus, set_webview_surface_rect,
+    set_webview_surface_background, set_webview_surface_cursor, set_webview_surface_focus,
+    set_webview_surface_rect,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

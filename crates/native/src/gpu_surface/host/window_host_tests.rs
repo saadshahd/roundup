@@ -847,15 +847,15 @@ pub(crate) fn gt3_webview_origin_window_resize_and_backing_scale_resync() {
         NSPoint::new(0.0, 0.0),
         NSSize::new(1000.0, 900.0),
     ));
-    let resynced = match host.resync_for_window(Some(1.0)) {
-        Ok(m) => m,
-        Err(err) => unreachable!("resync_for_window failed: {err}"),
-    };
+    if let Err(err) = host.set_rect(rect, 1.0, true) {
+        unreachable!("set_rect after webview resize failed: {err}");
+    }
+    let resynced = host.metrics();
     let after_resize = host.view.frame();
     assert_eq!(after_resize.origin.x, 200.0);
     assert_eq!(
         after_resize.origin.y, 360.0,
-        "resync recomputes unflipped origin.y for 900pt webview height (900 - 40 - 500)"
+        "set_rect recomputes unflipped origin.y for 900pt webview height (900 - 40 - 500)"
     );
     assert_eq!(resynced.scale, 1.0);
     assert_eq!(resynced.drawable_width, 720.0);
@@ -886,14 +886,4 @@ pub(crate) fn gt3_webview_origin_window_resize_and_backing_scale_resync() {
     assert_eq!(after_backing.scale, backing);
     assert_eq!(after_backing.drawable_width, (720.0 * backing).round());
     assert_eq!(after_backing.drawable_height, (500.0 * backing).round());
-
-    assert!(host.set_rect(rect, 2.0, false).is_ok());
-    let hidden_resync = match host.resync_for_window(Some(1.0)) {
-        Ok(m) => m,
-        Err(err) => unreachable!("hidden resync_for_window failed: {err}"),
-    };
-    assert!(
-        !hidden_resync.visible,
-        "resync_for_window must keep hidden surfaces hidden"
-    );
 }

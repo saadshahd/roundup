@@ -138,20 +138,6 @@ impl GpuSurfaceHost {
         Ok(result)
     }
 
-    pub(crate) fn resync_for_window(
-        &self,
-        scale_override: Option<f64>,
-    ) -> Result<SurfaceMetrics, SurfaceError> {
-        let visible = !self.view.isHidden();
-        let rect = self.last_rect.get();
-        let scale = match scale_override {
-            Some(s) if s.is_finite() && s > 0.0 => sanitize_scale(s),
-            _ => self.view.ivars().scale.get(),
-        };
-        self.set_rect(rect, scale, visible)?;
-        Ok(self.metrics())
-    }
-
     fn restore_metal_layer_properties(
         &self,
         effective_visible: bool,
@@ -619,36 +605,6 @@ pub fn detach_webview_surface<R: tauri::Runtime>(
 ) -> Result<bool, SurfaceError> {
     run_on_main_sync(webview, move |_mtm| {
         Ok(SURFACES.with(|surfaces| surfaces.borrow_mut().remove(&terminal_id).is_some()))
-    })
-}
-
-pub fn resync_webview_window_surfaces<R: tauri::Runtime>(
-    webview: &tauri::WebviewWindow<R>,
-    scale_override: Option<f64>,
-) -> Result<Vec<(String, SurfaceMetrics)>, SurfaceError> {
-    let handle = webview.clone();
-    run_on_main_sync(webview, move |_mtm| {
-        let target_window = handle
-            .ns_window()
-            .map_err(|error| SurfaceError::Tauri(error.to_string()))?;
-        if target_window.is_null() {
-            return Err(SurfaceError::InvalidHandle);
-        }
-        SURFACES.with(|surfaces| {
-            let map = surfaces.borrow();
-            let mut results = Vec::new();
-            for (terminal_id, host) in map.iter() {
-                let belongs = host.view.window().is_some_and(|window| {
-                    std::ptr::eq(Retained::as_ptr(&window).cast::<c_void>(), target_window)
-                });
-                if !belongs {
-                    continue;
-                }
-                let metrics = host.resync_for_window(scale_override)?;
-                results.push((terminal_id.clone(), metrics));
-            }
-            Ok(results)
-        })
     })
 }
 
