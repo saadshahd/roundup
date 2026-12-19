@@ -685,7 +685,7 @@ fn farewell_key(book: &mut Book, key: (String, String), from: &impl View) -> Opt
     let quiet = book.hold_working && told.entry.kind == Kind::Working;
     if door && quiet {
         log::info!(
-            "rupd: quiet farewell digest: door={} child={} note={}/{}",
+            "quiet farewell digest: door={} child={} note={}/{}",
             key.0,
             key.1,
             key.0,
