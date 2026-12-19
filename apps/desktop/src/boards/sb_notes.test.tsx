@@ -267,3 +267,70 @@ it("sb16_polish_sits_beside_note_and_its_state_shows_in_the_pill", async () => {
   await waitFor(() => expect(document.querySelector("[data-board-status]")?.textContent).toBe(copy.polishing));
   expect(button(copy.polish)?.getAttribute("aria-busy")).toBe("true");
 });
+
+const slowSend = async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+  const fixture = await openWith([item("a", 0), item("b", 1)]);
+  const slow: { release: (ok: boolean) => void }[] = [];
+
+  fixture.app.handlers["agent.prompt"] = () =>
+    new Promise<{}>((resolve, reject) => {
+      slow.push({ release: ok => (ok ? resolve({}) : reject(new Error("no"))) });
+    });
+  await write(fixture, ["a"], "one");
+  fireEvent.click(need(sendButton()));
+  await vi.advanceTimersByTimeAsync(120_000);
+
+  return { fixture, slow };
+};
+
+const retryButton = () => document.querySelector<HTMLButtonElement>(`button[aria-label="${copy.retry}"]`);
+
+it("sb17_retry_after_no_reply_sends_nothing_while_the_first_send_is_pending", async () => {
+  const { fixture } = await slowSend();
+
+  fireEvent.click(need(retryButton()));
+  await vi.advanceTimersByTimeAsync(10);
+
+  expect(prompts(fixture)).toHaveLength(1);
+  expect(pins()).toHaveLength(1);
+  expect(document.querySelector("[data-board-status]")?.textContent).toBe(copy.firstSendWaiting);
+});
+
+it("sb17_a_late_reply_delivers_the_notes_once", async () => {
+  const { fixture, slow } = await slowSend();
+
+  slow[0]?.release(true);
+  await vi.advanceTimersByTimeAsync(10);
+
+  expect(pins()).toHaveLength(0);
+  expect(retryButton()).toBeNull();
+  expect(prompts(fixture)).toHaveLength(1);
+});
+
+it("sb17_a_late_failure_then_retry_sends_the_notes_once", async () => {
+  const { fixture, slow } = await slowSend();
+
+  slow[0]?.release(false);
+  await vi.advanceTimersByTimeAsync(10);
+  expect(pins()).toHaveLength(1);
+  fireEvent.click(need(retryButton()));
+  await vi.advanceTimersByTimeAsync(10);
+
+  expect(prompts(fixture)).toHaveLength(2);
+});
+
+it("sb17_a_note_written_while_a_send_is_held_goes_in_the_next_send", async () => {
+  const { fixture, slow } = await slowSend();
+
+  await write(fixture, ["b"], "two");
+  slow[0]?.release(true);
+  await vi.advanceTimersByTimeAsync(10);
+  fireEvent.click(need(sendButton()));
+  await vi.advanceTimersByTimeAsync(10);
+
+  expect(prompts(fixture)).toHaveLength(2);
+  expect(JSON.stringify(prompts(fixture)[1])).toContain("two");
+  expect(JSON.stringify(prompts(fixture)[1])).not.toContain("one");
+});

@@ -151,7 +151,7 @@ export const NotePill = (props: {
 
     if (outcome.kind === "failed") return copy.failedNotes(outcome.count);
 
-    if (outcome.kind === "unknown") return copy.notesNoReply;
+    if (outcome.kind === "unknown") return props.store.stillWaiting() ? copy.firstSendWaiting : copy.notesNoReply;
 
     if (props.polished) return copy.polished;
 

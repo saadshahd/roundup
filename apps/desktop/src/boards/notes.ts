@@ -66,6 +66,8 @@ export const createNotes = () => {
   const [flying, setFlying] = createSignal<ReadonlySet<string>>(new Set());
   const [outcome, setOutcome] = createSignal<Outcome>({ kind: "idle", count: 0 });
   const [live, setLiveMap] = createSignal<Live | null>(null);
+  const [stillWaiting, setStillWaiting] = createSignal(false);
+  const pending = new Set<string>();
   let serial = 0;
 
   const alive = (note: Note) => {
@@ -118,17 +120,30 @@ export const createNotes = () => {
     compose: (batch: readonly Note[], live: Live) => Promise<string>,
     deliver: (text: string) => Promise<boolean>,
   ) => {
-    const batch = waiting();
+    const batch = waiting().filter(note => !pending.has(note.id));
 
-    if (batch.length === 0) return;
+    if (batch.length === 0) {
+      if (waiting().length > 0) setStillWaiting(true);
+
+      return;
+    }
+
+    setStillWaiting(false);
 
     const taken = new Set(batch.map(note => note.id));
+
+    taken.forEach(id => pending.add(id));
     const snapshot = live() ?? new Map();
 
     setFlying(all => new Set([...all, ...taken]));
     setOutcome({ kind: "idle", count: batch.length });
 
     const finish = (kind: "sent" | "failed" | "unknown") => {
+      if (kind !== "unknown") {
+        taken.forEach(id => pending.delete(id));
+        setStillWaiting(false);
+      }
+
       setFlying(all => new Set([...all].filter(id => !taken.has(id))));
 
       if (kind === "sent") setNotes(all => all.filter(note => !taken.has(note.id)));
@@ -151,7 +166,7 @@ export const createNotes = () => {
     }
   };
 
-  return { notes, shown, waiting, editor, flying, outcome, setLive, open, close, save, remove, send, clearOutcome: () => setOutcome({ kind: "idle", count: 0 }) };
+  return { notes, shown, waiting, editor, flying, outcome, stillWaiting, setLive, open, close, save, remove, send, clearOutcome: () => setOutcome({ kind: "idle", count: 0 }) };
 };
 
 export type NoteStore = ReturnType<typeof createNotes>;
