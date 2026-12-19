@@ -102,7 +102,7 @@ fn viewport_offset(
 }
 
 #[test]
-fn gt4_scroll_sub_line_trackpad_ticks_accumulate_one_to_one_without_spurious_scrolls() {
+fn gt19_scroll_sub_line_trackpad_ticks_accumulate_one_to_one_without_spurious_scrolls() {
     let (_app, window) = test_window();
     let captured_scrolls: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&captured_scrolls);
@@ -115,8 +115,6 @@ fn gt4_scroll_sub_line_trackpad_ticks_accumulate_one_to_one_without_spurious_scr
     let (cell_h_css, base_y) = attach_filled_terminal(&window, "s-sub", 200);
     captured_scrolls.lock().unpoisoned().clear();
 
-    // 18 sub-line ticks summing to one cell height must scroll 1 row total
-    // and emit zero scroll events on the first 17 ticks.
     let step = cell_h_css / 18.0;
     for _ in 0..17 {
         send_wheel(&window, "s-sub", -step, 0);
@@ -133,11 +131,10 @@ fn gt4_scroll_sub_line_trackpad_ticks_accumulate_one_to_one_without_spurious_scr
 }
 
 #[test]
-fn gt4_scroll_momentum_tail_scales_proportionally_to_total_pixel_distance() {
+fn gt19_scroll_momentum_tail_scales_proportionally_to_total_pixel_distance() {
     let (_app, window) = test_window();
     let (cell_h_css, base_y) = attach_filled_terminal(&window, "s-mom", 2_000);
 
-    // 120Hz macOS exponential inertia decay: 140 frames from 14px down to ~0.5px.
     let mut total_px = 0.0_f64;
     for frame in 0..140 {
         let px = 14.0 * (-f64::from(frame) / 42.0).exp();
@@ -153,7 +150,7 @@ fn gt4_scroll_momentum_tail_scales_proportionally_to_total_pixel_distance() {
 }
 
 #[test]
-fn gt4_scroll_distance_is_invariant_between_short_and_large_scrollback() {
+fn gt19_scroll_distance_is_invariant_between_short_and_large_scrollback() {
     let (_app, window) = test_window();
     let (short_cell_h, short_base_y) = attach_filled_terminal(&window, "s-short", 60);
     let (large_cell_h, large_base_y) = attach_filled_terminal(&window, "s-large", 50_000);
@@ -184,7 +181,7 @@ fn gt4_scroll_distance_is_invariant_between_short_and_large_scrollback() {
 }
 
 #[test]
-fn gt4_scroll_direction_reversal_clears_fractional_remainder_immediately() {
+fn gt19_scroll_direction_reversal_clears_fractional_remainder_immediately() {
     let (_app, window) = test_window();
     let (cell_h_css, base_y) = attach_filled_terminal(&window, "s-rev", 200);
 
@@ -203,26 +200,23 @@ fn gt4_scroll_direction_reversal_clears_fractional_remainder_immediately() {
 }
 
 #[test]
-fn gt4_scroll_dom_delta_line_and_page_modes_scroll_exact_units() {
+fn gt19_scroll_dom_delta_line_and_page_modes_scroll_exact_units() {
     let (_app, window) = test_window();
     let (_cell_h_css, base_y) = attach_filled_terminal(&window, "s-units", 300);
 
-    // DOM_DELTA_LINE (deltaMode = 1): deltaY = -3 means 3 lines, never 9.
     send_wheel(&window, "s-units", -3.0, 1);
     assert_eq!(viewport_offset(&window, "s-units"), base_y - 3);
 
-    // DOM_DELTA_PAGE (deltaMode = 2): deltaY = -1 means 1 viewport page (24 rows).
     send_wheel(&window, "s-units", -1.0, 2);
     assert_eq!(viewport_offset(&window, "s-units"), base_y - 27);
 }
 
 #[test]
-fn gt4_scroll_appkit_coarse_wheel_and_non_finite_deltas() {
+fn gt19_scroll_appkit_coarse_wheel_and_non_finite_deltas() {
     let (_app, window) = test_window();
     let (_cell_h_css, base_y) = attach_filled_terminal(&window, "s-coarse", 200);
     let state = window.state::<GpuTerminalState>();
 
-    // Non-finite and zero native scroll deltas must be ignored cleanly.
     for delta_y in [0.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         dispatch_surface_input(
             &window,
@@ -242,7 +236,6 @@ fn gt4_scroll_appkit_coarse_wheel_and_non_finite_deltas() {
     }
     assert_eq!(viewport_offset(&window, "s-coarse"), base_y);
 
-    // AppKit notched wheel (has_precise_scrolling_deltas = false): +1.0 scrolls up 3 rows.
     dispatch_surface_input(
         &window,
         state.manager(),
@@ -262,12 +255,10 @@ fn gt4_scroll_appkit_coarse_wheel_and_non_finite_deltas() {
 }
 
 #[test]
-fn gt4_scroll_to_bottom_clears_stored_fractional_remainder() {
+fn gt19_scroll_to_bottom_clears_stored_fractional_remainder() {
     let (_app, window) = test_window();
     let (cell_h_css, base_y) = attach_filled_terminal(&window, "s-clear", 200);
 
-    // Accumulate 0.85 rows up, then scroll_to_bottom, then send 0.30 rows up:
-    // without clearing remainder, 0.85 + 0.30 = 1.15 would falsely scroll 1 row.
     send_wheel(&window, "s-clear", -cell_h_css * 0.85, 0);
     assert_eq!(
         invoke(
@@ -282,7 +273,7 @@ fn gt4_scroll_to_bottom_clears_stored_fractional_remainder() {
 }
 
 #[test]
-fn gt4_scroll_mouse_tracking_accumulates_trackpad_deltas_instead_of_firing_per_tick() {
+fn gt19_scroll_mouse_tracking_accumulates_trackpad_deltas_instead_of_firing_per_tick() {
     let (_app, window) = test_window();
     let captured_inputs: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&captured_inputs);
@@ -303,7 +294,6 @@ fn gt4_scroll_mouse_tracking_accumulates_trackpad_deltas_instead_of_firing_per_t
     );
     captured_inputs.lock().unpoisoned().clear();
 
-    // 20 tiny 1px trackpad ticks (~1.1 rows) must NOT fire 20 SGR wheel events.
     for _ in 0..20 {
         send_wheel(&window, "s-tui", -1.0, 0);
     }
@@ -312,7 +302,6 @@ fn gt4_scroll_mouse_tracking_accumulates_trackpad_deltas_instead_of_firing_per_t
         "sub-threshold trackpad ticks in mouse tracking must accumulate before sending SGR wheel"
     );
 
-    // Complete 3 cell heights total -> emits 1 SGR wheel-up (<64;).
     let remaining = cell_h_css * 3.0 - 20.0;
     send_wheel(&window, "s-tui", -remaining, 0);
     {
@@ -331,7 +320,6 @@ fn gt4_scroll_mouse_tracking_accumulates_trackpad_deltas_instead_of_firing_per_t
         );
     }
 
-    // Extreme synthetic delta must stay bounded instead of flooding the PTY.
     captured_inputs.lock().unpoisoned().clear();
     send_wheel(&window, "s-tui", -cell_h_css * 10_000.0, 0);
     assert!(
