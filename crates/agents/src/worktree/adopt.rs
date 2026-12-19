@@ -102,6 +102,52 @@ impl Git {
         })
     }
 
+    pub fn unowned_worktree(
+        &self,
+        project: &Path,
+        branch: &str,
+        owned: &[PathBuf],
+    ) -> Result<Option<Worktree>, RpcError> {
+        let Some(entry) = self
+            .listed(project)?
+            .into_iter()
+            .skip(1)
+            .find(|entry| entry.branch.as_deref() == Some(branch))
+        else {
+            return Ok(None);
+        };
+        if !self.exists(&entry.path)
+            || self.operation_in_progress(&entry.path)
+            || owned.iter().any(|path| canonical_path(path) == entry.path)
+        {
+            return Ok(None);
+        }
+        Ok(Some(Worktree {
+            base: self.adoption_base(project)?,
+            path: entry.path,
+            branch: branch.to_owned(),
+            adopted: true,
+            location: None,
+            agent: None,
+        }))
+    }
+
+    pub(crate) fn unpushed(&self, worktree: &Worktree) -> Result<Vec<(String, String)>, RpcError> {
+        let branch = format!("refs/heads/{}", worktree.branch);
+        let base = format!("refs/heads/{}", worktree.base);
+        let mut args = vec!["log", "--format=%h %s", &branch, "--not", "--remotes"];
+        if self.reference(&worktree.path, &base)?.is_some() {
+            args.push(&base);
+        }
+        Ok(self
+            .run(&worktree.path, &args)
+            .map_err(failed)?
+            .lines()
+            .filter_map(|line| line.split_once(' '))
+            .map(|(id, subject)| (id.to_owned(), subject.to_owned()))
+            .collect())
+    }
+
     fn adoption_base(&self, project: &Path) -> Result<String, RpcError> {
         self.run(project, &["symbolic-ref", "--short", "HEAD"])
             .map_err(|err| {

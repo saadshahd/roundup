@@ -44,34 +44,58 @@ impl Facts {
             .filter(|id| state.doors().contains(*id))
     }
 
-    /// Ended fact for one `child`, if due.
-    fn ended_one(&self, state: &DigestState, child: &DigestNode) -> Option<Fact> {
+    fn ended_pending<'a>(&self, state: &'a DigestState, child: &'a DigestNode) -> Option<&'a str> {
         let door = self.door_of(state, child)?;
         if !child
             .status
             .as_ref()
             .is_some_and(|s| matches!(s.kind, Kind::Done | Kind::Error))
+            || state.has_agent_reported(&child.id, door)
+            || self.ended.contains(&Self::ended_key(door, child))
         {
             return None;
         }
-        let open = state.open_owned_count(&child.id);
-        if open == 0 || state.has_agent_reported(&child.id, door) {
-            return None;
-        }
-        let unassigned = state.open_unassigned_count(door);
-        let body = format!(
-            "[ended] {} ended with {open} open Todos it owns and no report. Their owner is unchanged until you assign them; {unassigned} open Todos of this Workstream are unassigned. Reconcile them.",
-            child.name
-        );
-        let key = format!(
+        Some(door)
+    }
+
+    fn ended_key(door: &str, child: &DigestNode) -> String {
+        format!(
             "{door}/{}/{}",
             child.id,
             child
                 .attempt
                 .as_ref()
                 .map_or("", contracts::agent::Ordinal::as_str)
-        );
-        if self.ended.contains(&key) || state.has_daemon_fact_note(door, &body) {
+        )
+    }
+
+    fn ended_one(
+        &self,
+        state: &DigestState,
+        child: &DigestNode,
+        unpushed: Option<&str>,
+    ) -> Option<Fact> {
+        let door = self.ended_pending(state, child)?;
+        let open = state.open_owned_count(&child.id);
+        if open == 0 && unpushed.is_none() {
+            return None;
+        }
+        let unassigned = state.open_unassigned_count(door);
+        let mut body = if open == 0 {
+            format!("[ended] {} ended with no report.", child.name)
+        } else {
+            format!(
+                "[ended] {} ended with {open} open Todos it owns and no report. Their owner is unchanged until you assign them; {unassigned} open Todos of this Workstream are unassigned. Reconcile them.",
+                child.name
+            )
+        };
+        if let Some(unpushed) = unpushed {
+            body.push_str(&format!(
+                " {unpushed} Resume it with `agent_resume` before its Worktree is removed."
+            ));
+        }
+        let key = Self::ended_key(door, child);
+        if state.has_daemon_fact_note(door, &body) {
             return None;
         }
         Some(Fact {
@@ -172,9 +196,17 @@ impl Facts {
         }
         let mut due = Vec::new();
         for &id in children {
-            if let Some(child) = state.node(id)
-                && let Some(fact) = self.ended_one(state, child)
-            {
+            let Some(child) = state.node(id) else {
+                continue;
+            };
+            if self.ended_pending(state, child).is_none() {
+                continue;
+            }
+            let unpushed = match reader.agents() {
+                Some(agents) => agents.unpushed_note(id).await,
+                None => None,
+            };
+            if let Some(fact) = self.ended_one(state, child, unpushed.as_deref()) {
                 due.push(fact);
             }
         }
