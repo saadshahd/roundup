@@ -16,7 +16,7 @@ import { allocateSurfaceId, PLUGIN, releaseSurfaceId, themeToPalette, ZERO_RECT,
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
 import { subscribeNativeSurfaceEvents } from "./nativeSurfaceEvents";
 import { createNativeDom, DEFAULT_SIZE, FIT_SETTLE_MS, hostInsets, isBubbleHost, isCoveredByChrome, isElementHidden, observeSurfaceLayout, sameRectState } from "./nativeSurfaceGeometry";
-import { attachNativeSurfaceInput, createNativeFocusQueue, isExternalDomFocus, isExternalEditableFocus, type NativeFocusQueue } from "./nativeSurfaceInput";
+import { attachNativeSurfaceInput, createNativeFocusQueue, isExternalDomFocus, isExternalEditableFocus, type NativeFocusQueue, type NativeSurfaceInput } from "./nativeSurfaceInput";
 import { buildNativeQueryMethods, buildNativeScrollMethods } from "./nativeTerminalQueries";
 
 const callNativeNow = <K extends NativeCommand>(
@@ -96,7 +96,7 @@ type NativeState = {
   movingFrame: number | null;
   fitTimer: ReturnType<typeof setTimeout> | null;
   stopObservers: (() => void) | null;
-  surfaceInput: { cancelMove: () => void; clearWebviewBlur: () => void };
+  surfaceInput: NativeSurfaceInput;
   readonly focusQueue: NativeFocusQueue;
   readonly element: HTMLDivElement;
   readonly surface: HTMLDivElement;
@@ -156,7 +156,7 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     movingFrame: null,
     fitTimer: null,
     stopObservers: null,
-    surfaceInput: { cancelMove: () => {}, clearWebviewBlur: () => {} },
+    surfaceInput: { cancelMove: () => {}, clearWebviewBlur: () => {}, setHover: () => {}, deliverLink: (printed, emit) => emit(printed), clearInteractive: () => {} },
     focusQueue: createNativeFocusQueue((terminalId, focused) => callNativeNow("gpu_terminal_focus", { terminalId, focused })),
     element,
     surface,
@@ -572,7 +572,8 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
     sentinel: state.sentinel,
     unlisteners: state.unlisteners,
     onInput: (bytes, userInput) => { for (const listener of state.inputListeners) listener(bytes, userInput); },
-    onLink: (printed) => { for (const listener of state.linkListeners) listener(printed); },
+    onLink: (printed) => state.surfaceInput.deliverLink(printed, (item) => { for (const listener of state.linkListeners) listener(item); }),
+    onHover: (segments) => state.surfaceInput.setHover(segments),
     onFrame: (selection) => {
       if (selection !== undefined) state.cachedSelection = selection;
 
@@ -635,6 +636,7 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
       isAttached: () => state.attached,
       isParked: () => state.parked,
       isVisible: () => !state.parked && state.lastSentRect?.visible === true,
+      cellMetrics: () => ({ width: state.cellWidth, height: state.cellHeight }),
       shouldReleaseNativeFocus: () => shouldReleaseNativeFocus(state),
       isSyncingFocusFromNative: () => state.syncingFocusFromNative,
       scheduleRectSync: () => scheduleRectSync(state),
@@ -759,6 +761,7 @@ const parkNative = (state: NativeState): void => {
   state.focusQueue.cancel();
   state.desiredNativeFocus = false;
   state.surfaceInput.clearWebviewBlur();
+  state.surfaceInput.clearInteractive();
 
   if (state.nativeFocused || state.wantFocusOnVisible) setNativeFocus(state, false, false);
 
@@ -852,6 +855,7 @@ const disposeNative = (state: NativeState, stopListeners: () => void): void => {
   stopMovingLoop(state);
   clearFitTimer(state);
   state.surfaceInput.clearWebviewBlur();
+  state.surfaceInput.clearInteractive();
   state.surfaceInput.cancelMove();
 
   if (state.rectFrame !== null) {

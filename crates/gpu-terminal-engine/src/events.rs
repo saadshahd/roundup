@@ -48,10 +48,25 @@ pub struct ClipboardWriteEvent {
     pub data: Vec<u8>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HoverSegment {
+    pub row: usize,
+    pub start_col: usize,
+    pub end_col: usize,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkHover {
+    pub segments: Vec<HoverSegment>,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum TerminalEngineEvent {
     Input { bytes: Vec<u8>, user_input: bool },
     Link(PrintedLink),
+    HoverLink(Option<LinkHover>),
     Frame,
     Rows(ViewRows),
     Scroll(ScrollRange),
@@ -77,9 +92,11 @@ impl TerminalEngineEvent {
             Self::Rows(rows) => Some(TerminalEvent::Rows(*rows)),
             Self::Scroll(_) => Some(TerminalEvent::Scroll),
             Self::Focus(focused) => Some(TerminalEvent::Focus(*focused)),
-            Self::Title(_) | Self::Pwd(_) | Self::ProgramStatus(_) | Self::ClipboardWrite(_) => {
-                None
-            }
+            Self::HoverLink(_)
+            | Self::Title(_)
+            | Self::Pwd(_)
+            | Self::ProgramStatus(_)
+            | Self::ClipboardWrite(_) => None,
         }
     }
 }
