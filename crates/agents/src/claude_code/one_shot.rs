@@ -103,9 +103,7 @@ pub(super) fn command(
 }
 
 /// Run that command in an empty folder with `input` on its stdin and read the answer. It ends
-/// within `bound`: the program is killed and reaped before the timeout is returned. Its whole
-/// process group ends with the call, so a launcher's child (a package manager's `claude` shim
-/// runs the real binary as one) never outlives a timeout or a Daemon that stops mid-call.
+/// within `bound`: the program is killed and reaped before the timeout is returned.
 pub(super) async fn run<T: DeserializeOwned>(
     launcher: &Launcher,
     project: Option<&Path>,
@@ -233,33 +231,39 @@ printf '{{"structured_output":"ok"}}'"#,
         assert_eq!(echoed["properties"]["x"]["$ref"], "#/$defs/a");
     }
 
-    /// A39: a call with no answer in time is killed with every process its launcher started.
     #[tokio::test]
-    async fn a39_a_late_call_leaves_no_launcher_child_behind() {
+    async fn dcl7_a_dropped_call_leaves_no_launcher_child_behind() {
         let dir = tempfile::tempdir().unwrap();
-        let pid_file = dir.path().join("child");
-        let body = format!("sleep 30 &\necho $! > {}\nwait", pid_file.display());
+        let fifo = dir.path().join("held");
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let (opened_tx, opened) = tokio::sync::oneshot::channel();
+        let (closed_tx, closed) = tokio::sync::oneshot::channel();
+        let reader = fifo.clone();
+        std::thread::spawn(move || {
+            let mut file = std::fs::File::open(reader).unwrap();
+            let _ = opened_tx.send(());
+            let mut rest = Vec::new();
+            let _ = closed_tx.send(std::io::Read::read_to_end(&mut file, &mut rest).map(drop));
+        });
+        let body = format!("sleep 30 3>{} &\nwait", fifo.display());
         let launcher = launcher(dir.path(), &body);
-        let late = run::<String>(
-            &launcher,
-            None,
-            "sys",
-            "{}",
-            b"in",
-            Duration::from_millis(500),
-        )
-        .await;
-        assert!(late.unwrap_err().starts_with("timed out"));
-        let pid = std::fs::read_to_string(&pid_file).unwrap();
-        let pid = rustix::process::Pid::from_raw(pid.trim().parse().unwrap()).unwrap();
-        let deadline = std::time::Instant::now() + Duration::from_secs(5);
-        while rustix::process::test_kill_process(pid).is_ok() {
-            assert!(
-                std::time::Instant::now() < deadline,
-                "the launcher's child outlived the call"
-            );
-            tokio::time::sleep(Duration::from_millis(20)).await;
+        tokio::select! {
+            _ = run::<String>(&launcher, None, "sys", "{}", b"in", Duration::from_secs(30)) => {
+                panic!("the call ended before its launcher's child started");
+            }
+            _ = opened => {}
         }
+        tokio::time::timeout(Duration::from_secs(5), closed)
+            .await
+            .expect("the launcher's child outlived the call")
+            .unwrap()
+            .unwrap();
     }
 
     /// LH17: a failed exit carries the CLI's first stderr line.
