@@ -76,7 +76,11 @@ impl Entry {
     /// Questions include their reply identity; notes use their rendered text and labels.
     pub fn content(&self, from: &str, permission_mode: &str) -> String {
         let text = if self.kind == MessageKind::Question {
-            format!("[question, replyTo: {}] {}", self.id, self.text)
+            format!(
+                "[question #{id} — answer with replyTo: {id}] {}",
+                self.text,
+                id = self.id
+            )
         } else if self.one_line {
             one_line(&self.text)
         } else {
