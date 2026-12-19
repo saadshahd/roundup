@@ -3,6 +3,7 @@ mod effects;
 mod events;
 pub mod frame_bridge;
 mod global_search;
+mod link_hit;
 mod manager;
 pub mod osc;
 pub mod screen_view;

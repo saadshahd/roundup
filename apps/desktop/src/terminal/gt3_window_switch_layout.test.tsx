@@ -70,67 +70,62 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("GT3 window activation, display scale, viewport, and settle layout invariants", () => {
-  it("gt3_window_focus_pageshow_visibility_resync_active_and_keep_parked_hidden", async () => {
-    let fitted = { cols: 80, rows: 24 };
-    const ipc = setupMockIpc(() => fitted);
-    const factory = createNativeGpuEmulators(undefined, "/win-wake");
-    const active = factory("active");
-    const parked = factory("parked");
+const RECT = { x: 40, y: 38, width: 900, height: 600 };
 
-    const hostA = document.createElement("div");
-    const hostB = document.createElement("div");
+const mountActive = async (
+  proposal: () => { cols: number; rows: number },
+  name: string,
+) => {
+  const ipc = setupMockIpc(proposal);
+  const emulator = createNativeGpuEmulators(undefined, `/${name}`)("active");
+  const host = document.createElement("div");
 
-    hostA.className = "pane-screen";
-    hostB.className = "pane-screen";
-    document.body.append(hostA, hostB);
-    mockRect(hostA, { x: 40, y: 38, width: 900, height: 600 });
-    mockRect(hostB, { x: 40, y: 38, width: 900, height: 600 });
+  host.className = "pane-screen";
+  document.body.append(host);
+  mockRect(host, RECT);
+  await emulator.ready;
+  emulator.show(host, false);
+  await settle();
 
-    await Promise.all([active.ready, parked.ready]);
-    parked.show(hostB, false);
-    await settle();
-    parked.park?.();
-    await settle();
+  return {
+    ipc,
+    emulator,
+    host,
+    rects: () => ipc.setRects().filter(call => call.terminalId.includes("active")),
+    cleanup: async () => {
+      emulator.dispose();
+      await settle();
+      host.remove();
+    },
+  };
+};
 
-    active.show(hostA, false);
-    await settle();
+describe("GT3b window wake and viewport change re-send the surface rect", () => {
+  it.each([
+    ["focus", () => window.dispatchEvent(new Event("focus"))],
+    ["pageshow", () => window.dispatchEvent(new Event("pageshow"))],
+    ["visibility", () => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }],
+  ])("gt3b_%s_sends_set_rect_once", async (_name, fire) => {
+    const t = await mountActive(() => ({ cols: 80, rows: 24 }), `wake-${_name}`);
+    const before = t.rects().length;
 
-    const activeCount0 = ipc.setRects().filter(call => call.terminalId.includes("active")).length;
-    const parkedCount0 = ipc.setRects().filter(call => call.terminalId.includes("parked")).length;
+    fire();
+    await settle(60);
 
-    fitted = { cols: 112, rows: 34 };
-    window.dispatchEvent(new Event("focus"));
-    await waitFor(() => expect(ipc.setRects().filter(call => call.terminalId.includes("active")).length).toBeGreaterThan(activeCount0));
-    await waitFor(() => expect(ipc.resizes().at(-1)).toMatchObject({ cols: 112, rows: 34 }));
+    const added = t.rects().slice(before);
 
-    const activeCount1 = ipc.setRects().filter(call => call.terminalId.includes("active")).length;
-
-    window.dispatchEvent(new Event("pageshow"));
-    await waitFor(() => expect(ipc.setRects().filter(call => call.terminalId.includes("active")).length).toBeGreaterThan(activeCount1));
-
-    const activeCount2 = ipc.setRects().filter(call => call.terminalId.includes("active")).length;
-
-    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
-    document.dispatchEvent(new Event("visibilitychange"));
-    await waitFor(() => expect(ipc.setRects().filter(call => call.terminalId.includes("active")).length).toBeGreaterThan(activeCount2));
-
-    expect(ipc.setRects().filter(call => call.terminalId.includes("parked"))).toHaveLength(parkedCount0);
-
-    active.dispose();
-    parked.dispose();
-    await settle();
-    hostA.remove();
-    hostB.remove();
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ rect: RECT, visible: true });
+    await t.cleanup();
   });
 
-  it("gt3_matchmedia_dpr_change_and_viewport_height_resync_without_css_rect_change", async () => {
-    const ipc = setupMockIpc(() => ({ cols: 90, rows: 28 }));
+  it("gt3b_dpr_change_sends_set_rect_once", async () => {
     const listeners = new Map<string, Set<() => void>>();
 
     Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1200 });
-    Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
 
     const origMatchMedia = window.matchMedia;
 
@@ -155,52 +150,91 @@ describe("GT3 window activation, display scale, viewport, and settle layout inva
     }));
 
     try {
-      const host = document.createElement("div");
-
-      host.className = "pane-screen";
-      document.body.append(host);
-      mockRect(host, { x: 40, y: 38, width: 800, height: 500 });
-
-      const emulator = createNativeGpuEmulators(undefined, "/dpr-viewport")("scale-term");
-
-      await emulator.ready;
-      emulator.show(host, false);
-      await settle();
-
-      const beforeDpr = ipc.setRects().length;
+      const t = await mountActive(() => ({ cols: 90, rows: 28 }), "dpr");
+      const before = t.rects().length;
 
       Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1 });
-      const callbacks = Array.from(listeners.get("(resolution:2dppx)") ?? []);
 
-      for (const cb of callbacks) cb();
+      for (const cb of Array.from(listeners.get("(resolution:2dppx)") ?? [])) cb();
+      await settle(60);
 
-      await waitFor(() => expect(ipc.setRects().length).toBeGreaterThan(beforeDpr));
-      expect(ipc.setRects().at(-1)?.dpr).toBe(1);
+      const added = t.rects().slice(before);
 
-      const beforeViewport = ipc.setRects().length;
-
-      Object.defineProperty(window, "innerHeight", { configurable: true, value: 960 });
-      window.dispatchEvent(new Event("resize"));
-      await nextFrame();
-      await waitFor(() => expect(ipc.setRects().length).toBeGreaterThan(beforeViewport));
-
-      emulator.dispose();
-      await settle();
-      host.remove();
+      expect(added).toHaveLength(1);
+      expect(added[0]).toMatchObject({ rect: RECT, dpr: 1, visible: true });
+      await t.cleanup();
     } finally {
       window.matchMedia = origMatchMedia;
     }
   });
 
-  it("gt3_font_change_clears_stale_proposal_and_layout_moving_settle_commits_fit", async () => {
-    let fitted = { cols: 100, rows: 30 };
-    const ipc = setupMockIpc(() => fitted);
+  it("gt3b_viewport_height_change_sends_set_rect_once", async () => {
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 800 });
 
+    const t = await mountActive(() => ({ cols: 90, rows: 28 }), "viewport");
+    const before = t.rects().length;
+
+    Object.defineProperty(window, "innerHeight", { configurable: true, value: 960 });
+    window.dispatchEvent(new Event("resize"));
+    await nextFrame();
+    await settle(60);
+
+    const added = t.rects().slice(before);
+
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ rect: RECT, visible: true });
+    await t.cleanup();
+  });
+
+  it("gt3b_parked_surface_sends_nothing_on_wake", async () => {
+    const ipc = setupMockIpc(() => ({ cols: 80, rows: 24 }));
+    const parked = createNativeGpuEmulators(undefined, "/parked-wake")("parked");
     const host = document.createElement("div");
 
     host.className = "pane-screen";
     document.body.append(host);
-    let rect = { x: 40, y: 38, width: 900, height: 600 };
+    mockRect(host, RECT);
+    await parked.ready;
+    parked.show(host, false);
+    await settle();
+    parked.park?.();
+    await settle();
+
+    const before = ipc.setRects().length;
+
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("pageshow"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await settle(60);
+
+    expect(ipc.setRects()).toHaveLength(before);
+    parked.dispose();
+    await settle();
+    host.remove();
+  });
+
+  it("gt3b_font_change_drops_stale_proposal", async () => {
+    let fitted = { cols: 100, rows: 30 };
+    const t = await mountActive(() => fitted, "font");
+
+    await waitFor(() => expect(t.ipc.resizes().at(-1)).toMatchObject({ cols: 100, rows: 30 }));
+
+    fitted = { cols: 92, rows: 24 };
+    t.emulator.setFontSize(16);
+
+    expect(t.emulator.fit()).toEqual({ cols: 100, rows: 30 });
+    await waitFor(() => expect(t.ipc.resizes().at(-1)).toMatchObject({ cols: 92, rows: 24 }));
+    await t.cleanup();
+  });
+
+  it("gt3b_layout_settle_commits_matching_proposal", async () => {
+    let fitted = { cols: 100, rows: 30 };
+    const ipc = setupMockIpc(() => fitted);
+    const host = document.createElement("div");
+
+    host.className = "pane-screen";
+    document.body.append(host);
+    let rect = RECT;
 
     vi.spyOn(host, "getBoundingClientRect").mockImplementation(() => ({
       ...rect,
@@ -220,7 +254,7 @@ describe("GT3 window activation, display scale, viewport, and settle layout inva
     setResizeDragging(true);
     flush();
 
-    rect = { x: 40, y: 38, width: 1100, height: 600 };
+    rect = { ...RECT, width: 1100 };
     fitted = { cols: 124, rows: 30 };
     await nextFrame();
     await settle();
@@ -230,13 +264,6 @@ describe("GT3 window activation, display scale, viewport, and settle layout inva
     setResizeDragging(false);
     flush();
     await waitFor(() => expect(ipc.resizes().at(-1)).toMatchObject({ cols: 124, rows: 30 }));
-
-    fitted = { cols: 92, rows: 24 };
-    emulator.setFontSize(16);
-    const immediate = emulator.fit();
-
-    expect(immediate).toEqual({ cols: 124, rows: 30 });
-    await waitFor(() => expect(ipc.resizes().at(-1)).toMatchObject({ cols: 92, rows: 24 }));
 
     emulator.dispose();
     await settle();

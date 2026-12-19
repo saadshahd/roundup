@@ -172,6 +172,40 @@ async fn g2_cwd_outside_project_is_invalid_params() {
 }
 
 #[tokio::test]
+async fn cw1_a_child_starts_in_the_callers_worktree() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    set_worktrees(&f, true, None).await;
+    let parent = spawn_in(&f, f.dir.path(), None).await.unwrap();
+    let home = std::path::PathBuf::from(parent.worktree().unwrap().path);
+
+    let child = spawn_in(&f, &home, None).await.unwrap();
+
+    let made = std::path::PathBuf::from(child.worktree().unwrap().path);
+    assert_ne!(made, home);
+    assert!(made.is_dir());
+}
+
+#[tokio::test]
+async fn cw1_an_outside_cwd_names_the_project_folder() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    set_worktrees(&f, true, None).await;
+    spawn_in(&f, f.dir.path(), None).await.unwrap();
+    let outside = tempfile::tempdir().unwrap();
+
+    let err = spawn_in(&f, outside.path(), None).await.unwrap_err();
+
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert!(
+        err.message.contains("outside the project folder")
+            && err
+                .message
+                .contains(&f.dir.path().canonicalize().unwrap().display().to_string()),
+        "{}",
+        err.message
+    );
+}
+
+#[tokio::test]
 async fn g2_start_failure_after_provisioning_leaves_no_branch_no_directory() {
     let f = Fixture::in_git_project("sleep 30", Git::from_env());
     set_worktrees(&f, true, None).await;

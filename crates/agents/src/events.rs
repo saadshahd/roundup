@@ -372,7 +372,7 @@ impl Shared {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
         let agy_signal =
-            matches!(&observation, Observation::Signal(payload) if agy::hook::owns(payload))
+            matches!(&observation, Observation::Signal(payload) if self.hooks_wake(id, payload))
                 .then(|| actor.clone());
         // Git runs before `runs` and `rail` are locked: both gate every Terminal write.
         let tool_git = match &observation {
