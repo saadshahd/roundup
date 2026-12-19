@@ -703,12 +703,26 @@ pub mod test_support {
     }
 
     pub fn record_report(daemon: &super::Daemon, id: &str, attempt: &str) {
+        record_keyed_report(daemon, id, attempt, "k", "done").unwrap();
+    }
+
+    pub fn reports_of(daemon: &super::Daemon, id: &str) -> usize {
+        daemon.sender.get().unwrap().result_reports(id).unwrap().len()
+    }
+
+    pub fn record_keyed_report(
+        daemon: &super::Daemon,
+        id: &str,
+        attempt: &str,
+        key: &str,
+        result: &str,
+    ) -> Result<(), String> {
         let report = serde_json::from_value(serde_json::json!({
             "order_revision": null, "report": "", "attempt": attempt, "home": null,
             "author": {"kind":"agent","id":id,"parent":null},
-            "request": {"project":"p","id":id,"key":"k","delivery":"1",
+            "request": {"project":"p","id":id,"key":key,"delivery":"1",
                 "target":{"id":"t","revision":"1"},"output":{"project":"p","id":"d"},
-                "result":"done","next":"","state":"reported",
+                "result":result,"next":"","state":"reported",
                 "check":{"kind":"unsupported","source":"s"}},
             "instruction": {"revision":"1","agent":id,"workstream":null,"kind":"message","message":1,"text":"t"},
             "publication": {"project":"p","id":"d","maker":{"kind":"agent","id":id,"parent":null},
@@ -716,7 +730,13 @@ pub mod test_support {
                 "target":{"kind":"file","path":"x","revision":1,"length":1,"sha256":"s"}},
         }))
         .unwrap();
-        daemon.sender.get().unwrap().record_result(report).unwrap();
+        daemon
+            .sender
+            .get()
+            .unwrap()
+            .record_result(report)
+            .map(drop)
+            .map_err(|e| format!("{e:?}"))
     }
 
     use super::*;

@@ -17,6 +17,8 @@ pub(super) struct Fresh {
     pub role: Option<contracts::agent::SpawnRole>,
 }
 
+pub type Started<'a> = &'a (dyn Fn(&RailNode, &str) + Send + Sync);
+
 impl Agents {
     /// H7200a: start a Job for `order` whose first prompt names Pad `pad`, in the place of Agent
     /// `ctx.actor`. A Mode (A4452c) stays, so its builder starts as its own root Agent.
@@ -254,8 +256,10 @@ impl Agents {
         pad: &str,
         note: &str,
         briefing: bool,
+        started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        self.pickup(ctx, id, pad, note, briefing, false).await
+        self.pickup(ctx, id, pad, note, briefing, false, started)
+            .await
     }
 
     pub async fn start_reroute(
@@ -264,8 +268,9 @@ impl Agents {
         id: &str,
         pad: &str,
         note: &str,
+        started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        self.pickup(ctx, id, pad, note, false, true).await
+        self.pickup(ctx, id, pad, note, false, true, started).await
     }
 
     pub fn note_quota_exhausted(
@@ -294,6 +299,7 @@ impl Agents {
         note: &str,
         briefing: bool,
         reroute: bool,
+        started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
         let node = self.pickable(id)?;
         let order = node.work();
@@ -380,6 +386,9 @@ impl Agents {
         }))
         .map_err(RpcError::internal)?;
         let fresh = self.spawn_in(ctx, params, Some(&takes)).await?;
+        if let Some(started) = started {
+            started(&fresh, &details);
+        }
         self.shared.retire(Actor::user(), id).await?;
         Ok(fresh)
     }
