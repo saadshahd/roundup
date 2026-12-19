@@ -239,7 +239,10 @@ impl Carry {
             .map(|(id, _)| *id)
             .collect();
         if let Err(err) = messages.carry(&ids, &node.name) {
-            log::warn!("rupd: carried Messages of the replacement {}: {err}", node.id);
+            log::warn!(
+                "rupd: carried Messages of the replacement {}: {err}",
+                node.id
+            );
         }
     }
 }

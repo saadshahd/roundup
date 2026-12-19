@@ -291,6 +291,7 @@ impl Agents {
         Ok(Some((engine, model)))
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn pickup(
         &self,
         ctx: &Ctx,

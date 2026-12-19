@@ -707,7 +707,13 @@ pub mod test_support {
     }
 
     pub fn reports_of(daemon: &super::Daemon, id: &str) -> usize {
-        daemon.sender.get().unwrap().result_reports(id).unwrap().len()
+        daemon
+            .sender
+            .get()
+            .unwrap()
+            .result_reports(id)
+            .unwrap()
+            .len()
     }
 
     pub fn record_keyed_report(

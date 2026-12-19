@@ -210,7 +210,8 @@ async fn rah1_no_replacement_keeps_the_never_reached_note() {
 #[tokio::test]
 async fn rah3_a_two_kilobyte_prompt_to_a_resumed_replacement_is_delivered() {
     let s = scene("Migrate it").await;
-    s.stop_with_note(&format!("Next step: {}", "a".repeat(2_000))).await;
+    s.stop_with_note(&format!("Next step: {}", "a".repeat(2_000)))
+        .await;
     let b = s.replace().await;
     let p = s.prompt_of(&b["id"]).await;
     assert!(p.len() <= 8192, "{}", p.len());
