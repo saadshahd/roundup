@@ -38,6 +38,8 @@ fn standalone_messages(current: &mut Connection, digest: bool) {
             include_str!("../../messages/migrations/012/up.sql"),
             include_str!("../../storage/migrations/project/0078-pending-messages.sql"),
             include_str!("../../storage/migrations/project/0087-wake-due-at.sql"),
+            include_str!("../../storage/migrations/project/0052-message-payload.sql"),
+            include_str!("../../storage/migrations/project/0104-message-receiver-reads.sql"),
         ]
     };
     for step in sql {
