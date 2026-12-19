@@ -15,7 +15,9 @@ ASSIGNMENT = re.compile(r'^[A-Za-z_][A-Za-z0-9_]*=')
 
 
 def table():
-    out = subprocess.run(['ps', 'eww', 'ax', '-o', 'pid=,command='], capture_output=True, text=True, check=True)
+    out = subprocess.run(['ps', 'eww', 'ax', '-o', 'pid=,command='], capture_output=True, text=True)
+    if not out.stdout:
+        sys.exit(f'ps failed ({out.returncode}): {out.stderr.strip()}')
     return out.stdout.splitlines()
 
 
