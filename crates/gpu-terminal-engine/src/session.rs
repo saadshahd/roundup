@@ -242,6 +242,10 @@ impl GpuTerminalSession {
         self.backend.set_focus(focused);
     }
 
+    pub fn set_preedit(&mut self, text: &str) {
+        self.backend.set_preedit(text);
+    }
+
     pub fn set_theme(&mut self, theme: ThemePalette) {
         self.backend.set_theme(theme);
     }

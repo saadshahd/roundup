@@ -499,6 +499,10 @@ impl GhosttyBackend {
         links::link_at(&logical, cols, col, abs_row, true, self.suffixes.as_ref())
     }
 
+    pub fn set_preedit(&mut self, text: &str) {
+        self.bridge.set_preedit(text);
+    }
+
     pub(crate) fn invalidate_bridge(&mut self) {
         self.bridge.invalidate();
     }

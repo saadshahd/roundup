@@ -389,6 +389,10 @@ pub(crate) mod tests {
                 super::host::tests::gt4a_dead_key_marks_then_commits_the_accented_character_once,
             ),
             (
+                "gt4d_pinyin_marked_text_streams_as_preedit_and_commit_clears_it",
+                super::host::tests::ime::gt4d_pinyin_marked_text_streams_as_preedit_and_commit_clears_it,
+            ),
+            (
                 "gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each",
                 super::host::tests::gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each,
             ),
