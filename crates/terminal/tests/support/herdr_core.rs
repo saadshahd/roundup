@@ -118,6 +118,16 @@ impl Core {
         self.credit_back.notify_all();
     }
 
+    fn reap(&self) {
+        for t in lock(&self.store.terminals).values() {
+            if let Some(pid) = t.pid.and_then(|pid| i32::try_from(pid).ok()) {
+                let pid = nix::unistd::Pid::from_raw(pid);
+                let _ = nix::sys::signal::killpg(pid, nix::sys::signal::SIGKILL);
+                let _ = nix::sys::signal::kill(pid, nix::sys::signal::SIGKILL);
+            }
+        }
+    }
+
     fn send(&self, bytes: &[u8]) {
         let mut out = lock(&self.out);
         let _ = out.write_all(bytes).and_then(|()| out.flush());
@@ -204,7 +214,7 @@ impl Core {
         command.cwd(cwd);
         command.env("TERM", "xterm-256color");
         if let Some(env) = params.get("env").and_then(Value::as_object) {
-            for (name, value) in env {
+            for (name, value) in env.iter().filter(|(name, _)| !name.starts_with("HC_")) {
                 if let Some(value) = value.as_str() {
                     command.env(name, value);
                 }
@@ -614,6 +624,7 @@ fn main() -> io::Result<()> {
                     let core = new_core(Box::new(io::stdout()), Arc::default());
                     let ended = serve(&core, &mut io::stdin().lock());
                     core.end();
+                    core.reap();
                     ended
                 }
             }

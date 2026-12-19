@@ -27,6 +27,42 @@ pub fn isolate(
 }
 
 pub fn end_cores(home: &Path, path: &std::ffi::OsStr) {
+    stop_sessions(home, path);
+    kill_under(home);
+}
+
+fn kill_under(home: &Path) {
+    let Ok(table) = Command::new("ps")
+        .args(["eww", "ax", "-o", "pid=,command="])
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return;
+    };
+    let wanted = format!("HOME={}", home.display());
+    for line in String::from_utf8_lossy(&table.stdout).lines() {
+        let (pid, rest) = line.trim().split_once(' ').unwrap_or_default();
+        let held = rest.match_indices(&wanted).any(|(at, _)| {
+            rest[..at].ends_with(' ')
+                && rest[at + wanted.len()..]
+                    .chars()
+                    .next()
+                    .is_none_or(char::is_whitespace)
+        });
+        if held
+            && pid
+                .parse::<u32>()
+                .is_ok_and(|pid| pid != std::process::id())
+        {
+            let _ = Command::new("kill")
+                .args(["-9", pid])
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+}
+
+fn stop_sessions(home: &Path, path: &std::ffi::OsStr) {
     let Ok(sessions) = std::fs::read_dir(home.join(".local/state/herdr-core")) else {
         return;
     };
