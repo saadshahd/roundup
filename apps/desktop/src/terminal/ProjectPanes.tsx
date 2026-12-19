@@ -14,7 +14,7 @@ type Options = {
   /** The App's Toast queue; a Pane's views reach it through a queue that names a hidden Project (U7471a). */
   toasts: MessageQueue;
   connectionOf: (path: string) => ConnectedProject | undefined;
-  createEmulator: () => EmulatorFactory;
+  createEmulator: (path: string) => EmulatorFactory;
   observeTerminal: (path: string, id: string | null) => void;
   arrival: (path: string) => ((move: () => void) => boolean) | undefined;
   focusPane: () => void;
@@ -65,7 +65,7 @@ export const createProjectPanes = (options: Options) => {
 
   const pane = (open: ConnectedProject) => {
     const path = open.project.path;
-    const tracked = options.createEmulator();
+    const tracked = options.createEmulator(path);
     const active = () => options.active() === path;
     const owner = getOwner();
 

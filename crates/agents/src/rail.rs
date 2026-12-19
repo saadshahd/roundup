@@ -22,6 +22,7 @@ use error::StoreError;
 pub use lookup::{home_in, is_home_in, maker_in, registered_in};
 pub use row::CiLink;
 pub(crate) use row::NewAgent;
+pub(crate) use settings::merge_worktrees_in;
 use view::load_nodes;
 
 use std::path::Path;

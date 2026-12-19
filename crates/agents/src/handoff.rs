@@ -1,6 +1,7 @@
 //! H7200: a builder Job takes its caller's place on the Rail, and the caller ends once it runs.
 
 use super::*;
+use crate::context_fit;
 use contracts::agent::Order;
 
 /// Where the builder stands: under `parent`, ahead of the caller's row `before`.
@@ -51,6 +52,53 @@ impl Agents {
     pub async fn end_caller(&self, actor: Actor, id: &str) -> Result<(), RpcError> {
         self.shared.retire(actor, id).await
     }
+}
+
+pub const UNREAD_HEADING: &str = "\n\nReplies the earlier Agent never read:";
+
+pub const QUESTIONS_HEADING: &str =
+    "\n\nQuestions the earlier Agent asked, with the answers it got:";
+
+const FIRST_PROMPT_SLACK: usize = 256;
+
+const FIRST_PROMPT_CUT_NOTE: usize = 160;
+
+fn fit_note(text: &str, room: usize) -> String {
+    fn split<'a>(text: &'a str, at: &str) -> (usize, &'a str) {
+        text.find(at).map_or((text.len(), ""), |i| (i, &text[i..]))
+    }
+    let (questions_at, questions) = split(text, QUESTIONS_HEADING);
+    let head = &text[..questions_at];
+    let (unread_at, unread) = split(head, UNREAD_HEADING);
+    let note = &head[..unread_at];
+    let tail = |s: &str, keep: usize| {
+        let mut end = keep.min(s.len());
+        while !s.is_char_boundary(end) {
+            end -= 1;
+        }
+        s[..end].to_owned()
+    };
+    let mut questions_text = questions.to_owned();
+    if questions.len() > room {
+        let mut lines: Vec<&str> = questions.split("\n- ").collect();
+        let heading = lines.remove(0);
+        let mut kept = String::new();
+        for entry in lines.iter().rev() {
+            if kept.len() + entry.len() + 3 + heading.len() > room {
+                break;
+            }
+            kept = format!("\n- {entry}{kept}");
+        }
+        questions_text = if heading.len() > room {
+            String::new()
+        } else {
+            format!("{heading}{kept}")
+        };
+    }
+    let room = room.saturating_sub(questions_text.len());
+    let unread_text = tail(unread, room);
+    let room = room.saturating_sub(unread_text.len());
+    format!("{}{unread_text}{questions_text}", tail(note, room))
 }
 
 /// PU2: the most of a pickup note the first prompt carries.
@@ -256,24 +304,39 @@ impl Agents {
             Some((end, _)) => (&note[..end], true),
             None => (note, false),
         };
-        let rest = if cut {
-            format!("\n\n(The note is cut here; read Pad `{pad}` with `pad_read` for the rest.)")
-        } else {
-            String::new()
-        };
         let briefing = if briefing {
             "Make your first reply a briefing of 3 to 5 lines: where the earlier Agent stopped, \
              the next step, and the open questions and `working` decisions you need the owner for.\n\n"
         } else {
             ""
         };
-        let details = format!(
-            "You pick up work an earlier Agent stopped. Its note is Pad `{pad}`; keep it \
-             current by rewriting that Pad, and begin with the note's Next step.\n\n\
-             Each decision in the note is marked `settled` or `working`. In your first reply, \
-             confirm every `working` decision, and every one with no mark, with the owner. \
-             Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}{rest}"
-        );
+        let frame = |text: &str, cut: bool| {
+            let rest = if cut {
+                format!(
+                    "\n\n(The note is cut here; read Pad `{pad}` with `pad_read` for the rest.)"
+                )
+            } else {
+                String::new()
+            };
+            format!(
+                "You pick up work an earlier Agent stopped. Its note is Pad `{pad}`; keep it \
+                 current by rewriting that Pad, and begin with the note's Next step.\n\n\
+                 Each decision in the note is marked `settled` or `working`. In your first reply, \
+                 confirm every `working` decision, and every one with no mark, with the owner. \
+                 Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}{rest}"
+            )
+        };
+        let mut details = frame(text, cut);
+        let wrapped = |details: &str| match &order {
+            Some(order) => order::steer(order, Some(details)).len(),
+            None => details.len(),
+        };
+        let over =
+            wrapped(&details).saturating_sub(context_fit::MAX_BODY_BYTES - FIRST_PROMPT_SLACK);
+        if over > 0 {
+            let room = text.len().saturating_sub(over + FIRST_PROMPT_CUT_NOTE);
+            details = frame(&fit_note(text, room), true);
+        }
         let takes = Takes {
             parent: node.parent.clone(),
             before: Some(node.id.clone()),

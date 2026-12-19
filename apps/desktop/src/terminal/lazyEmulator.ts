@@ -146,7 +146,7 @@ export const clearLegacyGpuTerminalFlag = (): void => {
 };
 
 /** The App's Terminals: xterm (default) or the native GPU terminal when `roundup.gpuTerminal` is enabled, loaded by dynamic import on first mount. */
-export const lazyXtermEmulators = (): EmulatorFactory =>
+export const lazyXtermEmulators = (scope?: string): EmulatorFactory =>
   lazyEmulators(() => isGpuTerminalEnabled()
-    ? import("./nativeEmulator").then(module => module.createNativeGpuEmulators())
+    ? import("./nativeEmulator").then(module => module.createNativeGpuEmulators(undefined, scope))
     : import("./emulator").then(module => module.createXtermEmulators()));

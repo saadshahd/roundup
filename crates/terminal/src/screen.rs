@@ -154,7 +154,7 @@ pub(super) fn formatted_snapshot<CB: vt100::Callbacks>(
     parser: &vt100::Parser<CB>,
 ) -> Result<Vec<u8>, Error> {
     let screen = parser.screen();
-    let mut visible = screen.state_formatted();
+    let mut visible = screen.state_formatted_with_last_char();
     visible.extend(parser.pending_formatted());
     let alternate = screen.alternate_screen();
     let alt_enter = if alternate {
@@ -543,6 +543,24 @@ mod tests {
                 "  x".to_owned(),
             ]
         );
+    }
+
+    #[cfg(not(feature = "ghostty-vt"))]
+    #[test]
+    fn x9270d_rep_after_snapshot_repeats_the_cut_character() {
+        let (rows, cols) = (3, 40);
+        for prefix in ["", "\x1b[3Hx\x1b[1H"] {
+            let mut live = vt100::Parser::new(rows, cols, SNAPSHOT_SCROLLBACK);
+            live.process(format!("{prefix}\u{251c}\u{2500}").as_bytes());
+            let mut restored = vt100::Parser::new(rows, cols, SNAPSHOT_SCROLLBACK);
+            restored.process(&formatted_snapshot(&live).unwrap());
+            let tail = "\x1b[22b\u{253c}".as_bytes();
+            live.process(tail);
+            restored.process(tail);
+            let want = format!("\u{251c}{}\u{253c}", "\u{2500}".repeat(23));
+            assert_eq!(live.screen().rows(0, cols).next().unwrap(), want);
+            assert_eq!(restored.screen().rows(0, cols).next().unwrap(), want);
+        }
     }
 
     #[cfg(not(feature = "ghostty-vt"))]

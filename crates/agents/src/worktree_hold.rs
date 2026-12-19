@@ -239,7 +239,7 @@ impl Shared {
         };
         let location = self.rail().worktree_location(crate::rail::agent_id(id)?)?;
         let (git, _) = self.git.at(location.as_ref(), &self.project_dir);
-        let worktree = worktree::Worktree::of(&record, location);
+        let worktree = worktree::Worktree::of(id, &record, location);
         let opened = tokio::task::spawn_blocking(move || git.fold(&worktree))
             .await
             .map_err(joined)?;
@@ -306,7 +306,7 @@ impl Shared {
                 let location = self.rail().worktree_location(crate::rail::agent_id(id)?)?;
                 let (git, project) = self.git.bounded().at(location.as_ref(), &self.project_dir);
                 let agent = id.to_owned();
-                let worktree = worktree::Worktree::of(&record, location);
+                let worktree = worktree::Worktree::of(id, &record, location);
                 tokio::task::spawn_blocking(move || {
                     let state = git.state_of(&project, &agent, &worktree, fresh)?;
                     let head = git.reference(&project, &format!("refs/heads/{}", worktree.branch));
@@ -708,7 +708,7 @@ mod tests {
                 adopted: false,
             };
             let fold = worktree::Git::with_path("")
-                .fold(&worktree::Worktree::of(&record, None))
+                .fold(&worktree::Worktree::of(name, &record, None))
                 .unwrap();
             let kept = Kept {
                 record,
