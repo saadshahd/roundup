@@ -55,6 +55,7 @@ struct Book {
     told: TellMap,
     noted: HashMap<(String, String), Kind>,
     db: Option<rusqlite::Connection>,
+    hold_working: bool,
 }
 
 #[derive(Default)]
@@ -229,7 +230,12 @@ impl Seen {
             },
             noted: HashMap::new(),
             db: Some(db),
+            hold_working: false,
         })))
+    }
+
+    pub fn hold_working_digests(&self, on: bool) {
+        self.book().hold_working = on;
     }
 
     pub fn repeats_last_note(&self, parent: &str, child: &str, kind: Kind) -> bool {
@@ -676,10 +682,20 @@ fn farewell_key(book: &mut Book, key: (String, String), from: &impl View) -> Opt
     let door = from
         .node(&key.0)
         .is_some_and(|node| node.kind == NodeKind::Workstream);
+    let quiet = book.hold_working && told.entry.kind == Kind::Working;
+    if door && quiet {
+        log::info!(
+            "rupd: quiet farewell digest: door={} child={} note={}/{}",
+            key.0,
+            key.1,
+            key.0,
+            key.1
+        );
+    }
     (door && !matches!(told.entry.kind, Kind::Done | Kind::Error)).then(|| Push {
         meta: key.0.clone(),
         entry: told.entry.clone(),
-        waking: true,
+        waking: !quiet,
         before: (None, Some(told.clone())),
         told,
         key,
@@ -814,6 +830,8 @@ pub(crate) fn fit(mut entry: DigestEntry, max: usize) -> DigestEntry {
     entry
 }
 
+#[cfg(test)]
+mod dtc7_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]
