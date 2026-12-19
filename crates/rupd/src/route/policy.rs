@@ -351,7 +351,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("share.copy", Policy { gate: Gate::UserOnly, ..PLAIN }),
     ("share.deny", Policy { actor: Actor::Caller, gate: Gate::Attested, ..PLAIN }),
     ("share.edit", Policy { gate: Gate::UserOnly, ..PLAIN }),
-    ("share.join", Policy { actor: Actor::Caller, gate: Gate::None, ..PLAIN }),
+    ("share.join", Policy { actor: Actor::Caller, gate: Gate::None, settles: true, ..PLAIN }),
     ("share.knock", Policy { actor: Actor::Caller, gate: Gate::None, ..PLAIN }),
     ("share.knocks", Policy { actor: Actor::Caller, gate: Gate::UserOnly, ..PLAIN }),
     ("share.open", Policy { gate: Gate::UserOnly, ..PLAIN }),

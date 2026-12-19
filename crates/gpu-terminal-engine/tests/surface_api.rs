@@ -174,6 +174,46 @@ fn gt4_gt6_session_input_mouse_selection_scroll_and_paste() -> TestResult {
 }
 
 #[test]
+fn u9272f_a_wheel_over_an_unfocused_alternate_screen_sends_its_bytes() -> TestResult {
+    let terminal = make_terminal(40, 6)?;
+    let mut session = terminal.session();
+    session.write(b"\x1b[?1049h\x1b[?1000h\x1b[?1006h");
+    let _ = session.drain_events();
+
+    for (button, report) in [
+        (MouseButton::Four, b"\x1b[<64;"),
+        (MouseButton::Five, b"\x1b[<65;"),
+    ] {
+        let events =
+            session.handle_mouse_event(MouseAction::Press, Some(button), 0, 10.0, 10.0, 1)?;
+        assert!(
+            events.iter().any(|ev| matches!(
+                ev,
+                TerminalEngineEvent::Input { bytes, user_input: false } if bytes.starts_with(report)
+            )),
+            "wheel {button:?} must reach the app without keyboard focus: {events:?}"
+        );
+    }
+
+    let press = session.handle_mouse_event(
+        MouseAction::Press,
+        Some(MouseButton::Left),
+        0,
+        10.0,
+        10.0,
+        1,
+    )?;
+    assert!(press.iter().any(|ev| matches!(
+        ev,
+        TerminalEngineEvent::Input {
+            user_input: true,
+            ..
+        }
+    )));
+    Ok(())
+}
+
+#[test]
 fn gt5_gt7_session_turns_pictures_and_link_click() -> TestResult {
     let terminal = make_terminal(80, 10)?;
     let mut session = terminal.session();
