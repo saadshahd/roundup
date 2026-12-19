@@ -272,8 +272,9 @@ fn handle_native_pointer(
 }
 
 const COARSE_WHEEL_LINES_PER_UNIT: f64 = 3.0;
-const MOUSE_WHEEL_LINES_PER_STEP: f64 = 3.0;
-const MAX_MOUSE_WHEEL_STEPS_PER_EVENT: usize = 8;
+const TRACKPAD_TICK_MAX_PX: f64 = 50.0;
+const TRACKPAD_TICK_ROW_SCALE: f64 = 0.3;
+const MAX_WHEEL_EVENTS_PER_SCROLL: u32 = 64;
 const ACCUMULATOR_SNAP_EPSILON: f64 = 1e-9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -288,6 +289,7 @@ pub(super) enum ScrollDeltaUnit {
 pub(super) struct ScrollInput {
     pub(super) delta_y: f64,
     pub(super) unit: ScrollDeltaUnit,
+    pub(super) wheel_events: u32,
     pub(super) x: f64,
     pub(super) y: f64,
     pub(super) modifiers: KeyModifiers,
@@ -309,18 +311,29 @@ struct ScrollAccumulator {
 impl ScrollAccumulator {
     fn consume(
         &mut self,
-        delta_y: f64,
-        unit: ScrollDeltaUnit,
+        scroll: &ScrollInput,
         cell_h_css: f64,
         visible_rows: u16,
         mouse_tracking: bool,
     ) -> ScrollOutcome {
+        let ScrollInput {
+            delta_y,
+            unit,
+            wheel_events,
+            ..
+        } = *scroll;
         if !delta_y.is_finite() || delta_y.abs() < f64::EPSILON {
             return ScrollOutcome::None;
         }
         if self.mouse_tracking != mouse_tracking {
             self.remainder = 0.0;
             self.mouse_tracking = mouse_tracking;
+        }
+        if self.remainder * delta_y < 0.0 {
+            self.remainder = 0.0;
+        }
+        if mouse_tracking {
+            return self.consume_wheel_presses(delta_y, unit, wheel_events, cell_h_css);
         }
 
         let rows = match unit {
@@ -329,48 +342,59 @@ impl ScrollAccumulator {
             ScrollDeltaUnit::Page => delta_y * f64::from(visible_rows.max(1)),
             ScrollDeltaUnit::CoarseWheel => delta_y * COARSE_WHEEL_LINES_PER_UNIT,
         };
-        let units = if mouse_tracking {
-            rows / MOUSE_WHEEL_LINES_PER_STEP
+        let whole = self.take_whole_rows(rows);
+        let clamped = (-whole).clamp(f64::from(i32::MIN + 1), f64::from(i32::MAX));
+        #[allow(clippy::cast_possible_truncation)]
+        let delta_lines = clamped as i32;
+        if delta_lines == 0 {
+            ScrollOutcome::None
         } else {
-            rows
-        };
-        if !units.is_finite() || units.abs() < f64::EPSILON {
-            return ScrollOutcome::None;
+            ScrollOutcome::ViewportLines(delta_lines)
         }
-        if self.remainder * units < 0.0 {
-            self.remainder = 0.0;
-        }
+    }
 
-        let total = self.remainder + units;
-        let whole = (total + total.signum() * ACCUMULATOR_SNAP_EPSILON).trunc();
-        if whole == 0.0 {
-            self.remainder = total;
-            return ScrollOutcome::None;
+    fn consume_wheel_presses(
+        &mut self,
+        delta_y: f64,
+        unit: ScrollDeltaUnit,
+        wheel_events: u32,
+        cell_h_css: f64,
+    ) -> ScrollOutcome {
+        let events = wheel_events.clamp(1, MAX_WHEEL_EVENTS_PER_SCROLL);
+        let per_event = delta_y / f64::from(events);
+        let rows = if unit == ScrollDeltaUnit::Pixel {
+            let scale = if per_event.abs() < TRACKPAD_TICK_MAX_PX {
+                TRACKPAD_TICK_ROW_SCALE
+            } else {
+                1.0
+            };
+            per_event / cell_h_css.max(1.0) * scale
+        } else {
+            per_event.signum()
+        };
+        let count = (0..events)
+            .filter(|_| self.take_whole_rows(rows) != 0.0)
+            .count();
+        if count == 0 {
+            ScrollOutcome::None
+        } else {
+            ScrollOutcome::MouseWheelSteps {
+                up: delta_y > 0.0,
+                count,
+            }
         }
+    }
+
+    fn take_whole_rows(&mut self, rows: f64) -> f64 {
+        let total = self.remainder + rows;
+        let whole = (total + total.signum() * ACCUMULATOR_SNAP_EPSILON).trunc();
         let rem = total - whole;
         self.remainder = if rem.abs() <= ACCUMULATOR_SNAP_EPSILON {
             0.0
         } else {
             rem
         };
-
-        if mouse_tracking {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let count = (whole.abs().min(MAX_MOUSE_WHEEL_STEPS_PER_EVENT as f64) as usize).max(1);
-            ScrollOutcome::MouseWheelSteps {
-                up: whole > 0.0,
-                count,
-            }
-        } else {
-            let clamped = (-whole).clamp(f64::from(i32::MIN + 1), f64::from(i32::MAX));
-            #[allow(clippy::cast_possible_truncation)]
-            let delta_lines = clamped as i32;
-            if delta_lines == 0 {
-                ScrollOutcome::None
-            } else {
-                ScrollOutcome::ViewportLines(delta_lines)
-            }
-        }
+        whole
     }
 }
 
@@ -383,15 +407,14 @@ impl ScrollAccumulators {
     fn consume(
         &self,
         terminal_id: &str,
-        delta_y: f64,
-        unit: ScrollDeltaUnit,
+        scroll: &ScrollInput,
         cell_h_css: f64,
         visible_rows: u16,
         mouse_tracking: bool,
     ) -> ScrollOutcome {
         let mut slots = self.slots.lock().unpoisoned();
         let acc = slots.entry(terminal_id.to_owned()).or_default();
-        acc.consume(delta_y, unit, cell_h_css, visible_rows, mouse_tracking)
+        acc.consume(scroll, cell_h_css, visible_rows, mouse_tracking)
     }
 
     pub(super) fn clear(&self, terminal_id: &str) {
@@ -419,8 +442,7 @@ fn handle_scroll_input(
 
     match scrolls.consume(
         terminal_id,
-        scroll.delta_y,
-        scroll.unit,
+        scroll,
         cell_h_css,
         visible_rows,
         mouse_tracking,
@@ -503,6 +525,7 @@ fn scroll_input_from_native(scroll: &ScrollEvent) -> ScrollInput {
         } else {
             ScrollDeltaUnit::CoarseWheel
         },
+        wheel_events: 1,
         x: scroll.x,
         y: scroll.y,
         modifiers: scroll.modifiers,

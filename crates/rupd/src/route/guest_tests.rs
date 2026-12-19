@@ -467,7 +467,7 @@ async fn sh17_the_actor_comes_from_the_connection() {
 }
 
 #[tokio::test]
-async fn sh43_a_joined_guest_edits_over_the_same_connection() {
+async fn sh45_a_joined_guest_edits_over_the_same_connection() {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     use tokio::net::UnixStream;
     let room = room().await;

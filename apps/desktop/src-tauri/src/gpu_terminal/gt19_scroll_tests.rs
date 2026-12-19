@@ -64,6 +64,16 @@ fn send_wheel(
     delta_y: f64,
     delta_mode: u8,
 ) {
+    send_merged_wheel(window, terminal_id, delta_y, delta_mode, 1);
+}
+
+fn send_merged_wheel(
+    window: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+    terminal_id: &str,
+    delta_y: f64,
+    delta_mode: u8,
+    wheel_events: u32,
+) {
     assert_eq!(
         invoke(
             window,
@@ -83,7 +93,8 @@ fn send_wheel(
                     "deltaX": 0.0,
                     "deltaY": delta_y,
                     "precise": delta_mode == 0,
-                    "deltaMode": delta_mode
+                    "deltaMode": delta_mode,
+                    "wheelEvents": wheel_events
                 }
             })
         ),
@@ -272,9 +283,10 @@ fn gt19_scroll_to_bottom_clears_stored_fractional_remainder() {
     assert_eq!(viewport_offset(&window, "s-clear"), base_y);
 }
 
-#[test]
-fn gt19_scroll_mouse_tracking_accumulates_trackpad_deltas_instead_of_firing_per_tick() {
-    let (_app, window) = test_window();
+fn attach_mouse_tracking_terminal(
+    window: &tauri::WebviewWindow<tauri::test::MockRuntime>,
+    terminal_id: &str,
+) -> (f64, Arc<Mutex<Vec<Value>>>) {
     let captured_inputs: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
     let sink = Arc::clone(&captured_inputs);
     window.listen(EVENT_INPUT, move |ev| {
@@ -282,50 +294,80 @@ fn gt19_scroll_mouse_tracking_accumulates_trackpad_deltas_instead_of_firing_per_
             sink.lock().unpoisoned().push(val);
         }
     });
-
-    let (cell_h_css, _base_y) = attach_filled_terminal(&window, "s-tui", 100);
+    let (cell_h_css, _base_y) = attach_filled_terminal(window, terminal_id, 100);
     assert_eq!(
         invoke(
-            &window,
+            window,
             "gpu_terminal_write",
-            json!({ "terminalId": "s-tui", "bytes": b"\x1b[?1002h\x1b[?1006h" })
+            json!({ "terminalId": terminal_id, "bytes": b"\x1b[?1002h\x1b[?1006h" })
         ),
         Ok(Value::Null)
     );
     captured_inputs.lock().unpoisoned().clear();
+    (cell_h_css, captured_inputs)
+}
 
-    for _ in 0..20 {
-        send_wheel(&window, "s-tui", -1.0, 0);
-    }
-    assert!(
-        captured_inputs.lock().unpoisoned().is_empty(),
-        "sub-threshold trackpad ticks in mouse tracking must accumulate before sending SGR wheel"
-    );
-
-    let remaining = cell_h_css * 3.0 - 20.0;
-    send_wheel(&window, "s-tui", -remaining, 0);
-    {
-        let inputs = captured_inputs.lock().unpoisoned();
-        assert_eq!(inputs.len(), 1, "expected 1 SGR wheel-up, got {inputs:?}");
-        let bytes: Vec<u8> = inputs[0]["bytes"]
-            .as_array()
-            .expect("bytes array")
-            .iter()
-            .map(|v| v.as_u64().expect("byte") as u8)
-            .collect();
-        assert!(
-            String::from_utf8_lossy(&bytes).starts_with("\x1b[<64;"),
-            "expected SGR button 64, got {:?}",
+fn wheel_presses(inputs: &Mutex<Vec<Value>>, button: &str) -> usize {
+    inputs
+        .lock()
+        .unpoisoned()
+        .iter()
+        .map(|input| {
+            let bytes: Vec<u8> = input["bytes"]
+                .as_array()
+                .expect("bytes array")
+                .iter()
+                .map(|v| u8::try_from(v.as_u64().expect("byte")).expect("byte"))
+                .collect();
             String::from_utf8_lossy(&bytes)
-        );
-    }
+                .matches(&format!("\x1b[<{button};"))
+                .count()
+        })
+        .sum()
+}
 
-    captured_inputs.lock().unpoisoned().clear();
-    send_wheel(&window, "s-tui", -cell_h_css * 10_000.0, 0);
-    assert!(
-        captured_inputs.lock().unpoisoned().len() <= 8,
-        "mouse-tracking wheel steps per event must be bounded"
+#[test]
+fn gt19_scroll_mouse_tracking_scales_ticks_under_50px_by_three_tenths() {
+    let (_app, window) = test_window();
+    let (cell_h_css, inputs) = attach_mouse_tracking_terminal(&window, "s-tui-ticks");
+    send_wheel(&window, "s-tui-ticks", 50.0, 0);
+    assert_eq!(
+        wheel_presses(&inputs, "65"),
+        1,
+        "50 px is a full-speed wheel event"
     );
+    let three_tenths_rows = (20.0 * 40.0 * 0.3 / cell_h_css).floor();
+    assert_ne!(three_tenths_rows, (20.0 * 40.0 / 3.0 / cell_h_css).floor());
+    for _ in 0..20 {
+        send_wheel(&window, "s-tui-ticks", -40.0, 0);
+    }
+    assert_eq!(wheel_presses(&inputs, "64") as f64, three_tenths_rows);
+}
+
+#[test]
+fn gt19_scroll_mouse_tracking_sends_at_most_one_press_per_wheel_event() {
+    let (_app, window) = test_window();
+    let (cell_h_css, inputs) = attach_mouse_tracking_terminal(&window, "s-tui-flick");
+    send_wheel(&window, "s-tui-flick", -cell_h_css * 10_000.0, 0);
+    assert_eq!(wheel_presses(&inputs, "64"), 1);
+    send_wheel(&window, "s-tui-flick", 140.0, 0);
+    send_wheel(&window, "s-tui-flick", 3.0, 1);
+    assert_eq!(wheel_presses(&inputs, "65"), 2);
+}
+
+#[test]
+fn gt19_scroll_mouse_tracking_merged_wheel_events_scroll_as_if_sent_apart() {
+    let (_app, window) = test_window();
+    let (cell_h_css, inputs) = attach_mouse_tracking_terminal(&window, "s-tui-merged");
+    assert!(5.0 * 10.0 * 0.3 < cell_h_css);
+    send_merged_wheel(&window, "s-tui-merged", -10.0 * 5.0, 0, 5);
+    assert_eq!(
+        wheel_presses(&inputs, "64"),
+        0,
+        "merged ticks under 50 px keep the 0.3 scale"
+    );
+    send_merged_wheel(&window, "s-tui-merged", 140.0 * 3.0, 0, 3);
+    assert_eq!(wheel_presses(&inputs, "65"), 3);
 }
 
 #[test]
