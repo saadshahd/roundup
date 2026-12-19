@@ -420,6 +420,10 @@ pub(crate) mod tests {
                 "gt11_gt19_cursor_rect_updates_off_main_thread_without_blocking",
                 super::host::tests::ime::gt11_gt19_cursor_rect_updates_off_main_thread_without_blocking,
             ),
+            (
+                "u418_a_pasteboard_png_is_kept_and_a_tiff_becomes_png",
+                super::host::paste_tests::u418_a_pasteboard_png_is_kept_and_a_tiff_becomes_png,
+            ),
         ]);
         let args: Vec<_> = std::env::args().collect();
         if args.iter().any(|arg| arg == "--list") {

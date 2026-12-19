@@ -308,6 +308,7 @@ pub enum SurfaceInputEvent {
     FocusChanged { focused: bool },
     Copy,
     Paste { text: String },
+    PasteImage { png: Vec<u8> },
 }
 
 pub type InputSink = Arc<dyn Fn(SurfaceInputEvent) + Send + Sync + 'static>;
@@ -427,6 +428,8 @@ pub use unsupported::{
     set_webview_surface_focus, set_webview_surface_rect,
 };
 
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use ime_view::paste_tests;
 #[cfg(all(test, target_os = "macos"))]
 pub(crate) use window_host::focus_tests;
 #[cfg(all(test, target_os = "macos"))]

@@ -7,8 +7,9 @@ use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObjectProtocol, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSApplication, NSEvent, NSEventModifierFlags, NSPasteboard, NSPasteboardTypeString,
-    NSResponder, NSTextInputClient, NSTextInputContext, NSView,
+    NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSEvent, NSEventModifierFlags,
+    NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF, NSResponder,
+    NSTextInputClient, NSTextInputContext, NSView,
 };
 use objc2_foundation::{
     NSArray, NSAttributedString, NSAttributedStringKey, NSDictionary, NSNotFound, NSNull, NSPoint,
@@ -358,8 +359,11 @@ define_class!(
 
         #[unsafe(method(paste:))]
         fn paste(&self, _sender: &AnyObject) {
-            if let Some(text) = pasteboard_text() {
+            let pasteboard = NSPasteboard::generalPasteboard();
+            if let Some(text) = pasteboard_text(&pasteboard) {
                 self.emit(SurfaceInputEvent::Paste { text });
+            } else if let Some(png) = pasteboard_png(&pasteboard) {
+                self.emit(SurfaceInputEvent::PasteImage { png });
             }
         }
 
@@ -634,12 +638,25 @@ pub fn copy_to_clipboard(text: &str) {
     pasteboard.setString_forType(&NSString::from_str(text), kind);
 }
 
-fn pasteboard_text() -> Option<String> {
+fn pasteboard_text(pasteboard: &NSPasteboard) -> Option<String> {
     // SAFETY: `NSPasteboardTypeString` is a process-global constant of the AppKit framework.
     let kind = unsafe { NSPasteboardTypeString };
-    NSPasteboard::generalPasteboard()
-        .stringForType(kind)
-        .map(|text| text.to_string())
+    pasteboard.stringForType(kind).map(|text| text.to_string())
+}
+
+fn pasteboard_png(pasteboard: &NSPasteboard) -> Option<Vec<u8>> {
+    // SAFETY: both pasteboard types are process-global constants of the AppKit framework.
+    let (png, tiff) = unsafe { (NSPasteboardTypePNG, NSPasteboardTypeTIFF) };
+    if let Some(data) = pasteboard.dataForType(png) {
+        return Some(data.to_vec());
+    }
+    let tiff_data = pasteboard.dataForType(tiff)?;
+    let image = NSBitmapImageRep::imageRepWithData(&tiff_data)?;
+    // SAFETY: an empty dictionary holds no value of a wrong type.
+    let encoded = unsafe {
+        image.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+    }?;
+    Some(encoded.to_vec())
 }
 
 fn modifiers_from_flags(flags: NSEventModifierFlags) -> KeyModifiers {
@@ -676,3 +693,7 @@ fn key_event_from_ns_event(
         command_selector,
     }
 }
+
+#[cfg(test)]
+#[path = "paste_tests.rs"]
+pub(crate) mod paste_tests;
