@@ -492,7 +492,9 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
 
     await settle();
 
-    const mouse = ipc.forCmd("gpu_terminal_mouse").map(call => (call.args as { mouse: GpuMousePayload }).mouse);
+    // SAFETY: `gpu_terminal_mouse` always sends `{ mouse: GpuMousePayload }`.
+    const mousePayloads = () => ipc.forCmd("gpu_terminal_mouse").map(call => (call.args as { mouse: GpuMousePayload }).mouse);
+    const mouse = mousePayloads();
 
     expect(mouse).toContainEqual(expect.objectContaining({
       terminalId: "t-mouse", action: "down", x: 30, y: 40, button: 0, clickCount: 1, shift: false, command: false,
@@ -506,8 +508,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     surface.dispatchEvent(new WheelEvent("wheel", { clientX: 150, clientY: 110, deltaX: 0, deltaY: -1, deltaMode: 2, bubbles: true, cancelable: true }));
     await settle();
 
-    const scrollModes = ipc.forCmd("gpu_terminal_mouse")
-      .map(call => (call.args as { mouse: GpuMousePayload }).mouse)
+    const scrollModes = mousePayloads()
       .filter(m => m.action === "scroll")
       .map(m => ({ deltaY: m.deltaY, precise: m.precise, deltaMode: m.deltaMode }));
 
