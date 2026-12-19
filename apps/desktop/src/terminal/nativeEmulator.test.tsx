@@ -916,7 +916,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     releaseAll(releaseScrolls);
     await settle();
 
-    expect(scrollPayloads().slice(beforeReversal).map(m => m.deltaY)).toEqual([10, 24, -36]);
+    expect(scrollPayloads().slice(beforeReversal).map(m => [m.deltaY, m.wheelEvents])).toEqual([[10, 1], [24, 2], [-36, 2]]);
 
     const beforeBottom = scrollPayloads().length;
 
