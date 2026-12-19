@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use contracts::Kind;
 use rpc::code;
-use serde_json::{Value, json};
+use serde_json::json;
 
 use crate::common::{Fixture, status_of};
 use crate::steer::{idle, paste, read, signal, steer, typed, until_typed};
@@ -20,7 +20,7 @@ async fn rd10550d_a_prompt_to_a_done_agent_with_a_live_terminal_starts_a_turn() 
     let text = paste("review again");
     assert_eq!(until_typed(&f, text.len()).await, text);
     signal(&f, &id, "UserPromptSubmit").await;
-    assert_eq!(call.await.unwrap().unwrap(), Value::Null);
+    assert_eq!(call.await.unwrap().unwrap(), json!({}));
     assert_eq!(read(&typed(&f)), text);
 }
 

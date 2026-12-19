@@ -96,14 +96,24 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
                 Arc::new(binary),
                 Arc::new(provenance::now_ms),
             ));
-            daemon.set_share(Arc::new(
+            let share = Arc::new(
                 rupd::share::Share::new(
                     String::new(),
                     Arc::new(provenance::now_ms),
                     Arc::new(rupd::share::Gh),
                 )
+                .with_store(data.join("share-links.json"))
                 .with_tailcat(Arc::clone(&tailcat)),
-            ));
+            );
+            daemon.set_share(Arc::clone(&share));
+            drop(tokio::task::spawn_blocking(move || {
+                for (workstream, cause) in share.resume() {
+                    let _ = writeln!(
+                        io::stderr(),
+                        "rupd: share of {workstream} did not resume: {cause}"
+                    );
+                }
+            }));
             tokio::spawn(async move {
                 let mut every = tokio::time::interval(Duration::from_secs(1));
                 loop {

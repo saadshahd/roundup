@@ -35,7 +35,7 @@ impl ContextWatch {
 #[derive(Clone)]
 pub(crate) struct Reports {
     rail: Arc<dyn agents::RailRead>,
-    sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
+    pub(crate) sender: Arc<std::sync::OnceLock<Arc<messages::Messages>>>,
     agents: Arc<agents::Agents>,
 }
 
@@ -260,14 +260,10 @@ impl Day {
             bus: self.bus.clone(),
             touches: self.touches(),
         };
+        let (text, carry) = crate::handoff::with_unread(sender, id, note.text);
+        let moved = |node: &contracts::agent::RailNode, details: &str| carry.moved(node, details);
         self.agents
-            .start_pickup(
-                &ctx,
-                id,
-                pad,
-                &crate::handoff::with_unread(sender, id, note.text),
-                false,
-            )
+            .start_pickup(&ctx, id, pad, &text, false, Some(&moved))
             .await
             .map(drop)
     }

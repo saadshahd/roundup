@@ -570,8 +570,8 @@ async fn lc30_a_relaunched_child_answers_resume_and_prompt_from_its_new_attempt(
             .user
             .request("agent.prompt", json!({"id": job.child.id, "text": "go on"}))
             .await
-            .unwrap_err();
-        assert!(prompt.message.contains("Working, not idle"), "{prompt}");
+            .unwrap();
+        assert_eq!(prompt["waiting"], true, "{prompt}");
         std::fs::write(&job.hold, "").unwrap();
     };
     tokio::join!(adding, meanwhile);
@@ -598,8 +598,8 @@ async fn lc30_a_relaunched_child_answers_resume_and_prompt_from_its_new_attempt(
             .request("agent.prompt", json!({"id": job.child.id, "text": "go on"}))
             .await;
         match sent {
+            Ok(reply) if reply["waiting"] == true => None,
             Ok(_) => Some(()),
-            Err(err) if err.message.contains("Working, not idle") => None,
             Err(err) => panic!("{err}"),
         }
     })

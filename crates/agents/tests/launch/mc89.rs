@@ -230,7 +230,7 @@ fn mc89_move_carries_branch_and_conversation() {
     std::fs::create_dir_all(&data).unwrap();
     let argv = t
         .launcher
-        .on_machine(Some("b"), Arc::clone(&t.core))
+        .on_machine(Some("b"), Arc::clone(&t.core), Some("b"))
         .prepare_on(&Request {
             folders: Folders {
                 project: &t.project,

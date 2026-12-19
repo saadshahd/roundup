@@ -16,7 +16,7 @@ import { allocateSurfaceId, PLUGIN, releaseSurfaceId, themeToPalette, ZERO_RECT,
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
 import { subscribeNativeSurfaceEvents } from "./nativeSurfaceEvents";
 import { createNativeDom, DEFAULT_SIZE, FIT_SETTLE_MS, hostInsets, isBubbleHost, isCoveredByChrome, isElementHidden, observeSurfaceLayout, sameRectState } from "./nativeSurfaceGeometry";
-import { attachNativeSurfaceInput } from "./nativeSurfaceInput";
+import { attachNativeSurfaceInput, createNativeFocusQueue, isExternalDomFocus, isExternalEditableFocus, type NativeFocusQueue, type NativeSurfaceInput } from "./nativeSurfaceInput";
 import { buildNativeQueryMethods, buildNativeScrollMethods } from "./nativeTerminalQueries";
 
 const callNativeNow = <K extends NativeCommand>(
@@ -69,7 +69,6 @@ type NativeState = {
   wantFocusOnVisible: boolean;
   hasFitted: boolean;
   desiredNativeFocus: boolean;
-  focusCommandsInFlight: number;
   writesInFlight: number;
   frameDuringWrite: boolean;
   rectInFlight: boolean;
@@ -97,7 +96,8 @@ type NativeState = {
   movingFrame: number | null;
   fitTimer: ReturnType<typeof setTimeout> | null;
   stopObservers: (() => void) | null;
-  cancelMove: () => void;
+  surfaceInput: NativeSurfaceInput;
+  readonly focusQueue: NativeFocusQueue;
   readonly element: HTMLDivElement;
   readonly surface: HTMLDivElement;
   readonly sentinel: HTMLDivElement;
@@ -129,7 +129,6 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     wantFocusOnVisible: false,
     hasFitted: false,
     desiredNativeFocus: false,
-    focusCommandsInFlight: 0,
     writesInFlight: 0,
     frameDuringWrite: false,
     rectInFlight: false,
@@ -157,7 +156,8 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     movingFrame: null,
     fitTimer: null,
     stopObservers: null,
-    cancelMove: () => {},
+    surfaceInput: { cancelMove: () => {}, clearWebviewBlur: () => {}, setHover: () => {}, deliverLink: (printed, emit) => emit(printed), clearInteractive: () => {} },
+    focusQueue: createNativeFocusQueue((terminalId, focused) => callNativeNow("gpu_terminal_focus", { terminalId, focused })),
     element,
     surface,
     sentinel,
@@ -207,7 +207,7 @@ const clearFitTimer = (state: NativeState): void => {
 };
 
 const commitFit = (state: NativeState, fitted: Size): void => {
-  if (state.disposed || !state.attached || layoutMoving()) return;
+  if (state.disposed || !state.attached || untrack(layoutMoving)) return;
 
   state.hasFitted = true;
 
@@ -219,8 +219,14 @@ const commitFit = (state: NativeState, fitted: Size): void => {
   for (const listener of state.resizeListeners) listener({ ...state.currentSize });
 };
 
+const commitPendingFit = (state: NativeState): void => {
+  if (state.lastProposal && state.lastSentRect?.visible && sameRectState(state.lastProposal.rect, state.lastSentRect)) {
+    commitFit(state, state.lastProposal.size);
+  }
+};
+
 const applyFit = (state: NativeState, fitted: Size | null, immediate = false): void => {
-  if (state.disposed || !state.attached || !fitted || layoutMoving()) return;
+  if (state.disposed || !state.attached || !fitted || untrack(layoutMoving)) return;
 
   if (fitted.cols === state.currentSize.cols && fitted.rows === state.currentSize.rows) {
     state.hasFitted = true;
@@ -239,10 +245,7 @@ const applyFit = (state: NativeState, fitted: Size | null, immediate = false): v
   clearFitTimer(state);
   state.fitTimer = setTimeout(() => {
     state.fitTimer = null;
-
-    if (state.lastProposal && state.lastSentRect && state.lastSentRect.visible && sameRectState(state.lastProposal.rect, state.lastSentRect)) {
-      commitFit(state, state.lastProposal.size);
-    }
+    commitPendingFit(state);
   }, FIT_SETTLE_MS);
 };
 
@@ -259,14 +262,15 @@ const updateFocusedState = (state: NativeState, focused: boolean): void => {
   for (const listener of state.focusListeners) listener(focused);
 };
 
-const sendNativeFocusCommand = (state: NativeState, focused: boolean, onBlurSettled?: () => void): void => {
-  state.focusCommandsInFlight += 1;
-  const sent = state.caller.call("gpu_terminal_focus", { terminalId: state.surfaceId, focused });
-  const settled = onBlurSettled ? sent.then(onBlurSettled) : sent;
+const shouldReleaseNativeFocus = (state: NativeState): boolean =>
+  state.nativeFocused || state.desiredNativeFocus || state.wantFocusOnVisible;
 
-  void settled
-    .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_focus"), undefined))
-    .finally(() => { state.focusCommandsInFlight = Math.max(0, state.focusCommandsInFlight - 1); });
+const sendNativeFocusCommand = (state: NativeState, focused: boolean): void => {
+  state.focusQueue.send(
+    focused,
+    () => !state.disposed && state.attached && (!focused || (!state.parked && state.desiredNativeFocus && !isExternalEditableFocus(state.element))),
+    () => state.surfaceId,
+  );
 };
 
 const syncHostFlag = (state: NativeState, visible: boolean): void => {
@@ -304,7 +308,7 @@ const sendSetRect = (state: NativeState, next: RectState): void => {
 
       if (sameRectState(state.lastSentRect, next) && next.visible) applyFit(state, fitted);
 
-      if (becameVisible && state.wantFocusOnVisible && !state.parked && !state.rectDirty) {
+      if (becameVisible && state.wantFocusOnVisible && !state.parked && !state.rectDirty && !isExternalEditableFocus(state.element)) {
         state.wantFocusOnVisible = false;
         state.desiredNativeFocus = true;
         sendNativeFocusCommand(state, true);
@@ -354,7 +358,7 @@ const hideSurfaceNow = (state: NativeState): void => {
     return;
   }
 
-  sendSetRect(state, { rect: ZERO_RECT, dpr: currentDpr(), visible: false });
+  sendSetRect(state, { rect: ZERO_RECT, dpr: currentDpr(), visible: false, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight });
 };
 
 const claimActiveCenter = (state: NativeState): void => {
@@ -371,7 +375,7 @@ const syncRectNow = (state: NativeState, force = false): void => {
   const rect = measureRect(state);
   const dpr = currentDpr();
   const visible = isSurfaceVisible(state, rect);
-  const next: RectState = { rect, dpr, visible };
+  const next: RectState = { rect, dpr, visible, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight };
 
   if (visible && isBubbleHost(state.host)) {
     setBubbleCutoutRect(state.surfaceId, rect);
@@ -408,29 +412,10 @@ const syncRectNow = (state: NativeState, force = false): void => {
   sendSetRect(state, next);
 };
 
-const resyncDomEditableFocus = (state: NativeState): void => {
-  if (state.disposed || state.nativeFocused) return;
-
-  const active = document.activeElement;
-
-  if (
-    active instanceof HTMLElement
-    && !state.element.contains(active)
-    && active.matches('input, textarea, [contenteditable="true"]')
-  ) {
-    state.syncingFocusFromNative = true;
-
-    try {
-      active.blur();
-      active.focus({ preventScroll: true });
-    } finally {
-      state.syncingFocusFromNative = false;
-    }
-  }
-};
-
 const setNativeFocus = (state: NativeState, focused: boolean, notifyNative: boolean): void => {
   updateFocusedState(state, focused);
+
+  if (!focused || notifyNative) state.surfaceInput.clearWebviewBlur();
 
   if (!notifyNative) {
     if (!focused && state.lastSentRect?.visible) state.wantFocusOnVisible = false;
@@ -463,12 +448,13 @@ const setNativeFocus = (state: NativeState, focused: boolean, notifyNative: bool
 
   state.wantFocusOnVisible = false;
 
-  if (state.attached) sendNativeFocusCommand(state, false, () => resyncDomEditableFocus(state));
+  if (state.attached) sendNativeFocusCommand(state, false);
 };
 
 const focusTerminal = (state: NativeState): void => {
   if (state.disposed) return;
 
+  state.surfaceInput.clearWebviewBlur();
   state.syncingFocusFromNative = true;
 
   try {
@@ -586,7 +572,8 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
     sentinel: state.sentinel,
     unlisteners: state.unlisteners,
     onInput: (bytes, userInput) => { for (const listener of state.inputListeners) listener(bytes, userInput); },
-    onLink: (printed) => { for (const listener of state.linkListeners) listener(printed); },
+    onLink: (printed) => state.surfaceInput.deliverLink(printed, (item) => { for (const listener of state.linkListeners) listener(item); }),
+    onHover: (segments) => state.surfaceInput.setHover(segments),
     onFrame: (selection) => {
       if (selection !== undefined) state.cachedSelection = selection;
 
@@ -614,22 +601,21 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
       for (const listener of state.scrollListeners) listener();
     },
     onFocus: (focused) => {
-      if (state.focusCommandsInFlight > 0 && focused !== state.desiredNativeFocus) return;
+      if (state.focusQueue.inFlight() > 0 && focused !== state.desiredNativeFocus) return;
 
-      const wasFocused = state.nativeFocused;
+      if (focused && !state.desiredNativeFocus && isExternalDomFocus(state.element)) {
+        setNativeFocus(state, false, true);
 
+        return;
+      }
+
+      state.desiredNativeFocus = focused;
       state.syncingFocusFromNative = true;
 
       try {
         setNativeFocus(state, focused, false);
 
-        if (focused) {
-          if (!wasFocused && state.host && !state.parked && document.activeElement !== state.sentinel) {
-            state.sentinel.focus({ preventScroll: true });
-          }
-        } else if (document.activeElement === state.sentinel) {
-          state.sentinel.blur();
-        }
+        if (!focused && document.activeElement === state.sentinel) state.sentinel.blur();
       } finally {
         state.syncingFocusFromNative = false;
       }
@@ -638,7 +624,7 @@ const wireNativeSubscriptions = (state: NativeState): Promise<void> =>
 
 const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
   runWithOwner(owner, () => {
-    ({ cancelMove: state.cancelMove } = attachNativeSurfaceInput({
+    state.surfaceInput = attachNativeSurfaceInput({
       element: state.element,
       surface: state.surface,
       sentinel: state.sentinel,
@@ -650,13 +636,19 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
       isAttached: () => state.attached,
       isParked: () => state.parked,
       isVisible: () => !state.parked && state.lastSentRect?.visible === true,
-      isNativeFocused: () => state.nativeFocused,
+      cellMetrics: () => ({ width: state.cellWidth, height: state.cellHeight }),
+      shouldReleaseNativeFocus: () => shouldReleaseNativeFocus(state),
       isSyncingFocusFromNative: () => state.syncingFocusFromNative,
       scheduleRectSync: () => scheduleRectSync(state),
+      resyncOnWindowWake: () => {
+        if (state.disposed || !state.attached || state.parked) return;
+
+        syncRectNow(state, isSurfaceVisible(state, measureRect(state)));
+      },
       focusTerminal: () => focusTerminal(state),
       setNativeFocus: (focused, notify) => setNativeFocus(state, focused, notify),
       sendNativeMouse: (mouse) => state.caller.fire("gpu_terminal_mouse", { mouse }),
-    }));
+    });
 
     const contrast = window.matchMedia?.("(prefers-contrast: more)");
     const forced = window.matchMedia?.("(forced-colors: active)");
@@ -670,6 +662,8 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
 
       return [type.fontFamily, type.lineHeight] as const;
     }, () => {
+      state.lastProposal = null;
+      clearFitTimer(state);
       sendFont(state);
       syncRectNow(state, true);
     }, { defer: true });
@@ -678,7 +672,8 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
       if (moving) startMovingLoop(state);
       else {
         stopMovingLoop(state);
-        scheduleRectSync(state);
+        syncRectNow(state);
+        commitPendingFit(state);
       }
     }, { defer: true });
   });
@@ -692,10 +687,7 @@ const fitNative = (state: NativeState): Size => {
   if (rect.width <= 0 || rect.height <= 0) return { ...state.currentSize };
 
   syncRectNow(state);
-
-  if (state.lastProposal && state.lastSentRect && state.lastSentRect.visible && sameRectState(state.lastProposal.rect, state.lastSentRect)) {
-    applyFit(state, state.lastProposal.size, true);
-  }
+  commitPendingFit(state);
 
   return { ...state.currentSize };
 };
@@ -717,7 +709,8 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true): Si
     state.attached = true;
     state.lastProposal = null;
     state.hasFitted = false;
-    void state.caller.call("gpu_terminal_attach", { terminalId: state.surfaceId, rect, dpr })
+
+    const attach = state.caller.call("gpu_terminal_attach", { terminalId: state.surfaceId, rect, dpr })
       .catch((error) => {
         logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_attach"), undefined)(error);
 
@@ -730,6 +723,8 @@ const showNative = (state: NativeState, nextHost: HTMLElement, focus = true): Si
           clearHostFlag(state);
         }
       });
+
+    state.focusQueue.setAttach(attach);
     state.probe?.renderer(true, state.id);
     sendTheme(state);
     sendFont(state, true);
@@ -762,6 +757,11 @@ const parkNative = (state: NativeState): void => {
     cancelAnimationFrame(state.rectFrame);
     state.rectFrame = null;
   }
+
+  state.focusQueue.cancel();
+  state.desiredNativeFocus = false;
+  state.surfaceInput.clearWebviewBlur();
+  state.surfaceInput.clearInteractive();
 
   if (state.nativeFocused || state.wantFocusOnVisible) setNativeFocus(state, false, false);
 
@@ -847,12 +847,16 @@ const disposeNative = (state: NativeState, stopListeners: () => void): void => {
 
   if (activeCenterSurface === state) activeCenterSurface = null;
 
+  state.focusQueue.cancel();
+  state.desiredNativeFocus = false;
   state.lastProposal = null;
   state.wantFocusOnVisible = false;
   updateFocusedState(state, false);
   stopMovingLoop(state);
   clearFitTimer(state);
-  state.cancelMove();
+  state.surfaceInput.clearWebviewBlur();
+  state.surfaceInput.clearInteractive();
+  state.surfaceInput.cancelMove();
 
   if (state.rectFrame !== null) {
     cancelAnimationFrame(state.rectFrame);
@@ -894,6 +898,8 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
   const rawSentinelFocus = state.sentinel.focus.bind(state.sentinel);
 
   state.sentinel.focus = (options?: FocusOptions): void => {
+    if (!state.syncingFocusFromNative) state.surfaceInput.clearWebviewBlur();
+
     rawSentinelFocus(options);
 
     if (!state.disposed && !state.parked && !state.syncingFocusFromNative && !state.nativeFocused && !state.wantFocusOnVisible) {
@@ -931,6 +937,8 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
       if (state.fontSize === next) return;
 
       state.fontSize = next;
+      state.lastProposal = null;
+      clearFitTimer(state);
       sendFont(state);
       syncRectNow(state, true);
     },

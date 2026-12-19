@@ -3,6 +3,7 @@ mod effects;
 mod events;
 pub mod frame_bridge;
 mod global_search;
+mod link_hit;
 mod manager;
 pub mod osc;
 pub mod screen_view;
@@ -14,7 +15,9 @@ pub mod turns_ux;
 use thiserror::Error;
 
 pub use backend::{GhosttyBackend, MouseGeometry};
-pub use events::{ClipboardWriteEvent, ProgramStatusEvent, TerminalEngineEvent};
+pub use events::{
+    ClipboardWriteEvent, HoverSegment, LinkHover, ProgramStatusEvent, TerminalEngineEvent,
+};
 pub use frame_bridge::FrameBridge;
 pub use global_search::{GlobalSearchHit, GlobalSearchOptions, GlobalSearchReport};
 pub use manager::GpuTerminalManager;

@@ -146,6 +146,14 @@ const openFailure = (thrown: Error, printed: Printed): string => {
   return copy.openFailed(printed.kind === "url" ? printed.url : printed.path);
 };
 
+const resolveBareDomainUrl = async (path: string, line: number | null): Promise<string | null> => {
+  if (line !== null) return null;
+
+  if (parseHost === null) await suffixesLoaded;
+
+  return bareDomainUrl(path);
+};
+
 /**
  * U365b, U6249c4: opens a printed target through `openTarget`. A path is asked for against `bases` in order (the first is where it was printed: the Agent's Worktree or the Project folder), then the home folder; a bare domain that is missing opens as `https://` once, after the first miss.
  * Returns the failure line, or null: a path that exists nowhere is logged, not shown.
@@ -165,7 +173,7 @@ export const openPrinted = async (
     }
 
     const [first, ...rest] = homesOf(printed.path, bases);
-    const url = printed.line === null ? bareDomainUrl(printed.path) : null;
+    const url = await resolveBareDomainUrl(printed.path, printed.line);
 
     for (const [index, path] of [first!, ...rest].entries()) {
       try {

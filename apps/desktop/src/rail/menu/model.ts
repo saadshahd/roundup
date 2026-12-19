@@ -68,8 +68,24 @@ const needsConfirmation = (node: RailNode, exit: ExitState | null) =>
 const canHandOff = (node: RailNode, exit: ExitState | null) =>
   node.kind === "agent" && exit === null && (node.status?.kind === "idle" || node.status?.kind === "needs-you");
 
-/** H7200f: the user's own `/handoff`, typed into the Agent; the Agent then calls `agent.handoff` itself. */
-const handOff = async ({ app, rail }: Pick<RailMenuDeps, "app" | "rail">, node: RailNode) => { await railCommand(rail, { item: node.id, call: () => app.rpc("agent.prompt", { id: node.id, text: "/handoff" }) }); };
+/** H7200f, H7200g: the user's own `/handoff`, typed into the Agent; the Agent then calls `agent.handoff` itself. An Agent that turned working sends nothing, and a `waiting` reply is shown as the same failure. */
+const handOff = async ({ app, rail }: Pick<RailMenuDeps, "app" | "rail">, node: RailNode) => {
+  const refuse = () => {
+    rail.commandFailure.show(copy.handOffWorking, node.id, "rail", null, false);
+  };
+
+  const current = rail.nodes.find(each => each.id === node.id) ?? node;
+
+  if (current.kind === "agent" && current.status?.kind === "working") {
+    refuse();
+
+    return;
+  }
+
+  const outcome = await railCommand(rail, { item: node.id, call: () => app.rpc("agent.prompt", { id: node.id, text: "/handoff" }) });
+
+  if (outcome.kind === "applied" && outcome.value.waiting === true) refuse();
+};
 
 /** PH8, PH9: No phone access on any node, and Disconnect phone on an Agent a phone has open. */
 const phoneEntries = (phone: RailMenuDeps["phone"], node: RailNode): Candidate[] => {

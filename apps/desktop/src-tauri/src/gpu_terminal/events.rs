@@ -3,10 +3,11 @@ use tauri::{Emitter, Runtime, WebviewWindow};
 use crate::diagnostics;
 
 use super::state::SessionSnapshot;
-use gpu_terminal_engine::{PrintedLink, TerminalEngineEvent};
+use gpu_terminal_engine::{HoverSegment, PrintedLink, TerminalEngineEvent};
 
 pub const EVENT_INPUT: &str = "gpu-terminal:input";
 pub const EVENT_LINK: &str = "gpu-terminal:link";
+pub const EVENT_HOVER: &str = "gpu-terminal:hover";
 pub const EVENT_FRAME: &str = "gpu-terminal:frame";
 pub const EVENT_ROWS: &str = "gpu-terminal:rows";
 pub const EVENT_SCROLL: &str = "gpu-terminal:scroll";
@@ -27,6 +28,13 @@ pub(super) struct LinkEventPayload {
     pub(super) terminal_id: String,
     #[serde(flatten)]
     pub(super) printed: PrintedLink,
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct HoverEventPayload {
+    pub(super) terminal_id: String,
+    pub(super) segments: Option<Vec<HoverSegment>>,
 }
 
 #[derive(Clone, Debug, serde::Serialize)]
@@ -108,6 +116,17 @@ pub(super) fn emit_engine_events<R: Runtime>(
                     },
                 ) {
                     diagnostics::failure("emit gpu-terminal link", &error);
+                }
+            }
+            TerminalEngineEvent::HoverLink(hover) => {
+                if let Err(error) = window.emit(
+                    EVENT_HOVER,
+                    HoverEventPayload {
+                        terminal_id: terminal_id.to_owned(),
+                        segments: hover.map(|h| h.segments),
+                    },
+                ) {
+                    diagnostics::failure("emit gpu-terminal hover", &error);
                 }
             }
             TerminalEngineEvent::Frame => {

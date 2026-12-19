@@ -13,12 +13,12 @@ use objc2_foundation::{
     NSArray, NSAttributedString, NSAttributedStringKey, NSDictionary, NSNotFound, NSNull, NSPoint,
     NSRange, NSRangePointer, NSRect, NSSize, NSString, NSUInteger,
 };
-use objc2_quartz_core::{CALayer, CAMetalLayer};
+use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction};
 
 use super::{
     CursorRect, ImePreedit, InputSink, KeyEvent, KeyModifiers, PinchEvent, PointerButton,
     PointerEvent, PointerKind, ReservedChord, ScrollEvent, SurfaceInputEvent, appkit_point_to_css,
-    is_app_chord, is_webview_first_chord,
+    is_app_chord, is_webview_first_chord, sanitize_scale,
 };
 
 pub(super) const NOT_FOUND: usize = NSNotFound as usize;
@@ -51,6 +51,7 @@ pub(super) struct SurfaceIvars {
     on_input: RefCell<Option<InputSink>>,
     pub(super) cursor_rect: Cell<CursorRect>,
     pub(super) opaque: Cell<bool>,
+    pub(super) scale: Cell<f64>,
     ime: RefCell<ImeState>,
     pub(super) reserved_chords: RefCell<Vec<ReservedChord>>,
 }
@@ -221,6 +222,39 @@ define_class!(
             self.ivars().opaque.get()
         }
 
+        #[unsafe(method(viewDidChangeBackingProperties))]
+        fn view_did_change_backing_properties(&self) {
+            // SAFETY: forwarding `viewDidChangeBackingProperties` to `super` (`NSView`) on the main thread.
+            unsafe {
+                let _: () = msg_send![super(self), viewDidChangeBackingProperties];
+            }
+            let Some(window) = self.window() else {
+                return;
+            };
+            let backing = window.backingScaleFactor();
+            if !backing.is_finite() || backing <= 0.0 {
+                return;
+            }
+            let scale = sanitize_scale(backing);
+            self.ivars().scale.set(scale);
+            let bounds = self.bounds();
+            CATransaction::begin();
+            CATransaction::setDisableActions(true);
+            let metal = &self.ivars().metal_layer;
+            if (metal.contentsScale() - scale).abs() >= f64::EPSILON {
+                metal.setContentsScale(scale);
+            }
+            if !self.isHidden() && bounds.size.width > 0.0 && bounds.size.height > 0.0 {
+                let px_w = (bounds.size.width * scale).round().max(1.0);
+                let px_h = (bounds.size.height * scale).round().max(1.0);
+                let cur = metal.drawableSize();
+                if (cur.width - px_w).abs() >= 0.5 || (cur.height - px_h).abs() >= 0.5 {
+                    metal.setDrawableSize(NSSize::new(px_w, px_h));
+                }
+            }
+            CATransaction::commit();
+        }
+
         #[unsafe(method(acceptsFirstResponder))]
         fn accepts_first_responder(&self) -> bool {
             !self.isHidden()
@@ -228,27 +262,35 @@ define_class!(
 
         #[unsafe(method(becomeFirstResponder))]
         fn become_first_responder(&self) -> bool {
-            self.emit(SurfaceInputEvent::FocusChanged { focused: true });
-            true
+            // SAFETY: forwarding `becomeFirstResponder` to `super` (`NSView`) on the main thread.
+            let ok: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
+            if ok {
+                self.emit(SurfaceInputEvent::FocusChanged { focused: true });
+            }
+            ok
         }
 
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool {
-            let had_marked = {
-                let mut ime = self.ivars().ime.borrow_mut();
-                let was_marked = !ime.marked_text.is_empty();
-                ime.marked_text.clear();
-                ime.selected_range = NSRange::new(NOT_FOUND, 0);
-                was_marked
-            };
-            if had_marked {
-                if let Some(context) = NSTextInputContext::currentInputContext(self.mtm()) {
-                    context.discardMarkedText();
+            // SAFETY: forwarding `resignFirstResponder` to `super` (`NSView`) on the main thread.
+            let ok: bool = unsafe { msg_send![super(self), resignFirstResponder] };
+            if ok {
+                let had_marked = {
+                    let mut ime = self.ivars().ime.borrow_mut();
+                    let was_marked = !ime.marked_text.is_empty();
+                    ime.marked_text.clear();
+                    ime.selected_range = NSRange::new(NOT_FOUND, 0);
+                    was_marked
+                };
+                if had_marked {
+                    if let Some(context) = NSTextInputContext::currentInputContext(self.mtm()) {
+                        context.discardMarkedText();
+                    }
+                    self.emit(SurfaceInputEvent::ImePreedit(ImePreedit::default()));
                 }
-                self.emit(SurfaceInputEvent::ImePreedit(ImePreedit::default()));
+                self.emit(SurfaceInputEvent::FocusChanged { focused: false });
             }
-            self.emit(SurfaceInputEvent::FocusChanged { focused: false });
-            true
+            ok
         }
 
         #[unsafe(method(hitTest:))]
@@ -409,6 +451,7 @@ impl GpuSurfaceView {
             on_input: RefCell::new(on_input),
             cursor_rect: Cell::new(CursorRect::default()),
             opaque: Cell::new(true),
+            scale: Cell::new(1.0),
             ime: RefCell::new(ImeState::default()),
             reserved_chords: RefCell::new(Vec::new()),
         });
@@ -507,16 +550,39 @@ impl GpuSurfaceView {
     }
 
     pub(super) fn restore_webview_focus(&self) {
-        if !self.is_first_responder() {
-            return;
-        }
         let Some(window) = self.window() else {
             return;
         };
-        let webview = self.ivars().webview.borrow().as_ref().and_then(Weak::load);
+        let current = window.firstResponder();
+        let owns_responder = current.as_ref().is_some_and(|responder| {
+            std::ptr::eq(
+                Retained::as_ptr(responder),
+                std::ptr::from_ref(self).cast::<NSResponder>(),
+            )
+        });
+        let window_is_responder = current.as_ref().is_some_and(|responder| {
+            std::ptr::eq(
+                Retained::as_ptr(responder),
+                Retained::as_ptr(&window).cast::<NSResponder>(),
+            )
+        });
+        if !owns_responder && !window_is_responder {
+            return;
+        }
+        let webview = self
+            .ivars()
+            .webview
+            .borrow()
+            .as_ref()
+            .and_then(Weak::load)
+            .or_else(|| {
+                window
+                    .contentView()
+                    .and_then(|content| super::window_host::find_wk_webview(&content))
+            });
         if let Some(webview) = webview {
             window.makeFirstResponder(Some(&webview));
-        } else {
+        } else if owns_responder {
             window.makeFirstResponder(None);
         }
     }

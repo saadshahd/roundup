@@ -190,7 +190,7 @@ export const copy = {
   notesSent: (count: number, name: string) => `Sent ${count} ${noun(count)} to ${name}`,
   notesCouldntSend: (count: number, name: string) => `Couldn't send ${count} ${noun(count)} to ${name}`,
   notesKept: (count: number) => `${count} ${noun(count)} kept from before the restart`,
-  noteCount: (count: number) => `${count} ${noun(count)}`,
+  noteCount: sharedCopy.noteCount,
   noteRemoved: "Note removed",
   restoring: sharedCopy.restoring,
   dottedAfter: sharedCopy.dottedAfter,

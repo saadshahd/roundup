@@ -275,6 +275,14 @@ fn path_at(token: &str, suffixes: &dyn SuffixSource) -> Option<PrintedLink> {
         return None;
     }
 
+    if path.contains('/')
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part.chars().all(|ch| ch.is_ascii_digit()))
+    {
+        return None;
+    }
+
     if !path.contains('/') && (path.contains('@') || has_scheme(&path)) {
         return None;
     }
@@ -375,9 +383,28 @@ pub fn box_link(link: &str, suffixes: &dyn SuffixSource) -> Option<PrintedLink> 
     Some(only.printed.clone())
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub fn allowed_hyperlink_url(uri: &str) -> Option<String> {
+    let trimmed = uri.trim();
+    if let Some(head) = wrapped_roundup_len(trimmed) {
+        return Some(trimmed[head..].to_owned());
+    }
+    let allowed = |head: &str| {
+        starts_with_ignore_case(trimmed, head)
+            && trimmed[head.len()..]
+                .chars()
+                .next()
+                .is_some_and(|next| !is_space(next))
+    };
+    if allowed("http://") || allowed("https://") || allowed("roundup://") {
+        Some(trimmed.to_owned())
+    } else {
+        None
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GridCell {
-    pub ch: char,
+    pub text: String,
     pub width: u8,
 }
 
@@ -401,10 +428,35 @@ pub struct LogicalLine {
     pub cells: Vec<CellRef>,
 }
 
+fn push_row_cells(line: &GridRow, out_text: &mut String, out_cells: &mut Vec<CellRef>) {
+    for (col, cell) in line.cells.iter().enumerate() {
+        if cell.width == 0 {
+            continue;
+        }
+        let cell_text = if cell.text.is_empty() {
+            " "
+        } else {
+            cell.text.as_str()
+        };
+        for ch in cell_text.chars() {
+            out_text.push(ch);
+            out_cells.push(CellRef {
+                row: line.row,
+                col,
+                width: cell.width,
+            });
+        }
+    }
+}
+
 pub fn logical_line(rows: &[GridRow], row: usize) -> Option<LogicalLine> {
+    if row >= rows.len() {
+        return None;
+    }
+
     let mut first = row;
 
-    while first > 0 && rows.get(first - 1).is_some_and(|line| line.wrapped) {
+    while first > 0 && rows.get(first).is_some_and(|line| line.wrapped) {
         first -= 1;
     }
 
@@ -416,18 +468,7 @@ pub fn logical_line(rows: &[GridRow], row: usize) -> Option<LogicalLine> {
             break;
         }
 
-        for (col, cell) in line.cells.iter().enumerate() {
-            if cell.width == 0 {
-                continue;
-            }
-
-            text.push(cell.ch);
-            cells.push(CellRef {
-                row: line.row,
-                col,
-                width: cell.width,
-            });
-        }
+        push_row_cells(line, &mut text, &mut cells);
     }
 
     if cells.is_empty() {
@@ -435,6 +476,132 @@ pub fn logical_line(rows: &[GridRow], row: usize) -> Option<LogicalLine> {
     } else {
         Some(LogicalLine { text, cells })
     }
+}
+
+fn box_row_parts(line: &GridRow) -> Option<(String, Vec<CellRef>)> {
+    let mut chars: Vec<(char, CellRef)> = Vec::new();
+    for (col, cell) in line.cells.iter().enumerate() {
+        if cell.width == 0 {
+            continue;
+        }
+        let cell_text = if cell.text.is_empty() {
+            " "
+        } else {
+            cell.text.as_str()
+        };
+        for ch in cell_text.chars() {
+            chars.push((
+                ch,
+                CellRef {
+                    row: line.row,
+                    col,
+                    width: cell.width,
+                },
+            ));
+        }
+    }
+
+    let first_non_ws = chars.iter().position(|(ch, _)| !is_space(*ch))?;
+    let last_non_ws = chars.iter().rposition(|(ch, _)| !is_space(*ch))?;
+    let first_ch = chars.get(first_non_ws)?.0;
+    let last_ch = chars.get(last_non_ws)?.0;
+    if first_non_ws >= last_non_ws
+        || !matches!(first_ch, '│' | '┃')
+        || !matches!(last_ch, '│' | '┃')
+    {
+        return None;
+    }
+
+    let inner = chars.get(first_non_ws + 1..last_non_ws)?;
+    let inner_start = inner.iter().position(|(ch, _)| !is_space(*ch))?;
+    let inner_end = inner.iter().rposition(|(ch, _)| !is_space(*ch))?;
+    let kept = inner.get(inner_start..=inner_end)?;
+    if kept.iter().any(|(ch, _)| matches!(ch, '│' | '┃')) {
+        return None;
+    }
+
+    let mut text = String::with_capacity(kept.len());
+    let mut cells = Vec::with_capacity(kept.len());
+    for &(ch, cell) in kept {
+        text.push(ch);
+        cells.push(cell);
+    }
+    Some((text, cells))
+}
+
+pub fn is_boxed_row(line: &GridRow) -> bool {
+    box_row_parts(line).is_some()
+}
+
+fn ends_with_roundup_address(text: &str) -> bool {
+    let tail = text.rsplit(is_space).next().unwrap_or_default();
+    tail.to_ascii_lowercase().contains("roundup://")
+}
+
+pub fn boxed_line(rows: &[GridRow], row: usize) -> Option<LogicalLine> {
+    box_row_parts(rows.get(row)?)?;
+
+    let mut first = row;
+    while first > 0 && rows.get(first - 1).and_then(box_row_parts).is_some() {
+        first -= 1;
+    }
+
+    let mut text = String::new();
+    let mut cells: Vec<CellRef> = Vec::new();
+    for line in rows.iter().skip(first) {
+        let Some((row_text, row_cells)) = box_row_parts(line) else {
+            break;
+        };
+        if let Some(&last) = cells.last()
+            && !ends_with_roundup_address(&text)
+        {
+            text.push(' ');
+            cells.push(last);
+        }
+        text.push_str(&row_text);
+        cells.extend(row_cells);
+    }
+
+    if cells.is_empty() {
+        None
+    } else {
+        Some(LogicalLine { text, cells })
+    }
+}
+
+pub fn boxed_link_at(
+    line: &LogicalLine,
+    col: usize,
+    row: usize,
+    object_links: bool,
+    suffixes: &dyn SuffixSource,
+) -> Option<PrintedLink> {
+    for found in find_targets(&line.text, object_links, suffixes) {
+        let Some(slice) = line.cells.get(found.start..found.end) else {
+            continue;
+        };
+        let mut head: Option<CellRef> = None;
+        let mut tail: Option<CellRef> = None;
+        for &cell in slice {
+            if cell.row != row {
+                continue;
+            }
+            if head.is_none() {
+                head = Some(cell);
+            }
+            tail = Some(cell);
+        }
+        let (Some(head), Some(tail)) = (head, tail) else {
+            continue;
+        };
+        let first_col = head.col;
+        let last_col = tail.col + usize::from(tail.width).saturating_sub(1);
+        if first_col <= last_col && (first_col..=last_col).contains(&col) {
+            return Some(found.printed);
+        }
+    }
+
+    None
 }
 
 pub fn link_at(
@@ -473,455 +640,5 @@ pub fn link_at(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    struct FakeSuffixes;
-
-    impl SuffixSource for FakeSuffixes {
-        fn is_icann(&self, host: &str) -> bool {
-            let labels: Vec<&str> = host.split('.').collect();
-            let last = *labels.last().unwrap_or(&"");
-
-            if matches!(last, "uk")
-                && labels.len() >= 3
-                && matches!(labels[labels.len() - 2], "gov" | "co")
-            {
-                return true;
-            }
-
-            if labels.len() >= 2 && labels[labels.len() - 2] == "github" {
-                return false;
-            }
-
-            matches!(last, "com" | "org" | "uk" | "io")
-        }
-    }
-
-    const SUFFIXES: FakeSuffixes = FakeSuffixes;
-
-    fn printed(text: &str) -> Vec<String> {
-        find_targets(text, false, &SUFFIXES)
-            .into_iter()
-            .map(|found| {
-                text.chars()
-                    .skip(found.start)
-                    .take(found.end - found.start)
-                    .collect()
-            })
-            .collect()
-    }
-
-    fn targets(text: &str) -> Vec<PrintedLink> {
-        find_targets(text, false, &SUFFIXES)
-            .into_iter()
-            .map(|found| found.printed)
-            .collect()
-    }
-
-    fn url(text: &str) -> String {
-        match targets(text).first() {
-            Some(PrintedLink::Url { url }) => url.clone(),
-            other => format!("{other:?}"),
-        }
-    }
-
-    fn path(text: &str) -> (String, Option<u32>) {
-        match targets(text).first() {
-            Some(PrintedLink::Path { path, line }) => (path.clone(), *line),
-            other => (format!("{other:?}"), None),
-        }
-    }
-
-    #[test]
-    fn u365_recognises_links_and_paths() {
-        assert_eq!(url("see https://example.com now"), "https://example.com");
-        assert_eq!(path("/abs/path/a.ts"), ("/abs/path/a.ts".to_owned(), None));
-        assert_eq!(path("at src/a.ts:42:7"), ("src/a.ts".to_owned(), Some(42)));
-        assert_eq!(path("README.md"), ("README.md".to_owned(), None));
-
-        for token in [
-            "/tmp/moo-identity/taste/heading-logo-board.png",
-            "/abs/folder",
-            "/abs/folder/",
-            "/tmp/",
-            "./LICENSE",
-            "/a.c",
-            "/a.Z9",
-            "/.env",
-        ] {
-            assert_eq!(path(token), (token.to_owned(), None), "{token}");
-        }
-
-        for token in [
-            "hello",
-            "1.5",
-            "/",
-            "/clear",
-            "/context",
-            "/hope:compose",
-            "/word",
-            "/word:word",
-            "/LICENSE",
-            "/tmp",
-            "(/clear).",
-            "/root.ts:word",
-            "/word:42",
-            "/word:42:7",
-            "/word.1",
-            "/word.é",
-            "/word.a_b",
-            "/word.a-b",
-        ] {
-            assert!(printed(token).is_empty(), "{token}");
-        }
-
-        for token in ["(/root.ts:42:7).", "'/root.ts:42',"] {
-            assert_eq!(path(token), ("/root.ts".to_owned(), Some(42)));
-        }
-    }
-
-    #[test]
-    fn u365_trailing_punctuation_is_not_part_of_a_link() {
-        assert_eq!(
-            printed("(https://example.com/a)."),
-            ["https://example.com/a"]
-        );
-        assert_eq!(
-            printed("\"https://example.com\", next"),
-            ["https://example.com"]
-        );
-        assert_eq!(printed("see src/a.ts:42."), ["src/a.ts:42"]);
-    }
-
-    #[test]
-    fn u365c_a_wrapped_roundup_link_opens_the_object() {
-        let wrapped = "https://roundup://todo/303?project=shark-tank-alternative";
-        let text = format!("see ({wrapped}).");
-
-        let found = find_targets(&text, true, &SUFFIXES);
-        assert_eq!(found.len(), 1);
-        assert_eq!(
-            text.chars()
-                .skip(found[0].start)
-                .take(found[0].end - found[0].start)
-                .collect::<String>(),
-            wrapped
-        );
-        assert_eq!(
-            found[0].printed,
-            PrintedLink::Url {
-                url: "roundup://todo/303?project=shark-tank-alternative".to_owned()
-            }
-        );
-
-        assert!(targets(wrapped).is_empty());
-        assert_eq!(
-            find_targets("https://example.com/roundup://x", true, &SUFFIXES)[0].printed,
-            PrintedLink::Url {
-                url: "https://example.com/roundup://x".to_owned()
-            }
-        );
-        assert!(find_targets(wrapped, false, &SUFFIXES).is_empty());
-    }
-
-    #[test]
-    fn u365c_a_path_with_escaped_spaces_opens_whole() {
-        let spaced = "/Users/me/Library/Application\\ Support/roundup/wt/row.png";
-
-        assert_eq!(
-            path(&format!("open {spaced} now")),
-            (
-                "/Users/me/Library/Application Support/roundup/wt/row.png".to_owned(),
-                None
-            )
-        );
-        assert_eq!(path(&format!("{spaced}:42")).1, Some(42));
-        assert_eq!(
-            printed("/Users/me/Library/Application Support/roundup/wt/row.png"),
-            [
-                "/Users/me/Library/Application",
-                "Support/roundup/wt/row.png"
-            ]
-        );
-        assert_eq!(printed("a\\ b.ts"), ["b.ts"]);
-    }
-
-    #[test]
-    fn u365b_a_bare_domain_is_a_link() {
-        for (text, expected) in [
-            ("legislation.gov.uk", "legislation.gov.uk"),
-            ("www.example.com/a", "www.example.com/a"),
-            ("example.co.uk/x?y=1", "example.co.uk/x?y=1"),
-            ("example.com?y=1.", "example.com?y=1"),
-            ("(example.org#top)", "example.org#top"),
-        ] {
-            assert_eq!(path(text), (expected.to_owned(), None), "{text}");
-        }
-
-        assert_eq!(printed("example.com?y=1"), ["example.com?y=1"]);
-    }
-
-    #[test]
-    fn u365b_a_non_suffix_token_stays_plain_text() {
-        for token in [
-            "foo.notatld?x=1",
-            "a.b#c",
-            "v1.2",
-            "a@b.co",
-            "mailto:a@b.co",
-            "example.com:80?x",
-        ] {
-            assert!(printed(token).is_empty(), "{token}");
-        }
-
-        assert_eq!(path("file.txt"), ("file.txt".to_owned(), None));
-    }
-
-    #[test]
-    fn u365b_a_bare_domain_needs_a_public_suffix_source() {
-        assert!(find_targets("example.com?y=1", false, &NoSuffixes).is_empty());
-        assert!(bare_domain_url(&SUFFIXES, "example.com").is_some());
-        assert!(bare_domain_url(&SUFFIXES, "example.github.io").is_none());
-        assert!(bare_domain_url(&SUFFIXES, "/abs").is_none());
-        assert!(bare_domain_url(&SUFFIXES, "a@b.co").is_none());
-    }
-
-    #[test]
-    fn u365b_bundled_psl_matches_icann_bare_domains_only() {
-        assert_eq!(
-            bare_domain_url(&BundledSuffixes, "example.com/foo"),
-            Some("https://example.com/foo".to_owned())
-        );
-        assert_eq!(
-            bare_domain_url(&BundledSuffixes, "EXAMPLE.COM"),
-            Some("https://EXAMPLE.COM".to_owned())
-        );
-        assert_eq!(
-            bare_domain_url(&BundledSuffixes, "legislation.gov.uk"),
-            Some("https://legislation.gov.uk".to_owned())
-        );
-        assert_eq!(
-            bare_domain_url(&BundledSuffixes, "example.co.uk/x?y=1"),
-            Some("https://example.co.uk/x?y=1".to_owned())
-        );
-        assert_eq!(bare_domain_url(&BundledSuffixes, "co.uk"), None);
-        assert_eq!(bare_domain_url(&BundledSuffixes, "example.github.io"), None);
-        assert_eq!(bare_domain_url(&BundledSuffixes, "foo.notatld/a"), None);
-        assert_eq!(
-            find_targets("visit example.com/foo now", false, &BundledSuffixes)
-                .into_iter()
-                .map(|found| found.printed)
-                .collect::<Vec<_>>(),
-            vec![PrintedLink::Path {
-                path: "example.com/foo".to_owned(),
-                line: None,
-            }]
-        );
-    }
-
-    #[test]
-    fn u365_paths_fold_dots_and_trailing_slashes() {
-        assert_eq!(absolute_path("/a/b/", "/p"), "/a/b");
-        assert_eq!(absolute_path("../x", "/p/q"), "/p/x");
-        assert_eq!(absolute_path("./LICENSE", "/"), "/LICENSE");
-        assert_eq!(absolute_path("~/notes", "/p"), "~/notes");
-    }
-
-    #[test]
-    fn u365b_a_missing_file_falls_back_to_https_once_after_the_first_miss() {
-        let plan = open_plan(
-            &PrintedLink::Path {
-                path: "legislation.gov.uk".to_owned(),
-                line: None,
-            },
-            &["/p"],
-            &SUFFIXES,
-        );
-
-        assert_eq!(
-            plan,
-            vec![
-                PrintedLink::Path {
-                    path: "/p/legislation.gov.uk".to_owned(),
-                    line: None
-                },
-                PrintedLink::Url {
-                    url: "https://legislation.gov.uk".to_owned()
-                },
-                PrintedLink::Path {
-                    path: "~/legislation.gov.uk".to_owned(),
-                    line: None
-                },
-            ]
-        );
-
-        let plain = open_plan(
-            &PrintedLink::Path {
-                path: "src/a.ts".to_owned(),
-                line: Some(42),
-            },
-            &["/w/a", "/p"],
-            &SUFFIXES,
-        );
-
-        assert_eq!(
-            plain,
-            vec![
-                PrintedLink::Path {
-                    path: "/w/a/src/a.ts".to_owned(),
-                    line: Some(42)
-                },
-                PrintedLink::Path {
-                    path: "/p/src/a.ts".to_owned(),
-                    line: Some(42)
-                },
-                PrintedLink::Path {
-                    path: "~/src/a.ts".to_owned(),
-                    line: Some(42)
-                },
-            ]
-        );
-
-        let duplicated = open_plan(
-            &PrintedLink::Path {
-                path: "a.ts".to_owned(),
-                line: None,
-            },
-            &["/p", "/p"],
-            &SUFFIXES,
-        );
-
-        assert_eq!(duplicated.len(), 2);
-        assert_eq!(
-            open_plan(
-                &PrintedLink::Url {
-                    url: "https://x".to_owned()
-                },
-                &["/p"],
-                &SUFFIXES
-            ),
-            vec![PrintedLink::Url {
-                url: "https://x".to_owned()
-            }]
-        );
-    }
-
-    #[test]
-    fn db2_a_box_link_opens_one_link_and_no_scheme_path() {
-        assert_eq!(
-            box_link("https://example.com/a", &SUFFIXES),
-            Some(PrintedLink::Url {
-                url: "https://example.com/a".to_owned()
-            })
-        );
-        assert_eq!(
-            box_link("/abs/a.ts", &SUFFIXES),
-            Some(PrintedLink::Path {
-                path: "/abs/a.ts".to_owned(),
-                line: None
-            })
-        );
-        assert_eq!(box_link("javascript:alert(1)", &SUFFIXES), None);
-        assert_eq!(box_link("see https://example.com", &SUFFIXES), None);
-        assert_eq!(box_link("src/a.ts:42 now", &SUFFIXES), None);
-    }
-
-    fn cell_row(text: &str, width: u8) -> Vec<GridCell> {
-        text.chars().map(|ch| GridCell { ch, width }).collect()
-    }
-
-    fn cells_of(text: &str, row: usize, width: u8) -> Vec<CellRef> {
-        text.chars()
-            .enumerate()
-            .map(|(col, _)| CellRef { row, col, width })
-            .collect()
-    }
-
-    #[test]
-    fn u365_a_plain_click_opens_once_at_its_columns() {
-        let text = "go https://example.com ok";
-        let line = LogicalLine {
-            text: text.to_owned(),
-            cells: cells_of(text, 0, 1),
-        };
-
-        assert_eq!(
-            link_at(&line, 80, 4, 0, false, &SUFFIXES),
-            Some(PrintedLink::Url {
-                url: "https://example.com".to_owned()
-            })
-        );
-        assert_eq!(
-            link_at(&line, 80, 21, 0, false, &SUFFIXES),
-            Some(PrintedLink::Url {
-                url: "https://example.com".to_owned()
-            })
-        );
-        assert_eq!(link_at(&line, 80, 2, 0, false, &SUFFIXES), None);
-        assert_eq!(link_at(&line, 80, 22, 0, false, &SUFFIXES), None);
-    }
-
-    #[test]
-    fn u365_wrapped_targets_open_from_each_row_and_wide_glyphs_hold_two_columns() {
-        let rows = vec![
-            GridRow {
-                row: 0,
-                wrapped: true,
-                cells: cell_row("https://example.com/", 1),
-            },
-            GridRow {
-                row: 1,
-                wrapped: true,
-                cells: cell_row("a/very/long/link", 1),
-            },
-        ];
-        let line = logical_line(&rows, 1).unwrap_or_else(|| LogicalLine {
-            text: String::new(),
-            cells: Vec::new(),
-        });
-
-        assert_eq!(line.text, "https://example.com/a/very/long/link");
-        assert_eq!(
-            link_at(&line, 20, 3, 1, false, &SUFFIXES),
-            Some(PrintedLink::Url {
-                url: "https://example.com/a/very/long/link".to_owned()
-            })
-        );
-        assert!(link_at(&line, 20, 3, 0, false, &SUFFIXES).is_some());
-        assert!(link_at(&line, 20, 16, 1, false, &SUFFIXES).is_none());
-
-        let wide = vec![GridRow {
-            row: 5,
-            wrapped: false,
-            cells: vec![
-                GridCell {
-                    ch: '界', width: 2
-                },
-                GridCell { ch: ' ', width: 0 },
-                GridCell { ch: 'a', width: 1 },
-            ],
-        }];
-        let wide_line = logical_line(&wide, 0).unwrap_or_else(|| LogicalLine {
-            text: String::new(),
-            cells: Vec::new(),
-        });
-
-        assert_eq!(wide_line.text, "界a");
-        assert_eq!(
-            wide_line.cells,
-            vec![
-                CellRef {
-                    row: 5,
-                    col: 0,
-                    width: 2
-                },
-                CellRef {
-                    row: 5,
-                    col: 2,
-                    width: 1
-                }
-            ]
-        );
-    }
-}
+#[path = "links_tests.rs"]
+mod tests;

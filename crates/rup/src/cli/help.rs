@@ -346,6 +346,19 @@ pub(super) fn usage_error(root: &Command, args: &[String], err: &clap::Error) ->
             let message = err.render().to_string();
             let message = message.strip_prefix("error: ").unwrap_or(&message);
             eprintln!("rup: {}", message.trim_end());
+            if err.kind() == ErrorKind::InvalidValue
+                && err
+                    .get(ContextKind::InvalidValue)
+                    .is_some_and(|value| value.to_string() == "scout")
+                && err
+                    .get(ContextKind::InvalidArg)
+                    .is_some_and(|arg| arg.to_string().contains("--role"))
+            {
+                eprintln!(
+                    "`scout` is not a role (`job`, `consult` and `mode` are); `--scout` starts a read-only scout. {}",
+                    scout_engines()
+                );
+            }
             ExitCode::from(BAD_USAGE)
         }
     }
