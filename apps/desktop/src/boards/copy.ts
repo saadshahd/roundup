@@ -35,6 +35,7 @@ export const copy = {
   sentNotes: (count: number) => `${count} ${noun(count)} sent`,
   failedNotes: (count: number) => `${count} ${noun(count)} failed`,
   notesNoReply: "No reply yet",
+  firstSendWaiting: "The first send is still waiting for a reply",
   polishing: "Polishing…",
   polished: "Polished",
   targetText: (text: string) => `text "${text}"`,
