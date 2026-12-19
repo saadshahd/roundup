@@ -15,7 +15,7 @@ const Editor = (props: { store: NoteStore; at: { left: string; top: string } }) 
 
       return (
         <form
-          class="note-editor"
+          class="note-editor app-popover"
           style={props.at}
           onSubmit={(event) => {
             event.preventDefault();
@@ -54,12 +54,40 @@ const Editor = (props: { store: NoteStore; at: { left: string; top: string } }) 
   </Show>
 );
 
-export const NoteLayer = (props: {
+export const SelectionActions = (props: {
   store: NoteStore;
-  view: BoardView;
   selection: readonly string[];
   working: boolean;
   onPolish(): void;
+}) => {
+  const noted = () =>
+    props.selection.length > 0 &&
+    props.store.shown().some((note) => note.ids.join() === props.selection.join());
+
+  return (
+      <Show when={props.selection.length > 0 && props.store.editor() === null}>
+        <div class="selection-actions">
+          <Show when={!noted()}>
+            <button
+              type="button"
+              aria-label={copy.note}
+              onClick={() => props.store.open([...props.selection])}
+            >
+              <Icon name="note-plus" />
+              {copy.note}
+            </button>
+          </Show>
+          <button type="button" disabled={props.working} aria-busy={props.working ? "true" : "false"} onClick={() => props.onPolish()}>
+            {copy.polish}
+          </button>
+        </div>
+      </Show>
+  );
+};
+
+export const NoteLayer = (props: {
+  store: NoteStore;
+  view: BoardView;
 }) => {
   const at = (ids: readonly string[]) => {
     const anchor = anchorOf(ids, props.view.live);
@@ -71,10 +99,6 @@ export const NoteLayer = (props: {
           top: `${(anchor.y + props.view.scrollY) * props.view.zoom}px`,
         };
   };
-
-  const noted = () =>
-    props.selection.length > 0 &&
-    props.store.shown().some((note) => note.ids.join() === props.selection.join());
 
   return (
     <div class="note-layer">
@@ -97,23 +121,6 @@ export const NoteLayer = (props: {
           </Show>
         )}
       </For>
-      <Show when={props.selection.length > 0 && props.store.editor() === null}>
-        <div class="selection-actions">
-          <Show when={!noted()}>
-            <button
-              type="button"
-              aria-label={copy.note}
-              onClick={() => props.store.open([...props.selection])}
-            >
-              <Icon name="note-plus" />
-              {copy.note}
-            </button>
-          </Show>
-          <button type="button" disabled={props.working} aria-busy={props.working ? "true" : "false"} onClick={() => props.onPolish()}>
-            {copy.polish}
-          </button>
-        </div>
-      </Show>
       <Show when={props.store.editor()}>
         {(draft) => <Editor store={props.store} at={at(draft().ids) ?? { left: "0px", top: "0px" }} />}
       </Show>
@@ -187,7 +194,7 @@ export const NotePill = (props: {
                 <li>
                   <span>{index() + 1}</span>
                   <span>{note.label}</span>
-                  <span>{note.text}</span>
+                  <span class="note-text">{note.text}</span>
                   <IconButton
                     aria-label={copy.removeNote(index() + 1)}
                     onClick={() => props.store.remove(note.id)}

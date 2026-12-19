@@ -109,6 +109,7 @@ export const copy = {
   storageRetry: "Retry storage only",
   discardRevision: "Discard",
   note: "Note",
+  noteCount: (count: number) => `${count} ${count === 1 ? "note" : "note" + "s"}`,
   draftRetention: (project: string, surface: string, cause: string) => `${project} · ${surface}: ${draftProblem(cause)}`,
   copyField: (field: string) => `Copy ${field}`,
   copyDraftFailure: (reason: string) => `Copy failed: ${reason}. Select the text to copy it.`,

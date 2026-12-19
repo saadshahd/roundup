@@ -20,7 +20,7 @@ import {
 import { useConnectedProject } from "../state/connectedProject";
 import { CHORDS } from "../keys/chords";
 import { modalOpen, registerKeys } from "../keys/registry";
-import { NoteLayer, NotePill } from "./BoardNotes";
+import { NoteLayer, NotePill, SelectionActions } from "./BoardNotes";
 import { highlightMarks } from "./marks";
 import { boardActions } from "./actions";
 import { copy } from "./copy";
@@ -193,18 +193,23 @@ const BoardBody = (props: { entry: BoardOpen }) => {
         <NoteLayer
           store={session().notes}
           view={view()}
-          selection={selection()}
-          working={session().polishing()}
-          onPolish={() => void polish()}
         />
-        <NotePill
-          store={session().notes}
-          notice={session().notice()}
-          working={session().polishing()}
-          polished={session().polished()}
-          onSend={() => void sendNotes()}
-          onUndo={() => void session().undoPolish()}
-        />
+        <div class="board-dock app-popover">
+          <SelectionActions
+            store={session().notes}
+            selection={selection()}
+            working={session().polishing()}
+            onPolish={() => void polish()}
+          />
+          <NotePill
+            store={session().notes}
+            notice={session().notice()}
+            working={session().polishing()}
+            polished={session().polished()}
+            onSend={() => void sendNotes()}
+            onUndo={() => void session().undoPolish()}
+          />
+        </div>
       </div>
     </div>
   );

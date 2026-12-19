@@ -173,12 +173,8 @@
   z-index: 1;
 }
 
-.note-pin,
-.selection-actions {
-  pointer-events: auto;
-}
-
 .note-pin {
+  pointer-events: auto;
   position: absolute;
   display: grid;
   place-items: center;
@@ -186,7 +182,7 @@
   height: var(--space-5);
   padding: 0 var(--space-1);
   transform: translate(-50%, -50%);
-  border: var(--hairline-width) solid var(--accent);
+  border: 0;
   border-radius: var(--radius-pill);
   background-color: var(--ground);
   color: var(--accent);
@@ -194,27 +190,42 @@
 }
 
 .note-pin[data-sending] {
-  opacity: 0.5;
+  opacity: var(--press-opacity);
 }
 
-.selection-actions {
+.board-dock {
   position: absolute;
   bottom: var(--space-4);
   left: 50%;
   transform: translateX(-50%);
+  z-index: 1;
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1);
-  border: var(--hairline-width) solid var(--hairline);
-  border-radius: var(--radius-pill);
-  background-color: var(--ground);
+  max-width: calc(var(--space-6) * 12);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-drawer);
+  color: var(--text);
+  font-size: var(--text-small);
 }
 
-.selection-actions button {
+.board-dock:not(:has(> *)) {
+  display: none;
+}
+
+.selection-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.selection-actions button,
+.board-notes button:not([data-button]) {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-3);
+  padding: var(--space-1) var(--space-2);
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--transparent);
@@ -223,8 +234,13 @@
   font-size: var(--text-small);
 }
 
+.selection-actions button:hover:not(:disabled),
+.board-notes button:not([data-button]):hover:not(:disabled) {
+  color: var(--accent);
+}
+
 .selection-actions button[aria-busy="true"] {
-  opacity: 0.5;
+  opacity: var(--press-opacity);
 }
 
 .note-editor {
@@ -233,9 +249,6 @@
   align-items: flex-start;
   gap: var(--space-2);
   padding: var(--space-2);
-  border: var(--hairline-width) solid var(--accent);
-  border-radius: var(--radius-drawer);
-  background-color: var(--ground);
 }
 
 .note-editor textarea {
@@ -251,21 +264,11 @@
 }
 
 .board-notes {
-  position: absolute;
-  right: var(--space-4);
-  bottom: var(--space-4);
-  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
-  max-width: calc(var(--space-6) * 12);
-  padding: var(--space-2) var(--space-3);
-  border: var(--hairline-width) solid var(--hairline);
-  border-radius: var(--radius-drawer);
-  background-color: var(--ground);
-  color: var(--text);
-  font-size: var(--text-small);
+  min-width: 0;
 }
 
 .board-notes [data-board-status] {
@@ -280,9 +283,16 @@
 }
 
 .note-list li {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2);
+}
+
+.note-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .board-notes pre {
