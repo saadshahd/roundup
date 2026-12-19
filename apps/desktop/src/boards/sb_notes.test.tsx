@@ -268,27 +268,27 @@ it("sb16_polish_sits_beside_note_and_its_state_shows_in_the_pill", async () => {
   expect(button(copy.polish)?.getAttribute("aria-busy")).toBe("true");
 });
 
-const heldSend = async () => {
+const slowSend = async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
 
   const fixture = await openWith([item("a", 0), item("b", 1)]);
-  const held: { release: (ok: boolean) => void }[] = [];
+  const slow: { release: (ok: boolean) => void }[] = [];
 
   fixture.app.handlers["agent.prompt"] = () =>
     new Promise<{}>((resolve, reject) => {
-      held.push({ release: ok => (ok ? resolve({}) : reject(new Error("no"))) });
+      slow.push({ release: ok => (ok ? resolve({}) : reject(new Error("no"))) });
     });
   await write(fixture, ["a"], "one");
   fireEvent.click(need(sendButton()));
   await vi.advanceTimersByTimeAsync(120_000);
 
-  return { fixture, held };
+  return { fixture, slow };
 };
 
 const retryButton = () => document.querySelector<HTMLButtonElement>(`button[aria-label="${copy.retry}"]`);
 
 it("sb17_retry_after_no_reply_sends_nothing_while_the_first_send_is_pending", async () => {
-  const { fixture } = await heldSend();
+  const { fixture } = await slowSend();
 
   fireEvent.click(need(retryButton()));
   await vi.advanceTimersByTimeAsync(10);
@@ -299,9 +299,9 @@ it("sb17_retry_after_no_reply_sends_nothing_while_the_first_send_is_pending", as
 });
 
 it("sb17_a_late_reply_delivers_the_notes_once", async () => {
-  const { fixture, held } = await heldSend();
+  const { fixture, slow } = await slowSend();
 
-  held[0]?.release(true);
+  slow[0]?.release(true);
   await vi.advanceTimersByTimeAsync(10);
 
   expect(pins()).toHaveLength(0);
@@ -310,9 +310,9 @@ it("sb17_a_late_reply_delivers_the_notes_once", async () => {
 });
 
 it("sb17_a_late_failure_then_retry_sends_the_notes_once", async () => {
-  const { fixture, held } = await heldSend();
+  const { fixture, slow } = await slowSend();
 
-  held[0]?.release(false);
+  slow[0]?.release(false);
   await vi.advanceTimersByTimeAsync(10);
   expect(pins()).toHaveLength(1);
   fireEvent.click(need(retryButton()));
@@ -322,10 +322,10 @@ it("sb17_a_late_failure_then_retry_sends_the_notes_once", async () => {
 });
 
 it("sb17_a_note_written_while_a_send_is_held_goes_in_the_next_send", async () => {
-  const { fixture, held } = await heldSend();
+  const { fixture, slow } = await slowSend();
 
   await write(fixture, ["b"], "two");
-  held[0]?.release(true);
+  slow[0]?.release(true);
   await vi.advanceTimersByTimeAsync(10);
   fireEvent.click(need(sendButton()));
   await vi.advanceTimersByTimeAsync(10);
