@@ -171,6 +171,10 @@ impl Scene {
     }
 
     async fn end_with_note(&self) {
+        self.end_with_note_text("Next step: carry on").await;
+    }
+
+    async fn end_with_note_text(&self, text: &str) {
         self.run
             .user
             .request("agent.stop", json!({"id": self.run.child}))
@@ -180,7 +184,7 @@ impl Scene {
             .user
             .request(
                 "pad.create",
-                json!({"name": format!("note-{}", self.run.child), "text": "Next step: carry on"}),
+                json!({"name": format!("note-{}", self.run.child), "text": text}),
             )
             .await
             .unwrap();
@@ -197,8 +201,10 @@ impl Scene {
             .user
             .request("agent.spawnPrompt", json!({"id": node["id"]}))
             .await
+            .unwrap()["prompt"]
+            .as_str()
             .unwrap()
-            .to_string()
+            .to_owned()
     }
 
     async fn stop_over_threshold(&self) {
@@ -274,7 +280,7 @@ async fn ho3_an_unread_reply_is_listed_once() {
 async fn ho3_the_cut_drops_the_oldest_questions_first() {
     let s = scene().await;
     for n in 0..6 {
-        s.ask(&format!("Q{n}-{}", "x".repeat(7000))).await;
+        s.ask(&format!("Q{n}-{}", "x".repeat(2500))).await;
     }
     s.end_with_note().await;
     let p = s.successor_prompt().await;
@@ -425,4 +431,138 @@ async fn ho5_call_it_a_day_stops_a_job_whose_reply_failed() {
         .unwrap();
     let asked = day["asked"].as_array().unwrap();
     assert!(asked.iter().any(|id| *id == s.run.child), "{day}");
+}
+
+impl Scene {
+    async fn stop(&self) {
+        self.run
+            .user
+            .request(
+                "agent.signal",
+                json!({"id":self.run.child,"attempt":self.run.attempt,"payload":{"hook_event_name":"Stop"}}),
+            )
+            .await
+            .unwrap();
+    }
+
+    async fn kind(&self) -> String {
+        let rail = self.rail().await;
+        let worker = rail.iter().find(|n| n["id"] == self.run.child).unwrap();
+        worker["status"]["kind"].as_str().unwrap().to_owned()
+    }
+
+    async fn blocked_with_label(&self, wanted: &str) {
+        tokio::time::timeout(BOUND, async {
+            loop {
+                let rail = self.rail().await;
+                let worker = rail.iter().find(|n| n["id"] == self.run.child).unwrap();
+                if worker["status"]["label"] == wanted && worker["status"]["kind"] == "blocked" {
+                    break;
+                }
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("label never became {wanted}"));
+    }
+
+    async fn kind_becomes(&self, wanted: &str) {
+        tokio::time::timeout(BOUND, async {
+            while self.kind().await != wanted {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap_or_else(|_| panic!("kind never became {wanted}"));
+    }
+}
+
+#[tokio::test]
+async fn ho7_an_idle_job_with_an_open_question_to_its_door_is_blocked_not_done() {
+    let s = scene().await;
+    let before = s.rail().await.len();
+    s.ask("Which picker colour?").await;
+    s.hold_replies();
+    s.stop().await;
+    s.kind_becomes("blocked").await;
+    assert_eq!(s.kind().await, "blocked");
+    assert_eq!(s.rail().await.len(), before);
+}
+
+#[tokio::test]
+async fn ho7_the_door_reply_reaches_the_job_that_asked() {
+    let s = scene().await;
+    let before = s.rail().await.len();
+    let q = s.ask("Which picker colour?").await;
+    s.stop().await;
+    s.kind_becomes("blocked").await;
+    let r = s.reply(q, "Blue").await;
+    s.delivered(r).await;
+    assert_eq!(s.rail().await.len(), before);
+}
+
+#[tokio::test]
+async fn ho7_a_read_reply_lets_the_job_be_done() {
+    let s = scene().await;
+    let q = s.ask("Which picker colour?").await;
+    s.stop().await;
+    s.kind_becomes("blocked").await;
+    let r = s.reply(q, "Blue").await;
+    s.delivered(r).await;
+    s.stop().await;
+    s.kind_becomes("idle").await;
+}
+
+#[tokio::test]
+async fn ho7_a_question_to_a_non_door_peer_leaves_the_job_done() {
+    let s = scene().await;
+    let peer = s
+        .run
+        .user
+        .request(
+            "agent.spawn",
+            json!({"name":"peer","cwd":s.run.dir.path(),"parent":s.door}),
+        )
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    s.worker
+        .request(
+            "message.send",
+            json!({"to":peer,"kind":"question","body":"Which colour?"}),
+        )
+        .await
+        .unwrap();
+    s.stop().await;
+    s.blocked_with_label("waits on peer").await;
+}
+
+#[tokio::test]
+async fn ho8_an_oversize_successor_prompt_is_cut_and_names_the_pad() {
+    let s = scene().await;
+    s.end_with_note_text(&"n".repeat(20_000)).await;
+    let p = s.successor_prompt().await;
+    assert!(p.len() <= 8192, "{}", p.len());
+    assert!(p.contains(&format!("Pad `note-{}`", s.run.child)), "{p}");
+    assert!(p.starts_with("You pick up work"), "{p}");
+}
+
+#[tokio::test]
+async fn ho8_a_prompt_within_the_limit_is_written_unchanged() {
+    let s = scene().await;
+    s.end_with_note_text("Next step: carry on").await;
+    let p = s.successor_prompt().await;
+    assert!(p.contains("Next step: carry on"), "{p}");
+    assert!(!p.contains("is cut here"), "{p}");
+}
+
+#[tokio::test]
+async fn ho8_a_multibyte_note_is_cut_at_a_character_boundary() {
+    let s = scene().await;
+    s.end_with_note_text(&"é".repeat(20_000)).await;
+    let p = s.successor_prompt().await;
+    assert!(p.len() <= 8192, "{}", p.len());
+    assert!(p.contains(&format!("Pad `note-{}`", s.run.child)), "{p}");
 }

@@ -699,12 +699,32 @@ impl Agents {
     ) -> Result<(), RpcError> {
         let shared = &self.shared;
         {
-            let contracts::project::SetWorktrees { on, check } = p;
+            let contracts::project::SetWorktrees { on, check, project } = p;
             if check.as_deref() == Some("") {
                 return Err(RpcError::new(
                     code::INVALID_PARAMS,
                     "check must not be empty",
                 ));
+            }
+            if let Some(key) = project
+                .as_deref()
+                .filter(|key| self.dir.file_name().is_none_or(|own| own != *key))
+            {
+                let unknown = || {
+                    RpcError::new(
+                        code::INVALID_PARAMS,
+                        format!("unknown_project: {key} is not a Project key"),
+                    )
+                };
+                let folder = self.dir.parent().ok_or_else(unknown)?.join(key);
+                let named = std::path::Path::new(key).components().count() == 1
+                    && !matches!(key, "." | "..");
+                let db = folder.join("project.db");
+                if !named || !db.is_file() {
+                    return Err(unknown());
+                }
+                crate::rail::merge_worktrees_in(&db, on, check)?;
+                return Ok(());
             }
             let current = shared.rail().get_worktrees()?;
             let was_on = current.on;

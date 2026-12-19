@@ -338,8 +338,8 @@ pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
     }
 
     let opt_b = only_key(key_down(11, NSEventModifierFlags::Option, "∫", "b"));
-    assert_eq!(opt_b.committed_text, None);
     assert_eq!(opt_b.characters_ignoring_modifiers.as_deref(), Some("b"));
+    assert_eq!(opt_b.committed_text.as_deref(), Some("\u{222b}"));
 
     let cmd_backspace = take_with(&events, || {
         let ev = make_key_event(
@@ -418,6 +418,132 @@ pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
         take().as_slice(),
         [SurfaceInputEvent::AppChord(key)] if key.key_code == 16 && key.modifiers.control && key.modifiers.shift
     ));
+}
+
+fn attach_recording_host(
+    mtm: MainThreadMarker,
+    window: &Retained<NSWindow>,
+) -> (
+    GpuSurfaceHost,
+    Retained<KeyWebview>,
+    Arc<Mutex<Vec<SurfaceInputEvent>>>,
+) {
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+    let webview = KeyWebview::alloc(mtm).set_ivars(KeyWebviewState::default());
+    // SAFETY: `init` on an allocated NSView subclass with its ivars set.
+    let webview: Retained<KeyWebview> = unsafe { msg_send![super(webview), init] };
+    webview.setFrame(content.bounds());
+    content.addSubview(&webview);
+    let events: Arc<Mutex<Vec<SurfaceInputEvent>>> = Arc::new(Mutex::new(Vec::new()));
+    let sink_events = Arc::clone(&events);
+    let sink: InputSink = Arc::new(move |ev| {
+        if let Ok(mut guard) = sink_events.lock() {
+            guard.push(ev);
+        }
+    });
+    let host = match GpuSurfaceHost::attach_to_window(
+        window,
+        Some(&webview),
+        SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 600.0,
+            height: 400.0,
+        },
+        2.0,
+        Some(sink),
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach failed: {err}"),
+    };
+    assert!(host.set_focused(true).unwrap_or(false));
+    (host, webview, events)
+}
+
+pub(crate) fn gt4a_dead_key_marks_then_commits_the_accented_character_once() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 800.0, 600.0);
+    let (host, _webview, events) = attach_recording_host(mtm, &window);
+
+    let key = |code: u16, flags: NSEventModifierFlags, chars: &str, no_mods: &str| {
+        take_with(&events, || {
+            let ev = make_key_event(window.windowNumber(), flags, chars, no_mods, code);
+            host.view.keyDown(&ev);
+        })
+    };
+
+    let marked = key(14, NSEventModifierFlags::Option, "\u{b4}", "e");
+    assert!(host.view.hasMarkedText());
+    assert!(matches!(
+        marked.as_slice(),
+        [SurfaceInputEvent::ImePreedit(preedit)] if preedit.text == "\u{b4}"
+    ));
+    assert!(
+        !marked
+            .iter()
+            .any(|ev| matches!(ev, SurfaceInputEvent::KeyDown(_)))
+    );
+
+    let after = key(14, NSEventModifierFlags::empty(), "e", "e");
+    assert!(!host.view.hasMarkedText());
+    assert_eq!(
+        after
+            .iter()
+            .filter(|ev| matches!(ev, SurfaceInputEvent::TextCommit { text } if text == "\u{e9}"))
+            .count(),
+        1
+    );
+    assert!(
+        !after
+            .iter()
+            .any(|ev| matches!(ev, SurfaceInputEvent::KeyDown(_)))
+    );
+
+    let opt_b = key(11, NSEventModifierFlags::Option, "\u{222b}", "b");
+    assert!(matches!(
+        opt_b.as_slice(),
+        [SurfaceInputEvent::KeyDown(k)] if k.committed_text.as_deref() == Some("\u{222b}")
+    ));
+
+    let opt_left = key(123, NSEventModifierFlags::Option, "\u{f702}", "\u{f702}");
+    assert!(matches!(
+        opt_left.as_slice(),
+        [SurfaceInputEvent::KeyDown(k)] if k.key_code == 123 && k.modifiers.option && k.committed_text.is_none()
+    ));
+}
+
+pub(crate) fn gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 800.0, 600.0);
+    let (host, webview, events) = attach_recording_host(mtm, &window);
+
+    for (code, key) in [(3_u16, "f"), (24, "="), (29, "0")] {
+        let recorded = take_with(&events, || {
+            let ev = make_key_event(
+                window.windowNumber(),
+                NSEventModifierFlags::Command,
+                key,
+                key,
+                code,
+            );
+            assert!(host.view.performKeyEquivalent(&ev));
+        });
+        assert!(
+            matches!(
+                recorded.as_slice(),
+                [SurfaceInputEvent::AppChord(chord)] if chord.key_code == code && chord.modifiers.command
+            ),
+            "Cmd+{key} is exactly one AppChord and no KeyDown"
+        );
+    }
+    assert_eq!(webview.ivars().chords.get(), 0);
 }
 
 fn take_with<T>(
@@ -672,4 +798,92 @@ pub(crate) fn gt3_zero_rect_opaque_and_zorder_recovery() {
         unreachable!("set_rect(0x0) failed: {err}");
     }
     assert!(!host.metrics().visible);
+}
+
+pub(crate) fn gt3_webview_origin_window_resize_and_backing_scale_resync() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 1000.0, 700.0);
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+
+    let fake_webview = NSView::new(mtm);
+    fake_webview.setFrame(NSRect::new(
+        NSPoint::new(16.0, 24.0),
+        NSSize::new(960.0, 640.0),
+    ));
+    content.addSubview(&fake_webview);
+
+    let rect = SurfaceRect {
+        x: 200.0,
+        y: 40.0,
+        width: 720.0,
+        height: 500.0,
+    };
+    let host = match GpuSurfaceHost::attach_to_window(
+        &window,
+        Some(&fake_webview),
+        rect,
+        2.0,
+        None,
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach failed: {err}"),
+    };
+
+    let frame = host.view.frame();
+    assert_eq!(frame.origin.x, 216.0, "frame x offsets by webview origin.x");
+    assert_eq!(
+        frame.origin.y, 124.0,
+        "frame y flips within webview bounds (640 - 40 - 500 = 100) plus webview origin.y (24)"
+    );
+    assert_eq!(frame.size.width, 720.0);
+    assert_eq!(frame.size.height, 500.0);
+
+    fake_webview.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(1000.0, 900.0),
+    ));
+    if let Err(err) = host.set_rect(rect, 1.0, true) {
+        unreachable!("set_rect after webview resize failed: {err}");
+    }
+    let resynced = host.metrics();
+    let after_resize = host.view.frame();
+    assert_eq!(after_resize.origin.x, 200.0);
+    assert_eq!(
+        after_resize.origin.y, 360.0,
+        "set_rect recomputes unflipped origin.y for 900pt webview height (900 - 40 - 500)"
+    );
+    assert_eq!(resynced.scale, 1.0);
+    assert_eq!(resynced.drawable_width, 720.0);
+    assert_eq!(resynced.drawable_height, 500.0);
+    assert!(resynced.visible);
+
+    let restored = host.sync_rect_with_callback(rect, 2.0, true, || {
+        host.view.ivars().metal_layer.setContentsScale(1.0);
+        host.view
+            .ivars()
+            .metal_layer
+            .setDrawableSize(NSSize::new(360.0, 250.0));
+        host.view.ivars().metal_layer.setOpaque(false);
+    });
+    assert!(restored.is_ok());
+    let metrics = host.metrics();
+    assert_eq!(metrics.scale, 2.0);
+    assert_eq!(metrics.drawable_width, 1440.0);
+    assert_eq!(metrics.drawable_height, 1000.0);
+    assert!(host.view.ivars().metal_layer.isOpaque());
+
+    // SAFETY: directly invokes AppKit's `viewDidChangeBackingProperties` override on the main thread.
+    unsafe {
+        let _: () = msg_send![&*host.view, viewDidChangeBackingProperties];
+    }
+    let backing = sanitize_scale(window.backingScaleFactor());
+    let after_backing = host.metrics();
+    assert_eq!(after_backing.scale, backing);
+    assert_eq!(after_backing.drawable_width, (720.0 * backing).round());
+    assert_eq!(after_backing.drawable_height, (500.0 * backing).round());
 }

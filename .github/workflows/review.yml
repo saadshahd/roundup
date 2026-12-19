@@ -1,19 +1,30 @@
 name: review
-run-name: Review ${{ github.event.workflow_run.head_branch }}
+run-name: Review ${{ github.event.pull_request.head.ref || inputs.branch || format('#{0}', inputs.pr) }}
 
-# L24: one review run per PR head, once `pre` (the lints) passes on it. A workflow_run job runs main's copy of this file, so no PR
+# L24: one review run per PR head, in parallel with `pre` and `check`. A pull_request_target job runs main's copy of this file, so no PR
 # changes its own review. The review run holds a read token and answers in a fixed schema; `post` publishes the answer
-# as a VERDICT comment and the `review` status the ruleset requires; a reject starts a fix run. The tests run alongside it.
+# as a VERDICT comment and the `review` status the ruleset requires; a reject starts a fix run.
 # It runs on Sonnet, which spends less of the weekly Claude limit than Opus.
 on:
-  workflow_run:
-    workflows: [pre]
-    types: [completed]
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: PR number to review
+        required: true
+      head:
+        description: PR head SHA to review
+        required: true
+      branch:
+        description: PR head branch name (optional, for run title)
+        required: false
+        default: ''
 
-# The newest head of a branch wins; an older head's review has nothing left to decide. pre names a draft's run
-# `Draft check`: its completion gets a group of its own, so it cannot cancel a ready head's review.
+# The newest head of a PR wins; an older head's review has nothing left to decide. Draft and cross-repository events
+# get a group of their own, so they cannot cancel a ready same-repository PR's review.
 concurrency:
-  group: review-${{ github.event.workflow_run.display_title == 'Draft check' && format('draft-{0}', github.event.workflow_run.id) || format('branch-{0}', github.event.workflow_run.head_branch) }}
+  group: review-${{ github.event_name == 'pull_request_target' && (github.event.pull_request.draft || github.event.pull_request.head.repo.full_name != github.repository) && format('skip-{0}', github.run_id) || format('pr-{0}', inputs.pr || github.event.pull_request.number) }}
   cancel-in-progress: true
 
 permissions:
@@ -27,19 +38,20 @@ defaults:
 jobs:
   task:
     if: >-
-      github.event.workflow_run.display_title != 'Draft check' &&
-      github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
-    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-task-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
-    # L24: an unchanged diff keeps its approval here (`carried`), which sets the `review` status.
+      github.event_name == 'workflow_dispatch' ||
+      (!github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-task-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
+    # L24: an unchanged diff or verified lint-fix commit keeps its approval here (`carried`), which sets the `review` status.
     permissions:
+      actions: read
       contents: read
       issues: read
       pull-requests: read
       statuses: write
     outputs:
       pr: ${{ steps.task.outputs.pr }}
-      head: ${{ github.event.workflow_run.head_sha }}
+      head: ${{ inputs.head || github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -48,18 +60,17 @@ jobs:
       - id: task
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD: ${{ github.event.workflow_run.head_sha }}
-          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          PR: ${{ inputs.pr || github.event.pull_request.number }}
+          HEAD: ${{ inputs.head || github.event.pull_request.head.sha }}
         run: |
-          pr=$(gh pr list --head "$BRANCH" --state open --json number,headRefOid --jq ".[] | select(.headRefOid == \"$HEAD\") | .number")
-          [ -n "$pr" ] || exit 0
+          [ -n "$PR" ] && [ -n "$HEAD" ] || exit 0
           code=0
-          python3 loop/builder.py review-task "$pr" "$HEAD" >"$RUNNER_TEMP/task.md" || code=$?
-          # 3: a draft, or the PR moved on; `gh pr ready` reruns pre and so this review.
+          python3 loop/builder.py review-task "$PR" "$HEAD" >"$RUNNER_TEMP/task.md" || code=$?
+          # 3: a draft, cross-repository PR, carried approval, or moved head; `gh pr ready` fires ready_for_review.
           [ "$code" != 3 ] || exit 0
           [ "$code" = 0 ] || exit "$code"
           GITHUB_OUTPUT="$RUNNER_TEMP/prompt.txt" python3 loop/builder.py prompt <"$RUNNER_TEMP/task.md"
-          echo "pr=$pr" >>"$GITHUB_OUTPUT"
+          echo "pr=$PR" >>"$GITHUB_OUTPUT"
       # The prompt travels as an artifact: GitHub drops a job output that matches a secret's mask, and its token
       # patterns match scenario text that names token shapes (FB3).
       - uses: actions/upload-artifact@v6
@@ -208,7 +219,7 @@ jobs:
   post:
     needs: [task, review-run]
     if: ${{ !cancelled() && needs.task.outputs.pr != '' }}
-    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-post-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository) && '["self-hosted","linux","ovh-light"]' || (vars.BOXD_LIGHT == '1' && format('["self-hosted","boxd","roundup-light-post-{0}-{1}"]', github.run_id, github.run_attempt)) || '["ubuntu-24.04"]') }}
     permissions:
       actions: write
       contents: read

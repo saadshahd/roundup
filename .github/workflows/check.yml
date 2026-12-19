@@ -543,6 +543,10 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: macos-latest
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: [dev, stable]
     permissions: { contents: read }
     steps:
       - uses: actions/checkout@v5
@@ -551,23 +555,19 @@ jobs:
         with: { cache-key: release, vendored-cache: release, node-cache: 'true' }
       - { uses: actions/cache@v5, with: { path: ~/.cache/roundup/ghostty-vt, key: "ghostty-vt-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/ghostty-vt/manifest.json') }}" } }
       - { name: Stage libghostty-vt, run: tools/ghostty-vt/ci-stage.sh }
-      - name: Build unsigned dev and stable update archives
-        env: { APP_BUNDLE_UPDATER: '1', RUN_NUMBER: '${{ github.run_number }}' }
+      - name: Build the unsigned ${{ matrix.channel }} update archive
+        env: { APP_BUNDLE_UPDATER: '1', RUN_NUMBER: '${{ github.run_number }}', CHANNEL: '${{ matrix.channel }}' }
         run: |
           triple=$(rustc -vV | sed -n 's/^host: //p')
-          for channel in dev stable; do
-            if [ "$channel" = stable ]; then export APP_BUNDLE_BUILT=1; fi
-            rm -f target/"$triple"/release/bundle/macos/*.app.tar.gz*
-            just app-bundle "$channel" "$RUN_NUMBER"
-            version=$([ "$channel" = dev ] && echo "0.1.0-dev.$RUN_NUMBER" || echo "0.1.0-alpha.$RUN_NUMBER")
-            name="roundup-${channel}_${version}_aarch64.app.tar.gz"
-            out="unsigned-bundles/$channel"
-            mkdir -p "$out"
-            python3 tools/release/symbolize.py pack target/"$triple"/release "$out"
-            cp target/"$triple"/release/bundle/macos/*.app.tar.gz "$out/$name"
-          done
+          just app-bundle "$CHANNEL" "$RUN_NUMBER"
+          version=$([ "$CHANNEL" = dev ] && echo "0.1.0-dev.$RUN_NUMBER" || echo "0.1.0-alpha.$RUN_NUMBER")
+          name="roundup-${CHANNEL}_${version}_aarch64.app.tar.gz"
+          out="unsigned-bundles/$CHANNEL"
+          mkdir -p "$out"
+          python3 tools/release/symbolize.py pack target/"$triple"/release "$out"
+          cp target/"$triple"/release/bundle/macos/*.app.tar.gz "$out/$name"
       - uses: actions/upload-artifact@v6
-        with: { name: unsigned-bundles, path: unsigned-bundles/, if-no-files-found: error, retention-days: 1 }
+        with: { name: 'unsigned-bundles-${{ matrix.channel }}', path: 'unsigned-bundles/${{ matrix.channel }}/', if-no-files-found: error, retention-days: 1 }
 
   # T7295: the web lanes' `rupd`, `rup` and test core, built once per Rust source tree and cached under that tree's hash. A PR that changes no Rust restores the build `main` saved,
   # so no web lane installs a toolchain or compiles (154 s of each lane's setup in run 43959571073); a PR that changes Rust builds once here, not once per lane.
@@ -913,7 +913,9 @@ jobs:
     env: { TAURI_SIGNING_PRIVATE_KEY: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}', TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}', RUN_NUMBER: '${{ github.run_number }}' }
     steps:
       - uses: actions/download-artifact@v6
-        with: { name: unsigned-bundles, path: unsigned-bundles }
+        with: { name: unsigned-bundles-dev, path: unsigned-bundles/dev }
+      - uses: actions/download-artifact@v6
+        with: { name: unsigned-bundles-stable, path: unsigned-bundles/stable }
       - name: Sign dev and stable bundles
         run: |
           for channel in dev stable; do

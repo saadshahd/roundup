@@ -436,8 +436,8 @@ def rerun_review(pr, run):
 
 
 def stranded(prs, now, going=frozenset()):
-    """(pr, `pre` run id) for each ready same-repository PR, no run going on it or its branch (`going`), whose `pre` passed STRANDED+
-    seconds ago with no `review` status (or `critic`, under `apps/desktop/src/`): rerunning `pre` restarts the dead run."""
+    """(pr, head, branch, workflow) for each ready same-repository PR, no run going on it or its branch (`going`), whose
+    `pre` passed STRANDED+ seconds ago with no `review` status (or `critic`, under `apps/desktop/src/`)."""
     found = []
     for pr in prs:
         if pr['isDraft'] or pr['isCrossRepository'] or pr['headRefName'].startswith('dependabot/') or pr['headRefName'] in going or orders.running(pr):
@@ -446,14 +446,15 @@ def stranded(prs, now, going=frozenset()):
         passed = [check for check in checks if check.get('name') == 'pre' and check.get('conclusion') == 'SUCCESS'
                   and orders.created(check['completedAt']) <= now - STRANDED]
         contexts = {check['context'] for check in checks if check.get('context')}
-        if passed and ('review' not in contexts or ('critic' not in contexts and orders.touches_desktop(pr['number']))):
-            found.append((pr['number'], re.search(r'/runs/(\d+)', passed[0]['detailsUrl'])[1]))
+        if passed and 'review' not in contexts:
+            found.append((pr['number'], pr['headRefOid'], pr['headRefName'], 'review.yml'))
+        if passed and 'critic' not in contexts and orders.touches_desktop(pr['number']):
+            found.append((pr['number'], pr['headRefOid'], pr['headRefName'], 'critic.yml'))
     return found
 
 
 def pick(most):
-    """Start the fix runs open Builder PRs need, ready PRs before drafts, while any of `most` Codex slots is free; rerun
-    review runs that did no model work; then print the build matrix for the slots left as JSON."""
+    """Start fix runs, rerun pending review/critic runs, dispatch stranded ones, and print the build matrix as JSON."""
     prs = orders.gh('pr', 'list', '--state', 'open', '--limit', '200', '--json',
                     'number,headRefName,baseRefName,headRefOid,isDraft,isCrossRepository,mergeable,body,statusCheckRollup')
     taken, free = codex_slots(most, fixing())
@@ -470,15 +471,20 @@ def pick(most):
         dispatch_fix(pr, head, cause)
         free -= 1
     try:
-        reruns = unreviewed(prs) + stranded(prs, time.time(), orders.reviewing())
+        missing = stranded(prs, time.time(), orders.reviewing())
     except subprocess.CalledProcessError as error:  # reading a PR's files must not stop the build matrix
-        print(f'::error::Finding review runs to rerun failed: {error}', file=sys.stderr)
-        reruns = unreviewed(prs)
-    for pr, run in reruns:
+        print(f'::error::Finding stranded review runs failed: {error}', file=sys.stderr)
+        missing = []
+    for pr, run in unreviewed(prs):
         try:
             rerun_review(pr, run)
         except subprocess.CalledProcessError as error:  # one PR's rerun or ask must not stop the build matrix
             print(f'::error::Rerun of review run {run} on PR #{pr} failed: {error}', file=sys.stderr)
+    for pr, head, branch, workflow in missing:
+        try:
+            call('workflow', 'run', workflow, '--ref', 'main', '-f', f'pr={pr}', '-f', f'head={head}', '-f', f'branch={branch}')
+        except subprocess.CalledProcessError as error:
+            print(f'::error::Dispatch of {workflow} on PR #{pr} failed: {error}', file=sys.stderr)
     rows = orders.read_orders()
     print(orders.count_invalid(rows), file=sys.stderr)
     if broken := orders.invalid(rows):
@@ -680,7 +686,7 @@ def restarted(pr):
 def approved(current, marker):
     """Whether the last `marker` comment (`VERDICT:` or `CRITIC:`) on the PR's diff as its head holds (`carry.stands_for`) approves."""
     for note in reversed(orders.marked(current['number'], marker)):
-        if carry.stands_for(current['headRefOid'], orders.field(note['body'], 'Head', ''), marker):
+        if carry.stands_for(current['headRefOid'], orders.field(note['body'], 'Head', ''), marker, allow_lint_fix=True):
             return note['body'].startswith(f'{marker} approve')
     return False
 
@@ -863,18 +869,16 @@ def fixed(pr, cause, ran, run_url, verdict=None, plumbing=False, measured=''):
 
 
 def carried(current, marker, context):
-    """L24: whether `context` keeps an earlier approval for the PR's head. When the diff there has the patch-id of the
-    diff at a head whose `marker` comment approved, set the same `success` status naming that head; a head GitHub can no
-    longer diff, or cannot diff at all (HTTP 422 on #5484's 2.5 GB deletion), carries nothing, so the run is a full one."""
-    if earlier := carry.approved_before(current, marker):
-        status(current['headRefOid'], 'success', f'The diff is unchanged since {earlier[:9]}, which the {context} run approved', '', context)
+    """L24: whether `context` keeps an earlier approval by patch-id match or verified `lint-fix` chain."""
+    earlier, via_lint_fix = carry.carried_approval(current, marker)
+    if earlier:
+        why = 'Only verified lint fixes changed' if via_lint_fix else 'The diff is unchanged'
+        status(current['headRefOid'], 'success', f'{why} since {earlier[:9]}, which the {context} run approved', '', context)
     return bool(earlier)
 
 
 def carried_over_tests(current, run_url):
-    """L103: whether the PR's head changes only tests since the head the last `CRITIC:` comment names (`carry.over_tests`).
-    Set the status that comment's verdict gave, naming that head, and run no model; a reject too, which `carry.open_reject`
-    hands to a fix run."""
+    """L103: carry the last `CRITIC:` verdict when only tests changed (`carry.over_tests`)."""
     if found := carry.over_tests(current):
         verdict, earlier = found
         status(current['headRefOid'], 'success' if verdict == 'approve' else 'failure',
@@ -883,12 +887,9 @@ def carried_over_tests(current, run_url):
 
 
 def review_task(pr, head):
-    """The review run's task, or None when the PR is not open at `head` or is a draft: the body's `Scenarios:` and
-    `Moves:` lines and never the rest of the body (rule 5), the work order (the title and body of the Issue the body
-    names, which is the order and not the author's rationale), the full text of each scenario the `Scenarios:` line names
-    as `main` holds it, then the earlier verdicts, whose findings the run re-derives."""
+    """The review run's task, or None when the PR is not open at `head`, is a draft, or is cross-repository."""
     current = view(pr)
-    if current['state'] != 'OPEN' or current['headRefOid'] != head or current['isDraft']:
+    if current['state'] != 'OPEN' or current['headRefOid'] != head or current['isDraft'] or current.get('isCrossRepository'):
         return None
     if carried(current, 'VERDICT:', 'review'):
         return None
@@ -963,11 +964,9 @@ CRITIC_CAP = 6000
 POLISH = re.compile(r'(NOTE:|ideas\b)')
 
 def critic_task(pr, head, run_url=''):
-    """The design critic's task (L103), or None when the PR is not open at `head` or is a draft. A PR that changes
-    nothing under `apps/desktop/src/`, or only tests since the head the critic last judged, gets its `critic` status
-    here, with no model run."""
+    """The design critic's task (L103), or None when the PR is not open at `head`, is a draft, or is cross-repository."""
     current = view(pr)
-    if current['state'] != 'OPEN' or current['headRefOid'] != head or current['isDraft']:
+    if current['state'] != 'OPEN' or current['headRefOid'] != head or current['isDraft'] or current.get('isCrossRepository'):
         return None
     if not orders.touches_desktop(pr):
         status(head, 'success', 'The PR changes nothing under apps/desktop/src: no design critic run', '', 'critic')
