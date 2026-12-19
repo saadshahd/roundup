@@ -562,16 +562,35 @@ export const createRailState = (app: AppSeam, events: Events, storage?: RailStor
     if (owner && owner !== selected() && model.tree.some((node) => node.id === owner)) select(owner);
   };
 
-  const fetching = (work: () => Promise<void>): Promise<void> => queue.add(async () => {
-    try {
-      await work();
-      setFailure(null);
-    } catch (error) {
-      if (!(error instanceof Error)) throw error;
+  // RT8881f: a fetch still waiting in the queue answers every ask made before it starts, so a burst of changes costs one read.
+  const waiting = new Map<() => Promise<void>, Promise<void>>();
 
-      setFailure(plainFailure(error));
-    }
-  });
+  const fetching = (work: () => Promise<void>): Promise<void> => {
+    const shared = waiting.get(work);
+
+    if (shared) return shared;
+
+    let started = false;
+
+    const job = queue.add(async () => {
+      started = true;
+      waiting.delete(work);
+
+      try {
+        await work();
+        setFailure(null);
+      } catch (error) {
+        if (!(error instanceof Error)) throw error;
+
+        setFailure(plainFailure(error));
+      }
+    });
+
+    // An idle queue starts the job inside `add`, before it can be shared.
+    if (!started) waiting.set(work, job);
+
+    return job;
+  };
 
   const handlers: EventHandlers = {
     "rail.changed": () => void fetching(fetchTree), "feedback.drafted": () => void fetching(fetchTree),
