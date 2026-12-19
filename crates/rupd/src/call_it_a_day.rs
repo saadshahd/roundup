@@ -34,28 +34,13 @@ impl Daemon {
         if scope != "project" && !rail.iter().any(|n| n.id == scope) {
             return Err(RpcError::not_found(&scope));
         }
-        let under = |id: &str| {
-            let mut at = rail
-                .iter()
-                .find(|n| n.id == id)
-                .and_then(|n| n.parent.as_deref());
-            while let Some(parent) = at {
-                if parent == scope {
-                    return true;
-                }
-                at = rail
-                    .iter()
-                    .find(|n| n.id == parent)
-                    .and_then(|n| n.parent.as_deref());
-            }
-            scope == "project"
-        };
+        let index = crate::rail_index::RailIndex::new(&rail);
         let reports = crate::context_handoff::Reports::new(self);
         let asked: Vec<String> = rail
             .iter()
             .filter(|n| {
                 n.kind() == NodeKind::Agent
-                    && under(&n.id)
+                    && index.is_under(n, &scope)
                     && self.agents.live_agent(&n.id)
                     && !reports.waiting(&n.id)
                     && n.status().map(|s| s.kind) != Some(contracts::Kind::NeedsYou)

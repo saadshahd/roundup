@@ -71,18 +71,10 @@ fn select(
             let candidates: Vec<_> = matches
                 .iter()
                 .map(|node| {
-                    let mut at = node.parent.as_deref();
-                    let mut home = "Project root";
-                    while let Some(id) = at {
-                        let Some(parent) = nodes.iter().find(|n| n.id == id) else {
-                            break;
-                        };
-                        if parent.kind() == NodeKind::Workstream {
-                            home = &parent.name;
-                            break;
-                        }
-                        at = parent.parent.as_deref();
-                    }
+                    let home = node
+                        .ancestors(nodes)
+                        .find(|above| above.kind() == NodeKind::Workstream)
+                        .map_or("Project root", |door| door.name.as_str());
                     format!("{home}/{} ({})", node.name, node.id)
                 })
                 .collect();

@@ -173,6 +173,27 @@ impl std::io::Write for Recorder {
 }
 const ASK_BOUND: Duration = Duration::from_secs(1);
 
+fn corrupt_oldest(dir: &std::path::Path) {
+    let db = rusqlite::Connection::open(dir.join("project.db")).unwrap();
+    db.execute(
+        "INSERT INTO asks (seq,id,text,at) VALUES (-1,'old','old',0)",
+        [],
+    )
+    .unwrap();
+    db.execute(
+        "INSERT INTO ask_parts (ask,ord,text,placement,state) VALUES ('old',0,'old','{\"kind\":\"bogus\"}','waiting')",
+        [],
+    )
+    .unwrap();
+    for newer in 1..=5 {
+        db.execute(
+            "INSERT INTO asks (seq,id,text,at) VALUES (?1,?1,'newer',0)",
+            [newer],
+        )
+        .unwrap();
+    }
+}
+
 struct DoorHarness {
     h: Harness,
     bytes: mpsc::UnboundedReceiver<Vec<u8>>,

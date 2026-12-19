@@ -294,16 +294,12 @@ impl Intake {
                 destination,
             }]
         } else {
-            let mut earlier = self.store()?.list()?;
             // Discard newer sends, including sends whose placement is still pending.
-            let at = earlier
-                .iter()
-                .position(|item| item.id == ask.id)
-                .ok_or_else(|| RpcError::internal("the Ask is not stored"))?;
-            earlier.drain(..=at);
-            let earlier = earlier
+            let earlier = self
+                .store()?
+                .recent(Some(&ask.id), 5)
+                .map_err(|_| RpcError::internal("the Ask is not stored"))?
                 .into_iter()
-                .take(5)
                 .map(|ask| EarlierAsk {
                     at: ask.at,
                     parts: ask.parts.into_iter().filter_map(earlier_part).collect(),
@@ -690,9 +686,8 @@ impl Asks {
         }
         let earlier = shared
             .store()?
-            .list()?
+            .recent(None, 5)?
             .into_iter()
-            .take(5)
             .map(|ask| EarlierAsk {
                 at: ask.at,
                 parts: ask.parts.into_iter().filter_map(earlier_part).collect(),

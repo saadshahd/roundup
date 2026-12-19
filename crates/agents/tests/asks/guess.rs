@@ -59,3 +59,16 @@ async fn a8048_a_failed_call_returns_no_text() {
     assert_eq!(guess(&h).await, json!({"text": null}));
     assert_eq!(h.list().await, json!([]));
 }
+
+#[tokio::test]
+async fn a8048_a_guess_reads_only_the_recent_asks() {
+    let dir = tempfile::tempdir().unwrap();
+    let claude = fake_claude(
+        dir.path(),
+        r#"echo '{"structured_output":{"text":"Review PR 8026"}}'"#,
+    );
+    let h = Harness::open_with(dir.path(), &claude);
+    h.list().await;
+    corrupt_oldest(dir.path());
+    assert_eq!(guess(&h).await, json!({"text": "Review PR 8026"}));
+}
