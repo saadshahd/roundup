@@ -43,7 +43,8 @@ impl Held {
     }
 
     pub(crate) fn act(&mut self, door: &str, method: &str, params: &Value, now: i64) {
-        if !matches!(method, "agent.send" | "message.send" | "agent.stop") && !method.starts_with("todo.")
+        if !matches!(method, "agent.send" | "message.send" | "agent.stop")
+            && !method.starts_with("todo.")
         {
             return;
         }

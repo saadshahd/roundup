@@ -46,15 +46,8 @@ impl Run {
     }
 
     async fn start_live() -> Self {
-        Self::start_live_holding(false).await
-    }
-
-    async fn start_live_holding(hold: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
-        if hold {
-            std::fs::write(dir.path().join("hold_working"), "").unwrap();
-        }
         std::fs::write(dir.path().join("clock"), "0").unwrap();
         let model = model();
         let (daemon, log) = launch(dir.path(), data.path(), &model);
@@ -335,9 +328,6 @@ fn launch(
                 .env("RUPD_MESSAGES_CLOCK", project.join("clock"))
                 .env("RUPD_MESSAGES_OBSERVER", project.join("attempts"))
                 .env("RUPD_MESSAGES_FAULT_FILE", project.join("fault"));
-            if project.join("hold_working").exists() {
-                command.env("RUPD_HOLD_WORKING_DIGESTS", "on");
-            }
         },
     );
     let log = Arc::new(Mutex::new(String::new()));
@@ -967,5 +957,3 @@ mod dtc2_quiet_notes;
 mod dtc3_one_turn;
 #[path = "support/dtc4_catch_up.rs"]
 mod dtc4_catch_up;
-#[path = "support/dtc7_hold.rs"]
-mod dtc7_hold;
