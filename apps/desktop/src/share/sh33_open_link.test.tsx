@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, screen } from "@solidjs/testing-library";
+import userEvent from "@testing-library/user-event";
 import { afterEach, expect, it } from "vitest";
 import type { OpenKnock } from "@contracts/share/OpenKnock";
 import { mountRail, pinnedAdd, railCallsTo } from "../rail/railFixture";
@@ -55,4 +56,14 @@ it("sh33_a_refused_open_shows_its_cause", async () => {
   await screen.findByText("the Daemon refuses this link");
   expect(screen.getByRole("textbox", { name: copy.linkLabel })).toBeTruthy();
   expect(screen.queryByRole("region", { name: copy.knockTitle(copy.aSharedWorkstream) })).toBeNull();
+});
+
+it("sh33_typing_into_the_field_sends_that_text_to_share_open", async () => {
+  const { app, input } = await openDialog(app => { app.handlers["share.open"] = () => proving; });
+
+  await userEvent.type(input, LINK);
+  expect(input).toHaveProperty("value", LINK);
+  await userEvent.click(screen.getByRole("button", { name: copy.openLink }));
+  await screen.findByRole("region", { name: copy.knockTitle(copy.aSharedWorkstream) });
+  expect(railCallsTo(app, "share.open")).toEqual([{ link: LINK }]);
 });
