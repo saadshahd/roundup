@@ -66,6 +66,7 @@ impl Run {
     }
 
     async fn reopen_owner(&mut self) {
+        self.daemon.leave_survivors();
         self.daemon.child.kill().unwrap();
         self.daemon.child.wait().unwrap();
         let _ = std::fs::remove_file(&self.daemon.socket);

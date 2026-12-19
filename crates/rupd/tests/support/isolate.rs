@@ -26,14 +26,16 @@ pub fn isolate(
     );
 }
 
-pub fn end_cores(home: &Path, path: &std::ffi::OsStr) {
+pub fn end_cores(home: &Path, path: &std::ffi::OsStr, survivors: bool) {
     stop_sessions(home, path);
-    kill_under(home);
+    if !survivors {
+        kill_under(home);
+    }
 }
 
 fn kill_under(home: &Path) {
     let Ok(table) = Command::new("ps")
-        .args(["eww", "ax", "-o", "pid=,command="])
+        .args(["axeww", "-o", "pid=,command="])
         .stderr(Stdio::null())
         .output()
     else {
