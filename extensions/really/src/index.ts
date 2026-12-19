@@ -48,10 +48,12 @@ export const open = (
       `model ${id}: use a typesafe/, openrouter/ or openai/ model`,
     );
 
-  const key = env[keyVariable];
+  const key = env.ROUNDUP_SECRET_APIKEY || env[keyVariable];
 
   if (key === undefined || key === "")
-    throw new Error(`set ${keyVariable} to the key of ${id}`);
+    throw new Error(
+      `Needs a key: save one in Settings, or set ${keyVariable} to the key of ${id}`,
+    );
 
   env[vendorKey] = key;
   const dir = recordings(settings, env);

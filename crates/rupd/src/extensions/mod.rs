@@ -14,6 +14,7 @@ mod commands;
 pub(crate) mod decide;
 mod github;
 mod grants;
+mod install;
 mod lease;
 mod manage;
 mod manifest;

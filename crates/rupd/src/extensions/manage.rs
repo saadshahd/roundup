@@ -1,8 +1,7 @@
 use std::path::Path;
 
-use contracts::extension::{
-    ExtensionRow, ExtensionSource, RemoveParams, SetSecretParams, SettingKind,
-};
+use contracts::extension::SettingKind;
+use contracts::extension_install::{ExtensionRow, ExtensionSource, RemoveParams, SetSecretParams};
 use rpc::{RpcError, code};
 
 use super::{Host, Loaded, manifest, secrets};

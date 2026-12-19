@@ -16,6 +16,7 @@ mod error;
 pub mod event;
 pub mod export;
 pub mod extension;
+pub mod extension_install;
 pub mod feedback;
 pub mod github;
 pub mod guard;

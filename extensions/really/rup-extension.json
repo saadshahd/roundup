@@ -17,19 +17,25 @@
       "name": "stopJudgeShadow",
       "label": "Stop judge in shadow",
       "type": "bool",
-      "default": false
+      "default": true
     },
     {
       "name": "permissionAdviceShadow",
       "label": "Permission advice in shadow",
       "type": "bool",
-      "default": false
+      "default": true
     },
     {
       "name": "model",
       "label": "Decision model",
       "type": "text",
       "default": "typesafe/jev-latest"
+    },
+    {
+      "name": "apiKey",
+      "label": "Decision-model key",
+      "type": "secret",
+      "default": ""
     },
     {
       "name": "keyVariable",
@@ -43,5 +49,9 @@
       "type": "text",
       "default": ""
     }
+  ],
+  "version": "0.1.0",
+  "leaves": [
+    "~/.really/roundup"
   ]
 }

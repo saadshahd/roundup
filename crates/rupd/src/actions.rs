@@ -403,7 +403,7 @@ impl Daemon {
     pub(super) async fn extension_set_secret(
         &self,
         conn: &mut Conn,
-        p: contracts::extension::SetSecretParams,
+        p: contracts::extension_install::SetSecretParams,
     ) -> Result<(), RpcError> {
         self.ctx(conn.actor.clone())
             .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
@@ -413,7 +413,7 @@ impl Daemon {
     pub(super) async fn extension_remove(
         &self,
         conn: &mut Conn,
-        p: contracts::extension::RemoveParams,
+        p: contracts::extension_install::RemoveParams,
     ) -> Result<(), RpcError> {
         self.ctx(conn.actor.clone())
             .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
@@ -421,10 +421,44 @@ impl Daemon {
         Ok(())
     }
 
+    pub(super) async fn extension_stage(
+        &self,
+        conn: &mut Conn,
+        p: contracts::extension_install::StageParams,
+    ) -> Result<contracts::extension_install::Staged, RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Wrote, "extension:staging")?;
+        self.extensions.stage(p).await
+    }
+
+    pub(super) async fn extension_install(
+        &self,
+        conn: &mut Conn,
+        p: contracts::extension_install::CommitParams,
+    ) -> Result<contracts::extension_install::ExtensionRow, RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Wrote, "extension:install")?;
+        let (row, scan) = self.extensions.install(&p)?;
+        let _ = scan.await;
+        Ok(row)
+    }
+
+    pub(super) async fn extension_update(
+        &self,
+        conn: &mut Conn,
+        p: contracts::extension_install::CommitParams,
+    ) -> Result<contracts::extension_install::ExtensionRow, RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Wrote, "extension:update")?;
+        let (row, scan) = self.extensions.update(&p)?;
+        let _ = scan.await;
+        Ok(row)
+    }
+
     pub(super) async fn extension_list(
         &self,
         conn: &mut Conn,
-    ) -> Result<Vec<contracts::extension::ExtensionRow>, RpcError> {
+    ) -> Result<Vec<contracts::extension_install::ExtensionRow>, RpcError> {
         self.ctx(conn.actor.clone())
             .touch(Verb::Read, "extension:list")?;
         Ok(self.extensions.list(self))

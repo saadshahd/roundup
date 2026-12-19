@@ -1,6 +1,9 @@
 use std::time::Duration;
 
-use contracts::extension::{ExtensionSource, RemoveParams, SetSecretParams, SettingKind};
+use contracts::extension::{Capability, SettingKind};
+use contracts::extension_install::{
+    CommitParams, ExtensionSource, RemoveParams, SetSecretParams, StageParams,
+};
 use serde_json::{Value, json};
 
 use super::{Fx, extensions, with};
@@ -45,7 +48,13 @@ fn secret(dir: &str, value: &str) -> SetSecretParams {
 
 #[test]
 fn xm4_an_agent_calling_install_update_remove_or_setsecret_is_forbidden() {
-    for method in ["extension.remove", "extension.setSecret"] {
+    for method in [
+        "extension.stage",
+        "extension.install",
+        "extension.update",
+        "extension.remove",
+        "extension.setSecret",
+    ] {
         let policy = policy(method).unwrap();
         assert!(matches!(policy.gate, Gate::Attested), "{method}");
     }
@@ -170,4 +179,227 @@ async fn xm12_an_extension_named_ext_is_refused_with_one_problem() {
     assert_eq!(problems.len(), 1, "{problems:?}");
     assert!(problems[0].1.contains("reserved"), "{problems:?}");
     assert!(fx.daemon.extensions.settings(&fx.daemon, "ext").is_err());
+}
+
+fn source(folder: &std::path::Path, version: &str, uses: &[&str], marker: &std::path::Path) {
+    std::fs::create_dir_all(folder).unwrap();
+    std::fs::write(
+        folder.join("rup-extension.json"),
+        json!({
+            "name": "fresh", "module": "index.mjs", "permissions": [], "version": version,
+            "uses": uses,
+            "settings": [{"name": "key", "label": "Key", "type": "secret", "default": ""}],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    std::fs::write(
+        folder.join("index.mjs"),
+        format!(
+            "import fs from 'node:fs'; fs.writeFileSync({:?}, 'ran'); export function register() {{}}",
+            marker
+        ),
+    )
+    .unwrap();
+}
+
+fn from(folder: &std::path::Path) -> StageParams {
+    StageParams {
+        source: Some(folder.to_string_lossy().into_owned()),
+        dir: None,
+    }
+}
+
+#[tokio::test]
+async fn xm3_a_fetch_stages_outside_the_extensions_folder_and_runs_nothing() {
+    let fx = with(|_| {}).await;
+    let origin = tempfile::tempdir().unwrap();
+    let marker = origin.path().join("ran");
+    source(&origin.path().join("pkg"), "0.1.0", &["decide"], &marker);
+    let staged = fx
+        .daemon
+        .extensions
+        .stage(from(&origin.path().join("pkg")))
+        .await
+        .unwrap();
+    assert_eq!(staged.name, "fresh");
+    assert_eq!(staged.uses, vec![Capability::Decide]);
+    let staging = fx.root.path().join("extension-staging").join(&staged.id);
+    assert!(staging.join("rup-extension.json").exists());
+    assert!(!extensions(fx.root.path()).join("fresh").exists());
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!marker.exists());
+}
+
+#[tokio::test]
+async fn xm3_a_source_without_a_manifest_installs_nothing() {
+    let fx = with(|_| {}).await;
+    let origin = tempfile::tempdir().unwrap();
+    std::fs::write(origin.path().join("index.mjs"), "").unwrap();
+    let err = fx
+        .daemon
+        .extensions
+        .stage(from(origin.path()))
+        .await
+        .unwrap_err();
+    assert!(
+        err.message
+            .contains(&origin.path().to_string_lossy().into_owned())
+    );
+    let staging = fx.root.path().join("extension-staging");
+    assert_eq!(std::fs::read_dir(staging).map_or(0, Iterator::count), 0);
+    assert!(!extensions(fx.root.path()).join("fresh").exists());
+}
+
+#[tokio::test]
+async fn xm5_add_installs_the_folder_and_approves_nothing() {
+    let fx = with(|_| {}).await;
+    let origin = tempfile::tempdir().unwrap();
+    let marker = origin.path().join("ran");
+    source(&origin.path().join("pkg"), "0.1.0", &["decide"], &marker);
+    let host = &fx.daemon.extensions;
+    let staged = host.stage(from(&origin.path().join("pkg"))).await.unwrap();
+    let row = host.install(&CommitParams { id: staged.id }).unwrap().0;
+    assert_eq!(row.source, ExtensionSource::Installed);
+    assert!(!row.on);
+    assert!(
+        extensions(fx.root.path())
+            .join("fresh/rup-extension.json")
+            .exists()
+    );
+    loaded(&fx, "fresh").await;
+    assert!(host.approvals.approved_uses("fresh", "fresh").is_empty());
+    assert!(!marker.exists());
+}
+
+#[tokio::test]
+async fn xm5_the_switch_approves_as_today() {
+    let fx = with(|_| {}).await;
+    let origin = tempfile::tempdir().unwrap();
+    source(
+        &origin.path().join("pkg"),
+        "0.1.0",
+        &["decide"],
+        &origin.path().join("ran"),
+    );
+    let host = &fx.daemon.extensions;
+    let staged = host.stage(from(&origin.path().join("pkg"))).await.unwrap();
+    host.install(&CommitParams { id: staged.id }).unwrap().0;
+    loaded(&fx, "fresh").await;
+    host.set_on(&contracts::extension::SetOnParams {
+        dir: "fresh".into(),
+        on: true,
+    })
+    .unwrap()
+    .await
+    .unwrap();
+    assert_eq!(
+        host.approvals.approved_uses("fresh", "fresh"),
+        vec![Capability::Decide]
+    );
+}
+
+#[tokio::test]
+async fn xm8_an_update_alert_lists_only_the_added_capabilities() {
+    let fx = with(|_| {}).await;
+    let origin = tempfile::tempdir().unwrap();
+    let pkg = origin.path().join("pkg");
+    let marker = origin.path().join("ran");
+    source(&pkg, "0.1.0", &["decide"], &marker);
+    let host = &fx.daemon.extensions;
+    let first = host.stage(from(&pkg)).await.unwrap();
+    host.install(&CommitParams { id: first.id }).unwrap().0;
+    loaded(&fx, "fresh").await;
+    source(&pkg, "0.2.0", &["decide", "panel"], &marker);
+    let next = host
+        .stage(StageParams {
+            source: None,
+            dir: Some("fresh".into()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(next.added, vec![Capability::Panel]);
+    let row = host.update(&CommitParams { id: next.id }).unwrap().0;
+    assert_eq!(row.version.as_deref(), Some("0.2.0"));
+    source(&pkg, "0.3.0", &["decide", "panel"], &marker);
+    let same = host
+        .stage(StageParams {
+            source: None,
+            dir: Some("fresh".into()),
+        })
+        .await
+        .unwrap();
+    assert!(same.added.is_empty());
+}
+
+#[tokio::test]
+async fn xm8_the_install_record_holds_source_and_version_and_no_hash() {
+    let fx = with(|_| {}).await;
+    let origin = tempfile::tempdir().unwrap();
+    let pkg = origin.path().join("pkg");
+    source(&pkg, "0.1.0", &[], &origin.path().join("ran"));
+    let host = &fx.daemon.extensions;
+    let staged = host.stage(from(&pkg)).await.unwrap();
+    host.install(&CommitParams { id: staged.id }).unwrap().0;
+    let record: Value = serde_json::from_slice(
+        &std::fs::read(extensions(fx.root.path()).join("fresh/rup-install.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(record["source"], pkg.to_string_lossy().as_ref());
+    assert_eq!(record["version"], "0.1.0");
+    assert_eq!(record.as_object().unwrap().len(), 2);
+}
+
+fn host_with_bundle(fx: &Fx, bundled: &std::path::Path) -> crate::extensions::Host {
+    let mut host = crate::extensions::Host::for_test(
+        extensions(fx.root.path()),
+        "node",
+        Duration::from_secs(1),
+    );
+    host.bundle(bundled.to_path_buf(), None);
+    host
+}
+
+#[tokio::test]
+async fn xm1_a_fresh_app_lists_really_and_hum_off() {
+    let fx = with(|_| {}).await;
+    let bundled = tempfile::tempdir().unwrap();
+    for name in ["hum", "really"] {
+        let folder = bundled.path().join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(
+            folder.join("rup-extension.json"),
+            json!({"name": name, "module": "index.mjs", "permissions": [], "version": "1.0.0",
+                "settings": [{"name": "s", "label": "S", "type": "bool", "default": false}]})
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(folder.join("index.mjs"), "").unwrap();
+    }
+    let rows = host_with_bundle(&fx, bundled.path()).list(&fx.daemon);
+    let names: Vec<_> = rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(names, ["hum", "really"]);
+    assert!(
+        rows.iter()
+            .all(|row| !row.on && row.source == ExtensionSource::Bundled)
+    );
+}
+
+#[tokio::test]
+async fn xm11_two_folders_with_one_name_list_both_and_mark_the_chosen() {
+    let fx = with(|root| keyed(root, "hum", "hum", &[])).await;
+    let bundled = tempfile::tempdir().unwrap();
+    let folder = bundled.path().join("hum");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("rup-extension.json"),
+        json!({"name": "hum", "module": "index.mjs", "permissions": []}).to_string(),
+    )
+    .unwrap();
+    std::fs::write(folder.join("index.mjs"), "").unwrap();
+    let rows = host_with_bundle(&fx, bundled.path()).list(&fx.daemon);
+    assert_eq!(rows.len(), 2);
+    let chosen: Vec<_> = rows.iter().filter(|row| row.chosen).collect();
+    assert_eq!(chosen.len(), 1);
+    assert_eq!(chosen[0].source, ExtensionSource::Bundled);
 }
