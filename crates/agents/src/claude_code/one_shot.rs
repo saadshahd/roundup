@@ -93,6 +93,7 @@ pub(super) fn command(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .process_group(0)
         .kill_on_drop(true);
     for name in super::MARKERS {
         command.env_remove(name);
@@ -117,6 +118,11 @@ pub(super) async fn run<T: DeserializeOwned>(
         .map_err(|e| format!("working folder: {e}"))?;
     let (mut command, _settings) = command(launcher, project, dir.path(), system, schema)?;
     let mut child = command.spawn().map_err(|e| format!("start: {e}"))?;
+    let _group = child
+        .id()
+        .and_then(|pid| i32::try_from(pid).ok())
+        .and_then(rustix::process::Pid::from_raw)
+        .map(crate::prepared::Group);
     let (Some(mut stdin), Some(stdout), Some(stderr)) =
         (child.stdin.take(), child.stdout.take(), child.stderr.take())
     else {
@@ -223,6 +229,41 @@ printf '{{"structured_output":"ok"}}'"#,
         assert_eq!(echoed["title"], "T");
         assert!(echoed.get("$defs").is_some());
         assert_eq!(echoed["properties"]["x"]["$ref"], "#/$defs/a");
+    }
+
+    #[tokio::test]
+    async fn dcl7_a_dropped_call_leaves_no_launcher_child_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let fifo = dir.path().join("writer");
+        assert!(
+            rpc::busy::command("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let (opened_tx, opened) = tokio::sync::oneshot::channel();
+        let (closed_tx, closed) = tokio::sync::oneshot::channel();
+        let reader = fifo.clone();
+        std::thread::spawn(move || {
+            let mut file = std::fs::File::open(reader).unwrap();
+            let _ = opened_tx.send(());
+            let mut rest = Vec::new();
+            let _ = closed_tx.send(std::io::Read::read_to_end(&mut file, &mut rest).map(drop));
+        });
+        let body = format!("sleep 30 3>{} &\nwait", fifo.display());
+        let launcher = launcher(dir.path(), &body);
+        tokio::select! {
+            _ = run::<String>(&launcher, None, "sys", "{}", b"in", Duration::from_secs(30)) => {
+                panic!("the call ended before its launcher's child started");
+            }
+            _ = opened => {}
+        }
+        tokio::time::timeout(Duration::from_secs(5), closed)
+            .await
+            .expect("the launcher's child outlived the call")
+            .unwrap()
+            .unwrap();
     }
 
     /// LH17: a failed exit carries the CLI's first stderr line.
