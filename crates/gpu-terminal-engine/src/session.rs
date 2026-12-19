@@ -68,6 +68,7 @@ fn sync_backend_geometry(backend: &mut GhosttyBackend, renderer: &GpuTerminalRen
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     let top = pad_top.round().max(0.0) as u32;
     backend.set_padding_px(left, top, left, top);
+    backend.set_dpr(metrics.dpr);
 }
 
 impl GpuTerminalSession {
@@ -374,9 +375,18 @@ impl GpuTerminalSession {
         mods: Mods,
         x_px: f32,
         y_px: f32,
+        click_count: isize,
     ) -> Result<Vec<TerminalEngineEvent>, EngineError> {
         self.backend
-            .handle_mouse_event(action, button, mods, x_px, y_px)
+            .handle_mouse_event(action, button, mods, x_px, y_px, click_count)
+    }
+
+    pub fn clear_hover(&mut self) -> Vec<TerminalEngineEvent> {
+        self.backend.clear_hover()
+    }
+
+    pub fn reset_pointer(&mut self) -> Vec<TerminalEngineEvent> {
+        self.backend.reset_pointer()
     }
 
     #[must_use]

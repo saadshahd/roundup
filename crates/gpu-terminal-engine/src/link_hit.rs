@@ -1,13 +1,23 @@
 use ghostty_vt::{PointCoord, PointTag};
 use gpu_terminal_host::contract::{PrintedLink, Screen};
-use gpu_terminal_host::links::{self, GridCell, GridRow, SuffixSource};
+use gpu_terminal_host::links::{self, CellRef, GridCell, GridRow, LogicalLine, SuffixSource};
 
+use crate::events::{HoverSegment, LinkHover};
 use crate::screen_view::ScreenView;
 
 const MAX_LINK_SCAN_ROWS: usize = 64;
 
+pub(crate) struct LinkHit {
+    pub(crate) printed: PrintedLink,
+    pub(crate) hover: LinkHover,
+}
+
 enum Osc8Hit {
-    Allowed(String),
+    Allowed {
+        url: String,
+        from: (usize, usize),
+        to: (usize, usize),
+    },
     Disallowed,
     None,
 }
@@ -36,6 +46,19 @@ fn screen_hyperlink(view: &ScreenView, abs_row: usize, col: usize) -> Option<Str
     None
 }
 
+fn cell_width_at(view: &ScreenView, abs_row: usize, col: usize) -> usize {
+    let (Ok(x), Ok(y)) = (u16::try_from(col), u32::try_from(abs_row)) else {
+        return 1;
+    };
+    match view
+        .terminal()
+        .cell_at(PointTag::Screen, PointCoord { x, y })
+    {
+        Ok(cell) if cell.wide == ghostty_vt::Wide::Wide => 2,
+        _ => 1,
+    }
+}
+
 fn is_blank_screen_cell(view: &ScreenView, abs_row: usize, col: usize) -> bool {
     let (Ok(x), Ok(y)) = (u16::try_from(col), u32::try_from(abs_row)) else {
         return true;
@@ -56,6 +79,45 @@ fn is_blank_screen_cell(view: &ScreenView, abs_row: usize, col: usize) -> bool {
     view.terminal()
         .cell_graphemes_at(PointTag::Screen, coord)
         .is_ok_and(|text| text.is_empty() || text == " ")
+}
+
+fn trimmed_row_end(view: &ScreenView, abs_row: usize, cols: usize) -> usize {
+    let mut end = cols;
+    while end > 0 && is_blank_screen_cell(view, abs_row, end - 1) {
+        end -= 1;
+    }
+    end
+}
+
+fn wrapped_segments(
+    view: &ScreenView,
+    from: (usize, usize),
+    to: (usize, usize),
+    to_width: usize,
+    cols: usize,
+) -> Vec<HoverSegment> {
+    let viewport_y = view.viewport_y();
+    let visible_end = viewport_y.saturating_add(view.rows());
+    let mut segments = Vec::new();
+    for abs_row in from.0..=to.0 {
+        if abs_row < viewport_y || abs_row >= visible_end {
+            continue;
+        }
+        let start_col = if abs_row == from.0 { from.1 } else { 0 };
+        let end_col = if abs_row == to.0 {
+            to.1.saturating_add(to_width.max(1)).min(cols)
+        } else {
+            trimmed_row_end(view, abs_row, cols)
+        };
+        if start_col < end_col {
+            segments.push(HoverSegment {
+                row: abs_row - viewport_y,
+                start_col,
+                end_col,
+            });
+        }
+    }
+    segments
 }
 
 fn osc8_at(view: &ScreenView, abs_row: usize, col: usize, cols: usize, total: usize) -> Osc8Hit {
@@ -126,7 +188,11 @@ fn osc8_at(view: &ScreenView, abs_row: usize, col: usize, cols: usize, total: us
 
     let pos = (abs_row, col);
     if pos >= from && pos <= to && !is_blank_screen_cell(view, from.0, from.1) {
-        Osc8Hit::Allowed(allowed)
+        Osc8Hit::Allowed {
+            url: allowed,
+            from,
+            to,
+        }
     } else {
         Osc8Hit::None
     }
@@ -178,12 +244,113 @@ fn grid_row_at(view: &ScreenView, abs_row: usize, wrapped: bool) -> GridRow {
     }
 }
 
-pub(crate) fn link_at(
+fn boxed_hit(
+    view: &ScreenView,
+    line: &LogicalLine,
+    col: usize,
+    abs_row: usize,
+    suffixes: &dyn SuffixSource,
+) -> Option<LinkHit> {
+    let viewport_y = view.viewport_y();
+    let visible_end = viewport_y.saturating_add(view.rows());
+    for found in links::find_targets(&line.text, true, suffixes) {
+        let Some(slice) = line.cells.get(found.start..found.end) else {
+            continue;
+        };
+        let mut clicked_head: Option<CellRef> = None;
+        let mut clicked_tail: Option<CellRef> = None;
+        for &cell in slice {
+            if cell.row != abs_row {
+                continue;
+            }
+            if clicked_head.is_none() {
+                clicked_head = Some(cell);
+            }
+            clicked_tail = Some(cell);
+        }
+        let (Some(head), Some(tail)) = (clicked_head, clicked_tail) else {
+            continue;
+        };
+        let first_col = head.col;
+        let last_col = tail.col + usize::from(tail.width).saturating_sub(1);
+        if !(first_col..=last_col).contains(&col) {
+            continue;
+        }
+
+        let mut segments: Vec<HoverSegment> = Vec::new();
+        for &cell in slice {
+            if cell.row < viewport_y || cell.row >= visible_end {
+                continue;
+            }
+            let view_row = cell.row - viewport_y;
+            let cell_end = cell.col.saturating_add(usize::from(cell.width).max(1));
+            if let Some(last) = segments.last_mut().filter(|seg| seg.row == view_row) {
+                last.start_col = last.start_col.min(cell.col);
+                last.end_col = last.end_col.max(cell_end);
+            } else {
+                segments.push(HoverSegment {
+                    row: view_row,
+                    start_col: cell.col,
+                    end_col: cell_end,
+                });
+            }
+        }
+        return Some(LinkHit {
+            printed: found.printed,
+            hover: LinkHover { segments },
+        });
+    }
+    None
+}
+
+fn logical_hit(
+    view: &ScreenView,
+    line: &LogicalLine,
+    cols: usize,
+    col: usize,
+    abs_row: usize,
+    suffixes: &dyn SuffixSource,
+) -> Option<LinkHit> {
+    for found in links::find_targets(&line.text, true, suffixes) {
+        let (Some(&from), Some(&to)) = (
+            line.cells.get(found.start),
+            line.cells.get(found.end.checked_sub(1)?),
+        ) else {
+            continue;
+        };
+        if abs_row < from.row || abs_row > to.row {
+            continue;
+        }
+        let first_col = if abs_row == from.row { from.col } else { 0 };
+        let last_col = if abs_row == to.row {
+            to.col + usize::from(to.width).saturating_sub(1)
+        } else {
+            cols.saturating_sub(1)
+        };
+        if !(first_col..=last_col).contains(&col) {
+            continue;
+        }
+        let segments = wrapped_segments(
+            view,
+            (from.row, from.col),
+            (to.row, to.col),
+            usize::from(to.width).max(1),
+            cols,
+        );
+        return Some(LinkHit {
+            printed: found.printed,
+            hover: LinkHover { segments },
+        });
+    }
+    None
+}
+
+pub(crate) fn link_hit_at(
     view: &ScreenView,
     col: usize,
     row: usize,
     suffixes: &dyn SuffixSource,
-) -> Option<PrintedLink> {
+) -> Option<LinkHit> {
     let cols = view.cols();
     let rows = view.rows();
     if col >= cols || row >= rows {
@@ -196,7 +363,14 @@ pub(crate) fn link_at(
     }
 
     match osc8_at(view, abs_row, col, cols, total) {
-        Osc8Hit::Allowed(url) => return Some(PrintedLink::Url { url }),
+        Osc8Hit::Allowed { url, from, to } => {
+            let to_width = cell_width_at(view, to.0, to.1);
+            let segments = wrapped_segments(view, from, to, to_width, cols);
+            return Some(LinkHit {
+                printed: PrintedLink::Url { url },
+                hover: LinkHover { segments },
+            });
+        }
         Osc8Hit::Disallowed => return None,
         Osc8Hit::None => {}
     }
@@ -230,7 +404,7 @@ pub(crate) fn link_at(
             boxed_rows.push(candidate);
         }
         let boxed = links::boxed_line(&boxed_rows, local_row)?;
-        return links::boxed_link_at(&boxed, col, abs_row, true, suffixes);
+        return boxed_hit(view, &boxed, col, abs_row, suffixes);
     }
 
     let min_row = abs_row.saturating_sub(MAX_LINK_SCAN_ROWS);
@@ -259,5 +433,5 @@ pub(crate) fn link_at(
     }
     let local_row = abs_row.saturating_sub(start);
     let logical = links::logical_line(&grid_rows, local_row)?;
-    links::link_at(&logical, cols, col, abs_row, true, suffixes)
+    logical_hit(view, &logical, cols, col, abs_row, suffixes)
 }
