@@ -23,6 +23,7 @@ pub enum Point {
     Placement,
     StartScreen,
     ScreenAsk,
+    PermissionAdvice,
 }
 
 impl Point {
@@ -32,6 +33,7 @@ impl Point {
             Self::Placement => "placement",
             Self::StartScreen => "startScreen",
             Self::ScreenAsk => "screenAsk",
+            Self::PermissionAdvice => "permissionAdvice",
         }
     }
 }
@@ -47,6 +49,7 @@ pub struct Toggles {
     pub start_screen_shadow: bool,
     pub screen_ask: bool,
     pub screen_ask_shadow: bool,
+    pub permission_advice_shadow: bool,
 }
 
 impl Toggles {
@@ -60,6 +63,7 @@ impl Toggles {
             Point::Placement => self.placement,
             Point::StartScreen => self.start_screen,
             Point::ScreenAsk => self.screen_ask,
+            Point::PermissionAdvice => false,
         }
     }
 
@@ -69,6 +73,7 @@ impl Toggles {
             Point::Placement => self.placement_shadow,
             Point::StartScreen => self.start_screen_shadow,
             Point::ScreenAsk => self.screen_ask_shadow,
+            Point::PermissionAdvice => self.permission_advice_shadow,
         }
     }
 }
@@ -425,6 +430,7 @@ mod tests {
             Point::Placement,
             Point::StartScreen,
             Point::ScreenAsk,
+            Point::PermissionAdvice,
         ] {
             assert!(!toggles.on(point) && !toggles.shadow(point));
         }
@@ -495,7 +501,7 @@ mod tests {
                 Point::Placement => {
                     serde_json::json!({"answers": [{"id": "span0", "confidence": 0.1, "probabilities": []}]})
                 }
-                Point::StartScreen | Point::ScreenAsk => {
+                Point::StartScreen | Point::ScreenAsk | Point::PermissionAdvice => {
                     serde_json::json!({"text": "next", "confidence": 0.9})
                 }
             })
