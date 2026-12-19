@@ -31,7 +31,7 @@ fn is_kind_of(view: &NSView, class_name: &std::ffi::CStr) -> bool {
     unsafe { msg_send![view, isKindOfClass: class] }
 }
 
-fn find_wk_webview(content: &NSView) -> Option<Retained<NSView>> {
+pub(super) fn find_wk_webview(content: &NSView) -> Option<Retained<NSView>> {
     content
         .subviews()
         .into_iter()
@@ -662,3 +662,7 @@ pub fn resync_webview_window_surfaces<R: tauri::Runtime>(
 #[cfg(test)]
 #[path = "window_host_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "focus_tests.rs"]
+pub(crate) mod focus_tests;

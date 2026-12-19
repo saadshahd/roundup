@@ -262,27 +262,35 @@ define_class!(
 
         #[unsafe(method(becomeFirstResponder))]
         fn become_first_responder(&self) -> bool {
-            self.emit(SurfaceInputEvent::FocusChanged { focused: true });
-            true
+            // SAFETY: forwarding `becomeFirstResponder` to `super` (`NSView`) on the main thread.
+            let ok: bool = unsafe { msg_send![super(self), becomeFirstResponder] };
+            if ok {
+                self.emit(SurfaceInputEvent::FocusChanged { focused: true });
+            }
+            ok
         }
 
         #[unsafe(method(resignFirstResponder))]
         fn resign_first_responder(&self) -> bool {
-            let had_marked = {
-                let mut ime = self.ivars().ime.borrow_mut();
-                let was_marked = !ime.marked_text.is_empty();
-                ime.marked_text.clear();
-                ime.selected_range = NSRange::new(NOT_FOUND, 0);
-                was_marked
-            };
-            if had_marked {
-                if let Some(context) = NSTextInputContext::currentInputContext(self.mtm()) {
-                    context.discardMarkedText();
+            // SAFETY: forwarding `resignFirstResponder` to `super` (`NSView`) on the main thread.
+            let ok: bool = unsafe { msg_send![super(self), resignFirstResponder] };
+            if ok {
+                let had_marked = {
+                    let mut ime = self.ivars().ime.borrow_mut();
+                    let was_marked = !ime.marked_text.is_empty();
+                    ime.marked_text.clear();
+                    ime.selected_range = NSRange::new(NOT_FOUND, 0);
+                    was_marked
+                };
+                if had_marked {
+                    if let Some(context) = NSTextInputContext::currentInputContext(self.mtm()) {
+                        context.discardMarkedText();
+                    }
+                    self.emit(SurfaceInputEvent::ImePreedit(ImePreedit::default()));
                 }
-                self.emit(SurfaceInputEvent::ImePreedit(ImePreedit::default()));
+                self.emit(SurfaceInputEvent::FocusChanged { focused: false });
             }
-            self.emit(SurfaceInputEvent::FocusChanged { focused: false });
-            true
+            ok
         }
 
         #[unsafe(method(hitTest:))]
@@ -542,16 +550,39 @@ impl GpuSurfaceView {
     }
 
     pub(super) fn restore_webview_focus(&self) {
-        if !self.is_first_responder() {
-            return;
-        }
         let Some(window) = self.window() else {
             return;
         };
-        let webview = self.ivars().webview.borrow().as_ref().and_then(Weak::load);
+        let current = window.firstResponder();
+        let owns_responder = current.as_ref().is_some_and(|responder| {
+            std::ptr::eq(
+                Retained::as_ptr(responder),
+                std::ptr::from_ref(self).cast::<NSResponder>(),
+            )
+        });
+        let window_is_responder = current.as_ref().is_some_and(|responder| {
+            std::ptr::eq(
+                Retained::as_ptr(responder),
+                Retained::as_ptr(&window).cast::<NSResponder>(),
+            )
+        });
+        if !owns_responder && !window_is_responder {
+            return;
+        }
+        let webview = self
+            .ivars()
+            .webview
+            .borrow()
+            .as_ref()
+            .and_then(Weak::load)
+            .or_else(|| {
+                window
+                    .contentView()
+                    .and_then(|content| super::window_host::find_wk_webview(&content))
+            });
         if let Some(webview) = webview {
             window.makeFirstResponder(Some(&webview));
-        } else {
+        } else if owns_responder {
             window.makeFirstResponder(None);
         }
     }
