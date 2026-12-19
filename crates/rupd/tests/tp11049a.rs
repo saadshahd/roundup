@@ -41,7 +41,7 @@ fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
     let deadline = Instant::now() + BOUND;
     while !done() {
         assert!(Instant::now() < deadline, "{what}");
-        std::thread::sleep(Duration::from_millis(50));
+        std::thread::park_timeout(Duration::from_millis(50));
     }
 }
 
@@ -130,11 +130,11 @@ fn tp11049a_a_dead_core_is_not_restarted_by_the_teardown() {
             .collect::<Vec<_>>()
     };
     for line in cores() {
-        let pid = line.trim().split_whitespace().next().unwrap().to_owned();
+        let pid = line.split_whitespace().next().unwrap().to_owned();
         let _ = Command::new("kill").args(["-9", &pid]).status();
     }
     wait_until("the core did not exit", || cores().is_empty());
     drop(daemon);
-    std::thread::sleep(Duration::from_millis(500));
+    std::thread::park_timeout(Duration::from_millis(500));
     assert!(cores().is_empty(), "{:?}", cores());
 }

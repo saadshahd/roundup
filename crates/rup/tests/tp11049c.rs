@@ -16,7 +16,7 @@ fn start_relay(dir: &Path) -> Child {
     let deadline = Instant::now() + Duration::from_secs(5);
     while !dir.join("relay.sock").exists() || !dir.join("live.sock").exists() {
         assert!(Instant::now() < deadline, "the relay did not start");
-        std::thread::sleep(Duration::from_millis(10));
+        std::thread::park_timeout(Duration::from_millis(10));
     }
     child
 }
@@ -32,7 +32,7 @@ fn exits_within(child: &mut Child, bound: Duration) -> Option<std::process::Exit
             let _ = child.wait();
             return None;
         }
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::park_timeout(Duration::from_millis(20));
     }
 }
 
