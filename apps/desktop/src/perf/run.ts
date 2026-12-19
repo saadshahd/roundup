@@ -37,6 +37,26 @@ export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(r
 export const bounded = <T>(work: Promise<T>, ms: number, step: string): Promise<T> =>
   Promise.race([work, sleep(ms).then(() => Promise.reject(new Error(`${step} did not finish within ${ms} ms`)))]);
 
+export const pollUntil = <T>(look: () => Promise<T | null>, ms: number, step: string): Promise<T> => {
+  let live = true;
+
+  const poll = async (): Promise<T> => {
+    while (live) {
+      const found = await look();
+
+      if (found !== null && live) return found;
+
+      await sleep(50);
+    }
+
+    throw new Error(`${step} did not finish within ${ms} ms`);
+  };
+
+  return bounded(poll(), ms, step).finally(() => {
+    live = false;
+  });
+};
+
 /** Resolves with what `find` returns as soon as the DOM holds it; fails at the bound. */
 export const appears = <T>(find: () => T | null, what: string): Promise<T> =>
   new Promise((resolve, reject) => {
@@ -256,17 +276,12 @@ export const terminalReady = async (app: Pick<AppSeam, "rpc">, terminal: ReturnT
 
     // A Terminal still opening wears a placeholder key, and its bubble is replaced when `terminal.open` answers: only a listed id is one the Daemon accepts.
     const listed = async () => {
-      for (;;) {
-        const ids = new Set((await app.rpc("terminal.list", null)).map((terminal) => terminal.id));
-        const input = fresh().find((bubble) => ids.has(bubble.dataset.bubble!))?.querySelector<HTMLElement>(INPUT);
+      const ids = new Set((await app.rpc("terminal.list", null)).map((terminal) => terminal.id));
 
-        if (input) return input;
-
-        await sleep(50);
-      }
+      return fresh().find((bubble) => ids.has(bubble.dataset.bubble!))?.querySelector<HTMLElement>(INPUT) ?? null;
     };
 
-    return bounded(listed(), SETUP_BOUND_MS, "the shell Terminal's id from the Daemon");
+    return pollUntil(listed, SETUP_BOUND_MS, "the shell Terminal's id from the Daemon");
   };
 
   if (beforeMeasure) await beforeMeasure(await open());

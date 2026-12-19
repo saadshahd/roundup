@@ -583,3 +583,70 @@ async fn b9724_a_refused_send_still_fails() {
         .unwrap_err();
     assert_eq!(err.code, code::INVALID_PARAMS);
 }
+
+#[tokio::test]
+async fn b10848_a_missing_replyto_names_the_open_question() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::new(
+        dir.path(),
+        vec![
+            agent_node("c", Kind::Working),
+            agent_node("d", Kind::Working),
+        ],
+    );
+    let q = h
+        .call_as(
+            agent("c"),
+            "message.send",
+            json!({"to": "d", "kind": "question", "body": "ok?"}),
+        )
+        .await
+        .unwrap();
+    let n = q["id"].as_u64().unwrap();
+
+    let err = h
+        .call_as(
+            agent("d"),
+            "message.send",
+            json!({"to": "c", "kind": "note", "body": "yes", "replyTo": n + 1}),
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, code::INVALID_PARAMS);
+    assert!(
+        err.message
+            .starts_with(&format!("replyTo names no Message: {}", n + 1)),
+        "{}",
+        err.message
+    );
+    assert!(
+        err.message.contains("; your open question from ")
+            && err.message.ends_with(&format!(" is {n}")),
+        "{}",
+        err.message
+    );
+}
+
+#[tokio::test]
+async fn b10848_a_missing_replyto_with_no_open_question_is_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let h = Harness::new(
+        dir.path(),
+        vec![
+            agent_node("c", Kind::Working),
+            agent_node("d", Kind::Working),
+        ],
+    );
+
+    let err = h
+        .call_as(
+            agent("d"),
+            "message.send",
+            json!({"to": "c", "kind": "note", "body": "yes", "replyTo": 9}),
+        )
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.message, "replyTo names no Message: 9");
+}
