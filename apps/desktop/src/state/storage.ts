@@ -1,6 +1,7 @@
 import { storageCopy } from "./copy";
 import { createSignal } from "solid-js";
 import PQueue from "p-queue";
+import { sharedWhileWaiting } from "./sharedWhileWaiting";
 import pRetry from "p-retry";
 import * as v from "valibot";
 import { webviewDataPath } from "../app/tauri";
@@ -445,6 +446,8 @@ export const draftStorage = (project: string) => {
   let incompatible = false;
   const removed = new Set<string>();
   const retaining = new PQueue({ concurrency: 1 });
+  let lastAffected: Draft | null = null;
+  const saving = sharedWhileWaiting<null, DraftProblem | null>(retaining, async () => persist(lastAffected, current().filter(draft => draft.policy === "ordinary"), [...removed]));
 
   const validateSaved = (saved: Draft[]): boolean => {
     const invalid = unparsable(saved, schemas);
@@ -518,8 +521,7 @@ export const draftStorage = (project: string) => {
     accepted = (failure === null ? new Set<string>() : accepted).add(JSON.stringify(v.parse(draftsSchema, value).drafts));
 
     if (failure !== null) {
-      setFailures(previous => previous.map(entry => entry.key === `roundup:drafts:${project}`
-        ? { ...entry, retry: async () => (await retry())?.cause ?? null } : entry));
+      setFailures(previous => previous.map(entry => entry.key === `roundup:drafts:${project}` ? { ...entry, retry: async () => (await retry())?.cause ?? null } : entry));
 
       return refuse({ operation: "retain", cause: failure === storageCopy.changed ? "changed" : "write" });
     }
@@ -539,12 +541,10 @@ export const draftStorage = (project: string) => {
   };
 
   const retain = (affected: Draft | null): Promise<DraftProblem | null> => {
-    // U5643a: only membership is captured; retained records are replaced, never mutated.
-    const ordinary = current().filter(draft => draft.policy === "ordinary");
-    const discarded = [...removed];
+    lastAffected = affected;
 
     // Edits are visible immediately; only the returned promise acknowledges retention.
-    return tracked(retaining.add(() => persist(affected, ordinary, discarded)));
+    return tracked(saving(null));
   };
 
   const retry = async (): Promise<DraftProblem | null> => {
