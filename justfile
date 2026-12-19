@@ -1,7 +1,5 @@
 # The one definition of "check": CI runs exactly this. Each line runs even after one fails, and the recipe fails naming every failed line (L89).
 # With <base>, the tests run only where the changes since <base> reach; a Builder passes `origin/main` (L89).
-export LIBSQLITE3_FLAGS := "-USQLITE_ENABLE_FTS3 -USQLITE_ENABLE_FTS3_PARENTHESIS -USQLITE_ENABLE_RTREE -USQLITE_ENABLE_DBSTAT_VTAB -USQLITE_ENABLE_STAT4 -USQLITE_SOUNDEX -USQLITE_ENABLE_LOAD_EXTENSION"
-
 [script('loop/keep-going.sh')]
 check base="":
     just check-rust {{quote(base)}}
