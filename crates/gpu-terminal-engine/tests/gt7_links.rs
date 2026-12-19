@@ -1,19 +1,19 @@
 use gpu_terminal_engine::{
-    EngineError, FontConfig, GHOSTTY_MODS_SUPER, GpuTerminalSession, HoverSegment, LinkHover, Mods,
-    MouseAction, MouseButton, PrintedLink, Size, SurfaceRect, TerminalEngineEvent,
+    EngineError, FontConfig, GHOSTTY_MODS_SUPER, GpuTerminal, GpuTerminalSession, HoverSegment,
+    LinkHover, Mods, MouseAction, MouseButton, PrintedLink, Size, SurfaceRect, TerminalEngineEvent,
     default_theme_palette, keys,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-fn make_session(cols: u16, rows: u16, dpr: f64) -> Result<GpuTerminalSession, EngineError> {
+fn make_terminal(cols: u16, rows: u16, dpr: f64) -> Result<GpuTerminal, EngineError> {
     let font = FontConfig {
         dpr: dpr as f32,
         ..FontConfig::default()
     };
-    let mut session =
-        GpuTerminalSession::new_headless(Size { cols, rows }, font, default_theme_palette())?;
-    let _ = session.set_rect(
+    let terminal = GpuTerminal::new_headless(Size { cols, rows }, font, default_theme_palette())?;
+    let mut drawing = terminal.drawing();
+    let _ = drawing.set_rect(
         SurfaceRect {
             x: 0.0,
             y: 0.0,
@@ -23,9 +23,10 @@ fn make_session(cols: u16, rows: u16, dpr: f64) -> Result<GpuTerminalSession, En
         dpr,
         true,
     )?;
-    session.resize(Size { cols, rows })?;
-    let _ = session.drain_events();
-    Ok(session)
+    drawing.resize(Size { cols, rows })?;
+    drop(drawing);
+    let _ = terminal.session().drain_events();
+    Ok(terminal)
 }
 
 fn cell_center_px(session: &GpuTerminalSession, col: usize, row: usize) -> (f32, f32) {
@@ -84,7 +85,8 @@ fn has_input(events: &[TerminalEngineEvent]) -> bool {
 
 #[test]
 fn u365d_mouse_tracking_links_open_without_leaking_mouse_bytes() -> TestResult {
-    let mut session = make_session(80, 10, 2.0)?;
+    let terminal = make_terminal(80, 10, 2.0)?;
+    let mut session = terminal.session();
     session.write(
         b"\x1b[?1003h\x1b[?1006h\
           plain roundup://todo/714?project=p ok\r\n\
@@ -148,7 +150,8 @@ fn u365d_mouse_tracking_links_open_without_leaking_mouse_bytes() -> TestResult {
 
 #[test]
 fn u365_drag_double_click_cancel_and_hover_segments_track_output_and_scroll() -> TestResult {
-    let mut session = make_session(60, 6, 2.0)?;
+    let terminal = make_terminal(60, 6, 2.0)?;
+    let mut session = terminal.session();
     session.write(b"visit https://example.com/drag now\r\n");
 
     let (x0, y0) = cell_center_px(&session, 8, 0);
@@ -249,7 +252,8 @@ fn u365_drag_double_click_cancel_and_hover_segments_track_output_and_scroll() ->
 
 #[test]
 fn u365_soft_wrapped_links_open_from_continuation_rows() -> TestResult {
-    let mut session = make_session(20, 6, 1.0)?;
+    let terminal = make_terminal(20, 6, 1.0)?;
+    let mut session = terminal.session();
     session.write(b"https://example.com/a/very/long/wrapped/path");
 
     let expected = vec![PrintedLink::Url {
@@ -264,7 +268,8 @@ fn u365_soft_wrapped_links_open_from_continuation_rows() -> TestResult {
 
 #[test]
 fn u365_wide_emoji_and_combining_prefixes_keep_exact_link_columns() -> TestResult {
-    let mut session = make_session(60, 4, 2.0)?;
+    let terminal = make_terminal(60, 4, 2.0)?;
+    let mut session = terminal.session();
     session.write("界 https://example.com/w\r\n".as_bytes());
     session.write("🔗 src/a.ts:42\r\n".as_bytes());
     session.write("e\u{0301} https://example.com/c".as_bytes());
@@ -305,7 +310,8 @@ fn u365_wide_emoji_and_combining_prefixes_keep_exact_link_columns() -> TestResul
 
 #[test]
 fn u365d_boxed_hard_wrapped_links_and_table_exclusions() -> TestResult {
-    let mut session = make_session(40, 8, 1.0)?;
+    let terminal = make_terminal(40, 8, 1.0)?;
+    let mut session = terminal.session();
     session.write(
         "│ see roundup://pad/Aa?x=1 │\r\n\
          │ &y=2 ok                  │\r\n\
@@ -334,7 +340,8 @@ fn u365d_boxed_hard_wrapped_links_and_table_exclusions() -> TestResult {
 
 #[test]
 fn u365e_osc8_scheme_guard_blank_trim_cursor_jump_and_scrollback() -> TestResult {
-    let mut session = make_session(50, 6, 1.5)?;
+    let terminal = make_terminal(50, 6, 1.5)?;
+    let mut session = terminal.session();
     session.write(
         b"\x1b]8;;https://example.com/m\x1b\\  two words  \x1b]8;;\x1b\\\r\n\
           \x1b]8;;file:///etc/passwd\x1b\\https://example.com/fake\x1b]8;;\x1b\\\r\n\
@@ -370,7 +377,8 @@ fn u365e_osc8_scheme_guard_blank_trim_cursor_jump_and_scrollback() -> TestResult
         }]
     );
 
-    let mut scroll_session = make_session(60, 4, 2.0)?;
+    let scroll_terminal = make_terminal(60, 4, 2.0)?;
+    let mut scroll_session = scroll_terminal.session();
     scroll_session.write(
         b"top https://example.com/scrolled\r\n\
           \x1b]8;;roundup://agent/632?project=p\x1b\\Agent\x1b]8;;\x1b\\\r\n",
@@ -408,7 +416,8 @@ fn hovers_of(events: &[TerminalEngineEvent]) -> Vec<Option<LinkHover>> {
 
 #[test]
 fn gt20_scroll_rehovers_link_under_stationary_pointer() -> TestResult {
-    let mut session = make_session(60, 6, 2.0)?;
+    let terminal = make_terminal(60, 6, 2.0)?;
+    let mut session = terminal.session();
     session.write(b"https://example.com/a\r\n");
     for _ in 0..20 {
         session.write(b"plain\r\n");

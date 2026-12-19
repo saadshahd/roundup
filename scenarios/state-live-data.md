@@ -58,8 +58,9 @@ shallow membership-array copy as a payload copy.
 Given a queued save that has not started, when selection, submit status or
 failed/unknown settlement changes a retained revision, then each operation
 replaces its record, and the save, when it starts, holds the records current then:
-a later save may stand for earlier queued ones, a save already started keeps the
-records it began with, and submit awaits a save holding the submitted text.
+a later save may stand for earlier queued ones and writes the records current
+when it starts, never older ones; a save already running is never shared; and
+submit awaits a save holding the submitted text.
 Assert the values actually handed to storage, with controlled save completion, in
 parameterized `u5643a_a_waiting_save_holds_the_records_current_when_it_starts_%s`
 in `u3787f_storage.test.ts`, and the write count of a burst of edits in
