@@ -434,7 +434,7 @@ fn open_digests(dir: &Path, observers: &Observers) -> rusqlite::Result<messages:
     let seen = messages::digest::Seen::open(dir)?;
     seen.hold_working_digests(observers.hold_working_digests);
     if seen.holds_working_digests() {
-        log::info!("farewell digests of working children are held back");
+        log::info!("farewell digests of working children wait for the next turn");
     }
     Ok(seen)
 }
