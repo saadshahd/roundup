@@ -1,5 +1,7 @@
 import { copy as sharedCopy } from "../sharedCopy";
 
+const noun = (count: number) => (count === 1 ? sharedCopy.note.toLowerCase() : `${sharedCopy.note.toLowerCase()}s`);
+
 export const copy = {
   board: "Board",
   closeBoard: "Close Board",
@@ -10,23 +12,35 @@ export const copy = {
   editFailed: "Your last change is not saved. The board lost its connection.",
   polish: "Polish",
   undo: "Undo polish",
-  send: sharedCopy.send,
-  newBoardAgent: "New Board Agent",
   boardAgentName: "Board Agent",
-  composerLabel: "Ask or draw…",
-  noMatch: sharedCopy.noMatch,
-  agentLabel: "Choose Agent",
   /** @prose */
   noReply: (name: string) => `No reply from ${name} yet, so the selection stays.`,
   polishRefused: (name: string) => `${name} did not change the selection.`,
-  working: "Working…",
   promptBody: (home: string, revision: number, ids: string, scene: string, svg: string) =>
     [`Board home: ${home}`, `Revision: ${revision}`, `Element ids: ${ids}`, `Scene JSON: ${scene}`, `SVG: ${svg}`].join("\n"),
   askInstruction: (home: string) => `Answer by element id. Name the ids you mean. Use board.presence { home: "${home}", holding: [<ids>], acting: "answering" }.`,
   polishRequest: "Redraw the selection clean.",
   polishInstruction: (home: string, revision: number, ids: string) => `Hold board.presence { home: "${home}", holding: [${ids}], acting: "polishing" } while you work. Clear it with holding: [] and acting: null when you finish. Clear it too when an edit is refused. Use board.edit with expectedRevision ${revision}. Add the clean shapes and delete the selected ones in one edit.`,
-  drawBody: (home: string, revision: number, scene: string) => [`Board home: ${home}`, `Revision: ${revision}`, `Scene JSON: ${scene}`].join("\n"),
-  drawInstruction: (revision: number) => `Draw through board.edit with expectedRevision ${revision}. Put a library shape down with place. Call board.library to list them. Never move or delete an element you do not own.`,
-  absent: (count: number) => `${count} ${count === 1 ? sharedCopy.agents.slice(0, -1) : sharedCopy.agents}`,
+  note: sharedCopy.note,
+  notePlaceholder: "Write a note…",
+  notesLabel: "Board notes",
+  noteCount: sharedCopy.noteCount,
+  sendNotes: "Send notes",
+  retry: sharedCopy.retry,
+  removeNote: (number: number) => `Delete note ${number}`,
+  removeThisNote: "Delete note",
+  pinLabel: (number: number, text: string) => `Note ${number}: ${text}`,
+  whatItGets: "What Board Agent gets",
+  sendingNotes: (count: number) => `Sending ${count} ${noun(count)}…`,
+  sentNotes: (count: number) => `${count} ${noun(count)} sent`,
+  failedNotes: (count: number) => `${count} ${noun(count)} failed`,
+  notesNoReply: "No reply yet",
+  polishing: "Polishing…",
+  polished: "Polished",
+  targetText: (text: string) => `text "${text}"`,
+  targetMany: (count: number) => `${count} shapes`,
+  notesIntro: (home: string) => `Here are the notes on the Board at ${home}. Each note names the element ids it is about. Read them with board.read.`,
+  noteLine: (number: number, label: string, text: string) => `${number}. ${label}: ${text}`,
+  notePreviewLine: (number: number, label: string, ids: string, text: string) => `${number}. ${label} [${ids}]: ${text}`,
   loadFailed: "Board canvas could not load.",
 };
