@@ -653,9 +653,15 @@ fn unlanded_commits(
         return Ok(ours);
     }
     let theirs = walk(repo, &[upstream], &[tip])?;
+    let mut shapes = HashSet::new();
+    for oid in &ours {
+        shapes.extend(files(repo, *oid)?);
+    }
     let mut landed = HashSet::new();
     for oid in theirs {
-        landed.extend(patch_ids.of(repo, oid)?);
+        if files(repo, oid)?.is_some_and(|files| shapes.contains(&files)) {
+            landed.extend(patch_ids.of(repo, oid)?);
+        }
     }
     let mut unlanded = Vec::new();
     for oid in ours {
@@ -671,17 +677,35 @@ fn unlanded_commits(
 
 /// A commit's patch id; none for a merge, which git never matches by patch.
 fn patch_id(repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
+    let mut options = DiffOptions::new();
+    options.show_binary(true);
+    let diff = commit_diff(repo, oid, &mut options)?;
+    diff.map(|diff| diff.patchid(None)).transpose()
+}
+
+fn files(repo: &Repository, oid: Oid) -> Result<Option<Vec<Vec<u8>>>, git2::Error> {
+    let diff = commit_diff(repo, oid, &mut DiffOptions::new())?;
+    Ok(diff.map(|diff| {
+        diff.deltas()
+            .flat_map(|delta| [delta.old_file(), delta.new_file()])
+            .map(|file| file.path_bytes().unwrap_or_default().to_vec())
+            .collect()
+    }))
+}
+
+fn commit_diff<'repo>(
+    repo: &'repo Repository,
+    oid: Oid,
+    options: &mut DiffOptions,
+) -> Result<Option<git2::Diff<'repo>>, git2::Error> {
     let commit = repo.find_commit(oid)?;
     let parent = match commit.parent_count() {
         0 => None,
         1 => Some(commit.parent(0)?.tree()?),
         _ => return Ok(None),
     };
-    let mut options = DiffOptions::new();
-    options.show_binary(true);
-    let diff =
-        repo.diff_tree_to_tree(parent.as_ref(), Some(&commit.tree()?), Some(&mut options))?;
-    diff.patchid(None).map(Some)
+    repo.diff_tree_to_tree(parent.as_ref(), Some(&commit.tree()?), Some(options))
+        .map(Some)
 }
 
 #[cfg(test)]

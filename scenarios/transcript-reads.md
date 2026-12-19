@@ -1,6 +1,6 @@
 # Transcript reads
 
-Module: `crates/agents` (`src/events.rs`, `src/links.rs`, `src/claude_code/printed.rs`, `src/claude_code/overview_cache.rs`, `src/guard/marks.rs`) and `crates/rupd` (`src/queue.rs`). Ids: TR8929a–TR8929g. Work order: [#8929](https://github.com/saadshahd/roundup/issues/8929), blocked by [#8927](https://github.com/saadshahd/roundup/issues/8927) (`scenarios/file-event-stream.md`). Terms: Daemon, Agent, Rail, Printed command, Hook, Event (`GLOSSARY.md`). Principles: P10 (idle cost). Rule 7 holds.
+Module: `crates/agents` (`src/events.rs`, `src/links.rs`, `src/claude_code/printed.rs`, `src/claude_code/overview_cache.rs`, `src/guard/marks.rs`) and `crates/rupd` (`src/queue.rs`). Ids: TR8929a–TR8929h. Work order: [#8929](https://github.com/saadshahd/roundup/issues/8929), blocked by [#8927](https://github.com/saadshahd/roundup/issues/8927) (`scenarios/file-event-stream.md`). Terms: Daemon, Agent, Rail, Printed command, Hook, Event (`GLOSSARY.md`). Principles: P10 (idle cost). Rule 7 holds.
 
 Each Agent's transcript is read once, from where the last read stopped, when the file-event stream reports a change to it or a Hook signal for that Agent arrives. The stored offset replaces the 500 ms poll and the caches that re-derived what was read. What a transcript shows does not change; the one contract change is TR8929e: each overview and Printed command list carries `read_at`. The test names below are implementation acceptance, not claims that tests exist.
 
@@ -23,6 +23,8 @@ Each Agent's transcript is read once, from where the last read stopped, when the
 **TR8929f observer: idle CPU falls.** Policy, no test: the PR that implements TR8929a to TR8929e states idle CPU before and after, as process CPU-time deltas over 30 minutes for every roundup process and the children it starts, never `ps` %CPU or `rup busy` alone; the fall equals the share the tailers used.
 
 **TR8929g the caches live in the Project data folder, never beside `rup`.** Given a Launcher whose `rup` sits in a read-only folder (an installed App's `Contents/MacOS`), when the Daemon reads transcripts and then restarts, then it writes no file in the folder holding `rup`, stores each Agent's read cache under the Project data folder, and the restart reads only the bytes after the stored offset; two Projects run by the same App keep separate caches for the same Agent id. The `rup` path (A43) is unchanged. Test: `tr8929g_a_restart_reads_after_the_offset_with_rup_in_a_read_only_folder` (`crates/agents/tests`, real Launcher, `rup` in a read-only temp folder).
+
+**TR8929h a Message written to an Agent's inbox rereads only what the transcript gained.** Given an Agent whose transcript the Daemon has read to byte N, when a Message is written to its inbox and Claude Code records the entry after byte N, then the next scan reads from N, reports that Message's id once, and rereads no byte before N (the receipt of an earlier Message is not reported again). Test: `tr8929h_a_rescan_after_a_write_reads_only_what_the_transcript_gained`, in `crates/agents/src/events/watch_tests.rs`.
 
 ## Not
 

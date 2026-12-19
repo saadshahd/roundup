@@ -123,15 +123,7 @@ fn analyze(bytes: &[u8]) -> (u8, Value) {
             _ => None,
         })
         .collect();
-    let mut sorted = intervals.clone();
-    sorted.sort_by(f64::total_cmp);
-    let percentile = |share: f64| {
-        let rank = (share * sorted.len() as f64).ceil() as usize;
-        sorted
-            .get(rank.wrapping_sub(1))
-            .copied()
-            .unwrap_or(f64::NAN)
-    };
+    let percentile = |share: f64| perf::measure::percentile(intervals.clone(), share);
     let period = 1000.0 / evidence.refresh_hz;
     let long_count = intervals.iter().filter(|&&ms| ms > 1.5 * period).count();
     let long_rate = long_count as f64 / intervals.len() as f64;

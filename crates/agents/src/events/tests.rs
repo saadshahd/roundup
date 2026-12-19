@@ -628,7 +628,7 @@ fn b5635a_rescan_and_registry_isolation() {
     );
     release.wait();
     worker.join().unwrap();
-    state.rescan("a");
+    state.rescan("a", 0);
     assert_eq!(
         receipts.lock().unwrap().as_slice(),
         &[
