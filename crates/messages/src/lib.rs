@@ -74,4 +74,6 @@ pub struct Messages {
 }
 
 #[cfg(test)]
+mod test_log;
+#[cfg(test)]
 mod tests;

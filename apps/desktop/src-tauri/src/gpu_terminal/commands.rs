@@ -3,15 +3,13 @@ use std::collections::BTreeMap;
 use gpu_terminal_engine::{
     PlayLineMatch, ScrollPlace, SerializedScreen, Size, TerminalEngineEvent, TurnRow,
 };
-#[cfg(not(target_os = "macos"))]
-use native::gpu_surface::set_webview_surface_rect;
 #[cfg(target_os = "macos")]
 use native::gpu_surface::{GpuSurfaceHost, set_webview_surface_cursor};
 use native::gpu_surface::{
     KeyModifiers, PointerButton, PointerEvent as NativePointerEvent, PointerKind,
     SurfaceInputEvent, SurfaceRect as NativeRect, ThemePalette as NativeTheme,
     attach_webview_surface_with_wgpu, detach_webview_surface, set_webview_surface_background,
-    set_webview_surface_focus,
+    set_webview_surface_focus, set_webview_surface_rect,
 };
 use rpc::{RpcError, code};
 use serde::Deserialize;
@@ -26,8 +24,8 @@ use super::input::{
 };
 use super::render::schedule_render;
 use super::state::{
-    GpuTerminalState, capture_snapshot, is_wry_runtime, map_engine_error, map_surface_error,
-    to_engine_rect, to_engine_theme, to_native_rgba,
+    GpuTerminalState, capture_snapshot, capture_snapshot_for_events, is_wry_runtime,
+    map_engine_error, map_surface_error, to_engine_rect, to_engine_theme, to_native_rgba,
 };
 
 fn has_non_empty_rect(rect: NativeRect) -> bool {
@@ -111,7 +109,7 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
     let handle = state.require_session(&terminal_id)?;
     state.renders().set_visible(&terminal_id, effective_visible);
     #[cfg(target_os = "macos")]
-    if is_wry_runtime::<R>() {
+    if is_wry_runtime::<R>() && effective_visible {
         let session_handle = std::sync::Arc::clone(&handle);
         let engine_rect = to_engine_rect(rect);
         let outcome = GpuSurfaceHost::sync_webview_rect_with_transaction(
@@ -119,44 +117,38 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
             terminal_id.clone(),
             rect,
             safe_dpr,
-            effective_visible,
+            true,
             move || {
                 let mut session = session_handle.lock().unpoisoned();
                 let fitted = session
-                    .set_rect(engine_rect, safe_dpr, effective_visible)
+                    .set_rect(engine_rect, safe_dpr, true)
                     .map_err(map_engine_error)?;
-                let (events, render_failed) = if effective_visible {
-                    match session.render_frame_pipelined() {
-                        Ok((_stats, frame_events)) => (frame_events, false),
-                        Err(error) => {
-                            super::state::engine_failure(
-                                "render gpu-terminal resize frame",
-                                &error,
-                            );
-                            (Vec::new(), true)
-                        }
+                let (events, render_failed) = match session.render_frame_pipelined() {
+                    Ok((_stats, frame_events)) => (frame_events, false),
+                    Err(error) => {
+                        super::state::engine_failure("render gpu-terminal resize frame", &error);
+                        (Vec::new(), true)
                     }
-                } else {
-                    session.set_focus(false);
-                    (session.drain_events(), false)
                 };
-                let snapshot = capture_snapshot(&session);
+                let snapshot = capture_snapshot_for_events(&session, &events);
                 Ok::<_, RpcError>((fitted, events, snapshot, render_failed))
             },
         )
         .map_err(map_surface_error)??;
         let (fitted, events, snapshot, render_failed) = outcome;
-        if effective_visible {
+        if state
+            .renders()
+            .cursor_changed(&terminal_id, snapshot.cursor_rect)
+        {
             let _ = set_webview_surface_cursor(&window, terminal_id.clone(), snapshot.cursor_rect);
         }
         emit_engine_events(&window, &terminal_id, events, &snapshot);
-        if effective_visible && render_failed {
+        if render_failed {
             schedule_render(&window, state.manager(), state.renders(), &terminal_id);
         }
         return Ok(fitted);
     }
 
-    #[cfg(not(target_os = "macos"))]
     if is_wry_runtime::<R>() {
         set_webview_surface_rect(
             &window,
@@ -220,7 +212,7 @@ pub(crate) fn gpu_terminal_write<R: Runtime>(
         let mut session = handle.lock().unpoisoned();
         session.write(&bytes);
         let events = session.drain_events();
-        let snapshot = capture_snapshot(&session);
+        let snapshot = capture_snapshot_for_events(&session, &events);
         (events, snapshot)
     };
     emit_engine_events(&window, &terminal_id, events, &snapshot);
@@ -474,14 +466,22 @@ pub(crate) fn gpu_terminal_scroll<R: Runtime>(
     delta_lines: i32,
 ) -> Result<(), RpcError> {
     let handle = state.require_session(&terminal_id)?;
-    let (events, snapshot) = {
+    let (events, moved, snapshot) = {
         let mut session = handle.lock().unpoisoned();
-        let events = session.scroll(delta_lines);
-        let snapshot = capture_snapshot(&session);
-        (events, snapshot)
+        let mut events = session.scroll(delta_lines);
+        let moved = !events.is_empty();
+        if moved {
+            events.retain(|event| !matches!(event, TerminalEngineEvent::Frame));
+        }
+        let snapshot = (!events.is_empty()).then(|| capture_snapshot_for_events(&session, &events));
+        (events, moved, snapshot)
     };
-    emit_engine_events(&window, &terminal_id, events, &snapshot);
-    schedule_render(&window, state.manager(), state.renders(), &terminal_id);
+    if let Some(snapshot) = snapshot {
+        emit_engine_events(&window, &terminal_id, events, &snapshot);
+    }
+    if moved {
+        schedule_render(&window, state.manager(), state.renders(), &terminal_id);
+    }
     Ok(())
 }
 

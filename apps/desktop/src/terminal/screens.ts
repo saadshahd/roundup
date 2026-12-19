@@ -218,6 +218,19 @@ const bindHolderEvents = (
   emulator.onInput(onInput);
 };
 
+const canResizeHolder = (holder: Holder | undefined, size: Size, changedOnly: boolean): boolean => {
+  if (holder && (!holder.ready || holder.emulator.isFitted?.() === false)) return false;
+
+  return !(changedOnly && holder?.resizeSize?.cols === size.cols && holder.resizeSize.rows === size.rows);
+};
+
+const canAcknowledge = (holder: Holder): boolean =>
+  !!holder.stream && holder.complete && holder.stream.after !== null && !holder.stream.lost;
+
+const evictOldestHidden = (holders: IndexMap<Holder>, except: string, discard: (id: string, forget: boolean) => void): void => {
+  for (let oldest = oldestHidden(holders, except); holders.size > MAX_LIVE_EMULATORS && oldest; oldest = oldestHidden(holders, except)) discard(oldest, false);
+};
+
 export const createScreens = (connected: ConnectedProject, createEmulator: EmulatorFactory, openObject?: (url: string, surface: string) => void): Screens => {
   const { app, rail, daemonExit } = connected;
   const emulatorOwner = getOwner(), writing = emulatorOwner ? useContext(WritingContext) : null;
@@ -243,9 +256,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
   const resize = (id: string, size: Size, changedOnly = true): void => {
     const holder = holders.get(id);
 
-    if (disposed || (holder && !holder.ready)) return;
-
-    if (changedOnly && holder?.resizeSize?.cols === size.cols && holder.resizeSize.rows === size.rows) return;
+    if (disposed || !canResizeHolder(holder, size, changedOnly)) return;
 
     if (holder) holder.shownSize = size;
 
@@ -259,7 +270,9 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
   };
 
   const reflow = (id: string, holder: Holder): void => {
-    if (disposed || !holder.ready || !holder.shownSize) return;
+    if (disposed || !holder.ready || !holder.shownSize || holder.emulator.isFitted?.() === false) return;
+
+    if (holder.resizeSize?.cols === holder.shownSize.cols && holder.resizeSize.rows === holder.shownSize.rows) return;
 
     // U6418c: `resize` compares with the size the PTY holds, which a restore or snapshot may have left narrower than the fit.
     resize(id, holder.emulator.fit());
@@ -333,7 +346,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
   const show = (id: string, host: HTMLElement, focus?: boolean): Size => {
     const holder = holderFor(id);
 
-    for (let oldest = oldestHidden(holders, id); holders.size > MAX_LIVE_EMULATORS && oldest; oldest = oldestHidden(holders, id)) discard(oldest, false);
+    evictOldestHidden(holders, id, discard);
 
     const agent = rail.nodes.find(node => isDoor(node) && node.terminal_id === id);
 
@@ -345,6 +358,8 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     holder.host = host;
     holder.stopClipboard = trackFocus(holder, host, id, emulatorOwner, clipboard.listen(id, host));
 
+    if (!holder.stream) holder.emulator.setRestoring?.(true);
+
     const size = holder.emulator.show(host, focus, indentOf(agent && isDoor(agent) ? agent.engine : null));
 
     holder.shownSize = size;
@@ -354,7 +369,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
 
       holder.stream = stream;
       void pump.attach(id, holder, stream);
-    } else if (agent && rail.shouldAcknowledgeAlerts() && holder.complete && holder.stream.after !== null && !holder.stream.lost && rail.selected() === agent.id) {
+    } else if (agent && rail.shouldAcknowledgeAlerts() && canAcknowledge(holder) && rail.selected() === agent.id) {
       connected.held.acknowledge(agent.id);
     }
 
@@ -368,6 +383,7 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
     holder?.emulator.blur?.();
 
     if (holder) {
+      holder.emulator.setRestoring?.(false);
       holder.host = null;
 
       if (exited(id)) discard(id, true);

@@ -129,11 +129,7 @@ impl Daemon {
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            digests: {
-                let seen = messages::digest::Seen::open(dir)?;
-                seen.hold_working_digests(observers.hold_working_digests);
-                Arc::new(seen)
-            },
+            digests: Arc::new(open_digests(dir, &observers)?),
             sender: Arc::clone(&messages),
             agents: Arc::clone(&agents),
             rail: agents.clone(),
@@ -434,6 +430,15 @@ impl Watchers {
     }
 }
 
+fn open_digests(dir: &Path, observers: &Observers) -> rusqlite::Result<messages::digest::Seen> {
+    let seen = messages::digest::Seen::open(dir)?;
+    seen.hold_working_digests(observers.hold_working_digests);
+    if seen.holds_working_digests() {
+        log::info!("farewell digests of working children wait for the next turn");
+    }
+    Ok(seen)
+}
+
 #[cfg(test)]
 impl Daemon {
     /// `open_stores` with its watchers dropped, for a test of one request.
@@ -502,5 +507,24 @@ impl agents::Wiring for DaemonWiring {
             )
             .await
             .map(|_| agents::Delivery::Sent)
+    }
+}
+
+#[cfg(test)]
+mod digest_tests {
+    use super::*;
+    use crate::observers::hold_working_digests;
+
+    #[test]
+    fn dtc7a_the_env_setting_turns_the_hold_on_in_seen() {
+        let dir = tempfile::tempdir().unwrap();
+        for (raw, on) in [(Some("1"), true), (None, false)] {
+            let observers = Observers {
+                hold_working_digests: hold_working_digests(raw),
+                ..Observers::default()
+            };
+            let seen = open_digests(dir.path(), &observers).unwrap();
+            assert_eq!(seen.holds_working_digests(), on, "{raw:?}");
+        }
     }
 }

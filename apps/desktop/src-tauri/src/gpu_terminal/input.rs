@@ -20,7 +20,7 @@ use super::events::{
     AppChordEventPayload, EVENT_APP_CHORD, EVENT_INPUT, InputEventPayload, emit_engine_events,
 };
 use super::render::RenderCoalescer;
-use super::state::{capture_snapshot, engine_failure};
+use super::state::{capture_snapshot, capture_snapshot_for_events, engine_failure};
 
 fn modifiers_to_ghostty_mods(mods: KeyModifiers) -> Mods {
     let mut out: Mods = 0;
@@ -428,7 +428,8 @@ fn handle_scroll_input(
         ScrollOutcome::None => Ok((Vec::new(), false)),
         ScrollOutcome::ViewportLines(delta_lines) => {
             let events = session.scroll(delta_lines);
-            Ok((events, true))
+            let moved = !events.is_empty();
+            Ok((events, moved))
         }
         ScrollOutcome::MouseWheelSteps { up, count } => {
             let button = if up {
@@ -471,8 +472,12 @@ pub(super) fn dispatch_scroll_input<R: Runtime>(
     let result = {
         let mut session = handle.lock().unpoisoned();
         handle_scroll_input(&mut session, scrolls, terminal_id, scroll).map(
-            |(events, needs_render)| {
-                let snapshot = (!events.is_empty()).then(|| capture_snapshot(&session));
+            |(mut events, needs_render)| {
+                if needs_render {
+                    events.retain(|event| !matches!(event, TerminalEngineEvent::Frame));
+                }
+                let snapshot =
+                    (!events.is_empty()).then(|| capture_snapshot_for_events(&session, &events));
                 (events, needs_render, snapshot)
             },
         )

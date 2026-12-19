@@ -1,4 +1,7 @@
 
+import PQueue from "p-queue";
+import { invokeTauri as invoke } from "../app/tauri";
+import { logFailureAs } from "../app/log";
 import type { ScrollPlace, Size } from "./emulator";
 import type { Printed } from "./links";
 import type { PlayLine } from "./playLines";
@@ -23,6 +26,9 @@ export type ThemePalette = {
 export type SerializedScreen = Size & { data: string };
 
 export type FontConfig = { family: string; size: number; lineHeight: number };
+
+export const sameFontConfig = (a: FontConfig | null, b: FontConfig): boolean =>
+  a !== null && a.family === b.family && a.size === b.size && a.lineHeight === b.lineHeight;
 
 export type RectState = {
   rect: SurfaceRect;
@@ -83,6 +89,64 @@ export type NativeCommandMap = {
 };
 
 export type NativeCommand = keyof NativeCommandMap;
+
+export const callNativeNow = <K extends NativeCommand>(
+  command: K,
+  args: NativeCommandMap[K]["args"],
+): Promise<NativeCommandMap[K]["result"]> =>
+  invoke<NativeCommandMap[K]["result"]>(`${PLUGIN}${command}`, args);
+
+export type NativeCaller = {
+  call: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => Promise<NativeCommandMap[K]["result"]>;
+  fire: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => void;
+  dropQueuedScrolls: () => void;
+};
+
+const isScrollMouseArgs = (args: NativeCommandMap[NativeCommand]["args"]): boolean =>
+  "mouse" in args && args.mouse.action === "scroll";
+
+const nativeCommandPriority = <K extends NativeCommand>(
+  command: K,
+  args: NativeCommandMap[K]["args"],
+): number => {
+  if (
+    command === "gpu_terminal_attach"
+    || command === "gpu_terminal_set_theme"
+    || command === "gpu_terminal_set_font"
+    || command === "gpu_terminal_set_rect"
+  ) return 2;
+
+  if (command === "gpu_terminal_play_lines" || (command === "gpu_terminal_mouse" && isScrollMouseArgs(args))) return 0;
+
+  return 1;
+};
+
+export const createNativeCaller = (): NativeCaller => {
+  const queue = new PQueue({ concurrency: 1 });
+  let scrollEpoch = 0;
+
+  const call: NativeCaller["call"] = (command, args) => {
+    const isScroll = command === "gpu_terminal_mouse" && isScrollMouseArgs(args);
+    const epoch = scrollEpoch;
+
+    const task = async (): Promise<NativeCommandMap[typeof command]["result"]> => {
+      if (isScroll && epoch !== scrollEpoch) {
+        // SAFETY: a scroll mouse command's result is void, so the dropped task resolves with the value it would have.
+        return undefined as NativeCommandMap[typeof command]["result"];
+      }
+
+      return callNativeNow(command, args);
+    };
+
+    return queue.add(task, { priority: nativeCommandPriority(command, args) });
+  };
+
+  const fire: NativeCaller["fire"] = (command, args) => {
+    void call(command, args).catch(logFailureAs(`gpu-terminal ${command}`, undefined));
+  };
+
+  return { call, fire, dropQueuedScrolls: () => { scrollEpoch += 1; } };
+};
 
 export type InputPayload = {
   terminalId?: string;

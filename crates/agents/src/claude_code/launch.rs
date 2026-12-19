@@ -107,6 +107,7 @@ pub struct Launcher {
     /// MC78: the Machine this Launcher launches on; `None` is this Mac.
     remote: Option<remote::Remote>,
     folder: Option<String>,
+    read_cache: Option<PathBuf>,
 }
 
 /// HU72: `(name, folder)` of each skill of an Extension that is on, named `<extension>:<skill>`.
@@ -298,7 +299,18 @@ impl Launcher {
             extension_skills: Arc::default(),
             remote: None,
             folder: None,
+            read_cache: None,
         }
+    }
+
+    #[must_use]
+    pub fn with_read_cache(mut self, dir: &Path) -> Self {
+        self.read_cache = Some(dir.join("reads"));
+        self
+    }
+
+    pub(crate) fn read_cache(&self) -> Option<&Path> {
+        self.read_cache.as_deref()
     }
 
     /// MC78: this Launcher for an Agent on `machine`, whose cwd, `claude`, settings and launch

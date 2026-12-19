@@ -212,6 +212,7 @@ it("gt7_clicking_a_gpui_play_mark_runs_the_command_without_forwarding_mouse_to_s
   expect(reveal).toHaveBeenCalledExactlyOnceWith("t-shell");
   expect(mounted.ipcCalls.filter(call => call.cmd === "plugin:gpu-terminal|gpu_terminal_mouse")).toHaveLength(0);
 
+  await waitFor(() => expect(mounted.ipcCalls.findLast(call => call.cmd === "plugin:gpu-terminal|gpu_terminal_set_rect")?.args).toMatchObject({ visible: true }));
   surface.dispatchEvent(new PointerEvent("pointerdown", { clientX: 120, clientY: 139, button: 0, bubbles: true }));
   await waitFor(() => expect(mounted.ipcCalls.filter(call => call.cmd === "plugin:gpu-terminal|gpu_terminal_mouse")).toHaveLength(1));
 });
