@@ -287,8 +287,6 @@ impl Live {
         )
     }
 
-    /// A process that is still in `execve` reads an empty environment, and an empty one is cached
-    /// as hidden for good; so a young process read empty is read again before it is marked.
     fn read_environments(&mut self, procs: &[Proc]) {
         let mut pending: Vec<&Proc> = procs
             .iter()
@@ -313,11 +311,8 @@ impl Live {
     }
 }
 
-/// Linux reads an empty environment mid-`execve`; macOS hides some for good, so waiting there
-/// finds nothing.
 const EXEC_ROUNDS: usize = if cfg!(target_os = "linux") { 4 } else { 0 };
 const EXEC_WAIT: Duration = Duration::from_millis(5);
-/// Seconds a process may have run and still be in its `execve`.
 const EXEC_AGE: u64 = 2;
 
 fn leads_session(pid: u32) -> bool {
