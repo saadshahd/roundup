@@ -9,6 +9,7 @@ use crate::events::{HoverSegment, LinkHover};
 use crate::screen_view::ScreenView;
 
 const MAX_LINK_SCAN_ROWS: usize = 64;
+const MAX_BOXED_SCAN_ROWS: usize = 8;
 const ROW_CACHE_LIMIT: usize = 1024;
 
 pub(crate) type RowCache = RefCell<HashMap<usize, Vec<GridCell>>>;
@@ -401,9 +402,9 @@ pub(crate) fn link_hit_at(
 
     let current_row = grid_row_at(view, cache, abs_row, view.is_wrapped(abs_row));
     if links::is_boxed_row(&current_row) {
-        let min_row = abs_row.saturating_sub(MAX_LINK_SCAN_ROWS);
+        let min_row = abs_row.saturating_sub(MAX_BOXED_SCAN_ROWS);
         let max_row = abs_row
-            .saturating_add(MAX_LINK_SCAN_ROWS)
+            .saturating_add(MAX_BOXED_SCAN_ROWS)
             .min(total.saturating_sub(1));
         let mut boxed_rows = Vec::new();
         let mut r = abs_row;
