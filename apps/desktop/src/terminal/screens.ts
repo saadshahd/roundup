@@ -270,7 +270,9 @@ export const createScreens = (connected: ConnectedProject, createEmulator: Emula
   };
 
   const reflow = (id: string, holder: Holder): void => {
-    if (disposed || !holder.ready || !holder.shownSize) return;
+    if (disposed || !holder.ready || !holder.shownSize || holder.emulator.isFitted?.() === false) return;
+
+    if (holder.resizeSize?.cols === holder.shownSize.cols && holder.resizeSize.rows === holder.shownSize.rows) return;
 
     // U6418c: `resize` compares with the size the PTY holds, which a restore or snapshot may have left narrower than the fit.
     resize(id, holder.emulator.fit());
