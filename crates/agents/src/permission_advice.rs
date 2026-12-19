@@ -242,6 +242,12 @@ mod tests {
     }
 
     #[test]
+    fn pva2_the_input_hash_is_the_one_the_really_extension_records() {
+        let input = json!({"command": "rm -rf dist", "description": "Clean the build"});
+        assert_eq!(hash(&input), "2c639718e39c6275");
+    }
+
+    #[test]
     fn pva1_a_question_or_a_plan_opens_no_prompt() {
         let mut open = Vec::new();
         for tool in NOT_PERMISSIONS {

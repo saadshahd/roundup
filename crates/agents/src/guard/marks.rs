@@ -191,7 +191,7 @@ pub fn read(
     let parents: HashMap<u32, Option<u32>> = procs.iter().map(|p| (p.pid, p.parent)).collect();
     let in_daemon = |mut pid: u32| {
         // The step bound keeps a cyclic parent table from looping.
-        for _ in 0..parents.len() {
+        for _ in 0..=parents.len() {
             if pid == own {
                 return true;
             }
@@ -491,6 +491,31 @@ mod tests {
             marker(&other, &["/d/other.sock".into()]),
             Mark::Agent("1".into())
         );
+    }
+
+    #[test]
+    fn amg1b_a_chain_as_long_as_the_table_is_a_descendant() {
+        let proc = |pid, parent| Proc {
+            pid,
+            parent: Some(parent),
+            start: 1,
+            name: "sh".into(),
+            memory: GB,
+            exe: None,
+            args: vec![],
+            age: 0,
+        };
+        let marked = |procs: &[Proc]| {
+            read(procs, 10, &HashSet::new(), None, |_| {
+                Mark::Agent("N".into())
+            })
+            .iter()
+            .any(|r| r.pid == 31)
+        };
+        let mut procs = vec![proc(30, 10), proc(31, 30)];
+        assert!(!marked(&procs));
+        procs.push(proc(50, 1));
+        assert!(!marked(&procs));
     }
 
     #[test]

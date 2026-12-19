@@ -5,7 +5,11 @@ pub mod render;
 pub mod state;
 
 #[cfg(test)]
+mod gt19_scroll_tests;
+#[cfg(test)]
 mod gt3_visibility_tests;
+#[cfg(test)]
+mod gt7_link_tests;
 #[cfg(test)]
 mod tests;
 

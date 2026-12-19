@@ -1,6 +1,7 @@
 use gpu_terminal_engine::{
-    EngineError, FontConfig, GHOSTTY_MODS_SUPER, GpuTerminalSession, Mods, MouseAction,
-    MouseButton, PrintedLink, Size, SurfaceRect, TerminalEngineEvent, default_theme_palette, keys,
+    EngineError, FontConfig, GHOSTTY_MODS_SUPER, GpuTerminalSession, HoverSegment, LinkHover, Mods,
+    MouseAction, MouseButton, PrintedLink, Size, SurfaceRect, TerminalEngineEvent,
+    default_theme_palette, keys,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -45,13 +46,14 @@ fn click_cell(
 ) -> Result<Vec<TerminalEngineEvent>, EngineError> {
     let (x, y) = cell_center_px(session, col, row);
     let mut out =
-        session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Left), mods, x, y)?;
+        session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Left), mods, x, y, 1)?;
     out.extend(session.handle_mouse_event(
         MouseAction::Motion,
         Some(MouseButton::Left),
         mods,
         x,
         y,
+        1,
     )?);
     out.extend(session.handle_mouse_event(
         MouseAction::Release,
@@ -59,6 +61,7 @@ fn click_cell(
         mods,
         x,
         y,
+        1,
     )?);
     Ok(out)
 }
@@ -136,9 +139,111 @@ fn u365d_mouse_tracking_links_open_without_leaking_mouse_bytes() -> TestResult {
     );
 
     let (x, y) = cell_center_px(&session, 8, 0);
-    let wheel = session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Four), 0, x, y)?;
+    let wheel =
+        session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Four), 0, x, y, 1)?;
     assert!(links_of(&wheel).is_empty());
     assert!(has_input(&wheel));
+    Ok(())
+}
+
+#[test]
+fn u365_drag_double_click_cancel_and_hover_segments_track_output_and_scroll() -> TestResult {
+    let mut session = make_session(60, 6, 2.0)?;
+    session.write(b"visit https://example.com/drag now\r\n");
+
+    let (x0, y0) = cell_center_px(&session, 8, 0);
+    let (x1, y1) = cell_center_px(&session, 16, 0);
+
+    let press =
+        session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Left), 0, x0, y0, 1)?;
+    assert!(links_of(&press).is_empty());
+    let drag =
+        session.handle_mouse_event(MouseAction::Motion, Some(MouseButton::Left), 0, x1, y1, 1)?;
+    let _ = session.extend_selection(x1, y1);
+    let release =
+        session.handle_mouse_event(MouseAction::Release, Some(MouseButton::Left), 0, x1, y1, 1)?;
+    assert!(links_of(&drag).is_empty());
+    assert!(links_of(&release).is_empty());
+    let _ = session.end_selection();
+
+    let dbl_press =
+        session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Left), 0, x0, y0, 2)?;
+    let _ = session.begin_selection(x0, y0, 2);
+    let dbl_up =
+        session.handle_mouse_event(MouseAction::Release, Some(MouseButton::Left), 0, x0, y0, 2)?;
+    assert!(links_of(&dbl_press).is_empty());
+    assert!(links_of(&dbl_up).is_empty());
+    let _ = session.end_selection();
+
+    let _ =
+        session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Left), 0, x0, y0, 1)?;
+    let _ = session.begin_selection(x0, y0, 1);
+    let _ = session.reset_pointer();
+    let after_cancel =
+        session.handle_mouse_event(MouseAction::Release, Some(MouseButton::Left), 0, x0, y0, 1)?;
+    assert!(links_of(&after_cancel).is_empty());
+
+    let hover_on = session.handle_mouse_event(MouseAction::Motion, None, 0, x0, y0, 0)?;
+    assert!(
+        hover_on.contains(&TerminalEngineEvent::HoverLink(Some(LinkHover {
+            segments: vec![HoverSegment {
+                row: 0,
+                start_col: 6,
+                end_col: 30,
+            }],
+        })))
+    );
+    let hover_same = session.handle_mouse_event(MouseAction::Motion, None, 0, x1, y1, 0)?;
+    assert!(
+        !hover_same
+            .iter()
+            .any(|ev| matches!(ev, TerminalEngineEvent::HoverLink(_)))
+    );
+
+    let clear = session.clear_hover();
+    assert!(clear.contains(&TerminalEngineEvent::HoverLink(None)));
+
+    let (row2_x, row2_y) = cell_center_px(&session, 4, 2);
+    let _ = session.handle_mouse_event(MouseAction::Motion, None, 0, row2_x, row2_y, 0)?;
+    session.write(b"line two\r\nnow https://example.com/live");
+    let stationary = session.drain_events();
+    assert!(
+        stationary
+            .iter()
+            .any(|ev| matches!(ev, TerminalEngineEvent::HoverLink(Some(_))))
+    );
+
+    session.write(b"\x1b[?1003h\x1b[?1006h");
+    let _ = session.drain_events();
+    let (m0_x, m0_y) = cell_center_px(&session, 6, 2);
+    let (m1_x, m1_y) = cell_center_px(&session, 14, 2);
+    let mt_down = session.handle_mouse_event(
+        MouseAction::Press,
+        Some(MouseButton::Left),
+        0,
+        m0_x,
+        m0_y,
+        1,
+    )?;
+    let mt_drag = session.handle_mouse_event(
+        MouseAction::Motion,
+        Some(MouseButton::Left),
+        0,
+        m1_x,
+        m1_y,
+        1,
+    )?;
+    let mt_up = session.handle_mouse_event(
+        MouseAction::Release,
+        Some(MouseButton::Left),
+        0,
+        m1_x,
+        m1_y,
+        1,
+    )?;
+    assert!(!has_input(&mt_down) && !has_input(&mt_drag) && !has_input(&mt_up));
+    assert!(links_of(&mt_up).is_empty());
+    assert!(!session.selection().is_empty());
     Ok(())
 }
 

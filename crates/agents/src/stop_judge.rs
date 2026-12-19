@@ -299,6 +299,16 @@ fn pick_choice_sentence(
     sentences.get(index).cloned()
 }
 
+fn outcome(answer: &Result<Option<String>, String>) -> &'static str {
+    match answer {
+        Ok(Some(question)) if readable(question).is_some() => "asks",
+        Ok(None) => "reports",
+        Err(cause) if cause.contains("between 0.2 and 0.8") => "middle",
+        Err(cause) if cause.contains("no answer in") => "late",
+        Ok(Some(_)) | Err(_) => "error",
+    }
+}
+
 impl Shared {
     /// A7180b: read a Stop the rules could not, off every lock and within `MODEL_BOUND`. The
     /// Agent shows `idle` meanwhile. An answer that asks comes back as `Observation::Judged`; no
@@ -319,6 +329,19 @@ impl Shared {
         let (id, attempt, stop) = (id.to_owned(), attempt.to_owned(), Arc::clone(stop));
         tokio::spawn(async move {
             let decider = Decider::slotted(shared.decide.clone());
+            let built_in = || async {
+                let call = || async {
+                    tokio::time::timeout(MODEL_BOUND, shared.events.stop_model.question(&stop.text))
+                        .await
+                        .unwrap_or_else(|_| {
+                            Err(format!("no answer in {} seconds", MODEL_BOUND.as_secs()))
+                        })
+                };
+                match call().await {
+                    Err(_) => call().await,
+                    answer => answer,
+                }
+            };
             let answer = match decider.mode(Point::StopJudge) {
                 Some(mode) => {
                     let facts = StopFacts {
@@ -327,47 +350,37 @@ impl Shared {
                         background_work: stop.background_work,
                     };
                     let request = build_decide_request(&stop.text, &facts);
-                    let reply = decider
-                        .decide_typed(
-                            Point::StopJudge,
-                            request.state,
-                            request.questions,
-                            MODEL_BOUND,
-                        )
-                        .await;
+                    let provider = async {
+                        decider
+                            .decide_typed(
+                                Point::StopJudge,
+                                request.state,
+                                request.questions,
+                                MODEL_BOUND,
+                            )
+                            .await
+                            .and_then(|answers| {
+                                resolve_decide_answer(&answers, &request.sentences, &stop.text)
+                            })
+                    };
                     match mode {
+                        Mode::On => provider.await,
                         Mode::Shadow => {
+                            let (provider, built_in) = tokio::join!(provider, built_in());
                             let log = decider
                                 .log_path()
                                 .unwrap_or_else(|| shared.rail_view.data_dir.join("decide.log"));
-                            let provider_text = reply.map_or_else(
-                                |err| format!("error: {err}"),
-                                |answers| serde_json::to_string(&answers).unwrap_or_default(),
+                            log_shadow(
+                                &log,
+                                Point::StopJudge,
+                                outcome(&built_in),
+                                outcome(&provider),
                             );
-                            log_shadow(&log, Point::StopJudge, "idle", &provider_text);
-                            return;
+                            built_in
                         }
-                        Mode::On => reply.and_then(|answers| {
-                            resolve_decide_answer(&answers, &request.sentences, &stop.text)
-                        }),
                     }
                 }
-                None => {
-                    let call = || async {
-                        tokio::time::timeout(
-                            MODEL_BOUND,
-                            shared.events.stop_model.question(&stop.text),
-                        )
-                        .await
-                        .unwrap_or_else(|_| {
-                            Err(format!("no answer in {} seconds", MODEL_BOUND.as_secs()))
-                        })
-                    };
-                    match call().await {
-                        Err(_) => call().await,
-                        answer => answer,
-                    }
-                }
+                None => built_in().await,
             };
             let question = match answer {
                 Ok(Some(question)) => match readable(&question) {

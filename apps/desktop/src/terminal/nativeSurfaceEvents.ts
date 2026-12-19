@@ -1,7 +1,7 @@
 import { listenTauri as listen, type UnlistenFn } from "../app/tauri";
 import type { ScrollPlace, ScrollRange, ViewRows } from "./emulator";
 import type { Printed } from "./links";
-import { matchesTerminal, parseLinkPayload, type AppChordPayload, type FocusPayload, type FramePayload, type InputPayload, type LinkPayload, type RowsPayload, type ScrollPayload } from "./nativeProtocol";
+import { matchesTerminal, parseLinkPayload, type AppChordPayload, type FocusPayload, type FramePayload, type HoverPayload, type HoverSegment, type InputPayload, type LinkPayload, type RowsPayload, type ScrollPayload } from "./nativeProtocol";
 
 export type NativeSurfaceEventHandlers = {
   id: () => string;
@@ -10,6 +10,7 @@ export type NativeSurfaceEventHandlers = {
   unlisteners: UnlistenFn[];
   onInput: (bytes: Uint8Array, userInput: boolean) => void;
   onLink: (printed: Printed) => void;
+  onHover: (segments: HoverSegment[] | null) => void;
   onFrame: (selection: string | undefined) => void;
   onRows: (rows: ViewRows, cellWidth: number | undefined) => void;
   onScroll: (atBottom: boolean, place: ScrollPlace | null, range: ScrollRange | null) => void;
@@ -32,6 +33,11 @@ export const subscribeNativeSurfaceEvents = async (handlers: NativeSurfaceEventH
       const printed = parseLinkPayload(payload);
 
       if (printed) handlers.onLink(printed);
+    }),
+    listen<HoverPayload>("gpu-terminal:hover", ({ payload }) => {
+      if (handlers.isDisposed() || !matchesTerminal(payload, handlers.id())) return;
+
+      handlers.onHover(payload.segments ?? null);
     }),
     listen<FramePayload>("gpu-terminal:frame", ({ payload }) => {
       if (handlers.isDisposed() || !matchesTerminal(payload, handlers.id())) return;
