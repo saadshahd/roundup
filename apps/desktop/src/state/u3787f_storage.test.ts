@@ -210,6 +210,29 @@ it.each(["selection", "submit", "failed", "unknown"] as const)("u5643a_a_waiting
   expect(snapshots[0]).toMatchObject({ value: { drafts: [{ ...expected, status: operation === "failed" || operation === "unknown" ? operation : expected.status }, blocker.draft] } });
 });
 
+it("u5643a_a_shared_failed_save_names_each_callers_revision", async () => {
+  expect(await initializeStorage()).toBeNull();
+  const drafts = draftStorage("/shared-failure");
+  const x = drafts.edit({ surface: "ask", object: "x", recipient: "agent-x" }, { text: "x" }, null, "ordinary");
+  await x.retained;
+  let release!: () => void;
+  let started!: () => void;
+  const saving = new Promise<void>(resolve => { started = resolve; });
+  save.mockImplementationOnce(async () => {
+    started();
+    await new Promise<void>(resolve => { release = resolve; });
+  });
+  const blocker = drafts.edit({ surface: "ask", object: "blocker", recipient: "agent-blocker" }, { text: "blocker" }, null, "ordinary");
+  await saving;
+  failEverySave("write refused");
+  const submitted = drafts.submit(x.draft.revision);
+  const y = drafts.edit({ surface: "ask", object: "y", recipient: "agent-y" }, { text: "y" }, null, "ordinary");
+  release();
+  await blocker.retained;
+  expect((await submitted)?.problem).toMatchObject({ operation: "retain", cause: "write", revision: x.draft.revision });
+  expect(await y.retained).toMatchObject({ operation: "retain", cause: "write", revision: y.draft.revision });
+});
+
 const eperm = "stage save of store /Users/someone/Library/Application Support/dev.roundup.app/work.json: Operation not permitted (os error 1) at path /Users/someone/Library/Application Support/dev.roundup.app/.tmpXXXX";
 
 it("u8909a_a_save_the_quiet_retry_heals_shows_nothing", async () => {

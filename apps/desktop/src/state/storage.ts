@@ -544,7 +544,7 @@ export const draftStorage = (project: string) => {
     lastAffected = affected;
 
     // Edits are visible immediately; only the returned promise acknowledges retention.
-    return tracked(saving(null));
+    return tracked(saving(null).then(problem => problem?.operation === "retain" && affected ? { ...problem, destination: affected.destination, revision: affected.revision } : problem));
   };
 
   const retry = async (): Promise<DraftProblem | null> => {
