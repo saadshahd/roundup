@@ -198,9 +198,12 @@
   padding-inline: var(--space-2);
 }
 
+.bubble {
+  --terminal-inset: var(--space-6);
+}
+
 .bubble .terminal-find {
-  top: auto;
-  bottom: var(--space-1);
+  width: min(calc(var(--space-6) * 6), calc(100% - var(--space-6) * 5));
 }
 
 .terminal-find[data-slot="field"] [data-slot="input"] {
