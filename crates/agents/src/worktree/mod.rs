@@ -278,15 +278,25 @@ impl Git {
         id: &str,
         branch: Option<&str>,
     ) -> Result<Provision, RpcError> {
+        self.plan_from(project, id, branch, None)
+    }
+
+    pub fn plan_from(
+        &self,
+        project: &Path,
+        id: &str,
+        branch: Option<&str>,
+        from: Option<&str>,
+    ) -> Result<Provision, RpcError> {
         if let Some(branch) = branch {
             self.run(project, &["check-ref-format", "--branch", branch])
                 .map_err(|_| invalid("bad_branch", branch))?;
         }
-        let (commit, base) = self.base_head(project)?;
-        let worktree = Worktree {
+        let (mut commit, mut base) = self.base_head(project)?;
+        let mut worktree = Worktree {
             path: self.worktree_path(project, id),
             branch: branch.map_or_else(|| format!("roundup/agent-{id}"), str::to_owned),
-            base,
+            base: String::new(),
             adopted: false,
             location: None,
             agent: Some(id.to_owned()),
@@ -304,6 +314,14 @@ impl Git {
         {
             return Err(invalid("branch_checked_out", &worktree.branch));
         }
+        if existing.is_none()
+            && branch.is_some()
+            && let Some((cut, name)) = self.cut_point(project, from)?
+        {
+            commit = cut;
+            base = name;
+        }
+        worktree.base = base;
         let commit = self.start_commit(project, &worktree.base, branch, existing.clone(), commit);
         // Provisioning can precede the first launch. A fresh ownership ref also prevents a
         // stale recovery plan from claiming a later reservation for the same Agent.
@@ -318,26 +336,6 @@ impl Git {
                 if existing.is_some() { "existing-" } else { "" }
             ),
         })
-    }
-
-    fn base_head(&self, project: &Path) -> Result<(String, String), RpcError> {
-        let commit = self.run(project, &["rev-parse", "HEAD"]).map_err(|err| {
-            if self.check_deadline().is_err() {
-                failed(err)
-            } else {
-                invalid("not_a_git_project", project.display())
-            }
-        })?;
-        let base = self
-            .run(project, &["symbolic-ref", "--short", "HEAD"])
-            .map_err(|err| {
-                if self.check_deadline().is_err() {
-                    failed(err)
-                } else {
-                    invalid("no_base", "HEAD is detached")
-                }
-            })?;
-        Ok((commit, base))
     }
 
     pub fn provision(&self, project: &Path, plan: &Provision) -> Result<Worktree, RpcError> {

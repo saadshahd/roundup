@@ -94,7 +94,9 @@ impl Agents {
             .ok_or_else(|| RpcError::conflict("the saved conversation could not be imported"))?;
         // The Adapter keeps one saved identity per session: the import is the copy that stays.
         std::fs::remove_file(&placed).map_err(RpcError::internal)?;
-        let (worktree, _) = self.provision_branch(&agent, &project, branch).await?;
+        let (worktree, _) = self
+            .provision_branch(&agent, &project, branch, None)
+            .await?;
         self.launcher
             .place_conversation(&worktree, &session, &records)?;
         self.shared.rail().save_conversation(

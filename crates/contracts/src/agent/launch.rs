@@ -205,6 +205,12 @@ pub struct CheckReportParams {
 #[schemars(description = "HU8: the Worktree an `agent.spawn` asks for.")]
 pub struct SpawnWorktree {
     pub branch: String,
+    #[schemars(
+        description = "SWB11068a: the branch or ref a new `branch` is cut from. Without one the Project's default\nbranch (the remote's, else the local one), never the caller's checked-out branch. Ignored when\n`branch` already exists."
+    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional, type = String)]
+    pub base: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]

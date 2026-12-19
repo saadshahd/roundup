@@ -747,3 +747,89 @@ async fn je10771b_a_branch_held_by_a_live_agent_is_still_checked_out() {
         .unwrap_err();
     assert!(format!("{err:?}").contains("branch_checked_out"), "{err:?}");
 }
+
+fn commit_file(dir: &Path, name: &str) {
+    std::fs::write(dir.join(name), name).unwrap();
+    git_output(dir, &["add", name]);
+    git_output(
+        dir,
+        &[
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@t",
+            "commit",
+            "-q",
+            "-m",
+            name,
+        ],
+    );
+}
+
+#[tokio::test]
+async fn swb11068a_a_new_branch_is_cut_from_the_default_branch_not_the_callers() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    git_output(
+        f.dir.path(),
+        &["checkout", "-q", "-b", "hand/board-tab-back"],
+    );
+    commit_file(f.dir.path(), "strangers.txt");
+    let main = git_output(f.dir.path(), &["rev-parse", "main"]);
+
+    let node = spawn_on(&f, "audit-1").await;
+
+    assert_eq!(node.worktree().unwrap().base, "main");
+    assert_eq!(git_output(f.dir.path(), &["rev-parse", "audit-1"]), main);
+    assert_eq!(git_output(f.dir.path(), &["log", "main..audit-1"]), "");
+    assert_eq!(
+        git_output(f.dir.path(), &["symbolic-ref", "--short", "HEAD"]).trim(),
+        "hand/board-tab-back"
+    );
+    assert!(f.dir.path().join("strangers.txt").is_file());
+    assert!(
+        !PathBuf::from(node.worktree().unwrap().path)
+            .join("strangers.txt")
+            .exists()
+    );
+}
+
+#[tokio::test]
+async fn swb11068a_a_named_base_is_used_and_an_unknown_one_fails_cleanly() {
+    let f = Fixture::in_git_project("sleep 30", Git::from_env());
+    git_output(
+        f.dir.path(),
+        &["checkout", "-q", "-b", "hand/board-tab-back"],
+    );
+    commit_file(f.dir.path(), "strangers.txt");
+    let tip = git_output(f.dir.path(), &["rev-parse", "HEAD"]);
+    let cwd = f.dir.path().to_string_lossy().into_owned();
+
+    let node: RailNode = serde_json::from_value(
+        f.call(
+            "agent.spawn",
+            json!({"cwd": cwd, "worktree": {"branch": "audit-2", "base": "hand/board-tab-back"}}),
+        )
+        .await
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(git_output(f.dir.path(), &["rev-parse", "audit-2"]), tip);
+    assert_eq!(node.worktree().unwrap().base, "hand/board-tab-back");
+
+    let worktrees = git_output(f.dir.path(), &["worktree", "list"]);
+    let rows = f.tree().await.len();
+    let err = f
+        .call(
+            "agent.spawn",
+            json!({"cwd": cwd, "worktree": {"branch": "audit-3", "base": "no-such-ref"}}),
+        )
+        .await
+        .unwrap_err();
+    assert!(format!("{err:?}").contains("no-such-ref"));
+    assert_eq!(git_output(f.dir.path(), &["worktree", "list"]), worktrees);
+    assert_eq!(
+        git_output(f.dir.path(), &["branch", "--list", "audit-3"]),
+        ""
+    );
+    assert_eq!(f.tree().await.len(), rows);
+}

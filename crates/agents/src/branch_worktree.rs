@@ -1,4 +1,6 @@
 use super::*;
+use crate::handoff::Takes;
+use crate::spawn::SpawnRequest;
 use crate::worktree::WorktreeError;
 
 impl Agents {
@@ -10,6 +12,7 @@ impl Agents {
         id: &str,
         cwd: &Path,
         branch: &str,
+        base: Option<&str>,
     ) -> Result<(PathBuf, Option<worktree::Worktree>), RpcError> {
         self.shared
             .rail()
@@ -62,7 +65,7 @@ impl Agents {
                 .set_worktree(crate::rail::agent_id(id)?, &record, None)?;
             return Ok((gone.path, None));
         }
-        let (mapped, made) = self.provision_on(id, cwd, Some(branch)).await?;
+        let (mapped, made) = self.provision_on(id, cwd, Some(branch), base).await?;
         Ok((mapped, Some(made)))
     }
 
@@ -92,5 +95,35 @@ impl Agents {
             String::new()
         };
         Some(format!("Unpushed on {branch}: {}{more}.", shown.join("; ")))
+    }
+
+    pub(super) fn repeated_spawn(
+        &self,
+        request: &SpawnRequest,
+        takes: Option<&Takes>,
+    ) -> Result<Option<RailNode>, RpcError> {
+        let (Some(name), Some(branch), Some(spawner), None) =
+            (&request.given, &request.branch, &request.spawner, takes)
+        else {
+            return Ok(None);
+        };
+        let rail = self.shared.rail();
+        for node in rail.tree()? {
+            if node.kind() != NodeKind::Agent
+                || node.parent != request.parent
+                || node.base.name != *name
+                || rail.spawner(crate::rail::agent_id(&node.id)?)?.as_ref() != Some(spawner)
+            {
+                continue;
+            }
+            let same = match node.worktree() {
+                Some(worktree) => worktree.branch == *branch,
+                None => self.shared.runs().slot(&node.id).is_some(),
+            };
+            if same {
+                return self.shared.node(&node.id).map(Some);
+            }
+        }
+        Ok(None)
     }
 }
