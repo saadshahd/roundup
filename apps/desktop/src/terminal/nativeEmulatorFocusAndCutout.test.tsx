@@ -100,27 +100,83 @@ describe("NativeEmulator bubble cutout, focus handoff, and perf keystroke probe"
     await settle();
 
     expect(stack.dataset.gpuBubbleCutout).toBe("true");
-    expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
     expect(stack.style.getPropertyValue("--gpu-bubble-cutout")).toContain("100px 100px, 700px 100px, 700px 600px, 100px 600px");
-
-    emulator.focus();
-    await settle();
-    expect(stack.dataset.gpuBubbleFocused).toBe("true");
-
-    await emit("gpu-terminal:focus", { terminalId: "t-bubble-cutout", focused: false });
-    await settle();
-    expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
-
-    emulator.focus();
-    await settle();
-    expect(stack.dataset.gpuBubbleFocused).toBe("true");
 
     emulator.park?.();
     expect(stack.dataset.gpuBubbleCutout).toBeUndefined();
-    expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
     expect(stack.style.getPropertyValue("--gpu-bubble-cutout")).toBe("");
 
     emulator.dispose();
+    bubble.remove();
+    stack.remove();
+  });
+
+  it("u3761_gpu_bubble_focus_marks_centre_stack_for_scrim: tracks GPU Bubble focus across blur, bind, park, and dispose without triggering on centre panes", async () => {
+    setupMockIpc();
+
+    const stack = document.createElement("div");
+
+    stack.className = "centre-stack";
+    const area = document.createElement("div");
+
+    area.className = "project-center-area";
+    area.getBoundingClientRect = () => new DOMRect(300, 32, 1000, 800);
+    stack.append(area);
+    document.body.append(stack);
+    registerBubbleCutoutStack(stack, area);
+
+    const pane = document.createElement("div");
+
+    pane.className = "pane-screen";
+    pane.getBoundingClientRect = () => new DOMRect(300, 32, 1000, 800);
+    area.append(pane);
+
+    const bubble = document.createElement("div");
+
+    bubble.className = "bubble";
+    const body = document.createElement("div");
+
+    body.className = "bubble-body";
+    body.getBoundingClientRect = () => new DOMRect(400, 132, 600, 500);
+    bubble.append(body);
+    document.body.append(bubble);
+
+    const factory = createNativeGpuEmulators();
+    const centre = factory("t-centre");
+    const floating = factory("t-bubble-scrim");
+
+    await Promise.all([centre.ready, floating.ready]);
+    centre.show(pane, true);
+    floating.show(body, false);
+    await settle();
+    expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
+
+    floating.focus();
+    await settle();
+    expect(stack.dataset.gpuBubbleFocused).toBe("true");
+
+    floating.bind?.("t-bubble-renamed");
+    expect(stack.dataset.gpuBubbleFocused).toBe("true");
+
+    await emit("gpu-terminal:focus", { terminalId: "t-bubble-scrim", focused: false });
+    await settle();
+    expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
+
+    floating.focus();
+    await settle();
+    expect(stack.dataset.gpuBubbleFocused).toBe("true");
+
+    floating.park?.();
+    expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
+
+    floating.show(body, true);
+    await settle();
+    expect(stack.dataset.gpuBubbleFocused).toBe("true");
+
+    floating.dispose();
+    expect(stack.dataset.gpuBubbleFocused).toBeUndefined();
+
+    centre.dispose();
     bubble.remove();
     stack.remove();
   });

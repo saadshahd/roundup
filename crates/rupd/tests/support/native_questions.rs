@@ -120,7 +120,9 @@ async fn a3564c_two_agents_exchange_a_question_and_reply_without_a_view() {
         .unwrap()
         .to_owned();
     assert!(
-        content.contains(&format!("[question, replyTo: {asked}] {question}\n")),
+        content.contains(&format!(
+            "[question #{asked} — answer with replyTo: {asked}] {question}\n"
+        )),
         "{content}"
     );
     assert!(content.contains("from-name=\"asker\""), "{content}");

@@ -4,7 +4,7 @@ use contracts::agent::{NodeKind, RailNode};
 use rpc::{RpcError, code};
 
 use crate::claude_code::Launcher;
-use crate::worktree::{Git, Provision, Worktree, map_cwd};
+use crate::worktree::{Carry, Git, Provision, Worktree, map_cwd};
 
 pub struct Conversation<'a> {
     pub session: &'a str,
@@ -17,6 +17,7 @@ pub struct Carried {
     plan: Provision,
     transcript: Option<PathBuf>,
     to: Option<String>,
+    left: (Worktree, Carry),
 }
 
 pub(crate) fn refusal(node: &RailNode, saved: bool, to: Option<&str>) -> Option<RpcError> {
@@ -56,9 +57,21 @@ pub fn carry(
 ) -> Result<Carried, RpcError> {
     let (at_a, _) = git.at(worktree.location.as_ref(), project);
     let title = format!("Move to {}", to.as_deref().unwrap_or("This Mac"));
-    at_a.carry(worktree, &title)?;
-    let records = transcript_on(git, launcher, from, conversation)?;
-    let mut plan = git.plan_moved(project, to.clone(), id, &worktree.branch)?;
+    let pushed = at_a.carry(worktree, &title)?;
+    let records = match transcript_on(git, launcher, from, conversation) {
+        Ok(records) => records,
+        Err(err) => {
+            at_a.uncarry(worktree, &pushed);
+            return Err(err);
+        }
+    };
+    let mut plan = match git.plan_moved(project, to.clone(), id, &worktree.branch) {
+        Ok(plan) => plan,
+        Err(err) => {
+            at_a.uncarry(worktree, &pushed);
+            return Err(err);
+        }
+    };
     plan.worktree.base.clone_from(&worktree.base);
     let mut carried = Carried {
         cwd: PathBuf::new(),
@@ -66,6 +79,7 @@ pub fn carry(
         plan,
         transcript: None,
         to,
+        left: (worktree.clone(), pushed),
     };
     let placed = carried.provision(git, project).and_then(|()| {
         carried.cwd = map_cwd(&worktree.path, conversation.cwd, &carried.worktree.path)
@@ -143,6 +157,8 @@ impl Carried {
     }
 
     pub(crate) fn undo(&self, git: &Git, project: &Path) {
+        let (at_a, _) = git.at(self.left.0.location.as_ref(), project);
+        at_a.uncarry(&self.left.0, &self.left.1);
         let (there, repo) = git.at(self.plan.worktree.location.as_ref(), project);
         if let Err(err) = there.recover(&repo, &self.plan) {
             log::warn!("agents: could not remove the moved Worktree: {err}");

@@ -106,6 +106,7 @@ pub struct Launcher {
     extension_skills: Arc<Mutex<Option<ExtensionSkills>>>,
     /// MC78: the Machine this Launcher launches on; `None` is this Mac.
     remote: Option<remote::Remote>,
+    folder: Option<Option<String>>,
 }
 
 /// HU72: `(name, folder)` of each skill of an Extension that is on, named `<extension>:<skill>`.
@@ -296,6 +297,7 @@ impl Launcher {
             printed: Arc::default(),
             extension_skills: Arc::default(),
             remote: None,
+            folder: None,
         }
     }
 
@@ -309,6 +311,14 @@ impl Launcher {
     ) -> Self {
         Self {
             remote: machine.map(|machine| remote::Remote::new(machine, host)),
+            ..self.clone()
+        }
+    }
+
+    #[must_use]
+    pub fn folder_on(&self, machine: Option<&str>) -> Self {
+        Self {
+            folder: Some(machine.map(str::to_owned)),
             ..self.clone()
         }
     }

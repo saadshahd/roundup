@@ -412,9 +412,9 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
   const dir = join(root, '.github/workflows');
 
   const blocked = new Set([
-    'plan', 'bundle', 'bundle-build', 'rust', 'web', 'daemon', 'chromium', 'contracts', 'observers',
+    'plan', 'first', 'bundle', 'bundle-build', 'rust', 'web', 'daemon', 'chromium', 'contracts', 'observers',
     'mac', 'mac-clippy', 'mac-package', 'nightly-red', 'triage-run', 'build', 'fix-run', 'review-run',
-    'critic-run', 'lint', 'lint-web', 'lint-fix', 'lint-push', 'rekick', 'watch', 'stall', 'sweep',
+    'critic-run', 'lint', 'lint-web', 'lint-fix', 'lint-push', 'rules', 'sweep',
   ]);
 
   let routedCount = 0;
@@ -422,6 +422,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
   for (const file of readdirSync(dir).filter(f => f.endsWith('.yml')).sort()) {
     const wf = parse(readFileSync(join(dir, file), 'utf8'));
     const hasPullRequest = Boolean(wf.on && Object.prototype.hasOwnProperty.call(wf.on, 'pull_request'));
+    const hasPullRequestTarget = Boolean(wf.on && Object.prototype.hasOwnProperty.call(wf.on, 'pull_request_target'));
 
     for (const [jobName, job] of Object.entries(wf.jobs ?? {})) {
       const runsOn = String(job['runs-on'] ?? '');
@@ -436,7 +437,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
       const base = {
         github: {
           repository: 'saadshahd/roundup',
-          event_name: hasPullRequest ? 'pull_request' : 'workflow_dispatch',
+          event_name: hasPullRequest ? 'pull_request' : hasPullRequestTarget ? 'pull_request_target' : 'workflow_dispatch',
           run_id: '42',
           run_attempt: '1',
           event: { pull_request: { head: { repo: { full_name: 'saadshahd/roundup' } } } },
@@ -449,16 +450,21 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
       assert.deepEqual(evalRunsOn(runsOn, { ...base, vars: { OVH_LIGHT: '0' } }), ['ubuntu-24.04'], `${file}:${jobName} OVH_LIGHT=0`);
       assert.deepEqual(evalRunsOn(runsOn, { ...base, vars: { OVH_LIGHT: '1' } }), ['self-hosted', 'linux', 'ovh-light'], `${file}:${jobName} OVH_LIGHT=1 trusted`);
 
-      if (hasPullRequest) {
+      if (hasPullRequest || hasPullRequestTarget) {
+        const prEvent = hasPullRequest ? 'pull_request' : 'pull_request_target';
+
         const fork = {
           ...base,
-          github: { ...base.github, event_name: 'pull_request', event: { pull_request: { head: { repo: { full_name: 'evil/roundup' } } } } },
+          github: { ...base.github, event_name: prEvent, event: { pull_request: { head: { repo: { full_name: 'evil/roundup' } } } } },
           vars: { OVH_LIGHT: '1' },
         };
 
         assert.deepEqual(evalRunsOn(runsOn, fork), ['ubuntu-24.04'], `${file}:${jobName} fork PR must never route to ovh-light`);
-        const push = { ...base, github: { ...base.github, event_name: 'push', event: {} }, vars: { OVH_LIGHT: '1' } };
-        assert.deepEqual(evalRunsOn(runsOn, push), ['self-hosted', 'linux', 'ovh-light'], `${file}:${jobName} push with OVH_LIGHT=1`);
+
+        if (hasPullRequest) {
+          const push = { ...base, github: { ...base.github, event_name: 'push', event: {} }, vars: { OVH_LIGHT: '1' } };
+          assert.deepEqual(evalRunsOn(runsOn, push), ['self-hosted', 'linux', 'ovh-light'], `${file}:${jobName} push with OVH_LIGHT=1`);
+        }
       }
 
       if (runsOn.includes('BOXD_LIGHT')) {
@@ -469,7 +475,7 @@ test('test_l121_ovh_light_routing_guards_fork_prs_and_defaults_to_ubuntu', () =>
     }
   }
 
-  assert.equal(routedCount, 18);
+  assert.equal(routedCount, 21);
 });
 
 test('test_l34_l82_triage_and_fix_triggers_cut_churn', () => {
@@ -481,4 +487,52 @@ test('test_l34_l82_triage_and_fix_triggers_cut_churn', () => {
 
   const fix = parse(readFileSync(join(root, '.github/workflows/fix.yml'), 'utf8'));
   assert.deepEqual(fix.on.workflow_run.branches, ['main', 'build/**']);
+});
+
+function evalTemplate(source, context) {
+  return String(source).replace(/\$\{\{\s*(.*?)\s*\}\}/gs, (_, expr) => {
+    const parsed = new Parser(new Lexer(expr).lex().tokens, Object.keys(context), []).parse();
+
+    return new Evaluator(parsed, JSON.parse(JSON.stringify(context), data.reviver)).evaluate().coerceString();
+  });
+}
+
+test('test_l24_l103_review_and_critic_run_in_parallel_with_pre_and_guard_forks_and_drafts', () => {
+  for (const [file, runJob] of [['review.yml', 'review-run'], ['critic.yml', 'critic-run']]) {
+    const wf = parse(readFileSync(join(root, '.github/workflows', file), 'utf8'));
+    assert.equal(wf.on.workflow_run, undefined, `${file} must not wait on pre via workflow_run`);
+    assert.deepEqual(wf.on.pull_request_target.types, ['opened', 'synchronize', 'reopened', 'ready_for_review'], file);
+    assert.ok(wf.on.workflow_dispatch?.inputs?.pr && wf.on.workflow_dispatch?.inputs?.head, `${file} preserves workflow_dispatch`);
+
+    const makeCtx = (eventName, pr = {}, inputs = {}) => ({
+      github: {
+        repository: 'saadshahd/roundup',
+        event_name: eventName,
+        run_id: '999',
+        event: eventName === 'pull_request_target' ? { pull_request: pr } : {},
+      },
+      inputs,
+    });
+
+    const readySameRepo = makeCtx('pull_request_target', { number: 42, draft: false, head: { ref: 'build/x', repo: { full_name: 'saadshahd/roundup' } } });
+    const draftSameRepo = makeCtx('pull_request_target', { number: 42, draft: true, head: { ref: 'build/x', repo: { full_name: 'saadshahd/roundup' } } });
+    const readyFork = makeCtx('pull_request_target', { number: 42, draft: false, head: { ref: 'build/x', repo: { full_name: 'evil/roundup' } } });
+    const dispatched = makeCtx('workflow_dispatch', {}, { pr: '42', head: 'a'.repeat(40), branch: 'build/x' });
+
+    assert.equal(evaluate(wf.jobs.task.if, readySameRepo), true, `${file} runs for ready same-repo PR`);
+    assert.equal(evaluate(wf.jobs.task.if, dispatched), true, `${file} runs for workflow_dispatch`);
+    assert.equal(evaluate(wf.jobs.task.if, draftSameRepo), false, `${file} skips draft PR`);
+    assert.equal(evaluate(wf.jobs.task.if, readyFork), false, `${file} skips fork PR`);
+
+    const prefix = file.replace('.yml', '');
+    assert.equal(evalTemplate(wf.concurrency.group, readySameRepo), `${prefix}-pr-42`);
+    assert.equal(evalTemplate(wf.concurrency.group, dispatched), `${prefix}-pr-42`);
+    assert.equal(evalTemplate(wf.concurrency.group, draftSameRepo), `${prefix}-skip-999`);
+    assert.equal(evalTemplate(wf.concurrency.group, readyFork), `${prefix}-skip-999`);
+    assert.equal(wf.concurrency['cancel-in-progress'], true);
+
+    assert.equal(wf.jobs.task.steps[0].with.ref, 'main', `${file}:task checks out main`);
+    assert.equal(wf.jobs.post.steps[0].with.ref, 'main', `${file}:post checks out main`);
+    assert.deepEqual(wf.jobs[runJob].permissions, { contents: 'read', 'pull-requests': 'read', issues: 'read', actions: 'read' });
+  }
 });

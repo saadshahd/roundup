@@ -21,7 +21,7 @@ defaults:
 
 jobs:
   summary:
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.OVH_LIGHT == '1' && '["self-hosted","linux","ovh-light"]' || '["ubuntu-24.04"]') }}
     steps:
       - name: Explain this run
         env:

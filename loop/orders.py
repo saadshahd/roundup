@@ -124,10 +124,10 @@ def running(pr):
 
 
 def reviewing():
-    """The branches with a review or critic run that has not ended. Those runs start from `pre` on `main`'s copy of their
-    workflow, so they show on no PR head and `running` misses them."""
-    runs = [run for status in ('queued', 'in_progress') for run in
-            gh('api', f'repos/{{owner}}/{{repo}}/actions/runs?event=workflow_run&status={status}&per_page=100')['workflow_runs']]
+    """The branches with a review or critic run that has not ended. Those runs start on `main`'s copy of their
+    workflow (`pull_request_target` or `workflow_dispatch`), so they show on no PR head and `running` misses them."""
+    runs = [run for event in ('pull_request_target', 'workflow_dispatch') for status in ('queued', 'in_progress') for run in
+            gh('api', f'repos/{{owner}}/{{repo}}/actions/runs?event={event}&status={status}&per_page=100')['workflow_runs']]
     return {run['display_title'].split(' ', 1)[1] for run in runs if run['display_title'].startswith(('Review ', 'Critic '))}
 
 
@@ -210,7 +210,13 @@ def scenario_ids(text):
     return names
 
 
-def order(issue):
+def scenario_headings():
+    """Every scenario heading id `scenarios/*.md` holds on this checkout."""
+    return {name for path in Path('scenarios').glob('*.md')
+            for name in re.findall(r'^\*\*([A-Z]+[0-9]+[a-z]?)[ .]', path.read_text(), re.M)}
+
+
+def order(issue, headings=None):
     body = issue['body'] or ''
     if not re.search(r'^Key: ', body, re.M):
         # A request filed without queue fields (a bug report): a Builder specifies it before anyone builds it.
@@ -233,13 +239,15 @@ def order(issue):
         raise ValueError('invalid Mode')
     row = dict(mode=mode, issue=issue['number'], url=issue['html_url'], ids=field(body, 'Scenarios'),
                file=match[1], slug=key, priority=priority, request=False, respecify=False)
-    headings = {name for path in Path('scenarios').glob('*.md')
-                for name in re.findall(r'^\*\*([A-Z]+[0-9]+[a-z]?)[ .]', path.read_text(), re.M)}
-    names = scenario_ids(row['ids'])
-    if row['mode'] == 'implement' and (not names or not Path(row['file']).is_file() or
-                                       any(name not in headings for name in names)):
-        # Its acceptance is not on this checkout: a Builder specifies it first, then the queue implements it.
-        row.update(mode='specify', respecify=True)
+    if row['mode'] == 'implement':
+        names = scenario_ids(row['ids'])
+        if not names or not Path(row['file']).is_file():
+            row.update(mode='specify', respecify=True)
+        else:
+            known = scenario_headings() if headings is None else headings
+            if any(name not in known for name in names):
+                # Its acceptance is not on this checkout: a Builder specifies it first, then the queue implements it.
+                row.update(mode='specify', respecify=True)
     return row
 
 
@@ -331,6 +339,7 @@ def classify(issues, dependencies, prs, approved=frozenset()):
     """Return observable states; malformed orders and unavailable dependencies never become ready. An open Issue a loop
     App filed is `waiting` unless `released` finds it may build."""
     may_build = released(issues, dependencies, approved)
+    headings = scenario_headings() if any(work_issue(i) for i in issues) else set()
     rows = []
     keys = {}
     cycles = set()
@@ -355,7 +364,7 @@ def classify(issues, dependencies, prs, approved=frozenset()):
             rows.append(row)
             continue
         try:
-            row = order(issue)
+            row = order(issue, headings)
             keys.setdefault(row['slug'], []).append(number)
             if issue['state'] == 'closed':
                 row.update(state='done' if issue.get('state_reason') == 'completed' else 'cancelled', reason='Issue closed')
@@ -486,8 +495,8 @@ def list_issues():
         cache = json.loads(file.read_text())
         try:
             opened = rest_issues('state=open')
-        except subprocess.CalledProcessError as error:
-            print(f'::warning::REST open-Issue list failed ({error.returncode}); reading every Issue', file=sys.stderr)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
+            print(f'::warning::REST open-Issue list failed ({error}); reading every Issue', file=sys.stderr)
     if opened:
         since = datetime.fromtimestamp(cache['read'] - CACHE_OVERLAP, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
         closed = {int(number): issue for number, issue in cache['closed'].items()}

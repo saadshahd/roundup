@@ -97,13 +97,30 @@ fn ssh(host: String) -> Pin<Box<dyn Future<Output = io::Result<Link>> + Send>> {
     })
 }
 
-/// SH18: `tailcat <address>` as a child, the Link a Guest's Daemon reaches the owner's Mac by. It is
-/// the Machines' dial with a different child, so the Link, its hold and its framing are the same.
+pub struct Stderr {
+    last: Arc<Mutex<Option<String>>>,
+    reader: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl Stderr {
+    pub async fn last(&self) -> Option<String> {
+        let reader = self.reader.lock().take();
+        if let Some(reader) = reader {
+            let _ = tokio::time::timeout(Duration::from_millis(250), reader).await;
+        }
+        self.last.lock().clone()
+    }
+}
+
+pub type Dialled = io::Result<(Link, Stderr)>;
+
+/// SH18: `tailcat --key <file> <address>` as a child, the Link a Guest's Daemon reaches the owner's
+/// Mac by, with the child's last stderr line kept for a failed dial's cause (SH36).
 pub fn tailcat(
     program: &Path,
     address: &str,
     client_key: &Path,
-) -> Pin<Box<dyn Future<Output = io::Result<Link>> + Send>> {
+) -> Pin<Box<dyn Future<Output = Dialled> + Send>> {
     let (program, address, client_key) = (
         program.to_owned(),
         address.to_owned(),
@@ -111,21 +128,41 @@ pub fn tailcat(
     );
     Box::pin(async move {
         let mut child = rpc::busy::async_command(&program)
-            .arg("--client-key")
+            .arg("--key")
             .arg(&client_key)
             .arg(&address)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
             .kill_on_drop(true)
-            .spawn()?;
+            .spawn()
+            .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", program.display())))?;
         let write = child.stdin.take().ok_or(io::ErrorKind::BrokenPipe)?;
         let read = child.stdout.take().ok_or(io::ErrorKind::BrokenPipe)?;
-        Ok(Link {
-            read: Box::new(read),
-            write: Box::new(write),
-            hold: Box::new(child),
-        })
+        let last: Arc<Mutex<Option<String>>> = Arc::default();
+        let mut reader = None;
+        if let Some(err) = child.stderr.take() {
+            let last = Arc::clone(&last);
+            reader = Some(tokio::spawn(async move {
+                let mut lines = BufReader::new(err).lines();
+                while let Ok(Some(line)) = lines.next_line().await {
+                    if !line.trim().is_empty() {
+                        *last.lock() = Some(line.trim().to_owned());
+                    }
+                }
+            }));
+        }
+        Ok((
+            Link {
+                read: Box::new(read),
+                write: Box::new(write),
+                hold: Box::new(child),
+            },
+            Stderr {
+                last,
+                reader: Mutex::new(reader),
+            },
+        ))
     })
 }
 
