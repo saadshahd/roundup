@@ -276,6 +276,7 @@ pub(super) fn real_paths(
     git: &worktree::Git,
     project: &Path,
     cwd: &Path,
+    worktrees: &[PathBuf],
 ) -> Result<(PathBuf, PathBuf), RpcError> {
     let invalid = |message: String| RpcError::new(code::INVALID_PARAMS, message);
     let real_cwd = git
@@ -284,14 +285,21 @@ pub(super) fn real_paths(
     let real_project = git
         .real_path(project)
         .map_err(|err| RpcError::internal(format!("{}: {err}", project.display())))?;
-    if !real_cwd.starts_with(&real_project) {
-        return Err(invalid(format!(
-            "cwd {} is outside the project folder {}",
-            real_cwd.display(),
-            real_project.display()
-        )));
+    if let Some(root) = worktrees
+        .iter()
+        .filter_map(|path| git.real_path(path).ok())
+        .find(|root| real_cwd.starts_with(root))
+    {
+        return Ok((root, real_cwd));
     }
-    Ok((real_project, real_cwd))
+    if real_cwd.starts_with(&real_project) {
+        return Ok((real_project, real_cwd));
+    }
+    Err(invalid(format!(
+        "cwd {} is outside the project folder {}; pass the project folder as cwd",
+        real_cwd.display(),
+        real_project.display()
+    )))
 }
 
 /// NR10: the wire form of one required-check read; only a complete read lists checks.

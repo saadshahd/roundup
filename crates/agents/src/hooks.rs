@@ -49,3 +49,18 @@ pub fn cut_payload(payload: &Value) -> Value {
         claude_code::cut::payload(payload)
     }
 }
+
+impl crate::Shared {
+    pub(crate) fn hooks_wake(&self, id: &str, payload: &serde_json::Value) -> bool {
+        agy::hook::owns(payload)
+            || crate::codex::owns(payload)
+            || payload
+                .get("hook_event_name")
+                .and_then(serde_json::Value::as_str)
+                == Some("SessionStart")
+                && crate::rail::agent_id(id)
+                    .ok()
+                    .and_then(|agent| self.rail().node(agent).ok())
+                    .is_some_and(|node| node.engine().as_deref() == Some("codex"))
+    }
+}
