@@ -42,7 +42,6 @@ pub(super) struct Manifest {
     /// HU61: the `rup <name> <command>` subcommands the manifest declares.
     pub commands: Vec<CommandDecl>,
     pub version: Option<String>,
-    pub leaves: Vec<String>,
 }
 
 /// HU61: the words `rup` takes first, which no Extension that declares commands may be named: each
@@ -98,7 +97,6 @@ pub(super) fn read(path: &Path) -> Result<(std::path::PathBuf, Manifest), String
             description: None,
             commands: Vec::new(),
             version: None,
-            leaves: Vec::new(),
         };
         return Ok((path.parent().unwrap_or(path).to_path_buf(), manifest));
     }
@@ -159,14 +157,12 @@ fn read_folder(folder: &Path) -> Result<Manifest, String> {
         ));
     }
     let commands = commands(&value, &at, &name)?;
-    let leaves = match value.get("leaves").filter(|listed| !listed.is_null()) {
-        None => Vec::new(),
-        Some(listed) => serde_json::from_value(listed.clone())
-            .map_err(|_| format!("{at}: \"leaves\" is not a list of text"))?,
-    };
+    if let Some(listed) = value.get("leaves").filter(|listed| !listed.is_null()) {
+        serde_json::from_value::<Vec<String>>(listed.clone())
+            .map_err(|_| format!("{at}: \"leaves\" is not a list of text"))?;
+    }
     Ok(Manifest {
         version: value.field("version").as_str().map(str::to_owned),
-        leaves,
         name,
         module,
         permissions,

@@ -151,9 +151,6 @@ impl Host {
         manifest::read(folder).map_or_else(|_| fallback.to_owned(), |(_, m)| m.name)
     }
 
-    /// A folder that failed to load stays known, so an unchanged one is not tried again; what was
-    /// last good stays too. A service that did not start keeps its manifest's facts, so its node
-    /// reads why.
     pub(super) fn remember(
         &self,
         folder: &str,

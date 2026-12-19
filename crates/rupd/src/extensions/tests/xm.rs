@@ -25,11 +25,12 @@ fn keyed(root: &std::path::Path, folder: &str, name: &str, leaves: &[&std::path:
 }
 
 async fn loaded(fx: &Fx, dir: &str) {
+    let mut tick = tokio::time::interval(Duration::from_millis(50));
     for _ in 0..100 {
         if fx.daemon.extensions.settings(&fx.daemon, dir).is_ok() {
             return;
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
+        tick.tick().await;
     }
     panic!("{dir} did not load");
 }

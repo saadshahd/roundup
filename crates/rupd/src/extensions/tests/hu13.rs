@@ -33,7 +33,6 @@ fn manifest(granted: Vec<Capability>) -> super::super::manifest::Manifest {
         description: None,
         commands: Vec::new(),
         version: None,
-        leaves: Vec::new(),
     }
 }
 
