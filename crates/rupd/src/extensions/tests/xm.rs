@@ -403,3 +403,27 @@ async fn xm11_two_folders_with_one_name_list_both_and_mark_the_chosen() {
     assert_eq!(chosen.len(), 1);
     assert_eq!(chosen[0].source, ExtensionSource::Bundled);
 }
+
+#[tokio::test]
+async fn xm2_the_available_list_reads_the_bundled_index_offline() {
+    let fx = with(|_| {}).await;
+    let bundled = tempfile::tempdir().unwrap();
+    std::fs::write(
+        bundled.path().join("index.json"),
+        json!([{"name": "hum", "source": "bundled", "version": "1.0.0"},
+               {"name": "really", "source": "npm:@saadshahd/really-roundup", "version": "0.1.0"}])
+        .to_string(),
+    )
+    .unwrap();
+    let listed = host_with_bundle(&fx, bundled.path()).available();
+    assert_eq!(
+        listed
+            .iter()
+            .map(|row| row.name.as_str())
+            .collect::<Vec<_>>(),
+        ["hum", "really"]
+    );
+    assert_eq!(listed[1].version.as_deref(), Some("0.1.0"));
+    let none = tempfile::tempdir().unwrap();
+    assert!(host_with_bundle(&fx, none.path()).available().is_empty());
+}

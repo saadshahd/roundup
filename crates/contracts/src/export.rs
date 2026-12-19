@@ -186,6 +186,7 @@ pub fn types() -> specta::Types {
         .register::<crate::extension_install::ExtensionRow>()
         .register::<crate::extension_install::StageParams>()
         .register::<crate::extension_install::Staged>()
+        .register::<crate::extension_install::AvailableExtension>()
         .register::<crate::extension_install::CommitParams>()
         .register::<crate::extension::SetOnParams>()
         .register::<crate::extension::SetOnResult>()

@@ -3,13 +3,14 @@ use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use contracts::extension_install::{
-    CommitParams, ExtensionRow, ExtensionSource, StageParams, Staged,
+    AvailableExtension, CommitParams, ExtensionRow, ExtensionSource, StageParams, Staged,
 };
 use rpc::{RpcError, code};
 use serde::{Deserialize, Serialize};
 
 use super::{Host, manifest};
 
+const INDEX: &str = "index.json";
 const RECORD: &str = "rup-install.json";
 
 #[derive(Default, Serialize, Deserialize)]
@@ -302,6 +303,14 @@ impl Host {
             },
             scan,
         ))
+    }
+
+    pub(crate) fn available(&self) -> Vec<AvailableExtension> {
+        self.bundled
+            .as_ref()
+            .and_then(|root| std::fs::read(root.join(INDEX)).ok())
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
     }
 
     fn bundled_has(&self, name: &str) -> bool {

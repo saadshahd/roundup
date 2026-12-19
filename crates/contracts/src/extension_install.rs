@@ -75,3 +75,15 @@ pub struct Staged {
 pub struct CommitParams {
     pub id: String,
 }
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
+#[schemars(
+    description = "XM2: one Extension of the index shipped in the app; `extension.available` reads it with no network."
+)]
+pub struct AvailableExtension {
+    pub name: String,
+    pub source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub version: Option<String>,
+}

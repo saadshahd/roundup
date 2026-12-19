@@ -174,6 +174,7 @@
     Method { name: "extension.stage", params: "extension_install_StageParams", result: "extension_install_Staged" },
     Method { name: "extension.install", params: "extension_install_CommitParams", result: "extension_install_ExtensionRow" },
     Method { name: "extension.update", params: "extension_install_CommitParams", result: "extension_install_ExtensionRow" },
+    Method { name: "extension.available", params: "null", result: "extension_install_AvailableExtension[]" },
     Method { name: "extension.list", params: "null", result: "extension_install_ExtensionRow[]" },
     Method { name: "panel.click", params: "extension_PanelClick", result: "null" },
     Method { name: "panel.read", params: "extension_PanelRead", result: "extension_CurrentPanel" },

@@ -455,6 +455,15 @@ impl Daemon {
         Ok(row)
     }
 
+    pub(super) async fn extension_available(
+        &self,
+        conn: &mut Conn,
+    ) -> Result<Vec<contracts::extension_install::AvailableExtension>, RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Read, "extension:available")?;
+        Ok(self.extensions.available())
+    }
+
     pub(super) async fn extension_list(
         &self,
         conn: &mut Conn,

@@ -119,6 +119,7 @@ import type { SetOnResult as extension_SetOnResult } from "./extension/SetOnResu
 import type { SetSettingParams as extension_SetSettingParams } from "./extension/SetSettingParams";
 import type { SettingsRead as extension_SettingsRead } from "./extension/SettingsRead";
 import type { SupervisionParams as extension_SupervisionParams } from "./extension/SupervisionParams";
+import type { AvailableExtension as extension_install_AvailableExtension } from "./extension_install/AvailableExtension";
 import type { CommitParams as extension_install_CommitParams } from "./extension_install/CommitParams";
 import type { ExtensionRow as extension_install_ExtensionRow } from "./extension_install/ExtensionRow";
 import type { RemoveParams as extension_install_RemoveParams } from "./extension_install/RemoveParams";
@@ -475,6 +476,7 @@ export type RpcMethods = {
   "extension.stage": { params: extension_install_StageParams; result: extension_install_Staged };
   "extension.install": { params: extension_install_CommitParams; result: extension_install_ExtensionRow };
   "extension.update": { params: extension_install_CommitParams; result: extension_install_ExtensionRow };
+  "extension.available": { params: null; result: extension_install_AvailableExtension[] };
   "extension.list": { params: null; result: extension_install_ExtensionRow[] };
   "panel.click": { params: extension_PanelClick; result: null };
   "panel.read": { params: extension_PanelRead; result: extension_CurrentPanel };

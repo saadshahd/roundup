@@ -237,6 +237,7 @@ static TABLE: &[(&str, Policy)] = &[
     ("deliverable.resolve", Policy { actor: Actor::Caller, ..PLAIN }),
     ("events.subscribe", Policy { settles: true, ..PLAIN }),
     ("extension.approve", Policy { gate: Gate::Attested, ..PLAIN }),
+    ("extension.available", PLAIN),
     ("extension.capabilities", PLAIN),
     ("extension.install", Policy { gate: Gate::Attested, ..PLAIN }),
     ("extension.list", PLAIN),
