@@ -309,6 +309,7 @@ pub enum SurfaceInputEvent {
     Copy,
     Paste { text: String },
     PasteImage { png: Vec<u8> },
+    PasteFiles { paths: Vec<String> },
 }
 
 pub type InputSink = Arc<dyn Fn(SurfaceInputEvent) + Send + Sync + 'static>;

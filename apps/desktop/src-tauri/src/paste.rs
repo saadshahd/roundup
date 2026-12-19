@@ -127,6 +127,11 @@ fn dropped_type(path: &Path) -> Option<&'static str> {
     }
 }
 
+#[cfg(feature = "gpu-terminal")]
+pub fn is_image(path: &Path) -> bool {
+    dropped_type(path).is_some()
+}
+
 /// Copies the image file a drop named into `<cache>/roundup-pasted` and returns the copy's absolute path (`scenarios/ui-terminal-paste.md` U7659a).
 pub fn save_dropped(cache: &Path, path: &Path, now: SystemTime) -> Result<PathBuf, RpcError> {
     let media_type = dropped_type(path).ok_or_else(|| {

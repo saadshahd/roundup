@@ -1,8 +1,11 @@
 use objc2::msg_send;
-use objc2_app_kit::{NSBitmapImageRep, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeTIFF};
-use objc2_foundation::NSData;
+use objc2_app_kit::{
+    NSBitmapImageRep, NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypePNG,
+    NSPasteboardTypeString, NSPasteboardTypeTIFF,
+};
+use objc2_foundation::{NSData, NSString};
 
-use super::pasteboard_png;
+use super::{pasteboard_files, pasteboard_png};
 
 const ONE_PIXEL_PNG: [u8; 69] = [
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -33,6 +36,25 @@ pub(crate) fn u418_a_pasteboard_png_is_kept_and_a_tiff_becomes_png() {
     assert!(
         converted.starts_with(&ONE_PIXEL_PNG[..8]),
         "PNG signature, got {converted:?}"
+    );
+    // SAFETY: `releaseGlobally` takes no arguments and frees only this test's unique pasteboard.
+    let _: () = unsafe { msg_send![&*pasteboard, releaseGlobally] };
+}
+
+pub(crate) fn u7659a_a_pasteboard_file_url_yields_its_path() {
+    let pasteboard = NSPasteboard::pasteboardWithUniqueName();
+    // SAFETY: both pasteboard types are process-global constants of the AppKit framework.
+    let (file_url, string) = unsafe { (NSPasteboardTypeFileURL, NSPasteboardTypeString) };
+
+    pasteboard.clearContents();
+    pasteboard.setString_forType(&NSString::from_str("Shot 1.png"), string);
+    assert_eq!(pasteboard_files(&pasteboard), Vec::<String>::new());
+
+    pasteboard.clearContents();
+    pasteboard.setString_forType(&NSString::from_str("file:///tmp/Shot%201.png"), file_url);
+    assert_eq!(
+        pasteboard_files(&pasteboard),
+        vec!["/tmp/Shot 1.png".to_owned()]
     );
     // SAFETY: `releaseGlobally` takes no arguments and frees only this test's unique pasteboard.
     let _: () = unsafe { msg_send![&*pasteboard, releaseGlobally] };

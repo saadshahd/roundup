@@ -667,6 +667,16 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             handle.session().set_preedit(&preedit.text);
             super::render::schedule_render(window, manager, renders, terminal_id);
         }
+        SurfaceInputEvent::PasteFiles { paths } => {
+            let pasted: String = paths
+                .iter()
+                .filter_map(|path| pasted_file(std::path::Path::new(path)))
+                .map(|path| pasted_path(&path))
+                .collect();
+            if !pasted.is_empty() {
+                paste(window, manager, terminal_id, &pasted);
+            }
+        }
         SurfaceInputEvent::ModifiersChanged(_) | SurfaceInputEvent::Pinch(_) => {}
     }
 }
@@ -690,6 +700,17 @@ fn paste<R: Runtime>(
         Ok((events, snapshot)) => emit_engine_events(window, terminal_id, events, &snapshot),
         Err(error) => engine_failure("paste into gpu-terminal", &error),
     }
+}
+
+fn pasted_file(path: &std::path::Path) -> Option<std::path::PathBuf> {
+    if !crate::paste::is_image(path) {
+        return Some(path.to_path_buf());
+    }
+    crate::paste::save_dropped_in_cache(path)
+        .inspect_err(|error| {
+            let _ = crate::diagnostics::report("copy gpu-terminal pasted file", &error.message);
+        })
+        .ok()
 }
 
 fn pasted_path(path: &std::path::Path) -> String {

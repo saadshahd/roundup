@@ -424,6 +424,10 @@ pub(crate) mod tests {
                 "u418_a_pasteboard_png_is_kept_and_a_tiff_becomes_png",
                 super::host::paste_tests::u418_a_pasteboard_png_is_kept_and_a_tiff_becomes_png,
             ),
+            (
+                "u7659a_a_pasteboard_file_url_yields_its_path",
+                super::host::paste_tests::u7659a_a_pasteboard_file_url_yields_its_path,
+            ),
         ]);
         let args: Vec<_> = std::env::args().collect();
         if args.iter().any(|arg| arg == "--list") {

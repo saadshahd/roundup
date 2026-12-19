@@ -8,12 +8,12 @@ use objc2::runtime::{AnyObject, NSObjectProtocol, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSEvent, NSEventModifierFlags,
-    NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString, NSPasteboardTypeTIFF, NSResponder,
-    NSTextInputClient, NSTextInputContext, NSView,
+    NSPasteboard, NSPasteboardTypeFileURL, NSPasteboardTypePNG, NSPasteboardTypeString,
+    NSPasteboardTypeTIFF, NSResponder, NSTextInputClient, NSTextInputContext, NSView,
 };
 use objc2_foundation::{
     NSArray, NSAttributedString, NSAttributedStringKey, NSDictionary, NSNotFound, NSNull, NSPoint,
-    NSRange, NSRangePointer, NSRect, NSSize, NSString, NSUInteger,
+    NSRange, NSRangePointer, NSRect, NSSize, NSString, NSUInteger, NSURL,
 };
 use objc2_quartz_core::{CALayer, CAMetalLayer, CATransaction};
 
@@ -360,7 +360,10 @@ define_class!(
         #[unsafe(method(paste:))]
         fn paste(&self, _sender: &AnyObject) {
             let pasteboard = NSPasteboard::generalPasteboard();
-            if let Some(text) = pasteboard_text(&pasteboard) {
+            let paths = pasteboard_files(&pasteboard);
+            if !paths.is_empty() {
+                self.emit(SurfaceInputEvent::PasteFiles { paths });
+            } else if let Some(text) = pasteboard_text(&pasteboard) {
                 self.emit(SurfaceInputEvent::Paste { text });
             } else if let Some(png) = pasteboard_png(&pasteboard) {
                 self.emit(SurfaceInputEvent::PasteImage { png });
@@ -642,6 +645,24 @@ fn pasteboard_text(pasteboard: &NSPasteboard) -> Option<String> {
     // SAFETY: `NSPasteboardTypeString` is a process-global constant of the AppKit framework.
     let kind = unsafe { NSPasteboardTypeString };
     pasteboard.stringForType(kind).map(|text| text.to_string())
+}
+
+fn pasteboard_files(pasteboard: &NSPasteboard) -> Vec<String> {
+    // SAFETY: `NSPasteboardTypeFileURL` is a process-global constant of the AppKit framework.
+    let kind = unsafe { NSPasteboardTypeFileURL };
+    pasteboard
+        .pasteboardItems()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|item| {
+                    let url = item.stringForType(kind)?;
+                    NSURL::URLWithString(&url)?.path()
+                })
+                .map(|path| path.to_string())
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 fn pasteboard_png(pasteboard: &NSPasteboard) -> Option<Vec<u8>> {

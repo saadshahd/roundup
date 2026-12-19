@@ -65,3 +65,67 @@ fn u418_a_gpu_pasted_image_pastes_its_saved_path() {
     );
     assert_eq!(saved.ok(), Some(png));
 }
+
+#[test]
+fn u7659a_gpu_pasted_files_paste_their_paths_and_image_copies() {
+    let (_app, window) = test_window();
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_attach",
+            json!({
+                "terminalId": "f1",
+                "rect": { "x": 0.0, "y": 0.0, "width": 800.0, "height": 500.0 },
+                "dpr": 2.0
+            })
+        ),
+        Ok(Value::Null)
+    );
+    let inputs: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
+    {
+        let sink = Arc::clone(&inputs);
+        window.listen(EVENT_INPUT, move |ev| {
+            if let Ok(v) = serde_json::from_str::<Value>(ev.payload())
+                && let Ok(bytes) = serde_json::from_value::<Vec<u8>>(v["bytes"].clone())
+            {
+                sink.lock().unpoisoned().push(bytes);
+            }
+        });
+    }
+    let folder = tempfile::tempdir().expect("temp folder");
+    let image = folder.path().join("Shot.PNG");
+    let notes = folder.path().join("it's notes.txt");
+    std::fs::write(&image, b"u7659a").expect("image written");
+    std::fs::write(&notes, b"notes").expect("notes written");
+    let state = window.state::<GpuTerminalState>();
+    dispatch_surface_input(
+        &window,
+        state.manager(),
+        state.renders(),
+        state.scrolls(),
+        "f1",
+        SurfaceInputEvent::PasteFiles {
+            paths: vec![image.display().to_string(), notes.display().to_string()],
+        },
+    );
+
+    let inputs = inputs.lock().unpoisoned();
+    assert_eq!(inputs.len(), 1, "one paste per ⌘V, got {inputs:?}");
+    let text = String::from_utf8_lossy(&inputs[0]).into_owned();
+    let quoted = text
+        .trim_start_matches("\x1b[200~")
+        .trim_end_matches("\x1b[201~");
+    let notes_quoted = format!("'{}' ", notes.display().to_string().replace('\'', "'\\''"));
+    let copy = quoted
+        .strip_suffix(&notes_quoted)
+        .and_then(|rest| rest.strip_prefix('\''))
+        .and_then(|rest| rest.strip_suffix("' "))
+        .unwrap_or_else(|| panic!("expected the image copy then the notes path, got {quoted:?}"));
+    let saved = std::fs::read(copy);
+    let _ = std::fs::remove_file(copy);
+    assert!(
+        copy.contains("/roundup-pasted/pasted-") && copy.ends_with(".png"),
+        "expected U7659a's copy, got {copy}"
+    );
+    assert_eq!(saved.ok(), Some(b"u7659a".to_vec()));
+}
