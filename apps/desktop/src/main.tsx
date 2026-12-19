@@ -13,7 +13,7 @@ import { routeWebLinks } from "./app/webLinks";
 import { setLinkOpener } from "./pads/boxLines";
 import { boxLinkOpener } from "./terminal/boxLink";
 import { applyForkColour } from "./app/forkColour";
-import { logFailure } from "./app/log";
+import { appLog, logFailure } from "./app/log";
 import { copy } from "./app/copy";
 
 trackScrollbars(document);
@@ -43,7 +43,9 @@ const reducedMotion = createRoot(() => createReducedMotion((query) => window.mat
 const idle = import.meta.env.VITE_ROUNDUP_IDLE_PERF ? (await import("./perf/idle_run")).createIdleRun(tauri.recordIdleEvidence) : null;
 
 const keystrokes = !import.meta.env.VITE_ROUNDUP_IDLE_PERF && import.meta.env.VITE_ROUNDUP_PERF
-  ? await import("./perf/run").then(async ({ createKeystrokeRun }) => {
+  ? await import("./perf/run").then(async ({ createKeystrokeRun, PROBE_STARTED }) => {
+      appLog.write(PROBE_STARTED);
+
       const measured = (await tauri.projects()).at(-1);
 
       if (!measured) throw new Error("the keystroke run needs a Project open");
