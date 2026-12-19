@@ -1,6 +1,5 @@
 import { decision, gate, probability, type Model } from "@saadshahd/really";
 
-/** ED11: roundup's stop question, word for word from crates/agents/src/stop_judge.rs. */
 const stopAsks = decision({
   name: "stop-asks@1",
   questions: {
@@ -13,7 +12,6 @@ const stopAsks = decision({
 
 const bands = { asks: 0.8, unsure: 0.2, reports: 0 } as const;
 
-/** ED13: well inside the Daemon's 20 s bound (A7180b). */
 export const LIMIT_MS = 5000;
 
 export type Question =
@@ -49,7 +47,6 @@ export type Answer =
 
 const numbered = /^\d+\. /;
 
-/** The question sentences a frame's choice offers, without their numbers. */
 const sentences = (frame: Frame): string[] =>
   frame.questions.flatMap((question) =>
     question.kind === "choice"
@@ -70,11 +67,6 @@ const within = <T>(work: Promise<T>, ms: number): Promise<T> =>
 const even = (options: readonly string[]): Record<string, number> =>
   Object.fromEntries(options.map((option) => [option, 1 / options.length]));
 
-/**
- * ED11: the answers to a `stopJudge` frame, from one gated decision on the frame's question
- * sentences only. The yes/no answer's `confidence` is the probability that the message asks;
- * the choice answer spreads evenly with confidence 0, so the Daemon labels its first sentence.
- */
 export const answerStop = async (
   model: Model,
   frame: Frame,

@@ -1,7 +1,6 @@
 import { model, type Model } from "@saadshahd/really";
 import { answerStop, type Answer, type Frame } from "./stop.ts";
 
-/** The variable `@saadshahd/really` reads each vendor's key from. */
 const vendorKeys = new Map([
   ["typesafe", "TYPESAFE_API_KEY"],
   ["openrouter", "OPENROUTER_API_KEY"],
@@ -13,10 +12,6 @@ export interface Settings {
   readonly keyVariable?: unknown;
 }
 
-/**
- * ED12: the model the settings name, its key read from the variable they name. The value stays
- * in this process's environment: no setting, answer or log line holds it.
- */
 export const open = (
   settings: Settings,
   env: NodeJS.ProcessEnv = process.env,
