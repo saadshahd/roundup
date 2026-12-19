@@ -225,7 +225,7 @@ fn b50_a_transcript_is_read_from_where_it_was_left() {
 }
 
 #[test]
-fn b50_a_question_carries_kind_and_reply_id_in_the_peer_entry() {
+fn b10848_a_question_entry_names_its_id_as_the_replyto_to_answer_with() {
     for version in VERSIONS {
         let (launcher, dir) = launcher();
         let listener = session(&launcher, dir.path(), version);
@@ -236,7 +236,9 @@ fn b50_a_question_carries_kind_and_reply_id_in_the_peer_entry() {
         let sent = lines(&listener);
         let content = sent[1]["message"]["content"].as_str().unwrap();
         assert!(
-            content.contains(&format!("[question, replyTo: 17] {text}\n")),
+            content.contains(&format!(
+                "[question #17 — answer with replyTo: 17] {text}\n"
+            )),
             "{content}"
         );
         assert_eq!(sent[1]["msg_id"], "00000000-0000-4000-8000-000000000011");

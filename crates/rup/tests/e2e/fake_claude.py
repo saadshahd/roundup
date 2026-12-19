@@ -174,6 +174,14 @@ def typed_prompts():
                 yield text
 
 
+def hold_resume():
+    """FAKE_CLAUDE_SESSION_HOLD, a file path: a `--resume` start waits for the file before SessionStart, so a
+    caller can send its signal first, as a real Agent does inside its turn before the Idle that ends it."""
+    hold = os.environ.get("FAKE_CLAUDE_SESSION_HOLD")
+    while hold and "--resume" in sys.argv and not os.path.exists(hold):
+        time.sleep(0.02)
+
+
 def play_prompts():
     hold = os.environ.get("FAKE_CLAUDE_HOLD_START")
     if hold and not os.path.exists(hold) and "FAKE_CLAUDE_HELD_START" in os.environ:
@@ -181,6 +189,7 @@ def play_prompts():
             pass
     while hold and not os.path.exists(hold):
         time.sleep(0.02)
+    hold_resume()
     session = flag("--resume") if "--resume" in sys.argv else "00000000-0000-4000-8000-000000000146"
     server = listen(session)
     hook("SessionStart", {"session_id": session, "source": "resume" if "--resume" in sys.argv else "startup"})
@@ -355,12 +364,8 @@ def log_launch():
 
 
 def play_session():
-    """A36, A37: SessionStart, so the Daemon saves the conversation (A21), then record what is typed.
-    FAKE_CLAUDE_SESSION_HOLD, a file path: a `--resume` start waits for the file before SessionStart, so a
-    caller can send its signal first, as a real Agent does inside its turn before the Idle that ends it."""
-    hold = os.environ.get("FAKE_CLAUDE_SESSION_HOLD")
-    while hold and "--resume" in sys.argv and not os.path.exists(hold):
-        time.sleep(0.02)
+    """A36, A37: SessionStart, so the Daemon saves the conversation (A21), then record what is typed."""
+    hold_resume()
     if "--resume" in sys.argv:
         hook("SessionStart", {"session_id": flag("--resume"), "source": "resume"})
     else:

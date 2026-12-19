@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { reportTerminal } from "./run";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { pollUntil, reportTerminal } from "./run";
 import { createKeystrokeProbe, typeKeys } from "./keystrokes";
 
 afterEach(() => document.body.replaceChildren());
@@ -195,5 +195,19 @@ describe("k2 a sample is keydown to the render that shows its echo", () => {
       error: "no key was echoed and rendered after the warm-up",
       n: 0, dropped: 5, p50: null, p95: null, p99: null, max: null,
     });
+  });
+});
+
+describe("r10770b a refused setup stops polling and reports", () => {
+  it("r10770b_a_refused_setup_stops_polling_and_reports", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    const settled = pollUntil(async () => (calls++, null), 1000, "the shell Terminal's id").catch((error: Error) => error.message);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await settled).toBe("the shell Terminal's id did not finish within 1000 ms");
+    const after = calls;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(calls).toBe(after);
+    vi.useRealTimers();
   });
 });

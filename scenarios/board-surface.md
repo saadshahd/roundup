@@ -1,6 +1,6 @@
-# The Board surface (SB1 to SB16)
+# The Board surface (SB1 to SB17)
 
-Module: `apps/desktop/src/boards` (the webview). Ids: SB1 to SB16. The Board mounts `@excalidraw/excalidraw` (already bundled for Pads) over the Project centre screen and syncs its scene with the Daemon's `board.read`, `board.edit`, `board.presence` and `board.changed` contract (#10005).
+Module: `apps/desktop/src/boards` (the webview). Ids: SB1 to SB17. The Board mounts `@excalidraw/excalidraw` (already bundled for Pads) over the Project centre screen and syncs its scene with the Daemon's `board.read`, `board.edit`, `board.presence` and `board.changed` contract (#10005).
 
 **SB1 ⌘S pulls the Board over the centre, and it persists per Workstream.** Given an open Project with a Workstream selected, pressing `⌘S` from any focus context opens the Board over the centre: its header names the Board, the Workstream and who is present (SB7), and `board.read { home }` loads the Workstream's items into Excalidraw. Pressing `⌘S` again or `Esc` closes it; reopening restores the Board's items from the Daemon. Tests (`sb1_`): `sb1_a_key_pull_opens_the_board_over_the_centre`, `sb1_the_board_persists_between_pulls`.
 
@@ -93,3 +93,10 @@ Tests (`sb15_`): the three above. Look, spacing and the handle's affordance are 
 - **Polish.** While a shape is selected, `Polish` is a button beside `Note`, not in a bar (SB12 unchanged otherwise: it sends the Board's own Agent the redraw instruction). The bottom pill shows `Polishing…` while it runs, shows when it is done, and offers `Undo polish` (SB12's one-step undo); a refused or unanswered polish says so there. Test `sb16_polish_sits_beside_note_and_its_state_shows_in_the_pill`.
 - **No ask-or-draw.** Nothing on the Board draws from a typed request; a note does the asking. Policy, judged by review against SB15.
 Tests (`sb16_`): the ones above, plus `sb16_a_started_board_agent_is_remembered_for_the_board`. Pin, pill and editor look are policy, judged by the design critic against the approved draft.
+
+**SB17 A send with no reply in 120 s still counts as on its way: Retry never sends a note a second time.** Found by the review of PR #10882 (Issue #10891). Amends SB16's Failure clause. Given an open Board whose send of notes is awaiting the Agent's reply, then:
+- **Held, not lost.** At 120 s the pill says `No reply from Board Agent` and offers `Retry`, and the notes stay in the pill, but the first send is still on its way: `Retry` sends no `agent.prompt` while it is, and the status line says the first send is still waiting. Test `sb17_retry_after_no_reply_sends_nothing_while_the_first_send_is_pending`.
+- **Late reply.** A reply that arrives after 120 s delivers those notes once: they leave the pill and their pins, `Retry` goes, and no later `Retry` or send icon sends them again. Test `sb17_a_late_reply_delivers_the_notes_once`.
+- **Late failure.** A first send that fails after 120 s keeps the notes, shows the failure and offers `Retry`; that `Retry` sends one `agent.prompt` holding them. Test `sb17_a_late_failure_then_retry_sends_the_notes_once`.
+- **New notes.** A note written while the first send is held is not part of it, and a send after the first settles carries only the notes not yet delivered. Test `sb17_a_note_written_while_a_send_is_held_goes_in_the_next_send`.
+Tests (`sb17_`): the ones above.
