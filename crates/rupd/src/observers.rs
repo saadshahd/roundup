@@ -31,6 +31,7 @@ pub struct Observers {
     pub(crate) idle_helper_window: Option<std::time::Duration>,
     /// CC1: the hand-off size, from `RUPD_HANDOFF_TOKENS`.
     pub(crate) handoff_tokens: Option<u64>,
+    pub(crate) hold_working_digests: bool,
     /// CH7077c: the herdr-core session for this Daemon's Terminals, from `RUPD_CORE_SESSION`.
     pub(crate) core_session: Option<String>,
     /// HU11b: GitHub's run id for a `--ci` run, from `GITHUB_RUN_ID`.
@@ -91,6 +92,8 @@ impl Observers {
             handoff_tokens: std::env::var("RUPD_HANDOFF_TOKENS")
                 .ok()
                 .and_then(|raw| raw.parse().ok()),
+            hold_working_digests: std::env::var("RUPD_HOLD_WORKING_DIGESTS")
+                .is_ok_and(|raw| matches!(raw.as_str(), "1" | "true" | "on")),
             core_session: std::env::var("RUPD_CORE_SESSION")
                 .ok()
                 .filter(|session| !session.is_empty()),

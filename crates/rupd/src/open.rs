@@ -129,7 +129,11 @@ impl Daemon {
                 .file_name()
                 .map(|name| name.to_string_lossy().into_owned())
                 .unwrap_or_default(),
-            digests: Arc::new(messages::digest::Seen::open(dir)?),
+            digests: {
+                let seen = messages::digest::Seen::open(dir)?;
+                seen.hold_working_digests(observers.hold_working_digests);
+                Arc::new(seen)
+            },
             sender: Arc::clone(&messages),
             agents: Arc::clone(&agents),
             rail: agents.clone(),
