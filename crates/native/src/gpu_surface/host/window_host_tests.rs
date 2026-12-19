@@ -887,3 +887,51 @@ pub(crate) fn gt3_webview_origin_window_resize_and_backing_scale_resync() {
     assert_eq!(after_backing.drawable_width, (720.0 * backing).round());
     assert_eq!(after_backing.drawable_height, (500.0 * backing).round());
 }
+
+pub(crate) fn gt3a_resync_follows_webview_bounds_and_window_backing_scale() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 1000.0, 700.0);
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+    let fake_webview = NSView::new(mtm);
+    fake_webview.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(1000.0, 700.0),
+    ));
+    content.addSubview(&fake_webview);
+    let rect = SurfaceRect {
+        x: 200.0,
+        y: 40.0,
+        width: 720.0,
+        height: 500.0,
+    };
+    let host = match GpuSurfaceHost::attach_to_window(
+        &window,
+        Some(&fake_webview),
+        rect,
+        3.0,
+        None,
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach failed: {err}"),
+    };
+    assert_eq!(host.metrics().scale, 3.0);
+
+    fake_webview.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(1000.0, 900.0),
+    ));
+    assert!(host.resync_with_window().is_ok());
+
+    let backing = sanitize_scale(window.backingScaleFactor());
+    let metrics = host.metrics();
+    assert_eq!(metrics.scale, backing);
+    assert_eq!(metrics.drawable_width, (720.0 * backing).round());
+    assert_eq!(metrics.drawable_height, (500.0 * backing).round());
+    assert!(metrics.visible);
+    assert_eq!(host.view.frame().origin.y, 360.0);
+}

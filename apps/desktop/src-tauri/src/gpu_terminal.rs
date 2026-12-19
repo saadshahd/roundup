@@ -11,7 +11,7 @@ mod tests;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::plugin::TauriPlugin;
-use tauri::{Manager, Runtime};
+use tauri::{Manager, Runtime, WebviewWindow, WindowEvent};
 
 const PLUGIN_NAME: &str = "gpu-terminal";
 
@@ -42,6 +42,31 @@ const PLUGIN_PERMISSIONS: [&str; 22] = [
     "gpu-terminal:allow-gpu-terminal-scroll-place",
     "gpu-terminal:allow-gpu-terminal-restore-scroll",
 ];
+
+fn resync_surfaces<R: Runtime>(window: &WebviewWindow<R>) {
+    if native::gpu_surface::resync_webview_surfaces(window).is_err() {
+        log::warn!(target: "roundup::shell", "resync gpu terminal surfaces: native resync failed");
+    }
+}
+
+fn on_window_event<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    label: &str,
+    event: &WindowEvent,
+    resync: impl Fn(&WebviewWindow<R>),
+) {
+    if label != "main"
+        || !matches!(
+            event,
+            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
+        )
+    {
+        return;
+    }
+    if let Some(window) = app.get_webview_window(label) {
+        resync(&window);
+    }
+}
 
 pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new(PLUGIN_NAME)
@@ -78,5 +103,10 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
             commands::gpu_terminal_scroll_place,
             commands::gpu_terminal_restore_scroll,
         ])
+        .on_event(|app, event| {
+            if let tauri::RunEvent::WindowEvent { label, event, .. } = event {
+                on_window_event(app, label, event, resync_surfaces);
+            }
+        })
         .build()
 }

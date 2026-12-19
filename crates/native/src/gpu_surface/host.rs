@@ -392,6 +392,12 @@ mod unsupported {
         Err(SurfaceError::UnsupportedPlatform)
     }
 
+    pub fn resync_webview_surfaces<R: tauri::Runtime>(
+        _webview: &tauri::WebviewWindow<R>,
+    ) -> Result<usize, SurfaceError> {
+        Ok(0)
+    }
+
     pub fn detach_webview_surface<R: tauri::Runtime>(
         _webview: &tauri::WebviewWindow<R>,
         _terminal_id: String,
@@ -409,15 +415,15 @@ pub fn copy_to_clipboard(_text: &str) {}
 #[cfg(target_os = "macos")]
 pub use window_host::{
     GpuSurfaceHost, attach_webview_surface_with_wgpu, detach_webview_surface,
-    set_webview_surface_background, set_webview_surface_cursor, set_webview_surface_focus,
-    set_webview_surface_rect,
+    resync_webview_surfaces, set_webview_surface_background, set_webview_surface_cursor,
+    set_webview_surface_focus, set_webview_surface_rect,
 };
 
 #[cfg(not(target_os = "macos"))]
 pub use unsupported::{
     GpuSurfaceHost, attach_webview_surface_with_wgpu, detach_webview_surface,
-    set_webview_surface_background, set_webview_surface_cursor, set_webview_surface_focus,
-    set_webview_surface_rect,
+    resync_webview_surfaces, set_webview_surface_background, set_webview_surface_cursor,
+    set_webview_surface_focus, set_webview_surface_rect,
 };
 
 #[cfg(all(test, target_os = "macos"))]
@@ -481,6 +487,7 @@ pub(crate) fn gt3_gt4_host_geometry_chords_and_entrypoints() {
     let _ = set_webview_surface_cursor::<tauri::Wry>;
     let _ = set_webview_surface_focus::<tauri::Wry>;
     let _ = detach_webview_surface::<tauri::Wry>;
+    let _ = resync_webview_surfaces::<tauri::Wry>;
     #[cfg(target_os = "macos")]
     {
         assert_eq!(GpuSurfaceHost::with_layer_transaction(|| 42), 42);

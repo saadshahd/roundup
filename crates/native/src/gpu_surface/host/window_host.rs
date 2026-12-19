@@ -106,6 +106,19 @@ impl GpuSurfaceHost {
         self.sync_rect_with_callback(rect, dpr, visible, || ())
     }
 
+    pub(crate) fn resync_with_window(&self) -> Result<(), SurfaceError> {
+        let dpr = self
+            .view
+            .window()
+            .map_or(1.0, |window| window.backingScaleFactor());
+        self.set_rect(self.last_rect.get(), dpr, !self.view.isHidden())?;
+        // SAFETY: invokes AppKit's `viewDidChangeBackingProperties` override on the main thread while `self.view` is live.
+        unsafe {
+            let _: () = msg_send![&*self.view, viewDidChangeBackingProperties];
+        }
+        Ok(())
+    }
+
     pub(crate) fn sync_rect_with_callback<T>(
         &self,
         rect: SurfaceRect,
@@ -595,6 +608,20 @@ pub fn set_webview_surface_focus<R: tauri::Runtime>(
                 .get(&terminal_id)
                 .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
             host.set_focused(focused)
+        })
+    })
+}
+
+pub fn resync_webview_surfaces<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+) -> Result<usize, SurfaceError> {
+    run_on_main_sync(webview, move |_mtm| {
+        SURFACES.with(|surfaces| {
+            let map = surfaces.borrow();
+            for host in map.values() {
+                host.resync_with_window()?;
+            }
+            Ok(map.len())
         })
     })
 }

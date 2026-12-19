@@ -108,3 +108,24 @@ fn gt3_hidden_and_zero_rect_skip_frames_until_visible() {
     );
     assert!(!state.renders().is_hidden("h1"));
 }
+
+#[test]
+fn gt3a_window_resize_reaches_the_host_once_and_other_events_do_not() {
+    let (app, _window) = test_window();
+    let calls = std::cell::Cell::new(0);
+    let resized = tauri::WindowEvent::Resized(tauri::PhysicalSize::new(1200, 800));
+    super::on_window_event(app.handle(), "main", &resized, |_| {
+        calls.set(calls.get() + 1)
+    });
+    assert_eq!(calls.get(), 1);
+    super::on_window_event(
+        app.handle(),
+        "main",
+        &tauri::WindowEvent::Focused(true),
+        |_| calls.set(calls.get() + 1),
+    );
+    super::on_window_event(app.handle(), "other", &resized, |_| {
+        calls.set(calls.get() + 1)
+    });
+    assert_eq!(calls.get(), 1);
+}
