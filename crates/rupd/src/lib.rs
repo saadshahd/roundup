@@ -309,7 +309,7 @@ pub struct Conn {
     /// H21: the pid of the process on the other end, as the OS reports it.
     peer: Option<u32>,
     /// SH13: the Tailcat node key `rup share-pipe` named in its first line; such a connection
-    /// serves `share.knock` and `share.prove` until it joins.
+    /// serves `share.knock`, `share.prove` and `share.join` until it joins.
     peer_key: Option<String>,
     events: mpsc::UnboundedSender<Frame>,
     /// X14: where this connection's selected Terminal output goes; `None` for a call with no socket.
