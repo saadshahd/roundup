@@ -83,7 +83,9 @@ impl Machines for Core {
             return Ok(out(0, ""));
         };
         Ok(match (script.as_str(), args) {
-            ("cd \"$1\" && pwd -P", [dir]) if self.folders.contains(dir) => out(0, dir),
+            ("cd \"$1\" && pwd -P", [dir]) if dir == PROJECT || self.folders.contains(dir) => {
+                out(0, dir)
+            }
             ("cd \"$1\" && pwd -P", _) => out(1, ""),
             ("printf %s \"$HOME\"", _) => out(0, "/home/m"),
             ("printf %s \"$PATH\"", _) => out(0, "/home/m/.local/bin:/usr/bin"),

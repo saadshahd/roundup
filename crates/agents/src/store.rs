@@ -366,7 +366,8 @@ impl Agents {
         match machine {
             Some(machine) => std::borrow::Cow::Owned(
                 self.launcher
-                    .on_machine(Some(&machine), Arc::clone(&self.shared.terminals)),
+                    .on_machine(Some(&machine), Arc::clone(&self.shared.terminals))
+                    .folder_on(self.shared.rail().get_machine().ok().flatten().as_deref()),
             ),
             None => std::borrow::Cow::Borrowed(&self.launcher),
         }

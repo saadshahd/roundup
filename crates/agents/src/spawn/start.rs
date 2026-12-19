@@ -37,10 +37,12 @@ impl Agents {
             }
             return self.start_tui(adapter, &node, launch, resume).await;
         }
-        let launcher = launcher.on_machine(
-            node.machine().as_deref(),
-            Arc::clone(&self.shared.terminals),
-        );
+        let launcher = launcher
+            .on_machine(
+                node.machine().as_deref(),
+                Arc::clone(&self.shared.terminals),
+            )
+            .folder_on(self.shared.rail().get_machine()?.as_deref());
         let role = match node.kind() {
             NodeKind::Workstream => Role::Door,
             _ => Role::Agent,
