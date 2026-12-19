@@ -286,10 +286,13 @@ fn s1_a_failed_roundup_project_start_exits_non_zero_without_panicking() {
     .build(mock_context(noop_assets()))
     .unwrap();
 
-    // Tauri runs the setup hook, where the project is opened, when the event loop starts.
+    // Tauri runs the setup hook when the event loop starts; the project opens after it returns (S1b).
     #[allow(deprecated)]
     app.run_iteration(|_, _| {});
 
+    eventually("the refused start's exit", || {
+        !exits.lock().unwrap().is_empty()
+    });
     assert_eq!(*exits.lock().unwrap(), [1]);
 }
 
