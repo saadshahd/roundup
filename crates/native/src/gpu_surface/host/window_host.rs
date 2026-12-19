@@ -4,7 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::ptr::NonNull;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::AnyClass;
@@ -331,8 +331,15 @@ impl GpuSurfaceHost {
         CATransaction::commit();
     }
 
+    #[cfg(test)]
     pub(crate) fn set_cursor_rect(&self, cursor: CursorRect) {
-        self.view.ivars().cursor_rect.set(cursor);
+        let mut slot = self
+            .view
+            .ivars()
+            .cursor_rect
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        *slot = cursor;
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -471,6 +478,40 @@ thread_local! {
     static SURFACES: RefCell<HashMap<String, GpuSurfaceHost>> = RefCell::new(HashMap::new());
 }
 
+fn cursor_slots() -> &'static Mutex<HashMap<String, Arc<Mutex<CursorRect>>>> {
+    static SLOTS: OnceLock<Mutex<HashMap<String, Arc<Mutex<CursorRect>>>>> = OnceLock::new();
+    SLOTS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn register_cursor_slot(terminal_id: &str, slot: Arc<Mutex<CursorRect>>) {
+    cursor_slots()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .insert(terminal_id.to_owned(), slot);
+}
+
+fn unregister_cursor_slot(terminal_id: &str) {
+    cursor_slots()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .remove(terminal_id);
+}
+
+pub(crate) fn update_cursor_slot(
+    terminal_id: &str,
+    cursor: CursorRect,
+) -> Result<(), SurfaceError> {
+    let slot = cursor_slots()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .get(terminal_id)
+        .cloned()
+        .ok_or_else(|| SurfaceError::NotFound(terminal_id.to_owned()))?;
+    let mut guard = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    *guard = cursor;
+    Ok(())
+}
+
 fn run_on_main_sync<R, F, T>(window: &tauri::WebviewWindow<R>, f: F) -> Result<T, SurfaceError>
 where
     R: tauri::Runtime,
@@ -532,6 +573,7 @@ pub fn attach_webview_surface_with_wgpu<R: tauri::Runtime>(
                 )?;
                 let metrics = host.metrics();
                 let (instance, surface) = host.create_wgpu_surface()?;
+                register_cursor_slot(&terminal_id, Arc::clone(&host.view.ivars().cursor_rect));
                 SURFACES.with(|surfaces| {
                     surfaces.borrow_mut().insert(terminal_id, host);
                 });
@@ -581,20 +623,11 @@ pub fn set_webview_surface_background<R: tauri::Runtime>(
 }
 
 pub fn set_webview_surface_cursor<R: tauri::Runtime>(
-    webview: &tauri::WebviewWindow<R>,
+    _webview: &tauri::WebviewWindow<R>,
     terminal_id: String,
     cursor: CursorRect,
 ) -> Result<(), SurfaceError> {
-    run_on_main_sync(webview, move |_mtm| {
-        SURFACES.with(|surfaces| {
-            let map = surfaces.borrow();
-            let host = map
-                .get(&terminal_id)
-                .ok_or_else(|| SurfaceError::NotFound(terminal_id.clone()))?;
-            host.set_cursor_rect(cursor);
-            Ok(())
-        })
-    })
+    update_cursor_slot(&terminal_id, cursor)
 }
 
 pub fn set_webview_surface_focus<R: tauri::Runtime>(
@@ -617,6 +650,7 @@ pub fn detach_webview_surface<R: tauri::Runtime>(
     webview: &tauri::WebviewWindow<R>,
     terminal_id: String,
 ) -> Result<bool, SurfaceError> {
+    unregister_cursor_slot(&terminal_id);
     run_on_main_sync(webview, move |_mtm| {
         Ok(SURFACES.with(|surfaces| surfaces.borrow_mut().remove(&terminal_id).is_some()))
     })
