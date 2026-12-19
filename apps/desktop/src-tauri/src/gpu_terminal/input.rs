@@ -470,7 +470,7 @@ pub(super) fn dispatch_scroll_input<R: Runtime>(
         return;
     };
     let result = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         handle_scroll_input(&mut session, scrolls, terminal_id, scroll).map(
             |(mut events, needs_render)| {
                 if needs_render {
@@ -538,7 +538,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 return;
             };
             let (events, snapshot) = {
-                let mut session = handle.lock().unpoisoned();
+                let mut session = handle.session();
                 session.set_focus(focused);
                 let mut events = session.drain_events();
                 if !events
@@ -558,7 +558,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 return;
             };
             let result = {
-                let mut session = handle.lock().unpoisoned();
+                let mut session = handle.session();
                 handle_native_key_down(&mut session, &key_ev)
                     .map(|events| (events, capture_snapshot(&session)))
             };
@@ -574,7 +574,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 return;
             };
             let result = {
-                let mut session = handle.lock().unpoisoned();
+                let mut session = handle.session();
                 handle_native_key_up(&mut session, &key_ev)
                     .map(|events| (events, capture_snapshot(&session)))
             };
@@ -590,7 +590,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 return;
             };
             let result = {
-                let mut session = handle.lock().unpoisoned();
+                let mut session = handle.session();
                 handle_native_pointer(&mut session, &ptr).map(|(events, needs_render)| {
                     (events, needs_render, capture_snapshot(&session))
                 })
@@ -613,7 +613,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             let Some(handle) = manager.get(terminal_id) else {
                 return;
             };
-            let selection = handle.lock().unpoisoned().selection();
+            let selection = handle.session().selection();
             if !selection.is_empty() {
                 native::gpu_surface::copy_to_clipboard(&selection);
             }
@@ -623,7 +623,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 return;
             };
             let result = {
-                let mut session = handle.lock().unpoisoned();
+                let mut session = handle.session();
                 session
                     .paste(&text)
                     .map(|events| (events, capture_snapshot(&session)))
@@ -646,7 +646,7 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             let Some(handle) = manager.get(terminal_id) else {
                 return;
             };
-            handle.lock().unpoisoned().set_preedit(&preedit.text);
+            handle.session().set_preedit(&preedit.text);
             super::render::schedule_render(window, manager, renders, terminal_id);
         }
         SurfaceInputEvent::ModifiersChanged(_) | SurfaceInputEvent::Pinch(_) => {}
@@ -753,7 +753,7 @@ pub(super) fn dispatch_pointer_reset<R: Runtime>(
         return;
     };
     let (events, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         let events = session.reset_pointer();
         let snapshot = capture_snapshot(&session);
         (events, snapshot)
@@ -770,7 +770,7 @@ pub(super) fn dispatch_pointer_leave<R: Runtime>(
         return;
     };
     let (events, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         let events = session.clear_hover();
         let snapshot = capture_snapshot(&session);
         (events, snapshot)

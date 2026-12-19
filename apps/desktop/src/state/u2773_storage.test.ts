@@ -481,7 +481,7 @@ it("u5643a_submit_waits_for_a_save_holding_the_submitted_text", async () => {
   expect(draftStorage("/project/a").list().map(draft => [draft.value, draft.status])).toEqual([[{ text: "abc" }, "unknown"]]);
 });
 
-it("u5643a_a_failed_shared_save_reports_the_latest_edit_and_retry_recovers_it", async () => {
+it("u5643a_a_failed_shared_save_reports_each_edit_and_retry_recovers_the_latest", async () => {
   const drafts = draftStorage("/project/a");
   const write = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("quota"); });
   vi.useFakeTimers({ toFake: ["setTimeout"] });
@@ -491,8 +491,8 @@ it("u5643a_a_failed_shared_save_reports_the_latest_edit_and_retry_recovers_it", 
   vi.useRealTimers();
   const latest = typed[1]!.draft;
   expect(await first.retained).toMatchObject({ operation: "retain", cause: "write" });
-  expect(await typed[0]!.retained).toEqual({ project: "/project/a", destination: target, revision: latest.revision, operation: "retain", cause: "write" });
-  expect(await typed[1]!.retained).toEqual(await typed[0]!.retained);
+  expect(await typed[0]!.retained).toEqual({ project: "/project/a", destination: target, revision: typed[0]!.draft.revision, operation: "retain", cause: "write" });
+  expect(await typed[1]!.retained).toEqual({ project: "/project/a", destination: target, revision: latest.revision, operation: "retain", cause: "write" });
   write.mockRestore();
   expect(await drafts.retry()).toBeNull();
   expect(draftStorage("/project/a").list()).toEqual([latest]);

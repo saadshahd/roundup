@@ -20,7 +20,10 @@ const DEFAULT_PADDING_TOP_CSS: f32 = 3.0;
 
 pub struct GpuTerminalSession {
     backend: GhosttyBackend,
-    renderer: GpuTerminalRenderer,
+    metrics: CellMetrics,
+    viewport_px: (u32, u32),
+    padding_px: (f32, f32),
+    last_stats: FrameStats,
     font: FontConfig,
     size: Size,
     rect: SurfaceRect,
@@ -49,6 +52,14 @@ fn rect_to_physical(rect: SurfaceRect, dpr: f64) -> (u32, u32) {
     (w, h)
 }
 
+pub(crate) enum FrameWork {
+    Done(FrameStats, Vec<TerminalEngineEvent>),
+    Draw {
+        snapshot: FrameSnapshot,
+        to_surface: bool,
+    },
+}
+
 fn sync_backend_geometry(backend: &mut GhosttyBackend, renderer: &GpuTerminalRenderer) {
     let (width, height) = renderer.viewport_px();
     let metrics = renderer.cell_metrics();
@@ -72,11 +83,11 @@ fn sync_backend_geometry(backend: &mut GhosttyBackend, renderer: &GpuTerminalRen
 }
 
 impl GpuTerminalSession {
-    pub fn new_headless(
+    pub(crate) fn new_headless(
         size: Size,
         font: FontConfig,
         theme: ThemePalette,
-    ) -> Result<Self, EngineError> {
+    ) -> Result<(Self, GpuTerminalRenderer), EngineError> {
         let mut renderer = GpuTerminalRenderer::new_headless(64, 64, font.clone())?;
         let dpr = f64::from(font.dpr).max(1.0);
         let metrics = renderer.cell_metrics();
@@ -90,9 +101,12 @@ impl GpuTerminalSession {
             width: f64::from(width) / dpr,
             height: f64::from(height) / dpr,
         };
-        Ok(Self {
+        let session = Self {
             backend,
-            renderer,
+            metrics: renderer.cell_metrics(),
+            viewport_px: renderer.viewport_px(),
+            padding_px: renderer.padding_px(),
+            last_stats: renderer.last_frame_stats(),
             font,
             size,
             rect,
@@ -103,16 +117,31 @@ impl GpuTerminalSession {
             padding_top_css: DEFAULT_PADDING_TOP_CSS,
             last_view_rows: None,
             printed: Vec::new(),
-        })
+        };
+        Ok((session, renderer))
     }
 
-    pub fn attach_raw_surface(
-        &mut self,
+    fn adopt_geometry(&mut self, renderer: &GpuTerminalRenderer) {
+        self.metrics = renderer.cell_metrics();
+        self.viewport_px = renderer.viewport_px();
+        self.padding_px = renderer.padding_px();
+        sync_backend_geometry(&mut self.backend, renderer);
+    }
+
+    fn padding_for(&self, dpr: f64) -> (f32, f32) {
+        (
+            (self.padding_left_css * (dpr as f32)).round(),
+            (self.padding_top_css * (dpr as f32)).round(),
+        )
+    }
+
+    pub(crate) fn surface_renderer(
+        &self,
         instance: wgpu::Instance,
         surface: wgpu::Surface<'static>,
         rect: SurfaceRect,
         dpr: f64,
-    ) -> Result<(), EngineError> {
+    ) -> Result<(GpuTerminalRenderer, f64), EngineError> {
         let safe_dpr = if dpr.is_finite() && dpr > 0.0 {
             dpr
         } else {
@@ -121,44 +150,43 @@ impl GpuTerminalSession {
         let (width_px, height_px) = rect_to_physical(rect, safe_dpr);
         let mut font = self.font.clone();
         font.dpr = safe_dpr as f32;
-        let mut renderer = GpuTerminalRenderer::new_with_surface(
-            instance,
-            surface,
-            width_px,
-            height_px,
-            font.clone(),
-        )?;
-        renderer.set_padding_px(
-            (self.padding_left_css * (safe_dpr as f32)).round(),
-            (self.padding_top_css * (safe_dpr as f32)).round(),
-        );
-        self.font = font;
-        self.renderer = renderer;
-        self.rect = rect;
-        self.dpr = safe_dpr;
-        self.visible = true;
-        self.has_surface = true;
-        self.backend.invalidate_bridge();
-        sync_backend_geometry(&mut self.backend, &self.renderer);
-        Ok(())
+        let mut renderer =
+            GpuTerminalRenderer::new_with_surface(instance, surface, width_px, height_px, font)?;
+        let (pad_left, pad_top) = self.padding_for(safe_dpr);
+        renderer.set_padding_px(pad_left, pad_top);
+        Ok((renderer, safe_dpr))
     }
 
-    pub fn detach_surface(&mut self) -> Result<(), EngineError> {
+    pub(crate) fn headless_renderer(&self) -> Result<Option<GpuTerminalRenderer>, EngineError> {
         if !self.has_surface {
-            return Ok(());
+            return Ok(None);
         }
-        let (width, height) = self.renderer.viewport_px();
+        let (width, height) = self.viewport_px;
         let mut font = self.font.clone();
         font.dpr = self.dpr as f32;
         let mut renderer = GpuTerminalRenderer::new_headless(width.max(1), height.max(1), font)?;
-        renderer.set_padding_px(
-            (self.padding_left_css * (self.dpr as f32)).round(),
-            (self.padding_top_css * (self.dpr as f32)).round(),
-        );
-        self.renderer = renderer;
-        self.has_surface = false;
+        let (pad_left, pad_top) = self.padding_for(self.dpr);
+        renderer.set_padding_px(pad_left, pad_top);
+        Ok(Some(renderer))
+    }
+
+    pub(crate) fn adopt_renderer(
+        &mut self,
+        renderer: &GpuTerminalRenderer,
+        surface: Option<(SurfaceRect, f64)>,
+    ) {
+        match surface {
+            Some((rect, dpr)) => {
+                self.font.dpr = dpr as f32;
+                self.rect = rect;
+                self.dpr = dpr;
+                self.visible = true;
+                self.has_surface = true;
+            }
+            None => self.has_surface = false,
+        }
         self.backend.invalidate_bridge();
-        Ok(())
+        self.adopt_geometry(renderer);
     }
 
     fn propose_for_rect(
@@ -168,7 +196,7 @@ impl GpuTerminalSession {
         pad_left_px: f32,
         pad_top_px: f32,
     ) -> Option<Size> {
-        let metrics = self.renderer.cell_metrics();
+        let metrics = self.metrics;
         let padding = Padding {
             top: f64::from(pad_top_px),
             right: f64::from(pad_left_px),
@@ -185,8 +213,9 @@ impl GpuTerminalSession {
         )
     }
 
-    pub fn set_rect(
+    pub(crate) fn set_rect(
         &mut self,
+        renderer: &mut GpuTerminalRenderer,
         rect: SurfaceRect,
         dpr: f64,
         visible: bool,
@@ -214,7 +243,8 @@ impl GpuTerminalSession {
             if dpr_changed {
                 let mut font = self.font.clone();
                 font.dpr = safe_dpr as f32;
-                self.renderer.set_font(font.clone())?;
+                renderer.set_font(font.clone())?;
+                self.metrics = renderer.cell_metrics();
                 self.font = font;
             }
             let (width_px, height_px) = rect_to_physical(rect, safe_dpr);
@@ -225,25 +255,25 @@ impl GpuTerminalSession {
                 .unwrap_or(self.size));
         }
 
-        let (prev_w, prev_h) = self.renderer.viewport_px();
+        let (prev_w, prev_h) = renderer.viewport_px();
         let (width_px, height_px) = rect_to_physical(rect, safe_dpr);
         let viewport_changed = prev_w != width_px || prev_h != height_px;
         let dpr_changed = (prev_dpr - safe_dpr).abs() >= f64::EPSILON;
         let pad_left_px = (self.padding_left_css * (safe_dpr as f32)).round();
         let pad_top_px = (self.padding_top_css * (safe_dpr as f32)).round();
-        self.renderer.resize(width_px, height_px, safe_dpr as f32)?;
+        renderer.resize(width_px, height_px, safe_dpr as f32)?;
         if !viewport_changed && !dpr_changed {
-            self.renderer.reconfigure_surface();
+            renderer.reconfigure_surface();
         }
-        self.renderer.set_padding_px(pad_left_px, pad_top_px);
+        renderer.set_padding_px(pad_left_px, pad_top_px);
         self.font.dpr = safe_dpr as f32;
         self.backend.invalidate_bridge();
-        sync_backend_geometry(&mut self.backend, &self.renderer);
+        self.adopt_geometry(renderer);
 
         let proposed = self
             .propose_for_rect(width_px, height_px, pad_left_px, pad_top_px)
             .unwrap_or_else(|| {
-                let (cols, rows) = self.renderer.grid_size();
+                let (cols, rows) = renderer.grid_size();
                 Size { cols, rows }
             });
         Ok(proposed)
@@ -253,15 +283,18 @@ impl GpuTerminalSession {
         self.backend.write(bytes);
     }
 
-    pub fn resize(&mut self, size: Size) -> Result<(), EngineError> {
+    pub(crate) fn resize(
+        &mut self,
+        renderer: &mut GpuTerminalRenderer,
+        size: Size,
+    ) -> Result<(), EngineError> {
         if !self.has_surface {
-            let metrics = self.renderer.cell_metrics();
-            let (width, height) = pixels(size, metrics);
-            self.renderer.resize(width, height, metrics.dpr)?;
+            let (width, height) = pixels(size, self.metrics);
+            renderer.resize(width, height, self.metrics.dpr)?;
         }
         self.backend.resize(size);
         self.size = size;
-        sync_backend_geometry(&mut self.backend, &self.renderer);
+        self.adopt_geometry(renderer);
         Ok(())
     }
 
@@ -282,16 +315,20 @@ impl GpuTerminalSession {
         self.backend.theme()
     }
 
-    pub fn set_font(&mut self, mut font: FontConfig) -> Result<CellMetrics, EngineError> {
+    pub(crate) fn set_font(
+        &mut self,
+        renderer: &mut GpuTerminalRenderer,
+        mut font: FontConfig,
+    ) -> Result<CellMetrics, EngineError> {
         if !font.dpr.is_finite() || font.dpr <= 0.0 {
             font.dpr = self.dpr as f32;
         }
         self.backend
             .set_font(font.family.clone(), font.size_pt, font.line_height);
-        self.renderer.set_font(font.clone())?;
+        renderer.set_font(font.clone())?;
         self.font = font;
-        sync_backend_geometry(&mut self.backend, &self.renderer);
-        Ok(self.renderer.cell_metrics())
+        self.adopt_geometry(renderer);
+        Ok(self.metrics)
     }
 
     pub fn scroll(&mut self, delta_lines: i32) -> Vec<TerminalEngineEvent> {
@@ -437,8 +474,8 @@ impl GpuTerminalSession {
         mods: Mods,
         position: (f32, f32),
     ) -> Result<bool, EngineError> {
-        let metrics = self.renderer.cell_metrics();
-        let (width, height) = self.renderer.viewport_px();
+        let metrics = self.metrics;
+        let (width, height) = self.viewport_px;
         let geometry = MouseGeometry {
             screen_width: width,
             screen_height: height,
@@ -462,29 +499,33 @@ impl GpuTerminalSession {
         self.backend.frame()
     }
 
-    pub fn render_rgba(&mut self) -> Result<Vec<u8>, EngineError> {
-        let snapshot = self.frame()?;
-        Ok(self.renderer.render_to_rgba(&snapshot)?)
+    pub(crate) fn begin_frame(&mut self) -> Result<FrameWork, EngineError> {
+        if self.has_surface && !self.visible {
+            return Ok(FrameWork::Done(
+                self.last_stats,
+                self.backend.drain_events(),
+            ));
+        }
+        Ok(FrameWork::Draw {
+            snapshot: self.backend.frame()?,
+            to_surface: self.has_surface,
+        })
     }
 
-    pub fn render_frame_pipelined(
+    pub(crate) fn record_stats(&mut self, stats: FrameStats) {
+        self.last_stats = stats;
+    }
+
+    pub(crate) fn finish_frame(
         &mut self,
-    ) -> Result<(FrameStats, Vec<TerminalEngineEvent>), EngineError> {
-        if self.has_surface && !self.visible {
-            let events = self.backend.drain_events();
-            return Ok((self.renderer.last_frame_stats(), events));
+        stats: FrameStats,
+        present_skipped: bool,
+    ) -> (FrameStats, Vec<TerminalEngineEvent>) {
+        self.last_stats = stats;
+        if present_skipped {
+            self.backend.invalidate_bridge();
+            return (stats, Vec::new());
         }
-        let snapshot = self.backend.frame()?;
-        if self.has_surface && self.visible {
-            self.renderer.render_to_surface(&snapshot)?;
-            if self.renderer.last_present_skipped() {
-                self.backend.invalidate_bridge();
-                return Ok((self.renderer.last_frame_stats(), Vec::new()));
-            }
-        } else {
-            self.renderer.render_to_offscreen_async(&snapshot)?;
-        }
-        let stats = self.renderer.last_frame_stats();
         let mut events = self.backend.drain_events();
         let rows = self.view_rows();
         if self.last_view_rows != Some(rows) {
@@ -492,17 +533,17 @@ impl GpuTerminalSession {
             events.push(TerminalEngineEvent::Rows(rows));
         }
         events.push(TerminalEngineEvent::Frame);
-        Ok((stats, events))
+        (stats, events)
     }
 
     #[must_use]
     pub fn cell_metrics(&self) -> CellMetrics {
-        self.renderer.cell_metrics()
+        self.metrics
     }
 
     #[must_use]
     pub fn cursor_rect_css(&self) -> (f64, f64, f64, f64) {
-        let metrics = self.renderer.cell_metrics();
+        let metrics = self.metrics;
         let dpr = self.dpr.max(1.0);
         let cell_w = f64::from(metrics.cell_width_px) / dpr;
         let cell_h = f64::from(metrics.cell_height_px) / dpr;
@@ -517,7 +558,7 @@ impl GpuTerminalSession {
 
     #[must_use]
     pub fn view_rows(&self) -> ViewRows {
-        let metrics = self.renderer.cell_metrics();
+        let metrics = self.metrics;
         let height = f64::from(metrics.cell_height_px) / self.dpr.max(1.0);
         let screen = self.backend.screen();
         let count = screen.rows();
@@ -541,12 +582,12 @@ impl GpuTerminalSession {
 
     #[must_use]
     pub fn frame_stats(&self) -> FrameStats {
-        self.renderer.last_frame_stats()
+        self.last_stats
     }
 
     #[must_use]
     pub fn viewport_px(&self) -> (u32, u32) {
-        self.renderer.viewport_px()
+        self.viewport_px
     }
 
     #[must_use]
@@ -580,9 +621,16 @@ impl GpuTerminalSession {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
     use super::*;
     use crate::Rgba;
+    use crate::drawing::draw_frame;
     use gpu_renderer::RenderError;
+
+    fn guard(session: &Mutex<GpuTerminalSession>) -> MutexGuard<'_, GpuTerminalSession> {
+        session.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 
     fn test_theme() -> ThemePalette {
         let color = |v: u8| Rgba {
@@ -604,15 +652,16 @@ mod tests {
     #[test]
     fn gt3_attached_resize_preserves_viewport_and_hidden_skips_offscreen_render()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut session = match GpuTerminalSession::new_headless(
+        let (session, mut renderer) = match GpuTerminalSession::new_headless(
             Size { cols: 80, rows: 24 },
             FontConfig::default(),
             test_theme(),
         ) {
-            Ok(session) => session,
+            Ok(parts) => parts,
             Err(EngineError::Render(RenderError::AdapterUnavailable(_))) => return Ok(()),
             Err(error) => return Err(Box::new(error)),
         };
+        let session = Mutex::new(session);
 
         let live = SurfaceRect {
             x: 0.0,
@@ -620,18 +669,18 @@ mod tests {
             width: 900.0,
             height: 600.0,
         };
-        session.set_rect(live, 2.0, true)?;
-        let expected_viewport = session.viewport_px();
+        guard(&session).set_rect(&mut renderer, live, 2.0, true)?;
+        let expected_viewport = guard(&session).viewport_px();
         assert_eq!(expected_viewport, (1800, 1200));
 
-        session.has_surface = true;
-        session.resize(Size { cols: 40, rows: 12 })?;
-        assert_eq!(session.size(), Size { cols: 40, rows: 12 });
-        assert_eq!(session.viewport_px(), expected_viewport);
+        guard(&session).has_surface = true;
+        guard(&session).resize(&mut renderer, Size { cols: 40, rows: 12 })?;
+        assert_eq!(guard(&session).size(), Size { cols: 40, rows: 12 });
+        assert_eq!(guard(&session).viewport_px(), expected_viewport);
 
-        session.set_rect(live, 2.0, false)?;
-        session.write(b"while hidden\r\n");
-        let (hidden_stats, hidden_events) = session.render_frame_pipelined()?;
+        guard(&session).set_rect(&mut renderer, live, 2.0, false)?;
+        guard(&session).write(b"while hidden\r\n");
+        let (hidden_stats, hidden_events) = draw_frame(&session, &mut renderer)?;
         assert_eq!(hidden_stats.rows_shaped, 0);
         assert!(
             !hidden_events
@@ -639,9 +688,9 @@ mod tests {
                 .any(|event| matches!(event, TerminalEngineEvent::Rows(_)))
         );
 
-        session.has_surface = false;
-        session.set_rect(live, 2.0, true)?;
-        let (shown_stats, shown_events) = session.render_frame_pipelined()?;
+        guard(&session).has_surface = false;
+        guard(&session).set_rect(&mut renderer, live, 2.0, true)?;
+        let (shown_stats, shown_events) = draw_frame(&session, &mut renderer)?;
         assert!(shown_stats.rows_shaped > 0);
         assert!(
             shown_events
@@ -654,15 +703,16 @@ mod tests {
     #[test]
     fn gt3_hidden_non_empty_set_rect_proposes_fit_without_rendering()
     -> Result<(), Box<dyn std::error::Error>> {
-        let mut session = match GpuTerminalSession::new_headless(
+        let (session, mut renderer) = match GpuTerminalSession::new_headless(
             Size { cols: 80, rows: 24 },
             FontConfig::default(),
             test_theme(),
         ) {
-            Ok(session) => session,
+            Ok(parts) => parts,
             Err(EngineError::Render(RenderError::AdapterUnavailable(_))) => return Ok(()),
             Err(error) => return Err(Box::new(error)),
         };
+        let session = Mutex::new(session);
 
         let live = SurfaceRect {
             x: 0.0,
@@ -677,18 +727,18 @@ mod tests {
             height: 0.0,
         };
 
-        session.has_surface = true;
-        let hidden_fitted = session.set_rect(live, 2.0, false)?;
+        guard(&session).has_surface = true;
+        let hidden_fitted = guard(&session).set_rect(&mut renderer, live, 2.0, false)?;
         assert_ne!(hidden_fitted, Size { cols: 80, rows: 24 });
 
-        session.write(b"hidden snapshot\r\n");
-        let (hidden_stats, _) = session.render_frame_pipelined()?;
+        guard(&session).write(b"hidden snapshot\r\n");
+        let (hidden_stats, _) = draw_frame(&session, &mut renderer)?;
         assert_eq!(hidden_stats.rows_shaped, 0);
 
-        let zero_fitted = session.set_rect(zero, 2.0, false)?;
+        let zero_fitted = guard(&session).set_rect(&mut renderer, zero, 2.0, false)?;
         assert_eq!(zero_fitted, Size { cols: 80, rows: 24 });
 
-        let visible_fitted = session.set_rect(live, 2.0, true)?;
+        let visible_fitted = guard(&session).set_rect(&mut renderer, live, 2.0, true)?;
         assert_eq!(hidden_fitted, visible_fitted);
         Ok(())
     }

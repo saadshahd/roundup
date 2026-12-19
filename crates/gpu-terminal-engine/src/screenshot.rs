@@ -2,7 +2,7 @@ use std::sync::Mutex;
 use std::time::Instant;
 
 use ghostty_vt::ScrollViewport;
-use gpu_renderer::{CellMetrics, FontConfig, GpuTerminalRenderer};
+use gpu_renderer::{CellMetrics, FontConfig, FrameSnapshot, GpuTerminalRenderer};
 use gpu_terminal_host::contract::{TerminalBackend, TurnRow};
 
 use crate::EngineError;
@@ -67,37 +67,20 @@ impl GpuTerminalManager {
         let handle = self
             .get(terminal_id)
             .ok_or_else(|| EngineError::NotFound(terminal_id.to_owned()))?;
-        let mut session = handle
-            .lock()
-            .map_err(|e| EngineError::LockPoisoned(e.to_string()))?;
-
         let dpr = sanitize_dpr(opts.dpr);
-        let font = capture_font(session.font(), dpr);
+        let font = capture_font(handle.session().font(), dpr);
 
-        let saved_viewport = session.backend().screen().viewport_y();
-        let (plan, mut result) = with_shared_capture(&font, |shared| {
+        let mut result = with_shared_capture(&font, |shared| {
             let metrics = shared.renderer.cell_metrics();
-            let plan = resolve_scope(session.backend(), opts.scope, opts.max_height_px, metrics)?;
-            let result = capture_tiles(
+            let frames = capture_frames(
                 terminal_id,
-                &mut session,
-                &mut shared.renderer,
+                &mut handle.session(),
                 &mut shared.capture_bridges,
-                &plan,
+                metrics,
                 opts,
-                dpr,
             )?;
-            Ok((plan, result))
+            paint_tiles(&mut shared.renderer, &frames, dpr)
         })?;
-
-        if plan.restore_viewport {
-            session
-                .backend_mut()
-                .terminal_mut()
-                .scroll_viewport(ScrollViewport::Row(saved_viewport))
-                .map_err(EngineError::Vt)?;
-        }
-        let _ = session.backend_mut().drain_events();
 
         result.render_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
         Ok(result)
@@ -235,40 +218,34 @@ fn with_shared_capture<R>(
     f(shared)
 }
 
-fn capture_tiles(
+struct CapturedTile {
+    snapshot: FrameSnapshot,
+    tile_rows: usize,
+    wanted_top: usize,
+    scroll_top: usize,
+}
+
+struct CapturedFrames {
+    cols: u16,
+    grid_rows: usize,
+    capture_rows: usize,
+    tiles: Vec<CapturedTile>,
+}
+
+fn capture_frames(
     terminal_id: &str,
     session: &mut GpuTerminalSession,
-    renderer: &mut GpuTerminalRenderer,
     capture_bridges: &mut CaptureBridges,
-    plan: &CapturePlan,
+    metrics: CellMetrics,
     opts: &ScreenshotOptions,
-    dpr: f32,
-) -> Result<ScreenshotResult, EngineError> {
+) -> Result<CapturedFrames, EngineError> {
+    let saved_viewport = session.backend().screen().viewport_y();
+    let plan = resolve_scope(session.backend(), opts.scope, opts.max_height_px, metrics)?;
     let backend = session.backend();
     let cols = u16::try_from(backend.screen().cols()).unwrap_or(u16::MAX);
     let grid_rows = backend.screen().rows();
-    let metrics = renderer.cell_metrics();
     let total = backend.terminal().total_rows().unwrap_or(0);
-
-    let pad_left_px = DEFAULT_PADDING_LEFT_CSS * dpr;
-    let pad_top_px = DEFAULT_PADDING_TOP_CSS * dpr;
-
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let width_px = (f32::from(cols.max(2)) * metrics.cell_width_px + pad_left_px * 2.0)
-        .ceil()
-        .max(1.0) as u32;
-    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-    let tile_height_px = ((grid_rows.min(usize::from(u16::MAX)) as f32) * metrics.cell_height_px
-        + pad_top_px * 2.0)
-        .ceil()
-        .max(1.0) as u32;
-    renderer.resize(width_px, tile_height_px, dpr)?;
-
-    let cell_h = metrics.cell_height_px.max(1.0);
     let capture_rows = plan.rows_captured.min(total);
-    let mut out: Vec<u8> = Vec::new();
-    let mut out_height = 0usize;
-    let mut out_width = 0u32;
 
     if capture_bridges.terminal.as_deref() != Some(terminal_id) {
         *capture_bridges = CaptureBridges {
@@ -281,6 +258,7 @@ fn capture_tiles(
         .as_mut()
         .ok_or_else(|| EngineError::Encode("missing capture bridge".to_owned()))?;
 
+    let mut tiles = Vec::new();
     let mut produced = 0usize;
     while produced < capture_rows {
         let tile_rows = grid_rows.min(capture_rows.saturating_sub(produced));
@@ -300,7 +278,66 @@ fn capture_tiles(
         } else {
             session.backend_mut().frame_with(bridge)?
         };
-        let rgba = renderer.render_to_rgba(&snapshot)?;
+        tiles.push(CapturedTile {
+            snapshot,
+            tile_rows,
+            wanted_top,
+            scroll_top,
+        });
+        produced = produced.saturating_add(tile_rows);
+    }
+
+    if plan.restore_viewport {
+        session
+            .backend_mut()
+            .terminal_mut()
+            .scroll_viewport(ScrollViewport::Row(saved_viewport))
+            .map_err(EngineError::Vt)?;
+    }
+    let _ = session.backend_mut().drain_events();
+
+    Ok(CapturedFrames {
+        cols,
+        grid_rows,
+        capture_rows,
+        tiles,
+    })
+}
+
+fn paint_tiles(
+    renderer: &mut GpuTerminalRenderer,
+    frames: &CapturedFrames,
+    dpr: f32,
+) -> Result<ScreenshotResult, EngineError> {
+    let CapturedFrames {
+        cols,
+        grid_rows,
+        capture_rows,
+        ref tiles,
+    } = *frames;
+    let metrics = renderer.cell_metrics();
+
+    let pad_left_px = DEFAULT_PADDING_LEFT_CSS * dpr;
+    let pad_top_px = DEFAULT_PADDING_TOP_CSS * dpr;
+
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let width_px = (f32::from(cols.max(2)) * metrics.cell_width_px + pad_left_px * 2.0)
+        .ceil()
+        .max(1.0) as u32;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let tile_height_px = ((grid_rows.min(usize::from(u16::MAX)) as f32) * metrics.cell_height_px
+        + pad_top_px * 2.0)
+        .ceil()
+        .max(1.0) as u32;
+    renderer.resize(width_px, tile_height_px, dpr)?;
+
+    let cell_h = metrics.cell_height_px.max(1.0);
+    let mut out: Vec<u8> = Vec::new();
+    let mut out_height = 0usize;
+    let mut out_width = 0u32;
+
+    for tile in tiles {
+        let rgba = renderer.render_to_rgba(&tile.snapshot)?;
         let (rw, rh) = renderer.viewport_px();
         out_width = out_width.max(rw);
 
@@ -309,10 +346,11 @@ fn capture_tiles(
         if stride == 0 {
             return Err(EngineError::Encode("zero-width capture".to_owned()));
         }
-        for captured_idx in 0..tile_rows {
-            let viewport_row = wanted_top
+        for captured_idx in 0..tile.tile_rows {
+            let viewport_row = tile
+                .wanted_top
                 .saturating_add(captured_idx)
-                .saturating_sub(scroll_top);
+                .saturating_sub(tile.scroll_top);
             if viewport_row >= grid_rows {
                 continue;
             }
@@ -336,7 +374,6 @@ fn capture_tiles(
             }
             out_height += src_end - src_start;
         }
-        produced = produced.saturating_add(tile_rows);
     }
 
     if out.is_empty() {

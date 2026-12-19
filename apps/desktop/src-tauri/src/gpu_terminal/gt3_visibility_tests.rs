@@ -3,7 +3,6 @@ use tauri::Manager;
 
 use super::state::GpuTerminalState;
 use super::tests::{invoke, test_window};
-use crate::Unpoisoned;
 
 #[test]
 fn gt3_hidden_and_zero_rect_skip_frames_until_visible() {
@@ -30,10 +29,7 @@ fn gt3_hidden_and_zero_rect_skip_frames_until_visible() {
         Ok(Value::Null)
     );
 
-    let stats_while_zero = state
-        .manager()
-        .get("h1")
-        .map(|h| h.lock().unpoisoned().frame_stats());
+    let stats_while_zero = state.manager().get("h1").map(|h| h.session().frame_stats());
     assert_eq!(stats_while_zero.map(|s| s.rows_shaped), Some(0));
 
     assert!(
@@ -45,10 +41,7 @@ fn gt3_hidden_and_zero_rect_skip_frames_until_visible() {
         .is_ok()
     );
     assert!(!state.renders().is_hidden("h1"));
-    let stats_visible = state
-        .manager()
-        .get("h1")
-        .map(|h| h.lock().unpoisoned().frame_stats());
+    let stats_visible = state.manager().get("h1").map(|h| h.session().frame_stats());
     assert!(stats_visible.is_some_and(|s| s.rows_shaped > 0));
 
     assert!(
@@ -68,10 +61,7 @@ fn gt3_hidden_and_zero_rect_skip_frames_until_visible() {
         ),
         Ok(Value::Null)
     );
-    let stats_after_zero_write = state
-        .manager()
-        .get("h1")
-        .map(|h| h.lock().unpoisoned().frame_stats());
+    let stats_after_zero_write = state.manager().get("h1").map(|h| h.session().frame_stats());
     assert_eq!(
         stats_after_zero_write.map(|s| (s.rows_shaped, s.bg_instances)),
         stats_visible.map(|s| (s.rows_shaped, s.bg_instances))
@@ -152,7 +142,7 @@ fn gt3a_window_event_handler_resyncs_on_resized_focused_and_scale_factor_changed
     let clamped_dpr = state
         .manager()
         .get("vis")
-        .map(|h| h.lock().unpoisoned().cell_metrics().dpr);
+        .map(|h| h.session().cell_metrics().dpr);
     assert_eq!(clamped_dpr, Some(4.0));
 
     let resync_rect = native::gpu_surface::SurfaceRect {
@@ -217,7 +207,7 @@ fn gt3a_window_event_handler_resyncs_on_resized_focused_and_scale_factor_changed
         state
             .manager()
             .get("vis")
-            .map(|h| h.lock().unpoisoned().cell_metrics().dpr),
+            .map(|h| h.session().cell_metrics().dpr),
         Some(2.0)
     );
 
@@ -261,12 +251,12 @@ fn gt3a_window_event_handler_resyncs_on_resized_focused_and_scale_factor_changed
     let vis_dpr = state
         .manager()
         .get("vis")
-        .map(|h| h.lock().unpoisoned().cell_metrics().dpr);
+        .map(|h| h.session().cell_metrics().dpr);
     assert_eq!(vis_dpr, Some(1.0));
     let vis_shaped = state
         .manager()
         .get("vis")
-        .map(|h| h.lock().unpoisoned().frame_stats().rows_shaped);
+        .map(|h| h.session().frame_stats().rows_shaped);
     assert!(vis_shaped.is_some_and(|n| n > 0));
 
     super::handle_window_event(
@@ -294,6 +284,6 @@ fn gt3a_window_event_handler_resyncs_on_resized_focused_and_scale_factor_changed
     let hid_shaped = state
         .manager()
         .get("hid")
-        .map(|h| h.lock().unpoisoned().frame_stats().rows_shaped);
+        .map(|h| h.session().frame_stats().rows_shaped);
     assert_eq!(hid_shaped, Some(0));
 }

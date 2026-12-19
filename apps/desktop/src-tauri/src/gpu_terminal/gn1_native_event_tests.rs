@@ -49,12 +49,12 @@ fn gn1_main_thread_input_dispatch_returns_while_another_thread_holds_the_session
     );
     let state = window.state::<GpuTerminalState>();
     let sink = state.lanes().open(window.clone(), "t1".to_owned());
-    let session = state.manager().get("t1").expect("attached session");
+    let terminal = state.manager().get("t1").expect("attached session");
 
     let (locked_tx, locked_rx) = mpsc::channel();
     let (release_tx, release_rx) = mpsc::channel::<()>();
     let holder = std::thread::spawn(move || {
-        let _render = session.lock().unpoisoned();
+        let _engine = terminal.session();
         let _ = locked_tx.send(());
         let _ = release_rx.recv();
     });

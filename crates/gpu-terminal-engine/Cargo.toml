@@ -8,6 +8,7 @@ version.workspace = true
 ghostty-vt = { path = "../ghostty-vt" }
 gpu-renderer = { path = "../gpu-renderer" }
 gpu-terminal-host = { path = "../gpu-terminal-host" }
+parking_lot = "0.12"
 png = "0.18"
 serde.workspace = true
 thiserror.workspace = true

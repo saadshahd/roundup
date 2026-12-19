@@ -1,6 +1,6 @@
 use gpu_renderer::CellText;
 use gpu_terminal_engine::{
-    EditingKey, EngineError, FontConfig, GhosttyBackend, GpuTerminalManager, GpuTerminalSession,
+    EditingKey, EngineError, FontConfig, GhosttyBackend, GpuTerminal, GpuTerminalManager,
     KeyAction, MacKeyEvent, RenderError, Rgba, ScreenshotOptions, ScreenshotScope, Size,
     TerminalBackend, TerminalEngineEvent, ThemePalette, keys,
 };
@@ -146,9 +146,9 @@ fn gt5_live_frame_omits_turn_gutter_over_column_zero() -> Result<(), Box<dyn std
         "live frame must not paint turn gutter marks over column 0"
     );
 
-    let (mut marked, mut plain) = match (
-        GpuTerminalSession::new_headless(Size { cols: 40, rows: 8 }, FontConfig::default(), theme),
-        GpuTerminalSession::new_headless(Size { cols: 40, rows: 8 }, FontConfig::default(), theme),
+    let (marked, plain) = match (
+        GpuTerminal::new_headless(Size { cols: 40, rows: 8 }, FontConfig::default(), theme),
+        GpuTerminal::new_headless(Size { cols: 40, rows: 8 }, FontConfig::default(), theme),
     ) {
         (Ok(marked), Ok(plain)) => (marked, plain),
         (Err(EngineError::Render(RenderError::AdapterUnavailable(_))), _)
@@ -156,13 +156,13 @@ fn gt5_live_frame_omits_turn_gutter_over_column_zero() -> Result<(), Box<dyn std
         (Err(err), _) | (_, Err(err)) => return Err(err.into()),
     };
 
-    marked.write(marked_stream);
-    plain.write(plain_stream);
-    assert_eq!(marked.turns().len(), 3);
-    assert!(marked.frame()?.gutter_marks.is_empty());
+    marked.session().write(marked_stream);
+    plain.session().write(plain_stream);
+    assert_eq!(marked.session().turns().len(), 3);
+    assert!(marked.session().frame()?.gutter_marks.is_empty());
     assert_eq!(
-        marked.render_rgba()?,
-        plain.render_rgba()?,
+        marked.drawing().render_rgba()?,
+        plain.drawing().render_rgba()?,
         "live GPU frame with OSC 133 turns must match unmarked column-0 pixels"
     );
 
@@ -230,11 +230,11 @@ fn e2e_gt13_kitty_image_placement_renders() -> Result<(), Box<dyn std::error::Er
     );
     let (col, row) = (usize::from(placement.col), usize::from(placement.row));
 
-    let Some(mut session) = session(80, 24)? else {
+    let Some(terminal) = make_terminal(80, 24)? else {
         return Ok(());
     };
-    session.write(&bytes);
-    let (pixels, width, height, png) = render_png(&mut session)?;
+    terminal.session().write(&bytes);
+    let (pixels, width, height, png) = render_png(&terminal)?;
     assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     let cell_w = width as usize / 80;
     let cell_h = height as usize / 24;
@@ -270,18 +270,18 @@ fn e2e_gt17_session_placement_matches_backend() -> Result<(), Box<dyn std::error
     let expected = backend.frame()?.placements;
     assert_eq!(expected.len(), 1, "{expected:?}");
 
-    let Some(mut session) = session(80, 24)? else {
+    let Some(terminal) = make_terminal(80, 24)? else {
         return Ok(());
     };
-    session.write(&bytes);
-    let placements = session.frame()?.placements;
+    terminal.session().write(&bytes);
+    let placements = terminal.session().frame()?.placements;
     assert_eq!(placements, expected, "session placement equals backend's");
     let placement = &placements[0];
     assert_eq!(placement.image_id, 7);
     let (col, row) = (usize::from(placement.col), usize::from(placement.row));
     let (cols, rows) = (usize::from(placement.cols), usize::from(placement.rows));
 
-    let (pixels, width, height, _) = render_png(&mut session)?;
+    let (pixels, width, height, _) = render_png(&terminal)?;
     let cell_w = width as usize / 80;
     let cell_h = height as usize / 24;
     let sample = |c: usize, r: usize| {
@@ -380,10 +380,9 @@ fn e2e_gt14_flood_and_tui_fixture_renders() -> Result<(), Box<dyn std::error::Er
     Ok(())
 }
 
-fn session(cols: u16, rows: u16) -> Result<Option<GpuTerminalSession>, EngineError> {
-    match GpuTerminalSession::new_headless(Size { cols, rows }, FontConfig::default(), dark_theme())
-    {
-        Ok(session) => Ok(Some(session)),
+fn make_terminal(cols: u16, rows: u16) -> Result<Option<GpuTerminal>, EngineError> {
+    match GpuTerminal::new_headless(Size { cols, rows }, FontConfig::default(), dark_theme()) {
+        Ok(terminal) => Ok(Some(terminal)),
         Err(EngineError::Render(RenderError::AdapterUnavailable(_))) => Ok(None),
         Err(error) => Err(error),
     }
@@ -408,9 +407,9 @@ fn decode_png(bytes: &[u8]) -> Result<(Vec<u8>, u32, u32), png::DecodingError> {
 
 type Rendered = (Vec<u8>, u32, u32, Vec<u8>);
 
-fn render_png(session: &mut GpuTerminalSession) -> Result<Rendered, Box<dyn std::error::Error>> {
-    let rgba = session.render_rgba()?;
-    let (width, height) = session.viewport_px();
+fn render_png(terminal: &GpuTerminal) -> Result<Rendered, Box<dyn std::error::Error>> {
+    let rgba = terminal.drawing().render_rgba()?;
+    let (width, height) = terminal.session().viewport_px();
     let bytes = encode_png(&rgba, width, height)?;
     let (decoded, decoded_width, decoded_height) = decode_png(&bytes)?;
     assert_eq!((decoded_width, decoded_height), (width, height));
@@ -444,16 +443,21 @@ fn longest_run(pixels: &[u8], width: u32, height: u32, bg: [u8; 4]) -> u32 {
 
 #[test]
 fn e2e_ligatures_and_styles_vt_renders_crisp_png() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(mut session) = session(40, 6)? else {
+    let Some(terminal) = make_terminal(40, 6)? else {
         return Ok(());
     };
-    let (blank, width, height, _) = render_png(&mut session)?;
-    session.write("-> => == != <= >=\r\n".as_bytes());
-    session.write(b"\x1b[1mbold\x1b[0m \x1b[3mitalic\x1b[0m \x1b[4munder\x1b[0m\r\n");
-    session
+    let (blank, width, height, _) = render_png(&terminal)?;
+    terminal.session().write("-> => == != <= >=\r\n".as_bytes());
+    terminal
+        .session()
+        .write(b"\x1b[1mbold\x1b[0m \x1b[3mitalic\x1b[0m \x1b[4munder\x1b[0m\r\n");
+    terminal
+        .session()
         .write("\u{250c}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2500}\u{2510}\r\n".as_bytes());
-    session.write("\u{2502}      \u{2502}\r\n".as_bytes());
-    let (drawn, _, _, bytes) = render_png(&mut session)?;
+    terminal
+        .session()
+        .write("\u{2502}      \u{2502}\r\n".as_bytes());
+    let (drawn, _, _, bytes) = render_png(&terminal)?;
     assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
     assert_ne!(blank, drawn);
 
@@ -468,10 +472,10 @@ fn e2e_ligatures_and_styles_vt_renders_crisp_png() -> Result<(), Box<dyn std::er
 
 #[test]
 fn e2e_unicode_bidi_emoji_vt_renders_crisp_png() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(mut session) = session(40, 8)? else {
+    let Some(terminal) = make_terminal(40, 8)? else {
         return Ok(());
     };
-    let (blank, _, _, _) = render_png(&mut session)?;
+    let (blank, _, _, _) = render_png(&terminal)?;
     let lines = [
         "Arabic: \u{645}\u{631}\u{62d}\u{628}\u{627} 123 abc",
         "Hebrew: \u{5e9}\u{5dc}\u{5d5}\u{5dd} abc",
@@ -479,19 +483,20 @@ fn e2e_unicode_bidi_emoji_vt_renders_crisp_png() -> Result<(), Box<dyn std::erro
         "Emoji: \u{1f600} \u{1f680}",
     ];
     for line in lines {
-        session.write(format!("{line}\r\n").as_bytes());
+        terminal.session().write(format!("{line}\r\n").as_bytes());
     }
-    let (drawn, _, _, bytes) = render_png(&mut session)?;
+    let (drawn, _, _, bytes) = render_png(&terminal)?;
     assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n");
     assert_ne!(blank, drawn);
 
-    let text = session.serialize().data;
+    let text = terminal.session().serialize().data;
     for line in lines {
         assert!(text.contains(line), "logical order lost for {line:?}");
     }
-    session.write(b"\x1b[1;1H\x1b[2K\xe6\x97\xa5x");
-    session.write(b"\x1b[6n");
-    let reply = session
+    terminal.session().write(b"\x1b[1;1H\x1b[2K\xe6\x97\xa5x");
+    terminal.session().write(b"\x1b[6n");
+    let reply = terminal
+        .session()
         .drain_events()
         .into_iter()
         .find_map(|event| match event {
@@ -508,26 +513,35 @@ fn e2e_unicode_bidi_emoji_vt_renders_crisp_png() -> Result<(), Box<dyn std::erro
 
 #[test]
 fn e2e_search_scroll_play_lines_serialize_and_manager() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(mut session) = session(20, 6)? else {
+    let Some(terminal) = make_terminal(20, 6)? else {
         return Ok(());
     };
     let long = "cargo test --workspace --all-features";
-    session.write(format!("$ {long}\r\nok\r\n").as_bytes());
-    session.set_printed_commands(vec![long.to_owned()]);
-    let found = session.play_lines();
+    terminal
+        .session()
+        .write(format!("$ {long}\r\nok\r\n").as_bytes());
+    terminal
+        .session()
+        .set_printed_commands(vec![long.to_owned()]);
+    let found = terminal.session().play_lines();
     assert_eq!(found.len(), 1, "a wrapped line is one play line: {found:?}");
     assert_eq!(found[0].command, long);
 
     for line in 0..30 {
-        session.write(format!("scroll {line}\r\n").as_bytes());
+        terminal
+            .session()
+            .write(format!("scroll {line}\r\n").as_bytes());
     }
-    assert!(session.play_lines().is_empty(), "scrolled off the viewport");
-    let text = session.serialize().data;
+    assert!(
+        terminal.session().play_lines().is_empty(),
+        "scrolled off the viewport"
+    );
+    let text = terminal.session().serialize().data;
     assert!(text.contains("scroll 29"));
     assert!(text.contains(long.split(' ').next().unwrap_or_default()));
 
     let manager = GpuTerminalManager::new();
-    manager.insert("t0".to_owned(), session)?;
+    manager.insert("t0".to_owned(), terminal)?;
     assert_eq!(manager.len()?, 1);
     assert!(manager.remove("t0")?);
     Ok(())
@@ -547,26 +561,28 @@ fn p95(samples: &mut [f64]) -> f64 {
 
 #[test]
 fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(mut flood) = session(120, 40)? else {
+    let Some(flood) = make_terminal(120, 40)? else {
         return Ok(());
     };
     let chunk = "flood line with some text 0123456789 abcdefghijklmnopqrstuvwxyz\r\n";
     let target = 2 * 1024 * 1024;
     let mut written = 0;
     while written < target {
-        flood.write(chunk.as_bytes());
+        flood.session().write(chunk.as_bytes());
         written += chunk.len();
     }
-    flood.render_rgba()?;
+    flood.drawing().render_rgba()?;
 
     let mut frames = Vec::new();
     for tick in 0..60 {
-        flood.write(format!("\x1b[{};1Htick {tick}", tick % 40 + 1).as_bytes());
+        flood
+            .session()
+            .write(format!("\x1b[{};1Htick {tick}", tick % 40 + 1).as_bytes());
         let started = Instant::now();
-        flood.render_rgba()?;
+        flood.drawing().render_rgba()?;
         frames.push(started.elapsed().as_secs_f64() * 1000.0);
     }
-    let stats = flood.frame_stats();
+    let stats = flood.session().frame_stats();
     assert!(stats.rows_reused > 0 && stats.rows_shaped < 40, "{stats:?}");
     let frame_p95 = p95(&mut frames);
 
@@ -574,13 +590,15 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
     let manager = GpuTerminalManager::new();
     drop(flood);
     for index in 0..10 {
-        let Some(mut filled) = session(80, 24)? else {
+        let Some(filled) = make_terminal(80, 24)? else {
             return Ok(());
         };
         for line in 0..10_000 {
-            filled.write(format!("terminal {index} line {line}\r\n").as_bytes());
+            filled
+                .session()
+                .write(format!("terminal {index} line {line}\r\n").as_bytes());
         }
-        filled.render_rgba()?;
+        filled.drawing().render_rgba()?;
         manager.insert(format!("t{index}"), filled)?;
     }
     let rss_mib = status_kib("VmRSS:").map(|kib| kib / 1024.0);
@@ -590,7 +608,11 @@ fn e2e_flood_and_tui_benchmark_and_p7_strict_gates() -> Result<(), Box<dyn std::
     };
 
     let started = Instant::now();
-    manager.with_session("t0", |filled| filled.resize(Size { cols: 60, rows: 24 }))??;
+    manager
+        .get("t0")
+        .ok_or("t0 missing")?
+        .drawing()
+        .resize(Size { cols: 60, rows: 24 })?;
     let reflow_ms = started.elapsed().as_secs_f64() * 1000.0;
 
     let report = format!(
@@ -663,7 +685,7 @@ fn gt4d_marked_text_is_drawn_at_the_cursor_cell_until_cleared()
 #[test]
 fn gt11_gt19_sustained_scroll_reuses_rows_clears_hover_and_skips_clamped_noops()
 -> Result<(), Box<dyn std::error::Error>> {
-    let Some(mut session) = session(120, 40)? else {
+    let Some(terminal) = make_terminal(120, 40)? else {
         return Ok(());
     };
     let mut payload = String::with_capacity(2_500 * 100);
@@ -672,13 +694,13 @@ fn gt11_gt19_sustained_scroll_reuses_rows_clears_hover_and_skips_clamped_noops()
             "│ ● step {i:05}: https://example.com/path/{i} ok                                           │\r\n"
         ));
     }
-    session.write(payload.as_bytes());
-    session.drain_events();
+    terminal.session().write(payload.as_bytes());
+    terminal.session().drain_events();
 
-    let metrics = session.cell_metrics();
+    let metrics = terminal.session().cell_metrics();
     let hover_x = 12.0 + 22.0 * metrics.cell_width_px;
     let hover_y = 6.0 + 10.0 * metrics.cell_height_px;
-    let hover_events = session.handle_mouse_event(
+    let hover_events = terminal.session().handle_mouse_event(
         gpu_terminal_engine::MouseAction::Motion,
         None,
         0,
@@ -693,10 +715,10 @@ fn gt11_gt19_sustained_scroll_reuses_rows_clears_hover_and_skips_clamped_noops()
         "expected active link hover before scroll"
     );
 
-    let initial = session.frame()?;
+    let initial = terminal.session().frame()?;
     assert_eq!(initial.rows_data.len(), 40);
 
-    let scroll_events = session.scroll(-1);
+    let scroll_events = terminal.session().scroll(-1);
     assert!(
         !scroll_events
             .iter()
@@ -704,7 +726,7 @@ fn gt11_gt19_sustained_scroll_reuses_rows_clears_hover_and_skips_clamped_noops()
         "scrolling re-derives hover under the stationary pointer instead of clearing it"
     );
 
-    let after_one = session.frame()?;
+    let after_one = terminal.session().frame()?;
     assert!(
         !after_one.dirty,
         "pure scroll frame must not force full-frame dirty"
@@ -716,7 +738,7 @@ fn gt11_gt19_sustained_scroll_reuses_rows_clears_hover_and_skips_clamped_noops()
 
     let started = Instant::now();
     for _ in 0..2_000 {
-        let _ = session.scroll(-1);
+        let _ = terminal.session().scroll(-1);
     }
     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
     assert!(
@@ -724,17 +746,19 @@ fn gt11_gt19_sustained_scroll_reuses_rows_clears_hover_and_skips_clamped_noops()
         "2000 boxed+hovered scrolls took {elapsed_ms:.1} ms (expected < 500 ms)"
     );
 
-    let _ = session.scroll(-100_000);
+    let _ = terminal.session().scroll(-100_000);
     assert!(
-        session.scroll(-1).is_empty(),
+        terminal.session().scroll(-1).is_empty(),
         "scroll clamped at top of scrollback must emit no events"
     );
 
-    let _ = session.scroll_to_bottom();
-    let _ = session.frame()?;
+    let _ = terminal.session().scroll_to_bottom();
+    let _ = terminal.session().frame()?;
     let sel_y = 6.0 + 1.5 * metrics.cell_height_px;
-    let _ = session.begin_selection(12.0 + 2.0 * metrics.cell_width_px, sel_y, 3);
-    let with_selection = session.frame()?;
+    let _ = terminal
+        .session()
+        .begin_selection(12.0 + 2.0 * metrics.cell_width_px, sel_y, 3);
+    let with_selection = terminal.session().frame()?;
     assert!(
         with_selection.rows_data[1]
             .cells

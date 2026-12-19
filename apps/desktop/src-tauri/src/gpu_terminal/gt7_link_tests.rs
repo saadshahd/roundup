@@ -96,7 +96,7 @@ fn u365_gpu_terminal_mouse_click_drag_cancel_and_hover_events() {
         let Some(handle) = gpu_state.manager().get("l1") else {
             unreachable!("session l1 must exist");
         };
-        let session = handle.lock().unpoisoned();
+        let session = handle.session();
         let m = session.cell_metrics();
         let dpr = f64::from(m.dpr).max(1.0);
         (
