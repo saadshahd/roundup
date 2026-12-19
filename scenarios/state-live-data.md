@@ -74,7 +74,7 @@ Given edits to two destinations X and Y that share one waiting save, with a
 `submit` of X's revision awaiting it, when the write fails, then the `submit`
 result names X's revision, an awaiting caller for Y names Y's revision, and no
 caller is told a revision it did not submit or edit. Assert each caller's
-reported revision with a controlled failing write in planned
+reported revision with a controlled failing write in
 `u5643a_a_shared_failed_save_names_each_callers_revision` in
 `u3787f_storage.test.ts`.
 
