@@ -392,10 +392,16 @@ impl Agents {
                 permission_mode,
             } = p;
             shared.guard_reach(&ctx.actor, &id, false)?;
+            let before = match shared.runs().slot(&id) {
+                Some(Slot::Running(run)) => Some(run.attempt().to_owned()),
+                _ => None,
+            };
             let node = self
                 .resume_or_start_fresh(ctx, &id, mode, permission_mode)
                 .await?;
-            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id)
+                && before.as_deref() != Some(run.attempt())
+            {
                 run.note_resumed_cold();
             }
             Self::touch_rail(ctx, &id)?;
