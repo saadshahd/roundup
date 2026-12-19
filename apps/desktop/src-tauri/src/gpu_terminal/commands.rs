@@ -9,9 +9,9 @@ use native::gpu_surface::set_webview_surface_rect;
 use native::gpu_surface::{GpuSurfaceHost, set_webview_surface_cursor};
 use native::gpu_surface::{
     KeyModifiers, PointerButton, PointerEvent as NativePointerEvent, PointerKind,
-    ScrollEvent as NativeScrollEvent, SurfaceInputEvent, SurfaceRect as NativeRect,
-    ThemePalette as NativeTheme, attach_webview_surface_with_wgpu, detach_webview_surface,
-    set_webview_surface_background, set_webview_surface_focus,
+    SurfaceInputEvent, SurfaceRect as NativeRect, ThemePalette as NativeTheme,
+    attach_webview_surface_with_wgpu, detach_webview_surface, set_webview_surface_background,
+    set_webview_surface_focus,
 };
 use rpc::{RpcError, code};
 use serde::Deserialize;
@@ -21,7 +21,8 @@ use crate::Unpoisoned;
 
 use super::events::emit_engine_events;
 use super::input::{
-    dispatch_pointer_leave, dispatch_pointer_reset, dispatch_surface_input, make_input_sink,
+    ScrollDeltaUnit, ScrollInput, dispatch_pointer_leave, dispatch_pointer_reset,
+    dispatch_scroll_input, dispatch_surface_input, make_input_sink,
 };
 use super::render::schedule_render;
 use super::state::{
@@ -57,6 +58,7 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
             window.clone(),
             state.manager().clone(),
             state.renders().clone(),
+            state.scrolls().clone(),
             terminal_id.clone(),
         );
         let (metrics, instance, surface) = attach_webview_surface_with_wgpu(
@@ -199,6 +201,7 @@ pub(crate) fn gpu_terminal_detach<R: Runtime>(
     }
     let _ = state.manager().remove(&terminal_id);
     state.renders().drop_slot(&terminal_id);
+    state.scrolls().drop_slot(&terminal_id);
     if is_wry_runtime::<R>() {
         let _ = detach_webview_surface(&window, terminal_id).map_err(map_surface_error)?;
     }
@@ -355,9 +358,9 @@ pub(crate) struct GpuMousePayload {
     control: bool,
     option: bool,
     command: bool,
-    delta_x: Option<f64>,
     delta_y: Option<f64>,
     precise: Option<bool>,
+    delta_mode: Option<u8>,
 }
 
 impl GpuMousePayload {
@@ -421,16 +424,29 @@ pub(crate) fn gpu_terminal_mouse<R: Runtime>(
             })
         }
         "scroll" => {
-            let delta_x = mouse.delta_x.filter(|v| v.is_finite()).unwrap_or(0.0);
             let delta_y = mouse.delta_y.filter(|v| v.is_finite()).unwrap_or(0.0);
-            SurfaceInputEvent::Scroll(NativeScrollEvent {
-                delta_x: -delta_x,
+            let unit = match (mouse.delta_mode, mouse.precise) {
+                (Some(1), _) => ScrollDeltaUnit::Line,
+                (Some(2), _) => ScrollDeltaUnit::Page,
+                (None, Some(false)) => ScrollDeltaUnit::CoarseWheel,
+                _ => ScrollDeltaUnit::Pixel,
+            };
+            let scroll_input = ScrollInput {
                 delta_y: -delta_y,
-                has_precise_scrolling_deltas: mouse.precise.unwrap_or(true),
+                unit,
                 x: mouse.x,
                 y: mouse.y,
                 modifiers: mouse.modifiers(),
-            })
+            };
+            dispatch_scroll_input(
+                &window,
+                state.manager(),
+                state.renders(),
+                state.scrolls(),
+                &mouse.terminal_id,
+                &scroll_input,
+            );
+            return Ok(());
         }
         other => {
             return Err(RpcError::new(
@@ -443,6 +459,7 @@ pub(crate) fn gpu_terminal_mouse<R: Runtime>(
         &window,
         state.manager(),
         state.renders(),
+        state.scrolls(),
         &mouse.terminal_id,
         event,
     );
@@ -475,6 +492,7 @@ pub(crate) fn gpu_terminal_scroll_to_bottom<R: Runtime>(
     terminal_id: String,
 ) -> Result<(), RpcError> {
     let handle = state.require_session(&terminal_id)?;
+    state.scrolls().clear(&terminal_id);
     let (events, snapshot) = {
         let mut session = handle.lock().unpoisoned();
         let events = session.scroll_to_bottom();
@@ -570,6 +588,7 @@ pub(crate) fn gpu_terminal_reset<R: Runtime>(
     terminal_id: String,
 ) -> Result<(), RpcError> {
     let handle = state.ensure_session(&terminal_id, 1.0)?;
+    state.scrolls().clear(&terminal_id);
     let (events, snapshot) = {
         let mut session = handle.lock().unpoisoned();
         let events = session.reset();
@@ -629,6 +648,7 @@ pub(crate) fn gpu_terminal_restore_scroll<R: Runtime>(
     place: ScrollPlace,
 ) -> Result<(), RpcError> {
     let handle = state.require_session(&terminal_id)?;
+    state.scrolls().clear(&terminal_id);
     let (events, snapshot) = {
         let mut session = handle.lock().unpoisoned();
         let events = session.restore_scroll(&place);

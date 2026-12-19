@@ -340,86 +340,66 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
     }
 
     let state = window.state::<state::GpuTerminalState>();
-    dispatch_surface_input(
-        &window,
-        state.manager(),
-        state.renders(),
-        "t1",
-        SurfaceInputEvent::KeyDown(NativeKeyEvent {
-            key_code: 8,
-            modifiers: KeyModifiers {
-                control: true,
-                ..KeyModifiers::default()
-            },
-            characters: Some("\x03".to_owned()),
-            characters_ignoring_modifiers: Some("c".to_owned()),
-            is_repeat: false,
-            committed_text: None,
-            command_selector: None,
-        }),
-    );
-    dispatch_surface_input(
-        &window,
-        state.manager(),
-        state.renders(),
-        "t1",
-        SurfaceInputEvent::KeyDown(NativeKeyEvent {
-            key_code: 36,
-            modifiers: KeyModifiers {
-                shift: true,
-                ..KeyModifiers::default()
-            },
-            characters: Some("\r".to_owned()),
-            characters_ignoring_modifiers: Some("\r".to_owned()),
-            is_repeat: false,
-            committed_text: None,
-            command_selector: None,
-        }),
-    );
-    for (key_code, characters) in [(51u16, "\u{7f}"), (36, "\r")] {
+    let send = |event| {
         dispatch_surface_input(
             &window,
             state.manager(),
             state.renders(),
+            state.scrolls(),
             "t1",
-            SurfaceInputEvent::KeyDown(NativeKeyEvent {
-                key_code,
-                modifiers: KeyModifiers::default(),
-                characters: Some(characters.to_owned()),
-                characters_ignoring_modifiers: Some(characters.to_owned()),
-                is_repeat: false,
-                committed_text: None,
-                command_selector: None,
-            }),
+            event,
         );
-    }
-    dispatch_surface_input(
-        &window,
-        state.manager(),
-        state.renders(),
-        "t1",
-        SurfaceInputEvent::KeyDown(NativeKeyEvent {
-            key_code: 11,
-            modifiers: KeyModifiers {
-                option: true,
-                ..KeyModifiers::default()
-            },
-            characters: Some("∫".to_owned()),
-            characters_ignoring_modifiers: Some("b".to_owned()),
+    };
+    send(SurfaceInputEvent::KeyDown(NativeKeyEvent {
+        key_code: 8,
+        modifiers: KeyModifiers {
+            control: true,
+            ..KeyModifiers::default()
+        },
+        characters: Some("\x03".to_owned()),
+        characters_ignoring_modifiers: Some("c".to_owned()),
+        is_repeat: false,
+        committed_text: None,
+        command_selector: None,
+    }));
+    send(SurfaceInputEvent::KeyDown(NativeKeyEvent {
+        key_code: 36,
+        modifiers: KeyModifiers {
+            shift: true,
+            ..KeyModifiers::default()
+        },
+        characters: Some("\r".to_owned()),
+        characters_ignoring_modifiers: Some("\r".to_owned()),
+        is_repeat: false,
+        committed_text: None,
+        command_selector: None,
+    }));
+    for (key_code, characters) in [(51u16, "\u{7f}"), (36, "\r")] {
+        send(SurfaceInputEvent::KeyDown(NativeKeyEvent {
+            key_code,
+            modifiers: KeyModifiers::default(),
+            characters: Some(characters.to_owned()),
+            characters_ignoring_modifiers: Some(characters.to_owned()),
             is_repeat: false,
             committed_text: None,
             command_selector: None,
-        }),
-    );
-    dispatch_surface_input(
-        &window,
-        state.manager(),
-        state.renders(),
-        "t1",
-        SurfaceInputEvent::TextCommit {
-            text: "日本".to_owned(),
+        }));
+    }
+    send(SurfaceInputEvent::KeyDown(NativeKeyEvent {
+        key_code: 11,
+        modifiers: KeyModifiers {
+            option: true,
+            ..KeyModifiers::default()
         },
-    );
+        characters: Some("∫".to_owned()),
+        characters_ignoring_modifiers: Some("b".to_owned()),
+        is_repeat: false,
+        committed_text: None,
+        command_selector: None,
+    }));
+    send(SurfaceInputEvent::TextCommit {
+        text: "日本".to_owned(),
+    });
     {
         let inputs = captured_inputs.lock().unpoisoned();
         assert!(
@@ -477,20 +457,14 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
         )
     };
     for kind in [PointerKind::Down, PointerKind::Up] {
-        dispatch_surface_input(
-            &window,
-            state.manager(),
-            state.renders(),
-            "t1",
-            SurfaceInputEvent::Pointer(PointerEvent {
-                kind,
-                button: PointerButton::Left,
-                x: 6.0 + 10.0 * cell_w_css,
-                y: 3.0 + (link_row as f64 + 0.5) * cell_h_css,
-                click_count: 1,
-                modifiers: KeyModifiers::default(),
-            }),
-        );
+        send(SurfaceInputEvent::Pointer(PointerEvent {
+            kind,
+            button: PointerButton::Left,
+            x: 6.0 + 10.0 * cell_w_css,
+            y: 3.0 + (link_row as f64 + 0.5) * cell_h_css,
+            click_count: 1,
+            modifiers: KeyModifiers::default(),
+        }));
     }
     {
         let links = captured_links.lock().unpoisoned();
@@ -603,6 +577,7 @@ fn gt4b_app_chord_event_reaches_the_webview_shortcut_handler_with_the_pressed_ke
             &window,
             state.manager(),
             state.renders(),
+            state.scrolls(),
             "t1",
             SurfaceInputEvent::AppChord(NativeKeyEvent {
                 key_code,
@@ -864,7 +839,7 @@ fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
             Ok(Value::Null)
         );
     }
-    for delta_y in [-cell_h_css, cell_h_css] {
+    for delta_y in [-cell_h_css * 3.0, cell_h_css * 3.0] {
         assert_eq!(
             invoke(
                 &window,
@@ -963,6 +938,7 @@ fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
             &window,
             state.manager(),
             state.renders(),
+            state.scrolls(),
             "m1",
             SurfaceInputEvent::KeyDown(NativeKeyEvent {
                 key_code,

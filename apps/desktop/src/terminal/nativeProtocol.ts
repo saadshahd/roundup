@@ -54,6 +54,7 @@ export type GpuMousePayload = {
   deltaX: number | null;
   deltaY: number | null;
   precise: boolean | null;
+  deltaMode?: number | null;
 };
 
 export type NativeCommandMap = {
