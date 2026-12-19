@@ -202,8 +202,7 @@ impl Fx {
 async fn ep14_a_killed_service_restarts_after_1_s_then_2_s() {
     let fx = Fx::start(&["service"], &[]).await;
     fx.until("its first start", |fx| fx.starts() == 1).await;
-    let node = fx.node().await.unwrap();
-    assert_eq!(node["supervision"], "Running");
+    fx.reads("Running").await;
     for (start, least, most) in [(2, 1.0, 1.9), (3, 2.0, 2.9)] {
         let killed = Instant::now();
         fx.kill();
