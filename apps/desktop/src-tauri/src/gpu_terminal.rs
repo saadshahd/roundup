@@ -7,6 +7,8 @@ pub mod state;
 #[cfg(test)]
 mod gt3_visibility_tests;
 #[cfg(test)]
+mod gt4_scroll_tests;
+#[cfg(test)]
 mod tests;
 
 use tauri::ipc::CapabilityBuilder;

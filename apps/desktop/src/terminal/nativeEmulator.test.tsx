@@ -500,8 +500,24 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     }));
     expect(mouse).toContainEqual(expect.objectContaining({ action: "move", x: 50, y: 60, button: 0 }));
     expect(mouse).toContainEqual(expect.objectContaining({ action: "up", x: 50, y: 60, button: 0 }));
-    expect(mouse).toContainEqual(expect.objectContaining({ action: "scroll", x: 50, y: 60, deltaY: 24, precise: true }));
+    expect(mouse).toContainEqual(expect.objectContaining({ action: "scroll", x: 50, y: 60, deltaY: 24, precise: true, deltaMode: 0 }));
     expect(wheel.defaultPrevented).toBe(true);
+
+    surface.dispatchEvent(new WheelEvent("wheel", { clientX: 150, clientY: 110, deltaX: 0, deltaY: -3, deltaMode: 1, bubbles: true, cancelable: true }));
+    surface.dispatchEvent(new WheelEvent("wheel", { clientX: 150, clientY: 110, deltaX: 0, deltaY: -1, deltaMode: 2, bubbles: true, cancelable: true }));
+    await settle();
+
+    // SAFETY: `gpu_terminal_mouse` always sends `{ mouse: GpuMousePayload }`.
+    const scrollModes = ipc.forCmd("gpu_terminal_mouse")
+      .map(call => (call.args as { mouse: GpuMousePayload }).mouse)
+      .filter(m => m.action === "scroll")
+      .map(m => ({ deltaY: m.deltaY, precise: m.precise, deltaMode: m.deltaMode }));
+
+    expect(scrollModes).toEqual([
+      { deltaY: 24, precise: true, deltaMode: 0 },
+      { deltaY: -3, precise: false, deltaMode: 1 },
+      { deltaY: -1, precise: false, deltaMode: 2 },
+    ]);
 
     const hostElement = host.querySelector<HTMLElement>(".gpu-terminal-host");
 

@@ -29,7 +29,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps) => {
   const sendMouse = (
     action: "down" | "move" | "up" | "scroll",
     event: PointerEvent | WheelEvent,
-    deltas?: { deltaX: number; deltaY: number; precise: boolean },
+    deltas?: { deltaX: number; deltaY: number; precise: boolean; deltaMode: number },
   ): void => {
     if (deps.isDisposed() || !deps.isAttached() || deps.isParked() || !deps.isVisible()) return;
 
@@ -52,6 +52,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps) => {
       deltaX: deltas?.deltaX ?? null,
       deltaY: deltas?.deltaY ?? null,
       precise: deltas ? deltas.precise : null,
+      deltaMode: deltas ? deltas.deltaMode : null,
     });
   };
 
@@ -120,6 +121,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps) => {
       deltaX: event.deltaX,
       deltaY: event.deltaY,
       precise: event.deltaMode === 0,
+      deltaMode: event.deltaMode,
     });
   }, { passive: false });
   makeEventListener(deps.sentinel, "focus", () => {
