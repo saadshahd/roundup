@@ -173,26 +173,14 @@ impl Daemon {
     /// PU4: PU2 once for each exited Agent with a note under `scope`; a failure stops no other.
     async fn pick_up_scope(&self, actor: &Actor, scope: &str) -> Result<PickedUp, RpcError> {
         let rail = self.rail().await?;
-        let under = |node: &RailNode| {
-            let mut at = node.parent.as_deref();
-            while let Some(id) = at {
-                if id == scope {
-                    return true;
-                }
-                at = rail
-                    .iter()
-                    .find(|n| n.id == id)
-                    .and_then(|n| n.parent.as_deref());
-            }
-            scope == "project"
-        };
+        let index = crate::rail_index::RailIndex::new(&rail);
         let mut done = PickedUp {
             started: Vec::new(),
             failed: Vec::new(),
         };
         for node in rail
             .iter()
-            .filter(|n| n.kind() == NodeKind::Agent && under(n))
+            .filter(|n| n.kind() == NodeKind::Agent && index.is_under(n, scope))
         {
             if self.agents.pickable(&node.id).is_err() || self.reported(&node.id) {
                 continue;

@@ -9,18 +9,9 @@ use agents::rewind::Outcome;
 
 /// Whether `node` sits below Workstream `door`, direct or nested, without leaving it.
 pub(crate) fn belongs(nodes: &[RailNode], node: &RailNode, door: &str) -> bool {
-    let mut at = node.parent.as_ref();
-    while let Some(parent) = at {
-        if parent == door {
-            return true;
-        }
-        let up = nodes.iter().find(|n| &n.id == parent);
-        if up.is_none_or(|n| n.kind() == NodeKind::Workstream) {
-            return false;
-        }
-        at = up.and_then(|n| n.parent.as_ref());
-    }
-    false
+    node.ancestors(nodes)
+        .find(|above| above.id == door || above.kind() == NodeKind::Workstream)
+        .is_some_and(|above| above.id == door)
 }
 
 impl Daemon {

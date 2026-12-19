@@ -16,7 +16,7 @@ import { allocateSurfaceId, callNativeNow, createNativeCaller, releaseSurfaceId,
 import { clearBubbleCutout, renameBubbleCutout, setBubbleCutoutFocused, setBubbleCutoutRect } from "./nativeBubbleCutout";
 import { claimCenterSlot, completeCenterReveal, deferCenterPark, hasLiveCenterBacking, releaseCenterSurface } from "./nativeCenterHandoff";
 import { subscribeNativeSurfaceEvents } from "./nativeSurfaceEvents";
-import { createNativeDom, currentDpr, DEFAULT_SIZE, FIT_SETTLE_MS, hasMeasuredRect, isBubbleHost, isElementHidden, isSurfaceHostVisible, measureSurfaceRect, observeSurfaceLayout, prepareNativeHost, sameRectState } from "./nativeSurfaceGeometry";
+import { afterHoleCloses, createNativeDom, currentDpr, DEFAULT_SIZE, FIT_SETTLE_MS, hasMeasuredRect, isBubbleHost, isElementHidden, isSurfaceHostVisible, measureSurfaceRect, observeSurfaceLayout, prepareNativeHost, sameRectState } from "./nativeSurfaceGeometry";
 import { attachNativeSurfaceInput, createNativeFocusQueue, isExternalDomFocus, isExternalEditableFocus, type NativeFocusQueue, type NativeSurfaceInput } from "./nativeSurfaceInput";
 import { buildNativeQueryMethods, buildNativeScrollMethods } from "./nativeTerminalQueries";
 
@@ -290,18 +290,19 @@ const applySetRectResult = (state: NativeState, next: RectState, fitted: Size, b
 
 const sendSetRect = (state: NativeState, next: RectState): void => {
   const becameVisible = next.visible && !state.lastSentRect?.visible;
+  const hidingShown = !next.visible && state.lastSentRect?.visible === true;
 
   state.lastSentRect = next;
   state.rectInFlight = true;
 
   if (!next.visible) state.nativeVisible = false;
 
-  void state.caller.call("gpu_terminal_set_rect", {
+  void afterHoleCloses(hidingShown).then(() => state.caller.call("gpu_terminal_set_rect", {
     terminalId: state.surfaceId,
     rect: next.rect,
     dpr: next.dpr,
     visible: next.visible,
-  })
+  }))
     .then(fitted => applySetRectResult(state, next, fitted, becameVisible))
     .catch((error) => {
       logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_set_rect"), undefined)(error);
@@ -837,6 +838,8 @@ const writeNative = (state: NativeState, bytes: Uint8Array, parsed?: () => void)
 const disposeNative = (state: NativeState, stopListeners: () => void): void => {
   if (state.disposed) return;
 
+  const wasShown = state.lastSentRect?.visible === true;
+
   state.disposed = true;
   state.nativeVisible = false;
   state.restoring = false;
@@ -871,7 +874,7 @@ const disposeNative = (state: NativeState, stopListeners: () => void): void => {
     state.attached = false;
     const detachedId = state.surfaceId;
 
-    void state.caller.call("gpu_terminal_detach", { terminalId: detachedId })
+    void afterHoleCloses(wasShown).then(() => state.caller.call("gpu_terminal_detach", { terminalId: detachedId }))
       .catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_detach"), undefined))
       .finally(() => { releaseSurfaceId(detachedId); });
   } else {

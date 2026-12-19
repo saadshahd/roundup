@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use contracts::agent::{NodeKind, RailNode, WorkstreamState};
 use contracts::{Actor, EventData, Kind};
+
+use crate::rail_index::RailIndex;
 use tokio::sync::broadcast::error::RecvError;
 
 /// What one node's Status adds. A done node adds no active urgency, and `settled` is DCL6's.
@@ -24,15 +26,7 @@ fn contribution(kind: Kind) -> Option<WorkstreamState> {
 
 /// Set `workstream_state` on each Workstream of `nodes`.
 pub(crate) fn derive(nodes: &mut [RailNode], stalled: &HashSet<String>) {
-    let parents: HashMap<&str, Option<&str>> = nodes
-        .iter()
-        .map(|n| (n.id.as_str(), n.parent.as_deref()))
-        .collect();
-    let workstreams: HashSet<&str> = nodes
-        .iter()
-        .filter(|n| n.kind() == NodeKind::Workstream)
-        .map(|n| n.id.as_str())
-        .collect();
+    let index = RailIndex::new(nodes);
     let mut states: HashMap<String, WorkstreamState> = HashMap::new();
     for node in nodes.iter() {
         let Some(mut add) = node.status().and_then(|s| contribution(s.kind)) else {
@@ -42,17 +36,14 @@ pub(crate) fn derive(nodes: &mut [RailNode], stalled: &HashSet<String>) {
         if add == WorkstreamState::Working && stalled.contains(&node.id) {
             add = WorkstreamState::Stalled;
         }
-        // Walk up at most once per node; the bound guards a cyclic parent chain.
-        let mut at = Some(node.id.as_str());
-        for _ in 0..nodes.len() {
-            let Some(id) = at else { break };
-            if workstreams.contains(id) {
-                states
-                    .entry(id.to_owned())
-                    .and_modify(|s| *s = (*s).min(add))
-                    .or_insert(add);
-            }
-            at = parents.get(id).copied().flatten();
+        let doors = std::iter::once(node)
+            .chain(index.ancestors(node))
+            .filter(|n| n.kind() == NodeKind::Workstream);
+        for door in doors {
+            states
+                .entry(door.id.clone())
+                .and_modify(|s| *s = (*s).min(add))
+                .or_insert(add);
         }
     }
     for node in nodes.iter_mut() {

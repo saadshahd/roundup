@@ -9,6 +9,7 @@ import { ToastQueueContext } from "../ink/messageToast";
 import { info, terminal } from "../testing/nodes";
 import { ToastHost } from "../testing/toastHost";
 import { createNativeGpuEmulators } from "./nativeEmulator";
+import { afterPaint } from "./nativeSurfaceGeometry";
 import { connectFakeProject } from "./paneHarness";
 import { createProjectPanes } from "./ProjectPanes";
 
@@ -87,8 +88,10 @@ const lastVisibleBySurface = (rects: SetRectArgs[]): Map<string, boolean> => {
   return state;
 };
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await afterPaint();
+  await settle();
   clearMocks();
   vi.restoreAllMocks();
 });
@@ -177,6 +180,9 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     expect(surfaceA).not.toBe(surfaceB);
     expect(screenA.dataset.gpuTerminal).toBeUndefined();
 
+    await afterPaint();
+    await settle();
+
     const visibility = lastVisibleBySurface(ipc.setRects());
 
     expect(visibility.get(surfaceA)).toBe(false);
@@ -190,6 +196,9 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     await nextFrame();
     await waitFor(() => expect(screenA.dataset.gpuTerminal).toBe("true"));
     expect(screenB.dataset.gpuTerminal).toBeUndefined();
+
+    await afterPaint();
+    await settle();
 
     const afterSwitchBack = lastVisibleBySurface(ipc.setRects());
 
@@ -213,6 +222,7 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     await Promise.all([first.ready, second.ready]);
     first.show(hostA, false);
     await settle();
+    hostA.hidden = true;
     second.show(hostB, false);
     await settle();
 
@@ -223,6 +233,9 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     const idB = attachTerminalId(attaches[1]);
 
     expect(idA).not.toBe(idB);
+
+    await afterPaint();
+    await settle();
 
     const visibility = lastVisibleBySurface(ipc.setRects());
 

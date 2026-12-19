@@ -280,14 +280,26 @@ impl Agents {
 
 /// The nodes under `id` at any depth, each parent before its children.
 pub(super) fn collect_below(tree: &[RailNode], id: &str, out: &mut Vec<RailNode>) {
+    let mut seen = std::collections::HashSet::from([id]);
+    collect_unseen(tree, id, out, &mut seen);
+}
+
+fn collect_unseen<'a>(
+    tree: &'a [RailNode],
+    id: &str,
+    out: &mut Vec<RailNode>,
+    seen: &mut std::collections::HashSet<&'a str>,
+) {
     let mut children: Vec<&RailNode> = tree
         .iter()
         .filter(|n| n.parent.as_deref() == Some(id))
         .collect();
     children.sort_by_key(|n| n.order);
     for child in children {
-        out.push(child.clone());
-        collect_below(tree, &child.id, out);
+        if seen.insert(&child.id) {
+            out.push(child.clone());
+            collect_unseen(tree, &child.id, out, seen);
+        }
     }
 }
 
