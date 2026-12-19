@@ -294,8 +294,7 @@ impl Intake {
                 destination,
             }]
         } else {
-            // Only Asks stored before this one: newer sends, including sends whose placement is
-            // still pending, are left out.
+            // Discard newer sends, including sends whose placement is still pending.
             let earlier = self
                 .store()?
                 .recent(Some(&ask.id), 5)

@@ -30,8 +30,6 @@ impl Store {
         self.recent(None, usize::MAX)
     }
 
-    /// The newest `limit` Asks, newest first, only those stored before `before` when it is named:
-    /// the store reads what it returns, however long the history is.
     pub(super) fn recent(
         &self,
         before: Option<&str>,
@@ -66,7 +64,6 @@ impl Store {
         Ok(asks)
     }
 
-    /// The oldest `queued` part routed to `workstream`: its Ask, its place in the Ask and the part.
     pub(super) fn next_queued(
         &self,
         workstream: &str,
