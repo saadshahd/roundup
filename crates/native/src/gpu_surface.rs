@@ -373,6 +373,10 @@ pub(crate) mod tests {
                 super::host::tests::gt3_zero_rect_opaque_and_zorder_recovery,
             ),
             (
+                "gt3_webview_origin_window_resize_and_backing_scale_resync",
+                super::host::tests::gt3_webview_origin_window_resize_and_backing_scale_resync,
+            ),
+            (
                 "gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview",
                 super::host::tests::gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview,
             ),
