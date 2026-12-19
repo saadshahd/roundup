@@ -433,6 +433,9 @@ impl Watchers {
 fn open_digests(dir: &Path, observers: &Observers) -> rusqlite::Result<messages::digest::Seen> {
     let seen = messages::digest::Seen::open(dir)?;
     seen.hold_working_digests(observers.hold_working_digests);
+    if seen.holds_working_digests() {
+        log::info!("farewell digests of working children are held back");
+    }
     Ok(seen)
 }
 

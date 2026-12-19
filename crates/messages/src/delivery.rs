@@ -828,24 +828,34 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn dtc7a_every_door_turn_start_releases_the_kept_back_note() {
+        crate::test_log::log_to_stderr();
         let dir = tempfile::tempdir().unwrap();
         let (messages, _, _) = setup(dir.path());
         let inner = &messages.inner;
         let received = pending(&messages, &Actor::user(), "typed").id;
         for (case, attempt, revision, typed) in [
-            ("received", "1", "3", true),
-            ("wake or prompt", "1", "4", false),
-            ("reopen", "2", "1", false),
+            ("working after a late receipt", "1", "3", true),
+            ("working with nothing received", "1", "4", false),
+            ("working in a later attempt", "2", "1", false),
         ] {
             if typed {
-                let at = (1, 2);
-                crate::failure::typed_unreceipted(inner, "m", at, &[received]);
+                crate::failure::typed_unreceipted(inner, "m", (1, 2), &[received]);
             }
             lock(&inner.kept_back).hold("m", "kid", 0);
+            crate::test_log::take();
             on_status(inner, "m", attempt, revision, Kind::Working).await;
             assert_eq!(lock(&inner.kept_back).kept("m"), 1, "{case}");
             on_idle(inner, "m", (1, 2), Pick::Next).await.unwrap();
             assert_eq!(lock(&inner.kept_back).kept("m"), 0, "{case}");
+            let lines = crate::test_log::take();
+            let released: Vec<_> = lines
+                .iter()
+                .filter(|l| l.contains("released farewell"))
+                .collect();
+            assert_eq!(released.len(), 1, "{case}: {lines:?}");
+            assert!(released[0].contains("act=none"), "{case}: {released:?}");
+            on_idle(inner, "m", (1, 2), Pick::Next).await.unwrap();
+            assert!(crate::test_log::take().is_empty(), "{case}");
         }
     }
 }
