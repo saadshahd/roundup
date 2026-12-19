@@ -1,6 +1,7 @@
 #![deny(clippy::undocumented_unsafe_blocks)]
 
 use std::cell::{Cell, RefCell};
+use std::sync::{Arc, Mutex};
 
 use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, NSObjectProtocol, Sel};
@@ -49,7 +50,7 @@ pub(super) struct SurfaceIvars {
     pub(super) metal_layer: Retained<CAMetalLayer>,
     pub(super) webview: RefCell<Option<Weak<NSView>>>,
     on_input: RefCell<Option<InputSink>>,
-    pub(super) cursor_rect: Cell<CursorRect>,
+    pub(super) cursor_rect: Arc<Mutex<CursorRect>>,
     pub(super) opaque: Cell<bool>,
     pub(super) scale: Cell<f64>,
     ime: RefCell<ImeState>,
@@ -449,7 +450,7 @@ impl GpuSurfaceView {
             metal_layer: metal_layer.clone(),
             webview: RefCell::new(None),
             on_input: RefCell::new(on_input),
-            cursor_rect: Cell::new(CursorRect::default()),
+            cursor_rect: Arc::new(Mutex::new(CursorRect::default())),
             opaque: Cell::new(true),
             scale: Cell::new(1.0),
             ime: RefCell::new(ImeState::default()),
@@ -518,11 +519,12 @@ impl GpuSurfaceView {
 
     fn cursor_screen_rect(&self) -> NSRect {
         let bounds = self.bounds();
-        let (x, y, width, height) = self
+        let cursor = *self
             .ivars()
             .cursor_rect
-            .get()
-            .to_view_local(bounds.size.height, self.isFlipped());
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let (x, y, width, height) = cursor.to_view_local(bounds.size.height, self.isFlipped());
         let local = NSRect::new(NSPoint::new(x, y), NSSize::new(width, height));
         let Some(window) = self.window() else {
             return local;
