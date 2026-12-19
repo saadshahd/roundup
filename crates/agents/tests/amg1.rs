@@ -56,15 +56,7 @@ fn amg1_reparented_child_is_marked_by_its_environment() {
         "the child is read with a third marked process listed"
     );
     drop(stdin);
-    while Command::new("kill")
-        .args(["-0", &root.to_string()])
-        .stderr(Stdio::null())
-        .status()
-        .unwrap()
-        .success()
-    {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
+    assert_eq!(out.read_line(&mut String::new()).unwrap(), 0);
     let found = live.sample().readings;
     for r in &found {
         live.end(r.pid, Kill::Force);
