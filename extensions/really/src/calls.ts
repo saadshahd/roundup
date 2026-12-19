@@ -13,18 +13,20 @@ export const noted = (model: Model, dir: string, call: Call): Model =>
   makeModel(model.id, async (decision, input) => {
     const answer = await model(decision, input);
 
-    mkdirSync(dir, { recursive: true });
-    appendFileSync(
-      join(dir, CALLS),
-      `${JSON.stringify({
-        at: new Date().toISOString(),
-        ...call,
-        decision: decision.name,
-        model: answer.model,
-        latencyMs: answer.latencyMs,
-        costUsd: answer.costUsd,
-      })}\n`,
-    );
+    try {
+      mkdirSync(dir, { recursive: true });
+      appendFileSync(
+        join(dir, CALLS),
+        `${JSON.stringify({
+          at: new Date().toISOString(),
+          ...call,
+          decision: decision.name,
+          model: answer.model,
+          latencyMs: answer.latencyMs,
+          costUsd: answer.costUsd,
+        })}\n`,
+      );
+    } catch {}
 
     return answer;
   });
