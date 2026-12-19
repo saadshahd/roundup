@@ -530,6 +530,9 @@ impl Shared {
         if facts.star {
             run.note_star();
         }
+        if facts.prompt {
+            run.note_prompt_seen();
+        }
         if facts.starts_input(run) {
             self.save_input_started(id, run.attempt())?;
             run.start_input();

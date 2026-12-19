@@ -714,4 +714,5 @@ fn sh20_a_failed_random_source_fails_share_knock() {
     assert!(share.knocks(WS).is_empty());
 }
 
+mod sh43;
 mod sh5_owner;

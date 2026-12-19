@@ -51,6 +51,7 @@ export const createRuns = (host: Host, library: Library) => {
 	const open = new Map<number, Wait>();
 	const parked = new Map<number, Run>();
 	const kindAsked = new Set<number>();
+	const inferring = new Map<string, number>();
 	const waiting = new Set<number>();
 	const chosen = new Map<number, Kind>();
 	const onCi = new Map<number, { step: string; branch: string }>();
@@ -372,6 +373,39 @@ export const createRuns = (host: Host, library: Library) => {
 		await persist(id);
 	};
 
+	const infer = async (id: number, todo: TodoText): Promise<void> => {
+		const names = Object.keys(library.kinds);
+		const prompt = `Pick the kind of work this Todo is. The kinds are: ${names.join(", ")}.\nAdd one line \`Kind: <name>\`, naming one of them, to the end of the Todo's body with \`rup todo update\`, then stop. Change nothing else.\n\n# ${todo.title}\n${todo.body}`;
+		const agent = await host.spawn({ prompt, name: stepName(todo), todo: id, worktree: { branch: branchOf(id) } });
+
+		inferring.set(agent.id, id);
+		await redraw();
+	};
+
+	const inferred = async (agent: string): Promise<boolean> => {
+		const id = inferring.get(agent);
+
+		if (id === undefined) return false;
+
+		inferring.delete(agent);
+		const todo = await host.todo(id);
+		const named = declaredKind(`${todo.title}\n${todo.body}`);
+		const kind = named === undefined ? undefined : library.kinds[named];
+
+		if (kind === undefined) {
+			kindAsked.add(id);
+			await ask(id, undefined, "Which kind of work is this?", Object.keys(library.kinds));
+
+			return true;
+		}
+
+		chosen.set(id, kind);
+		queue.push(id);
+		await settle();
+
+		return true;
+	};
+
 	const settle = async (): Promise<void> => {
 		const { todosAtOnce } = await host.settings();
 
@@ -399,10 +433,17 @@ export const createRuns = (host: Host, library: Library) => {
 			}
 
 			const todo = await host.todo(id);
-			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind((await host.settings()).defaultKind);
+			const setting = (await host.settings()).defaultKind;
+			const named = declaredKind(`${todo.title}\n${todo.body}`) ?? takenKind(setting);
 			const kind = chosen.get(id) ?? (named === undefined ? undefined : library.kinds[named]);
 
 			chosen.delete(id);
+
+			if (kind === undefined && named === undefined && setting === "Infer") {
+				await infer(id, todo);
+
+				continue;
+			}
 
 			if (kind === undefined) {
 				kindAsked.add(id);
@@ -566,7 +607,7 @@ export const createRuns = (host: Host, library: Library) => {
 		await startStep(id, run, answer);
 	};
 
-	const tracked = (id: number): boolean => runs.has(id) || parked.has(id) || onCi.has(id) || kindAsked.has(id) || waiting.has(id) || queue.includes(id) || unmoved.has(id);
+	const tracked = (id: number): boolean => runs.has(id) || parked.has(id) || onCi.has(id) || kindAsked.has(id) || [...inferring.values()].includes(id) || waiting.has(id) || queue.includes(id) || unmoved.has(id);
 
 	/** hum became the Todo's owner (HU4): it starts the kind's first step, or waits its turn. A Todo `restore` took back is no new one, and a record left from an earlier hold is dropped. */
 	const own = async (id: number): Promise<void> => {
@@ -663,6 +704,8 @@ export const createRuns = (host: Host, library: Library) => {
 
 	/** A step's Agent ended with `result` (HU115: a build step's change is committed first): hum gives it to the kind's machine and starts the next step. */
 	const ended = async (agent: string, result: "done" | "error", committed = false): Promise<void> => {
+		if (await inferred(agent)) return;
+
 		const found = [...runs].find(([, run]) => run.agent === agent);
 
 		if (found === undefined) return;
@@ -761,6 +804,8 @@ export const createRuns = (host: Host, library: Library) => {
 
 		/** HU86: a step's Agent finished its turn: hum commits the change it left, then moves the Todo on as for `done`. */
 		idle: async (agent: string): Promise<void> => {
+			if (await inferred(agent)) return;
+
 			const found = [...runs].find(([, run]) => run.agent === agent);
 
 			if (found === undefined || !(await commitBuild(found[0], found[1], true))) return;
