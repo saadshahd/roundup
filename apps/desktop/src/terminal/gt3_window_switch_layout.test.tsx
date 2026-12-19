@@ -170,7 +170,7 @@ describe("GT3 window activation, display scale, viewport, and settle layout inva
       const beforeDpr = ipc.setRects().length;
 
       Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1 });
-      const callbacks = Array.from(listeners.get("(resolution: 2dppx)") ?? []);
+      const callbacks = Array.from(listeners.get("(resolution:2dppx)") ?? []);
 
       for (const cb of callbacks) cb();
 

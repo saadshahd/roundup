@@ -100,7 +100,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps) => {
     if (deps.isDisposed()) return;
 
     const dpr = window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
-    const query = window.matchMedia?.(`(resolution: ${dpr}dppx)`);
+    const query = window.matchMedia?.(["(resolution:", String(dpr), "dppx)"].join(""));
 
     if (!query) return;
 
