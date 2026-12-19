@@ -15,10 +15,12 @@ pub(crate) mod decide;
 mod github;
 mod grants;
 mod lease;
+mod manage;
 mod manifest;
 mod node;
 mod panels;
 mod record;
+mod secrets;
 mod settings;
 mod skills;
 mod store;
@@ -73,6 +75,7 @@ pub(crate) struct Host {
     bundled: Option<PathBuf>,
     /// `$.store`: per Extension folder (EP6); the Project database keeps it across a restart (EP23).
     store: Mutex<Option<store::Store>>,
+    secrets: Arc<dyn secrets::SecretStore>,
     /// EP8: the render counter, open once the Daemon has its Project database.
     renders: Mutex<Option<Renders>>,
     /// EP9: makes each click's id unique within this start.
@@ -137,6 +140,7 @@ impl Host {
             holds: Holds::load(beside("extension-stopped.json")),
             dir,
             bundled: None,
+            secrets: secrets::system(),
             node: "node".into(),
             timeout: CALL_TIMEOUT,
             started: AtomicBool::new(false),
@@ -159,6 +163,7 @@ impl Host {
         Self {
             node: node.into(),
             timeout,
+            secrets: Arc::new(secrets::Memory::default()),
             ..Self::new(dir)
         }
     }
@@ -419,34 +424,6 @@ impl Host {
         });
     }
 
-    /// A folder that failed to load stays known, so an unchanged one is not tried again; what was
-    /// last good stays too. A service that did not start keeps its manifest's facts, so its node
-    /// reads why.
-    fn remember(&self, folder: &str, print: String, manifest: Option<&Manifest>) {
-        let mut state = self.state.lock();
-        let loaded = state.loaded.entry(folder.into()).or_insert_with(|| Loaded {
-            fingerprint: String::new(),
-            name: folder.into(),
-            uses: Vec::new(),
-            granted: Vec::new(),
-            declared: Vec::new(),
-            live: None,
-            shown: None,
-            health: None,
-            settings: Vec::new(),
-            description: None,
-            off: false,
-        });
-        loaded.fingerprint = print;
-        if let Some(manifest) = manifest {
-            loaded.name.clone_from(&manifest.name);
-            loaded.uses.clone_from(&manifest.uses);
-            loaded.granted.clone_from(&manifest.granted);
-            loaded.settings.clone_from(&manifest.settings);
-            loaded.description.clone_from(&manifest.description);
-        }
-    }
-
     /// Starts the child and waits for its `register` (UA8: never longer than the timeout).
     async fn register(
         &self,
@@ -466,6 +443,7 @@ impl Host {
             &module,
             manifest.granted.clone(),
             log.as_deref(),
+            &self.secret_env(manifest),
         ) {
             Ok(started) => started,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -599,7 +577,7 @@ impl Host {
         }
         if permission == "settings" {
             return match function {
-                "get" => Self::settings_get(daemon, manifest),
+                "get" => self.settings_get(daemon, manifest),
                 "set" => self.settings_set(daemon, manifest, params),
                 _ => Err(RpcError::method_not_found(path)),
             };

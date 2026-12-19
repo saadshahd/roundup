@@ -400,6 +400,36 @@ impl Daemon {
         self.extensions.set_setting(self, p)
     }
 
+    pub(super) async fn extension_set_secret(
+        &self,
+        conn: &mut Conn,
+        p: contracts::extension::SetSecretParams,
+    ) -> Result<(), RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
+        self.extensions.set_secret(&p)
+    }
+
+    pub(super) async fn extension_remove(
+        &self,
+        conn: &mut Conn,
+        p: contracts::extension::RemoveParams,
+    ) -> Result<(), RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Wrote, &format!("extension:{}", p.dir))?;
+        let _ = self.extensions.remove(&p)?.await;
+        Ok(())
+    }
+
+    pub(super) async fn extension_list(
+        &self,
+        conn: &mut Conn,
+    ) -> Result<Vec<contracts::extension::ExtensionRow>, RpcError> {
+        self.ctx(conn.actor.clone())
+            .touch(Verb::Read, "extension:list")?;
+        Ok(self.extensions.list(self))
+    }
+
     /// HU9: behind `Gate::Attested`, like `extension.approve`.
     pub(super) async fn extension_set_on(
         &self,

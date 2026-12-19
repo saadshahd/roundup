@@ -2190,7 +2190,7 @@
     {"path": "crates/rupd/src/extensions/grants.rs", "ceiling": 10, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/rupd/src/extensions/lease.rs", "ceiling": 12, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/rupd/src/extensions/manifest.rs", "ceiling": 22, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "crates/rupd/src/extensions/mod.rs", "ceiling": 59, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "crates/rupd/src/extensions/mod.rs", "ceiling": 56, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/rupd/src/extensions/node.rs", "ceiling": 12, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/rupd/src/extensions/panels.rs", "ceiling": 21, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "crates/rupd/src/extensions/record.rs", "ceiling": 6, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},

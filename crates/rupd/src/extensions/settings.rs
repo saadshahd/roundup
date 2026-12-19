@@ -4,14 +4,14 @@
 use std::sync::Arc;
 
 use contracts::extension::{
-    Capability, ExtensionSettings, SetOnParams, SetOnResult, SetSettingParams, SettingValue,
-    StopReason,
+    Capability, ExtensionSettings, SetOnParams, SetOnResult, SetSettingParams, SettingDecl,
+    SettingKind, SettingValue, StopReason,
 };
 use contracts::{Actor, EventData};
 use rpc::{RpcError, code};
 use serde_json::{Map, Value};
 
-use super::{Host, manifest};
+use super::{Host, manifest, secrets};
 use crate::Daemon;
 
 /// The setting a CI-capable Extension declares for HU32's switch.
@@ -50,6 +50,7 @@ impl Host {
 
     /// `$.settings.get()`: each declared setting, the Project's value or else its default.
     pub(super) fn settings_get(
+        &self,
         daemon: &Daemon,
         manifest: &manifest::Manifest,
     ) -> Result<Value, RpcError> {
@@ -58,8 +59,8 @@ impl Host {
             .settings
             .iter()
             .map(|decl| {
-                let value = set.get(&decl.name).unwrap_or(&decl.default);
-                (decl.name.clone(), value.clone())
+                let value = self.shown_value(&manifest.name, decl, &set);
+                (decl.name.clone(), value)
             })
             .collect();
         Ok(Value::Object(values))
@@ -109,10 +110,17 @@ impl Host {
     ) -> Result<ExtensionSettings, RpcError> {
         let declared = self.declared_settings(dir)?;
         let (on, set) = daemon.agents.extension_state(dir)?;
+        let name = self
+            .state
+            .lock()
+            .loaded
+            .get(dir)
+            .map(|loaded| loaded.name.clone())
+            .unwrap_or_default();
         let settings = declared
             .into_iter()
             .map(|decl| {
-                let value = set.get(&decl.name).unwrap_or(&decl.default).clone();
+                let value = self.shown_value(&name, &decl, &set);
                 SettingValue { decl, value }
             })
             .collect();
@@ -124,6 +132,19 @@ impl Host {
             waiting,
             settings,
         })
+    }
+
+    fn shown_value(
+        &self,
+        extension: &str,
+        decl: &SettingDecl,
+        set: &std::collections::BTreeMap<String, Value>,
+    ) -> Value {
+        if decl.kind == SettingKind::Secret {
+            let kept = self.secrets.has(&secrets::account(extension, &decl.name));
+            return Value::from(if kept { "set" } else { "not set" });
+        }
+        set.get(&decl.name).unwrap_or(&decl.default).clone()
     }
 
     /// The manifest's one line, and what it asks that the Mac's record does not yet grant.
@@ -154,6 +175,15 @@ impl Host {
                     format!("{} declares no setting \"{}\"", p.dir, p.name),
                 )
             })?;
+        if decl.kind == SettingKind::Secret {
+            return Err(RpcError::new(
+                code::INVALID_PARAMS,
+                format!(
+                    "setting \"{}\" is a secret: use extension.setSecret",
+                    p.name
+                ),
+            ));
+        }
         manifest::check_value(decl, &p.value).map_err(|cause| {
             RpcError::new(
                 code::INVALID_PARAMS,

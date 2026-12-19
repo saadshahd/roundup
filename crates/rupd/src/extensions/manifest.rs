@@ -11,6 +11,8 @@ const PERMISSIONS: [&str; 9] = [
     "agents", "todos", "pads", "project", "models", "bus", "ui", "store", "clock",
 ];
 
+const RESERVED: &str = "ext";
+
 /// MC42: what a single-file action may use, with no manifest to ask for more.
 const NARROW: [&str; 3] = ["todos", "pads", "store"];
 
@@ -21,6 +23,7 @@ fn is_single_file(path: &Path) -> bool {
             .is_some_and(|ext| ext == "js" || ext == "mjs")
 }
 
+#[derive(Default)]
 pub(super) struct Manifest {
     pub name: String,
     pub module: String,
@@ -38,6 +41,8 @@ pub(super) struct Manifest {
     pub description: Option<String>,
     /// HU61: the `rup <name> <command>` subcommands the manifest declares.
     pub commands: Vec<CommandDecl>,
+    pub version: Option<String>,
+    pub leaves: Vec<String>,
 }
 
 /// HU61: the words `rup` takes first, which no Extension that declares commands may be named: each
@@ -92,6 +97,8 @@ pub(super) fn read(path: &Path) -> Result<(std::path::PathBuf, Manifest), String
             settings: Vec::new(),
             description: None,
             commands: Vec::new(),
+            version: None,
+            leaves: Vec::new(),
         };
         return Ok((path.parent().unwrap_or(path).to_path_buf(), manifest));
     }
@@ -146,8 +153,20 @@ fn read_folder(folder: &Path) -> Result<Manifest, String> {
             "{at}: \"module\" \"{module}\" is outside the Extension's own folder"
         ));
     }
+    if name == RESERVED {
+        return Err(format!(
+            "{at}: \"{RESERVED}\" is a reserved rup name, so no Extension is named it"
+        ));
+    }
     let commands = commands(&value, &at, &name)?;
+    let leaves = match value.get("leaves").filter(|listed| !listed.is_null()) {
+        None => Vec::new(),
+        Some(listed) => serde_json::from_value(listed.clone())
+            .map_err(|_| format!("{at}: \"leaves\" is not a list of text"))?,
+    };
     Ok(Manifest {
+        version: value.field("version").as_str().map(str::to_owned),
+        leaves,
         name,
         module,
         permissions,
@@ -247,8 +266,8 @@ pub(super) fn check_value(decl: &SettingDecl, value: &Value) -> Result<(), Strin
         SettingKind::Bool => Err("must be true or false".into()),
         SettingKind::Count if value.as_u64().is_some_and(|n| u32::try_from(n).is_ok()) => Ok(()),
         SettingKind::Count => Err("must be a whole number of 0 or more".into()),
-        SettingKind::Text if value.is_string() => Ok(()),
-        SettingKind::Text => Err("must be text".into()),
+        SettingKind::Text | SettingKind::Secret if value.is_string() => Ok(()),
+        SettingKind::Text | SettingKind::Secret => Err("must be text".into()),
         SettingKind::Choice => {
             let choices = decl.choices.as_deref().unwrap_or_default();
             match value.as_str() {
