@@ -191,7 +191,7 @@ fn lr8672g_a_second_count_over_the_same_commits_computes_no_patch_id() {
     write(&f.worktree.path, "b.txt", "b\n");
     git(&f.worktree.path, &["add", "."]);
     git(&f.worktree.path, &["commit", "-qm", "b"]);
-    write(&f.other, "c.txt", "c\n");
+    write(&f.other, "b.txt", "not b\n");
     git(&f.other, &["add", "."]);
     git(&f.other, &["commit", "-qm", "c"]);
     git(&f.other, &["push", "-q"]);
@@ -209,6 +209,24 @@ fn lr8672g_a_second_count_over_the_same_commits_computes_no_patch_id() {
     assert_eq!(again.counts, opened.counts + 1, "counted again");
     assert_eq!(again.patches, opened.patches, "no patch id computed again");
     assert_eq!((ahead, fold.state().ahead), (1, 1));
+}
+
+#[test]
+fn lr8672h_an_upstream_commit_of_other_files_computes_no_patch_id() {
+    let f = fixture();
+    write(&f.worktree.path, "b.txt", "b\n");
+    git(&f.worktree.path, &["add", "."]);
+    git(&f.worktree.path, &["commit", "-qm", "b"]);
+    for name in ["c.txt", "d.txt", "e.txt"] {
+        write(&f.other, name, name);
+        git(&f.other, &["add", "."]);
+        git(&f.other, &["commit", "-qm", name]);
+    }
+    git(&f.other, &["push", "-q"]);
+    git(&f.project, &["fetch", "-q"]);
+    let fold = Git::from_env().fold(&f.worktree).unwrap();
+    assert_eq!(fold.reads().patches, 1, "only the branch's own commit");
+    assert_eq!(fold.state().ahead, 1);
 }
 
 #[test]
