@@ -4,10 +4,11 @@ import { cleanup, render, waitFor } from "@solidjs/testing-library";
 import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ConnectedProjectContext } from "../state/connectedProject";
-import { info, terminal } from "../testing/nodes";
+import { info, terminal, workstream } from "../testing/nodes";
 import { ToastHost } from "../testing/toastHost";
 import { toBase64 } from "./base64";
 import { createNativeGpuEmulators } from "./nativeEmulator";
+import { afterPaint } from "./nativeSurfaceGeometry";
 import { Pane } from "./Pane";
 import { callsTo, connectFakeProject } from "./paneHarness";
 
@@ -41,6 +42,15 @@ const mockRect = (element: HTMLElement, rect: { x: number; y: number; width: num
     toJSON: () => rect,
   });
 
+const countFrames = () => {
+  const counter = { frame: 0, stopped: false };
+  const tick = () => { if (counter.stopped) return; counter.frame += 1; requestAnimationFrame(tick); };
+
+  requestAnimationFrame(tick);
+
+  return counter;
+};
+
 const settle = (ms = 15) => new Promise<void>(resolve => setTimeout(resolve, ms));
 
 const asResize = (call: RecordedCall): ResizeArgs | null => {
@@ -69,8 +79,10 @@ const resizeCallsFor = (calls: RecordedCall[], match: string): ResizeArgs[] =>
     return resized && resized.terminalId.includes(match) ? [resized] : [];
   });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await afterPaint();
+  await settle();
   clearMocks();
   vi.restoreAllMocks();
 });
@@ -486,5 +498,100 @@ describe("GT3 rail-switch layout/PTY sizing and glass-to-black flash", () => {
 
     await waitFor(() => expect(rpcResizes(app).at(-1)).toEqual({ id: "t-a", cols: 120, rows: 40 }));
     expect(rpcResizes(app).filter(r => r.id === "t-a" && r.cols === 80 && r.rows === 30)).toEqual([]);
+  });
+  it("gt3_native_hide_waits_until_the_closed_hole_has_painted", async () => {
+    const frames = countFrames();
+    const hides: Array<{ frame: number; flag: string | undefined }> = [];
+    let host: HTMLElement | null = null;
+    let flagClosedAt: number | null = null;
+
+    mockWindows("main");
+    mockIPC((cmd, args) => {
+      if (cmd === "plugin:gpu-terminal|gpu_terminal_set_rect") {
+        // SAFETY: `gpu_terminal_set_rect` always passes `SetRectArgs`.
+        const payload = args as SetRectArgs;
+
+        if (!payload.visible && payload.terminalId.includes("t-a")) hides.push({ frame: frames.frame, flag: host?.dataset.gpuTerminal });
+
+        return { cols: 100, rows: 30 };
+      }
+
+      return null;
+    }, { shouldMockEvents: true });
+
+    const { app, connected } = await connectFakeProject(
+      [terminal("a", { terminal_id: "t-a" }), workstream("w")],
+      [info("t-a")],
+    );
+
+    app.handlers["terminal.snapshot"] = () => ({ cols: 100, rows: 30, after: 1, data: "" });
+
+    const { container } = render(() => (
+      <ToastHost>
+        <ConnectedProjectContext value={connected}>
+          <Pane createEmulator={createNativeGpuEmulators(undefined, "/paint")} />
+        </ConnectedProjectContext>
+      </ToastHost>
+    ));
+
+    const screen = container.querySelector<HTMLElement>(".pane-screen");
+
+    if (!screen) throw new Error("expected .pane-screen");
+
+    host = screen;
+    mockRect(screen, { x: 40, y: 38, width: 1200, height: 800 });
+    connected.rail.select("a");
+    flush();
+    await waitFor(() => expect(screen.dataset.gpuTerminal).toBe("true"));
+    hides.length = 0;
+
+    new MutationObserver(() => { if (screen.dataset.gpuTerminal === undefined) flagClosedAt ??= frames.frame; })
+      .observe(screen, { attributes: true, attributeFilter: ["data-gpu-terminal"] });
+    connected.rail.select("w");
+    flush();
+    await waitFor(() => expect(hides).toHaveLength(1));
+    frames.stopped = true;
+
+    const [hide] = hides;
+
+    expect(hide?.flag).toBeUndefined();
+    expect(flagClosedAt).not.toBeNull();
+    expect((hide?.frame ?? 0) - (flagClosedAt ?? 0)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("gt3_shown_surface_detaches_only_after_its_hole_has_painted", async () => {
+    const frames = countFrames();
+    const detaches: number[] = [];
+
+    mockWindows("main");
+    mockIPC((cmd) => {
+      if (cmd === "plugin:gpu-terminal|gpu_terminal_set_rect") return { cols: 90, rows: 30 };
+
+      if (cmd === "plugin:gpu-terminal|gpu_terminal_detach") detaches.push(frames.frame);
+
+      return null;
+    }, { shouldMockEvents: true });
+
+    const host = document.createElement("div");
+
+    host.className = "pane-screen";
+    document.body.append(host);
+    mockRect(host, { x: 40, y: 38, width: 900, height: 600 });
+
+    const emulator = createNativeGpuEmulators(undefined, "/detach-paint")("t-detach");
+
+    await emulator.ready;
+    emulator.show(host, false);
+    await waitFor(() => expect(host.dataset.gpuTerminal).toBe("true"));
+
+    const disposedAt = frames.frame;
+
+    emulator.dispose();
+    expect(host.dataset.gpuTerminal).toBeUndefined();
+    await waitFor(() => expect(detaches).toHaveLength(1));
+    frames.stopped = true;
+
+    expect(detaches.map(frame => frame - disposedAt >= 2)).toEqual([true]);
+    host.remove();
   });
 });
