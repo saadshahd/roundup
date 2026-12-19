@@ -125,7 +125,6 @@ impl Projects {
     }
 }
 
-/// The opens a launch has sent and not yet awaited, in the stored order.
 type Opening = Result<oneshot::Receiver<Result<Project, RpcError>>, RpcError>;
 
 pub(crate) struct Restoring(Vec<(PathBuf, Opening)>);
@@ -219,9 +218,8 @@ impl AppState {
         self.finish_restore(begun, feedback).await
     }
 
-    /// Sends every open before any is awaited, so the first ready Project does not wait for the
-    /// others (S6505a, cold start). Nothing here waits, so the launch runs it in the setup hook,
-    /// where the Daemons start in the stored order.
+    /// Sends every open before any is awaited (S6505a, cold start); nothing waits, so setup runs
+    /// it and the Daemons start in the stored order.
     pub(crate) fn begin_restore<R: Runtime>(
         &self,
         app: &AppHandle<R>,

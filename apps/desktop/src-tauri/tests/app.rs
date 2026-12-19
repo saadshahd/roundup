@@ -2,7 +2,6 @@
 //! in-process on a socket the script links to the one the App chose.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
-// A test thread is not the AppKit main thread, so it may wait on the App (clippy.toml, R1).
 #![allow(clippy::disallowed_methods)]
 use desktop::{AppState, Config, build};
 use rpc::code;

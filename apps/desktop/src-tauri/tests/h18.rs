@@ -8,7 +8,6 @@
     clippy::panic,
     clippy::indexing_slicing
 )]
-// A test thread is not the AppKit main thread, so it may wait on the App (clippy.toml, R1).
 #![allow(clippy::disallowed_methods)]
 
 use std::os::unix::fs::PermissionsExt;
@@ -903,8 +902,7 @@ mod s6 {
             if launch {
                 #[allow(deprecated)]
                 app.run_iteration(|_, _| {});
-                // The startup Project opens after setup returns (S1b): the read is the wait.
-                let deadline = std::time::Instant::now() + Duration::from_secs(10);
+                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
                 while app.state::<AppState>().projects().unwrap().is_empty() {
                     assert!(
                         std::time::Instant::now() < deadline,

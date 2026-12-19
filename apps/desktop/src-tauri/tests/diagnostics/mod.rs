@@ -160,8 +160,6 @@ fn sink(dir: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
         .unwrap()
 }
 
-/// The startup Project and the saved list open after setup returns (S1b): the read is the wait,
-/// and the deadline bounds a feedback that never comes.
 fn wait_for(mut completed: impl FnMut() -> bool) {
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while !completed() {
