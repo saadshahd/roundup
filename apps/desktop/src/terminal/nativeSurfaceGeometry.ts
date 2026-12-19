@@ -273,6 +273,11 @@ export const measureSurfaceRect = (surface: HTMLElement, host: HTMLElement | nul
     : { x: 0, y: 0, width: 0, height: 0 };
 };
 
+export const afterPaint = (): Promise<void> =>
+  new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+export const afterHoleCloses = (wasShown: boolean): Promise<void> => wasShown ? afterPaint() : Promise.resolve();
+
 export const currentDpr = (): number => (window.devicePixelRatio > 0 ? window.devicePixelRatio : 1);
 
 export const hasMeasuredRect = (rect: RectState | null): boolean =>

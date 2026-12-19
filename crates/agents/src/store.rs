@@ -451,6 +451,7 @@ impl Agents {
         let launcher = self.inbox_launcher(id);
         let runs = self.shared.runs();
         let yolo = matches!(runs.slot(id), Some(Slot::Running(run)) if run.yolo());
+        let read_to = self.shared.events.inbox.read_to(id);
         launcher.inbox_write(id, notes, yolo).inspect_err(|state| {
             self.shared.events.inbox.set(id, *state);
         })?;
@@ -467,7 +468,7 @@ impl Agents {
             log::warn!("agents: could not read {id}'s Message delivery as a turn start: {err}");
         }
         // Claude Code may have taken the entries up before they were in flight.
-        self.shared.events.inbox.rescan(id);
+        self.shared.events.inbox.rescan(id, read_to);
         Ok(())
     }
 
