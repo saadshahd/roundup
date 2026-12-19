@@ -30,6 +30,24 @@ impl std::ops::DerefMut for RailNode {
 }
 
 impl RailNode {
+    /// The nodes above this one in `nodes`, nearest first.
+    pub fn ancestors<'a>(&'a self, nodes: &'a [RailNode]) -> impl Iterator<Item = &'a RailNode> {
+        self.ancestors_by(|id| nodes.iter().find(|node| node.id == id))
+    }
+
+    /// The nodes above this one, nearest first, each once, `find` naming a node by its id. A
+    /// `parent` that names no node, or leads back to one already walked, ends the walk: a corrupt
+    /// Rail cannot make a caller spin.
+    pub fn ancestors_by<'a>(
+        &'a self,
+        find: impl Fn(&str) -> Option<&'a RailNode>,
+    ) -> impl Iterator<Item = &'a RailNode> {
+        let mut seen = std::collections::HashSet::from([self.id.as_str()]);
+        let up = move |node: &RailNode| node.parent.as_deref().and_then(&find);
+        std::iter::successors(up(self), move |node| up(node))
+            .take_while(move |&node| seen.insert(node.id.as_str()))
+    }
+
     pub fn kind(&self) -> NodeKind {
         match self.role {
             Role::Group => NodeKind::Group,
