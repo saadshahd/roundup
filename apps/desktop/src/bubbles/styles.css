@@ -146,7 +146,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--text-body);
-  font-weight: 500;
 }
 
 /* The fit leaves under one cell spare; the body paints it as the Terminal's ground. */
