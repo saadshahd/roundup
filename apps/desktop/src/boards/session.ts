@@ -132,8 +132,8 @@ const makeSession = (
 
       polish.presence(actors);
     } catch {
-      setPresent([]);
-      setAnswering([]);
+      setPresent((was) => (was.length === 0 ? was : []));
+      setAnswering((was) => (was.length === 0 ? was : []));
     }
   };
 
