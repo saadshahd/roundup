@@ -244,7 +244,7 @@ impl RowShaper {
             let run_bold = cell.flags.contains(CellFlags::BOLD);
             let run_italic = cell.flags.contains(CellFlags::ITALIC);
             let run_start_col = col_u16;
-            let mut run_end_idx = col_idx;
+            let mut run_end_idx = col_idx + 1;
             let mut has_rtl = cell_has_rtl(cell);
 
             while run_end_idx < limit {
