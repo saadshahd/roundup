@@ -188,6 +188,7 @@ impl Daemon {
     ) -> Result<contracts::share::ShareSnapshot, RpcError> {
         let peer = Self::peer_nodekey(conn)?;
         self.bind_guest(conn, &params.workstream, &params.login, &peer, None)?;
+        self.push_to_guest(conn);
         let name = self
             .rail()
             .await?

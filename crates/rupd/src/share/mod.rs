@@ -14,6 +14,7 @@ use crate::Conn;
 use crate::route::{policy::Gate, require_attested};
 
 pub mod guest;
+mod push;
 pub mod sshsig;
 pub mod tailcat;
 pub mod words;
@@ -144,6 +145,10 @@ pub struct Share {
 }
 
 impl Share {
+    pub fn owner_key(&self) -> &str {
+        &self.owner_key
+    }
+
     fn random_hex(&self, bytes: usize) -> Result<String, ShareError> {
         let mut buf = vec![0u8; bytes];
         (self.random)(&mut buf).map_err(|_| ShareError::RandomSource)?;
