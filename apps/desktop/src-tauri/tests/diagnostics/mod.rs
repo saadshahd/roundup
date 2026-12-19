@@ -160,6 +160,17 @@ fn sink(dir: &std::path::Path) -> tauri::App<tauri::test::MockRuntime> {
         .unwrap()
 }
 
+fn wait_for(mut completed: impl FnMut() -> bool) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !completed() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "startup feedback did not arrive"
+        );
+        std::thread::yield_now();
+    }
+}
+
 fn logs(app: &tauri::App<tauri::test::MockRuntime>) -> String {
     log::logger().flush();
     logs_at(&app.path().app_log_dir().unwrap())
@@ -214,6 +225,7 @@ fn s5810a_startup_refusal_reaches_user_and_log() {
         .unwrap();
         #[allow(deprecated)]
         app.run_iteration(|_, _| {});
+        wait_for(|| !observed.lock().unwrap().is_empty());
         let observed = observed.lock().unwrap();
         assert_eq!(observed.len(), 1);
         assert_eq!(observed[0].1, Some(1));
@@ -274,17 +286,22 @@ fn s5810b_restore_reports_each_refusal_without_losing_projects() {
         let _webview = tauri::WebviewWindowBuilder::new(&app, "main", tauri::WebviewUrl::default())
             .build()
             .unwrap();
-        let listed = app.state::<crate::AppState>().projects().unwrap();
-        assert_eq!(
-            listed.iter().map(|p| p.path.clone()).collect::<Vec<_>>(),
-            paths
-                .iter()
-                .map(|p| p.display().to_string())
-                .collect::<Vec<_>>()
-        );
-        for (index, project) in listed.iter().enumerate() {
-            assert_eq!(project.running, !all && index != 1);
-        }
+        let expected: Vec<_> = paths
+            .iter()
+            .enumerate()
+            .map(|(index, path)| (path.display().to_string(), !all && index != 1))
+            .collect();
+        let settled = |state: &crate::AppState| {
+            let listed: Vec<_> = state
+                .projects()
+                .unwrap()
+                .into_iter()
+                .map(|project| (project.path, project.running))
+                .collect();
+            listed == expected
+        };
+        wait_for(|| settled(&app.state::<crate::AppState>()));
+        wait_for(|| observed.lock().unwrap().len() == if all { 3 } else { 1 });
         // Dispatch is native, so feedback does not depend on a webview listener existing.
         let observed = observed.lock().unwrap();
         assert_eq!(observed.len(), if all { 3 } else { 1 });
@@ -351,6 +368,7 @@ fn s5810c_fatal_startup_stages_report_before_exit() {
                 .unwrap();
                 #[allow(deprecated)]
                 app.run_iteration(|_, _| {});
+                wait_for(|| !feedback.lock().unwrap().is_empty());
                 assert_eq!(feedback.lock().unwrap().len(), 1);
                 assert!(logs(&logger).contains(if stage == "preferences" {
                     "refuse Project preferences"

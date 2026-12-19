@@ -382,6 +382,10 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     #[test]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a test thread is not the main thread"
+    )]
     fn ch7077e_the_update_leaves_the_daemons_only_once_it_is_installed() {
         tauri::async_runtime::block_on(async {
             let left = AtomicBool::new(false);
