@@ -74,7 +74,7 @@ export const mountToasts = async (tree: RailNode[], options: { unreadable?: true
   const view = render(() => {
     queue = createToastQueue(front, () => sounds.push(Date.now()), Date.now, options.busy);
     writing = createWriting(front);
-    watchProject(connected, queue.push, () => shown.push("/p"), () => true, queue.settle, createStateAlerts(alert => app.stateAlert(alert), front, message => alertFailures.push(message)), queue.suppress, () => options.project ?? "all", writing);
+    watchProject(connected, queue.push, () => shown.push("/p"), () => true, queue.settle, createStateAlerts(alert => app.stateAlert(alert), front, message => alertFailures.push(message)), queue.suppress, () => options.project ?? "all", writing, queue.withdraw);
 
     return (
       <ToastQueueContext value={queue}>

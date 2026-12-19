@@ -52,6 +52,7 @@ export type ToastQueue = {
   push(candidate: Candidate): void;
   /** U5501: discard visible and away-queued output belonging to this Agent. */
   suppress(key: string): void;
+  withdraw(item: string): void;
   /** A Toast for something the user just did; it makes no sound and is never suppressed for the selected Agent. */
   notify(candidate: Candidate): void;
   /** U7310d: the card of a message a view shows beside its content, in place of a line in the view. The returned call takes the card down when the message clears. */
@@ -131,7 +132,9 @@ const createHold = (busy: () => boolean, room: (busy: boolean) => number, show: 
 
   return {
     release,
-    drop: (key: string) => queued.delete(key),
+    drop: (match: (candidate: Candidate) => boolean) => {
+      for (const [key, { candidate }] of queued) if (match(candidate)) queued.delete(key);
+    },
     hold: (candidate: Candidate) => {
       next += 1;
       queued.set(candidate.key, { candidate, at: next });
@@ -292,6 +295,21 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
   createEventListener(window, () => listening() ? "focus" : [], comeBack);
   createEventListener(document, () => listening() ? "visibilitychange" : [], comeBack);
 
+  const drop = (match: (candidate: Candidate) => boolean) => {
+    for (const [key, candidate] of kept) if (match(candidate)) kept.delete(key);
+
+    waiting.drop(match);
+
+    for (const entry of list.filter(match)) {
+      displayed.delete(entry.id);
+      known.delete(entry.id);
+      toast.remove(entry.id);
+    }
+
+    change((all) => all.filter((entry) => !match(entry)));
+    sync();
+  };
+
   const sound = () => {
     const at = now();
 
@@ -306,20 +324,8 @@ export const createToastQueue = (inFront: () => boolean, chime: Chime, now: () =
     shown,
     failure,
     settle,
-    suppress: (key) => {
-      kept.delete(key);
-      waiting.drop(key);
-      const removed = list.filter(entry => entry.key === key);
-
-      for (const entry of removed) {
-        displayed.delete(entry.id);
-        known.delete(entry.id);
-        toast.remove(entry.id);
-      }
-
-      change(all => all.filter(entry => entry.key !== key));
-      sync();
-    },
+    suppress: (key) => drop((candidate) => candidate.key === key),
+    withdraw: (item) => drop((candidate) => candidate.item === item),
     notify: (candidate) => show(candidate),
     message: (card) => showMessage(toast, messages, texts, card),
     push: (candidate) => {

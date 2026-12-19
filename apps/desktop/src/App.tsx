@@ -235,7 +235,7 @@ export const App = (props: {
     now: () => pollingNow(), clock: () => props.clock(), drafts, onRecovered: projects.connected,
     onRequested: request => answer(request), onOpen: (request, signal) => opening.answer(request, signal),
     configFailure: (path, file, cause) => { const item = `config:${file}:${cause}`; toasts.push({ key: item, item, kind: "error", name: file, line: cause, selected: false, open: () => null, project: path }); },
-    watch: open => watchProject(open, toasts.push, () => projects.select(open.project.path), () => projects.active() === open.project.path, toasts.settle, alerts, toasts.suppress, () => projectAlerts.level(open.project.path), writing),
+    watch: open => watchProject(open, toasts.push, () => projects.select(open.project.path), () => projects.active() === open.project.path, toasts.settle, alerts, toasts.suppress, () => projectAlerts.level(open.project.path), writing, toasts.withdraw),
     active: path => projects.active() === path,
     viewing: path => projects.active() === path && visible() && focus() === "focused" && !settingsOpen(),
     open: () => projects.tabs().map(tab => tab.project), nodes: path => railOf(path)?.nodes ?? [],

@@ -24,8 +24,10 @@ const todoItem = (id: number) => `todo:${id}`;
 
 const padItem = (name: string) => `pad:${name}`;
 
+const agentItem = (id: string) => `agent:${id}`;
+
 /** U410: the Events of one open Project that make a Toast, as Candidates. `select` is how a click reaches the Agent's row, `show` the Project's tab. */
-export const watchProject = (connected: ConnectedProject, pushCandidate: (candidate: Candidate) => void, show: () => void, isActive: () => boolean, settleItem: (item: string) => void, alerts?: StateAlerts, suppress: (key: string) => void = () => {}, project: () => ProjectAlerts = () => "all", writing?: Writing): Unsubscribe => {
+export const watchProject = (connected: ConnectedProject, pushCandidate: (candidate: Candidate) => void, show: () => void, isActive: () => boolean, settleItem: (item: string) => void, alerts?: StateAlerts, suppress: (key: string) => void = () => {}, project: () => ProjectAlerts = () => "all", writing?: Writing, withdraw: (item: string) => void = () => {}): Unsubscribe => {
   const { rail, events, app, drawer } = connected;
   const deletedTodos = new Set<number>();
   const owned = (item: string) => JSON.stringify([connected.project.path, item]);
@@ -80,7 +82,7 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
 
     push({
       key: id,
-      item: `agent:${id}`,
+      item: agentItem(id),
       kind,
       name,
       // U6249d: an error toast keeps the name and glyph; its cause shows once, on the Agent's own row.
@@ -163,6 +165,8 @@ export const watchProject = (connected: ConnectedProject, pushCandidate: (candid
       seen.set(id, status.kind);
 
       if (before === undefined || before === status.kind) return;
+
+      if (status.kind !== "needs-you" && status.kind !== "error") withdraw(owned(agentItem(id)));
 
       const node = rail.nodes.find((each) => each.id === id);
 
