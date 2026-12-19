@@ -1,15 +1,18 @@
 use std::collections::BTreeMap;
+use std::sync::{Arc, mpsc};
+use std::thread;
+use std::time::Duration;
 
 use gpu_terminal_engine::{
-    EditingKey, EngineError, FontConfig, GpuTerminalManager, GpuTerminalSession, KeyAction,
+    Drawing, EditingKey, EngineError, FontConfig, GpuTerminal, GpuTerminalManager, KeyAction,
     MacKeyEvent, MouseAction, MouseButton, Size, SurfaceRect, TerminalEngineEvent,
     default_theme_palette, keys,
 };
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
-fn make_session(cols: u16, rows: u16) -> Result<GpuTerminalSession, EngineError> {
-    GpuTerminalSession::new_headless(
+fn make_terminal(cols: u16, rows: u16) -> Result<GpuTerminal, EngineError> {
+    GpuTerminal::new_headless(
         Size { cols, rows },
         FontConfig::default(),
         default_theme_palette(),
@@ -19,12 +22,12 @@ fn make_session(cols: u16, rows: u16) -> Result<GpuTerminalSession, EngineError>
 #[test]
 fn gt2_gt3_session_surface_rect_theme_font_and_pipelined_render() -> TestResult {
     let _attach_sig: fn(
-        &mut GpuTerminalSession,
+        &mut Drawing<'static>,
         wgpu::Instance,
         wgpu::Surface<'static>,
         SurfaceRect,
         f64,
-    ) -> Result<(), EngineError> = GpuTerminalSession::attach_raw_surface;
+    ) -> Result<(), EngineError> = Drawing::attach_raw_surface;
 
     let manager = GpuTerminalManager::new();
     let _ = manager.create_headless(
@@ -34,9 +37,7 @@ fn gt2_gt3_session_surface_rect_theme_font_and_pipelined_render() -> TestResult 
         default_theme_palette(),
     )?;
     let handle = manager.get("s1").ok_or("missing session")?;
-    let mut session = handle.lock().map_err(|_| "poisoned")?;
-
-    let fitted = session.set_rect(
+    let fitted = handle.drawing().set_rect(
         SurfaceRect {
             x: 0.0,
             y: 0.0,
@@ -50,18 +51,21 @@ fn gt2_gt3_session_surface_rect_theme_font_and_pipelined_render() -> TestResult 
 
     let mut theme = default_theme_palette();
     theme.bg.r = 12;
-    session.set_theme(theme);
-    assert_eq!(session.theme().bg.r, 12);
+    handle.session().set_theme(theme);
+    assert_eq!(handle.session().theme().bg.r, 12);
 
-    let mut font = session.font().clone();
+    let mut font = handle.session().font().clone();
     font.size_pt = 15.0;
-    let metrics = session.set_font(font)?;
+    let metrics = handle.drawing().set_font(font)?;
+    let session = handle.session();
     assert!(metrics.cell_width_px > 0.0);
     assert_eq!(session.cell_metrics().cell_width_px, metrics.cell_width_px);
     assert!((session.font().size_pt - 15.0).abs() < f32::EPSILON);
 
-    session.write(b"hello surface");
-    let (_stats, events) = session.render_frame_pipelined()?;
+    drop(session);
+    handle.session().write(b"hello surface");
+    let (_stats, events) = handle.drawing().render_frame()?;
+    let session = handle.session();
     assert!(
         events
             .iter()
@@ -79,13 +83,15 @@ fn gt2_gt3_session_surface_rect_theme_font_and_pipelined_render() -> TestResult 
     let (_cx, _cy, cw, ch) = session.cursor_rect_css();
     assert!(cw > 0.0 && ch > 0.0);
 
-    session.detach_surface()?;
+    drop(session);
+    handle.drawing().detach_surface()?;
     Ok(())
 }
 
 #[test]
 fn gt4_gt6_session_input_mouse_selection_scroll_and_paste() -> TestResult {
-    let mut session = make_session(40, 6)?;
+    let terminal = make_terminal(40, 6)?;
+    let mut session = terminal.session();
     for idx in 0..20 {
         session.write(format!("row-{idx:02} hello world\r\n").as_bytes());
     }
@@ -169,7 +175,8 @@ fn gt4_gt6_session_input_mouse_selection_scroll_and_paste() -> TestResult {
 
 #[test]
 fn gt5_gt7_session_turns_pictures_and_link_click() -> TestResult {
-    let mut session = make_session(80, 10)?;
+    let terminal = make_terminal(80, 10)?;
+    let mut session = terminal.session();
     session.write(b"\x1b]133;A\x07$ \x1b]133;B\x07echo ok\x1b]133;C\x07\r\nok\r\n\x1b]133;D;0\x07");
     let turns = session.turns();
     assert!(!turns.is_empty());
@@ -186,7 +193,8 @@ fn gt5_gt7_session_turns_pictures_and_link_click() -> TestResult {
 
     let _ = session.reset();
     session.write(b"header line\r\nvisit https://example.com/docs now");
-    let _ = session.set_rect(
+    drop(session);
+    let _ = terminal.drawing().set_rect(
         SurfaceRect {
             x: 0.0,
             y: 0.0,
@@ -196,6 +204,7 @@ fn gt5_gt7_session_turns_pictures_and_link_click() -> TestResult {
         1.0,
         true,
     )?;
+    let mut session = terminal.session();
     let metrics = session.cell_metrics();
     let click_x = 6.0 + metrics.cell_width_px * 10.0;
     let click_y = 3.0 + metrics.cell_height_px * 1.5;
@@ -225,5 +234,41 @@ fn gt5_gt7_session_turns_pictures_and_link_click() -> TestResult {
             .iter()
             .any(|ev| matches!(ev, TerminalEngineEvent::Link(_)))
     );
+    Ok(())
+}
+
+#[test]
+fn gt3c_engine_calls_return_while_a_frame_draws() -> TestResult {
+    let terminal = Arc::new(make_terminal(40, 8)?);
+    let (held_tx, held_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel::<()>();
+    let drawer = {
+        let terminal = Arc::clone(&terminal);
+        thread::spawn(move || {
+            let _drawing = terminal.drawing();
+            let _ = held_tx.send(());
+            let _ = release_rx.recv();
+        })
+    };
+    held_rx.recv_timeout(Duration::from_secs(5))?;
+
+    let (answered_tx, answered_rx) = mpsc::channel();
+    let engine = {
+        let terminal = Arc::clone(&terminal);
+        thread::spawn(move || {
+            terminal.session().write(b"typed while a frame draws");
+            let _ = answered_tx.send(terminal.session().frame().is_ok());
+        })
+    };
+    let engine_answered = answered_rx.recv_timeout(Duration::from_millis(100));
+    let main_thread_gave_up = terminal
+        .try_drawing_for(Duration::from_millis(16))
+        .is_none();
+
+    release_tx.send(())?;
+    drawer.join().map_err(|_| "drawer panicked")?;
+    engine.join().map_err(|_| "engine caller panicked")?;
+    assert_eq!(engine_answered, Ok(true));
+    assert!(main_thread_gave_up);
     Ok(())
 }

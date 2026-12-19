@@ -65,7 +65,7 @@ fn render_one_frame<R: Runtime>(
     };
     if renders.is_hidden(terminal_id) {
         let (events, snapshot) = {
-            let mut session = handle.lock().unpoisoned();
+            let mut session = handle.session();
             let events = session.drain_events();
             let snapshot = capture_snapshot_for_events(&session, &events);
             (events, snapshot)
@@ -73,22 +73,17 @@ fn render_one_frame<R: Runtime>(
         emit_engine_events(window, terminal_id, events, &snapshot);
         return;
     }
+    #[cfg(target_os = "macos")]
     let rendered = {
-        let mut session = handle.lock().unpoisoned();
-        #[cfg(target_os = "macos")]
-        let frame_res = native::gpu_surface::GpuSurfaceHost::with_layer_transaction(|| {
-            session.render_frame_pipelined()
-        });
-        #[cfg(not(target_os = "macos"))]
-        let frame_res = session.render_frame_pipelined();
-        match frame_res {
-            Ok((_stats, events)) => {
-                let snapshot: SessionSnapshot = capture_snapshot_for_events(&session, &events);
-                Ok((events, snapshot))
-            }
-            Err(error) => Err(error),
-        }
+        let mut drawing = handle.drawing();
+        native::gpu_surface::GpuSurfaceHost::with_layer_transaction(|| drawing.render_frame())
     };
+    #[cfg(not(target_os = "macos"))]
+    let rendered = handle.drawing().render_frame();
+    let rendered = rendered.map(|(_stats, events)| {
+        let snapshot: SessionSnapshot = capture_snapshot_for_events(&handle.session(), &events);
+        (events, snapshot)
+    });
     match rendered {
         Ok((events, snapshot)) => {
             if is_wry_runtime::<R>() && renders.cursor_changed(terminal_id, snapshot.cursor_rect) {

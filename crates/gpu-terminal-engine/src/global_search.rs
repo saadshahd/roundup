@@ -1,14 +1,14 @@
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Instant;
 
 use ghostty_vt::{Format, Formatter, PointCoord, PointTag, Terminal};
 use gpu_terminal_host::contract::TurnRow;
 use serde::{Deserialize, Serialize};
 
+use crate::drawing::GpuTerminal;
 use crate::manager::GpuTerminalManager;
-use crate::session::GpuTerminalSession;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GlobalSearchOptions {
@@ -44,7 +44,7 @@ impl GpuTerminalManager {
         let started = Instant::now();
         let order = self.search_order(opts.terminal_ids.as_deref());
 
-        let handles: Vec<(String, Option<Arc<Mutex<GpuTerminalSession>>>)> = order
+        let handles: Vec<(String, Option<Arc<GpuTerminal>>)> = order
             .into_iter()
             .map(|id| {
                 let handle = self.get(&id);
@@ -135,7 +135,7 @@ struct ScanResult {
 
 fn scan_terminal(
     terminal_id: String,
-    handle: Option<Arc<Mutex<GpuTerminalSession>>>,
+    handle: Option<Arc<GpuTerminal>>,
     opts: &GlobalSearchOptions,
 ) -> ScanResult {
     let empty = ScanResult {
@@ -156,9 +156,7 @@ fn scan_terminal(
             ..empty
         };
     }
-    let Ok(session) = handle.lock() else {
-        return empty;
-    };
+    let session = handle.session();
     let backend = session.backend();
     let terminal = backend.terminal();
 
