@@ -893,26 +893,7 @@ async fn b6506_a_user_note_that_starts_with_digest_is_a_note() {
 #[path = "dtc2_tests.rs"]
 mod dtc2_tests;
 
-struct StderrLog;
-
-impl log::Log for StderrLog {
-    fn enabled(&self, _: &log::Metadata<'_>) -> bool {
-        true
-    }
-
-    fn log(&self, record: &log::Record<'_>) {
-        use std::io::Write;
-        let _ = writeln!(std::io::stderr(), "{} {}", record.level(), record.args());
-    }
-
-    fn flush(&self) {}
-}
-
-fn log_to_stderr() {
-    if log::set_logger(&StderrLog).is_ok() {
-        log::set_max_level(log::LevelFilter::Info);
-    }
-}
+use crate::test_log::log_to_stderr;
 
 #[tokio::test]
 async fn rs9995a_a_full_receiver_refuses_with_its_name_and_status() {

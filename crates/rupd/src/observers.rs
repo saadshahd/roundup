@@ -92,8 +92,9 @@ impl Observers {
             handoff_tokens: std::env::var("RUPD_HANDOFF_TOKENS")
                 .ok()
                 .and_then(|raw| raw.parse().ok()),
-            hold_working_digests: std::env::var("RUPD_HOLD_WORKING_DIGESTS")
-                .is_ok_and(|raw| matches!(raw.as_str(), "1" | "true" | "on")),
+            hold_working_digests: hold_working_digests(
+                std::env::var("RUPD_HOLD_WORKING_DIGESTS").ok().as_deref(),
+            ),
             core_session: std::env::var("RUPD_CORE_SESSION")
                 .ok()
                 .filter(|session| !session.is_empty()),
@@ -340,6 +341,10 @@ impl std::io::Write for ObservedInput {
         }
         self.writer.flush()
     }
+}
+
+pub(crate) fn hold_working_digests(raw: Option<&str>) -> bool {
+    matches!(raw, Some("1" | "true" | "on"))
 }
 
 #[cfg(test)]
