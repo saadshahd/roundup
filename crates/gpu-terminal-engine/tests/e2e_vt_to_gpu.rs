@@ -700,8 +700,8 @@ fn gt11_gt19_sustained_scroll_reuses_rows_clears_hover_and_skips_clamped_noops()
     assert!(
         scroll_events
             .iter()
-            .any(|ev| matches!(ev, TerminalEngineEvent::HoverLink(None))),
-        "scrolling clears stale hover underline"
+            .any(|ev| matches!(ev, TerminalEngineEvent::HoverLink(Some(_)))),
+        "scrolling re-derives hover under the stationary pointer"
     );
 
     let after_one = session.frame()?;
