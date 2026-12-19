@@ -258,6 +258,7 @@ async fn ep14_an_extension_without_service_is_not_restarted() {
 async fn ep14_restart_stop_and_start_are_forbidden_unattested() {
     let fx = Fx::start(&["service"], &[]).await;
     fx.until("its first start", |fx| fx.starts() == 1).await;
+    fx.reads("Running").await;
     for method in ["extension.restart", "extension.stop", "extension.start"] {
         let refused = fx
             .user()
@@ -274,6 +275,7 @@ async fn ep14_restart_stop_and_start_are_forbidden_unattested() {
 async fn ep15_stop_sends_stop_and_kills_a_child_that_ignores_it_after_5_s() {
     let fx = Fx::start(&["service"], &[("ignore-stop", "")]).await;
     fx.until("its first start", |fx| fx.starts() == 1).await;
+    fx.reads("Running").await;
     let pid = fx.pid();
     let stopped = Instant::now();
     fx.supervise("extension.stop").await.unwrap();
@@ -291,6 +293,7 @@ async fn ep15_stop_sends_stop_and_kills_a_child_that_ignores_it_after_5_s() {
 async fn ep15_after_stop_nothing_restarts_it_also_across_a_rupd_restart_until_start() {
     let mut fx = Fx::start(&["service"], &[]).await;
     fx.until("its first start", |fx| fx.starts() == 1).await;
+    fx.reads("Running").await;
     fx.supervise("extension.stop").await.unwrap();
     tokio::time::sleep(Duration::from_millis(2500)).await;
     assert_eq!(fx.starts(), 1);
