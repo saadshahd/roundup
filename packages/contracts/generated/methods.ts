@@ -39,6 +39,7 @@ import type { PickUpResult as agent_PickUpResult } from "./agent/PickUpResult";
 import type { PostSpotsParams as agent_PostSpotsParams } from "./agent/PostSpotsParams";
 import type { PrintedCommands as agent_PrintedCommands } from "./agent/PrintedCommands";
 import type { PromptParams as agent_PromptParams } from "./agent/PromptParams";
+import type { PromptReply as agent_PromptReply } from "./agent/PromptReply";
 import type { RailMove as agent_RailMove } from "./agent/RailMove";
 import type { RailMoved as agent_RailMoved } from "./agent/RailMoved";
 import type { RailNode as agent_RailNode } from "./agent/RailNode";
@@ -299,7 +300,7 @@ export type RpcMethods = {
   "agent.extras": { params: null; result: agent_Extras };
   "agent.extras_add": { params: agent_ExtrasAddParams; result: agent_RailNode };
   "agent.stop": { params: agent_NodeId; result: null };
-  "agent.prompt": { params: agent_PromptParams; result: null };
+  "agent.prompt": { params: agent_PromptParams; result: agent_PromptReply };
   "agent.interrupt": { params: agent_NodeId; result: null };
   "agent.worktreeState": { params: agent_WorktreeStateParams; result: agent_WorktreeState };
   "agent.changedFiles": { params: agent_ChangedFilesParams; result: agent_ChangedFiles };

@@ -32,7 +32,7 @@ async fn ny3_agent_prompt_answers_a_stop_that_asked_in_text() {
     let text = paste("yes");
     assert_eq!(until_typed(&f, text.len()).await, text);
     signal(&f, &id, "UserPromptSubmit").await;
-    assert_eq!(call.await.unwrap().unwrap(), Value::Null);
+    assert_eq!(call.await.unwrap().unwrap(), json!({}));
 }
 
 #[tokio::test]

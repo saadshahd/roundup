@@ -57,6 +57,7 @@ type After = {
   "agent/ParentNode": import("./generated/agent/ParentNode").ParentNode;
   "agent/PermissionMode": import("./generated/agent/PermissionMode").PermissionMode;
   "agent/PromptParams": import("./generated/agent/PromptParams").PromptParams;
+  "agent/PromptReply": import("./generated/agent/PromptReply").PromptReply;
   "agent/RailNode": import("./generated/agent/RailNode").RailNode;
   "agent/Removal": import("./generated/agent/Removal").Removal;
   "agent/RemovalKind": import("./generated/agent/RemovalKind").RemovalKind;

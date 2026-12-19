@@ -887,3 +887,106 @@ pub(crate) fn gt3_webview_origin_window_resize_and_backing_scale_resync() {
     assert_eq!(after_backing.drawable_width, (720.0 * backing).round());
     assert_eq!(after_backing.drawable_height, (500.0 * backing).round());
 }
+
+pub(crate) fn gt3a_window_resync_scopes_to_target_window_and_preserves_hidden_surfaces() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window_a = test_window(mtm, 1000.0, 700.0);
+    let window_b = test_window(mtm, 900.0, 600.0);
+    let Some(content_a) = window_a.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+    let Some(content_b) = window_b.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+
+    let wk_a = NSView::new(mtm);
+    wk_a.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(1000.0, 700.0),
+    ));
+    content_a.addSubview(&wk_a);
+
+    let wk_b = NSView::new(mtm);
+    wk_b.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(900.0, 600.0),
+    ));
+    content_b.addSubview(&wk_b);
+
+    let rect = SurfaceRect {
+        x: 120.0,
+        y: 38.0,
+        width: 700.0,
+        height: 450.0,
+    };
+    let attach = |win: &NSWindow, wk: &NSView| {
+        GpuSurfaceHost::attach_to_window(win, Some(wk), rect, 2.0, None, mtm)
+            .unwrap_or_else(|err| unreachable!("attach failed: {err}"))
+    };
+    let visible_a = attach(&window_a, &wk_a);
+    let hidden_a = attach(&window_a, &wk_a);
+    assert!(hidden_a.set_rect(rect, 2.0, false).is_ok());
+    let visible_b = attach(&window_b, &wk_b);
+
+    SURFACES.with(|surfaces| {
+        let mut map = surfaces.borrow_mut();
+        map.insert("win-a-vis".to_owned(), visible_a);
+        map.insert("win-a-hid".to_owned(), hidden_a);
+        map.insert("win-b-vis".to_owned(), visible_b);
+    });
+
+    wk_a.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(1000.0, 860.0),
+    ));
+    let target_ptr = Retained::as_ptr(&window_a).cast::<c_void>();
+    let after_resize =
+        resync_window_ptr(target_ptr, None).unwrap_or_else(|err| unreachable!("{err}"));
+    assert_eq!(after_resize.len(), 2);
+    assert!(after_resize.iter().all(|(id, _)| id != "win-b-vis"));
+    SURFACES.with(|surfaces| {
+        let map = surfaces.borrow();
+        if let Some(a_vis) = map.get("win-a-vis") {
+            assert_eq!(a_vis.view.frame().origin.y, 372.0);
+            assert_eq!(a_vis.view.ivars().metal_layer.contentsScale(), 2.0);
+            assert_eq!(
+                a_vis.view.ivars().metal_layer.drawableSize(),
+                NSSize::new(1400.0, 900.0)
+            );
+        }
+    });
+
+    let resynced =
+        resync_window_ptr(target_ptr, Some(1.0)).unwrap_or_else(|err| unreachable!("{err}"));
+    assert_eq!(resynced.len(), 2);
+    assert!(resynced.iter().all(|(id, _)| id != "win-b-vis"));
+
+    SURFACES.with(|surfaces| {
+        let mut map = surfaces.borrow_mut();
+        if let Some(a_vis) = map.get("win-a-vis") {
+            let layer = &a_vis.view.ivars().metal_layer;
+            assert_eq!(layer.contentsScale(), 1.0);
+            assert_eq!(layer.drawableSize(), NSSize::new(700.0, 450.0));
+            // SAFETY: directly invokes AppKit's `viewDidChangeBackingProperties` override on the main thread.
+            unsafe {
+                let _: () = msg_send![&*a_vis.view, viewDidChangeBackingProperties];
+            }
+            let backing = sanitize_scale(window_a.backingScaleFactor());
+            assert_eq!(layer.contentsScale(), backing);
+            assert_eq!(
+                layer.drawableSize(),
+                NSSize::new((700.0 * backing).round(), (450.0 * backing).round())
+            );
+        }
+        assert!(map.get("win-a-hid").is_some_and(|h| h.view.isHidden()));
+        assert!(
+            map.get("win-b-vis")
+                .is_some_and(|h| h.view.ivars().metal_layer.contentsScale() == 2.0)
+        );
+        map.remove("win-a-vis");
+        map.remove("win-a-hid");
+        map.remove("win-b-vis");
+    });
+}
