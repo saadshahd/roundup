@@ -480,12 +480,8 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
 
         if (id === null) {
           // Setup can fail before a Bubble exists. A run-owned Project shell reports that step without starting an Agent.
-          try {
-            id = (await bounded(app.rpc("terminal.open", { workstream: null }), SETUP_BOUND_MS, "the diagnostic Terminal open")).terminal_id;
-            await readyTerminal(app, terminal, id);
-          } catch {
-            return;
-          }
+          id = (await bounded(app.rpc("terminal.open", { workstream: null }), SETUP_BOUND_MS, "the diagnostic Terminal open")).terminal_id;
+          await readyTerminal(app, terminal, id);
         }
 
         await report({ error: failure instanceof Error ? failure.message : String(failure) }, id);
