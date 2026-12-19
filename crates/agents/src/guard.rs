@@ -287,22 +287,38 @@ impl Live {
         )
     }
 
+    /// A process that is still in `execve` reads an empty environment, and an empty one is cached
+    /// as hidden for good; so a young process read empty is read again before it is marked.
     fn read_environments(&mut self, procs: &[Proc]) {
-        let unmarked: Vec<Pid> = procs
+        let mut pending: Vec<&Proc> = procs
             .iter()
             .filter(|p| !self.marks.knows(p.pid, p.start))
-            .map(|p| Pid::from_u32(p.pid))
             .collect();
-        if unmarked.is_empty() {
-            return;
+        for round in 0..=EXEC_ROUNDS {
+            if pending.is_empty() {
+                return;
+            }
+            if round > 0 {
+                std::thread::sleep(EXEC_WAIT);
+            }
+            let ids: Vec<Pid> = pending.iter().map(|p| Pid::from_u32(p.pid)).collect();
+            self.system.refresh_processes_specifics(
+                ProcessesToUpdate::Some(&ids),
+                false,
+                ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
+            );
+            let system = &self.system;
+            pending.retain(|p| p.age <= EXEC_AGE && environ_of(system, p.pid).is_empty());
         }
-        self.system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&unmarked),
-            false,
-            ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
-        );
     }
 }
+
+/// Linux reads an empty environment mid-`execve`; macOS hides some for good, so waiting there
+/// finds nothing.
+const EXEC_ROUNDS: usize = if cfg!(target_os = "linux") { 4 } else { 0 };
+const EXEC_WAIT: Duration = Duration::from_millis(5);
+/// Seconds a process may have run and still be in its `execve`.
+const EXEC_AGE: u64 = 2;
 
 fn leads_session(pid: u32) -> bool {
     i32::try_from(pid)
