@@ -203,6 +203,7 @@ export const CONTRACT = {
     "share.copy": "386853e3a112bebf",
     "share.deny": "4aff779f234728b5",
     "share.edit": "82026eeba9b348af",
+    "share.join": "991da4064ab65271",
     "share.knock": "3288a0c34bf101f7",
     "share.knocks": "533d7f8e52ee702d",
     "share.open": "1dc93f1554ad55f4",

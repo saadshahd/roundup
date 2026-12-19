@@ -65,7 +65,6 @@ impl Daemon {
     }
 
     /// `share.join`: binds `conn` to the Guest when the Guest is a member bound to `nodekey`.
-    #[cfg_attr(not(test), expect(dead_code, reason = "#9673's share module calls it"))]
     pub(crate) fn bind_guest(
         &self,
         conn: &mut Conn,

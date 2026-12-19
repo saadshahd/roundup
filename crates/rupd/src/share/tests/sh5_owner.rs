@@ -293,3 +293,46 @@ async fn sh5_the_owner_rpc_decides_knocks_and_the_door_asks() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn sh28_an_accepted_guest_joins_through_share_join() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = daemon_in(dir.path());
+    let alex = key(1);
+    let (share, _) = share(Ok(listing(&alex)));
+    let share = Arc::new(share);
+    daemon.set_share(Arc::clone(&share));
+    daemon.set_attest_secret("s3");
+    let ws = call(&daemon, "rail.createWorkstream", json!({"name":"Shared"})).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let address = call(&daemon, "share.start", json!({"workstream": ws})).await["address"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let link = address.rsplit('/').next().unwrap().to_owned();
+    let knock = waiting(&share, &alex, &ws, &link);
+
+    let mut peer = owner(false);
+    peer.peer_key = Some(GUEST.to_owned());
+    let join = json!({"workstream": ws, "login": "alex"});
+    let early = daemon.route(&mut peer, "share.join", join.clone()).await;
+    assert_eq!(early.unwrap_err().code, rpc::code::FORBIDDEN);
+    assert!(peer.guest.is_none());
+
+    let mut app = owner(false);
+    daemon
+        .route(&mut app, "app.attest", json!({"secret": "s3"}))
+        .await
+        .unwrap();
+    daemon
+        .route(&mut app, "share.accept", json!({"knock": knock}))
+        .await
+        .unwrap();
+
+    let snapshot = daemon.route(&mut peer, "share.join", join).await.unwrap();
+    assert_eq!(snapshot["workstream"], ws);
+    assert_eq!(snapshot["name"], "Shared");
+    assert!(peer.guest.is_some());
+}

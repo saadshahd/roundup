@@ -181,6 +181,28 @@ impl Daemon {
         Ok(knock)
     }
 
+    pub(super) async fn share_join(
+        &self,
+        conn: &mut Conn,
+        params: contracts::share::JoinParams,
+    ) -> Result<contracts::share::ShareSnapshot, RpcError> {
+        let peer = Self::peer_nodekey(conn)?;
+        self.bind_guest(conn, &params.workstream, &params.login, &peer, None)?;
+        let name = self
+            .rail()
+            .await?
+            .into_iter()
+            .find(|node| node.id == params.workstream)
+            .map(|node| node.name.clone())
+            .unwrap_or_default();
+        Ok(contracts::share::ShareSnapshot {
+            workstream: params.workstream,
+            name,
+            owner: String::new(),
+            agents: Vec::new(),
+        })
+    }
+
     pub(super) async fn share_accept(
         &self,
         conn: &mut Conn,
