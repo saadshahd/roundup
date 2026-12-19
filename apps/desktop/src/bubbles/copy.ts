@@ -10,6 +10,8 @@ export const copy = {
   storageRetry: sharedCopy.storageRetry,
   draftRetention: sharedCopy.draftRetention,
   minimise: sharedCopy.minimise,
+  maximise: sharedCopy.maximise,
+  restore: sharedCopy.restore,
   close: sharedCopy.close,
   closeQuestion: sharedCopy.closeQuestion,
   rename: sharedCopy.rename,

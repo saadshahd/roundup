@@ -59,8 +59,6 @@ pub const UNREAD_HEADING: &str = "\n\nReplies the earlier Agent never read:";
 pub const QUESTIONS_HEADING: &str =
     "\n\nQuestions the earlier Agent asked, with the answers it got:";
 
-const FIRST_PROMPT_SLACK: usize = 256;
-
 const FIRST_PROMPT_CUT_NOTE: usize = 160;
 
 fn fit_note(text: &str, room: usize) -> String {
@@ -326,16 +324,42 @@ impl Agents {
                  Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}{rest}"
             )
         };
+        let pin_len = self
+            .shared
+            .rail()
+            .pin(crate::rail::agent_id(id)?)?
+            .as_ref()
+            .and_then(crate::order::pin_line)
+            .map_or(0, |line| "\n\n".len() + line.len());
         let mut details = frame(text, cut);
-        let wrapped = |details: &str| match &order {
-            Some(order) => order::steer(order, Some(details)).len(),
-            None => details.len(),
+        let mut order = order;
+        let wrapped = |order: &Option<Order>, details: &str| {
+            pin_len
+                + match order {
+                    Some(order) => crate::order::steer(order, Some(details)).len(),
+                    None => details.len(),
+                }
         };
-        let over =
-            wrapped(&details).saturating_sub(context_fit::MAX_BODY_BYTES - FIRST_PROMPT_SLACK);
+        let over = wrapped(&order, &details).saturating_sub(context_fit::MAX_BODY_BYTES);
         if over > 0 {
             let room = text.len().saturating_sub(over + FIRST_PROMPT_CUT_NOTE);
             details = frame(&fit_note(text, room), true);
+            let over = wrapped(&order, &details).saturating_sub(context_fit::MAX_BODY_BYTES);
+            if over > 0 {
+                details = frame("", true);
+                let over = wrapped(&order, &details).saturating_sub(context_fit::MAX_BODY_BYTES);
+                if let Some(Order::Work { done, limits, .. }) = &mut order {
+                    let mut over = over;
+                    for text in done.iter_mut().chain(limits.iter_mut().rev()) {
+                        let mut end = text.len().saturating_sub(over).max(1);
+                        while !text.is_char_boundary(end) {
+                            end += 1;
+                        }
+                        over = over.saturating_sub(text.len() - end);
+                        text.truncate(end);
+                    }
+                }
+            }
         }
         let takes = Takes {
             parent: node.parent.clone(),

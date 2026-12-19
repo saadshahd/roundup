@@ -4,10 +4,10 @@ use gpu_terminal_host::mac_keys::{EditingKey, KeyEvent as MacKeyEvent, key_bytes
 mod host;
 pub use host::{
     CursorRect, GpuSurfaceHost, InputSink, KeyEvent, KeyModifiers, PointerButton, PointerEvent,
-    PointerKind, Rgba, ScrollEvent, SurfaceError, SurfaceInputEvent, SurfaceRect, ThemePalette,
-    attach_webview_surface_with_wgpu, copy_to_clipboard, detach_webview_surface,
-    set_webview_surface_background, set_webview_surface_cursor, set_webview_surface_focus,
-    set_webview_surface_rect,
+    PointerKind, Rgba, ScrollEvent, SurfaceError, SurfaceInputEvent, SurfaceMetrics, SurfaceRect,
+    ThemePalette, attach_webview_surface_with_wgpu, copy_to_clipboard, detach_webview_surface,
+    resync_webview_window_surfaces, set_webview_surface_background, set_webview_surface_cursor,
+    set_webview_surface_focus, set_webview_surface_rect,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -375,6 +375,10 @@ pub(crate) mod tests {
             (
                 "gt3_webview_origin_window_resize_and_backing_scale_resync",
                 super::host::tests::gt3_webview_origin_window_resize_and_backing_scale_resync,
+            ),
+            (
+                "gt3a_window_resync_scopes_to_target_window_and_preserves_hidden_surfaces",
+                super::host::tests::gt3a_window_resync_scopes_to_target_window_and_preserves_hidden_surfaces,
             ),
             (
                 "gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview",
