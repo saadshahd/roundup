@@ -93,7 +93,7 @@ impl Agents {
         &self,
         ctx: &Ctx,
         p: contracts::agent::PromptParams,
-    ) -> Result<(), RpcError> {
+    ) -> Result<contracts::agent::PromptReply, RpcError> {
         {
             let PromptParams { id, text } = p;
             self.may_steer(&ctx.actor, &id, "Steer")?;
@@ -130,7 +130,7 @@ impl Agents {
             }
             self.prompt(&id, steer).await?;
             Self::touch_rail(ctx, &id)?;
-            Ok(())
+            Ok(contracts::agent::PromptReply::default())
         }
     }
 

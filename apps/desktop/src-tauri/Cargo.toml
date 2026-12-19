@@ -58,6 +58,7 @@ agents = { path = "../../../crates/agents" }
 native = { path = "../../../crates/native", features = ["idle-perf"] }
 rupd = { path = "../../../crates/rupd", features = ["test-support"] }
 tauri = { version = "2", features = ["test"] }
+tauri-runtime = "=2.12.1"
 tempfile.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 

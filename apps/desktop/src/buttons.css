@@ -169,7 +169,7 @@ button[aria-disabled="true"] {
 }
 
 /* U3512c: the existing kinds gain filled variants only on floating surfaces. */
-:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .bubble, .empty-state) button[data-button] {
+:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .empty-state) button[data-button] {
   --button-radius: var(--radius-pill);
   --button-inline: var(--space-3);
   --button-surface: var(--button-neutral);
@@ -177,38 +177,38 @@ button[aria-disabled="true"] {
   background-color: var(--button-surface);
 }
 
-:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .bubble, .empty-state) button[data-button="primary"] {
+:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .empty-state) button[data-button="primary"] {
   --button-surface: var(--button-accent-fill);
   color: var(--button-accent-ink);
 }
 
-:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .bubble, .empty-state) button[data-button]:hover:not(:disabled, [aria-disabled="true"]) {
+:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .empty-state) button[data-button]:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--grey);
   background-color: var(--button-surface);
 }
 
-:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .bubble, .empty-state) button[data-button="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
+:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .empty-state) button[data-button="primary"]:hover:not(:disabled, [aria-disabled="true"]) {
   color: var(--button-key-ink);
 }
 
-:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .bubble, .empty-state) button[data-button][data-pressed="true"]:not(:disabled, [aria-disabled="true"], [data-disabled]) {
+:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .empty-state) button[data-button][data-pressed="true"]:not(:disabled, [aria-disabled="true"], [data-disabled]) {
   color: var(--text);
 }
 
-:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .bubble, .empty-state) button[data-button="primary"][data-pressed="true"]:not(:disabled, [aria-disabled="true"], [data-disabled]) {
+:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .empty-state) button[data-button="primary"][data-pressed="true"]:not(:disabled, [aria-disabled="true"], [data-disabled]) {
   color: var(--button-accent-ink);
 }
 
-:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .bubble, .empty-state) button[data-button="icon"] {
+:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .empty-state) button[data-button="icon"] {
   --button-inline: 0;
 }
 
-:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .bubble, .empty-state) button[data-button][data-feedback="ink"]:is(:hover, [data-pressed="true"]) {
+:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .empty-state) button[data-button][data-feedback="ink"]:is(:hover, [data-pressed="true"]) {
   background-color: var(--button-surface);
 }
 
 /* Disabled floating actions keep readable ink on a neutral surface. */
-:is(.app-dialog:not(.project-opening), .app-popover, .app-menu, .bubble) button[data-button][aria-disabled="true"] {
+:is(.app-dialog:not(.project-opening), .app-popover, .app-menu) button[data-button][aria-disabled="true"] {
   --button-surface: var(--button-neutral);
   color: var(--grey);
 }
