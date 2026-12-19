@@ -11,6 +11,7 @@ import { info, terminal } from "../testing/nodes";
 import { ToastHost } from "../testing/toastHost";
 import { isGpuTerminalEnabled, lazyXtermEmulators } from "./lazyEmulator";
 import { createNativeGpuEmulators } from "./nativeEmulator";
+import { afterPaint } from "./nativeSurfaceGeometry";
 import { parseRgba, themeToPalette, type GpuMousePayload } from "./nativeProtocol";
 import { Pane } from "./Pane";
 import { connectFakeProject } from "./paneHarness";
@@ -90,9 +91,11 @@ const nextFrame = () => new Promise<void>(resolve => requestAnimationFrame(() =>
 
 const settle = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
-afterEach(() => {
+afterEach(async () => {
   setResizeDragging(false);
   cleanup();
+  await afterPaint();
+  await settle();
   clearMocks();
   delete window.__ROUNDUP_GPU_TERMINAL__;
   localStorage.clear();
@@ -297,6 +300,7 @@ describe("NativeEmulator contract and events", () => {
     expect(ipc.forCmd("gpu_terminal_scroll_to_bottom")).toHaveLength(1);
 
     emulator.park?.();
+    await afterPaint();
     await settle();
     expect(host.dataset.gpuTerminal).toBeUndefined();
     expect(ipc.forCmd("gpu_terminal_set_rect").at(-1)?.args).toMatchObject({ terminalId: "t-1", visible: false });
@@ -939,6 +943,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
 
     await other.ready;
     other.show(host, false);
+    await afterPaint();
     gateWrite = false;
     releaseAll(releaseWrites);
     await settle();

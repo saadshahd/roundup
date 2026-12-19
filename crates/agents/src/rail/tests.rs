@@ -3,6 +3,34 @@ use rpc::code;
 
 use super::Rail;
 
+fn looped(ids: [&str; 2]) -> Vec<contracts::agent::RailNode> {
+    let [a, b] = ids;
+    [(a, b), (b, a)]
+        .map(|(id, parent)| {
+            serde_json::from_value(serde_json::json!({
+                "id": id, "kind": "agent", "name": id, "parent": parent, "order": 0,
+                "status": null, "attempt": null, "status_revision": null, "terminal_id": null,
+                "worktree": null, "can_resume": false, "channel": null, "work": null,
+                "stray": [], "model": null, "effort": null
+            }))
+            .unwrap()
+        })
+        .into()
+}
+
+#[test]
+fn ran1_a_looped_rail_ends_the_walks_of_a_move_and_a_removal() {
+    let nodes = looped(["a", "b"]);
+    assert!(super::is_within(&nodes, "a", "b"));
+    assert!(!super::is_within(&nodes, "a", "elsewhere"));
+    let mut below = Vec::new();
+    crate::removal::collect_below(&nodes, "a", &mut below);
+    assert_eq!(
+        below.iter().map(|n| n.id.as_str()).collect::<Vec<_>>(),
+        ["b"]
+    );
+}
+
 fn rail() -> (tempfile::TempDir, Rail) {
     let dir = tempfile::tempdir().unwrap();
     let rail = Rail::open(&dir.path().join("agents.db")).unwrap();

@@ -125,6 +125,10 @@ impl Projects {
     }
 }
 
+type Opening = Result<oneshot::Receiver<Result<Project, RpcError>>, RpcError>;
+
+pub(crate) struct Restoring(Vec<(PathBuf, Opening)>);
+
 /// Which Projects are open, and the task serving each; the only state the App holds besides what
 /// `Store` keeps.
 pub struct AppState {
@@ -208,23 +212,39 @@ impl AppState {
     pub(crate) async fn restore_with_feedback<R: Runtime>(
         &self,
         app: &AppHandle<R>,
+        feedback: impl FnMut(String),
+    ) -> Result<(), RpcError> {
+        let begun = self.begin_restore(app)?;
+        self.finish_restore(begun, feedback).await
+    }
+
+    /// Sends every open before any is awaited (S6505a, cold start); nothing waits, so setup runs
+    /// it and the Daemons start in the stored order.
+    pub(crate) fn begin_restore<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+    ) -> Result<Restoring, RpcError> {
+        Ok(Restoring(
+            self.shared
+                .store
+                .open_paths()?
+                .into_iter()
+                .map(PathBuf::from)
+                .filter(|path| path.is_dir())
+                .map(|path| {
+                    let answer = self.begin_open(app, &path, OpenCause::Restore);
+                    (path, answer)
+                })
+                .collect(),
+        ))
+    }
+
+    pub(crate) async fn finish_restore(
+        &self,
+        begun: Restoring,
         mut feedback: impl FnMut(String),
     ) -> Result<(), RpcError> {
-        // Every open is sent before any is awaited, so the first ready Project does not wait for
-        // the others (S6505a, cold start).
-        let begun: Vec<_> = self
-            .shared
-            .store
-            .open_paths()?
-            .into_iter()
-            .map(PathBuf::from)
-            .filter(|path| path.is_dir())
-            .map(|path| {
-                let answer = self.begin_open(app, &path, OpenCause::Restore);
-                (path, answer)
-            })
-            .collect();
-        for (path, answer) in begun {
+        for (path, answer) in begun.0 {
             let opened = match answer {
                 Ok(answer) => self.finish_open(&path, OpenCause::Restore, answer).await,
                 Err(err) => Err(err),

@@ -576,7 +576,8 @@ impl Store {
         self.db
             .execute(
                 "DELETE FROM message_flight
-                 WHERE message_id IN (SELECT id FROM messages WHERE to_id = ?1)",
+                 WHERE EXISTS (SELECT 1 FROM messages
+                               WHERE messages.id = message_flight.message_id AND to_id = ?1)",
                 params![to],
             )
             .map(drop)

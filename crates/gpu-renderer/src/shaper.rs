@@ -224,8 +224,7 @@ impl RowShaper {
                 continue;
             }
 
-            let is_wide = cell.flags.contains(CellFlags::WIDE) || cell_looks_wide(cell);
-            if is_wide {
+            if cell.flags.contains(CellFlags::WIDE) {
                 self.shape_single_wide_cell(
                     cell,
                     x_px,
@@ -251,10 +250,7 @@ impl RowShaper {
                 let Some(c) = row.cells.get(run_end_idx) else {
                     break;
                 };
-                if c.flags.contains(CellFlags::WIDE)
-                    || c.flags.contains(CellFlags::WIDE_SPACER)
-                    || cell_looks_wide(c)
-                {
+                if c.flags.contains(CellFlags::WIDE) || c.flags.contains(CellFlags::WIDE_SPACER) {
                     break;
                 }
                 if c.flags.contains(CellFlags::BOLD) != run_bold
@@ -735,24 +731,9 @@ fn is_rtl_char(ch: char) -> bool {
     )
 }
 
-fn cell_looks_wide(cell: &RenderCell) -> bool {
-    let mut buf = [0u8; 4];
-    let s = cell.text.as_str(&mut buf);
-    s.chars().any(is_emoji_or_wide)
-}
-
-fn is_emoji_or_wide(ch: char) -> bool {
-    matches!(
-        ch,
-        '\u{1100}'..='\u{115F}'
-            | '\u{2E80}'..='\u{303E}'
-            | '\u{3040}'..='\u{A4CF}'
-            | '\u{AC00}'..='\u{D7A3}'
-            | '\u{F900}'..='\u{FAFF}'
-            | '\u{FE10}'..='\u{FE6F}'
-            | '\u{FF00}'..='\u{FF60}'
-            | '\u{FFE0}'..='\u{FFE6}'
-            | '\u{1F300}'..='\u{1FAFF}'
-            | '\u{20000}'..='\u{3FFFD}'
-    )
+#[cfg(test)]
+impl RowShaper {
+    pub(crate) fn has_cached_run(&self, text: &str) -> bool {
+        self.run_cache.keys().any(|(run, _, _)| run == text)
+    }
 }

@@ -5,6 +5,7 @@ import { flush } from "solid-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setResizeDragging } from "../resize/dragging";
 import { createNativeGpuEmulators } from "./nativeEmulator";
+import { afterPaint } from "./nativeSurfaceGeometry";
 
 type RecordedCall = { cmd: string; args: InvokeArgs | undefined };
 
@@ -198,6 +199,7 @@ describe("GT3b window wake and viewport change re-send the surface rect", () => 
     parked.show(host, false);
     await settle();
     parked.park?.();
+    await afterPaint();
     await settle();
 
     const before = ipc.setRects().length;

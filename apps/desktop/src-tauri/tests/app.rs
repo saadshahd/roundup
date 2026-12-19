@@ -2,6 +2,7 @@
 //! in-process on a socket the script links to the one the App chose.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 #![allow(clippy::panic, clippy::indexing_slicing)]
+#![allow(clippy::disallowed_methods)]
 use desktop::{AppState, Config, build};
 use rpc::code;
 use serde_json::{Value, json};
@@ -376,16 +377,16 @@ fn s1_started_as_roundup_project_opens_that_project() {
     fx.serve_real_daemon();
 
     let (mut app, webview) = app(fx.config.clone(), Some(fx.project.clone()));
-    // Tauri runs the setup hook, where the folder is opened, when the event loop starts.
+    // Tauri runs the setup hook when the event loop starts; the folder opens after it returns (S1b).
     #[allow(deprecated)]
     app.run_iteration(|_, _| {});
 
-    assert_eq!(
-        invoke(&webview, "projects", json!({})),
-        Ok(
-            json!([{ "name": "my-project", "path": fx.project.display().to_string(), "running": true }])
-        )
+    let opened = Ok(
+        json!([{ "name": "my-project", "path": fx.project.display().to_string(), "running": true }]),
     );
+    eventually("the startup Project opening", || {
+        invoke(&webview, "projects", json!({})) == opened
+    });
 }
 
 fn tauri_config() -> Value {
