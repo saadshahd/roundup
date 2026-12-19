@@ -55,6 +55,8 @@ struct Book {
     told: TellMap,
     noted: HashMap<(String, String), Kind>,
     db: Option<rusqlite::Connection>,
+    hold_working: bool,
+    last_kind: HashMap<(String, String), Kind>,
 }
 
 #[derive(Default)]
@@ -187,6 +189,10 @@ impl Push {
     pub fn subagent(&self) -> &str {
         &self.key.1
     }
+
+    pub(crate) fn kept_back(&self) -> bool {
+        self.gone && !self.waking
+    }
 }
 
 pub struct Intent {
@@ -229,7 +235,13 @@ impl Seen {
             },
             noted: HashMap::new(),
             db: Some(db),
+            hold_working: false,
+            last_kind: HashMap::new(),
         })))
+    }
+
+    pub fn hold_working_digests(&self, on: bool) {
+        self.book().hold_working = on;
     }
 
     pub fn repeats_last_note(&self, parent: &str, child: &str, kind: Kind) -> bool {
@@ -534,6 +546,7 @@ fn compare_pair(
     let after = book.named.get(&key).copied();
     let (entry, newest) = entry(child, meta.id, from, after, false);
     let now = told(&entry, child, from);
+    book.last_kind.insert(key.clone(), now.entry.kind);
     if book
         .told
         .get(&key)
@@ -676,10 +689,12 @@ fn farewell_key(book: &mut Book, key: (String, String), from: &impl View) -> Opt
     let door = from
         .node(&key.0)
         .is_some_and(|node| node.kind == NodeKind::Workstream);
+    let last = book.last_kind.remove(&key).unwrap_or(told.entry.kind);
+    let quiet = book.hold_working && last == Kind::Working;
     (door && !matches!(told.entry.kind, Kind::Done | Kind::Error)).then(|| Push {
         meta: key.0.clone(),
         entry: told.entry.clone(),
-        waking: true,
+        waking: !quiet,
         before: (None, Some(told.clone())),
         told,
         key,
@@ -814,6 +829,8 @@ pub(crate) fn fit(mut entry: DigestEntry, max: usize) -> DigestEntry {
     entry
 }
 
+#[cfg(test)]
+mod dtc7_tests;
 #[cfg(test)]
 mod link_tests;
 #[cfg(test)]
