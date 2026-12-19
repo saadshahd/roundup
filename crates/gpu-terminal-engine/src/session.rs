@@ -161,6 +161,30 @@ impl GpuTerminalSession {
         Ok(())
     }
 
+    fn propose_for_rect(
+        &self,
+        width_px: u32,
+        height_px: u32,
+        pad_left_px: f32,
+        pad_top_px: f32,
+    ) -> Option<Size> {
+        let metrics = self.renderer.cell_metrics();
+        let padding = Padding {
+            top: f64::from(pad_top_px),
+            right: f64::from(pad_left_px),
+            bottom: f64::from(pad_top_px),
+            left: f64::from(pad_left_px),
+        };
+        crop_fit::propose(
+            f64::from(width_px),
+            f64::from(height_px),
+            f64::from(metrics.cell_width_px),
+            f64::from(metrics.cell_height_px),
+            0.0,
+            padding,
+        )
+    }
+
     pub fn set_rect(
         &mut self,
         rect: SurfaceRect,
@@ -173,17 +197,32 @@ impl GpuTerminalSession {
             self.dpr
         };
         let prev_dpr = self.dpr;
-        let effective_visible = visible
-            && rect.width.is_finite()
+        let has_bounds = rect.width.is_finite()
             && rect.height.is_finite()
             && rect.width > 0.0
             && rect.height > 0.0;
+        let effective_visible = visible && has_bounds;
         self.rect = rect;
         self.dpr = safe_dpr;
         self.visible = effective_visible;
 
         if !effective_visible {
-            return Ok(self.size);
+            if !has_bounds {
+                return Ok(self.size);
+            }
+            let dpr_changed = (prev_dpr - safe_dpr).abs() >= f64::EPSILON;
+            if dpr_changed {
+                let mut font = self.font.clone();
+                font.dpr = safe_dpr as f32;
+                self.renderer.set_font(font.clone())?;
+                self.font = font;
+            }
+            let (width_px, height_px) = rect_to_physical(rect, safe_dpr);
+            let pad_left_px = (self.padding_left_css * (safe_dpr as f32)).round();
+            let pad_top_px = (self.padding_top_css * (safe_dpr as f32)).round();
+            return Ok(self
+                .propose_for_rect(width_px, height_px, pad_left_px, pad_top_px)
+                .unwrap_or(self.size));
         }
 
         let (prev_w, prev_h) = self.renderer.viewport_px();
@@ -201,25 +240,12 @@ impl GpuTerminalSession {
         self.backend.invalidate_bridge();
         sync_backend_geometry(&mut self.backend, &self.renderer);
 
-        let metrics = self.renderer.cell_metrics();
-        let padding = Padding {
-            top: f64::from(pad_top_px),
-            right: f64::from(pad_left_px),
-            bottom: f64::from(pad_top_px),
-            left: f64::from(pad_left_px),
-        };
-        let proposed = crop_fit::propose(
-            f64::from(width_px),
-            f64::from(height_px),
-            f64::from(metrics.cell_width_px),
-            f64::from(metrics.cell_height_px),
-            0.0,
-            padding,
-        )
-        .unwrap_or_else(|| {
-            let (cols, rows) = self.renderer.grid_size();
-            Size { cols, rows }
-        });
+        let proposed = self
+            .propose_for_rect(width_px, height_px, pad_left_px, pad_top_px)
+            .unwrap_or_else(|| {
+                let (cols, rows) = self.renderer.grid_size();
+                Size { cols, rows }
+            });
         Ok(proposed)
     }
 
@@ -622,6 +648,48 @@ mod tests {
                 .iter()
                 .any(|event| matches!(event, TerminalEngineEvent::Frame))
         );
+        Ok(())
+    }
+
+    #[test]
+    fn gt3_hidden_non_empty_set_rect_proposes_fit_without_rendering()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut session = match GpuTerminalSession::new_headless(
+            Size { cols: 80, rows: 24 },
+            FontConfig::default(),
+            test_theme(),
+        ) {
+            Ok(session) => session,
+            Err(EngineError::Render(RenderError::AdapterUnavailable(_))) => return Ok(()),
+            Err(error) => return Err(Box::new(error)),
+        };
+
+        let live = SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 1200.0,
+            height: 800.0,
+        };
+        let zero = SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        };
+
+        session.has_surface = true;
+        let hidden_fitted = session.set_rect(live, 2.0, false)?;
+        assert_ne!(hidden_fitted, Size { cols: 80, rows: 24 });
+
+        session.write(b"hidden snapshot\r\n");
+        let (hidden_stats, _) = session.render_frame_pipelined()?;
+        assert_eq!(hidden_stats.rows_shaped, 0);
+
+        let zero_fitted = session.set_rect(zero, 2.0, false)?;
+        assert_eq!(zero_fitted, Size { cols: 80, rows: 24 });
+
+        let visible_fitted = session.set_rect(live, 2.0, true)?;
+        assert_eq!(hidden_fitted, visible_fitted);
         Ok(())
     }
 }
