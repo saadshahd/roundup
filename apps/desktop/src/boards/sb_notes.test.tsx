@@ -93,6 +93,9 @@ it("sb15_the_bottom_handle_and_the_top_tab_are_the_ways_to_close_the_board", asy
   void fireEvent.keyDown(document.body, { code: "KeyS", key: "s", metaKey: true });
   await waitForOpen();
   expect(fixture.excalidraw.elements()).toHaveLength(1);
+
+  fireEvent.click(need(document.querySelector(".board-tab")));
+  await waitFor(() => expect(centre()).toBeNull());
 });
 
 it("sb16_n_writes_a_note_and_a_numbered_pin_follows_the_shape", async () => {
