@@ -318,7 +318,7 @@ impl GhosttyBackend {
             .view
             .terminal_mut()
             .scroll_viewport(ScrollViewport::Row(target));
-        self.set_hovered_link(None);
+        self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
@@ -795,7 +795,7 @@ impl TerminalBackend for GhosttyBackend {
         if self.view.viewport_y() == before {
             return;
         }
-        self.set_hovered_link(None);
+        self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
@@ -805,7 +805,7 @@ impl TerminalBackend for GhosttyBackend {
             .view
             .terminal_mut()
             .scroll_viewport(ghostty_vt::ScrollViewport::Bottom);
-        self.set_hovered_link(None);
+        self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
