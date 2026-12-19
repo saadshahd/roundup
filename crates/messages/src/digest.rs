@@ -244,6 +244,10 @@ impl Seen {
         self.book().hold_working = on;
     }
 
+    pub fn holds_working_digests(&self) -> bool {
+        self.book().hold_working
+    }
+
     pub fn repeats_last_note(&self, parent: &str, child: &str, kind: Kind) -> bool {
         self.book()
             .noted

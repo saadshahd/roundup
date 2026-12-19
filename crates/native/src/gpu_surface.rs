@@ -416,6 +416,10 @@ pub(crate) mod tests {
                 "gt4_restore_webview_focus_falls_back_to_wkwebview_in_content_view",
                 super::host::focus_tests::gt4_restore_webview_focus_falls_back_to_wkwebview_in_content_view,
             ),
+            (
+                "gt11_gt19_cursor_rect_updates_off_main_thread_without_blocking",
+                super::host::tests::ime::gt11_gt19_cursor_rect_updates_off_main_thread_without_blocking,
+            ),
         ]);
         let args: Vec<_> = std::env::args().collect();
         if args.iter().any(|arg| arg == "--list") {

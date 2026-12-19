@@ -275,5 +275,15 @@ class Publish(unittest.TestCase):
         self.assertNotIn("main-guard", reaches(jobs(), "check"))
 
 
+class ReleaseSizeFlags(unittest.TestCase):
+    ROOT = pathlib.Path(__file__).resolve().parents[2]
+
+    def test_rs10769a_b_c_d_one_definition_reaches_every_cargo_build(self):
+        config = (self.ROOT / ".cargo" / "config.toml").read_text()
+        self.assertRegex(config, r'(?m)^\[env\]\s*\nLIBSQLITE3_FLAGS = ".*-USQLITE_ENABLE_FTS3')
+        others = [p for p in (self.ROOT / "justfile", self.ROOT / ".github/workflows/check.yml") if "USQLITE_ENABLE_FTS3" in p.read_text()]
+        self.assertEqual(others, [])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -306,7 +306,7 @@
 .play-mark {
   position: absolute;
   inset-inline-end: var(--space-6);
-  inset-block-start: calc(var(--play-row) * var(--play-row-height));
+  inset-block-start: calc(var(--play-offset, var(--length-zero)) + var(--play-row) * var(--play-row-height));
   block-size: calc(var(--play-span) * var(--play-row-height));
   inline-size: 1.5rem;
   display: grid;
@@ -318,6 +318,7 @@
 }
 
 .play-mark[data-shown],
+.play-mark:hover,
 .play-mark:focus-visible {
   opacity: 1;
 }
