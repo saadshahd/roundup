@@ -31,6 +31,14 @@ fn has_non_empty_rect(rect: NativeRect) -> bool {
     rect.width.is_finite() && rect.height.is_finite() && rect.width > 0.0 && rect.height > 0.0
 }
 
+fn sanitize_dpr(dpr: f64) -> f64 {
+    if dpr.is_finite() && dpr > 0.0 {
+        dpr.clamp(1.0, 4.0)
+    } else {
+        1.0
+    }
+}
+
 #[tauri::command(async)]
 pub(crate) fn gpu_terminal_attach<R: Runtime>(
     window: WebviewWindow<R>,
@@ -39,8 +47,9 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
     rect: NativeRect,
     dpr: f64,
 ) -> Result<(), RpcError> {
+    let safe_dpr = sanitize_dpr(dpr);
     let initial_visible = has_non_empty_rect(rect);
-    let handle = state.ensure_session(&terminal_id, dpr)?;
+    let handle = state.ensure_session(&terminal_id, safe_dpr)?;
     if is_wry_runtime::<R>() {
         let sink = make_input_sink(
             window.clone(),
@@ -48,17 +57,23 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
             state.renders().clone(),
             terminal_id.clone(),
         );
-        let (_metrics, instance, surface) =
-            attach_webview_surface_with_wgpu(&window, terminal_id.clone(), rect, dpr, Some(sink))
-                .map_err(map_surface_error)?;
+        let (metrics, instance, surface) = attach_webview_surface_with_wgpu(
+            &window,
+            terminal_id.clone(),
+            rect,
+            safe_dpr,
+            Some(sink),
+        )
+        .map_err(map_surface_error)?;
+        let effective_dpr = sanitize_dpr(metrics.scale);
         let bg = {
             let mut session = handle.lock().unpoisoned();
             session
-                .attach_raw_surface(instance, surface, to_engine_rect(rect), dpr)
+                .attach_raw_surface(instance, surface, to_engine_rect(rect), effective_dpr)
                 .map_err(map_engine_error)?;
             if !initial_visible {
                 session
-                    .set_rect(to_engine_rect(rect), dpr, false)
+                    .set_rect(to_engine_rect(rect), effective_dpr, false)
                     .map_err(map_engine_error)?;
             }
             to_native_rgba(session.theme().bg)
@@ -68,7 +83,7 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
     } else {
         let mut session = handle.lock().unpoisoned();
         session
-            .set_rect(to_engine_rect(rect), dpr, initial_visible)
+            .set_rect(to_engine_rect(rect), safe_dpr, initial_visible)
             .map_err(map_engine_error)?;
     }
     state.renders().set_visible(&terminal_id, initial_visible);
@@ -87,6 +102,7 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
     dpr: f64,
     visible: bool,
 ) -> Result<Size, RpcError> {
+    let safe_dpr = sanitize_dpr(dpr);
     let effective_visible = visible && has_non_empty_rect(rect);
     let handle = state.require_session(&terminal_id)?;
     state.renders().set_visible(&terminal_id, effective_visible);
@@ -98,12 +114,12 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
             &window,
             terminal_id.clone(),
             rect,
-            dpr,
+            safe_dpr,
             effective_visible,
             move || {
                 let mut session = session_handle.lock().unpoisoned();
                 let fitted = session
-                    .set_rect(engine_rect, dpr, effective_visible)
+                    .set_rect(engine_rect, safe_dpr, effective_visible)
                     .map_err(map_engine_error)?;
                 let (events, render_failed) = if effective_visible {
                     match session.render_frame_pipelined() {
@@ -138,14 +154,20 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
 
     #[cfg(not(target_os = "macos"))]
     if is_wry_runtime::<R>() {
-        set_webview_surface_rect(&window, terminal_id.clone(), rect, dpr, effective_visible)
-            .map_err(map_surface_error)?;
+        set_webview_surface_rect(
+            &window,
+            terminal_id.clone(),
+            rect,
+            safe_dpr,
+            effective_visible,
+        )
+        .map_err(map_surface_error)?;
     }
 
     let (fitted, events, snapshot) = {
         let mut session = handle.lock().unpoisoned();
         let fitted = session
-            .set_rect(to_engine_rect(rect), dpr, effective_visible)
+            .set_rect(to_engine_rect(rect), safe_dpr, effective_visible)
             .map_err(map_engine_error)?;
         let events = if !effective_visible {
             session.set_focus(false);
