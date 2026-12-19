@@ -47,7 +47,8 @@ fn transcript(text: &str) -> Transcript {
         dir.path().join("claude.json"),
         dir.path().join("rup"),
         None,
-    );
+    )
+    .with_read_cache(dir.path());
     Transcript {
         _dir: dir,
         cwd,

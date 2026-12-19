@@ -115,7 +115,7 @@ impl Seen {
     fn path(dir: &Path, id: &str) -> Option<PathBuf> {
         id.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            .then(|| dir.join("agents").join(format!("{id}.printed.json")))
+            .then(|| dir.join(format!("{id}.printed.json")))
     }
 
     fn load(dir: &Path, id: &str) -> Option<Self> {
@@ -238,10 +238,9 @@ impl Launcher {
     /// The shell commands the conversation `id` printed; a missing record is an error, as for
     /// every read of a saved conversation.
     pub fn printed_commands(&self, cwd: &Path, id: &str) -> Result<Vec<String>, RpcError> {
-        let dir = self.rup_dir();
+        let dir = self.read_cache();
         let path = self.printed.path_of(self, cwd, id)?;
-        self.printed
-            .read(dir.as_deref().map(|dir| (dir, id)), &path)
+        self.printed.read(dir.map(|dir| (dir, id)), &path)
     }
 
     /// TR8929e: as `printed_commands`, with the time of the read, in seconds since the Unix epoch.
@@ -250,11 +249,9 @@ impl Launcher {
         cwd: &Path,
         id: &str,
     ) -> Result<(Vec<String>, Option<u64>), RpcError> {
-        let dir = self.rup_dir();
+        let dir = self.read_cache();
         let path = self.printed.path_of(self, cwd, id)?;
-        let commands = self
-            .printed
-            .read(dir.as_deref().map(|dir| (dir, id)), &path)?;
+        let commands = self.printed.read(dir.map(|dir| (dir, id)), &path)?;
         Ok((commands, self.printed.read_at(&path).map(epoch_secs)))
     }
 
@@ -271,9 +268,8 @@ impl Launcher {
     /// OC8788d: the commands of the record at `path` when they differ from the last list this
     /// returned for it, else none. The read's offset is kept with Agent `id`.
     pub fn printed_changed_at(&self, id: &str, path: &Path) -> Result<Option<ReadList>, RpcError> {
-        let dir = self.rup_dir();
-        self.printed
-            .changed(dir.as_deref().map(|dir| (dir, id)), path)
+        let dir = self.read_cache();
+        self.printed.changed(dir.map(|dir| (dir, id)), path)
     }
 }
 

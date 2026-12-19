@@ -38,7 +38,8 @@ fn fixture() -> Fixture {
         dir.path().join("claude.json"),
         dir.path().join("rup"),
         None,
-    );
+    )
+    .with_read_cache(dir.path());
     Fixture {
         _dir: dir,
         cwd,
@@ -159,7 +160,8 @@ fn tr8929d_a_thousand_appended_lines_equal_a_fresh_full_read() {
 }
 
 fn fixture_over(f: &Fixture) -> Fixture {
-    let launcher = Launcher::new("unused", f.cwd.join("claude.json"), f.cwd.join("rup"), None);
+    let launcher = Launcher::new("unused", f.cwd.join("claude.json"), f.cwd.join("rup"), None)
+        .with_read_cache(&f.cwd);
     Fixture {
         _dir: tempfile::tempdir().unwrap(),
         cwd: f.cwd.clone(),
@@ -200,4 +202,52 @@ fn tr8929e_a_copy_carries_the_time_of_its_read() {
 fn dc9841a_overview_cache_is_deleted() {
     let source = include_str!("../src/claude_code/overview_cache.rs");
     assert!(!source.contains("cached_overview") && !source.contains("Arc<Mutex<Entry>>"));
+}
+
+#[test]
+fn tr8929g_a_restart_reads_after_the_offset_with_rup_in_a_read_only_folder() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let cwd = dir.path().canonicalize().unwrap();
+    let bin = cwd.join("bin");
+    std::fs::create_dir(&bin).unwrap();
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let data = cwd.join("data");
+    let launch = |data: &std::path::Path| {
+        Launcher::new("unused", cwd.join("claude.json"), bin.join("rup"), None)
+            .with_read_cache(data)
+    };
+    let f = Fixture {
+        _dir: tempfile::tempdir().unwrap(),
+        cwd: cwd.clone(),
+        launcher: launch(&data),
+    };
+    let filler = format!(
+        "{}\n",
+        json!({"type":"user","message":{"content":"x".repeat(1000)}})
+    );
+    f.write(
+        1,
+        &format!("{}{}", filler.repeat(100), reply(10, "```sh\nls\n```")),
+    );
+    f.overview(1);
+    f.launcher.printed_changed_at(&id(1), &f.path(1)).unwrap();
+    let line = reply(2000, "two");
+    f.append(1, &line);
+    let restarted = Fixture {
+        _dir: tempfile::tempdir().unwrap(),
+        cwd: cwd.clone(),
+        launcher: launch(&data),
+    };
+    assert_eq!(restarted.overview(1)["used"], 2000);
+    assert_eq!(
+        restarted.launcher.overview_bytes_parsed(),
+        line.len() as u64
+    );
+    assert_eq!(std::fs::read_dir(&bin).unwrap().count(), 0);
+    assert!(std::fs::read_dir(data.join("reads")).unwrap().count() >= 2);
+    let other = launch(&cwd.join("other"));
+    other.read_overview(&cwd, &id(1)).unwrap();
+    assert!(other.overview_bytes_parsed() > line.len() as u64);
+    std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
