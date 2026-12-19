@@ -28,6 +28,7 @@ pub struct GpuTerminalRenderer {
     height_px: u32,
     padding_px: [f32; 2],
     row_cache: Vec<CachedRow>,
+    next_row_cache: Vec<CachedRow>,
     cached_theme: Option<ThemePalette>,
     cached_cols: u16,
     cached_atlas_gen: u64,
@@ -88,6 +89,7 @@ impl GpuTerminalRenderer {
             height_px,
             padding_px: [0.0, 0.0],
             row_cache: Vec::new(),
+            next_row_cache: Vec::new(),
             cached_theme: None,
             cached_cols: 0,
             cached_atlas_gen: 0,
@@ -178,6 +180,7 @@ impl GpuTerminalRenderer {
             height_px,
             padding_px: [0.0, 0.0],
             row_cache: Vec::new(),
+            next_row_cache: Vec::new(),
             cached_theme: None,
             cached_cols: 0,
             cached_atlas_gen: 0,
@@ -497,18 +500,15 @@ impl GpuTerminalRenderer {
         let mut rows_reused = 0usize;
         let gen_before = self.atlas.generation();
 
-        for row_idx in 0..row_count {
-            let Some(row) = snapshot.rows_data.get(row_idx) else {
-                break;
-            };
-            let Some(cached) = self.row_cache.get_mut(row_idx) else {
-                break;
-            };
-            let row_u16 = u16::try_from(row_idx).unwrap_or(u16::MAX);
-            let cache_hit = !force_all && !row.dirty && cached.row_id == row.row_id;
-            if cache_hit {
-                rows_reused += 1;
-            } else {
+        if force_all {
+            for row_idx in 0..row_count {
+                let Some(row) = snapshot.rows_data.get(row_idx) else {
+                    break;
+                };
+                let Some(cached) = self.row_cache.get_mut(row_idx) else {
+                    break;
+                };
+                let row_u16 = u16::try_from(row_idx).unwrap_or(u16::MAX);
                 self.shaper.shape_row(
                     row_u16,
                     snapshot.cols,
@@ -521,6 +521,53 @@ impl GpuTerminalRenderer {
                 )?;
                 rows_shaped += 1;
             }
+        } else {
+            self.next_row_cache
+                .resize_with(row_count, CachedRow::default);
+            for row_idx in 0..row_count {
+                let Some(row) = snapshot.rows_data.get(row_idx) else {
+                    break;
+                };
+                let row_u16 = u16::try_from(row_idx).unwrap_or(u16::MAX);
+                let matched_src = if !row.dirty && row.row_id != [0, 0] {
+                    if self
+                        .row_cache
+                        .get(row_idx)
+                        .is_some_and(|c| c.row_id == row.row_id)
+                    {
+                        Some(row_idx)
+                    } else {
+                        self.row_cache.iter().position(|c| c.row_id == row.row_id)
+                    }
+                } else {
+                    None
+                };
+
+                if let Some(src_idx) = matched_src {
+                    if let (Some(src), Some(dst)) = (
+                        self.row_cache.get_mut(src_idx),
+                        self.next_row_cache.get_mut(row_idx),
+                    ) {
+                        std::mem::swap(src, dst);
+                        src.row_id = [0, 0];
+                        dst.shift_to_row(row_u16, metrics.cell_height_px);
+                        rows_reused += 1;
+                    }
+                } else if let Some(dst) = self.next_row_cache.get_mut(row_idx) {
+                    self.shaper.shape_row(
+                        row_u16,
+                        snapshot.cols,
+                        row,
+                        &snapshot.theme,
+                        &self.device,
+                        &self.queue,
+                        &mut self.atlas,
+                        dst,
+                    )?;
+                    rows_shaped += 1;
+                }
+            }
+            std::mem::swap(&mut self.row_cache, &mut self.next_row_cache);
         }
 
         if self.atlas.generation() != gen_before {

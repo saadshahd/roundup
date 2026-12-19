@@ -8,8 +8,9 @@ use crate::kitty::KittyManager;
 use crate::row_paint::{emit_cursor_rect, emit_turn_gutter_marks};
 use crate::shaper::{CachedRow, RowShaper};
 use crate::{
-    CellFlags, CellMetrics, CursorState, CursorStyle, FontConfig, KittyImage, KittyPlacement,
-    RenderCell, RenderRow, Rgba, ThemePalette, TurnGutterMark,
+    CellFlags, CellMetrics, CursorState, CursorStyle, FontConfig, FrameSnapshot,
+    GpuTerminalRenderer, KittyImage, KittyPlacement, RenderCell, RenderRow, Rgba, ThemePalette,
+    TurnGutterMark,
 };
 
 fn block_on<F: Future>(future: F) -> F::Output {
@@ -336,5 +337,108 @@ fn gt2_kitty_manager_prepares_under_and_over_placements() -> Result<(), Box<dyn 
     assert_eq!(manager.total_draws(), 1);
     assert!(manager.bind_group(1).is_some());
     assert!(manager.bind_group(2).is_none());
+    Ok(())
+}
+
+fn make_text_row(id: u64, text: &str, cols: usize, theme: &ThemePalette, dirty: bool) -> RenderRow {
+    let mut cells = vec![RenderCell::blank(theme.fg, theme.bg); cols];
+    let accent_bg = Rgba::new(35, 50, 75, 255);
+    for (idx, ch) in text.chars().take(cols).enumerate() {
+        if let Some(slot) = cells.get_mut(idx) {
+            let mut cell = RenderCell::from_char(ch, theme.fg, accent_bg);
+            if idx % 7 == 0 {
+                cell.flags.insert(CellFlags::UNDERLINE);
+            }
+            *slot = cell;
+        }
+    }
+    RenderRow {
+        row_id: [0, id],
+        dirty,
+        cells,
+    }
+}
+
+#[test]
+fn gt11_gt19_scroll_shift_reuses_cached_rows_and_matches_fresh_rgba() -> Result<(), Box<dyn Error>>
+{
+    let theme = ThemePalette::default();
+    let mut renderer = match GpuTerminalRenderer::new_headless(640, 320, FontConfig::default()) {
+        Ok(renderer) => renderer,
+        Err(crate::RenderError::AdapterUnavailable(_)) => return Ok(()),
+        Err(error) => return Err(Box::new(error)),
+    };
+    let mut fresh_renderer = GpuTerminalRenderer::new_headless(640, 320, FontConfig::default())?;
+
+    let cols = 40u16;
+    let rows = 12u16;
+    let initial_rows: Vec<RenderRow> = (10..22)
+        .map(|id| {
+            make_text_row(
+                id,
+                &format!("row-{id:03} │ fn=>!= ok"),
+                usize::from(cols),
+                &theme,
+                true,
+            )
+        })
+        .collect();
+    let initial = FrameSnapshot {
+        cols,
+        rows,
+        dirty: true,
+        theme: theme.clone(),
+        rows_data: initial_rows,
+        cursor: CursorState::default(),
+        images: Vec::new(),
+        placements: Vec::new(),
+        gutter_marks: Vec::new(),
+    };
+    let _ = renderer.render_to_rgba(&initial)?;
+
+    let mut scrolled_rows = vec![make_text_row(
+        9,
+        "row-009 │ fn=>!= ok",
+        usize::from(cols),
+        &theme,
+        true,
+    )];
+    for id in 10..21 {
+        scrolled_rows.push(make_text_row(
+            id,
+            &format!("row-{id:03} │ fn=>!= ok"),
+            usize::from(cols),
+            &theme,
+            false,
+        ));
+    }
+    let scrolled = FrameSnapshot {
+        cols,
+        rows,
+        dirty: false,
+        theme,
+        rows_data: scrolled_rows,
+        cursor: CursorState::default(),
+        images: Vec::new(),
+        placements: Vec::new(),
+        gutter_marks: Vec::new(),
+    };
+
+    let cached_rgba = renderer.render_to_rgba(&scrolled)?;
+    let stats = renderer.last_frame_stats();
+    assert_eq!(
+        stats.rows_shaped, 1,
+        "only newly exposed row shapes: {stats:?}"
+    );
+    assert_eq!(
+        stats.rows_reused, 11,
+        "all 11 shifted rows reuse cache: {stats:?}"
+    );
+
+    let fresh_rgba = fresh_renderer.render_to_rgba(&scrolled)?;
+    assert_eq!(
+        cached_rgba, fresh_rgba,
+        "shifted cached rows must render bit-for-bit identically to a fresh render"
+    );
     Ok(())
 }
