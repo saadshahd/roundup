@@ -116,21 +116,18 @@ impl InboxState {
             .remove(agent);
     }
 
-    /// B50(c): the read cursor of `agent`'s transcript, once a scan knows the file.
     fn cursor(&self, agent: &str) -> Option<Arc<Mutex<u64>>> {
         let files = self.transcripts.lock().unwrap_or_else(|e| e.into_inner());
         files.get(agent).map(|(_, offset)| Arc::clone(offset))
     }
 
-    /// B50(c): the byte the next scan of `agent`'s transcript starts at; 0 before its first scan.
     pub(super) fn read_to(&self, agent: &str) -> u64 {
         self.cursor(agent)
             .map_or(0, |at| *at.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
-    /// B50(c): scan again from byte `from` (`read_to` before the Message was written), for an entry
-    /// Claude Code took up before the Message it carries was in flight. That entry follows the
-    /// write, so nothing before `from` is read twice.
+    /// B50(c): scan again from `from` (`read_to` before the write), for an entry Claude Code took up
+    /// before its Message was in flight; that entry follows the write.
     pub(super) fn rescan(self: &Arc<Self>, agent: &str, from: u64) {
         if let Some(at) = self.cursor(agent) {
             let mut at = at.lock().unwrap_or_else(|e| e.into_inner());
