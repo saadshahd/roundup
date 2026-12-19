@@ -279,22 +279,37 @@ mod tests {
             } else {
                 String::new()
             };
-            std::fs::write(&app, format!("#!/bin/sh\n{line}exec sleep 30\n")).unwrap();
+            let ready = dir.path().join("ready");
+            assert!(
+                std::process::Command::new("mkfifo")
+                    .arg(&ready)
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+            std::fs::write(
+                &app,
+                format!(
+                    "#!/bin/sh\n{line}echo up > {}\nexec sleep 30\n",
+                    ready.display()
+                ),
+            )
+            .unwrap();
             std::fs::set_permissions(&app, std::os::unix::fs::PermissionsExt::from_mode(0o755))
                 .unwrap();
-            (dir, app)
+            (dir, app, ready)
         };
         for probe in [false, true] {
-            let (dir, app) = stub("app", probe);
+            let (dir, app, ready) = stub("app", probe);
             let logs = tempfile::tempdir().unwrap();
             run(
                 &app,
                 Workload::Keystroke,
                 Some(logs.path()),
-                async |_, _, _| {
-                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                    Ok(())
-                },
+                async |_, _, _| let ready = ready.clone();
+                    tokio::task::spawn_blocking(move || std::fs::read(ready).map(drop))
+                        .await
+                        .map_err(io::Error::other)?,
             )
             .await
             .unwrap();
