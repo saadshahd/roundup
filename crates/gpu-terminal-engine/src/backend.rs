@@ -9,7 +9,7 @@ use gpu_terminal_host::contract::{
     PrintedLink, Screen, ScrollPlace, ScrollRange, SerializedScreen, Size, TerminalBackend,
     TerminalEvent, ThemePalette, TurnRow,
 };
-use gpu_terminal_host::links::{self, BundledSuffixes, GridCell, GridRow, SuffixSource};
+use gpu_terminal_host::links::{BundledSuffixes, SuffixSource};
 use gpu_terminal_host::mac_keys::{self, KeyEvent as MacKeyEvent};
 use gpu_terminal_host::pictures::Pictures;
 use gpu_terminal_host::scroll_anchor;
@@ -51,6 +51,7 @@ pub struct GhosttyBackend {
     padding_px: [u32; 4],
     select_anchor: Option<PointCoord>,
     select_dragged: bool,
+    link_mouse_suppressed: bool,
     suffixes: Box<dyn SuffixSource>,
     events: Vec<TerminalEngineEvent>,
     sink: Option<Box<dyn FnMut(TerminalEvent) + Send>>,
@@ -85,6 +86,7 @@ impl GhosttyBackend {
             padding_px: [0; 4],
             select_anchor: None,
             select_dragged: false,
+            link_mouse_suppressed: false,
             suffixes: Box::new(BundledSuffixes),
             events: Vec::new(),
             sink: None,
@@ -254,6 +256,7 @@ impl GhosttyBackend {
         self.pictures = Pictures::new();
         self.select_anchor = None;
         self.select_dragged = false;
+        self.link_mouse_suppressed = false;
         self.settle();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
@@ -324,6 +327,46 @@ impl GhosttyBackend {
         x_px: f32,
         y_px: f32,
     ) -> Result<Vec<TerminalEngineEvent>, EngineError> {
+        let link_mods_allowed =
+            (mods & (ghostty_vt::GHOSTTY_MODS_CTRL | ghostty_vt::GHOSTTY_MODS_ALT)) == 0;
+        let term_x = x_px - (self.padding_px[0] as f32);
+        let term_y = y_px - (self.padding_px[1] as f32);
+        let cell_hit = if term_x >= 0.0 && term_y >= 0.0 {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let col = (term_x / (self.geometry.cell_width.max(1) as f32)).floor() as usize;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let row = (term_y / (self.geometry.cell_height.max(1) as f32)).floor() as usize;
+            Some((col, row))
+        } else {
+            None
+        };
+
+        if action == MouseAction::Press
+            && button == Some(MouseButton::Left)
+            && link_mods_allowed
+            && let Some((col, row)) = cell_hit
+            && let Some(printed) = self.link_at(col, row)
+        {
+            self.link_mouse_suppressed = self.is_mouse_tracking();
+            self.emit(TerminalEngineEvent::Link(printed));
+            return Ok(self.drain_events());
+        }
+
+        if self.link_mouse_suppressed {
+            match action {
+                MouseAction::Release => {
+                    self.link_mouse_suppressed = false;
+                    return Ok(self.drain_events());
+                }
+                MouseAction::Motion if button.is_some() => {
+                    return Ok(self.drain_events());
+                }
+                _ => {
+                    self.link_mouse_suppressed = false;
+                }
+            }
+        }
+
         if self.is_mouse_tracking() {
             self.mouse.set_from_terminal(self.view.terminal())?;
             let [left, top, right, bottom] = self.padding_px;
@@ -357,21 +400,6 @@ impl GhosttyBackend {
             return Ok(self.drain_events());
         }
 
-        let term_x = x_px - (self.padding_px[0] as f32);
-        let term_y = y_px - (self.padding_px[1] as f32);
-        if action == MouseAction::Press
-            && button == Some(MouseButton::Left)
-            && term_x >= 0.0
-            && term_y >= 0.0
-        {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let col = (term_x / (self.geometry.cell_width.max(1) as f32)).floor() as usize;
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let row = (term_y / (self.geometry.cell_height.max(1) as f32)).floor() as usize;
-            if let Some(printed) = self.link_at(col, row) {
-                self.emit(TerminalEngineEvent::Link(printed));
-            }
-        }
         Ok(self.drain_events())
     }
 
@@ -455,48 +483,11 @@ impl GhosttyBackend {
     }
 
     fn link_at(&self, col: usize, row: usize) -> Option<PrintedLink> {
-        let cols = self.view.cols();
-        let rows = self.view.rows();
-        if col >= cols || row >= rows {
-            return None;
-        }
-        if let (Ok(x), Ok(y)) = (u16::try_from(col), u32::try_from(row))
-            && let Ok(Some(uri)) = self
-                .view
-                .terminal()
-                .hyperlink_at(PointTag::Viewport, PointCoord { x, y })
-            && !uri.is_empty()
-        {
-            return Some(PrintedLink::Url { url: uri });
-        }
-        let abs_row = self.view.viewport_y().saturating_add(row);
-        let mut start = abs_row;
-        while start > 0 && self.view.is_wrapped(start) {
-            start -= 1;
-        }
-        let total = self.view.terminal().total_rows().unwrap_or(0);
-        let mut end = abs_row;
-        while end + 1 < total && self.view.is_wrapped(end + 1) {
-            end += 1;
-        }
-        let mut grid_rows = Vec::with_capacity(end.saturating_sub(start) + 1);
-        for r in start..=end {
-            let line = self.view.line_full(r).unwrap_or_default();
-            let mut cells: Vec<GridCell> = line
-                .chars()
-                .take(cols)
-                .map(|ch| GridCell { ch, width: 1 })
-                .collect();
-            cells.resize(cols, GridCell { ch: ' ', width: 1 });
-            grid_rows.push(GridRow {
-                row: r,
-                wrapped: r > start && self.view.is_wrapped(r),
-                cells,
-            });
-        }
-        let local_row = abs_row.saturating_sub(start);
-        let logical = links::logical_line(&grid_rows, local_row)?;
-        links::link_at(&logical, cols, col, abs_row, true, self.suffixes.as_ref())
+        crate::link_hit::link_at(&self.view, col, row, self.suffixes.as_ref())
+    }
+
+    pub fn set_preedit(&mut self, text: &str) {
+        self.bridge.set_preedit(text);
     }
 
     pub(crate) fn invalidate_bridge(&mut self) {

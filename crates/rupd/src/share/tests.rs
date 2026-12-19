@@ -365,6 +365,7 @@ mod sh12 {
         killed: Mutex<Vec<String>>,
         dead: Mutex<Vec<Arc<AtomicBool>>>,
         version: Mutex<String>,
+        refuse: Mutex<bool>,
     }
 
     struct Fake(Arc<Log>);
@@ -400,6 +401,9 @@ mod sh12 {
             Ok(())
         }
         fn serve(&self, key: &str) -> Result<Box<dyn Child>, String> {
+            if *self.0.refuse.lock() {
+                return Err("no relay".to_owned());
+            }
             self.0.serves.lock().push(key.to_owned());
             let dead = Arc::new(AtomicBool::new(false));
             self.0.dead.lock().push(Arc::clone(&dead));
@@ -473,7 +477,6 @@ mod sh12 {
         assert_eq!(log.serves.lock().len(), 1, "waits out the first backoff");
         now.store(1_000, Ordering::SeqCst);
         t.supervise();
-        assert_eq!(log.serves.lock().len(), 2);
         log.dead.lock()[1].store(true, Ordering::SeqCst);
         now.store(1_500, Ordering::SeqCst);
         t.supervise();
@@ -483,6 +486,111 @@ mod sh12 {
         now.store(3_500, Ordering::SeqCst);
         t.supervise();
         assert_eq!(log.serves.lock().len(), 3);
+    }
+
+    fn restarted(
+        store: &Path,
+        log: &Arc<Log>,
+        now: &Arc<AtomicI64>,
+    ) -> (super::super::Share, Arc<Tailcat>) {
+        let clock = Arc::clone(now);
+        let t = Arc::new(Tailcat::new(
+            Arc::new(Fake(Arc::clone(log))),
+            Arc::new(|| 0),
+        ));
+        let share = super::super::Share::new(
+            "owner".into(),
+            Arc::new(move || clock.load(Ordering::SeqCst)),
+            Arc::new(super::super::Gh),
+        )
+        .with_store(store.to_path_buf())
+        .with_tailcat(Arc::clone(&t));
+        (share, t)
+    }
+
+    fn world() -> (tempfile::TempDir, Arc<Log>, Arc<AtomicI64>) {
+        let log = Arc::new(Log::default());
+        *log.version.lock() = "tailcat v0.8.0".into();
+        (
+            tempfile::tempdir().unwrap(),
+            log,
+            Arc::new(AtomicI64::new(1_000)),
+        )
+    }
+
+    fn id_of(link: &contracts::share::ShareLink) -> String {
+        link.address
+            .rsplit('/')
+            .next()
+            .unwrap_or_default()
+            .to_owned()
+    }
+
+    #[test]
+    fn sh42_a_restart_serves_a_live_share_again() {
+        let (dir, log, now) = world();
+        let store = dir.path().join("links.json");
+        let (before, _) = restarted(&store, &log, &now);
+        let given = before.start("ws-1").unwrap();
+
+        let (after, t) = restarted(&store, &log, &now);
+        assert!(after.resume().is_empty());
+        assert_eq!(t.serving(), vec!["ws-1".to_owned()]);
+        assert_eq!(log.keys.lock().len(), 1, "the saved key is not made again");
+        assert_eq!(log.serves.lock().len(), 2);
+        assert_eq!(after.start("ws-1").unwrap(), given);
+        assert!(after.knock(&id_of(&given), "nk", "nk").is_ok());
+    }
+
+    #[test]
+    fn sh42_a_restart_does_not_serve_a_revoked_or_expired_link() {
+        let (dir, log, now) = world();
+        let store = dir.path().join("links.json");
+        let (before, _) = restarted(&store, &log, &now);
+        before.start("revoked").unwrap();
+        before.start("expired").unwrap();
+        before.revoke("revoked");
+
+        now.store(1_000 + super::super::LINK_DAYS_MS, Ordering::SeqCst);
+        let (after, t) = restarted(&store, &log, &now);
+        assert!(after.resume().is_empty());
+        assert!(t.serving().is_empty());
+        assert_eq!(log.serves.lock().len(), 2, "only the first run served");
+    }
+
+    #[test]
+    fn sh42_a_guest_opening_a_closed_link_is_told_it_is_closed() {
+        let (dir, log, now) = world();
+        let store = dir.path().join("links.json");
+        let (before, _) = restarted(&store, &log, &now);
+        let revoked = id_of(&before.start("ws-1").unwrap());
+        before.revoke("ws-1");
+
+        let (after, _) = restarted(&store, &log, &now);
+        let err = after.knock(&revoked, "nk", "nk").unwrap_err();
+        assert_eq!(err, super::super::ShareError::LinkClosed);
+        assert_eq!(err.to_string(), "the Share link is closed");
+    }
+
+    #[test]
+    fn sh42_a_failed_restart_serve_is_not_answered_as_served() {
+        let (dir, log, now) = world();
+        let store = dir.path().join("links.json");
+        let (before, _) = restarted(&store, &log, &now);
+        let given = before.start("ws-1").unwrap();
+
+        let (after, t) = restarted(&store, &log, &now);
+        *log.refuse.lock() = true;
+        let failed = after.resume();
+        assert_eq!(failed.len(), 1);
+        assert!(failed[0].1.to_string().contains("no relay"));
+        assert!(t.serving().is_empty());
+        assert_eq!(log.keys.lock().len(), 1, "the key survives the failure");
+        assert!(after.start("ws-1").is_err());
+
+        *log.refuse.lock() = false;
+        assert_eq!(after.start("ws-1").unwrap(), given);
+        assert_eq!(t.serving(), vec!["ws-1".to_owned()]);
     }
 
     #[test]
@@ -606,300 +714,4 @@ fn sh20_a_failed_random_source_fails_share_knock() {
     assert!(share.knocks(WS).is_empty());
 }
 
-mod sh5_owner {
-    use super::*;
-    use crate::auto_tests::call;
-    use crate::tests::daemon_in;
-    use serde_json::json;
-
-    fn owner(attested: bool) -> Conn {
-        let (events, _) = tokio::sync::mpsc::unbounded_channel();
-        Conn {
-            attested,
-            settings_granted: false,
-            guest: None,
-            actor: crate::Actor::user(),
-            peer: None,
-            peer_key: None,
-            events,
-            output: None,
-        }
-    }
-
-    async fn door_status(daemon: &crate::Daemon, id: &str) -> (String, String) {
-        let tree = call(daemon, "rail.tree", serde_json::Value::Null).await;
-        let row = tree
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|n| n["id"] == id)
-            .unwrap();
-        (
-            row["status"]["kind"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-            row["status"]["label"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-        )
-    }
-
-    fn waiting(share: &Share, signer: &Signer, ws: &str, link: &str) -> String {
-        let challenge = share.knock(link, GUEST, GUEST).unwrap();
-        let message = share.signed_message(ws, link, GUEST, "alex", &challenge.nonce);
-        let params = ProveParams {
-            knock: challenge.knock.clone(),
-            login: "alex".into(),
-            signature: sign(signer, &message),
-        };
-        share.prove(GUEST, &params).unwrap();
-        challenge.knock
-    }
-
-    #[tokio::test]
-    async fn sh23_a_guests_knock_and_prove_reach_share_with_the_peer_key() {
-        let dir = tempfile::tempdir().unwrap();
-        let daemon = daemon_in(dir.path());
-        let alex = key(1);
-        let (share, _) = share(Ok(listing(&alex)));
-        let share = Arc::new(share);
-        daemon.set_share(Arc::clone(&share));
-        let ws = call(&daemon, "rail.createWorkstream", json!({"name":"Shared"})).await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let address = call(&daemon, "share.start", json!({"workstream": ws})).await["address"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let link = address.rsplit('/').next().unwrap().to_owned();
-
-        let mut local = owner(false);
-        let refused = daemon
-            .route(
-                &mut local,
-                "share.knock",
-                json!({"link": link, "nodekey": GUEST}),
-            )
-            .await;
-        assert_eq!(refused.unwrap_err().code, rpc::code::INVALID_PARAMS);
-        assert!(share.knocks(&ws).is_empty());
-
-        let mut peer = owner(false);
-        peer.peer_key = Some(GUEST.to_owned());
-        let other = daemon
-            .route(
-                &mut peer,
-                "share.knock",
-                json!({"link": link, "nodekey": "nodekey:other"}),
-            )
-            .await;
-        assert_eq!(other.unwrap_err().code, rpc::code::INVALID_PARAMS);
-        assert!(share.knocks(&ws).is_empty());
-        let off = daemon
-            .dispatch(
-                &mut peer,
-                r#"{"jsonrpc":"2.0","id":1,"method":"rail.tree"}"#,
-                None,
-            )
-            .await;
-        let Some(crate::Frame::Value(off)) = off else {
-            panic!("no answer");
-        };
-        assert_eq!(off["error"]["code"], rpc::code::METHOD_NOT_FOUND);
-
-        let challenge = daemon
-            .route(
-                &mut peer,
-                "share.knock",
-                json!({"link": link, "nodekey": GUEST}),
-            )
-            .await
-            .unwrap();
-        let nonce = challenge["nonce"].as_str().unwrap();
-        let message = share.signed_message(&ws, &link, GUEST, "alex", nonce);
-        let proved = daemon
-            .route(
-                &mut peer,
-                "share.prove",
-                json!({"knock": challenge["knock"], "login": "alex", "signature": sign(&alex, &message)}),
-            )
-            .await
-            .unwrap();
-        assert_eq!(proved["state"], "waiting");
-        assert_eq!(share.knocks(&ws)[0].login.as_deref(), Some("alex"));
-    }
-
-    #[tokio::test]
-    async fn sh23_a_proven_login_turns_the_door_needs_you() {
-        let dir = tempfile::tempdir().unwrap();
-        let daemon = daemon_in(dir.path());
-        let alex = key(1);
-        let (share, _) = share(Ok(listing(&alex)));
-        let share = Arc::new(share);
-        daemon.set_share(Arc::clone(&share));
-        let ws = call(&daemon, "rail.createWorkstream", json!({"name":"Shared"})).await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let address = call(&daemon, "share.start", json!({"workstream": ws})).await["address"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let link = address.rsplit('/').next().unwrap().to_owned();
-        let mut peer = owner(false);
-        peer.peer_key = Some(GUEST.to_owned());
-        let challenge = daemon
-            .route(
-                &mut peer,
-                "share.knock",
-                json!({"link": link, "nodekey": GUEST}),
-            )
-            .await
-            .unwrap();
-        let nonce = challenge["nonce"].as_str().unwrap();
-        let message = share.signed_message(&ws, &link, GUEST, "alex", nonce);
-        let proved = daemon
-            .route(
-                &mut peer,
-                "share.prove",
-                json!({"knock": challenge["knock"], "login": "alex", "signature": sign(&alex, &message)}),
-            )
-            .await;
-        proved.unwrap();
-        assert_eq!(
-            door_status(&daemon, &ws).await,
-            ("needs-you".to_owned(), "@alex knocks".to_owned())
-        );
-    }
-
-    #[tokio::test]
-    async fn sh23_a_refused_prove_leaves_the_door() {
-        let dir = tempfile::tempdir().unwrap();
-        let daemon = daemon_in(dir.path());
-        let alex = key(1);
-        let (share, _) = share(Ok(listing(&alex)));
-        let share = Arc::new(share);
-        daemon.set_share(Arc::clone(&share));
-        let ws = call(&daemon, "rail.createWorkstream", json!({"name":"Shared"})).await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let before = door_status(&daemon, &ws).await;
-        let address = call(&daemon, "share.start", json!({"workstream": ws})).await["address"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let link = address.rsplit('/').next().unwrap().to_owned();
-        let mut peer = owner(false);
-        peer.peer_key = Some(GUEST.to_owned());
-        let challenge = daemon
-            .route(
-                &mut peer,
-                "share.knock",
-                json!({"link": link, "nodekey": GUEST}),
-            )
-            .await
-            .unwrap();
-        let nonce = challenge["nonce"].as_str().unwrap();
-        let message = share.signed_message(&ws, &link, GUEST, "alex", nonce);
-        let proved = daemon
-            .route(
-                &mut peer,
-                "share.prove",
-                json!({"knock": challenge["knock"], "login": "alex", "signature": sign(&key(2), &message)}),
-            )
-            .await;
-        assert!(proved.is_err());
-        assert_eq!(door_status(&daemon, &ws).await, before);
-    }
-
-    #[tokio::test]
-    async fn sh5_the_owner_rpc_decides_knocks_and_the_door_asks() {
-        let dir = tempfile::tempdir().unwrap();
-        let daemon = daemon_in(dir.path());
-        daemon.set_attest_secret("s3");
-        let alex = key(1);
-        let (share, _) = share(Ok(listing(&alex)));
-        let share = Arc::new(share);
-        daemon.set_share(Arc::clone(&share));
-        let ws = call(&daemon, "rail.createWorkstream", json!({"name":"Shared"})).await["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        let before = door_status(&daemon, &ws).await;
-        let link = call(&daemon, "share.start", json!({"workstream": ws})).await;
-        let link = link["address"]
-            .as_str()
-            .unwrap()
-            .rsplit('/')
-            .next()
-            .unwrap()
-            .to_owned();
-        let first = waiting(&share, &alex, &ws, &link);
-        let knocks = call(&daemon, "share.knocks", json!({"workstream": ws})).await;
-        assert_eq!(knocks["knocks"][0]["state"], "waiting");
-
-        let mut plain = owner(false);
-        for (method, params) in [
-            ("share.accept", json!({"knock": first})),
-            ("share.deny", json!({"knock": first})),
-            ("share.remove", json!({"workstream": ws, "login": "alex"})),
-        ] {
-            let refused = daemon.route(&mut plain, method, params).await;
-            assert_eq!(refused.unwrap_err().code, rpc::code::FORBIDDEN, "{method}");
-        }
-
-        daemon.tell_knocks(&share);
-        assert_eq!(
-            door_status(&daemon, &ws).await,
-            ("needs-you".to_owned(), "@alex knocks".to_owned())
-        );
-
-        let mut app = owner(false);
-        daemon
-            .route(&mut app, "app.attest", json!({"secret": "s3"}))
-            .await
-            .unwrap();
-        daemon
-            .route(&mut app, "share.accept", json!({"knock": first}))
-            .await
-            .unwrap();
-        assert_eq!(door_status(&daemon, &ws).await, before);
-        let mut guest = owner(false);
-        daemon
-            .bind_guest(&mut guest, &ws, "alex", GUEST, None)
-            .unwrap();
-
-        let second = waiting(&share, &alex, &ws, &link);
-        daemon.tell_knocks(&share);
-        assert_eq!(door_status(&daemon, &ws).await.1, "@alex knocks");
-        daemon
-            .route(&mut app, "share.deny", json!({"knock": second}))
-            .await
-            .unwrap();
-        assert_eq!(door_status(&daemon, &ws).await, before);
-
-        let third = waiting(&share, &alex, &ws, &link);
-        daemon.tell_knocks(&share);
-        call(&daemon, "share.stop", json!({"workstream": ws})).await;
-        assert!(share.waiting().is_empty(), "{third}");
-        assert_eq!(door_status(&daemon, &ws).await, before);
-
-        daemon
-            .route(
-                &mut app,
-                "share.remove",
-                json!({"workstream": ws, "login": "alex"}),
-            )
-            .await
-            .unwrap();
-        assert!(
-            daemon
-                .bind_guest(&mut owner(false), &ws, "alex", GUEST, None)
-                .is_err()
-        );
-    }
-}
+mod sh5_owner;

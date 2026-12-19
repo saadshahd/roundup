@@ -13,6 +13,9 @@ use super::super::ime_view::NOT_FOUND;
 use super::super::{ImePreedit, MAC_KEYCODE_LEFT_ARROW, SurfaceInputEvent};
 use super::*;
 
+#[path = "window_host_ime_tests.rs"]
+pub(crate) mod ime;
+
 #[derive(Default)]
 struct KeyWebviewState {
     chords: Cell<usize>,
@@ -35,7 +38,7 @@ define_class!(
     }
 );
 
-fn test_window(mtm: MainThreadMarker, width: f64, height: f64) -> Retained<NSWindow> {
+pub(super) fn test_window(mtm: MainThreadMarker, width: f64, height: f64) -> Retained<NSWindow> {
     // SAFETY: creates a plain offscreen NSWindow on the main thread for unit verification.
     let window = unsafe {
         NSWindow::initWithContentRect_styleMask_backing_defer(
@@ -420,7 +423,7 @@ pub(crate) fn gt4_keys_reach_the_sink_and_app_chords_yield_to_the_webview() {
     ));
 }
 
-fn attach_recording_host(
+pub(super) fn attach_recording_host(
     mtm: MainThreadMarker,
     window: &Retained<NSWindow>,
 ) -> (
@@ -546,7 +549,7 @@ pub(crate) fn gt4b_cmd_f_equals_and_zero_reach_the_webview_as_one_app_chord_each
     assert_eq!(webview.ivars().chords.get(), 0);
 }
 
-fn take_with<T>(
+pub(super) fn take_with<T>(
     events: &Arc<Mutex<Vec<SurfaceInputEvent>>>,
     run: impl FnOnce() -> T,
 ) -> Vec<SurfaceInputEvent> {

@@ -28,7 +28,8 @@ impl Agents {
         branch: Option<&str>,
     ) -> Result<(PathBuf, worktree::Worktree), RpcError> {
         let project = self.project_dir().to_owned();
-        let (real_project, real_cwd) = real_paths(&self.shared.git, &project, cwd)?;
+        let (real_project, real_cwd) =
+            real_paths(&self.shared.git, &project, cwd, &self.worktree_roots()?)?;
         self.shared
             .rail()
             .resource_node(crate::rail::agent_id(id)?)?;
@@ -124,6 +125,17 @@ impl Agents {
             }
         };
         Ok((mapped, made))
+    }
+
+    pub(super) fn worktree_roots(&self) -> Result<Vec<PathBuf>, RpcError> {
+        Ok(self
+            .shared
+            .rail()
+            .tree()?
+            .iter()
+            .filter_map(|node| node.worktree())
+            .map(|worktree| PathBuf::from(worktree.path))
+            .collect())
     }
 
     fn clone_machine(&self, id: &str) -> Result<Option<Option<String>>, RpcError> {

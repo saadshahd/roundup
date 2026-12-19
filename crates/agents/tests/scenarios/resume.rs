@@ -851,7 +851,7 @@ async fn u6260b_resume_keeps_the_conversation_admitted() {
     }
 }
 
-fn agent_ctx(f: &Fixture, id: &str) -> rpc::Ctx {
+pub(crate) fn agent_ctx(f: &Fixture, id: &str) -> rpc::Ctx {
     let mut ctx = f.ctx();
     ctx.actor = contracts::Actor {
         kind: contracts::ActorKind::Agent,
