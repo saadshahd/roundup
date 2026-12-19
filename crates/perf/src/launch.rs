@@ -12,7 +12,6 @@ mod isolate;
 
 pub(crate) struct Scratch {
     home: tempfile::TempDir,
-    session: std::ffi::OsString,
 }
 
 impl Scratch {
@@ -23,20 +22,11 @@ impl Scratch {
 
 impl Drop for Scratch {
     fn drop(&mut self) {
-        stop_core(self.home.path(), &self.session);
+        isolate::end_cores(
+            self.home.path(),
+            &std::env::var_os("PATH").unwrap_or_default(),
+        );
     }
-}
-
-pub(crate) fn stop_core(home: &Path, session: impl AsRef<std::ffi::OsStr>) {
-    let _ = std::process::Command::new("herdr-core")
-        .env_clear()
-        .env("HOME", home)
-        .env("HC_SESSION", session)
-        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-        .args(["server", "stop"])
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .status();
 }
 
 pub(crate) fn daemon(rupd: &Path, project: &Path) -> io::Result<(Command, Scratch)> {
@@ -50,14 +40,8 @@ pub(crate) fn daemon(rupd: &Path, project: &Path) -> io::Result<(Command, Scratc
         home.path(),
         std::env::vars_os().map(|(name, _)| name),
     );
-    let session = command
-        .as_std()
-        .get_envs()
-        .find_map(|(name, value)| (name == "RUPD_CORE_SESSION").then_some(value).flatten())
-        .map(ToOwned::to_owned)
-        .ok_or_else(|| io::Error::other("isolate names no core session"))?;
     command.arg(project);
-    Ok((command, Scratch { home, session }))
+    Ok((command, Scratch { home }))
 }
 
 pub(crate) async fn finish<T>(
@@ -74,6 +58,11 @@ pub(crate) async fn finish<T>(
         )));
     }
     let path = dir.keep();
+    let search = std::env::var_os("PATH").unwrap_or_default();
+    let homes = std::fs::read_dir(&path).into_iter().flatten().flatten();
+    for home in std::iter::once(path.clone()).chain(homes.map(|entry| entry.path())) {
+        isolate::end_cores(&home, &search);
+    }
     let mut tick = tokio::time::interval(Duration::from_millis(50));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     for attempt in 0..10 {

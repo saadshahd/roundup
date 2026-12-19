@@ -41,17 +41,29 @@ async fn spawn(project: &daemon::Project, client: &rpc::Client) -> RailNode {
 }
 
 async fn prompt(bound: Duration, client: &rpc::Client, id: &str, text: &str) {
-    waiting::until_async(bound, "the Agent accepts the naming probe", || async {
-        match client
-            .request("agent.prompt", json!({"id": id, "text": text}))
-            .await
-        {
-            Ok(_) => Some(()),
-            Err(error) if error.code == rpc::code::BUSY => None,
-            Err(error) => panic!("naming probe refused: {error}"),
-        }
-    })
+    waiting::until_async(
+        bound,
+        "the Agent took its order, so TS19 types the probe",
+        || async {
+            let notes = client
+                .request("message.list", json!({"to": id}))
+                .await
+                .unwrap();
+            let notes = notes.as_array().unwrap();
+            (!notes.is_empty() && notes.iter().all(|note| note["status"] == "delivered"))
+                .then_some(())
+        },
+    )
     .await;
+    waiting::idle(bound, client, id).await;
+    let reply = client
+        .request("agent.prompt", json!({"id": id, "text": text}))
+        .await
+        .unwrap();
+    assert!(
+        reply.get("waiting").is_none(),
+        "TS19 queued the naming probe as a Message, which names nothing: {reply}"
+    );
 }
 
 async fn shim(
@@ -197,7 +209,6 @@ async fn a4688c_launch_and_spawn_receive_the_guide() {
         .find(|n| n["parent"] == parent.id && n["name"] != "reviewer-checks-tests")
         .unwrap();
     let id_on = unnamed_on["id"].as_str().unwrap();
-    waiting::idle(project.bound(), &user, id_on).await;
     prompt(
         project.bound(),
         &user,

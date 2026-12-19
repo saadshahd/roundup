@@ -1,4 +1,5 @@
 import { flush } from "solid-js";
+import * as v from "valibot";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@solidjs/testing-library";
 import { afterEach, expect, it, vi } from "vitest";
 import { RpcError } from "../app/seam";
@@ -6,12 +7,12 @@ import { ReducedMotionContext } from "../app/reducedMotion";
 import { forkCopy } from "../fork/copy";
 import { ForkSheet } from "../fork/ForkSheet";
 import { mountBubbles } from "../bubbles/bubblesFixture";
-import { openTabs } from "../header/stripFixture";
+import { openTabs, path } from "../header/stripFixture";
 import { AGENT, openPad, openShelf, padOf } from "../pads/padsFixture";
 import { mountRail, railCallsTo, settled } from "../rail/railFixture";
 import { createFakeApp } from "../testing/fakeApp";
-import { agent, door } from "../testing/nodes";
-import { historyLoaded, mountTodos, todo, todoCallsTo } from "../todos/testHarness";
+import { agent, door, event } from "../testing/nodes";
+import { historyLoaded, mountTodos, todo, todoCallsTo, todoEvent } from "../todos/testHarness";
 import { markRenamed, RenameMark, RenameShell } from "./RenameShell";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); });
@@ -20,6 +21,8 @@ const fail = (message: string): never => { throw new Error(message); };
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
+type Pushed = { push: () => void; named: () => string };
+
 type Opened = {
   field: Field;
   current: string;
@@ -27,9 +30,20 @@ type Opened = {
   refuse?: () => void;
   awayCancels: boolean;
   emptySends: boolean;
+  pushed?: Pushed;
 };
 
 const refusal = new RpcError(-32003, "refused");
+
+const todoPush = (app: ReturnType<typeof createFakeApp>): Pushed => ({
+  push: () => app.emit(todoEvent("todo.updated", todo(5, { title: "session store", body: "Move the cache." }))),
+  named: () => v.parse(v.object({ title: v.string() }), todoCallsTo(app, "todo.update").at(-1)?.params).title,
+});
+
+const padPush = (app: ReturnType<typeof createFakeApp>): Pushed => ({
+  push: () => app.emit(event({ name: "pad.changed", data: { name: "notes" } })),
+  named: () => v.parse(v.object({ newName: v.string() }), app.calls.filter(call => call.method === "pad.rename").at(-1)?.params).newName,
+});
 
 const railRow = async (): Promise<Opened> => {
   const mounted = await mountRail([agent("a", "idle", "i")]);
@@ -37,7 +51,8 @@ const railRow = async (): Promise<Opened> => {
   fireEvent.dblClick(screen.getByText("a"));
 
   return { field: await screen.findByRole<HTMLInputElement>("textbox", { name: "Name" }), current: "a", sends: () => railCallsTo(mounted.app, "rail.rename").length,
-    refuse: () => { mounted.app.handlers["rail.rename"] = () => { throw refusal; }; }, awayCancels: true, emptySends: false };
+    refuse: () => { mounted.app.handlers["rail.rename"] = () => { throw refusal; }; }, awayCancels: true, emptySends: false,
+    pushed: { push: () => mounted.app.emit(event({ name: "rail.changed" })), named: () => v.parse(v.object({ name: v.string() }), railCallsTo(mounted.app, "rail.rename").at(-1)).name } };
 };
 
 const todoRow = async (): Promise<Opened> => {
@@ -49,7 +64,7 @@ const todoRow = async (): Promise<Opened> => {
   fireEvent.dblClick(within(row).getByText("session store"));
 
   return { field: await screen.findByRole<HTMLInputElement>("textbox", { name: "Name" }), current: "session store", sends: () => todoCallsTo(mounted.app, "todo.update").length,
-    refuse: () => { mounted.app.handlers["todo.update"] = () => { throw refusal; }; }, awayCancels: true, emptySends: false };
+    refuse: () => { mounted.app.handlers["todo.update"] = () => { throw refusal; }; }, awayCancels: true, emptySends: false, pushed: todoPush(mounted.app) };
 };
 
 const padRow = async (): Promise<Opened> => {
@@ -57,7 +72,7 @@ const padRow = async (): Promise<Opened> => {
   fireEvent.dblClick(await screen.findByText("notes", { selector: ".shelf-title" }));
 
   return { field: await screen.findByRole<HTMLInputElement>("textbox", { name: "Name" }), current: "notes", sends: () => shelf.app.calls.filter(call => call.method === "pad.rename").length,
-    refuse: () => { shelf.app.handlers["pad.rename"] = () => { throw refusal; }; }, awayCancels: true, emptySends: false };
+    refuse: () => { shelf.app.handlers["pad.rename"] = () => { throw refusal; }; }, awayCancels: true, emptySends: false, pushed: padPush(shelf.app) };
 };
 
 const padTitle = async (): Promise<Opened> => {
@@ -67,14 +82,16 @@ const padTitle = async (): Promise<Opened> => {
   flush();
 
   return { field: await screen.findByRole<HTMLInputElement>("textbox", { name: "Name" }), current: "notes", sends: () => shelf.app.calls.filter(call => call.method === "pad.rename").length,
-    refuse: () => { shelf.app.handlers["pad.rename"] = () => { throw refusal; }; }, awayCancels: true, emptySends: false };
+    refuse: () => { shelf.app.handlers["pad.rename"] = () => { throw refusal; }; }, awayCancels: true, emptySends: false, pushed: padPush(shelf.app) };
 };
 
 const projectTab = async (): Promise<Opened> => {
   const { app } = await openTabs({ api: [], web: [] });
   const original = app.renameProject.bind(app);
   let sent = 0;
+  let named = "";
   app.renameProject = async (...args) => { sent += 1;
+    named = args[1];
 
  return original(...args); };
 
@@ -83,7 +100,8 @@ const projectTab = async (): Promise<Opened> => {
   fireEvent.dblClick(target.querySelector(".tab-name") ?? fail("no tab name"));
 
   return { field: await screen.findByLabelText<HTMLInputElement>("Project name", { selector: "input" }), current: "api", sends: () => sent,
-    refuse: () => { app.renameProject = async () => { throw refusal; }; }, awayCancels: false, emptySends: true };
+    refuse: () => { app.renameProject = async () => { throw refusal; }; }, awayCancels: false, emptySends: true,
+    pushed: { push: () => app.exitDaemon({ code: null }, path("web")), named: () => named } };
 };
 
 const terminalTab = async (): Promise<Opened> => {
@@ -109,7 +127,7 @@ const drawerTitle = async (): Promise<Opened> => {
   fireEvent.dblClick(document.querySelector(".todo-detail-title p[tabindex]") ?? fail("no title"));
 
   return { field: await within(drawer).findByRole<HTMLTextAreaElement>("textbox", { name: "Title" }), current: "session store", sends: () => todoCallsTo(mounted.app, "todo.update").length,
-    refuse: () => { mounted.app.handlers["todo.update"] = () => { throw refusal; }; }, awayCancels: false, emptySends: true };
+    refuse: () => { mounted.app.handlers["todo.update"] = () => { throw refusal; }; }, awayCancels: false, emptySends: true, pushed: todoPush(mounted.app) };
 };
 
 const forkRow = async (): Promise<Opened> => {
@@ -196,6 +214,21 @@ it.each(CASES(["acknowledged", "refused", "cancelled"]))("u8132b_only_an_acknowl
 
   await new Promise(resolve => setTimeout(resolve, 30));
   expect(marked()).toBeNull();
+});
+
+it.each(SURFACES)("u8132g_a_push_mid_typing_keeps_the_typed_text_and_enter_sends_it (%s)", async (_name, open) => {
+  const surface = await open();
+
+  if (!surface.pushed) return;
+  type(surface.field, "ren");
+  surface.pushed.push();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  flush();
+  expect([surface.field.isConnected, surface.field.value]).toEqual([true, "ren"]);
+
+  type(surface.field, "renamed");
+  fireEvent.keyDown(surface.field, { key: "Enter" });
+  await waitFor(() => expect(surface.pushed?.named()).toBe("renamed"));
 });
 
 it("u8132b_a_daemon_made_rename_carries_no_highlight", async () => {

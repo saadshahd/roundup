@@ -202,18 +202,6 @@ impl Rupd {
     }
 
     fn end_core(&self) {
-        let core = |args: &[&str]| self.core_command(args)?.output().ok();
-        let Some(status) = core(&["server", "status", "--json"]) else {
-            return;
-        };
-        let pid = serde_json::from_slice::<serde_json::Value>(&status.stdout)
-            .ok()
-            .and_then(|status| status["pid"].as_u64());
-        let _ = core(&["server", "stop"]);
-        if let Some(pid) = pid {
-            let _ = Command::new("kill")
-                .args(["-KILL", &pid.to_string()])
-                .status();
-        }
+        isolate::end_cores(&self.core_home, &self.path);
     }
 }
