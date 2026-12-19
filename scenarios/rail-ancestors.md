@@ -1,0 +1,5 @@
+# One walk up the Rail, with a guard against a looped parent (RAN1)
+
+Module: `crates/contracts` (`src/agent/rail_node.rs`), `crates/agents`, `crates/rupd`. Id: RAN1. Terms: Rail, Agent, Workstream, Daemon (`GLOSSARY.md`).
+
+**RAN1 a looped `parent` ends a walk up the Rail.** Given a Rail whose `parent` links loop (A under B, B under A) or name a node that is gone, when any part of the Daemon asks which nodes sit above a node (its Workstream, its Door, whether it sits under a scope, whether a move or a grouping would nest a Workstream), or which nodes sit below one (removal and moves), then the walk visits each node once and ends, answering from what it saw; it never spins or recurses without end. Every upward walk is `RailNode::ancestors` or `ancestors_by`; no caller writes its own loop over `parent`. Tests: `ran1_a_walk_up_visits_each_node_once_and_ends_at_a_loop_or_a_gone_parent` (`crates/contracts`), `ran1_a_looped_rail_ends_every_walk_up` (`crates/rupd/src/rail_index.rs`), `ran1_a_looped_rail_ends_the_walks_of_a_move_and_a_removal` (`crates/agents/src/rail/tests.rs`).

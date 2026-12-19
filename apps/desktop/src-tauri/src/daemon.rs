@@ -375,6 +375,10 @@ pub(crate) mod tests {
     }
 
     // Keep attempted launches at the audited Daemon owner, using only the caller's temp folder.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "a test thread is not the main thread"
+    )]
     pub(crate) fn refuse_missing_executable(
         app: &tauri::AppHandle<tauri::test::MockRuntime>,
         dir: &Path,

@@ -1,11 +1,13 @@
 //! PH9: the nodes marked No phone access, kept across restarts.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 
 use contracts::agent::RailNode;
 use parking_lot::Mutex;
+
+use crate::rail_index::RailIndex;
 
 pub(crate) struct Flags {
     path: PathBuf,
@@ -57,20 +59,12 @@ impl Flags {
         if nodes.is_empty() {
             return false;
         }
-        let parents: HashMap<&str, Option<&str>> = tree
-            .iter()
-            .map(|node| (node.id.as_str(), node.parent.as_deref()))
-            .collect();
-        let mut at = Some(id);
-        // A parent chain longer than the tree is a cycle.
-        for _ in 0..=tree.len() {
-            let Some(current) = at else { return false };
-            if nodes.contains(current) {
-                return true;
-            }
-            at = parents.get(current).copied().flatten();
+        nodes.contains(id) || {
+            let index = RailIndex::new(tree);
+            index
+                .get(id)
+                .is_some_and(|node| index.ancestors(node).any(|above| nodes.contains(&above.id)))
         }
-        false
     }
 
     pub(crate) fn is_empty(&self) -> bool {

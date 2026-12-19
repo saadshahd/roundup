@@ -485,3 +485,34 @@ fn gt11_gt19_scroll_shift_reuses_cached_rows_and_matches_fresh_rgba() -> Result<
     );
     Ok(())
 }
+
+#[test]
+fn gt2_a_cell_the_engine_calls_narrow_stays_in_its_neighbours_run() -> Result<(), Box<dyn Error>> {
+    let (device, queue) = headless_device()?;
+    let mut atlas = GlyphAtlas::new(&device, atlas_layout(&device));
+    let mut shaper = RowShaper::new(FontConfig::default())?;
+    let theme = ThemePalette::default();
+    for narrow in ['\u{1F321}', '\u{3099}', '\u{303F}'] {
+        let mut cells = vec![RenderCell::blank(theme.fg, theme.bg); 8];
+        for (slot, ch) in cells.iter_mut().zip(['a', narrow, 'b']) {
+            *slot = RenderCell::from_char(ch, theme.fg, theme.bg);
+        }
+        let row = RenderRow {
+            row_id: [2, 0],
+            dirty: true,
+            cells,
+        };
+        shaper.shape_row(
+            0,
+            8,
+            &row,
+            &theme,
+            &device,
+            &queue,
+            &mut atlas,
+            &mut CachedRow::default(),
+        )?;
+        assert!(shaper.has_cached_run(&format!("a{narrow}b")), "{narrow:?}");
+    }
+    Ok(())
+}

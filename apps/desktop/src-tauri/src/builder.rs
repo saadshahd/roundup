@@ -20,7 +20,7 @@ pub fn build<R: Runtime>(
     builder: Builder<R>,
     config: Config,
     project_dir: Option<PathBuf>,
-    exit: impl Fn(&AppHandle<R>, i32) + Send + 'static,
+    exit: impl Fn(&AppHandle<R>, i32) + Send + Sync + 'static,
 ) -> Builder<R> {
     build_with_feedback(builder, config, project_dir, move |app, _, code| {
         if let Some(code) = code {
@@ -33,7 +33,7 @@ pub(crate) fn build_with_feedback<R: Runtime>(
     builder: Builder<R>,
     config: Config,
     project_dir: Option<PathBuf>,
-    feedback: impl Fn(&AppHandle<R>, String, Option<i32>) + Send + 'static,
+    feedback: impl Fn(&AppHandle<R>, String, Option<i32>) + Send + Sync + 'static,
 ) -> Builder<R> {
     let data_dir = config.data_dir.clone();
     let dev_port = config.dev_port.unwrap_or(navigation::DEFAULT_DEV_PORT);
@@ -122,33 +122,47 @@ pub(crate) fn build_with_feedback<R: Runtime>(
                 feedback(app.handle(), message, Some(1));
                 return Ok(());
             }
-            if let Err(error) = tauri::async_runtime::block_on(
-                state.restore_with_feedback(app.handle(), |message| {
-                    feedback(app.handle(), message, None)
-                }),
-            ) {
-                let message = diagnostics::report("restore Project preferences", &error.message);
-                feedback(app.handle(), message, Some(1));
-                return Ok(());
-            }
-            if let Some(ref project_dir) = project_dir
-                && let Err(err) =
-                    tauri::async_runtime::block_on(state.open_project(app.handle(), project_dir))
-            {
-                // An Err from setup makes Tauri panic (SIGABRT); a refused start is not a bug.
-                let message =
-                    state.report_project_failure("open startup Project", project_dir, &err)?;
-                feedback(app.handle(), message, Some(1));
-                return Ok(());
-            }
-            if let Some(path) = project_dir {
+            // Daemons answer on their own time (up to `ready_bound` each); the event loop must not wait.
+            let restoring = match state.begin_restore(app.handle()) {
+                Ok(restoring) => restoring,
+                Err(error) => {
+                    let message =
+                        diagnostics::report("restore Project preferences", &error.message);
+                    feedback(app.handle(), message, Some(1));
+                    return Ok(());
+                }
+            };
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let state = handle.state::<AppState>();
+                if let Err(error) = state
+                    .finish_restore(restoring, |message| feedback(&handle, message, None))
+                    .await
+                {
+                    let message =
+                        diagnostics::report("restore Project preferences", &error.message);
+                    feedback(&handle, message, Some(1));
+                    return;
+                }
+                let Some(project_dir) = project_dir else {
+                    return;
+                };
+                if let Err(err) = state.open_project(&handle, &project_dir).await {
+                    let message = state
+                        .report_project_failure("open startup Project", &project_dir, &err)
+                        .unwrap_or_else(|failed| {
+                            diagnostics::report("open startup Project", &failed.message)
+                        });
+                    feedback(&handle, message, Some(1));
+                    return;
+                }
                 launch::deliver(
-                    app.handle(),
+                    &handle,
                     launch::NativeOpen::Project {
-                        path: path.to_string_lossy().into_owned(),
+                        path: project_dir.to_string_lossy().into_owned(),
                     },
                 );
-            }
+            });
             Ok(())
         })
 }

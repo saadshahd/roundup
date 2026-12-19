@@ -30,6 +30,20 @@ impl std::ops::DerefMut for RailNode {
 }
 
 impl RailNode {
+    pub fn ancestors<'a>(&'a self, nodes: &'a [RailNode]) -> impl Iterator<Item = &'a RailNode> {
+        self.ancestors_by(|id| nodes.iter().find(|node| node.id == id))
+    }
+
+    pub fn ancestors_by<'a>(
+        &'a self,
+        find: impl Fn(&str) -> Option<&'a RailNode>,
+    ) -> impl Iterator<Item = &'a RailNode> {
+        let mut seen = std::collections::HashSet::from([self.id.as_str()]);
+        let up = move |node: &RailNode| node.parent.as_deref().and_then(&find);
+        std::iter::successors(up(self), move |node| up(node))
+            .take_while(move |&node| seen.insert(node.id.as_str()))
+    }
+
     pub fn kind(&self) -> NodeKind {
         match self.role {
             Role::Group => NodeKind::Group,

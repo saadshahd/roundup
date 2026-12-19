@@ -30,8 +30,7 @@ impl Intake {
             let pending = {
                 // Same lock order as wake/finish so a concurrent enqueue cannot lose its wake.
                 let mut doors = lock(&self.doors, "Ask workers")?;
-                let asks = self.store()?.list()?;
-                let next = asks.into_iter().rev().find_map(|ask| ask.parts.into_iter().enumerate().find(|(_,part)| part.state == State::Queued && matches!(&part.placement,Place::Routed { workstream: id, .. } if id == workstream)).map(|(ord,part)|(ask.id,ord,part)));
+                let next = self.store()?.next_queued(workstream)?;
                 if next.is_none() {
                     doors.remove(workstream);
                 }

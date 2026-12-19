@@ -21,9 +21,8 @@ impl Asks {
                 None => {
                     let earlier = shared
                         .store()?
-                        .list()?
+                        .recent(None, 5)?
                         .into_iter()
-                        .take(5)
                         .map(|ask| ask.text)
                         .collect();
                     let request = GuessRequest::new(earlier, shared.agents.shared.tree()?);

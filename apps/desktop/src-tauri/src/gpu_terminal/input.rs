@@ -7,7 +7,7 @@ use gpu_terminal_engine::{
     TerminalEngineEvent,
 };
 use native::gpu_surface::{
-    InputSink, KeyEvent as NativeKeyEvent, KeyModifiers, PointerButton, PointerEvent, PointerKind,
+    KeyEvent as NativeKeyEvent, KeyModifiers, PointerButton, PointerEvent, PointerKind,
     ScrollEvent, SurfaceInputEvent,
 };
 use tauri::{Emitter, Runtime, WebviewWindow};
@@ -776,16 +776,4 @@ pub(super) fn dispatch_pointer_leave<R: Runtime>(
         (events, snapshot)
     };
     emit_engine_events(window, terminal_id, events, &snapshot);
-}
-
-pub(super) fn make_input_sink<R: Runtime>(
-    window: WebviewWindow<R>,
-    manager: Arc<GpuTerminalManager>,
-    renders: Arc<RenderCoalescer>,
-    scrolls: Arc<ScrollAccumulators>,
-    terminal_id: String,
-) -> InputSink {
-    Arc::new(move |event| {
-        dispatch_surface_input(&window, &manager, &renders, &scrolls, &terminal_id, event);
-    })
 }

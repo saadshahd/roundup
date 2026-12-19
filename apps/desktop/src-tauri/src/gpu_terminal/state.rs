@@ -14,6 +14,7 @@ use rpc::{RpcError, code};
 use tauri::Runtime;
 
 use super::input::ScrollAccumulators;
+use super::native_events::NativeEventLanes;
 use super::render::RenderCoalescer;
 
 pub(super) fn map_surface_error(error: SurfaceError) -> RpcError {
@@ -96,6 +97,7 @@ pub struct GpuTerminalState {
     manager: Arc<GpuTerminalManager>,
     renders: Arc<RenderCoalescer>,
     scrolls: Arc<ScrollAccumulators>,
+    lanes: NativeEventLanes,
 }
 
 impl Default for GpuTerminalState {
@@ -104,6 +106,7 @@ impl Default for GpuTerminalState {
             manager: Arc::new(GpuTerminalManager::new()),
             renders: Arc::new(RenderCoalescer::default()),
             scrolls: Arc::new(ScrollAccumulators::default()),
+            lanes: NativeEventLanes::default(),
         }
     }
 }
@@ -119,6 +122,10 @@ impl GpuTerminalState {
 
     pub(super) fn scrolls(&self) -> &Arc<ScrollAccumulators> {
         &self.scrolls
+    }
+
+    pub(super) fn lanes(&self) -> &NativeEventLanes {
+        &self.lanes
     }
 
     pub(super) fn ensure_session(

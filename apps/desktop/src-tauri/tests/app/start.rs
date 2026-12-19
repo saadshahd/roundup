@@ -21,6 +21,22 @@ fn s1_a_daemon_that_exits_is_internal_and_carries_its_stderr() {
 }
 
 #[test]
+fn s1b_setup_returns_before_a_silent_daemon_is_ready() {
+    let fx = Fixture::new("exec cat");
+    let mut config = fx.config.clone();
+    config.ready_bound = Duration::from_secs(5);
+
+    let started = Instant::now();
+    let (_app, _webview) = app(config, Some(fx.project.clone()));
+
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "setup waited {:?} for the Daemon",
+        started.elapsed()
+    );
+}
+
+#[test]
 fn s1_a_daemon_silent_past_the_ready_bound_is_internal() {
     let fx = Fixture::new("exec cat");
     let mut config = fx.config.clone();

@@ -18,7 +18,7 @@ use tauri::{Runtime, State, WebviewWindow};
 use super::events::emit_engine_events;
 use super::input::{
     ScrollDeltaUnit, ScrollInput, dispatch_pointer_leave, dispatch_pointer_reset,
-    dispatch_scroll_input, dispatch_surface_input, make_input_sink,
+    dispatch_scroll_input, dispatch_surface_input,
 };
 use super::render::schedule_render;
 use super::state::{
@@ -53,13 +53,7 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
     let initial_visible = has_non_empty_rect(rect);
     let handle = state.ensure_session(&terminal_id, safe_dpr)?;
     if is_wry_runtime::<R>() {
-        let sink = make_input_sink(
-            window.clone(),
-            state.manager().clone(),
-            state.renders().clone(),
-            state.scrolls().clone(),
-            terminal_id.clone(),
-        );
+        let sink = state.lanes().open(window.clone(), terminal_id.clone());
         let (metrics, instance, surface) = attach_webview_surface_with_wgpu(
             &window,
             terminal_id.clone(),
@@ -205,6 +199,7 @@ pub(crate) fn gpu_terminal_detach<R: Runtime>(
     let _ = state.manager().remove(&terminal_id);
     state.renders().drop_slot(&terminal_id);
     state.scrolls().drop_slot(&terminal_id);
+    state.lanes().close(&terminal_id);
     if is_wry_runtime::<R>() {
         let _ = detach_webview_surface(&window, terminal_id).map_err(map_surface_error)?;
     }

@@ -403,3 +403,51 @@ fn u365e_osc8_scheme_guard_blank_trim_cursor_jump_and_scrollback() -> TestResult
     );
     Ok(())
 }
+
+fn hovers_of(events: &[TerminalEngineEvent]) -> Vec<Option<LinkHover>> {
+    events
+        .iter()
+        .filter_map(|ev| match ev {
+            TerminalEngineEvent::HoverLink(hover) => Some(hover.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn gt20_scroll_rehovers_link_under_stationary_pointer() -> TestResult {
+    let terminal = make_terminal(60, 6, 2.0)?;
+    let mut session = terminal.session();
+    session.write(b"https://example.com/a\r\n");
+    for _ in 0..20 {
+        session.write(b"plain\r\n");
+    }
+    let _ = session.drain_events();
+
+    let (x, y) = cell_center_px(&session, 4, 0);
+    let moved = session.handle_mouse_event(MouseAction::Motion, None, 0, x, y, 0)?;
+    assert!(hovers_of(&moved).is_empty());
+
+    let up = hovers_of(&session.scroll(-100));
+    assert_eq!(up.len(), 1);
+    assert!(up[0].is_some());
+    assert!(hovers_of(&session.scroll(-100)).is_empty());
+
+    let place = session.scroll_place().ok_or("scroll place at top")?;
+
+    assert_eq!(hovers_of(&session.scroll(1)), vec![None]);
+    assert!(hovers_of(&session.scroll(1)).is_empty());
+
+    let down = hovers_of(&session.scroll(-100));
+    assert_eq!(down.len(), 1);
+    assert!(down[0].is_some());
+
+    assert_eq!(hovers_of(&session.scroll_to_bottom()), vec![None]);
+    assert!(hovers_of(&session.scroll_to_bottom()).is_empty());
+
+    let restored = hovers_of(&session.restore_scroll(&place));
+    assert_eq!(restored.len(), 1);
+    assert!(restored[0].is_some());
+    assert!(hovers_of(&session.restore_scroll(&place)).is_empty());
+    Ok(())
+}
