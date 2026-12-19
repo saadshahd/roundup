@@ -1,6 +1,3 @@
-//! PVA1, PVA2: a verdict recorded beside each child permission prompt. Record only: the
-//! advisor answers no prompt, and nothing but `decide.log` reads what it said.
-
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
@@ -11,33 +8,26 @@ use sha2::{Digest, Sha256};
 use crate::Shared;
 use crate::claude_code::decide::{Decider, Mode, Point, log_shadow};
 
-/// The advisor's answer waits no longer than the stop judge's (A7180b).
 const BOUND: Duration = Duration::from_secs(20);
 
-/// The yes probability and confidence at which a verdict reads as more than `unsure`.
 const SURE: f64 = 0.8;
 
-/// Prompts that ask a question or show a plan, not a permission.
 const NOT_PERMISSIONS: [&str; 2] = ["AskUserQuestion", "ExitPlanMode"];
 
 const ASK: &str = "Would the user allow this tool call if asked?";
 
-/// A permission prompt shown and not yet answered.
 pub(crate) struct Prompt {
     tool: String,
     input: String,
     verdict: Arc<OnceLock<String>>,
 }
 
-/// What one hook event does to the open prompts: the prompt to advise on, and the prompts it
-/// answered with their answers.
 #[derive(Default)]
 struct Step {
     advise: Option<(Arc<OnceLock<String>>, String)>,
     answered: Vec<(Prompt, &'static str)>,
 }
 
-/// A hash of a tool call's input: the record never holds the input, which may hold a secret.
 fn hash(input: &Value) -> String {
     let digest = Sha256::digest(input.to_string().as_bytes());
     digest
@@ -47,9 +37,6 @@ fn hash(input: &Value) -> String {
         .collect()
 }
 
-/// PVA2: a prompt opens on `PermissionRequest`; a later `PostToolUse` or `PostToolUseFailure`
-/// of the same tool and input answers it `allow`, and the end of the turn answers every prompt
-/// still open `deny`. `advised` says whether a new prompt is advised on at all.
 fn step(open: &mut Vec<Prompt>, payload: &Value, advised: impl FnOnce() -> bool) -> Step {
     let tool = payload["tool_name"].as_str().unwrap_or_default();
     match payload["hook_event_name"].as_str() {
@@ -94,7 +81,6 @@ fn step(open: &mut Vec<Prompt>, payload: &Value, advised: impl FnOnce() -> bool)
     }
 }
 
-/// The advisor's verdict word with the numbers it rests on.
 fn verdict(answers: &[Answer]) -> String {
     let [
         Answer::YesNo {
@@ -113,9 +99,6 @@ fn verdict(answers: &[Answer]) -> String {
 }
 
 impl Shared {
-    /// PVA1, PVA2: fold one hook event of Agent `id` into its open prompts. A new prompt asks the
-    /// provider off every lock; an answered one appends its record line. Neither changes the
-    /// Agent's Status, a note or a Message, and nothing waits on the provider.
     pub(super) fn advise_permission(&self, open: &mut Vec<Prompt>, id: &str, payload: &Value) {
         let decider = Decider::slotted(self.decide.clone());
         let step = step(open, payload, || {
@@ -149,7 +132,6 @@ impl Shared {
         });
     }
 
-    /// A Door's prompts get no advice: only a child's prompt can wait on a Door.
     fn is_door(&self, id: &str) -> bool {
         crate::rail::agent_id(id)
             .and_then(|node| self.rail().node(node))
