@@ -775,11 +775,11 @@ class Fix(unittest.TestCase):
         # The approved head itself, and a later head that merged `main` and kept the same diff (patch-id), both park.
         for files, notes, head in (((), [review], HEAD), (UI, [review, critic], HEAD), ((), [review], merged)):
             with self.subTest(files=files, head=head), GitHub(view=dict(view, headRefOid=head), files=files, notes=[earlier] + attempts + notes,
-                                                              diffs={HEAD: diff, merged: diff}) as github:
+                                                              diffs={HEAD: diff, merged: diff}) as github, patch.object(engines, 'app_token', return_value='fresh'), patch.dict(os.environ):
                 self.assertIsNone(builder.fix_task(9, head, 'check'))
                 self.assertEqual([b.split('\n')[0] for b in github.bodies()], ['<!-- fix-parked -->'])
                 self.assertIn(f'Main: {MAIN}', github.bodies()[0])
-                self.assertIn(('pr', 'ready', '9', '--undo'), github.writes)
+                self.assertEqual(github.writes[-2:], [('pr', 'ready', '9', '--undo'), ('api', '-X', 'DELETE', '/installation/token')])
                 self.assertNotIn(('pr', 'close', '9', '--delete-branch'), github.writes)
                 self.assertRegex(github.bodies_set()[0], rf'\n\nParked: .*\nMain: {MAIN}\n$')
         parks = [note(f'<!-- fix-parked -->\nHead: {HEAD}\nMain: {n}', ago=200) for n in 'xyz']
@@ -1178,10 +1178,10 @@ class Critic(unittest.TestCase):
 
 
 class Review(unittest.TestCase):
-    def test_l24_a_draft_or_moved_head_gets_no_review(self):
-        for view in (pr(isDraft=True), pr(headRefOid='b' * 40)):
-            with GitHub(view=view):
-                self.assertIsNone(builder.review_task(9, HEAD))
+    def test_l24_a_draft_fork_or_moved_head_gets_no_review_or_critic(self):
+        for view in (pr(isDraft=True), pr(isCrossRepository=True), pr(headRefOid='b' * 40)):
+            with GitHub(view=view, files=['apps/desktop/src/App.tsx']):
+                self.assertEqual((builder.review_task(9, HEAD), builder.critic_task(9, HEAD)), (None, None))
 
     def review_task(self, body, scenarios, notes=()):
         """The review task for PR 9 at HEAD with `body`, against a `main` whose only scenario file holds `scenarios`."""
@@ -1291,7 +1291,7 @@ class Review(unittest.TestCase):
             builder.rerun_review(1, '77')
         self.assertEqual(github.writes, [])
 
-    def test_l24_pick_reruns_the_pre_run_of_a_head_whose_review_or_critic_never_posted(self):
+    def test_l24_pick_dispatches_missing_review_or_critic_for_a_stranded_head(self):
         def passed(ago=3600, run=55):
             return [dict(name='pre', workflowName='pre', status='COMPLETED', conclusion='SUCCESS', completedAt=stamp(ago),
                          detailsUrl=f'https://x/actions/runs/{run}/job/9')]
@@ -1302,7 +1302,7 @@ class Review(unittest.TestCase):
                pr(number=7, isDraft=True, statusCheckRollup=passed()), pr(number=8, isCrossRepository=True, statusCheckRollup=passed()),
                pr(number=9, statusCheckRollup=[dict(passed()[0], conclusion='FAILURE')]), pr(number=10, statusCheckRollup=[review]), pr(number=11, headRefName='build/reviewing', statusCheckRollup=passed())]
         with patch.object(builder.orders, 'touches_desktop', side_effect=lambda number: number == 3):
-            self.assertEqual(builder.stranded(prs, NOW, {'build/reviewing'}), [(1, '55'), (3, '56')])
+            self.assertEqual(builder.stranded(prs, NOW, {'build/reviewing'}), [(1, HEAD, 'build/U1', 'review.yml'), (3, HEAD, 'build/U1', 'critic.yml')])
 
     def test_l24_a_review_that_did_no_model_work_in_every_rerun_asks_the_user(self):
         with GitHub(run=dict(status='completed', attempt=builder.RERUNS, url='https://x/actions/runs/77')) as github:

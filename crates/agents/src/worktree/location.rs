@@ -52,7 +52,7 @@ impl Git {
     }
 }
 
-pub(super) fn path_key(path: &Path) -> String {
+pub(crate) fn path_key(path: &Path) -> String {
     let digest = sha2::Sha256::digest(path.as_os_str().as_encoded_bytes());
     let hash: String = digest.iter().take(4).map(|b| format!("{b:02x}")).collect();
     let name = path

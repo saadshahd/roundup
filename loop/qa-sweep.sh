@@ -110,26 +110,27 @@ geometry='(() => {
   const rail = document.querySelector("[aria-label=Rail]");
   const centre = document.querySelector("[aria-label=Centre]");
   const shelf = document.querySelector("section.shelf");
-  const drawer = document.querySelector("[aria-label=Drawer]");
+  // PA8: a Pad opens in the Pad centre; a Todo opens in the Drawer.
+  const items = [...document.querySelectorAll("[aria-label=Drawer], section.pad-centre")];
+  const item = items.find(element => !element.hasAttribute("inert")) ?? null;
   const overflow = [];
   if (document.documentElement.scrollWidth > innerWidth + 1) overflow.push("document wider than viewport");
   for (const [name, element] of [["Rail",rail],["centre",centre],["Shelf",shelf]]) {
     if (element && box(element).width > innerWidth + 1) overflow.push(name + " wider than viewport");
   }
-  const open = drawer && !drawer.hasAttribute("inert");
-  const closedDrawerVisible = !!(drawer && !open && (() => { const r = box(drawer); return r.width > 0 && r.height > 0 && r.left < innerWidth - 1 && r.right > 1 && r.top < innerHeight - 1 && r.bottom > 1; })());
-  if (closedDrawerVisible) overflow.push("closed Drawer remains on-screen");
-  if (open) {
-    const r = box(drawer);
-    if (r.width <= 0 || r.height <= 0 || r.right > innerWidth + 1 || r.left < -1 || r.bottom > innerHeight + 1 || r.top < -1) overflow.push("Drawer outside viewport");
+  const closedItemVisible = items.some(element => element !== item && (() => { const r = box(element); return r.width > 0 && r.height > 0 && r.left < innerWidth - 1 && r.right > 1 && r.top < innerHeight - 1 && r.bottom > 1; })());
+  if (closedItemVisible) overflow.push("closed item remains on-screen");
+  if (item) {
+    const r = box(item);
+    if (r.width <= 0 || r.height <= 0 || r.right > innerWidth + 1 || r.left < -1 || r.bottom > innerHeight + 1 || r.top < -1) overflow.push("item outside viewport");
   }
   return {
     blank: !rail || !centre || !shelf || !document.body.innerText.trim(),
     viewport:{width:innerWidth,height:innerHeight},
     boxes:{rail:rail && box(rail),centre:centre && box(centre),shelf:shelf && box(shelf)},
     overflow,
-    drawer:open ? box(drawer) : null,
-    closedDrawerVisible
+    item:item && box(item),
+    closedItemVisible
   };
 })()'
 
@@ -145,8 +146,8 @@ measure() {
   jq -e '.overflow | type == "array"' <<< "$metrics" >/dev/null || fail "agent-browser returned no overflow boxes for $label"
   jq -e --argjson width "$width" --argjson height "$height" '.viewport == {width:$width,height:$height}' <<< "$metrics" >/dev/null || fail "viewport was not ${width}×${height} for $label"
   if [[ $(jq -r '.blank' <<< "$metrics") == true ]]; then fail "blank page at ${width}×${height}"; fi
-  actual=$(jq -r '.drawer != null' <<< "$metrics")
-  if [[ $actual != "$open" ]]; then fail "Drawer state missing for $label at ${width}×${height}"; fi
+  actual=$(jq -r '.item != null' <<< "$metrics")
+  if [[ $actual != "$open" ]]; then fail "item state missing for $label at ${width}×${height}"; fi
   if [[ $open == false ]]; then
     if ! jq -e --argjson width "$width" --argjson height "$height" "$box_defs"'[.boxes.rail,.boxes.centre,.boxes.shelf] | all(.visible == true and onscreen($width;$height))' <<< "$metrics" >/dev/null; then
       record_finding "$label at ${width}×${height}: Rail, centre or Shelf is hidden or outside the viewport"
@@ -154,7 +155,7 @@ measure() {
     baseline_boxes=$(jq -c '.boxes' <<< "$metrics")
   else
     # U7638a: an open Todo or Pad fills the main area where the Terminal was, and the Terminal stays under it, hidden, at its size.
-    if ! jq -e --argjson base "$baseline_boxes" "$box_defs"'.drawer as $d | $base.centre as $c | $d.visible == true and near($d.left;$c.left) and near($d.right;$c.right) and near($d.top;$c.top) and $d.bottom <= $c.bottom + 1' <<< "$metrics" >/dev/null; then
+    if ! jq -e --argjson base "$baseline_boxes" "$box_defs"'.item as $d | $base.centre as $c | $d.visible == true and near($d.left;$c.left) and near($d.right;$c.right) and near($d.top;$c.top) and $d.bottom <= $c.bottom + 1' <<< "$metrics" >/dev/null; then
       record_finding "$label at ${width}×${height}: the item does not fill the main area where the Terminal was (U7638a)"
     fi
     if [[ $(jq -r '.boxes.centre.visible' <<< "$metrics") != false ]]; then
@@ -176,7 +177,7 @@ measure() {
 verify_closed() {
   label=$1 width=$2 height=$3
   metrics=$(browser --json eval "$geometry" | jq -e '.data.result') || fail "agent-browser geometry failed after closing $label at ${width}×${height}"
-  if [[ $(jq -r '.closedDrawerVisible' <<< "$metrics") != false ]]; then
+  if [[ $(jq -r '.closedItemVisible' <<< "$metrics") != false ]]; then
     record_finding "$label at ${width}×${height}: the closed item remains on-screen (U7638a)"
   fi
   if ! jq -e --argjson base "$baseline_boxes" "$box_defs"'.boxes.centre as $now | $now.visible == true and same($now; $base.centre)' <<< "$metrics" >/dev/null; then
@@ -209,10 +210,10 @@ for size in 1280x400 1280x800; do
   browser wait --fn 'document.querySelector("[aria-label=Pads] [data-pad=\"pad-3\"] .pad-name")?.checkVisibility()' >/dev/null || fail "Pad row did not appear at ${width}×${height}"
   browser scrollintoview '[aria-label="Pads"] [data-pad="pad-3"] .pad-name' >/dev/null || fail "Pad row could not be reached at ${width}×${height}"
   browser focus '[aria-label="Pads"] [data-pad="pad-3"] .pad-name' >/dev/null && browser press Enter >/dev/null || fail "Pad could not open at ${width}×${height}"
-  browser wait --fn '!document.querySelector("[aria-label=Drawer]").hasAttribute("inert")' >/dev/null || fail "Pad did not open at ${width}×${height}"
+  browser wait --fn '!document.querySelector("section.pad-centre").hasAttribute("inert")' >/dev/null || fail "Pad did not open at ${width}×${height}"
   measure pad "$width" "$height" true
-  browser click '.drawer .close' >/dev/null || fail "Pad could not close at ${width}×${height}"
-  browser wait --fn 'document.querySelector("[aria-label=Drawer]").hasAttribute("inert")' >/dev/null || fail "Pad remained open at ${width}×${height}"
+  browser click '.pad-spine' >/dev/null || fail "Pad could not close at ${width}×${height}"
+  browser wait --fn 'document.querySelector("section.pad-centre").hasAttribute("inert")' >/dev/null || fail "Pad remained open at ${width}×${height}"
   verify_closed pad "$width" "$height"
   browser click '.shelf-tab[data-value=todos]' >/dev/null || fail "Todos tab could not open at ${width}×${height}"
   browser wait '[aria-label="Todos"]' >/dev/null || fail "Todos did not render at ${width}×${height}"

@@ -232,6 +232,7 @@ impl Tailcat {
         }
         check(&*self.cli)?;
         let key = format!("roundup-{workstream}");
+        let _ = self.cli.delete_key(&key);
         self.cli.genkey(&key, relay).map_err(TailcatError::Cli)?;
         let child = self.cli.serve(&key).map_err(|e| {
             let _ = self.cli.delete_key(&key);

@@ -18,7 +18,7 @@ use objc2_quartz_core::{CALayer, CAMetalLayer};
 use super::{
     CursorRect, ImePreedit, InputSink, KeyEvent, KeyModifiers, PinchEvent, PointerButton,
     PointerEvent, PointerKind, ReservedChord, ScrollEvent, SurfaceInputEvent, appkit_point_to_css,
-    is_app_chord,
+    is_app_chord, is_webview_first_chord,
 };
 
 pub(super) const NOT_FOUND: usize = NSNotFound as usize;
@@ -267,13 +267,6 @@ define_class!(
 
         #[unsafe(method(keyDown:))]
         fn key_down(&self, event: &NSEvent) {
-            let modifiers = modifiers_from_flags(event.modifierFlags());
-            let composing = !self.ivars().ime.borrow().marked_text.is_empty();
-            if modifiers.option && !modifiers.command && !composing {
-                let payload = key_event_from_ns_event(event, None, None);
-                self.emit(SurfaceInputEvent::KeyDown(payload));
-                return;
-            }
             let was_marked = {
                 let mut ime = self.ivars().ime.borrow_mut();
                 let marked = !ime.marked_text.is_empty();
@@ -446,9 +439,14 @@ impl GpuSurfaceView {
                 || (modifiers.command && modifiers.control)
         };
         if app_chord {
-            if NSApplication::sharedApplication(self.mtm())
-                .mainMenu()
-                .is_some_and(|menu| menu.performKeyEquivalent(event))
+            let webview_first = {
+                let reserved = self.ivars().reserved_chords.borrow();
+                is_webview_first_chord(chars_no_mods.as_deref(), modifiers, &reserved)
+            };
+            if !webview_first
+                && NSApplication::sharedApplication(self.mtm())
+                    .mainMenu()
+                    .is_some_and(|menu| menu.performKeyEquivalent(event))
             {
                 return true;
             }
