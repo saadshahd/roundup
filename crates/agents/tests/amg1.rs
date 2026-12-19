@@ -8,28 +8,39 @@
 
 use agents::guard::{Kill, Live, Source};
 use std::collections::HashSet;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
+
+/// AMG1b: the outer `sh` exits at once, so the inner one, which starts the `sleep`s, leaves the
+/// test process's descent (AMG5). Each line on its stdin starts one more marked `sleep`; the end
+/// of stdin ends it.
+const AGENT: &str = r#"exec 3<&0
+sh -c 'echo $$
+while :; do
+  setsid sleep 30 >/dev/null 2>&1 </dev/null & echo $!
+  read _ <&3 || exit 0
+done' &"#;
 
 #[test]
 fn amg1_reparented_child_is_marked_by_its_environment() {
-    let mut shell = Command::new("sh")
-        .args([
-            "-c",
-            "setsid sleep 30 >/dev/null 2>&1 </dev/null & echo $!; read _",
-        ])
+    let mut outer = Command::new("sh")
+        .args(["-c", AGENT])
         .env("ROUNDUP_AGENT", "amg1-agent")
         .env("RUPD_SOCKET", "/amg1/own.sock")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let root = shell.id();
-    let mut line = String::new();
-    BufReader::new(shell.stdout.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    let child: u32 = line.trim().parse().unwrap();
+    let mut stdin = outer.stdin.take().unwrap();
+    let mut stdout = BufReader::new(outer.stdout.take().unwrap());
+    outer.wait().unwrap();
+    let mut pid = || {
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        line.trim().parse::<u32>().unwrap()
+    };
+    let root = pid();
+    let child = pid();
     let mut live = Live::new(
         vec!["/amg1/own.sock".into()],
         None,
@@ -39,17 +50,23 @@ fn amg1_reparented_child_is_marked_by_its_environment() {
         "/amg1/data".into(),
         std::time::Duration::from_secs(600),
     );
-    let first = live.sample().readings;
-    assert!(
-        first.iter().any(|r| r.pid == child),
-        "the child is read in its tree"
-    );
-    drop(shell.stdin.take());
-    shell.wait().unwrap();
+    let read =
+        |live: &mut Live| -> Vec<u32> { live.sample().readings.iter().map(|r| r.pid).collect() };
+    let two = read(&mut live);
+    writeln!(stdin, "again").unwrap();
+    let third = pid();
+    let three = read(&mut live);
+    drop(stdin);
+    stdout.into_inner().read_to_end(&mut Vec::new()).unwrap();
     let found = live.sample().readings;
-    for r in &found {
-        live.end(r.pid, Kill::Force);
+    for pid in found.iter().map(|r| r.pid).chain([child, third]) {
+        live.end(pid, Kill::Force);
     }
+    assert!(two.contains(&child), "the child is read with two listed");
+    assert!(
+        three.contains(&child) && three.contains(&third),
+        "the child is read with a third marked one listed"
+    );
     let r = found
         .iter()
         .find(|r| r.pid == child)

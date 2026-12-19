@@ -189,18 +189,12 @@ pub fn read(
     mut mark: impl FnMut(&Proc) -> Mark,
 ) -> Vec<Reading> {
     let parents: HashMap<u32, Option<u32>> = procs.iter().map(|p| (p.pid, p.parent)).collect();
-    let in_daemon = |mut pid: u32| {
-        // The step bound keeps a cyclic parent table from looping.
-        for _ in 0..parents.len() {
-            if pid == own {
-                return true;
-            }
-            match parents.get(&pid) {
-                Some(Some(parent)) => pid = *parent,
-                _ => return false,
-            }
-        }
-        false
+    // AMG1b: `pid` and each listed ancestor, so a table of N gives at most N + 1 to test against
+    // the unlisted `own`; the bound keeps a cyclic parent table from looping.
+    let in_daemon = |pid: u32| {
+        std::iter::successors(Some(pid), |at| parents.get(at).copied().flatten())
+            .take(parents.len() + 1)
+            .any(|at| at == own)
     };
     let marks: HashMap<u32, Mark> = procs
         .iter()
@@ -328,6 +322,32 @@ mod tests {
         assert_eq!(got.iter().map(|r| r.pid).collect::<Vec<_>>(), vec![20]);
         assert_eq!(got[0].agent.as_deref(), Some("N"));
         assert_eq!(decide(&got, 32 * GB, 1), vec![20]);
+    }
+
+    #[test]
+    fn amg1b_a_chain_as_long_as_the_table_is_a_descendant() {
+        let proc = |pid, parent| Proc {
+            pid,
+            parent: Some(parent),
+            start: 1,
+            name: "sleep".into(),
+            memory: GB,
+            exe: None,
+            args: vec![],
+            age: 0,
+        };
+        let pids = |procs: &[Proc]| {
+            read(procs, 10, &HashSet::new(), None, |_| {
+                Mark::Agent("N".into())
+            })
+            .iter()
+            .map(|r| r.pid)
+            .collect::<Vec<_>>()
+        };
+        let mut procs = vec![proc(11, 10), proc(12, 11)];
+        assert_eq!(pids(&procs), Vec::<u32>::new());
+        procs.push(proc(20, 1));
+        assert_eq!(pids(&procs), vec![20]);
     }
 
     #[test]
