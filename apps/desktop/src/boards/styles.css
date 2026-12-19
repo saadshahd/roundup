@@ -5,6 +5,42 @@
   pointer-events: none;
 }
 
+.board-tab {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 50%;
+  translate: -50% 0;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-width: var(--space-6);
+  height: var(--space-5);
+  padding: 0 var(--space-2);
+  background-color: var(--ground);
+  color: var(--grey);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.board-tab:hover {
+  color: var(--text);
+}
+
+.board-tab-chevron {
+  display: inline-flex;
+}
+
+.board-dot {
+  flex: none;
+  width: var(--space-1);
+  height: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
 .board-centre {
   position: absolute;
   inset: 0;

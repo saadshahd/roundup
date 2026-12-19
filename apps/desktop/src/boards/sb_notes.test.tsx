@@ -66,7 +66,7 @@ const bringBackItem = (fixture: BoardFixture, id: string) =>
 it("sb15_the_open_board_has_no_header_picker_or_send", async () => {
   await openWith([item("a", 0)]);
 
-  expect(document.querySelector(".board-head, .board-tab, .board-actor")).toBeNull();
+  expect(document.querySelector(".board-head, .board-actor")).toBeNull();
   expect(document.querySelector("input, .board-ask-form")).toBeNull();
   expect(button(copy.sendNotes)).toBeUndefined();
   expect([...(document.querySelector(".board-inner")?.children ?? [])].map(child => child.className)).toEqual(["board-body"]);
@@ -80,7 +80,7 @@ it("sb15_the_board_covers_the_bottom_bar_to_the_window_edge", () => {
   expect(frame).not.toContain("--rail-actions-height");
 });
 
-it("sb15_the_bottom_handle_is_the_only_way_to_close_the_board", async () => {
+it("sb15_the_bottom_handle_and_the_top_tab_are_the_ways_to_close_the_board", async () => {
   const fixture = await openWith([item("a", 0)]);
 
   fireEvent.keyDown(need(document.querySelector(".board-inner")), { key: "Escape", bubbles: true });
