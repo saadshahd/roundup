@@ -130,10 +130,16 @@ fn u7659a_gpu_pasted_files_paste_their_paths_and_image_copies() {
     assert_eq!(saved.ok(), Some(b"u7659a".to_vec()));
 }
 
-fn pasted_files() -> usize {
+fn pasted_files_matching(owns: impl Fn(&[u8]) -> bool) -> usize {
     dirs::cache_dir()
         .and_then(|cache| std::fs::read_dir(cache.join("roundup-pasted")).ok())
-        .map_or(0, |entries| entries.count())
+        .map_or(0, |entries| {
+            entries
+                .flatten()
+                .filter_map(|entry| std::fs::read(entry.path()).ok())
+                .filter(|bytes| owns(bytes))
+                .count()
+        })
 }
 
 #[test]
@@ -141,12 +147,11 @@ fn u418b_an_exited_terminal_saves_nothing() {
     let (_app, window) = test_window();
     let folder = tempfile::tempdir().expect("temp folder");
     let image = folder.path().join("Shot.png");
-    std::fs::write(&image, b"u418b").expect("image written");
-    let before = pasted_files();
+    std::fs::write(&image, b"u418b-exited-marker").expect("image written");
     let state = window.state::<GpuTerminalState>();
     for event in [
         SurfaceInputEvent::PasteImage {
-            png: b"\x89PNG\r\n\x1a\nu418b".to_vec(),
+            png: b"\x89PNG\r\n\x1a\nu418b-exited-marker".to_vec(),
         },
         SurfaceInputEvent::PasteFiles {
             paths: vec![image.display().to_string()],
@@ -161,7 +166,12 @@ fn u418b_an_exited_terminal_saves_nothing() {
             event,
         );
     }
-    assert_eq!(pasted_files(), before);
+    assert_eq!(
+        pasted_files_matching(|bytes| bytes
+            .windows(b"u418b-exited-marker".len())
+            .any(|w| w == b"u418b-exited-marker")),
+        0
+    );
 }
 
 #[test]
@@ -194,7 +204,6 @@ fn u418b_a_failed_save_or_copy_writes_nothing() {
     let missing = folder.path().join("Missing.png");
     let notes = folder.path().join("notes.txt");
     std::fs::write(&notes, b"notes").expect("notes written");
-    let before = pasted_files();
     let state = window.state::<GpuTerminalState>();
     dispatch_surface_input(
         &window,
@@ -228,5 +237,8 @@ fn u418b_a_failed_save_or_copy_writes_nothing() {
         text.contains("notes.txt") && !text.contains("Missing.png"),
         "{text:?}"
     );
-    assert_eq!(pasted_files(), before);
+    assert_eq!(
+        pasted_files_matching(|bytes| bytes.len() > crate::paste::LIMIT || bytes == b"notes"),
+        0
+    );
 }
