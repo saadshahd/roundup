@@ -209,19 +209,16 @@ fn gt11_dpr_change_and_forced_set_rect_recompute_grid_and_re_shape_rows()
     assert_eq!(cached_stats.rows_shaped, 0);
     assert!(cached_stats.rows_reused > 0);
 
-    // Same physical pixels (800x600) at 1x DPR must recompute grid and invalidate row cache.
     let size_1x = session.set_rect(rect_1x_same_px, 1.0, true)?;
     assert!(size_1x.cols > size_2x.cols && size_1x.rows > size_2x.rows);
     let (after_dpr_stats, _) = session.render_frame_pipelined()?;
     assert_eq!(after_dpr_stats.rows_reused, 0);
     assert!(after_dpr_stats.rows_shaped > 0);
 
-    // Steady frame reuses cached rows again.
     let (cached_again, _) = session.render_frame_pipelined()?;
     assert_eq!(cached_again.rows_shaped, 0);
     assert!(cached_again.rows_reused > 0);
 
-    // Forced resync at identical rect/DPR reconfigures and repaints all rows.
     let size_same = session.set_rect(rect_1x_same_px, 1.0, true)?;
     assert_eq!(size_same, size_1x);
     let (after_resync_stats, _) = session.render_frame_pipelined()?;
