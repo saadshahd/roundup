@@ -13,9 +13,18 @@ import type { PlayLine } from "./playLines";
 import { railAge } from "../shelf/Age";
 import { useDisplayNow } from "../state/clock";
 import { copy } from "./copy";
+import { ENGINE_PADDING_Y_CSS } from "./nativeSurfaceGeometry";
 
 const sameLines = (a: readonly PlayLine[], b: readonly PlayLine[]): boolean =>
   a.length === b.length && a.every((line, at) => line.row === b[at]?.row && line.span === b[at]?.span && line.command === b[at]?.command);
+
+const rowsOrigin = (host: HTMLElement) => {
+  const gpuSurface = host.querySelector<HTMLElement>(".gpu-terminal-surface");
+
+  if (gpuSurface) return { element: gpuSurface, padTop: ENGINE_PADDING_Y_CSS / 2 };
+
+  return { element: host.querySelector<HTMLElement>(".xterm-screen") ?? host, padTop: 0 };
+};
 
 /**
  * U7889: a ▶ beside each screen line of an Agent's Terminal that equals a shell command the Agent printed (U7889a); it shows
@@ -29,6 +38,7 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
   const [printed, setPrinted] = createSignal<readonly string[]>([]);
   const [lines, setLines] = createSignal<PlayLine[]>([], { equals: sameLines });
   const [hover, setHover] = createSignal<number | null>(null, { ownedWrite: true });
+  const [offset, setOffset] = createSignal(rowsOrigin(host).padTop, { ownedWrite: true });
   const [readAt, setReadAt] = createSignal<number | undefined>();
   const now = useDisplayNow(() => readAt() !== undefined);
 
@@ -39,19 +49,28 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
   };
 
   const [failure, setFailure] = createSignal<string | null>(null);
+  let active = true;
 
-  const refresh = (): void => {
-    setLines(emulator.playLines?.(printed()) ?? []);
+  const refresh = (commands?: readonly string[]): void => {
+    if (!active) return;
+
+    setOffset(rowsOrigin(host).padTop);
+    setLines(emulator.playLines?.(commands ?? untrack(printed)) ?? []);
   };
 
   // OC8788e: one ask when the marks first show; after it the Daemon sends each change, so a frame asks nothing.
   let told = false;
 
   const ask = async (): Promise<void> => {
+    let next: readonly string[] | undefined;
+
     try {
       const { commands, read_at } = await app.rpc("agent.printedCommands", { id: agent });
 
+      if (!active) return;
+
       if (!told) {
+        next = commands;
         setPrinted(commands);
         setReadAt(read_at);
       }
@@ -59,7 +78,7 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
       // The record may not exist yet: no ▶ shows until it does.
     }
 
-    refresh();
+    refresh(next);
   };
 
   onSettled(() => {
@@ -72,7 +91,7 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
       told = true;
       setPrinted(event.data.commands);
       setReadAt(event.data.read_at);
-      untrack(refresh);
+      refresh(event.data.commands);
     });
   });
 
@@ -81,12 +100,16 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
 
   makeEventListener(region, "mousemove", (move) => {
     const height = props.rowHeight();
-    const rows = host.querySelector(".xterm-screen") ?? host;
+    const origin = rowsOrigin(host);
 
-    setHover(height > 0 ? Math.floor((move.clientY - rows.getBoundingClientRect().top) / height) : null);
+    setOffset(origin.padTop);
+    setHover(height > 0 ? Math.floor((move.clientY - origin.element.getBoundingClientRect().top - origin.padTop) / height) : null);
   });
   makeEventListener(region, "mouseleave", () => setHover(null));
-  onCleanup(() => setHover(null));
+  onCleanup(() => {
+    active = false;
+    setHover(null);
+  });
 
   createMessageToast({ started: true, get message() { return failure(); }, dismiss: () => setFailure(null) });
 
@@ -102,7 +125,7 @@ export const PlayMarks = (props: { connected: ConnectedProject; agent: string; e
   };
 
   return (
-    <div class="play-marks" style={{ "--play-row-height": `${props.rowHeight()}px` }}>
+    <div class="play-marks" style={{ "--play-row-height": `${props.rowHeight()}px`, "--play-offset": `${offset()}px` }}>
       <For each={lines()}>{(line) => (
         <PlayMark
           name={copy.runPrinted(line.command)}

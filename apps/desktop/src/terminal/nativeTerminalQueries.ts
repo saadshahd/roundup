@@ -87,7 +87,12 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
     return state.cachedTurns;
   },
   playLines: (printed: readonly string[]): PlayLine[] => {
-    if (printed.length === 0) return [];
+    if (printed.length === 0) {
+      state.cachedPlayLines = [];
+      state.lastPlayKey = "";
+
+      return [];
+    }
 
     const key = printed.join("\0");
 
@@ -101,7 +106,11 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
             for (const listener of state.frameListeners) listener();
           }
         })
-        .catch(logFailureAs(copy.gpuTerminalLog("gpu_terminal_play_lines"), undefined));
+        .catch((error) => {
+          if (state.lastPlayKey === key) state.lastPlayKey = "";
+
+          logFailureAs(copy.gpuTerminalLog("gpu_terminal_play_lines"), undefined)(error);
+        });
     }
 
     return state.cachedPlayLines;
