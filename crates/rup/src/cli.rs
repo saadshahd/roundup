@@ -205,6 +205,12 @@ fn arg_for(field: &Field) -> Arg {
         .trim()
         .to_owned(),
     };
+    let help = match &field.kind {
+        Kind::Text(choices) if field.name == "role" && choices.iter().any(|c| c == "job") => {
+            format!("{help}. `scout` is a flag, not a role: `--scout` starts a read-only scout")
+        }
+        _ => help,
+    };
     let arg = Arg::new(field.name.clone())
         .value_name(flag.clone())
         .help(help)

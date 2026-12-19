@@ -372,7 +372,7 @@ impl Shared {
         let name = self.rail().name_or_gone(id)?;
         let first_prompt = fold::first_prompt(&observation);
         let agy_signal =
-            matches!(&observation, Observation::Signal(payload) if agy::hook::owns(payload))
+            matches!(&observation, Observation::Signal(payload) if self.hooks_wake(id, payload))
                 .then(|| actor.clone());
         // Git runs before `runs` and `rail` are locked: both gate every Terminal write.
         let tool_git = match &observation {
@@ -533,6 +533,7 @@ impl Shared {
         // The payload is borrowed here, before `decide` consumes it, so no Signal is copied.
         if let Observation::Signal(payload) = &observation {
             self.announce_tool_call(agent_facts, actor, id, run.cwd(), payload, tool_git);
+            self.advise_permission(&mut agent_facts.prompts, id, payload);
         }
         let before_compactions = run.view().compactions;
         let before_quiet = if run.ended() {

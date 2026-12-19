@@ -246,9 +246,16 @@ fn handle_native_pointer(
         },
     };
     let mods = modifiers_to_ghostty_mods(ptr.modifiers);
-    let mut events = session.handle_mouse_event(action, button, mods, x_px, y_px)?;
-    if session.is_mouse_tracking() {
-        return Ok((events, false));
+    let selection_before = if session.is_mouse_tracking() {
+        Some(session.selection())
+    } else {
+        None
+    };
+    let mut events =
+        session.handle_mouse_event(action, button, mods, x_px, y_px, ptr.click_count)?;
+    if let Some(before) = selection_before {
+        let needs_render = session.selection() != before;
+        return Ok((events, needs_render));
     }
     let (selection, needs_render) = if ptr.button == PointerButton::Left {
         match ptr.kind {
@@ -442,6 +449,7 @@ fn handle_scroll_input(
                     mods,
                     x_px,
                     y_px,
+                    1,
                 )?);
             }
             Ok((events, false))
@@ -729,6 +737,40 @@ fn macos_keycode_to_dom(code: u16) -> (Option<&'static str>, Option<&'static str
         126 => (Some("ArrowUp"), Some("ArrowUp")),
         _ => (None, None),
     }
+}
+
+pub(super) fn dispatch_pointer_reset<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    terminal_id: &str,
+) {
+    let Some(handle) = manager.get(terminal_id) else {
+        return;
+    };
+    let (events, snapshot) = {
+        let mut session = handle.lock().unpoisoned();
+        let events = session.reset_pointer();
+        let snapshot = capture_snapshot(&session);
+        (events, snapshot)
+    };
+    emit_engine_events(window, terminal_id, events, &snapshot);
+}
+
+pub(super) fn dispatch_pointer_leave<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    terminal_id: &str,
+) {
+    let Some(handle) = manager.get(terminal_id) else {
+        return;
+    };
+    let (events, snapshot) = {
+        let mut session = handle.lock().unpoisoned();
+        let events = session.clear_hover();
+        let snapshot = capture_snapshot(&session);
+        (events, snapshot)
+    };
+    emit_engine_events(window, terminal_id, events, &snapshot);
 }
 
 pub(super) fn make_input_sink<R: Runtime>(

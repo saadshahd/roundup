@@ -238,6 +238,7 @@ export const copy = {
   restarting: sharedCopy.restarting,
   startYolo: "Start YOLO",
   handOff: "Hand off",
+  handOffWorking: "Hand off: this Agent is working. Hand off is available once it is idle or needs you.",
   pickUp: sharedCopy.pickUp,
   callItADay: sharedCopy.callItADay,
   startNormal: "Start normal",

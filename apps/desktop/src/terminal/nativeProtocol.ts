@@ -42,7 +42,7 @@ export type NativeTurnRow = {
 
 export type GpuMousePayload = {
   terminalId: string;
-  action: "down" | "move" | "up" | "scroll";
+  action: "down" | "move" | "up" | "scroll" | "cancel" | "leave";
   button: number | null;
   clickCount: number | null;
   x: number;
@@ -100,6 +100,18 @@ export type LinkPayload = {
   path?: string;
   line?: number | null;
   printed?: Printed;
+};
+
+export type HoverSegment = {
+  row: number;
+  startCol: number;
+  endCol: number;
+};
+
+export type HoverPayload = {
+  terminalId?: string;
+  terminal_id?: string;
+  segments?: HoverSegment[] | null;
 };
 
 export type FramePayload = {

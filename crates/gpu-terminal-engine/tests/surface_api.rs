@@ -143,8 +143,14 @@ fn gt4_gt6_session_input_mouse_selection_scroll_and_paste() -> TestResult {
     assert!(!session.is_mouse_tracking());
     session.write(b"\x1b[?1000h\x1b[?1006h");
     assert!(session.is_mouse_tracking());
-    let mouse_events =
-        session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Left), 0, 10.0, 10.0)?;
+    let mouse_events = session.handle_mouse_event(
+        MouseAction::Press,
+        Some(MouseButton::Left),
+        0,
+        10.0,
+        10.0,
+        1,
+    )?;
     assert!(
         mouse_events
             .iter()
@@ -191,12 +197,28 @@ fn gt5_gt7_session_turns_pictures_and_link_click() -> TestResult {
         true,
     )?;
     let metrics = session.cell_metrics();
-    let link_events = session.handle_mouse_event(
+    let click_x = 6.0 + metrics.cell_width_px * 10.0;
+    let click_y = 3.0 + metrics.cell_height_px * 1.5;
+    let press_events = session.handle_mouse_event(
         MouseAction::Press,
         Some(MouseButton::Left),
         0,
-        6.0 + metrics.cell_width_px * 10.0,
-        3.0 + metrics.cell_height_px * 1.5,
+        click_x,
+        click_y,
+        1,
+    )?;
+    assert!(
+        !press_events
+            .iter()
+            .any(|ev| matches!(ev, TerminalEngineEvent::Link(_)))
+    );
+    let link_events = session.handle_mouse_event(
+        MouseAction::Release,
+        Some(MouseButton::Left),
+        0,
+        click_x,
+        click_y,
+        1,
     )?;
     assert!(
         link_events

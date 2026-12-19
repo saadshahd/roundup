@@ -456,14 +456,16 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
             found_row.unwrap_or(0),
         )
     };
-    send(SurfaceInputEvent::Pointer(PointerEvent {
-        kind: PointerKind::Down,
-        button: PointerButton::Left,
-        x: 6.0 + 10.0 * cell_w_css,
-        y: 3.0 + (link_row as f64 + 0.5) * cell_h_css,
-        click_count: 1,
-        modifiers: KeyModifiers::default(),
-    }));
+    for kind in [PointerKind::Down, PointerKind::Up] {
+        send(SurfaceInputEvent::Pointer(PointerEvent {
+            kind,
+            button: PointerButton::Left,
+            x: 6.0 + 10.0 * cell_w_css,
+            y: 3.0 + (link_row as f64 + 0.5) * cell_h_css,
+            click_count: 1,
+            modifiers: KeyModifiers::default(),
+        }));
+    }
     {
         let links = captured_links.lock().unpoisoned();
         assert!(

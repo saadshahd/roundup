@@ -21,7 +21,8 @@ use crate::Unpoisoned;
 
 use super::events::emit_engine_events;
 use super::input::{
-    ScrollDeltaUnit, ScrollInput, dispatch_scroll_input, dispatch_surface_input, make_input_sink,
+    ScrollDeltaUnit, ScrollInput, dispatch_pointer_leave, dispatch_pointer_reset,
+    dispatch_scroll_input, dispatch_surface_input, make_input_sink,
 };
 use super::render::schedule_render;
 use super::state::{
@@ -385,6 +386,17 @@ pub(crate) fn gpu_terminal_mouse<R: Runtime>(
             code::INVALID_PARAMS,
             "mouse x and y must be finite",
         ));
+    }
+    match mouse.action.as_str() {
+        "cancel" => {
+            dispatch_pointer_reset(&window, state.manager(), &mouse.terminal_id);
+            return Ok(());
+        }
+        "leave" => {
+            dispatch_pointer_leave(&window, state.manager(), &mouse.terminal_id);
+            return Ok(());
+        }
+        _ => {}
     }
     let event = match mouse.action.as_str() {
         "down" | "up" | "move" => {
