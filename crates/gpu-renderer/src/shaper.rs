@@ -4,7 +4,7 @@ use cosmic_text::{
 use rustc_hash::FxHashMap;
 
 use crate::atlas::{CachedGlyph, GlyphAtlas, GlyphInstance, glyph_instance};
-use crate::box_drawing::emit_geometric_cell;
+use crate::box_drawing::{draws_as_geometry, emit_geometric_cell};
 use crate::error::RenderError;
 use crate::font::{measure_metrics, resolve_font_family, validate_font};
 use crate::row_paint::{emit_cell_decorations, emit_row_backgrounds, resolve_cell_colors};
@@ -263,7 +263,7 @@ impl RowShaper {
                     break;
                 }
                 if let Some(ch) = c.text.single_char()
-                    && is_box_or_block_char(ch)
+                    && draws_as_geometry(ch)
                 {
                     break;
                 }
@@ -721,10 +721,6 @@ fn lookup_cell_for_byte(map: &[(usize, u16, Rgba)], byte_offset: usize) -> (u16,
     map.first()
         .map(|(_, col, fg)| (*col, *fg))
         .unwrap_or((0, Rgba::WHITE))
-}
-
-fn is_box_or_block_char(ch: char) -> bool {
-    matches!(ch, '\u{2500}'..='\u{259F}')
 }
 
 fn cell_has_rtl(cell: &RenderCell) -> bool {
