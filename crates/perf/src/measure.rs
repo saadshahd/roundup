@@ -55,7 +55,7 @@ pub(crate) fn ms(elapsed: Duration) -> f64 {
 }
 
 /// Nearest-rank percentile, `p` in 0..=1.
-pub(crate) fn percentile(mut values: Vec<f64>, p: f64) -> f64 {
+pub fn percentile(mut values: Vec<f64>, p: f64) -> f64 {
     values.sort_by(f64::total_cmp);
 
     let rank = ((p * values.len() as f64).ceil() as usize).max(1) - 1;

@@ -9,6 +9,7 @@ use std::process::{Child, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use clap::Parser;
+use perf::measure::percentile;
 use serde_json::{Value, json};
 use sysinfo::{Pid, ProcessesToUpdate, System};
 
@@ -56,13 +57,6 @@ fn read_frame(r: &mut impl Read) -> Res<(u32, u8, Vec<u8>)> {
     let mut p = vec![0u8; u32::from_le_bytes([e, f, g, i]) as usize];
     r.read_exact(&mut p).map_err(|e| e.to_string())?;
     Ok((u32::from_le_bytes([a, b, c, d]), kind, p))
-}
-
-fn percentile(ms: &mut [f64], pct: usize) -> f64 {
-    ms.sort_by(f64::total_cmp);
-    ms.get((ms.len() * pct / 100).min(ms.len().saturating_sub(1)))
-        .copied()
-        .unwrap_or(f64::NAN)
 }
 
 struct Conn {
@@ -341,13 +335,13 @@ fn one_run(a: &Args, home: &Scratch) -> Res<Sample> {
     let rss_extra_mb = rss_mb(&mut sys, root) - before;
     Ok(Sample {
         cold_start_ms,
-        keystroke_p95_ms: percentile(&mut ms, 95),
+        keystroke_p95_ms: percentile(ms, 0.95),
         rss_extra_mb,
     })
 }
 
-fn median(mut v: Vec<f64>) -> f64 {
-    percentile(&mut v, 50)
+fn median(v: Vec<f64>) -> f64 {
+    percentile(v, 0.5)
 }
 
 fn main() -> ExitCode {
@@ -401,8 +395,8 @@ mod tests {
         let bytes = frame(7, 1, b"abc");
         let (ch, kind, p) = read_frame(&mut bytes.as_slice()).unwrap();
         assert_eq!((ch, kind, p.as_slice()), (7, 1, &b"abc"[..]));
-        let mut v: Vec<f64> = (1..=100).map(f64::from).collect();
-        assert_eq!(percentile(&mut v, 95), 96.0);
+        let v: Vec<f64> = (1..=100).map(f64::from).collect();
+        assert_eq!(percentile(v, 0.95), 95.0);
         assert_eq!(median(vec![3.0, 1.0, 2.0]), 2.0);
     }
 }
