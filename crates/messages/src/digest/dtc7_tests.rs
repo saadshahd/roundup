@@ -24,9 +24,11 @@ fn dtc7_a_farewell_digest_of_a_working_child_is_quiet_only_with_the_setting_on()
 
 #[test]
 fn dtc7_a_farewell_digest_naming_a_child_that_is_not_working_still_wakes() {
-    let pushes = removed_working_child(true, "stuck", Kind::Blocked);
-    assert_eq!(pushes.len(), 1);
-    assert!(pushes[0].waking);
+    for kind in [Kind::Blocked, Kind::NeedsYou, Kind::Idle] {
+        let pushes = removed_working_child(true, "stuck", kind);
+        assert_eq!(pushes.len(), 1);
+        assert!(pushes[0].waking);
+    }
 }
 
 #[test]
@@ -35,4 +37,20 @@ fn dtc7_the_hold_ignores_the_note_text() {
         let pushes = removed_working_child(true, label, Kind::Working);
         assert!(!pushes[0].waking, "{label}");
     }
+}
+
+#[test]
+fn dtc7_a_child_that_flipped_to_working_unannounced_is_held_when_it_leaves() {
+    let seen = Seen::default();
+    seen.hold_working_digests(true);
+    let none: Vec<TodoRow> = vec![];
+    let mut nodes = rail();
+    nodes[1].door_mut().unwrap().status = Some(status(Kind::Idle, "reading"));
+    seen.baseline(&sources(&nodes, &none, &[], &[]));
+    nodes[1].door_mut().unwrap().status = Some(status(Kind::Working, "reading"));
+    seen.changed(&sources(&nodes, &none, &[], &[]));
+    nodes.remove(1);
+    let pushes = seen.changed(&sources(&nodes, &none, &[], &[]));
+    assert_eq!(pushes.len(), 1);
+    assert!(!pushes[0].waking);
 }

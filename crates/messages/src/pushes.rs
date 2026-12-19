@@ -755,6 +755,27 @@ impl Messages {
         pushes::push(&self.inner, meta, subagent, entry, waking).await
     }
 
+    async fn push_checked(&self, mut push: crate::digest::Push) {
+        if push.held() {
+            let waited = self.wakes().unwrap_or_default().iter().any(|wake| {
+                wake.waiter == push.meta && wake.ids.iter().any(|id| id == push.subagent())
+            });
+            if waited {
+                push.waking = true;
+            } else {
+                let now = (self.inner.clock)();
+                lock(&self.inner.held).hold(&push.meta, push.subagent(), now);
+            }
+        }
+        self.push_digest(&push.meta, push.subagent(), &push.entry, push.waking)
+            .await;
+    }
+
+    pub fn door_acted(&self, door: &str, method: &str, params: &serde_json::Value) {
+        let now = (self.inner.clock)();
+        lock(&self.inner.held).act(door, method, params, now);
+    }
+
     pub async fn push_changes_state(
         &self,
         seen: &crate::digest::Seen,
@@ -762,8 +783,7 @@ impl Messages {
     ) {
         let _one = self.inner.comparing.lock().await;
         for push in seen.changed_state(state) {
-            self.push_digest(&push.meta, push.subagent(), &push.entry, push.waking)
-                .await;
+            self.push_checked(push).await;
         }
     }
 
@@ -779,8 +799,7 @@ impl Messages {
         }
         let _one = self.inner.comparing.lock().await;
         for push in seen.changed_for(state, children, removed) {
-            self.push_digest(&push.meta, push.subagent(), &push.entry, push.waking)
-                .await;
+            self.push_checked(push).await;
         }
     }
 

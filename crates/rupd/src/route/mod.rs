@@ -297,6 +297,11 @@ impl Daemon {
     ) -> Result<Value, RpcError> {
         let row = policy(method).ok_or_else(|| RpcError::method_not_found(method))?;
         let namespace = method.split('.').next().unwrap_or_default();
+        if conn.actor.kind == ActorKind::Agent
+            && let Some(messages) = self.sender.get()
+        {
+            messages.door_acted(&conn.actor.id, method, &params);
+        }
         if row.observed {
             self.before_prompt_effect(&conn.actor, method).await?;
         }

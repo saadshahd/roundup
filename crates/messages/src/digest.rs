@@ -56,6 +56,7 @@ struct Book {
     noted: HashMap<(String, String), Kind>,
     db: Option<rusqlite::Connection>,
     hold_working: bool,
+    last_kind: HashMap<(String, String), Kind>,
 }
 
 #[derive(Default)]
@@ -188,6 +189,10 @@ impl Push {
     pub fn subagent(&self) -> &str {
         &self.key.1
     }
+
+    pub(crate) fn held(&self) -> bool {
+        self.gone && !self.waking
+    }
 }
 
 pub struct Intent {
@@ -231,6 +236,7 @@ impl Seen {
             noted: HashMap::new(),
             db: Some(db),
             hold_working: false,
+            last_kind: HashMap::new(),
         })))
     }
 
@@ -540,6 +546,7 @@ fn compare_pair(
     let after = book.named.get(&key).copied();
     let (entry, newest) = entry(child, meta.id, from, after, false);
     let now = told(&entry, child, from);
+    book.last_kind.insert(key.clone(), now.entry.kind);
     if book
         .told
         .get(&key)
@@ -682,16 +689,8 @@ fn farewell_key(book: &mut Book, key: (String, String), from: &impl View) -> Opt
     let door = from
         .node(&key.0)
         .is_some_and(|node| node.kind == NodeKind::Workstream);
-    let quiet = book.hold_working && told.entry.kind == Kind::Working;
-    if door && quiet {
-        log::info!(
-            "quiet farewell digest: door={} child={} note={}/{}",
-            key.0,
-            key.1,
-            key.0,
-            key.1
-        );
-    }
+    let last = book.last_kind.remove(&key).unwrap_or(told.entry.kind);
+    let quiet = book.hold_working && last == Kind::Working;
     (door && !matches!(told.entry.kind, Kind::Done | Kind::Error)).then(|| Push {
         meta: key.0.clone(),
         entry: told.entry.clone(),
