@@ -1,0 +1,292 @@
+use gpu_terminal_engine::{
+    EngineError, FontConfig, GHOSTTY_MODS_SUPER, GpuTerminalSession, Mods, MouseAction,
+    MouseButton, PrintedLink, Size, SurfaceRect, TerminalEngineEvent, default_theme_palette, keys,
+};
+
+type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+fn make_session(cols: u16, rows: u16, dpr: f64) -> Result<GpuTerminalSession, EngineError> {
+    let font = FontConfig {
+        dpr: dpr as f32,
+        ..FontConfig::default()
+    };
+    let mut session =
+        GpuTerminalSession::new_headless(Size { cols, rows }, font, default_theme_palette())?;
+    let _ = session.set_rect(
+        SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: f64::from(cols) * 12.0 + 32.0,
+            height: f64::from(rows) * 24.0 + 32.0,
+        },
+        dpr,
+        true,
+    )?;
+    session.resize(Size { cols, rows })?;
+    let _ = session.drain_events();
+    Ok(session)
+}
+
+fn cell_center_px(session: &GpuTerminalSession, col: usize, row: usize) -> (f32, f32) {
+    let metrics = session.cell_metrics();
+    let dpr = metrics.dpr.max(1.0);
+    let pad_x = (6.0 * dpr).round();
+    let pad_y = (3.0 * dpr).round();
+    let x = pad_x + (col as f32 + 0.5) * metrics.cell_width_px.round().max(1.0);
+    let y = pad_y + (row as f32 + 0.5) * metrics.cell_height_px.round().max(1.0);
+    (x, y)
+}
+
+fn click_cell(
+    session: &mut GpuTerminalSession,
+    col: usize,
+    row: usize,
+    mods: Mods,
+) -> Result<Vec<TerminalEngineEvent>, EngineError> {
+    let (x, y) = cell_center_px(session, col, row);
+    let mut out =
+        session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Left), mods, x, y)?;
+    out.extend(session.handle_mouse_event(
+        MouseAction::Motion,
+        Some(MouseButton::Left),
+        mods,
+        x,
+        y,
+    )?);
+    out.extend(session.handle_mouse_event(
+        MouseAction::Release,
+        Some(MouseButton::Left),
+        mods,
+        x,
+        y,
+    )?);
+    Ok(out)
+}
+
+fn links_of(events: &[TerminalEngineEvent]) -> Vec<PrintedLink> {
+    events
+        .iter()
+        .filter_map(|ev| match ev {
+            TerminalEngineEvent::Link(link) => Some(link.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+fn has_input(events: &[TerminalEngineEvent]) -> bool {
+    events
+        .iter()
+        .any(|ev| matches!(ev, TerminalEngineEvent::Input { bytes, .. } if !bytes.is_empty()))
+}
+
+#[test]
+fn u365d_mouse_tracking_links_open_without_leaking_mouse_bytes() -> TestResult {
+    let mut session = make_session(80, 10, 2.0)?;
+    session.write(
+        b"\x1b[?1003h\x1b[?1006h\
+          plain roundup://todo/714?project=p ok\r\n\
+          \x1b]8;;roundup://pad/Spec?project=p\x1b\\Open Spec\x1b]8;;\x1b\\  outside\r\n\
+          see https://example.com/a now",
+    );
+    assert!(session.is_mouse_tracking());
+
+    let roundup = click_cell(&mut session, 8, 0, 0)?;
+    assert_eq!(
+        links_of(&roundup),
+        vec![PrintedLink::Url {
+            url: "roundup://todo/714?project=p".to_owned(),
+        }]
+    );
+    assert!(
+        !has_input(&roundup),
+        "link click in mouse-tracking mode must send zero PTY mouse bytes: {roundup:?}"
+    );
+
+    let osc8 = click_cell(&mut session, 4, 1, 0)?;
+    assert_eq!(
+        links_of(&osc8),
+        vec![PrintedLink::Url {
+            url: "roundup://pad/Spec?project=p".to_owned(),
+        }]
+    );
+    assert!(!has_input(&osc8));
+
+    let cmd_click = click_cell(&mut session, 8, 2, GHOSTTY_MODS_SUPER)?;
+    assert_eq!(
+        links_of(&cmd_click),
+        vec![PrintedLink::Url {
+            url: "https://example.com/a".to_owned(),
+        }]
+    );
+    assert!(!has_input(&cmd_click));
+
+    let ctrl_click = click_cell(&mut session, 8, 2, keys::GHOSTTY_MODS_CTRL)?;
+    assert!(links_of(&ctrl_click).is_empty());
+    assert!(has_input(&ctrl_click));
+
+    let alt_click = click_cell(&mut session, 8, 2, keys::GHOSTTY_MODS_ALT)?;
+    assert!(links_of(&alt_click).is_empty());
+    assert!(has_input(&alt_click));
+
+    let outside = click_cell(&mut session, 12, 1, 0)?;
+    assert!(links_of(&outside).is_empty());
+    assert!(
+        has_input(&outside),
+        "click outside a link must still reach mouse-tracking program"
+    );
+
+    let (x, y) = cell_center_px(&session, 8, 0);
+    let wheel = session.handle_mouse_event(MouseAction::Press, Some(MouseButton::Four), 0, x, y)?;
+    assert!(links_of(&wheel).is_empty());
+    assert!(has_input(&wheel));
+    Ok(())
+}
+
+#[test]
+fn u365_soft_wrapped_links_open_from_continuation_rows() -> TestResult {
+    let mut session = make_session(20, 6, 1.0)?;
+    session.write(b"https://example.com/a/very/long/wrapped/path");
+
+    let expected = vec![PrintedLink::Url {
+        url: "https://example.com/a/very/long/wrapped/path".to_owned(),
+    }];
+    assert_eq!(links_of(&click_cell(&mut session, 5, 0, 0)?), expected);
+    assert_eq!(links_of(&click_cell(&mut session, 5, 1, 0)?), expected);
+    assert_eq!(links_of(&click_cell(&mut session, 2, 2, 0)?), expected);
+    assert!(links_of(&click_cell(&mut session, 10, 2, 0)?).is_empty());
+    Ok(())
+}
+
+#[test]
+fn u365_wide_emoji_and_combining_prefixes_keep_exact_link_columns() -> TestResult {
+    let mut session = make_session(60, 4, 2.0)?;
+    session.write("界 https://example.com/w\r\n".as_bytes());
+    session.write("🔗 src/a.ts:42\r\n".as_bytes());
+    session.write("e\u{0301} https://example.com/c".as_bytes());
+
+    assert!(links_of(&click_cell(&mut session, 2, 0, 0)?).is_empty());
+    assert_eq!(
+        links_of(&click_cell(&mut session, 3, 0, 0)?),
+        vec![PrintedLink::Url {
+            url: "https://example.com/w".to_owned(),
+        }]
+    );
+    assert_eq!(
+        links_of(&click_cell(&mut session, 23, 0, 0)?),
+        vec![PrintedLink::Url {
+            url: "https://example.com/w".to_owned(),
+        }]
+    );
+    assert!(links_of(&click_cell(&mut session, 24, 0, 0)?).is_empty());
+
+    assert!(links_of(&click_cell(&mut session, 2, 1, 0)?).is_empty());
+    assert_eq!(
+        links_of(&click_cell(&mut session, 3, 1, 0)?),
+        vec![PrintedLink::Path {
+            path: "src/a.ts".to_owned(),
+            line: Some(42),
+        }]
+    );
+
+    assert!(links_of(&click_cell(&mut session, 1, 2, 0)?).is_empty());
+    assert_eq!(
+        links_of(&click_cell(&mut session, 2, 2, 0)?),
+        vec![PrintedLink::Url {
+            url: "https://example.com/c".to_owned(),
+        }]
+    );
+    Ok(())
+}
+
+#[test]
+fn u365d_boxed_hard_wrapped_links_and_table_exclusions() -> TestResult {
+    let mut session = make_session(40, 8, 1.0)?;
+    session.write(
+        "│ see roundup://pad/Aa?x=1 │\r\n\
+         │ &y=2 ok                  │\r\n\
+         │ src/a.ts │ 1/2 │"
+            .as_bytes(),
+    );
+
+    let expected = vec![PrintedLink::Url {
+        url: "roundup://pad/Aa?x=1&y=2".to_owned(),
+    }];
+    assert_eq!(links_of(&click_cell(&mut session, 6, 0, 0)?), expected);
+    assert_eq!(links_of(&click_cell(&mut session, 2, 1, 0)?), expected);
+    assert!(links_of(&click_cell(&mut session, 0, 0, 0)?).is_empty());
+    assert!(links_of(&click_cell(&mut session, 8, 1, 0)?).is_empty());
+
+    assert_eq!(
+        links_of(&click_cell(&mut session, 3, 2, 0)?),
+        vec![PrintedLink::Path {
+            path: "src/a.ts".to_owned(),
+            line: None,
+        }]
+    );
+    assert!(links_of(&click_cell(&mut session, 14, 2, 0)?).is_empty());
+    Ok(())
+}
+
+#[test]
+fn u365e_osc8_scheme_guard_blank_trim_cursor_jump_and_scrollback() -> TestResult {
+    let mut session = make_session(50, 6, 1.5)?;
+    session.write(
+        b"\x1b]8;;https://example.com/m\x1b\\  two words  \x1b]8;;\x1b\\\r\n\
+          \x1b]8;;file:///etc/passwd\x1b\\https://example.com/fake\x1b]8;;\x1b\\\r\n\
+          \x1b]8;;https://roundup://todo/714?project=p\x1b\\Todo\x1b]8;;\x1b\\\r\n\
+          \x1b]8;;https://example.com/j\x1b\\\x1b[5;10Hhere\x1b]8;;\x1b\\",
+    );
+
+    assert!(links_of(&click_cell(&mut session, 0, 0, 0)?).is_empty());
+    assert!(links_of(&click_cell(&mut session, 1, 0, 0)?).is_empty());
+    assert_eq!(
+        links_of(&click_cell(&mut session, 5, 0, 0)?),
+        vec![PrintedLink::Url {
+            url: "https://example.com/m".to_owned(),
+        }]
+    );
+    assert!(links_of(&click_cell(&mut session, 11, 0, 0)?).is_empty());
+
+    assert!(links_of(&click_cell(&mut session, 4, 1, 0)?).is_empty());
+
+    assert_eq!(
+        links_of(&click_cell(&mut session, 1, 2, 0)?),
+        vec![PrintedLink::Url {
+            url: "roundup://todo/714?project=p".to_owned(),
+        }]
+    );
+
+    assert!(links_of(&click_cell(&mut session, 2, 3, 0)?).is_empty());
+    assert!(links_of(&click_cell(&mut session, 5, 4, 0)?).is_empty());
+    assert_eq!(
+        links_of(&click_cell(&mut session, 10, 4, 0)?),
+        vec![PrintedLink::Url {
+            url: "https://example.com/j".to_owned(),
+        }]
+    );
+
+    let mut scroll_session = make_session(60, 4, 2.0)?;
+    scroll_session.write(
+        b"top https://example.com/scrolled\r\n\
+          \x1b]8;;roundup://agent/632?project=p\x1b\\Agent\x1b]8;;\x1b\\\r\n",
+    );
+    for i in 0..10 {
+        scroll_session.write(format!("filler line {i}\r\n").as_bytes());
+    }
+    let _ = scroll_session.scroll(-12);
+    assert!(!scroll_session.is_at_bottom());
+
+    assert_eq!(
+        links_of(&click_cell(&mut scroll_session, 8, 0, 0)?),
+        vec![PrintedLink::Url {
+            url: "https://example.com/scrolled".to_owned(),
+        }]
+    );
+    assert_eq!(
+        links_of(&click_cell(&mut scroll_session, 2, 1, 0)?),
+        vec![PrintedLink::Url {
+            url: "roundup://agent/632?project=p".to_owned(),
+        }]
+    );
+    Ok(())
+}
