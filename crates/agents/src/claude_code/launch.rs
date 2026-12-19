@@ -303,7 +303,6 @@ impl Launcher {
         }
     }
 
-    /// TR8929g: keep each Agent's transcript-read cache in `dir`, a Project data folder.
     #[must_use]
     pub fn with_read_cache(mut self, dir: &Path) -> Self {
         self.read_cache = Some(dir.join("reads"));
