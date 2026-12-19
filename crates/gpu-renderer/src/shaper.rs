@@ -13,9 +13,29 @@ use crate::types::{CellFlags, CellMetrics, FontConfig, RenderCell, RenderRow, Rg
 #[derive(Clone, Debug, Default)]
 pub struct CachedRow {
     pub row_id: [u64; 2],
+    pub row_index: u16,
     pub bg_rects: Vec<crate::box_drawing::RectInstance>,
     pub fg_rects: Vec<crate::box_drawing::RectInstance>,
     pub glyphs: Vec<GlyphInstance>,
+}
+
+impl CachedRow {
+    pub fn shift_to_row(&mut self, next_row_index: u16, cell_height_px: f32) {
+        if self.row_index == next_row_index {
+            return;
+        }
+        let dy = (f32::from(next_row_index) - f32::from(self.row_index)) * cell_height_px;
+        for rect in &mut self.bg_rects {
+            rect[1] += dy;
+        }
+        for rect in &mut self.fg_rects {
+            rect[1] += dy;
+        }
+        for glyph in &mut self.glyphs {
+            glyph[1] += dy;
+        }
+        self.row_index = next_row_index;
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -126,6 +146,7 @@ impl RowShaper {
         out: &mut CachedRow,
     ) -> Result<(), RenderError> {
         out.row_id = row.row_id;
+        out.row_index = row_index;
         out.bg_rects.clear();
         out.fg_rects.clear();
         out.glyphs.clear();
