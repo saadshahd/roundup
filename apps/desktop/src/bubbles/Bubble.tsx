@@ -1,10 +1,12 @@
 import { makeEventListenerStack } from "@solid-primitives/event-listener";
 import { makeResizeObserver } from "@solid-primitives/resize-observer";
 import { createMessageToast } from "../ink/messageToast";
-import { createEffect, createMemo, For, onCleanup, untrack } from "solid-js";
+import { createEffect, createMemo, For, onCleanup, Show, untrack } from "solid-js";
 import { Portal } from "@solidjs/web";
 import { provideFocusTarget } from "../keys/focus";
 import { registerKeys } from "../keys/registry";
+import { createBubbleKeys } from "./bubbleKeys";
+import { Find } from "../terminal/Find";
 import { Panel } from "../ui/Panel";
 import { IconButton } from "../ui/IconButton";
 import { Icon } from "../ink/Icon";
@@ -104,6 +106,8 @@ export const Bubble = (props: {
   const [listen, clearListeners] = makeEventListenerStack(window);
 
   let restoreResize: (() => void) | undefined;
+
+  const keys = createBubbleKeys({ id, screens: () => props.screens, body: () => body, enabled: () => !props.preparing && !props.readOnly(), refit: refitNextFrame });
 
   registerKeys({ kind: "app" }, [{ chords: ESCAPE, when: () => props.preparing || restoreResize !== undefined, run: () => { if (props.preparing) void props.close(id()); else restoreResize?.(); } }]);
   onCleanup(() => restoreResize?.());
@@ -228,6 +232,7 @@ export const Bubble = (props: {
               </span>
               <span class="bubble-name">{props.name}</span>
             </header>
+            <Show when={keys.finding()}><Find query={keys.query()} setQuery={keys.setQuery} find={keys.find} close={keys.close} /></Show>
             <div class={["bubble-body", { "drop-over": dropOver() }]} data-bubble-open={!place().min ? "true" : undefined} tabindex="-1" ref={mount()} />
           </section>
           <For each={ZONES}>{(zone) => (

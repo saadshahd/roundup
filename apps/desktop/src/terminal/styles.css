@@ -182,7 +182,8 @@
   flex-direction: column;
 }
 
-.pane .terminal-find {
+.pane .terminal-find,
+.bubble .terminal-find {
   position: absolute;
   /* LH12: Find takes the inset's place at its left, as tall as the inset, never a row below it. */
   top: 0;
@@ -195,6 +196,11 @@
   width: calc(var(--space-6) * 6);
   padding-block: var(--space-1);
   padding-inline: var(--space-2);
+}
+
+.bubble .terminal-find {
+  top: auto;
+  bottom: var(--space-1);
 }
 
 .terminal-find[data-slot="field"] [data-slot="input"] {
