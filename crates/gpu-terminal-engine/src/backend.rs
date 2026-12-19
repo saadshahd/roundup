@@ -542,11 +542,9 @@ impl GhosttyBackend {
                 right,
                 left,
             )?;
+            let wheel = matches!(button, Some(MouseButton::Four | MouseButton::Five));
             let any_pressed = match action {
-                MouseAction::Press => {
-                    button.is_some()
-                        && !matches!(button, Some(MouseButton::Four | MouseButton::Five))
-                }
+                MouseAction::Press => button.is_some() && !wheel,
                 MouseAction::Motion => button.is_some(),
                 MouseAction::Release => false,
             };
@@ -558,7 +556,7 @@ impl GhosttyBackend {
                 None => event.no_button(),
             };
             let bytes = self.mouse.encode(&event)?;
-            self.emit_input(bytes, true);
+            self.emit_input(bytes, !wheel);
             return Ok(self.drain_events());
         }
 
