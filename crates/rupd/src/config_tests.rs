@@ -19,6 +19,38 @@ fn mc40_bad_value_or_unknown_key_refuses_the_whole_file() {
     }
 }
 
+fn token_px(name: &str) -> u32 {
+    let css = include_str!("../../../apps/desktop/src/tokens.css");
+    let line = css
+        .lines()
+        .find(|l| l.trim_start().starts_with(&format!("{name}:")))
+        .unwrap();
+    line.split(':')
+        .nth(1)
+        .unwrap()
+        .trim()
+        .trim_end_matches(';')
+        .trim_end_matches("px")
+        .parse()
+        .unwrap()
+}
+
+#[test]
+fn mc40_font_size_range_is_the_design_systems() {
+    let (min, max) = (
+        token_px("--text-terminal-min"),
+        token_px("--text-terminal-max"),
+    );
+    let takes = |size: u32| parse_look(&format!(r#"{{"fontSize":{size}}}"#)).is_ok();
+    assert!(takes(min) && takes(max), "{min}..={max} must be taken");
+    assert!(
+        !takes(min - 1) && !takes(max + 1),
+        "{min}..={max} must be the whole range"
+    );
+    let guide = format!("a number from {min} to {max}");
+    assert!(include_str!("config_agents.md").contains(&guide), "{guide}");
+}
+
 #[test]
 fn mc41_unknown_name_or_bad_press_refuses_the_file() {
     let keys = parse_keys(r#"{"todo.add":"meta+shift+KeyT"}"#).unwrap();
