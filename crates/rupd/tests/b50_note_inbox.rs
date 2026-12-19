@@ -801,7 +801,9 @@ async fn b50_an_inbox_question_preserves_its_message_and_reply_identity() {
     let received = run.received();
     let content = received[0]["message"]["content"].as_str().unwrap();
     assert!(
-        content.contains(&format!("[question, replyTo: {id}] {body}\n")),
+        content.contains(&format!(
+            "[question #{id} — answer with replyTo: {id}] {body}\n"
+        )),
         "{content}"
     );
     assert!(content.contains("from-name=\"an Agent that is gone\""));

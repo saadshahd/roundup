@@ -819,28 +819,77 @@ mod decide_tests {
 
     #[tokio::test]
     async fn a7180h_shadow_mode_logs_both_verdicts_and_changes_nothing() {
-        let fixture = fixture(Err("built-in must not run"), None);
+        let fixture = fixture(Ok(Some("Keep the cache?")), None);
         let provider = FakeProvider::new(
             stop_shadow(),
             vec![(
                 None,
                 Ok(vec![
-                    yes_no(0.95, 0.95),
+                    yes_no(0.05, 0.05),
                     choice(&[("1. Keep the cache?", 0.95)], 0.95),
                 ]),
             )],
         );
         fixture.shared.decide.bind(provider.clone());
         fixture.turn("Keep the cache? Let me know.");
+        fixture.until("needs-you").await;
         let log = read_log(&fixture.shared.rail_view.data_dir.join("decide.log")).await;
-        yield_settled().await;
         assert_eq!(provider.recorded().len(), 1);
-        assert_eq!(fixture.calls.load(Ordering::SeqCst), 0);
+        assert_eq!(fixture.calls.load(Ordering::SeqCst), 1);
         assert_eq!(log.lines().count(), 1, "{log}");
-        assert!(log.contains("stopJudge"), "{log}");
-        assert!(log.contains("rules=idle"), "{log}");
-        assert!(log.contains("0.95"), "{log}");
-        assert_eq!(fixture.status()["kind"], "idle");
+        assert!(
+            log.trim_end()
+                .ends_with("stopJudge rules=asks provider=reports"),
+            "{log}"
+        );
+        assert_eq!(fixture.status()["label"], "asks: Keep the cache?");
+    }
+
+    async fn shadow_line(reply: Result<Vec<Answer>, String>) -> String {
+        let fixture = fixture(Ok(None), None);
+        let provider = FakeProvider::new(stop_shadow(), vec![(None, reply)]);
+        fixture.shared.decide.bind(provider);
+        fixture.turn("Keep the cache? Let me know.");
+        read_log(&fixture.shared.rail_view.data_dir.join("decide.log")).await
+    }
+
+    #[tokio::test]
+    async fn ed14_a_shadow_line_holds_the_rules_verdict_and_an_outcome_word() {
+        for (reply, word) in [
+            (Ok(vec![yes_no(0.95, 0.95)]), "asks"),
+            (Ok(vec![yes_no(0.05, 0.05)]), "reports"),
+            (
+                Err("confidence 0.5 is between 0.2 and 0.8".to_owned()),
+                "middle",
+            ),
+            (Err("no answer in 5 seconds".to_owned()), "late"),
+            (Err("provider down".to_owned()), "error"),
+        ] {
+            let log = shadow_line(reply).await;
+            let line = log.trim_end();
+            let (time, rest) = line.split_once(' ').unwrap();
+            assert!(
+                time::OffsetDateTime::parse(time, &time::format_description::well_known::Rfc3339)
+                    .is_ok(),
+                "{line}"
+            );
+            assert_eq!(
+                rest,
+                format!("stopJudge rules=reports provider={word}"),
+                "{line}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn ed14_a_shadow_line_holds_no_message_text() {
+        let log = shadow_line(Ok(vec![
+            yes_no(0.95, 0.95),
+            choice(&[("1. Keep the cache?", 0.95)], 0.95),
+        ]))
+        .await;
+        assert!(!log.contains("cache"), "{log}");
+        assert!(!log.contains("Let me know"), "{log}");
     }
 
     #[tokio::test]

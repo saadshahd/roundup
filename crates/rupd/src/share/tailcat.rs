@@ -1,7 +1,7 @@
 //! SH12: one Tailcat child per shared Workstream, serving `rup share-pipe` under a key made for it.
 //! The child is the Workstream's only address: `stop` kills it and deletes the key.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -213,6 +213,7 @@ pub struct Tailcat {
     cli: Arc<dyn Cli>,
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
     served: Mutex<HashMap<String, Served>>,
+    saved: Mutex<HashSet<String>>,
 }
 
 impl Tailcat {
@@ -221,6 +222,7 @@ impl Tailcat {
             cli,
             clock,
             served: Mutex::default(),
+            saved: Mutex::default(),
         }
     }
 
@@ -232,12 +234,18 @@ impl Tailcat {
         }
         check(&*self.cli)?;
         let key = format!("roundup-{workstream}");
-        let _ = self.cli.delete_key(&key);
-        self.cli.genkey(&key, relay).map_err(TailcatError::Cli)?;
-        let child = self.cli.serve(&key).map_err(|e| {
+        let kept = self.saved.lock().contains(workstream);
+        if !kept {
             let _ = self.cli.delete_key(&key);
+            self.cli.genkey(&key, relay).map_err(TailcatError::Cli)?;
+        }
+        let child = self.cli.serve(&key).map_err(|e| {
+            if !kept {
+                let _ = self.cli.delete_key(&key);
+            }
             TailcatError::Cli(e)
         })?;
+        self.saved.lock().remove(workstream);
         let now = (self.clock)();
         let address = child.address().to_owned();
         served.insert(
@@ -252,6 +260,11 @@ impl Tailcat {
             },
         );
         Ok(address)
+    }
+
+    pub fn resume(&self, workstream: &str, relay: &str) -> Result<(), TailcatError> {
+        self.saved.lock().insert(workstream.to_owned());
+        self.start(workstream, relay).map(drop)
     }
 
     /// Restart each child that exited unasked, once its backoff has passed.
@@ -286,6 +299,7 @@ impl Tailcat {
             }
             let _ = self.cli.delete_key(&s.key);
         }
+        self.saved.lock().remove(workstream);
     }
 
     /// The Workstreams with a child, running or waiting to restart.

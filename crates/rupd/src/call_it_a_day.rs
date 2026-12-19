@@ -89,7 +89,7 @@ pub(crate) struct Day {
     pub(crate) events: rpc::Live,
     pub(crate) bus: rpc::Bus,
     pub(crate) reader: digest::Reader,
-    reports: crate::context_handoff::Reports,
+    pub(crate) reports: crate::context_handoff::Reports,
 }
 
 impl Day {

@@ -288,21 +288,41 @@ impl Live {
     }
 
     fn read_environments(&mut self, procs: &[Proc]) {
-        let unmarked: Vec<Pid> = procs
+        let pending: Vec<&Proc> = procs
             .iter()
             .filter(|p| !self.marks.knows(p.pid, p.start))
-            .map(|p| Pid::from_u32(p.pid))
             .collect();
-        if unmarked.is_empty() {
-            return;
+        let pending = self.read_pending(pending);
+        if !pending.is_empty() {
+            std::thread::sleep(EXEC_WAIT);
+            self.read_pending(pending);
         }
+    }
+
+    fn read_pending<'a>(&mut self, pending: Vec<&'a Proc>) -> Vec<&'a Proc> {
+        if pending.is_empty() {
+            return pending;
+        }
+        let ids: Vec<Pid> = pending.iter().map(|p| Pid::from_u32(p.pid)).collect();
         self.system.refresh_processes_specifics(
-            ProcessesToUpdate::Some(&unmarked),
+            ProcessesToUpdate::Some(&ids),
             false,
             ProcessRefreshKind::nothing().with_environ(UpdateKind::Always),
         );
+        let system = &self.system;
+        pending
+            .into_iter()
+            .filter(|p| {
+                cfg!(target_os = "linux")
+                    && p.age <= EXEC_AGE
+                    && environ_of(system, p.pid).is_empty()
+            })
+            .collect()
     }
 }
+
+const EXEC_WAIT: Duration = Duration::from_millis(20);
+const EXEC_AGE: u64 = 2;
 
 fn leads_session(pid: u32) -> bool {
     i32::try_from(pid)

@@ -138,6 +138,8 @@ export type agent_PermissionMode = "default" | "acceptEdits" | "plan" | "auto";
 
 export type agent_PromptParams = { id: string, text: string, };
 
+export type agent_PromptReply = { waiting?: boolean | null, message?: number | null, };
+
 export type agent_RailNode = { 
 
 auto?: boolean, id: string, kind: agent_NodeKind, name: string, parent: string | null, 
@@ -831,6 +833,7 @@ export type Before = {
   "agent/ParentNode": agent_ParentNode;
   "agent/PermissionMode": agent_PermissionMode;
   "agent/PromptParams": agent_PromptParams;
+  "agent/PromptReply": agent_PromptReply;
   "agent/RailNode": agent_RailNode;
   "agent/Removal": agent_Removal;
   "agent/RemovalKind": agent_RemovalKind;
@@ -1101,7 +1104,7 @@ export type BeforeRpcMethods = {
   "agent.extras": { params: null; result: agent_Extras };
   "agent.extras_add": { params: agent_ExtrasAddParams; result: agent_RailNode };
   "agent.stop": { params: agent_NodeId; result: null };
-  "agent.prompt": { params: agent_PromptParams; result: null };
+  "agent.prompt": { params: agent_PromptParams; result: agent_PromptReply };
   "agent.interrupt": { params: agent_NodeId; result: null };
   "agent.worktreeState": { params: agent_NodeId; result: agent_WorktreeState };
   "agent.changedFiles": { params: agent_NodeId; result: agent_ChangedFiles };

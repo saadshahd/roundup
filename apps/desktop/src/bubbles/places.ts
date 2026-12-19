@@ -75,7 +75,7 @@ const fillOf = (extent: Extent): Rect => {
   return { x: gap, y: gap, w: extent.width - 2 * gap, h: extent.height - 2 * gap };
 };
 
-const filled = (place: Place, extent: Extent): boolean => {
+export const isFilled = (place: Place, extent: Extent): boolean => {
   const fill = fillOf(extent);
 
   return place.x === fill.x && place.y === fill.y && place.w === fill.w && place.h === fill.h;
@@ -83,7 +83,7 @@ const filled = (place: Place, extent: Extent): boolean => {
 
 /** U2237: a filled bubble returns to its `restore` rectangle, else it fills the pane and keeps its rectangle as `restore`. */
 export const toggledFill = (place: Place, extent: Extent): Place => {
-  if (!filled(place, extent)) return { ...place, ...fillOf(extent), restore: { x: place.x, y: place.y, w: place.w, h: place.h } };
+  if (!isFilled(place, extent)) return { ...place, ...fillOf(extent), restore: { x: place.x, y: place.y, w: place.w, h: place.h } };
 
   if (place.restore === undefined) return place;
 

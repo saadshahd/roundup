@@ -62,6 +62,7 @@ pub(crate) struct Store {
     pub(crate) db: Connection,
     pub(crate) work: Arc<Notify>,
     depth: u32,
+    pub(crate) moved: std::collections::HashMap<u32, String>,
 }
 
 impl Store {
@@ -70,6 +71,7 @@ impl Store {
             db: storage::connect(dir)?,
             work: Arc::new(Notify::new()),
             depth: 0,
+            moved: std::collections::HashMap::new(),
         })
     }
 

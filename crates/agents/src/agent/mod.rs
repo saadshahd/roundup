@@ -41,6 +41,7 @@ pub(crate) struct Facts {
     /// OSW1, SCW2: the listing and `last_write` when the running shell call started.
     pub(crate) before: Option<(crate::worktree::Before, u64)>,
     pub(crate) transcript: Option<crate::claude_code::overview_cache::Transcript>,
+    pub(crate) prompts: Vec<crate::permission_advice::Prompt>,
 }
 
 struct Edit {

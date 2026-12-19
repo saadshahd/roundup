@@ -38,7 +38,7 @@ export const CONTRACT = {
     "agent.pickUp": "fbd65e718e703a1d",
     "agent.postSpots": "bb632b7b99a57413",
     "agent.printedCommands": "4f47166592fea733",
-    "agent.prompt": "827059ae7d416823",
+    "agent.prompt": "5ee887cb8ff7e748",
     "agent.remoteMain": "40a59bdbb251c315",
     "agent.repeatScan": "debf6d716e7a9f2b",
     "agent.restartMode": "3fb7f13656fa7b80",

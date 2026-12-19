@@ -660,6 +660,27 @@ fn return_note_body(ids: &[u32], name: &str, cause: &str) -> String {
     )
 }
 
+fn return_note_with_move(stayed: &[u32], carried: &[u32], replacement: &str, name: &str) -> String {
+    let cause = "it ended before they were read";
+    if carried.is_empty() {
+        return return_note_body(stayed, name, cause);
+    }
+    let (head, rest) = carried.split_at_checked(NOTE_IDS).unwrap_or((carried, &[]));
+    let mut moved = head
+        .iter()
+        .map(|id| format!("#{id}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    if !rest.is_empty() {
+        moved.push_str(&format!(" [+{} more]", rest.len()));
+    }
+    let line = format!("{moved} moved to {}", replacement.replace('\n', " "));
+    if stayed.is_empty() {
+        return format!("[return] {line}");
+    }
+    format!("{}\n{line}", return_note_body(stayed, name, cause))
+}
+
 fn return_notes(
     store: &mut Store,
     agent: &str,
@@ -680,7 +701,17 @@ fn return_notes(
             .map(|m| m.id)
             .collect();
         ids.sort_unstable();
-        let body = return_note_body(&ids, &name, "it ended before they were read");
+        let (carried, stayed): (Vec<u32>, Vec<u32>) =
+            ids.iter().partition(|id| store.moved.contains_key(id));
+        let target = carried
+            .first()
+            .and_then(|id| store.moved.get(id))
+            .cloned()
+            .unwrap_or_default();
+        for id in &carried {
+            store.moved.remove(id);
+        }
+        let body = return_note_with_move(&stayed, &carried, &target, &name);
         let at = dropped.iter().map(|m| m.at).max().unwrap_or(0);
         let binding = store
             .generation(&sender.id)?

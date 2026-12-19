@@ -17,6 +17,8 @@ pub(super) struct Fresh {
     pub role: Option<contracts::agent::SpawnRole>,
 }
 
+pub type Started<'a> = &'a (dyn Fn(&RailNode, &str) + Send + Sync);
+
 impl Agents {
     /// H7200a: start a Job for `order` whose first prompt names Pad `pad`, in the place of Agent
     /// `ctx.actor`. A Mode (A4452c) stays, so its builder starts as its own root Agent.
@@ -58,8 +60,6 @@ pub const UNREAD_HEADING: &str = "\n\nReplies the earlier Agent never read:";
 
 pub const QUESTIONS_HEADING: &str =
     "\n\nQuestions the earlier Agent asked, with the answers it got:";
-
-const FIRST_PROMPT_SLACK: usize = 256;
 
 const FIRST_PROMPT_CUT_NOTE: usize = 160;
 
@@ -256,8 +256,10 @@ impl Agents {
         pad: &str,
         note: &str,
         briefing: bool,
+        started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        self.pickup(ctx, id, pad, note, briefing, false).await
+        self.pickup(ctx, id, pad, note, briefing, false, started)
+            .await
     }
 
     pub async fn start_reroute(
@@ -266,8 +268,9 @@ impl Agents {
         id: &str,
         pad: &str,
         note: &str,
+        started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
-        self.pickup(ctx, id, pad, note, false, true).await
+        self.pickup(ctx, id, pad, note, false, true, started).await
     }
 
     pub fn note_quota_exhausted(
@@ -288,6 +291,7 @@ impl Agents {
         Ok(Some((engine, model)))
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn pickup(
         &self,
         ctx: &Ctx,
@@ -296,6 +300,7 @@ impl Agents {
         note: &str,
         briefing: bool,
         reroute: bool,
+        started: Option<Started<'_>>,
     ) -> Result<RailNode, RpcError> {
         let node = self.pickable(id)?;
         let order = node.work();
@@ -326,16 +331,42 @@ impl Agents {
                  Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}{rest}"
             )
         };
+        let pin_len = self
+            .shared
+            .rail()
+            .pin(crate::rail::agent_id(id)?)?
+            .as_ref()
+            .and_then(crate::order::pin_line)
+            .map_or(0, |line| "\n\n".len() + line.len());
         let mut details = frame(text, cut);
-        let wrapped = |details: &str| match &order {
-            Some(order) => order::steer(order, Some(details)).len(),
-            None => details.len(),
+        let mut order = order;
+        let wrapped = |order: &Option<Order>, details: &str| {
+            pin_len
+                + match order {
+                    Some(order) => crate::order::steer(order, Some(details)).len(),
+                    None => details.len(),
+                }
         };
-        let over =
-            wrapped(&details).saturating_sub(context_fit::MAX_BODY_BYTES - FIRST_PROMPT_SLACK);
+        let over = wrapped(&order, &details).saturating_sub(context_fit::MAX_BODY_BYTES);
         if over > 0 {
             let room = text.len().saturating_sub(over + FIRST_PROMPT_CUT_NOTE);
             details = frame(&fit_note(text, room), true);
+            let over = wrapped(&order, &details).saturating_sub(context_fit::MAX_BODY_BYTES);
+            if over > 0 {
+                details = frame("", true);
+                let over = wrapped(&order, &details).saturating_sub(context_fit::MAX_BODY_BYTES);
+                if let Some(Order::Work { done, limits, .. }) = &mut order {
+                    let mut over = over;
+                    for text in done.iter_mut().chain(limits.iter_mut().rev()) {
+                        let mut end = text.len().saturating_sub(over).max(1);
+                        while !text.is_char_boundary(end) {
+                            end += 1;
+                        }
+                        over = over.saturating_sub(text.len() - end);
+                        text.truncate(end);
+                    }
+                }
+            }
         }
         let takes = Takes {
             parent: node.parent.clone(),
@@ -356,6 +387,9 @@ impl Agents {
         }))
         .map_err(RpcError::internal)?;
         let fresh = self.spawn_in(ctx, params, Some(&takes)).await?;
+        if let Some(started) = started {
+            started(&fresh, &details);
+        }
         self.shared.retire(Actor::user(), id).await?;
         Ok(fresh)
     }

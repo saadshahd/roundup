@@ -131,8 +131,11 @@ const ANCESTOR_ATTRS = [
   "class",
   "data-inactive",
   "data-main-area",
+  "data-rail",
   "data-shelf",
   "data-shelf-maximised",
+  "data-shelf-mode",
+  "data-shelf-reserved",
   "data-shelf-shown",
 ];
 
@@ -214,4 +217,6 @@ export const sameRectState = (a: RectState | null, b: RectState): boolean =>
   && a.rect.width === b.rect.width
   && a.rect.height === b.rect.height
   && a.dpr === b.dpr
-  && a.visible === b.visible;
+  && a.visible === b.visible
+  && (a.viewportWidth ?? 0) === (b.viewportWidth ?? 0)
+  && (a.viewportHeight ?? 0) === (b.viewportHeight ?? 0);

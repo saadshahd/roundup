@@ -62,7 +62,9 @@ fn started(s: &Setup) -> (Arc<Machine>, Launcher, String) {
         away: Mutex::new(false),
         delivered: Mutex::default(),
     });
-    let launcher = s.launcher().on_machine(Some("m"), Arc::clone(&machine));
+    let launcher = s
+        .launcher()
+        .on_machine(Some("m"), Arc::clone(&machine), Some("m"));
     let argv = launcher
         .prepare_on(&Request {
             folders: Folders {

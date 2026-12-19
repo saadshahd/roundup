@@ -1,4 +1,5 @@
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use gpu_terminal_engine::keys;
 use gpu_terminal_engine::{
@@ -245,9 +246,16 @@ fn handle_native_pointer(
         },
     };
     let mods = modifiers_to_ghostty_mods(ptr.modifiers);
-    let mut events = session.handle_mouse_event(action, button, mods, x_px, y_px)?;
-    if session.is_mouse_tracking() {
-        return Ok((events, false));
+    let selection_before = if session.is_mouse_tracking() {
+        Some(session.selection())
+    } else {
+        None
+    };
+    let mut events =
+        session.handle_mouse_event(action, button, mods, x_px, y_px, ptr.click_count)?;
+    if let Some(before) = selection_before {
+        let needs_render = session.selection() != before;
+        return Ok((events, needs_render));
     }
     let (selection, needs_render) = if ptr.button == PointerButton::Left {
         match ptr.kind {
@@ -263,56 +271,244 @@ fn handle_native_pointer(
     Ok((events, needs_render))
 }
 
-fn handle_native_scroll(
-    session: &mut GpuTerminalSession,
-    scroll: &ScrollEvent,
-) -> Result<(Vec<TerminalEngineEvent>, bool), EngineError> {
-    if scroll.delta_y.abs() < f64::EPSILON {
-        return Ok((Vec::new(), false));
+const COARSE_WHEEL_LINES_PER_UNIT: f64 = 3.0;
+const MOUSE_WHEEL_LINES_PER_STEP: f64 = 3.0;
+const MAX_MOUSE_WHEEL_STEPS_PER_EVENT: usize = 8;
+const ACCUMULATOR_SNAP_EPSILON: f64 = 1e-9;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ScrollDeltaUnit {
+    Pixel,
+    Line,
+    Page,
+    CoarseWheel,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) struct ScrollInput {
+    pub(super) delta_y: f64,
+    pub(super) unit: ScrollDeltaUnit,
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) modifiers: KeyModifiers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ScrollOutcome {
+    None,
+    ViewportLines(i32),
+    MouseWheelSteps { up: bool, count: usize },
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct ScrollAccumulator {
+    remainder: f64,
+    mouse_tracking: bool,
+}
+
+impl ScrollAccumulator {
+    fn consume(
+        &mut self,
+        delta_y: f64,
+        unit: ScrollDeltaUnit,
+        cell_h_css: f64,
+        visible_rows: u16,
+        mouse_tracking: bool,
+    ) -> ScrollOutcome {
+        if !delta_y.is_finite() || delta_y.abs() < f64::EPSILON {
+            return ScrollOutcome::None;
+        }
+        if self.mouse_tracking != mouse_tracking {
+            self.remainder = 0.0;
+            self.mouse_tracking = mouse_tracking;
+        }
+
+        let rows = match unit {
+            ScrollDeltaUnit::Pixel => delta_y / cell_h_css.max(1.0),
+            ScrollDeltaUnit::Line => delta_y,
+            ScrollDeltaUnit::Page => delta_y * f64::from(visible_rows.max(1)),
+            ScrollDeltaUnit::CoarseWheel => delta_y * COARSE_WHEEL_LINES_PER_UNIT,
+        };
+        let units = if mouse_tracking {
+            rows / MOUSE_WHEEL_LINES_PER_STEP
+        } else {
+            rows
+        };
+        if !units.is_finite() || units.abs() < f64::EPSILON {
+            return ScrollOutcome::None;
+        }
+        if self.remainder * units < 0.0 {
+            self.remainder = 0.0;
+        }
+
+        let total = self.remainder + units;
+        let whole = (total + total.signum() * ACCUMULATOR_SNAP_EPSILON).trunc();
+        if whole == 0.0 {
+            self.remainder = total;
+            return ScrollOutcome::None;
+        }
+        let rem = total - whole;
+        self.remainder = if rem.abs() <= ACCUMULATOR_SNAP_EPSILON {
+            0.0
+        } else {
+            rem
+        };
+
+        if mouse_tracking {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let count = (whole.abs().min(MAX_MOUSE_WHEEL_STEPS_PER_EVENT as f64) as usize).max(1);
+            ScrollOutcome::MouseWheelSteps {
+                up: whole > 0.0,
+                count,
+            }
+        } else {
+            let clamped = (-whole).clamp(f64::from(i32::MIN + 1), f64::from(i32::MAX));
+            #[allow(clippy::cast_possible_truncation)]
+            let delta_lines = clamped as i32;
+            if delta_lines == 0 {
+                ScrollOutcome::None
+            } else {
+                ScrollOutcome::ViewportLines(delta_lines)
+            }
+        }
+    }
+}
+
+#[derive(Default)]
+pub(super) struct ScrollAccumulators {
+    slots: Mutex<HashMap<String, ScrollAccumulator>>,
+}
+
+impl ScrollAccumulators {
+    fn consume(
+        &self,
+        terminal_id: &str,
+        delta_y: f64,
+        unit: ScrollDeltaUnit,
+        cell_h_css: f64,
+        visible_rows: u16,
+        mouse_tracking: bool,
+    ) -> ScrollOutcome {
+        let mut slots = self.slots.lock().unpoisoned();
+        let acc = slots.entry(terminal_id.to_owned()).or_default();
+        acc.consume(delta_y, unit, cell_h_css, visible_rows, mouse_tracking)
     }
 
+    pub(super) fn clear(&self, terminal_id: &str) {
+        if let Some(acc) = self.slots.lock().unpoisoned().get_mut(terminal_id) {
+            acc.remainder = 0.0;
+        }
+    }
+
+    pub(super) fn drop_slot(&self, terminal_id: &str) {
+        self.slots.lock().unpoisoned().remove(terminal_id);
+    }
+}
+
+fn handle_scroll_input(
+    session: &mut GpuTerminalSession,
+    scrolls: &ScrollAccumulators,
+    terminal_id: &str,
+    scroll: &ScrollInput,
+) -> Result<(Vec<TerminalEngineEvent>, bool), EngineError> {
     let metrics = session.cell_metrics();
     let dpr = f64::from(metrics.dpr).max(1.0);
-    if session.is_mouse_tracking() {
-        let button = if scroll.delta_y > 0.0 {
-            MouseButton::Four
-        } else {
-            MouseButton::Five
-        };
-        let mods = modifiers_to_ghostty_mods(scroll.modifiers);
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let events = session.handle_mouse_event(
-            MouseAction::Press,
-            Some(button),
-            mods,
-            (scroll.x * dpr) as f32,
-            (scroll.y * dpr) as f32,
-        )?;
-        return Ok((events, false));
+    let cell_h_css = (f64::from(metrics.cell_height_px) / dpr).max(1.0);
+    let visible_rows = session.size().rows;
+    let mouse_tracking = session.is_mouse_tracking();
+
+    match scrolls.consume(
+        terminal_id,
+        scroll.delta_y,
+        scroll.unit,
+        cell_h_css,
+        visible_rows,
+        mouse_tracking,
+    ) {
+        ScrollOutcome::None => Ok((Vec::new(), false)),
+        ScrollOutcome::ViewportLines(delta_lines) => {
+            let events = session.scroll(delta_lines);
+            Ok((events, true))
+        }
+        ScrollOutcome::MouseWheelSteps { up, count } => {
+            let button = if up {
+                MouseButton::Four
+            } else {
+                MouseButton::Five
+            };
+            let mods = modifiers_to_ghostty_mods(scroll.modifiers);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let x_px = (scroll.x * dpr) as f32;
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            let y_px = (scroll.y * dpr) as f32;
+            let mut events = Vec::new();
+            for _ in 0..count {
+                events.extend(session.handle_mouse_event(
+                    MouseAction::Press,
+                    Some(button),
+                    mods,
+                    x_px,
+                    y_px,
+                    1,
+                )?);
+            }
+            Ok((events, false))
+        }
     }
+}
 
-    let raw_lines = if scroll.has_precise_scrolling_deltas {
-        let cell_h_css = (f64::from(metrics.cell_height_px) / dpr).max(1.0);
-        scroll.delta_y / cell_h_css
-    } else {
-        scroll.delta_y * 3.0
+pub(super) fn dispatch_scroll_input<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    renders: &Arc<RenderCoalescer>,
+    scrolls: &Arc<ScrollAccumulators>,
+    terminal_id: &str,
+    scroll: &ScrollInput,
+) {
+    let Some(handle) = manager.get(terminal_id) else {
+        return;
     };
-    #[allow(clippy::cast_possible_truncation)]
-    let magnitude = raw_lines.abs().round().max(1.0) as i32;
-    let delta_lines = if scroll.delta_y > 0.0 {
-        -magnitude
-    } else {
-        magnitude
+    let result = {
+        let mut session = handle.lock().unpoisoned();
+        handle_scroll_input(&mut session, scrolls, terminal_id, scroll).map(
+            |(events, needs_render)| {
+                let snapshot = (!events.is_empty()).then(|| capture_snapshot(&session));
+                (events, needs_render, snapshot)
+            },
+        )
     };
+    match result {
+        Ok((events, needs_render, snapshot)) => {
+            if let Some(snapshot) = snapshot {
+                emit_engine_events(window, terminal_id, events, &snapshot);
+            }
+            if needs_render {
+                super::render::schedule_render(window, manager, renders, terminal_id);
+            }
+        }
+        Err(error) => engine_failure("handle gpu-terminal scroll", &error),
+    }
+}
 
-    let events = session.scroll(delta_lines);
-    Ok((events, true))
+fn scroll_input_from_native(scroll: &ScrollEvent) -> ScrollInput {
+    ScrollInput {
+        delta_y: scroll.delta_y,
+        unit: if scroll.has_precise_scrolling_deltas {
+            ScrollDeltaUnit::Pixel
+        } else {
+            ScrollDeltaUnit::CoarseWheel
+        },
+        x: scroll.x,
+        y: scroll.y,
+        modifiers: scroll.modifiers,
+    }
 }
 
 pub(super) fn dispatch_surface_input<R: Runtime>(
     window: &WebviewWindow<R>,
     manager: &Arc<GpuTerminalManager>,
     renders: &Arc<RenderCoalescer>,
+    scrolls: &Arc<ScrollAccumulators>,
     terminal_id: &str,
     event: SurfaceInputEvent,
 ) {
@@ -405,24 +601,8 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
             }
         }
         SurfaceInputEvent::Scroll(scroll) => {
-            let Some(handle) = manager.get(terminal_id) else {
-                return;
-            };
-            let result = {
-                let mut session = handle.lock().unpoisoned();
-                handle_native_scroll(&mut session, &scroll).map(|(events, needs_render)| {
-                    (events, needs_render, capture_snapshot(&session))
-                })
-            };
-            match result {
-                Ok((events, needs_render, snapshot)) => {
-                    emit_engine_events(window, terminal_id, events, &snapshot);
-                    if needs_render {
-                        super::render::schedule_render(window, manager, renders, terminal_id);
-                    }
-                }
-                Err(error) => engine_failure("handle gpu-terminal scroll", &error),
-            }
+            let input = scroll_input_from_native(&scroll);
+            dispatch_scroll_input(window, manager, renders, scrolls, terminal_id, &input);
         }
         SurfaceInputEvent::Copy => {
             let Some(handle) = manager.get(terminal_id) else {
@@ -457,9 +637,14 @@ pub(super) fn dispatch_surface_input<R: Runtime>(
                 crate::diagnostics::failure("emit gpu-terminal app chord", &error);
             }
         }
-        SurfaceInputEvent::ImePreedit(_)
-        | SurfaceInputEvent::ModifiersChanged(_)
-        | SurfaceInputEvent::Pinch(_) => {}
+        SurfaceInputEvent::ImePreedit(preedit) => {
+            let Some(handle) = manager.get(terminal_id) else {
+                return;
+            };
+            handle.lock().unpoisoned().set_preedit(&preedit.text);
+            super::render::schedule_render(window, manager, renders, terminal_id);
+        }
+        SurfaceInputEvent::ModifiersChanged(_) | SurfaceInputEvent::Pinch(_) => {}
     }
 }
 
@@ -554,13 +739,48 @@ fn macos_keycode_to_dom(code: u16) -> (Option<&'static str>, Option<&'static str
     }
 }
 
+pub(super) fn dispatch_pointer_reset<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    terminal_id: &str,
+) {
+    let Some(handle) = manager.get(terminal_id) else {
+        return;
+    };
+    let (events, snapshot) = {
+        let mut session = handle.lock().unpoisoned();
+        let events = session.reset_pointer();
+        let snapshot = capture_snapshot(&session);
+        (events, snapshot)
+    };
+    emit_engine_events(window, terminal_id, events, &snapshot);
+}
+
+pub(super) fn dispatch_pointer_leave<R: Runtime>(
+    window: &WebviewWindow<R>,
+    manager: &Arc<GpuTerminalManager>,
+    terminal_id: &str,
+) {
+    let Some(handle) = manager.get(terminal_id) else {
+        return;
+    };
+    let (events, snapshot) = {
+        let mut session = handle.lock().unpoisoned();
+        let events = session.clear_hover();
+        let snapshot = capture_snapshot(&session);
+        (events, snapshot)
+    };
+    emit_engine_events(window, terminal_id, events, &snapshot);
+}
+
 pub(super) fn make_input_sink<R: Runtime>(
     window: WebviewWindow<R>,
     manager: Arc<GpuTerminalManager>,
     renders: Arc<RenderCoalescer>,
+    scrolls: Arc<ScrollAccumulators>,
     terminal_id: String,
 ) -> InputSink {
     Arc::new(move |event| {
-        dispatch_surface_input(&window, &manager, &renders, &terminal_id, event);
+        dispatch_surface_input(&window, &manager, &renders, &scrolls, &terminal_id, event);
     })
 }

@@ -1,0 +1,47 @@
+{
+  "name": "really",
+  "description": "Answers the stop judge's and the permission advisor's questions on a decision model through @saadshahd/really.",
+  "module": "dist/index.js",
+  "permissions": [],
+  "uses": [
+    "decide"
+  ],
+  "settings": [
+    {
+      "name": "stopJudge",
+      "label": "Stop judge",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "stopJudgeShadow",
+      "label": "Stop judge in shadow",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "permissionAdviceShadow",
+      "label": "Permission advice in shadow",
+      "type": "bool",
+      "default": false
+    },
+    {
+      "name": "model",
+      "label": "Decision model",
+      "type": "text",
+      "default": "typesafe/jev-latest"
+    },
+    {
+      "name": "keyVariable",
+      "label": "Variable with the model's key",
+      "type": "text",
+      "default": "TYPESAFE_API_KEY"
+    },
+    {
+      "name": "recordings",
+      "label": "Folder for really's recordings",
+      "type": "text",
+      "default": ""
+    }
+  ]
+}

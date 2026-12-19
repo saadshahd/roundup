@@ -4,7 +4,8 @@ import type { PresentActor } from "@contracts/board/PresentActor";
 import type { BoardItem } from "@contracts/board/BoardItem";
 import type { ConnectedProject } from "../state/connectedProject";
 import { createBoardClient, type BoardClient } from "./client";
-import { boardAgentStarter } from "./boardAgent";
+import { boardAgentDeliverer } from "./boardAgent";
+import { createNotes, type NoteStore } from "./notes";
 import { copy } from "./copy";
 import { createPolish } from "./polish";
 import { diffElements, type BoardElement, type CanvasOp } from "./excalidraw";
@@ -24,17 +25,12 @@ export type BoardSession = {
     resync: () => void,
   ): Promise<void>;
   heartbeat(acting: boolean): void;
-  agentAsked: Accessor<string | null>;
   answering: Accessor<readonly PresentActor[]>;
   polished: Accessor<boolean>;
-  prompt(agent: string, text: string): Promise<boolean>;
-  startBoardAgent(text: string): Promise<boolean>;
-  startPolish(
-    agent: string,
-    name: string,
-    rough: readonly BoardItem[],
-    text: string,
-  ): Promise<void>;
+  polishing: Accessor<boolean>;
+  notes: NoteStore;
+  deliver(text: string): Promise<{ id: string; name: string } | null>;
+  startPolish(rough: readonly BoardItem[], text: string): Promise<void>;
   undoPolish(): Promise<void>;
   present: Accessor<readonly PresentActor[]>;
   refreshPresence(): Promise<void>;
@@ -94,7 +90,6 @@ const makeSession = (
   let items: BoardItem[] = [];
   let revision = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const [agentAsked, setAgentAsked] = createSignal<string | null>(null);
   const [answering, setAnswering] = createSignal<readonly PresentActor[]>([]);
 
   const say = (text: string) => {
@@ -210,25 +205,14 @@ const makeSession = (
       });
   };
 
-  const prompt = async (agent: string, text: string) => {
-    try {
-      await connected.app.rpc("agent.prompt", { id: agent, text });
-      setAgentAsked(agent);
-
-      return true;
-    } catch {
-      say(copy.editFailed);
-
-      return false;
-    }
-  };
+  const deliver = boardAgentDeliverer(connected, home);
 
   const polish = createPolish({
     client,
     home,
     say,
     items: () => items,
-    prompt,
+    deliver,
     heartbeat: () => heartbeat(false),
     send: async (ops) => {
       items = applyLocally(items, ops, "you");
@@ -240,11 +224,11 @@ const makeSession = (
   return {
     home,
     client,
-    agentAsked,
     answering,
     polished: polish.polished,
-    prompt,
-    startBoardAgent: boardAgentStarter(connected, home, setAgentAsked, say),
+    polishing: polish.working,
+    notes: createNotes(),
+    deliver,
     startPolish: polish.start,
     undoPolish: polish.undo,
     items: () => items,

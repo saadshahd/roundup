@@ -9,15 +9,16 @@ use gpu_terminal_host::contract::{
     PrintedLink, Screen, ScrollPlace, ScrollRange, SerializedScreen, Size, TerminalBackend,
     TerminalEvent, ThemePalette, TurnRow,
 };
-use gpu_terminal_host::links::{self, BundledSuffixes, GridCell, GridRow, SuffixSource};
+use gpu_terminal_host::links::{BundledSuffixes, SuffixSource};
 use gpu_terminal_host::mac_keys::{self, KeyEvent as MacKeyEvent};
 use gpu_terminal_host::pictures::Pictures;
 use gpu_terminal_host::scroll_anchor;
 use gpu_terminal_host::turns::SelectRange;
 
 use crate::effects::{self, SchemeFlag, Signal, SignalQueue};
-use crate::events::TerminalEngineEvent;
+use crate::events::{LinkHover, TerminalEngineEvent};
 use crate::frame_bridge::FrameBridge;
+use crate::link_hit::LinkHit;
 use crate::screen_view::ScreenView;
 use crate::turns_ux::SemanticTurnTracker;
 use crate::{EngineError, FrameSnapshot, osc, theme};
@@ -27,6 +28,16 @@ const CELL_WIDTH_PX: u32 = 8;
 const CELL_HEIGHT_PX: u32 = 16;
 const SCROLLBACK_LINES: usize = 10_000;
 const SCROLLBACK_MAX_BYTES: usize = 8 * 1024 * 1024;
+const LINK_DRAG_THRESHOLD_CSS_PX: f32 = 3.0;
+
+struct PressedLink {
+    link: PrintedLink,
+    press_x_px: f32,
+    press_y_px: f32,
+    anchor: Option<PointCoord>,
+    mouse_tracking: bool,
+    dragged: bool,
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MouseGeometry {
@@ -48,9 +59,13 @@ pub struct GhosttyBackend {
     theme: ThemePalette,
     focused: bool,
     geometry: MouseGeometry,
+    dpr: f32,
     padding_px: [u32; 4],
     select_anchor: Option<PointCoord>,
     select_dragged: bool,
+    pressed_link: Option<PressedLink>,
+    hover_px: Option<(f32, f32)>,
+    hovered_link: Option<LinkHover>,
     suffixes: Box<dyn SuffixSource>,
     events: Vec<TerminalEngineEvent>,
     sink: Option<Box<dyn FnMut(TerminalEvent) + Send>>,
@@ -82,9 +97,13 @@ impl GhosttyBackend {
                 cell_width: CELL_WIDTH_PX,
                 cell_height: CELL_HEIGHT_PX,
             },
+            dpr: 1.0,
             padding_px: [0; 4],
             select_anchor: None,
             select_dragged: false,
+            pressed_link: None,
+            hover_px: None,
+            hovered_link: None,
             suffixes: Box::new(BundledSuffixes),
             events: Vec::new(),
             sink: None,
@@ -243,6 +262,14 @@ impl GhosttyBackend {
         self.padding_px = [left, top, right, bottom];
     }
 
+    pub(crate) fn set_dpr(&mut self, dpr: f32) {
+        self.dpr = if dpr.is_finite() && dpr > 0.0 {
+            dpr
+        } else {
+            1.0
+        };
+    }
+
     pub(crate) fn reset(&mut self) {
         let _ = self.view.terminal_mut().set_selection(None);
         self.view.terminal_mut().vt_write(b"\x1bc");
@@ -254,7 +281,9 @@ impl GhosttyBackend {
         self.pictures = Pictures::new();
         self.select_anchor = None;
         self.select_dragged = false;
+        self.pressed_link = None;
         self.settle();
+        self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
@@ -277,10 +306,15 @@ impl GhosttyBackend {
         let target = scroll_anchor::resolve_scroll_line(self.view.base_y(), place, |row| {
             self.view.line_trimmed(row)
         });
+        self.restore_scroll_and_refresh(target);
+    }
+
+    fn restore_scroll_and_refresh(&mut self, target: usize) {
         let _ = self
             .view
             .terminal_mut()
             .scroll_viewport(ScrollViewport::Row(target));
+        self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
@@ -316,6 +350,73 @@ impl GhosttyBackend {
         Ok(self.drain_events())
     }
 
+    fn cell_at_px(&self, x_px: f32, y_px: f32) -> Option<(usize, usize)> {
+        let term_x = x_px - (self.padding_px[0] as f32);
+        let term_y = y_px - (self.padding_px[1] as f32);
+        if term_x < 0.0 || term_y < 0.0 {
+            return None;
+        }
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let col = (term_x / (self.geometry.cell_width.max(1) as f32)).floor() as usize;
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let row = (term_y / (self.geometry.cell_height.max(1) as f32)).floor() as usize;
+        Some((col, row))
+    }
+
+    fn set_hovered_link(&mut self, next: Option<LinkHover>) {
+        if self.hovered_link != next {
+            self.hovered_link = next.clone();
+            self.emit(TerminalEngineEvent::HoverLink(next));
+        }
+    }
+
+    fn refresh_hover(&mut self) {
+        let next = self
+            .hover_px
+            .and_then(|(x, y)| self.cell_at_px(x, y))
+            .and_then(|(col, row)| self.link_hit_at(col, row))
+            .map(|hit| hit.hover)
+            .filter(|hover| !hover.segments.is_empty());
+        self.set_hovered_link(next);
+    }
+
+    pub(crate) fn clear_hover(&mut self) -> Vec<TerminalEngineEvent> {
+        self.hover_px = None;
+        self.set_hovered_link(None);
+        self.drain_events()
+    }
+
+    pub(crate) fn reset_pointer(&mut self) -> Vec<TerminalEngineEvent> {
+        self.pressed_link = None;
+        self.select_anchor = None;
+        self.select_dragged = false;
+        self.drain_events()
+    }
+
+    fn select_at_px(&mut self, x_px: f32, y_px: f32, click_count: isize) {
+        let Some(coord) = self.viewport_coord(x_px, y_px) else {
+            return;
+        };
+        let selection = match click_count {
+            2 => self
+                .view
+                .terminal()
+                .select_word_at(PointTag::Screen, coord)
+                .ok()
+                .flatten(),
+            3 => self
+                .view
+                .terminal()
+                .select_line_at(PointTag::Screen, coord)
+                .ok()
+                .flatten(),
+            _ => None,
+        };
+        if let Some(selection) = selection {
+            let _ = self.view.terminal_mut().set_selection(Some(&selection));
+        }
+    }
+
     pub(crate) fn handle_mouse_event(
         &mut self,
         action: MouseAction,
@@ -323,7 +424,99 @@ impl GhosttyBackend {
         mods: Mods,
         x_px: f32,
         y_px: f32,
+        click_count: isize,
     ) -> Result<Vec<TerminalEngineEvent>, EngineError> {
+        let link_mods_allowed =
+            (mods & (ghostty_vt::GHOSTTY_MODS_CTRL | ghostty_vt::GHOSTTY_MODS_ALT)) == 0;
+        let cell_hit = self.cell_at_px(x_px, y_px);
+
+        if action == MouseAction::Motion {
+            self.hover_px = Some((x_px, y_px));
+            if button.is_none() {
+                self.refresh_hover();
+            }
+        }
+
+        if action == MouseAction::Press && button == Some(MouseButton::Left) {
+            self.pressed_link = None;
+            if link_mods_allowed
+                && let Some((col, row)) = cell_hit
+                && let Some(hit) = self.link_hit_at(col, row)
+            {
+                let mouse_tracking = self.is_mouse_tracking();
+                let multi_click = click_count > 1;
+                if mouse_tracking {
+                    if multi_click {
+                        self.select_at_px(x_px, y_px, click_count);
+                    } else {
+                        let _ = self.view.terminal_mut().set_selection(None);
+                    }
+                }
+                self.pressed_link = Some(PressedLink {
+                    link: hit.printed,
+                    press_x_px: x_px,
+                    press_y_px: y_px,
+                    anchor: self.viewport_coord(x_px, y_px),
+                    mouse_tracking,
+                    dragged: multi_click,
+                });
+                if mouse_tracking {
+                    return Ok(self.drain_events());
+                }
+                return Ok(self.drain_events());
+            }
+        }
+
+        if action == MouseAction::Motion
+            && button == Some(MouseButton::Left)
+            && let Some(pressed) = self.pressed_link.as_mut()
+        {
+            let threshold = LINK_DRAG_THRESHOLD_CSS_PX * self.dpr.max(1.0);
+            let moved = (x_px - pressed.press_x_px).hypot(y_px - pressed.press_y_px) > threshold;
+            if moved || self.select_dragged {
+                pressed.dragged = true;
+            }
+            if pressed.mouse_tracking {
+                if pressed.dragged
+                    && let (Some(anchor), Some(coord)) =
+                        (pressed.anchor, self.viewport_coord(x_px, y_px))
+                    && let Ok(selection) = self.view.terminal().select_range(
+                        PointTag::Screen,
+                        anchor,
+                        PointTag::Screen,
+                        coord,
+                        false,
+                    )
+                {
+                    let _ = self.view.terminal_mut().set_selection(Some(&selection));
+                }
+                return Ok(self.drain_events());
+            }
+            return Ok(self.drain_events());
+        }
+
+        if action == MouseAction::Release
+            && button == Some(MouseButton::Left)
+            && let Some(pressed) = self.pressed_link.take()
+        {
+            let has_selection = !self.selection().is_empty();
+            if !pressed.dragged
+                && click_count <= 1
+                && !has_selection
+                && link_mods_allowed
+                && let Some((col, row)) = cell_hit
+                && self
+                    .link_hit_at(col, row)
+                    .is_some_and(|current| current.printed == pressed.link)
+            {
+                self.emit(TerminalEngineEvent::Link(pressed.link));
+            }
+            if pressed.mouse_tracking {
+                return Ok(self.drain_events());
+            }
+            return Ok(self.drain_events());
+        }
+
         if self.is_mouse_tracking() {
             self.mouse.set_from_terminal(self.view.terminal())?;
             let [left, top, right, bottom] = self.padding_px;
@@ -357,21 +550,6 @@ impl GhosttyBackend {
             return Ok(self.drain_events());
         }
 
-        let term_x = x_px - (self.padding_px[0] as f32);
-        let term_y = y_px - (self.padding_px[1] as f32);
-        if action == MouseAction::Press
-            && button == Some(MouseButton::Left)
-            && term_x >= 0.0
-            && term_y >= 0.0
-        {
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let col = (term_x / (self.geometry.cell_width.max(1) as f32)).floor() as usize;
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let row = (term_y / (self.geometry.cell_height.max(1) as f32)).floor() as usize;
-            if let Some(printed) = self.link_at(col, row) {
-                self.emit(TerminalEngineEvent::Link(printed));
-            }
-        }
         Ok(self.drain_events())
     }
 
@@ -454,49 +632,12 @@ impl GhosttyBackend {
         })
     }
 
-    fn link_at(&self, col: usize, row: usize) -> Option<PrintedLink> {
-        let cols = self.view.cols();
-        let rows = self.view.rows();
-        if col >= cols || row >= rows {
-            return None;
-        }
-        if let (Ok(x), Ok(y)) = (u16::try_from(col), u32::try_from(row))
-            && let Ok(Some(uri)) = self
-                .view
-                .terminal()
-                .hyperlink_at(PointTag::Viewport, PointCoord { x, y })
-            && !uri.is_empty()
-        {
-            return Some(PrintedLink::Url { url: uri });
-        }
-        let abs_row = self.view.viewport_y().saturating_add(row);
-        let mut start = abs_row;
-        while start > 0 && self.view.is_wrapped(start) {
-            start -= 1;
-        }
-        let total = self.view.terminal().total_rows().unwrap_or(0);
-        let mut end = abs_row;
-        while end + 1 < total && self.view.is_wrapped(end + 1) {
-            end += 1;
-        }
-        let mut grid_rows = Vec::with_capacity(end.saturating_sub(start) + 1);
-        for r in start..=end {
-            let line = self.view.line_full(r).unwrap_or_default();
-            let mut cells: Vec<GridCell> = line
-                .chars()
-                .take(cols)
-                .map(|ch| GridCell { ch, width: 1 })
-                .collect();
-            cells.resize(cols, GridCell { ch: ' ', width: 1 });
-            grid_rows.push(GridRow {
-                row: r,
-                wrapped: r > start && self.view.is_wrapped(r),
-                cells,
-            });
-        }
-        let local_row = abs_row.saturating_sub(start);
-        let logical = links::logical_line(&grid_rows, local_row)?;
-        links::link_at(&logical, cols, col, abs_row, true, self.suffixes.as_ref())
+    fn link_hit_at(&self, col: usize, row: usize) -> Option<LinkHit> {
+        crate::link_hit::link_hit_at(&self.view, col, row, self.suffixes.as_ref())
+    }
+
+    pub fn set_preedit(&mut self, text: &str) {
+        self.bridge.set_preedit(text);
     }
 
     pub(crate) fn invalidate_bridge(&mut self) {
@@ -593,6 +734,7 @@ impl TerminalBackend for GhosttyBackend {
         }
         self.settle();
         self.tracker.prune_evicted();
+        self.refresh_hover();
         self.emit(TerminalEngineEvent::Frame);
     }
 
@@ -602,6 +744,7 @@ impl TerminalBackend for GhosttyBackend {
                 .terminal_mut()
                 .resize(size.cols, size.rows, CELL_WIDTH_PX, CELL_HEIGHT_PX);
         self.settle();
+        self.refresh_hover();
         self.emit(TerminalEngineEvent::Frame);
     }
 
@@ -639,6 +782,7 @@ impl TerminalBackend for GhosttyBackend {
             .view
             .terminal_mut()
             .scroll_viewport(ghostty_vt::ScrollViewport::Delta(delta));
+        self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }
@@ -648,6 +792,7 @@ impl TerminalBackend for GhosttyBackend {
             .view
             .terminal_mut()
             .scroll_viewport(ghostty_vt::ScrollViewport::Bottom);
+        self.refresh_hover();
         self.emit_scroll();
         self.emit(TerminalEngineEvent::Frame);
     }

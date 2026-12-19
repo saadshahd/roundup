@@ -22,6 +22,7 @@ fn point_name(point: Point) -> &'static str {
         Point::Placement => "placement",
         Point::StartScreen => "startScreen",
         Point::ScreenAsk => "screenAsk",
+        Point::PermissionAdvice => "permissionAdvice",
     }
 }
 
@@ -44,6 +45,7 @@ impl Host {
                     start_screen_shadow: flag(&set, "startScreenShadow"),
                     screen_ask: flag(&set, "screenAsk"),
                     screen_ask_shadow: flag(&set, "screenAskShadow"),
+                    permission_advice_shadow: flag(&set, "permissionAdviceShadow"),
                 };
                 Some((dir.clone(), loaded.name.clone(), child, toggles))
             })
@@ -73,7 +75,7 @@ fn questions(point: Point) -> Option<Vec<Question>> {
             id: "asks".into(),
             ask: "Do the screen's last lines ask the user something the user must answer or decide before the work can go on?".into(),
         }]),
-        Point::Placement | Point::StartScreen => None,
+        Point::Placement | Point::StartScreen | Point::PermissionAdvice => None,
     }
 }
 
@@ -171,6 +173,7 @@ impl Provider for Decides {
             start_screen_shadow: any(|t| t.start_screen_shadow),
             screen_ask: any(|t| t.screen_ask),
             screen_ask_shadow: any(|t| t.screen_ask_shadow),
+            permission_advice_shadow: any(|t| t.permission_advice_shadow),
         })
     }
 

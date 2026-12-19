@@ -77,6 +77,7 @@ mod name;
 pub use name::given as agent_name;
 mod order;
 mod peer;
+mod permission_advice;
 #[cfg(feature = "test-support")]
 pub use peer::{classifications, parent_lookups};
 mod prepared;
@@ -532,7 +533,7 @@ mod extension_state;
 mod feedback_draft;
 mod handoff;
 mod tool_git;
-pub use handoff::{NOTE_MAX, QUESTIONS_HEADING, UNREAD_HEADING, note_ask};
+pub use handoff::{NOTE_MAX, QUESTIONS_HEADING, Started, UNREAD_HEADING, note_ask};
 mod import_work;
 mod jobs;
 pub use jobs::{IDLE_END_AFTER, IdleWatch, JobStop, OpenJob};

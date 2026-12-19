@@ -197,6 +197,14 @@ fn quote_header_lines(text: &str) -> String {
     out
 }
 
+fn typed_header(from: &str, kind: MessageKind, id: u32) -> String {
+    if kind == MessageKind::Question {
+        format!("[from {from}, question #{id} — answer with replyTo: {id}]")
+    } else {
+        format!("[from {from}]")
+    }
+}
+
 async fn render_typed_batch(
     inner: &Arc<Inner>,
     notes: &[Message],
@@ -239,11 +247,7 @@ async fn render_typed_batch(
         } else {
             note.from.id.as_str()
         };
-        let header = if note.kind == MessageKind::Question {
-            format!("[from {from}, question, replyTo: {}]", note.id)
-        } else {
-            format!("[from {from}]")
-        };
+        let header = typed_header(from, note.kind, note.id);
         if !text_out.is_empty() {
             text_out.push_str("\n\n");
         }
@@ -480,7 +484,17 @@ mod ay9_tests {
 
 #[cfg(test)]
 mod ay14_tests {
-    use super::quote_header_lines;
+    use super::{quote_header_lines, typed_header};
+    use contracts::message::MessageKind;
+
+    #[test]
+    fn b10848_a_typed_question_header_names_its_id() {
+        assert_eq!(
+            typed_header("Ann", MessageKind::Question, 370),
+            "[from Ann, question #370 — answer with replyTo: 370]"
+        );
+        assert_eq!(typed_header("Ann", MessageKind::Note, 370), "[from Ann]");
+    }
 
     #[test]
     fn ay14_a_body_line_shaped_like_a_header_is_typed_quoted() {
@@ -697,6 +711,68 @@ mod ay19_tests {
         assert_eq!(lock(&typist.typed).len(), 1);
         let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
         assert_eq!(got.status, MessageStatus::Delivered);
+    }
+}
+
+#[cfg(test)]
+mod cw3_tests {
+    use super::ay19_tests::{idle_agy, note};
+    use super::*;
+    use contracts::agent::Channel;
+
+    #[tokio::test(start_paused = true)]
+    async fn cw3_a_wake_waits_for_the_codex_channel_then_is_typed_and_delivered() {
+        let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
+        lock(&rail.nodes)[0].door_mut().unwrap().engine = Some("codex".into());
+        let sent = messages
+            .send(&ctx, note("[wake] child done"))
+            .await
+            .unwrap();
+        assert_eq!(sent.status, MessageStatus::Pending);
+        assert_eq!(sent.waiting.as_deref(), Some(failure::NO_CHANNEL));
+        assert!(lock(&typist.typed).is_empty());
+
+        lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
+        crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
+        let typed = lock(&typist.typed).clone();
+        assert_eq!(typed.len(), 1);
+        assert!(typed[0].contains("[wake] child done"));
+        let got = lock(&messages.inner.store).get(sent.id).unwrap().unwrap();
+        assert_eq!(got.status, MessageStatus::Delivered);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn cw3_a_failed_wake_write_shows_a_retry_and_loses_nothing() {
+        let (messages, rail, typist, ctx) = idle_agy(Channel::Up).await;
+        lock(&rail.nodes)[0].door_mut().unwrap().engine = Some("codex".into());
+        typist.fail.store(true, std::sync::atomic::Ordering::SeqCst);
+        let first = messages.send(&ctx, note("[wake] first")).await.unwrap();
+        let second = messages.send(&ctx, note("[wake] second")).await.unwrap();
+        assert!(lock(&typist.typed).is_empty());
+        for id in [first.id, second.id] {
+            let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
+            assert_eq!(got.status, MessageStatus::Pending);
+            assert!(
+                failure::with_waiting(&messages.inner, got)
+                    .waiting
+                    .is_some()
+            );
+        }
+        assert!(messages.failure_to_show("agy-1").is_some());
+
+        typist
+            .fail
+            .store(false, std::sync::atomic::Ordering::SeqCst);
+        messages.retry_delivery("agy-1").await;
+
+        let typed = lock(&typist.typed).clone();
+        assert_eq!(typed.len(), 1);
+        assert!(typed[0].contains("first") && typed[0].contains("second"));
+        for id in [first.id, second.id] {
+            let got = lock(&messages.inner.store).get(id).unwrap().unwrap();
+            assert_eq!(got.status, MessageStatus::Delivered);
+        }
+        assert_eq!(messages.failure_to_show("agy-1"), None);
     }
 }
 
