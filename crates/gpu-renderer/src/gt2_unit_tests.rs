@@ -265,7 +265,7 @@ fn gt2_shaper_and_atlas_shape_ligatures_bidi_cjk_emoji_and_box_drawing()
     let row = RenderRow {
         row_id: [1, 0],
         dirty: true,
-        cells,
+        cells: cells.into(),
     };
     let mut cached = CachedRow::default();
     shaper.shape_row(
@@ -301,7 +301,7 @@ fn gt2_shaper_finishes_rows_of_every_box_drawing_char() {
             let row = RenderRow {
                 row_id: [1, 0],
                 dirty: true,
-                cells,
+                cells: cells.into(),
             };
             let mut cached = CachedRow::default();
             shaper
@@ -398,7 +398,7 @@ fn make_text_row(id: u64, text: &str, cols: usize, theme: &ThemePalette, dirty: 
     RenderRow {
         row_id: [0, id],
         dirty,
-        cells,
+        cells: cells.into(),
     }
 }
 
@@ -500,7 +500,7 @@ fn gt2_a_cell_the_engine_calls_narrow_stays_in_its_neighbours_run() -> Result<()
         let row = RenderRow {
             row_id: [2, 0],
             dirty: true,
-            cells,
+            cells: cells.into(),
         };
         shaper.shape_row(
             0,
@@ -514,5 +514,41 @@ fn gt2_a_cell_the_engine_calls_narrow_stays_in_its_neighbours_run() -> Result<()
         )?;
         assert!(shaper.has_cached_run(&format!("a{narrow}b")), "{narrow:?}");
     }
+    Ok(())
+}
+
+/// DOD bench: `cargo test -p gpu-renderer --release dod_bench_ -- --ignored --nocapture`.
+#[test]
+#[ignore = "timing bench, run by hand"]
+fn dod_bench_shape_row_non_ascii_runs() -> Result<(), Box<dyn Error>> {
+    let (device, queue) = headless_device()?;
+    let mut atlas = GlyphAtlas::new(&device, atlas_layout(&device));
+    let mut shaper = RowShaper::new(FontConfig::default())?;
+    let theme = ThemePalette::default();
+    let texts = [
+        "fn main() { println!(\"héllo wörld — ünïcode ✓\"); }",
+        "┌──────────────┐ │ 漢字かな交じり文 │ └──────────────┘",
+        "git status → modified: src/lib.rs · café résumé naïve",
+    ];
+    let rows: Vec<RenderRow> = texts
+        .iter()
+        .enumerate()
+        .map(|(i, t)| make_text_row(i as u64 + 1, t, 80, &theme, true))
+        .collect();
+    let mut cached = CachedRow::default();
+    for row in &rows {
+        shaper.shape_row(0, 80, row, &theme, &device, &queue, &mut atlas, &mut cached)?;
+    }
+    let iterations = 20_000usize;
+    let start = std::time::Instant::now();
+    for i in 0..iterations {
+        let row = &rows[i % rows.len()];
+        shaper.shape_row(0, 80, row, &theme, &device, &queue, &mut atlas, &mut cached)?;
+    }
+    let elapsed = start.elapsed();
+    println!(
+        "dod_bench shape_row non-ascii: {:.0} ns/row over {iterations} rows",
+        elapsed.as_nanos() as f64 / iterations as f64
+    );
     Ok(())
 }
