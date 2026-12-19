@@ -306,10 +306,12 @@ mod tests {
                 &app,
                 Workload::Keystroke,
                 Some(logs.path()),
-                async |_, _, _| let ready = ready.clone();
+                async |_, _, _| {
+                    let ready = ready.clone();
                     tokio::task::spawn_blocking(move || std::fs::read(ready).map(drop))
                         .await
-                        .map_err(io::Error::other)?,
+                        .map_err(io::Error::other)?
+                },
             )
             .await
             .unwrap();
