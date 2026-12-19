@@ -260,7 +260,6 @@ pub(crate) fn gt4_restore_webview_focus_falls_back_to_wkwebview_in_content_view(
         Err(err) => unreachable!("attach with WKWebView failed: {err}"),
     };
 
-    // Simulate a cleared weak webview reference so `restore_webview_focus` must use `find_wk_webview`.
     *host.view.ivars().webview.borrow_mut() = None;
     assert!(host.set_focused(true).unwrap_or(false));
     assert!(responder_is(&window, &host.view));
