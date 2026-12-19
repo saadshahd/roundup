@@ -18,6 +18,7 @@ mod actions;
 mod busy;
 mod data;
 mod describe;
+mod ext;
 mod extension;
 mod help;
 mod models;
@@ -378,6 +379,9 @@ pub async fn run(args: Vec<String>) -> ExitCode {
     if let Some(rest) = data::command(&args) {
         return data::run(&rest).await;
     }
+    if let Some(rest) = ext::command(&args) {
+        return ext::run(&rest).await;
+    }
     if let Some(rest) = models::command(&args) {
         return models::run(&rest).await;
     }
@@ -390,6 +394,10 @@ pub async fn run(args: Vec<String>) -> ExitCode {
             let code = help(&mut root, rest);
             print!("{}", extension::listing().await);
             return code;
+        }
+        if rest == ["ext"] {
+            print!("{}", ext::EXT_HELP);
+            return ExitCode::from(DONE);
         }
         if let [word] = rest
             && extension::is_extension(word, |w| near_noun(&root, w))
