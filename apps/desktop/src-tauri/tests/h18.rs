@@ -903,7 +903,6 @@ mod s6 {
                 #[allow(deprecated)]
                 app.run_iteration(|_, _| {});
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-                // The open lists the Project, then records it (S1b: both happen after setup returns).
                 while app.state::<AppState>().projects().unwrap().is_empty()
                     || app
                         .state::<AppState>()
