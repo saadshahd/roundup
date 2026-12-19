@@ -3,6 +3,7 @@
 //! the message that names every party. The owner's own App accepts a proven Knock by an attested click.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use self::sshsig::{Ed25519Key, Sshsig};
@@ -106,6 +107,7 @@ pub struct Guest {
     pub nodekey: String,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Link {
     workstream: String,
     id: String,
@@ -135,6 +137,7 @@ pub struct Share {
     clock: Arc<dyn Fn() -> i64 + Send + Sync>,
     github: Arc<dyn GithubKeys>,
     tailcat: Option<Arc<tailcat::Tailcat>>,
+    store: Option<PathBuf>,
     relay: Mutex<String>,
     random: fn(&mut [u8]) -> Result<(), getrandom::Error>,
     state: Mutex<State>,
@@ -159,6 +162,7 @@ impl Share {
             clock,
             github,
             tailcat: None,
+            store: None,
             relay: Mutex::default(),
             random: getrandom::fill,
             state: Mutex::default(),
@@ -170,6 +174,46 @@ impl Share {
     pub fn with_tailcat(mut self, tailcat: Arc<tailcat::Tailcat>) -> Self {
         self.tailcat = Some(tailcat);
         self
+    }
+
+    #[must_use]
+    pub fn with_store(mut self, path: PathBuf) -> Self {
+        let links = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        self.state.get_mut().links = links;
+        self.store = Some(path);
+        self
+    }
+
+    fn save(&self, state: &State) {
+        let Some(path) = &self.store else { return };
+        let Ok(bytes) = serde_json::to_vec(&state.links) else {
+            return;
+        };
+        let tmp = path.with_extension("tmp");
+        if std::fs::write(&tmp, bytes).is_ok() {
+            let _ = std::fs::rename(&tmp, path);
+        }
+    }
+
+    pub fn resume(&self) -> Vec<(String, ShareError)> {
+        let Some(tailcat) = &self.tailcat else {
+            return Vec::new();
+        };
+        let relay = self.relay.lock().clone();
+        let live: Vec<String> = self
+            .state
+            .lock()
+            .links
+            .iter()
+            .filter(|l| self.live(l))
+            .map(|l| l.workstream.clone())
+            .collect();
+        live.into_iter()
+            .filter_map(|ws| tailcat.resume(&ws, &relay).err().map(|e| (ws, e.into())))
+            .collect()
     }
 
     /// The relay URL of Settings → Sharing; empty means Tailscale's free relays. A Workstream already shared keeps its key's relay.
@@ -204,6 +248,7 @@ impl Share {
                 made_at: (self.clock)(),
                 revoked: false,
             });
+            self.save(&state);
         }
         let link = state
             .links
@@ -221,11 +266,13 @@ impl Share {
 
     /// `share.revoke`: the link takes no new knock; accepted Guests stay.
     pub fn revoke(&self, workstream: &str) {
-        for link in &mut self.state.lock().links {
+        let mut state = self.state.lock();
+        for link in &mut state.links {
             if link.workstream == workstream {
                 link.revoked = true;
             }
         }
+        self.save(&state);
     }
 
     /// `share.stop`: the link is gone; accepted Guests stay.
@@ -233,10 +280,9 @@ impl Share {
         if let Some(tailcat) = &self.tailcat {
             tailcat.stop(workstream);
         }
-        self.state
-            .lock()
-            .links
-            .retain(|l| l.workstream != workstream);
+        let mut state = self.state.lock();
+        state.links.retain(|l| l.workstream != workstream);
+        self.save(&state);
     }
 
     /// `share.knock`: queue a Knock and hand back its nonce, bound to the connection's `peer` nodekey.
