@@ -5,6 +5,8 @@ import { createEffect, createMemo, For, onCleanup, Show, untrack } from "solid-j
 import { Portal } from "@solidjs/web";
 import { provideFocusTarget } from "../keys/focus";
 import { registerKeys } from "../keys/registry";
+import { createBubbleKeys } from "./bubbleKeys";
+import { Find } from "../terminal/Find";
 import { Panel } from "../ui/Panel";
 import { IconButton } from "../ui/IconButton";
 import { Icon } from "../ink/Icon";
@@ -47,6 +49,11 @@ const BubbleControls = (props: { filled: boolean; minimise: () => void; toggleFi
     <IconButton icon="close" data-feedback="ink" aria-label={copy.close} onClick={props.close}><Icon name="x" /></IconButton>
   </span>
 );
+
+const offButton = (event: Event, run: () => void) => {
+  // SAFETY: a pointer or mouse event on the header always targets an Element.
+  if (!(event.target as Element).closest("button")) run();
+};
 
 export const Bubble = (props: {
   id: string;
@@ -114,6 +121,8 @@ export const Bubble = (props: {
   const [listen, clearListeners] = makeEventListenerStack(window);
 
   let restoreResize: (() => void) | undefined;
+
+  const keys = createBubbleKeys({ id, screens: () => props.screens, body: () => body, enabled: () => !props.preparing && !props.readOnly(), refit: refitNextFrame });
 
   registerKeys({ kind: "app" }, [{ chords: ESCAPE, when: () => props.preparing || restoreResize !== undefined, run: () => { if (props.preparing) void props.close(id()); else restoreResize?.(); } }]);
   onCleanup(() => restoreResize?.());
@@ -225,17 +234,13 @@ export const Bubble = (props: {
           style={{ display: place().min ? "none" : "block", left: `${props.origin.left}px`, top: `${props.origin.top}px` }}>
           <section class="bubble" data-bubble={id()} role="group" aria-label={props.name || copy.newTerminal} hidden={place().min}
             style={{ left: `${place().x}px`, top: `${place().y}px`, width: `${place().w}px`, height: `${place().h}px` }}>
-            <header class="bubble-header" tabindex="0" ref={header} onContextMenu={props.menu} onPointerDown={(event) => {
-                // SAFETY: a pointer event on the header always targets an Element.
-                if (!(event.target as Element).closest("button")) drag(event, (from, dx, dy) => clamped({ ...from, x: from.x + dx, y: from.y + dy }, props.extent()));
-              }} onDblClick={(event) => {
-                // SAFETY: a mouse event on the header always targets an Element.
-                if (!(event.target as Element).closest("button")) props.setPlace(id(), toggledFill(place(), props.extent()));
-              }}>
+            <header class="bubble-header" tabindex="0" ref={header} onContextMenu={(event) => props.menu(event)} onPointerDown={(event) => offButton(event, () => drag(event, (from, dx, dy) => clamped({ ...from, x: from.x + dx, y: from.y + dy }, props.extent())))}
+              onDblClick={(event) => offButton(event, () => props.setPlace(id(), toggledFill(place(), props.extent())))}>
               <span class="bubble-name">{props.name}</span>
               <BubbleControls filled={isFilled(place(), props.extent())} minimise={() => props.toggleMinimised(id())}
                 toggleFill={() => props.setPlace(id(), toggledFill(place(), props.extent()))} close={() => void props.close(id())} />
             </header>
+            <Show when={keys.finding()}><Find query={keys.query()} setQuery={keys.setQuery} find={keys.find} close={keys.close} /></Show>
             <div class={["bubble-body", { "drop-over": dropOver() }]} data-bubble-open={!place().min ? "true" : undefined} tabindex="-1" ref={mount()} />
           </section>
           <For each={ZONES}>{(zone) => (

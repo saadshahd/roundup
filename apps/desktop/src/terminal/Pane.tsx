@@ -8,7 +8,7 @@ import { isProvisional } from "../state/rail";
 import { EmptyState } from "../ink/EmptyState";
 import { makeEventListener } from "@solid-primitives/event-listener";
 import { makeResizeObserver } from "@solid-primitives/resize-observer";
-import { appSettings, saveAppSettings } from "../settings/preferences";
+import { appSettings } from "../settings/preferences";
 import { copy } from "./copy";
 import { BusyButton } from "../ui/BusyButton";
 import { layoutMoving } from "../resize/motion";
@@ -30,7 +30,7 @@ import { Find } from "./Find";
 import { PlayMarksHost } from "./PlayMarks";
 import { lazyXtermEmulators } from "./lazyEmulator";
 import type { EmulatorFactory } from "./emulator";
-import { DEFAULT_FONT_SIZE, MIN_FONT_SIZE, MAX_FONT_SIZE } from "./fontSize";
+import { zoomText, type Zoom } from "./zoom";
 import { createFileDrop } from "./fileDrop";
 import { createScreens } from "./screens";
 import type { Screens } from "./screens";
@@ -284,14 +284,12 @@ export const Pane = (props: { active?: () => boolean; notice?: string | null; re
       && !(target.closest('input, textarea, [contenteditable="true"]') && !target.closest(".xterm-helper-textarea"));
   };
 
-  const resize = (key: "grow" | "shrink" | "reset") => (): void => {
-    const next = key === "reset" ? DEFAULT_FONT_SIZE : Math.min(MAX_FONT_SIZE, Math.max(MIN_FONT_SIZE, (fontSize ?? appSettings().fontSize) + (key === "grow" ? 1 : -1)));
+  const resize = (key: Zoom) => (): void => {
+    const next = zoomText(screens, fontSize ?? appSettings().fontSize, key);
 
-    if (next === fontSize && key !== "reset") return;
+    if (next === null) return;
 
     fontSize = next;
-    screens.setFontSize(next);
-    void saveAppSettings({ fontSize: next }).then(cause => { if (cause !== null) console.warn(copy.terminalZoomNotKept(cause)); });
     refitNextFrame();
   };
 
