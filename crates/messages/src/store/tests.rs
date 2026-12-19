@@ -401,3 +401,61 @@ fn r5220_an_inner_atomically_rolls_back_alone_and_commits_with_the_outer() {
     assert_eq!(store.generation("inner").unwrap(), Some(state(3)));
     assert_eq!(store.generation("undone").unwrap(), None);
 }
+
+/// ES8859c: the reads and writes a send or a delivery makes cost the Receiver's Messages, not the
+/// Project's whole history: ranking a pending Message, the repeat check, the Digests already given
+/// and the flights cleared when a Receiver ends.
+#[test]
+fn es8859c_a_send_and_a_delivery_skip_the_delivered_history() {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    let dir = tempfile::tempdir().unwrap();
+    let store = open(dir.path());
+    let first = put(&store, MessageStatus::Delivered, None);
+    store
+        .db
+        .execute(
+            "INSERT INTO messages (from_actor, to_id, kind, body, status, at)
+             WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+             SELECT from_actor, to_id, kind, body, status, at FROM messages, n WHERE id = ?1",
+            [first],
+        )
+        .unwrap();
+    let from = Actor {
+        kind: ActorKind::Agent,
+        id: "a".into(),
+        parent: None,
+    };
+    let thousands = Arc::new(AtomicU32::new(0));
+    let counter = Arc::clone(&thousands);
+    store
+        .db
+        .progress_handler(
+            1000,
+            Some(move || {
+                counter.fetch_add(1, Ordering::Relaxed);
+                false
+            }),
+        )
+        .unwrap();
+
+    let pending = put(&store, MessageStatus::Pending, None);
+    let repeat = store
+        .is_inbox_repeat(&from, "b", "hi", 1, Some(pending))
+        .unwrap();
+    let digests = store.delivered_to("b").unwrap();
+    store.clear_flights_to("b").unwrap();
+
+    store.db.progress_handler(0, None::<fn() -> bool>).unwrap();
+    assert!(
+        repeat,
+        "the first message of attempt 1 has the same sender and body"
+    );
+    assert!(digests.is_empty());
+    assert_eq!(
+        thousands.load(Ordering::Relaxed),
+        0,
+        "a send's reads ran thousands of SQLite steps over 20,001 delivered Messages"
+    );
+}
