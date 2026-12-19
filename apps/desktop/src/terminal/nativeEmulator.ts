@@ -157,7 +157,7 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     fitTimer: null,
     stopObservers: null,
     surfaceInput: { cancelMove: () => {}, clearWebviewBlur: () => {} },
-    focusQueue: createNativeFocusQueue(),
+    focusQueue: createNativeFocusQueue((terminalId, focused) => callNativeNow("gpu_terminal_focus", { terminalId, focused })),
     element,
     surface,
     sentinel,

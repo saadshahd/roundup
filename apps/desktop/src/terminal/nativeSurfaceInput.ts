@@ -2,10 +2,9 @@ import { makeEventListener } from "@solid-primitives/event-listener";
 import PQueue from "p-queue";
 import { onCleanup } from "solid-js";
 import { logFailureAs } from "../app/log";
-import { invokeTauri as invoke } from "../app/tauri";
 import { copy as appCopy } from "./copy";
 import type { EchoProbe } from "./emulator";
-import { PLUGIN, type GpuMousePayload } from "./nativeProtocol";
+import type { GpuMousePayload } from "./nativeProtocol";
 import { mouseMods, moveButton, surfacePoint } from "./nativeSurfaceGeometry";
 
 const encoder = new TextEncoder();
@@ -17,7 +16,9 @@ export type NativeFocusQueue = {
   readonly send: (focused: boolean, canRun: () => boolean, surfaceId: () => string) => void;
 };
 
-export const createNativeFocusQueue = (): NativeFocusQueue => {
+export const createNativeFocusQueue = (
+  sendFocus: (terminalId: string, focused: boolean) => Promise<void>,
+): NativeFocusQueue => {
   const queue = new PQueue({ concurrency: 1 });
   let seq = 0;
   let attach: Promise<unknown> | null = null;
@@ -43,7 +44,7 @@ export const createNativeFocusQueue = (): NativeFocusQueue => {
 
         if (token !== seq || !canRun()) return;
 
-        await invoke<void>(`${PLUGIN}gpu_terminal_focus`, { terminalId: surfaceId(), focused });
+        await sendFocus(surfaceId(), focused);
       }).catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_focus"), undefined));
     },
   };
