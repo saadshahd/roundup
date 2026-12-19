@@ -26,7 +26,7 @@ describe("GT19a", () => {
     const ran: string[] = [];
     let release: () => void = () => {};
 
-    const held = new Promise<void>((resolve) => { release = resolve; });
+    const gate = new Promise<void>((resolve) => { release = resolve; });
 
     mockWindows("main");
     mockIPC((cmd) => {
@@ -34,7 +34,7 @@ describe("GT19a", () => {
 
       ran.push(name);
 
-      if (name === "gpu_terminal_set_rect") return held;
+      if (name === "gpu_terminal_set_rect") return gate;
 
       return undefined;
     });
