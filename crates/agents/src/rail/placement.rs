@@ -109,26 +109,21 @@ impl Rail {
             return Err(StoreError::invalid("select at least two Rail rows"));
         };
         let first = find_stored(&nodes, first_id)?;
-        let mut destination = first.parent.as_deref();
-        while let Some(id) = destination {
-            if !chosen.contains(id)
-                && selected
-                    .iter()
-                    .all(|selected| is_within(&nodes, selected, id))
-            {
-                break;
-            }
-            destination = find_stored(&nodes, id)?.parent.as_deref();
-        }
+        let destination = first
+            .ancestors(&nodes)
+            .find(|above| {
+                !chosen.contains(above.id.as_str())
+                    && selected
+                        .iter()
+                        .all(|selected| is_within(&nodes, selected, &above.id))
+            })
+            .map(|above| above.id.as_str());
         // Selected nodes become direct children; unselected descendants stay attached.
         // The destination is a strict unselected ancestor, so this cannot create a cycle.
-        let mut branch = first;
-        while branch.parent.as_deref() != destination {
-            let Some(up) = branch.parent.as_deref() else {
-                return Err(StoreError::invalid("no common ancestor"));
-            };
-            branch = find_stored(&nodes, up)?;
-        }
+        let branch = std::iter::once(first)
+            .chain(first.ancestors(&nodes))
+            .find(|node| node.parent.as_deref() == destination)
+            .ok_or_else(|| StoreError::invalid("no common ancestor"))?;
         let siblings_before = siblings(&nodes, destination);
         let index = siblings_before
             .iter()

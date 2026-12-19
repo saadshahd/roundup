@@ -4,7 +4,6 @@
 use std::collections::HashSet;
 
 use agents::guard::{self, End, Helped, Live};
-use contracts::agent::NodeKind;
 use contracts::{Actor, EventData};
 use serde_json::json;
 
@@ -169,18 +168,10 @@ impl Daemon {
 async fn tell(reader: &Reader, end: &End) {
     let body = end.note();
     let mut targets = vec![(end.agent.clone(), body.clone())];
-    if let Ok(nodes) = reader.rail().await {
-        let mut at = nodes.iter().find(|n| n.id == end.agent);
-        while let Some(node) = at {
-            if node.kind() == NodeKind::Workstream {
-                targets.push((node.id.clone(), format!("Agent {}: {body}", end.agent)));
-                break;
-            }
-            at = node
-                .parent
-                .as_ref()
-                .and_then(|parent| nodes.iter().find(|n| &n.id == parent));
-        }
+    if let Ok(nodes) = reader.rail().await
+        && let Some(door) = crate::rail_index::RailIndex::new(&nodes).workstream_of(&end.agent)
+    {
+        targets.push((door.id.clone(), format!("Agent {}: {body}", end.agent)));
     }
     for (to, body) in targets {
         let sent = reader

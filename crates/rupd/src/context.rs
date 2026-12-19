@@ -47,15 +47,9 @@ pub(crate) fn compose(nodes: &[RailNode], todos: &[Todo], id: &str) -> Result<Co
             .ok_or_else(|| RpcError::internal(format!("{} has no Status", node.name)))
     };
     // Organizational placement does not introduce a coordinator or replace the Door.
-    let mut parent = node
-        .parent
-        .as_deref()
-        .and_then(|id| nodes.iter().find(|candidate| candidate.id == id));
-    while parent.is_some_and(|node| node.kind() == NodeKind::Group) {
-        parent = parent
-            .and_then(|node| node.parent.as_deref())
-            .and_then(|id| nodes.iter().find(|candidate| candidate.id == id));
-    }
+    let parent = node
+        .ancestors(nodes)
+        .find(|above| above.kind() != NodeKind::Group);
     // A7494b: a nested Mode keeps its starter as Parent but asks the user.
     let ask = match parent {
         Some(_)

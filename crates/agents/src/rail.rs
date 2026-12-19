@@ -68,7 +68,7 @@ impl Rail {
         db.pragma_update(None, "journal_mode", "WAL")?;
         crate::schema::open(&mut db, path)?;
         let obsolete: bool = db.query_row(
-            "SELECT EXISTS(SELECT 1 FROM nodes WHERE kind NOT IN ('workstream','agent','group') OR (kind='group' AND terminal_id IS NOT NULL) OR (kind='workstream' AND EXISTS (WITH RECURSIVE ancestors(id,parent,kind) AS (SELECT id,parent,kind FROM nodes p WHERE p.id=nodes.parent UNION ALL SELECT p.id,p.parent,p.kind FROM nodes p JOIN ancestors a ON p.id=a.parent) SELECT 1 FROM ancestors WHERE kind<>'group')))",
+            "SELECT EXISTS(SELECT 1 FROM nodes WHERE kind NOT IN ('workstream','agent','group') OR (kind='group' AND terminal_id IS NOT NULL) OR (kind='workstream' AND EXISTS (WITH RECURSIVE ancestors(id,parent,kind) AS (SELECT id,parent,kind FROM nodes p WHERE p.id=nodes.parent UNION SELECT p.id,p.parent,p.kind FROM nodes p JOIN ancestors a ON p.id=a.parent) SELECT 1 FROM ancestors WHERE kind<>'group')))",
             [], |r| r.get(0),
         )?;
         if obsolete {
@@ -166,14 +166,10 @@ impl Rail {
             return Ok(false);
         }
         let nodes = load(&self.db)?;
-        let mut at = find(&nodes, id)?.parent.clone();
-        while let Some(parent) = at {
-            if parent == door.to_string() {
-                return Ok(true);
-            }
-            at = find_stored(&nodes, &parent)?.parent.clone();
-        }
-        Ok(false)
+        let door = door.to_string();
+        Ok(find(&nodes, id)?
+            .ancestors(&nodes)
+            .any(|above| above.id == door))
     }
 
     /// DCL9: the role stored for `id`; `None` for the user's own Agents. `NOT_FOUND` for an unknown id.
@@ -854,13 +850,12 @@ fn check_parent(
     };
     match (kind, parent.kind()) {
         (NodeKind::Workstream | NodeKind::Group, NodeKind::Group) => {
-            let mut at = parent.parent.as_deref();
-            while let Some(id) = at {
-                let ancestor = find_stored(nodes, id)?;
-                if kind == NodeKind::Workstream && ancestor.kind() != NodeKind::Group {
-                    return Err(StoreError::conflict("Workstreams never nest"));
-                }
-                at = ancestor.parent.as_deref();
+            if kind == NodeKind::Workstream
+                && parent
+                    .ancestors(nodes)
+                    .any(|above| above.kind() != NodeKind::Group)
+            {
+                return Err(StoreError::conflict("Workstreams never nest"));
             }
             Ok(())
         }
@@ -876,17 +871,11 @@ fn check_parent(
 
 /// Is `node` the `ancestor` or a descendant of it?
 fn is_within(nodes: &[RailNode], node: &str, ancestor: &str) -> bool {
-    let mut at = Some(node);
-    while let Some(current) = at {
-        if current == ancestor {
-            return true;
-        }
-        at = nodes
+    node == ancestor
+        || nodes
             .iter()
-            .find(|candidate| candidate.id == current)
-            .and_then(|candidate| candidate.parent.as_deref());
-    }
-    false
+            .find(|candidate| candidate.id == node)
+            .is_some_and(|node| node.ancestors(nodes).any(|above| above.id == ancestor))
 }
 
 /// Make `ids` the children of `parent`, in that order, numbered from 0.

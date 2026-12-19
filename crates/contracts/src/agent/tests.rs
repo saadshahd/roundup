@@ -1,6 +1,34 @@
 use super::*;
 use serde_json::json;
 
+fn rail_node(id: &str, parent: Option<&str>) -> RailNode {
+    serde_json::from_value(json!({
+        "id": id, "kind": "agent", "name": id, "parent": parent, "order": 0,
+        "status": null, "attempt": null, "status_revision": null, "terminal_id": null,
+        "worktree": null, "can_resume": false, "channel": null, "work": null,
+        "stray": [], "model": null, "effort": null
+    }))
+    .unwrap()
+}
+
+#[test]
+fn ran1_a_walk_up_visits_each_node_once_and_ends_at_a_loop_or_a_gone_parent() {
+    let ids = |nodes: &[RailNode], of: &str| -> Vec<String> {
+        let node = nodes.iter().find(|n| n.id == of).unwrap();
+        node.ancestors(nodes).map(|n| n.id.clone()).collect()
+    };
+    let chain = [
+        rail_node("a", Some("b")),
+        rail_node("b", Some("c")),
+        rail_node("c", None),
+    ];
+    assert_eq!(ids(&chain, "a"), ["b", "c"]);
+    let looped = [rail_node("a", Some("b")), rail_node("b", Some("a"))];
+    assert_eq!(ids(&looped, "a"), ["b"]);
+    let gone = [rail_node("a", Some("x"))];
+    assert!(ids(&gone, "a").is_empty());
+}
+
 #[test]
 fn a2681a_contract_omits_unavailable_parts() {
     let node: RailNode = serde_json::from_value(json!({
