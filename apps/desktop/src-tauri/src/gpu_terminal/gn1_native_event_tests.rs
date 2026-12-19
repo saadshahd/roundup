@@ -78,7 +78,7 @@ fn gn1_main_thread_input_dispatch_returns_while_another_thread_holds_the_session
     let elapsed = returned.expect("input dispatch waited on the session lock");
     assert!(
         elapsed < Duration::from_millis(100),
-        "input dispatch took {elapsed:?} while the lock was held"
+        "input dispatch took {elapsed:?} while another thread had the lock"
     );
 
     let typed: Vec<Vec<u8>> = (0..3)
