@@ -12,6 +12,9 @@ type Highlight = { username: string; selectedElementIds: Record<string, boolean>
 
 export type CanvasGesture = {
   selectedElementIds?: Record<string, boolean>;
+  scrollX?: number;
+  scrollY?: number;
+  zoom?: { value: number };
   newElement?: unknown;
   multiElement?: unknown;
   editingTextElement?: unknown;
@@ -101,6 +104,15 @@ export const resetBoardCanvas = () => {
   loadCanvas = bundledCanvas;
 };
 
+export type BoardView = {
+  scrollX: number;
+  scrollY: number;
+  zoom: number;
+  live: ReadonlyMap<string, BoardElement>;
+};
+
+export const EMPTY_VIEW: BoardView = { scrollX: 0, scrollY: 0, zoom: 1, live: new Map() };
+
 export type SurfaceMount = {
   sync(fade?: boolean): void;
   selected(): BoardElement[];
@@ -118,6 +130,7 @@ export type SurfaceOptions = {
   onElements(changed: readonly BoardElement[]): void;
   onGesture(active: boolean): void;
   onSelect(ids: readonly string[]): void;
+  onView(view: BoardView): void;
   onError(): void;
   library: BoardLibrary;
 };
@@ -159,6 +172,19 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
   let current: readonly BoardElement[] = [];
   let synced = new Map<string, string>();
   let selection: readonly string[] = [];
+  let viewed = "";
+  let scroll = { x: 0, y: 0, zoom: 1 };
+
+  const publish = () => {
+    const live = current.filter(element => !element.isDeleted);
+
+    const stamp = `${scroll.x}:${scroll.y}:${scroll.zoom}|${live.map(element => `${element.id}:${versionOf(element)}`).join()}`;
+
+    if (stamp === viewed) return;
+
+    viewed = stamp;
+    options.onView({ scrollX: scroll.x, scrollY: scroll.y, zoom: scroll.zoom, live: new Map(live.map(element => [element.id, element])) });
+  };
 
   const busy = () => pointerDown || gesture;
 
@@ -215,6 +241,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
     const added = new Set(next.filter(element => !had.has(element.id)).map(element => element.id));
 
     show(next);
+    publish();
 
     if (fade && (gone.length > 0 || added.size > 0) && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       fadeScene(apiHandle, gone, next, added);
@@ -261,6 +288,9 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
         if (!fading) current = elements;
 
         gesture = drawing(appState);
+        scroll = { x: appState?.scrollX ?? 0, y: appState?.scrollY ?? 0, zoom: appState?.zoom?.value ?? 1 };
+
+        if (!fading) publish();
 
         const ids = Object.entries(appState?.selectedElementIds ?? {}).filter(([, on]) => on).map(([id]) => id);
 
@@ -284,6 +314,7 @@ export const mountBoardSurface = (options: SurfaceOptions): SurfaceMount => {
       const initial = toElements(api);
 
       show(initial);
+      publish();
       renderCanvas(initial);
       stopAppearance = followAppAppearance(() => {
         if (!disposed) renderCanvas(initial);

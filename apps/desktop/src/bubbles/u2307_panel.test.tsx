@@ -113,13 +113,21 @@ it("u2307b_the_portal_keeps_the_place_and_the_pane_size", async () => {
   expect(bubble()!.style.cssText).toBe(place);
 });
 
-it("u2307c_the_dots_name_and_call_close_and_minimise", async () => {
+it("u2307c_the_controls_name_and_call_minimise_maximise_and_close", async () => {
   const mounted = await shown();
-  const dots = [...bubble()!.querySelectorAll<HTMLButtonElement>(".bubble-header button")];
+  const controls = [...bubble()!.querySelectorAll<HTMLButtonElement>(".bubble-header button")];
 
-  expect(dots.map((dot) => dot.getAttribute("aria-label"))).toEqual(["Close", "Minimise"]);
-  expect(dots.every((dot) => dot.tagName === "BUTTON" && dot.textContent === "")).toBe(true);
-  fireEvent.click(dots[1]!);
+  expect(controls.map((button) => button.getAttribute("aria-label"))).toEqual(["Minimise", "Maximise", "Close"]);
+  expect(controls.every((button) => button.tagName === "BUTTON" && button.textContent === "")).toBe(true);
+  const beforeWidth = bubble()!.style.width;
+  fireEvent.click(controls[1]!);
+  flush();
+  await waitFor(() => expect(bubble()!.style.width).not.toBe(beforeWidth));
+  expect(bubble()!.querySelector<HTMLButtonElement>('[aria-label="Restore"]')).not.toBeNull();
+  fireEvent.click(bubble()!.querySelector('[aria-label="Restore"]')!);
+  flush();
+  await waitFor(() => expect(bubble()!.style.width).toBe(beforeWidth));
+  fireEvent.click(bubble()!.querySelector('[aria-label="Minimise"]')!);
   flush();
   await waitFor(() => expect(bubble()).toBeNull());
   fireEvent.click(document.querySelector(".terminal-tab")!);

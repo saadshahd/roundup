@@ -4,25 +4,6 @@ import type { BoardSession } from "./session";
 
 const PRESENT_MS = 30_000;
 
-export const presenceOf = (
-  present: ReturnType<BoardSession["present"]>,
-  agents: readonly RailNode[],
-) => {
-  const ids = new Set(
-    present
-      .filter(
-        (entry) =>
-          entry.actor.kind === "agent" &&
-          (entry.age_ms <= PRESENT_MS || entry.acting),
-      )
-      .map((entry) => entry.actor.id),
-  );
-
-  return {
-    here: agents.filter((node) => ids.has(node.id)),
-    away: agents.filter((node) => !ids.has(node.id)),
-  };
-};
 
 export const highlightMarks = (
   session: BoardSession,

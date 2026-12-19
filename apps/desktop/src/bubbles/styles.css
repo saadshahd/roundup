@@ -58,15 +58,28 @@
   flex-direction: column;
   isolation: isolate;
   overflow: hidden;
-  /* The bubble is the bar plus the Terminal, an even small inset around the Terminal; the bar meets it. */
-  padding: var(--space-1);
+  padding: 0;
   pointer-events: auto;
 }
 
-/* U3517c: the shell viewport shares the Terminal canvas ground. */
-.bubble .xterm-viewport.xterm-viewport,
+/* Seamless opaque bottom cap matching --radius-drawer so rounded bottom corners stay crisp in both xterm and GPU modes without transparent padding or square Metal corner bleed. */
+.bubble::after {
+  content: "";
+  flex: none;
+  height: var(--space-3);
+  background-color: var(--terminal-background);
+}
+
+/* U3517c: the shell viewport and host inset share the Terminal canvas ground. */
+.bubble .xterm.xterm,
+.bubble .xterm-viewport.xterm-viewport.xterm-viewport,
 .bubble .xterm-scrollable-element.xterm-scrollable-element {
   background-color: var(--terminal-background);
+}
+
+.bubble .xterm {
+  padding-top: var(--space-1);
+  padding-inline: var(--space-3);
 }
 
 .bubble-body[data-gpu-terminal="true"] {
@@ -76,10 +89,6 @@
 .bubble:has(.bubble-body[data-gpu-terminal="true"]) {
   background-color: var(--transparent);
   isolation: auto;
-}
-
-.bubble:has(.bubble-body[data-gpu-terminal="true"]) .bubble-header {
-  background-color: var(--surface);
 }
 
 :root:has(.bubble-body[data-gpu-terminal="true"][data-bubble-open="true"]),
@@ -105,53 +114,34 @@
   right: max(var(--length-zero), calc(var(--shelf-span) - var(--space-4)));
 }
 
-/* U2307c: a macOS panel bar, 28 px: close and minimise dots at the left, the name centred on the bar, a status dot after it. */
+/* U2307c: a floating Terminal bar, 32 px: left-aligned name, trailing ink-only Minimise, Maximise/Restore and Close icon controls, separated from the canvas by a hairline. */
 .bubble-header {
   flex: none;
   box-sizing: border-box;
-  container-type: inline-size;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  display: flex;
   align-items: center;
-  height: calc(var(--space-5) + var(--space-1));
-  padding-inline: var(--space-2);
+  gap: var(--space-2);
+  height: var(--space-6);
+  padding-inline: var(--space-3) var(--space-2);
+  background-color: var(--surface);
+  border-bottom: var(--hairline-width) solid var(--hairline);
   cursor: grab;
+}
+
+.bubble-header:active {
+  cursor: grabbing;
 }
 
 .bubble-controls {
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-1);
 }
 
-/* The hit target is the 24 px icon button; only the 10 px dot of ink shows. */
-.bubble-dot {
-  display: grid;
-  place-items: center;
-  width: calc(var(--space-2) + var(--space-1) / 2);
-  height: calc(var(--space-2) + var(--space-1) / 2);
-  border-radius: var(--radius-drawer);
-  /* 28 px bar = --space-5 + --space-1; the dot is 10 px. The disc follows the button's ink (hover moves it, press dims it). */
-  background: currentColor;
-}
-
-/* As a macOS panel does: while the bar is hovered or a dot has focus, each dot shows its glyph so Close reads apart from Minimise before the press. The glyph is a 24-unit Icon drawn about its own centre, so the grid centres it on the dot. */
-.bubble-dot .icon {
-  display: block;
-  width: var(--space-2);
-  height: var(--space-2);
-  color: var(--ground);
-  opacity: 0;
-}
-
-.bubble-header:hover .icon,
-.bubble-header:focus-within .icon {
-  opacity: 1;
-}
-
 .bubble-name {
-  grid-column: 2;
-  max-width: calc(100cqw - 2 * (2 * var(--space-5) + var(--space-1) + var(--space-2)));
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

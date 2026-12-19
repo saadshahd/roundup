@@ -28,5 +28,5 @@ it("u523_focus_and_terminal_paint_fit_the_panel", async () => {
 
   const read = await page.call<{ focused: string | null }>(`() => ({ focused: document.activeElement.getAttribute('aria-label') })`);
 
-  expect(read.focused).toBe("Close");
+  expect(read.focused).toBe("Minimise");
 }, 60_000);

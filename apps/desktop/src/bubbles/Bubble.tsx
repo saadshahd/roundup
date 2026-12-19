@@ -14,7 +14,7 @@ import { useConnectedProject } from "../state/connectedProject";
 import { createFileDrop } from "../terminal/fileDrop";
 import { copy } from "./copy";
 import type { Screens } from "../terminal/screens";
-import { clamped, resizedAbout, STEP, toggledFill, ZONES } from "./places";
+import { clamped, isFilled, resizedAbout, STEP, toggledFill, ZONES } from "./places";
 import type { Place, Extent, Zone } from "./places";
 
 const ESCAPE = "Escape".split(" ");
@@ -40,10 +40,13 @@ const SHIFT = "Shift+".split(" ")[0]!;
 
 const ARROWS = new Map<string, [number, number]>(Object.entries({ ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }));
 
-const BubbleControls = (props: { minimise: () => void; close: () => void }) => (
+const BubbleControls = (props: { filled: boolean; minimise: () => void; toggleFill: () => void; close: () => void }) => (
   <span class="bubble-controls">
-    <IconButton icon="close" data-feedback="ink" aria-label={copy.close} onClick={props.close}><span class="bubble-dot"><Icon name="x" /></span></IconButton>
-    <IconButton data-feedback="ink" aria-label={copy.minimise} onClick={props.minimise}><span class="bubble-dot"><Icon name="minus" /></span></IconButton>
+    <IconButton data-feedback="ink" aria-label={copy.minimise} onClick={props.minimise}><Icon name="minus" /></IconButton>
+    <IconButton data-feedback="ink" aria-label={props.filled ? copy.restore : copy.maximise} onClick={props.toggleFill}>
+      <Show when={props.filled} fallback={<Icon name="maximize" />}><Icon name="minimize" /></Show>
+    </IconButton>
+    <IconButton icon="close" data-feedback="ink" aria-label={copy.close} onClick={props.close}><Icon name="x" /></IconButton>
   </span>
 );
 
@@ -233,8 +236,9 @@ export const Bubble = (props: {
             style={{ left: `${place().x}px`, top: `${place().y}px`, width: `${place().w}px`, height: `${place().h}px` }}>
             <header class="bubble-header" tabindex="0" ref={header} onContextMenu={(event) => props.menu(event)} onPointerDown={(event) => offButton(event, () => drag(event, (from, dx, dy) => clamped({ ...from, x: from.x + dx, y: from.y + dy }, props.extent())))}
               onDblClick={(event) => offButton(event, () => props.setPlace(id(), toggledFill(place(), props.extent())))}>
-              <BubbleControls minimise={() => props.toggleMinimised(id())} close={() => void props.close(id())} />
               <span class="bubble-name">{props.name}</span>
+              <BubbleControls filled={isFilled(place(), props.extent())} minimise={() => props.toggleMinimised(id())}
+                toggleFill={() => props.setPlace(id(), toggledFill(place(), props.extent()))} close={() => void props.close(id())} />
             </header>
             <Show when={keys.finding()}><Find query={keys.query()} setQuery={keys.setQuery} find={keys.find} close={keys.close} /></Show>
             <div class={["bubble-body", { "drop-over": dropOver() }]} data-bubble-open={!place().min ? "true" : undefined} tabindex="-1" ref={mount()} />

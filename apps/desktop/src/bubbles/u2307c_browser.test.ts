@@ -15,12 +15,12 @@ const read = `() => {
 
 type Bar = { order: string[] };
 
-it("u2307c_the_bar_has_close_then_minimise_dots", async () => {
+it("u2307c_the_bar_has_minimise_maximise_and_close_controls", async () => {
   for (const scheme of ["light", "dark"] as const) {
     await showBubble(page, scheme);
 
     const bar = await page.call<Bar>(read);
 
-    expect(bar.order, scheme).toEqual(["Close", "Minimise"]);
+    expect(bar.order, scheme).toEqual(["Minimise", "Maximise", "Close"]);
   }
 }, 60_000);

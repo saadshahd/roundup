@@ -207,7 +207,7 @@ const clearFitTimer = (state: NativeState): void => {
 };
 
 const commitFit = (state: NativeState, fitted: Size): void => {
-  if (state.disposed || !state.attached || layoutMoving()) return;
+  if (state.disposed || !state.attached || untrack(layoutMoving)) return;
 
   state.hasFitted = true;
 
@@ -219,8 +219,14 @@ const commitFit = (state: NativeState, fitted: Size): void => {
   for (const listener of state.resizeListeners) listener({ ...state.currentSize });
 };
 
+const commitPendingFit = (state: NativeState): void => {
+  if (state.lastProposal && state.lastSentRect?.visible && sameRectState(state.lastProposal.rect, state.lastSentRect)) {
+    commitFit(state, state.lastProposal.size);
+  }
+};
+
 const applyFit = (state: NativeState, fitted: Size | null, immediate = false): void => {
-  if (state.disposed || !state.attached || !fitted || layoutMoving()) return;
+  if (state.disposed || !state.attached || !fitted || untrack(layoutMoving)) return;
 
   if (fitted.cols === state.currentSize.cols && fitted.rows === state.currentSize.rows) {
     state.hasFitted = true;
@@ -239,10 +245,7 @@ const applyFit = (state: NativeState, fitted: Size | null, immediate = false): v
   clearFitTimer(state);
   state.fitTimer = setTimeout(() => {
     state.fitTimer = null;
-
-    if (state.lastProposal && state.lastSentRect && state.lastSentRect.visible && sameRectState(state.lastProposal.rect, state.lastSentRect)) {
-      commitFit(state, state.lastProposal.size);
-    }
+    commitPendingFit(state);
   }, FIT_SETTLE_MS);
 };
 
@@ -354,7 +357,7 @@ const hideSurfaceNow = (state: NativeState): void => {
     return;
   }
 
-  sendSetRect(state, { rect: ZERO_RECT, dpr: currentDpr(), visible: false });
+  sendSetRect(state, { rect: ZERO_RECT, dpr: currentDpr(), visible: false, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight });
 };
 
 const claimActiveCenter = (state: NativeState): void => {
@@ -371,7 +374,7 @@ const syncRectNow = (state: NativeState, force = false): void => {
   const rect = measureRect(state);
   const dpr = currentDpr();
   const visible = isSurfaceVisible(state, rect);
-  const next: RectState = { rect, dpr, visible };
+  const next: RectState = { rect, dpr, visible, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight };
 
   if (visible && isBubbleHost(state.host)) {
     setBubbleCutoutRect(state.surfaceId, rect);
@@ -653,6 +656,11 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
       isNativeFocused: () => state.nativeFocused,
       isSyncingFocusFromNative: () => state.syncingFocusFromNative,
       scheduleRectSync: () => scheduleRectSync(state),
+      resyncOnWindowWake: () => {
+        if (state.disposed || !state.attached || state.parked) return;
+
+        syncRectNow(state, isSurfaceVisible(state, measureRect(state)));
+      },
       focusTerminal: () => focusTerminal(state),
       setNativeFocus: (focused, notify) => setNativeFocus(state, focused, notify),
       sendNativeMouse: (mouse) => state.caller.fire("gpu_terminal_mouse", { mouse }),
@@ -670,6 +678,8 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
 
       return [type.fontFamily, type.lineHeight] as const;
     }, () => {
+      state.lastProposal = null;
+      clearFitTimer(state);
       sendFont(state);
       syncRectNow(state, true);
     }, { defer: true });
@@ -678,7 +688,8 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
       if (moving) startMovingLoop(state);
       else {
         stopMovingLoop(state);
-        scheduleRectSync(state);
+        syncRectNow(state);
+        commitPendingFit(state);
       }
     }, { defer: true });
   });
@@ -692,10 +703,7 @@ const fitNative = (state: NativeState): Size => {
   if (rect.width <= 0 || rect.height <= 0) return { ...state.currentSize };
 
   syncRectNow(state);
-
-  if (state.lastProposal && state.lastSentRect && state.lastSentRect.visible && sameRectState(state.lastProposal.rect, state.lastSentRect)) {
-    applyFit(state, state.lastProposal.size, true);
-  }
+  commitPendingFit(state);
 
   return { ...state.currentSize };
 };
@@ -931,6 +939,8 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
       if (state.fontSize === next) return;
 
       state.fontSize = next;
+      state.lastProposal = null;
+      clearFitTimer(state);
       sendFont(state);
       syncRectNow(state, true);
     },
