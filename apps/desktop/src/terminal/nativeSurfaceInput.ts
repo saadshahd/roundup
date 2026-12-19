@@ -1,4 +1,5 @@
 import { makeEventListener } from "@solid-primitives/event-listener";
+import { onCleanup } from "solid-js";
 import type { EchoProbe } from "./emulator";
 import type { GpuMousePayload } from "./nativeProtocol";
 import { mouseMods, moveButton, surfacePoint } from "./nativeSurfaceGeometry";
@@ -20,6 +21,7 @@ export type NativeSurfaceInputDeps = {
   isNativeFocused: () => boolean;
   isSyncingFocusFromNative: () => boolean;
   scheduleRectSync: () => void;
+  resyncOnWindowWake: () => void;
   focusTerminal: () => void;
   setNativeFocus: (focused: boolean, notifyNative: boolean) => void;
   sendNativeMouse: (mouse: GpuMousePayload) => void;
@@ -83,6 +85,36 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps) => {
   };
 
   makeEventListener(window, "resize", deps.scheduleRectSync);
+  makeEventListener(window, "focus", deps.resyncOnWindowWake);
+  makeEventListener(window, "pageshow", deps.resyncOnWindowWake);
+  makeEventListener(document, "visibilitychange", () => {
+    if (document.visibilityState !== "hidden") deps.resyncOnWindowWake();
+  });
+
+  let stopDpr: (() => void) | null = null;
+
+  const armDpr = (): void => {
+    stopDpr?.();
+    stopDpr = null;
+
+    if (deps.isDisposed()) return;
+
+    const dpr = window.devicePixelRatio > 0 ? window.devicePixelRatio : 1;
+    const query = window.matchMedia?.(["(resolution:", String(dpr), "dppx)"].join(""));
+
+    if (!query) return;
+
+    stopDpr = makeEventListener(query, "change", () => {
+      armDpr();
+      deps.resyncOnWindowWake();
+    });
+  };
+
+  armDpr();
+  onCleanup(() => {
+    stopDpr?.();
+    stopDpr = null;
+  });
   makeEventListener(deps.surface, "pointerdown", (event: PointerEvent) => {
     if (deps.isDisposed() || deps.isParked() || !deps.isVisible()) return;
 
