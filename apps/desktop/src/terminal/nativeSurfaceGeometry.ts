@@ -1,5 +1,6 @@
+import { copy as appCopy } from "./copy";
 import type { Size } from "./emulator";
-import type { RectState } from "./nativeProtocol";
+import type { RectState, SurfaceRect } from "./nativeProtocol";
 
 export const DEFAULT_SIZE: Size = { cols: 80, rows: 24 };
 
@@ -209,6 +210,85 @@ export const observeSurfaceLayout = (
 
   return () => { for (const stop of cleanups) stop(); };
 };
+
+export const prepareNativeHost = async (
+  ready: Promise<void>,
+  prepared: HTMLElement,
+  cellSize: () => { width: number; height: number },
+  isDisposed: () => boolean,
+  settled = () => true,
+  signal?: AbortSignal,
+): Promise<Size> => {
+  signal?.throwIfAborted();
+  await ready;
+  signal?.throwIfAborted();
+
+  return new Promise<Size>((resolve, reject) => {
+    let frame = 0;
+    const stop = () => { cancelAnimationFrame(frame); signal?.removeEventListener("abort", abort); };
+
+    const abort = () => { stop(); reject(signal?.reason ?? new Error(appCopy.terminalPreparationCancelled)); };
+
+    const measure = () => {
+      if (isDisposed() || signal?.aborted || !prepared.isConnected) {
+        abort();
+
+        return;
+      }
+
+      if (settled() && (prepared.checkVisibility?.() ?? true) && prepared.clientWidth > 0 && prepared.clientHeight > 0) {
+        const insets = hostInsets(prepared);
+        const { width, height } = cellSize();
+        const innerWidth = Math.max(0, prepared.clientWidth - insets.x);
+        const innerHeight = Math.max(0, prepared.clientHeight - insets.y);
+        const cols = Math.max(2, Math.floor(innerWidth / width));
+        const rows = Math.max(1, Math.floor(innerHeight / height));
+
+        stop();
+        resolve({ cols, rows });
+
+        return;
+      }
+
+      frame = requestAnimationFrame(measure);
+    };
+
+    // listener-owner: the preparation promise listens to its own launch controller's abort.
+    signal?.addEventListener("abort", abort, { once: true });
+    frame = requestAnimationFrame(measure);
+  });
+};
+
+export const measureSurfaceRect = (surface: HTMLElement, host: HTMLElement | null): SurfaceRect => {
+  const surfaceRect = surface.getBoundingClientRect();
+
+  if (surfaceRect.width > 0 || surfaceRect.height > 0) {
+    return { x: surfaceRect.x, y: surfaceRect.y, width: surfaceRect.width, height: surfaceRect.height };
+  }
+
+  const hostRect = host?.getBoundingClientRect();
+
+  return hostRect
+    ? { x: hostRect.x, y: hostRect.y, width: hostRect.width, height: hostRect.height }
+    : { x: 0, y: 0, width: 0, height: 0 };
+};
+
+export const currentDpr = (): number => (window.devicePixelRatio > 0 ? window.devicePixelRatio : 1);
+
+export const hasMeasuredRect = (rect: RectState | null): boolean =>
+  rect !== null && (rect.visible || (rect.rect.width > 0 && rect.rect.height > 0));
+
+export const isSurfaceHostVisible = (
+  state: { disposed: boolean; parked: boolean; host: HTMLElement | null },
+  rect: SurfaceRect,
+): boolean =>
+  !state.disposed
+  && !state.parked
+  && state.host !== null
+  && rect.width > 0
+  && rect.height > 0
+  && !isElementHidden(state.host)
+  && !isCoveredByChrome(state.host);
 
 export const sameRectState = (a: RectState | null, b: RectState): boolean =>
   a !== null

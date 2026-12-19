@@ -128,7 +128,7 @@ describe("gpuTerminal runtime flag", () => {
     await emulator.ready;
 
     await waitFor(() => expect(ipc.forCmd("gpu_terminal_attach")).toHaveLength(1));
-    expect(host.dataset.gpuTerminal).toBe("true");
+    await waitFor(() => expect(host.dataset.gpuTerminal).toBe("true"));
     emulator.dispose();
     host.remove();
   });
@@ -202,8 +202,9 @@ describe("NativeEmulator contract and events", () => {
     emulator.onScroll(() => { scrolls += 1; });
 
     emulator.show(host, true);
-    expect(host.dataset.gpuTerminal).toBe("true");
+    expect(host.dataset.gpuTerminal).toBeUndefined();
     await settle();
+    expect(host.dataset.gpuTerminal).toBe("true");
     expect(ipc.forCmd("gpu_terminal_attach")).toHaveLength(1);
     expect(ipc.forCmd("gpu_terminal_set_theme")).toHaveLength(1);
     expect(ipc.forCmd("gpu_terminal_set_font")).toHaveLength(1);
@@ -664,7 +665,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     first.show(host, false);
     first.park?.();
     second.show(host, false);
-    expect(host.dataset.gpuTerminal).toBe("true");
+    await waitFor(() => expect(host.dataset.gpuTerminal).toBe("true"));
 
     first.dispose();
     expect(host.dataset.gpuTerminal).toBe("true");

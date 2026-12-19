@@ -100,6 +100,8 @@ export const lazyEmulators = (load: Loader): EmulatorFactory => {
       isFocused: () => real?.isFocused?.() ?? false,
       onFocusChange: (listener) => run(emulator => emulator.onFocusChange?.(listener)),
       fit: () => real?.fit() ?? size,
+      isFitted: () => real ? (real.isFitted?.() ?? true) : false,
+      setRestoring: (restoring) => run(emulator => emulator.setRestoring?.(restoring)),
       redraw: () => run(emulator => emulator.redraw?.()),
       onResize: (listener) => run(emulator => emulator.onResize?.(listener)),
       isAtBottom: () => real?.isAtBottom() ?? true,
