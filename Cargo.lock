@@ -1252,6 +1252,7 @@ dependencies = [
  "tauri-plugin-store",
  "tauri-plugin-updater",
  "tauri-plugin-window-state",
+ "tauri-runtime",
  "tempfile",
  "thiserror 2.0.21",
  "time",

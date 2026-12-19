@@ -62,32 +62,38 @@ pub(super) fn apply_window_resync_metrics<R: Runtime>(
     }
 }
 
-pub(super) fn classify_window_event(event: &WindowEvent) -> Option<(Option<f64>, bool)> {
-    match event {
-        WindowEvent::Focused(true) => Some((None, true)),
-        WindowEvent::Resized(_) => Some((None, false)),
-        WindowEvent::ScaleFactorChanged { scale_factor, .. } => Some((Some(*scale_factor), true)),
-        _ => None,
-    }
-}
-
-fn resync_window_surfaces<R: Runtime>(
-    window: &WebviewWindow<R>,
-    scale_override: Option<f64>,
-    reconfigure_engine: bool,
-) {
-    if !state::is_wry_runtime::<R>() {
+pub(super) fn handle_window_event<R, F>(
+    app: &tauri::AppHandle<R>,
+    label: &str,
+    event: &WindowEvent,
+    resync_host: F,
+) where
+    R: Runtime,
+    F: FnOnce(
+        &WebviewWindow<R>,
+        Option<f64>,
+    ) -> Result<
+        Vec<(String, native::gpu_surface::SurfaceMetrics)>,
+        native::gpu_surface::SurfaceError,
+    >,
+{
+    let (scale_override, reconfigure_engine) = match event {
+        WindowEvent::Focused(true) => (None, true),
+        WindowEvent::Resized(_) => (None, false),
+        WindowEvent::ScaleFactorChanged { scale_factor, .. } => (Some(*scale_factor), true),
+        _ => return,
+    };
+    let Some(window) = app.get_webview_window(label) else {
         return;
-    }
-    let Ok(surfaces) = native::gpu_surface::resync_webview_window_surfaces(window, scale_override)
-    else {
+    };
+    let Ok(surfaces) = resync_host(&window, scale_override) else {
         return;
     };
     if surfaces.is_empty() {
         return;
     }
     let gpu_state = window.state::<state::GpuTerminalState>();
-    apply_window_resync_metrics(window, &gpu_state, surfaces, reconfigure_engine);
+    apply_window_resync_metrics(&window, &gpu_state, surfaces, reconfigure_engine);
 }
 
 const PLUGIN_PERMISSIONS: [&str; 22] = [
@@ -127,11 +133,13 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
             Ok(())
         })
         .on_event(|app, event| {
-            if let RunEvent::WindowEvent { label, event, .. } = event
-                && let Some((scale_override, reconfigure_engine)) = classify_window_event(event)
-                && let Some(window) = app.get_webview_window(label)
-            {
-                resync_window_surfaces(&window, scale_override, reconfigure_engine);
+            if let RunEvent::WindowEvent { label, event, .. } = event {
+                handle_window_event(app, label, event, |window, scale_override| {
+                    if !state::is_wry_runtime::<R>() {
+                        return Ok(Vec::new());
+                    }
+                    native::gpu_surface::resync_webview_window_surfaces(window, scale_override)
+                });
             }
         })
         .invoke_handler(tauri::generate_handler![
