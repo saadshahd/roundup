@@ -19,7 +19,6 @@ fn mc40_bad_value_or_unknown_key_refuses_the_whole_file() {
     }
 }
 
-/// The `px` value of the Token `name` in `tokens.css`.
 fn token_px(name: &str) -> u32 {
     let css = include_str!("../../../apps/desktop/src/tokens.css");
     let line = css
