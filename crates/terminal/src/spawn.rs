@@ -327,7 +327,7 @@ impl Terminals {
         let log = Arc::clone(&screen.locked("terminal screen lock")?.log);
         let (ended, program_ended) = watch::channel(false);
         let (output, output_receiver) = broadcast::channel(OUTPUT_BACKLOG);
-        let (input, queued) = tokio::sync::mpsc::channel(WRITE_BACKLOG);
+        let (input, queued) = tokio::sync::mpsc::channel(UNREAD_BYTES);
         let recorder = Arc::new(OnceLock::new());
         let machine = params.machine;
         let handle = Arc::new(Handle {
@@ -335,6 +335,7 @@ impl Terminals {
             core_id: core_id.clone(),
             machine: machine.clone(),
             input,
+            unread: Arc::new(tokio::sync::Semaphore::new(UNREAD_BYTES)),
             ended: program_ended.clone(),
             recorder,
         });

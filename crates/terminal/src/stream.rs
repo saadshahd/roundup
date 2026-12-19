@@ -71,7 +71,7 @@ pub(super) fn type_one(
     clock: &(dyn Fn() -> f64 + Send + Sync),
 ) -> bool {
     match input {
-        Input::Bytes(bytes, samples) => {
+        Input::Bytes(bytes, samples, _permit) => {
             if let Err(err) = writer.write_all(&bytes).and_then(|()| writer.flush()) {
                 log::warn!("terminal {number}: input stopped: {err}");
                 return false;
@@ -188,9 +188,10 @@ impl Shared {
             }
         };
         if let Some(handle) = handle
-            && let Err(err) = handle
-                .input
-                .try_send(Input::Bytes(Keys::from_slice(bytes), Vec::new()))
+            && let Err(err) =
+                handle
+                    .input
+                    .try_send(Input::Bytes(Keys::from_slice(bytes), Vec::new(), None))
         {
             log::warn!("terminal {number}: scheme reply dropped: {err}");
         }
