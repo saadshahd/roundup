@@ -45,7 +45,9 @@ impl Core {
         cwd: &Path,
         role: Role,
     ) -> Result<Vec<String>, rpc::RpcError> {
-        let launcher = s.launcher().on_machine(Some("m"), Arc::clone(this));
+        let launcher = s
+            .launcher()
+            .on_machine(Some("m"), Arc::clone(this), Some("m"));
         launcher.prepare_on(&Request {
             folders: Folders {
                 project: Path::new(PROJECT),
@@ -198,7 +200,9 @@ fn mc78_remote_user_settings_come_from_the_machine() {
 fn mc78_a_local_launch_is_unchanged() {
     let s = setup();
     let core = Core::on_m(&[]);
-    let _remote = s.launcher().on_machine(Some("m"), Arc::clone(&core));
+    let _remote = s
+        .launcher()
+        .on_machine(Some("m"), Arc::clone(&core), Some("m"));
     let argv = s.prepare("7").unwrap();
     assert_eq!(argv[0], "fake-claude");
     assert!(Path::new(&argv[2]).starts_with(s.dir.canonicalize().unwrap()));
@@ -290,9 +294,9 @@ fn mc80_a_remote_plugin_folder_that_is_a_symlink_is_refused() {
     }
     let s = setup();
     let core = Core::on_m(&[WORK]);
-    let launcher = s
-        .launcher()
-        .on_machine(Some("m"), Arc::new(Linked(Arc::clone(&core))));
+    let launcher =
+        s.launcher()
+            .on_machine(Some("m"), Arc::new(Linked(Arc::clone(&core))), Some("m"));
     let err = launcher
         .prepare_on(&Request {
             folders: Folders {
@@ -324,7 +328,9 @@ fn mc80_a_remote_plugin_folder_that_is_a_symlink_is_refused() {
 fn mc80_a_local_door_is_unchanged() {
     let s = setup();
     let core = Core::on_m(&[]);
-    let _remote = s.launcher().on_machine(Some("m"), Arc::clone(&core));
+    let _remote = s
+        .launcher()
+        .on_machine(Some("m"), Arc::clone(&core), Some("m"));
     let argv = s.prepare_as("7", Role::Door).unwrap();
     assert!(Path::new(&argv[2]).is_file());
     assert!(
@@ -436,7 +442,9 @@ fn mc82_a_list_of_installs_still_reads_its_first_entry() {
 }
 
 fn launched_on_m(s: &Setup, core: &Arc<Core>) -> agents::claude_code::Launcher {
-    let launcher = s.launcher().on_machine(Some("m"), Arc::clone(core));
+    let launcher = s
+        .launcher()
+        .on_machine(Some("m"), Arc::clone(core), Some("m"));
     launcher
         .prepare_on(&Request {
             folders: Folders {
