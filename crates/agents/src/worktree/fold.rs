@@ -13,12 +13,15 @@ use git2::{
     StatusShow, Tree,
 };
 
+use hashlink::LruCache;
+
 use super::landed::JUDGED;
 use super::removal::made_record;
 use super::{Git, Worktree, canonical_path};
 
 /// More changed paths than this at once read the whole status, once, in place of a read each.
 const PATHS: usize = 64;
+const PATCH_IDS: usize = 4096;
 
 /// One entry as `git status --porcelain -z` prints it: its index and working letters, and the path
 /// a rename came from.
@@ -51,6 +54,7 @@ pub(crate) struct Reads {
     pub(crate) paths: usize,
     /// Ahead and behind counted again.
     pub(crate) counts: usize,
+    pub(crate) patches: usize,
 }
 
 /// A Worktree's status entries, ahead and behind, and which of its changes the Base's upstream
@@ -74,6 +78,31 @@ pub(crate) struct Fold {
     /// change is already there.
     integrated: bool,
     reads: Reads,
+    patch_ids: PatchIds,
+}
+
+struct PatchIds {
+    cache: LruCache<Oid, Option<Oid>>,
+    computed: usize,
+}
+
+impl PatchIds {
+    fn new() -> Self {
+        Self {
+            cache: LruCache::new(PATCH_IDS),
+            computed: 0,
+        }
+    }
+
+    fn of(&mut self, repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
+        if let Some(id) = self.cache.get(&oid) {
+            return Ok(*id);
+        }
+        let id = patch_id(repo, oid)?;
+        self.computed += 1;
+        self.cache.insert(oid, id);
+        Ok(id)
+    }
 }
 
 impl Git {
@@ -103,6 +132,7 @@ impl Fold {
             ahead: 0,
             integrated: false,
             reads: Reads::default(),
+            patch_ids: PatchIds::new(),
         };
         fold.apply(&Changes {
             rescan: true,
@@ -191,7 +221,10 @@ impl Fold {
 
     #[cfg(test)]
     pub(crate) fn reads(&self) -> Reads {
-        self.reads
+        Reads {
+            patches: self.patch_ids.computed,
+            ..self.reads
+        }
     }
 
     /// Reads one changed path, and the other side of a rename it is part of, so git2 pairs it again.
@@ -248,7 +281,7 @@ impl Fold {
         } else if let Some(upstream) = self.upstream {
             let mut unlanded = BTreeSet::new();
             for tip in tips {
-                unlanded.extend(unlanded_commits(repo, upstream, *tip)?);
+                unlanded.extend(unlanded_commits(repo, &mut self.patch_ids, upstream, *tip)?);
             }
             let behind = match self.base {
                 Some(base) => walk(repo, &[base], tips)?.len(),
@@ -267,7 +300,7 @@ impl Fold {
             )
         };
         self.integrated = match (self.branch, self.upstream.or(self.base)) {
-            (Some(branch), Some(target)) => integrated(repo, branch, target)?,
+            (Some(branch), Some(target)) => integrated(repo, &mut self.patch_ids, branch, target)?,
             _ => false,
         };
         Ok(())
@@ -585,11 +618,16 @@ fn beyond_every_ref(repo: &Repository, branch: &str, tips: &[Oid]) -> Result<usi
 
 /// U7371b: `branch` has commits `target` lacks, and their change is already in `target`: each one's
 /// patch is there, or merging `branch` into `target` changes nothing (a squash).
-fn integrated(repo: &Repository, branch: Oid, target: Oid) -> Result<bool, git2::Error> {
+fn integrated(
+    repo: &Repository,
+    patch_ids: &mut PatchIds,
+    branch: Oid,
+    target: Oid,
+) -> Result<bool, git2::Error> {
     if walk(repo, &[branch], &[target])?.is_empty() {
         return Ok(false);
     }
-    if unlanded_commits(repo, target, branch)?.is_empty() {
+    if unlanded_commits(repo, patch_ids, target, branch)?.is_empty() {
         return Ok(true);
     }
     let (ours, theirs) = (repo.find_commit(target)?, repo.find_commit(branch)?);
@@ -604,19 +642,33 @@ fn integrated(repo: &Repository, branch: Oid, target: Oid) -> Result<bool, git2:
 
 /// LR8672a: `rev-list --right-only --cherry-pick upstream...tip`, the commits of `tip` whose patch
 /// `upstream` lacks.
-fn unlanded_commits(repo: &Repository, upstream: Oid, tip: Oid) -> Result<Vec<Oid>, git2::Error> {
+fn unlanded_commits(
+    repo: &Repository,
+    patch_ids: &mut PatchIds,
+    upstream: Oid,
+    tip: Oid,
+) -> Result<Vec<Oid>, git2::Error> {
     let ours = walk(repo, &[tip], &[upstream])?;
     if ours.is_empty() {
         return Ok(ours);
     }
     let theirs = walk(repo, &[upstream], &[tip])?;
+    let mut shapes = HashSet::new();
+    for oid in &ours {
+        shapes.extend(files(repo, *oid)?);
+    }
     let mut landed = HashSet::new();
     for oid in theirs {
-        landed.extend(patch_id(repo, oid)?);
+        if files(repo, oid)?.is_some_and(|files| shapes.contains(&files)) {
+            landed.extend(patch_ids.of(repo, oid)?);
+        }
     }
     let mut unlanded = Vec::new();
     for oid in ours {
-        if !patch_id(repo, oid)?.is_some_and(|id| landed.contains(&id)) {
+        if !patch_ids
+            .of(repo, oid)?
+            .is_some_and(|id| landed.contains(&id))
+        {
             unlanded.push(oid);
         }
     }
@@ -625,17 +677,35 @@ fn unlanded_commits(repo: &Repository, upstream: Oid, tip: Oid) -> Result<Vec<Oi
 
 /// A commit's patch id; none for a merge, which git never matches by patch.
 fn patch_id(repo: &Repository, oid: Oid) -> Result<Option<Oid>, git2::Error> {
+    let mut options = DiffOptions::new();
+    options.show_binary(true);
+    let diff = commit_diff(repo, oid, &mut options)?;
+    diff.map(|diff| diff.patchid(None)).transpose()
+}
+
+fn files(repo: &Repository, oid: Oid) -> Result<Option<Vec<Vec<u8>>>, git2::Error> {
+    let diff = commit_diff(repo, oid, &mut DiffOptions::new())?;
+    Ok(diff.map(|diff| {
+        diff.deltas()
+            .flat_map(|delta| [delta.old_file(), delta.new_file()])
+            .map(|file| file.path_bytes().unwrap_or_default().to_vec())
+            .collect()
+    }))
+}
+
+fn commit_diff<'repo>(
+    repo: &'repo Repository,
+    oid: Oid,
+    options: &mut DiffOptions,
+) -> Result<Option<git2::Diff<'repo>>, git2::Error> {
     let commit = repo.find_commit(oid)?;
     let parent = match commit.parent_count() {
         0 => None,
         1 => Some(commit.parent(0)?.tree()?),
         _ => return Ok(None),
     };
-    let mut options = DiffOptions::new();
-    options.show_binary(true);
-    let diff =
-        repo.diff_tree_to_tree(parent.as_ref(), Some(&commit.tree()?), Some(&mut options))?;
-    diff.patchid(None).map(Some)
+    repo.diff_tree_to_tree(parent.as_ref(), Some(&commit.tree()?), Some(options))
+        .map(Some)
 }
 
 #[cfg(test)]

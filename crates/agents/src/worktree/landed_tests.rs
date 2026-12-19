@@ -5,6 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use crate::worktree::fold::Changes;
 use crate::worktree::{Git, Worktree};
 
 fn git(dir: &Path, args: &[&str]) -> String {
@@ -182,6 +183,50 @@ fn lr8672a_ahead_counts_only_commits_the_upstream_lacks() {
         2,
         "no upstream: counted against the local Base"
     );
+}
+
+#[test]
+fn lr8672g_a_second_count_over_the_same_commits_computes_no_patch_id() {
+    let f = fixture();
+    write(&f.worktree.path, "b.txt", "b\n");
+    git(&f.worktree.path, &["add", "."]);
+    git(&f.worktree.path, &["commit", "-qm", "b"]);
+    write(&f.other, "b.txt", "not b\n");
+    git(&f.other, &["add", "."]);
+    git(&f.other, &["commit", "-qm", "c"]);
+    git(&f.other, &["push", "-q"]);
+    git(&f.project, &["fetch", "-q"]);
+    let mut fold = Git::from_env().fold(&f.worktree).unwrap();
+    let opened = fold.reads();
+    assert!(opened.patches >= 2, "one commit a side is read: {opened:?}");
+    let ahead = fold.state().ahead;
+    fold.apply(&Changes {
+        rescan: true,
+        ..Changes::default()
+    })
+    .unwrap();
+    let again = fold.reads();
+    assert_eq!(again.counts, opened.counts + 1, "counted again");
+    assert_eq!(again.patches, opened.patches, "no patch id computed again");
+    assert_eq!((ahead, fold.state().ahead), (1, 1));
+}
+
+#[test]
+fn lr8672h_an_upstream_commit_of_other_files_computes_no_patch_id() {
+    let f = fixture();
+    write(&f.worktree.path, "b.txt", "b\n");
+    git(&f.worktree.path, &["add", "."]);
+    git(&f.worktree.path, &["commit", "-qm", "b"]);
+    for name in ["c.txt", "d.txt", "e.txt"] {
+        write(&f.other, name, name);
+        git(&f.other, &["add", "."]);
+        git(&f.other, &["commit", "-qm", name]);
+    }
+    git(&f.other, &["push", "-q"]);
+    git(&f.project, &["fetch", "-q"]);
+    let fold = Git::from_env().fold(&f.worktree).unwrap();
+    assert_eq!(fold.reads().patches, 1, "only the branch's own commit");
+    assert_eq!(fold.state().ahead, 1);
 }
 
 #[test]

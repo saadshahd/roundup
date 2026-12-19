@@ -238,6 +238,22 @@ describe("u3 Rail state", () => {
     expect(rail.nodes.map((each) => each.id)).toEqual(["a", "b"]);
   });
 
+  it("rt8881f_a_burst_of_rail_changes_reads_the_tree_twice", async () => {
+    const pending = Promise.withResolvers<RailNode[]>();
+    let fetches = 0;
+    const app = createFakeApp();
+    app.handlers["rail.tree"] = () => (++fetches === 1 ? pending.promise : [node("a"), node("b")]);
+    app.handlers["terminal.list"] = () => [];
+    const rail = createRailState(app, await connectEvents(app));
+
+    for (let burst = 0; burst < 50; burst++) app.emit(event({ name: "rail.changed" }));
+    pending.resolve([node("a")]);
+    await rail.settled();
+
+    expect(fetches).toBe(2);
+    expect(rail.nodes.map((each) => each.id)).toEqual(["a", "b"]);
+  });
+
   it("u3_a_failed_refetch_is_surfaced_as_the_rails_failure", async () => {
     const { app, rail } = await open([node("a")]);
     app.handlers["rail.tree"] = () => Promise.reject(new RpcError(-32603, "daemon is gone"));

@@ -26,6 +26,7 @@ export type NativeQueryHost = {
   readonly caller: {
     call: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => Promise<NativeCommandMap[K]["result"]>;
     fire: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => void;
+    dropQueuedScrolls: () => void;
   };
   readonly inputListeners: ((bytes: Uint8Array, userInput?: boolean) => void)[];
   readonly scrollListeners: (() => void)[];
@@ -197,6 +198,7 @@ export const buildNativeScrollMethods = (state: NativeQueryHost) => ({
     if (state.disposed) return;
 
     state.surfaceInput.cancelScroll();
+    state.caller.dropQueuedScrolls();
     state.atBottom = true;
     state.lastScrollPlace = null;
 

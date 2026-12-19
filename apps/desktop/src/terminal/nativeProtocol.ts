@@ -99,6 +99,7 @@ export const callNativeNow = <K extends NativeCommand>(
 export type NativeCaller = {
   call: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => Promise<NativeCommandMap[K]["result"]>;
   fire: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => void;
+  dropQueuedScrolls: () => void;
 };
 
 const isScrollMouseArgs = (args: NativeCommandMap[NativeCommand]["args"]): boolean =>
@@ -122,15 +123,29 @@ const nativeCommandPriority = <K extends NativeCommand>(
 
 export const createNativeCaller = (): NativeCaller => {
   const queue = new PQueue({ concurrency: 1 });
+  let scrollEpoch = 0;
 
-  const call: NativeCaller["call"] = (command, args) =>
-    queue.add(() => callNativeNow(command, args), { priority: nativeCommandPriority(command, args) });
+  const call: NativeCaller["call"] = (command, args) => {
+    const isScroll = command === "gpu_terminal_mouse" && isScrollMouseArgs(args);
+    const epoch = scrollEpoch;
+
+    const task = async (): Promise<NativeCommandMap[typeof command]["result"]> => {
+      if (isScroll && epoch !== scrollEpoch) {
+        // SAFETY: a scroll mouse command's result is void, so the dropped task resolves with the value it would have.
+        return undefined as NativeCommandMap[typeof command]["result"];
+      }
+
+      return callNativeNow(command, args);
+    };
+
+    return queue.add(task, { priority: nativeCommandPriority(command, args) });
+  };
 
   const fire: NativeCaller["fire"] = (command, args) => {
     void call(command, args).catch(logFailureAs(`gpu-terminal ${command}`, undefined));
   };
 
-  return { call, fire };
+  return { call, fire, dropQueuedScrolls: () => { scrollEpoch += 1; } };
 };
 
 export type InputPayload = {
