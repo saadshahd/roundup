@@ -530,11 +530,14 @@ async fn rl1b_an_attached_daemon_exits_within_its_bound_while_a_blocking_task_ha
         json!({ "id": id, "data": STANDARD.encode("x") }),
     );
     let _ = tokio::time::timeout(Duration::from_millis(500), write).await;
-    let arrived = Instant::now() + Duration::from_secs(5);
-    while !gate.with_extension("arrived").exists() {
-        assert!(Instant::now() < arrived, "no input write reached the gate");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    let mut ticks = tokio::time::interval(Duration::from_millis(20));
+    tokio::time::timeout(RL1_BOUND, async {
+        while !gate.with_extension("arrived").exists() {
+            ticks.tick().await;
+        }
+    })
+    .await
+    .expect("no input write reached the gate");
 
     drop(running.stdin.take());
 
