@@ -79,4 +79,35 @@ describe("h7200 hand off", () => {
     await waitFor(() => expect(railCallsTo(app, "agent.prompt")).toEqual([{ id: "c", text: "/handoff" }]));
     expect(railCallsTo(app, "agent.handoff")).toEqual([]);
   });
+
+  it("h7200g_hand_off_on_an_agent_that_became_working_sends_nothing_and_shows_a_failure", async () => {
+    const tree = [idle("c")];
+    const { app, rail } = await mountRail(tree);
+
+    fireEvent.contextMenu(rowOf("c"), { clientX: 1, clientY: 1 });
+    tree.splice(0, 1, agent("c", "working", "typing"));
+    app.emit(event({ name: "rail.changed" }));
+    await settled();
+    await app.pickMenu("Hand off");
+
+    expect(railCallsTo(app, "agent.prompt")).toEqual([]);
+    expect(rail.commandFailure.message()).toContain("working");
+  });
+
+  it("h7200g_hand_off_answered_waiting_shows_a_failure", async () => {
+    const { app, rail } = await mountRail([idle("c")], [], undefined, undefined, undefined, undefined, undefined, fake => { fake.handlers["agent.prompt"] = () => ({ waiting: true, message: 1 }); });
+
+    await chooseAction(app, "c", "Hand off");
+
+    await waitFor(() => expect(rail.commandFailure.message()).toContain("working"));
+  });
+
+  it("h7200g_an_idle_agent_shows_no_failure", async () => {
+    const { app, rail } = await mountRail([idle("c")], [], undefined, undefined, undefined, undefined, undefined, fake => { fake.handlers["agent.prompt"] = () => ({}); });
+
+    await chooseAction(app, "c", "Hand off");
+
+    await waitFor(() => expect(railCallsTo(app, "agent.prompt")).toHaveLength(1));
+    expect(rail.commandFailure.message()).toBeNull();
+  });
 });
