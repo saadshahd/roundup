@@ -130,7 +130,7 @@ impl Stored {
     fn path(dir: &Path, id: &str) -> Option<PathBuf> {
         id.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            .then(|| dir.join("agents").join(format!("{id}.read.json")))
+            .then(|| dir.join(format!("{id}.read.json")))
     }
 
     fn load(dir: &Path, id: &str) -> Option<Self> {
@@ -324,9 +324,9 @@ impl Launcher {
             hold();
         }
         let before = read.overview.clone();
-        let dir = self.rup_dir();
+        let dir = self.read_cache();
         if read.offset == 0
-            && let Some(stored) = dir.as_deref().and_then(|dir| Stored::load(dir, id))
+            && let Some(stored) = dir.and_then(|dir| Stored::load(dir, id))
         {
             read.head = stored.head;
             read.offset = stored.offset;
@@ -341,7 +341,7 @@ impl Launcher {
         match read.path.clone().map(|path| read_new(&path, read)) {
             Some(Ok(parsed)) => {
                 self.overviews.parsed.fetch_add(parsed, Ordering::Relaxed);
-                if let (true, Some(dir)) = (parsed > 0, dir.as_deref()) {
+                if let (true, Some(dir)) = (parsed > 0, dir) {
                     Stored::save(dir, id, read);
                 }
                 read.overview = Some(ConversationOverview {

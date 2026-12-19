@@ -62,6 +62,7 @@ impl Agents {
                     .map_err(|error| OpenError::from(format!("mark owners cleared: {error}")))?;
             }
         }
+        let launcher = launcher.with_read_cache(dir);
         let mut rail = rail::Rail::open(&dir.join(if dir.join("project.db").exists() {
             "project.db"
         } else {
