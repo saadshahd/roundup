@@ -234,7 +234,7 @@ printf '{{"structured_output":"ok"}}'"#,
     #[tokio::test]
     async fn dcl7_a_dropped_call_leaves_no_launcher_child_behind() {
         let dir = tempfile::tempdir().unwrap();
-        let fifo = dir.path().join("held");
+        let fifo = dir.path().join("writer");
         assert!(
             std::process::Command::new("mkfifo")
                 .arg(&fifo)
