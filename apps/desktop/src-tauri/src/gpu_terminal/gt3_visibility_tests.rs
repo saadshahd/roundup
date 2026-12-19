@@ -121,11 +121,21 @@ fn gt3a_window_resize_reaches_the_host_once_and_other_events_do_not() {
     super::on_window_event(
         app.handle(),
         "main",
+        &tauri::WindowEvent::ScaleFactorChanged {
+            scale_factor: 2.0,
+            new_inner_size: tauri::PhysicalSize::new(2400, 1600),
+        },
+        |_| calls.set(calls.get() + 1),
+    );
+    assert_eq!(calls.get(), 2);
+    super::on_window_event(
+        app.handle(),
+        "main",
         &tauri::WindowEvent::Focused(true),
         |_| calls.set(calls.get() + 1),
     );
     super::on_window_event(app.handle(), "other", &resized, |_| {
         calls.set(calls.get() + 1)
     });
-    assert_eq!(calls.get(), 1);
+    assert_eq!(calls.get(), 2);
 }
