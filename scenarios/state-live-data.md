@@ -55,13 +55,15 @@ synchronous edit/enqueue phase separately from subsequent validation, persistenc
 serialization and explicit caller reads; do not waive serialization or count a
 shallow membership-array copy as a payload copy.
 
-Given a queued save whose records have not yet been serialized, when selection,
-submit status or failed/unknown settlement changes a retained revision, then each
-operation replaces its record and leaves that queued save's exact value,
-selection and status unchanged. Later queued saves contain the later records in
-order. Assert the values actually handed to storage, with controlled save
-completion, in planned parameterized
-`u5643a_queued_records_survive_later_changes_%s` in `u3787f_storage.test.ts`.
+Given a queued save that has not started, when selection, submit status or
+failed/unknown settlement changes a retained revision, then each operation
+replaces its record, and the save, when it starts, holds the records current then:
+a later save may stand for earlier queued ones, a save already started keeps the
+records it began with, and submit awaits a save holding the submitted text.
+Assert the values actually handed to storage, with controlled save completion, in
+parameterized `u5643a_a_waiting_save_holds_the_records_current_when_it_starts_%s`
+in `u3787f_storage.test.ts`, and the write count of a burst of edits in
+`u5643a_keystrokes_while_a_save_runs_cost_one_more_save` in `u2773_storage.test.ts`.
 Retain its existing failed-save/newer-memory observer and check 1's successful
 acknowledgement, late failure, selected discard and credential observers; these
 remain the proof of their existing clauses rather than duplicate tests. Policy:
