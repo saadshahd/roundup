@@ -197,6 +197,7 @@ async fn a4688c_launch_and_spawn_receive_the_guide() {
         .find(|n| n["parent"] == parent.id && n["name"] != "reviewer-checks-tests")
         .unwrap();
     let id_on = unnamed_on["id"].as_str().unwrap();
+    waiting::idle(project.bound(), &user, id_on).await;
     prompt(
         project.bound(),
         &user,
