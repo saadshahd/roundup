@@ -1,6 +1,3 @@
-//! AppKit-side events reach a Terminal's engine as messages on one ordered lane per Terminal, so the
-//! main thread never waits on the engine's lock while a render or resize holds it (GTI1).
-
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
@@ -27,7 +24,6 @@ pub(super) struct NativeEventLanes {
 }
 
 impl NativeEventLanes {
-    /// Opens the lane for `terminal_id`, replacing any earlier one, and returns the sink AppKit calls.
     pub(super) fn open<R: Runtime>(
         &self,
         window: WebviewWindow<R>,
@@ -44,8 +40,6 @@ impl NativeEventLanes {
         })
     }
 
-    /// Posts `event` on the lane of `terminal_id`; without a native surface (the mock runtime)
-    /// it is delivered inline, as `schedule_render` renders inline there.
     pub(super) fn post<R: Runtime>(
         &self,
         window: &WebviewWindow<R>,

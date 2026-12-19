@@ -1,5 +1,5 @@
+use std::sync::Mutex;
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use native::gpu_surface::{KeyEvent as NativeKeyEvent, KeyModifiers, SurfaceInputEvent};
@@ -24,19 +24,17 @@ fn key_down(key_code: u16, text: &str) -> SurfaceInputEvent {
 }
 
 #[test]
-fn gti1_main_thread_input_dispatch_returns_while_another_thread_holds_the_session_lock() {
+fn gn1_main_thread_input_dispatch_returns_while_another_thread_holds_the_session_lock() {
     let (_app, window) = test_window();
-    let typed: Arc<Mutex<Vec<Vec<u8>>>> = Arc::new(Mutex::new(Vec::new()));
-    {
-        let typed = Arc::clone(&typed);
-        window.listen(EVENT_INPUT, move |ev| {
-            if let Ok(payload) = serde_json::from_str::<Value>(ev.payload())
-                && let Ok(bytes) = serde_json::from_value::<Vec<u8>>(payload["bytes"].clone())
-            {
-                typed.lock().unpoisoned().push(bytes);
-            }
-        });
-    }
+    let (typed_tx, typed_rx) = mpsc::channel::<Vec<u8>>();
+    let typed_tx = Mutex::new(typed_tx);
+    window.listen(EVENT_INPUT, move |ev| {
+        if let Ok(payload) = serde_json::from_str::<Value>(ev.payload())
+            && let Ok(bytes) = serde_json::from_value::<Vec<u8>>(payload["bytes"].clone())
+        {
+            let _ = typed_tx.lock().unpoisoned().send(bytes);
+        }
+    });
     assert_eq!(
         invoke(
             &window,
@@ -83,12 +81,11 @@ fn gti1_main_thread_input_dispatch_returns_while_another_thread_holds_the_sessio
         "input dispatch took {elapsed:?} while the lock was held"
     );
 
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while typed.lock().unpoisoned().len() < 3 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(5));
-    }
+    let typed: Vec<Vec<u8>> = (0..3)
+        .map_while(|_| typed_rx.recv_timeout(Duration::from_secs(5)).ok())
+        .collect();
     assert_eq!(
-        *typed.lock().unpoisoned(),
+        typed,
         vec![b"a".to_vec(), b"b".to_vec(), b"c".to_vec()],
         "queued input reaches the Terminal in the order it was typed"
     );
