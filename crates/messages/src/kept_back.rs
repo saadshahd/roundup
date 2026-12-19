@@ -56,6 +56,11 @@ impl KeptBack {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn kept(&self, door: &str) -> usize {
+        self.notes.iter().filter(|note| note.door == door).count()
+    }
+
     pub(crate) fn turn_started(&mut self, door: &str) {
         for note in self.notes.iter_mut().filter(|note| note.door == door) {
             note.started = true;

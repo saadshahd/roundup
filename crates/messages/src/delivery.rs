@@ -825,6 +825,29 @@ mod tests {
             .unwrap();
         assert_eq!(lock(&inbox.batches).len(), 1);
     }
+
+    #[tokio::test(start_paused = true)]
+    async fn dtc7a_every_door_turn_start_releases_the_kept_back_note() {
+        let dir = tempfile::tempdir().unwrap();
+        let (messages, _, _) = setup(dir.path());
+        let inner = &messages.inner;
+        let received = pending(&messages, &Actor::user(), "typed").id;
+        for (case, attempt, revision, typed) in [
+            ("received", "1", "3", true),
+            ("wake or prompt", "1", "4", false),
+            ("reopen", "2", "1", false),
+        ] {
+            if typed {
+                let at = (1, 2);
+                crate::failure::typed_unreceipted(inner, "m", at, &[received]);
+            }
+            lock(&inner.kept_back).hold("m", "kid", 0);
+            on_status(inner, "m", attempt, revision, Kind::Working).await;
+            assert_eq!(lock(&inner.kept_back).kept("m"), 1, "{case}");
+            on_idle(inner, "m", (1, 2), Pick::Next).await.unwrap();
+            assert_eq!(lock(&inner.kept_back).kept("m"), 0, "{case}");
+        }
+    }
 }
 
 #[cfg(test)]
