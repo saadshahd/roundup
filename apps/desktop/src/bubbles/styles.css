@@ -26,7 +26,7 @@
   pointer-events: auto;
 }
 
-/* U3761: the frame sits in the top layer, whose native backdrop always spans the window, so the dim is drawn on the centre column itself, from the window bar to the top of the Terminal bar, hint line included, which stays undimmed, above every pane descendant; the frame is portalled out, hence the document-level :has(). Pointer events pass through (U2307a). */
+/* U3761: the frame sits in the top layer, whose native backdrop always spans the window, so the dim is drawn on the centre column itself, from the window bar to the top of the Terminal bar, hint line included, which stays undimmed, above every pane descendant while any Bubble is open. Pointer events pass through (U2307a). */
 .centre-stack::before {
   content: "";
   position: absolute;
@@ -36,7 +36,7 @@
   background: none;
 }
 
-:root:has(.bubble:focus-within) .centre-stack::before, .centre-stack[data-gpu-bubble-focused="true"]::before {
+.centre-stack[data-bubble-open]::before {
   background: var(--scrim);
   backdrop-filter: blur(var(--blur-bubble-backdrop));
 }
@@ -298,7 +298,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  :root:has(.bubble:focus-within) .centre-stack::before, .centre-stack[data-gpu-bubble-focused="true"]::before {
+  .centre-stack[data-bubble-open]::before {
     backdrop-filter: none;
   }
 }

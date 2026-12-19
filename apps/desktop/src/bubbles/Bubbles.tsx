@@ -42,6 +42,16 @@ const ESCAPE = "Escape".split(" ");
 
 const schema = v.strictObject({ name: v.string(), base: v.string() });
 
+const syncStackAttributes = (stack: HTMLElement, rooted: boolean, open: boolean): (() => void) => {
+  stack.toggleAttribute("data-root-terminal", rooted);
+  stack.toggleAttribute("data-bubble-open", open);
+
+  return () => {
+    stack.removeAttribute("data-root-terminal");
+    stack.removeAttribute("data-bubble-open");
+  };
+};
+
 /** U469: the selected Terminals, their Bubble geometry, bottom tabs and opening/cycling chords. */
 
 export const Bubbles = (props: {
@@ -102,6 +112,7 @@ export const Bubbles = (props: {
   onCleanup(() => abortOpening());
   createEffect(rail.selected, () => { abortOpening(); }, { defer: true });
   const [layer, setLayer] = createSignal<HTMLElement>();
+  const [stack, setStack] = createSignal<HTMLElement>();
   const [bar, setBar] = createSignal<HTMLElement>();
   let newTerminal: HTMLElement | undefined;
   provideFocusTarget("terminal.new", () => newTerminal);
@@ -109,7 +120,12 @@ export const Bubbles = (props: {
   const [measured, setMeasured] = createSignal(false);
   const [origin, setOrigin] = createSignal({ left: 0, top: 0, width: 0, height: 0 });
   const [editing, setEditing] = createRestartable<{ id: string } | null>(rail.selected, null);
-  onSettled(() => { setBar(layer()?.parentElement?.querySelector<HTMLElement>(".resource-agent") ?? undefined); });
+  onSettled(() => {
+    const parent = layer()?.parentElement ?? undefined;
+
+    setStack(parent);
+    setBar(parent?.querySelector<HTMLElement>(".resource-agent") ?? undefined);
+  });
   let before: Element | null = null;
 
   const extent = (): Extent => extentOf(layer());
@@ -124,22 +140,6 @@ export const Bubbles = (props: {
 
     return [...eligible, ...rail.terminals().filter(terminal => openedHere().includes(terminal.id) && !eligible.some(shown => shown.id === terminal.id))];
   });
-
-  // U524: the pane placeholder gives way while a Terminal opened from the root is shown.
-  createEffect(
-    () => {
-      const stack = layer()?.parentElement;
-
-      return stack ? { stack, rooted: rail.selected() === null && shown().length > 0 } : undefined;
-    },
-    target => {
-      if (!target) return;
-
-      target.stack.toggleAttribute("data-root-terminal", target.rooted);
-
-      return () => target.stack.removeAttribute("data-root-terminal");
-    },
-  );
 
   const placeOf = (id: string): Place => places()[id] ?? defaultPlace(extent());
 
@@ -721,6 +721,14 @@ export const Bubbles = (props: {
 
     return [...preparing, ...shownIds().map(id => keyOf.get(id) ?? id)];
   });
+
+  // U524, U3761: reflect root-terminal presence and open-Bubble visibility on `.centre-stack`.
+  createEffect(() => ({
+    host: stack() ?? layer()?.parentElement ?? undefined,
+    rooted: rail.selected() === null && shown().length > 0,
+    open: bubbleKeys().some(key => !placeOf(reserved()[key] ?? key).min),
+  }),
+  target => target.host ? syncStackAttributes(target.host, target.rooted, target.open) : undefined);
 
   const tabContext: TabContext = {
     props, connected, schema, drafts, records, editing, setEditing, shown, nameFor, placeOf, toggleMinimised, readOnly, rename,

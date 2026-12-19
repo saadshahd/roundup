@@ -73,3 +73,57 @@ pub(crate) fn gt4d_pinyin_marked_text_streams_as_preedit_and_commit_clears_it() 
         [SurfaceInputEvent::ImePreedit(preedit)] if preedit.text.is_empty()
     ));
 }
+
+pub(crate) fn gt11_gt19_cursor_rect_updates_off_main_thread_without_blocking() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 1000.0, 700.0);
+    let rect = SurfaceRect {
+        x: 0.0,
+        y: 0.0,
+        width: 800.0,
+        height: 500.0,
+    };
+    let host = match GpuSurfaceHost::attach_to_window(&window, None, rect, 2.0, None, mtm) {
+        Ok(host) => host,
+        Err(err) => unreachable!("attach failed: {err}"),
+    };
+    let id = "cursor-bg-update";
+    register_cursor_slot(id, Arc::clone(&host.view.ivars().cursor_rect));
+
+    let worker = std::thread::spawn(move || {
+        for step in 0..2_000u32 {
+            let next = CursorRect {
+                x: 16.0,
+                y: f64::from(step),
+                width: 8.0,
+                height: 18.0,
+            };
+            assert!(update_cursor_slot(id, next).is_ok());
+        }
+    });
+    assert!(worker.join().is_ok());
+
+    let recorded = *host
+        .view
+        .ivars()
+        .cursor_rect
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    assert_eq!(
+        recorded,
+        CursorRect {
+            x: 16.0,
+            y: 1999.0,
+            width: 8.0,
+            height: 18.0,
+        }
+    );
+
+    unregister_cursor_slot(id);
+    assert!(matches!(
+        update_cursor_slot(id, CursorRect::default()),
+        Err(SurfaceError::NotFound(_))
+    ));
+}

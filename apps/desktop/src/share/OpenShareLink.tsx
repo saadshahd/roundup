@@ -86,7 +86,7 @@ export const OpenShareLink = (props: { onClose: () => void; finalFocus: () => HT
       <Show when={knock()} keyed fallback={<>
         <Dialog.Title>{copy.openLinkMenu}</Dialog.Title>
         <form onSubmit={event => { event.preventDefault(); void submit(); }}>
-          <Field.Root disabled={busy()}><Field.Label>{copy.linkLabel}</Field.Label><Field.Input type="text" value={link()} onInput={event => { setLink(event.currentTarget.value); setFailure(null); }} /></Field.Root>
+          <Field.Root disabled={busy()}><Field.Label>{copy.linkLabel}</Field.Label><Field.Input type="text" value={link()} onValueChange={value => { setLink(value); setFailure(null); }} /></Field.Root>
           <DialogFailure message={failure()} notice={false} dismiss={() => setFailure(null)} />
           <div class="app-dialog-actions"><Dialog.CloseTrigger type="button" data-button="quiet">{copy.closeDialog}</Dialog.CloseTrigger><BusyButton kind="primary" type="submit" busy={busy()} busyLabel={copy.opening}>{copy.openLink}</BusyButton></div>
         </form>

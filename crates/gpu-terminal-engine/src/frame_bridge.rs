@@ -17,6 +17,7 @@ pub struct FrameBridge {
     state: RenderState,
     cache: Vec<RenderRow>,
     preedit: String,
+    content_dirty: bool,
 }
 
 fn rgba(color: Rgb) -> Rgba {
@@ -281,7 +282,12 @@ impl FrameBridge {
             state: RenderState::new()?,
             cache: Vec::new(),
             preedit: String::new(),
+            content_dirty: true,
         })
+    }
+
+    pub(crate) fn mark_content_dirty(&mut self) {
+        self.content_dirty = true;
     }
 
     pub(crate) fn set_preedit(&mut self, text: &str) {
@@ -289,6 +295,7 @@ impl FrameBridge {
             self.preedit.clear();
             self.preedit.push_str(text);
             self.cache.clear();
+            self.content_dirty = true;
         }
     }
 
@@ -323,15 +330,36 @@ impl FrameBridge {
         let rows = terminal.rows()?;
         let palette = self.state.colors()?.palette;
         let cursor = self.state.cursor()?;
+        let folded = tracker.has_folded_turns();
 
-        let reuse = dirty_level != Dirty::Full && self.cache.len() == usize::from(rows);
+        let scroll_reuse = !self.content_dirty
+            && !folded
+            && self.preedit.is_empty()
+            && self.cache.len() == usize::from(rows)
+            && self
+                .cache
+                .first()
+                .is_some_and(|row| row.cells.len() == usize::from(cols));
+        let index_reuse = dirty_level != Dirty::Full && self.cache.len() == usize::from(rows);
         let mut fresh: Vec<RenderRow> = Vec::with_capacity(usize::from(rows));
         {
             let cache = &self.cache;
             self.state.visit_rows(|meta, cells| {
                 let index = fresh.len();
                 let id = meta.id.bits();
-                if reuse
+                if scroll_reuse && id != [0, 0] {
+                    let cached = cache
+                        .get(index)
+                        .filter(|row| row.row_id == id)
+                        .or_else(|| cache.iter().find(|row| row.row_id == id));
+                    if let Some(cached) = cached {
+                        fresh.push(RenderRow {
+                            dirty: false,
+                            ..cached.clone()
+                        });
+                        return;
+                    }
+                } else if index_reuse
                     && !meta.dirty
                     && let Some(cached) = cache.get(index)
                     && cached.row_id == id
@@ -356,6 +384,7 @@ impl FrameBridge {
         let placements = self.state.images()?;
         self.state.clean()?;
         self.cache.clone_from(&fresh);
+        self.content_dirty = folded || !self.preedit.is_empty();
         let (images, kitty_placements) = kitty_frame(terminal, &placements);
         let terminal: &Terminal = terminal;
 
@@ -364,7 +393,6 @@ impl FrameBridge {
             .ok()
             .and_then(|bar| usize::try_from(bar.offset).ok())
             .unwrap_or(0);
-        let folded = tracker.has_folded_turns();
         let projection: Option<VisualProjection> =
             folded.then(|| tracker.visual_projection(terminal));
         let window = usize::from(rows);
@@ -445,7 +473,7 @@ impl FrameBridge {
         Ok(FrameSnapshot {
             cols,
             rows,
-            dirty: dirty_level == Dirty::Full || folded,
+            dirty: (!scroll_reuse && dirty_level == Dirty::Full) || folded,
             theme: theme.clone(),
             rows_data,
             cursor: cursor_state,
@@ -457,5 +485,6 @@ impl FrameBridge {
 
     pub(crate) fn invalidate(&mut self) {
         self.cache.clear();
+        self.content_dirty = true;
     }
 }
