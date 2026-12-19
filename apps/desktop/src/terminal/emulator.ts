@@ -98,6 +98,8 @@ export type Emulator = {
   onFocusChange?(listener: (focused: boolean) => void): void;
   /** The size that fills the current host, or the snapshot grid while `ready` is pending. */
   fit(): Size;
+  isFitted?(): boolean;
+  setRestoring?(restoring: boolean): void;
   /** IP7168d: draws the screen now, past xterm's pause for a Terminal outside the viewport; a Pane shown again calls it so its first frame holds what arrived while it was hidden, which xterm's observer would draw a task later. */
   redraw?(): void;
   /** Reports a fit caused by loaded faces or xterm's scale/cell-metric redraw, without sending input. */

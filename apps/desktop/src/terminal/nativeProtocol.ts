@@ -1,4 +1,6 @@
 
+import { invokeTauri as invoke } from "../app/tauri";
+import { logFailureAs } from "../app/log";
 import type { ScrollPlace, Size } from "./emulator";
 import type { Printed } from "./links";
 import type { PlayLine } from "./playLines";
@@ -23,6 +25,9 @@ export type ThemePalette = {
 export type SerializedScreen = Size & { data: string };
 
 export type FontConfig = { family: string; size: number; lineHeight: number };
+
+export const sameFontConfig = (a: FontConfig | null, b: FontConfig): boolean =>
+  a !== null && a.family === b.family && a.size === b.size && a.lineHeight === b.lineHeight;
 
 export type RectState = {
   rect: SurfaceRect;
@@ -83,6 +88,42 @@ export type NativeCommandMap = {
 };
 
 export type NativeCommand = keyof NativeCommandMap;
+
+export const callNativeNow = <K extends NativeCommand>(
+  command: K,
+  args: NativeCommandMap[K]["args"],
+): Promise<NativeCommandMap[K]["result"]> =>
+  invoke<NativeCommandMap[K]["result"]>(`${PLUGIN}${command}`, args);
+
+export type NativeCaller = {
+  call: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => Promise<NativeCommandMap[K]["result"]>;
+  fire: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => void;
+};
+
+export const createNativeCaller = (): NativeCaller => {
+  let queueTail: Promise<unknown> | null = null;
+
+  const call: NativeCaller["call"] = (command, args) => {
+    const run = queueTail === null
+      ? callNativeNow(command, args)
+      : queueTail.then(() => callNativeNow(command, args));
+
+    const tail = run.then(
+      () => { if (queueTail === tail) queueTail = null; },
+      () => { if (queueTail === tail) queueTail = null; },
+    );
+
+    queueTail = tail;
+
+    return run;
+  };
+
+  const fire: NativeCaller["fire"] = (command, args) => {
+    void call(command, args).catch(logFailureAs(`gpu-terminal ${command}`, undefined));
+  };
+
+  return { call, fire };
+};
 
 export type InputPayload = {
   terminalId?: string;

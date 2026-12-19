@@ -321,7 +321,7 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     settingsWrap.style.visibility = "visible";
     await nextFrame();
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(true));
-    expect(paneScreen.dataset.gpuTerminal).toBe("true");
+    await waitFor(() => expect(paneScreen.dataset.gpuTerminal).toBe("true"));
 
     const extPanel = document.createElement("section");
 
@@ -333,7 +333,7 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     extPanel.remove();
     await nextFrame();
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(true));
-    expect(paneScreen.dataset.gpuTerminal).toBe("true");
+    await waitFor(() => expect(paneScreen.dataset.gpuTerminal).toBe("true"));
 
     win.dataset.shelf = "open";
     win.dataset.shelfMaximised = "true";
@@ -343,7 +343,7 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     win.dataset.shelfMaximised = "false";
     await nextFrame();
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(true));
-    expect(paneScreen.dataset.gpuTerminal).toBe("true");
+    await waitFor(() => expect(paneScreen.dataset.gpuTerminal).toBe("true"));
 
     drawer.dataset.open = "true";
     drawer.dataset.maximised = "true";
@@ -354,7 +354,7 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     drawer.dataset.maximised = "false";
     await nextFrame();
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(true));
-    expect(paneScreen.dataset.gpuTerminal).toBe("true");
+    await waitFor(() => expect(paneScreen.dataset.gpuTerminal).toBe("true"));
 
     rect = { x: 40, y: 38, width: 0, height: 0 };
     window.dispatchEvent(new Event("resize"));
@@ -366,7 +366,7 @@ describe("GT3 center GPUI surface lifecycle, isolation, and exclusivity", () => 
     window.dispatchEvent(new Event("resize"));
     await nextFrame();
     await waitFor(() => expect(ipc.setRects().at(-1)?.visible).toBe(true));
-    expect(paneScreen.dataset.gpuTerminal).toBe("true");
+    await waitFor(() => expect(paneScreen.dataset.gpuTerminal).toBe("true"));
 
     emulator.dispose();
     await settle();

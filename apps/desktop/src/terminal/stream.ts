@@ -138,7 +138,7 @@ const applySnapshot = <H extends PumpHolder>(
   holder: H,
   snapshot: { cols: number; rows: number; data: string; pictures?: Record<string, string> | null },
   reflow: (id: string, holder: H) => void,
-): void => {
+): Promise<void> => new Promise<void>((resolve, reject) => {
   const target = holder.scrollPlace();
   const token = ++holder.restoreToken;
 
@@ -159,13 +159,30 @@ const applySnapshot = <H extends PumpHolder>(
         holder.syncScroll();
       }
 
-      requestAnimationFrame(() => reflow(id, holder));
+      reflow(id, holder);
+      resolve();
     });
   } catch (thrown) {
     if (token === holder.restoreToken) holder.restoringScroll = false;
 
-    throw thrown;
+    reject(thrown);
   }
+});
+
+const placeSubscription = (stream: Stream, subscription: OutputSubscription): void => {
+  const early = stream.phase.kind === "subscribing" ? stream.phase.early : [];
+
+  stream.phase = { kind: "placed", subscription, start: subscription.offset };
+  stream.position = subscription.offset;
+  stream.reported = subscription.offset;
+
+  for (const message of early) place(stream, message);
+};
+
+const acknowledgeSelected = (rail: ConnectedProject["rail"], acknowledge: (agentId: string) => void, id: string): void => {
+  const agent = rail.nodes.find(node => isDoor(node) && node.terminal_id === id);
+
+  if (agent && rail.shouldAcknowledgeAlerts() && rail.selected() === agent.id) acknowledge(agent.id);
 };
 
 export const createPump = <H extends PumpHolder>({ connected, failures, watches, handles, shownTo, exited, acknowledge, reflow }: PumpDeps<H>) => {
@@ -254,7 +271,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       // The emulator kept its own size, not the PTY's.
       holder.resizeSize = null;
       stream.after = retained;
-      requestAnimationFrame(() => reflow(id, holder));
+      reflow(id, holder);
 
       return true;
     }
@@ -263,16 +280,13 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
 
     if (!isOpen(stream)) return false;
 
-    applySnapshot(id, holder, snapshot, reflow);
+    await applySnapshot(id, holder, snapshot, reflow);
+
+    if (!isOpen(stream)) return false;
+
     stream.after = snapshot.after;
 
     return true;
-  };
-
-  const acknowledgeSelected = (id: string): void => {
-    const agent = rail.nodes.find(node => isDoor(node) && node.terminal_id === id);
-
-    if (agent && rail.shouldAcknowledgeAlerts() && rail.selected() === agent.id) acknowledge(agent.id);
   };
 
   const restoreFailed = (id: string, holder: H, stream: Stream, thrown: Error, started: boolean): void => {
@@ -296,14 +310,20 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
     stream.restoring = true;
 
     try {
-      if (!(await load(id, holder, stream))) return;
+      if (!(await load(id, holder, stream))) {
+        holder.emulator.setRestoring?.(false);
+
+        return;
+      }
 
       holder.complete = true;
       reportConsumed(stream, true);
       failures.set(id, "snapshot", null);
-      acknowledgeSelected(id);
+      acknowledgeSelected(rail, acknowledge, id);
     } catch (thrown) {
       if (!(thrown instanceof Error)) throw thrown;
+
+      holder.emulator.setRestoring?.(false);
 
       if (isOpen(stream)) restoreFailed(id, holder, stream, thrown, started);
 
@@ -316,6 +336,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
       stream.lost = false;
       void restore(id, holder, stream, false);
     } else {
+      holder.emulator.setRestoring?.(false);
       drain(id, holder, stream);
     }
   };
@@ -360,18 +381,13 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
         const subscription = await watches.subscribe(id, (message) => receive(id, holder, stream, message), () => isOpen(stream));
 
         if (!isOpen(stream) || subscription === null) {
+          holder.emulator.setRestoring?.(false);
           await subscription?.release();
 
           return;
         }
 
-        const early = stream.phase.kind === "subscribing" ? stream.phase.early : [];
-
-        stream.phase = { kind: "placed", subscription, start: subscription.offset };
-        stream.position = subscription.offset;
-        stream.reported = subscription.offset;
-
-        for (const message of early) place(stream, message);
+        placeSubscription(stream, subscription);
       }
     } catch (thrown) {
       if (!(thrown instanceof Error)) throw thrown;
@@ -384,6 +400,7 @@ export const createPump = <H extends PumpHolder>({ connected, failures, watches,
     }
 
     if (isOpen(stream)) void restore(id, holder, stream, true);
+    else holder.emulator.setRestoring?.(false);
   };
 
   return { drain, restore, settle, receive, attach };
