@@ -493,7 +493,6 @@ impl Run {
             true,
         );
         run.launch.yolo = yolo;
-        run.resume = Resume::Cold;
         run
     }
 
@@ -738,6 +737,10 @@ impl Run {
 
     pub(crate) fn resumed_cold(&self) -> bool {
         self.resume == Resume::Cold
+    }
+
+    pub(crate) fn note_resumed_cold(&mut self) {
+        self.resume = Resume::Cold;
     }
 
     pub(crate) fn note_prompt_seen(&mut self) {

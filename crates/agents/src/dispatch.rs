@@ -395,6 +395,9 @@ impl Agents {
             let node = self
                 .resume_or_start_fresh(ctx, &id, mode, permission_mode)
                 .await?;
+            if let Some(Slot::Running(run)) = shared.runs().slot_mut(&id) {
+                run.note_resumed_cold();
+            }
             Self::touch_rail(ctx, &id)?;
             Ok(node)
         }
