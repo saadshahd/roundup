@@ -173,3 +173,29 @@ it("u2307a_focus_landing_outside_an_open_bubble_minimises_it_without_prior_focus
   outside.focus();
   await waitFor(() => expect(bubble()).toBeNull());
 });
+
+it("u3761_open_bubble_keeps_centre_backdrop_after_bottom_bar_click_until_minimised", async () => {
+  await shown();
+
+  const stack = document.querySelector<HTMLElement>(".centre-stack")!;
+  const inside = bubble()!.querySelector<HTMLElement>(".bubble-body [tabindex]")!;
+  const hintLine = document.querySelector<HTMLElement>(".hint-line")!;
+  const tab = document.querySelector<HTMLElement>(".terminal-tab")!;
+
+  inside.focus();
+  expect(stack.hasAttribute("data-bubble-open")).toBe(true);
+
+  fireEvent.pointerDown(hintLine, { button: 0, pointerType: "mouse" });
+  tab.focus();
+  flush();
+
+  expect(bubble()).not.toBeNull();
+  expect(document.activeElement?.closest(".bubble")).toBeNull();
+  expect(stack.hasAttribute("data-bubble-open")).toBe(true);
+
+  fireEvent.click(tab);
+  flush();
+
+  await waitFor(() => expect(bubble()).toBeNull());
+  expect(stack.hasAttribute("data-bubble-open")).toBe(false);
+});
