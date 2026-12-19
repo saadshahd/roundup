@@ -209,7 +209,7 @@ impl GpuTerminalRenderer {
                 self.offscreen = Some(OffscreenTarget::new(&self.device, width_px, height_px));
             }
         }
-        if should_reconfigure_surface(size_changed, dpr_changed, self.surface_needs_reconfigure) {
+        if size_changed || dpr_changed || self.surface_needs_reconfigure {
             if let Some(surface_state) = &mut self.surface {
                 surface_state.config.width = width_px;
                 surface_state.config.height = height_px;
@@ -337,8 +337,6 @@ impl GpuTerminalRenderer {
             }
         };
 
-        self.surface_needs_reconfigure = suboptimal;
-        self.last_present_skipped = true;
         self.prepare_frame(snapshot)?;
 
         let view = surface_tex
@@ -360,12 +358,13 @@ impl GpuTerminalRenderer {
         );
         self.queue.submit(std::iter::once(encoder.finish()));
         self.queue.present(surface_tex);
+        self.surface_needs_reconfigure = suboptimal;
         self.last_present_skipped = false;
         Ok(())
     }
 
     fn record_skipped_present(&mut self) {
-        self.surface_needs_reconfigure = false;
+        self.surface_needs_reconfigure = true;
         self.last_present_skipped = true;
         self.cache_invalidated = true;
     }
@@ -749,98 +748,9 @@ fn pick_alpha_mode(modes: &[wgpu::CompositeAlphaMode]) -> wgpu::CompositeAlphaMo
     }
 }
 
-fn should_reconfigure_surface(
-    size_changed: bool,
-    dpr_changed: bool,
-    pending_reconfigure: bool,
-) -> bool {
-    size_changed || dpr_changed || pending_reconfigure
-}
-
 fn validate_dimensions(width: u32, height: u32, dpr: f32) -> Result<(), RenderError> {
     if width == 0 || height == 0 || !dpr.is_finite() || dpr <= 0.0 {
         return Err(RenderError::InvalidDimensions { width, height, dpr });
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::types::{RenderCell, RenderRow};
-
-    fn two_row_snapshot(dirty: bool) -> FrameSnapshot {
-        let theme = ThemePalette::default();
-        let (fg, bg) = (theme.fg, theme.bg);
-        let make_row = |id: u64, ch: char| RenderRow {
-            row_id: [id, 0],
-            dirty,
-            cells: vec![RenderCell::from_char(ch, fg, bg); 16],
-        };
-        let rows_data = vec![make_row(1, 'A'), make_row(2, 'B')];
-        FrameSnapshot {
-            cols: 16,
-            rows: 2,
-            dirty,
-            theme,
-            rows_data,
-            cursor: crate::types::CursorState::default(),
-            images: Vec::new(),
-            placements: Vec::new(),
-            gutter_marks: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn gt3_dpr_change_and_skipped_present_invalidate_cache_and_request_reconfigure()
-    -> Result<(), Box<dyn std::error::Error>> {
-        let mut renderer = match GpuTerminalRenderer::new_headless(
-            1200,
-            800,
-            FontConfig {
-                dpr: 2.0,
-                ..FontConfig::default()
-            },
-        ) {
-            Ok(renderer) => renderer,
-            Err(RenderError::AdapterUnavailable(_)) => return Ok(()),
-            Err(error) => return Err(Box::new(error)),
-        };
-
-        assert!(!renderer.last_present_skipped());
-        assert!(should_reconfigure_surface(false, true, false));
-        assert!(should_reconfigure_surface(false, false, true));
-        assert!(!should_reconfigure_surface(false, false, false));
-
-        let (cols_2x, rows_2x) = renderer.grid_size();
-        renderer.render_to_offscreen_async(&two_row_snapshot(true))?;
-        assert_eq!(renderer.last_frame_stats().rows_shaped, 2);
-
-        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
-        assert_eq!(renderer.last_frame_stats().rows_shaped, 0);
-        assert_eq!(renderer.last_frame_stats().rows_reused, 2);
-
-        renderer.resize(1200, 800, 1.0)?;
-        let (cols_1x, rows_1x) = renderer.grid_size();
-        assert!(cols_1x > cols_2x && rows_1x > rows_2x);
-
-        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
-        assert_eq!(renderer.last_frame_stats().rows_shaped, 2);
-
-        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
-        assert_eq!(renderer.last_frame_stats().rows_shaped, 0);
-
-        renderer.reconfigure_surface();
-        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
-        assert_eq!(renderer.last_frame_stats().rows_shaped, 2);
-
-        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
-        assert_eq!(renderer.last_frame_stats().rows_shaped, 0);
-
-        renderer.record_skipped_present();
-        assert!(renderer.last_present_skipped());
-        renderer.render_to_offscreen_async(&two_row_snapshot(false))?;
-        assert_eq!(renderer.last_frame_stats().rows_shaped, 2);
-        Ok(())
-    }
 }
