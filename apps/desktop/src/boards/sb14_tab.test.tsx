@@ -165,19 +165,19 @@ it("sb14_a_click_on_the_bottom_grip_shuts_the_board_and_the_click_ending_a_drag_
   await waitFor(() => expect(progress()).toBe(0));
 });
 
-it("sb14_the_tab_opens_and_shuts_the_board_by_click_and_cmd_s", async () => {
+it("sb15_the_tab_opens_the_board_and_only_while_it_is_shut", async () => {
   await shutFixture();
 
-  expect(tab().getAttribute("aria-expanded")).toBe("false");
   expect(centre()).toBeNull();
 
   await fireEvent.click(tab());
   await waitForOpen();
-  expect(tab().getAttribute("aria-expanded")).toBe("true");
   await waitFor(() => expect(progress()).toBe(1));
+  expect(document.querySelector(".board-tab")).toBeNull();
 
-  await fireEvent.click(tab());
+  await fireEvent.click(lip());
   await waitFor(() => expect(centre()).toBeNull());
+  await waitFor(() => expect(document.querySelector(".board-tab")).not.toBeNull());
 
   void fireEvent.keyDown(document.body, { code: "KeyS", key: "s", metaKey: true });
   await waitForOpen();
@@ -194,7 +194,7 @@ it("sb14_the_tab_shows_a_dot_per_present_agent", async () => {
   fixture.board.present = [];
   fixture.open();
   await waitForOpen();
-  await fireEvent.click(tab());
+  await fireEvent.click(lip());
   await waitFor(() => expect(centre()).toBeNull());
   await waitFor(() => expect(tab().querySelectorAll("[data-tab-dot]")).toHaveLength(0));
 });

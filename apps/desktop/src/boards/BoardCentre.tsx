@@ -293,7 +293,6 @@ const useTabPresence = (
 };
 
 const BoardTabButton = (props: {
-  open: boolean;
   progress: () => number;
   here: { id: string }[];
   colours: Map<string, string>;
@@ -305,7 +304,6 @@ const BoardTabButton = (props: {
   <IconButton
     class="board-tab"
     aria-label={copy.board}
-    aria-expanded={props.open ? "true" : "false"}
     action="board.pull"
     bare
     onPointerDown={props.onPointerDown}
@@ -322,7 +320,7 @@ const BoardTabButton = (props: {
     >
       <Icon name="down" />
     </span>
-    <For each={props.open ? [] : props.here}>
+    <For each={props.here}>
       {(agent) => (
         <span
           class="board-dot"
@@ -588,9 +586,8 @@ export const BoardCentre = () => {
           )}
         </Show>
       </section>
-      <Show when={shown() !== null || place().home !== null}>
+      <Show when={shown() === null && place().home !== null}>
         <BoardTabButton
-          open={shown() !== null}
           progress={progress}
           here={tab.here()}
           colours={tab.colours()}
