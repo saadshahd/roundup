@@ -119,6 +119,11 @@ fn tr8929h_a_rescan_after_a_write_reads_only_what_the_transcript_gained() {
     std::fs::write(&path, receipt(7)).unwrap();
     state.scan("a", &json!({"transcript_path":path}));
     assert_eq!(state.read_to("a"), receipt(7).len() as u64);
+    let quiet = dir.path().join("quiet.jsonl");
+    std::fs::write(&quiet, "").unwrap();
+    let idle =
+        crate::file_stream::shared().register(&quiet, crate::file_stream::Scope::File, |_| {});
+    state.watches.lock().unwrap().insert("a".to_owned(), idle);
 
     let written_at = state.read_to("a");
     std::fs::OpenOptions::new()
@@ -129,9 +134,7 @@ fn tr8929h_a_rescan_after_a_write_reads_only_what_the_transcript_gained() {
         .unwrap();
     state.rescan("a", written_at);
 
-    let receipts = receipts.lock().unwrap();
-    assert_eq!(receipts.iter().filter(|id| **id == 7).count(), 1);
-    assert!(receipts.contains(&8));
+    assert_eq!(*receipts.lock().unwrap(), [7, 8]);
     assert_eq!(
         state.read_to("a"),
         (receipt(7).len() + receipt(8).len()) as u64
