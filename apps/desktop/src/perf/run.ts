@@ -31,6 +31,8 @@ export const writeInChunks = async (bytes: Uint8Array, write: (chunk: Uint8Array
   for (let at = 0; at < bytes.length; at += WRITE_CHUNK) await write(bytes.subarray(at, at + WRITE_CHUNK));
 };
 
+export const PROBE_STARTED = "roundup-keystroke-probe started";
+
 export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /** Settles with `work`, or rejects naming `step` once `ms` pass: a setup call that never answers must still end in a report line, with its cause. */

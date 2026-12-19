@@ -56,6 +56,19 @@ async fn read_report(socket: &Path, marker: &str, evidence: Option<&Path>) -> io
     collect_report(socket, marker, RUN_BOUND, evidence).await
 }
 
+fn sockets_beside(socket: &Path) -> Vec<String> {
+    let mut found: Vec<String> = socket
+        .parent()
+        .and_then(|dir| std::fs::read_dir(dir).ok())
+        .into_iter()
+        .flatten()
+        .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+        .filter(|name| name.starts_with("roundup-") && name.ends_with(".sock"))
+        .collect();
+    found.sort();
+    found
+}
+
 async fn collect_report(
     socket: &Path,
     marker: &str,
@@ -70,10 +83,14 @@ async fn collect_report(
     };
     let phase = std::cell::Cell::new("connect");
     let mut connect_error = None;
+    let mut attempts = 0u32;
+    let mut existed = false;
     let mut printed: BTreeMap<String, (u64, String)> = BTreeMap::new();
     let mut listed = Value::Null;
     let collected = tokio::time::timeout(bound, async {
         let client = loop {
+            attempts += 1;
+            existed = socket.exists();
             match Client::connect(socket).await {
                 Ok(client) => break client,
                 Err(err) => {
@@ -162,7 +179,8 @@ async fn collect_report(
             dir.join("collection.json"),
             serde_json::to_vec_pretty(&serde_json::json!({
                 "marker":marker.trim(), "socket":socket, "phase":phase.get(),
-                "connect_error":connect_error, "terminals":listed, "output":printed,
+                "connect_error":connect_error, "attempts":attempts, "socket_existed":existed,
+                "sockets_found":sockets_beside(socket), "terminals":listed, "output":printed,
                 "error":result.as_ref().err().map(ToString::to_string),
             }))?,
         )?;
@@ -400,6 +418,10 @@ mod n7_fixture;
 #[cfg(test)]
 #[path = "keystroke_flood_tests.rs"]
 mod flood_tests;
+
+#[cfg(test)]
+#[path = "keystroke_evidence_tests.rs"]
+mod evidence_tests;
 
 #[cfg(test)]
 mod tests {

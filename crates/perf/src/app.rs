@@ -183,6 +183,7 @@ pub async fn run<T>(
         .env("ROUNDUP_PERF_FAKE_CLAUDE", &claude)
         .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
         .env("ROUNDUP_DATA_DIR", &data)
+        .env("ROUNDUP_LOG_STDERR", "1")
         .stdout(Stdio::from(std::fs::File::create(
             logs.join("app.stdout.log"),
         )?))
@@ -200,6 +201,12 @@ pub async fn run<T>(
     .await;
     let pid = child.id();
     let status = format!("{:?}", child.try_wait());
+    let socket_existed = pid.map(|pid| {
+        std::env::temp_dir()
+            .join(format!("roundup-{pid}.sock"))
+            .exists()
+    });
+    let daemon_alive = daemon_alive(&project);
     let collection_error = result.as_ref().err().map(ToString::to_string);
     let result = launch::finish(dir, &mut child, true, result).await;
     launch::stop_core(&home, &session);
@@ -208,12 +215,30 @@ pub async fn run<T>(
             logs.join("lifecycle.json"),
             serde_json::to_vec_pretty(&serde_json::json!({
                 "pid":pid, "app":app, "workload":workload, "status_before_cleanup":status,
-                "collection_error":collection_error,
+                "collection_error":collection_error, "daemon_alive":daemon_alive,
+                "socket_existed_at_cleanup":socket_existed,
+                "probe_started":std::fs::read_to_string(logs.join("app.stderr.log"))
+                    .is_ok_and(|log| log.contains(PROBE_STARTED)),
                 "outcome_error":result.as_ref().err().map(ToString::to_string),
             }))?,
         )?;
     }
     result
+}
+
+const PROBE_STARTED: &str = "roundup-keystroke-probe started";
+
+fn daemon_alive(project: &Path) -> bool {
+    use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
+    let mut system = System::new();
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::All,
+        true,
+        ProcessRefreshKind::nothing().with_cmd(UpdateKind::Always),
+    );
+    system.processes().values().any(|process| {
+        process.name() == "rupd" && process.cmd().iter().any(|arg| arg == project.as_os_str())
+    })
 }
 
 pub fn daemon_script(data: &Path, daemon: &Path, log: &Path) -> io::Result<String> {
@@ -242,6 +267,45 @@ mod tests {
         assert!(wrapper.contains(script.to_str().unwrap()));
         assert!(!wrapper.contains(env!("CARGO_MANIFEST_DIR")));
         assert_eq!(std::fs::read(&script).unwrap(), FAKE_CLAUDE);
+    }
+
+    #[tokio::test]
+    async fn r10921b_lifecycle_evidence_names_the_daemon_socket_and_probe() {
+        let stub = |name: &str, logs_probe: bool| {
+            let dir = tempfile::tempdir().unwrap();
+            let app = dir.path().join(name);
+            let line = if logs_probe {
+                format!("echo '{PROBE_STARTED}' >&2\n")
+            } else {
+                String::new()
+            };
+            std::fs::write(&app, format!("#!/bin/sh\n{line}exec sleep 30\n")).unwrap();
+            std::fs::set_permissions(&app, std::os::unix::fs::PermissionsExt::from_mode(0o755))
+                .unwrap();
+            (dir, app)
+        };
+        for probe in [false, true] {
+            let (dir, app) = stub("app", probe);
+            let logs = tempfile::tempdir().unwrap();
+            run(
+                &app,
+                Workload::Keystroke,
+                Some(logs.path()),
+                async |_, _, _| {
+                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                    Ok(())
+                },
+            )
+            .await
+            .unwrap();
+            let saved: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(logs.path().join("lifecycle.json")).unwrap())
+                    .unwrap();
+            assert_eq!(saved["probe_started"], probe);
+            assert_eq!(saved["daemon_alive"], false);
+            assert_eq!(saved["socket_existed_at_cleanup"], false);
+            drop(dir);
+        }
     }
 
     #[test]

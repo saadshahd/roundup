@@ -9,11 +9,18 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
         .filter(|metadata| {
             metadata.target() == "roundup::shell" || metadata.target().starts_with("webview")
         })
-        .targets([tauri_plugin_log::Target::new(
-            tauri_plugin_log::TargetKind::LogDir {
-                file_name: Some("shell".into()),
-            },
-        )])
+        .targets(
+            [tauri_plugin_log::Target::new(
+                tauri_plugin_log::TargetKind::LogDir {
+                    file_name: Some("shell".into()),
+                },
+            )]
+            .into_iter()
+            .chain(
+                std::env::var_os("ROUNDUP_LOG_STDERR")
+                    .map(|_| tauri_plugin_log::Target::new(tauri_plugin_log::TargetKind::Stderr)),
+            ),
+        )
         .max_file_size(1_000_000)
         .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepOne)
         .build()
