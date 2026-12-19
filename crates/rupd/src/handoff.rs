@@ -113,9 +113,17 @@ impl Daemon {
             }
             read => read?,
         };
-        let text = with_unread(self.sender.get(), id, note.text);
+        let (text, carry) = with_unread(self.sender.get(), id, note.text);
+        let moved = |node: &RailNode, details: &str| carry.moved(node, details);
         self.agents
-            .start_pickup(&self.ctx(actor.clone()), id, &pad, &text, briefing)
+            .start_pickup(
+                &self.ctx(actor.clone()),
+                id,
+                &pad,
+                &text,
+                briefing,
+                Some(&moved),
+            )
             .await
     }
 
@@ -214,29 +222,66 @@ impl Daemon {
     }
 }
 
+pub(crate) struct Carry {
+    messages: Option<Arc<messages::Messages>>,
+    entries: Vec<(u32, String)>,
+}
+
+impl Carry {
+    pub(crate) fn moved(&self, node: &RailNode, details: &str) {
+        let Some(messages) = &self.messages else {
+            return;
+        };
+        let ids: Vec<u32> = self
+            .entries
+            .iter()
+            .filter(|(_, entry)| details.contains(entry.as_str()))
+            .map(|(id, _)| *id)
+            .collect();
+        if let Err(err) = messages.carry(&ids, &node.name) {
+            log::warn!(
+                "rupd: carried Messages of the replacement {}: {err}",
+                node.id
+            );
+        }
+    }
+}
+
 pub(crate) fn with_unread(
     messages: Option<&Arc<messages::Messages>>,
     id: &str,
     mut note: String,
-) -> String {
+) -> (String, Carry) {
     let Some(messages) = messages else {
-        return note;
+        return (
+            note,
+            Carry {
+                messages: None,
+                entries: Vec::new(),
+            },
+        );
+    };
+    let mut carry = Carry {
+        messages: Some(Arc::clone(messages)),
+        entries: Vec::new(),
     };
     let unread = messages.unread_by(id).unwrap_or_default();
     let unread_ids: std::collections::HashSet<u32> = unread.iter().map(|m| m.id).collect();
     if !unread.is_empty() {
         note.push_str(agents::UNREAD_HEADING);
         for message in unread {
-            note.push_str(&format!(
+            let entry = format!(
                 "\n- {:?} {} ({:?}): {}",
                 message.from.kind, message.from.id, message.kind, message.body
-            ));
+            );
+            note.push_str(&entry);
+            carry.entries.push((message.id, entry));
         }
     }
     let history = messages.history().unwrap_or_default();
     let tail = earlier_questions(&history, id, &unread_ids, note.len());
     if tail.is_empty() {
-        return note;
+        return (note, carry);
     }
     let mut keep = note.len().min(agents::NOTE_MAX.saturating_sub(tail.len()));
     while !note.is_char_boundary(keep) {
@@ -244,7 +289,7 @@ pub(crate) fn with_unread(
     }
     note.truncate(keep);
     note.push_str(&tail);
-    note
+    (note, carry)
 }
 
 fn earlier_questions(
