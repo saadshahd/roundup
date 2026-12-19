@@ -1,6 +1,7 @@
 pub mod commands;
 pub mod events;
 pub mod input;
+pub mod native_events;
 pub mod render;
 pub mod state;
 
@@ -10,6 +11,8 @@ mod gt19_scroll_tests;
 mod gt3_visibility_tests;
 #[cfg(test)]
 mod gt7_link_tests;
+#[cfg(test)]
+mod gti1_native_event_tests;
 #[cfg(test)]
 mod tests;
 
@@ -34,35 +37,52 @@ pub(super) fn apply_window_resync_metrics<R: Runtime>(
         if !metrics.visible || gpu_state.renders().is_hidden(&terminal_id) {
             continue;
         }
-        let Some(handle) = gpu_state.manager().get(&terminal_id) else {
-            continue;
-        };
-        let needs_engine = reconfigure_engine || {
-            let session = handle.lock().unpoisoned();
-            (f64::from(session.cell_metrics().dpr) - metrics.scale).abs() >= f64::EPSILON
-        };
-        if !needs_engine {
-            continue;
-        }
-        let resynced = {
-            let mut session = handle.lock().unpoisoned();
-            match session.set_rect(state::to_engine_rect(metrics.frame), metrics.scale, true) {
-                Ok(_) => Some((session.drain_events(), state::capture_snapshot(&session))),
-                Err(error) => {
-                    state::engine_failure("resync gpu-terminal window surface", &error);
-                    None
-                }
+        gpu_state.lanes().post(
+            window,
+            &terminal_id,
+            native_events::NativeEvent::WindowResync {
+                metrics,
+                reconfigure_engine,
+            },
+        );
+    }
+}
+
+fn apply_window_resync<R: Runtime>(
+    window: &WebviewWindow<R>,
+    gpu_state: &state::GpuTerminalState,
+    terminal_id: &str,
+    metrics: native::gpu_surface::SurfaceMetrics,
+    reconfigure_engine: bool,
+) {
+    let Some(handle) = gpu_state.manager().get(terminal_id) else {
+        return;
+    };
+    let needs_engine = reconfigure_engine || {
+        let session = handle.lock().unpoisoned();
+        (f64::from(session.cell_metrics().dpr) - metrics.scale).abs() >= f64::EPSILON
+    };
+    if !needs_engine {
+        return;
+    }
+    let resynced = {
+        let mut session = handle.lock().unpoisoned();
+        match session.set_rect(state::to_engine_rect(metrics.frame), metrics.scale, true) {
+            Ok(_) => Some((session.drain_events(), state::capture_snapshot(&session))),
+            Err(error) => {
+                state::engine_failure("resync gpu-terminal window surface", &error);
+                None
             }
-        };
-        if let Some((events, snapshot)) = resynced {
-            events::emit_engine_events(window, &terminal_id, events, &snapshot);
-            render::schedule_render(
-                window,
-                gpu_state.manager(),
-                gpu_state.renders(),
-                &terminal_id,
-            );
         }
+    };
+    if let Some((events, snapshot)) = resynced {
+        events::emit_engine_events(window, terminal_id, events, &snapshot);
+        render::schedule_render(
+            window,
+            gpu_state.manager(),
+            gpu_state.renders(),
+            terminal_id,
+        );
     }
 }
 
