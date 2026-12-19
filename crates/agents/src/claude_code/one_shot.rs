@@ -93,6 +93,7 @@ pub(super) fn command(
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .process_group(0)
         .kill_on_drop(true);
     for name in super::MARKERS {
         command.env_remove(name);
@@ -102,7 +103,9 @@ pub(super) fn command(
 }
 
 /// Run that command in an empty folder with `input` on its stdin and read the answer. It ends
-/// within `bound`: the program is killed and reaped before the timeout is returned.
+/// within `bound`: the program is killed and reaped before the timeout is returned. Its whole
+/// process group ends with the call, so a launcher's child (a package manager's `claude` shim
+/// runs the real binary as one) never outlives a timeout or a Daemon that stops mid-call.
 pub(super) async fn run<T: DeserializeOwned>(
     launcher: &Launcher,
     project: Option<&Path>,
@@ -117,6 +120,11 @@ pub(super) async fn run<T: DeserializeOwned>(
         .map_err(|e| format!("working folder: {e}"))?;
     let (mut command, _settings) = command(launcher, project, dir.path(), system, schema)?;
     let mut child = command.spawn().map_err(|e| format!("start: {e}"))?;
+    let _group = child
+        .id()
+        .and_then(|pid| i32::try_from(pid).ok())
+        .and_then(rustix::process::Pid::from_raw)
+        .map(crate::prepared::Group);
     let (Some(mut stdin), Some(stdout), Some(stderr)) =
         (child.stdin.take(), child.stdout.take(), child.stderr.take())
     else {
@@ -223,6 +231,35 @@ printf '{{"structured_output":"ok"}}'"#,
         assert_eq!(echoed["title"], "T");
         assert!(echoed.get("$defs").is_some());
         assert_eq!(echoed["properties"]["x"]["$ref"], "#/$defs/a");
+    }
+
+    /// A39: a call with no answer in time is killed with every process its launcher started.
+    #[tokio::test]
+    async fn a39_a_late_call_leaves_no_launcher_child_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("child");
+        let body = format!("sleep 30 &\necho $! > {}\nwait", pid_file.display());
+        let launcher = launcher(dir.path(), &body);
+        let late = run::<String>(
+            &launcher,
+            None,
+            "sys",
+            "{}",
+            b"in",
+            Duration::from_millis(500),
+        )
+        .await;
+        assert!(late.unwrap_err().starts_with("timed out"));
+        let pid = std::fs::read_to_string(&pid_file).unwrap();
+        let pid = rustix::process::Pid::from_raw(pid.trim().parse().unwrap()).unwrap();
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while rustix::process::test_kill_process(pid).is_ok() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the launcher's child outlived the call"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
     }
 
     /// LH17: a failed exit carries the CLI's first stderr line.
