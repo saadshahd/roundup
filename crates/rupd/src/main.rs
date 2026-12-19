@@ -8,6 +8,8 @@ use tokio::io::AsyncWriteExt;
 use tokio::net::unix::pipe::Sender;
 use tokio::net::{UnixListener, UnixStream};
 
+const SHUTDOWN_BOUND: Duration = Duration::from_secs(2);
+
 fn main() -> io::Result<()> {
     let begun = std::time::Instant::now();
     // Keep tokio::main's default runtime; its creation precedes the async open timer.
@@ -29,7 +31,9 @@ fn main() -> io::Result<()> {
         .on_thread_start(terminal::prefer_current_thread)
         .build()?;
     let runtime_ms = begun.elapsed().as_secs_f64() * 1e3;
-    runtime.block_on(run(runtime_ms))
+    let outcome = runtime.block_on(run(runtime_ms));
+    runtime.shutdown_timeout(SHUTDOWN_BOUND);
+    outcome
 }
 
 async fn run(runtime_ms: f64) -> io::Result<()> {
@@ -52,6 +56,13 @@ async fn run(runtime_ms: f64) -> io::Result<()> {
         .map_or_else(std::env::current_dir, |dir| Ok(PathBuf::from(dir)))?;
     // N1: the Project's data lives in the App's data dir, never in the Project dir.
     let data = rupd::data::data_dir()?;
+    let _project_lock = match rupd::data::lock_project(&data, &project) {
+        Ok(lock) => lock,
+        Err(err) => {
+            let _ = writeln!(io::stderr(), "rupd: refusing to start: {err}");
+            std::process::exit(1)
+        }
+    };
     rupd::daemon_log::init(&data)?;
     agents::file_stream::open(data.join("file-event-id"));
     let observers = rupd::Observers::from_env();
