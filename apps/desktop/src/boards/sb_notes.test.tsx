@@ -150,8 +150,8 @@ it("sb16_a_note_on_its_way_is_never_sent_twice", async () => {
   let release: () => void = () => {};
 
   fixture.app.handlers["agent.prompt"] = () =>
-    new Promise<null>(resolve => {
-      release = () => resolve(null);
+    new Promise<{}>(resolve => {
+      release = () => resolve({});
     });
   await write(fixture, ["a"], "one");
   fireEvent.click(need(sendButton()));
@@ -191,7 +191,7 @@ it("sb16_a_failed_send_or_no_reply_keeps_the_notes_and_offers_retry", async () =
 
   const fixture = await openWith([item("a", 0)]);
 
-  fixture.app.handlers["agent.prompt"] = () => new Promise<null>(() => {});
+  fixture.app.handlers["agent.prompt"] = () => new Promise<{}>(() => {});
   await write(fixture, ["a"], "one");
   fireEvent.click(need(sendButton()));
   await vi.advanceTimersByTimeAsync(120_000);
@@ -243,8 +243,8 @@ it("sb16_a_note_on_its_way_still_arrives_when_its_shape_is_deleted", async () =>
   let release: () => void = () => {};
 
   fixture.app.handlers["agent.prompt"] = () =>
-    new Promise<null>(resolve => {
-      release = () => resolve(null);
+    new Promise<{}>(resolve => {
+      release = () => resolve({});
     });
   await write(fixture, ["a"], "one");
   fireEvent.click(need(sendButton()));
