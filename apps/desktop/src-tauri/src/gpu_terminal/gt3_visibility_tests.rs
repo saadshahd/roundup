@@ -110,32 +110,190 @@ fn gt3_hidden_and_zero_rect_skip_frames_until_visible() {
 }
 
 #[test]
-fn gt3a_window_resize_reaches_the_host_once_and_other_events_do_not() {
-    let (app, _window) = test_window();
-    let calls = std::cell::Cell::new(0);
-    let resized = tauri::WindowEvent::Resized(tauri::PhysicalSize::new(1200, 800));
-    super::on_window_event(app.handle(), "main", &resized, |_| {
-        calls.set(calls.get() + 1)
-    });
-    assert_eq!(calls.get(), 1);
-    super::on_window_event(
+fn gt3a_window_event_handler_resyncs_on_resized_focused_and_scale_factor_changed() {
+    let (app, window) = test_window();
+    let state = window.state::<GpuTerminalState>();
+    let live = json!({ "x": 40.0, "y": 38.0, "width": 800.0, "height": 500.0 });
+    let zero = json!({ "x": 0.0, "y": 0.0, "width": 0.0, "height": 0.0 });
+
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_attach",
+            json!({ "terminalId": "vis", "rect": live, "dpr": 8.0 })
+        ),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_attach",
+            json!({ "terminalId": "hid", "rect": zero, "dpr": 2.0 })
+        ),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_write",
+            json!({ "terminalId": "vis", "bytes": b"visible row\r\n" })
+        ),
+        Ok(Value::Null)
+    );
+    assert_eq!(
+        invoke(
+            &window,
+            "gpu_terminal_write",
+            json!({ "terminalId": "hid", "bytes": b"hidden row\r\n" })
+        ),
+        Ok(Value::Null)
+    );
+
+    let clamped_dpr = state
+        .manager()
+        .get("vis")
+        .map(|h| h.lock().unpoisoned().cell_metrics().dpr);
+    assert_eq!(clamped_dpr, Some(4.0));
+
+    let resync_rect = native::gpu_surface::SurfaceRect {
+        x: 40.0,
+        y: 38.0,
+        width: 800.0,
+        height: 500.0,
+    };
+    let mut observed: Vec<(String, Option<f64>)> = Vec::new();
+    let label = window.label();
+
+    super::handle_window_event(
         app.handle(),
-        "main",
-        &tauri::WindowEvent::ScaleFactorChanged {
-            scale_factor: 2.0,
-            new_inner_size: tauri::PhysicalSize::new(2400, 1600),
+        label,
+        &tauri::WindowEvent::Focused(false),
+        |w, scale| {
+            observed.push((w.label().to_owned(), scale));
+            Ok(Vec::new())
         },
-        |_| calls.set(calls.get() + 1),
     );
-    assert_eq!(calls.get(), 2);
-    super::on_window_event(
+    super::handle_window_event(
         app.handle(),
-        "main",
-        &tauri::WindowEvent::Focused(true),
-        |_| calls.set(calls.get() + 1),
+        label,
+        &tauri::WindowEvent::Moved(tauri::PhysicalPosition::new(10, 20)),
+        |w, scale| {
+            observed.push((w.label().to_owned(), scale));
+            Ok(Vec::new())
+        },
     );
-    super::on_window_event(app.handle(), "other", &resized, |_| {
-        calls.set(calls.get() + 1)
+    assert!(observed.is_empty());
+
+    let resized = tauri::WindowEvent::Resized(tauri::PhysicalSize::new(1200, 800));
+    super::handle_window_event(app.handle(), label, &resized, |w, scale| {
+        observed.push((w.label().to_owned(), scale));
+        Ok(vec![
+            (
+                "vis".to_owned(),
+                native::gpu_surface::SurfaceMetrics {
+                    frame: resync_rect,
+                    drawable_width: 1600.0,
+                    drawable_height: 1000.0,
+                    scale: 2.0,
+                    visible: true,
+                    focused: false,
+                },
+            ),
+            (
+                "hid".to_owned(),
+                native::gpu_surface::SurfaceMetrics {
+                    frame: resync_rect,
+                    drawable_width: 1600.0,
+                    drawable_height: 1000.0,
+                    scale: 2.0,
+                    visible: false,
+                    focused: false,
+                },
+            ),
+        ])
     });
-    assert_eq!(calls.get(), 2);
+    assert_eq!(observed, vec![(label.to_owned(), None)]);
+    assert_eq!(
+        state
+            .manager()
+            .get("vis")
+            .map(|h| h.lock().unpoisoned().cell_metrics().dpr),
+        Some(2.0)
+    );
+
+    let scale_changed =
+        tauri::WindowEvent::from(tauri_runtime::window::WindowEvent::ScaleFactorChanged {
+            scale_factor: 1.0,
+            new_inner_size: tauri::PhysicalSize::new(800, 500),
+        });
+    super::handle_window_event(app.handle(), label, &scale_changed, |w, scale| {
+        observed.push((w.label().to_owned(), scale));
+        Ok(vec![
+            (
+                "vis".to_owned(),
+                native::gpu_surface::SurfaceMetrics {
+                    frame: resync_rect,
+                    drawable_width: 800.0,
+                    drawable_height: 500.0,
+                    scale: 1.0,
+                    visible: true,
+                    focused: false,
+                },
+            ),
+            (
+                "hid".to_owned(),
+                native::gpu_surface::SurfaceMetrics {
+                    frame: resync_rect,
+                    drawable_width: 800.0,
+                    drawable_height: 500.0,
+                    scale: 1.0,
+                    visible: false,
+                    focused: false,
+                },
+            ),
+        ])
+    });
+    assert_eq!(
+        observed,
+        vec![(label.to_owned(), None), (label.to_owned(), Some(1.0))]
+    );
+
+    let vis_dpr = state
+        .manager()
+        .get("vis")
+        .map(|h| h.lock().unpoisoned().cell_metrics().dpr);
+    assert_eq!(vis_dpr, Some(1.0));
+    let vis_shaped = state
+        .manager()
+        .get("vis")
+        .map(|h| h.lock().unpoisoned().frame_stats().rows_shaped);
+    assert!(vis_shaped.is_some_and(|n| n > 0));
+
+    super::handle_window_event(
+        app.handle(),
+        label,
+        &tauri::WindowEvent::Focused(true),
+        |w, scale| {
+            observed.push((w.label().to_owned(), scale));
+            Ok(vec![(
+                "vis".to_owned(),
+                native::gpu_surface::SurfaceMetrics {
+                    frame: resync_rect,
+                    drawable_width: 800.0,
+                    drawable_height: 500.0,
+                    scale: 1.0,
+                    visible: true,
+                    focused: false,
+                },
+            )])
+        },
+    );
+    assert_eq!(observed.len(), 3);
+
+    assert!(state.renders().is_hidden("hid"));
+    let hid_shaped = state
+        .manager()
+        .get("hid")
+        .map(|h| h.lock().unpoisoned().frame_stats().rows_shaped);
+    assert_eq!(hid_shaped, Some(0));
 }

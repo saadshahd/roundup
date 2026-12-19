@@ -106,19 +106,6 @@ impl GpuSurfaceHost {
         self.sync_rect_with_callback(rect, dpr, visible, || ())
     }
 
-    pub(crate) fn resync_with_window(&self) -> Result<(), SurfaceError> {
-        let dpr = self
-            .view
-            .window()
-            .map_or(1.0, |window| window.backingScaleFactor());
-        self.set_rect(self.last_rect.get(), dpr, !self.view.isHidden())?;
-        // SAFETY: invokes AppKit's `viewDidChangeBackingProperties` override on the main thread while `self.view` is live.
-        unsafe {
-            let _: () = msg_send![&*self.view, viewDidChangeBackingProperties];
-        }
-        Ok(())
-    }
-
     pub(crate) fn sync_rect_with_callback<T>(
         &self,
         rect: SurfaceRect,
@@ -149,6 +136,20 @@ impl GpuSurfaceHost {
             self.ensure_z_order(&parent, false);
         }
         Ok(result)
+    }
+
+    pub(crate) fn resync_for_window(
+        &self,
+        scale_override: Option<f64>,
+    ) -> Result<SurfaceMetrics, SurfaceError> {
+        let visible = !self.view.isHidden();
+        let rect = self.last_rect.get();
+        let scale = match scale_override {
+            Some(s) if s.is_finite() && s > 0.0 => sanitize_scale(s),
+            _ => self.view.ivars().scale.get(),
+        };
+        self.set_rect(rect, scale, visible)?;
+        Ok(self.metrics())
     }
 
     fn restore_metal_layer_properties(
@@ -612,26 +613,49 @@ pub fn set_webview_surface_focus<R: tauri::Runtime>(
     })
 }
 
-pub fn resync_webview_surfaces<R: tauri::Runtime>(
-    webview: &tauri::WebviewWindow<R>,
-) -> Result<usize, SurfaceError> {
-    run_on_main_sync(webview, move |_mtm| {
-        SURFACES.with(|surfaces| {
-            let map = surfaces.borrow();
-            for host in map.values() {
-                host.resync_with_window()?;
-            }
-            Ok(map.len())
-        })
-    })
-}
-
 pub fn detach_webview_surface<R: tauri::Runtime>(
     webview: &tauri::WebviewWindow<R>,
     terminal_id: String,
 ) -> Result<bool, SurfaceError> {
     run_on_main_sync(webview, move |_mtm| {
         Ok(SURFACES.with(|surfaces| surfaces.borrow_mut().remove(&terminal_id).is_some()))
+    })
+}
+
+fn resync_window_ptr(
+    target_window: *const c_void,
+    scale_override: Option<f64>,
+) -> Result<Vec<(String, SurfaceMetrics)>, SurfaceError> {
+    if target_window.is_null() {
+        return Err(SurfaceError::InvalidHandle);
+    }
+    SURFACES.with(|surfaces| {
+        let map = surfaces.borrow();
+        let mut results = Vec::new();
+        for (terminal_id, host) in map.iter() {
+            let belongs = host.view.window().is_some_and(|window| {
+                std::ptr::eq(Retained::as_ptr(&window).cast::<c_void>(), target_window)
+            });
+            if !belongs {
+                continue;
+            }
+            let metrics = host.resync_for_window(scale_override)?;
+            results.push((terminal_id.clone(), metrics));
+        }
+        Ok(results)
+    })
+}
+
+pub fn resync_webview_window_surfaces<R: tauri::Runtime>(
+    webview: &tauri::WebviewWindow<R>,
+    scale_override: Option<f64>,
+) -> Result<Vec<(String, SurfaceMetrics)>, SurfaceError> {
+    let handle = webview.clone();
+    run_on_main_sync(webview, move |_mtm| {
+        let target_window = handle
+            .ns_window()
+            .map_err(|error| SurfaceError::Tauri(error.to_string()))?;
+        resync_window_ptr(target_window, scale_override)
     })
 }
 

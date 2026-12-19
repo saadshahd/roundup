@@ -11,12 +11,90 @@ mod tests;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::plugin::TauriPlugin;
-use tauri::{Manager, Runtime, WebviewWindow, WindowEvent};
+use tauri::{Manager, RunEvent, Runtime, WebviewWindow, WindowEvent};
+
+use crate::Unpoisoned;
 
 const PLUGIN_NAME: &str = "gpu-terminal";
 
 const DEFAULT_COLS: u16 = 80;
 const DEFAULT_ROWS: u16 = 24;
+
+pub(super) fn apply_window_resync_metrics<R: Runtime>(
+    window: &WebviewWindow<R>,
+    gpu_state: &state::GpuTerminalState,
+    surfaces: Vec<(String, native::gpu_surface::SurfaceMetrics)>,
+    reconfigure_engine: bool,
+) {
+    for (terminal_id, metrics) in surfaces {
+        if !metrics.visible || gpu_state.renders().is_hidden(&terminal_id) {
+            continue;
+        }
+        let Some(handle) = gpu_state.manager().get(&terminal_id) else {
+            continue;
+        };
+        let needs_engine = reconfigure_engine || {
+            let session = handle.lock().unpoisoned();
+            (f64::from(session.cell_metrics().dpr) - metrics.scale).abs() >= f64::EPSILON
+        };
+        if !needs_engine {
+            continue;
+        }
+        let resynced = {
+            let mut session = handle.lock().unpoisoned();
+            match session.set_rect(state::to_engine_rect(metrics.frame), metrics.scale, true) {
+                Ok(_) => Some((session.drain_events(), state::capture_snapshot(&session))),
+                Err(error) => {
+                    state::engine_failure("resync gpu-terminal window surface", &error);
+                    None
+                }
+            }
+        };
+        if let Some((events, snapshot)) = resynced {
+            events::emit_engine_events(window, &terminal_id, events, &snapshot);
+            render::schedule_render(
+                window,
+                gpu_state.manager(),
+                gpu_state.renders(),
+                &terminal_id,
+            );
+        }
+    }
+}
+
+pub(super) fn handle_window_event<R, F>(
+    app: &tauri::AppHandle<R>,
+    label: &str,
+    event: &WindowEvent,
+    resync_host: F,
+) where
+    R: Runtime,
+    F: FnOnce(
+        &WebviewWindow<R>,
+        Option<f64>,
+    ) -> Result<
+        Vec<(String, native::gpu_surface::SurfaceMetrics)>,
+        native::gpu_surface::SurfaceError,
+    >,
+{
+    let (scale_override, reconfigure_engine) = match event {
+        WindowEvent::Focused(true) => (None, true),
+        WindowEvent::Resized(_) => (None, false),
+        WindowEvent::ScaleFactorChanged { scale_factor, .. } => (Some(*scale_factor), true),
+        _ => return,
+    };
+    let Some(window) = app.get_webview_window(label) else {
+        return;
+    };
+    let Ok(surfaces) = resync_host(&window, scale_override) else {
+        return;
+    };
+    if surfaces.is_empty() {
+        return;
+    }
+    let gpu_state = window.state::<state::GpuTerminalState>();
+    apply_window_resync_metrics(&window, &gpu_state, surfaces, reconfigure_engine);
+}
 
 const PLUGIN_PERMISSIONS: [&str; 22] = [
     "gpu-terminal:allow-gpu-terminal-attach",
@@ -43,31 +121,6 @@ const PLUGIN_PERMISSIONS: [&str; 22] = [
     "gpu-terminal:allow-gpu-terminal-restore-scroll",
 ];
 
-fn resync_surfaces<R: Runtime>(window: &WebviewWindow<R>) {
-    if native::gpu_surface::resync_webview_surfaces(window).is_err() {
-        log::warn!(target: "roundup::shell", "resync gpu terminal surfaces: native resync failed");
-    }
-}
-
-fn on_window_event<R: Runtime>(
-    app: &tauri::AppHandle<R>,
-    label: &str,
-    event: &WindowEvent,
-    resync: impl Fn(&WebviewWindow<R>),
-) {
-    if label != "main"
-        || !matches!(
-            event,
-            WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. }
-        )
-    {
-        return;
-    }
-    if let Some(window) = app.get_webview_window(label) {
-        resync(&window);
-    }
-}
-
 pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
     tauri::plugin::Builder::new(PLUGIN_NAME)
         .setup(|app, _| {
@@ -78,6 +131,16 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
             }
             app.add_capability(capability)?;
             Ok(())
+        })
+        .on_event(|app, event| {
+            if let RunEvent::WindowEvent { label, event, .. } = event {
+                handle_window_event(app, label, event, |window, scale_override| {
+                    if !state::is_wry_runtime::<R>() {
+                        return Ok(Vec::new());
+                    }
+                    native::gpu_surface::resync_webview_window_surfaces(window, scale_override)
+                });
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::gpu_terminal_attach,
@@ -103,10 +166,5 @@ pub(crate) fn plugin<R: Runtime>() -> TauriPlugin<R> {
             commands::gpu_terminal_scroll_place,
             commands::gpu_terminal_restore_scroll,
         ])
-        .on_event(|app, event| {
-            if let tauri::RunEvent::WindowEvent { label, event, .. } = event {
-                on_window_event(app, label, event, resync_surfaces);
-            }
-        })
         .build()
 }
