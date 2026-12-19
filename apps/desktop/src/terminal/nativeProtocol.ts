@@ -1,4 +1,5 @@
 
+import PQueue from "p-queue";
 import { invokeTauri as invoke } from "../app/tauri";
 import { logFailureAs } from "../app/log";
 import type { ScrollPlace, Size } from "./emulator";
@@ -100,23 +101,30 @@ export type NativeCaller = {
   fire: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => void;
 };
 
+const isScrollMouseArgs = (args: NativeCommandMap[NativeCommand]["args"]): boolean =>
+  "mouse" in args && args.mouse.action === "scroll";
+
+const nativeCommandPriority = <K extends NativeCommand>(
+  command: K,
+  args: NativeCommandMap[K]["args"],
+): number => {
+  if (
+    command === "gpu_terminal_attach"
+    || command === "gpu_terminal_set_theme"
+    || command === "gpu_terminal_set_font"
+    || command === "gpu_terminal_set_rect"
+  ) return 2;
+
+  if (command === "gpu_terminal_play_lines" || (command === "gpu_terminal_mouse" && isScrollMouseArgs(args))) return 0;
+
+  return 1;
+};
+
 export const createNativeCaller = (): NativeCaller => {
-  let queueTail: Promise<unknown> | null = null;
+  const queue = new PQueue({ concurrency: 1 });
 
-  const call: NativeCaller["call"] = (command, args) => {
-    const run = queueTail === null
-      ? callNativeNow(command, args)
-      : queueTail.then(() => callNativeNow(command, args));
-
-    const tail = run.then(
-      () => { if (queueTail === tail) queueTail = null; },
-      () => { if (queueTail === tail) queueTail = null; },
-    );
-
-    queueTail = tail;
-
-    return run;
-  };
+  const call: NativeCaller["call"] = (command, args) =>
+    queue.add(() => callNativeNow(command, args), { priority: nativeCommandPriority(command, args) });
 
   const fire: NativeCaller["fire"] = (command, args) => {
     void call(command, args).catch(logFailureAs(`gpu-terminal ${command}`, undefined));

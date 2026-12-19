@@ -11,7 +11,21 @@ import { ENGINE_PADDING_X_CSS, ENGINE_PADDING_Y_CSS, mouseMods, moveButton, surf
 
 const CLICK_SLOP_CSS = 5;
 
+const MAX_PENDING_SCROLL_SLOTS = 4;
+
 const encoder = new TextEncoder();
+
+const sameScrollSign = (a: number, b: number): boolean => (a === 0 && b === 0) || a * b > 0;
+
+const canMergeScroll = (a: GpuMousePayload, b: GpuMousePayload): boolean =>
+  a.terminalId === b.terminalId
+  && a.deltaMode === b.deltaMode
+  && a.precise === b.precise
+  && a.shift === b.shift
+  && a.control === b.control
+  && a.option === b.option
+  && a.command === b.command
+  && sameScrollSign(a.deltaY ?? 0, b.deltaY ?? 0);
 
 export type NativeFocusQueue = {
   readonly inFlight: () => number;
@@ -68,6 +82,7 @@ export const isExternalEditableFocus = (element: HTMLElement): boolean => {
 
 export type NativeSurfaceInput = {
   cancelMove: () => void;
+  cancelScroll: () => void;
   clearWebviewBlur: () => void;
   setHover: (segments: HoverSegment[] | null) => void;
   deliverLink: (printed: Printed, emit: (printed: Printed) => void) => void;
@@ -93,7 +108,7 @@ export type NativeSurfaceInputDeps = {
   resyncOnWindowWake: () => void;
   focusTerminal: () => void;
   setNativeFocus: (focused: boolean, notifyNative: boolean) => void;
-  sendNativeMouse: (mouse: GpuMousePayload) => void;
+  sendNativeMouse: (mouse: GpuMousePayload) => Promise<void> | void;
 };
 
 const createNativeLinkSurface = (
@@ -313,42 +328,119 @@ const watchDprChanges = (isDisposed: () => boolean, onChange: () => void): (() =
   };
 };
 
-export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps): NativeSurfaceInput => {
-  const sendMouse = (
-    action: "down" | "move" | "up" | "scroll",
-    event: PointerEvent | WheelEvent,
-    deltas?: { deltaX: number; deltaY: number; precise: boolean; deltaMode: number },
-    clickCountOverride?: number,
-  ): void => {
-    if (deps.isDisposed() || !deps.isAttached() || deps.isParked() || !deps.isVisible()) return;
+const createNativeScrollCoalescer = (
+  deps: Pick<NativeSurfaceInputDeps, "surface" | "surfaceId" | "sendNativeMouse">,
+  canSend: () => boolean,
+) => {
+  let inFlight = false;
+  const pending: GpuMousePayload[] = [];
 
-    const point = surfacePoint(deps.surface, event);
+  const cancel = (): void => {
+    pending.length = 0;
+  };
 
-    const button = action === "scroll"
-      ? null
-      : action === "move"
-        ? moveButton(event.buttons)
-        : event.button;
+  const dispatch = (payload: GpuMousePayload): void => {
+    const request = deps.sendNativeMouse(payload);
 
-    deps.sendNativeMouse({
-      terminalId: deps.surfaceId(),
-      action,
-      button,
-      clickCount: action === "scroll" ? null : (clickCountOverride ?? event.detail),
-      x: point.x,
-      y: point.y,
-      ...mouseMods(event),
-      deltaX: deltas?.deltaX ?? null,
-      deltaY: deltas?.deltaY ?? null,
-      precise: deltas ? deltas.precise : null,
-      deltaMode: deltas ? deltas.deltaMode : null,
+    if (!request) return;
+
+    inFlight = true;
+    void Promise.resolve(request).finally(() => {
+      inFlight = false;
+
+      if (!canSend()) {
+        pending.length = 0;
+
+        return;
+      }
+
+      const next = pending.shift();
+
+      if (next) dispatch(next);
     });
   };
 
-  const sendControl = (action: "cancel" | "leave"): void => {
-    if (deps.isDisposed() || !deps.isAttached() || deps.isParked() || !deps.isVisible()) return;
+  const enqueue = (event: WheelEvent): void => {
+    if (!canSend()) return;
 
-    deps.sendNativeMouse({
+    const point = surfacePoint(deps.surface, event);
+
+    const payload: GpuMousePayload = {
+      terminalId: deps.surfaceId(),
+      action: "scroll",
+      button: null,
+      clickCount: null,
+      x: point.x,
+      y: point.y,
+      ...mouseMods(event),
+      deltaX: event.deltaX,
+      deltaY: event.deltaY,
+      precise: event.deltaMode === 0,
+      deltaMode: event.deltaMode,
+    };
+
+    if (!inFlight) {
+      dispatch(payload);
+
+      return;
+    }
+
+    const tail = pending.at(-1);
+
+    if (tail && canMergeScroll(tail, payload)) {
+      tail.deltaX = (tail.deltaX ?? 0) + (payload.deltaX ?? 0);
+      tail.deltaY = (tail.deltaY ?? 0) + (payload.deltaY ?? 0);
+      tail.x = payload.x;
+      tail.y = payload.y;
+
+      return;
+    }
+
+    if (pending.length >= MAX_PENDING_SCROLL_SLOTS) pending.shift();
+
+    pending.push(payload);
+  };
+
+  return { cancel, enqueue };
+};
+
+export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps): NativeSurfaceInput => {
+  const canSendSurfaceInput = (): boolean =>
+    !deps.isDisposed() && deps.isAttached() && !deps.isParked() && deps.isVisible();
+
+  const sendMouse = (
+    action: "down" | "move" | "up",
+    event: PointerEvent,
+    clickCountOverride?: number,
+  ): void => {
+    if (!canSendSurfaceInput()) return;
+
+    const point = surfacePoint(deps.surface, event);
+    const button = action === "move" ? moveButton(event.buttons) : event.button;
+
+    void deps.sendNativeMouse({
+      terminalId: deps.surfaceId(),
+      action,
+      button,
+      clickCount: clickCountOverride ?? event.detail,
+      x: point.x,
+      y: point.y,
+      ...mouseMods(event),
+      deltaX: null,
+      deltaY: null,
+      precise: null,
+      deltaMode: null,
+    });
+  };
+
+  const scroll = createNativeScrollCoalescer(deps, canSendSurfaceInput);
+  const cancelScroll = scroll.cancel;
+  const queueScroll = scroll.enqueue;
+
+  const sendControl = (action: "cancel" | "leave"): void => {
+    if (!canSendSurfaceInput()) return;
+
+    void deps.sendNativeMouse({
       terminalId: deps.surfaceId(),
       action,
       button: null,
@@ -416,6 +508,8 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps): NativeSu
   const stopDpr = watchDprChanges(deps.isDisposed, deps.resyncOnWindowWake);
 
   onCleanup(() => {
+    cancelMove();
+    cancelScroll();
     links.clear();
     stopDpr();
   });
@@ -426,7 +520,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps): NativeSu
     const clickCount = links.beginDown(event);
 
     deps.focusTerminal();
-    sendMouse("down", event, undefined, clickCount);
+    sendMouse("down", event, clickCount);
 
     try {
       deps.surface.setPointerCapture(event.pointerId);
@@ -444,7 +538,7 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps): NativeSu
     cancelMove();
     const clickCount = links.finishUp(event);
 
-    sendMouse("up", event, undefined, clickCount);
+    sendMouse("up", event, clickCount);
 
     try {
       deps.surface.releasePointerCapture(event.pointerId);
@@ -463,22 +557,20 @@ export const attachNativeSurfaceInput = (deps: NativeSurfaceInputDeps): NativeSu
     if (deps.isDisposed() || deps.isParked() || !deps.isVisible()) return;
 
     event.preventDefault();
-
-    sendMouse("scroll", event, {
-      deltaX: event.deltaX,
-      deltaY: event.deltaY,
-      precise: event.deltaMode === 0,
-      deltaMode: event.deltaMode,
-    });
+    queueScroll(event);
   }, { passive: false });
 
   const clearWebviewBlur = attachSentinelFocusListeners(deps);
 
   return {
     cancelMove,
+    cancelScroll,
     clearWebviewBlur,
     setHover: links.setHover,
     deliverLink: links.deliverLink,
-    clearInteractive: links.clear,
+    clearInteractive: () => {
+      cancelScroll();
+      links.clear();
+    },
   };
 };

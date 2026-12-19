@@ -22,6 +22,7 @@ export type NativeQueryHost = {
   lastPlayKey: string;
   lastFindQuery: string;
   lastFindMatched: boolean;
+  surfaceInput: { cancelScroll: () => void };
   readonly caller: {
     call: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => Promise<NativeCommandMap[K]["result"]>;
     fire: <K extends NativeCommand>(command: K, args: NativeCommandMap[K]["args"]) => void;
@@ -30,6 +31,66 @@ export type NativeQueryHost = {
   readonly scrollListeners: (() => void)[];
   readonly frameListeners: (() => void)[];
   readonly rowsListeners: ((rows: ViewRows) => void)[];
+};
+
+const createPlayLinesQuery = (state: NativeQueryHost) => {
+  let inFlight = false;
+  let pending: { key: string; printed: string[] } | null = null;
+
+  const run = (key: string, printed: string[]): void => {
+    inFlight = true;
+    void state.caller.call("gpu_terminal_play_lines", { terminalId: state.surfaceId, printed })
+      .then((matches) => {
+        if (!state.disposed && Array.isArray(matches)) {
+          state.cachedPlayLines = matches;
+
+          for (const listener of state.frameListeners) listener();
+        }
+      })
+      .catch((error) => {
+        if (state.lastPlayKey === key) state.lastPlayKey = "";
+
+        logFailureAs(copy.gpuTerminalLog("gpu_terminal_play_lines"), undefined)(error);
+      })
+      .finally(() => {
+        inFlight = false;
+
+        if (state.disposed) {
+          pending = null;
+
+          return;
+        }
+
+        const next = pending;
+
+        pending = null;
+
+        if (next) run(next.key, next.printed);
+      });
+  };
+
+  return (printed: readonly string[]): PlayLine[] => {
+    if (printed.length === 0) {
+      pending = null;
+      state.cachedPlayLines = [];
+      state.lastPlayKey = "";
+
+      return [];
+    }
+
+    if (state.disposed) return state.cachedPlayLines;
+
+    const key = `${printed.length}:${printed.join("\0")}`;
+
+    if (key !== state.lastPlayKey) {
+      state.lastPlayKey = key;
+
+      if (inFlight) pending = { key, printed: [...printed] };
+      else run(key, [...printed]);
+    }
+
+    return state.cachedPlayLines;
+  };
 };
 
 export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
@@ -86,35 +147,7 @@ export const buildNativeQueryMethods = (state: NativeQueryHost) => ({
 
     return state.cachedTurns;
   },
-  playLines: (printed: readonly string[]): PlayLine[] => {
-    if (printed.length === 0) {
-      state.cachedPlayLines = [];
-      state.lastPlayKey = "";
-
-      return [];
-    }
-
-    const key = printed.join("\0");
-
-    if (!state.disposed && key !== state.lastPlayKey) {
-      state.lastPlayKey = key;
-      void state.caller.call("gpu_terminal_play_lines", { terminalId: state.surfaceId, printed: [...printed] })
-        .then((matches) => {
-          if (!state.disposed && Array.isArray(matches)) {
-            state.cachedPlayLines = matches;
-
-            for (const listener of state.frameListeners) listener();
-          }
-        })
-        .catch((error) => {
-          if (state.lastPlayKey === key) state.lastPlayKey = "";
-
-          logFailureAs(copy.gpuTerminalLog("gpu_terminal_play_lines"), undefined)(error);
-        });
-    }
-
-    return state.cachedPlayLines;
-  },
+  playLines: createPlayLinesQuery(state),
   selectTurn: (index: number, extend: boolean): void => {
     if (state.disposed || !state.attached) return;
 
@@ -152,6 +185,7 @@ export const buildNativeScrollMethods = (state: NativeQueryHost) => ({
   restoreScroll: (place: ScrollPlace) => {
     if (state.disposed) return;
 
+    state.surfaceInput.cancelScroll();
     state.atBottom = false;
     state.lastScrollPlace = place;
 
@@ -162,6 +196,7 @@ export const buildNativeScrollMethods = (state: NativeQueryHost) => ({
   scrollToBottom: () => {
     if (state.disposed) return;
 
+    state.surfaceInput.cancelScroll();
     state.atBottom = true;
     state.lastScrollPlace = null;
 
