@@ -799,3 +799,91 @@ pub(crate) fn gt3_zero_rect_opaque_and_zorder_recovery() {
     }
     assert!(!host.metrics().visible);
 }
+
+pub(crate) fn gt3_webview_origin_window_resize_and_backing_scale_resync() {
+    let Some(mtm) = MainThreadMarker::new() else {
+        unreachable!("main-thread test harness");
+    };
+    let window = test_window(mtm, 1000.0, 700.0);
+    let Some(content) = window.contentView() else {
+        unreachable!("NSWindow always has a contentView");
+    };
+
+    let fake_webview = NSView::new(mtm);
+    fake_webview.setFrame(NSRect::new(
+        NSPoint::new(16.0, 24.0),
+        NSSize::new(960.0, 640.0),
+    ));
+    content.addSubview(&fake_webview);
+
+    let rect = SurfaceRect {
+        x: 200.0,
+        y: 40.0,
+        width: 720.0,
+        height: 500.0,
+    };
+    let host = match GpuSurfaceHost::attach_to_window(
+        &window,
+        Some(&fake_webview),
+        rect,
+        2.0,
+        None,
+        mtm,
+    ) {
+        Ok(h) => h,
+        Err(err) => unreachable!("attach failed: {err}"),
+    };
+
+    let frame = host.view.frame();
+    assert_eq!(frame.origin.x, 216.0, "frame x offsets by webview origin.x");
+    assert_eq!(
+        frame.origin.y, 124.0,
+        "frame y flips within webview bounds (640 - 40 - 500 = 100) plus webview origin.y (24)"
+    );
+    assert_eq!(frame.size.width, 720.0);
+    assert_eq!(frame.size.height, 500.0);
+
+    fake_webview.setFrame(NSRect::new(
+        NSPoint::new(0.0, 0.0),
+        NSSize::new(1000.0, 900.0),
+    ));
+    if let Err(err) = host.set_rect(rect, 1.0, true) {
+        unreachable!("set_rect after webview resize failed: {err}");
+    }
+    let resynced = host.metrics();
+    let after_resize = host.view.frame();
+    assert_eq!(after_resize.origin.x, 200.0);
+    assert_eq!(
+        after_resize.origin.y, 360.0,
+        "set_rect recomputes unflipped origin.y for 900pt webview height (900 - 40 - 500)"
+    );
+    assert_eq!(resynced.scale, 1.0);
+    assert_eq!(resynced.drawable_width, 720.0);
+    assert_eq!(resynced.drawable_height, 500.0);
+    assert!(resynced.visible);
+
+    let restored = host.sync_rect_with_callback(rect, 2.0, true, || {
+        host.view.ivars().metal_layer.setContentsScale(1.0);
+        host.view
+            .ivars()
+            .metal_layer
+            .setDrawableSize(NSSize::new(360.0, 250.0));
+        host.view.ivars().metal_layer.setOpaque(false);
+    });
+    assert!(restored.is_ok());
+    let metrics = host.metrics();
+    assert_eq!(metrics.scale, 2.0);
+    assert_eq!(metrics.drawable_width, 1440.0);
+    assert_eq!(metrics.drawable_height, 1000.0);
+    assert!(host.view.ivars().metal_layer.isOpaque());
+
+    // SAFETY: directly invokes AppKit's `viewDidChangeBackingProperties` override on the main thread.
+    unsafe {
+        let _: () = msg_send![&*host.view, viewDidChangeBackingProperties];
+    }
+    let backing = sanitize_scale(window.backingScaleFactor());
+    let after_backing = host.metrics();
+    assert_eq!(after_backing.scale, backing);
+    assert_eq!(after_backing.drawable_width, (720.0 * backing).round());
+    assert_eq!(after_backing.drawable_height, (500.0 * backing).round());
+}
