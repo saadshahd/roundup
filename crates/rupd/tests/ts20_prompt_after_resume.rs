@@ -60,8 +60,8 @@ async fn ts20_agent_prompt_to_an_idle_agent_still_types_at_once() {
         .user
         .request("agent.prompt", json!({"id":run.child,"text":"typed now"}));
     let submit = async {
-        for _ in 0..40 {
-            tokio::time::sleep(std::time::Duration::from_millis(250)).await;
+        for _ in 0..4000 {
+            tokio::task::yield_now().await;
             run.user
                 .request(
                     "agent.signal",

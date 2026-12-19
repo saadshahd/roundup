@@ -342,10 +342,16 @@ enum Naming {
 }
 
 /// An Agent's program and what is left to tell it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Resume {
+    Fresh,
+    Cold,
+}
+
 pub(crate) struct Run {
     launch: Launch,
     input_started: bool,
-    resumed_cold: bool,
+    resume: Resume,
     attempt: Ordinal,
     status_revision: Ordinal,
     /// A7498a: Signals folded so far; a prompt's Enter retry reads whether any came after it.
@@ -394,7 +400,7 @@ impl Run {
                 yolo: false,
             },
             input_started,
-            resumed_cold: false,
+            resume: Resume::Fresh,
             attempt,
             status_revision: Ordinal::first(),
             signals: 0,
@@ -487,7 +493,7 @@ impl Run {
             true,
         );
         run.launch.yolo = yolo;
-        run.resumed_cold = true;
+        run.resume = Resume::Cold;
         run
     }
 
@@ -731,11 +737,11 @@ impl Run {
     }
 
     pub(crate) fn resumed_cold(&self) -> bool {
-        self.resumed_cold
+        self.resume == Resume::Cold
     }
 
     pub(crate) fn note_prompt_seen(&mut self) {
-        self.resumed_cold = false;
+        self.resume = Resume::Fresh;
     }
 
     pub(crate) fn start_input(&mut self) {
