@@ -145,8 +145,8 @@ runs:
       env:
         PLAN: ${{ hashFiles('.github/workflows/check.yml', '.config/nextest.toml') }}
       run: |
-        mkdir .cargo
-        echo "# rust-cache build plan $PLAN" >.cargo/config.toml
+        mkdir -p .cargo
+        echo "# rust-cache build plan $PLAN" >>.cargo/config.toml
     - if: runner.environment != 'self-hosted' && inputs.rust == 'true'
       uses: Swatinem/rust-cache@v2
       with:
