@@ -436,7 +436,7 @@ fn gt3_gt4_gt8_all_twenty_one_gpu_terminal_commands_and_real_engine_roundtrip() 
         let Some(handle) = state.manager().get("t1") else {
             unreachable!("session t1 must exist");
         };
-        let session = handle.lock().unpoisoned();
+        let session = handle.session();
         let metrics = session.cell_metrics();
         let dpr = f64::from(metrics.dpr).max(1.0);
         let mut found_row = None;
@@ -662,7 +662,7 @@ fn gt4_gt6_gpu_terminal_mouse_acl_drag_hover_wheel_and_option_keys() {
         let Some(handle) = state.manager().get("m1") else {
             unreachable!("session m1 must exist");
         };
-        let session = handle.lock().unpoisoned();
+        let session = handle.session();
         let m = session.cell_metrics();
         let dpr = f64::from(m.dpr).max(1.0);
         (

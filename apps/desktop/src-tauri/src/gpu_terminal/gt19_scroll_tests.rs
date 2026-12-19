@@ -50,7 +50,7 @@ fn attach_filled_terminal(
     );
     let state = window.state::<GpuTerminalState>();
     let handle = state.manager().get(terminal_id).expect("attached session");
-    let session = handle.lock().unpoisoned();
+    let session = handle.session();
     let metrics = session.cell_metrics();
     let dpr = f64::from(metrics.dpr).max(1.0);
     let cell_h_css = f64::from(metrics.cell_height_px) / dpr;
@@ -97,7 +97,7 @@ fn viewport_offset(
 ) -> usize {
     let state = window.state::<GpuTerminalState>();
     let handle = state.manager().get(terminal_id).expect("attached session");
-    let session = handle.lock().unpoisoned();
+    let session = handle.session();
     session.backend().screen().viewport_y()
 }
 
@@ -364,7 +364,7 @@ fn gt19_scroll_sustained_burst_emits_one_frame_per_move_and_skips_clamped_noops(
     let stats = {
         let state = window.state::<GpuTerminalState>();
         let handle = state.manager().get("s-burst").expect("attached session");
-        handle.lock().unpoisoned().frame_stats()
+        handle.session().frame_stats()
     };
     assert!(
         stats.rows_reused > 0 && stats.rows_shaped < 24,

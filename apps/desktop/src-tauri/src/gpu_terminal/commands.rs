@@ -15,8 +15,6 @@ use rpc::{RpcError, code};
 use serde::Deserialize;
 use tauri::{Runtime, State, WebviewWindow};
 
-use crate::Unpoisoned;
-
 use super::events::emit_engine_events;
 use super::input::{
     ScrollDeltaUnit, ScrollInput, dispatch_pointer_leave, dispatch_pointer_reset,
@@ -27,6 +25,9 @@ use super::state::{
     GpuTerminalState, capture_snapshot, capture_snapshot_for_events, is_wry_runtime,
     map_engine_error, map_surface_error, to_engine_rect, to_engine_theme, to_native_rgba,
 };
+
+#[cfg(target_os = "macos")]
+const MAIN_THREAD_DRAW_WAIT: std::time::Duration = std::time::Duration::from_millis(16);
 
 fn has_non_empty_rect(rect: NativeRect) -> bool {
     rect.width.is_finite() && rect.height.is_finite() && rect.width > 0.0 && rect.height > 0.0
@@ -68,23 +69,23 @@ pub(crate) fn gpu_terminal_attach<R: Runtime>(
         )
         .map_err(map_surface_error)?;
         let effective_dpr = sanitize_dpr(metrics.scale);
-        let bg = {
-            let mut session = handle.lock().unpoisoned();
-            session
+        {
+            let mut drawing = handle.drawing();
+            drawing
                 .attach_raw_surface(instance, surface, to_engine_rect(rect), effective_dpr)
                 .map_err(map_engine_error)?;
             if !initial_visible {
-                session
+                drawing
                     .set_rect(to_engine_rect(rect), effective_dpr, false)
                     .map_err(map_engine_error)?;
             }
-            to_native_rgba(session.theme().bg)
-        };
+        }
+        let bg = to_native_rgba(handle.session().theme().bg);
         set_webview_surface_background(&window, terminal_id.clone(), bg)
             .map_err(map_surface_error)?;
     } else {
-        let mut session = handle.lock().unpoisoned();
-        session
+        handle
+            .drawing()
             .set_rect(to_engine_rect(rect), safe_dpr, initial_visible)
             .map_err(map_engine_error)?;
     }
@@ -109,7 +110,9 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
     let handle = state.require_session(&terminal_id)?;
     state.renders().set_visible(&terminal_id, effective_visible);
     #[cfg(target_os = "macos")]
-    if is_wry_runtime::<R>() && effective_visible {
+    let layer_synced = is_wry_runtime::<R>() && effective_visible;
+    #[cfg(target_os = "macos")]
+    if layer_synced {
         let session_handle = std::sync::Arc::clone(&handle);
         let engine_rect = to_engine_rect(rect);
         let outcome = GpuSurfaceHost::sync_webview_rect_with_transaction(
@@ -119,37 +122,45 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
             safe_dpr,
             true,
             move || {
-                let mut session = session_handle.lock().unpoisoned();
-                let fitted = session
+                let Some(mut drawing) = session_handle.try_drawing_for(MAIN_THREAD_DRAW_WAIT)
+                else {
+                    return Ok(None);
+                };
+                let fitted = drawing
                     .set_rect(engine_rect, safe_dpr, true)
                     .map_err(map_engine_error)?;
-                let (events, render_failed) = match session.render_frame_pipelined() {
+                let (events, render_failed) = match drawing.render_frame() {
                     Ok((_stats, frame_events)) => (frame_events, false),
                     Err(error) => {
                         super::state::engine_failure("render gpu-terminal resize frame", &error);
                         (Vec::new(), true)
                     }
                 };
-                let snapshot = capture_snapshot_for_events(&session, &events);
-                Ok::<_, RpcError>((fitted, events, snapshot, render_failed))
+                drop(drawing);
+                let snapshot = capture_snapshot_for_events(&session_handle.session(), &events);
+                Ok::<_, RpcError>(Some((fitted, events, snapshot, render_failed)))
             },
         )
         .map_err(map_surface_error)??;
-        let (fitted, events, snapshot, render_failed) = outcome;
-        if state
-            .renders()
-            .cursor_changed(&terminal_id, snapshot.cursor_rect)
-        {
-            let _ = set_webview_surface_cursor(&window, terminal_id.clone(), snapshot.cursor_rect);
+        if let Some((fitted, events, snapshot, render_failed)) = outcome {
+            if state
+                .renders()
+                .cursor_changed(&terminal_id, snapshot.cursor_rect)
+            {
+                let _ =
+                    set_webview_surface_cursor(&window, terminal_id.clone(), snapshot.cursor_rect);
+            }
+            emit_engine_events(&window, &terminal_id, events, &snapshot);
+            if render_failed {
+                schedule_render(&window, state.manager(), state.renders(), &terminal_id);
+            }
+            return Ok(fitted);
         }
-        emit_engine_events(&window, &terminal_id, events, &snapshot);
-        if render_failed {
-            schedule_render(&window, state.manager(), state.renders(), &terminal_id);
-        }
-        return Ok(fitted);
     }
+    #[cfg(not(target_os = "macos"))]
+    let layer_synced = false;
 
-    if is_wry_runtime::<R>() {
+    if is_wry_runtime::<R>() && !layer_synced {
         set_webview_surface_rect(
             &window,
             terminal_id.clone(),
@@ -160,11 +171,12 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
         .map_err(map_surface_error)?;
     }
 
-    let (fitted, events, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
-        let fitted = session
-            .set_rect(to_engine_rect(rect), safe_dpr, effective_visible)
-            .map_err(map_engine_error)?;
+    let fitted = handle
+        .drawing()
+        .set_rect(to_engine_rect(rect), safe_dpr, effective_visible)
+        .map_err(map_engine_error)?;
+    let (events, snapshot) = {
+        let mut session = handle.session();
         let events = if !effective_visible {
             session.set_focus(false);
             session.drain_events()
@@ -172,7 +184,7 @@ pub(crate) fn gpu_terminal_set_rect<R: Runtime>(
             Vec::new()
         };
         let snapshot = capture_snapshot(&session);
-        (fitted, events, snapshot)
+        (events, snapshot)
     };
     emit_engine_events(&window, &terminal_id, events, &snapshot);
     if effective_visible {
@@ -188,8 +200,7 @@ pub(crate) fn gpu_terminal_detach<R: Runtime>(
     terminal_id: String,
 ) -> Result<(), RpcError> {
     if let Some(handle) = state.manager().get(&terminal_id) {
-        let mut session = handle.lock().unpoisoned();
-        let _ = session.detach_surface();
+        let _ = handle.drawing().detach_surface();
     }
     let _ = state.manager().remove(&terminal_id);
     state.renders().drop_slot(&terminal_id);
@@ -209,7 +220,7 @@ pub(crate) fn gpu_terminal_write<R: Runtime>(
 ) -> Result<(), RpcError> {
     let handle = state.ensure_session(&terminal_id, 1.0)?;
     let (events, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         session.write(&bytes);
         let events = session.drain_events();
         let snapshot = capture_snapshot_for_events(&session, &events);
@@ -235,11 +246,12 @@ pub(crate) fn gpu_terminal_resize<R: Runtime>(
         ));
     }
     let handle = state.ensure_session(&terminal_id, 1.0)?;
+    handle
+        .drawing()
+        .resize(Size { cols, rows })
+        .map_err(map_engine_error)?;
     let (view_rows, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
-        session
-            .resize(Size { cols, rows })
-            .map_err(map_engine_error)?;
+        let session = handle.session();
         let view_rows = session.view_rows();
         let snapshot = capture_snapshot(&session);
         (view_rows, snapshot)
@@ -267,7 +279,7 @@ pub(crate) fn gpu_terminal_set_theme<R: Runtime>(
             .map_err(map_surface_error)?;
     }
     {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         session.set_theme(to_engine_theme(theme));
     }
     schedule_render(&window, state.manager(), state.renders(), &terminal_id);
@@ -290,13 +302,13 @@ pub(crate) fn gpu_terminal_set_font<R: Runtime>(
         ));
     }
     let handle = state.require_session(&terminal_id)?;
+    let mut font = handle.session().font().clone();
+    font.family = family;
+    font.size_pt = size;
+    font.line_height = line_height;
+    let _ = handle.drawing().set_font(font).map_err(map_engine_error)?;
     let (view_rows, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
-        let mut font = session.font().clone();
-        font.family = family;
-        font.size_pt = size;
-        font.line_height = line_height;
-        let _ = session.set_font(font).map_err(map_engine_error)?;
+        let session = handle.session();
         let view_rows = session.view_rows();
         let snapshot = capture_snapshot(&session);
         (view_rows, snapshot)
@@ -326,7 +338,7 @@ pub(crate) fn gpu_terminal_focus<R: Runtime>(
         focused
     };
     let (events, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         session.set_focus(effective);
         let events = session.drain_events();
         let snapshot = capture_snapshot(&session);
@@ -467,7 +479,7 @@ pub(crate) fn gpu_terminal_scroll<R: Runtime>(
 ) -> Result<(), RpcError> {
     let handle = state.require_session(&terminal_id)?;
     let (events, moved, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         let mut events = session.scroll(delta_lines);
         let moved = !events.is_empty();
         if moved {
@@ -494,7 +506,7 @@ pub(crate) fn gpu_terminal_scroll_to_bottom<R: Runtime>(
     let handle = state.require_session(&terminal_id)?;
     state.scrolls().clear(&terminal_id);
     let (events, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         let events = session.scroll_to_bottom();
         let snapshot = capture_snapshot(&session);
         (events, snapshot)
@@ -514,7 +526,7 @@ pub(crate) fn gpu_terminal_find<R: Runtime>(
 ) -> Result<bool, RpcError> {
     let handle = state.require_session(&terminal_id)?;
     let matched = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         session.find(&query, backwards)
     };
     schedule_render(&window, state.manager(), state.renders(), &terminal_id);
@@ -527,7 +539,7 @@ pub(crate) fn gpu_terminal_selection(
     terminal_id: String,
 ) -> Result<String, RpcError> {
     let handle = state.require_session(&terminal_id)?;
-    let session = handle.lock().unpoisoned();
+    let session = handle.session();
     Ok(session.selection())
 }
 
@@ -537,7 +549,7 @@ pub(crate) fn gpu_terminal_serialize(
     terminal_id: String,
 ) -> Result<SerializedScreen, RpcError> {
     let handle = state.require_session(&terminal_id)?;
-    let session = handle.lock().unpoisoned();
+    let session = handle.session();
     Ok(session.serialize())
 }
 
@@ -547,7 +559,7 @@ pub(crate) fn gpu_terminal_turns(
     terminal_id: String,
 ) -> Result<Vec<TurnRow>, RpcError> {
     let handle = state.require_session(&terminal_id)?;
-    let session = handle.lock().unpoisoned();
+    let session = handle.session();
     Ok(session.turns())
 }
 
@@ -561,7 +573,7 @@ pub(crate) fn gpu_terminal_select_turn<R: Runtime>(
 ) -> Result<String, RpcError> {
     let handle = state.require_session(&terminal_id)?;
     let selection = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         let _ = session.select_turn(index, extend);
         session.selection()
     };
@@ -576,7 +588,7 @@ pub(crate) fn gpu_terminal_play_lines(
     printed: Vec<String>,
 ) -> Result<Vec<PlayLineMatch>, RpcError> {
     let handle = state.require_session(&terminal_id)?;
-    let mut session = handle.lock().unpoisoned();
+    let mut session = handle.session();
     session.set_printed_commands(printed);
     Ok(session.play_lines())
 }
@@ -590,7 +602,7 @@ pub(crate) fn gpu_terminal_reset<R: Runtime>(
     let handle = state.ensure_session(&terminal_id, 1.0)?;
     state.scrolls().clear(&terminal_id);
     let (events, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         let events = session.reset();
         let snapshot = capture_snapshot(&session);
         (events, snapshot)
@@ -607,7 +619,7 @@ pub(crate) fn gpu_terminal_set_pictures(
     pictures: Option<BTreeMap<String, String>>,
 ) -> Result<(), RpcError> {
     let handle = state.ensure_session(&terminal_id, 1.0)?;
-    let mut session = handle.lock().unpoisoned();
+    let mut session = handle.session();
     session.set_pictures(pictures.as_ref());
     Ok(())
 }
@@ -621,7 +633,7 @@ pub(crate) fn gpu_terminal_paste<R: Runtime>(
 ) -> Result<(), RpcError> {
     let handle = state.require_session(&terminal_id)?;
     let (events, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         let events = session.paste(&text).map_err(map_engine_error)?;
         let snapshot = capture_snapshot(&session);
         (events, snapshot)
@@ -636,7 +648,7 @@ pub(crate) fn gpu_terminal_scroll_place(
     terminal_id: String,
 ) -> Result<Option<ScrollPlace>, RpcError> {
     let handle = state.require_session(&terminal_id)?;
-    let session = handle.lock().unpoisoned();
+    let session = handle.session();
     Ok(session.scroll_place())
 }
 
@@ -650,7 +662,7 @@ pub(crate) fn gpu_terminal_restore_scroll<R: Runtime>(
     let handle = state.require_session(&terminal_id)?;
     state.scrolls().clear(&terminal_id);
     let (events, snapshot) = {
-        let mut session = handle.lock().unpoisoned();
+        let mut session = handle.session();
         let events = session.restore_scroll(&place);
         let snapshot = capture_snapshot(&session);
         (events, snapshot)

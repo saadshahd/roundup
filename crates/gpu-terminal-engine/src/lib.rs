@@ -1,4 +1,5 @@
 pub mod backend;
+mod drawing;
 mod effects;
 mod events;
 pub mod frame_bridge;
@@ -15,6 +16,7 @@ pub mod turns_ux;
 use thiserror::Error;
 
 pub use backend::{GhosttyBackend, MouseGeometry};
+pub use drawing::{Drawing, GpuTerminal};
 pub use events::{
     ClipboardWriteEvent, HoverSegment, LinkHover, ProgramStatusEvent, TerminalEngineEvent,
 };

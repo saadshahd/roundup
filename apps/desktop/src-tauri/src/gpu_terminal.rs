@@ -17,8 +17,6 @@ use tauri::ipc::CapabilityBuilder;
 use tauri::plugin::TauriPlugin;
 use tauri::{Manager, RunEvent, Runtime, WebviewWindow, WindowEvent};
 
-use crate::Unpoisoned;
-
 const PLUGIN_NAME: &str = "gpu-terminal";
 
 const DEFAULT_COLS: u16 = 80;
@@ -38,20 +36,24 @@ pub(super) fn apply_window_resync_metrics<R: Runtime>(
             continue;
         };
         let needs_engine = reconfigure_engine || {
-            let session = handle.lock().unpoisoned();
+            let session = handle.session();
             (f64::from(session.cell_metrics().dpr) - metrics.scale).abs() >= f64::EPSILON
         };
         if !needs_engine {
             continue;
         }
-        let resynced = {
-            let mut session = handle.lock().unpoisoned();
-            match session.set_rect(state::to_engine_rect(metrics.frame), metrics.scale, true) {
-                Ok(_) => Some((session.drain_events(), state::capture_snapshot(&session))),
-                Err(error) => {
-                    state::engine_failure("resync gpu-terminal window surface", &error);
-                    None
-                }
+        let resized =
+            handle
+                .drawing()
+                .set_rect(state::to_engine_rect(metrics.frame), metrics.scale, true);
+        let resynced = match resized {
+            Ok(_) => {
+                let mut session = handle.session();
+                Some((session.drain_events(), state::capture_snapshot(&session)))
+            }
+            Err(error) => {
+                state::engine_failure("resync gpu-terminal window surface", &error);
+                None
             }
         };
         if let Some((events, snapshot)) = resynced {

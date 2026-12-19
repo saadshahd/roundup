@@ -1,15 +1,16 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, RwLock};
 
 use gpu_renderer::FontConfig;
 use gpu_terminal_host::contract::{Size, ThemePalette};
 
 use crate::EngineError;
+use crate::drawing::GpuTerminal;
 use crate::session::GpuTerminalSession;
 
 #[derive(Default)]
 pub struct GpuTerminalManager {
-    sessions: RwLock<HashMap<String, Arc<Mutex<GpuTerminalSession>>>>,
+    sessions: RwLock<HashMap<String, Arc<GpuTerminal>>>,
 }
 
 impl GpuTerminalManager {
@@ -21,9 +22,9 @@ impl GpuTerminalManager {
     pub fn insert(
         &self,
         terminal_id: impl Into<String>,
-        session: GpuTerminalSession,
-    ) -> Result<Arc<Mutex<GpuTerminalSession>>, EngineError> {
-        let entry = Arc::new(Mutex::new(session));
+        terminal: GpuTerminal,
+    ) -> Result<Arc<GpuTerminal>, EngineError> {
+        let entry = Arc::new(terminal);
         self.sessions
             .write()
             .map_err(|e| EngineError::LockPoisoned(e.to_string()))?
@@ -37,13 +38,13 @@ impl GpuTerminalManager {
         size: Size,
         font: FontConfig,
         theme: ThemePalette,
-    ) -> Result<Arc<Mutex<GpuTerminalSession>>, EngineError> {
-        let session = GpuTerminalSession::new_headless(size, font, theme)?;
-        self.insert(terminal_id, session)
+    ) -> Result<Arc<GpuTerminal>, EngineError> {
+        let terminal = GpuTerminal::new_headless(size, font, theme)?;
+        self.insert(terminal_id, terminal)
     }
 
     #[must_use]
-    pub fn get(&self, terminal_id: &str) -> Option<Arc<Mutex<GpuTerminalSession>>> {
+    pub fn get(&self, terminal_id: &str) -> Option<Arc<GpuTerminal>> {
         self.sessions
             .read()
             .ok()
@@ -70,9 +71,7 @@ impl GpuTerminalManager {
             .get(terminal_id)
             .cloned()
             .ok_or_else(|| EngineError::NotFound(terminal_id.to_owned()))?;
-        let mut guard = handle
-            .lock()
-            .map_err(|e| EngineError::LockPoisoned(e.to_string()))?;
+        let mut guard = handle.session();
         Ok(f(&mut guard))
     }
 

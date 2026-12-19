@@ -1,10 +1,10 @@
 use std::any::TypeId;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use gpu_terminal_engine::{
-    EngineError, FontConfig, GpuTerminalManager, GpuTerminalSession, Rgba as EngineRgba,
-    ScrollPlace, Size, SurfaceRect as EngineRect, TerminalEngineEvent, ThemePalette as EngineTheme,
-    default_theme_palette,
+    EngineError, FontConfig, GpuTerminal, GpuTerminalManager, GpuTerminalSession,
+    Rgba as EngineRgba, ScrollPlace, Size, SurfaceRect as EngineRect, TerminalEngineEvent,
+    ThemePalette as EngineTheme, default_theme_palette,
 };
 use native::gpu_surface::{
     CursorRect, Rgba as NativeRgba, SurfaceError, SurfaceRect as NativeRect,
@@ -125,7 +125,7 @@ impl GpuTerminalState {
         &self,
         terminal_id: &str,
         dpr: f64,
-    ) -> Result<Arc<Mutex<GpuTerminalSession>>, RpcError> {
+    ) -> Result<Arc<GpuTerminal>, RpcError> {
         if terminal_id.is_empty() {
             return Err(RpcError::new(
                 code::INVALID_PARAMS,
@@ -152,10 +152,7 @@ impl GpuTerminalState {
             .map_err(map_engine_error)
     }
 
-    pub(super) fn require_session(
-        &self,
-        terminal_id: &str,
-    ) -> Result<Arc<Mutex<GpuTerminalSession>>, RpcError> {
+    pub(super) fn require_session(&self, terminal_id: &str) -> Result<Arc<GpuTerminal>, RpcError> {
         self.manager.get(terminal_id).ok_or_else(|| {
             RpcError::new(
                 code::INVALID_PARAMS,
