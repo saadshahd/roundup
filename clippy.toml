@@ -3,6 +3,7 @@ too-many-lines-threshold = 100
 
 disallowed-methods = [
     { path = "rusqlite::Connection::is_autocommit", reason = "take a `&Transaction`, so the type proves the transaction" },
+    { path = "tauri::async_runtime::block_on", reason = "setup, commands and menu callbacks run on the AppKit main thread, which must not wait on a Daemon or lock; `spawn` and answer by event (R1)" },
 ]
 
 allow-unwrap-in-tests = true

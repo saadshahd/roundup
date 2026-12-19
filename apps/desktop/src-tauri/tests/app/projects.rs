@@ -305,14 +305,14 @@ fn s10_a_launch_reopens_the_stored_projects_in_order_drops_a_vanished_folder_and
     #[allow(deprecated)]
     app.run_iteration(|_, _| {});
 
-    assert_eq!(
-        invoke(&webview, "projects", json!({})),
-        Ok(json!([
-            project_json(&fx.project, "kept", true),
-            project_json(&broken, "broken-project", false),
-            project_json(&third, "third-project", true),
-        ]))
-    );
+    let restored = Ok(json!([
+        project_json(&fx.project, "kept", true),
+        project_json(&broken, "broken-project", false),
+        project_json(&third, "third-project", true),
+    ]));
+    eventually("the saved list reopening (S1b)", || {
+        invoke(&webview, "projects", json!({})) == restored
+    });
     assert_eq!(
         fx.file("started").lines().collect::<Vec<_>>(),
         [

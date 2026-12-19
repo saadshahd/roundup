@@ -239,6 +239,9 @@ fn n5467b_native_startup_refuses_before_opening_a_project() {
         .unwrap();
         #[allow(deprecated)]
         app.run_iteration(|_, _| {});
+        eventually("the refused start's exit", || {
+            !exits.lock().unwrap().is_empty()
+        });
         assert_eq!(*exits.lock().unwrap(), [1]);
         let webview = WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
             .build()
