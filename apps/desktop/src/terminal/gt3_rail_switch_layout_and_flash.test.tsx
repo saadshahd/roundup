@@ -293,6 +293,12 @@ describe("GT3 rail-switch layout/PTY sizing and glass-to-black flash", () => {
   it("gt3_rail_switch_keeps_no_unbacked_transparent_hole_and_attaches_hidden", async () => {
     const calls: RecordedCall[] = [];
     const events: string[] = [];
+    const setTimer = window.setTimeout.bind(window);
+
+    // The restore's 150 ms reveal fallback shows B before its snapshot lands; a slow run must not trip it while the snapshot is held.
+    // SAFETY: the stub keeps `setTimeout`'s call shape and returns a timer id.
+    vi.spyOn(window, "setTimeout").mockImplementation(((handler: TimerHandler, ms?: number, ...rest: unknown[]) =>
+      ms === 150 ? 0 : setTimer(handler, ms, ...rest)) as typeof window.setTimeout);
     let releaseSnapshotB!: (value: { cols: number; rows: number; after: number; data: string }) => void;
 
     mockWindows("main");

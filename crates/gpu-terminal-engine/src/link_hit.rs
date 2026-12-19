@@ -9,7 +9,7 @@ use crate::events::{HoverSegment, LinkHover};
 use crate::screen_view::ScreenView;
 
 const MAX_LINK_SCAN_ROWS: usize = 64;
-const MAX_BOXED_SCAN_ROWS: usize = 8;
+const MAX_BOXED_SCAN_ROWS: usize = 3;
 const ROW_CACHE_LIMIT: usize = 1024;
 
 pub(crate) type RowCache = RefCell<HashMap<usize, Vec<GridCell>>>;

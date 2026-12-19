@@ -903,10 +903,17 @@ mod s6 {
                 #[allow(deprecated)]
                 app.run_iteration(|_, _| {});
                 let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-                while app.state::<AppState>().projects().unwrap().is_empty() {
+                // The open lists the Project, then records it (S1b: both happen after setup returns).
+                while app.state::<AppState>().projects().unwrap().is_empty()
+                    || app
+                        .state::<AppState>()
+                        .recent_projects()
+                        .unwrap()
+                        .is_empty()
+                {
                     assert!(
                         std::time::Instant::now() < deadline,
-                        "the startup Project never listed"
+                        "the startup Project never listed and recorded"
                     );
                     std::thread::yield_now();
                 }
