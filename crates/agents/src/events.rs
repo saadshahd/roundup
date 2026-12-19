@@ -359,15 +359,6 @@ impl Shared {
         err
     }
 
-    fn hooks_wake(&self, id: &str, payload: &serde_json::Value) -> bool {
-        agy::hook::owns(payload)
-            || payload.get("hook_event_name").is_some()
-                && crate::rail::agent_id(id)
-                    .ok()
-                    .and_then(|agent| self.rail().node(agent).ok())
-                    .is_some_and(|node| node.engine().as_deref() == Some("codex"))
-    }
-
     /// Fold `observation` into Agent `id`'s Status. A change is announced as `agent.status`, and
     /// the first `SessionStart` Steers the prompt the Agent was spawned with. Returns when, on `clock`, the
     /// adapter wants its next `Observation::Tick`.
