@@ -396,6 +396,22 @@ pub(crate) mod tests {
                 "gt4_ime_marked_text_cursor_rect_and_focus_handoff",
                 super::host::tests::p2_ime_marked_text_cursor_rect_and_focus_handoff,
             ),
+            (
+                "gt4_set_focused_false_restores_webview_first_responder_and_stops_key_capture",
+                super::host::focus_tests::gt4_set_focused_false_restores_webview_first_responder_and_stops_key_capture,
+            ),
+            (
+                "gt4_restore_webview_focus_preserves_sibling_surface_and_native_editor",
+                super::host::focus_tests::gt4_restore_webview_focus_preserves_sibling_surface_and_native_editor,
+            ),
+            (
+                "gt4_restore_webview_focus_recovers_orphaned_window_first_responder",
+                super::host::focus_tests::gt4_restore_webview_focus_recovers_orphaned_window_first_responder,
+            ),
+            (
+                "gt4_restore_webview_focus_falls_back_to_wkwebview_in_content_view",
+                super::host::focus_tests::gt4_restore_webview_focus_falls_back_to_wkwebview_in_content_view,
+            ),
         ]);
         let args: Vec<_> = std::env::args().collect();
         if args.iter().any(|arg| arg == "--list") {
