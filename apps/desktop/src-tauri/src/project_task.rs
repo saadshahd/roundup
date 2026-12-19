@@ -114,6 +114,9 @@ pub(crate) enum Command {
         run: u64,
         code: Option<i32>,
     },
+    Closed {
+        run: u64,
+    },
     /// Ends the task and with it the Daemon; `done` is dropped once nothing is left running.
     Close {
         done: std::sync::mpsc::Sender<()>,
@@ -350,6 +353,11 @@ impl<R: Runtime> Supervisor<R> {
                 return ControlFlow::Break(());
             }
             Command::Exited { run, code } => self.fail_run(run, code, None),
+            Command::Closed { run } => self.fail_run(
+                run,
+                None,
+                Some("the Daemon connection closed".to_owned()),
+            ),
             Command::Close { done } => {
                 self.phase = Phase::Exited;
                 self.starting = None;

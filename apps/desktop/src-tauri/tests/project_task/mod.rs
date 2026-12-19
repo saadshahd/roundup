@@ -161,3 +161,47 @@ fn s6505a_close_during_backoff_starts_no_daemon() {
     assert_eq!(fx.file("starts").lines().count(), 1);
     assert_eq!(invoke(&webview, "projects", json!({})).unwrap(), json!([]));
 }
+
+#[test]
+fn c11074b_a_closed_connection_starts_the_reopen() {
+    use std::io::{BufRead, Write};
+    use std::net::Shutdown;
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::sync::Mutex;
+
+    let mut fx = Fixture::new("echo x >> '{dir}/starts'\n{link}\nexec cat");
+    fx.config.reopen_waits = [Duration::from_millis(100); 3];
+    let listener = UnixListener::bind(fx.real_daemon_socket()).unwrap();
+    let streams: Arc<Mutex<Vec<UnixStream>>> = Arc::default();
+    let kept = Arc::clone(&streams);
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            kept.lock().unwrap().push(stream.try_clone().unwrap());
+            std::thread::spawn(move || {
+                let mut writer = stream.try_clone().unwrap();
+                for line in std::io::BufReader::new(stream).lines().map_while(Result::ok) {
+                    let request: Value = serde_json::from_str(&line).unwrap();
+                    let reply = json!({ "jsonrpc": "2.0", "id": request["id"], "result": null });
+                    if writeln!(writer, "{reply}").is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    let (app, webview) = app(fx.config.clone(), None);
+    let exited = daemon_exited(&app);
+    open(&webview, &fx.project);
+    let call = json!({ "path": fx.project.display().to_string(), "method": "daemon.ping", "params": null });
+    invoke(&webview, "rpc", call.clone()).unwrap();
+
+    for stream in streams.lock().unwrap().iter() {
+        let _ = stream.shutdown(Shutdown::Both);
+    }
+    eventually("the closed connection refuses a call", || {
+        invoke(&webview, "rpc", call.clone()).is_err_and(|error| error["code"] == code::NOT_SENT)
+    });
+
+    assert_eq!(exited.recv_timeout(WAIT).unwrap()["recovery"], "waiting");
+    eventually("the Project reopens", || fx.file("starts").lines().count() == 2);
+}

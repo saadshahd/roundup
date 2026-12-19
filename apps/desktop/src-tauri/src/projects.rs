@@ -347,8 +347,12 @@ impl AppState {
             })?;
             return daemon::naming_settings(root, method, params);
         }
-        let client = self.access(path).await?.client;
-        self.bounded(method, client.request(method, params)).await
+        let Access { client, run, .. } = self.access(path).await?;
+        let result = self.bounded(method, client.request(method, params)).await;
+        if matches!(&result, Err(err) if err.code == code::NOT_SENT) {
+            let _ = self.projects.send(path, Command::Closed { run });
+        }
+        result
     }
 
     /// LK6: `link.read` of `url` on the Project's Daemon as an Ext Actor, which has no Reach there.

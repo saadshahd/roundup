@@ -603,6 +603,7 @@ fn code_name(code: i64) -> &'static str {
         rpc::code::NOT_ACKED => "NOT_ACKED",
         rpc::code::EVENTS_EXPIRED => "EVENTS_EXPIRED",
         rpc::code::INBOX_UNAVAILABLE => "INBOX_UNAVAILABLE",
+        rpc::code::NOT_SENT => "NOT_SENT",
         _ => "INTERNAL",
     }
 }

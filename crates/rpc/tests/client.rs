@@ -1,5 +1,5 @@
 //! C1: a Client whose connection drops reports a third outcome, `UNKNOWN_OUTCOME`, distinct from
-//! a request that never reached the Daemon at all (`INTERNAL`). Fake server on a temp socket, no
+//! a request that never reached the Daemon at all (`NOT_SENT`). Fake server on a temp socket, no
 //! Daemon, no network beyond the local Unix socket.
 #![allow(
     clippy::unwrap_used,
@@ -131,7 +131,7 @@ async fn c1_a_request_made_after_the_connection_is_known_closed_fails_at_once_an
         .await
         .unwrap_err();
 
-    assert_eq!(second.code, code::INTERNAL);
+    assert_eq!(second.code, code::NOT_SENT);
     assert!(second.message.contains("not sent"), "{}", second.message);
 }
 
@@ -170,7 +170,7 @@ async fn c1_a_request_after_the_connection_is_known_closed_does_not_hang_even_if
     .expect("a request after the connection is known closed must not hang")
     .unwrap_err();
 
-    assert_eq!(second.code, code::INTERNAL);
+    assert_eq!(second.code, code::NOT_SENT);
     assert!(second.message.contains("not sent"), "{}", second.message);
 }
 
@@ -198,4 +198,56 @@ async fn c1_a_request_that_cannot_be_written_at_all_fails_with_internal_and_says
 
     assert_eq!(err.code, code::INTERNAL);
     assert!(err.message.contains("not sent"), "{}", err.message);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn c11074a_a_closed_client_refuses_with_not_sent_and_writes_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = socket_in(&dir);
+    let listener = UnixListener::bind(&socket).unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        stream.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut received = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut received).unwrap();
+        received
+    });
+
+    let mut client = Client::connect(&socket).await.unwrap();
+    tokio::time::timeout(Duration::from_secs(5), client.next_event())
+        .await
+        .expect("the closed connection ends the event stream");
+    let err = client
+        .request("daemon.ping", Value::Null)
+        .await
+        .unwrap_err();
+    drop(client);
+
+    assert_eq!(err.code, code::NOT_SENT);
+    assert_ne!(err.code, code::INTERNAL);
+    assert!(server.join().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn c11074a_not_sent_differs_from_unknown_outcome() {
+    let dir = tempfile::tempdir().unwrap();
+    let socket = socket_in(&dir);
+    let listener = UnixListener::bind(&socket).unwrap();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().unwrap();
+        std::io::BufReader::new(&stream)
+            .lines()
+            .next()
+            .unwrap()
+            .unwrap();
+    });
+
+    let client = Client::connect(&socket).await.unwrap();
+    let err = client
+        .request("daemon.ping", Value::Null)
+        .await
+        .unwrap_err();
+
+    assert_eq!(err.code, code::UNKNOWN_OUTCOME);
+    assert_ne!(err.code, code::NOT_SENT);
 }

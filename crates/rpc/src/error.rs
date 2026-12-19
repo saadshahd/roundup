@@ -28,6 +28,7 @@ pub mod code {
     pub const INBOX_UNAVAILABLE: i64 = -32010;
     /// The roundup App is not open, so no named action can be listed or run (NA6).
     pub const APP_CLOSED: i64 = -32011;
+    pub const NOT_SENT: i64 = -32012;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
@@ -143,6 +144,10 @@ impl RpcError {
     }
 
     /// The connection dropped before the reply: the call may have run.
+    pub fn not_sent(message: impl Into<String>) -> Self {
+        Self::new(code::NOT_SENT, message)
+    }
+
     pub fn unknown_outcome(message: impl Into<String>) -> Self {
         Self::new(code::UNKNOWN_OUTCOME, message)
     }
