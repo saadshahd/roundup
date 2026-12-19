@@ -544,7 +544,7 @@ async fn o7_an_empty_done_is_invalid_params() {
 }
 
 #[tokio::test]
-async fn o7_an_ask_over_the_cap_is_invalid_params_and_names_it() {
+async fn o18_a_refusal_names_the_length_and_the_cap() {
     let f = Fixture::new();
     let id = spawn(&f, json!({})).await.unwrap().base.id;
     let mut kept = None;
@@ -568,7 +568,7 @@ async fn o7_an_ask_over_the_cap_is_invalid_params_and_names_it() {
                 (true, Ok(())) => {}
                 (false, Err(err)) => {
                     assert_eq!(err.code, code::INVALID_PARAMS);
-                    assert!(err.message.contains("order ask is over 200 characters"));
+                    assert!(err.message.contains("order ask is 201 characters, max 200"));
                 }
                 (fits, result) => panic!("{len} characters: fits {fits}, got {result:?}"),
             }
@@ -610,7 +610,7 @@ async fn o14_an_empty_title_is_invalid_params() {
 }
 
 #[tokio::test]
-async fn o14_a_title_over_six_words_is_invalid_params_and_names_it() {
+async fn o18_a_title_refusal_names_the_length_and_the_cap() {
     let f = Fixture::new();
     let id = spawn(&f, json!({})).await.unwrap().base.id;
     for (title, fits) in [
@@ -635,7 +635,7 @@ async fn o14_a_title_over_six_words_is_invalid_params_and_names_it() {
                 (true, Ok(())) => {}
                 (false, Err(err)) => {
                     assert_eq!(err.code, code::INVALID_PARAMS);
-                    assert!(err.message.contains("order title is over 6 words"));
+                    assert!(err.message.contains("order title is 7 words, max 6"));
                 }
                 (fits, result) => panic!("{title}: fits {fits}, got {result:?}"),
             }
