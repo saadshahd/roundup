@@ -734,7 +734,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     await emulator.ready;
     emulator.show(body, false);
     await settle();
-    expect(body.dataset.gpuTerminal).toBe("true");
+    expect(body.dataset.gpuTerminal).toBeUndefined();
     expect(ipc.forCmd("gpu_terminal_set_rect").at(-1)?.args).toMatchObject({ terminalId: "t-bubble", visible: false });
 
     emulator.focus();
@@ -745,6 +745,7 @@ describe("NativeEmulator geometry sync and Pane integration", () => {
     await nextFrame();
     await waitFor(() => expect(ipc.forCmd("gpu_terminal_set_rect").at(-1)?.args).toMatchObject({ terminalId: "t-bubble", visible: true }));
     await waitFor(() => expect(ipc.forCmd("gpu_terminal_focus").at(-1)?.args).toEqual({ terminalId: "t-bubble", focused: true }));
+    expect(body.dataset.gpuTerminal).toBe("true");
 
     emulator.dispose();
     bubble.remove();
