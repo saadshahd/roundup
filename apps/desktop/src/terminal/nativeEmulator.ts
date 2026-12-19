@@ -132,7 +132,7 @@ const createNativeState = (initialId: string, probe?: EchoProbe, scope?: string)
     fitTimer: null,
     restoreTimer: null,
     stopObservers: null,
-    surfaceInput: { cancelMove: () => {}, clearWebviewBlur: () => {}, setHover: () => {}, deliverLink: (printed, emit) => emit(printed), clearInteractive: () => {} },
+    surfaceInput: { cancelMove: () => {}, cancelScroll: () => {}, clearWebviewBlur: () => {}, setHover: () => {}, deliverLink: (printed, emit) => emit(printed), clearInteractive: () => {} },
     focusQueue: createNativeFocusQueue((terminalId, focused) => callNativeNow("gpu_terminal_focus", { terminalId, focused })),
     element,
     surface,
@@ -626,7 +626,7 @@ const wireReactiveEffects = (state: NativeState, owner: Owner | null): void => {
       },
       focusTerminal: () => focusTerminal(state),
       setNativeFocus: (focused, notify) => setNativeFocus(state, focused, notify),
-      sendNativeMouse: (mouse) => state.caller.fire("gpu_terminal_mouse", { mouse }),
+      sendNativeMouse: (mouse) => state.caller.call("gpu_terminal_mouse", { mouse }).catch(logFailureAs(appCopy.gpuTerminalLog("gpu_terminal_mouse"), undefined)),
     });
 
     const contrast = window.matchMedia?.("(prefers-contrast: more)");
@@ -943,6 +943,7 @@ const createNativeEmulatorInstance = (initialId: string, probe?: EchoProbe, scop
       syncRectNow(state, true);
     },
     reset: () => {
+      state.surfaceInput.cancelScroll();
       state.atBottom = true;
       state.lastScrollPlace = null;
       state.cachedSelection = "";
