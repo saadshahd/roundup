@@ -776,7 +776,7 @@
     {"path": "apps/desktop/src/bubbles/model.ts", "ceiling": 15, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/bubbles/places.ts", "ceiling": 28, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/bubbles/pull.ts", "ceiling": 5, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
-    {"path": "apps/desktop/src/bubbles/styles.css", "ceiling": 24, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
+    {"path": "apps/desktop/src/bubbles/styles.css", "ceiling": 21, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/bubbles/tab.tsx", "ceiling": 17, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/bubbles/u164_bubbles.test.tsx", "ceiling": 3, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},
     {"path": "apps/desktop/src/bubbles/u164_surfaces.test.tsx", "ceiling": 2, "reason": "Existing comment; the sweep for its module folder deletes it or moves it to an ADR or an Issue, then lowers this ceiling."},

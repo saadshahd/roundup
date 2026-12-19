@@ -109,7 +109,7 @@ const boardHandlers = (board: FakeBoard, app: FakeApp) => ({
 
     return null;
   },
-  "agent.prompt": (_params: { id: string; text: string }) => null,
+  "agent.prompt": (_params: { id: string; text: string }) => ({}),
   "agent.spawn": (params: { name?: string; parent: string | null }) => agent("fresh", "idle", "ready", { parent: params.parent, name: params.name ?? "Board Agent" }),
   "board.readPresence": () => ({ actors: structuredClone(board.present) }),
   "board.readLibrary": () => ({ libraryItems: structuredClone(board.library) }),
