@@ -478,7 +478,7 @@ pub fn logical_line(rows: &[GridRow], row: usize) -> Option<LogicalLine> {
     }
 }
 
-fn box_row_parts(line: &GridRow) -> Option<(String, Vec<CellRef>)> {
+pub fn box_row(line: &GridRow) -> Option<BoxRow> {
     let mut chars: Vec<(char, CellRef)> = Vec::new();
     for (col, cell) in line.cells.iter().enumerate() {
         if cell.width == 0 {
@@ -526,11 +526,13 @@ fn box_row_parts(line: &GridRow) -> Option<(String, Vec<CellRef>)> {
         text.push(ch);
         cells.push(cell);
     }
-    Some((text, cells))
+    Some(BoxRow { text, cells })
 }
 
-pub fn is_boxed_row(line: &GridRow) -> bool {
-    box_row_parts(line).is_some()
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BoxRow {
+    text: String,
+    cells: Vec<CellRef>,
 }
 
 fn ends_with_roundup_address(text: &str) -> bool {
@@ -538,28 +540,25 @@ fn ends_with_roundup_address(text: &str) -> bool {
     tail.to_ascii_lowercase().contains("roundup://")
 }
 
-pub fn boxed_line(rows: &[GridRow], row: usize) -> Option<LogicalLine> {
-    box_row_parts(rows.get(row)?)?;
-
-    let mut first = row;
-    while first > 0 && rows.get(first - 1).and_then(box_row_parts).is_some() {
-        first -= 1;
-    }
-
+pub fn boxed_line(rows: &[&BoxRow], row: usize) -> Option<LogicalLine> {
     let mut text = String::new();
     let mut cells: Vec<CellRef> = Vec::new();
-    for line in rows.iter().skip(first) {
-        let Some((row_text, row_cells)) = box_row_parts(line) else {
-            break;
-        };
+    for (at, boxed) in rows.iter().enumerate() {
         if let Some(&last) = cells.last()
             && !ends_with_roundup_address(&text)
         {
-            text.push(' ');
-            cells.push(last);
+            if text.ends_with('\\') {
+                text.push(' ');
+                cells.push(last);
+            } else if at > row {
+                break;
+            } else {
+                text.clear();
+                cells.clear();
+            }
         }
-        text.push_str(&row_text);
-        cells.extend(row_cells);
+        text.push_str(&boxed.text);
+        cells.extend_from_slice(&boxed.cells);
     }
 
     if cells.is_empty() {

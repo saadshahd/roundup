@@ -482,7 +482,7 @@ fn u365_wrapped_targets_open_from_each_row_and_wide_glyphs_hold_two_columns() {
 
 #[test]
 fn u365d_boxed_rows_join_roundup_and_exclude_borders_and_tables() {
-    let rows = vec![
+    let rows = [
         GridRow {
             row: 10,
             wrapped: false,
@@ -494,10 +494,10 @@ fn u365d_boxed_rows_join_roundup_and_exclude_borders_and_tables() {
             cells: cell_row("│ &y=2 ok                  │  ", 1),
         },
     ];
-    assert!(is_boxed_row(&rows[0]));
-    assert!(is_boxed_row(&rows[1]));
+    let boxed: Vec<BoxRow> = rows.iter().filter_map(box_row).collect();
+    assert_eq!(boxed.len(), 2);
 
-    let line = boxed_line(&rows, 1).unwrap_or_else(|| LogicalLine {
+    let line = boxed_line(&boxed.iter().collect::<Vec<_>>(), 1).unwrap_or_else(|| LogicalLine {
         text: String::new(),
         cells: Vec::new(),
     });
@@ -520,8 +520,34 @@ fn u365d_boxed_rows_join_roundup_and_exclude_borders_and_tables() {
         wrapped: false,
         cells: cell_row("│ a/b.ts │ c │", 1),
     };
-    assert!(!is_boxed_row(&table));
-    assert!(boxed_line(&[table], 0).is_none());
+    assert!(box_row(&table).is_none());
+}
+
+#[test]
+fn u365d_boxed_rows_with_no_open_target_are_read_apart() {
+    let rows = [
+        GridRow {
+            row: 10,
+            wrapped: false,
+            cells: cell_row("│ see a.ts │", 1),
+        },
+        GridRow {
+            row: 11,
+            wrapped: false,
+            cells: cell_row("│ and b.ts │", 1),
+        },
+    ];
+    let boxed: Vec<BoxRow> = rows.iter().filter_map(box_row).collect();
+    let all: Vec<&BoxRow> = boxed.iter().collect();
+
+    assert_eq!(
+        boxed_line(&all, 0).map(|line| line.text),
+        Some("see a.ts".to_owned())
+    );
+    assert_eq!(
+        boxed_line(&all, 1).map(|line| line.text),
+        Some("and b.ts".to_owned())
+    );
 }
 
 #[test]
