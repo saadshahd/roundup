@@ -94,8 +94,6 @@ async fn a8686d_a_removed_agent_keeps_no_transcript_watch() {
     assert!(inbox.transcripts.lock().unwrap().is_empty());
 }
 
-/// TR8929h: a Message written to an Agent's inbox makes the next scan read what the transcript
-/// gained since the write began, never the transcript from its start.
 #[test]
 fn tr8929h_a_rescan_after_a_write_reads_only_what_the_transcript_gained() {
     use crate::events::InboxState;
