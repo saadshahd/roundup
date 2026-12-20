@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::{Git, Provision};
+use rpc::RpcError;
+
+use super::{Git, Provision, failed, invalid};
 
 const FETCH_BUDGET: Duration = Duration::from_secs(5);
 
@@ -23,6 +25,42 @@ impl Git {
         existing
             .or_else(|| self.last_fetched_tip(project, base, branch, &head))
             .unwrap_or(head)
+    }
+
+    pub(super) fn cut_point(
+        &self,
+        project: &Path,
+        from: Option<&str>,
+    ) -> Result<Option<(String, String)>, RpcError> {
+        if let Some(from) = from {
+            return self
+                .read(project, from)
+                .map(|commit| Some((commit, from.to_owned())))
+                .ok_or_else(|| invalid("unknown_base", from));
+        }
+        Ok(self.default_branch(project).and_then(|(name, reference)| {
+            self.read(project, &reference).map(|commit| (commit, name))
+        }))
+    }
+
+    pub(super) fn base_head(&self, project: &Path) -> Result<(String, String), RpcError> {
+        let commit = self.run(project, &["rev-parse", "HEAD"]).map_err(|err| {
+            if self.check_deadline().is_err() {
+                failed(err)
+            } else {
+                invalid("not_a_git_project", project.display())
+            }
+        })?;
+        let base = self
+            .run(project, &["symbolic-ref", "--short", "HEAD"])
+            .map_err(|err| {
+                if self.check_deadline().is_err() {
+                    failed(err)
+                } else {
+                    invalid("no_base", "HEAD is detached")
+                }
+            })?;
+        Ok((commit, base))
     }
 
     /// G2d: fetch the Project's remotes into `refs/remotes/`, within 5 s in all. The Project's

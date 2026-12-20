@@ -286,7 +286,7 @@ impl Daemon {
             }
         }
         let nodes = self.extensions.on_rail(nodes);
-        Ok(rpc::Reply::Value(rpc::reply(&nodes)?))
+        rpc::json(&nodes)
     }
 
     async fn queue_refused_prompt(
@@ -504,9 +504,18 @@ impl Daemon {
         if row.after == After::PromptQueue && crate::hot::above(self.observers.hot_cpu).is_some() {
             return self.queue_prompt(conn, &params).await;
         }
+        let reread = match row.after {
+            After::MessageSend => note_run.is_some(),
+            After::PromptQueue | After::Spawn => true,
+            _ => false,
+        };
+        let (sent, params) = if reread {
+            (params.clone(), params)
+        } else {
+            (params, Value::Null)
+        };
         let outcome =
-            agents::with_attestation(conn.attested, module.call(&ctx, method, params.clone()))
-                .await;
+            agents::with_attestation(conn.attested, module.call(&ctx, method, sent)).await;
         if let (Some(run_key), Ok(_)) = (&note_run, &outcome) {
             let body = params
                 .get("body")
