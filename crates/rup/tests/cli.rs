@@ -981,3 +981,5 @@ async fn i13_agent_spawn_help_example_is_a_minimal_accepted_work_order() {
 mod cw2_scout_role;
 #[path = "cli/json_flag_help.rs"]
 mod json_flag_help;
+#[path = "cli/hb3_agent_refs.rs"]
+mod hb3_agent_refs;
