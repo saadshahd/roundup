@@ -207,3 +207,39 @@ async fn rs9995a_a_report_is_accepted_while_the_door_has_32_pending() {
     let said = refusal(&daemon, "message.report", params).await;
     assert!(!said.contains("pending Messages"), "{said}");
 }
+
+#[tokio::test]
+async fn pd11239c_a_worktree_folder_names_its_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = storage::connect(dir.path()).unwrap();
+    db.execute(
+        "INSERT INTO nodes(id,kind,name,parent,ord,worktree_path,worktree_branch,worktree_base) VALUES(1,'agent','Direct',NULL,0,'/wt/one','b','main')",
+        [],
+    )
+    .unwrap();
+    let daemon = daemon_in(dir.path());
+    let normalized = |project: Value| {
+        let mut params = json!({"id": "1", "project": project});
+        daemon.default_project("message.progress", &mut params);
+        params["project"].clone()
+    };
+    assert_eq!(normalized(json!("/wt/one")), json!(daemon.project_key));
+    assert_eq!(normalized(json!("/wt/two")), json!("/wt/two"));
+    assert_eq!(normalized(json!("meta-harness")), json!("meta-harness"));
+    let mut unrelated = json!({"project": "/wt/one"});
+    daemon.default_project("message.send", &mut unrelated);
+    assert_eq!(unrelated["project"], "/wt/one");
+}
+
+#[tokio::test]
+async fn pd11239a_a_tool_without_project_runs_in_the_callers_project() {
+    let dir = tempfile::tempdir().unwrap();
+    let daemon = fixture(dir.path());
+    for method in ["message.progress", "message.reconcileWork"] {
+        let mut params = json!({"id": "1"});
+        daemon.default_project(method, &mut params);
+        assert_eq!(params["project"], json!(daemon.project_key), "{method}");
+    }
+    let reply = call(&daemon, "message.progress", json!({"id": "1"})).await;
+    assert!(reply["instructions"].is_object(), "{reply}");
+}
