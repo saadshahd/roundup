@@ -47,7 +47,7 @@ it("sb11_the_answers_element_ids_are_highlighted_on_the_canvas", async () => {
 
   fixture.excalidraw
     .props()
-    ?.excalidrawAPI({ updateScene: (scene) => seen(scene.collaborators) });
+    ?.excalidrawAPI({ refresh: () => undefined, updateScene: (scene) => seen(scene.collaborators) });
   fixture.board.present = [
     {
       actor: AGENT_ACTOR,

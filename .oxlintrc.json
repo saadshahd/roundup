@@ -43,6 +43,7 @@
     "anti-slop/no-document-query": "error",
     "anti-slop/require-field-frame": "error",
     "anti-slop/no-raw-anchor-box": "error",
+    "anti-slop/require-canvas-follow-place": "error",
     "anti-slop/no-inline-delete-confirmation": "error",
     "oxc/no-accumulating-spread": "error",
     "anti-slop/no-array-filter-map": "error",
