@@ -118,24 +118,20 @@ impl Run {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn srr1_a_reported_job_ended_by_the_quota_guard_starts_no_replacement() {
-    const CHILD: &str = "SRR1_CHILD";
-    if std::env::var_os(CHILD).is_none() {
+    if !std::env::current_dir().unwrap().join("opencode").is_file() {
         let stubs = tempfile::tempdir().unwrap();
         for name in ["opencode", "codex", "agy"] {
             let stub = stubs.path().join(name);
             std::fs::write(&stub, "#!/bin/sh\nexec sleep 30\n").unwrap();
             std::fs::set_permissions(&stub, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        let path = std::env::join_paths(std::iter::once(stubs.path().to_owned()).chain(
-            std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()),
-        ))
-        .unwrap();
+        let path = format!("{}:/usr/local/bin:/usr/bin:/bin", stubs.path().display());
         let status = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
                 "srr1_a_reported_job_ended_by_the_quota_guard_starts_no_replacement",
             ])
-            .env(CHILD, "1")
+            .current_dir(stubs.path())
             .env("PATH", path)
             .status()
             .unwrap();
