@@ -255,16 +255,29 @@ pub(crate) fn with_unread(
     };
     let unread = messages.unread_by(id).unwrap_or_default();
     let unread_ids: std::collections::HashSet<u32> = unread.iter().map(|m| m.id).collect();
-    if !unread.is_empty() {
-        note.push_str(agents::UNREAD_HEADING);
-        for message in unread {
-            let entry = format!(
-                "\n- {:?} {} ({:?}): {}",
-                message.from.kind, message.from.id, message.kind, message.body
-            );
-            note.push_str(&entry);
-            carry.entries.push((message.id, entry));
+    let mut entries = String::new();
+    for message in unread {
+        let entry = format!(
+            "\n- {:?} {} ({:?}): {}",
+            message.from.kind, message.from.id, message.kind, message.body
+        );
+        entries.push_str(&entry);
+        carry.entries.push((message.id, entry));
+    }
+    if !entries.is_empty() {
+        entries.insert_str(0, agents::UNREAD_HEADING);
+        if note.len() + entries.len() > agents::NOTE_MAX {
+            let marker = agents::note_cut(&format!("note-{id}"));
+            let mut keep = agents::NOTE_MAX.saturating_sub(entries.len() + marker.len());
+            if keep < note.len() {
+                while !note.is_char_boundary(keep) {
+                    keep -= 1;
+                }
+                note.truncate(keep);
+                note.push_str(&marker);
+            }
         }
+        note.push_str(&entries);
     }
     let history = messages.history().unwrap_or_default();
     let tail = earlier_questions(&history, id, &unread_ids, note.len());

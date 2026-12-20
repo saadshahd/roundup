@@ -111,6 +111,10 @@ fn fit_note(text: &str, room: usize) -> String {
 /// PU2: the most of a pickup note the first prompt carries.
 pub const NOTE_MAX: usize = 32 * 1024;
 
+pub fn note_cut(pad: &str) -> String {
+    format!("\n\n(The note is cut here; read Pad `{pad}` with `pad_read` for the rest.)")
+}
+
 /// PU1, PU5: the one message that asks Agent `id` for its pickup note.
 pub fn note_ask(id: &str) -> String {
     format!(
@@ -323,19 +327,23 @@ impl Agents {
             ""
         };
         let frame = |text: &str, cut: bool| {
-            let rest = if cut {
-                format!(
-                    "\n\n(The note is cut here; read Pad `{pad}` with `pad_read` for the rest.)"
-                )
+            let marker = note_cut(pad);
+            let text = if cut && !text.contains(&marker) {
+                let at = [UNREAD_HEADING, QUESTIONS_HEADING]
+                    .iter()
+                    .filter_map(|heading| text.find(heading))
+                    .min()
+                    .unwrap_or(text.len());
+                format!("{}{marker}{}", &text[..at], &text[at..])
             } else {
-                String::new()
+                text.to_owned()
             };
             format!(
                 "You pick up work an earlier Agent stopped. Its note is Pad `{pad}`; keep it \
                  current by rewriting that Pad, and begin with the note's Next step.\n\n\
                  Each decision in the note is marked `settled` or `working`. In your first reply, \
                  confirm every `working` decision, and every one with no mark, with the owner. \
-                 Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}{rest}"
+                 Never raise a `settled` decision again unless the owner does.\n\n{briefing}{text}"
             )
         };
         let pin_len = self
