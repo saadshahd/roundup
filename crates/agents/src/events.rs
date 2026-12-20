@@ -631,6 +631,7 @@ impl Shared {
                 }
             }
             Effect::AckLaunchPrompt => self.ack_launch_prompt(rail, run, id)?,
+            Effect::UserSubmitted => self.terminals.submitted(run.terminal_id()),
             Effect::ShowOnRail => {
                 if let Some(rail) = rail
                     && rail.set_visibility(

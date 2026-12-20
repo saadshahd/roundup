@@ -258,20 +258,14 @@ recipe and direct executable refuse missing authorization before building,
 launching or changing focus, and refuse a non-macOS host even with opt-in.
 Linux/CI agents never set it.
 
-Before the round, create `target/perf-idle-host.json` with this schema, replacing
-all descriptions with actual host facts (this example is **not evidence**):
+Plug in AC power first. The observer takes no host input file (R11183d): it reads
+the power source and Low Power Mode from `pmset`, the release settings from
+`Cargo.toml`'s `[profile.release]` table and `rustc -V`, and parses one `top -c d`
+sample and one `footprint -f bytes` ledger of its own PID, keeping every command's
+output in the evidence folder. On battery power it ends before launch with
+`power source Battery Power: connect AC power before an idle round`.
 
-```json
-{
-  "display_power": "display model, resolution, scale and Hz; AC/battery; Low Power Mode; keep fixed for all six phases",
-  "release": "source profile settings, toolchain and build configuration after #3807; same binaries for both counts",
-  "accounting_verified": "macOS version; verify local top -c d IDLEW interval counts and one-core %CPU; verify footprint -f bytes auxiliary phys_footprint ledger; retain commands/output and tool versions",
-  "cursor_enabled": true
-}
-```
-
-Verify the host's local `man top` and `man footprint` against those commands and
-retain that verification beside the report. The observer refuses unknown formats,
+The observer refuses unknown formats,
 missing metrics and denied commands; never interpret them as zero. Platform
 `top` uses `-c d` for interval event counts and one-core CPU; the initial block
 has invalid since-launch accounting and is discarded. `-F -R` avoids framework
@@ -292,9 +286,9 @@ TAURI_CONFIG="$(jq -nc --arg dist "$PWD/target/perf-idle-dist" '{build: {fronten
   cargo build --release -p rupd -p rup -p desktop \
     --features desktop/custom-protocol,desktop/idle-perf --target-dir target/perf-idle-app
 cargo build --release -p perf --bin perf-idle
-ROUNDUP_ALLOW_WINDOW=1 just perf-idle --host target/perf-idle-host.json
+ROUNDUP_ALLOW_WINDOW=1 just perf-idle
 # Or reuse that exact build without rebuilding:
-ROUNDUP_ALLOW_WINDOW=1 target/release/perf-idle --host target/perf-idle-host.json
+ROUNDUP_ALLOW_WINDOW=1 target/release/perf-idle
 ```
 
 The commands above are a **needs-mac handoff**, never instructions for a Linux
@@ -308,8 +302,8 @@ After ten Agents it removes nine, retaining the same selected Agent/Terminal.
 Renderer, CSS/physical dimensions, scale, executable hashes and declared
 configuration must agree. Hidden `document.visibilityState` is recorded as
 observed: an AppKit hide receipt does not imply a hidden webview document.
-After the final sample, unhide, wait five seconds and quit only this run's App
-normally within the prompted deadline; the final renderer checkpoint must drain
+After the final sample, unhide, wait five seconds and close only this run's App
+window (Command-W) within the prompted deadline; Command-Q skips the checkpoint; the final renderer checkpoint must drain
 before exit. A kill, timeout, partial journal or missing checkpoint is exit 2.
 
 Process discovery uses installed sysinfo inventories/start identities and a
@@ -669,7 +663,7 @@ The Linux runner spawns a process in about 1 ms, so the cut there (29%) understa
 
 `apps/desktop/src/perf/r8935d_start_browser.test.ts` builds the harness page, serves it and drives it in Playwright's Chromium with the fake Daemon (`src/perf/startRun.ts`, judged by `src/perf/startMeasure.ts`). Per page start it records the time to the first `.rail-row` and, once the page is idle, the click-to-first-layout of one Pad, Todo or Changes open; the Rail row is judged on its median and each open on its p95. The test builds the merge-base's harness (`BASE`, the main-side parent of the tested merge in CI, else `git merge-base origin/main HEAD`) beside head's and interleaves their page starts, 20 each with the order swapped on every load,, in one job; a stage fails when head's reading (the median for the Rail row, the p95 for an open) is more than 10% slower than the merge-base's, the same-job pair of this table's `Regression above 10% fails` row, so runner speed cancels. The target stays 300 ms for the first Rail row and 16 ms p95 for each open; the report lists every stage over it under `overTarget`. #8935 works toward the Rail row, #9119 toward the three opens. A stage with no reading is exit 2 (`scenarios/perf.md` R7). The report is written to `target/start-measure.json`. The Mac window timing is no CI gate.
 
-`entryGzipBytes` in `apps/desktop/scripts/budgets/startup.json` is 699000 (raised from 696572 when the All extensions page and its install controls joined the entry, which measured 697793 gzip bytes against `main` at 696439): the entry graph of `pnpm --filter desktop build` at the #9864 head (solid-js 2.0.0, ui-sdk 0.1.0-beta.20) is 663402 gzip bytes (1918511 raw), plus 5%; `main` before it measured 645106 (1866366 raw). `check:startup` exits 0 against it.
+`entryGzipBytes` in `apps/desktop/scripts/budgets/startup.json` is 700000 (raised from 699000 when hum's flow panel joined the entry, which measured 699349 gzip bytes; earlier raised from 696572 when the All extensions page and its install controls joined the entry, which measured 697793 gzip bytes against `main` at 696439): the entry graph of `pnpm --filter desktop build` at the #9864 head (solid-js 2.0.0, ui-sdk 0.1.0-beta.20) is 663402 gzip bytes (1918511 raw), plus 5%; `main` before it measured 645106 (1866366 raw). `check:startup` exits 0 against it.
 
 Measured on CI (check.yml web lane, five runs of one job, 2026-12-07; for reading only, none gates): Rail row median 583 to 912 ms, Pad p95 118 to 222 ms, Todo p95 54 to 88 ms, Changes p95 344 to 562 ms. A reading from one run alone moves by 1.6 to 1.9 times between runners, which is why the gate pairs.
 

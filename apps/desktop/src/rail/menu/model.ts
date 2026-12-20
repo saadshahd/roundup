@@ -353,8 +353,8 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
 
   const renameEntry = (node: RailNode): MenuEntry => ({ id: "rename", label: copy.rename, shortcut: copy.renameChord, run: () => rename(node.id) });
 
-  /** A queued row offers the Queue's own choices; each is one call, and a failure shows as any row action's. */
-  const queuedEntries = (node: RailNode, { place, of }: { place: number; of: number }): Candidate[] => {
+  /** A row waiting on a Todo offers the Queue's own choices; each is one call, and a failure shows as any row action's. */
+  const queuedEntries = (node: RailNode): Candidate[] => {
     const call = (run: () => Promise<void>) => async () => {
       const failed = await failureOf(run);
 
@@ -367,8 +367,6 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     return [
       { id: "start-now", label: copy.startNow, run: call(async () => { await app.rpc("workstream.startNow", { workstream: node.id }); }) },
       { id: "dequeue", label: copy.takeOutOfQueue, run: call(async () => { await app.rpc("workstream.dequeue", { workstream: node.id }); }) },
-      { when: place > 1, id: "move-up", label: copy.moveUp, run: call(async () => { await app.rpc("workstream.queueMove", { workstream: node.id, index: place - 2 }); }) },
-      { when: place < of, id: "move-down", label: copy.moveDown, run: call(async () => { await app.rpc("workstream.queueMove", { workstream: node.id, index: place }); }) },
     ];
   };
 
@@ -392,7 +390,7 @@ export const createRailMenu = ({ app, rail, onFailure, acknowledge, storage, ren
     const remove: MenuEntry = { id: "remove", label: copy.remove, shortcut: "⇧⌘⌫", run: () => requestRemove(node, exit, removed) };
     const queued = node.kind === "workstream" ? queue.entryOf(node.id) : null;
 
-    if (queued || (node.kind === "workstream" && node.attempt === null)) return offered([...(queued ? queuedEntries(node, queued) : []), ...(node.kind === "workstream" ? dayEntries({ app, rail, onFailure, acknowledge }, node) : []), projectEntry(node, projects), ...phoneEntries(phone, node), ...extra(node), alertsEntry(node), remove]);
+    if (queued || (node.kind === "workstream" && node.attempt === null)) return offered([...(queued ? queuedEntries(node) : []), ...(node.kind === "workstream" ? dayEntries({ app, rail, onFailure, acknowledge }, node) : []), projectEntry(node, projects), ...phoneEntries(phone, node), ...extra(node), alertsEntry(node), remove]);
 
     return offered([
       ...lifecycleEntries(node, exit),

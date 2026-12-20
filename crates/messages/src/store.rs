@@ -518,6 +518,24 @@ impl Store {
         })
     }
 
+    pub(crate) fn deliver_urgent(&mut self, id: u32) -> Result<Option<Message>, Error> {
+        self.atomically(|store| {
+            let changed = store
+                .db
+                .execute(
+                    "UPDATE messages SET status='delivered' WHERE id=? AND status='pending'",
+                    params![id],
+                )
+                .map_err(Error::internal)?;
+            store.clear_flight(id)?;
+            if changed == 0 {
+                Ok(None)
+            } else {
+                store.get(id)
+            }
+        })
+    }
+
     pub(crate) fn record_flight(&self, id: u32, prompt: u32) -> Result<Option<Message>, Error> {
         self.db
             .execute(
@@ -581,6 +599,31 @@ impl Store {
                 params![to],
             )
             .map(drop)
+            .map_err(Error::internal)
+    }
+
+    pub(crate) fn resend(&self, id: u32) -> Result<bool, Error> {
+        let first = self
+            .db
+            .execute(
+                "INSERT OR IGNORE INTO message_resent (message_id) VALUES (?1)",
+                params![id],
+            )
+            .map_err(Error::internal)?
+            == 1;
+        if first {
+            self.clear_flight(id)?;
+        }
+        Ok(first)
+    }
+
+    pub(crate) fn resent(&self, id: u32) -> Result<bool, Error> {
+        self.db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM message_resent WHERE message_id = ?1)",
+                params![id],
+                |row| row.get(0),
+            )
             .map_err(Error::internal)
     }
 

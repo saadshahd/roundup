@@ -34,26 +34,6 @@ impl Module for Agents {
 }
 
 impl Agents {
-    pub fn working_agents(&self) -> std::collections::HashSet<String> {
-        self.shared
-            .runs()
-            .iter()
-            .filter(|(_, agent)| match &agent.slot {
-                Slot::Running(run) => {
-                    !run.closing()
-                        && !run.ended()
-                        && run
-                            .view()
-                            .status
-                            .as_ref()
-                            .is_none_or(|status| status.kind == Kind::Working)
-                }
-                _ => false,
-            })
-            .map(|(id, _)| id.to_string())
-            .collect()
-    }
-
     fn known_node(&self, id: &str) -> Result<(), RpcError> {
         self.shared.rail().node(crate::rail::agent_id(id)?)?;
         Ok(())
@@ -169,27 +149,26 @@ impl Agents {
         }
     }
 
-    async fn agent_stop(&self, ctx: &Ctx, p: contracts::agent::NodeId) -> Result<(), RpcError> {
+    async fn agent_stop(
+        &self,
+        ctx: &Ctx,
+        p: contracts::agent::NodeId,
+    ) -> Result<contracts::agent::StopReply, RpcError> {
         let shared = &self.shared;
         {
             let NodeId { id } = p;
-            let agent = crate::rail::agent_id(&id)?;
-            if shared.rail().removed(agent)? {
-                log::info!(
-                    "agents: {:?} {} stopped Agent {id}, which is already removed; nothing changed",
-                    ctx.actor.kind,
-                    ctx.actor.id
-                );
-                return Ok(());
+            if let Some(ended) = shared.already_ended(&ctx.actor, &id)? {
+                return Ok(ended);
             }
-            let ci = shared.rail().ci_link(agent)?;
+            let ci = shared.rail().ci_link(crate::rail::agent_id(&id)?)?;
             if let Some(link) = ci {
-                return self.stop_ci(ctx, &id, &link).await;
+                self.stop_ci(ctx, &id, &link).await?;
+                return Ok(contracts::agent::StopReply::default());
             }
             shared.guard_reach(&ctx.actor, &id, false)?;
             shared.stop(ctx.actor.clone(), &id).await?;
             Self::touch_rail(ctx, &id)?;
-            Ok(())
+            Ok(contracts::agent::StopReply::default())
         }
     }
 
@@ -885,13 +864,11 @@ impl Agents {
             let models = self.project_models()?;
             let mcp = shared.rail().get_mcp()?;
             let machine = shared.rail().get_machine()?;
-            let workstream_cap = shared.rail().get_workstream_cap()?;
             Ok(ProjectSettings {
                 machine,
                 worktrees,
                 models,
                 mcp,
-                workstream_cap,
             })
         }
     }

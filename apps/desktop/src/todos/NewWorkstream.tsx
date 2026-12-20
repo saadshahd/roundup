@@ -21,7 +21,7 @@ import "./blockerMenu.styles.css";
 
 type Start = StartChoice["kind"];
 
-const startChoices = (): readonly { value: Start; label: string }[] => [{ value: "now", label: copy.startNow }, { value: "queued", label: copy.startWhenSlotFrees }, { value: "afterTodo", label: copy.startAfterTodo }];
+const startChoices = (): readonly { value: Start; label: string }[] => [{ value: "now", label: copy.startNow }, { value: "afterTodo", label: copy.startAfterTodo }];
 
 const startChoiceOf = (start: Start, todo: number | null): StartChoice => start === "afterTodo" ? { kind: start, todo: todo! } : { kind: start };
 
@@ -69,7 +69,7 @@ export const NewWorkstream = (props: { target: Accessor<number | null>; done: (i
 
   return <Show when={retained()}>{id => {
     const [name, setName] = createSignal(untrack(() => todos.byId().get(id())?.title ?? ""));
-    const [start, setStart] = createSignal<Start>(startChoices()[1]!.value);
+    const [start, setStart] = createSignal<Start>(startChoices()[0]!.value);
     const [after, setAfter] = createSignal<string>("");
     const [failure, setFailure] = createSignal<string | null>(null);
     const [unconfirmed, setUnconfirmed] = createSignal<string | null>(null);
@@ -77,7 +77,7 @@ export const NewWorkstream = (props: { target: Accessor<number | null>; done: (i
     createEffect(createMemo(props.target), target => {
       if (target === null) return;
       setName(untrack(() => todos.byId().get(target)?.title ?? ""));
-      setStart(startChoices()[1]!.value);
+      setStart(startChoices()[0]!.value);
       setAfter("");
       setFailure(null);
       setUnconfirmed(null);

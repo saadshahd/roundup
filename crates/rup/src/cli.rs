@@ -307,6 +307,8 @@ commands, and whether a shell outside every Agent (the User) may run each:
               User: no
   context     an Agent's hook (rup context <agent-id>)
               User: no
+  urgent      an Agent's hook (rup urgent <agent-id>)
+              User: no
   agy-approve an agy Agent's PreToolUse hook (rup agy-approve [--door])
               User: no
   help        print this text

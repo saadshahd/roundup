@@ -156,6 +156,7 @@
   --radius-control: 6px;
   --radius-drawer: 12px;
   --radius-scrollbar: 3px;
+  --radius-tick: 1px;
   --radius-round: 50%;
   --radius-pill: 999px;
   --surface: #ffffff;
@@ -173,6 +174,7 @@
   --duration-press: 100ms;
   --duration-reduced: 150ms;
   --duration-working: 960ms;
+  --duration-pulse: 1600ms;
   --easing-working: cubic-bezier(0, 0, 1, 1);
   --easing-glyph-in: cubic-bezier(0, 0, 0.58, 1);
   --easing-glyph-out: cubic-bezier(0.42, 0, 1, 1);

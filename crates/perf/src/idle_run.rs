@@ -11,10 +11,6 @@ mod idle_native;
 struct Args {
     #[arg(long, default_value = "target/perf-idle-app/release/roundup")]
     app: PathBuf,
-    /// Required JSON object: display model/refresh/scale, power source, Low Power Mode,
-    /// renderer/cursor setup, tool accounting verification, and release settings.
-    #[arg(long, default_value = "target/perf-idle-host.json")]
-    host: PathBuf,
     #[arg(long, default_value = "target/perf-idle.json")]
     out: PathBuf,
 }
@@ -77,7 +73,7 @@ async fn run(args: Args) -> std::io::Result<u8> {
         .collect();
     let mut native = idle_native::Native::new(&root)?;
     let mut errors = Vec::new();
-    let preparation = native.prepare(&args.app, &args.host).await;
+    let preparation = native.prepare(&args.app).await;
     match preparation {
         Err(e) => errors.push(format!("preparation: {e}")),
         Ok(()) => {

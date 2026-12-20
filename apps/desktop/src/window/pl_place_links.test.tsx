@@ -112,32 +112,32 @@ it("pl2_an_unknown_page_or_control_fails_visibly", async () => {
   }
 });
 
-const projectGet = (cap: number) => () => ({ worktrees: { on: false, check: null }, mcp: { on: true }, workstreamCap: cap, machine: null, models: { roles: [] } });
+const projectGet = (check: string) => () => ({ worktrees: { on: false, check }, mcp: { on: true }, machine: null, models: { roles: [] } });
 
-it("u7887c_a_project_settings_link_focuses_the_cap_field", async () => {
+it("u7887c_a_project_settings_link_focuses_its_control", async () => {
   const m = await mount();
-  m.app.handlers["project.get"] = projectGet(2);
+  m.app.handlers["project.get"] = projectGet("two");
 
-  m.receive({ kind: "link", url: `roundup://settings/project?project=${KEY}#workstreams` });
+  m.receive({ kind: "link", url: `roundup://settings/project?project=${KEY}#check` });
   await screen.findByRole("tab", { name: "Project", selected: true });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Workstreams at once")));
-  expect(screen.getByLabelText<HTMLTextAreaElement>("Workstreams at once").value).toBe("2");
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check")));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Check").value).toBe("two");
   expect(m.app.calls.map(call => call.method).filter(method => /set|clear/i.test(method))).toEqual([]);
 
   // A link naming no Project names the selected one.
-  m.receive({ kind: "link", url: "roundup://settings/project#workstreams" });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Workstreams at once")));
+  m.receive({ kind: "link", url: "roundup://settings/project#check" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check")));
 });
 
 it("u7887c_a_link_names_a_project_that_is_open_but_not_selected", async () => {
   const m = await mount(true);
-  m.app.of("/project").handlers["project.get"] = projectGet(2);
-  m.app.of("/second").handlers["project.get"] = projectGet(3);
+  m.app.of("/project").handlers["project.get"] = projectGet("two");
+  m.app.of("/second").handlers["project.get"] = projectGet("three");
   const selected = selectedTabs();
 
-  m.receive({ kind: "link", url: "roundup://settings/project?project=second-0000000000000000#workstreams" });
-  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Workstreams at once")));
-  expect(screen.getByLabelText<HTMLTextAreaElement>("Workstreams at once").value).toBe("3");
+  m.receive({ kind: "link", url: "roundup://settings/project?project=second-0000000000000000#check" });
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("Check")));
+  expect(screen.getByLabelText<HTMLTextAreaElement>("Check").value).toBe("three");
   expect(screen.getAllByRole("tab", { selected: true }).map(tab => tab.getAttribute("data-value")).filter(value => value !== "Project")).toEqual(selected.filter(value => value !== "Project"));
 });
 
@@ -148,7 +148,7 @@ it("u7887c_a_link_with_no_project_or_an_unknown_one_fails_visibly", async () => 
   await screen.findByRole("tab", { name: "Appearance", selected: true });
 
   for (const [url, line] of [
-    ["roundup://settings/project?project=other-0000000000000000#workstreams", "other-0000000000000000"],
+    ["roundup://settings/project?project=other-0000000000000000#check", "other-0000000000000000"],
     [`roundup://settings/project?project=${KEY}#nowhere`, "nowhere"],
   ] as const) {
     m.receive({ kind: "link", url });
@@ -161,15 +161,15 @@ const projectTab = (name: string) => screen.getByRole("tab", { name });
 
 it("u7887a_settings_lists_a_project_page_for_the_selected_project", async () => {
   const m = await mount(true);
-  m.app.of("/project").handlers["project.get"] = projectGet(2);
-  m.app.of("/second").handlers["project.get"] = projectGet(3);
+  m.app.of("/project").handlers["project.get"] = projectGet("two");
+  m.app.of("/second").handlers["project.get"] = projectGet("three");
 
   window.dispatchEvent(new Event("open-app-settings"));
   fireEvent.click(await screen.findByRole("tab", { name: "Project" }));
-  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Workstreams at once").value).toBe("3"));
+  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Check").value).toBe("three"));
 
   fireEvent.click(projectTab("project"));
-  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Workstreams at once").value).toBe("2"));
+  await waitFor(() => expect(screen.getByLabelText<HTMLTextAreaElement>("Check").value).toBe("two"));
 });
 
 it("u7887a_with_no_project_settings_lists_no_project_page", async () => {
@@ -180,19 +180,4 @@ it("u7887a_with_no_project_settings_lists_no_project_page", async () => {
   window.dispatchEvent(new Event("open-app-settings"));
   await screen.findByRole("tab", { name: "Terminal" });
   expect(screen.getAllByRole("tab").map(tab => tab.getAttribute("data-value"))).not.toContain("Project");
-});
-
-it("u7887b_a_commit_names_the_project_the_page_shows", async () => {
-  const m = await mount(true);
-  m.app.of("/project").handlers["project.get"] = projectGet(2);
-  m.app.of("/second").handlers["project.get"] = projectGet(3);
-  m.app.of("/second").handlers["project.setWorkstreamCap"] = () => null;
-  m.receive({ kind: "link", url: "roundup://settings/project?project=second-0000000000000000#workstreams" });
-  const cap = await screen.findByLabelText<HTMLTextAreaElement>("Workstreams at once");
-  await waitFor(() => expect(cap.value).toBe("3"));
-
-  fireEvent.input(cap, { target: { value: "5" } });
-  fireEvent.keyDown(cap, { key: "Enter" });
-  await waitFor(() => expect(m.app.of("/second").calls.filter(call => call.method === "project.setWorkstreamCap").map(call => call.params)).toEqual([{ cap: 5 }]));
-  expect(m.app.of("/project").calls.filter(call => call.method === "project.setWorkstreamCap")).toEqual([]);
 });

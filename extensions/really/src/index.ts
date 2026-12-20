@@ -1,6 +1,6 @@
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { model, replay, type Model } from "@saadshahd/really";
+import { model, replay, type Endpoint, type Model } from "@saadshahd/really";
 import type { Answer, Frame } from "./frame.ts";
 import { noted } from "./calls.ts";
 import { answerPermission, inputHash } from "./permission.ts";
@@ -16,6 +16,10 @@ export interface Settings {
   readonly model?: unknown;
   readonly keyVariable?: unknown;
   readonly recordings?: unknown;
+  readonly gatewayAddress?: string;
+  readonly tokenCommand?: string;
+  readonly tokenLifetime?: number;
+  readonly tokenHeader?: string;
 }
 
 export const callsFolder = (env: NodeJS.ProcessEnv): string =>
@@ -34,10 +38,37 @@ export const recordings = (
     : path;
 };
 
+export const endpoint = (
+  settings: Settings,
+  env: NodeJS.ProcessEnv,
+): Endpoint => {
+  const baseURL = settings.gatewayAddress?.trim() || undefined;
+  const command = settings.tokenCommand?.trim() ?? "";
+  const header = settings.tokenHeader?.trim() || "Authorization";
+
+  const headers: Record<string, string> = JSON.parse(
+    env.ROUNDUP_SECRET_HEADERS || "{}",
+  );
+
+  const tokenHelper = {
+    command: env.SHELL || "/bin/sh",
+    args: ["-lc", command],
+    lifetimeMs: (settings.tokenLifetime ?? 5) * 60_000,
+    header,
+    prefix: header.toLowerCase() === "authorization" ? "Bearer " : "",
+  };
+
+  return {
+    baseURL,
+    headers: Object.keys(headers).length === 0 ? undefined : headers,
+    tokenHelper: command === "" ? undefined : tokenHelper,
+  };
+};
+
 export const open = (
   settings: Settings,
   env: NodeJS.ProcessEnv = process.env,
-  make: (id: string) => Model = model,
+  make: (id: string, endpoint: Endpoint) => Model = model,
 ): Model => {
   const id = String(settings.model);
   const keyVariable = String(settings.keyVariable);
@@ -49,16 +80,19 @@ export const open = (
     );
 
   const key = env.ROUNDUP_SECRET_APIKEY || env[keyVariable];
+  const reach = endpoint(settings, env);
 
-  if (key === undefined || key === "")
-    throw new Error(
-      `Needs a key: save one in Settings, or set ${keyVariable} to the key of ${id}`,
-    );
+  if (key === undefined || key === "") {
+    if (reach.baseURL === undefined)
+      throw new Error(
+        `Needs a key: save one in Settings, or set ${keyVariable} to the key of ${id}`,
+      );
+  } else env[vendorKey] = key;
 
-  env[vendorKey] = key;
   const dir = recordings(settings, env);
+  const live = make(id, reach);
 
-  return dir === undefined ? make(id) : replay(make(id), dir, "record");
+  return dir === undefined ? live : replay(live, dir, "record");
 };
 
 export type Dollar = {
@@ -83,8 +117,8 @@ export function register(on: (event: "decide", hook: Hook) => void): void {
 
     const settings = await $.settings.get();
 
-    const make = (id: string) =>
-      noted(model(id), callsFolder(process.env), {
+    const make = (id: string, reach: Endpoint) =>
+      noted(model(id, reach), callsFolder(process.env), {
         point: frame.point,
         input: point.input(frame),
       });

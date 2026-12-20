@@ -81,10 +81,6 @@ pub struct ProjectSettings {
     )]
     pub models: ProjectModels,
     pub mcp: Mcp,
-    #[schemars(description = "A3195: the most Workstreams that run at once; `None` is no cap.")]
-    #[serde(rename = "workstreamCap")]
-    #[specta(type = Option<specta_typescript::Number>)]
-    pub workstream_cap: Option<u32>,
     #[schemars(description = "MC30: the Machine the folder is on; `None` is this Mac.")]
     pub machine: Option<String>,
 }

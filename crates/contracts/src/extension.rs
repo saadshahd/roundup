@@ -90,6 +90,11 @@ pub enum Capability {
     )]
     #[serde(rename = "decide")]
     Decide,
+    #[schemars(
+        description = "XM15: the Extension runs the `command` setting the user wrote; until granted, `$.settings` hands it no command."
+    )]
+    #[serde(rename = "run")]
+    Run,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -141,6 +146,14 @@ pub enum SettingKind {
         description = "XM6: write-only, kept in the Keychain; the page and `extension.settings` report only `set` or `not set`."
     )]
     Secret,
+    #[schemars(
+        description = "XM16: rows of a header name and value; each value is kept in the Keychain, write-only, and `extension.settings` reports each name as `set`."
+    )]
+    Headers,
+    #[schemars(
+        description = "XM14, XM15: a command line only the user writes; the Extension reads it only while granted `run`."
+    )]
+    Command,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -340,6 +353,8 @@ pub enum Shade {
     Text,
     Amber,
     Red,
+    Accent,
+    Green,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -393,6 +408,10 @@ pub struct SentencePart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub link: Option<String>,
+    #[schemars(description = "EP29: the part is drawn in the mono face.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub mono: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -527,6 +546,12 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         tone: Option<Tone>,
+        #[schemars(
+            description = "EP28: the id of a `step-track` element; the row draws no icon and shows its ticks."
+        )]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        track: Option<String>,
     },
     #[schemars(
         description = "EP24: a line of parts, each plain text or a link that chooses a `wait-row`."
@@ -553,6 +578,10 @@ pub enum Element {
         tone: Option<Shade>,
         #[schemars(length(max = 200))]
         label: String,
+        #[schemars(description = "EP27: the indexes of steps that were skipped.")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[specta(optional)]
+        skipped: Vec<u32>,
     },
     #[schemars(
         description = "EP25: a state machine drawn whole, the path a run took lit, and the one state it is in; the App lays it out."

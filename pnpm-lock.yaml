@@ -416,8 +416,8 @@ importers:
   extensions/really:
     dependencies:
       '@saadshahd/really':
-        specifier: 0.1.0
-        version: 0.1.0(redis@5.12.1(@opentelemetry/api@1.10.0))
+        specifier: 0.3.0
+        version: 0.3.0(redis@5.12.1(@opentelemetry/api@1.10.0))
       zod:
         specifier: 4.6.7
         version: 4.6.7
@@ -2502,8 +2502,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@saadshahd/really@0.1.0':
-    resolution: {integrity: sha512-V27dn50DlyoRj3Wfji+yDsMNz0ggwOcbKMyT/4kgnGea62P3LKy+2P7Jpmm2i9gmz+4+Z8aJN55aqMrHeJwsyQ==}
+  '@saadshahd/really@0.3.0':
+    resolution: {integrity: sha512-aj4UmzDJSLcEAa4ZpMoWMyg3/A9mLTPwAhWgOhZGhAdSmtmr+Dxc+R6JDjAMWkeO6AG/37o5f2jLeXdwobw5jg==}
     engines: {node: '>=22.18'}
     hasBin: true
 
@@ -9119,7 +9119,7 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.67.2':
     optional: true
 
-  '@saadshahd/really@0.1.0(redis@5.12.1(@opentelemetry/api@1.10.0))':
+  '@saadshahd/really@0.3.0(redis@5.12.1(@opentelemetry/api@1.10.0))':
     dependencies:
       '@effect/ai-cloudflare': 4.2.1(effect@4.2.1)
       '@effect/ai-openai': 4.2.1(effect@4.2.1)

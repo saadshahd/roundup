@@ -1,51 +1,24 @@
 //! A3194 to A3197: a Workstream that owns a Todo, the Start choice, and the Queue that starts
-//! Doors under the Project's cap. Only the user's own `now` and this Queue start a Door.
-use parking_lot::Mutex;
-use std::collections::{HashMap, HashSet};
+//! Doors when their Todo is done. Only the user's own `now` and this Queue start a Door.
+use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 
 use agents::Agents;
 use contracts::agent::{CreateWorkstreamParams, Order, RailNode, RemoveParams, StartDoorParams};
-use contracts::workstream::{
-    CapParams, QueueMoveParams, QueueState, QueuedWorkstream, StartChoice, StartWorkstreamParams,
-};
-use contracts::{Actor, ActorKind, EventData, Kind};
+use contracts::workstream::{QueueState, QueuedWorkstream, StartChoice, StartWorkstreamParams};
+use contracts::{Actor, ActorKind, EventData};
 use rpc::{Bus, Ctx, RpcError, code};
-use serde_json::Value;
 
 use super::Daemon;
-use crate::rail_index::RailIndex;
 
 type Starting<'a> = Pin<Box<dyn Future<Output = Result<(), RpcError>> + Send + 'a>>;
 
-/// What the Queue remembers in memory: the Workstreams it started whose Door has not yet
-/// reported a Status.
+/// What the Queue remembers in memory: one pass at a time.
 #[derive(Default)]
 pub(crate) struct Memory {
-    pub(super) launching: Mutex<HashSet<String>>,
     pub(super) pass: tokio::sync::Mutex<()>,
-}
-
-/// A3196: the Workstreams running now. A Workstream runs while its Door or any Agent under it is
-/// `working`; one the Queue just started runs until its Door reports a Status.
-pub(super) fn running(nodes: &[RailNode], launching: &HashSet<String>) -> HashSet<String> {
-    let index = RailIndex::new(nodes);
-    let mut out: HashSet<String> = launching
-        .iter()
-        .filter(|id| index.contains(id))
-        .cloned()
-        .collect();
-    for node in nodes {
-        if node.status().map(|s| s.kind) != Some(Kind::Working) {
-            continue;
-        }
-        if let Some(door) = index.workstream_of(&node.id) {
-            out.insert(door.id.clone());
-        }
-    }
-    out
 }
 
 /// A3194: O3's order, seeded from the Todo.
@@ -66,29 +39,6 @@ fn seeded_order(title: &str, body: &str) -> Order {
         ask: ask.trim().to_owned(),
         done: None,
         limits: Vec::new(),
-    }
-}
-
-/// `CapParams` whose `cap` was checked while parsing: null, or a whole number from 1 to `u32::MAX`.
-#[derive(serde::Deserialize)]
-#[serde(try_from = "CapParams")]
-struct CapRequest {
-    cap: Option<u32>,
-}
-
-impl TryFrom<CapParams> for CapRequest {
-    type Error = &'static str;
-
-    fn try_from(params: CapParams) -> Result<Self, Self::Error> {
-        let cap = match params.cap {
-            None | Some(Value::Null) => None,
-            Some(Value::Number(n)) => match n.as_u64().and_then(|n| u32::try_from(n).ok()) {
-                Some(n) if n >= 1 => Some(n),
-                _ => return Err("cap must be a whole number of 1 or more, or null"),
-            },
-            Some(_) => return Err("cap must be a whole number of 1 or more, or null"),
-        };
-        Ok(Self { cap })
     }
 }
 
@@ -113,10 +63,6 @@ impl Queuer {
             bus: self.bus.clone(),
             touches: Arc::clone(&self.touches),
         }
-    }
-
-    async fn nodes(&self) -> Result<Vec<RailNode>, RpcError> {
-        self.agents.tree()
     }
 
     /// Every Todo's id with whether it is done.
@@ -204,19 +150,14 @@ impl Queuer {
         }
         match start {
             StartChoice::Now => return self.start_door(actor, &node.id).await,
-            StartChoice::Queued => self.agents.queue_push(&node.id, None)?,
-            StartChoice::AfterTodo { todo } => self.agents.queue_push(&node.id, Some(todo))?,
+            StartChoice::AfterTodo { todo } => self.agents.queue_push(&node.id, todo)?,
         }
         self.changed();
         Ok(node)
     }
 
     pub async fn state(&self) -> Result<QueueState, RpcError> {
-        let nodes = self.nodes().await?;
-        let launching = self.memory.launching.lock().clone();
         Ok(QueueState {
-            running: running(&nodes, &launching).len() as u32,
-            cap: self.agents.workstream_cap()?,
             entries: self.agents.queue_entries()?,
         })
     }
@@ -226,19 +167,6 @@ impl Queuer {
         QueuedWorkstream { workstream }: QueuedWorkstream,
     ) -> Result<(), RpcError> {
         if !self.agents.queue_remove(&workstream)? {
-            return Err(RpcError::not_found(format!(
-                "queued workstream {workstream}"
-            )));
-        }
-        self.changed();
-        Ok(())
-    }
-
-    pub(crate) fn queue_move(
-        &self,
-        QueueMoveParams { workstream, index }: QueueMoveParams,
-    ) -> Result<(), RpcError> {
-        if !self.agents.queue_place(&workstream, index as usize)? {
             return Err(RpcError::not_found(format!(
                 "queued workstream {workstream}"
             )));
@@ -268,43 +196,24 @@ impl Queuer {
         Ok(node)
     }
 
-    pub(crate) fn set_cap(&self, params: CapParams) -> Result<(), RpcError> {
-        let CapRequest { cap } = CapRequest::try_from(params).map_err(refuse)?;
-        self.agents.set_workstream_cap(cap)?;
-        self.changed();
-        Ok(())
-    }
-
-    /// A3196: start Doors from the head of the Queue until `cap` Workstreams run. `start` is
-    /// `rail.startDoor`; an entry that is not eligible keeps its place and blocks none behind it.
+    /// A3196: start the Doors whose Todo is done or gone. `start` is `rail.startDoor`; an entry
+    /// that is not eligible keeps its place and blocks none behind it.
     pub async fn pass(
         &self,
-        nodes: &[RailNode],
         todos: &HashMap<u32, bool>,
         start: &mut (dyn FnMut(String) -> Starting<'static> + Send),
     ) -> Result<(), RpcError> {
         let _pass = self.memory.pass.lock().await;
-        let mut count = running(nodes, &self.memory.launching.lock()).len() as u32;
-        let cap = self.agents.workstream_cap()?;
         let mut changed = false;
         for entry in self.agents.queue_entries()? {
-            if cap.is_some_and(|cap| count >= cap) {
-                break;
-            }
-            if let StartChoice::AfterTodo { todo } = entry.start {
-                match todos.get(&todo) {
-                    Some(false) => continue,
-                    Some(true) => {}
-                    None => {
-                        self.agents.queue_free(&entry.workstream)?;
-                    }
-                }
+            if let StartChoice::AfterTodo { todo } = entry.start
+                && todos.get(&todo) == Some(&false)
+            {
+                continue;
             }
             match start(entry.workstream.clone()).await {
                 Ok(()) => {
                     self.agents.queue_remove(&entry.workstream)?;
-                    self.memory.launching.lock().insert(entry.workstream);
-                    count += 1;
                 }
                 Err(err) => {
                     self.agents
@@ -320,7 +229,7 @@ impl Queuer {
     }
 
     async fn pass_now(&self) {
-        let (Ok(nodes), Ok(todos)) = (self.nodes().await, self.todo_states().await) else {
+        let Ok(todos) = self.todo_states().await else {
             return;
         };
         let user = Actor::user();
@@ -330,42 +239,28 @@ impl Queuer {
             let user = user.clone();
             Box::pin(async move { this.start_door(&user, &id).await.map(|_| ()) })
         };
-        if let Err(err) = self.pass(&nodes, &todos, &mut start).await {
+        if let Err(err) = self.pass(&todos, &mut start).await {
             log::warn!("rupd: workstream queue: {}", err.message);
         }
     }
 
-    /// Follow the Bus: a count change or a done or deleted Todo that an entry waits for runs a pass.
+    /// Follow the Bus: a done or deleted Todo that an entry waits for runs a pass.
     pub async fn watch(self, mut events: rpc::Live) {
         use tokio::sync::broadcast::error::RecvError;
         loop {
-            let lagged = match events.recv().await {
+            match events.recv().await {
                 Ok(event) => {
-                    let mut pass = false;
-                    match &event.data {
-                        EventData::AgentStatus(status) => {
-                            self.memory.launching.lock().remove(&status.id);
-                            pass = self.count_changed().await;
-                        }
-                        EventData::RailChanged | EventData::RailNodesChanged(_) => {
-                            pass = self.count_changed().await;
-                        }
-                        EventData::TodoUpdated(todo) if todo.done => {
-                            pass = self.waited_for(todo.id);
-                        }
-                        EventData::TodoDeleted(todo) => pass = self.waited_for(todo.id),
-                        _ => {}
-                    }
+                    let pass = match &event.data {
+                        EventData::TodoUpdated(todo) if todo.done => self.waited_for(todo.id),
+                        EventData::TodoDeleted(todo) => self.waited_for(todo.id),
+                        _ => false,
+                    };
                     if pass {
                         self.pass_now().await;
                     }
-                    false
                 }
-                Err(RecvError::Lagged(_)) => true,
+                Err(RecvError::Lagged(_)) => self.pass_now().await,
                 Err(RecvError::Closed) => return,
-            };
-            if lagged && self.count_changed().await {
-                self.pass_now().await;
             }
         }
     }
@@ -376,25 +271,6 @@ impl Queuer {
                 .iter()
                 .any(|e| e.start == StartChoice::AfterTodo { todo })
         })
-    }
-
-    /// Whether the running set differs from the one the last pass counted.
-    async fn count_changed(&self) -> bool {
-        // RT8881b: with nothing queued a pass starts nothing, so an event must not read the Rail.
-        if self
-            .agents
-            .queue_entries()
-            .is_ok_and(|entries| entries.is_empty())
-        {
-            return false;
-        }
-        let Ok(nodes) = self.nodes().await else {
-            return false;
-        };
-        let now: Vec<String> = running(&nodes, &self.memory.launching.lock())
-            .into_iter()
-            .collect();
-        self.agents.running_replace(&now).unwrap_or(false)
     }
 }
 

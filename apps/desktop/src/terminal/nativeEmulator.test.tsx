@@ -312,6 +312,29 @@ describe("NativeEmulator contract and events", () => {
   });
 });
 
+describe("NativeEmulator release while the window draws no frames", () => {
+  it("u8892h_a_terminal_disposed_while_the_window_is_hidden_detaches_without_a_frame", async () => {
+    const ipc = setupMockIpc();
+    const host = document.createElement("div");
+
+    document.body.append(host);
+    mockRect(host, { x: 40, y: 60, width: 800, height: 400 });
+
+    const emulator = createNativeGpuEmulators()("t-1");
+
+    await emulator.ready;
+    emulator.show(host, true);
+    await settle();
+    vi.stubGlobal("requestAnimationFrame", () => 0);
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
+    emulator.dispose();
+    await Promise.resolve();
+    vi.unstubAllGlobals();
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
+    expect(ipc.forCmd("gpu_terminal_detach").map(c => c.args)).toEqual([{ terminalId: "t-1" }]);
+  });
+});
+
 describe("NativeEmulator geometry sync and Pane integration", () => {
   it("gt3_geometry: coalesces resize bursts, tracks DPR and layoutMoving, and hides behind overlays", async () => {
     const ipc = setupMockIpc();

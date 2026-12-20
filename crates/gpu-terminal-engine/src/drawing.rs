@@ -112,10 +112,8 @@ impl Drawing<'_> {
 
     pub fn detach_surface(&mut self) -> Result<(), EngineError> {
         let mut session = lock(self.session);
-        if let Some(renderer) = session.headless_renderer()? {
-            *self.renderer = renderer;
-            session.adopt_renderer(&self.renderer, None);
-        }
+        *self.renderer = session.headless_renderer()?;
+        session.adopt_renderer(&self.renderer, None);
         Ok(())
     }
 

@@ -194,6 +194,10 @@ const OTHER: &[(&str, &str)] = &[
         "Hook: hand the Daemon a Signal from stdin",
     ),
     ("rup context <agent-id>", "Hook: print the Agent's Context"),
+    (
+        "rup urgent <agent-id>",
+        "Hook: print the Agent's urgent Messages",
+    ),
 ];
 
 /// I2: what roundup and `rup` are, examples, the commands by noun, the exit codes.

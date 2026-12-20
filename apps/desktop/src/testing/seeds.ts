@@ -498,12 +498,12 @@ const installDaemon = (app: FakeApp, tree: RailNode[], now: number, withShelf: b
   app.handlers["agent.stop"] = ({ id }) => {
     const node = findDoor(id);
 
-    if (node.terminal_id === null) return null;
+    if (node.terminal_id === null) return {};
 
     exit(node.terminal_id);
     Object.assign(node, { terminal_id: null, status: statusAt(Date.now(), "done", "stopped", 0), status_revision: String(BigInt(node.status_revision ?? "0") + 1n) });
 
-    return changed(null);
+    return changed({});
   };
 
   const write = (terminalId: string, text: string) => {
@@ -638,12 +638,8 @@ export const seedApp = (name: SeedName, now: number): Controls => {
   }
 
   if (name === "tree-40") {
-    // U3744, U3745: a cap of 3 and the first Workstream whose Door never started waiting for a slot.
-    const waiting = nodes.find(node => node.kind === "workstream" && node.attempt === null);
-
-    app.handlers["project.get"] = () => ({ worktrees: { on: false, check: null }, mcp: { on: true }, workstreamCap: 3, machine: null, models: { roles: [] } });
+    app.handlers["project.get"] = () => ({ worktrees: { on: false, check: null }, mcp: { on: true }, machine: null, models: { roles: [] } });
     app.handlers["agent.worktreeState"] = () => ({ ahead: 3, behind: 0, dirty: false, ci: { state: "passed", stale: false }, pr: { number: 7205, stale: false } });
-    app.handlers["workstream.queue"] = () => ({ running: 3, cap: 3, entries: waiting ? [{ workstream: waiting.id, start: { kind: "queued" } }] : [] });
   }
 
   if (name === "tabs-8") {

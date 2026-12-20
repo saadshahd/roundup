@@ -54,20 +54,46 @@ impl Host {
 
     pub(crate) fn set_secret(&self, p: &SetSecretParams) -> Result<(), RpcError> {
         let (name, declared) = self.declared_in(&p.dir)?;
-        let is_secret = declared
+        let kind = declared
             .iter()
-            .any(|decl| decl.name == p.name && decl.kind == SettingKind::Secret);
-        if !is_secret {
-            return Err(RpcError::new(
-                code::INVALID_PARAMS,
-                format!("{} declares no secret setting \"{}\"", p.dir, p.name),
-            ));
-        }
+            .find(|decl| decl.name == p.name && secrets::kept(decl.kind))
+            .map(|decl| decl.kind);
         let account = secrets::account(&name, &p.name);
-        if p.value.is_empty() {
+        let kept = match (kind, p.header.as_deref()) {
+            (Some(SettingKind::Secret), None) => p.value.clone(),
+            (Some(SettingKind::Headers), Some(header)) if is_header_name(header) => {
+                let mut rows = secrets::headers(self.secrets.as_ref(), &account);
+                if p.value.is_empty() {
+                    rows.remove(header);
+                } else {
+                    rows.insert(header.into(), p.value.clone().into());
+                }
+                if rows.is_empty() {
+                    String::new()
+                } else {
+                    serde_json::Value::Object(rows).to_string()
+                }
+            }
+            (Some(SettingKind::Headers), _) => {
+                return Err(RpcError::new(
+                    code::INVALID_PARAMS,
+                    format!(
+                        "setting \"{}\" needs a header name of letters, digits and - _ .",
+                        p.name
+                    ),
+                ));
+            }
+            _ => {
+                return Err(RpcError::new(
+                    code::INVALID_PARAMS,
+                    format!("{} declares no secret setting \"{}\"", p.dir, p.name),
+                ));
+            }
+        };
+        if kept.is_empty() {
             self.secrets.delete(&account)
         } else {
-            self.secrets.set(&account, &p.value)
+            self.secrets.set(&account, &kept)
         }
         .map_err(RpcError::internal)
     }
@@ -78,7 +104,7 @@ impl Host {
             &manifest
                 .settings
                 .iter()
-                .filter(|decl| decl.kind == SettingKind::Secret)
+                .filter(|decl| secrets::kept(decl.kind))
                 .map(|decl| decl.name.clone())
                 .collect::<Vec<_>>(),
         )
@@ -131,7 +157,7 @@ impl Host {
             store.forget(&p.dir).map_err(RpcError::internal)?;
         }
         self.approvals.forget(&p.dir).map_err(RpcError::internal)?;
-        for decl in declared.iter().filter(|d| d.kind == SettingKind::Secret) {
+        for decl in declared.iter().filter(|d| secrets::kept(d.kind)) {
             self.secrets
                 .delete(&secrets::account(&name, &decl.name))
                 .map_err(RpcError::internal)?;
@@ -188,4 +214,11 @@ impl Host {
             loaded.description.clone_from(&manifest.description);
         }
     }
+}
+
+fn is_header_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
