@@ -468,9 +468,19 @@ impl Daemon {
             None
         };
         let ctx = self.ctx(conn.actor.clone());
+        // Only these follow-ups read the params again; every other call moves them to its module.
+        let reread = match row.after {
+            After::MessageSend => note_run.is_some(),
+            After::PromptQueue | After::Spawn => true,
+            _ => false,
+        };
+        let (sent, params) = if reread {
+            (params.clone(), params)
+        } else {
+            (params, Value::Null)
+        };
         let outcome =
-            agents::with_attestation(conn.attested, module.call(&ctx, method, params.clone()))
-                .await;
+            agents::with_attestation(conn.attested, module.call(&ctx, method, sent)).await;
         if let (Some(run_key), Ok(_)) = (&note_run, &outcome) {
             let body = params
                 .get("body")
@@ -764,6 +774,40 @@ mod tests {
         });
         println!(
             "rail.tree, 300 nodes, {bytes} B: {:.0} us, {} allocs, {} B allocated per call",
+            start.elapsed().as_micros() as f64 / rounds as f64,
+            allocated.count_total / rounds,
+            allocated.bytes_total / rounds
+        );
+    }
+    /// `cargo test -p rupd --lib dod_routed_params_bench -- --ignored --nocapture`
+    #[test]
+    #[ignore = "timing loop"]
+    fn dod_routed_params_bench() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let (_dir, daemon, mut conn, _input) = fixture();
+        let body = "x".repeat(64 << 10);
+        let ask = |n: u64| {
+            json!({"jsonrpc":"2.0", "id":n, "method":"todo.create",
+                   "params":{"title":format!("t{n}"), "body":body}})
+        };
+        let rounds: u64 = 50;
+        let requests: Vec<_> = (0..rounds).map(ask).collect();
+        let start = std::time::Instant::now();
+        let allocated = allocation_counter::measure(|| {
+            for request in requests {
+                let reply = rt
+                    .block_on(daemon.dispatch_parsed(&mut conn, request, None))
+                    .unwrap()
+                    .into_value()
+                    .unwrap();
+                assert!(reply.get("result").is_some(), "{reply}");
+            }
+        });
+        println!(
+            "todo.create, 64 KiB body: {:.0} us, {} allocs, {} B allocated per call",
             start.elapsed().as_micros() as f64 / rounds as f64,
             allocated.count_total / rounds,
             allocated.bytes_total / rounds
