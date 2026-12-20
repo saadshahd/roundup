@@ -345,8 +345,13 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
                 passed,
                 actions,
                 label,
+                skipped,
                 ..
             } if long(label)
+                || skipped.iter().enumerate().any(|(at, step)| {
+                    usize::try_from(*step).map_or(true, |step| step >= steps.len())
+                        || skipped.iter().take(at).any(|earlier| earlier == step)
+                })
                 || actions.len() > steps.len()
                 || actions.iter().flatten().any(|action| {
                     action.open.is_none()
@@ -449,6 +454,13 @@ pub(super) fn invalid(panel: &Panel) -> Option<String> {
             && !matches!(panel.elements.get(chip), Some(Element::Chip { .. }))
         {
             return Some(format!("element `{id}`: `{chip}` is no chip"));
+        }
+        if let Element::WaitRow {
+            track: Some(track), ..
+        } = element
+            && !matches!(panel.elements.get(track), Some(Element::StepTrack { .. }))
+        {
+            return Some(format!("element `{id}`: `{track}` is no step-track"));
         }
         if let Element::Row {
             chip: Some(chip), ..

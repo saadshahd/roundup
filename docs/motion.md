@@ -425,3 +425,6 @@ U3787b Pad Quote, Bullet list, Numbered list and Code block menu/key actions inv
 Milkdown's existing document command immediately through the captured editor
 registration. Help and toolbar shortcut hints add no motion; document/selection,
 focus and unavailable-owner checks remain synchronous. No effect or duration changes.
+
+The panel's current accent tick pulses to .35 opacity on `--duration-pulse` (1600 ms,
+ease-in-out, infinite) and does not animate under `prefers-reduced-motion: reduce`.

@@ -157,17 +157,13 @@ impl GpuTerminalSession {
         Ok((renderer, safe_dpr))
     }
 
-    pub(crate) fn headless_renderer(&self) -> Result<Option<GpuTerminalRenderer>, EngineError> {
-        if !self.has_surface {
-            return Ok(None);
-        }
-        let (width, height) = self.viewport_px;
+    pub(crate) fn headless_renderer(&self) -> Result<GpuTerminalRenderer, EngineError> {
         let mut font = self.font.clone();
         font.dpr = self.dpr as f32;
-        let mut renderer = GpuTerminalRenderer::new_headless(width.max(1), height.max(1), font)?;
+        let mut renderer = GpuTerminalRenderer::new_headless(1, 1, font)?;
         let (pad_left, pad_top) = self.padding_for(self.dpr);
         renderer.set_padding_px(pad_left, pad_top);
-        Ok(Some(renderer))
+        Ok(renderer)
     }
 
     pub(crate) fn adopt_renderer(

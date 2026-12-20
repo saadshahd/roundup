@@ -219,6 +219,7 @@ impl Day {
         if reports.reported(id, attempt.as_deref()) || reports.waiting(id) {
             return Handed::Unchanged;
         }
+        let _continuing = self.agents.continuing(id);
         if self.call("agent.stop", json!({"id": id})).await.is_err() {
             return Handed::Unchanged;
         }

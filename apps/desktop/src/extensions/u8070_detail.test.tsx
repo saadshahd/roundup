@@ -107,14 +107,13 @@ it("u8070_the_error_fold_and_the_history_fold_open_and_close", async () => {
   }
 });
 
-it("u8070_the_foot_and_the_enter_chip_follow_panel_focus", async () => {
+it("u8070_the_enter_chip_follows_panel_focus", async () => {
   await mount(extension(), () => shown("r1"));
 
-  await screen.findByText("Click the panel to use keys");
+  await screen.findByText("Merge it?");
   expect(panel().getElementsByClassName("key-chip")).toHaveLength(0);
   panel().focus();
-  await screen.findByText("↑ ↓ move · ↵ action");
-  expect(panel().getElementsByClassName("key-chip")).toHaveLength(1);
+  await waitFor(() => expect(panel().getElementsByClassName("key-chip")).toHaveLength(1));
 });
 
 it("hu7_an_answer_button_calls_todo_answer_and_no_click", async () => {

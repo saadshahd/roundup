@@ -340,6 +340,8 @@ pub enum Shade {
     Text,
     Amber,
     Red,
+    Accent,
+    Green,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -393,6 +395,10 @@ pub struct SentencePart {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub link: Option<String>,
+    #[schemars(description = "EP29: the part is drawn in the mono face.")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    pub mono: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Type, JsonSchema)]
@@ -527,6 +533,12 @@ pub enum Element {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         #[specta(optional)]
         tone: Option<Tone>,
+        #[schemars(
+            description = "EP28: the id of a `step-track` element; the row draws no icon and shows its ticks."
+        )]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[specta(optional)]
+        track: Option<String>,
     },
     #[schemars(
         description = "EP24: a line of parts, each plain text or a link that chooses a `wait-row`."
@@ -553,6 +565,10 @@ pub enum Element {
         tone: Option<Shade>,
         #[schemars(length(max = 200))]
         label: String,
+        #[schemars(description = "EP27: the indexes of steps that were skipped.")]
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        #[specta(optional)]
+        skipped: Vec<u32>,
     },
     #[schemars(
         description = "EP25: a state machine drawn whole, the path a run took lit, and the one state it is in; the App lays it out."
