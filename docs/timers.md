@@ -37,6 +37,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/agents/src/order_retry.rs` | one `order_pause` between tries of a first prompt's inbox write | none: the pause is the back-off |
 | `crates/agents/src/first_prompt.rs` | one first-prompt bound per Attempt; 1 s Daemon-clock read while it runs | none: the bound is the signal, and a clock jump (a sleeping Mac) has no event |
 | `crates/agents/src/resume.rs` | 50 ms while a resume awaits its ack | the ack bound ends it |
+| `crates/rupd/src/quota_route.rs` | 600 s limit read: a first read, then each tick while an Agent works | none: the engine's usage has no event |
 | `crates/agents/src/worktree_hold.rs` | WF8928g: 60 s GitHub ask while a kept branch's check runs or its auto-merge is armed | `wake` notifications from the change stream, the ref watch and an Agent's `gh` command |
 | `crates/agents/src/screen_ask.rs` | 500 ms while an Agent works with a quiet screen | none: a screen that stays quiet has no event |
 | `crates/agents/src/claude_code/launch_files.rs` | 10 ms doubling to 200 ms, for a parked file | none: a file lock has no event |
