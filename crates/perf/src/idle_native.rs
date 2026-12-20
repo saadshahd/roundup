@@ -333,7 +333,7 @@ impl Native {
             }
         })
         .await
-        .map_err(failure)?;
+        .map_err(|e| failure(format!("connect to {} (30 s): {e}", socket.display())))?;
         let mut agents = Vec::new();
         for _ in 0..10 {
             let node: RailNode = request(
@@ -344,12 +344,22 @@ impl Native {
             .await?;
             agents.push(node.base.id);
         }
+        let mut rail = String::from("no rail.tree answer");
         let mut baseline = tokio::time::timeout(Duration::from_secs(30), async {
             let mut readiness = tokio::time::interval(Duration::from_millis(100));
             readiness.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 readiness.tick().await;
                 let nodes: Vec<RailNode> = request(&client, "rail.tree", Value::Null).await?;
+                rail = format!(
+                    "{} nodes; statuses {:?}; with Terminal {}",
+                    nodes.len(),
+                    nodes
+                        .iter()
+                        .map(|n| n.status().map(|s| s.kind))
+                        .collect::<Vec<_>>(),
+                    nodes.iter().filter(|n| n.terminal_id().is_some()).count()
+                );
                 if nodes.len() == 10
                     && nodes.iter().all(|n| {
                         n.status().is_some_and(|s| s.kind == Kind::Idle)
@@ -361,23 +371,40 @@ impl Native {
             }
         })
         .await
-        .map_err(failure)??;
+        .map_err(|e| {
+            failure(format!(
+                "ten idle Agents with Terminals (30 s): {e}; last {rail}"
+            ))
+        })??;
+        let mut shown = String::from("no App journal row");
         let view = tokio::time::timeout(Duration::from_secs(30), async {
             let mut readiness = tokio::time::interval(Duration::from_millis(50));
             readiness.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 readiness.tick().await;
-                if let Ok(j) = self.journal(app, false)
-                    && let Some(v) = j.latest()
-                    && v.terminal.is_some()
-                    && v.renderer.is_some()
-                {
-                    break v.clone();
+                match self.journal(app, false) {
+                    Err(e) => shown = format!("journal: {e}"),
+                    Ok(j) => match j.latest() {
+                        None => shown = "no webview row".into(),
+                        Some(v) if v.terminal.is_some() && v.renderer.is_some() => {
+                            break v.clone();
+                        }
+                        Some(v) => {
+                            shown = format!(
+                                "webview terminal {:?}, renderer {:?}",
+                                v.terminal, v.renderer
+                            );
+                        }
+                    },
                 }
             }
         })
         .await
-        .map_err(failure)?;
+        .map_err(|e| {
+            failure(format!(
+                "App shows a Terminal and renderer (30 s): {e}; last {shown}"
+            ))
+        })?;
         let (physical_width, physical_height, scale) = self
             .journal(app, false)?
             .geometry()
