@@ -207,6 +207,15 @@ fn wf8928c_git2_status_equals_porcelain_z_on_rename_untracked_submodule_conflict
     );
 }
 
+#[test]
+fn fe8927_a_burst_of_paths_keeps_one_past_the_limit() {
+    let mut changes = Changes::default();
+    for i in 0..super::PATHS * 4 {
+        changes.note_path(Path::new(&format!("f{i}")));
+    }
+    assert_eq!(changes.paths.len(), super::PATHS + 1);
+}
+
 fn commit_file(
     repo: &Repository,
     parent: git2::Oid,

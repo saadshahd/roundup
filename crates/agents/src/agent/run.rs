@@ -345,6 +345,7 @@ enum Naming {
 enum Resume {
     Fresh,
     Cold,
+    Seen,
 }
 
 /// An Agent's program and what is left to tell it.
@@ -740,11 +741,13 @@ impl Run {
     }
 
     pub(crate) fn note_resumed_cold(&mut self) {
-        self.resume = Resume::Cold;
+        if self.resume == Resume::Fresh {
+            self.resume = Resume::Cold;
+        }
     }
 
     pub(crate) fn note_prompt_seen(&mut self) {
-        self.resume = Resume::Fresh;
+        self.resume = Resume::Seen;
     }
 
     pub(crate) fn start_input(&mut self) {

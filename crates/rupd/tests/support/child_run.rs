@@ -58,6 +58,8 @@ if os.path.isfile(launches):
         except ProcessLookupError: pass
 with open(launches, 'a') as out:
     out.write(json.dumps({'pid':os.getpid(), 'live':live, 'argv':sys.argv[1:]}) + '\n')
+if '--resume' in sys.argv and os.path.isfile('turn-start-on-resume'):
+    hook('UserPromptSubmit', {'prompt':'seen during the resume'})
 if not os.path.isfile('missing-session-start'):
     if os.path.isfile('session-start-delay'): time.sleep(float(open('session-start-delay').read()))
     hook('SessionStart', {'session_id':'00000000-0000-4000-8000-000000000006','source':'resume' if '--resume' in sys.argv else 'startup'})

@@ -6,6 +6,7 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use rustix::fs::{FlockOperation, flock};
 
@@ -41,10 +42,17 @@ pub fn queue(root: &Path, socket: &Path) -> PathBuf {
 }
 
 /// One queued item: `<agent>:<seq>` is its file name, and nothing reads its line until `line`.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Entry {
     pub id: String,
-    path: PathBuf,
+    queue: Arc<Path>,
+    seq: u64,
+}
+
+impl PartialEq for Entry {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.queue == other.queue
+    }
 }
 
 impl Entry {
@@ -55,14 +63,7 @@ impl Entry {
 
     /// The report's line.
     pub fn line(&self) -> io::Result<String> {
-        fs::read_to_string(&self.path)
-    }
-
-    fn seq(&self) -> u64 {
-        self.id
-            .rsplit_once(':')
-            .and_then(|(_, seq)| seq.parse().ok())
-            .unwrap_or(0)
+        fs::read_to_string(self.queue.join(&self.id))
     }
 }
 
@@ -117,6 +118,11 @@ pub fn append(queue: &Path, id: &str, line: &str) -> io::Result<()> {
 
 /// The queue's items by Agent and `seq`: names only, no item is opened.
 pub fn pending(queue: &Path) -> io::Result<Vec<Entry>> {
+    pending_of(queue, |_| true)
+}
+
+pub fn pending_of(queue: &Path, mut wanted: impl FnMut(&str) -> bool) -> io::Result<Vec<Entry>> {
+    let folder: Arc<Path> = Arc::from(queue);
     let names = match fs::read_dir(queue) {
         Ok(names) => names,
         Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
@@ -126,13 +132,16 @@ pub fn pending(queue: &Path) -> io::Result<Vec<Entry>> {
         .filter_map(Result::ok)
         .filter_map(|item| {
             let id = item.file_name().into_string().ok()?;
-            (id.contains(':') && !id.starts_with('.')).then(|| Entry {
-                path: item.path(),
+            let (agent, seq) = id.rsplit_once(':')?;
+            let seq = seq.parse().unwrap_or(0);
+            (!id.starts_with('.') && wanted(agent)).then(|| Entry {
+                seq,
+                queue: Arc::clone(&folder),
                 id,
             })
         })
         .collect();
-    items.sort_by(|a, b| (a.agent(), a.seq()).cmp(&(b.agent(), b.seq())));
+    items.sort_unstable_by(|a, b| (a.agent(), a.seq).cmp(&(b.agent(), b.seq)));
     Ok(items)
 }
 

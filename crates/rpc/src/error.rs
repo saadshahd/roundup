@@ -28,6 +28,7 @@ pub mod code {
     pub const INBOX_UNAVAILABLE: i64 = -32010;
     /// The roundup App is not open, so no named action can be listed or run (NA6).
     pub const APP_CLOSED: i64 = -32011;
+    pub const NOT_SENT: i64 = -32012;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
@@ -140,6 +141,10 @@ impl RpcError {
     /// For failures that are the Daemon's fault, never the caller's.
     pub fn internal(err: impl std::fmt::Display) -> Self {
         Self::new(code::INTERNAL, err.to_string())
+    }
+
+    pub fn not_sent(message: impl Into<String>) -> Self {
+        Self::new(code::NOT_SENT, message)
     }
 
     /// The connection dropped before the reply: the call may have run.
