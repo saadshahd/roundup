@@ -34,8 +34,10 @@ impl Host {
                 if dir.starts_with('.') {
                     continue;
                 }
-                let (name, version) = manifest::read(&folder)
-                    .map_or_else(|_| (dir.clone(), None), |(_, m)| (m.name, m.version));
+                let (name, version, value) = manifest::read(&folder).map_or_else(
+                    |_| (dir.clone(), None, None),
+                    |(_, m)| (m.name, m.version, m.value),
+                );
                 rows.push(ExtensionRow {
                     on: Self::is_on(daemon, &dir),
                     chosen: chosen.insert(dir.clone()),
@@ -43,6 +45,7 @@ impl Host {
                     name,
                     source,
                     version,
+                    value,
                 });
             }
         }

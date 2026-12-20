@@ -42,6 +42,26 @@ pub(super) struct Manifest {
     /// HU61: the `rup <name> <command>` subcommands the manifest declares.
     pub commands: Vec<CommandDecl>,
     pub version: Option<String>,
+    pub value: Option<String>,
+}
+
+fn rates_only(line: &str) -> bool {
+    let lower = line.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect();
+    let counted = words.windows(2).any(|pair| {
+        pair[0].chars().all(|c| c.is_ascii_digit()) && matches!(pair[1], "call" | "calls")
+    });
+    !lower.contains('$')
+        && !counted
+        && !words.iter().any(|word| {
+            matches!(
+                *word,
+                "cost" | "costs" | "price" | "prices" | "token" | "tokens"
+            )
+        })
 }
 
 /// HU61: the words `rup` takes first, which no Extension that declares commands may be named: each
@@ -97,6 +117,7 @@ pub(super) fn read(path: &Path) -> Result<(std::path::PathBuf, Manifest), String
             description: None,
             commands: Vec::new(),
             version: None,
+            value: None,
         };
         return Ok((path.parent().unwrap_or(path).to_path_buf(), manifest));
     }
@@ -161,7 +182,14 @@ fn read_folder(folder: &Path) -> Result<Manifest, String> {
         serde_json::from_value::<Vec<String>>(listed.clone())
             .map_err(|_| format!("{at}: \"leaves\" is not a list of text"))?;
     }
+    let line = value.field("value").as_str().map(str::to_owned);
+    if let Some(line) = line.as_deref().filter(|line| !rates_only(line)) {
+        return Err(format!(
+            "{at}: \"value\" \"{line}\" holds more than rates and per-call times"
+        ));
+    }
     Ok(Manifest {
+        value: line,
         version: value.field("version").as_str().map(str::to_owned),
         name,
         module,

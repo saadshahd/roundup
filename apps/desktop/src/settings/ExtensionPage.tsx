@@ -12,6 +12,7 @@ import { Select } from "../ui/Select";
 import { createMessageToast } from "../ink/messageToast";
 import { failureOf } from "../app/failureOf";
 import type { ConnectedProject } from "../state/connectedProject";
+import { AllExtensions } from "./AllExtensions";
 
 type ExtensionEntry = { dir: string; name: string };
 
@@ -172,18 +173,24 @@ export const ExtensionPage = (props: { connection: ConnectedProject; dir: string
   </SettingsGroup>;
 };
 
+const ALL = "extensions:all";
+
 const tabOf = (dir: string) => `extension:${dir}`;
 
 /** HU10: the Extensions category of the Settings list, after General: one item per Extension that declares settings. */
 export const ExtensionTabs = (props: { entries: ExtensionEntry[] }) => (
-  <Show when={props.entries.length > 0}>
+  <>
     <div class="settings-category" aria-hidden="true">{copy.settingsExtensions}</div>
+    <Tabs.Trigger value={ALL}>{copy.allExtensions}</Tabs.Trigger>
     <For each={props.entries}>{entry => <Tabs.Trigger value={tabOf(entry.dir)}>{entry.name}</Tabs.Trigger>}</For>
-  </Show>
+  </>
 );
 
 export const ExtensionContents = (props: { entries: ExtensionEntry[]; connection: ConnectedProject | undefined }) => (
+  <>
+  <Tabs.Content value={ALL}><Show when={props.connection} keyed>{open => <AllExtensions connection={open} />}</Show></Tabs.Content>
   <For each={props.entries}>{entry => <Tabs.Content value={tabOf(entry.dir)}>
     <Show when={props.connection} keyed>{open => <ExtensionPage connection={open} dir={entry.dir} name={entry.name} />}</Show>
   </Tabs.Content>}</For>
+  </>
 );

@@ -6,7 +6,7 @@ use contracts::extension_install::{
 };
 use serde_json::{Value, json};
 
-use super::{Fx, extensions, with};
+use super::{Fx, extensions, with, with_bundled};
 use crate::route::policy::{Gate, policy};
 
 fn keyed(root: &std::path::Path, folder: &str, name: &str, leaves: &[&std::path::Path]) {
@@ -426,4 +426,64 @@ async fn xm2_the_available_list_reads_the_bundled_index_offline() {
     assert_eq!(listed[1].version.as_deref(), Some("0.1.0"));
     let none = tempfile::tempdir().unwrap();
     assert!(host_with_bundle(&fx, none.path()).available().is_empty());
+}
+
+#[tokio::test]
+async fn xm10_reset_a_bundled_extension_leaves_it_listed_and_off() {
+    let bundled = tempfile::tempdir().unwrap();
+    keyed(bundled.path(), "really", "really", &[]);
+    let fx = with_bundled(&bundled.path().join("extensions")).await;
+    loaded(&fx, "really").await;
+    let host = &fx.daemon.extensions;
+    host.set_secret(&secret("really", "sk-hunter2")).unwrap();
+    host.approvals
+        .record("really", "really", &[Capability::Decide])
+        .unwrap();
+    fx.daemon.agents.set_extension_on("really", true).unwrap();
+    host.remove(&RemoveParams {
+        dir: "really".into(),
+    })
+    .unwrap()
+    .await
+    .unwrap();
+    assert!(
+        bundled
+            .path()
+            .join("extensions/really/rup-extension.json")
+            .exists()
+    );
+    assert!(host.approvals.approved_uses("really", "really").is_empty());
+    assert!(host.secret_values("really", &["key".into()]).is_empty());
+    let rows = host.list(&fx.daemon);
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].source, ExtensionSource::Bundled);
+    assert!(!rows[0].on);
+}
+
+#[test]
+fn xm9_the_value_line_holds_rates_and_times_only() {
+    let at = |line: &str| {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(
+            folder.path().join("rup-extension.json"),
+            json!({"name": "v", "module": "index.mjs", "permissions": [], "value": line})
+                .to_string(),
+        )
+        .unwrap();
+        std::fs::write(folder.path().join("index.mjs"), "").unwrap();
+        crate::extensions::manifest::read(folder.path()).map(|(_, m)| m.value)
+    };
+    assert_eq!(
+        at("97.5% coverage, 159 ms median").unwrap().as_deref(),
+        Some("97.5% coverage, 159 ms median")
+    );
+    for line in [
+        "$0.000019 a call",
+        "cost 3 cents",
+        "12 tokens",
+        "40 calls a day",
+        "the price is low",
+    ] {
+        assert!(at(line).is_err(), "{line}");
+    }
 }

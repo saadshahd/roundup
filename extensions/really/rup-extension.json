@@ -50,6 +50,7 @@
       "default": ""
     }
   ],
+  "value": "The lab's numbers, not this Mac's: 97.5% held-out coverage at 0.8/0.2 with none wrong, Brier 0.003 against 0.188, 159 ms median a call",
   "version": "0.1.0",
   "leaves": [
     "~/.really/roundup"

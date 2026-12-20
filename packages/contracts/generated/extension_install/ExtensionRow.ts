@@ -7,5 +7,6 @@ export type ExtensionRow = {
 	source: extension_install$ExtensionSource.ExtensionSource,
 	version?: string | null,
 	on: boolean,
+	value?: string | null,
 	chosen: boolean,
 };

@@ -36,6 +36,10 @@ pub struct ExtensionRow {
     #[specta(optional)]
     pub version: Option<String>,
     pub on: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[specta(optional)]
+    #[schemars(description = "XM9: the manifest's one line of rates and per-call times.")]
+    pub value: Option<String>,
     #[schemars(
         description = "XM11: of two folders of one name, the one the bundled rule (HU29) loads."
     )]
