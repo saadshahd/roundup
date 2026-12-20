@@ -107,23 +107,28 @@ impl Agents {
         else {
             return Ok(None);
         };
-        let rail = self.shared.rail();
-        for node in rail.tree()? {
-            if node.kind() != NodeKind::Agent
-                || node.parent != request.parent
-                || node.base.name != *name
-                || rail.spawner(crate::rail::agent_id(&node.id)?)?.as_ref() != Some(spawner)
-            {
-                continue;
+        let found = {
+            let rail = self.shared.rail();
+            let mut found = None;
+            for node in rail.tree()? {
+                if node.kind() != NodeKind::Agent
+                    || node.parent != request.parent
+                    || node.base.name != *name
+                    || rail.spawner(crate::rail::agent_id(&node.id)?)?.as_ref() != Some(spawner)
+                {
+                    continue;
+                }
+                let same = match node.worktree() {
+                    Some(worktree) => worktree.branch == *branch,
+                    None => self.shared.runs().slot(&node.id).is_some(),
+                };
+                if same {
+                    found = Some(node.id.clone());
+                    break;
+                }
             }
-            let same = match node.worktree() {
-                Some(worktree) => worktree.branch == *branch,
-                None => self.shared.runs().slot(&node.id).is_some(),
-            };
-            if same {
-                return self.shared.node(&node.id).map(Some);
-            }
-        }
-        Ok(None)
+            found
+        };
+        found.map(|id| self.shared.node(&id)).transpose()
     }
 }
