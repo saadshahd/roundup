@@ -1,5 +1,3 @@
-//! HW11347: a new Worktree is whole before its Agent starts.
-
 use std::path::Path;
 
 use super::Git;
