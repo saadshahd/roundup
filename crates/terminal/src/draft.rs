@@ -11,7 +11,7 @@ pub enum Draft {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Held {
+pub enum Wait {
     Draft,
     Quiet(Duration),
 }
@@ -68,12 +68,12 @@ impl Line {
         (at != 0).then(|| self.epoch + Duration::from_nanos(at - 1))
     }
 
-    pub(crate) fn held(&self, now: Instant, quiet: Duration) -> Option<Held> {
+    pub(crate) fn wait(&self, now: Instant, quiet: Duration) -> Option<Wait> {
         if self.draft() != Draft::Clear {
-            return Some(Held::Draft);
+            return Some(Wait::Draft);
         }
         let since = now.saturating_duration_since(self.last_key()?);
-        (since < quiet).then(|| Held::Quiet(quiet - since))
+        (since < quiet).then(|| Wait::Quiet(quiet - since))
     }
 }
 
@@ -199,25 +199,25 @@ mod tests {
     fn tg2_gate_each_condition() {
         let quiet = Duration::from_secs(3);
         let line = Line::new(Draft::Clear);
-        assert_eq!(line.held(Instant::now(), quiet), None);
+        assert_eq!(line.wait(Instant::now(), quiet), None);
         line.key(false);
-        assert_eq!(line.held(Instant::now(), quiet), Some(Held::Draft));
+        assert_eq!(line.wait(Instant::now(), quiet), Some(Wait::Draft));
         line.key(true);
         line.submitted();
         let key = line.last_key().unwrap();
-        assert_eq!(line.held(key, quiet), Some(Held::Quiet(quiet)));
+        assert_eq!(line.wait(key, quiet), Some(Wait::Quiet(quiet)));
         let later = key + Duration::from_secs(2);
         assert_eq!(
-            line.held(later, quiet),
-            Some(Held::Quiet(Duration::from_secs(1)))
+            line.wait(later, quiet),
+            Some(Wait::Quiet(Duration::from_secs(1)))
         );
-        assert_eq!(line.held(key + quiet, quiet), None);
+        assert_eq!(line.wait(key + quiet, quiet), None);
         let now = Instant::now();
         assert_eq!(
-            Line::new(Draft::Unknown).held(now, quiet),
-            Some(Held::Draft)
+            Line::new(Draft::Unknown).wait(now, quiet),
+            Some(Wait::Draft)
         );
-        assert_eq!(Line::new(Draft::Open).held(now, quiet), Some(Held::Draft));
-        assert_eq!(Line::new(Draft::Clear).held(now, quiet), None);
+        assert_eq!(Line::new(Draft::Open).wait(now, quiet), Some(Wait::Draft));
+        assert_eq!(Line::new(Draft::Clear).wait(now, quiet), None);
     }
 }

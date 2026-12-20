@@ -590,10 +590,15 @@ fn collect(dir: &Path, found: &mut Vec<String>) {
         };
         let code = text.split("#[cfg(test)]").next().unwrap_or_default();
         let squeezed: String = code.chars().filter(|c| !c.is_whitespace()).collect();
-        let count = ["terminals.write(", ".write_with(", ".write_user(", ".write_when_clear("]
-            .iter()
-            .map(|call| squeezed.matches(call).count())
-            .sum::<usize>();
+        let count = [
+            "terminals.write(",
+            ".write_with(",
+            ".write_user(",
+            ".write_when_clear(",
+        ]
+        .iter()
+        .map(|call| squeezed.matches(call).count())
+        .sum::<usize>();
         if count > 0 {
             let name = path.strip_prefix(dir.parent().unwrap().parent().unwrap());
             found.push(format!("{}: {count}", name.unwrap().display()));

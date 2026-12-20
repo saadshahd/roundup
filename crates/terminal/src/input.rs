@@ -58,14 +58,14 @@ impl Terminals {
         id: &str,
         quiet: Duration,
         effect: impl FnOnce(&mut dyn Write) -> Result<(), RpcError> + Send + 'static,
-    ) -> Result<Result<(), Held>, RpcError> {
+    ) -> Result<Result<(), Wait>, RpcError> {
         let handle = self.handle(id);
-        let held = Arc::new(OnceLock::new());
-        let seen = Arc::clone(&held);
+        let wait = Arc::new(OnceLock::new());
+        let seen = Arc::clone(&wait);
         self.write_with(id, move |writer| {
             match handle
                 .as_ref()
-                .and_then(|handle| handle.line.held(tokio::time::Instant::now(), quiet))
+                .and_then(|handle| handle.line.wait(tokio::time::Instant::now(), quiet))
             {
                 Some(why) => {
                     let _ = seen.set(why);
@@ -75,7 +75,7 @@ impl Terminals {
             }
         })
         .await?;
-        Ok(held.get().copied().map_or(Ok(()), Err))
+        Ok(wait.get().copied().map_or(Ok(()), Err))
     }
 
     pub async fn write_with(
@@ -325,14 +325,14 @@ pub(crate) mod tests {
         settled(&mut seen, &written, 9).await;
         assert_eq!(*written.lock().unwrap(), b"[paste]\ru");
 
-        let held = terminals
+        let wait = terminals
             .write_when_clear(&id, Duration::ZERO, |writer| {
                 writer.write_all(b"[again]").unwrap();
                 Ok(())
             })
             .await
             .unwrap();
-        assert_eq!(held, Err(Held::Draft));
+        assert_eq!(wait, Err(Wait::Draft));
         assert_eq!(*written.lock().unwrap(), b"[paste]\ru");
     }
 }

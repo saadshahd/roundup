@@ -1,7 +1,7 @@
 mod contract_handlers;
 mod core_tmpdir;
 mod draft;
-pub use draft::{Draft, Held};
+pub use draft::{Draft, Wait};
 mod error;
 use error::Locked;
 pub use error::{Error, FileError};

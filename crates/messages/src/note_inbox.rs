@@ -365,7 +365,7 @@ pub(crate) async fn deliver_typed(
             failure::forget_settled(inner)?;
         }
         Err(PromptError::Busy { .. }) => unsent(failure::RECEIVER_BUSY)?,
-        Err(PromptError::Held { .. }) => unsent(failure::DRAFT_OPEN)?,
+        Err(PromptError::Wait { .. }) => unsent(failure::DRAFT_OPEN)?,
         Err(PromptError::NotAccepted { .. }) => {
             failure::typed_unreceipted(inner, agent, at, &typed_ids);
         }
@@ -821,11 +821,12 @@ mod dcl1b_tests {
     async fn unconfirmed() -> (Messages, Arc<super::ay19_tests::Typist>, Ctx, u32) {
         let (messages, rail, typist, ctx) = idle_agy(Channel::Missing).await;
         let sent = messages.send(&ctx, note("hello")).await.unwrap();
-        let store = lock(&messages.inner.store);
-        store.record_flight(sent.id, sent.id).unwrap();
-        assert!(store.resend(sent.id).unwrap());
-        store.record_flight(sent.id, sent.id).unwrap();
-        drop(store);
+        {
+            let store = lock(&messages.inner.store);
+            store.record_flight(sent.id, sent.id).unwrap();
+            assert!(store.resend(sent.id).unwrap());
+            store.record_flight(sent.id, sent.id).unwrap();
+        }
         lock(&rail.nodes)[0].door_mut().unwrap().channel = Some(Channel::Up);
         crate::delivery::deliver_pending(&messages.inner, "agy-1").await;
         (messages, typist, ctx, sent.id)

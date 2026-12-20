@@ -327,7 +327,7 @@ roundup supervises coding Agents in each open Project from a macOS App. Each row
 | Browser data location (`webview_data_path`) | same | — |
 | Saved work (`storedValue`, `storageSchema`, `initializeStorage`, `storageProblems`, `useBrowserStorage`, `storageCopy`) | same | — |
 | Draft (`draftStorage`) | Unfinished work | — |
-| Typed draft (`terminal::Draft`, `Held`: whether a Terminal's input line holds the user's unsent text, `scenarios/typed-delivery-guard.md` TG2) | Your draft | — |
+| Typed draft (`terminal::Draft`, `Wait`: whether a Terminal's input line holds the user's unsent text, `scenarios/typed-delivery-guard.md` TG2) | Your draft | — |
 | Module (`changes/modules.ts`: a changed file's directory without trailing source and test segments, read from its path) | Modules | — |
 | Lens (`changes/lens.ts`, `Lens`: what the Changes list shows: the flows, every module, the modules' logic only or their tests only) | Flows, Modules, Logic, Tests | — |
 | Changes overview (`changes/Overview.tsx`, `OVERVIEW`: the first row and pane of every lens, the lens's modules with their counts; not the Rail's `ConversationOverview`) | Overview | — |

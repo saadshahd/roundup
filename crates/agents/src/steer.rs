@@ -450,7 +450,7 @@ impl From<SteerError> for PromptError {
 #[derive(Clone, Copy)]
 enum Refusal {
     Busy(Kind),
-    Held(terminal::Held),
+    Wait(terminal::Wait),
 }
 
 impl Refusal {
@@ -458,7 +458,7 @@ impl Refusal {
         let id = id.to_owned();
         match self {
             Self::Busy(kind) => PromptError::Busy { id, name, kind },
-            Self::Held(held) => PromptError::Held { id, name, held },
+            Self::Wait(wait) => PromptError::Wait { id, name, wait },
         }
     }
 }
@@ -633,13 +633,13 @@ impl Shared {
         let agent = id.to_owned();
         // B6: await the physical effect before starting the submit timeout. An enqueue
         // acknowledgement could otherwise leave bytes to execute after completion.
-        let held = Arc::new(std::sync::OnceLock::new());
+        let refusal = Arc::new(std::sync::OnceLock::new());
         let effect = loop {
             let write = {
                 let (before, agent, bytes) = (before.clone(), agent.clone(), bytes.clone());
                 let (retaining, retained_delivery) = (retaining.clone(), retained_delivery.clone());
                 let slash_written = slash_written.clone();
-                let refused = Arc::clone(&held);
+                let refused = Arc::clone(&refusal);
                 let effect = move |writer: &mut dyn std::io::Write| {
                     if guarded
                         && let Some(shared) = &retaining
@@ -670,7 +670,7 @@ impl Shared {
                         .await
                         .map(|clear| {
                             if let Err(why) = clear {
-                                let _ = held.set(Refusal::Held(why));
+                                let _ = refusal.set(Refusal::Wait(why));
                             }
                         })
                 } else {
@@ -700,7 +700,7 @@ impl Shared {
             }
             self.pause_between_tries().await;
         };
-        let failure = match (effect, held.get()) {
+        let failure = match (effect, refusal.get()) {
             (Ok(()), Some(refusal)) => {
                 let name = self
                     .rail()
