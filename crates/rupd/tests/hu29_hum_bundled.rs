@@ -128,6 +128,17 @@ impl Project {
         panic!("{dir} was never loaded");
     }
 
+    async fn set_setting(&self, dir: &str, name: &str, value: Value) {
+        self.attested()
+            .await
+            .request(
+                "extension.setSetting",
+                json!({ "dir": dir, "name": name, "value": value }),
+            )
+            .await
+            .unwrap();
+    }
+
     async fn set_on(&self, dir: &str, on: bool) -> Value {
         self.attested()
             .await
@@ -326,6 +337,9 @@ async fn hu95_a_real_daemon_draws_the_panel_and_one_answer_starts_the_kind() {
             .env("ROUNDUP_RUP_BIN", &rup);
     });
     project.settings("hum").await;
+    project
+        .set_setting("hum", "defaultKind", json!("Ask"))
+        .await;
     project.set_on("hum", true).await;
     let user = project.user().await;
     let app = project.attested().await;
