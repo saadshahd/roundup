@@ -11,7 +11,8 @@ impl Shared {
         id: &str,
     ) -> Result<Option<contracts::agent::StopReply>, RpcError> {
         let agent = crate::rail::agent_id(id)?;
-        let node = match self.rail().node(agent) {
+        let found = self.rail().node(agent);
+        let node = match found {
             Ok(node) => node,
             Err(_) if agent.get() <= self.rail().last_id()? => {
                 return Ok(Some(contracts::agent::StopReply {

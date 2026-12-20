@@ -2,7 +2,7 @@ use crate::auto_route::Reading;
 use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::io::{Read as _, Write as _};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -22,7 +22,7 @@ pub(crate) fn run(
     done: fn(&str) -> bool,
     bound: Duration,
 ) -> Result<String, String> {
-    let mut command = Command::new(bin);
+    let mut command = rpc::busy::command(bin);
     command
         .args(args)
         .stdin(if input.is_empty() {

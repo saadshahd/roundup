@@ -336,6 +336,66 @@ impl Agents {
             .map_err(PromptError::from)
     }
 
+    pub async fn hand_over(&self, id: &str, message: u32, text: &str) -> Handover {
+        let Ok(agent) = crate::rail::agent_id(id) else {
+            return Handover::Typed;
+        };
+        let (engine, session) = {
+            let rail = self.shared.rail();
+            let engine = rail.node(agent).ok().and_then(|node| node.engine());
+            let session = rail.conversation(agent).ok().flatten().map(|(id, _)| id);
+            (engine, session)
+        };
+        if models::adapter(engine.as_deref()) != Ok(models::Adapter::OpenCode) {
+            return Handover::Typed;
+        }
+        let attempt = match self.shared.runs().slot(id) {
+            Some(Slot::Running(run))
+                if run.side_channel_open()
+                    && !run.ended()
+                    && !run.closing()
+                    && !run.view().ended
+                    && !run.relaunching()
+                    && run.view().status.as_ref().is_some_and(crate::takes_typing) =>
+            {
+                run.attempt().to_owned()
+            }
+            _ => return Handover::Typed,
+        };
+        let Some(socket) = opencode::inbox_socket(
+            |name| std::env::var_os(name),
+            &self.shared.rail_view.data_dir,
+            agent,
+        ) else {
+            return Handover::Typed;
+        };
+        let text = text.to_owned();
+        let reply = tokio::task::spawn_blocking(move || {
+            opencode::hand(
+                &socket,
+                message,
+                &text,
+                session.as_deref(),
+                opencode::REPLY_WITHIN,
+            )
+        })
+        .await
+        .unwrap_or_else(|err| opencode::Reply::Unacked(err.to_string()));
+        match reply {
+            opencode::Reply::Absent => Handover::Typed,
+            opencode::Reply::Acked => Handover::Delivered,
+            opencode::Reply::Unacked(why) => {
+                if let Some(Slot::Running(run)) = self.shared.runs().slot_mut(id)
+                    && run.attempt() == attempt
+                {
+                    run.trip_side_channel();
+                }
+                log::warn!("agents: {id}: plugin did not acknowledge Message {message}: {why}");
+                Handover::Unacked(why)
+            }
+        }
+    }
+
     /// H11, H13, M7: the user, or an Agent for any other node (AP4), may Steer or Interrupt; an
     /// Extension may not.
     pub(super) fn may_steer(&self, actor: &Actor, id: &str, verb: &str) -> Result<(), RpcError> {
