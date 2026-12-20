@@ -312,3 +312,37 @@ fn gt3c_engine_calls_return_while_a_frame_draws() -> TestResult {
     assert!(main_thread_gave_up);
     Ok(())
 }
+
+#[test]
+fn u8892i_detaching_a_surface_allocates_no_viewport_size_target() -> TestResult {
+    let terminal = make_terminal(40, 12)?;
+    let fitted = terminal.drawing().set_rect(
+        SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 640.0,
+            height: 360.0,
+        },
+        2.0,
+        true,
+    )?;
+    assert!(fitted.cols > 0);
+    assert!(terminal.session().viewport_px().0 > 1);
+
+    terminal.drawing().detach_surface()?;
+    assert_eq!(terminal.session().viewport_px(), (1, 1));
+
+    terminal.drawing().render_rgba()?;
+    terminal.drawing().set_rect(
+        SurfaceRect {
+            x: 0.0,
+            y: 0.0,
+            width: 320.0,
+            height: 180.0,
+        },
+        1.0,
+        true,
+    )?;
+    assert_eq!(terminal.session().viewport_px(), (320, 180));
+    Ok(())
+}

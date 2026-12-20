@@ -243,6 +243,18 @@ mod switch {
     }
 
     #[test]
+    fn sp11_dropped_step_is_named() {
+        let report = json!({"switch_steps": [
+            {"step": 1, "value": "agent:a", "outcome": "sample"},
+            {"step": 2, "value": "terminal:t", "outcome": "dropped"},
+        ]});
+        assert_eq!(
+            perf::webview::dropped_steps(&report),
+            ["switch step 2 onto terminal:t was dropped"]
+        );
+    }
+
+    #[test]
     fn sp5_budgets() {
         let budgets = budgets();
         assert_eq!(budgets["switcher_open_p95_ms"].limit, Some(80.0));
