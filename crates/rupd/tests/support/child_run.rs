@@ -58,6 +58,8 @@ if os.path.isfile(launches):
         except ProcessLookupError: pass
 with open(launches, 'a') as out:
     out.write(json.dumps({'pid':os.getpid(), 'live':live, 'argv':sys.argv[1:]}) + '\n')
+if '--resume' in sys.argv and os.path.isfile('turn-start-on-resume'):
+    hook('UserPromptSubmit', {'prompt':'seen during the resume'})
 if not os.path.isfile('missing-session-start'):
     if os.path.isfile('session-start-delay'): time.sleep(float(open('session-start-delay').read()))
     hook('SessionStart', {'session_id':'00000000-0000-4000-8000-000000000006','source':'resume' if '--resume' in sys.argv else 'startup'})
@@ -359,6 +361,11 @@ pub fn launch(project: &Path, data: &Path) -> rupd_harness::Rupd {
                     std::fs::read_to_string(project.join("first-prompt-bound-ms"))
                         .ok()
                         .map(|ms| ("ROUNDUP_FIRST_PROMPT_BOUND_MS", ms)),
+                )
+                .envs(
+                    std::fs::read_to_string(project.join("hot-cpu"))
+                        .ok()
+                        .map(|percent| ("RUPD_HOT_CPU", percent)),
                 )
                 .env("RUPD_TERMINAL_INPUT_GATE", project.join("input-gate"))
                 .env("ROUNDUP_DATA_DIR", data)

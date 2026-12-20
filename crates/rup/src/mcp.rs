@@ -762,8 +762,17 @@ impl Shim {
         let Ok(result) =
             tokio::time::timeout(CALL_TIMEOUT, client.request(offer.method, &params)).await
         else {
+            let busy = std::fs::read_to_string(self.socket.with_file_name("hot-cpu"))
+                .ok()
+                .map(|percent| format!(" (it is at {}% CPU)", percent.trim()))
+                .unwrap_or_default();
+            let advice = if offer.method == "agent.prompt" {
+                "; the prompt may be queued, so read message_list before resending"
+            } else {
+                ""
+            };
             return Ok(Err(RpcError::unknown_outcome(format!(
-                "{} got no answer from the Daemon within {} s; the work may still finish",
+                "{} got no answer from the Daemon within {} s; the Daemon is busy and was not heard from{busy}{advice}; the work may still finish",
                 offer.tool.name,
                 CALL_TIMEOUT.as_secs()
             ))));

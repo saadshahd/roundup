@@ -310,6 +310,7 @@ const BoardTabButton = (props: {
     onPointerMove={props.onPointerMove}
     onPointerUp={props.onPointerUp}
     onPointerCancel={props.onPointerUp}
+    onLostPointerCapture={props.onPointerUp}
     onClick={props.onClick}
   >
     <span

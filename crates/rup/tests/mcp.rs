@@ -25,6 +25,8 @@ mod channel_up;
 mod old_socket;
 #[path = "mcp/project_open.rs"]
 mod project_open;
+#[path = "mcp/prompt_timeout.rs"]
+mod prompt_timeout;
 #[path = "mcp/reconnect.rs"]
 mod reconnect;
 #[path = "mcp/removed_questions.rs"]

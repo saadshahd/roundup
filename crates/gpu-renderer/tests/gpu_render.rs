@@ -17,7 +17,7 @@ fn blank_row(cols: u16, row_idx: u64, theme: &ThemePalette) -> RenderRow {
     RenderRow {
         row_id: [1, row_idx],
         dirty: true,
-        cells: vec![RenderCell::blank(theme.fg, theme.bg); usize::from(cols)],
+        cells: vec![RenderCell::blank(theme.fg, theme.bg); usize::from(cols)].into(),
     }
 }
 
@@ -31,7 +31,7 @@ fn put_text(
 ) {
     for (offset, ch) in text.chars().enumerate() {
         let col = start_col.saturating_add(offset);
-        if let Some(cell) = row.cells.get_mut(col) {
+        if let Some(cell) = std::sync::Arc::make_mut(&mut row.cells).get_mut(col) {
             *cell = RenderCell::from_char(ch, fg, bg).with_flags(flags);
         }
     }
@@ -45,10 +45,10 @@ fn put_wide_grapheme(
     bg: Rgba,
     flags: CellFlags,
 ) {
-    if let Some(cell) = row.cells.get_mut(col) {
+    if let Some(cell) = std::sync::Arc::make_mut(&mut row.cells).get_mut(col) {
         *cell = RenderCell::from_grapheme(grapheme, fg, bg).with_flags(flags | CellFlags::WIDE);
     }
-    if let Some(spacer) = row.cells.get_mut(col.saturating_add(1)) {
+    if let Some(spacer) = std::sync::Arc::make_mut(&mut row.cells).get_mut(col.saturating_add(1)) {
         *spacer = RenderCell::blank(fg, bg).with_flags(flags | CellFlags::WIDE_SPACER);
     }
 }
@@ -206,7 +206,7 @@ fn gt2_golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error
             let r = (255usize.saturating_sub(i * 18)) as u8;
             let g = (120usize.saturating_add(i * 10)).min(255) as u8;
             let b = (90usize.saturating_add(i * 12)).min(255) as u8;
-            if let Some(cell) = row.cells.get_mut(54 + i) {
+            if let Some(cell) = std::sync::Arc::make_mut(&mut row.cells).get_mut(54 + i) {
                 *cell = RenderCell::from_char(ch, Rgba::rgb(r, g, b), theme.bg)
                     .with_flags(CellFlags::BOLD);
             }
@@ -313,7 +313,7 @@ fn gt2_golden_80x24_rich_frame_and_png() -> Result<(), Box<dyn std::error::Error
             CellFlags::CURLY_UNDERLINE,
         );
         for col in 17..22 {
-            if let Some(cell) = row.cells.get_mut(col) {
+            if let Some(cell) = std::sync::Arc::make_mut(&mut row.cells).get_mut(col) {
                 cell.underline_color = Some(Rgba::rgb(243, 139, 168));
             }
         }
