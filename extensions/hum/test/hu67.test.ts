@@ -65,8 +65,8 @@ const setup = (kind: "feature" | "docs", changed: { paths: string[]; size?: numb
 /** Drives a feature Todo to its checks: ideate, shape, plan, build. */
 const toChecks = async (t: ReturnType<typeof setup>) => {
 	await t.runs.owned(1);
-	await t.runs.ended(t.agent(), "done");
-	await t.runs.ended(t.agent(), "done");
+	await t.runs.reported({ agent: t.agent(), event: "agreed" });
+	await t.runs.reported({ agent: t.agent(), event: "agreed" });
 	await t.runs.reported({ agent: t.agent(), event: "plan-ready" });
 	await t.runs.ended(t.agent(), "done");
 };
