@@ -589,7 +589,6 @@ impl Agents {
         let node = self.shared.rail().node(crate::rail::agent_id(id)?)?;
         models::adapter(node.engine().as_deref())
     }
-
     fn first_prompt(
         &self,
         id: &str,
@@ -631,7 +630,6 @@ impl Agents {
         let (id, attempt, cwd) = (launch.id, launch.attempt, launch.cwd);
         let adapter = self.adapter_of(id)?;
         let (_, prompt) = self.first_prompt(id, attempt, first)?;
-
         let record = self.shared.worktree_of(id)?;
         if let Some(record) = &record
             && !self

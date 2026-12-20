@@ -159,15 +159,12 @@ fn a14_a_non_signal_observation_for_a_starting_id_is_still_not_found() {
             since: 0,
             named: false,
             branch: None,
-            branch: None,
             parked: VecDeque::new(),
         },
     );
-
     let err = shared
         .observe(Actor::daemon(), "1", "1", Observation::Tick)
         .unwrap_err();
-
     assert_eq!(err.code, rpc::code::NOT_FOUND);
 }
 /// A parked Signal whose `rail.rename` fails (a SQLite trigger refuses the update) must not panic while `finish_starting` still holds `rail` and `runs`: a panic
@@ -278,7 +275,6 @@ fn a14_a_signal_released_once_the_agent_is_registered_never_outruns_the_parked_o
                 attempt: contracts::agent::Ordinal::parse("1").unwrap(),
                 since: 0,
                 named: false,
-                branch: None,
                 branch: None,
                 parked: VecDeque::from([(
                     Actor::daemon(),

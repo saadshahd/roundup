@@ -36,6 +36,14 @@ struct Case {
 
 impl Case {
     async fn open() -> Self {
+        Self::open_in(false).await
+    }
+
+    async fn open_with_slow_worktree_add() -> Self {
+        Self::open_in(true).await
+    }
+
+    async fn open_in(slow: bool) -> Self {
         let dir = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
         git(dir.path(), &["init", "-q", "-b", "main"]);
@@ -46,6 +54,32 @@ impl Case {
         let fake = dir.path().join("claude");
         std::fs::write(&fake, FAKE).unwrap();
         std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let shim = dir.path().join("shim");
+        std::fs::create_dir(&shim).unwrap();
+        let real = String::from_utf8(
+            Command::new("sh")
+                .args(["-c", "command -v git"])
+                .output()
+                .unwrap()
+                .stdout,
+        )
+        .unwrap();
+        let pause = if slow {
+            "case \"$*\" in *\"worktree add\"*) sleep 1.5;; esac"
+        } else {
+            ""
+        };
+        std::fs::write(
+            shim.join("git"),
+            format!("#!/bin/sh\n{pause}\nexec {} \"$@\"\n", real.trim()),
+        )
+        .unwrap();
+        std::fs::set_permissions(shim.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!(
+            "{}:{}",
+            shim.display(),
+            std::env::var("PATH").unwrap_or_default()
+        );
         let rup = Path::new(env!("CARGO_BIN_EXE_rupd")).with_file_name("rup");
         assert!(rup.is_file(), "cargo build -p rup first");
         let daemon = rupd_harness::start(
@@ -54,6 +88,7 @@ impl Case {
             true,
             |command| {
                 command
+                    .env("PATH", &path)
                     .env("ROUNDUP_DATA_DIR", data.path())
                     .env("ROUNDUP_CLAUDE_BIN", dir.path().join("claude"))
                     .env("ROUNDUP_RUP_BIN", rup)
@@ -133,4 +168,28 @@ async fn swb11068b_a_different_name_starts_another_child() {
     assert_ne!(first["id"], other["id"]);
     assert_eq!(case.rows("audit").await, 1);
     assert_eq!(case.rows("audit two").await, 1);
+}
+
+#[tokio::test]
+async fn swb11105_a_different_branch_while_the_first_row_is_starting_starts_another_child() {
+    let case = Case::open_with_slow_worktree_add().await;
+    let (first, other) = {
+        let call = case.spawn("a", "x");
+        let probe = async {
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            let other = case.spawn("a", "y").await;
+            let again = case.spawn("a", "x").await;
+            (other, again)
+        };
+        let (first, (other, again)) = tokio::join!(call, probe);
+        assert_ne!(first["id"], other["id"]);
+        assert_eq!(other["worktree"]["branch"], "y");
+        assert_eq!(again["id"], first["id"]);
+        (first, other)
+    };
+    let tree = case.caller.request("rail.tree", ()).await.unwrap();
+    let ids: Vec<&Value> = tree.as_array().unwrap().iter().map(|n| &n["id"]).collect();
+    assert!(ids.contains(&&first["id"]) && ids.contains(&&other["id"]));
+    assert_ne!(first["worktree"]["path"], other["worktree"]["path"]);
+    assert_eq!(first["worktree"]["branch"], "x");
 }
