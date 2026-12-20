@@ -304,6 +304,42 @@ impl Daemon {
         if refused.code != code::BUSY {
             return Err(refused.clone());
         }
+        self.queue_prompt(conn, params).await
+    }
+
+    fn waiting(message: u32) -> Result<Value, RpcError> {
+        rpc::reply(&contracts::agent::PromptReply {
+            waiting: Some(true),
+            message: Some(message),
+        })
+    }
+
+    async fn pending_prompt(&self, conn: &Conn, params: &Value) -> Result<Option<u32>, RpcError> {
+        let pending = self
+            .reader()
+            .call::<Vec<contracts::message::Message>>(
+                "message",
+                "message.list",
+                serde_json::json!({"to": params.get("id"), "status": "pending"}),
+                conn.actor.clone(),
+            )
+            .await?;
+        let text = params.get("text").and_then(Value::as_str);
+        let to = params.get("id").and_then(Value::as_str);
+        Ok(pending
+            .iter()
+            .find(|m| {
+                m.from.id == conn.actor.id
+                    && Some(m.to.as_str()) == to
+                    && Some(m.body.as_str()) == text
+            })
+            .map(|m| m.id))
+    }
+
+    async fn queue_prompt(&self, conn: &Conn, params: &Value) -> Result<Value, RpcError> {
+        if let Some(first) = self.pending_prompt(conn, params).await? {
+            return Self::waiting(first);
+        }
         let queued = self
             .reader()
             .call::<contracts::message::Message>(
@@ -317,10 +353,7 @@ impl Daemon {
                 conn.actor.clone(),
             )
             .await?;
-        rpc::reply(&contracts::agent::PromptReply {
-            waiting: Some(true),
-            message: Some(queued.id),
-        })
+        Self::waiting(queued.id)
     }
 
     pub(crate) async fn route_inner(
@@ -468,6 +501,9 @@ impl Daemon {
             None
         };
         let ctx = self.ctx(conn.actor.clone());
+        if row.after == After::PromptQueue && crate::hot::above(self.observers.hot_cpu).is_some() {
+            return self.queue_prompt(conn, &params).await;
+        }
         let outcome =
             agents::with_attestation(conn.attested, module.call(&ctx, method, params.clone()))
                 .await;
