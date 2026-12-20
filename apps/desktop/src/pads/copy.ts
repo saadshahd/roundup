@@ -118,11 +118,13 @@ export const copy = {
   pickNoKind: (letter: string) => `Pick: option ${letter} is no Mermaid, Excalidraw, table or code block.`,
   pickBlock: "Options",
   notDrawn: (cause: string) => `Not drawn: ${cause}`,
-  pickFill: (letter: string) => `picked ${letter}`,
+  /** @prose */
+  pickFill: (letter: string, caption: string, place: { n: number; heading: string | null }) =>
+    `picked ${letter} “${caption}” in pick ${place.n}${place.heading === null ? "" : ` under “${place.heading}”`}`,
   sentTo: (name: string) => `Sent to ${name}`,
   notSent: (why: string) => `Not sent: ${why}`,
   notCleared: (why: string) => `Not cleared: ${why}`,
-  sentBody: (text: string, source: string) => `${text} in “${source}”`,
+  sentBody: (text: string, source: string, joint = "in") => `${text} ${joint} “${source}”`,
   /** @prose */
   noAgentToSendTo: "no Agent to send to",
   retrySend: sharedCopy.retry,
