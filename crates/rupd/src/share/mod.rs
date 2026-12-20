@@ -161,10 +161,6 @@ pub struct Share {
 }
 
 impl Share {
-    pub fn owner_key(&self) -> &str {
-        &self.owner_key
-    }
-
     pub fn owner_login(&self) -> String {
         if let Some(login) = self.login.lock().clone() {
             return login;
