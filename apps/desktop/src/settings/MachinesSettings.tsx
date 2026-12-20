@@ -168,7 +168,7 @@ export const MachinesSettings = (props: { app: App; project: () => string | null
         <Show when={machine.outdated === true}>
           <BusyButton kind="quiet" class="settings-machine-update" busy={updating().has(machine.name)} busyLabel={copy.updating} aria-label={copy.machineUpdateLabel(machine.name)} onClick={() => update(machine.name)}>{copy.update}</BusyButton>
         </Show>
-        <BusyButton kind="quiet" class="settings-machine-remove" busy={removing() === machine.name} disabled={updating().has(machine.name)} busyLabel={copy.removing} aria-label={copy.machineRemoveLabel(machine.name)} onClick={() => void remove(machine.name)}>{copy.machineRemove}</BusyButton>
+        <BusyButton kind="quiet" class="settings-machine-remove" busy={removing() === machine.name} disabled={updating().has(machine.name)} busyLabel={copy.removing} aria-label={copy.removeNamed(machine.name)} onClick={() => void remove(machine.name)}>{copy.machineRemove}</BusyButton>
       </li>}</For>
     </ul>
     <Show when={listed() !== undefined && failure() === null && machines().length === 0}><p class="settings-hint settings-machines-note">{copy.noOtherMachines}</p></Show>
