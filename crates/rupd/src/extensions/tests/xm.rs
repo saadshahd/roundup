@@ -516,3 +516,25 @@ async fn with_bundled(bundled: &Path) -> Fx {
         events,
     }
 }
+
+#[tokio::test]
+async fn xm3_a_manifest_name_that_is_a_path_stages_nothing() {
+    let fx = with(|_| {}).await;
+    for bad in ["../../x", "/tmp/x", "."] {
+        let origin = tempfile::tempdir().unwrap();
+        std::fs::write(
+            origin.path().join("rup-extension.json"),
+            json!({"name": bad, "module": "index.mjs", "permissions": [], "version": "0.1.0"})
+                .to_string(),
+        )
+        .unwrap();
+        assert!(
+            fx.daemon
+                .extensions
+                .stage(from(origin.path()))
+                .await
+                .is_err(),
+            "{bad}"
+        );
+    }
+}

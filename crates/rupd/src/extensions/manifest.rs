@@ -140,6 +140,10 @@ fn read_folder(folder: &Path) -> Result<Manifest, String> {
         _ => Err(format!("{at}: \"{key}\" is missing or not a string")),
     };
     let name = string("name")?;
+    let mut parts = Path::new(&name).components();
+    if !(matches!(parts.next(), Some(std::path::Component::Normal(_))) && parts.next().is_none()) {
+        return Err(format!("{at}: \"name\" must be a single folder name"));
+    }
     let module = string("module")?;
     let permissions = value
         .field("permissions")

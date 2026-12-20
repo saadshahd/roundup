@@ -96,6 +96,12 @@ impl Host {
 
     pub(crate) fn remove(&self, p: &RemoveParams) -> Result<tokio::task::JoinHandle<()>, RpcError> {
         let daemon = self.daemon()?;
+        let mut parts = Path::new(&p.dir).components();
+        if !(matches!(parts.next(), Some(std::path::Component::Normal(_)))
+            && parts.next().is_none())
+        {
+            return Err(RpcError::not_found(format!("Extension {}", p.dir)));
+        }
         let installed = self.dir.join(&p.dir);
         let bundled = self.bundled.as_ref().map(|root| root.join(&p.dir));
         let loads_bundled = bundled
