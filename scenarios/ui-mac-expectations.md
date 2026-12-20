@@ -209,7 +209,7 @@ Owner-selected menu, accepted 2026-11-03. Journey: Enter (create/open/switch), I
 | 3 | New Workstream | ⌥⌘N |
 | 4 | New Mode | ⇧⌘M |
 | 5 | New Terminal | ⌘T |
-| 6 | Capture a Todo | In-App quick-add key from Settings (initially ⇧⌘T) |
+| 6 | Capture a Todo | In-App quick-add key from Settings (initially ⌥⌘T) |
 | — | Separator | — |
 | 7 | Jump to What Needs You | ⌃⌘J |
 | 8 | Review Changes | ⌘K C |
