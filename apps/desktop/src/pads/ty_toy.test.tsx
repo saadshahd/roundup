@@ -269,5 +269,5 @@ it("ty3_a_click_in_a_toy_and_in_a_pick_reaches_its_handler", async () => {
 
   fireEvent.click(options[1] ?? document.body);
   fireEvent.click(options[1] ?? document.body);
-  await waitFor(() => expect(sent(picked.app)).toEqual([expect.objectContaining({ to: "docs", body: "picked B in “Plan”" })]));
+  await waitFor(() => expect(sent(picked.app)).toEqual([expect.objectContaining({ to: "docs", body: "picked B “Two” in pick 1 of “Plan”" })]));
 });
