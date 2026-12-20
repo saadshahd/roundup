@@ -108,6 +108,7 @@ async fn spawn_refused(pause_ms: u32, core_outlives_daemon: bool) -> Order {
 
 impl Order {
     async fn restart(&mut self) {
+        self.run.daemon.leave_survivors();
         let _ = self.run.daemon.child.kill();
         let _ = self.run.daemon.child.wait();
         let _ = std::fs::remove_file(&self.run.daemon.socket);

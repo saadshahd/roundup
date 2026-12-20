@@ -212,8 +212,12 @@ async fn tree(user: &Client) -> Vec<Value> {
 
 async fn restarted(run: Run) -> Run {
     let Run {
-        daemon, dir, data, ..
+        mut daemon,
+        dir,
+        data,
+        ..
     } = run;
+    daemon.leave_survivors();
     drop(daemon);
     let daemon = child_run::launch(dir.path(), data.path());
     let user = Arc::new(Client::connect(&daemon.socket).await.unwrap());

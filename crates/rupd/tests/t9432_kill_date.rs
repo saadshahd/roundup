@@ -71,6 +71,7 @@ impl Scene {
     }
 
     async fn reopen_at(&mut self, ms: i64) {
+        self.daemon.leave_survivors();
         self.daemon.child.kill().unwrap();
         self.daemon.child.wait().unwrap();
         self.set_clock(ms);

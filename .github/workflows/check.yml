@@ -234,6 +234,7 @@ jobs:
           observation=()
           if [ -n "$CI3781_CACHE" ]; then observation+=(--build-observation); fi
           python3 tools/e14/observe.py run "${observation[@]}" --lane rust${{ matrix.partition }} --base "$BASE" --memory-log "$RUNNER_TEMP/e14-memory.jsonl" --output "$RUNNER_TEMP/e14/rust${{ matrix.partition }}" --cache-state "setup action; restore outcomes in the run's setup log"
+      - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
       # CI7295b: on `main`, a setup or test step over its time budget warns, naming the lane (`lane-budget.py`).
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'
@@ -447,6 +448,7 @@ jobs:
       # L89: only the test binaries the `mac` profile names that the diff reaches (`just test-rust-lane`).
       - name: test-rust
         run: python3 loop/app-data.py just test-rust-lane mac "$BASE"
+      - { name: TP11049d leftover processes, if: '${{ !cancelled() }}', run: python3 loop/leftovers.py }
       # CI7295b: on `main`, a setup or test step over its time budget warns, naming the lane (`lane-budget.py`).
       - name: CI7295b lane time budget
         if: github.event_name == 'push' && runner.environment != 'self-hosted'

@@ -98,6 +98,7 @@ impl Fx {
     }
 
     fn restart(&mut self) {
+        self.daemon.leave_survivors();
         let _ = self.daemon.child.kill();
         let _ = self.daemon.child.wait();
         self.daemon = spawn(&self.bin, &self.base);

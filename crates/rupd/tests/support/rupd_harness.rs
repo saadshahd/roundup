@@ -21,6 +21,7 @@ pub struct Rupd {
     core_home: PathBuf,
     session: Option<String>,
     path: std::ffi::OsString,
+    survivors: bool,
 }
 
 pub fn start(
@@ -123,6 +124,7 @@ pub fn spawn(
         core_home,
         session,
         path,
+        survivors: false,
     }
 }
 
@@ -187,6 +189,10 @@ impl Drop for Rupd {
 }
 
 impl Rupd {
+    pub fn leave_survivors(&mut self) {
+        self.survivors = true;
+    }
+
     pub fn home(&self) -> &Path {
         &self.core_home
     }
@@ -203,7 +209,7 @@ impl Rupd {
 
     fn end_core(&self) {
         if let Some(core) = rupd::test_support::test_core() {
-            isolate::end_cores(&self.core_home, &core, &self.path);
+            isolate::end_cores(&self.core_home, &core, &self.path, self.survivors);
         }
     }
 }

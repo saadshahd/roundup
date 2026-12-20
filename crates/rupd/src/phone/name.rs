@@ -276,7 +276,7 @@ mod tests {
     }
 
     fn fake() -> [&'static str; 4] {
-        ["sh", "-c", "sleep 300", "sh"]
+        ["sh", "-c", "exec sleep 300", "sh"]
     }
 
     fn user(wait: bool) -> std::process::Child {
@@ -305,13 +305,19 @@ mod tests {
         let mut dead = user(false);
         let (registry, _dir, orphan) = registry_with_helper(dead.id());
         let old = orphan.0.id().to_string();
+        drop(
+            std::process::Command::new("pkill")
+                .args(["-P", &old])
+                .status(),
+        );
         let ip: IpAddr = "10.0.0.7".parse().unwrap();
         let mine = Bonjour::publish_via(&registry, &fake(), "h", ip, 443).unwrap();
         assert!(!alive(&old));
         assert_ne!(mine.0.id().to_string(), old);
         assert!(alive(&mine.0.id().to_string()));
         drop(dead.wait());
-        std::mem::forget(orphan);
+        drop(orphan);
+        drop(mine);
     }
 
     #[test]
@@ -321,6 +327,7 @@ mod tests {
         let ip: IpAddr = "10.0.0.7".parse().unwrap();
         assert!(Bonjour::publish_via(&registry, &fake(), "h", ip, 443).is_err());
         assert!(alive(&helper.0.id().to_string()));
+        drop(helper);
         drop(live.kill());
         drop(live.wait());
     }

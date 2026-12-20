@@ -131,18 +131,33 @@ fn lock(link: &Shared) -> std::sync::MutexGuard<'_, Link> {
 /// `rup relay`: serve the bridge and the live calls until killed.
 pub async fn relay() -> Result<(), String> {
     let root = queue().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     let bind = |path: PathBuf| -> Result<UnixListener, String> {
         let _ = fs::remove_file(&path);
         UnixListener::bind(&path).map_err(|e| format!("cannot listen at {}: {e}", path.display()))
     };
-    let bridge_socket = bind(relay_socket().map_err(|e| e.to_string())?)?;
-    let live_listener = bind(live_socket().map_err(|e| e.to_string())?)?;
+    let (bridge_path, live_path) = (
+        relay_socket().map_err(|e| e.to_string())?,
+        live_socket().map_err(|e| e.to_string())?,
+    );
+    let bridge_socket = bind(bridge_path.clone())?;
+    let live_listener = bind(live_path.clone())?;
     let link = Shared::default();
     tokio::spawn(accept_live(live_listener, Arc::clone(&link)));
+    let mut watch = tokio::time::interval(Duration::from_millis(100));
     loop {
-        let (stream, _) = bridge_socket.accept().await.map_err(|e| e.to_string())?;
-        // A new bridge replaces the old: dropping its sender ends that connection's task.
-        tokio::spawn(serve_bridge(stream, root.clone(), Arc::clone(&link)));
+        tokio::select! {
+            accepted = bridge_socket.accept() => {
+                let (stream, _) = accepted.map_err(|e| e.to_string())?;
+                // A new bridge replaces the old: dropping its sender ends that connection's task.
+                tokio::spawn(serve_bridge(stream, root.clone(), Arc::clone(&link)));
+            }
+            _ = watch.tick() => {
+                if !bridge_path.exists() || !live_path.exists() || !root.exists() {
+                    return Ok(());
+                }
+            }
+        }
     }
 }
 

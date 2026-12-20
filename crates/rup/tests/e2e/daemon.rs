@@ -236,6 +236,7 @@ impl Project {
     }
 
     pub fn crash(&mut self) {
+        self.daemon.leave_survivors();
         if self.daemon.child.try_wait().unwrap().is_none() {
             self.daemon.child.kill().unwrap();
         }

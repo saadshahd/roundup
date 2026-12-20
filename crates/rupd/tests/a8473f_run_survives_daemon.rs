@@ -153,7 +153,7 @@ async fn survives(kill: Kill) {
     std::fs::write(&fake, FAKE.replace("@DIR@", path.to_str().unwrap())).unwrap();
     std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-    let first = launch(path, data.path());
+    let mut first = launch(path, data.path());
     let user = Client::connect(&first.socket).await.unwrap();
     let spawned = user
         .request("agent.spawn", json!({"name":"child","cwd":path}))
@@ -185,6 +185,7 @@ async fn survives(kill: Kill) {
     drop(user);
 
     let daemon_pid = first.child.id();
+    first.leave_survivors();
     if matches!(kill, Kill::Stalled) {
         signal("-STOP", daemon_pid);
     }

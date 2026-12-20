@@ -850,3 +850,34 @@ async fn sw10496b_slow_planning_then_a_busy_checkout_stays_within_the_call_bound
         err.message
     );
 }
+
+#[tokio::test]
+#[ignore = "run by tp11049b_a_spawn_test_never_reaches_the_live_session"]
+async fn tp11049b_inner_program_env() {
+    let f = Fixture::running("env > \"$(dirname \"$0\")/env\"; sleep 30");
+    f.spawn(None, None).await.unwrap();
+    let env = until_file(&f.dir.path().join("env")).await;
+    assert!(
+        !env.lines().any(|line| line.starts_with("HC_SESSION=")),
+        "the program saw the caller's session:\n{env}"
+    );
+}
+
+#[test]
+fn tp11049b_a_spawn_test_never_reaches_the_live_session() {
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "spawn::tp11049b_inner_program_env",
+            "--include-ignored",
+        ])
+        .env("HC_SESSION", "roundup-dev")
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success() && text.contains("1 passed"),
+        "{text}{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
