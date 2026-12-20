@@ -129,6 +129,12 @@
 				"description": "Where a run can talk with the owner, the item opens with ideate and shape, then plans from what the owner settled; elsewhere it goes straight to planning, whose role does that work itself.",
 				"always": [
 					{
+						"target": "planning",
+						"guard": {
+							"type": "clear"
+						}
+					},
+					{
 						"target": "ideating",
 						"guard": {
 							"type": "talks"
@@ -142,22 +148,32 @@
 			"ideating": {
 				"invoke": {
 					"src": "ideate",
-					"onDone": {
-						"target": "shaping"
-					},
 					"onError": {
 						"target": "stuck"
+					}
+				},
+				"tags": [
+					"talk"
+				],
+				"on": {
+					"agreed": {
+						"target": "shaping"
 					}
 				}
 			},
 			"shaping": {
 				"invoke": {
 					"src": "shape",
-					"onDone": {
-						"target": "planning-after-talk"
-					},
 					"onError": {
 						"target": "stuck"
+					}
+				},
+				"tags": [
+					"talk"
+				],
+				"on": {
+					"agreed": {
+						"target": "planning-after-talk"
 					}
 				}
 			},

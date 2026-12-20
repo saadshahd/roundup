@@ -1,6 +1,6 @@
 import { existsSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { createRuns, type Host, type Library, type ReadyChange, type Report, type StepSpawn, type TodoText, type CiStart } from "./run.ts";
 import type { Saved } from "./saved.ts";
 import type { Panel } from "../../../packages/contracts/generated/extension/Panel";
@@ -42,6 +42,7 @@ type Dollar = {
 		spawn(p: Partial<StepSpawn> & { prompt: string; cwd: string; engine?: string; visibility?: "shown" }): Promise<{ id: string }>;
 		land(p: { id: string }): Promise<object>;
 		setVisibility?(p: { id: string; visibility: "internal" }): Promise<object>;
+		stop?(p: { id: string }): Promise<object>;
 	};
 	readonly store: { get(p: { key: string }): Promise<Saved | Intake | true | null>; set(p: { key: string; value: Saved | Intake | true | null }): Promise<object> };
 	readonly rail: { tree(): Promise<readonly { id: string; kind: string; name: string; status?: { kind: string } | null; ended_by?: string }[]> };
@@ -87,6 +88,21 @@ const worktreeOf = (project: string, branch: string): string => {
 	if (path === undefined) throw new Error(`no Worktree on ${branch}`);
 
 	return path;
+};
+
+export const makeWorktree = (project: string, branch: string): void => {
+	if (!existsSync(join(project, ".git"))) return;
+
+	try {
+		worktreeOf(project, branch);
+
+		return;
+	} catch {
+		const dir = join(dirname(project), `${basename(project)}-worktrees`, branch.replace(/\//g, "-"));
+		const known = execFileSync("git", ["branch", "--list", branch], { cwd: project, encoding: "utf8" }).trim() !== "";
+
+		execFileSync("git", known ? ["worktree", "add", dir, branch] : ["worktree", "add", "-b", branch, dir], { cwd: project });
+	}
 };
 
 const git = (args: readonly string[], cwd: string): string => execFileSync("git", [...args], { cwd, encoding: "utf8" }).trim();
@@ -305,6 +321,8 @@ export const hostOf = (on: On, $: Dollar, mirror?: Mirror): Host => {
 	},
 	agents: async () => (await $.rail.tree()).filter((node) => node.kind === "agent").map((node) => node.id),
 	started: async (name) => (await $.rail.tree()).findLast((node) => node.kind === "agent" && node.name === name)?.id,
+	stop: async (agent) => void (await $.agents.stop?.({ id: agent })),
+	worktree: async (branch) => makeWorktree(await project(), branch),
 	hide: async (agent) => void (await $.agents.setVisibility?.({ id: agent, visibility: "internal" })),
 	ended: async (agent) => {
 		const node = (await $.rail.tree()).find((own) => own.kind === "agent" && own.id === agent);
