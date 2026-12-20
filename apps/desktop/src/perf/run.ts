@@ -395,7 +395,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
 
     await seedSwitcher(shell);
 
-    const { switcher_open, switch: switched } = await runSwitchWorkload({
+    const { switcher_open, switch: switched, switch_steps } = await runSwitchWorkload({
       probe,
       sleep,
       random: Math.random,
@@ -416,7 +416,7 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
       }),
     });
 
-    return { switcher_open_p95_ms: switcher_open.p95, switch_p95_ms: switched.p95, switcher_open, switch: switched };
+    return { switcher_open_p95_ms: switcher_open.p95, switch_p95_ms: switched.p95, switcher_open, switch: switched, switch_steps };
   };
 
   const measure = async () => {

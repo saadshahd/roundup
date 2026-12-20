@@ -50,7 +50,7 @@ const counting = () => {
   let opens = 0;
   let switches = 0;
 
-  return { samples: () => ({ open: Array.from({ length: opens }, () => 1), switch: Array.from({ length: switches }, () => 1) }), dropped: () => ({ open: 0, switch: 0 }), bump: (kind: "open" | "switch") => (kind === "open" ? (opens += 1) : (switches += 1)) };
+  return { samples: () => ({ open: Array.from({ length: opens }, () => 1), switch: Array.from({ length: switches }, () => 1) }), dropped: () => ({ open: 0, switch: 0 }), shown: () => false, log: () => Array.from({ length: switches }, () => ({ value: "", outcome: "sample" as const })), bump: (kind: "open" | "switch") => (kind === "open" ? (opens += 1) : (switches += 1)) };
 };
 
 it("sp4_the_loops_press_the_chord_then_escape_and_enter_onto_alternating_kinds", async () => {
@@ -91,4 +91,47 @@ it("sp4_the_open_press_is_the_one_the_registry_binds_to_the_switcher", async () 
 
   // SAFETY: pressOf reads only the modifier flags and code that openInit sets.
   expect(pressOf(openInit() as KeyboardEvent)).toBe(CHORDS["switcher.open"].presses[0]);
+});
+
+const logging = (shown: (value: string) => boolean, settle: "sample" | "dropped" | "none") => {
+  const log: { value: string; outcome: "pending" | "sample" | "dropped" }[] = [];
+  const base = counting();
+
+  const handler = (event: KeyboardEvent) => {
+    if (event.key === "Escape") base.bump("open");
+
+    if (event.key !== "Enter") return;
+
+    base.bump("switch");
+
+    const value = document.querySelector(".app-combobox-item[data-highlighted]")?.getAttribute("data-value") ?? "";
+
+    if (settle !== "none" && !value.startsWith("action:")) log.push({ value, outcome: settle });
+  };
+
+  document.addEventListener("keydown", handler);
+  listeners.push(handler);
+
+  return { ...base, shown, log: () => log.map((entry) => ({ ...entry })) };
+};
+
+it("sp11_every_step_is_marked", async () => {
+  fakeSwitcher(["agent:a1", "terminal:t1", "agent:a2", "agent:a3", "terminal:t2"]);
+
+  const shownNow = (value: string) => value === "agent:a1";
+  const report = await runSwitchWorkload(deps(logging(shownNow, "sample")));
+
+  expect(report.switch_steps).toHaveLength(110);
+  expect(report.switch_steps.every((entry) => entry.outcome === "sample")).toBe(true);
+  expect(report.switch_steps.some((entry) => entry.value === "agent:a1")).toBe(false);
+
+  await expect(runSwitchWorkload(deps(logging(() => false, "none")))).rejects.toThrow(/step 1 onto agent:.* never marked/);
+});
+
+it("sp11_dropped_step_is_named", async () => {
+  fakeSwitcher(["agent:a1", "terminal:t1", "agent:a2", "terminal:t2"]);
+
+  const report = await runSwitchWorkload(deps(logging(() => false, "dropped")));
+
+  expect(report.switch_steps[1]).toEqual({ step: 2, value: "terminal:t1", outcome: "dropped" });
 });

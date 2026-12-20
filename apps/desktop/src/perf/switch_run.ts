@@ -6,7 +6,14 @@ export const SWITCH_WARMUP = 10;
 
 export const SWITCH_STEPS = 100;
 
-type Probe = { samples: () => { open: number[]; switch: number[] }; dropped: () => { open: number; switch: number } };
+type Probe = {
+  samples: () => { open: number[]; switch: number[] };
+  dropped: () => { open: number; switch: number };
+  shown: (value: string) => boolean;
+  log: () => { value: string; outcome: "pending" | "sample" | "dropped" }[];
+};
+
+type SwitchStep = { step: number; value: string; outcome: "sample" | "dropped" | "unmarked" };
 
 export type Series = { n: number; dropped: number; p50: number; p95: number; p99: number; max: number };
 
@@ -75,6 +82,7 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, target: c
   }
 
   let last = { agent: "", terminal: "" };
+  const marked: { step: number; value: string; at: number | null }[] = [];
 
   for (let step = 0; step < total; step += 1) {
     const wanted = step % 2 === 0 ? "agent" : "terminal";
@@ -83,17 +91,21 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, target: c
     await until(() => field() !== null && items().length > 0, 600);
 
     const input = field();
-    const target = items().find((item) => kindOf(item.dataset.value ?? "") === wanted && item.dataset.value !== last[wanted]);
+    const target = items().find((item) => kindOf(item.dataset.value ?? "") === wanted && item.dataset.value !== last[wanted] && !probe.shown(item.dataset.value ?? ""));
 
     if (input && target) {
       // Arrow down to the entry: a highlight moves only by key, as it does for the user.
       for (let hop = 0; hop < items().length && !items().find((item) => item.hasAttribute("data-highlighted"))?.isSameNode(target); hop += 1) key(input, { key: "ArrowDown", code: "ArrowDown" });
 
-      last[wanted] = target.dataset.value ?? "";
+      const value = target.dataset.value ?? "";
+      const before = probe.log().length;
+
+      last[wanted] = value;
       key(input, { key: "Enter", code: "Enter" });
+      marked.push({ step: step + 1, value, at: probe.log().length > before ? before : null });
     } else {
       // A Project without both kinds is not the SP4 seed: a skipped step would shorten the sample unseen.
-      throw new Error(`the Switcher has no ${wanted} to switch to at step ${step + 1}`);
+      throw new Error(`the Switcher has no ${wanted} that is not already shown to switch to at step ${step + 1}`);
     }
 
     await until(() => field() === null, 600);
@@ -105,11 +117,26 @@ export const runSwitchWorkload = async ({ probe, sleep, random, until, target: c
     }
   }
 
+  await until(() => probe.log().every((entry) => entry.outcome !== "pending"), 1000);
+
+  const entries = probe.log();
+
+  const switch_steps: SwitchStep[] = marked.map(({ step, value, at }) => ({
+    step,
+    value,
+    outcome: at === null ? "unmarked" : entries[at]?.outcome === "sample" ? "sample" : "dropped",
+  }));
+
+  const unmarked = switch_steps.find((entry) => entry.outcome === "unmarked");
+
+  if (unmarked) throw new Error(`switch step ${unmarked.step} onto ${unmarked.value} was never marked: the probe took no sample for it`);
+
   const samples = probe.samples();
   const dropped = probe.dropped();
 
   return {
     switcher_open: summarize(samples.open, discard.open, dropped.open - after.open, "open"),
     switch: summarize(samples.switch, discard.switch, dropped.switch - after.switch, "switch"),
+    switch_steps,
   };
 };
