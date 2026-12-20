@@ -204,8 +204,17 @@ fn cpu_seconds() -> f64 {
     used.tv_sec as f64 + used.tv_nsec as f64 / 1e9
 }
 
+pub(crate) fn publish(reading_dir: &Path, percent: f64) {
+    let reading = reading_dir.join(HOT_READING);
+    if percent > HOT_PERCENT {
+        let _ = std::fs::write(&reading, format!("{percent:.0}"));
+    } else {
+        let _ = std::fs::remove_file(&reading);
+    }
+}
+
 /// Read the process's CPU every `READ_EVERY` and write a sample when `Heat` says so.
-pub(crate) async fn watch(dir: PathBuf) {
+pub(crate) async fn watch(dir: PathBuf, reading_dir: PathBuf) {
     let mut heat = Heat::default();
     let mut timer = tokio::time::interval(READ_EVERY);
     timer.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -216,12 +225,7 @@ pub(crate) async fn watch(dir: PathBuf) {
         let percent = (cpu - used) / now.duration_since(at).as_secs_f64().max(f64::EPSILON) * 100.0;
         (at, used) = (now, cpu);
         LOAD.store(percent.to_bits(), std::sync::atomic::Ordering::Relaxed);
-        let reading = dir.join(HOT_READING);
-        if percent > HOT_PERCENT {
-            let _ = std::fs::write(&reading, format!("{percent:.0}"));
-        } else {
-            let _ = std::fs::remove_file(&reading);
-        }
+        publish(&reading_dir, percent);
         if !heat.observe(now, percent) {
             continue;
         }
