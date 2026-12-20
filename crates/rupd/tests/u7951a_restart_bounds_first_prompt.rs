@@ -439,7 +439,7 @@ async fn u9571f_a_question_drawn_after_the_bound_is_not_typed_into() {
     let clock = Arc::new(AtomicI64::new(1_000));
     let run = start(project, &clock).await;
     let fake = project.join("fake-claude");
-    std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile [ ! -f ask ]; do sleep 0.05; done\nprintf 'Adding a new directory:\\n /tmp/extra\\n\\nIs this a directory you created or one you trust?\\n'\nwhile read line; do printf '%s\\n' \"$line\" >> typed.log; done\n").unwrap();
+    std::fs::write(&fake, "#!/bin/sh\nif [ \"$1\" = plugin ] && [ \"$2\" = test ]; then echo 'Q11 runtime hook closure: 1 pass'; exit 0; fi\nwhile [ ! -f ask ]; do sleep 0.05; done\nprintf 'Adding a new directory:\\n /tmp/extra\\n\\nIs this a directory you created or one you trust?\\n'\n(while [ ! -f clear ]; do sleep 0.05; done; printf '\\033[2J\\033[H> ready\\n') &\nwhile read line; do printf '%s\\n' \"$line\" >> typed.log; done\n").unwrap();
     let silent = spawn(&run.client, project, "silent", "Do the thing").await;
     until_silent_idle(&run, &clock, &silent).await;
     assert_eq!(
@@ -460,11 +460,28 @@ async fn u9571f_a_question_drawn_after_the_bound_is_not_typed_into() {
             .await
     });
     tokio::time::sleep(Duration::from_millis(700)).await;
+    let typed = project.join("typed.log");
     assert!(
-        std::fs::read_to_string(project.join("typed.log")).is_err_and(|_| true)
-            || !std::fs::read_to_string(project.join("typed.log"))
-                .unwrap()
-                .contains("again please")
+        std::fs::read_to_string(&typed)
+            .unwrap_or_default()
+            .is_empty()
     );
-    prompted.abort();
+    assert!(!prompted.is_finished());
+    assert_eq!(
+        first_delivery(&run, silent["id"].as_str().unwrap()).await["state"],
+        "uncertain"
+    );
+
+    std::fs::write(project.join("clear"), "").unwrap();
+    until("the prompt typed once", || async {
+        std::fs::read_to_string(&typed)
+            .unwrap_or_default()
+            .contains("again please")
+            .then_some(())
+    })
+    .await;
+    prompted.await.unwrap().unwrap();
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let log = std::fs::read_to_string(&typed).unwrap();
+    assert_eq!(log.matches("again please").count(), 1, "{log:?}");
 }
