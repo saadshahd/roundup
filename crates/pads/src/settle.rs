@@ -63,7 +63,8 @@ impl Pads {
             if home.iter().any(|pad| pad.need.is_some()) {
                 return Ok(none);
             }
-            let spared = |pad: &Pad| pad.kept || orders.iter().any(|order| order.contains(&pad.name));
+            let spared =
+                |pad: &Pad| pad.kept || orders.iter().any(|order| order.contains(&pad.name));
             let kept =
                 u32::try_from(home.iter().filter(|pad| spared(pad)).count()).unwrap_or(u32::MAX);
             let record = self.clear_each(
