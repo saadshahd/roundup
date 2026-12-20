@@ -99,7 +99,6 @@ impl Native {
         }
         String::from_utf8(stdout).map_err(failure)
     }
-    /// R11183d: every host fact comes from a retained command; no hand-made input.
     pub async fn prepare(&mut self, app: &Path) -> io::Result<()> {
         self.provenance
             .insert("evidence".into(), self.root.display().to_string());
@@ -177,7 +176,6 @@ impl Native {
                 &["/usr/bin/top".into(), "/usr/bin/footprint".into()],
             )
             .await?;
-        // Verify the accounting the phases parse on this observer's own PID.
         let pid = std::process::id().to_string();
         let top = self
             .command(

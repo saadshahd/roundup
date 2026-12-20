@@ -22,7 +22,6 @@ export const createIdleRun = (send: ((record: IdleEvidence) => Promise<void>) | 
 
     return checkpoint;
   } });
-  // R11183f: the observer spawns its Agents after the Project opens, so select the first Agent with a Terminal once it appears.
   const [connection, setConnection] = createSignal<ConnectedProject | null>(null);
   let chosen = false;
 

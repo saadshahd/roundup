@@ -19,7 +19,6 @@ pub fn guard(allow: Option<&str>, host: &str) -> Result<(), Error> {
     Ok(())
 }
 
-/// R11183d: the power source `pmset -g batt` names; battery samples are not a result.
 pub fn power_source(batt: &str) -> Result<&str, Error> {
     let source = batt
         .lines()
@@ -37,7 +36,6 @@ pub fn power_source(batt: &str) -> Result<&str, Error> {
     }
 }
 
-/// The `[profile.release]` table of a Cargo manifest as written, without its header.
 pub fn release_profile(manifest: &str) -> Option<String> {
     let table: toml::Table = manifest.parse().ok()?;
     Some(table.get("profile")?.get("release")?.to_string())
@@ -70,8 +68,6 @@ fn role(name: &str) -> Option<&'static str> {
 }
 
 /// A complete inventory includes unrelated WebKit helpers with resolved ownership.
-/// R11183g: a process without a start identity is another user's, so it is never measured;
-/// the App and Daemon must have one.
 pub fn membership(inventory: &[Measured], app: u32, daemon: u32) -> Result<Vec<Measured>, Error> {
     let mut seen = BTreeSet::new();
     let mut included = Vec::new();

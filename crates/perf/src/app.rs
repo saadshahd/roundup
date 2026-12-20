@@ -43,9 +43,6 @@ os.execlp("cat", "cat")
 "#;
 
 /// Every perf-created Workstream, including the keystroke run's, uses this fake vendor; no model call.
-/// R11183g: runs `argv[1:]` in place of this process (same PID), responsible for itself rather
-/// than for the terminal that started the observer, so the App's WebKit helpers name the App.
-/// Platform SPI used by Chromium; a missing symbol fails the launch.
 const DISCLAIMED_LAUNCH: &str = "import ctypes,os,sys\nc=ctypes.CDLL('/usr/lib/libSystem.B.dylib')\na=ctypes.c_void_p()\nfor r in (c.posix_spawnattr_init(ctypes.byref(a)),c.responsibility_spawnattrs_setdisclaim(ctypes.byref(a),1),c.posix_spawnattr_setflags(ctypes.byref(a),ctypes.c_short(0x40))):\n    if r: sys.exit('disclaimed launch: '+os.strerror(r))\nargv=(ctypes.c_char_p*len(sys.argv))(*[x.encode() for x in sys.argv[1:]],None)\nenv=[f'{k}={v}'.encode() for k,v in os.environ.items()]\nenvp=(ctypes.c_char_p*(len(env)+1))(*env,None)\nr=c.posix_spawn(None,argv[0],None,ctypes.byref(a),argv,envp)\nsys.exit('disclaimed launch: '+os.strerror(r))";
 const FAKE_CLAUDE: &[u8] = include_bytes!("../../rup/tests/e2e/fake_claude.py");
 
@@ -120,7 +117,6 @@ pub async fn run<T>(
     std::fs::create_dir(&xdg)?;
     let daemon = std::path::absolute(app)?.with_file_name("rupd");
     let wrapper = dir.path().join("rupd");
-    // R11183e: absolute, because the App, Daemon and fake vendor each run in their own directory.
     let logs = std::path::absolute(evidence.unwrap_or(dir.path()))?;
     // The App supplies its own data override; reset it at the executable boundary as well.
     std::fs::write(
@@ -367,6 +363,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let app = dir.path().join("app");
         let ready = dir.path().join("ready");
+        assert!(
+            std::process::Command::new("mkfifo")
+                .arg(&ready)
+                .status()
+                .unwrap()
+                .success()
+        );
         std::fs::write(
             &app,
             format!(
@@ -377,17 +380,13 @@ mod tests {
         .unwrap();
         std::fs::set_permissions(&app, std::os::unix::fs::PermissionsExt::from_mode(0o755))
             .unwrap();
-        // A relative evidence folder, as `perf-idle`'s default `target/perf-idle.evidence` is.
         let logs = tempfile::tempdir_in(".").unwrap();
         let relative = Path::new(logs.path().file_name().unwrap());
         run(&app, Workload::Idle, Some(relative), async |_, _, _| {
-            for _ in 0..300 {
-                if ready.exists() {
-                    return Ok(());
-                }
-                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
-            }
-            Err(failure("the stub App never started"))
+            let ready = ready.clone();
+            tokio::task::spawn_blocking(move || std::fs::read(ready).map(drop))
+                .await
+                .map_err(io::Error::other)?
         })
         .await
         .unwrap();
