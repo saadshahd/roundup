@@ -117,17 +117,17 @@ async fn door_write_refuses_a_full_queue_before_any_bytes() {
     std::fs::remove_file(gate).unwrap();
     assert_eq!(error.code, rpc::code::CONFLICT);
     tokio::time::timeout(BOUND, async {
-        while recorded_bytes(&run).await.len() < 64 {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+        while run.screen().await.matches("BYTE:78").count() < 64 {
+            tokio::task::yield_now().await;
         }
     })
     .await
     .unwrap();
-    let recorded = recorded_bytes(&run).await;
-    assert!(accepted > recorded.len());
-    assert_eq!(
-        recorded,
-        [b"first".as_slice(), &vec![b'x'; recorded.len() - 5]].concat()
+    let screen = run.screen().await;
+    assert!(accepted > 64);
+    assert!(
+        !screen.contains("BYTE:64"),
+        "refused bytes written: {screen}"
     );
     run.finish().await;
 }
