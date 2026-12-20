@@ -9,7 +9,7 @@ use rpc::Client;
 use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{self, Write},
     path::{Path, PathBuf},
     process::Stdio,
@@ -356,8 +356,8 @@ impl Native {
                     nodes.len(),
                     nodes
                         .iter()
-                        .map(|n| n.status().map(|s| s.kind))
-                        .collect::<Vec<_>>(),
+                        .map(|n| n.status().map(|s| format!("{:?}: {}", s.kind, s.label)))
+                        .collect::<BTreeSet<_>>(),
                     nodes.iter().filter(|n| n.terminal_id().is_some()).count()
                 );
                 if nodes.len() == 10
