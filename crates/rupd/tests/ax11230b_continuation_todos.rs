@@ -16,11 +16,23 @@ use child_run::Run;
 use serde_json::{Value, json};
 
 async fn owning(run: &Run) -> (String, Value, Value) {
+    let door = run
+        .user
+        .request("rail.createWorkstream", json!({"name": "Ship"}))
+        .await
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    run.user
+        .request("rail.startDoor", json!({"id": door}))
+        .await
+        .unwrap();
     let a = run
         .user
         .request(
             "agent.spawn",
-            json!({"name":"worker","cwd":run.dir.path(),"parent":null,
+            json!({"name":"worker","cwd":run.dir.path(),"parent":door,
                 "order":{"kind":"work","title":"Migrate","ask":"migrate the data","done":"it is migrated","limits":["no deploy"]}}),
         )
         .await
@@ -28,7 +40,7 @@ async fn owning(run: &Run) -> (String, Value, Value) {
         .as_str()
         .unwrap()
         .to_owned();
-    let owner = json!({"kind":"agent","id":a});
+    let owner = json!({"kind":"agent","id":a,"parent":door});
     let open = run
         .user
         .request("todo.create", json!({"title":"open one","owner":owner}))
@@ -108,4 +120,24 @@ async fn ax11230b_an_ended_agent_without_a_continuation_still_reports_open_todos
     let run = Run::start().await;
     let (a, open, _) = owning(&run).await;
     assert_eq!(todo(&run, &open).await["owner"]["id"], a);
+    for _ in 0..3 {
+        run.user
+            .request("todo.create", json!({"title":"pass"}))
+            .await
+            .unwrap();
+    }
+    let notes = run.user.request("message.list", json!({})).await.unwrap();
+    let ended: Vec<&str> = notes
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| m["body"].as_str())
+        .filter(|body| body.starts_with("[ended]"))
+        .collect();
+    assert!(
+        ended
+            .iter()
+            .any(|body| body.contains("1 open Todos it owns")),
+        "{ended:?}"
+    );
 }
