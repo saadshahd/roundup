@@ -416,6 +416,7 @@ impl Intake {
                     text,
                     None,
                     true,
+                    false,
                     Some(PromptRecord {
                         attempt: Some(attempt.to_owned()),
                         revision: None,

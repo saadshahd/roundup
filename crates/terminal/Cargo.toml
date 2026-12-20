@@ -14,6 +14,7 @@ nix = { version = "0.28", features = ["signal"] }
 contracts = { path = "../contracts" }
 rpc = { path = "../rpc" }
 herdr = { path = "../herdr" }
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 provenance = { path = "../provenance" }
@@ -24,6 +25,7 @@ base64.workspace = true
 ghostty-vt = { path = "../ghostty-vt", optional = true }
 portable-pty = { workspace = true, optional = true }
 vt100.workspace = true
+vte.workspace = true
 regex.workspace = true
 which = "8.0.6"
 tokio.workspace = true

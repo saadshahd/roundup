@@ -299,6 +299,11 @@ impl Daemon {
         tokio::spawn(async move { agents.keep_spares().await });
     }
 
+    pub fn save_drafts(&self) {
+        let agents = Arc::clone(&self.agents);
+        tokio::spawn(async move { agents.save_drafts().await });
+    }
+
     /// RM9142d: delete the folders a removal set aside and the last Daemon did not finish.
     pub fn delete_leftover_worktrees(&self) {
         self.agents.delete_leftover_worktrees();

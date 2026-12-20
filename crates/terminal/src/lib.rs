@@ -1,5 +1,7 @@
 mod contract_handlers;
 mod core_tmpdir;
+mod draft;
+pub use draft::{Draft, Held};
 mod error;
 use error::Locked;
 pub use error::{Error, FileError};
@@ -154,6 +156,7 @@ struct Handle {
     unread: Arc<tokio::sync::Semaphore>,
     ended: watch::Receiver<bool>,
     recorder: Arc<OnceLock<Mutex<recorder::Recording>>>,
+    line: draft::Line,
 }
 
 impl Handle {
@@ -214,7 +217,6 @@ struct Entry {
     handle: Option<Arc<Handle>>,
     read_only: bool,
     screen: Arc<Mutex<ScreenState>>,
-    last_user_input: Option<tokio::time::Instant>,
 }
 
 struct Shared {
@@ -229,6 +231,7 @@ struct Shared {
     answer_status_query: AtomicBool,
     last_size: AtomicU32,
     pictures: std::path::PathBuf,
+    drafts: tokio::sync::Notify,
 }
 
 impl Entry {
@@ -362,6 +365,7 @@ impl Terminals {
                 answer_status_query: AtomicBool::new(false),
                 last_size: AtomicU32::new(0),
                 pictures: dir.join("pictures"),
+                drafts: tokio::sync::Notify::new(),
             }),
             integration_dir: dir.join("shell-integration"),
             next: AtomicU64::new(1),
@@ -663,17 +667,30 @@ impl Terminals {
         table.get(&number).map(|entry| entry.info.owner.clone())
     }
 
-    pub fn note_user_input(&self, id: &str) {
-        if let (Ok(number), Ok(mut table)) = (parse_terminal_number(id), self.shared.table())
-            && let Some(entry) = table.get_mut(&number)
+    pub fn last_user_input(&self, id: &str) -> Option<tokio::time::Instant> {
+        self.handle(id)?.line.last_key()
+    }
+
+    pub fn draft(&self, id: &str) -> Option<Draft> {
+        Some(self.handle(id)?.line.draft())
+    }
+
+    pub fn submitted(&self, id: &str) {
+        if self
+            .handle(id)
+            .is_some_and(|handle| handle.line.submitted())
         {
-            entry.last_user_input = Some(tokio::time::Instant::now());
+            self.shared.drafts.notify_one();
         }
     }
 
-    pub fn last_user_input(&self, id: &str) -> Option<tokio::time::Instant> {
-        let number = parse_terminal_number(id).ok()?;
-        self.shared.table().ok()?.get(&number)?.last_user_input
+    pub async fn draft_moved(&self) {
+        self.shared.drafts.notified().await;
+    }
+
+    fn handle(&self, id: &str) -> Option<Arc<Handle>> {
+        let slot = self.slot(id).ok()?;
+        self.running_at(id, slot).ok()
     }
 
     pub fn claim_free_shell(&self, owner: &str) -> Option<String> {
