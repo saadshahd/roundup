@@ -10,7 +10,6 @@ pub(super) struct Takes {
     pub before: Option<String>,
     /// PU2: the first prompt's `Details`, and the Role the picked-up Agent keeps.
     pub fresh: Option<Fresh>,
-    /// AX11230b: the Agent whose open Todos the new one owns before its first prompt is written.
     pub inherits: Option<String>,
 }
 
