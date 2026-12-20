@@ -207,6 +207,19 @@ pub async fn run<T>(
             .exists()
     });
     let daemon_alive = daemon_alive(&project);
+    let result = result.map_err(|err| {
+        let tail = std::fs::read_to_string(logs.join("app.stderr.log")).unwrap_or_default();
+        let tail: Vec<_> = tail.lines().rev().take(5).collect();
+        if tail.is_empty() {
+            err
+        } else {
+            let tail: Vec<_> = tail.into_iter().rev().collect();
+            failure(format!(
+                "{err}; App status {status}; stderr tail: {}",
+                tail.join(" | ")
+            ))
+        }
+    });
     let collection_error = result.as_ref().err().map(ToString::to_string);
     let result = launch::finish(dir, &mut child, true, result).await;
     if let Some(logs) = evidence {

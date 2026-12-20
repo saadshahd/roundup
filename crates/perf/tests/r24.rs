@@ -454,3 +454,23 @@ fn r24_window_and_host_guards_precede_side_effects() {
     assert!(String::from_utf8_lossy(&recipe.stderr).contains("window"));
     assert!(!forbidden.exists());
 }
+
+#[test]
+fn r11183a_round_error_names_cause_on_unreached_phases() {
+    let cause = "codesign -v /x/roundup: exit 1: invalid signature";
+    let uncollected = phases()
+        .into_iter()
+        .map(|mut p| {
+            p.errors = vec![perf::idle::NOT_COLLECTED.into()];
+            p
+        })
+        .collect();
+    let report = conclude(uncollected, provenance(), vec![cause.into()]);
+    assert_eq!(report.exit, 2);
+    assert!(report.findings[0].result.contains(cause));
+    for p in &report.phases {
+        assert_eq!(p.errors.len(), 1);
+        assert!(p.errors[0].contains(cause));
+        assert_ne!(p.errors[0], perf::idle::NOT_COLLECTED);
+    }
+}
