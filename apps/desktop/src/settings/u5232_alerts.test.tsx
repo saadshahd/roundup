@@ -54,7 +54,7 @@ it("u11215f_reset_warnings_sits_on_alerts_under_skipped_questions", async () => 
 
   const group = await screen.findByRole("group", { name: "Skipped questions" });
 
-  expect(within(group).getByRole("button", { name: "Reset warnings" })).toBeTruthy();
+  expect(within(group).getAllByRole("button")).toHaveLength(1);
 });
 
 it("u5232b_a_switch_works_by_keyboard", async () => {

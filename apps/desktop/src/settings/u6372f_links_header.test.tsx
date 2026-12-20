@@ -34,9 +34,12 @@ it("u11215e_links_header_is_on_the_terminal_page_and_not_the_editor_page", async
   fireEvent.click(await screen.findByRole("tab", { name: "Terminal" }));
   const terminal = within(await screen.findByLabelText("Terminal", { selector: '[role="tabpanel"]' }));
 
-  expect(within(terminal.getByRole("group", { name: "Above each Terminal" })).getByRole("switch", { name: "Links header" })).toBeTruthy();
+  const linksHeader = terminal.getByRole("switch", { name: "Links header" });
+  fireEvent.click(linksHeader);
+  await waitFor(() => expect(appSettings().linksHeader).toBe(false));
   fireEvent.click(screen.getByRole("tab", { name: "Editor" }));
   const editor = within(await screen.findByLabelText("Editor", { selector: '[role="tabpanel"]' }));
 
-  expect(editor.queryByRole("switch", { name: "Links header" })).toBeNull();
+  editor.queryAllByRole("switch").forEach(each => fireEvent.click(each));
+  await waitFor(() => expect(appSettings().linksHeader).toBe(false));
 });

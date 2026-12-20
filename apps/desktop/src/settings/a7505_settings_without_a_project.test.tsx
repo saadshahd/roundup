@@ -49,6 +49,10 @@ it("u11215d_the_permission_choice_reads_ask_for_each_tool_and_sends_the_same_mod
   const options = await screen.findAllByRole("option");
 
   expect(options.map(option => option.textContent)).toEqual(["Claude Code default", "Ask for each tool", "Accept edits", "Plan", "Auto"]);
-  fireEvent.click(options.find(option => option.textContent === "Ask for each tool") ?? options[0] as HTMLElement);
+  const ask = options.find(option => option.textContent === "Ask for each tool");
+
+  if (!ask) throw new Error("no Ask for each tool option");
+
+  fireEvent.click(ask);
   await waitFor(() => expect(appSettings().permissionMode).toBe("default"));
 });
