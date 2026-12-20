@@ -39,6 +39,7 @@ IC8900e: each `interval(`, `interval_at(`, `sleep(` and `sleep_until(` outside t
 | `crates/agents/src/resume.rs` | 50 ms while a resume awaits its ack | the ack bound ends it |
 | `crates/rupd/src/quota_route.rs` | 600 s limit read: a first read, then each tick while an Agent works | none: the engine's usage has no event |
 | `crates/agents/src/worktree_hold.rs` | WF8928g: 60 s GitHub ask while a kept branch's check runs or its auto-merge is armed | `wake` notifications from the change stream, the ref watch and an Agent's `gh` command |
+| `crates/rupd/src/quota_route.rs` | 600 s read of every engine's limit, taken at the first tick and then only while an Agent works | a limit error in an Agent's hook payload refreshes at once (`watch_quota`) |
 | `crates/agents/src/screen_ask.rs` | 500 ms while an Agent works with a quiet screen | none: a screen that stays quiet has no event |
 | `crates/agents/src/claude_code/launch_files.rs` | 10 ms doubling to 200 ms, for a parked file | none: a file lock has no event |
 | `crates/agents/src/claude_code/submit.rs` | one 100 ms pause after a paste | none: the pause is the delay |

@@ -150,3 +150,120 @@ async fn a2703a_prompt_errors_use_rail_names() {
     assert!(gone.to_string().contains("an Agent that is gone"));
     assert!(!gone.to_string().contains("8013"));
 }
+
+fn plugin_on(
+    watched: &Watched,
+    replies: Vec<&'static str>,
+) -> (
+    std::path::PathBuf,
+    std::sync::Arc<std::sync::atomic::AtomicUsize>,
+) {
+    use std::io::{BufRead, Write};
+    let socket = crate::opencode::inbox_socket(
+        |name| std::env::var_os(name),
+        &watched.shared.rail_view.data_dir,
+        crate::id::AgentId::parse("7013").unwrap(),
+    )
+    .unwrap();
+    std::fs::create_dir_all(socket.parent().unwrap()).unwrap();
+    std::fs::set_permissions(
+        socket.parent().unwrap(),
+        std::os::unix::fs::PermissionsExt::from_mode(0o700),
+    )
+    .unwrap();
+    let _ = std::fs::remove_file(&socket);
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let taken = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = taken.clone();
+    std::thread::spawn(move || {
+        for reply in replies {
+            let Ok((stream, _)) = listener.accept() else {
+                return;
+            };
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let mut line = String::new();
+            std::io::BufReader::new(&stream)
+                .read_line(&mut line)
+                .unwrap();
+            (&stream).write_all(reply.as_bytes()).unwrap();
+        }
+    });
+    (socket, taken)
+}
+
+fn opencode_agent(working: bool) -> (Watched, crate::Agents) {
+    let watched = if working {
+        Watched::named().working()
+    } else {
+        Watched::named()
+    };
+    rusqlite::Connection::open(watched._dir.path().join("agents.db"))
+        .unwrap()
+        .execute("UPDATE nodes SET engine = 'opencode' WHERE id = 7013", [])
+        .unwrap();
+    if !working {
+        watched
+            .shared
+            .observe(
+                contracts::Actor::daemon(),
+                "7013",
+                "1",
+                crate::Observation::Signal(serde_json::json!({"hook_event_name": "Stop"})),
+            )
+            .unwrap();
+    }
+    let agents = owner_agents(watched.shared.clone(), watched._dir.path());
+    (watched, agents)
+}
+
+const ACK_12: &str = "{\"ok\":true,\"id\":\"msg_rup_x_12\"}\n";
+
+#[tokio::test]
+async fn op6_only_a_ready_opencode_agent_is_handed_a_message() {
+    let (watched, agents) = opencode_agent(false);
+    let (socket, taken) = plugin_on(&watched, vec![ACK_12]);
+    assert_eq!(
+        agents.hand_over("7013", 12, "hi").await,
+        crate::Handover::Delivered
+    );
+    assert_eq!(taken.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let _ = std::fs::remove_file(socket);
+
+    let (watched, agents) = opencode_agent(true);
+    let (socket, taken) = plugin_on(&watched, vec![ACK_12]);
+    assert_eq!(
+        agents.hand_over("7013", 12, "hi").await,
+        crate::Handover::Typed
+    );
+    assert_eq!(taken.load(std::sync::atomic::Ordering::SeqCst), 0);
+    let _ = std::fs::remove_file(socket);
+
+    let watched = Watched::named();
+    let agents = owner_agents(watched.shared.clone(), watched._dir.path());
+    let (socket, taken) = plugin_on(&watched, vec![ACK_12]);
+    assert_eq!(
+        agents.hand_over("7013", 12, "hi").await,
+        crate::Handover::Typed
+    );
+    assert_eq!(taken.load(std::sync::atomic::Ordering::SeqCst), 0);
+    let _ = std::fs::remove_file(socket);
+}
+
+#[tokio::test]
+async fn op5_an_unacked_plugin_is_off_for_the_rest_of_the_attempt() {
+    let (watched, agents) = opencode_agent(false);
+    let (socket, taken) = plugin_on(
+        &watched,
+        vec!["{\"ok\":false,\"error\":\"boom\"}\n", ACK_12],
+    );
+    assert_eq!(
+        agents.hand_over("7013", 12, "hi").await,
+        crate::Handover::Unacked("boom".into())
+    );
+    assert_eq!(
+        agents.hand_over("7013", 12, "hi").await,
+        crate::Handover::Typed
+    );
+    assert_eq!(taken.load(std::sync::atomic::Ordering::SeqCst), 1);
+    let _ = std::fs::remove_file(socket);
+}

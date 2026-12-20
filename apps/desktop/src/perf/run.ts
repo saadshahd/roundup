@@ -82,21 +82,33 @@ export const appears = <T>(find: () => T | null, what: string): Promise<T> =>
     }, SETUP_BOUND_MS);
   });
 
-/** Mean time between animation frames over `FRAMES`: about 8.3 or 16.7 ms when the window is drawn at full rate, far more when throttled behind other windows. */
-const frameMs = (): Promise<number> =>
-  new Promise((resolve) => {
+/** Mean time between animation frames over `FRAMES`: about 8.3 or 16.7 ms when the window is drawn at full rate, far more when throttled behind other windows. At the bound it fails naming the ticks seen and the visibility. */
+export const frameMs = (step: string): Promise<number> =>
+  new Promise((resolve, reject) => {
     let first = 0;
 
     let seen = 0;
 
+    let done = false;
+
     const tick = (at: number) => {
+      if (done) return;
+
       if (seen === 0) first = at;
 
       seen += 1;
 
-      if (seen === FRAMES) resolve((at - first) / (FRAMES - 1));
-      else requestAnimationFrame(tick);
+      if (seen === FRAMES) {
+        done = true;
+        clearTimeout(timer);
+        resolve((at - first) / (FRAMES - 1));
+      } else requestAnimationFrame(tick);
     };
+
+    const timer = setTimeout(() => {
+      done = true;
+      reject(new Error(`${step} did not finish within ${SETUP_BOUND_MS} ms: ${seen} of ${FRAMES} animation frames, document.visibilityState ${document.visibilityState}`));
+    }, SETUP_BOUND_MS);
 
     requestAnimationFrame(tick);
   });
@@ -424,13 +436,13 @@ export const createKeystrokeRun = (app: AppSeam, workload: "idle" | "flood" = "i
 
     const textarea = await terminalReady(app, terminal, workload === "flood" ? async (input) => {
       // #3550: a live yes can starve drawing; sample the display period before load so it cannot block typing.
-      frame = await bounded(frameMs(), SETUP_BOUND_MS, "the display frames before flood");
+      frame = await frameMs("the display frames before flood");
       flood = await startFlood(app, input, (evidence) => { floodEvidence = evidence; });
       await flood.sample();
     } : undefined);
 
     // A window drawn at no rate gives no animation frame: the run must say so rather than wait for one.
-    frame ??= await bounded(frameMs(), SETUP_BOUND_MS, "the display frames");
+    frame ??= await frameMs("the display frames");
     const timerResolution = timerResolutionMs();
     const id = terminal.target();
 
