@@ -29,8 +29,8 @@ fn corner_pixel(png_bytes: &[u8]) -> Result<[u8; 3], Box<dyn std::error::Error>>
     let mut buf = vec![0u8; size];
     let info = reader.next_frame(&mut buf)?;
     let last = info.buffer_size().checked_sub(4).ok_or("empty png")?;
-    let px = buf.get(last..last + 3).ok_or("short png")?;
-    Ok([px[0], px[1], px[2]])
+    let px: [u8; 3] = buf.get(last..last + 3).ok_or("short png")?.try_into()?;
+    Ok(px)
 }
 
 #[test]
