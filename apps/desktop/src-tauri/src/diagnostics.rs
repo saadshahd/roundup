@@ -91,7 +91,9 @@ pub(crate) fn report(operation: &str, cause: &str) -> String {
     message
 }
 
-pub(crate) fn message<R: Runtime>(app: &tauri::AppHandle<R>, message: String, code: Option<i32>) {
+/// The one native dialog of the shell. Only the real runtime may show it: a test builds the App on
+/// `MockRuntime`, which no longer type-checks here, so no test path can put a dialog on the desktop.
+pub(crate) fn message(app: &tauri::AppHandle<tauri::Wry>, message: String, code: Option<i32>) {
     use tauri_plugin_dialog::DialogExt;
     let app = app.clone();
     app.clone()

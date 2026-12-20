@@ -201,15 +201,9 @@ impl AppState {
     }
 
     /// The launch's reopening of the stored list (S10): a Daemon that fails to start leaves its
-    /// Project listed as not running instead of dropping it.
-    pub async fn restore<R: Runtime>(&self, app: &AppHandle<R>) -> Result<(), RpcError> {
-        self.restore_with_feedback(app, |message| {
-            crate::diagnostics::message(app, message, None)
-        })
-        .await
-    }
-
-    pub(crate) async fn restore_with_feedback<R: Runtime>(
+    /// Project listed as not running instead of dropping it. Each refusal goes to `feedback`; the
+    /// caller owns how the user sees it, so no test of this path can open a native dialog.
+    pub async fn restore<R: Runtime>(
         &self,
         app: &AppHandle<R>,
         feedback: impl FnMut(String),
