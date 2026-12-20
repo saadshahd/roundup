@@ -266,7 +266,7 @@ mod tests {
             let _ = blocked.recv();
         });
         started.recv().unwrap();
-        let (input, queued) = tokio::sync::mpsc::channel(WRITE_BACKLOG);
+        let (input, queued) = tokio::sync::mpsc::channel(crate::UNREAD_BYTES);
         let (landed, arrivals) = std::sync::mpsc::channel();
         runtime.spawn(type_queued(
             1,
@@ -275,7 +275,7 @@ mod tests {
             Arc::new(|| 0.0),
         ));
         input
-            .blocking_send(Input::Bytes(Keys::from_slice(b"k"), Vec::new()))
+            .blocking_send(Input::Bytes(Keys::from_slice(b"k"), Vec::new(), None))
             .unwrap();
         let arrived = arrivals.recv_timeout(Duration::from_secs(5));
         drop(unblock);
