@@ -19,6 +19,28 @@ pub fn guard(allow: Option<&str>, host: &str) -> Result<(), Error> {
     Ok(())
 }
 
+pub fn power_source(batt: &str) -> Result<&str, Error> {
+    let source = batt
+        .lines()
+        .next()
+        .and_then(|line| line.trim().strip_prefix("Now drawing from '"))
+        .and_then(|rest| rest.strip_suffix('\''));
+    match source {
+        Some("AC Power") => Ok("AC Power"),
+        Some(other) => Err(Error::IdleGuard(format!(
+            "power source {other}: connect AC power before an idle round"
+        ))),
+        None => Err(Error::IdleGuard(
+            "unknown pmset -g batt format: no power source line".into(),
+        )),
+    }
+}
+
+pub fn release_profile(manifest: &str) -> Option<String> {
+    let table: toml::Table = manifest.parse().ok()?;
+    Some(table.get("profile")?.get("release")?.to_string())
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum State {
@@ -50,11 +72,11 @@ pub fn membership(inventory: &[Measured], app: u32, daemon: u32) -> Result<Vec<M
     let mut seen = BTreeSet::new();
     let mut included = Vec::new();
     for p in inventory {
-        if !seen.insert(p.pid) || p.started == 0 {
-            return Err(Error::Membership(format!(
-                "PID {} duplicate or missing start identity",
-                p.pid
-            )));
+        if !seen.insert(p.pid) {
+            return Err(Error::Membership(format!("PID {} duplicate", p.pid)));
+        }
+        if p.started == 0 && p.pid != app && p.pid != daemon {
+            continue;
         }
         if p.pid == app || p.pid == daemon {
             let mut measured = p.clone();
@@ -79,6 +101,12 @@ pub fn membership(inventory: &[Measured], app: u32, daemon: u32) -> Result<Vec<M
                 p.pid, p.name
             )));
         }
+    }
+    if let Some(p) = included.iter().find(|p| p.started == 0) {
+        return Err(Error::Membership(format!(
+            "PID {} missing start identity",
+            p.pid
+        )));
     }
     if !included.iter().any(|p| p.pid == app) || !included.iter().any(|p| p.pid == daemon) {
         return Err(Error::Membership("missing App or Daemon PID".into()));

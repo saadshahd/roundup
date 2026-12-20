@@ -23,6 +23,7 @@ tempfile.workspace = true
 time = { version = "0.3.55", features = ["parsing"] }
 thiserror.workspace = true
 tokio = { workspace = true, features = ["process", "rt-multi-thread"] }
+toml = { version = "1.1", default-features = false, features = ["parse", "display", "std", "serde"] }
 
 [[bin]]
 name = "perf-keystroke"
