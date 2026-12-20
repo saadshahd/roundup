@@ -229,7 +229,7 @@ async fn cn1_an_oversize_continues_prompt_without_a_note_pad_is_cut_and_names_th
 async fn cn3_an_oversize_unread_carry_without_a_note_pad_names_the_rail_name_not_a_pad() {
     let run = Run::start().await;
     let a = ended(&run, "migrate", "d".repeat(100), None).await;
-    unread(&run, &a, 12).await;
+    unread(&run, &a, 14).await;
     let b = pick_up(&run, &a).await;
     let body = first_body(&run, &b).await;
     assert!(body.len() <= 8192, "{}", body.len());
