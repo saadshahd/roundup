@@ -73,7 +73,7 @@ impl Reports {
             })
     }
 
-    fn attempt(&self, id: &str) -> Option<String> {
+    pub(crate) fn attempt(&self, id: &str) -> Option<String> {
         self.rail
             .tree()
             .ok()
@@ -81,7 +81,7 @@ impl Reports {
             .and_then(|n| n.attempt().map(|a| a.to_string()))
     }
 
-    fn reported(&self, id: &str, attempt: Option<&str>) -> bool {
+    pub(crate) fn reported(&self, id: &str, attempt: Option<&str>) -> bool {
         let (Some(attempt), Some(messages)) = (attempt, self.sender.get()) else {
             return false;
         };
